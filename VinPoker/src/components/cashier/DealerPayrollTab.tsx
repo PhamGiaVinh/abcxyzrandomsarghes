@@ -4,7 +4,7 @@ import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
-import { useOperatorClubs } from "@/hooks/useOperatorClubs";
+import {usePayrollClubAuthority,readPayrollClubAuthority,canReadPayrollClub,type PayrollClubAuthority} from '@/hooks/usePayrollClubAuthority';
 import { useFtPayrollStatements } from "@/hooks/useFtPayrollStatements";
 import { usePayrollStatementTelegramDelivery } from "@/hooks/usePayrollStatementTelegramDelivery";
 import { Button } from "@/components/ui/button";
@@ -340,22 +340,38 @@ interface DealerPayrollTabProps {
 
 export default function DealerPayrollTab(props: DealerPayrollTabProps) {
   const { user, loading, session } = useAuth();
+  const authority=usePayrollClubAuthority(user?.id??null,sessionReadEpoch(session),!loading&&!!user);
   if (loading) return <p role="status">Đang xác minh phiên đăng nhập…</p>;
   if (!user) return <p role="alert">Đăng nhập để xem bảng lương.</p>;
   if (props.clubIds.length === 0) return <p role="status">Chưa có phạm vi CLB để tải bảng lương.</p>;
-  return <DealerPayrollScope key={`${user.id}:${sessionReadEpoch(session)}:${[...props.clubIds].sort().join(':')}`} {...props}/>;
+  if(authority.error)return <div role="alert" className="space-y-2"><p>{authority.error}</p><Button onClick={authority.refresh}>Thử lại</Button></div>;
+  if(!authority.authority)return <p role="status">Đang xác minh quyền xem bảng lương…</p>;
+  const verified=authority.authority;
+  const clubIds=props.clubIds.filter(id=>canReadPayrollClub(verified,id));
+  if(!clubIds.length)return <p role="alert">Bạn không còn quyền xem bảng lương tại CLB này.</p>;
+  const scoped={isAdmin:verified.isAdmin,scope:verified.scope.filter(r=>clubIds.includes(r.club_id))};
+  const capabilityKey=scoped.scope.map(r=>[r.club_id,r.can_owner,r.can_cashier,r.can_accountant]);
+  return <DealerPayrollScope key={JSON.stringify([user.id,sessionReadEpoch(session),[...clubIds].sort(),scoped.isAdmin,capabilityKey])}
+    {...props} clubIds={clubIds} clubs={props.clubs.filter(c=>clubIds.includes(c.id))} authority={scoped}/>;
 }
 
-function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews }: DealerPayrollTabProps) {
-  const { user, isAdmin } = useAuth();
-  const { scope: operatorScope } = useOperatorClubs();
+function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftReviews,authority }: DealerPayrollTabProps&{authority:PayrollClubAuthority}) {
+  const { user,session } = useAuth();
+  const {scope:operatorScope,isAdmin}=authority;
   const monthOptions = useMemo(() => getMonthYearOptions(), []);
   const [selectedMonth, setSelectedMonth] = useState(monthOptions[0]?.value ?? "");
   const currentRange = useMemo(() => monthOptions.find((o) => o.value === selectedMonth), [monthOptions, selectedMonth]);
   const [clubFilter, setClubFilter] = useState<string>(clubIds.length === 1 ? clubIds[0] : "");
+  const [clubSelectorOpen,setClubSelectorOpen]=useState(false);
+  const [monthSelectorOpen,setMonthSelectorOpen]=useState(false);
 
   const { data: payrollRows, period, loading, error, fetchPayroll } = useDealerPayroll(clubIds);
   const activeClubId = clubFilter || clubIds[0] || "";
+  const canReview=isAdmin||operatorScope.some(r=>r.club_id===activeClubId&&r.can_owner);
+  const canPay=canReview||operatorScope.some(r=>r.club_id===activeClubId&&r.can_cashier);
+  const verifyRead=useCallback(()=>readPayrollClubAuthority(new AbortController(),{
+    actorId:user?.id??'',accessToken:session?.access_token??'',
+  }),[user?.id,session?.access_token]);
   const savedReadScope = `${user?.id ?? ''}:${activeClubId}:${currentRange?.start ?? ''}:${currentRange?.end ?? ''}`;
   const savedReadScopeRef = useRef(savedReadScope);
   savedReadScopeRef.current = savedReadScope;
@@ -422,6 +438,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
   // PDF export loading state
   const [exporting, setExporting] = useState<string | null>(null);
+  const exportLockRef=useRef(false);
   const [legacyPreview, setLegacyPreview] = useState<{ row: DealerPayrollRow; title: string; html: string } | null>(null);
 
   // Adjustment dialog state
@@ -442,6 +459,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
     setAdjAmount("");
     setAdjReason("");
     setAdjSaving(false);
+    setLegacyPreview(null);
+    setAuditLogOpen(false);
+    setAuditLog([]);
   }, [savedReadScope]);
 
   // Filter + search state
@@ -683,7 +703,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
   const transitionLockRef = useRef(false);
   backgroundReadPaused.current = saving || recoveryBusy || paymentBusy || adjSaving
-    || adjDialogOpen || auditLogOpen || !!legacyPreview || !!exporting || !!pendingSaveIntent;
+    || adjDialogOpen || auditLogOpen || clubSelectorOpen || monthSelectorOpen || !!legacyPreview || !!exporting || !!pendingSaveIntent;
   const runStatusTransition = useCallback(async (
     mutate: () => Promise<unknown>,
     confirmed: () => void,
@@ -830,36 +850,48 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   }, [savedPeriodId]);
 
   const exportSinglePdf = useCallback(async (row: DealerPayrollRow) => {
+    if(exportLockRef.current||verifiedSavedScope!==savedReadScope||error||savedReadError)return;
+    exportLockRef.current=true;
+    const scope=savedReadScope;
+    const current=()=>activeRef.current&&scope===savedReadScopeRef.current;
+    const authorize=async()=>{
+      try{return canReadPayrollClub(await verifyRead(),activeClubId)&&current();}
+      catch{return false;}
+    };
     setExporting(row.dealer_id);
     try {
       const { exportPayrollPdf } = await import("@/lib/exportPayrollPdf");
       const clubName = clubs.find((c) => c.id === activeClubId)?.name ?? "club";
       const monthLabel = currentRange?.label ?? selectedMonth;
-      await exportPayrollPdf([row], clubName, monthLabel, row.dealer_id);
-      toast.success(`Đã xuất PDF phiếu lương ${row.full_name}`);
-    } catch (e: any) {
-      // Fallback to print
-      try {
-        window.print();
-        toast.info("Đã mở print dialog (fallback)");
-      } catch {
-        toast.error(e?.message ?? "Lỗi xuất PDF");
+      const delivered=await exportPayrollPdf([row], clubName, monthLabel, row.dealer_id,{authorize,isCurrent:current});
+      if(current()){
+        if(delivered)toast.success(`Đã xuất PDF phiếu lương ${row.full_name}`);
+        else toast.error('Không còn quyền hoặc chưa xác minh được quyền xuất phiếu lương.');
       }
+    } catch (e: any) {
+      if(current())toast.error(e?.message ?? "Lỗi xuất PDF");
     } finally {
-      setExporting(null);
+      exportLockRef.current=false;
+      if(current())setExporting(null);
     }
-  }, [clubs, activeClubId, currentRange, selectedMonth]);
+  }, [clubs, activeClubId, currentRange, selectedMonth,savedReadScope,verifiedSavedScope,error,savedReadError,verifyRead]);
 
   const openLegacyPreview = useCallback(async (row: DealerPayrollRow) => {
+    if(verifiedSavedScope!==savedReadScope||error||savedReadError)return;
+    const scope=savedReadScope;
+    const current=()=>activeRef.current&&scope===savedReadScopeRef.current;
     const clubName = clubs.find((club) => club.id === activeClubId)?.name ?? "CLB";
     const monthLabel = currentRange?.label ?? selectedMonth;
     const { buildPayrollPreviewHtml } = await import("@/lib/exportPayrollPdf");
+    try{
+      if(!canReadPayrollClub(await verifyRead(),activeClubId)||!current())return;
+    }catch{if(current())toast.error('Không xác minh được quyền xem phiếu lương.');return;}
     setLegacyPreview({
       row,
       title: `Bản xem tạm tính · ${row.full_name}`,
       html: buildPayrollPreviewHtml([row], clubName, monthLabel, row.dealer_id),
     });
-  }, [activeClubId, clubs, currentRange, selectedMonth]);
+  }, [activeClubId, clubs, currentRange, selectedMonth,savedReadScope,verifiedSavedScope,error,savedReadError,verifyRead]);
 
   // ── Add adjustment ────────────────────────────────────────────────────────
 
@@ -922,8 +954,16 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
   // ── Export ─────────────────────────────────────────────────────────────────
 
-  const doExport = useCallback(() => {
-    if (!displayRows.length) return;
+  const doExport = useCallback(async () => {
+    if (!displayRows.length||exportLockRef.current||verifiedSavedScope!==savedReadScope||error||savedReadError) return;
+    exportLockRef.current=true;
+    const scope=savedReadScope;
+    const current=()=>activeRef.current&&scope===savedReadScopeRef.current;
+    try{
+    if(!canReadPayrollClub(await verifyRead(),activeClubId)){
+      if(current())toast.error('Không còn quyền xuất bảng lương tại CLB này.');return;
+    }
+    if(!current())return;
     const clubName = clubs.find((c) => c.id === activeClubId)?.name ?? "club";
     const monthLabel = currentRange?.label ?? selectedMonth;
     const allRows = [...ftDealers, ...ptDealers];
@@ -941,7 +981,9 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       });
     exportToExcel(allRows, exportColumns, `luong-${clubName}-${monthLabel}`, "Bảng lương");
     toast.success(`Đã tải bảng lương ${monthLabel}`);
-  }, [displayRows, ftDealers, ptDealers, clubs, activeClubId, currentRange, selectedMonth]);
+    }catch{if(current())toast.error('Không xác minh được quyền xuất bảng lương.');}
+    finally{exportLockRef.current=false;}
+  }, [displayRows, ftDealers, ptDealers, clubs, activeClubId, currentRange, selectedMonth,savedReadScope,verifiedSavedScope,error,savedReadError,verifyRead]);
 
   // ── Render helpers ─────────────────────────────────────────────────────────
 
@@ -1146,7 +1188,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
       {/* Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
         {clubs.length > 1 && (
-          <Select value={clubFilter} onValueChange={(v) => setClubFilter(v)}>
+          <Select value={activeClubId} onValueChange={(v) => setClubFilter(v)} onOpenChange={setClubSelectorOpen}>
             <SelectTrigger className="w-48 h-8 text-xs">
               <SelectValue placeholder="Chọn CLB" />
             </SelectTrigger>
@@ -1158,7 +1200,8 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
           </Select>
         )}
 
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+        {clubs.length===1&&<span aria-label="CLB bảng lương" className="text-xs text-muted-foreground">{clubs[0].name}</span>}
+        <Select value={selectedMonth} onValueChange={setSelectedMonth} onOpenChange={setMonthSelectorOpen}>
           <SelectTrigger className="w-40 h-8 text-xs">
             <SelectValue />
           </SelectTrigger>
@@ -1747,7 +1790,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 </button>
               )}
               {payrollStatus === "submitted" && (
-                hideApprovalActions ? (
+                hideApprovalActions || !canReview ? (
                   <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning">
                     Đã gửi — chờ chủ CLB duyệt bảng lương.
                   </div>
@@ -1777,7 +1820,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 )
               )}
               {payrollStatus === "approved" && (
-                hideApprovalActions ? (
+                hideApprovalActions || !canReview ? (
                   <div className="rounded-md border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
                     Đã duyệt — chờ chủ CLB khoá sổ.
                   </div>
@@ -1798,7 +1841,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   Sửa lại và gửi duyệt
                 </button>
               )}
-              {payrollStatus === "locked" && (
+              {payrollStatus === "locked" && canPay && (
                 <>
                   <select
                     value={paymentMethod}
@@ -1819,7 +1862,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   </button>
                 </>
               )}
-              {payrollStatus === "payment_prepared" && (
+              {payrollStatus === "payment_prepared" && canPay && (
                 <>
                   <input
                     type="text"
@@ -1837,7 +1880,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   </button>
                 </>
               )}
-              {payrollStatus === "paid" && (
+              {payrollStatus === "paid" && canReview && paymentRecord?.paid_by!==user?.id && (
                 <>
                   <input
                     type="text"

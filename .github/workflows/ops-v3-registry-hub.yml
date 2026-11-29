@@ -10,6 +10,9 @@ on:
       - "VinPoker/src/components/ops/OpsShell.tsx"
       - "VinPoker/src/ops/**"
       - "VinPoker/src/hooks/useDealerControlClubScope*"
+      - "VinPoker/src/hooks/usePayrollClubAuthority*"
+      - "VinPoker/src/components/cashier/DealerPayrollTab*"
+      - "VinPoker/src/lib/exportPayrollPdf*"
       - "VinPoker/src/pages/DealerSwingDashboard*"
       - "VinPoker/tests/ops/dealerControlInvite.native.sql"
       - "VinPoker/tests/ops/payrollStorageAuthority*"
@@ -68,6 +71,9 @@ jobs:
           src/ops/pages/OpsClubAccounts.dealerControl.test.tsx
           src/hooks/useDealerControlClubScope.test.tsx
           src/pages/DealerSwingDashboard.scope.test.tsx
+          src/hooks/usePayrollClubAuthority.test.tsx
+          src/components/cashier/DealerPayrollTab.read.test.tsx
+          src/lib/exportPayrollPdf.authority.test.ts
           tests/ops/clubOperatorInvite.contract.test.ts
           tests/floorProduction/floorDbEdgeContracts.test.ts
           --maxWorkers=1 --minWorkers=1
@@ -92,6 +98,10 @@ jobs:
           src/ops/pages/OpsClubAccounts.dealerControl.test.tsx
           src/hooks/useDealerControlClubScope.ts
           src/hooks/useDealerControlClubScope.test.tsx
+          src/hooks/usePayrollClubAuthority.ts
+          src/hooks/usePayrollClubAuthority.test.tsx
+          src/lib/exportPayrollPdf.ts
+          src/lib/exportPayrollPdf.authority.test.ts
           src/pages/DealerSwingDashboard.tsx
           src/pages/DealerSwingDashboard.scope.test.tsx
           src/ops/clubAdmin/clubOperatorInviteModel.ts

@@ -3,23 +3,28 @@ import {formatVND} from '@/lib/format';
 import type {DealerPayrollRow} from '@/hooks/useDealerPayroll';
 import type {PayrollSaveIntent} from '@/lib/payrollSaveIntent';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const state=vi.hoisted(()=>({rpc:vi.fn(),failure:vi.fn(),actor:'actor' as string|null,session:{access_token:'TEST payroll old session'},pending:null as PayrollSaveIntent|null,lookup:vi.fn(),cancel:vi.fn(),persist:vi.fn(),rows:[] as DealerPayrollRow[],save:vi.fn(),success:vi.fn(),fetch:vi.fn().mockResolvedValue(undefined),saved:vi.fn(),adjustments:vi.fn(),payment:vi.fn()}));
+const state=vi.hoisted(()=>({owner:true,cashier:false,accountant:false,scope:null as null|{club_id:string;can_owner:boolean;can_cashier:boolean;can_accountant:boolean}[],authorityError:null as string|null,verified:true,verify:vi.fn(),excel:vi.fn(),rpc:vi.fn(),failure:vi.fn(),actor:'actor' as string|null,session:{access_token:'TEST payroll old session'},pending:null as PayrollSaveIntent|null,lookup:vi.fn(),cancel:vi.fn(),persist:vi.fn(),rows:[] as DealerPayrollRow[],save:vi.fn(),success:vi.fn(),fetch:vi.fn().mockResolvedValue(undefined),saved:vi.fn(),adjustments:vi.fn(),payment:vi.fn()}));
 vi.mock('@/lib/payrollSaveIntent',()=>({
  readPayrollSaveIntent:(_storage:unknown,scope:PayrollSaveIntent)=>state.pending?.actorId===scope.actorId&&state.pending.clubId===scope.clubId&&state.pending.year===scope.year&&state.pending.month===scope.month?state.pending:null,
  persistPayrollSaveIntent:(_storage:unknown,scope:PayrollSaveIntent)=>{state.persist();state.pending={...scope,version:1,requestId:'33333333-3333-4333-8333-333333333333'};return state.pending;},
  clearPayrollSaveIntent:()=>{state.pending=null;},
 }));
 vi.mock('sonner',()=>({toast:{success:state.success,error:state.failure}}));
+vi.mock('@/lib/exportExcel',()=>({exportToExcel:state.excel}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:state.rpc}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:state.actor?{id:state.actor}:null,session:state.session,isAdmin:false})}));
-vi.mock('@/hooks/useOperatorClubs',()=>({useOperatorClubs:()=>({scope:[]})}));
+vi.mock('@/hooks/usePayrollClubAuthority',()=>({
+ usePayrollClubAuthority:()=>({authority:state.verified?{isAdmin:false,scope:state.scope??['club','other'].map(club_id=>({club_id,can_owner:state.owner,can_cashier:state.cashier,can_accountant:state.accountant}))}:null,error:state.authorityError,refresh:vi.fn()}),
+ canReadPayrollClub:(authority:{isAdmin:boolean;scope:{club_id:string;can_owner:boolean;can_cashier:boolean;can_accountant:boolean}[]},id:string)=>authority.isAdmin||authority.scope.some(r=>r.club_id===id&&(r.can_owner||r.can_cashier||r.can_accountant)),
+ readPayrollClubAuthority:state.verify,
+}));
 vi.mock('@/hooks/useFtPayrollStatements',()=>({useFtPayrollStatements:()=>({availability:'legacy',refresh:vi.fn()})}));
 vi.mock('@/hooks/usePayrollStatementTelegramDelivery',()=>({usePayrollStatementTelegramDelivery:()=>({})}));
 vi.mock('@/hooks/useDealerPayroll',async(importOriginal)=>({...await importOriginal<typeof import('@/hooks/useDealerPayroll')>(),
   useDealerPayroll:()=>({data:state.rows,period:{start:'',end:''},loading:false,error:null,fetchPayroll:state.fetch}),getSavedPayroll:state.saved,savePayrollWithIntent:state.save,getPayrollSaveReceipt:state.lookup,cancelUnresolvedPayrollSave:state.cancel,
   loadPayrollAdjustments:state.adjustments,getPaymentRecord:state.payment,addPayrollAdjustment:(...args:unknown[])=>state.rpc(...args),deletePayrollAdjustment:(...args:unknown[])=>state.rpc(...args)}));
 import DealerPayrollTab from './DealerPayrollTab';
-beforeEach(()=>{vi.clearAllMocks();state.actor='actor';state.session={access_token:'TEST payroll old session'};state.pending=null;state.lookup.mockResolvedValue(null);state.rows=[];state.saved.mockRejectedValue(new Error('LOCAL 503'));state.adjustments.mockResolvedValue({});state.payment.mockResolvedValue(null);});
+beforeEach(()=>{vi.clearAllMocks();state.owner=true;state.cashier=false;state.accountant=false;state.scope=null;state.authorityError=null;state.verified=true;state.verify.mockResolvedValue({isAdmin:false,scope:[{club_id:'club',can_owner:true}]});state.actor='actor';state.session={access_token:'TEST payroll old session'};state.pending=null;state.lookup.mockResolvedValue(null);state.rows=[];state.saved.mockRejectedValue(new Error('LOCAL 503'));state.adjustments.mockResolvedValue({});state.payment.mockResolvedValue(null);});
 function editablePayroll(){
   state.saved.mockResolvedValue({periodId:null,status:null,records:[]});
   state.rows=[{dealer_id:'dealer',full_name:'LOCAL TEST dealer',employment_type:'part_time',shifts:[],
@@ -28,6 +33,70 @@ function editablePayroll(){
     total_adjustments_vnd:0,tips_amount_vnd:0,bhxh_deduction_vnd:0,bhyt_deduction_vnd:0,bhtn_deduction_vnd:0,pit_deduction_vnd:0,net_pay_vnd:0,net_pay_after_tax_vnd:0}];
 }
 describe('payroll saved-state availability',()=>{
+  it('keeps an open club selector stable while a background refresh would be slow',async()=>{
+    vi.useFakeTimers();editablePayroll();state.fetch.mockResolvedValueOnce(undefined).mockImplementation(()=>new Promise(()=>{}));
+    Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+    const view=render(<DealerPayrollTab clubIds={['club','other']} clubs={[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]}/>);
+    try{
+      await act(async()=>vi.advanceTimersByTimeAsync(1));fireEvent.keyDown(screen.getAllByRole('combobox')[0],{key:'ArrowDown'});
+      await act(async()=>vi.advanceTimersByTimeAsync(5001));
+      expect(screen.getByRole('option',{name:'TEST B'})).toBeInTheDocument();expect(state.fetch).toHaveBeenCalledTimes(1);
+    }finally{view.unmount();state.fetch.mockResolvedValue(undefined);vi.useRealTimers();Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView');}
+  });
+  it.each(['pending','failed','revoked'])('does not read or display payroll while authority is %s',async(kind)=>{
+    editablePayroll();if(kind==='revoked')state.scope=[];else state.verified=false;
+    if(kind==='failed')state.authorityError='LOCAL authority unavailable';
+    render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+    expect(state.saved).not.toHaveBeenCalled();expect(state.fetch).not.toHaveBeenCalled();
+    expect(screen.queryByText('LOCAL TEST dealer')).not.toBeInTheDocument();
+  });
+  it('replaces an open workspace after owner withdrawal while preserving valid B',async()=>{
+    editablePayroll();state.fetch.mockImplementation(async(clubId:string)=>{state.rows=state.rows.map(r=>({...r,full_name:clubId==='other'?'LIVE B TEST':'LIVE A TEST'}));});
+    state.saved.mockImplementation(async(clubId:string)=>({periodId:`period-${clubId}`,status:'submitted',records:[{...state.rows[0],id:`saved-${clubId}`,club_id:clubId,period_id:`period-${clubId}`,status:'pending'}]}));
+    const props={clubIds:['club','other'],clubs:[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]};const view=render(<DealerPayrollTab {...props}/>);
+    await screen.findByRole('button',{name:'Duyệt bảng lương'});
+    state.scope=[{club_id:'other',can_owner:false,can_cashier:true,can_accountant:false}];view.rerender(<DealerPayrollTab {...props}/>);
+    expect(await screen.findAllByText('LIVE B TEST')).not.toHaveLength(0);expect(screen.queryByText('LIVE A TEST')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Duyệt bảng lương'})).not.toBeInTheDocument();
+    state.fetch.mockResolvedValue(undefined);
+  });
+  it('hides cached A rows and export controls while newly selected B is still loading',async()=>{
+    editablePayroll();let release!:(value:unknown)=>void;
+    state.fetch.mockImplementation((clubId:string)=>clubId==='other'?new Promise(resolve=>{release=resolve;}):Promise.resolve());
+    state.saved.mockImplementation(async(clubId:string)=>({periodId:`period-${clubId}`,status:'submitted',records:[{...state.rows[0],full_name:`SAVED ${clubId}`,id:`saved-${clubId}`,club_id:clubId,period_id:`period-${clubId}`,status:'pending'}]}));
+    Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+    try{
+      render(<DealerPayrollTab clubIds={['club','other']} clubs={[{id:'club',name:'TEST A'},{id:'other',name:'TEST B'}]}/>);
+      await screen.findByRole('button',{name:'Xuất Excel'});
+      fireEvent.keyDown(screen.getAllByRole('combobox')[0],{key:'ArrowDown'});fireEvent.click(await screen.findByRole('option',{name:'TEST B'}));
+      await screen.findByText(/Đang xác minh trạng thái kỳ lương/);
+      expect(screen.queryByRole('button',{name:'Xuất Excel'})).not.toBeInTheDocument();expect(screen.queryByText('SAVED club')).not.toBeInTheDocument();
+      expect(state.verify).not.toHaveBeenCalled();expect(state.excel).not.toHaveBeenCalled();
+      await act(async()=>release(undefined));expect(await screen.findByRole('button',{name:'Xuất Excel'})).toBeInTheDocument();
+    }finally{state.fetch.mockResolvedValue(undefined);Reflect.deleteProperty(HTMLElement.prototype,'scrollIntoView');}
+  });
+  it.each(['revoked','context','allowed'])('verifies current authority before delivering cached XLSX: %s',async(kind)=>{
+    editablePayroll();let finish!:(value:unknown)=>void;state.verify.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+    const props={clubIds:['club'],clubs:[{id:'club',name:'TEST'}]};const view=render(<DealerPayrollTab {...props}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Xuất Excel'}));expect(state.excel).not.toHaveBeenCalled();
+    if(kind==='context'){state.session={access_token:'TEST replaced export session'};view.rerender(<DealerPayrollTab {...props}/>);}
+    await act(async()=>finish({isAdmin:false,scope:kind==='revoked'?[]:[{club_id:'club',can_owner:true}]}));
+    expect(state.excel).toHaveBeenCalledTimes(kind==='allowed'?1:0);
+  });
+  it.each(['locked','payment_prepared','paid'])('hides %s payment controls from a pure accountant',async status=>{
+    editablePayroll();state.owner=false;state.accountant=true;state.saved.mockResolvedValue({periodId:'period',status,records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending'}]});
+    render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);await waitFor(()=>expect(state.payment).toHaveBeenCalled());
+    expect(screen.queryByRole('button',{name:'Chuẩn bị chi trả'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Xác nhận đã chi trả'})).not.toBeInTheDocument();expect(screen.queryByRole('button',{name:'Đối soát'})).not.toBeInTheDocument();
+  });
+  it.each(['cashier','accountant'] as const)('does not offer owner review actions to a same-club %s',async(role)=>{
+    editablePayroll();state.owner=false;state[role]=true;
+    state.saved.mockResolvedValue({periodId:'period',status:'submitted',records:[{...state.rows[0],id:'saved',club_id:'club',period_id:'period',status:'pending'}]});
+    render(<DealerPayrollTab clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);
+    await waitFor(()=>expect(state.payment).toHaveBeenCalled());
+    await waitFor(()=>expect(screen.queryByText(/Đang xác minh trạng thái kỳ lương/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button',{name:'Duyệt bảng lương'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Từ chối'})).not.toBeInTheDocument();
+  });
   it('identifies current shift evidence without treating it as a saved payroll snapshot', async () => {
     editablePayroll();
     state.rows[0].shifts = [{ attendance_id: 'overnight-shift', check_in_time: '2026-11-18T16:00:00Z',
@@ -262,6 +331,7 @@ describe('payroll saved-state availability',()=>{
     expect(screen.getByRole('alert')).toHaveTextContent('Đăng nhập');expect(state.saved).not.toHaveBeenCalled();
   });
   it('switches to an allowed club when the operator club scope changes',async()=>{
+    state.scope=['a','b'].map(club_id=>({club_id,can_owner:true,can_cashier:false,can_accountant:false}));
     state.saved.mockImplementation(()=>new Promise(()=>{}));
     const view=render(<DealerPayrollTab clubIds={['a']} clubs={[{id:'a',name:'A TEST'}]}/>);
     await waitFor(()=>expect(state.saved).toHaveBeenCalledWith('a',expect.any(Number),expect.any(Number)));
