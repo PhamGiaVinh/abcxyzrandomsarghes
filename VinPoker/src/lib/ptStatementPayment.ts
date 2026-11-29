@@ -6,8 +6,15 @@ export const ptStatementReceiptSchema = z.object({
   dealer_id: z.string().uuid(), state: z.enum(['finalized', 'pdf_rendered', 'delivery_failed', 'sent', 'voided', 'replaced']),
   net_amount_vnd: z.number().int().nonnegative(), finalized_at: z.string().datetime({ offset: true }),
   payment_id: z.string().uuid().nullable(), statement_hash: z.string().regex(/^[a-f0-9]{64}$/),
+  // Older durable intents remain readable; a fresh server read is required below.
+  covered_from:z.string().datetime({offset:true}).optional(),
+  covered_to:z.string().datetime({offset:true}).optional(),
 });
 export type PtStatementReceipt = z.infer<typeof ptStatementReceiptSchema>;
+export function hasVerifiedPtCoverage(row:PtStatementReceipt){
+  return !!row.covered_from&&!!row.covered_to
+    &&Date.parse(row.covered_from)<=Date.parse(row.covered_to);
+}
 const intentSchema = z.object({
   actorId: z.string().uuid(), statement: ptStatementReceiptSchema,
   method: z.enum(['cash', 'bank']), reference: z.string().trim().max(200).nullable(),
@@ -62,6 +69,9 @@ export async function submitPtStatementPayment(rpc: Rpc, value: PtStatementPayme
     if (row.statement_id !== expected.statement_id || row.request_id !== expected.request_id
       || row.club_id !== expected.club_id || row.dealer_id !== expected.dealer_id
       || row.statement_hash !== expected.statement_hash || row.net_amount_vnd !== expected.net_amount_vnd
+      || !hasVerifiedPtCoverage(row)
+      || (expected.covered_from!==undefined&&row.covered_from!==expected.covered_from)
+      || (expected.covered_to!==undefined&&row.covered_to!==expected.covered_to)
       || ['voided', 'replaced'].includes(row.state)) throw Error('PT_PAYMENT_STATEMENT_CHANGED');
     return row;
   };
@@ -82,6 +92,7 @@ export async function submitPtStatementPayment(rpc: Rpc, value: PtStatementPayme
     paymentId = paid.payment_id;
   } catch (cause) { failure = cause; }
   const after = await read();
+  if(after.covered_from!==before.covered_from||after.covered_to!==before.covered_to)throw Error('PT_PAYMENT_STATEMENT_CHANGED');
   if (!after.payment_id || (paymentId && paymentId !== after.payment_id)) throw failure ?? Error('PT_PAYMENT_UNVERIFIED');
   return after;
 }

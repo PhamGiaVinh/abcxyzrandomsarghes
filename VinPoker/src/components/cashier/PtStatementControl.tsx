@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { ptStatementReceiptSchema as Receipt, loadPtStatementPayment, retainPtStatementPayment,
   clearPtStatementPayment, submitPtStatementPayment, type PtStatementReceipt as Statement,
-  type PtStatementPaymentIntent } from '@/lib/ptStatementPayment';
+  type PtStatementPaymentIntent,hasVerifiedPtCoverage } from '@/lib/ptStatementPayment';
 
-type Props = { clubId: string; dealerId: string; dealerName: string; onFinalized: () => void; canFinalize?: boolean };
+type Props = { clubId: string; clubName?:string;dealerId: string; dealerName: string; onFinalized: () => void; canFinalize?: boolean };
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 export function PtStatementControl(props: Props) {
@@ -21,7 +21,7 @@ export function PtStatementControl(props: Props) {
   return <ScopedControl key={JSON.stringify([user.id, sessionReadEpoch(session), props.clubId, props.dealerId])} {...props} actorId={user.id} />;
 }
 
-function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, canFinalize = true }: Props & { actorId: string }) {
+function ScopedControl({ clubId,clubName, dealerId, dealerName, actorId, onFinalized, canFinalize = true }: Props & { actorId: string }) {
   const storageKey = `vinpoker:pt-statement:v1:${actorId}:${clubId}:${dealerId}`;
   const alive = useRef(true);
   const inFlight = useRef(false);
@@ -147,13 +147,15 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
   }
 
   const active = statement && !['voided', 'replaced'].includes(statement.state);
+  const coverageVerified=!!statement&&hasVerifiedPtCoverage(statement);
   return <div className="mt-3 space-y-2 border-t border-border pt-3">
     {active && <div role="status" className="space-y-1 text-xs"><p>Phiếu đã chốt: {formatVND(statement.net_amount_vnd)} · {statement.payment_id ? 'Đã ghi nhận chi' : 'Chưa chi'}</p>
       <p>Đã chi: {formatVND(statement.payment_id ? statement.net_amount_vnd : 0)} · Còn phải trả: {formatVND(statement.payment_id ? 0 : statement.net_amount_vnd)}</p>
       {statement.payment_id && <p className="break-all">Mã chứng từ: {statement.payment_id}</p>}
     </div>}
     {active && statement.payment_id && canFinalize && !paymentPending && <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => { setNextPeriod(true); setConfirm(true); }}>Chốt kỳ PT tiếp theo</Button>}
-    {active && !statement.payment_id && statement.net_amount_vnd > 0 && !paymentPending && <Button size="sm" disabled={busy || !ready} onClick={() => setPayConfirm(true)}>Phát lương và tất toán</Button>}
+    {active && !statement.payment_id && statement.net_amount_vnd > 0 && !paymentPending && <Button size="sm" disabled={busy || !ready||!coverageVerified} onClick={() => setPayConfirm(true)}>Phát lương và tất toán</Button>}
+    {active&&!statement.payment_id&&!coverageVerified&&<p role="status" className="text-xs text-muted-foreground">Chưa xác minh được khoảng công của phiếu. Hãy tải lại phiếu PT trước khi chi.</p>}
     {paymentPending && <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => void pay()}>Kiểm tra khoản chi PT đã lưu</Button>}
     {error && !confirm && !payConfirm && <p role="alert" className="text-xs text-destructive">{error}</p>}
     {!ready && <Button size="sm" variant="outline" disabled={busy} onClick={() => void refresh()}>Tải lại phiếu PT</Button>}
@@ -173,6 +175,12 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
       <DialogContent className="max-w-md">
         <DialogHeader><DialogTitle>Phát lương và tất toán cho {dealerName}</DialogTitle>
           <DialogDescription>Ghi nhận chi đúng {formatVND(statement?.net_amount_vnd ?? 0)} theo phiếu đã chốt. Không tính lại công hoặc bảng lương tháng.</DialogDescription></DialogHeader>
+        <div className="space-y-1 text-sm">
+          <p>CLB: <strong>{clubName||clubId}</strong></p>
+          <p>Khoảng công đã chốt: {coverageVerified?`${new Date(statement!.covered_from!).toLocaleString('vi-VN')} → ${new Date(statement!.covered_to!).toLocaleString('vi-VN')}`:'Chưa xác minh'}</p>
+          <p>Đã chi: {formatVND(statement?.payment_id?statement.net_amount_vnd:0)} · Còn phải trả: {formatVND(statement?.payment_id?0:statement?.net_amount_vnd??0)}</p>
+          <p className="break-all text-xs text-muted-foreground">Mã phiếu: {statement?.statement_id}</p>
+        </div>
         <label className="space-y-1 text-sm">Phương thức chi<select aria-label="Phương thức chi PT" value={method} disabled={busy || !!paymentPending}
           onChange={event => setMethod(event.target.value as 'cash' | 'bank')} className="min-h-10 w-full rounded border border-border bg-background px-2">
           <option value="cash">Tiền mặt</option><option value="bank">Chuyển khoản</option>
@@ -181,7 +189,7 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
           onChange={event => setReference(event.target.value)} className="min-h-10 w-full rounded border border-border bg-background px-2" /></label>
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setPayConfirm(false)}>Hủy</Button>
-          <Button disabled={busy || !ready} onClick={() => void pay()}>{busy ? 'Đang xác minh…' : paymentPending ? 'Kiểm tra khoản chi PT đã lưu' : 'Xác nhận phát lương'}</Button></DialogFooter>
+          <Button disabled={busy || !ready||!coverageVerified} onClick={() => void pay()}>{busy ? 'Đang xác minh…' : paymentPending ? 'Kiểm tra khoản chi PT đã lưu' : 'Xác nhận phát lương'}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </div>;

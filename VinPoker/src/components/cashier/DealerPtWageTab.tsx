@@ -457,7 +457,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
                   )}
                 </div>
                 {finalizeStatements && !readOnly && <PtStatementControl
-                  clubId={activeClubId} dealerId={d.dealer_id} dealerName={d.full_name} onFinalized={() => { void fetchData(); }}
+                  clubId={activeClubId} clubName={activeClub?.name} dealerId={d.dealer_id} dealerName={d.full_name} onFinalized={() => { void fetchData(); }}
                   canFinalize={canFinalizeForClub}
                 />}
               </div>
