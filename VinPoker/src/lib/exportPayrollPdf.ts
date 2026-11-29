@@ -8,8 +8,9 @@ export async function exportPayrollPdf(
   rows: DealerPayrollRow[],
   clubName: string,
   monthLabel: string,
-  singleDealerId?: string
-): Promise<void> {
+  singleDealerId: string|undefined,
+  delivery:{authorize:()=>Promise<boolean>;isCurrent:()=>boolean},
+): Promise<boolean> {
   // Build printable HTML
   const html = buildPayrollPreviewHtml(rows, clubName, monthLabel, singleDealerId);
 
@@ -64,12 +65,14 @@ export async function exportPayrollPdf(
       const filename = singleDealerId
         ? `phieu-luong-tam-tinh-${period}-${singleDealerId}.pdf`
         : `bang-luong-tam-tinh-${period}.pdf`;
+      if(!await delivery.authorize()||!delivery.isCurrent())return false;
       pdf.save(filename);
     } finally {
       document.body.removeChild(container);
     }
   } catch {
     // Fallback: open print window
+    if(!await delivery.authorize()||!delivery.isCurrent())return false;
     const printWindow = window.open("", "_blank");
     if (!printWindow) throw new Error("Cannot open print window");
     printWindow.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Phiếu lương</title><style>
@@ -85,6 +88,7 @@ export async function exportPayrollPdf(
     printWindow.document.close();
     printWindow.print();
   }
+  return true;
 }
 
 export function buildPayrollPreviewHtml(
