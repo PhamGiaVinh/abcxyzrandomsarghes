@@ -1,7 +1,7 @@
 // Native full-schema local runner. No Supabase/prod connection or schema emulation.
 // PGHOST=127.0.0.1 PGPORT=5548 PGUSER=postgres
 // PGDATABASE=vinpoker_payroll_authority_<suffix> PSQL_BIN=<local psql.exe>
-// node tests/ops/payrollRpcAuthority.local.cjs [native|concurrent]
+// node tests/ops/payrollRpcAuthority.local.cjs [native|concurrent|pt-read]
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const crypto=require('node:crypto'),assert=require('node:assert/strict');
 const env={...process.env,PGCONNECT_TIMEOUT:'5'};
@@ -73,5 +73,13 @@ async function duplicatePrepare(){
 (async()=>{
  const mode=process.argv[2]||'native';
  if(mode==='native'){const native=fs.readFileSync(path.join(__dirname,'payrollRpcAuthority.native.sql'),'utf8').replace('-- FIXTURE',seed.replaceAll('17330000','17410000'));console.log(sql(native).split('\n').at(-1));}
+ else if(mode==='pt-read'){
+  const prefix=crypto.randomBytes(4).toString('hex');
+  assert.equal(sql(`SELECT count(*) FROM auth.users WHERE id::text LIKE '${prefix}-%'`),'0');
+  const fixture=seed.replaceAll('17330000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`);
+  const native=fs.readFileSync(path.join(__dirname,'payrollPtReadAuthority.native.sql'),'utf8')
+   .replaceAll('17420000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`).replace('-- FIXTURE',fixture);
+  console.log(sql(native).split('\n').at(-1));
+ }
  else {assert.equal(mode,'concurrent');const cases=[];for(const kind of ['transition','prepare','mark','reconcile','save','cancel','replay'])cases.push(await revokedWhileWaiting(kind));cases.push(await duplicatePrepare());const result={production:false,database:env.PGDATABASE,result:'PASS',cases};if(env.PAYROLL_AUTHORITY_REPORT)fs.writeFileSync(env.PAYROLL_AUTHORITY_REPORT,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));}
 })().catch(e=>{console.error(String(e.stderr||e.message));process.exitCode=1;});
