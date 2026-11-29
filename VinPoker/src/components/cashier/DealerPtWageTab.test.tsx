@@ -313,7 +313,7 @@ describe('PT verified payment total',()=>{
       return prior(name,...args);
     });
     render(<DealerPtWageTab {...viewProps} finalizeStatements={false}/>);
-    fireEvent.click(await screen.findByRole('button',{name:'Thanh toán',exact:true}));
+    fireEvent.click(await screen.findByRole('button',{name:/^Thanh toán$/}));
     fireEvent.click(screen.getByRole('button',{name:'Xác nhận & reset'}));
     await waitFor(()=>expect(total()).toHaveTextContent('700.000'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -322,7 +322,7 @@ describe('PT verified payment total',()=>{
     const prior=testState.rpc.getMockImplementation()!;
     testState.rpc.mockImplementation((name,...args)=>name==='pay_part_time_balance'?Promise.resolve({data:{amount_vnd:700000},error:null}):prior(name,...args));
     render(<DealerPtWageTab {...viewProps} finalizeStatements={false}/>);
-    fireEvent.click(await screen.findByRole('button',{name:'Thanh toán',exact:true}));
+    fireEvent.click(await screen.findByRole('button',{name:/^Thanh toán$/}));
     fireEvent.click(screen.getByRole('button',{name:'Xác nhận & reset'}));
     await waitFor(()=>expect(screen.getByRole('button',{name:'Xác nhận & reset'})).toBeEnabled());
     expect(total()).toHaveTextContent('—');expect(total()).not.toHaveTextContent('700.000');
@@ -332,7 +332,7 @@ describe('PT verified payment total',()=>{
     let resolvePayment!:(value:unknown)=>void;const prior=testState.rpc.getMockImplementation()!;
     testState.rpc.mockImplementation((name,...args)=>name==='pay_part_time_balance'?new Promise(resolve=>{resolvePayment=resolve;}):prior(name,...args));
     const view=render(<DealerPtWageTab {...viewProps} finalizeStatements={false}/>);
-    fireEvent.click(await screen.findByRole('button',{name:'Thanh toán',exact:true}));
+    fireEvent.click(await screen.findByRole('button',{name:/^Thanh toán$/}));
     fireEvent.click(screen.getByRole('button',{name:'Xác nhận & reset'}));
     await waitFor(()=>expect(resolvePayment).toBeTypeOf('function'));view.unmount();
     const reads=testState.rpc.mock.calls.filter(([name])=>name==='get_club_pt_wages').length;
