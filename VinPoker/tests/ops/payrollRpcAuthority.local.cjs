@@ -1,7 +1,7 @@
 // Native full-schema local runner. No Supabase/prod connection or schema emulation.
 // PGHOST=127.0.0.1 PGPORT=5548 PGUSER=postgres
 // PGDATABASE=vinpoker_payroll_authority_<suffix> PSQL_BIN=<local psql.exe>
-// node tests/ops/payrollRpcAuthority.local.cjs [native|concurrent|pt-read]
+// node tests/ops/payrollRpcAuthority.local.cjs [native|concurrent|pt-read|pt-direct|pt-direct-concurrent]
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const crypto=require('node:crypto'),assert=require('node:assert/strict');
 const env={...process.env,PGCONNECT_TIMEOUT:'5'};
@@ -70,15 +70,56 @@ async function duplicatePrepare(){
   return {kind:'duplicatePrepare',prefix,actualLockWait:true,onePaymentRecord:true,totalVnd:5000000};
  }finally{if(!first.child.stdin.writableEnded)first.child.stdin.end('ROLLBACK;\n');if(second&&!second.child.stdin.writableEnded)second.child.stdin.end('ROLLBACK;\n');await Promise.allSettled([first.done,...(second?[second.done]:[])]);}
 }
+async function directPtConcurrent(kind){
+ const prefix=crypto.randomBytes(4).toString('hex'),id=n=>`${prefix}-0000-4000-8000-${String(n).padStart(12,'0')}`;
+ assert.equal(sql(`SELECT count(*) FROM auth.users WHERE id::text LIKE '${prefix}-%'`),'0');
+ const extra=fs.readFileSync(path.join(__dirname,'payrollPtDirectAuthority.native.sql'),'utf8').split('-- FIXTURE')[1].split('SET LOCAL ROLE service_role;')[0];
+ const fixture=(seed.replaceAll('17330000',prefix)+extra.replaceAll('17430000',prefix)).replaceAll('r02-payroll-',`e05-pt-race-${prefix}-`);
+ sql(`BEGIN;${fixture}INSERT INTO public.club_cashiers(club_id,user_id,granted_by)VALUES('${id(11)}','${id(6)}','${id(1)}'),('${id(11)}','${id(8)}','${id(1)}');INSERT INTO public.user_roles(user_id,role)VALUES('${id(1)}','club_admin');COMMIT;`);
+ const history=()=>sql(`SELECT md5(jsonb_agg(row ORDER BY row::text)::text) FROM(SELECT to_jsonb(p)row FROM public.dealer_payroll p WHERE club_id='${id(11)}' UNION ALL SELECT to_jsonb(p)FROM public.payment_records p WHERE club_id='${id(11)}')s;`);
+ const before=history(),first=connection();let second,released=false;
+ const invoke=(actor,key)=>`SET LOCAL ROLE authenticated;${claims(actor)}SELECT public.pay_part_time_balance('${id(23)}','LOCAL_TEST','NO_REAL_TRANSFER','${key}','native concurrency');`;
+ try{
+  if(kind==='double'){
+   first.child.stdin.write(`BEGIN;${invoke(id(6),'first-'+prefix)}SELECT 'PT_FIRST_PAID';\n`);await marker(first,'PT_FIRST_PAID');
+   second=connection();second.child.stdin.end(`BEGIN;SET LOCAL statement_timeout='15s';${invoke(id(8),'second-'+prefix)}COMMIT;`);
+  }else{
+   const lock=kind.endsWith('policy')?`dealer_pt_wage_policy:${id(11)}`:`pt_wage:${id(23)}`;
+   first.child.stdin.write(`BEGIN;SELECT pg_advisory_xact_lock(hashtext('${lock}'));SELECT 'PT_MUTEX_HELD';\n`);await marker(first,'PT_MUTEX_HELD');
+   second=connection();second.child.stdin.end(`BEGIN;SET LOCAL statement_timeout='15s';${invoke(kind.startsWith('owner')?id(1):id(6),'revoke-'+prefix)}COMMIT;`);
+  }
+  const end=Date.now()+10000;
+  while(sql(`SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%${id(23)}%'`)!=='1'){
+   assert.equal(second.code,undefined,second.error);assert.ok(Date.now()<end,'PT caller did not enter observed lock wait');await delay();
+  }
+  if(kind!=='double'){
+   if(kind.startsWith('owner'))sql(`UPDATE public.clubs SET owner_id='${id(8)}' WHERE id='${id(11)}' AND owner_id='${id(1)}';`);
+   else sql(`DELETE FROM public.club_cashiers WHERE club_id='${id(11)}' AND user_id='${id(6)}';`);
+  }
+  first.child.stdin.end(kind==='double'?'COMMIT;\n':'ROLLBACK;\n');released=true;assert.equal(await first.done,0,first.error);assert.equal(await second.done,3,second.error);
+  assert.match(second.error,kind==='double'?/Balance is zero/:/forbidden/);
+  const paid=sql(`SELECT count(*)||':'||coalesce(sum(amount_vnd),0) FROM public.dealer_pt_wage_payments WHERE dealer_id='${id(23)}';`);
+  const balance=sql(`SELECT public._pt_wage_balance('${id(23)}')->>'balance_vnd';`);
+  assert.equal(paid,kind==='double'?'1:700000':'0:0');assert.equal(balance,kind==='double'?'0':'700000');assert.equal(history(),before);
+  return {kind,prefix,actualLockWait:true,paid,balance,historyUnchanged:true};
+ }finally{
+  if(!released&&second)sql(`SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE '%${id(23)}%' AND query LIKE '%SELECT public.pay_part_time_balance%';`);
+  if(!first.child.stdin.writableEnded)first.child.stdin.end('ROLLBACK;\n');if(second&&!second.child.stdin.writableEnded)second.child.stdin.end('ROLLBACK;\n');await Promise.allSettled([first.done,...(second?[second.done]:[])]);
+ }
+}
 (async()=>{
  const mode=process.argv[2]||'native';
  if(mode==='native'){const native=fs.readFileSync(path.join(__dirname,'payrollRpcAuthority.native.sql'),'utf8').replace('-- FIXTURE',seed.replaceAll('17330000','17410000'));console.log(sql(native).split('\n').at(-1));}
- else if(mode==='pt-read'){
+ else if(mode==='pt-direct-concurrent'){
+  const cases=[];for(const kind of ['double','owner-policy','owner-dealer','cashier-policy','cashier-dealer'])cases.push(await directPtConcurrent(kind));
+  console.log(JSON.stringify({production:false,result:'PASS',cases}));
+ }
+ else if(mode==='pt-read'||mode==='pt-direct'){
   const prefix=crypto.randomBytes(4).toString('hex');
   assert.equal(sql(`SELECT count(*) FROM auth.users WHERE id::text LIKE '${prefix}-%'`),'0');
   const fixture=seed.replaceAll('17330000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`);
-  const native=fs.readFileSync(path.join(__dirname,'payrollPtReadAuthority.native.sql'),'utf8')
-   .replaceAll('17420000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`).replace('-- FIXTURE',fixture);
+  const native=fs.readFileSync(path.join(__dirname,mode==='pt-read'?'payrollPtReadAuthority.native.sql':'payrollPtDirectAuthority.native.sql'),'utf8')
+   .replaceAll(mode==='pt-read'?'17420000':'17430000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`).replace('-- FIXTURE',fixture);
   console.log(sql(native).split('\n').at(-1));
  }
  else {assert.equal(mode,'concurrent');const cases=[];for(const kind of ['transition','prepare','mark','reconcile','save','cancel','replay'])cases.push(await revokedWhileWaiting(kind));cases.push(await duplicatePrepare());const result={production:false,database:env.PGDATABASE,result:'PASS',cases};if(env.PAYROLL_AUTHORITY_REPORT)fs.writeFileSync(env.PAYROLL_AUTHORITY_REPORT,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));}

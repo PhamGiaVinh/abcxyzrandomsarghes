@@ -294,7 +294,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
           ) : history.map((h, i) => (
             <div key={i} className="flex items-center justify-between px-4 py-3">
               <span className="text-[13px] text-muted-foreground">
-                {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank_transfer" ? "Chuyển khoản" : "Tiền mặt"}` : ""}
+                {new Date(h.paid_at).toLocaleDateString("vi-VN")}{` · ${h.payment_method === "bank_transfer" || h.payment_method === "bank" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : "Chưa xác minh phương thức"}`}
               </span>
               <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
             </div>

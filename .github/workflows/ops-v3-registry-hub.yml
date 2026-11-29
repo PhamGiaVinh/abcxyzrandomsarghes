@@ -12,12 +12,15 @@ on:
       - "VinPoker/src/hooks/useDealerControlClubScope*"
       - "VinPoker/src/hooks/usePayrollClubAuthority*"
       - "VinPoker/src/components/cashier/DealerPayrollTab*"
+      - "VinPoker/src/components/dealer-app/salary/DealerSalaryScreen*"
       - "VinPoker/src/lib/exportPayrollPdf*"
       - "VinPoker/src/pages/DealerSwingDashboard*"
       - "VinPoker/tests/ops/dealerControlInvite.native.sql"
       - "VinPoker/tests/ops/payrollStorageAuthority*"
       - "VinPoker/tests/ops/payrollRpcAuthority*"
       - "VinPoker/tests/ops/payrollPtReadAuthority*"
+      - "VinPoker/tests/ops/payrollPtDirectAuthority*"
+      - "VinPoker/supabase/pending-migrations/20261129192819_payroll_pt_direct_payment_club_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261129191105_payroll_pt_read_club_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261129172208_payroll_club_rpc_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261126234643_payroll_period_table_authority_v1.sql"
@@ -75,6 +78,7 @@ jobs:
           src/pages/DealerSwingDashboard.scope.test.tsx
           src/hooks/usePayrollClubAuthority.test.tsx
           src/components/cashier/DealerPayrollTab.read.test.tsx
+          src/components/dealer-app/salary/DealerSalaryScreen.test.tsx
           src/lib/exportPayrollPdf.authority.test.ts
           tests/ops/clubOperatorInvite.contract.test.ts
           tests/floorProduction/floorDbEdgeContracts.test.ts
@@ -104,6 +108,8 @@ jobs:
           src/hooks/usePayrollClubAuthority.test.tsx
           src/lib/exportPayrollPdf.ts
           src/lib/exportPayrollPdf.authority.test.ts
+          src/components/dealer-app/salary/DealerSalaryScreen.tsx
+          src/components/dealer-app/salary/DealerSalaryScreen.test.tsx
           src/pages/DealerSwingDashboard.tsx
           src/pages/DealerSwingDashboard.scope.test.tsx
           src/ops/clubAdmin/clubOperatorInviteModel.ts
