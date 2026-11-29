@@ -5,10 +5,12 @@ import DealerPtWageTab from "./DealerPtWageTab";
 const testState = vi.hoisted(() => ({
   auth: { isAdmin: true, isClubAdmin: false, isClubOwner: false },
   rpc: vi.fn(),
+  actor:'11111111-1111-4111-8111-111111111111',
+  session:null as {access_token:string}|null,
 }));
 
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ ...testState.auth,
-  user: { id: '11111111-1111-4111-8111-111111111111' }, session: null }) }));
+  user: { id: testState.actor }, session: testState.session }) }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { rpc: (...args: unknown[]) => testState.rpc(...args) },
 }));
@@ -18,6 +20,7 @@ const clubs = [{ id: "club-1", name: "HSOP" }];
 describe("DealerPtWageTab policy control", () => {
   afterEach(() => {cleanup();vi.useRealTimers();});
   beforeEach(() => {
+    testState.actor='11111111-1111-4111-8111-111111111111';testState.session=null;
     testState.auth = { isAdmin: true, isClubAdmin: false, isClubOwner: false };
     testState.rpc.mockReset();
     testState.rpc.mockImplementation((fn: string) => {
@@ -233,3 +236,107 @@ describe("DealerPtWageTab policy control", () => {
     expect(screen.getByLabelText('Mã tham chiếu chi PT')).toHaveValue('KEEP_LOCAL_TEST');
     expect(testState.rpc.mock.calls.some(([name])=>name==='pay_finalized_part_time_payroll_statement')).toBe(false);
   });});
+
+describe('PT verified payment total',()=>{
+  const club='22222222-2222-4222-8222-222222222222',dealer='33333333-3333-4333-8333-333333333333';
+  const payment='77777777-7777-4777-8777-777777777777';
+  const frozen={statement_id:'44444444-4444-4444-8444-444444444444',request_id:'55555555-5555-4555-8555-555555555555',
+    club_id:club,dealer_id:dealer,state:'finalized',net_amount_vnd:700000,finalized_at:'2026-10-31T10:00:00+07:00',
+    covered_from:'2026-10-31T00:00:00+07:00',covered_to:'2026-10-31T10:00:00+07:00',payment_id:null,statement_hash:'a'.repeat(64)};
+  const viewProps={clubIds:[club],clubs:[{id:club,name:'A TEST'}],finalizeStatements:true};
+  const total=()=>screen.getByText(/Đã (trả|xác minh chi)/).parentElement!;
+  let paid=false;
+  beforeEach(()=>{sessionStorage.clear();testState.rpc.mockReset();testState.actor='11111111-1111-4111-8111-111111111111';testState.session=null;
+    testState.auth={isAdmin:false,isClubAdmin:false,isClubOwner:true};paid=false;
+    testState.rpc.mockImplementation(async(name:string)=>{
+      if(name==='get_club_pt_wages')return {data:{dealers:[{dealer_id:dealer,full_name:'PT VERIFIED TEST',hourly_rate_vnd:70000,
+        accrued_minutes:paid?0:600,balance_vnd:paid?0:700000,last_reset_at:null,current_shift_open:false,current_shift_start:null,last_payment:null}]},error:null};
+      if(name==='get_part_time_payroll_statement_status_v1')return {data:{...frozen,payment_id:paid?payment:null},error:null};
+      if(name==='pay_finalized_part_time_payroll_statement'){paid=true;throw Error('lost response after commit');}
+      return {data:{},error:null};
+    });
+  });
+  afterEach(()=>{cleanup();vi.useRealTimers();});
+  it('counts the server-verified finalized receipt after a lost write response, once across refocus',async()=>{
+    render(<DealerPtWageTab {...viewProps}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Phát lương và tất toán'}));
+    fireEvent.click(screen.getByRole('button',{name:'Xác nhận phát lương'}));
+    await screen.findByText(/Mã chứng từ:/);
+    expect(total()).toHaveTextContent('700.000');
+    await act(async()=>{window.dispatchEvent(new Event('focus'));await Promise.resolve();await Promise.resolve();});
+    expect(total()).toHaveTextContent('700.000');
+    expect(total()).not.toHaveTextContent('1.400.000');
+    expect(testState.rpc.mock.calls.filter(([n])=>n==='pay_finalized_part_time_payroll_statement')).toHaveLength(1);
+  });
+  it('counts an already-paid receipt verified on entry without sending another payment',async()=>{
+    paid=true;render(<DealerPtWageTab {...viewProps}/>);await screen.findByText(/Mã chứng từ:/);
+    expect(total()).toHaveTextContent('700.000');
+    await act(async()=>{window.dispatchEvent(new Event('focus'));await Promise.resolve();await Promise.resolve();});
+    expect(total()).toHaveTextContent('700.000');
+    expect(testState.rpc.mock.calls.some(([n])=>n.startsWith('pay_'))).toBe(false);
+  });
+  it('removes the prior session total immediately and ignores its late verification',async()=>{
+    paid=true;const view=render(<DealerPtWageTab {...viewProps}/>);await screen.findByText(/Mã chứng từ:/);
+    expect(total()).toHaveTextContent('700.000');
+    let resolveOld!:(value:unknown)=>void;
+    const prior=testState.rpc.getMockImplementation()!;let blocked=false;
+    testState.rpc.mockImplementation((name,...args)=>{
+      if(name==='get_part_time_payroll_statement_status_v1'&&!blocked){blocked=true;return new Promise(resolve=>{resolveOld=resolve;});}
+      return prior(name,...args);
+    });
+    await act(async()=>{window.dispatchEvent(new Event('focus'));await Promise.resolve();});
+    await waitFor(()=>expect(resolveOld).toBeTypeOf('function'));
+    testState.session={access_token:'new-PT-session'};testState.rpc.mockReturnValue(new Promise(()=>{}));
+    view.rerender(<DealerPtWageTab {...viewProps}/>);
+    expect(total()).not.toHaveTextContent('700.000');
+    await act(async()=>{resolveOld({data:{...frozen,payment_id:payment},error:null});await Promise.resolve();});
+    expect(total()).not.toHaveTextContent('700.000');
+  });
+  it('keeps receipts in their verified club and does not double them after returning',async()=>{
+    paid=true;const clubB='88888888-8888-4888-8888-888888888888',prior=testState.rpc.getMockImplementation()!;
+    testState.rpc.mockImplementation((name,args)=>{
+      if(name==='get_club_pt_wages'&&args?.p_club_id===clubB)return Promise.resolve({data:{dealers:[]},error:null});
+      if(name==='get_part_time_payroll_statement_status_v1'&&args?.p_club_id===clubB)return Promise.resolve({data:null,error:null});
+      return prior(name,args);
+    });
+    render(<DealerPtWageTab {...viewProps} clubIds={[club,clubB]} clubs={[{id:club,name:'A TEST'},{id:clubB,name:'B TEST'}]}/>);
+    await screen.findByText(/Mã chứng từ:/);expect(total()).toHaveTextContent('700.000');
+    fireEvent.click(screen.getByRole('combobox'));fireEvent.click(screen.getByRole('option',{name:'B TEST'}));
+    await screen.findByText('Chưa có dealer part-time đang hoạt động');expect(total()).not.toHaveTextContent('700.000');
+    fireEvent.click(screen.getByRole('combobox'));fireEvent.click(screen.getByRole('option',{name:'A TEST'}));
+    await screen.findByText(/Mã chứng từ:/);expect(total()).toHaveTextContent('700.000');expect(total()).not.toHaveTextContent('1.400.000');
+  });
+  it('counts a validated legacy direct receipt through the same receipt total',async()=>{
+    const prior=testState.rpc.getMockImplementation()!;
+    testState.rpc.mockImplementation((name,...args)=>{
+      if(name==='pay_part_time_balance'){paid=true;return Promise.resolve({data:{payment_id:payment,amount_vnd:700000,idempotent:false},error:null});}
+      return prior(name,...args);
+    });
+    render(<DealerPtWageTab {...viewProps} finalizeStatements={false}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Thanh toán',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Xác nhận & reset'}));
+    await waitFor(()=>expect(total()).toHaveTextContent('700.000'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('does not turn an incomplete legacy response into a verified zero or amount',async()=>{
+    const prior=testState.rpc.getMockImplementation()!;
+    testState.rpc.mockImplementation((name,...args)=>name==='pay_part_time_balance'?Promise.resolve({data:{amount_vnd:700000},error:null}):prior(name,...args));
+    render(<DealerPtWageTab {...viewProps} finalizeStatements={false}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Thanh toán',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Xác nhận & reset'}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Xác nhận & reset'})).toBeEnabled());
+    expect(total()).toHaveTextContent('—');expect(total()).not.toHaveTextContent('700.000');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+  it('does not refresh a disposed legacy view after its payment response arrives',async()=>{
+    let resolvePayment!:(value:unknown)=>void;const prior=testState.rpc.getMockImplementation()!;
+    testState.rpc.mockImplementation((name,...args)=>name==='pay_part_time_balance'?new Promise(resolve=>{resolvePayment=resolve;}):prior(name,...args));
+    const view=render(<DealerPtWageTab {...viewProps} finalizeStatements={false}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Thanh toán',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Xác nhận & reset'}));
+    await waitFor(()=>expect(resolvePayment).toBeTypeOf('function'));view.unmount();
+    const reads=testState.rpc.mock.calls.filter(([name])=>name==='get_club_pt_wages').length;
+    await act(async()=>{resolvePayment({data:{payment_id:payment,amount_vnd:700000},error:null});await Promise.resolve();});
+    expect(testState.rpc.mock.calls.filter(([name])=>name==='get_club_pt_wages')).toHaveLength(reads);
+  });
+});

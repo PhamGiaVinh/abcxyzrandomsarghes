@@ -10,9 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { ptStatementReceiptSchema as Receipt, loadPtStatementPayment, retainPtStatementPayment,
   clearPtStatementPayment, submitPtStatementPayment, type PtStatementReceipt as Statement,
-  type PtStatementPaymentIntent,hasVerifiedPtCoverage } from '@/lib/ptStatementPayment';
+  type PtStatementPaymentIntent,type VerifiedPtPayment,hasVerifiedPtCoverage } from '@/lib/ptStatementPayment';
 
-type Props = { clubId: string; clubName?:string;dealerId: string; dealerName: string; onFinalized: () => void; canFinalize?: boolean };
+type Props = { clubId: string; clubName?:string;dealerId: string; dealerName: string; onFinalized: () => void; canFinalize?: boolean;onPaymentVerified?:(receipt:VerifiedPtPayment)=>void };
 type Rpc = (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>;
 
 export function PtStatementControl(props: Props) {
@@ -21,7 +21,7 @@ export function PtStatementControl(props: Props) {
   return <ScopedControl key={JSON.stringify([user.id, sessionReadEpoch(session), props.clubId, props.dealerId])} {...props} actorId={user.id} />;
 }
 
-function ScopedControl({ clubId,clubName, dealerId, dealerName, actorId, onFinalized, canFinalize = true }: Props & { actorId: string }) {
+function ScopedControl({ clubId,clubName, dealerId, dealerName, actorId, onFinalized,onPaymentVerified, canFinalize = true }: Props & { actorId: string }) {
   const storageKey = `vinpoker:pt-statement:v1:${actorId}:${clubId}:${dealerId}`;
   const alive = useRef(true);
   const inFlight = useRef(false);
@@ -59,6 +59,7 @@ function ScopedControl({ clubId,clubName, dealerId, dealerName, actorId, onFinal
         || row.statement_hash !== payment.statement.statement_hash)) throw Error('PT_PAYMENT_STATEMENT_CHANGED');
       if (!alive.current) return;
       setStatement(row); setReady(true); setError(null);
+      if(row?.payment_id&&!['voided','replaced'].includes(row.state)&&hasVerifiedPtCoverage(row))onPaymentVerified?.({paymentId:row.payment_id,amountVnd:row.net_amount_vnd});
     } catch {
       if (alive.current) setError('Chưa xác minh được phiếu PT. Hãy tải lại trước khi chốt.');
     }
@@ -138,7 +139,9 @@ function ScopedControl({ clubId,clubName, dealerId, dealerName, actorId, onFinal
       const paid = await submitPtStatementPayment((name, args) => (supabase.rpc as unknown as Rpc)(name, args), intent, () => alive.current);
       if (!alive.current) return;
       clearPtStatementPayment(sessionStorage, intent);
-      setStatement(paid); setPaymentPending(null); setPayConfirm(false); onFinalized();
+      setStatement(paid); setPaymentPending(null); setPayConfirm(false);
+      if(paid.payment_id)onPaymentVerified?.({paymentId:paid.payment_id,amountVnd:paid.net_amount_vnd});
+      onFinalized();
     } catch {
       if (alive.current) setError('Chưa xác minh được khoản chi. Giữ nguyên yêu cầu và đối chiếu trước khi chi thêm.');
     } finally {

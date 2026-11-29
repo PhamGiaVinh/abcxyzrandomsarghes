@@ -1,6 +1,7 @@
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef,useMemo } from "react";
+import {z} from 'zod';
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,6 +29,8 @@ import {
 import DealerPtWageGlobalPolicyControl from "@/components/cashier/DealerPtWageGlobalPolicyControl";
 import { useAuth } from "@/hooks/useAuth";
 import { PtStatementControl } from "./PtStatementControl";
+import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
+import type {VerifiedPtPayment} from '@/lib/ptStatementPayment';
 import { RefreshCw, Loader2, Clock, Coins, Wallet, Info, ShieldCheck, ShieldOff } from "lucide-react";
 
 /**
@@ -102,7 +105,7 @@ function fmtHMS(ms: number): string {
 }
 
 export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, finalizeStatements = false, ownerClubIds }: Props) {
-  const { isAdmin, isClubAdmin, isClubOwner } = useAuth();
+  const { user,session,isAdmin, isClubAdmin, isClubOwner } = useAuth();
   const [clubFilter, setClubFilter] = useState<string>(clubIds[0] ?? "");
   const activeClubId = clubFilter || clubIds[0] || "";
 
@@ -120,7 +123,23 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
   const globalPolicySequenceRef = useRef(0);
   const activeClubIdRef = useRef(activeClubId);
   const [nowMs, setNowMs] = useState<number>(Date.now());
-  const [paidSession, setPaidSession] = useState(0);
+  const receiptContext=JSON.stringify([user?.id??null,sessionReadEpoch(session),activeClubId]);
+  const receiptScope=useMemo(()=>({context:receiptContext}),[receiptContext]);
+  const receiptScopeRef=useRef(receiptScope);receiptScopeRef.current=receiptScope;
+  const receiptMounted=useRef(true);
+  useEffect(()=>{receiptMounted.current=true;return()=>{receiptMounted.current=false;};},[]);
+  const [verifiedReceipts,setVerifiedReceipts]=useState<{scope:typeof receiptScope|null;amounts:Record<string,number>}>({scope:null,amounts:{}});
+  const noteVerifiedPayment=useCallback((receipt:VerifiedPtPayment)=>{
+    if(!receiptMounted.current||receiptScope!==receiptScopeRef.current)return;
+    setVerifiedReceipts(old=>{
+      if(!receiptMounted.current||receiptScope!==receiptScopeRef.current)return old;
+      const amounts=old.scope===receiptScope?old.amounts:{};
+      if(Object.prototype.hasOwnProperty.call(amounts,receipt.paymentId))return old;
+      return {scope:receiptScope,amounts:{...amounts,[receipt.paymentId]:receipt.amountVnd}};
+    });
+  },[receiptScope]);
+  const paidSession=verifiedReceipts.scope===receiptScope?Object.values(verifiedReceipts.amounts).reduce((sum,amount)=>sum+amount,0):0;
+  const verifiedReceiptCount=verifiedReceipts.scope===receiptScope?Object.keys(verifiedReceipts.amounts).length:0;
 
   // pay dialog
   const [payOpen, setPayOpen] = useState(false);
@@ -128,6 +147,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
   const [payMethod, setPayMethod] = useState("cash");
   const [payRef, setPayRef] = useState("");
   const [paying, setPaying] = useState(false);
+  useEffect(()=>{setPayOpen(false);setPayDealer(null);setPaying(false);},[receiptScope]);
 
   // Policy changes are never bulk-applied from the client. Each selected club
   // gets a separately authorized RPC call and audit reason.
@@ -299,6 +319,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
 
   const handlePay = useCallback(async () => {
     if (!payDealer || readOnly || finalizeStatements) return;
+    const scope=receiptScope;
     setPaying(true);
     try {
       const key =
@@ -313,18 +334,19 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
         p_note: null,
       });
       if (rpcError) throw rpcError;
-      const result = (data ?? {}) as { amount_vnd?: number; idempotent?: boolean };
-      const amt = Number(result.amount_vnd ?? 0);
-      if (!result.idempotent) setPaidSession((p) => p + amt);
+      if(!receiptMounted.current||scope!==receiptScopeRef.current)return;
+      const result=z.object({payment_id:z.string().uuid(),amount_vnd:z.number().int().nonnegative()}).parse(data);
+      const amt=result.amount_vnd;
+      noteVerifiedPayment({paymentId:result.payment_id,amountVnd:amt});
       toast.success(`Đã thanh toán ${formatVND(amt)} cho ${payDealer.full_name}`);
       setPayOpen(false);
       await fetchData();
     } catch (e: unknown) {
-      toast.error(rpcErrorMessage(e, "Lỗi thanh toán"));
+      if(receiptMounted.current&&scope===receiptScopeRef.current)toast.error(rpcErrorMessage(e, "Lỗi thanh toán"));
     } finally {
-      setPaying(false);
+      if(receiptMounted.current&&scope===receiptScopeRef.current)setPaying(false);
     }
-  }, [payDealer, payMethod, payRef, nowMs, fetchData, readOnly, finalizeStatements]);
+  }, [payDealer, payMethod, payRef, nowMs, fetchData, readOnly, finalizeStatements,receiptScope,noteVerifiedPayment]);
 
   return (
     <div className="h-full flex flex-col gap-3">
@@ -381,8 +403,9 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
           <div className="text-base font-semibold text-amber-400 font-mono">{formatVND(totalUnpaid)}</div>
         </div>
         <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-2.5">
-          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">Đã trả (phiên này)</div>
-          <div className="text-base font-semibold text-emerald-400 font-mono">{formatVND(paidSession)}</div>
+          <div className="text-[11px] text-zinc-500 uppercase tracking-wider">Đã xác minh chi (lượt này)</div>
+          <div className="text-base font-semibold text-emerald-400 font-mono">{verifiedReceiptCount?formatVND(paidSession):'—'}</div>
+          <div className="text-[11px] text-zinc-500">{verifiedReceiptCount?`${verifiedReceiptCount} biên nhận đã xác minh trong lượt xem`:'Chưa có biên nhận chi được xác minh'}</div>
         </div>
       </div>}
 
@@ -458,6 +481,7 @@ export default function DealerPtWageTab({ clubIds, clubs, readOnly = false, fina
                 </div>
                 {finalizeStatements && !readOnly && <PtStatementControl
                   clubId={activeClubId} clubName={activeClub?.name} dealerId={d.dealer_id} dealerName={d.full_name} onFinalized={() => { void fetchData(); }}
+                  onPaymentVerified={noteVerifiedPayment}
                   canFinalize={canFinalizeForClub}
                 />}
               </div>

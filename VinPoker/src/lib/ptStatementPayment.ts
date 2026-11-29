@@ -11,6 +11,7 @@ export const ptStatementReceiptSchema = z.object({
   covered_to:z.string().datetime({offset:true}).optional(),
 });
 export type PtStatementReceipt = z.infer<typeof ptStatementReceiptSchema>;
+export type VerifiedPtPayment={paymentId:string;amountVnd:number};
 export function hasVerifiedPtCoverage(row:PtStatementReceipt){
   return !!row.covered_from&&!!row.covered_to
     &&Date.parse(row.covered_from)<=Date.parse(row.covered_to);
