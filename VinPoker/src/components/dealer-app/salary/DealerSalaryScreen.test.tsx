@@ -59,6 +59,19 @@ describe("DealerSalaryScreen live PT balance", () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['bank','Chuyển khoản'],['bank_transfer','Chuyển khoản'],['cash','Tiền mặt'],
+    [null,'Chưa xác minh phương thức'],['LOCAL_TEST','Chưa xác minh phương thức'],
+  ])('shows the stored payment method %s without assuming cash',async(method,label)=>{
+    testState.rpc.mockResolvedValue({data:{...closedPt,recent_payments:[{
+      id:'payment-700k',amount_vnd:700000,paid_at:'2026-08-10T07:00:00.000Z',payment_method:method,
+    }]},error:null});
+    render(<DealerSalaryScreen/>);
+    await act(async()=>{await Promise.resolve();await Promise.resolve();});
+    expect(screen.getByText(new RegExp(label))).toBeInTheDocument();
+    if(method!=='cash')expect(screen.queryByText(/Tiền mặt/)).toBeNull();
+  });
+
   it("re-renders the server-backed wage after one second", async () => {
     render(<DealerSalaryScreen />);
 
