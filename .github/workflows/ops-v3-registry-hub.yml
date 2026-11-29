@@ -13,6 +13,8 @@ on:
       - "VinPoker/src/pages/DealerSwingDashboard*"
       - "VinPoker/tests/ops/dealerControlInvite.native.sql"
       - "VinPoker/tests/ops/payrollStorageAuthority*"
+      - "VinPoker/tests/ops/payrollRpcAuthority*"
+      - "VinPoker/supabase/pending-migrations/20261129172208_payroll_club_rpc_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261126234643_payroll_period_table_authority_v1.sql"
       - "VinPoker/scripts/security/check-ops-v3-shell-text.mjs"
       - "VinPoker/e2e/ops-v3-hub.mock.spec.ts"
@@ -46,6 +48,9 @@ jobs:
           npm run check:ops-boundary
           npm run check:ops-money-boundary
           npm run check:ops-v3-shell-text
+          npm run check:migration-catalog
+          npm run check:migration-control
+          node --check tests/ops/payrollRpcAuthority.local.cjs
           git diff --check
       - name: Run registry and compatibility tests
         working-directory: VinPoker
