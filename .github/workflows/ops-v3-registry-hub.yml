@@ -17,6 +17,8 @@ on:
       - "VinPoker/tests/ops/dealerControlInvite.native.sql"
       - "VinPoker/tests/ops/payrollStorageAuthority*"
       - "VinPoker/tests/ops/payrollRpcAuthority*"
+      - "VinPoker/tests/ops/payrollPtReadAuthority*"
+      - "VinPoker/supabase/pending-migrations/20261129191105_payroll_pt_read_club_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261129172208_payroll_club_rpc_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261126234643_payroll_period_table_authority_v1.sql"
       - "VinPoker/scripts/security/check-ops-v3-shell-text.mjs"
