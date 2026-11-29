@@ -12,6 +12,9 @@ on:
       - "VinPoker/src/hooks/useDealerControlClubScope*"
       - "VinPoker/src/hooks/usePayrollClubAuthority*"
       - "VinPoker/src/components/cashier/DealerPayrollTab*"
+      - "VinPoker/src/components/cashier/DealerPtWageTab*"
+      - "VinPoker/src/components/cashier/PtStatementControl*"
+      - "VinPoker/src/lib/ptStatementPayment*"
       - "VinPoker/src/components/dealer-app/salary/DealerSalaryScreen*"
       - "VinPoker/src/lib/exportPayrollPdf*"
       - "VinPoker/src/pages/DealerSwingDashboard*"
@@ -20,6 +23,8 @@ on:
       - "VinPoker/tests/ops/payrollRpcAuthority*"
       - "VinPoker/tests/ops/payrollPtReadAuthority*"
       - "VinPoker/tests/ops/payrollPtDirectAuthority*"
+      - "VinPoker/tests/ops/payrollPtStatementContext*"
+      - "VinPoker/supabase/pending-migrations/20261129195550_payroll_pt_statement_covered_context_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261129192819_payroll_pt_direct_payment_club_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261129191105_payroll_pt_read_club_authority_v1.sql"
       - "VinPoker/supabase/pending-migrations/20261129172208_payroll_club_rpc_authority_v1.sql"
@@ -78,6 +83,9 @@ jobs:
           src/pages/DealerSwingDashboard.scope.test.tsx
           src/hooks/usePayrollClubAuthority.test.tsx
           src/components/cashier/DealerPayrollTab.read.test.tsx
+          src/components/cashier/DealerPtWageTab.test.tsx
+          src/components/cashier/PtStatementControl.test.tsx
+          src/lib/ptStatementPayment.test.ts
           src/components/dealer-app/salary/DealerSalaryScreen.test.tsx
           src/lib/exportPayrollPdf.authority.test.ts
           tests/ops/clubOperatorInvite.contract.test.ts
@@ -107,6 +115,12 @@ jobs:
           src/hooks/usePayrollClubAuthority.ts
           src/hooks/usePayrollClubAuthority.test.tsx
           src/lib/exportPayrollPdf.ts
+          src/components/cashier/DealerPtWageTab.tsx
+          src/components/cashier/DealerPtWageTab.test.tsx
+          src/components/cashier/PtStatementControl.tsx
+          src/components/cashier/PtStatementControl.test.tsx
+          src/lib/ptStatementPayment.ts
+          src/lib/ptStatementPayment.test.ts
           src/lib/exportPayrollPdf.authority.test.ts
           src/components/dealer-app/salary/DealerSalaryScreen.tsx
           src/components/dealer-app/salary/DealerSalaryScreen.test.tsx

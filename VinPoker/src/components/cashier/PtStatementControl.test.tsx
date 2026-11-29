@@ -6,14 +6,31 @@ const state = vi.hoisted(() => ({ actor: '11111111-1111-4111-8111-111111111111',
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: state.actor }, session: null }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: state.rpc } }));
 const club = '22222222-2222-4222-8222-222222222222', dealer = '33333333-3333-4333-8333-333333333333';
-const props = () => ({ clubId: club, dealerId: dealer, dealerName: 'Dealer TEST', onFinalized: vi.fn() });
+const props = () => ({ clubId: club, clubName:'CLB A TEST', dealerId: dealer, dealerName: 'Dealer TEST', onFinalized: vi.fn() });
 const receipt = (request: string) => ({ statement_id: '44444444-4444-4444-8444-444444444444', request_id: request,
   club_id: club, dealer_id: dealer, state: 'finalized', net_amount_vnd: 102478,
-  finalized_at: '2026-10-30T10:00:00+07:00', payment_id: null, statement_hash: 'a'.repeat(64) });
+  finalized_at: '2026-10-30T10:00:00+07:00', covered_from:'2026-10-30T00:00:00+07:00',covered_to:'2026-10-30T10:00:00+07:00',payment_id: null, statement_hash: 'a'.repeat(64) });
 const key = () => `vinpoker:pt-statement:v1:${state.actor}:${club}:${dealer}`;
 beforeEach(() => { sessionStorage.clear(); state.actor = '11111111-1111-4111-8111-111111111111'; state.rpc.mockReset(); });
 
 describe('cashier pays the finalized PT statement', () => {
+  it('shows club, recipient and verified covered interval before payment',async()=>{
+    state.rpc.mockResolvedValue({data:receipt('55555555-5555-4555-8555-555555555555'),error:null});
+    render(<PtStatementControl {...props()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Phát lương và tất toán'}));
+    expect(screen.getByText('CLB A TEST')).toBeInTheDocument();
+    expect(screen.getByText(/Khoảng công đã chốt/)).toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'Phát lương và tất toán cho Dealer TEST'})).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Xác nhận phát lương'})).toBeEnabled();
+  });
+  it('keeps payment disabled when an older reader omits covered interval',async()=>{
+    const row=receipt('55555555-5555-4555-8555-555555555555');
+    const {covered_from,covered_to,...legacy}=row;void covered_from;void covered_to;
+    state.rpc.mockResolvedValue({data:legacy,error:null});render(<PtStatementControl {...props()}/>);
+    expect(await screen.findByRole('button',{name:'Phát lương và tất toán'})).toBeDisabled();
+    expect(screen.getByText(/Chưa xác minh được khoảng công/)).toBeInTheDocument();
+    expect(state.rpc.mock.calls.some(([n])=>n.startsWith('pay_'))).toBe(false);
+  });
   it('lets the cashier pay a frozen statement and reconciles a lost response without calling the legacy balance API', async () => {
     const frozen = receipt('55555555-5555-4555-8555-555555555555');
     let paid: string | null = null;

@@ -222,7 +222,7 @@ describe("DealerPtWageTab policy control", () => {
       last_reset_at:null,current_shift_open:false,current_shift_start:null,last_payment:null}]}:
       name==='get_part_time_payroll_statement_status_v1'?{statement_id:'44444444-4444-4444-8444-444444444444',
       request_id:'55555555-5555-4555-8555-555555555555',club_id:club,dealer_id:dealer,state:'finalized',net_amount_vnd:1000,
-      finalized_at:'2026-10-31T10:00:00+07:00',payment_id:null,statement_hash:'a'.repeat(64)}:{},error:null}));
+      finalized_at:'2026-10-31T10:00:00+07:00',covered_from:'2026-10-31T00:00:00+07:00',covered_to:'2026-10-31T10:00:00+07:00',payment_id:null,statement_hash:'a'.repeat(64)}:{},error:null}));
     render(<DealerPtWageTab clubIds={[club]} clubs={[{id:club,name:'TEST'}]} finalizeStatements/>);
     await act(async()=>vi.advanceTimersByTimeAsync(1));
     fireEvent.click(screen.getByRole('button',{name:'Phát lương và tất toán'}));

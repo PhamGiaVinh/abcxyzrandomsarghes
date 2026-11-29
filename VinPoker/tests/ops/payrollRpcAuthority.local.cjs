@@ -1,7 +1,7 @@
 // Native full-schema local runner. No Supabase/prod connection or schema emulation.
 // PGHOST=127.0.0.1 PGPORT=5548 PGUSER=postgres
 // PGDATABASE=vinpoker_payroll_authority_<suffix> PSQL_BIN=<local psql.exe>
-// node tests/ops/payrollRpcAuthority.local.cjs [native|concurrent|pt-read|pt-direct|pt-direct-concurrent]
+// node tests/ops/payrollRpcAuthority.local.cjs [native|concurrent|pt-read|pt-direct|pt-direct-concurrent|pt-context]
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const crypto=require('node:crypto'),assert=require('node:assert/strict');
 const env={...process.env,PGCONNECT_TIMEOUT:'5'};
@@ -114,12 +114,14 @@ async function directPtConcurrent(kind){
   const cases=[];for(const kind of ['double','owner-policy','owner-dealer','cashier-policy','cashier-dealer'])cases.push(await directPtConcurrent(kind));
   console.log(JSON.stringify({production:false,result:'PASS',cases}));
  }
- else if(mode==='pt-read'||mode==='pt-direct'){
+ else if(mode==='pt-read'||mode==='pt-direct'||mode==='pt-context'){
   const prefix=crypto.randomBytes(4).toString('hex');
   assert.equal(sql(`SELECT count(*) FROM auth.users WHERE id::text LIKE '${prefix}-%'`),'0');
   const fixture=seed.replaceAll('17330000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`);
-  const native=fs.readFileSync(path.join(__dirname,mode==='pt-read'?'payrollPtReadAuthority.native.sql':'payrollPtDirectAuthority.native.sql'),'utf8')
-   .replaceAll(mode==='pt-read'?'17420000':'17430000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`).replace('-- FIXTURE',fixture);
+  const file=mode==='pt-read'?'payrollPtReadAuthority.native.sql':mode==='pt-direct'?'payrollPtDirectAuthority.native.sql':'payrollPtStatementContext.native.sql';
+  let native=fs.readFileSync(path.join(__dirname,file),'utf8')
+   .replaceAll(mode==='pt-read'?'17420000':mode==='pt-direct'?'17430000':'17440000',prefix).replaceAll('r02-payroll-',`e05-pt-${prefix}-`).replace('-- FIXTURE',fixture);
+  if(mode==='pt-context')native=native.replace('-- PT_FIXTURE',fs.readFileSync(path.join(__dirname,'payrollPtDirectAuthority.native.sql'),'utf8').split('-- FIXTURE')[1].split('SET LOCAL ROLE service_role;')[0].replaceAll('17430000',prefix));
   console.log(sql(native).split('\n').at(-1));
  }
  else {assert.equal(mode,'concurrent');const cases=[];for(const kind of ['transition','prepare','mark','reconcile','save','cancel','replay'])cases.push(await revokedWhileWaiting(kind));cases.push(await duplicatePrepare());const result={production:false,database:env.PGDATABASE,result:'PASS',cases};if(env.PAYROLL_AUTHORITY_REPORT)fs.writeFileSync(env.PAYROLL_AUTHORITY_REPORT,JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));}
