@@ -14,6 +14,12 @@ const key = () => `vinpoker:pt-statement:v1:${state.actor}:${club}:${dealer}`;
 beforeEach(() => { sessionStorage.clear(); state.actor = '11111111-1111-4111-8111-111111111111'; state.rpc.mockReset(); });
 
 describe('cashier pays the finalized PT statement', () => {
+  it.each(['voided','replaced'])('does not report an inactive %s statement as a verified payment',async(status)=>{
+    state.rpc.mockResolvedValue({data:{...receipt('55555555-5555-4555-8555-555555555555'),state:status,payment_id:'77777777-7777-4777-8777-777777777777'},error:null});
+    const verified=vi.fn();render(<PtStatementControl {...props()} onPaymentVerified={verified}/>);
+    await screen.findByText(/Phiếu đã hủy hoặc thay thế/);
+    expect(verified).not.toHaveBeenCalled();expect(state.rpc.mock.calls.some(([n])=>n.startsWith('pay_'))).toBe(false);
+  });
   it('shows club, recipient and verified covered interval before payment',async()=>{
     state.rpc.mockResolvedValue({data:receipt('55555555-5555-4555-8555-555555555555'),error:null});
     render(<PtStatementControl {...props()}/>);
