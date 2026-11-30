@@ -25,4 +25,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test -- src/pages/StaffSalaryChot.test.tsx src/hooks/staffSalary/useSalaryActions.test.tsx src/hooks/staffSalary/useStaffSalary.read.test.tsx src/hooks/staffSalary/useSalaryAdjustments.test.tsx src/components/staffSalary/StaffSalaryAdjustments.test.tsx src/components/staffSalary/SalaryRunSource.test.tsx src/hooks/staff/useStaffSalary.test.tsx src/components/staff-app/salary/StaffSalaryScreen.test.tsx --maxWorkers=1
+      - run: npm test -- src/pages/StaffSalaryChot.test.tsx src/hooks/staffSalary/useSalaryActions.test.tsx src/hooks/staffSalary/useStaffSalary.read.test.tsx src/hooks/staffSalary/useSalaryClubs.read.test.tsx src/hooks/staffSalary/useSalaryAdjustments.test.tsx src/components/staffSalary/StaffSalaryAdjustments.test.tsx src/components/staffSalary/SalaryRunSource.test.tsx src/hooks/staff/useStaffSalary.test.tsx src/components/staff-app/salary/StaffSalaryScreen.test.tsx --maxWorkers=1
+      - run: npx eslint src/hooks/staffSalary/useSalaryClubs.read.test.tsx
+      - run: node --max-old-space-size=4096 node_modules/typescript/bin/tsc -b --pretty false
+      - run: node --max-old-space-size=4096 node_modules/vite/bin/vite.js build
