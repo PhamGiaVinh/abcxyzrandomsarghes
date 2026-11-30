@@ -8,6 +8,11 @@ on:
       - "VinPoker/supabase/migrations/20270109000000_ops_floor_cashier_canonical_mutations.sql"
       - "VinPoker/src/ops/**"
       - "VinPoker/src/pages/ops/**"
+      - "VinPoker/src/components/fnb/OrderEntryPanel*"
+      - "VinPoker/src/hooks/useFnbMenu*"
+      - "VinPoker/src/pages/FnbTableOrder*"
+      - "VinPoker/supabase/migrations/20270128000372_fnb_canonical_tournament_targets_v1.sql"
+      - "VinPoker/tests/ops/fnbCanonicalTargets.native.sql"
       - "VinPoker/src/OpsApp.tsx"
       - "VinPoker/src/App.tsx"
       - "VinPoker/tests/gtoRetirement.source.test.mjs"
@@ -146,6 +151,9 @@ jobs:
           src/components/cashier/SePaySettlementTab.read.test.tsx
           src/components/cashier/SePaySettlementTab.membership.test.tsx
           src/components/cashier/ManualBankReceiptPanel.test.tsx
+          src/components/fnb/OrderEntryPanel.readState.test.tsx
+          src/hooks/useFnbMenu.readState.test.tsx
+          src/pages/FnbTableOrder.scope.test.tsx
           src/lib/manualBankIntent.test.ts
           src/pages/ops/TourCashierWorkbenchShift.test.tsx
           src/ops/finance/CashierCashflowPanel.test.tsx
@@ -200,6 +208,7 @@ jobs:
           src/components/cashier/useSePayCurrentClubs.ts
           src/components/cashier/SePaySettlementTab.tsx
           src/components/cashier/ManualBankReceiptPanel.tsx
+          src/components/fnb/OrderEntryPanel.tsx
           src/components/cashier/ManualBankReceiptPanel.test.tsx
           src/lib/manualBankIntent.ts
           src/lib/manualBankIntent.test.ts

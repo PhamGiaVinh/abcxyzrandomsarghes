@@ -10301,6 +10301,12 @@
       "filename": "20270128000371_cashier_manual_bank_receipts_v1.sql",
       "sha256": "66d00f56d95abfc656e60b15d839328fa1fde54cf7a4c20b147545f4639e98a4",
       "domain": "cashier-manual-bank"
+    },
+    {
+      "version": "20270128000372",
+      "filename": "20270128000372_fnb_canonical_tournament_targets_v1.sql",
+      "sha256": "a2280805b2265ff2dba735f720e9b8b843be8aa19e6985317e26cee2dbbc6485",
+      "domain": "fnb-canonical-targets"
     }
   ],
   "floorActiveAllowlist": [
