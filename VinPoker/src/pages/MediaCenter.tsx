@@ -17,8 +17,11 @@ import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import { loadOpsCapabilities, type OpsRpcClient } from "@/ops/auth/opsCapabilityLoader";
 import { Button } from "@/components/ui/button";
+import { isClubMediaPublicationEnabled } from '@/lib/featureFlags';
+import { parseClubMediaScope, type ClubMediaScope } from '@/components/club-media/contract';
+import { ClubMediaWorkspace } from '@/components/club-media/ClubMediaWorkspace';
 
-type MediaAccess = { actorKey: string; workspaceKey: string; canCms: boolean; hasPhotos: boolean };
+type MediaAccess = { actorKey: string; workspaceKey: string; canCms: boolean; hasPhotos: boolean; clubs: ClubMediaScope[] };
 
 function useMediaCenterAccess(actorId: string | null, epoch: number, disabled: boolean) {
   const actorKey = JSON.stringify([actorId, epoch]);
@@ -35,16 +38,19 @@ function useMediaCenterAccess(actorId: string | null, epoch: number, disabled: b
       const current = new AbortController(); controller = current;
       const client: OpsRpcClient = { rpc: async (name, args) => await supabase.rpc(name as never, args as never).abortSignal(current.signal) };
       try {
-        const [ops, media] = await observeTrackerContextRead(Promise.all([
+        const [ops, media, clubMedia] = await observeTrackerContextRead(Promise.all([
           loadOpsCapabilities(client),
           supabase.from('user_roles').select('role').eq('user_id', actorId).eq('role', 'media').abortSignal(current.signal),
+          isClubMediaPublicationEnabled() ? supabase.rpc('get_my_club_media_scope_v1' as never).abortSignal(current.signal) : Promise.resolve({data:null,error:null}),
         ]));
         if (!alive) return;
         const roles: unknown = media.data;
         if (media.error || !Array.isArray(roles) || roles.length > 1 || roles.some(row => !row || typeof row !== 'object' || row.role !== 'media')) throw new Error('media_authority_unverified');
         const isGlobalMedia = roles.length === 1, isAdmin = ops.global.is_super_admin;
         const floorIds = ops.scope.filter(row => row.can_floor).map(row => row.club_id).sort();
-        const next = { actorKey, workspaceKey: JSON.stringify([actorKey, isAdmin, isGlobalMedia, floorIds]), canCms: isAdmin || isGlobalMedia, hasPhotos: floorIds.length > 0 };
+        if (clubMedia.error) throw clubMedia.error;
+        const clubs = isClubMediaPublicationEnabled() ? parseClubMediaScope(clubMedia.data) : [];
+        const next = { actorKey, workspaceKey: JSON.stringify([actorKey, isAdmin, isGlobalMedia, floorIds, clubs]), canCms: isAdmin || isGlobalMedia, hasPhotos: isClubMediaPublicationEnabled() ? clubs.some(c=>c.can_photos) : floorIds.length > 0, clubs };
         setSnapshot(previous => previous?.workspaceKey === next.workspaceKey ? previous : next);
         setError(false);
       } catch {
@@ -70,7 +76,7 @@ const MediaCenter = () => {
   if (access.error) return <Card role="alert" className="p-6 space-y-3"><p>Chưa xác minh được quyền Media hiện tại. Hãy thử lại trước khi thao tác.</p><Button variant="outline" onClick={access.retry}>Thử lại</Button></Card>;
   if (!access.snapshot) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   // Media/admin get the full CMS; a pure-floor user is allowed in for the photos tab only.
-  if (!access.snapshot.canCms && !access.snapshot.hasPhotos) return (
+  if (!access.snapshot.canCms && !access.snapshot.hasPhotos && !access.snapshot.clubs.some(c=>c.can_publish)) return (
     <Card className="p-6 text-center">
       <Shield className="w-10 h-10 mx-auto text-destructive mb-2" />
       <h2 className="font-display text-lg">{t("mediaCenterPage.noPermissionTitle")}</h2>
@@ -80,6 +86,7 @@ const MediaCenter = () => {
 
   // CMS (news/banners/series/etc.) is media/admin-only. Floor-only users see just "Ảnh giải đấu".
   const canCms = access.snapshot.canCms;
+  const canPublish = access.snapshot.clubs.some(c=>c.can_publish);
 
   return (
     <div className="space-y-4">
@@ -87,13 +94,14 @@ const MediaCenter = () => {
         <Sparkles className="w-6 h-6 text-[hsl(var(--ds-preassign))]" />
         <div>
           <h1 className="font-display text-2xl text-[hsl(var(--ds-preassign))]">{t("mediaCenterPage.heading")}</h1>
-          <p className="text-xs text-muted-foreground">{t("mediaCenterPage.subtitle")}</p>
+          <p className="text-xs text-muted-foreground">{t(canCms ? 'mediaCenterPage.subtitle' : canPublish ? 'clubMedia.compose' : 'mediaCenterPage.tabPhotos')}</p>
         </div>
       </div>
 
-      <Tabs key={access.snapshot.workspaceKey} defaultValue={canCms ? "news" : "photos"}>
+      <Tabs key={access.snapshot.workspaceKey} defaultValue={canPublish ? 'club-posts' : canCms ? "news" : "photos"}>
         <div className="overflow-x-auto -mx-2 px-2 pb-1">
           <TabsList className="inline-flex w-max min-w-full">
+            {canPublish && <TabsTrigger value="club-posts" className="text-xs">{t('clubMedia.compose')}</TabsTrigger>}
             {canCms && <TabsTrigger value="news" className="text-xs"><Newspaper className="w-3.5 h-3.5 mr-1" />{t("mediaCenterPage.tabNews")}</TabsTrigger>}
             {canCms && <TabsTrigger value="banners" className="text-xs"><ImageIcon className="w-3.5 h-3.5 mr-1" />{t("mediaCenterPage.tabBanners")}</TabsTrigger>}
             {canCms && <TabsTrigger value="series" className="text-xs"><Trophy className="w-3.5 h-3.5 mr-1" />{t("mediaCenterPage.tabSeries")}</TabsTrigger>}
@@ -104,6 +112,7 @@ const MediaCenter = () => {
           </TabsList>
         </div>
 
+        {canPublish && <TabsContent value="club-posts" className="mt-4"><ClubMediaWorkspace clubs={access.snapshot.clubs} actorId={user.id}/></TabsContent>}
         {canCms && <TabsContent value="news" className="mt-4"><News /></TabsContent>}
         {canCms && <TabsContent value="banners" className="mt-4"><BannersEditor /></TabsContent>}
         {canCms && <TabsContent value="series" className="mt-4"><SeriesEditor /></TabsContent>}

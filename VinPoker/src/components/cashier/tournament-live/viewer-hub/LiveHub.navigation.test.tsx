@@ -2,13 +2,14 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ViewerTab } from "./viewerTypes";
-const { hubData, publicData, snapshotReads } = vi.hoisted(() => ({
+const { hubData, publicData, snapshotReads, mediaPhotos } = vi.hoisted(() => ({
+  mediaPhotos:{enabled:false},
   snapshotReads:vi.fn(),
   hubData: { tables: [], feed: [], storyFeed: [] },
   publicData: { snapshot: { access: "public", sections: { tables: { catalog: [{ tableId: "table-2", name: "Bàn 2", playerCount: 3, searchPlayers: [] }], items: [] } } } },
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-vi.mock("@/lib/featureFlags", () => ({ FEATURES: { publicSpectatorRealtimeV2: true, publicSpectatorLastHandHistory: true, liveEventTabs: true, liveViewerRPTShell: true, liveHandFeed: true } }));
+vi.mock("@/lib/featureFlags", () => ({isClubMediaPublicationEnabled:()=>mediaPhotos.enabled, FEATURES: { publicSpectatorRealtimeV2: true, publicSpectatorLastHandHistory: true, liveEventTabs: true, liveViewerRPTShell: true, liveHandFeed: true } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("./useLiveTrackerData", () => ({ useLiveTrackerData: () => hubData }));
@@ -19,10 +20,19 @@ vi.mock("./LiveStatsBar", () => ({ LiveStatsBar: () => null }));
 vi.mock("./LiveStoryFeed", () => ({ LiveStoryFeed: () => null }));
 vi.mock("./LiveUpdatesFeed", () => ({ LiveUpdatesFeed: () => null }));
 vi.mock("./LiveHandFeed", () => ({ LiveHandFeed: ({ featuredTableId, initialTableHistory, variant }: { featuredTableId: string; initialTableHistory: boolean; variant: string }) => <output data-testid="feed">{variant}:{featuredTableId}:{String(initialTableHistory)}</output> }));
+vi.mock('./PhotosPanel',()=>({PhotosPanel:()=> <output data-testid="public-photos">Public gallery</output>}));
 import { LiveHub } from "./LiveHub";
-afterEach(cleanup);
+afterEach(()=>{cleanup();mediaPhotos.enabled=false;publicData.snapshot.access='public';});
 
 describe("table history opens inside one selected table", () => {
+  it('retains the existing revoked-view guard when Media photos are enabled',()=>{
+    mediaPhotos.enabled=true;publicData.snapshot.access='revoked';render(<LiveHub tournamentId="tour" title="TEST" onShare={()=>{}} activeTab="photos"><output data-testid="private-viewer">Table viewer</output></LiveHub>);
+    expect(screen.getByRole('alert')).toHaveTextContent('không còn được công khai');expect(screen.queryByTestId('public-photos')).toBeNull();expect(screen.queryByTestId('private-viewer')).toBeNull();
+  });
+  it('offers the approved Media gallery in the current Realtime shell without opening a table viewer',()=>{
+    mediaPhotos.enabled=true;render(<LiveHub tournamentId="tour" title="TEST" onShare={()=>{}} activeTab="photos"><output data-testid="private-viewer">Table viewer</output></LiveHub>);
+    expect(screen.getAllByRole('tab')).toHaveLength(5);expect(screen.getByRole('tab',{name:'Hình ảnh'})).toHaveAttribute('aria-selected','true');expect(screen.getByTestId('public-photos')).toBeVisible();expect(screen.queryByTestId('private-viewer')).toBeNull();
+  });
   it("keeps four event sections and opens the table-history child panel", () => {
     function App() {
       const [activeTab, onTabChange] = useState<ViewerTab>("hands");

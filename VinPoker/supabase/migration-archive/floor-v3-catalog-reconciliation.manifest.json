@@ -10277,6 +10277,24 @@
       "filename": "20270128000367_staff_salary_club_authority_v1.sql",
       "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
       "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000368",
+      "filename": "20270128000368_club_registry_owner_status_authority_v1.sql",
+      "sha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5",
+      "domain": "club-media"
+    },
+    {
+      "version": "20270128000369",
+      "filename": "20270128000369_club_media_membership_posts_v1.sql",
+      "sha256": "ee6bb575286bbf795e9b2eabc63d06daf4edcaa9bd8d6e6fc9e7d0ca679c5941",
+      "domain": "club-media"
+    },
+    {
+      "version": "20270128000370",
+      "filename": "20270128000370_club_media_storage_gallery_v1.sql",
+      "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
+      "domain": "club-media"
     }
   ],
   "floorActiveAllowlist": [

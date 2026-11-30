@@ -32,7 +32,7 @@ import { RealtimeRankingPanel } from "./RealtimeRankingPanel";
 import { RealtimePayoutPanel } from "./RealtimePayoutPanel";
 import { RealtimeTablesGrid } from "./RealtimeTablesGrid";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { FEATURES } from "@/lib/featureFlags";
+import { FEATURES, isClubMediaPublicationEnabled } from "@/lib/featureFlags";
 import { panelToViewerTab, viewerTabToPanel } from "./viewerUrlState";
 import type { TournamentPostViewModel, ViewerTab } from "./viewerTypes";
 import type { ReplayTarget } from "./replayTarget";
@@ -94,6 +94,7 @@ function LiveHubContent({
   // Isolated hub data (count / all-tables / feed / chip leader). Does NOT touch
   // TournamentLiveView — the featured felt still renders the real viewer when watched.
   const realtimeEnabled = FEATURES.publicSpectatorRealtimeV2;
+  const clubMediaPhotosEnabled = isClubMediaPublicationEnabled();
   const lastHandHistoryEnabled = realtimeEnabled && FEATURES.publicSpectatorLastHandHistory;
   const requestedReplayTarget = initialReplayTarget ?? (initialReplayHandNumber != null
     ? { handId: null, tableId: null, handNumber: initialReplayHandNumber }
@@ -304,7 +305,7 @@ function LiveHubContent({
 
   const RPT_TAB_TRIGGER =
     "min-h-11 min-w-[7.5rem] flex-1 shrink-0 snap-start rounded-none border-b-2 border-transparent bg-transparent px-3 text-xs font-bold text-muted-foreground shadow-none transition data-[state=active]:border-[hsl(var(--viewer-neon))] data-[state=active]:bg-[hsl(var(--viewer-neon)_/_0.08)] data-[state=active]:text-[hsl(var(--viewer-neon))] data-[state=active]:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-w-0 sm:px-4 sm:text-sm";
-  const panelValue = realtimeEnabled && activeTab === "photos" ? "updates" : viewerTabToPanel(activeTab);
+  const panelValue = realtimeEnabled && !clubMediaPhotosEnabled && activeTab === "photos" ? "updates" : viewerTabToPanel(activeTab);
 
   return (
     <div data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
@@ -404,6 +405,7 @@ function LiveHubContent({
                     <TabsTrigger value="history" className={RPT_TAB_TRIGGER}><Radio className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.tablesLive", "Bàn LIVE")}</TabsTrigger>
                     <TabsTrigger value="prizes" className={RPT_TAB_TRIGGER}><Crown className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.prizes", "Giải thưởng")}</TabsTrigger>
                     <TabsTrigger value="structure" className={RPT_TAB_TRIGGER}><Layers3 className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.structure", "Cấu trúc")}</TabsTrigger>
+                    {clubMediaPhotosEnabled && <TabsTrigger value="photos" className={RPT_TAB_TRIGGER}><ImageIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.photos", "Hình ảnh")}</TabsTrigger>}
                   </> : <>
                     <TabsTrigger value="updates" className={RPT_TAB_TRIGGER}><Activity className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.updates", "Cập nhật")}</TabsTrigger>
                     <TabsTrigger value="history" className={RPT_TAB_TRIGGER}><History className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.handHistory", "Lịch sử ván")}</TabsTrigger>
@@ -497,7 +499,7 @@ function LiveHubContent({
             <StructurePanel tournamentId={tournamentId} currentLevel={currentLevel} rpt />
           </TabsContent>
 
-          {!realtimeEnabled && <TabsContent value="photos" className="mt-3 focus-visible:outline-none sm:mt-4">
+          {(!realtimeEnabled || clubMediaPhotosEnabled) && <TabsContent value="photos" className="mt-3 focus-visible:outline-none sm:mt-4">
             <PhotosPanel tournamentId={tournamentId} rpt />
           </TabsContent>}
         </Tabs>
