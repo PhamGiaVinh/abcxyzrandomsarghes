@@ -10,6 +10,7 @@ on:
       - "VinPoker/supabase/migrations/**"
       - "VinPoker/supabase/pending-migrations/**"
       - "VinPoker/supabase/migration-control/**"
+      - "VinPoker/scripts/ops/payroll-e05-release-*"
       - "VinPoker/scripts/security/check-migration-control.mjs"
       - "VinPoker/tests/security/check-migration-control.test.mjs"
       - ".github/workflows/migration-control.yml"
@@ -19,6 +20,7 @@ on:
       - "VinPoker/supabase/migrations/**"
       - "VinPoker/supabase/pending-migrations/**"
       - "VinPoker/supabase/migration-control/**"
+      - "VinPoker/scripts/ops/payroll-e05-release-*"
       - "VinPoker/scripts/security/check-migration-control.mjs"
       - "VinPoker/tests/security/check-migration-control.test.mjs"
       - ".github/workflows/migration-control.yml"
@@ -41,3 +43,5 @@ jobs:
         run: npm run check:migration-control
       - name: Run migration-control contract tests
         run: node --test tests/security/check-migration-control.test.mjs
+      - name: Verify payroll E05 preparation remains source-bound and read-only
+        run: node --test scripts/ops/payroll-e05-release-plan.test.mjs

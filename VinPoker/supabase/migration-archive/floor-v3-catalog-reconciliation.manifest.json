@@ -10205,6 +10205,78 @@
       "filename": "20270128000351_tracker_bb_ante_settlement_v1.sql",
       "sha256": "54821b77d5033cf64d7244653954d0a43793281276626cab77939f478ce363bd",
       "domain": "tracker-bb-ante"
+    },
+    {
+      "version": "20270128000356",
+      "filename": "20270128000356_staff_self_ft_payslips_v1.sql",
+      "sha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000357",
+      "filename": "20270128000357_staff_ft_payment_intent_v1.sql",
+      "sha256": "14d569dcb7fdd876e0269584f5288897ccc5f2d9dcbc12734de29a3bb841c5ad",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000358",
+      "filename": "20270128000358_staff_salary_payment_report_v1.sql",
+      "sha256": "91266c1d5d31ac0f965c5c9fc1cab1545073f64a3c064d6330c5d7f9b080454c",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000359",
+      "filename": "20270128000359_staff_salary_closed_shift_adjustments_v1.sql",
+      "sha256": "847710d7cb924a4458caaeb34797edf6be810f9bc8f087cbf508ea5117d547a5",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000360",
+      "filename": "20270128000360_staff_salary_supplement_requests_v1.sql",
+      "sha256": "780d6af5fbe19641996be162057cf91ef94cf9fb9049c04d549072673e3aafd6",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000361",
+      "filename": "20270128000361_staff_salary_supplement_self_reader_v1.sql",
+      "sha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000362",
+      "filename": "20270128000362_payroll_period_table_authority_v1.sql",
+      "sha256": "bf326d5f79776082212f680abb660ecda583369d8f00b5ccb489dbfbcaa67bcd",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000363",
+      "filename": "20270128000363_payroll_club_rpc_authority_v1.sql",
+      "sha256": "38a6e2d0ecdb2045162dfca760a1eb170aaf7fd1e979c4d7076306870e28567f",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000364",
+      "filename": "20270128000364_payroll_pt_read_club_authority_v1.sql",
+      "sha256": "020d938e575b5d79a0f9f07a23e6ad101205711efa4b6eeb6c8dc63f0b6d440b",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000365",
+      "filename": "20270128000365_payroll_pt_direct_payment_club_authority_v1.sql",
+      "sha256": "06d32e3d8d88c316ca73584322717a87fa18927de289fb2b9aa1988d3ada9db1",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000366",
+      "filename": "20270128000366_payroll_pt_statement_covered_context_v1.sql",
+      "sha256": "7a22658a06d0e4379df22b4cfd2263852987fba1934eb53be79b0eb12c8d9628",
+      "domain": "payroll-e05"
+    },
+    {
+      "version": "20270128000367",
+      "filename": "20270128000367_staff_salary_club_authority_v1.sql",
+      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
+      "domain": "payroll-e05"
     }
   ],
   "floorActiveAllowlist": [
