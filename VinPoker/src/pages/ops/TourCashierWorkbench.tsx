@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
 import { AlertTriangle, ArrowLeft, Check, Clock3, Loader2, RefreshCw, Search, Wallet } from "lucide-react";
@@ -15,6 +15,8 @@ import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,settleCashPaymentIntent,
   resolveCashPaymentIntent,type CashPaymentIntent } from '@/lib/cashPaymentIntent';
+import {readManualBankJournal,manualBankJournalKey,type ManualBankRpc} from '@/lib/manualBankIntent';
+import {ManualBankRecordPanel} from '@/components/cashier/ManualBankReceiptPanel';
 
 type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
@@ -93,6 +95,9 @@ export default function TourCashierWorkbench() {
 
 function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashierTarget}) {
   const client = useSupabaseClient();
+  const manualBankRpc=useCallback<ManualBankRpc>((name,args,signal)=>{
+    const query=client.rpc(name as never,args as never);return signal?query.abortSignal(signal):query;
+  },[client]);
   const { user,session,loading:authLoading } = useOpsAuth();
   const capabilities = useOpsCapabilities();
   const { selectedClubId } = useOpsWorkspace();
@@ -155,19 +160,21 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const cashScope=JSON.stringify([user?.id,clubId,sessionReadEpoch(session),authLoading,capabilities.loading]);
   const activeCashScope=useRef(cashScope);activeCashScope.current=cashScope;
   const [cashJournal,setCashJournal]=useState<{scope:string;pending:CashPaymentIntent|null;error:string|null}|null>(null);
+  const [manualBankBlocked,setManualBankBlocked]=useState(false);
   const currentCashJournal=cashJournal?.scope===cashScope?cashJournal:null;
   const cashReady=!!user?.id&&!!session?.access_token&&!authLoading&&!capabilities.loading&&!!clubId;
   useEffect(()=>{
     activeCashScope.current=cashScope;
     const load=()=>{
       if(activeCashScope.current!==cashScope)return;
-      if(!cashReady||!user?.id||!clubId){setCashJournal(null);return;}
+      if(!cashReady||!user?.id||!clubId){setCashJournal(null);setManualBankBlocked(false);return;}
       try{const saved=readCashPaymentJournal(localStorage,user.id,clubId);
+        setManualBankBlocked(readManualBankJournal(localStorage,user.id,clubId)?.state==='pending');
         setCashJournal({scope:cashScope,pending:saved?.state==='pending'?saved.intent:null,error:null});
       }catch{setCashJournal({scope:cashScope,pending:null,error:'Không đọc được journal khoản thu. Chưa thể thu thêm; giữ nguyên dữ liệu để đối chiếu.'});}
     };
     load();
-    const changed=(event:StorageEvent)=>{if(event.key===null||event.key===cashPaymentJournalKey(user?.id??'',clubId??''))load();};
+    const changed=(event:StorageEvent)=>{if(event.key===null||[cashPaymentJournalKey(user?.id??'',clubId??''),manualBankJournalKey(user?.id??'',clubId??'')].includes(event.key))load();};
     window.addEventListener('storage',changed);return()=>{
       window.removeEventListener('storage',changed);
       if(activeCashScope.current===cashScope)activeCashScope.current='';
@@ -585,6 +592,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
           return saved.intent;
         }
         if(saved?.state==='pending')throw new Error('CASH_INTENT_UNRESOLVED');
+        if(readManualBankJournal(localStorage,actor,club)?.state==='pending')throw new Error('MANUAL_BANK_INTENT_UNRESOLVED');
         if(!selected||!tourId||!amount)throw new Error('CASH_SCOPE_CHANGED');
         const next:CashPaymentIntent={actor_id:actor,club_id:club,tournament_id:selected.tournament_id,
           registration_id:selected.id,amount,request_id:crypto.randomUUID()};
@@ -608,11 +616,13 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         ? 'Đã đóng yêu cầu chưa ghi nhận. Không xóa hoặc hoàn khoản tiền đã thu.'
         : `Đã xác minh khoản thu ${formatMoney(intent.amount)}. Trạng thái ghế được tải lại từ máy chủ.`);
       requestVersion.current++;setSelected(null);setCashAmount('');setWorklist(null);refresh();
-    }catch{
+    }catch(cause){
       if(activeCashScope.current===scope){
         try{const saved=readCashPaymentJournal(localStorage,actor,club);setCashJournal({scope,pending:saved?.state==='pending'?saved.intent:null,error:null});}
         catch{setCashJournal({scope,pending:null,error:'Không đọc được journal khoản thu. Chưa thể thu thêm.'});}
-        setError('Không thể xác minh journal khoản thu. Không tạo yêu cầu mới khi khoản trước chưa được xử lý.');
+        setError(cause instanceof Error&&cause.message==='MANUAL_BANK_INTENT_UNRESOLVED'
+          ?'Phiếu chuyển khoản trước chưa được xác minh. Kiểm tra phiếu đó trước khi ghi khoản thu mới.'
+          :'Không thể xác minh journal khoản thu. Không tạo yêu cầu mới khi khoản trước chưa được xử lý.');
       }
     }finally{mutationLock.current=false;setBusy(false);}
   };
@@ -641,6 +651,11 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     }
     return `/cashier?${params}`;
   };
+  const manualBankPanel=FEATURES.cashierManualBankReceipts&&user&&clubId?<ManualBankRecordPanel rpc={manualBankRpc} actorId={user.id}
+    epoch={sessionReadEpoch(session)} clubId={clubId} onPendingChange={setManualBankBlocked}
+    registration={selected&&!selected.legacy_detail_missing?{id:selected.id,tournament_id:selected.tournament_id,
+      remaining:Math.max(0,selected.total_pay-selected.received),reference_code:selected.reference_code}:null}
+    onRecorded={message=>{setNotice(message);requestVersion.current++;setSelected(null);setCashAmount('');setWorklist(null);refresh();}}/>:null;
   if(invalidBooking)return <section role="alert" className="space-y-3 p-6 text-amber-200"><p>Liên kết từ chat không hợp lệ. Chưa chọn tour hoặc đăng ký để thu tiền.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>;
   return <div className="min-w-0 space-y-4 pb-8 text-[#eef5ef]">
     {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang xem đúng đăng ký được chọn từ chat. Đây chỉ là đối chiếu; chưa ghi nhận khoản thu nào. Kiểm tra người chơi, tour và số tiền trước khi thao tác.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
@@ -678,6 +693,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     {closedShiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{closedShiftSummaryError} Không ghi điều chỉnh khi chưa đọc được ca đã chốt.</p>}
     {issuesError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{issuesError} Mở Đối soát SePay để kiểm tra trước khi xử lý.</p>}
     {notice && <p role="status" className="rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100"><Check className="mr-2 inline h-4 w-4" />{notice}</p>}
+    {!selected&&manualBankPanel}
     {tourId && worklist && !worklist.enabled && <p role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Cashier V1 chưa được owner bật tại CLB này. Không nhận buy-in mới; ca và yêu cầu hoàn cũ vẫn có thể xử lý an toàn.</p>}
     {issues?.sepay_unavailable && <p role="alert" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Kênh quét SePay đang lỗi. Không xác nhận chuyển khoản bằng ảnh; kiểm tra Đối soát SePay trước khi thu phần còn thiếu.</p>}
 
@@ -843,11 +859,12 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
               : <div className="mt-5 space-y-3"><label className="block text-sm">Nhận tiền mặt (VND)
                 <input ref={cashInput} inputMode="numeric" disabled={busy||!!currentCashJournal?.pending} value={cashAmount} onChange={(event) => { setCashAmount(event.target.value); }}
                   className="mt-1 min-h-12 w-full rounded-xl border border-white/15 bg-[#08120d] p-3 text-lg text-white" /></label>
-                <button type="button" disabled={!shift || busy || !cashReady || !currentCashJournal || !!currentCashJournal.pending || !!currentCashJournal.error || selected.legacy_detail_missing || !OPS_TOUR_CASHIER_ENABLED || !worklist?.enabled} onClick={recordCash}
+                <button type="button" disabled={!shift || busy || manualBankBlocked || !cashReady || !currentCashJournal || !!currentCashJournal.pending || !!currentCashJournal.error || selected.legacy_detail_missing || !OPS_TOUR_CASHIER_ENABLED || !worklist?.enabled} onClick={recordCash}
                   className="min-h-12 w-full rounded-xl bg-[#89ef9e] px-4 font-bold text-[#092014] disabled:opacity-40">{busy ? "Đang ghi nhận…" : "Ghi nhận tiền mặt"}</button>
                 {!shift && <p className="text-xs text-amber-200">Mở ca chung trước khi nhận tiền mặt.</p>}
                 {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Đăng ký cũ chưa có giá server đã chốt. Không thu qua quầy mới; đối soát hoặc tạo lại đăng ký hợp lệ sau khi xử lý bản cũ.</p>}
               </div>}
+          {manualBankPanel}
           <p className="mt-5 text-xs text-[#a9baae]">Khách chưa có tài khoản cần đăng ký app trước; sau đó <a className="underline underline-offset-2" href="/cashier?tab=members">duyệt liên kết hội viên</a>. In thẻ là tùy chọn. Không dùng ảnh chuyển khoản thay xác minh SePay.</p>
           {(selected.bucket === "completed" || selected.bucket === "waiting_seat" || selected.bucket === "needs_review") &&
             <div className="mt-6 space-y-3 border-t border-white/10 pt-5">

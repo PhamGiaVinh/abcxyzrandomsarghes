@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import type { FinanceRange } from "./financeReadAdapter";
+import {FEATURES} from '@/lib/featureFlags';
+import {ManualBankPendingSummary} from '@/components/cashier/ManualBankReceiptPanel';
+import {useOpsAuth} from '@/ops/auth/OpsAuthProvider';
+import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
+import type {ManualBankRpc} from '@/lib/manualBankIntent';
 
 const amount = z.number().refine(Number.isSafeInteger);
 const cashflow = z.object({
@@ -69,7 +74,16 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
             {state.data.entry_allocation.unclassified_entries} lượt cũ thiếu chi tiết giá đã lưu; không phân bổ phí bằng giá tour hiện tại.
           </p>}
         </>}
+    {FEATURES.cashierManualBankReceipts&&<PendingManualBank clubId={clubId}/>}
   </section>;
+}
+
+function PendingManualBank({clubId}:{clubId:string}){
+  const client=useSupabaseClient(),{user,session}=useOpsAuth();
+  const rpc=useCallback<ManualBankRpc>((name,args,signal)=>{
+    const query=client.rpc(name as never,args as never);return signal?query.abortSignal(signal):query;
+  },[client]);
+  return user?<ManualBankPendingSummary actorId={user.id} clubId={clubId} epoch={sessionReadEpoch(session)} rpc={rpc}/>:null;
 }
 
 function Cell({ label, value }: { label: string; value: string }) {

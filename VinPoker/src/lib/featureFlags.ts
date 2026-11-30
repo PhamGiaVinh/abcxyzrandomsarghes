@@ -70,6 +70,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  cashierManualBankReceipts: import.meta.env.VITE_CASHIER_MANUAL_BANK_RECEIPTS_V1 === "true",
   sepayScopedHandoff: import.meta.env.VITE_SEPAY_SCOPED_HANDOFF_V1 === "true",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.

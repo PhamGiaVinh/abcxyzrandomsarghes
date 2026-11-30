@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
+import {persistManualBankIntent} from '@/lib/manualBankIntent';
 
 const mock = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -580,6 +581,16 @@ describe("closed Cashier shift correction", () => {
       expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
       await act(async()=>{view.unmount();});
     }finally{read.mockRestore();}
+  });
+  it('does not enter the same uncertain receipt again as cash while a manual-bank request is pending',async()=>{
+    prepareCash(()=>Promise.reject(new Error('must not dispatch')));
+    persistManualBankIntent(localStorage,{version:1,operation:'record',actor_id:mock.auth.user.id,club_id:cashClub,
+      tournament_id:cashTour,registration_id:cashRegistration,bank_account_id:'e1120000-0000-4000-8000-000000000005',
+      bank_reference:'FT-UNKNOWN-TEST',amount:10000,note:null,request_id:'e1120000-0000-4000-8000-000000000006'});
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
+    expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
   });
 
   it('fails closed without an origin-wide Web Lock instead of pretending localStorage is atomic',async()=>{

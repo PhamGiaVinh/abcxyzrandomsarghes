@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import CashierCashflowPanel from "./CashierCashflowPanel";
 
 const rpc = vi.hoisted(() => vi.fn());
+vi.mock('@/ops/auth/OpsAuthProvider',()=>({useOpsAuth:()=>({user:null,session:null})}));
 vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
   const client = { rpc };
   return { useSupabaseClient: () => client };

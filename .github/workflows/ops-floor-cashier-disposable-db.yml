@@ -145,6 +145,11 @@ jobs:
           src/pages/CashierDashboard.historyScope.test.tsx
           src/components/cashier/SePaySettlementTab.read.test.tsx
           src/components/cashier/SePaySettlementTab.membership.test.tsx
+          src/components/cashier/ManualBankReceiptPanel.test.tsx
+          src/lib/manualBankIntent.test.ts
+          src/pages/ops/TourCashierWorkbenchShift.test.tsx
+          src/ops/finance/CashierCashflowPanel.test.tsx
+          tests/cashier/sepayReconcile.handler.test.ts
           src/components/club-media
           src/components/cashier/tournament-live/viewer-hub/LiveHub.navigation.test.tsx
           src/components/cashier/tournament-live/viewer-hub/PhotosPanel.test.tsx
@@ -194,6 +199,10 @@ jobs:
           src/components/cashier/useCashierStakingHistory.ts
           src/components/cashier/useSePayCurrentClubs.ts
           src/components/cashier/SePaySettlementTab.tsx
+          src/components/cashier/ManualBankReceiptPanel.tsx
+          src/components/cashier/ManualBankReceiptPanel.test.tsx
+          src/lib/manualBankIntent.ts
+          src/lib/manualBankIntent.test.ts
           src/components/cashier/SePaySettlementTab.read.test.tsx
           src/components/cashier/SePaySettlementTab.membership.test.tsx
           src/pages/CashierDashboard.historyScope.test.tsx
