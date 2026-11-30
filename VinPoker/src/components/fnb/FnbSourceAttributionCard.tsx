@@ -31,8 +31,9 @@ export function FnbSourceAttributionCard({clubId,from,to}:{clubId:string;from:st
    });
   };
   const channel=supabase.channel(`fnb-source:${clubId}:${actor}:${epoch}`)
+   // Payment, shipping and cancellation update this published lifecycle row.
+   // The audit table is not published; binding it rejects CDC registration.
    .on('postgres_changes',{event:'*',schema:'public',table:'fnb_orders',filter:`club_id=eq.${clubId}`},refresh)
-   .on('postgres_changes',{event:'INSERT',schema:'public',table:'fnb_order_events',filter:`club_id=eq.${clubId}`},refresh)
    .subscribe();
   return()=>{alive=false;void supabase.removeChannel(channel);};
  },[actor,clubId,epoch,from,to,qc]);
