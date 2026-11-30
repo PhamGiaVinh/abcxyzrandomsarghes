@@ -65,7 +65,7 @@ BEGIN
   END;
   ASSERT denied,'unrelated club_admin read new private attendance source';
   SELECT to_jsonb(r) INTO result FROM public.staff_salary_runs r WHERE r.id=(saved->>'id')::uuid;
-  ASSERT result IS NOT NULL AND NOT(result?'source_snapshot_v1'),'new source leaked through legacy public SELECT';
+  ASSERT result IS NULL,'foreign club_admin can still read the saved salary row';
   RESET ROLE;
 END
 $test$;

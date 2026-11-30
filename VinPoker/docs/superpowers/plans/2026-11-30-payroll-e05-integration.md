@@ -56,6 +56,14 @@ candidate before the FT/supplement chain. The self-reader CI also applies the
 final staff authority candidate so employee reads run with the final policies.
 No migration guard or existing historical migration was changed.
 
+The first recovered CI runs reached the real tests. They exposed two stale
+test expectations: the closed-shift case still required a foreign global
+club_admin to read a legacy salary row, and the browser expected the old
+"Đã trả" label. The integrated policy intentionally denies that row; the current
+UI says "CLB đã ghi chi". Assertions now require the stronger row denial and
+the current label plus the saved bank reference. The failed runs are retained
+as 46374127385 and 46374127591; no product behavior was weakened to satisfy them.
+
 Private evidence: `D:/Quy-trinh-hud-scale-evidence/payroll-e05-integration-20261130/`
 and `D:/Quy-trinh-hud-scale-evidence/nov19-schema-recovery-20261126/`.
 Initial failures and paid historical fixtures are retained. Fresh native replay

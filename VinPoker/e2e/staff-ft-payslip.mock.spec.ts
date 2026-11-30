@@ -109,7 +109,8 @@ test("FT employee sees the same monthly slip after the club records payment", as
     await dialog.getByLabel("Phương thức").selectOption("bank_transfer");
     await dialog.getByLabel("Mã tham chiếu").fill("TEST-L05-BROWSER");
     await dialog.getByRole("button", { name: "Ghi nhận đã chi" }).click();
-    await expect(accountant.getByText("Đã trả", { exact: true })).toBeVisible();
+    await expect(accountant.getByText("CLB đã ghi chi", { exact: true })).toBeVisible();
+    await expect(accountant.getByText("TEST-L05-BROWSER", { exact: true })).toBeVisible();
     expect(recorded).toBe(true);
   } finally {
     await accountant.close();
