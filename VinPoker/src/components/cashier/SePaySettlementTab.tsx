@@ -16,6 +16,8 @@ import { Loader2, RefreshCw, CheckCircle2, XCircle, Banknote } from "lucide-reac
 import {useSePaySettlementIntent} from './useSePaySettlementIntent';
 import { FEATURES } from "@/lib/featureFlags";
 import {useSePayCurrentClubs} from './useSePayCurrentClubs';
+import {ManualBankReconciliationPanel} from './ManualBankReceiptPanel';
+import type {ManualBankRpc} from '@/lib/manualBankIntent';
 
 // Shape returned by public.sepay_cashier_settlement_worklist (20261116000000) — RAW FACTS only.
 type Row = {
@@ -107,6 +109,10 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
   const [confirmReason, setConfirmReason] = useState("");
   const [ignoreTarget, setIgnoreTarget] = useState<Row | null>(null);
   const [ignoreReason, setIgnoreReason] = useState("");
+  const [manualTarget,setManualTarget]=useState<Row|null>(null),[manualNotice,setManualNotice]=useState<string|null>(null);
+  const manualBankRpc=useCallback<ManualBankRpc>((name,args,signal)=>{
+    const query=supabase.rpc(name as never,args as never);return signal?query.abortSignal(signal):query;
+  },[]);
   // Stale-response guard (mount + clubs-loaded fire back to back; only the latest may write state).
   const loadSeq = useRef(0), readFlight = useRef<AbortController | null>(null);
   const readFailed=useRef(false);
@@ -125,7 +131,7 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
       if (seq !== loadSeq.current) return;
       if (error?.code === '42501') {
         readFailed.current=true;
-        setRows(null); setReadForbidden(true); setConfirmTarget(null); setIgnoreTarget(null);
+        setRows(null); setReadForbidden(true); setConfirmTarget(null); setIgnoreTarget(null);setManualTarget(null);setManualNotice(null);
         setLoadError('Không có quyền đọc danh sách đối soát SePay.'); return;
       }
       if (error || !Array.isArray(data) || !data.every(validSettlementRow)
@@ -136,7 +142,7 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
     } catch {
       if (seq === loadSeq.current) {
         readFailed.current=true;
-        setRows(null); setConfirmTarget(null); setIgnoreTarget(null);
+        setRows(null); setConfirmTarget(null); setIgnoreTarget(null);setManualTarget(null);setManualNotice(null);
         setLoadError('Không tải được danh sách đối soát SePay. Hãy thử lại.');
       }
     } finally {
@@ -159,7 +165,7 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
     ? `/cashier?${new URLSearchParams({tab:'sepay_settlement',club:mutation.pending.clubId,bank:mutation.pending.bankId})}` : null;
   // Re-run when the scope filter changes; actor/session/club changes remount above.
   useEffect(() => {
-    setConfirmTarget(null); setConfirmReason(''); setIgnoreTarget(null); setIgnoreReason('');
+    setConfirmTarget(null); setConfirmReason(''); setIgnoreTarget(null); setIgnoreReason('');setManualTarget(null);setManualNotice(null);
     void load();
     // A linked workspace must drop data/actions after a server-side revocation,
     // even when its parent membership list has not been reloaded yet.
@@ -211,6 +217,7 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
         </div>
       </div>
 
+      {manualNotice&&<p role="status" className="text-sm">{manualNotice}</p>}
       {(mutation.pending||mutation.journalError)&&<div role="alert" className="rounded-md border border-warning/40 p-3 text-sm space-y-2">
         <p>{mutation.journalError?'Không đọc/lưu được yêu cầu đang chờ. Không gửi khoản mới; cần kiểm tra journal trước.':pendingElsewhere
           ?'Có yêu cầu đang chờ của giao dịch khác. Mở đúng giao dịch để xác minh trước khi gửi khoản mới.'
@@ -279,7 +286,7 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
                   <div className="flex md:flex-col gap-2 md:w-40">
                     <Button size="sm" className="flex-1 h-9"
                       disabled={mutationBlocked || r.reg_match_count !== 1 || r.amount == null}
-                      onClick={() => { setConfirmTarget(r); setConfirmReason(""); }}>
+                      onClick={() => { if(FEATURES.cashierManualBankReceipts&&r.club_id)setManualTarget(r);else{setConfirmTarget(r);setConfirmReason("");} }}>
                       <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Xác nhận
                     </Button>
                     <Button size="sm" variant="outline" className="flex-1 h-9 text-destructive border-destructive/40"
@@ -296,6 +303,15 @@ function SettlementSession({ actorId, clubIds, clubId, bankId }: { actorId: stri
       )}
 
       {/* Confirm dialog */}
+      <Dialog open={manualTarget!==null} onOpenChange={open=>{if(!open)setManualTarget(null);}}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Đối soát khoản chuyển</DialogTitle><DialogDescription>Kiểm tra phiếu đã nhận trước khi xác nhận khoản chuyển mới.</DialogDescription></DialogHeader>
+          {manualTarget?.club_id&&<ManualBankReconciliationPanel rpc={manualBankRpc} actorId={actorId} epoch={0}
+            clubId={manualTarget.club_id} bankId={manualTarget.bank_transaction_id}
+            onReconciled={message=>{setManualNotice(message);setManualTarget(null);void load();}}
+            onNewTransfer={()=>{setConfirmTarget(manualTarget);setConfirmReason('');setManualTarget(null);}}/>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={confirmTarget !== null} onOpenChange={(o) => { if (!o) { setConfirmTarget(null); setConfirmReason(""); } }}>
         <DialogContent>
           <DialogHeader>

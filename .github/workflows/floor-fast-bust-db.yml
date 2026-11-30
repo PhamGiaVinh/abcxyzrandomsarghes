@@ -88,3 +88,11 @@ jobs:
           npm ci --ignore-scripts
           npx playwright install chromium
           npx playwright test e2e/ops-v3-floor-cashier.mock.spec.ts --grep 'two consecutive exact busts' --workers=1
+      - name: Preserve synthetic browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: floor-fast-bust-browser-failure
+          path: VinPoker/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

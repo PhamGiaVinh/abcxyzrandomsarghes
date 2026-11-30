@@ -306,6 +306,7 @@ Deno.serve(async (req) => {
             else if (buyin.outcome === "partial_received") { partial++; businessPending++; }
             else if (buyin.outcome === "surplus_received") { surplus++; businessPending++; }
             else if (buyin.outcome === "paid_seating_review") { seatingReview++; businessPending++; }
+            else if (buyin.outcome === "manual_receipt_requires_reconciliation") businessPending++;
             else failed++;
             continue;
           }

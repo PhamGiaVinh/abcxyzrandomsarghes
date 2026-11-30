@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import ts from 'typescript';
 import {describe,expect,it,vi} from 'vitest';
 
-async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
+async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,manualPending=false,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
  let handler!:(req:Request)=>Promise<Response>;
  const sensitive='SYNTHETIC_BANK_TOKEN_DO_NOT_LOG';const errors=vi.fn();
  const updates:unknown[]=[];let providerCalls=0;const providerUrls:string[]=[];
@@ -22,7 +22,7 @@ async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{c
    if(privacyFault==='buyin'&&args?.p_bank_transaction_id==='first')return {data:null,error:{message:sensitive}};
    if(throwBuyin&&args?.p_bank_transaction_id==='first')throw new Error('TEST unavailable');
    return args?.p_bank_transaction_id==='first'&&badBuyin
-   ?{data:null,error:{message:'TEST failure'}}:{data:unknown?{handled:true,outcome:'surprise'}:{handled:true,outcome:'paid_seated'},error:null};
+   ?{data:null,error:{message:'TEST failure'}}:{data:manualPending?{handled:true,outcome:'manual_receipt_requires_reconciliation'}:unknown?{handled:true,outcome:'surprise'}:{handled:true,outcome:'paid_seated'},error:null};
   }
   if(name==='cashier_retry_paid_seating_v1') {
    if(privacyFault==='retry')return {data:null,error:{message:sensitive}};
@@ -239,6 +239,13 @@ describe('actual SePay reconcile handler outcomes (mock I/O)',()=>{
    expect(rpc.mock.calls.some(([name])=>name==='cashier_retry_paid_seating_v1')).toBe(true);
   });
  }
+ it('keeps an already received manual bank receipt pending reconciliation without classifying a healthy worker as failed',async()=>{
+  const {body,rpc,updates}=await run({manualPending:true});
+  expect(body.ok).toBe(true);expect(body.settled).toBe(0);
+  expect(body.results[0]).toMatchObject({attempted:2,succeeded:0,failed:0,business_pending:2,status:'pending'});
+  expect(rpc.mock.calls.some(([name])=>name==='settle_bank_transaction')).toBe(false);
+  expect(updates[0]).toMatchObject({last_pull_status:'ok'});
+ });
  it('keeps a fully successful pull and settlement successful',async()=>{
   const {body}=await run();expect(body.ok).toBe(true);expect(body.settled).toBe(2);
   expect(body.results[0]).toMatchObject({attempted:2,succeeded:2,failed:0,business_pending:0,status:'ok'});

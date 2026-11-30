@@ -1,3 +1,5 @@
+import {useOpsAuth} from "@/ops/auth/OpsAuthProvider";
+import {sessionReadEpoch} from "@/lib/sessionReadEpoch";
 import { useEffect, useMemo, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
@@ -15,6 +17,7 @@ import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 
 export default function OpsFinanceWorkspace() {
   const client = useSupabaseClient();
+  const {user,session}=useOpsAuth();
   const capabilities = useOpsCapabilities();
   const { selectedClubId } = useOpsWorkspace();
   const financeClubIds = capabilities.moduleClubIds("finance");
@@ -70,7 +73,7 @@ export default function OpsFinanceWorkspace() {
     />
     {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
-      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
+      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} manualBankContext={user?{actorId:user.id,epoch:sessionReadEpoch(session)}:undefined} />}
   </>);
 }
 

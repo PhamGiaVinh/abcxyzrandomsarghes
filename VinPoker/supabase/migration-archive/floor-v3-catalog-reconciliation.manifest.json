@@ -10295,6 +10295,12 @@
       "filename": "20270128000370_club_media_storage_gallery_v1.sql",
       "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
       "domain": "club-media"
+    },
+    {
+      "version": "20270128000371",
+      "filename": "20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "sha256": "66d00f56d95abfc656e60b15d839328fa1fde54cf7a4c20b147545f4639e98a4",
+      "domain": "cashier-manual-bank"
     }
   ],
   "floorActiveAllowlist": [

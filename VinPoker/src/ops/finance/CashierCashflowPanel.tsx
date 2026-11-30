@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import type { FinanceRange } from "./financeReadAdapter";
+import {FEATURES} from '@/lib/featureFlags';
+import {ManualBankPendingSummary} from '@/components/cashier/ManualBankReceiptPanel';
+import type {ManualBankRpc} from '@/lib/manualBankIntent';
 
 const amount = z.number().refine(Number.isSafeInteger);
 const cashflow = z.object({
@@ -20,7 +23,7 @@ const cashflow = z.object({
 type Cashflow = z.infer<typeof cashflow>;
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} VND`;
 
-export default function CashierCashflowPanel({ clubId, range }: { clubId: string; range: FinanceRange }) {
+export default function CashierCashflowPanel({ clubId, range, manualBankContext }: { clubId: string; range: FinanceRange; manualBankContext?: {actorId:string;epoch:number} }) {
   const client = useSupabaseClient();
   const [state, setState] = useState<{ data: Cashflow | null; error: string | null }>({ data: null, error: null });
   useEffect(() => {
@@ -69,7 +72,16 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
             {state.data.entry_allocation.unclassified_entries} lượt cũ thiếu chi tiết giá đã lưu; không phân bổ phí bằng giá tour hiện tại.
           </p>}
         </>}
+    {FEATURES.cashierManualBankReceipts&&manualBankContext&&<PendingManualBank key={`${manualBankContext.actorId}:${manualBankContext.epoch}:${clubId}`} clubId={clubId} {...manualBankContext}/>}
   </section>;
+}
+
+function PendingManualBank({clubId,actorId,epoch}:{clubId:string;actorId:string;epoch:number}){
+  const client=useSupabaseClient();
+  const rpc=useCallback<ManualBankRpc>((name,args,signal)=>{
+    const query=client.rpc(name as never,args as never);return signal?query.abortSignal(signal):query;
+  },[client]);
+  return <ManualBankPendingSummary actorId={actorId} clubId={clubId} epoch={epoch} rpc={rpc}/>;
 }
 
 function Cell({ label, value }: { label: string; value: string }) {

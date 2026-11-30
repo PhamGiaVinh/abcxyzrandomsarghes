@@ -1,3 +1,4 @@
+import {sessionReadEpoch} from "@/lib/sessionReadEpoch";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 interface Props { clubIds: string[]; clubs: { id: string; name: string }[]; }
 
 export default function RevenueReportTab({ clubIds, clubs }: Props) {
-  const { isClubOwner, isAdmin, isAccountant } = useAuth();
+  const { isClubOwner, isAdmin, isAccountant, user, session } = useAuth();
   const [selected, setSelected] = useState("");
   const [range, setRange] = useState(currentMonthFinanceRange);
   const allowedClubs = clubs.filter(club => clubIds.includes(club.id));
@@ -36,7 +37,7 @@ export default function RevenueReportTab({ clubIds, clubs }: Props) {
           <button type="button" className="min-h-11 rounded-lg border px-3" onClick={() => setRange(currentMonthFinanceRange())}>Cập nhật đến hiện tại</button>
         </div>
         <SupabaseClientProvider client={supabase}>
-          <CashierCashflowPanel key={clubId} clubId={clubId} range={range} />
+          <CashierCashflowPanel key={clubId} clubId={clubId} range={range} manualBankContext={user?{actorId:user.id,epoch:sessionReadEpoch(session)}:undefined} />
         </SupabaseClientProvider>
       </>}
     </section>
