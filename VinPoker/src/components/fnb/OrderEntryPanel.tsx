@@ -183,7 +183,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
             {FEATURES.fnbTableLink ? (
               <>
                 <Select value={tablePick} onValueChange={value => { setTablePick(value); setPlayerPick(NO_PLAYER); }} disabled={linksUnavailable}>
-                  <SelectTrigger className="bg-card border-border text-foreground h-8 text-xs">
+                  <SelectTrigger aria-label="Bàn F&B" className="bg-card border-border text-foreground h-8 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border text-foreground">
@@ -210,7 +210,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
             <div className="col-span-2">
               <Label className="text-xs text-muted-foreground">Người chơi (đang ngồi)</Label>
               <Select value={playerPick} onValueChange={pickPlayer} disabled={linksUnavailable}>
-                <SelectTrigger className="bg-card border-border text-foreground h-8 text-xs">
+                <SelectTrigger aria-label="Người chơi F&B" className="bg-card border-border text-foreground h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border text-foreground">
