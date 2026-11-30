@@ -70,6 +70,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  sepayScopedHandoff: import.meta.env.VITE_SEPAY_SCOPED_HANDOFF_V1 === "true",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.
    * ON 2026-08-10 at the owner's explicit request so club Owners can open the read-only
