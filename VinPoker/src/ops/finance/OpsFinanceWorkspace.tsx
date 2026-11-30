@@ -1,6 +1,6 @@
 import {useOpsAuth} from "@/ops/auth/OpsAuthProvider";
 import {sessionReadEpoch} from "@/lib/sessionReadEpoch";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import {
@@ -14,6 +14,9 @@ import { OPS_CASHIER_MUTATIONS_ENABLED } from "@/ops/opsMutations";
 import CashierCashflowPanel from "./CashierCashflowPanel";
 import TourRevenuePanel from "./TourRevenuePanel";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
+import {FEATURES} from '@/lib/featureFlags';
+import {wageMonthRange} from '@/lib/wageMinuteRange';
+const WageMinuteAttributionCard=lazy(()=>import('@/components/finance/WageMinuteAttributionCard').then(module=>({default:module.WageMinuteAttributionCard})));
 
 export default function OpsFinanceWorkspace() {
   const client = useSupabaseClient();
@@ -27,6 +30,7 @@ export default function OpsFinanceWorkspace() {
     : null;
   const [revision, setRevision] = useState(0);
   const [range, setRange] = useState(currentMonthFinanceRange);
+  const wageRange=useMemo(()=>FEATURES.wageMinuteAttribution?wageMonthRange(range.from):null,[range.from]);
   const [state, setState] = useState<{
     clubId: string | null;
     loading: boolean;
@@ -72,6 +76,10 @@ export default function OpsFinanceWorkspace() {
       onRefresh={() => setRevision((value) => value + 1)}
     />
     {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
+    {FEATURES.wageMinuteAttribution && wageRange && user && clubId && !capabilities.loading && !capabilities.scopeError
+      && state.clubId===clubId && state.summary && <Suspense fallback={<p role="status">Đang mở phân bổ nhân sự…</p>}>
+        <WageMinuteAttributionCard clubId={clubId} from={wageRange.from} to={wageRange.to} actorId={user.id} epoch={sessionReadEpoch(session)}/>
+      </Suspense>}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
       && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} manualBankContext={user?{actorId:user.id,epoch:sessionReadEpoch(session)}:undefined} />}
   </>);

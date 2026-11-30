@@ -10313,6 +10313,12 @@
       "filename": "20270128000373_fnb_frozen_source_attribution_v1.sql",
       "sha256": "345e669f4c9b409b8effe88489a483512aec4b482368c14185e4a151f8e6d618",
       "domain": "fnb-frozen-source-attribution"
+    },
+    {
+      "version": "20270128000374",
+      "filename": "20270128000374_wage_minute_attribution_v1.sql",
+      "sha256": "9402f5d287cb1eff9b298c9bc95d10b784bbe2add91e4669ea0580f6c29810c7",
+      "domain": "wage-minute-attribution"
     }
   ],
   "floorActiveAllowlist": [

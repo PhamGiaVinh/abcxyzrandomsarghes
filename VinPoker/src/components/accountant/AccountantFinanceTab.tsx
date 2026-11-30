@@ -1,5 +1,5 @@
 import type React from "react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Coins, ReceiptText, TrendingUp, Wallet } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import { useFinanceSummaryRpcOnly } from "@/hooks/accountant/useFinanceSummaryRpcOnly";
@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { financeReadErrorKey, financeBusinessToday } from "@/lib/financeSummaryRead";
 import { useTranslation } from "react-i18next";
+import {FEATURES} from '@/lib/featureFlags';
+const AccountantWageAllocation=lazy(()=>import('./AccountantWageAllocation'));
 
 function currentYM(): { year: number; month: number } {
   const date=financeBusinessToday();
@@ -100,6 +102,7 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
           </div>
         </>
       ) : null}
+      {FEATURES.wageMinuteAttribution&&clubId&&!q.isLoading&&!q.isError&&s&&<Suspense fallback={<p role="status">Đang mở phân bổ nhân sự…</p>}><AccountantWageAllocation clubId={clubId} from={from}/></Suspense>}
     </div>
   );
 }
