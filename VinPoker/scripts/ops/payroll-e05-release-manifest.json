@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "kind": "vinpoker-payroll-e05-release",
+  "projectRef": "orlesggcjamwuknxwcpk",
+  "runtimeSourceSha": "8b10796dcb3f4e03e4da4ab6110a92833d655f9f",
+  "productionApproved": false,
+  "applyEnabled": false,
+  "normalization": "UTF-8 LF; forward SQL has exactly one final LF",
+  "migrationCount": 12,
+  "requiredBeforeApply": [
+    "independent exact package review",
+    "all scoped live function/storage/RLS/ACL guards matched",
+    "fresh encrypted backup with isolated restore verification",
+    "owner approval for exact release SHA/manifest/migrations/flags/smoke"
+  ],
+  "flags": {
+    "VITE_STAFF_FT_PAYSLIPS_V1": "owner-approved release only",
+    "VITE_STAFF_SALARY_ADJUSTMENTS_V1": "owner-approved release only",
+    "VITE_OPS_DEALER_CONTROL_INVITES_ENABLED": false,
+    "OPS_DEALER_CONTROL_INVITES_ENABLED": false
+  },
+  "rollback": "HOLD new supplement actions; retain compatible readers, immutable receipts, narrower authorization; do not chain legacy rollback files after child receipts",
+  "migrations": [
+    {
+      "order": 1,
+      "version": "20270128000356",
+      "name": "staff_self_ft_payslips_v1",
+      "path": "supabase/migrations/20270128000356_staff_self_ft_payslips_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261119093017_staff_self_ft_payslips_v1.sql",
+      "sha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261119093017",
+      "reviewedPendingSha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd"
+    },
+    {
+      "order": 2,
+      "version": "20270128000357",
+      "name": "staff_ft_payment_intent_v1",
+      "path": "supabase/migrations/20270128000357_staff_ft_payment_intent_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261126131948_staff_ft_payment_intent_v1.sql",
+      "sha256": "14d569dcb7fdd876e0269584f5288897ccc5f2d9dcbc12734de29a3bb841c5ad",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261126131948",
+      "reviewedPendingSha256": "1810c33857fdc526eb484c92004d1a00c4e232bdf9067bc770e560e7a48a9aa0"
+    },
+    {
+      "order": 3,
+      "version": "20270128000358",
+      "name": "staff_salary_payment_report_v1",
+      "path": "supabase/migrations/20270128000358_staff_salary_payment_report_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261126135235_staff_salary_payment_report_v1.sql",
+      "sha256": "91266c1d5d31ac0f965c5c9fc1cab1545073f64a3c064d6330c5d7f9b080454c",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261126135235",
+      "reviewedPendingSha256": "91266c1d5d31ac0f965c5c9fc1cab1545073f64a3c064d6330c5d7f9b080454c"
+    },
+    {
+      "order": 4,
+      "version": "20270128000359",
+      "name": "staff_salary_closed_shift_adjustments_v1",
+      "path": "supabase/migrations/20270128000359_staff_salary_closed_shift_adjustments_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261126144343_staff_salary_closed_shift_adjustments_v1.sql",
+      "sha256": "847710d7cb924a4458caaeb34797edf6be810f9bc8f087cbf508ea5117d547a5",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261126144343",
+      "reviewedPendingSha256": "847710d7cb924a4458caaeb34797edf6be810f9bc8f087cbf508ea5117d547a5"
+    },
+    {
+      "order": 5,
+      "version": "20270128000360",
+      "name": "staff_salary_supplement_requests_v1",
+      "path": "supabase/migrations/20270128000360_staff_salary_supplement_requests_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261126151950_staff_salary_supplement_requests_v1.sql",
+      "sha256": "780d6af5fbe19641996be162057cf91ef94cf9fb9049c04d549072673e3aafd6",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261126151950",
+      "reviewedPendingSha256": "780d6af5fbe19641996be162057cf91ef94cf9fb9049c04d549072673e3aafd6"
+    },
+    {
+      "order": 6,
+      "version": "20270128000361",
+      "name": "staff_salary_supplement_self_reader_v1",
+      "path": "supabase/migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261126162754_staff_salary_supplement_self_reader_v1.sql",
+      "sha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261126162754",
+      "reviewedPendingSha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9"
+    },
+    {
+      "order": 7,
+      "version": "20270128000362",
+      "name": "payroll_period_table_authority_v1",
+      "path": "supabase/migrations/20270128000362_payroll_period_table_authority_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261126234643_payroll_period_table_authority_v1.sql",
+      "sha256": "bf326d5f79776082212f680abb660ecda583369d8f00b5ccb489dbfbcaa67bcd",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261126234643",
+      "reviewedPendingSha256": "bf326d5f79776082212f680abb660ecda583369d8f00b5ccb489dbfbcaa67bcd"
+    },
+    {
+      "order": 8,
+      "version": "20270128000363",
+      "name": "payroll_club_rpc_authority_v1",
+      "path": "supabase/migrations/20270128000363_payroll_club_rpc_authority_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261129172208_payroll_club_rpc_authority_v1.sql",
+      "sha256": "38a6e2d0ecdb2045162dfca760a1eb170aaf7fd1e979c4d7076306870e28567f",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261129172208",
+      "reviewedPendingSha256": "38a6e2d0ecdb2045162dfca760a1eb170aaf7fd1e979c4d7076306870e28567f"
+    },
+    {
+      "order": 9,
+      "version": "20270128000364",
+      "name": "payroll_pt_read_club_authority_v1",
+      "path": "supabase/migrations/20270128000364_payroll_pt_read_club_authority_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261129191105_payroll_pt_read_club_authority_v1.sql",
+      "sha256": "020d938e575b5d79a0f9f07a23e6ad101205711efa4b6eeb6c8dc63f0b6d440b",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261129191105",
+      "reviewedPendingSha256": "020d938e575b5d79a0f9f07a23e6ad101205711efa4b6eeb6c8dc63f0b6d440b"
+    },
+    {
+      "order": 10,
+      "version": "20270128000365",
+      "name": "payroll_pt_direct_payment_club_authority_v1",
+      "path": "supabase/migrations/20270128000365_payroll_pt_direct_payment_club_authority_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261129192819_payroll_pt_direct_payment_club_authority_v1.sql",
+      "sha256": "06d32e3d8d88c316ca73584322717a87fa18927de289fb2b9aa1988d3ada9db1",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261129192819",
+      "reviewedPendingSha256": "06d32e3d8d88c316ca73584322717a87fa18927de289fb2b9aa1988d3ada9db1"
+    },
+    {
+      "order": 11,
+      "version": "20270128000366",
+      "name": "payroll_pt_statement_covered_context_v1",
+      "path": "supabase/migrations/20270128000366_payroll_pt_statement_covered_context_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261129195550_payroll_pt_statement_covered_context_v1.sql",
+      "sha256": "7a22658a06d0e4379df22b4cfd2263852987fba1934eb53be79b0eb12c8d9628",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261129195550",
+      "reviewedPendingSha256": "7a22658a06d0e4379df22b4cfd2263852987fba1934eb53be79b0eb12c8d9628"
+    },
+    {
+      "order": 12,
+      "version": "20270128000367",
+      "name": "staff_salary_club_authority_v1",
+      "path": "supabase/migrations/20270128000367_staff_salary_club_authority_v1.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261129205501_staff_salary_club_authority_v1.sql",
+      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
+      "action": "APPLY",
+      "reviewedPendingVersion": "20261129205501",
+      "reviewedPendingSha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626"
+    }
+  ]
+}
