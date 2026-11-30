@@ -1,0 +1,64 @@
+name: SePay scoped handoff isolated DB
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/sepay-scoped-handoff-db.yml'
+      - 'VinPoker/tests/cashier/k01SepayScopedHandoff.sql'
+      - 'VinPoker/supabase/pending-migrations/20261119094202_sepay_cashier_settlement_scope_v1.sql'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sepay-scoped-handoff-db:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: vinpoker_ops_k01
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -d vinpoker_ops_k01"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGDATABASE: vinpoker_ops_k01
+      CAPTURE_RUN: '44484017071'
+      RECOVERY_RUN: '46372830526'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify capture provenance and restore schema on loopback
+        working-directory: VinPoker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          metadata_dir="$RUNNER_TEMP/k01-capture-metadata"
+          provenance_dir="$RUNNER_TEMP/k01-recovery-provenance"
+          mkdir -p "$metadata_dir"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CAPTURE_RUN" > "$metadata_dir/original.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RECOVERY_RUN" > "$metadata_dir/recovery.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RECOVERY_RUN/artifacts?per_page=100" > "$metadata_dir/artifacts.json"
+          gh run download "$RECOVERY_RUN" -R "$GITHUB_REPOSITORY" -n reviewed-nov19-schema-provenance -D "$provenance_dir"
+          node --test scripts/ops/validate-nov19-recovery.test.mjs
+          node scripts/ops/validate-nov19-recovery.mjs "$metadata_dir" "$provenance_dir/reviewed-nov19-schema.provenance.json"
+          export SCHEMA_ARTIFACT_DIR="$RUNNER_TEMP/k01-schema"
+          gh run download "$RECOVERY_RUN" -R "$GITHUB_REPOSITORY" -n reviewed-nov19-schema -D "$SCHEMA_ARTIFACT_DIR"
+          node scripts/deploy/validate-live-public-schema-artifact.mjs --artifact-directory "$SCHEMA_ARTIFACT_DIR"
+          SCHEMA_ARTIFACT_SHA256="e07962ab82bc545c3a552c345796b70f48ec95baf544aeaf190f0eb46c3eed1a"
+          export SCHEMA_ARTIFACT_SHA256
+          node scripts/ops/restore-schema-test-baseline.mjs
+      - name: Verify exact transfer and club boundaries
+        working-directory: VinPoker
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGDATABASE" = vinpoker_ops_k01
+          psql -X -v ON_ERROR_STOP=1 -f tests/cashier/k01SepayScopedHandoff.sql
