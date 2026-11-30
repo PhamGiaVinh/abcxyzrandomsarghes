@@ -13,6 +13,11 @@ on:
       - "VinPoker/src/pages/FnbTableOrder*"
       - "VinPoker/supabase/migrations/20270128000372_fnb_canonical_tournament_targets_v1.sql"
       - "VinPoker/tests/ops/fnbCanonicalTargets.native.sql"
+      - "VinPoker/supabase/migrations/20270128000373_fnb_frozen_source_attribution_v1.sql"
+      - "VinPoker/tests/ops/fnbFrozenSource.native.sql"
+      - "VinPoker/src/components/fnb/FnbSourceAttributionCard*"
+      - "VinPoker/src/components/fnb/FnbReportPanel*"
+      - "VinPoker/src/lib/fnbSourceAttribution*"
       - "VinPoker/src/OpsApp.tsx"
       - "VinPoker/src/App.tsx"
       - "VinPoker/tests/gtoRetirement.source.test.mjs"
@@ -152,6 +157,11 @@ jobs:
           src/components/cashier/SePaySettlementTab.membership.test.tsx
           src/components/cashier/ManualBankReceiptPanel.test.tsx
           src/components/fnb/OrderEntryPanel.readState.test.tsx
+          src/components/fnb/FnbSourceAttributionCard.test.tsx
+          src/lib/fnbSourceAttribution.test.ts
+          src/components/fnb/FnbReportPanel.businessDate.test.tsx
+          src/components/fnb/FnbReportPanel.readRecovery.test.tsx
+          src/components/series-intelligence/FnbClubContributionCard.test.tsx
           src/hooks/useFnbMenu.readState.test.tsx
           src/pages/FnbTableOrder.scope.test.tsx
           src/lib/manualBankIntent.test.ts
@@ -209,6 +219,11 @@ jobs:
           src/components/cashier/SePaySettlementTab.tsx
           src/components/cashier/ManualBankReceiptPanel.tsx
           src/components/fnb/OrderEntryPanel.tsx
+          src/components/fnb/FnbSourceAttributionCard.tsx
+          src/components/fnb/FnbSourceAttributionCard.test.tsx
+          src/components/fnb/FnbReportPanel.tsx
+          src/lib/fnbSourceAttribution.ts
+          src/lib/fnbSourceAttribution.test.ts
           src/components/cashier/ManualBankReceiptPanel.test.tsx
           src/lib/manualBankIntent.ts
           src/lib/manualBankIntent.test.ts
