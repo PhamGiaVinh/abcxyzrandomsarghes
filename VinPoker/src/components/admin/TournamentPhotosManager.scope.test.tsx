@@ -3,16 +3,20 @@ import { cleanup, fireEvent, render, screen, waitFor, act } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { TournamentPhotosManager } from './TournamentPhotosManager';
+import {saveGalleryIntent,readGalleryIntent} from '@/components/club-media/galleryIntent';
 
 const mocks = vi.hoisted(() => ({
   auth: { user: { id: 'actor-one' }, session: { access_token: 'local-fixture-one' } },
   photoRead: vi.fn(), rpc: vi.fn(), success: vi.fn(), error: vi.fn(),
+  enabled:false, remove:vi.fn(), upload:vi.fn(),
   tours: [
     { id: 'tour-a', club_id: 'club-a', name: 'Tour A', status: 'active' },
     { id: 'tour-b', club_id: 'club-b', name: 'Tour B', status: 'active' },
   ],
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => mocks.auth }));
+vi.mock('@/lib/featureFlags',()=>({isClubMediaPublicationEnabled:()=>mocks.enabled}));
+vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 vi.mock('@/components/ui/select', () => ({
   Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: ReactNode }) => <select aria-label="Giải" value={value} onChange={event => onValueChange(event.target.value)}>{children}</select>,
@@ -21,7 +25,8 @@ vi.mock('@/components/ui/select', () => ({
   SelectTrigger: () => <option value="">Chọn giải</option>, SelectValue: () => null,
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
-  rpc: mocks.rpc,
+  rpc: (...args:unknown[])=>{const result=mocks.rpc(...args);const query={abortSignal:()=>query,then:(resolve:(x:unknown)=>unknown,reject?:(e:unknown)=>unknown)=>Promise.resolve(result).then(resolve,reject)};return query;},
+  storage:{from:()=>({remove:mocks.remove,upload:mocks.upload,getPublicUrl:(path:string)=>({data:{publicUrl:'https://photos.example.test/'+path}})})},
   from: (table: string) => {
     const filters: Record<string, unknown> = {};
     const query = {
@@ -40,8 +45,37 @@ const choose = async (tour: string) => { await screen.findByRole('combobox'); fi
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 beforeEach(() => {
   vi.clearAllMocks(); mocks.auth = { user: { id: 'actor-one' }, session: { access_token: 'local-fixture-one' } };
+  mocks.enabled=false;sessionStorage.clear();mocks.remove.mockResolvedValue({data:[],error:null});
+  mocks.tours=[{id:'tour-a',club_id:'club-a',name:'Tour A',status:'active'},{id:'tour-b',club_id:'club-b',name:'Tour B',status:'active'}];
   mocks.rpc.mockResolvedValue({ data: ['club-a', 'club-b'], error: null });
   mocks.photoRead.mockImplementation((tour: string) => ({ data: [photo(tour + '-photo', tour)], error: null }));
+});
+
+describe('approved club gallery lifecycle',()=>{
+ const club='59cf0000-0000-4000-8000-000000000011',tour='59cf0000-0000-4000-8000-000000000021',id='59cf0000-0000-4000-8000-000000000051',path=tour+'/'+id+'.png';
+ const scope={version:1,clubs:[{club_id:club,name:'A',can_publish:false,can_photos:true,can_manage_members:false}]};
+ const saved={id,tournament_id:tour,storage_path:path,photo_url:'/storage/v1/object/public/tournament-photos/'+path,created_at:'2026-11-30T00:00:00Z'};
+ const setup=()=>{mocks.enabled=true;mocks.tours=[{id:tour,club_id:club,name:'Gallery A',status:'active'}];};
+ it('does not union a legacy pending Floor club into the approved-only scope',async()=>{
+  setup();mocks.rpc.mockImplementation(async name=>{if(name!=='get_my_club_media_scope_v1')throw new Error('legacy scope must not be called');return {data:{version:1,clubs:[]},error:null};});render(<TournamentPhotosManager/>);
+  expect(await screen.findByText(/Bạn chưa được gán CLB/)).toBeVisible();expect(mocks.rpc.mock.calls.map(c=>c[0])).toEqual(['get_my_club_media_scope_v1']);expect(screen.queryByRole('combobox')).toBeNull();
+ });
+ it('reports unverified scope instead of promising an empty assignment',async()=>{
+  setup();mocks.rpc.mockResolvedValue({data:null,error:{message:'offline'}});render(<TournamentPhotosManager/>);expect(await screen.findByRole('alert')).toHaveTextContent('clubMedia.scopeReadError');expect(screen.queryByText(/Bạn chưa được gán CLB/)).toBeNull();
+ });
+ it('recovers and retries the same unknown photo after remount without another upload',async()=>{
+  setup();saveGalleryIntent(sessionStorage,'actor-one',{id,tour,path});mocks.photoRead.mockResolvedValue({data:[],error:null});mocks.rpc.mockImplementation(async name=>{if(name==='get_my_club_media_scope_v1')return {data:scope,error:null};mocks.photoRead.mockResolvedValue({data:[saved],error:null});return {data:saved,error:null};});render(<TournamentPhotosManager/>);await choose(tour);expect(await screen.findByRole('alert')).toHaveTextContent('clubMedia.photoUnknown');fireEvent.click(screen.getByRole('button',{name:'clubMedia.retry'}));await waitFor(()=>expect(readGalleryIntent(sessionStorage,'actor-one',tour)).toBeNull());expect(mocks.upload).not.toHaveBeenCalled();expect(mocks.rpc).toHaveBeenCalledWith('publish_club_gallery_photo_v1',{p_tournament_id:tour,p_photo_id:id,p_storage_path:path});
+ });
+ it('keeps other gallery actions available while recovering a capacity-raced intent',async()=>{
+  setup();vi.spyOn(window,'confirm').mockReturnValue(true);const pendingId='59cf0000-0000-4000-8000-000000000999',pendingPath=tour+'/'+pendingId+'.png';saveGalleryIntent(sessionStorage,'actor-one',{id:pendingId,tour,path:pendingPath});let capacityFull=true;
+  mocks.photoRead.mockResolvedValue({data:[saved],error:null});mocks.remove.mockResolvedValue({data:[{name:path}],error:null});mocks.rpc.mockImplementation(async(name,args)=>{if(name==='get_my_club_media_scope_v1')return {data:scope,error:null};if(name==='remove_club_gallery_photo_v1'){capacityFull=false;mocks.photoRead.mockResolvedValue({data:[],error:null});return {data:{id,tournament_id:tour,storage_path:path,removed:true},error:null};}return capacityFull?{data:null,error:{code:'22023',message:'gallery capacity reached'}}:{data:{...saved,id:pendingId,storage_path:pendingPath,photo_url:'/storage/v1/object/public/tournament-photos/'+pendingPath},error:null};});
+  render(<TournamentPhotosManager/>);await choose(tour);fireEvent.click(await screen.findByRole('button',{name:'clubMedia.retry'}));await waitFor(()=>expect(mocks.error).toHaveBeenCalledWith('clubMedia.photoUnknown'));
+  const remove=screen.getByRole('button',{name:'clubMedia.removePhoto'});expect(remove).toBeEnabled();fireEvent.click(remove);await waitFor(()=>expect(mocks.success).toHaveBeenCalledWith('clubMedia.photoRemoved'));fireEvent.click(screen.getByRole('button',{name:'clubMedia.retry'}));await waitFor(()=>expect(readGalleryIntent(sessionStorage,'actor-one',tour)).toBeNull());const attempts=mocks.rpc.mock.calls.filter(c=>c[0]==='publish_club_gallery_photo_v1');expect(attempts).toHaveLength(2);expect(attempts[0][1]).toEqual(attempts[1][1]);
+ });
+ it.each([false,true])('verifies the exact file deletion receipt: %s',async verified=>{
+  setup();vi.spyOn(window,'confirm').mockReturnValue(true);mocks.photoRead.mockResolvedValue({data:[saved],error:null});mocks.remove.mockResolvedValue({data:verified?[{name:path}]:[],error:null});mocks.rpc.mockImplementation(async name=>name==='get_my_club_media_scope_v1'?{data:scope,error:null}:{data:{id,tournament_id:tour,storage_path:path,removed:true},error:null});render(<TournamentPhotosManager/>);await choose(tour);fireEvent.click(await screen.findByRole('button',{name:'clubMedia.removePhoto'}));
+  if(verified)await waitFor(()=>expect(mocks.success).toHaveBeenCalledWith('clubMedia.photoRemoved'));else{await waitFor(()=>expect(mocks.error).toHaveBeenCalledWith('clubMedia.fileCleanupPending'));expect(mocks.success).not.toHaveBeenCalled();}
+ });
 });
 
 describe('tournament photo read context', () => {

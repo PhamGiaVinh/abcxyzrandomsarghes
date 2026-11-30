@@ -15,6 +15,11 @@ export function isTourCashierBuildEnabled(value: unknown): boolean {
 
 export const OPS_TOUR_CASHIER_ENABLED = isTourCashierBuildEnabled(import.meta.env.VITE_OPS_TOUR_CASHIER);
 
+// Owner-gated rollout; absent/unapproved builds retain the existing Media surface.
+export function isClubMediaPublicationEnabled(value: unknown = import.meta.env.VITE_CLUB_MEDIA_PUBLICATION_V1): boolean {
+  return value === 'true';
+}
+
 /**
  * Floor Table Control V3 is dark unless the build supplies one exact approved
  * flag/environment pair. Truthy-looking, partial, or mixed values stay OFF.

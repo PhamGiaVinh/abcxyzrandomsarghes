@@ -7,11 +7,16 @@ const mocks = vi.hoisted(() => ({
   auth: { user: { id: 'actor' }, session: { access_token: 'local-media-test' }, loading: false, isMediaOrAdmin: false, isFloor: false },
   scope: [{ club_id: 'club-b', can_floor: true }], roles: [] as { role: string }[],
   load: vi.fn(), poll: null as null | (() => void), mounts: 0,
+  publicationEnabled:false, clubMedia:[] as {club_id:string;name:string;can_publish:boolean;can_photos:boolean;can_manage_members:boolean}[],
 }));
+vi.mock('@/lib/featureFlags',()=>({isClubMediaPublicationEnabled:()=>mocks.publicationEnabled}));
+vi.mock('@/components/club-media/ClubMediaWorkspace',()=>({ClubMediaWorkspace:({clubs}:{clubs:{name:string}[]})=><div data-testid="club-publication">{clubs.map(c=>c.name).join(', ')}</div>}));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => mocks.auth }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }) }));
 vi.mock('@/ops/auth/opsCapabilityLoader', () => ({ loadOpsCapabilities: mocks.load }));
-vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: () => {
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc:()=>{
+  const query={abortSignal:()=>query,then:(resolve:(x:unknown)=>unknown)=>Promise.resolve({data:{version:1,clubs:mocks.clubMedia},error:null}).then(resolve)};return query;
+},from: () => {
   const query = { select: () => query, eq: () => query, abortSignal: () => query, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data: mocks.roles, error: null }).then(resolve) }; return query;
 } } }));
 vi.mock('./SuperAdmin', () => ({ BannersEditor: () => <div>Banners CMS</div>, SeriesEditor: () => <div>Series CMS</div> }));
@@ -27,6 +32,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 beforeEach(() => {
   vi.clearAllMocks(); mocks.auth = { user: { id: 'actor' }, session: { access_token: 'local-media-test' }, loading: false, isMediaOrAdmin: false, isFloor: false };
   mocks.scope = [{ club_id: 'club-b', can_floor: true }]; mocks.roles = []; mocks.mounts = 0; mocks.poll = null;
+  mocks.publicationEnabled=false;mocks.clubMedia=[];
   mocks.load.mockImplementation(async () => ({ scope: mocks.scope, global: { is_super_admin: false }, source: 'unified' }));
   const originalInterval = globalThis.setInterval;
   vi.spyOn(globalThis, 'setInterval').mockImplementation((callback, delay, ...args) => {
@@ -37,6 +43,17 @@ beforeEach(() => {
 const open = () => render(<MemoryRouter><MediaCenter /></MemoryRouter>);
 const poll = async () => { expect(mocks.poll).not.toBeNull(); await act(async () => { mocks.poll?.(); await Promise.resolve(); }); };
 describe('Media entry uses current server authority', () => {
+  it('does not retain a legacy Floor affordance when approved-only Media scope is empty',async()=>{
+    mocks.publicationEnabled=true;mocks.clubMedia=[];open();expect(await screen.findByText('mediaCenterPage.noPermissionTitle')).toBeVisible();expect(screen.queryByTestId('photo-workspace')).toBeNull();
+  });
+  it('opens assigned club publication without granting global CMS',async()=>{
+    mocks.publicationEnabled=true;mocks.scope=[];mocks.clubMedia=[{club_id:'59cf0000-0000-4000-8000-000000000011',name:'CLB A',can_publish:true,can_photos:true,can_manage_members:false}];open();
+    expect(await screen.findByTestId('club-publication')).toHaveTextContent('CLB A');expect(screen.queryByTestId('news-cms')).toBeNull();
+  });
+  it('withdraws club A while preserving a separately assigned club B',async()=>{
+    mocks.publicationEnabled=true;mocks.scope=[];const a={club_id:'59cf0000-0000-4000-8000-000000000011',name:'CLB A',can_publish:true,can_photos:true,can_manage_members:false},b={...a,club_id:'59cf0000-0000-4000-8000-000000000012',name:'CLB B'};mocks.clubMedia=[a,b];open();await screen.findByTestId('club-publication');mocks.clubMedia=[b];await poll();
+    expect(screen.getByTestId('club-publication')).toHaveTextContent('CLB B');expect(screen.getByTestId('club-publication')).not.toHaveTextContent('CLB A');expect(screen.queryByTestId('news-cms')).toBeNull();
+  });
   it('allows a canonical club Floor to open only photos without a global floor role', async () => {
     open(); expect(await screen.findByTestId('photo-workspace')).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'mediaCenterPage.tabNews' })).toBeNull(); expect(mocks.load).toHaveBeenCalled();
