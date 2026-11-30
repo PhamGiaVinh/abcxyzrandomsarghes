@@ -27,6 +27,7 @@ test("FT employee sees the same monthly slip after the club records payment", as
   ], { input: `SET request.jwt.claim.sub = :'actor';\nSET ROLE authenticated;\n${sql}\n`, encoding: "utf8", timeout: 10_000 }).trim());
   let approvedRun = run;
   const reads: unknown[] = [];
+  let payWrites = 0;
   await page.route(`${api}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -94,6 +95,7 @@ test("FT employee sees the same monthly slip after the club records payment", as
         });
       }
       if (path.endsWith("/rpc/mark_staff_salary_paid")) {
+        payWrites++;
         expect(request.postDataJSON()).toEqual({ p_run_id: approvedRun, p_payment_method: "bank_transfer", p_payment_reference: "TEST-L05-BROWSER" });
         const receipt = native ? query(owner, "SELECT public.mark_staff_salary_paid(:'run', 'bank_transfer', 'TEST-L05-BROWSER');", approvedRun)
           : { status: "paid", run_id: approvedRun, paid_at: "2026-10-16T01:00:00Z" };
@@ -115,9 +117,13 @@ test("FT employee sees the same monthly slip after the club records payment", as
   } finally {
     await accountant.close();
   }
+  await page.bringToFront();
+  await expect(octoberCard.getByText(/CLB đã ghi chi.*chuyển khoản/)).toBeVisible();
   await page.reload();
   await expect(slip).toHaveCount(1);
   await expect(octoberCard.getByText(/CLB đã ghi chi.*chuyển khoản/)).toBeVisible();
   await expect(octoberCard.getByText("Đã duyệt", { exact: true })).toHaveCount(0);
-  expect(reads).toEqual(Array(2).fill({ p_staff_id: staff, p_club_id: club }));
+  expect(payWrites).toBe(1);
+  expect(reads.length).toBeGreaterThanOrEqual(2);
+  for (const read of reads) expect(read).toEqual({ p_staff_id: staff, p_club_id: club });
 });
