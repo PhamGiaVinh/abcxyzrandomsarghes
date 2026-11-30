@@ -1,11 +1,11 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,describe,it,expect,vi} from 'vitest';
-const h=vi.hoisted(()=>({rpc:vi.fn(),changed:null as null|(()=>void),removed:vi.fn()}));
+const h=vi.hoisted(()=>({rpc:vi.fn(),bindings:[] as Record<string,unknown>[],changed:null as null|(()=>void),removed:vi.fn()}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'37310000-0000-4000-8000-000000000001'},session:null,loading:false})}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  rpc:(_name:string,args:Record<string,unknown>)=>({abortSignal:()=>h.rpc(args)}),
- channel:()=>{const c={on:(_type:string,_filter:unknown,fn:()=>void)=>{h.changed=fn;return c;},subscribe:()=>c};return c;},removeChannel:h.removed,
+ channel:()=>{const c={on:(_type:string,filter:Record<string,unknown>,fn:()=>void)=>{h.bindings.push(filter);h.changed=fn;return c;},subscribe:()=>c};return c;},removeChannel:h.removed,
 }}));
 import {FnbSourceAttributionCard} from './FnbSourceAttributionCard';
 const club='37310000-0000-4000-8000-000000000002',other='37310000-0000-4000-8000-000000000003';
@@ -15,8 +15,12 @@ const report=(id=club)=>({version:1,club_id:id,from,to,as_of:'2026-12-01T02:00:0
  groups:[{source_kind:'unallocated',tournament_id:null,series_id:null,name:'Chưa phân bổ',revenue:0,cogs:0,comp_cogs:30000,contribution:-30000,recognition_count:1,recognized_order_count:1}],
  unallocated_reasons:[{reason:'no_canonical_reference',orders:1}]});
 const view=(id=club)=>{const qc=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});return{qc,...render(<QueryClientProvider client={qc}><FnbSourceAttributionCard clubId={id} from={from} to={to}/></QueryClientProvider>)};};
-afterEach(()=>{cleanup();h.rpc.mockReset();h.changed=null;vi.clearAllMocks();});
+afterEach(()=>{cleanup();h.rpc.mockReset();h.bindings=[];h.changed=null;vi.clearAllMocks();});
 describe('frozen FNB source consumer',()=>{
+ it('subscribes to the published order lifecycle without an unpublished audit-table binding',async()=>{
+  h.rpc.mockResolvedValue({data:report(),error:null});view();await screen.findByText('Chưa phân bổ');
+  expect(h.bindings).toEqual([{event:'*',schema:'public',table:'fnb_orders',filter:`club_id=eq.${club}`}]);
+ });
  it('shows net-zero activity and gift expense as unallocated instead of no activity',async()=>{
   h.rpc.mockResolvedValue({data:report(),error:null});view();await screen.findByText('Chưa phân bổ');
   expect(screen.getByText(/Doanh thu ròng bằng 0/)).toBeVisible();expect(screen.queryByText('Không phát sinh trong kỳ.')).toBeNull();
