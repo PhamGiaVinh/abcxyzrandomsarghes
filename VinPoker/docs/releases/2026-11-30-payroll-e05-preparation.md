@@ -10,7 +10,9 @@ cuối file thành một LF. Manifest lưu riêng hash pending gốc và hash fo
 helper kiểm tra cả hai và từ chối mọi khác biệt ngoài phép chuẩn hóa đó.
 Mỗi file được scaffold
 bằng Supabase CLI hiện có rồi đổi sang slot đã kiểm tra collision; không sửa
-file migration cũ. Hai registry chỉ thêm identity/hash chính xác, checker giữ nguyên.
+file migration cũ. Catalog toàn cục và manifest E05 ghi identity/hash chính xác, checker giữ nguyên.
+Registry migration-control của gói protected-nine giữ nguyên10slot và thứ tự cũ;
+không trộn reservation E05 vào registry mà runner lịch sử khóa toàn bộ thứ tự.
 
 Manifest `scripts/ops/payroll-e05-release-manifest.json` khóa thứ tự và hash.
 Helper `payroll-e05-release-plan.mjs` kiểm tra nội dung và tạo SQL đọc metadata;
