@@ -104,7 +104,7 @@ export function useSalaryClubs(source: StaffSalarySource, requested: boolean) {
       if(!enabled||active.current!==context)throw Error('STAFF_SALARY_AUTH_REQUIRED');
       if(source==='mock')return mockSalaryClubs();
       if(!user?.id)throw Error('STAFF_SALARY_AUTH_REQUIRED');
-      if(isAdmin||isClubAdmin){
+      if(isAdmin){
         return clubs(await read(db.from('clubs').select('id,name,owner_id').order('name').limit(50)))
           .map(c=>({id:c.id,name:c.name,role:c.owner_id===user.id?'owner' as const:'admin' as const}));
       }

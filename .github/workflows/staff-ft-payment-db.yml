@@ -9,6 +9,7 @@ on:
       - 'VinPoker/supabase/pending-migrations/20261126144343_staff_salary_closed_shift_adjustments_v1.sql'
       - 'VinPoker/supabase/pending-migrations/20261126151950_staff_salary_supplement_requests_v1.sql'
       - 'VinPoker/supabase/pending-migrations/20261126162754_staff_salary_supplement_self_reader_v1.sql'
+      - 'VinPoker/supabase/pending-migrations/20261129205501_staff_salary_club_authority_v1.sql'
 permissions:
   actions: read
   contents: read
@@ -51,7 +52,8 @@ jobs:
           export SCHEMA_ARTIFACT_DIR="$RUNNER_TEMP/l02-schema"
           gh run download "$CAPTURE_RUN" -R "$GITHUB_REPOSITORY" -n live-public-schema -D "$SCHEMA_ARTIFACT_DIR"
           node scripts/deploy/validate-live-public-schema-artifact.mjs --artifact-directory "$SCHEMA_ARTIFACT_DIR"
-          export SCHEMA_ARTIFACT_SHA256="$(cut -d ' ' -f1 "$SCHEMA_ARTIFACT_DIR/live-public-schema.sha256")"
+          SCHEMA_ARTIFACT_SHA256="$(cut -d ' ' -f1 "$SCHEMA_ARTIFACT_DIR/live-public-schema.sha256")"
+          export SCHEMA_ARTIFACT_SHA256
           node scripts/ops/restore-schema-test-baseline.mjs
       - name: Apply only the reviewed FT intent candidate to the isolated database
         working-directory: VinPoker
@@ -63,6 +65,11 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/pending-migrations/20261126135235_staff_salary_payment_report_v1.sql
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/pending-migrations/20261126144343_staff_salary_closed_shift_adjustments_v1.sql
           psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/pending-migrations/20261126151950_staff_salary_supplement_requests_v1.sql
+          psql -X -v ON_ERROR_STOP=1 --single-transaction -f supabase/pending-migrations/20261126162754_staff_salary_supplement_self_reader_v1.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/pending-migrations/20261129205501_staff_salary_club_authority_v1.sql
+      - name: Verify staff payroll club authority through native RPC and RLS
+        working-directory: VinPoker
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/staffSalary/l02Payment.clubAuthority.sql
       - name: Race and replay approved FT payments as authenticated staff
         working-directory: VinPoker
         run: bash tests/staffSalary/l02Payment.concurrent.sh
