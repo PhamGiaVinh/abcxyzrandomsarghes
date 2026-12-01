@@ -66,3 +66,22 @@ it.each(['hand','metadata'])('passes %s read abort through the actual Supabase P
  for(let i=0;i<20&&!sent;i++)await Promise.resolve();
  expect(sent).toBe(controller.signal);controller.abort();await outcome;expect(h.fetch).toHaveBeenCalledTimes(1);
 });
+
+it('recovers a committed action through one read-only receipt lookup with the same intent',async()=>{
+ const actor='63aa8ee6-e9ad-420e-9b71-d4e6b3fe0d43',handId='e217f4bd-d708-4ea5-93c3-f64371a8afff';
+ const bodies:Record<string,unknown>[]=[];
+ h.fetch.mockImplementation(async(_url:unknown,init:RequestInit)=>{
+  const body=JSON.parse(String(init.body));bodies.push(body);
+  return new Response(JSON.stringify(body.op==='submit_action'?{error:'LOCAL_TEST_LOST_ACK_AFTER_COMMIT'}:{ok:true,handId,stateVersion:4,replayed:true,receipt:{outcome:'ok',hand_id:handId,state_version:4}}),{status:body.op==='submit_action'?503:200,headers:{'Content-Type':'application/json'}});
+ });
+ await expect(onlinePokerClient.submitAction({handId,seat:1,type:'call',expectedActorId:actor,expectedStateVersion:3})).resolves.toMatchObject({ok:true,replayed:true,stateVersion:4});
+ expect(bodies.map(b=>b.op)).toEqual(['submit_action','get_action_receipt']);
+ expect(bodies[1]).toEqual({...bodies[0],op:'get_action_receipt'});
+ expect(bodies[0].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+});
+it('does not resend an action when its uncertain receipt is unavailable',async()=>{
+ const bodies:Record<string,unknown>[]=[];
+ h.fetch.mockImplementation(async(_url:unknown,init:RequestInit)=>{const body=JSON.parse(String(init.body));bodies.push(body);return new Response(JSON.stringify(body.op==='submit_action'?{error:'LOCAL_TEST_UNCERTAIN'}:{ok:false,code:'receipt_not_found'}),{status:body.op==='submit_action'?503:200,headers:{'Content-Type':'application/json'}})});
+ await expect(onlinePokerClient.submitAction({handId:'e217f4bd-d708-4ea5-93c3-f64371a8afff',seat:1,type:'call',expectedActorId:'63aa8ee6-e9ad-420e-9b71-d4e6b3fe0d43',expectedStateVersion:3})).rejects.toMatchObject({code:'edge_error'});
+ expect(bodies.map(b=>b.op)).toEqual(['submit_action','get_action_receipt']);
+});

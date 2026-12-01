@@ -106,6 +106,8 @@ export function bodySubmitAction(req: ActionRequest) {
   return {
     op: 'submit_action' as const,
     handId: req.handId,
+    expectedActorId: req.expectedActorId,
+    expectedStateVersion: req.expectedStateVersion,
     seat: req.seat,
     type: req.type,
     ...(req.amount !== undefined ? { amount: req.amount } : {}),
@@ -181,10 +183,21 @@ export const onlinePokerClient = {
     invokeEdge<RpcOutcome>(bodyRebuyOpen(tableId, amount, newIdemKey())),
 
   /** Submit an action intent; the server re-validates with the engine. */
-  submitAction: (req: Omit<ActionRequest, 'idempotencyKey'> & { idempotencyKey?: string }) =>
-    invokeEdge<SubmitActionResult>(
-      bodySubmitAction({ ...req, idempotencyKey: req.idempotencyKey ?? newIdemKey() }),
-    ),
+  submitAction: async (req: Omit<ActionRequest, 'idempotencyKey'> & { idempotencyKey?: string }) => {
+    const body = bodySubmitAction({ ...req, idempotencyKey: req.idempotencyKey ?? newIdemKey() });
+    try { return await invokeEdge<SubmitActionResult>(body); }
+    catch (error) {
+      // Resolve a possibly committed action with the SAME intent. Recovery never writes.
+      try {
+        const resolved = await invokeEdge<SubmitActionResult>({ ...body, op: 'get_action_receipt' });
+        if (resolved?.ok === true && 'replayed' in resolved && resolved.replayed === true
+          && resolved.handId === body.handId && resolved.stateVersion === body.expectedStateVersion + 1
+          && resolved.receipt?.outcome === 'ok' && resolved.receipt.hand_id === body.handId
+          && resolved.receipt.state_version === resolved.stateVersion) return resolved;
+      } catch { /* Keep the original uncertain failure; do not mint or resend an action. */ }
+      throw error;
+    }
+  },
 };
 
 export type OnlinePokerClient = typeof onlinePokerClient;

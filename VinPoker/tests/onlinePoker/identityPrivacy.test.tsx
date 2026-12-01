@@ -1,19 +1,19 @@
 import {act,cleanup,renderHook,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 type Listener=(event:string,session:{user:{id:string}}|null)=>void;
-const h=vi.hoisted(()=>({listeners:[] as Listener[],holes:vi.fn(),load:vi.fn(),getUser:vi.fn(),meta:vi.fn()}));
+const h=vi.hoisted(()=>({listeners:[] as Listener[],holes:vi.fn(),load:vi.fn(),getUser:vi.fn(),meta:vi.fn(),submit:vi.fn(),seats:vi.fn()}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{auth:{getUser:()=>h.getUser(),onAuthStateChange:(fn:Listener)=>{
  h.listeners.push(fn);return {data:{subscription:{unsubscribe:()=>{h.listeners=h.listeners.filter(v=>v!==fn);}}}};
 }},channel:()=>{const q={on:()=>q,subscribe:()=>q};return q;},removeChannel:vi.fn(),rpc:vi.fn(async()=>({data:null,error:null}))}}));
 vi.mock('@/lib/onlinePoker/types',async original=>({...await original<typeof import('@/lib/onlinePoker/types')>(),RUNTIME_LIVE:true}));
 vi.mock('@/lib/pokerLiveSound',()=>({playPokerLiveSound:vi.fn()}));
 vi.mock('@/lib/onlinePoker/client',()=>({listTablesLive:vi.fn(),loadHandStateLive:(...args:unknown[])=>h.load(...args),loadTableMetaLive:(...args:unknown[])=>h.meta(...args),loadTableHostLive:async()=>null,
- loadSeatsLive:async()=>[],loadLegalActionsLive:async()=>null,
- onlinePokerClient:{getMyHoleCards:()=>h.holes(),ping:async()=>({outcome:'ok'})},
+ loadSeatsLive:(...args:unknown[])=>h.seats(...args),loadLegalActionsLive:async()=>null,
+ onlinePokerClient:{submitAction:(...args:unknown[])=>h.submit(...args),getMyHoleCards:()=>h.holes(),ping:async()=>({outcome:'ok'})},
  wirePublicToView:(wire:{config:{handId:string;handNo:number;tableId?:string}},priv?:{mySeat:number;myHoleCards:string[]})=>({handId:wire.config.handId,tableId:wire.config.tableId??'table-a',handNo:wire.config.handNo,status:'betting',street:'preflop',board:[],pot:'0',seats:[],toActSeat:null,buttonSeat:1,mySeat:priv?.mySeat,myHoleCards:priv?.myHoleCards}),
 }));
 import {useTableHand,useTableMeta} from '@/lib/onlinePoker/useOnlinePoker';
-beforeEach(()=>{h.listeners=[];vi.clearAllMocks();h.getUser.mockResolvedValue({data:{user:{id:'actor-a'}},error:null});
+beforeEach(()=>{h.listeners=[];vi.clearAllMocks();h.seats.mockResolvedValue([]);h.getUser.mockResolvedValue({data:{user:{id:'actor-a'}},error:null});
  h.load.mockResolvedValue({wire:{config:{handId:'hand-a',handNo:1}},stateVersion:1});h.holes.mockResolvedValue({outcome:'ok',seat:1,cards:['As','Ah']});h.meta.mockResolvedValue({id:'table-a',name:'TABLE A',status:'open'});});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 it.each(['switch','roundtrip'])('does not expose old table metadata during a new generation read (%s)',async change=>{
@@ -88,4 +88,18 @@ it('does not cache a delayed old-user hole response after switching accounts',as
  await act(async()=>finish({outcome:'ok',seat:1,cards:['As','Ah']}));
  act(()=>result.current.refresh());await act(async()=>{});
  expect(result.current.hand?.myHoleCards).not.toEqual(['As','Ah']);expect(result.current.myUserId).toBe('actor-b');
+});
+
+it('captures the visible revision and blocks an old action closure after a new snapshot',async()=>{
+ h.seats.mockResolvedValue([{seatNo:1,userId:'actor-a',stack:'5000',status:'sitting'}]);const {result}=renderHook(()=>useTableHand('table-a'));await waitFor(()=>{expect(result.current.hand?.mySeat).toBe(1);expect(result.current.mySeatNo).toBe(1)});
+ const oldAction=result.current.actions.submitAction;h.submit.mockResolvedValue({ok:true});
+ await oldAction({handId:'hand-a',seat:1,type:'call'});
+ expect(h.submit).toHaveBeenLastCalledWith({handId:'hand-a',seat:1,type:'call',expectedActorId:'actor-a',expectedStateVersion:1});
+ h.load.mockResolvedValue({wire:{config:{handId:'hand-a',handNo:1}},stateVersion:2});act(()=>result.current.refresh());await waitFor(()=>expect(h.load.mock.calls.length).toBeGreaterThan(1));await act(async()=>{});
+ await expect(oldAction({handId:'hand-a',seat:1,type:'call'})).rejects.toThrow('stale_context');expect(h.submit).toHaveBeenCalledTimes(1);
+});
+it.each(['table','identity','session','unmount'])('blocks a saved action after context changes (%s)',async change=>{
+ h.seats.mockResolvedValue([{seatNo:1,userId:'actor-a',stack:'5000',status:'sitting'}]);const {result,rerender,unmount}=renderHook(({id})=>useTableHand(id),{initialProps:{id:'table-a'}});await waitFor(()=>{expect(result.current.hand?.mySeat).toBe(1);expect(result.current.mySeatNo).toBe(1)});const oldAction=result.current.actions.submitAction;
+ await act(async()=>{if(change==='table')rerender({id:'table-b'});else if(change==='identity'||change==='session')h.listeners.forEach(fn=>fn('SIGNED_IN',{user:{id:change==='session'?'actor-a':'actor-b'}}));else unmount();});
+ await expect(oldAction({handId:'hand-a',seat:1,type:'call'})).rejects.toThrow('stale_context');expect(h.submit).not.toHaveBeenCalled();
 });

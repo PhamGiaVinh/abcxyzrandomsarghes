@@ -42,6 +42,8 @@ beforeEach(() => {
   from.mockReset();
 });
 
+const intentFence={expectedActorId:'63aa8ee6-e9ad-420e-9b71-d4e6b3fe0d43',expectedStateVersion:3};
+
 describe('explicit dark runtime fixture', () => {
   it('does not expose the retired unkeyed table-create client method', () => {
     expect(onlinePokerClient).not.toHaveProperty('createOpenTable');
@@ -73,23 +75,23 @@ describe('pure request-body builders match the edge Zod schema', () => {
     });
   });
   it('submit_action omits amount for non-sizing actions', () => {
-    expect(bodySubmitAction({ handId: 'h', seat: 2, type: 'call', idempotencyKey: 'idem-key-1' })).toEqual({
-      op: 'submit_action', handId: 'h', seat: 2, type: 'call', idempotencyKey: 'idem-key-1',
+    expect(bodySubmitAction({...intentFence, handId: 'h', seat: 2, type: 'call', idempotencyKey: 'idem-key-1' })).toEqual({
+      ...intentFence, op: 'submit_action', handId: 'h', seat: 2, type: 'call', idempotencyKey: 'idem-key-1',
     });
   });
   it('submit_action includes amount + expectedSeq when present', () => {
-    expect(bodySubmitAction({ handId: 'h', seat: 2, type: 'raise', amount: '300', idempotencyKey: 'idem-key-1', expectedSeq: 7 })).toEqual({
-      op: 'submit_action', handId: 'h', seat: 2, type: 'raise', amount: '300', idempotencyKey: 'idem-key-1', expectedSeq: 7,
+    expect(bodySubmitAction({...intentFence, handId: 'h', seat: 2, type: 'raise', amount: '300', idempotencyKey: 'idem-key-1', expectedSeq: 7 })).toEqual({
+      ...intentFence, op: 'submit_action', handId: 'h', seat: 2, type: 'raise', amount: '300', idempotencyKey: 'idem-key-1', expectedSeq: 7,
     });
   });
   it('submit_action rejects bet/raise without a valid chip amount', () => {
-    expect(() => bodySubmitAction({ handId: 'h', seat: 2, type: 'bet', idempotencyKey: 'idem-key-1' }))
+    expect(() => bodySubmitAction({...intentFence, handId: 'h', seat: 2, type: 'bet', idempotencyKey: 'idem-key-1' }))
       .toThrowError(OnlinePokerError);
-    expect(() => bodySubmitAction({ handId: 'h', seat: 2, type: 'raise', amount: '30.5', idempotencyKey: 'idem-key-1' }))
+    expect(() => bodySubmitAction({...intentFence, handId: 'h', seat: 2, type: 'raise', amount: '30.5', idempotencyKey: 'idem-key-1' }))
       .toThrowError(OnlinePokerError);
   });
   it('submit_action rejects any malformed amount even on non-sizing types', () => {
-    expect(() => bodySubmitAction({ handId: 'h', seat: 2, type: 'call', amount: '-1', idempotencyKey: 'idem-key-1' }))
+    expect(() => bodySubmitAction({...intentFence, handId: 'h', seat: 2, type: 'call', amount: '-1', idempotencyKey: 'idem-key-1' }))
       .toThrowError(/chip amount/);
   });
 });
@@ -119,7 +121,7 @@ describe('dark guard — no method touches the network while RUNTIME_LIVE is fal
     await expect(onlinePokerClient.sitDown('t', 1, '100')).rejects.toBeInstanceOf(RuntimeNotLiveError);
     await expect(onlinePokerClient.standUp('t')).rejects.toBeInstanceOf(RuntimeNotLiveError);
     await expect(onlinePokerClient.startHand('t')).rejects.toBeInstanceOf(RuntimeNotLiveError);
-    await expect(onlinePokerClient.submitAction({ handId: 'h', seat: 1, type: 'call' }))
+    await expect(onlinePokerClient.submitAction({...intentFence, handId: 'h', seat: 1, type: 'call' }))
       .rejects.toBeInstanceOf(RuntimeNotLiveError);
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -252,4 +254,10 @@ describe('wirePublicToView — completed hand carries the settlement result (Bug
     const v = wirePublicToView(publicWire());
     expect(v.result).toBeUndefined();
   });
+});
+
+it('binds submit intent to the displayed state revision and expected actor',()=>{
+ const actor='63aa8ee6-e9ad-420e-9b71-d4e6b3fe0d43';
+ const body=bodySubmitAction({...intentFence,handId:'h',seat:2,type:'call',idempotencyKey:'intent-key',expectedActorId:actor,expectedStateVersion:3});
+ expect(body).toMatchObject({expectedActorId:actor,expectedStateVersion:3});
 });

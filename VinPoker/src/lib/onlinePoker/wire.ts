@@ -37,6 +37,9 @@ export function isChipString(s: unknown): s is ChipString {
 /** The ONLY thing a client may send about a hand in progress (mirrors ActionRequest). */
 export interface ActionRequest {
   handId: string;
+  /** Expectation fences only; JWT and server seat ownership authorize the action. */
+  expectedActorId: string;
+  expectedStateVersion: number;
   /** The seat the caller claims to act from; the server verifies seat ownership. */
   seat: number;
   type: ActionType;
@@ -146,7 +149,16 @@ export interface SubmitActionRejected {
   message?: string;
 }
 
-export type SubmitActionResult = SubmitActionOk | SubmitActionRejected;
+export interface SubmitActionReplayed {
+  ok: true;
+  handId: string;
+  stateVersion: number;
+  replayed: true;
+  receipt: { outcome: 'ok'; hand_id: string; state_version: number };
+  view?: never;
+}
+
+export type SubmitActionResult = SubmitActionOk | SubmitActionReplayed | SubmitActionRejected;
 
 /**
  * The self/passthrough RPC outcome (sit/stand/claim/hole). The edge returns the

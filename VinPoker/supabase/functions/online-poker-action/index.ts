@@ -43,6 +43,16 @@ type LogDone = (outcome: string, extra?: Record<string, unknown>) => void;
 
 // ── request schema (discriminated by op) ────────────────────────────────────
 const IdemKey = z.string().min(8).max(200);
+const ActionIntentFields = {
+  handId: z.string().uuid(),
+  expectedActorId: z.string().uuid(),
+  expectedStateVersion: z.number().int().min(0).max(2147483646),
+  seat: z.number().int().min(1).max(10),
+  type: z.enum(["fold", "check", "call", "bet", "raise", "allin"]),
+  amount: z.string().regex(/^(0|[1-9][0-9]*)$/).optional(),
+  idempotencyKey: IdemKey,
+  expectedSeq: z.number().int().optional(), // Legacy event hint, never a state-version counter.
+};
 const Body = z.discriminatedUnion("op", [
   // Keep-warm ping (fast-path): authenticated no-op — answered right after auth, BEFORE the
   // admin client / dark-switch, so it does zero Postgres IO. Static 8-byte body; strictly
@@ -61,13 +71,8 @@ const Body = z.discriminatedUnion("op", [
   z.object({ op: z.literal("transfer_host"), tableId: z.string().uuid(), toUserId: z.string().uuid() }),
   z.object({ op: z.literal("leave_open_table"), tableId: z.string().uuid() }),
   z.object({ op: z.literal("rebuy_open"), tableId: z.string().uuid(), amount: z.string().regex(/^[1-9][0-9]*$/), idempotencyKey: IdemKey }),
-  z.object({
-    op: z.literal("submit_action"), handId: z.string().uuid(),
-    seat: z.number().int().min(1).max(10),
-    type: z.enum(["fold", "check", "call", "bet", "raise", "allin"]),
-    amount: z.string().regex(/^(0|[1-9][0-9]*)$/).optional(),
-    idempotencyKey: IdemKey, expectedSeq: z.number().int().optional(),
-  }),
+  z.object({ op: z.literal("submit_action"), ...ActionIntentFields }),
+  z.object({ op: z.literal("get_action_receipt"), ...ActionIntentFields }),
 ]);
 type BodyT = z.infer<typeof Body>;
 
@@ -114,7 +119,7 @@ Deno.serve(async (req) => {
 
     // This is an expectation fence, never an authorization identity. The JWT
     // remains authoritative if the SDK account changed after intent capture.
-    if ((body.op === "create_open_table" || body.op === "get_create_receipt") && body.expectedActorId !== uid) {
+    if ((body.op === "create_open_table" || body.op === "get_create_receipt" || body.op === "submit_action" || body.op === "get_action_receipt") && body.expectedActorId !== uid) {
       logDone("actor_context_changed", { http: 403 });
       return json({ error: "actor_context_changed" }, 403);
     }
@@ -131,6 +136,13 @@ Deno.serve(async (req) => {
 
     const admin = createClient(url, serviceKey, { global: { fetch: retryFetch } });
 
+    // Readback stays available after gameplay is disabled; it never applies an action.
+    if (body.op === "get_action_receipt") {
+      const stored = await readActionReceipt(userClient, uid, body);
+      logDone(stored.kind, { http: stored.kind === "unavailable" ? 503 : stored.kind === "conflict" ? 409 : 200 });
+      return actionReceiptResponse(stored, body.handId, json);
+    }
+
     // Dark switch: any error / missing object => disabled => refuse.
     if (!(await isEnabled(admin))) { logDone("disabled", { http: 403 }); return json({ error: "online poker is disabled" }, 403); }
 
@@ -143,7 +155,7 @@ Deno.serve(async (req) => {
       case "sit_down":          return await rpcPassthrough(userClient, "op_sit_down", { p_table_id: body.tableId, p_seat_no: body.seat, p_buyin: body.buyin, p_idempotency_key: body.idempotencyKey }, json, (o) => logDone(o, { table_id: body.tableId }));
       case "stand_up":          return await rpcPassthrough(userClient, "op_stand_up", { p_table_id: body.tableId, p_idempotency_key: body.idempotencyKey }, json, (o) => logDone(o, { table_id: body.tableId }));
       case "start_hand":        return await handleStart(admin, uid, body, json, logDone);
-      case "submit_action":     return await handleSubmit(admin, uid, body, json, logDone);
+      case "submit_action":     return await handleSubmit(admin, userClient, uid, body, json, logDone);
       case "create_open_table": return await rpcPassthrough(userClient, "op_create_open_table_v2", { p_name: body.name ?? null, p_sb: body.sb, p_bb: body.bb, p_buyin: body.buyin, p_max_seats: body.maxSeats ?? 9, p_request_id: body.requestId }, json, (o) => logDone(o));
       case "sit_open":          return await rpcPassthrough(userClient, "op_sit_open", { p_table_id: body.tableId, p_seat_no: body.seat, p_buyin: body.buyin, p_idempotency_key: body.idempotencyKey }, json, (o) => logDone(o, { table_id: body.tableId }));
       case "transfer_host":     return await rpcPassthrough(userClient, "op_transfer_host", { p_table_id: body.tableId, p_to_user_id: body.toUserId }, json, (o) => logDone(o, { table_id: body.tableId }));
@@ -156,6 +168,32 @@ Deno.serve(async (req) => {
     return json({ error: "internal error" }, 500);
   }
 });
+
+type ActionIntent = Extract<BodyT, { op: "submit_action" | "get_action_receipt" }>;
+type StoredAction = { kind: "missing" | "unavailable" | "conflict" }
+  | { kind: "found"; receipt: { outcome: "ok"; hand_id: string; state_version: number } };
+
+async function readActionReceipt(userClient: SupabaseClient, uid: string, body: ActionIntent): Promise<StoredAction> {
+  const { data, error } = await userClient.from("online_poker_actions")
+    .select("hand_id,user_id,action,response").eq("idempotency_key", body.idempotencyKey).maybeSingle();
+  if (error) return { kind: "unavailable" };
+  if (!data) return { kind: "missing" };
+  let requested;
+  try { requested = actionToRow(actionFromRequest(body)); } catch { return { kind: "conflict" }; }
+  const saved = data.action;
+  if (data.hand_id !== body.handId || data.user_id !== uid || !saved || typeof saved !== "object"
+    || Object.keys(saved).length !== Object.keys(requested).length
+    || Object.entries(requested).some(([key, value]) => saved[key] !== value)
+    || data.response?.outcome !== "ok" || data.response.hand_id !== body.handId
+    || data.response.state_version !== body.expectedStateVersion + 1) return { kind: "conflict" };
+  return { kind: "found", receipt: { outcome: "ok", hand_id: body.handId, state_version: data.response.state_version } };
+}
+
+function actionReceiptResponse(stored: StoredAction, handId: string, json: (d: unknown, s?: number) => Response): Response {
+  if (stored.kind === "found") return json({ ok: true, handId, stateVersion: stored.receipt.state_version, receipt: stored.receipt, replayed: true }, 200);
+  const code = stored.kind === "missing" ? "receipt_not_found" : stored.kind === "conflict" ? "intent_conflict" : "receipt_unavailable";
+  return json({ ok: false, code }, stored.kind === "unavailable" ? 503 : stored.kind === "conflict" ? 409 : 200);
+}
 
 async function isEnabled(admin: SupabaseClient): Promise<boolean> {
   try {
@@ -257,7 +295,7 @@ async function handleStart(
 }
 
 async function handleSubmit(
-  admin: SupabaseClient, uid: string,
+  admin: SupabaseClient, userClient: SupabaseClient, uid: string,
   body: Extract<BodyT, { op: "submit_action" }>,
   json: (d: unknown, s?: number) => Response,
   log: LogDone,
@@ -265,12 +303,25 @@ async function handleSubmit(
   const hid = body.handId;
   for (let attempt = 0; attempt < MAX_CAS_RETRIES; attempt++) {
     const tryNo = attempt + 1; // 1-based for human-readable logs
+    const stored = await readActionReceipt(userClient, uid, body);
+    if (stored.kind !== "missing") {
+      log(stored.kind, { hand_id: hid, attempt: tryNo });
+      return actionReceiptResponse(stored, hid, json);
+    }
     const { data: ctx, error: lErr } = await admin.rpc("op_load_action_context", { p_hand_id: body.handId });
     if (lErr) { log("load_failed", { hand_id: hid, attempt: tryNo, http: 400 }); return json({ error: "load_failed" }, 400); }
     if (!ctx || ctx.outcome !== "ok") {
       const httpCode = ctx?.outcome === "not_found" ? 404 : 400;
       log(ctx?.outcome ?? "load_failed", { hand_id: hid, attempt: tryNo, http: httpCode });
       return json({ error: ctx?.outcome ?? "load_failed" }, httpCode);
+    }
+
+    if (ctx.state_version !== body.expectedStateVersion) {
+      // A same-key request may have committed between the two reads.
+      const raced = await readActionReceipt(userClient, uid, body);
+      if (raced.kind !== "missing") return actionReceiptResponse(raced, hid, json);
+      log("stale_state", { hand_id: hid, attempt: tryNo, http: 409 });
+      return json({ ok: false, code: "stale_state" }, 409);
     }
 
     // Rebuild authoritative state in the trusted runtime (deck + holes attached).
@@ -320,9 +371,13 @@ async function handleSubmit(
     if (sub?.outcome === "race_lost") { log("race_lost", { hand_id: hid, attempt: tryNo }); continue; } // re-load and retry
     if (sub?.outcome !== "ok") { log(sub?.outcome ?? "rejected", { hand_id: hid, attempt: tryNo, http: 409 }); return json({ ok: false, code: sub?.outcome ?? "rejected" }, 409); }
 
+    // Native dedupe keys are global. Verify the persisted caller/payload before returning a view.
+    const committed = await readActionReceipt(userClient, uid, body);
+    if (committed.kind !== "found") return actionReceiptResponse(committed.kind === "missing" ? { kind: "unavailable" } : committed, hid, json);
+
     // Success: return the caller's OWN private view (own hole cards only).
     log("ok", { hand_id: hid, attempt: tryNo, http: 200 });
-    return json({ ok: true, handId: body.handId, stateVersion: sub.state_version, view: privateView(next, body.seat) }, 200);
+    return json({ ok: true, handId: body.handId, stateVersion: committed.receipt.state_version, receipt: committed.receipt, view: privateView(next, body.seat) }, 200);
   }
   log("race_lost", { hand_id: hid, attempt: MAX_CAS_RETRIES, http: 409 });
   return json({ ok: false, code: "race_lost" }, 409);
