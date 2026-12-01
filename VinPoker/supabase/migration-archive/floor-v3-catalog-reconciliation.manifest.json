@@ -10379,6 +10379,12 @@
       "filename": "20270128000384_player_crm_identity_attendance_v1.sql",
       "sha256": "0bc41b87070a375463fd2e87a7b924950ae02ee19e9ea39252dedbad2a57196a",
       "domain": "owner-crm-audited-identity-merge-explicit-attendance"
+    },
+    {
+      "version": "20270128000385",
+      "filename": "20270128000385_cashier_refund_busted_history_v1.sql",
+      "sha256": "b49c741590fa872b9c2b1ff8948af0de201232a9ad1c80d8f169b57f064d030f",
+      "domain": "cashier-terminal-bust-refund-history-and-current-authority"
     }
   ],
   "floorActiveAllowlist": [
