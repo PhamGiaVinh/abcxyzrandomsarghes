@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -42,6 +42,7 @@ import type {
   MetricAvailability,
 } from "@/lib/series-intelligence/decisionPacketV1";
 import { useSeriesCapture } from "@/lib/series-intelligence/useSeriesCapture";
+const ForecastEvaluationPanelV1 = lazy(() => import("./ForecastEvaluationPanelV1").then(module => ({ default: module.ForecastEvaluationPanelV1 })));
 
 const HORIZONS: readonly DecisionPacketHorizon[] = ["T-21", "T-7", "T-1", "T-0"];
 
@@ -152,9 +153,11 @@ function ActualMetrics({ revision }: { revision: DecisionEventStateActualRevisio
 function PacketList({
   packets,
   onCorrect,
+  readOnly,
 }: {
   packets: readonly DecisionEventStatePacket[];
   onCorrect: (packet: DecisionEventStatePacket) => void;
+  readOnly: boolean;
 }) {
   if (packets.length === 0) {
     return <p className="text-sm text-muted-foreground">Chưa có packet nào cho giải này.</p>;
@@ -183,6 +186,7 @@ function PacketList({
             <Button
               className="mt-3 w-full sm:w-auto"
               data-testid="decision-room-correction"
+              disabled={readOnly}
               onClick={() => onCorrect(packet)}
               size="sm"
               variant="outline"
@@ -227,6 +231,7 @@ export function DecisionRoomV1() {
     [capture.events, eventId],
   );
   const effectiveHorizon = correctionSource?.horizon ?? horizon;
+  const packetReadOnly = [state?.event.status, selectedEvent?.status].some(status => ["finished", "completed", "cancelled"].includes(status ?? ""));
   const eligibleForecasts = selectedEvent?.start_time && capture.clubId && FEATURES.seriesProspectiveResearchCohortV1
     ? eligibleDecisionForecastSnapshotsV1({ snapshots: capture.snapshots, clubId: capture.clubId, eventId,
       horizon: effectiveHorizon, targetEventTs: selectedEvent.start_time, asOfTs: new Date().toISOString() }) : [];
@@ -277,6 +282,7 @@ export function DecisionRoomV1() {
   };
 
   const createPacket = async (sourcePacket: DecisionEventStatePacket | null = correctionSource) => {
+    if (packetReadOnly) { toast.error("Giải đã kết thúc; không tạo packet mới."); return; }
     if (!selectedEvent?.start_time || !capture.clubId) {
       toast.error("Giải chưa có thời điểm bắt đầu hoặc chưa chọn CLB.");
       return;
@@ -330,6 +336,7 @@ export function DecisionRoomV1() {
   };
 
   const freezePacket = async (packet: DecisionEventStatePacket) => {
+    if (packetReadOnly) { toast.error("Giải đã kết thúc; không khóa packet bản nháp."); return; }
     if (packet.packetState !== "draft") return;
     await runMutation(
       () => freezeDecisionPacket({ packetId: packet.packetId, expectedDraftVersion: 1 }),
@@ -460,11 +467,14 @@ export function DecisionRoomV1() {
             </Card>
           </div>
 
+          {FEATURES.seriesProspectiveResearchCohortV1 && state.scoring.eligibility === "eligible" &&
+            <Suspense fallback={<p role="status">Đang tải phần đối chiếu…</p>}><ForecastEvaluationPanelV1 state={state} snapshots={capture.snapshots} /></Suspense>}
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><LockKeyhole className="h-4 w-4 text-primary" /> Decision packets</CardTitle><CardDescription>Packet là bản ghi append-only. Freeze chỉ khóa packet; không sửa lại lịch sử.</CardDescription></CardHeader>
-            <CardContent className="space-y-4"><PacketList packets={state.decisionPackets} onCorrect={setCorrectionSource} />
+            <CardContent className="space-y-4"><PacketList packets={state.decisionPackets} onCorrect={setCorrectionSource} readOnly={packetReadOnly} />
+               {packetReadOnly && <p className="text-xs text-muted-foreground">Giải đã kết thúc; giữ nguyên packet đã khóa để đối chiếu.</p>}
                <div className="space-y-2">
-                 {FEATURES.seriesProspectiveResearchCohortV1 && <Select value={forecastSnapshotId || "none"} onValueChange={value => setForecastSnapshotId(value === "none" ? "" : value)} disabled={saving}>
+                 {FEATURES.seriesProspectiveResearchCohortV1 && <Select value={forecastSnapshotId || "none"} onValueChange={value => setForecastSnapshotId(value === "none" ? "" : value)} disabled={packetReadOnly || saving}>
                    <SelectTrigger aria-label="Dự báo gắn vào bản nháp"><SelectValue /></SelectTrigger>
                    <SelectContent>
                      <SelectItem value="none">Chưa gắn dự báo</SelectItem>
@@ -473,10 +483,10 @@ export function DecisionRoomV1() {
                  </Select>}
                </div>
                <div className="grid gap-3 border-t border-border/60 pt-4 md:grid-cols-[8rem_minmax(0,1fr)_auto]">
-                 <Select value={effectiveHorizon} disabled={saving || Boolean(correctionSource)} onValueChange={(value) => setHorizon(value as DecisionPacketHorizon)}><SelectTrigger aria-label="Horizon"><SelectValue /></SelectTrigger><SelectContent>{HORIZONS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+                 <Select value={effectiveHorizon} disabled={packetReadOnly || saving || Boolean(correctionSource)} onValueChange={(value) => setHorizon(value as DecisionPacketHorizon)}><SelectTrigger aria-label="Horizon"><SelectValue /></SelectTrigger><SelectContent>{HORIZONS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
 
-                 <Textarea value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder="Lý do quyết định (tuỳ chọn)" aria-label="Lý do quyết định" className="min-h-10" />
-                 <Button data-testid="decision-room-create-packet" onClick={() => void createPacket()} disabled={saving || !selectedEvent.start_time || Boolean(correctionSource && !correctionReason.trim())}><FileClock className="mr-2 h-4 w-4" /> {correctionSource ? "Tạo bản sửa" : "Tạo bản nháp"}</Button>
+                 <Textarea disabled={packetReadOnly} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder="Lý do quyết định (tuỳ chọn)" aria-label="Lý do quyết định" className="min-h-10" />
+                 <Button data-testid="decision-room-create-packet" onClick={() => void createPacket()} disabled={packetReadOnly || saving || !selectedEvent.start_time || Boolean(correctionSource && !correctionReason.trim())}><FileClock className="mr-2 h-4 w-4" /> {correctionSource ? "Tạo bản sửa" : "Tạo bản nháp"}</Button>
                </div>
                {correctionSource && (
                  <div className="space-y-2 rounded-md border border-primary/30 bg-primary/5 p-3">
@@ -485,7 +495,7 @@ export function DecisionRoomV1() {
                    <Button type="button" variant="ghost" size="sm" onClick={() => { setCorrectionSource(null); setCorrectionReason(""); }}>Hủy bản sửa</Button>
                  </div>
                )}
-               {draftPacket && <Button variant="outline" onClick={() => void freezePacket(draftPacket)} disabled={saving}><LockKeyhole className="mr-2 h-4 w-4" /> Khóa packet bản nháp</Button>}
+               {draftPacket && <Button variant="outline" onClick={() => void freezePacket(draftPacket)} disabled={packetReadOnly || saving}><LockKeyhole className="mr-2 h-4 w-4" /> Khóa packet bản nháp</Button>}
             </CardContent>
           </Card>
 

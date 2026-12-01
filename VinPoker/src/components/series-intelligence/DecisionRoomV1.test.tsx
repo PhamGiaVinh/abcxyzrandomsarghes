@@ -65,6 +65,25 @@ const state = {
 };
 
 describe("DecisionRoomV1", () => {
+  it("still permits native actual promotion after the event completes", async () => {
+    getDecisionEventState.mockResolvedValue({ ok: true, value: { ...state, event: { ...state.event, status: "completed" },
+      dataQuality: { ...state.dataQuality, legacyActualCacheAvailable: true } } });
+    render(<DecisionRoomV1 />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Đưa nguồn hệ thống vào" })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Đưa nguồn hệ thống vào" })).toBeEnabled();
+  });
+  it("keeps completed-event packets read-only instead of offering an unfreezable correction", async () => {
+    getDecisionEventState.mockResolvedValue({ ok: true, value: { ...state, event: { ...state.event, status: "completed" }, decisionPackets: [{
+      packetId: "packet-frozen", horizon: "T-7", targetMetric: "entries", packetState: "frozen", asOfTs: "2026-08-01T00:00:00Z",
+      sourceCutoff: "2026-08-01T00:00:00Z", forecastSnapshotId: null, forecastState: "no_forecast_available",
+      contentHash: "a".repeat(64), frozenAt: "2026-08-01T00:01:00Z", supersedesPacketId: null,
+    }] } });
+    render(<DecisionRoomV1 />);
+    await waitFor(() => expect(screen.getByTestId("decision-room-correction")).toBeInTheDocument());
+    expect(screen.getByTestId("decision-room-correction")).toBeDisabled();
+    expect(screen.getByTestId("decision-room-create-packet")).toBeDisabled();
+    expect(screen.getByText(/Giải đã kết thúc/)).toBeInTheDocument();
+  });
   it("keeps the selected event when an older read returns late", async () => {
     captureData.events = [
       { id: "event-1", name: "Main Event", club_id: "club-1", start_time: serverTime.value, status: "scheduled" },
