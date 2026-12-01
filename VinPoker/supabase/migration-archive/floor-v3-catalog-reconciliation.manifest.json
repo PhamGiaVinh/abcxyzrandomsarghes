@@ -10355,6 +10355,12 @@
       "filename": "20270128000380_floor_roster_avoid_short_query_jit_v1.sql",
       "sha256": "9403593d048a28865835cbb488bade544a2fb9a9752c673d4fdf2afc4f632d8e",
       "domain": "floor-roster-short-read-jit"
+    },
+    {
+      "version": "20270128000381",
+      "filename": "20270128000381_floor_bust_receipt_readback_v1.sql",
+      "sha256": "1f3f61c43aa2177573fe8f68b6055b149b28a45ae28025926a19bf63ac60a99d",
+      "domain": "floor-bust-caller-scoped-receipt-recovery"
     }
   ],
   "floorActiveAllowlist": [

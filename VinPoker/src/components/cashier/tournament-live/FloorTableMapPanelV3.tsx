@@ -88,6 +88,8 @@ function v3ErrorMessage(error: string): string {
     case "STALE_TRACKER_CONTEXT": return "Phiên Live Tracker đã đổi. Không thể dùng trạng thái cũ.";
     case "FLOOR_TABLE_CONTROL_V3_DISABLED": return "Table Control V3 chưa được mở cho môi trường này.";
     case "FLOOR_REDRAW_SEAT_LOCK_V1_DISABLED": return "Khóa ghế và redraw 8/9-max chưa được mở cho môi trường này.";
+    case "V3_BUST_RESULT_UNCONFIRMED": return "Chưa xác minh được kết quả loại người chơi. Hãy kiểm tra lại trước khi thao tác tiếp.";
+    case "V3_BUST_CONTEXT_REQUIRED": return "Phiên làm việc chưa sẵn sàng. Hãy mở lại giải trước khi thao tác.";
     default: return `Thao tác không thành công (${error}).`;
   }
 }
@@ -966,6 +968,9 @@ function ScopedFloorTableMapPanelV3({
                 }
                 if (!seat.entryId) return;
                 const ok = await run("Đã loại người chơi khỏi giải.", () => v3.bustPlayer({
+                  actorId: actorId ?? "",
+                  tournamentId: tournament.id,
+                  tableSessionId: selectedTable.tableSessionId,
                   entryId: seat.entryId,
                   expectedRevision: selectedTable.sessionRevision,
                   expectedControlEpoch: selectedTable.controlEpoch,
