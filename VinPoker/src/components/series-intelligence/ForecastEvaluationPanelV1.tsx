@@ -5,9 +5,10 @@ import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import type { ForecastSnapshot } from "@/lib/series-intelligence/captureTypes";
 import type { DecisionEventStateResponse } from "@/lib/series-intelligence/decisionPacketRuntimeTypes";
-import { readForecastEvaluationV1 } from "@/lib/series-intelligence/forecastEvaluationReadV1";
+import { readRegisteredForecastComparisonV1 } from "@/lib/series-intelligence/registeredForecastComparisonV1";
+import { FEATURES } from "@/lib/featureFlags";
 
-type Result = Awaited<ReturnType<typeof readForecastEvaluationV1>>;
+type Result = Awaited<ReturnType<typeof readRegisteredForecastComparisonV1>>;
 function percent(numerator: string, denominator: string): string {
   const divisor = BigInt(denominator);
   const hundredths = (BigInt(numerator) * 10000n + divisor / 2n) / divisor;
@@ -19,7 +20,7 @@ export function ForecastEvaluationPanelV1({ state, snapshots }: { state: Decisio
   const packet = state.decisionPackets.find(item => item.packetId === state.scoring.candidatePacketId);
   const snapshot = snapshots.find(item => item.id === packet?.forecastSnapshotId);
   const scope = JSON.stringify([user?.id, sessionReadEpoch(session), state.event.clubId, state.event.eventId,
-    state.scoring.candidatePacketId, state.scoring.candidateActualRevisionId, snapshot?.id]);
+    state.scoring.candidatePacketId, state.scoring.candidateActualRevisionId, snapshot?.id, FEATURES.seriesProspectiveResearchCohortV1]);
   const [result, setResult] = useState<{ scope: string; value: Result | null }>({ scope: "", value: null });
   useEffect(() => {
     const controller = new AbortController();
@@ -27,7 +28,7 @@ export function ForecastEvaluationPanelV1({ state, snapshots }: { state: Decisio
     setResult({ scope, value: null });
     if (loading || !user || !snapshot) return () => { active = false; controller.abort(); };
     const stop = startLiveReportRefresh(async () => {
-      const value = await readForecastEvaluationV1(state, snapshot, controller.signal);
+      const value = await readRegisteredForecastComparisonV1(state, snapshot, user.id, FEATURES.seriesProspectiveResearchCohortV1, controller.signal);
       if (active && !controller.signal.aborted) setResult({ scope, value });
     }, 4_000);
     return () => { active = false; stop(); controller.abort(); };
@@ -52,7 +53,20 @@ export function ForecastEvaluationPanelV1({ state, snapshots }: { state: Decisio
                 <div><dt className="text-muted-foreground">Thực tế trong dải</dt><dd>{value.evaluation.band.actualInsideBand === null ? "Chưa có dữ liệu" : value.evaluation.band.actualInsideBand ? "Có" : "Không"}</dd></div>
               </dl>
               <p className="text-xs text-muted-foreground">Chỉ mô tả 1 cặp đã xác minh; chưa kết luận chất lượng mô hình. Dải mô tả không phải xác suất đã hiệu chuẩn.</p>
-              <p className="text-xs text-muted-foreground">Chưa có baseline được ghi trước cho cặp này; chưa so sánh hơn/kém.</p>
+              {value.comparison.status === "off" ? <p className="text-xs text-muted-foreground">Đối chiếu baseline đang tắt.</p>
+                : value.comparison.status === "unavailable" ? <p className="text-xs text-muted-foreground">Chưa có baseline được ghi trước cho cặp này; không bổ sung hồi tố.</p>
+                  : value.comparison.status === "unqualified" ? <p className="text-xs text-muted-foreground">Baseline đã lưu chưa đủ điều kiện đối chiếu theo chính sách hiện tại; giữ nguyên bản ghi.</p>
+                    : value.comparison.status === "missing_history" ? <p className="text-xs text-muted-foreground">Chưa có lịch sử hợp lệ để tính baseline; không thay dữ liệu thiếu bằng 0.</p>
+                      : <div className="space-y-2 border-t border-border pt-3" data-testid="registered-baseline-pair">
+                        <dl className="grid gap-3 sm:grid-cols-3">
+                          <div><dt className="text-muted-foreground">Baseline đã ghi trước</dt><dd>{value.comparison.estimate} entry</dd></div>
+                          <div><dt className="text-muted-foreground">Sai số tuyệt đối baseline</dt><dd>{value.comparison.absoluteError} entry</dd></div>
+                          <div><dt className="text-muted-foreground">Lệch baseline</dt><dd>{value.comparison.signedError} entry</dd></div>
+                        </dl>
+                        <p className="text-xs text-muted-foreground">Giả thuyết · theo dõi tham khảo. Chỉ mô tả cặp này, chưa đủ mẫu để kết luận mô hình tốt hơn baseline.</p>
+                        {!value.comparison.primaryTimingEligible && <p className="text-xs text-muted-foreground">Đăng ký muộn trong khung cho phép; không đưa vào nhóm chấm chính.</p>}
+                        <p className="text-xs text-muted-foreground">Chưa chấm cohort hoặc xác minh snapshot đầu tiên của nhóm. Tối thiểu 20 giải độc lập và 5 giải mỗi nhóm bảo vệ; không tự kích hoạt mô hình.</p>
+                      </div>}
               <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Bản ghi dùng để đối chiếu</summary>
                 <dl className="mt-2 space-y-1 break-all"><div><dt>Snapshot</dt><dd>{value.evaluation.forecastSnapshotId}</dd></div><div><dt>Packet</dt><dd>{value.evaluation.packetId}</dd></div><div><dt>Revision kết quả</dt><dd>{value.evaluation.actualRevisionId}</dd></div></dl>
               </details>

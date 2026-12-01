@@ -1119,7 +1119,8 @@ export const FEATURES = {
   seriesDecisionPacketV1: true,
   /**
    * D3A prospective research capture queue. Read-only queue plus explicit owner actions through the existing
-   * CAPTURE hook and D2B native-actual RPC. Default OFF until owner Preview UAT; no migration or new RPC.
+   * Registered forecast/baseline resolver (migration389) and D2B native-actual RPC.
+   * Default OFF; activation requires the approved CRITICAL backend/frontend package.
    */
   seriesProspectiveResearchCohortV1: isSeriesProspectiveResearchEnabled(),
   /**
