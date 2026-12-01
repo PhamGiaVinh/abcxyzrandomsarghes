@@ -193,7 +193,7 @@ function ScopedFloorTableMapPanelV3({
     && !loadError && (v3.fastBustEnabled || !loading);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
-  const pendingRosterOpen = useRef<{ scope: string; tableId: string; sessionId: string; epoch: number } | null>(null);
+  const pendingRosterOpen = useRef<{ scope: string; tableId: string; sessionId: string } | null>(null);
   const readSequence = useRef(0);
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
@@ -207,8 +207,7 @@ function ScopedFloorTableMapPanelV3({
       if (!requested) return;
       pendingRosterOpen.current = null;
       if (requested.scope === readScope && verifiedTables?.some(table =>
-        table.tournamentTableId === requested.tableId && table.tableSessionId === requested.sessionId
-        && table.controlEpoch === requested.epoch)) {
+        table.tournamentTableId === requested.tableId && table.tableSessionId === requested.sessionId)) {
         setSelectedTableId(requested.tableId);
         setSelectedSeatNumber(null);
       }
@@ -614,7 +613,7 @@ function ScopedFloorTableMapPanelV3({
           const table = tables.find(candidate => candidate.tournamentTableId === tableId);
           if (!table) return;
           pendingRosterOpen.current = { scope: readScope, tableId,
-            sessionId: table.tableSessionId, epoch: table.controlEpoch };
+            sessionId: table.tableSessionId };
           void load(true);
         }} />
       )}

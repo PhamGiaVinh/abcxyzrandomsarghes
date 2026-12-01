@@ -116,7 +116,7 @@ it.each([false, true])("retains a roster click through a newer poll with fast bu
   expect(screen.getAllByTestId("floor-seat-row-1")).toHaveLength(1);
 });
 
-it.each(["actor", "session", "epoch", "failure"])("retires an interrupted roster click on %s change", async change => {
+it.each(["actor", "session", "failure"])("retires an interrupted roster click on %s change", async change => {
   vi.useFakeTimers();
   state.roster.mockResolvedValue({ ok: true, data: [table(19)] });
   let view!: ReturnType<typeof render>;
@@ -128,12 +128,28 @@ it.each(["actor", "session", "epoch", "failure"])("retires an interrupted roster
     await act(async () => { view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="other-floor" sessionEpoch={2} refreshTrigger={0} />); });
   } else {
     state.roster.mockResolvedValue(change === "failure" ? { ok: false, error: "denied" }
-      : { ok: true, data: [{ ...table(19), ...(change === "session" ? { tableSessionId: "replacement-session" } : { controlEpoch: 2 }) }] });
+      : { ok: true, data: [{ ...table(19), tableSessionId: "replacement-session" }] });
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
   }
   await act(async () => { finish({ ok: true, data: [table(19)] }); });
   expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
   expect(state.close).not.toHaveBeenCalled();
+});
+
+it("opens the fresh control epoch after a mode transition without carrying a write intent", async () => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(20)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let finish!: (value: { ok: true; data: ReturnType<typeof table>[] }) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Bàn 20, 0\/9 ghế/ })); });
+  state.roster.mockResolvedValue({ ok: true, data: [{ ...table(20), controlEpoch: 2, sessionRevision: 8 }] });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByText("Revision 8 · epoch 2")).toBeInTheDocument();
+  await act(async () => { finish({ ok: true, data: [table(20)] }); });
+  expect(screen.getByText("Revision 8 · epoch 2")).toBeInTheDocument();
+  expect(state.close).not.toHaveBeenCalled();
+  expect(state.bust).not.toHaveBeenCalled();
 });
 
 it("opens the dealer map and links only tracker tables to their physical table setup", async () => {
