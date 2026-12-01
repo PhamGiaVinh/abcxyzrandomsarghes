@@ -1,0 +1,13 @@
+# E08 Decision Room forecast linking
+
+CRITICAL BUILD, solo writer, child of frozen Draft1843/27fb. Existing UI always sends forecastSnapshotId:null/no_forecast_available, even with a qualified engine snapshot, blocking the forecast→packet→score vertical slice.
+
+- [x] Reproduce missing selection/request in component regression. Add pure eligibility filter for owner club/event/effective horizon/schedule and complete engine identity; tests reject manual/incomplete/foreign/stale schedule.
+- [x] Behind existing paired research gate, owner explicitly chooses an eligible snapshot or leaves no forecast. Existing server create/freeze validators remain authoritative. No automatic selection, old snapshot mutation or money/recommendation logic.
+- [ ] Actual Main/Auth/nativeREST UI on derived TEST clone: select persisted engine snapshot3811, create/freeze, read linked identity, duplicate/reload/foreign boundaries. Original saved snapshot/money unchanged.
+- [ ] Sequential tests/typecheck/build/lint, read-only source/runtime review, Draft PR/currentCI. Reproduce any stale-response bug before fixing; keep scope to preventing wrong event context.
+
+No DB migration planned. Rollback disable paired research gate/revert frontend; preserve linked/frozen packets and snapshots. No production deploy/live flag/ownerGO inferred. E08 scoring/modelquality/shadow/CRM/fullprogram still open.
+Before runtime source checkpoint: missing selector/request behavior RED→GREEN; existing late-read bug independently reproduced (B loaded then older A response overwrote B), fixed with request version/current club-event fence and visible-state identity match.20targeted tests first, final57tests6files PASS; ESLint4 PASS; full tsc-b4096 PASS (rerun after correction-horizon UI adjustment); Vite1m12s PASS, generatedversionrestored. JSDOM lacked scrollIntoView for real Radix keyboard selection; test-only platform shim restored after suite, no product stub. Read-only source auditor PASS; actual native create/freeze/retry qualification pending at commit.
+
+Fresh TEST clone `vinpoker_e08_packet_link_20261201` derives from qualified378, keeps existing real UI engine snapshot0fc337f2-ae45-4bf8-8e47-3dcbda3a096d at codeSHA27fb. No new snapshot or money seeded. Native target3811 has no packet before qualification; constructor single-use. Runtime receipts will bind the clean committed source SHA and preserve original snapshot/payment/registration/entry hashes.
