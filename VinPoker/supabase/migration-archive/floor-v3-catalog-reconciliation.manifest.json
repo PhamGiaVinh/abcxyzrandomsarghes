@@ -10385,6 +10385,12 @@
       "filename": "20270128000385_cashier_refund_busted_history_v1.sql",
       "sha256": "b49c741590fa872b9c2b1ff8948af0de201232a9ad1c80d8f169b57f064d030f",
       "domain": "cashier-terminal-bust-refund-history-and-current-authority"
+    },
+    {
+      "version": "20270128000386",
+      "filename": "20270128000386_cashier_refund_proof_recovery_v2.sql",
+      "sha256": "62aa006ac1c5bb85b7365036d51cde12f5373f42a629986a87269bfc4748f729",
+      "domain": "cashier-durable-refund-proof-recovery-current-authority"
     }
   ],
   "floorActiveAllowlist": [

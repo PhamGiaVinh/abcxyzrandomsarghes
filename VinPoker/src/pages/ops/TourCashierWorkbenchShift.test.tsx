@@ -126,6 +126,44 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it('recovers a refund outside the selected row after a lost ACK removes it from the worklist',async()=>{
+    const flags=FEATURES as typeof FEATURES & {cashierRefundProofV2:boolean},old=flags.cashierRefundProofV2;flags.cashierRefundProofV2=true;
+    let recorded=false,releaseRead:((reply:{data:unknown;error:null})=>void)|undefined;
+    const refundId='e1120000-0000-4000-8000-000000000061';
+    try{
+      prepareCash(async()=>({data:null,error:null}));mock.refund={id:refundId,amount:100000,status:'requested',reason:'TEST refund recovery'};
+      const fallback=mock.rpc.getMockImplementation()!;
+      mock.rpc.mockImplementation((name:string,args:Record<string,unknown>)=>{
+        if(name==='cashier_tour_worklist_v1')return Promise.resolve({error:null,data:{ok:true,enabled:true,updated_at:'2026-12-02T01:00:00Z',
+          counts:{counter:0,completed:recorded?0:1,waiting_seat:0,needs_review:0,total:recorded?0:1},rows:recorded?[]:[{
+            id:cashRegistration,tournament_id:cashTour,status:'confirmed',player_name:'TEST-REFUND-PLAYER',reference_code:'TEST-REFUND-REF',
+            total_pay:100000,received:100000,bucket:'completed',legacy_detail_missing:false,receipt_code:'T1-S1-TEST',table_number:1,seat_number:1,
+          }]}});
+        if(name==='resolve_cashier_refund_v2'){
+          if(args.p_action==='pay'){recorded=true;return Promise.resolve({data:null,error:{message:'lost ACK'}});}
+          return new Promise(resolve=>{releaseRead=resolve;});
+        }
+        return fallback(name,args);
+      });
+      render(<TourCashierWorkbench/>);await screen.findByRole('button',{name:/TEST-REFUND-PLAYER/}).then(button=>fireEvent.click(button));
+      await screen.findByText(/Cần ghi nhận chi hoàn/);fireEvent.change(screen.getByLabelText('Chuyển khoản',{exact:true}),{target:{value:'100000'}});
+      fireEvent.change(screen.getByLabelText('Mã giao dịch hoàn qua ngân hàng (nếu có)',{exact:true}),{target:{value:'REFUND386-TEST'}});
+      fireEvent.change(screen.getByLabelText('Bằng chứng chi hoàn',{exact:true}),{target:{value:'TEST actual refund evidence'}});vi.spyOn(window,'confirm').mockReturnValue(true);
+      fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã chi hoàn'}));
+      await waitFor(()=>expect(releaseRead).toBeDefined());
+      fireEvent.click(within(screen.getByRole('navigation',{name:'Nhóm khách'})).getByRole('button',{name:/^Tất cả/}));expect(screen.queryByRole('dialog',{name:/Chi tiết buy-in/})).not.toBeInTheDocument();
+      const call=mock.rpc.mock.calls.find(c=>c[0]==='resolve_cashier_refund_v2'&&c[1].p_action==='pay')!,intent=call[1].p_intent;
+      await act(async()=>releaseRead!({error:null,data:{ok:true,actor_id:mock.auth.user.id,intent,status:'paid',matches_intent:true,proof:{
+        refund_id:refundId,club_id:cashClub,tournament_id:cashTour,registration_id:cashRegistration,reference_code:'TEST-REFUND-REF',
+        amount:100000,cash_amount:0,bank_amount:100000,paid_by:mock.auth.user.id,paid_at:'2026-12-02T01:00:00Z',floor_by:null,floor_at:null,
+        bank_reference:'REFUND386-TEST',evidence:'TEST actual refund evidence',movements:[{id:'e1120000-0000-4000-8000-000000000062',method:'bank',amount:100000,shift_id:null,actor_id:mock.auth.user.id}],
+      }}}));
+      expect(await screen.findByTestId('cashier-refund-proof')).toHaveAttribute('data-refund-id',refundId);
+      expect(mock.rpc.mock.calls.filter(c=>c[0]==='resolve_cashier_refund_v2'&&c[1].p_action==='pay')).toHaveLength(1);
+      expect(mock.rpc.mock.calls.some(c=>c[0]==='cashier_complete_refund_v1')).toBe(false);
+    }finally{flags.cashierRefundProofV2=old;vi.restoreAllMocks();}
+  });
+
   it('acknowledges the verified bank receipt before worklist refresh and hides it on revocation', async () => {
     const originalFlag=FEATURES.cashierManualBankReceipts;
     (FEATURES as {cashierManualBankReceipts:boolean}).cashierManualBankReceipts=true;
