@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useTournamentOps } from "@/ops/workspace/TournamentOpsProvider";
 import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
-import { OPS_CASHIER_MUTATIONS_ENABLED } from "@/ops/opsMutations";
+import { OPS_FLOOR_REFUND_CLEARANCE_ENABLED } from "@/ops/opsMutations";
 import FloorRefundClearance from "./FloorRefundClearance";
 import {
   FLOOR_TOURNAMENT_SECTIONS,
@@ -96,7 +96,7 @@ export default function FloorTournamentWorkspace({ section }: { section: FloorTo
           {section === "tables"
             ? <OpsTables tournamentId={snapshot.tournamentId} />
             : <OpsTournamentCockpit section={section} />}
-          {section === "players" && OPS_CASHIER_MUTATIONS_ENABLED && <FloorRefundClearance />}
+          {section === "players" && OPS_FLOOR_REFUND_CLEARANCE_ENABLED && <FloorRefundClearance />}
         </div>
       </section>
 
