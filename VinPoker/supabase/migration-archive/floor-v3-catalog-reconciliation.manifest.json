@@ -10337,6 +10337,12 @@
       "filename": "20270128000377_series_native_actual_metadata_precision_v1.sql",
       "sha256": "ae12c2bf45136e5c0f82d84ad77560063d6697ad1c1174c2bf0e24a5372ad9cc",
       "domain": "series-native-actual-metadata-precision"
+    },
+    {
+      "version": "20270128000378",
+      "filename": "20270128000378_series_forecast_input_payload_v1.sql",
+      "sha256": "e3749cbb3cab0388b015f423c3589c71cfbad9f8d9457c042bcb1fa479970aa3",
+      "domain": "series-forecast-input-payload"
     }
   ],
   "floorActiveAllowlist": [
