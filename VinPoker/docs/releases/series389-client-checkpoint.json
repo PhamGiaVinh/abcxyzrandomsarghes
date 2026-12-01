@@ -2,7 +2,7 @@
   "production": false,
   "featureComplete": false,
   "scope": "Client recovery and exact-snapshot descriptive comparator; actual HTTP/UI pending",
-  "parentHead": "28e52b39b2830d2c23adcdeefc839745856164f5",
+  "parentHead": "9fc975b805352981834af72792fc307696e2fbd6",
   "sources": [
     {
       "path": "src/lib/series-intelligence/registeredForecastIssueV1.ts",
@@ -34,7 +34,7 @@
     },
     {
       "path": "src/components/series-intelligence/ProspectiveResearchQueue.tsx",
-      "normalizedSha256": "dd686f249096fe818276ffde16877dca5e98472a8f4ac9e5ea900ee433f7380c"
+      "normalizedSha256": "c1470f3d61bb2d0e1128e6daabf23ed8499b7cbee1791d183c73c277ff3d75d2"
     },
     {
       "path": "src/components/series-intelligence/ForecastEvaluationPanelV1.tsx",
@@ -51,6 +51,10 @@
     {
       "path": "src/lib/featureFlags.ts",
       "normalizedSha256": "1731504cc2c38776510d76a2d9e9bddf50fd94e75811fba1fcbcca5afb362df0"
+    },
+    {
+      "path": "src/components/series-intelligence/ProspectiveResearchQueue.test.tsx",
+      "normalizedSha256": "960b89b8f8d397a5463ce4ec9b001d26e4993c663da4cf47e61126fb4a71e138"
     }
   ],
   "evidence": [
@@ -93,14 +97,44 @@
     {
       "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/closed-evidence-offload-v2.json",
       "sha256": "b4b81c7b8f01b170a8d0eac9368daa7fbc9017ae12d613b1c4612cb6550e1abe"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/runtime-preview-verification.json",
+      "sha256": "b1ad3da4671a02d701cb31152f4114050a99ca471de65f5eb0cef43891c8814c"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/runtime389-failure.png",
+      "sha256": "9d794e850667298f30b1f1a8220daf0709792b781b6a3ed458139e6cd348135f"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/history-ready-regression-v1.log",
+      "sha256": "3c87d88cbfaeaf77705347dacff5a31425c392645a802be958b980f39cbf9dc6"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/history-ready-typecheck-v1.log",
+      "sha256": "e72aa738bf1ff228414581168ed7f31e73e6283a3176323e8261d8d3ea21a9fe"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/history-ready-typecheck-v2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/history-ready-eslint-v1.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   ],
-  "result": "28 related tests PASS; affected app-config closure tsc PASS; ESLint PASS; Vite build PASS",
+  "result": "30 related tests PASS; affected app-config closure tsc PASS; ESLint PASS. Earlier Vite build PASS; exact new revision build pending CI.",
   "limits": [
     "Original full-app tsc failed4 union-narrowing errors; fixed and verified affected closure, full run not relabelled PASS",
     "Actual AuthProvider/HTTP/UI pending",
     "Cohort first-registration selection, grouped scoring and real scientific samples pending",
     "Default OFF remains; production approval/release/web/UAT pending",
     "Full staff200 workload FAIL retained"
-  ]
+  ],
+  "actualUiRed": {
+    "source": "9fc975b805352981834af72792fc307696e2fbd6",
+    "reason": "Ghi ngay enabled while trusted history was loading; click safely stopped before any resolver RPC. Disable capture until history ready; regression2PASS.",
+    "resolverCalls": 0,
+    "complete": false
+  }
 }

@@ -107,7 +107,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
       return false;
     }
     if (trustedHistory.status !== "ready") {
-      setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: trustedHistory.reason ?? "Trusted D2B history is unavailable." }));
+      setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: "Chưa xác minh được lịch sử kết quả. Làm mới dữ liệu rồi thử lại." }));
       return false;
     }
     const result = await buildProspectiveEngineSnapshotV1({
@@ -169,7 +169,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
           <span className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1">Tối đa 10 thao tác/lần</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void captureAll()} disabled={running || registered.busy || dueRows.length === 0}>
+          <Button onClick={() => void captureAll()} disabled={running || registered.busy || trustedHistory.status !== "ready" || dueRows.length === 0}>
             <CheckCircle2 className="mr-2 h-4 w-4" /> Ghi các mốc đến hạn ({dueRows.length})
           </Button>
           <a className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted" href="/club/admin/series-decision-log">
@@ -179,6 +179,8 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
             <DatabaseZap className="mr-2 h-4 w-4" /> Đưa kết quả hệ thống vào ({pastEvents.length})
           </Button>
         </div>
+        {trustedHistory.status === "loading" && <p role="status" className="text-sm text-muted-foreground">Đang xác minh lịch sử kết quả…</p>}
+        {trustedHistory.status === "unavailable" && <p role="status" className="text-sm text-destructive">Chưa xác minh được lịch sử kết quả. Làm mới dữ liệu rồi thử lại.</p>}
         {registered.error && <p role="status" className="text-sm text-destructive">{registered.error}</p>}
         {registered.pending.length > 0 && <div className="space-y-3 rounded-md border border-border p-3" aria-label="Yêu cầu dự báo cần đối chiếu">
           <p className="text-sm font-medium">Yêu cầu chưa xác minh</p>
@@ -208,7 +210,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
                   <p className="mt-1 text-xs text-muted-foreground">Mốc: {formatShortDate(row.dueAt)} · {timingLabel[row.timingStatus]}</p>
                   {results[key] && row.forecastState !== "captured" && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><TriangleAlert className="h-3 w-3" /> {results[key]}</p>}
                 </div>
-                {row.nextAction === "capture_forecast" && <Button variant="outline" size="sm" onClick={() => void captureOne(row)} disabled={running || registered.busy || registered.pending.some(intent => intent.snapshot.event_id === row.eventId && intent.snapshot.horizon === row.horizon)}>Ghi ngay</Button>}
+                {row.nextAction === "capture_forecast" && <Button variant="outline" size="sm" onClick={() => void captureOne(row)} disabled={running || registered.busy || trustedHistory.status !== "ready" || registered.pending.some(intent => intent.snapshot.event_id === row.eventId && intent.snapshot.horizon === row.horizon)}>Ghi ngay</Button>}
                 {row.nextAction === "open_decision_room" && <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/club/admin/series-decision-log">Mở Decision Room</a>}
               </div>
             );
