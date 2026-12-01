@@ -36,6 +36,7 @@ import { FloorRedrawWorkspaceV1 } from "./FloorRedrawWorkspaceV1";
 import { RestoreBustDialog } from "./RestoreBustDialog";
 import { AddPlayerDialog } from "./AddPlayerDialog";
 import { MovePlayerDialog } from "./MovePlayerDialog";
+import { FloorSeatArrivalPanel } from "./FloorSeatArrivalPanel";
 import { FEATURES } from "@/lib/featureFlags";
 import { parseCanonicalCloseResult } from "./closeTableResponse";
 import { observePublicTournament } from "./viewer-hub/publicTournamentRealtime";
@@ -504,6 +505,11 @@ function ScopedFloorTableMapPanelV3({
           <p className="break-all text-sm font-semibold text-foreground">{seat.displayName}</p>
           <p className="text-xs text-muted-foreground">Ghế {seat.seatNumber} · Entry {seat.entryNo} · {formatStack(seat.chipCount)} chip</p>
         </div>
+        {FEATURES.floorEntryArrivalV1 && actorId && seat.seatId && tournament.club_id &&
+          <FloorSeatArrivalPanel actorId={actorId} clubId={tournament.club_id} client={v3} payload={{
+            tournament_id:tournament.id,entry_id:seat.entryId,player_id:seat.playerId,tournament_table_id:selectedTable.tournamentTableId,
+            table_session_id:selectedTable.tableSessionId,seat_id:seat.seatId,seat_number:seat.seatNumber,control_epoch:selectedTable.controlEpoch,
+          }}/>}
         <div className="grid gap-2 sm:grid-cols-3">
           <Button data-ops-action="floor.player.open_move" className="min-h-12" disabled={!actorId || busy || Boolean(pendingForEntry)} aria-expanded={moveOpen && moveTarget?.scope === selectedSessionScope}
             onClick={() => { setMoveTarget({ scope: selectedSessionScope, entryId: seat.entryId, tableId: selectedTable.tournamentTableId,
