@@ -193,14 +193,25 @@ function ScopedFloorTableMapPanelV3({
     && !loadError && (v3.fastBustEnabled || !loading);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
+  const pendingRosterOpen = useRef<{ scope: string; tableId: string; sessionId: string } | null>(null);
   const readSequence = useRef(0);
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
   const liveReadId = useId();
-  const load = useCallback(async (silent = false, onRosterVerified?: () => void) => {
+  const load = useCallback(async (silent = false) => {
     const sequence = ++readSequence.current;
     const hintAtStart = liveHintEpoch.current;
     const isCurrent = () => currentReadScope.current === readScope && readSequence.current === sequence;
+    const finishRequestedOpen = (verifiedTables: readonly FloorTournamentTableRoster[] | null) => {
+      const requested = pendingRosterOpen.current;
+      if (!requested) return;
+      pendingRosterOpen.current = null;
+      if (requested.scope === readScope && verifiedTables?.some(table =>
+        table.tournamentTableId === requested.tableId && table.tableSessionId === requested.sessionId)) {
+        setSelectedTableId(requested.tableId);
+        setSelectedSeatNumber(null);
+      }
+    };
     if (!v3.enabled) {
       setLoading(false);
       return false;
@@ -218,7 +229,7 @@ function ScopedFloorTableMapPanelV3({
             setTables(roster.data);
             setLoadError(null);
             setRosterReady(true);
-            onRosterVerified?.();
+            if (v3.fastBustEnabled) finishRequestedOpen(roster.data);
           }
           return roster;
         }),
@@ -232,6 +243,9 @@ function ScopedFloorTableMapPanelV3({
       const entries = settled[1].status === "fulfilled" ? settled[1].value : failed("V3_SEATABLE_NETWORK_FAILED");
       const restorable = settled[2].status === "fulfilled" ? settled[2].value : failed("V3_RESTORABLE_NETWORK_FAILED");
       const pending = settled[3].status === "fulfilled" ? settled[3].value : failed("V3_PENDING_MOVES_NETWORK_FAILED");
+      // A live refresh can supersede the click's read. Let the newest verified
+      // generation finish that same request, without rebasing it onto a new session.
+      if (!v3.fastBustEnabled || !roster.ok) finishRequestedOpen(roster.ok ? roster.data : null);
       if (roster.ok === false) {
         if (!silent) setTables([]);
         const message = `Không tải được danh sách bàn: ${v3ErrorMessage(roster.error)}`;
@@ -254,6 +268,7 @@ function ScopedFloorTableMapPanelV3({
       return roster.ok;
     } catch {
       if (!isCurrent()) return false;
+      finishRequestedOpen(null);
       if (!silent) {
         setTables([]);
         setSeatableEntries([]);
@@ -323,7 +338,10 @@ function ScopedFloorTableMapPanelV3({
         component === "tables" || component === "visibility" || component === "hand_visibility")) invalidate();
     });
     let channel = supabase.channel(`floor-map-v3:${tournament.id}:${liveReadId}`);
-    for (const table of ["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]) {
+    // Only these client-readable sources are in the reviewed publication.
+    // Binding private/unpublished sources rejects the entire CDC subscription;
+    // session/table/entry changes still reconcile through the scoped RPC poll.
+    for (const table of ["tournament_seats", "tournament_chip_counts"]) {
       channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
     }
     channel.on("system", {}, payload => {
@@ -592,13 +610,11 @@ function ScopedFloorTableMapPanelV3({
         <FloorTableRosterIndex tables={tableIndex} onOpen={(tableId) => {
           // The sheet may have been closed across a server-only mode transition.
           // Read once at entry; never require a failed write to discover new fences.
-          if (v3.fastBustEnabled) {
-            void load(true, () => { setSelectedTableId(tableId); setSelectedSeatNumber(null); });
-            return;
-          }
-          void load(true).then((verified) => {
-            if (verified) { setSelectedTableId(tableId); setSelectedSeatNumber(null); }
-          });
+          const table = tables.find(candidate => candidate.tournamentTableId === tableId);
+          if (!table) return;
+          pendingRosterOpen.current = { scope: readScope, tableId,
+            sessionId: table.tableSessionId };
+          void load(true);
         }} />
       )}
 

@@ -88,6 +88,70 @@ const table = (number: number) => ({ tournamentTableId: `table-${number}`, gameT
   controlEpoch: 1, controlMode: "manual", tournamentTableStatus: "active", sessionClosedAt: null,
   activeDealerAssignmentId: null, seats: [], seatLocks: [], maxSeats: 9 });
 
+it("opens the requested roster after a realtime refresh supersedes its entry read", async () => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(17)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let finish!: (value: { ok: true; data: [] }) => void;
+  state.entries.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Bàn 17, 0\/9 ghế/ })); });
+  expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
+  await act(async () => { live.channels[0].changes[0].read(); await vi.advanceTimersByTimeAsync(200); });
+  await act(async () => { finish({ ok: true, data: [] }); });
+  expect(screen.getByTestId("floor-seat-row-1")).toBeInTheDocument();
+  expect(state.close).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("retains a roster click through a newer poll with fast bust %s", async fastBust => {
+  vi.useFakeTimers();
+  v3.fastBustEnabled = fastBust;
+  state.roster.mockResolvedValue({ ok: true, data: [table(18)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let finish!: (value: { ok: true; data: ReturnType<typeof table>[] }) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Bàn 18, 0\/9 ghế/ })); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByTestId("floor-seat-row-1")).toBeInTheDocument();
+  await act(async () => { finish({ ok: true, data: [table(18)] }); });
+  expect(screen.getAllByTestId("floor-seat-row-1")).toHaveLength(1);
+});
+
+it.each(["actor", "session", "failure"])("retires an interrupted roster click on %s change", async change => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(19)] });
+  let view!: ReturnType<typeof render>;
+  await act(async () => { view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let finish!: (value: { ok: true; data: ReturnType<typeof table>[] }) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Bàn 19, 0\/9 ghế/ })); });
+  if (change === "actor") {
+    await act(async () => { view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="other-floor" sessionEpoch={2} refreshTrigger={0} />); });
+  } else {
+    state.roster.mockResolvedValue(change === "failure" ? { ok: false, error: "denied" }
+      : { ok: true, data: [{ ...table(19), tableSessionId: "replacement-session" }] });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  }
+  await act(async () => { finish({ ok: true, data: [table(19)] }); });
+  expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
+  expect(state.close).not.toHaveBeenCalled();
+});
+
+it("opens the fresh control epoch after a mode transition without carrying a write intent", async () => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(20)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let finish!: (value: { ok: true; data: ReturnType<typeof table>[] }) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Bàn 20, 0\/9 ghế/ })); });
+  state.roster.mockResolvedValue({ ok: true, data: [{ ...table(20), controlEpoch: 2, sessionRevision: 8 }] });
+  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  expect(screen.getByText("Revision 8 · epoch 2")).toBeInTheDocument();
+  await act(async () => { finish({ ok: true, data: [table(20)] }); });
+  expect(screen.getByText("Revision 8 · epoch 2")).toBeInTheDocument();
+  expect(state.close).not.toHaveBeenCalled();
+  expect(state.bust).not.toHaveBeenCalled();
+});
+
 it("opens the dealer map and links only tracker tables to their physical table setup", async () => {
   state.roster.mockResolvedValue({ ok: true, data: [table(1), { ...table(99), controlMode: "tracker" }] });
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" refreshTrigger={0} />);
@@ -175,15 +239,15 @@ it("keeps an exact bust confirmation during refresh and guards repeated clicks",
   expect(state.bust).toHaveBeenCalledTimes(1);
   await act(async () => { finish({ ok: false, error: "seat_identity_changed" }); });
 });
-it("observes the scoped source tables and coalesces changes into a fresh roster", async () => {
+it("observes readable published seat sources and coalesces changes into a fresh roster", async () => {
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
   await screen.findByText(/Chưa có bàn đang hoạt động/);
   expect(live.channels).toHaveLength(1);
   const channel = live.channels[0];
-  expect(channel.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]);
+  expect(channel.changes.map(change => change.table)).toEqual(["tournament_seats", "tournament_chip_counts"]);
   expect(channel.changes.every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
   state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
-  act(() => { channel.changes[0].read(); channel.changes[1].read(); channel.changes[2].read(); });
+  act(() => { channel.changes[0].read(); channel.changes[1].read(); channel.changes[0].read(); });
   expect(screen.getByText("Đang tải danh sách bàn…")).toBeInTheDocument();
   expect(state.roster).toHaveBeenCalledTimes(1);
   await screen.findByRole("button", { name: /Bàn 2, 0\/9 ghế/ });
