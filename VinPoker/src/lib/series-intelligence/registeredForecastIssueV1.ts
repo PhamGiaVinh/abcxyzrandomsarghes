@@ -20,6 +20,7 @@ const baselineSchema = z.object({
   estimate: count.nullable(), count: count.max(3), sameType: z.boolean(), historyPoolIds: z.array(z.string()).max(10_000),
   excluded: z.object({ unavailable: count, afterCutoff: count, noOutcome: count }).strict(),
 }).strict();
+export { baselineSchema as registeredBaselineSchemaV1 };
 const intentSchema = z.object({
   version: z.literal("series-forecast-pending-v1"), actorId: z.string().uuid(), clubId: z.string().uuid(),
   requestId: z.string().uuid(), baseline: baselineSchema,

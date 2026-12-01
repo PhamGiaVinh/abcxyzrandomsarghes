@@ -1,0 +1,116 @@
+{
+  "production": false,
+  "featureComplete": false,
+  "parentHead": "4da3171298e53010b185fa7a06b0cc8f295a92be",
+  "scope": "Preregistered first-selection, complete owner reads, grouped exact metrics, live source/permission invalidation and clearer actual-state copy",
+  "sources": [
+    {
+      "path": "VinPoker/src/components/series-intelligence/DecisionRoomV1.test.tsx",
+      "sha256": "7b17f8d7c5b5cd6c0b743d23360b65709438bcfec1ad9fc5e62cb0ab31ee66f1"
+    },
+    {
+      "path": "VinPoker/src/components/series-intelligence/DecisionRoomV1.tsx",
+      "sha256": "1d473faaed1c3b1a3e1328840b2d140631dda554c77557b28918196bea4a2aea"
+    },
+    {
+      "path": "VinPoker/src/components/series-intelligence/ProspectiveResearchQueue.test.tsx",
+      "sha256": "ea3722f9445a3869173824342315d7fa2a3469f617fa0c0a7e1919913b41d4a8"
+    },
+    {
+      "path": "VinPoker/src/components/series-intelligence/ProspectiveResearchQueue.tsx",
+      "sha256": "8a561560fafa04d9e250c0607141d66c9d0074b23677735f436673943f521d28"
+    },
+    {
+      "path": "VinPoker/src/components/series-intelligence/SeriesCaptureConsole.tsx",
+      "sha256": "960a20d135e2d925fdf9abede0623ffc3fd4ffabf400c4dc83ab98b2488de2a8"
+    },
+    {
+      "path": "VinPoker/src/lib/series-intelligence/registeredForecastComparisonV1.ts",
+      "sha256": "bb417d2ead935d7ea4477b8a82e98e6c6abf8a7d3ea5aed9297367c8c5f6abe3"
+    },
+    {
+      "path": "VinPoker/src/lib/series-intelligence/registeredForecastIssueV1.ts",
+      "sha256": "6cf8d7096cfefe3c63d61afc57500953e5e4d9522eb35d98acbb055a005ded44"
+    },
+    {
+      "path": "VinPoker/src/pages/SeriesDecisionLogAdmin.tsx",
+      "sha256": "910bd6ce4bfa0401d9dff4de0e58cdaab21ef27fb0a2e4bacf10d489e212862f"
+    },
+    {
+      "path": "VinPoker/src/pages/SeriesIntelligence.tsx",
+      "sha256": "d502100d2410db398fad1b7036585f92d22ae9313064ad80fb423624ba8af59f"
+    },
+    {
+      "path": "VinPoker/src/components/series-intelligence/RegisteredForecastCohortPanelV1.test.tsx",
+      "sha256": "c03e94687c7840aba3ef1009368c7fcbc7dc9fc9c1195b3196e78a88effa8ad8"
+    },
+    {
+      "path": "VinPoker/src/components/series-intelligence/RegisteredForecastCohortPanelV1.tsx",
+      "sha256": "bc21bc75fefdf55461d49c0025e258cc53cf5077c03f6afb5b9570e64322f48a"
+    },
+    {
+      "path": "VinPoker/src/lib/series-intelligence/registeredForecastCohortReadV1.test.ts",
+      "sha256": "32ef0b7eddbb2f89b1c1e7ec6ac927ebfc460f8cf53fce5b3bf7b86ed8025fe2"
+    },
+    {
+      "path": "VinPoker/src/lib/series-intelligence/registeredForecastCohortReadV1.ts",
+      "sha256": "b694270b494820c49f6debdcfe908192bd74082535a402d83509581b0d6869d1"
+    },
+    {
+      "path": "VinPoker/src/lib/series-intelligence/registeredForecastCohortV1.test.ts",
+      "sha256": "bf20e2ef3fccd5cda027682253808ec331c92c5cb16ac2b85b27739283fa2028"
+    },
+    {
+      "path": "VinPoker/src/lib/series-intelligence/registeredForecastCohortV1.ts",
+      "sha256": "1dabf9dc395225571865d79bb9334ae076d09e34a8e3fbf9f49b1b8e3978b4aa"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/cohort-source-freeze-v1.json",
+      "sha256": "8881fb7c53c9a83041a2adae7f58384c7442fb74cd1c07775fd78283b76edf28"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/cohort-full-typecheck-v2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/cohort-typecheck-source-unchanged-v1.json",
+      "sha256": "a77224cc2f83b097c652f461f7de771600bced28ddbf73fc4699da1ed6075fcd"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/cohort-final-eslint-v1.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/cohort-final-tests-v1.log",
+      "sha256": "b2d450684f98367e0e3a2a0461806a52792610e0a3f43897d7afb4ab269af049"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/actual-ui389-scoped-qualification-v1.json",
+      "sha256": "b052ceb31ad8b2f062b9ec8908842e886971e561b9463c5364adf462389994e9"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/current-truth-copy-red-v1.log",
+      "sha256": "3b78daa34dbe27b8d5f819453324c9a96d9842201649893baff4bfc806f1d6f0"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/cohort-read-copy-v2.log",
+      "sha256": "3b56e1e36996f65187e330ed259fdb1ed94316e9bd1660350670332b4a10f22c"
+    }
+  ],
+  "checks": {
+    "fullAppTypecheck": "PASS_FROZEN_SOURCE",
+    "relatedTests": "76PASS_IN13FILES",
+    "eslint": "PASS_0ERRORS",
+    "build": "PENDING_CURRENT_CODE_COMMIT",
+    "actualCohortUI": "PENDING"
+  },
+  "limits": [
+    "Prior4da12scopedAuth/UI/off cases are preserved; this new cohort still needs actual UI",
+    "Synthetic tests are not real model-quality evidence; real scientific samples0",
+    "Migration389 unchanged; combined backup/restore and release qualification remain open",
+    "Full staff200 FAIL retained",
+    "Production catalog/access/backup, scoped GO, exact web revision and owner UAT remain open"
+  ]
+}

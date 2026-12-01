@@ -20,6 +20,7 @@ import type { SeriesEvent } from "@/lib/series-intelligence/nativeData";
 import type { UseSeriesCapture } from "@/lib/series-intelligence/useSeriesCapture";
 import { useTrustedForecastHistory } from "@/lib/series-intelligence/useTrustedForecastHistory";
 import { useRegisteredForecastCapture } from "@/lib/series-intelligence/useRegisteredForecastCapture";
+import { RegisteredForecastCohortPanelV1 } from "./RegisteredForecastCohortPanelV1";
 
 const timingLabel: Record<HorizonTimingStatus, string> = {
   ON_TIME: "Đến hạn",
@@ -194,6 +195,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
             </div>
           </div>)}
         </div>}
+        <RegisteredForecastCohortPanelV1 clubId={hook.clubId} />
         <div className="space-y-2" role="list" aria-label="Các mốc nghiên cứu">
           {queue.rows.length === 0 ? (
             <div className="rounded-md border border-border/60 bg-muted/10 p-4 text-sm text-muted-foreground" role="status">Chưa có giải sắp tới để đưa vào hàng đợi.</div>

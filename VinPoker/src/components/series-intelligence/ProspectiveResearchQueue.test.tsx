@@ -9,6 +9,7 @@ vi.mock("@/lib/featureFlags", () => ({ FEATURES: { seriesProspectiveResearchCoho
 vi.mock("@/lib/series-intelligence/useTrustedForecastHistory", () => ({ useTrustedForecastHistory: () => mocks.history }));
 vi.mock("@/lib/series-intelligence/useRegisteredForecastCapture", () => ({ useRegisteredForecastCapture: () => ({ pending: [], busy: false, error: "", issue: mocks.issue }) }));
 vi.mock("@/lib/series-intelligence/decisionPacketRpc", () => ({ promoteNativeEventActual: vi.fn() }));
+vi.mock("./RegisteredForecastCohortPanelV1", () => ({ RegisteredForecastCohortPanelV1: () => null }));
 
 const club = "20000000-0000-4000-8000-000000000001";
 const target = (): SeriesEvent => ({ event_id: "30000000-0000-4000-8000-000000000001", clubId: club, source: "native",

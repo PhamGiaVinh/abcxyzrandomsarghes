@@ -30,7 +30,7 @@ export default function SeriesDecisionLogAdmin() {
             <ClipboardList className="h-5 w-5" /> Nhật ký & Kết quả Series
           </h1>
           <p className="text-xs text-muted-foreground">
-            Ghi quyết định vận hành + kết quả sau giải theo từng giải. Tầng GHI DỮ LIỆU — không model, không dự đoán.
+            Ghi dự báo, quyết định vận hành và kết quả theo từng giải; đối chiếu chỉ để tham khảo.
           </p>
         </div>
       </div>
