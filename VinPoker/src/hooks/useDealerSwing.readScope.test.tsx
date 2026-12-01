@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), callbacks: [] as Array<() => void> }));
+const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), callbacks: [] as Array<() => void>, bindings: [] as string[] }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock("@/lib/featureFlags", async importOriginal => ({
   FEATURES: { ...(await importOriginal<typeof import("@/lib/featureFlags")>()).FEATURES, floorTableControlV3: true },
@@ -22,7 +22,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   },
   channel: () => {
     const channel = {
-      on: (_kind: string, _filter: unknown, callback: () => void) => { state.callbacks.push(callback); return channel; },
+      on: (_kind: string, filter: { table: string }, callback: () => void) => { state.bindings.push(filter.table); state.callbacks.push(callback); return channel; },
       subscribe: () => channel,
     };
     return channel;
@@ -47,7 +47,22 @@ describe("Dealer production read scope", () => {
     state.user = { id: "actor-a" };
     state.read.mockReset();
     state.callbacks = [];
+    state.bindings = [];
     state.read.mockImplementation((ids: string[]) => rows(ids[0]));
+  });
+
+  it("keeps attendance and operational inventory channels on readable published sources", async () => {
+    state.inventoryRead.mockResolvedValue({ data: [], error: null });
+    const hook = renderHook(() => {
+      useCheckedInDealers(["club-a"]);
+      useDealerOperationalTables(["club-a"], true);
+    });
+    await waitFor(() => expect(state.bindings.length).toBeGreaterThan(0));
+    const published = new Set(["dealer_attendance", "dealer_assignments", "game_tables"]);
+    expect(state.bindings.every(table => published.has(table))).toBe(true);
+    expect(state.bindings).toContain("dealer_attendance");
+    expect(state.bindings).toContain("game_tables");
+    hook.unmount();
   });
 
   it("bounds a stalled Swing inventory read and resumes reconciliation after backoff", async () => {

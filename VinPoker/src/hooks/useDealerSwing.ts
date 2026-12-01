@@ -363,7 +363,9 @@ export function useCheckedInDealers(clubIds: string[]) {
         // frontend list is filtered; the scheduler already excludes them.
         .is("dealers.deleted_at", null)
         .order("check_in_time", { ascending: true }),
-    realtimeTables: ["dealer_attendance", "dealer_shifts", "dealers"],
+    // Private shift/dealer metadata is not published; the scoped read/poll
+    // still resolves it without introducing rejected CDC bindings.
+    realtimeTables: ["dealer_attendance"],
     separateTableChannels: true,
     clubIds,
   });
@@ -574,7 +576,7 @@ export function useBreakPool(
         error: null,
       };
     },
-    realtimeTables: ["dealer_breaks", "dealer_meal_breaks", "dealer_assignments", "dealer_attendance"],
+    realtimeTables: ["dealer_assignments", "dealer_attendance"],
     clubIds,
   });
 
@@ -765,7 +767,7 @@ export function useDealerOperationalTables(clubIds: string[], reconcileFloorSess
       };
     },
     realtimeTables: FEATURES.floorTableControlV3
-      ? ["game_tables", "table_sessions", "tournament_tables", "dealer_assignments"]
+      ? ["game_tables", "dealer_assignments"]
       : ["game_tables"],
     // An unstaffed close changes only Floor rows, which are not all published.
     // Reconcile the authorized inventory while the operational Swing view is visible.

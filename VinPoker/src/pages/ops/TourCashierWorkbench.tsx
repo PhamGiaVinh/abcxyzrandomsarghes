@@ -298,7 +298,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
             window.setTimeout(() => cashInput.current?.focus(), 0);
           }
         }
-        pollTimer = window.setTimeout(() => { void load(); }, 10_000);
+        pollTimer = window.setTimeout(() => { void load(); }, 2_000);
       } catch {
         if (!active || version !== requestVersion.current) return;
         failed = true;
@@ -805,7 +805,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
             {label} · {worklist ? key === "all" ? worklist.counts.total : worklist.counts[key] : "—"}</button>)}
         <button type="button" disabled={busy} onClick={() => { setIssuesView(true); setSelected(null); }} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${issuesView ? "bg-amber-300 font-bold text-[#241807]" : "border border-amber-300/30 text-amber-200"}`}>Chuyển khoản cần xử lý · {issueCountLabel}</button>
       </nav>
-      <p className="flex items-center gap-2 text-xs text-[#9fb1a6]"><Clock3 className="h-3.5 w-3.5" /> Cập nhật {dateTime(worklist?.updated_at ?? null)} · tự làm mới mỗi 10 giây {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
+      <p className="flex items-center gap-2 text-xs text-[#9fb1a6]"><Clock3 className="h-3.5 w-3.5" /> Cập nhật {dateTime(worklist?.updated_at ?? null)} · tự làm mới mỗi 2 giây {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
       {issuesView ? <section className="rounded-2xl border border-amber-300/20 bg-[#101c17] p-4">
         <h2 className="font-semibold">Cần xử lý tại {clubName}</h2>
         <p className="mt-1 text-xs text-[#a9baae]">Khoản thừa của tour đang chọn và chuyển khoản chưa ghép mã của toàn CLB. Không thu hoặc hoàn tiền dựa trên ảnh; xử lý bằng đối soát có quyền.</p>
