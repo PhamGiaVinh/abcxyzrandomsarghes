@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatShortDate } from "@/lib/format";
+import { FEATURES } from "@/lib/featureFlags";
+import { eligibleDecisionForecastSnapshotsV1 } from "@/lib/series-intelligence/eligibleDecisionForecastSnapshotsV1";
 import {
   createDecisionPacket,
   freezeDecisionPacket,
@@ -198,16 +200,23 @@ export function DecisionRoomV1() {
   const capture = useSeriesCapture();
   const [eventId, setEventId] = useState("");
   const [horizon, setHorizon] = useState<DecisionPacketHorizon>("T-7");
+  const [forecastSnapshotId, setForecastSnapshotId] = useState("");
   const [decisionReason, setDecisionReason] = useState("");
   const [correctionSource, setCorrectionSource] = useState<DecisionEventStatePacket | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
   const [actualEntries, setActualEntries] = useState("");
   const [reconciliationMode, setReconciliationMode] = useState<ReconciliationMode>("blocked_conflict");
   const [reconciliationReason, setReconciliationReason] = useState("");
-  const [state, setState] = useState<DecisionEventStateResponse | null>(null);
+  const [loadedState, setState] = useState<DecisionEventStateResponse | null>(null);
   const [stateError, setStateError] = useState<string | null>(null);
   const [loadingState, setLoadingState] = useState(false);
   const [saving, setSaving] = useState(false);
+  const stateReadVersion = useRef(0);
+  const activeScope = JSON.stringify([capture.clubId, eventId]);
+  const activeScopeRef = useRef(activeScope);
+  activeScopeRef.current = activeScope;
+  const state = loadedState?.event.eventId === eventId && loadedState.event.clubId === capture.clubId ? loadedState : null;
+  useEffect(() => () => { stateReadVersion.current += 1; }, []);
 
   useEffect(() => {
     setEventId((current) => (capture.events.some((event) => event.id === current) ? current : capture.events[0]?.id ?? ""));
@@ -217,15 +226,24 @@ export function DecisionRoomV1() {
     () => capture.events.find((event) => event.id === eventId) ?? null,
     [capture.events, eventId],
   );
+  const effectiveHorizon = correctionSource?.horizon ?? horizon;
+  const eligibleForecasts = selectedEvent?.start_time && capture.clubId && FEATURES.seriesProspectiveResearchCohortV1
+    ? eligibleDecisionForecastSnapshotsV1({ snapshots: capture.snapshots, clubId: capture.clubId, eventId,
+      horizon: effectiveHorizon, targetEventTs: selectedEvent.start_time, asOfTs: new Date().toISOString() }) : [];
+  useEffect(() => { setForecastSnapshotId(""); }, [eventId, horizon, correctionSource?.packetId]);
 
   const refreshState = async () => {
+    if (activeScopeRef.current !== activeScope) return;
+    const readVersion = ++stateReadVersion.current;
     if (!eventId) {
       setState(null);
+      setLoadingState(false);
       return;
     }
     setLoadingState(true);
     setStateError(null);
     const result = await getDecisionEventState(eventId);
+    if (readVersion !== stateReadVersion.current || activeScopeRef.current !== activeScope) return;
     setLoadingState(false);
     if (result.ok === false) {
       setState(null);
@@ -243,7 +261,7 @@ export function DecisionRoomV1() {
     void refreshState();
     // Event selection is the deliberate refresh boundary; the button handles manual refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eventId]);
+  }, [eventId, capture.clubId]);
 
   const runMutation = async (action: () => Promise<{ readonly ok: boolean; readonly error?: string }>, message: string) => {
     setSaving(true);
@@ -269,6 +287,11 @@ export function DecisionRoomV1() {
       return;
     }
     const asOf = new Date();
+    const selectedForecast = eligibleForecasts.find(snapshot => snapshot.id === forecastSnapshotId);
+    if (forecastSnapshotId && !selectedForecast) {
+      toast.error("Dự báo đã chọn không còn khớp giải, mốc hoặc lịch hiện tại. Bạn chọn lại nhé.");
+      return;
+    }
     const request = {
       eventId: selectedEvent.id,
       horizon: sourcePacket?.horizon ?? horizon,
@@ -276,8 +299,8 @@ export function DecisionRoomV1() {
       asOfTs: asOf.toISOString(),
       sourceCutoff: new Date(asOf.getTime() - 1000).toISOString(),
       targetEventTs: new Date(selectedEvent.start_time).toISOString(),
-      forecastSnapshotId: null,
-      forecastState: "no_forecast_available" as const,
+      forecastSnapshotId: selectedForecast?.id ?? null,
+      forecastState: selectedForecast ? "forecast_identity_eligible" as const : "no_forecast_available" as const,
       manualExpectation: null,
       publicEvidence: [],
       registrationSlice: null,
@@ -288,8 +311,8 @@ export function DecisionRoomV1() {
       publicAction: null,
       decisionReason: decisionReason.trim() || normalizedCorrectionReason || null,
       alternatives: [],
-      assumptions: ["Decision Room V1 tạo packet không có dự báo khi chưa có snapshot đủ provenance."],
-      uncertaintyNotes: "Chưa có forecast snapshot identity-eligible.",
+      assumptions: selectedForecast ? ["Owner chọn snapshot engine đã ghi; server kiểm lại danh tính và thời điểm."] : ["Decision Room V1 tạo packet không có dự báo khi chưa chọn snapshot đủ provenance."],
+      uncertaintyNotes: selectedForecast ? "Dự báo nghiên cứu; danh tính đầy đủ không chứng minh chất lượng dự báo." : "Chưa chọn forecast snapshot identity-eligible.",
       supersedesPacketId: sourcePacket?.packetId ?? null,
       correctionReason: sourcePacket ? normalizedCorrectionReason : null,
       idempotencyKey: sourcePacket
@@ -440,8 +463,18 @@ export function DecisionRoomV1() {
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><LockKeyhole className="h-4 w-4 text-primary" /> Decision packets</CardTitle><CardDescription>Packet là bản ghi append-only. Freeze chỉ khóa packet; không sửa lại lịch sử.</CardDescription></CardHeader>
             <CardContent className="space-y-4"><PacketList packets={state.decisionPackets} onCorrect={setCorrectionSource} />
+               <div className="space-y-2">
+                 {FEATURES.seriesProspectiveResearchCohortV1 && <Select value={forecastSnapshotId || "none"} onValueChange={value => setForecastSnapshotId(value === "none" ? "" : value)} disabled={saving}>
+                   <SelectTrigger aria-label="Dự báo gắn vào bản nháp"><SelectValue /></SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="none">Chưa gắn dự báo</SelectItem>
+                     {eligibleForecasts.map(snapshot => <SelectItem key={snapshot.id} value={snapshot.id}>{formatShortDate(snapshot.forecast_issued_at!)} · {snapshot.forecast_base} entries · {snapshot.id.slice(0, 8)}</SelectItem>)}
+                   </SelectContent>
+                 </Select>}
+               </div>
                <div className="grid gap-3 border-t border-border/60 pt-4 md:grid-cols-[8rem_minmax(0,1fr)_auto]">
-                 <Select value={horizon} onValueChange={(value) => setHorizon(value as DecisionPacketHorizon)}><SelectTrigger aria-label="Horizon"><SelectValue /></SelectTrigger><SelectContent>{HORIZONS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+                 <Select value={effectiveHorizon} disabled={saving || Boolean(correctionSource)} onValueChange={(value) => setHorizon(value as DecisionPacketHorizon)}><SelectTrigger aria-label="Horizon"><SelectValue /></SelectTrigger><SelectContent>{HORIZONS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+
                  <Textarea value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} placeholder="Lý do quyết định (tuỳ chọn)" aria-label="Lý do quyết định" className="min-h-10" />
                  <Button data-testid="decision-room-create-packet" onClick={() => void createPacket()} disabled={saving || !selectedEvent.start_time || Boolean(correctionSource && !correctionReason.trim())}><FileClock className="mr-2 h-4 w-4" /> {correctionSource ? "Tạo bản sửa" : "Tạo bản nháp"}</Button>
                </div>
