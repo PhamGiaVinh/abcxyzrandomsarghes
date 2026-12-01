@@ -15,6 +15,16 @@ export function isTourCashierBuildEnabled(value: unknown): boolean {
 
 export const OPS_TOUR_CASHIER_ENABLED = isTourCashierBuildEnabled(import.meta.env.VITE_OPS_TOUR_CASHIER);
 
+// Owner-operated research capture; server CAPTURE/RPC authorization still applies.
+// Absent, partial, or mixed build environments remain OFF. Production needs UAT approval.
+export function isSeriesProspectiveResearchEnabled(
+  flagValue: unknown = import.meta.env.VITE_SERIES_PROSPECTIVE_RESEARCH_COHORT_V1,
+  environmentValue: unknown = import.meta.env.VITE_SERIES_RESEARCH_ENV,
+): boolean {
+  return (flagValue === "preview" && environmentValue === "preview")
+    || (flagValue === "production" && environmentValue === "production");
+}
+
 // Owner-gated rollout; absent/unapproved builds retain the existing Media surface.
 export function isClubMediaPublicationEnabled(value: unknown = import.meta.env.VITE_CLUB_MEDIA_PUBLICATION_V1): boolean {
   return value === 'true';
@@ -1107,7 +1117,7 @@ export const FEATURES = {
    * D3A prospective research capture queue. Read-only queue plus explicit owner actions through the existing
    * CAPTURE hook and D2B native-actual RPC. Default OFF until owner Preview UAT; no migration or new RPC.
    */
-  seriesProspectiveResearchCohortV1: false,
+  seriesProspectiveResearchCohortV1: isSeriesProspectiveResearchEnabled(),
   /**
    * Series Intelligence — turnout forecast (transparent ridge log-linear, RESEARCH tier). When ON, step ④
    * of the SI page shows the TurnoutForecastPanel: predicts entries for an upcoming event from the club's
