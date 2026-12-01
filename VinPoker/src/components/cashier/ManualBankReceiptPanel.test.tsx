@@ -45,6 +45,7 @@ describe('manual bank operator flow',()=>{
   await waitFor(()=>expect(resolved).toHaveBeenCalledTimes(1));
   expect(readManualBankJournal(localStorage,actor,club)?.state).toBe('settled');
   expect(rpc.mock.calls.filter(([name,args])=>name==='resolve_cashier_manual_bank_intent_v1'&&args.p_action==='record')).toHaveLength(1);
+  expect(rpc.mock.calls.filter(([name])=>name==='get_cashier_manual_bank_workspace_v1')).toHaveLength(2);
  });
  it('blocks recording a bank receipt while a cash request is unresolved',async()=>{
   localStorage.setItem(cashPaymentJournalKey(actor,club),JSON.stringify({state:'pending',intent:{actor_id:actor,club_id:club,
