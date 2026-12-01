@@ -1,17 +1,29 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { loadPlayerFinancialReport, type PlayerFinancialReport as Report, type CustomerFinance } from '@/lib/playerFinancialReport';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { FEATURES } from '@/lib/featureFlags';
+import PlayerAttendanceReport from './PlayerAttendanceReport';
 
 const money = (n: number | null | undefined) => n == null ? '—' : `${n.toLocaleString('vi-VN')} ₫`;
 const date = (value?: string | null) => value ? new Date(value).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '—';
 export default function PlayerFinancialReport() {
   const { user, session } = useAuth();
-  return <ScopedReport key={`${user?.id}:${sessionReadEpoch(session)}`} />;
+  const [params] = useSearchParams();
+  const attendance = FEATURES.playerCrmAttendanceV1 && params.get('view') === 'attendance';
+  const club = params.get('club');
+  return <>
+    {FEATURES.playerCrmAttendanceV1 && <nav aria-label="Báo cáo người chơi" className="mb-5 flex flex-wrap gap-2">
+      {([['Tài chính',false],['Tham dự & hồ sơ',true]] as const).map(([label,selected]) => <Button key={label} asChild variant={attendance===selected?'default':'outline'}>
+        <Link aria-current={attendance===selected?'page':undefined} to={{search:new URLSearchParams({...club?{club}:{},...selected?{view:'attendance'}:{}}).toString()}}>{label}</Link>
+      </Button>)}
+    </nav>}
+    {attendance ? <PlayerAttendanceReport/> : <ScopedReport key={`${user?.id}:${sessionReadEpoch(session)}`} />}
+  </>;
 }
 function ScopedReport() {
   const { t } = useTranslation(); const { user } = useAuth();
