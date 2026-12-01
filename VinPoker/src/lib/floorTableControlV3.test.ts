@@ -3,6 +3,31 @@ import { createFloorTableControlV3Client, type FloorTableControlV3Rpc } from "./
 // Test the locked SDK transport itself, with synthetic tokens and custom fetch.
 import { fetchWithAuth } from "../../node_modules/@supabase/supabase-js/src/lib/fetch";
 
+describe('explicit Floor arrival transport',()=>{
+ const intent={actorId:'actor',requestId:'request',payload:{tournament_id:'tour',entry_id:'entry',player_id:'player',
+  tournament_table_id:'table',table_session_id:'session',seat_id:'seat',seat_number:2,control_epoch:3}};
+ it('keeps the critical capability off until explicitly enabled',async()=>{
+  const rpc=vi.fn();const client=createFloorTableControlV3Client(rpc,{enabled:true,entryArrivalEnabled:false});
+  expect(await client.getEntryArrival('tour','entry')).toMatchObject({ok:false,error:'FLOOR_ENTRY_ARRIVAL_DISABLED'});
+  expect(await client.resolveEntryArrival(intent,'confirm')).toMatchObject({ok:false});expect(rpc).not.toHaveBeenCalled();
+ });
+ it('preserves the actor, key, exact intent and action across confirmation and recovery',async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:{ok:true},error:null});const client=createFloorTableControlV3Client(rpc,{enabled:true,entryArrivalEnabled:true});
+  await client.resolveEntryArrival(intent,'confirm');await client.resolveEntryArrival(intent,'read');
+  expect(rpc.mock.calls).toEqual(['confirm','read'].map(action=>['resolve_floor_entry_arrival_v1',{
+   p_actor_id:'actor',p_request_id:'request',p_intent:intent.payload,p_action:action}]));
+  const disabled=createFloorTableControlV3Client(rpc,{enabled:false,entryArrivalEnabled:true});
+  expect(await disabled.resolveEntryArrival(intent,'confirm')).toMatchObject({ok:false});expect(rpc).toHaveBeenCalledTimes(2);
+ });
+ it('reads canonical seat IDs for arrival without enabling the fast bust writer',async()=>{
+  const rpc=vi.fn().mockResolvedValue({data:[],error:null});
+  const client=createFloorTableControlV3Client(rpc,{enabled:true,entryArrivalEnabled:true,fastBustEnabled:false});
+  expect((await client.getTournamentTableRoster('tour')).ok).toBe(true);
+  expect(rpc).toHaveBeenCalledWith('get_floor_tournament_table_roster_v7',{p_tournament_id:'tour'});
+  expect(client.fastBustEnabled).toBe(false);
+ });
+});
+
 describe("redraw intent reader", () => {
   const intent={actorId:"actor",tournamentId:"tour",requestId:"request",operation:"apply" as const,batchId:"batch"};
   const envelope={actor_id:"actor",tournament_id:"tour",request_id:"request",operation:"apply",payload:{batch_id:"batch"},status:"found",

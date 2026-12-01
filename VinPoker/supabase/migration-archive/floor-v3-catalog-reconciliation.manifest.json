@@ -10367,6 +10367,12 @@
       "filename": "20270128000382_floor_bust_receipt_authority_v1.sql",
       "sha256": "abcc1556f38315774d9e1576ab8025e6bd5abb15b2d260a07546b6b801a73b8a",
       "domain": "floor-bust-current-authority-after-receipt-lock"
+    },
+    {
+      "version": "20270128000383",
+      "filename": "20270128000383_floor_entry_arrival_v1.sql",
+      "sha256": "3aa433186eda6d98803f7ed0ecf3adb0c8f31f3d65ade4b66c7510a5e652e79f",
+      "domain": "floor-explicit-received-seat-attendance-proof"
     }
   ],
   "floorActiveAllowlist": [
