@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -42,6 +42,7 @@ import type {
   MetricAvailability,
 } from "@/lib/series-intelligence/decisionPacketV1";
 import { useSeriesCapture } from "@/lib/series-intelligence/useSeriesCapture";
+const ForecastEvaluationPanelV1 = lazy(() => import("./ForecastEvaluationPanelV1").then(module => ({ default: module.ForecastEvaluationPanelV1 })));
 
 const HORIZONS: readonly DecisionPacketHorizon[] = ["T-21", "T-7", "T-1", "T-0"];
 
@@ -460,6 +461,8 @@ export function DecisionRoomV1() {
             </Card>
           </div>
 
+          {FEATURES.seriesProspectiveResearchCohortV1 && state.scoring.eligibility === "eligible" &&
+            <Suspense fallback={<p role="status">Đang tải phần đối chiếu…</p>}><ForecastEvaluationPanelV1 state={state} snapshots={capture.snapshots} /></Suspense>}
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><LockKeyhole className="h-4 w-4 text-primary" /> Decision packets</CardTitle><CardDescription>Packet là bản ghi append-only. Freeze chỉ khóa packet; không sửa lại lịch sử.</CardDescription></CardHeader>
             <CardContent className="space-y-4"><PacketList packets={state.decisionPackets} onCorrect={setCorrectionSource} />
