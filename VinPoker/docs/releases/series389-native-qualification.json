@@ -1,0 +1,119 @@
+{
+  "production": false,
+  "featureComplete": false,
+  "scope": "E08 registered comparator native backend and client preparation only",
+  "parentHead": "d78cc70af811f664d52800fd8c810ef8313aa9aa",
+  "sources": [
+    {
+      "path": "src/lib/series-intelligence/registeredForecastBaselineV1.ts",
+      "sha256": "0d75f2c316e11944fb18c8873776a056586d6a2d9982a8a2129a88f5b46b9d0f"
+    },
+    {
+      "path": "src/lib/series-intelligence/registeredForecastBaselineV1.test.ts",
+      "sha256": "3aea41c84ebc07dfcafb4246b2d78a0c9c71ca3cd784e029c19b09f3d47e7978"
+    },
+    {
+      "path": "supabase/migrations/20270128000389_series_registered_forecast_baseline_v1.sql",
+      "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2"
+    },
+    {
+      "path": "scripts/production/series-baseline-389-suspend.sql",
+      "sha256": "dda088580ed0cc2b79a8516797c8d0785a6b86b1f5484319e48491040173b868"
+    },
+    {
+      "path": "scripts/production/series-baseline-389-resume.sql",
+      "sha256": "4ca0abe059a2354502f43293056cbe0067416b3c7b63ffb4e5ce1e08bbac8f09"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/baseline-native-parity-v1.json",
+      "sha256": "8a9787130eb96aa1597798793ee9309b669654e634d6bf5dee0712910ea2ed8c"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-horizon-parity-v2.json",
+      "sha256": "69cfce2a399864803c636f476a51749d77ab4c18a5f409493613f7ff687a77fa"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-issue-basic-v2.json",
+      "sha256": "14d29db93f4948085ee174283a9c5b77255cffb602ef7f10e0e2a0f27627b679"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-issue-concurrency-v2.json",
+      "sha256": "bda4340a7041b6370d9e0ba480165b2e36f61f08f38ddc2dc47a2817488f11d3"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-getter-authority-v1.json",
+      "sha256": "f0a0fb27f88307d6b54267079609ae87397cc2822fd00d5621bb14cc73964e01"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/registered-snapshot-immutability-green.json",
+      "sha256": "b3c8b08887e4f0f19cbc6542fac0696017121899644e1ca7c4ecc65d83eb00dd"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-role-shape.json",
+      "sha256": "43d8771f784e6d6a8474444467ebfbdfe2a02f7ea3c6e3e265aac2be73fa045b"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-horizon-persistence-red.json",
+      "sha256": "27067654e9999e96f8bd8632ddf101df87b7bd2db261c9af38ad497f8dfcec74"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-horizon-persistence-green.json",
+      "sha256": "01889413ae36a91813b42e8fa2beacd79992bfdaca2a62ba8fb92c0fc4ae6abf"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/native-real-deadline-v2.json",
+      "sha256": "40407ea7fbd4df31356e0fca9ceb93aa3c421bc00ed6e6e602556dc0ec940549"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/catalog389-qualification-v2.json",
+      "sha256": "3ddb4f00cef82632ac3f53683e621deba8e1c4cc9575159d45a96ab2acbc6b6b"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/issuance-control-qualification-v1.json",
+      "sha256": "b4e7798eb58a32feac5cbe63800550d28fe19a5c6300d040d30c6d612d68ea15"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/combined-staff-catalog389-preflight-v1.json",
+      "sha256": "fdf57cddb9f258368110a792e7176f2a36b8c8f4c664e0330b34e2cddbb4d60e"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-typecheck-v1.log",
+      "sha256": "9fd3c4601713deac5068f858bc20e8aad2289e62f5d9154e2b2591cfd97a7b54"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-typecheck-v2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-tests-v1.log",
+      "sha256": "6c25d3e4190ce15de78a190d7df0694f01e3912d56895142859cca9d0ef669b1"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-eslint-v1.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-catalog-v1.log",
+      "sha256": "362c57e10f25d3a0fca8bf963aa7a8986051e40f02e63d4be412530a32ae0b99"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-control-v1.log",
+      "sha256": "66a3d6b36cbf9e4fc15f2c895ac45f5b6429fc0a8050be622da944b90d9fabbf"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e08-registered-baseline/final389-promotion-v1.log",
+      "sha256": "fe30f7017900ccc1474b7f06ebc1b37d1a056ac431eeb2ccd2e174588ee2af7f"
+    }
+  ],
+  "limits": [
+    "HTTP/UI pending",
+    "Combined release runtime pending; staff catalog compatibility only",
+    "Native service_role has no BYPASSRLS; no production-role equivalence claim",
+    "Old prototype policies preserved and unqualified; cached original receipts remain valid proof",
+    "Zero genuine scientific pairs collected; synthetic fixtures do not establish model quality",
+    "Staff200 workload FAIL retained",
+    "Production catalog, recoverable backup, approval, exact web revision and owner UAT pending"
+  ]
+}

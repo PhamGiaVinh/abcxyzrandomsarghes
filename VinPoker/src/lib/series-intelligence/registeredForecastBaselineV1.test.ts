@@ -8,6 +8,20 @@ const target=event('future','2026-12-10T12:00:00Z',null,null);
 const past=event('past','2026-12-01T12:00:00Z',100,'2026-12-02T00:00:00Z');
 const input=(history:SeriesEvent[])=>({payload:buildForecastInputPayloadV1(target,history,{}),asOfTs:'2026-12-09T12:00:00Z',issuedAt:'2026-12-09T12:00:01Z',horizon:'T-1' as const});
 describe('baseline captured before a prospective forecast',()=>{
+ it('hashes the facts consumed by the baseline, independently of unused prices and model options',async()=>{
+  const original=await prepareRegisteredForecastBaselineV1(input([past]));
+  const changed=input([{...past,buy_in:123.45,fee:0.125}]);
+  changed.payload.options={calendarFeatures:true};
+  expect((await prepareRegisteredForecastBaselineV1(changed)).inputHash).toBe(original.inputHash);
+ });
+ it('rejects duplicate source IDs that differ only in Unicode normalization',async()=>{
+  await expect(prepareRegisteredForecastBaselineV1(input([{...past,event_id:'é'},{...past,event_id:'e\u0301'}]))).rejects.toThrow('baseline_duplicate_event');
+ });
+ it('requires absolute timestamps or date-only UTC and rejects impossible calendar dates',async()=>{
+  await expect(prepareRegisteredForecastBaselineV1(input([{...past,outcome_available_at:'2026-12-02T00:00:00'}]))).rejects.toThrow('baseline_invalid_availability');
+  await expect(prepareRegisteredForecastBaselineV1(input([{...past,event_date:'2026-02-31T00:00:00Z'}]))).rejects.toThrow('baseline_invalid_availability');
+  await expect(prepareRegisteredForecastBaselineV1({...input([past]),issuedAt:'2026-12-09T12:00:01'})).rejects.toThrow('baseline_invalid_timing');
+ });
  it('excludes late CSV outcomes and unknown availability instead of using event date alone',async()=>{
   const late={...event('late','2026-12-01T00:00:00Z',900,'2026-12-12T00:00:00Z'),source:'csv' as const};
   const value=await prepareRegisteredForecastBaselineV1(input([past,late,event('unknown','2026-12-01T01:00:00Z',700,null)]));
