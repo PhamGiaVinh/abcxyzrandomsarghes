@@ -10343,6 +10343,12 @@
       "filename": "20270128000378_series_forecast_input_payload_v1.sql",
       "sha256": "e3749cbb3cab0388b015f423c3589c71cfbad9f8d9457c042bcb1fa479970aa3",
       "domain": "series-forecast-input-payload"
+    },
+    {
+      "version": "20270128000379",
+      "filename": "20270128000379_online_poker_table_publication_v1.sql",
+      "sha256": "495071bd7d1ea2154dfae157cb186ecd03ecbe89e1bcec9a12a1bda175689414",
+      "domain": "online-poker-public-table-publication"
     }
   ],
   "floorActiveAllowlist": [
