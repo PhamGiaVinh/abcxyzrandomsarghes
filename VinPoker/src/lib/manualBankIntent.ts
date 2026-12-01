@@ -85,6 +85,27 @@ export function settleManualBankIntent(storage:Store,intent:ManualBankIntent):vo
 }
 export type ManualBankRpc=(name:string,args:Record<string,unknown>,signal?:AbortSignal)=>PromiseLike<{data:unknown;error:unknown}>;
 export type ManualBankOutcome={status:'unknown';verifiedMissing?:boolean}|{status:'recorded'|'rejected'|'cancelled';result:Record<string,unknown>};
+export type ManualBankConfirmation={actorId:string;clubId:string;tournamentId:string;registrationId:string;
+ manualReceiptId:string;bankReference:string;amount:number;received:number;remaining:number;
+ placement:null|{entryId:string;playerName:string;receiptCode:string;tableNumber:number;seatNumber:number}};
+
+/** Read-only acknowledgement of an intent-validated outcome, independent of the next worklist refresh. */
+export function manualBankConfirmation(actorId:string,clubId:string,intent:ManualBankIntent,outcome:ManualBankOutcome):ManualBankConfirmation|null{
+ if(intent.operation!=='record'||intent.actor_id!==actorId||intent.club_id!==clubId||outcome.status!=='recorded')return null;
+ const result=outcome.result;
+ if(result.ok!==true||!uuid(result.manual_receipt_id)||!uuid(result.movement_id)||result.amount!==intent.amount
+  ||typeof result.received!=='number'||!nonnegative(result.received)
+  ||typeof result.remaining!=='number'||!nonnegative(result.remaining))return null;
+ const seat=result.seating;
+ const placement=object(seat)&&seat.ok===true&&seat.registration_id===intent.registration_id&&uuid(seat.entry_id)
+  &&text(seat.display_name)&&text(seat.receipt_code)
+  &&typeof seat.table_number==='number'&&Number.isSafeInteger(seat.table_number)
+  &&typeof seat.seat_number==='number'&&Number.isSafeInteger(seat.seat_number)&&seat.seat_number>0
+  ?{entryId:seat.entry_id,playerName:seat.display_name,receiptCode:seat.receipt_code,tableNumber:seat.table_number,seatNumber:seat.seat_number}:null;
+ return{actorId,clubId,tournamentId:intent.tournament_id,registrationId:intent.registration_id,
+  manualReceiptId:result.manual_receipt_id,bankReference:intent.bank_reference,amount:intent.amount,
+  received:result.received,remaining:result.remaining,placement};
+}
 export function validateManualBankOutcome(intent:ManualBankIntent,value:unknown):ManualBankOutcome{
  if(!object(value)||value.ok!==true||!validIntent(value.intent)||canonicalVoiceJson(intent)!==canonicalVoiceJson(value.intent))return{status:'unknown'};
  if(value.status==='unknown')return{status:'unknown',verifiedMissing:true};

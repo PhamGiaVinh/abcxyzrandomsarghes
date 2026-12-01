@@ -4,8 +4,8 @@ import {formatVND,formatDateTime} from '@/lib/format';
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 import {cashPaymentJournalKey,readCashPaymentJournal} from '@/lib/cashPaymentIntent';
 import {manualBankJournalKey,readManualBankJournal,persistManualBankIntent,settleManualBankIntent,
- normalizeManualBankReference,parseManualBankWorkspace,resolveManualBankIntent,
- type ManualBankIntent,type ManualBankWorkspace,type ManualBankRpc} from '@/lib/manualBankIntent';
+ normalizeManualBankReference,parseManualBankWorkspace,resolveManualBankIntent,manualBankConfirmation,
+ type ManualBankIntent,type ManualBankWorkspace,type ManualBankRpc,type ManualBankConfirmation} from '@/lib/manualBankIntent';
 
 type Context={actorId:string;clubId:string;epoch:number;rpc:ManualBankRpc};
 type Registration={id:string;tournament_id:string;remaining:number;reference_code:string|null};
@@ -42,7 +42,7 @@ function useWorkspace(p:Context,bank:string|null,enabled:boolean,registration:st
  return{...(state.key===key?state:{value:null,error:null,checking:enabled}),refresh:useCallback(()=>retry.current?.(),[]),
   authorized:()=>verified.current?.key===key&&verified.current.value.can_reconcile};
 }
-function useIntent(p:Context,allowed:()=>boolean,onResolved?:(status:'recorded'|'rejected'|'cancelled',message:string)=>void){
+function useIntent(p:Context,allowed:()=>boolean,onResolved?:(status:'recorded'|'rejected'|'cancelled',message:string,confirmation:ManualBankConfirmation|null)=>void){
  const load=useCallback(()=>{
   let pending:ManualBankIntent|null=null,error=false,cashBlocked=false;
   try{const row=readManualBankJournal(localStorage,p.actorId,p.clubId);pending=row?.state==='pending'?row.intent:null;}catch{error=true;}
@@ -86,7 +86,7 @@ function useIntent(p:Context,allowed:()=>boolean,onResolved?:(status:'recorded'|
     :intent.operation==='reconcile'?'Đã ghép giao dịch vào phiếu đã thu. Không cộng thu lần hai.'
     :result.result.already_recorded===true?'Chứng từ này đã được ghi trước đó. Không tạo phiếu thu thứ hai.'
     :`Đã ghi phiếu ${formatVND(intent.amount)} · chờ đối soát SePay.`;
-   setNotice(message);onResolved?.(result.status,message);
+   setNotice(message);onResolved?.(result.status,message,manualBankConfirmation(p.actorId,p.clubId,intent,result));
   }catch{if(alive.current){setJournal(load());setNotice('Chưa thể xác minh yêu cầu. Giữ nguyên phiếu và kiểm tra lại; không nhập thêm khoản thu.');}}
   finally{controller.abort();if(flight.current===controller)flight.current=null;if(alive.current)setBusy(false);}
  };
@@ -109,7 +109,7 @@ function Recovery({channel,allowed}:{channel:Channel;allowed:boolean}){
   {channel.notice&&<p role="status" className="text-sm">{channel.notice}</p>}
  </>;
 }
-type RecordProps=Context&{registration:Registration|null;onRecorded:(message:string)=>void;onPendingChange?:(pending:boolean)=>void};
+type RecordProps=Context&{registration:Registration|null;onRecorded:(message:string,confirmation?:ManualBankConfirmation|null)=>void;onPendingChange?:(pending:boolean)=>void};
 export function ManualBankRecordPanel(p:RecordProps){
  return <RecordSession key={contextKey(p,p.registration?.id??null)} {...p}/>;
 }
@@ -117,7 +117,7 @@ function RecordSession(p:RecordProps){
  const [open,setOpen]=useState(()=>{try{return readManualBankJournal(localStorage,p.actorId,p.clubId)?.state==='pending';}catch{return true;}});
  const scope=useWorkspace(p,null,open,p.registration?.id??null),current=useRef(scope);current.current=scope;
  const allowed=()=>!!current.current.authorized();
- const channel=useIntent(p,allowed,(status,message)=>{scope.refresh();if(status==='recorded')p.onRecorded(message);});
+ const channel=useIntent(p,allowed,(status,message,confirmation)=>{scope.refresh();if(status==='recorded')p.onRecorded(message,confirmation);});
  const onPendingChange=p.onPendingChange;
  useEffect(()=>{onPendingChange?.(!!channel.pending||channel.error);},[channel.pending,channel.error,onPendingChange]);
  const [account,setAccount]=useState(''),[amount,setAmount]=useState(''),[reference,setReference]=useState(''),[note,setNote]=useState(''),[formError,setFormError]=useState<string|null>(null);
