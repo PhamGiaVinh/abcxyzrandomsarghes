@@ -10331,6 +10331,12 @@
       "filename": "20270128000376_series_packet_reader_timestamp_projection_v1.sql",
       "sha256": "ac155de9ff1f937ae96fdc8d39b010215f1d33e3ea5dce77387b423e2f037f11",
       "domain": "series-packet-reader-timestamp-projection"
+    },
+    {
+      "version": "20270128000377",
+      "filename": "20270128000377_series_native_actual_metadata_precision_v1.sql",
+      "sha256": "ae12c2bf45136e5c0f82d84ad77560063d6697ad1c1174c2bf0e24a5372ad9cc",
+      "domain": "series-native-actual-metadata-precision"
     }
   ],
   "floorActiveAllowlist": [
