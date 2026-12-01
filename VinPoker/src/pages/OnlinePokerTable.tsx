@@ -57,6 +57,8 @@ const OUTCOME_VN: Record<string, string> = {
   target_not_seated: 'Người này chưa ngồi ở bàn.',
   in_active_hand: 'Đang trong ván — không thể rời lúc này.',
   not_your_turn: 'Chưa tới lượt bạn.',
+  stale_state: 'Bàn đã thay đổi. Chờ cập nhật rồi chọn lại hành động.',
+  intent_conflict: 'Yêu cầu này không khớp biên nhận đã lưu.',
   not_in_betting: 'Ván chưa tới vòng cược.',
   seat_cannot_act: 'Ghế này không thể hành động.',
   action_not_legal: 'Hành động không hợp lệ.',
@@ -422,7 +424,7 @@ export default function OnlinePokerTable() {
         // in-flight polls by the hook's high-water guard). refresh() converges seats/host in
         // the background without blocking the felt.
         const ok = res as Extract<SubmitActionResult, { ok: true }>;
-        applyServerView(ok.view, ok.stateVersion);
+        if (ok.view) applyServerView(ok.view, ok.stateVersion);
         refresh();
       } else {
         // 'refetch' fallback (deployed edge variant without `view` / unexpected shape):

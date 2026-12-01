@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { RUNTIME_LIVE } from './types';
 import type { ActionType, LobbyTableSummary, PublicHandView } from './types';
 import { MOCK_TABLES, mockHand } from './mockData';
@@ -230,7 +231,7 @@ export function useTableHand(tableId: string): TableHandState {
   // A private overlay belongs to an auth generation, not merely to a hand UUID.
   useEffect(() => {
     if (!RUNTIME_LIVE) return;
-    let cancelled = false,authEvents=0;
+    let cancelled = false,authEvents=0,observedSessionEpoch:number|undefined;
     const applyIdentity=(next:string|null,force=false)=>{
       if(cancelled||(!force&&uidRef.current===next))return;
       identityScope.current={};uidRef.current=next;setUid(next);
@@ -239,7 +240,9 @@ export function useTableHand(tableId: string): TableHandState {
       setHand(null);setLegal(null);setDealSeats([]);setTick(n=>n+1);
     };
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
-      authEvents++;applyIdentity(session?.user?.id??null,event==='SIGNED_OUT');
+      const epoch=sessionReadEpoch(session);
+      const changed=observedSessionEpoch!==epoch;observedSessionEpoch=epoch;
+      authEvents++;applyIdentity(session?.user?.id??null,event==='SIGNED_OUT'||changed);
     });
     void supabase.auth.getUser().then(({ data,error })=>{
       if(!authEvents)applyIdentity(error?null:data?.user?.id??null,!!error);
@@ -441,11 +444,21 @@ export function useTableHand(tableId: string): TableHandState {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible); };
   }, [tableId, mySeatNo]);
 
+  const actionTable = tableScope.current;
+  const actionIdentity = identityScope.current;
+  const actionSnap = scopedHand ? snapRef.current : null;
+  const actionVersion = actionSnap ? Number(actionSnap.stateVersion) : NaN;
   const actions: TableHandActions = {
     sitOpen: (seat, buyin) => onlinePokerClient.sitOpen(tableId, seat, buyin),
     leaveTable: () => onlinePokerClient.leaveOpenTable(tableId),
     transferHost: (toUserId) => onlinePokerClient.transferHost(tableId, toUserId),
-    submitAction: (a) => onlinePokerClient.submitAction(a),
+    submitAction: (a) => {
+      if (!handMounted.current || !uid || uidRef.current !== uid || actionIdentity !== identityScope.current
+        || actionTable !== tableScope.current || !actionSnap || actionSnap !== snapRef.current
+        || !Number.isSafeInteger(actionVersion) || actionVersion < 0 || actionVersion > 2147483646
+        || a.handId !== scopedHand?.handId || a.seat !== mySeatNo) return Promise.reject(new Error('stale_context'));
+      return onlinePokerClient.submitAction({ ...a, expectedActorId: uid, expectedStateVersion: actionVersion });
+    },
     rebuy: (amount) => onlinePokerClient.rebuyOpen(tableId, amount),
   };
 
