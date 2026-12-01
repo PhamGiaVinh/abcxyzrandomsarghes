@@ -13909,6 +13909,7 @@ export type Database = {
       }
       series_forecast_snapshots: {
         Row: {
+          forecast_input_payload: Json | null
           as_of_ts: string | null
           calibration_pool_id: string | null
           candidate_gtd: number | null
@@ -13945,6 +13946,7 @@ export type Database = {
           trial_count: number | null
         }
         Insert: {
+          forecast_input_payload?: Json | null
           as_of_ts?: string | null
           calibration_pool_id?: string | null
           candidate_gtd?: number | null
@@ -13981,6 +13983,7 @@ export type Database = {
           trial_count?: number | null
         }
         Update: {
+          forecast_input_payload?: Json | null
           as_of_ts?: string | null
           calibration_pool_id?: string | null
           candidate_gtd?: number | null
