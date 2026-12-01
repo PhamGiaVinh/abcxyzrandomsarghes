@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
-import {persistManualBankIntent} from '@/lib/manualBankIntent';
+import {persistManualBankIntent,type ManualBankIntent} from '@/lib/manualBankIntent';
+import {FEATURES} from '@/lib/featureFlags';
 
 const mock = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -123,6 +124,56 @@ describe("closed Cashier shift correction", () => {
       }, error: null });
       return Promise.resolve({ data: { ok: true }, error: null });
     });
+  });
+
+  it('acknowledges the verified bank receipt before worklist refresh and hides it on revocation', async () => {
+    const originalFlag=FEATURES.cashierManualBankReceipts;
+    (FEATURES as {cashierManualBankReceipts:boolean}).cashierManualBankReceipts=true;
+    let recorded=false;
+    try {
+      prepareCash(async()=>({data:null,error:null}));
+      const fallback=mock.rpc.getMockImplementation()!;
+      const account='e1120000-0000-4000-8000-000000000006';
+      const receipt='e1120000-0000-4000-8000-000000000007';
+      mock.rpc.mockImplementation((name:string,args:Record<string,unknown>)=>{
+        if(name==='get_cashier_manual_bank_workspace_v1')return Promise.resolve({error:null,data:{
+          version:1,club_id:cashClub,registration_id:args.p_registration_id??null,as_of:'2026-11-30T16:00:00Z',
+          pending_count:recorded?1:0,pending_amount:recorded?100000:0,can_record:true,can_reconcile:true,
+          accounts:[{id:account,club_id:cashClub,label:'TEST BANK',account_number:'TEST_ACCOUNT'}],receipts:[],bank:null,matches:[],
+        }});
+        if(name==='resolve_cashier_manual_bank_intent_v1'){
+          recorded=true;
+          return Promise.resolve({error:null,data:{ok:true,status:'recorded',intent:args.p_intent as ManualBankIntent,result:{
+            ok:true,manual_receipt_id:receipt,movement_id:'e1120000-0000-4000-8000-000000000008',amount:100000,
+            received:100000,remaining:0,payment_state:'paid',reconciliation_state:'pending',seating:{ok:true,
+              registration_id:cashRegistration,entry_id:'e1120000-0000-4000-8000-000000000009',display_name:'TEST-CASH-PLAYER',
+              receipt_code:'T7-S3-TEST',table_number:7,seat_number:3},
+          }}});
+        }
+        if(name==='cashier_tour_worklist_v1'&&recorded)return new Promise(()=>{});
+        return fallback(name,args);
+      });
+      const view=render(<TourCashierWorkbench/>);
+      fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+      fireEvent.click(screen.getByRole('button',{name:'Đã nhận chuyển khoản, SePay chưa về'}));
+      await screen.findByRole('option',{name:'TEST BANK · TEST_ACCOUNT'});
+      fireEvent.change(screen.getByLabelText('Số tiền chuyển khoản đã nhận (VND)'),{target:{value:'100000'}});
+      fireEvent.change(screen.getByLabelText('Mã giao dịch ngân hàng'),{target:{value:'ACK-TEST-001'}});
+      fireEvent.click(screen.getByRole('button',{name:'Ghi chuyển khoản đã nhận'}));
+      const confirmation=await screen.findByTestId('cashier-manual-bank-confirmation');
+      expect(confirmation).toHaveAttribute('data-registration-id',cashRegistration);
+      expect(confirmation).toHaveAttribute('data-manual-receipt-id',receipt);
+      expect(confirmation).toHaveTextContent('TEST-CASH-PLAYER');
+      expect(confirmation).toHaveTextContent('T7-S3-TEST');
+      expect(confirmation).toHaveTextContent('Bàn 7');
+      expect(confirmation).toHaveTextContent('Ghế 3');
+      expect(mock.rpc.mock.calls.filter(([name,args])=>name==='resolve_cashier_manual_bank_intent_v1'&&args.p_action==='record')).toHaveLength(1);
+      mock.cashierGranted=false;
+      view.rerender(<TourCashierWorkbench/>);
+      expect(screen.queryByTestId('cashier-manual-bank-confirmation')).not.toBeInTheDocument();
+    } finally {
+      cleanup();(FEATURES as {cashierManualBankReceipts:boolean}).cashierManualBankReceipts=originalFlag;
+    }
   });
 
   it('requires the opening cash input and accepts explicit zero', async () => {
