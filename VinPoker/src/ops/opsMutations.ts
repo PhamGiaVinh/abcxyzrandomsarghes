@@ -12,6 +12,10 @@ export const OPS_CASHIER_MUTATIONS_ENABLED =
   import.meta.env.VITE_OPS_CASHIER_MUTATIONS === "preview" &&
   import.meta.env.VITE_FLOOR_UAT_ENV === "preview";
 
+// This gate enables only Floor refund clearance; it never enables Cashier writes.
+export const OPS_FLOOR_REFUND_CLEARANCE_ENABLED = OPS_CASHIER_MUTATIONS_ENABLED ||
+  import.meta.env.VITE_FLOOR_REFUND_CLEARANCE_V2 === "true";
+
 type JsonRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): JsonRecord | null {

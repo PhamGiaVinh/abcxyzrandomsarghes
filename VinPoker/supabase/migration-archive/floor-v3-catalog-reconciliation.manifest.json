@@ -10391,6 +10391,12 @@
       "filename": "20270128000386_cashier_refund_proof_recovery_v2.sql",
       "sha256": "62aa006ac1c5bb85b7365036d51cde12f5373f42a629986a87269bfc4748f729",
       "domain": "cashier-durable-refund-proof-recovery-current-authority"
+    },
+    {
+      "version": "20270128000387",
+      "filename": "20270128000387_floor_refund_clearance_scope_v2.sql",
+      "sha256": "426802ff69d0d89c5ea802a8cd21fddfad4aeb8640a9e321dbc446f7f69a13af",
+      "domain": "floor-refund-scoped-read-current-authority"
     }
   ],
   "floorActiveAllowlist": [
