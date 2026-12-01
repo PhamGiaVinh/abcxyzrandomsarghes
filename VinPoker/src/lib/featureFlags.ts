@@ -80,6 +80,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  playerCrmAttendanceV1: import.meta.env.VITE_PLAYER_CRM_ATTENDANCE_V1 === "true",
   cashierManualBankReceipts: import.meta.env.VITE_CASHIER_MANUAL_BANK_RECEIPTS_V1 === "true",
   sepayScopedHandoff: import.meta.env.VITE_SEPAY_SCOPED_HANDOFF_V1 === "true",
   /**

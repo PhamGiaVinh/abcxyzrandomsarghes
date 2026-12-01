@@ -10373,6 +10373,12 @@
       "filename": "20270128000383_floor_entry_arrival_v1.sql",
       "sha256": "3aa433186eda6d98803f7ed0ecf3adb0c8f31f3d65ade4b66c7510a5e652e79f",
       "domain": "floor-explicit-received-seat-attendance-proof"
+    },
+    {
+      "version": "20270128000384",
+      "filename": "20270128000384_player_crm_identity_attendance_v1.sql",
+      "sha256": "0bc41b87070a375463fd2e87a7b924950ae02ee19e9ea39252dedbad2a57196a",
+      "domain": "owner-crm-audited-identity-merge-explicit-attendance"
     }
   ],
   "floorActiveAllowlist": [
