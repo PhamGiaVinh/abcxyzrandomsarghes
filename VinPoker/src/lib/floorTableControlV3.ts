@@ -46,6 +46,7 @@ export type FloorTableControlV3RpcName =
   | "floor_break_table_v5"
   | "floor_plan_break_table_v1"
   | "floor_bust_player_v3"
+  | "get_floor_bust_receipt_v1"
   | "floor_free_sit_player_v1"
   | "floor_restore_busted_player_to_seat_v3"
   | "floor_restore_busted_player_to_seat_v4"
@@ -64,7 +65,21 @@ export type FloorTableControlV3RpcName =
 export type FloorTableControlV3Rpc = (
   name: FloorTableControlV3RpcName,
   args: Record<string, unknown>,
-) => Promise<{ data: unknown; error: unknown | null }>;
+) => Promise<{ data: unknown; error: unknown | null }> & {
+  abortSignal?: (signal: AbortSignal) => PromiseLike<{ data: unknown; error: unknown | null }>;
+};
+
+export type FloorBustIntent = {
+  actorId: string;
+  tournamentId: string;
+  tableSessionId: string;
+  entryId: string;
+  expectedRevision: number;
+  expectedControlEpoch: number;
+  expectedChipCount: number;
+  requestId: string;
+  reason?: string;
+};
 
 export type FloorTableControlV3Result<T> =
   | { ok: true; data: T }
@@ -760,9 +775,11 @@ export function createFloorTableControlV3Client(
   const call = async (
     name: FloorTableControlV3RpcName,
     args: Record<string, unknown>,
+    signal?: AbortSignal,
   ): Promise<FloorTableControlV3Result<unknown>> => {
     if (!enabled) return { ok: false, error: "FLOOR_TABLE_CONTROL_V3_DISABLED" };
-    const response = await rpc(name, args);
+    const pending = rpc(name, args);
+    const response = await (signal && pending.abortSignal ? pending.abortSignal(signal) : pending);
     if (response.error) return { ok: false, error: errorMessage(response.error) };
     return { ok: true, data: response.data };
   };
@@ -1113,15 +1130,58 @@ export function createFloorTableControlV3Client(
       }
       return response;
     },
-    bustPlayer: (args: { entryId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }) =>
-      call("floor_bust_player_v3", {
-        p_entry_id: args.entryId,
-        p_expected_revision: args.expectedRevision,
-        p_expected_control_epoch: args.expectedControlEpoch,
-        p_expected_chip_count: args.expectedChipCount,
-        p_request_id: args.requestId,
-        p_reason: args.reason ?? "floor_bust",
-      }).then(mutationFromResponse),
+    bustPlayer: async (args: FloorBustIntent): Promise<FloorTableControlV3Result<MutationResult>> => {
+      if (!enabled) return { ok: false, error: "FLOOR_TABLE_CONTROL_V3_DISABLED" };
+      const intent = Object.freeze({ ...args, reason: args.reason ?? "floor_bust" });
+      if (!intent.actorId || !intent.tournamentId || !intent.tableSessionId) return { ok: false, error: "V3_BUST_CONTEXT_REQUIRED" };
+      const fingerprint = Object.freeze({ entry_id: intent.entryId, expected_revision: intent.expectedRevision,
+        expected_control_epoch: intent.expectedControlEpoch, expected_chip_count: intent.expectedChipCount, reason: intent.reason });
+      const verified = (value: unknown): FloorTableControlV3Result<MutationResult> => {
+        if (!isRecord(value) || value.ok !== true || value.entry_id !== intent.entryId
+          || value.table_session_id !== intent.tableSessionId || value.payout_applied !== false
+          || typeof value.seat_id !== "string" || !value.seat_id
+          || !Number.isSafeInteger(value.revision) || value.revision !== intent.expectedRevision + 1) {
+          return { ok: false, error: "V3_BUST_RECEIPT_UNVERIFIED" };
+        }
+        return { ok: true, data: value as MutationResult };
+      };
+      let response: FloorTableControlV3Result<unknown>;
+      try {
+        response = await call("floor_bust_player_v3", {
+          p_entry_id: intent.entryId, p_expected_revision: intent.expectedRevision,
+          p_expected_control_epoch: intent.expectedControlEpoch, p_expected_chip_count: intent.expectedChipCount,
+          p_request_id: intent.requestId, p_reason: intent.reason,
+        });
+      } catch {
+        response = { ok: false, error: "V3_RPC_FAILED" };
+      }
+      if (response.ok) {
+        const parsed = mutationFromResponse(response);
+        return parsed.ok ? verified(parsed.data) : parsed;
+      }
+      // An uncertain transport outcome permits one caller-bound receipt read,
+      // never another mutation or a new request identifier.
+      const controller = new AbortController();
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const recovered = await Promise.race([call("get_floor_bust_receipt_v1", {
+          p_tournament_id: intent.tournamentId, p_expected_actor_id: intent.actorId, p_request_id: intent.requestId,
+          p_expected_table_session_id: intent.tableSessionId, p_expected_intent: fingerprint,
+        }, controller.signal), new Promise<FloorTableControlV3Result<unknown>>(resolve => {
+          deadline = setTimeout(() => { controller.abort(); resolve({ ok: false, error: "V3_BUST_RESULT_UNCONFIRMED" }); }, 8000);
+        })]);
+        if (!recovered.ok || !isRecord(recovered.data) || recovered.data.ok !== true
+          || recovered.data.status !== "found") return { ok: false, error: "V3_BUST_RESULT_UNCONFIRMED" };
+        if (recovered.data.actor_id !== intent.actorId || recovered.data.tournament_id !== intent.tournamentId
+          || recovered.data.request_id !== intent.requestId) return { ok: false, error: "V3_BUST_RECEIPT_UNVERIFIED" };
+        return verified(recovered.data.receipt);
+      } catch {
+        return { ok: false, error: "V3_BUST_RESULT_UNCONFIRMED" };
+      } finally {
+        clearTimeout(deadline);
+        controller.abort();
+      }
+    },
 
     freeSitPlayer: (args: { entryId: string; expectedRevision: number; expectedControlEpoch: number; expectedChipCount: number; requestId: string; reason?: string }) =>
       call("floor_free_sit_player_v1", {
