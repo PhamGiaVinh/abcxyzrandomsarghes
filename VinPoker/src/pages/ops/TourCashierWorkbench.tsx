@@ -17,6 +17,9 @@ import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,s
   resolveCashPaymentIntent,type CashPaymentIntent } from '@/lib/cashPaymentIntent';
 import {readManualBankJournal,manualBankJournalKey,type ManualBankRpc,type ManualBankConfirmation} from '@/lib/manualBankIntent';
 import {ManualBankRecordPanel} from '@/components/cashier/ManualBankReceiptPanel';
+import {CashierRefundRecovery} from '@/components/cashier/CashierRefundRecovery';
+import {useCashierRefundRecovery} from '@/components/cashier/useCashierRefundRecovery';
+import type {RefundRpc} from '@/lib/cashierRefundIntent';
 
 type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
@@ -144,7 +147,6 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const [mutationBusy, setBusy] = useState(false);
   const [bootstrapReady,setBootstrapReady]=useState(false);
   const [bootstrapError,setBootstrapError]=useState<string|null>(null);
-  const busy=mutationBusy||!bootstrapReady;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -167,6 +169,12 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const [manualBankBlocked,setManualBankBlocked]=useState(false);
   const currentCashJournal=cashJournal?.scope===cashScope?cashJournal:null;
   const cashReady=!!user?.id&&!!session?.access_token&&!authLoading&&!capabilities.loading&&!!clubId;
+  const refundRpc=useCallback<RefundRpc>((intent,action,signal)=>client.rpc('resolve_cashier_refund_v2' as never,
+    {p_actor_id:intent.actorId,p_intent:intent.payload,p_action:action} as never).abortSignal(signal),[client]);
+  const refundRecovery=useCashierRefundRecovery({actorId:user?.id??null,clubId,tournamentId:tourId,epoch:sessionReadEpoch(session),
+    enabled:FEATURES.cashierRefundProofV2,authorized:cashReady,canDispatch:cashReady&&bootstrapReady,rpc:refundRpc,mutationLock,
+    onPaid:()=>{setSelected(null);setRefundRead(null);refresh();}});
+  const busy=mutationBusy||!bootstrapReady||refundRecovery.busy;
   useEffect(()=>{
     activeCashScope.current=cashScope;
     const load=()=>{
@@ -665,6 +673,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     onRecorded={(message,confirmation)=>{setBankConfirmation(confirmation??null);setNotice(message);requestVersion.current++;setSelected(null);setCashAmount('');setWorklist(null);refresh();}}/>:null;
   if(invalidBooking)return <section role="alert" className="space-y-3 p-6 text-amber-200"><p>Liên kết từ chat không hợp lệ. Chưa chọn tour hoặc đăng ký để thu tiền.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>;
   return <div className="min-w-0 space-y-4 pb-8 text-[#eef5ef]">
+    <CashierRefundRecovery channel={refundRecovery}/>
     {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang xem đúng đăng ký được chọn từ chat. Đây chỉ là đối chiếu; chưa ghi nhận khoản thu nào. Kiểm tra người chơi, tour và số tiền trước khi thao tác.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
     {currentCashJournal?.error&&<p role="alert" className="rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">{currentCashJournal.error}</p>}
     {currentCashJournal?.pending&&<section role="status" className="space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">
@@ -903,12 +912,22 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
                         <input value={refundBankRef} onChange={(event) => setRefundBankRef(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#08120d] p-2 text-sm" /></label>
                       <label className="block text-xs">Bằng chứng chi hoàn
                         <input value={refundEvidence} onChange={(event) => setRefundEvidence(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#08120d] p-2 text-sm" /></label>
-                      <button type="button" disabled={busy} onClick={() => {
+                      <button type="button" disabled={busy||(FEATURES.cashierRefundProofV2&&(refundRecovery.pending||refundRecovery.journalError))} onClick={() => {
                         const cash = Number(refundCash || 0); const bank = Number(refundBank || 0);
                         if (!Number.isSafeInteger(cash) || !Number.isSafeInteger(bank) || cash < 0 || bank < 0 || cash + bank !== refund.amount) {
                           setError(`Tiền mặt + chuyển khoản phải đúng ${formatMoney(refund.amount)}.`); return;
                         }
                         if (!window.confirm(`Bạn xác nhận đã thực chi ${formatMoney(refund.amount)} cho lượt này?`)) return;
+                        if(FEATURES.cashierRefundProofV2){
+                          if(selected.tournament_id!==tourId){setError('Chọn đúng tour của lượt này trước khi hoàn tiền.');return;}
+                          if(cash>0&&!shiftId){setError('Mở đúng ca tiền mặt trước khi ghi chi hoàn.');return;}
+                          if(refundEvidence.trim().length<8||refundEvidence.trim().length>500||(bank>0&&(refundBankRef.trim().length<4||refundBankRef.trim().length>120))){
+                            setError('Kiểm tra mã giao dịch hoàn và bằng chứng chi (8–500 ký tự).');return;
+                          }
+                          void refundRecovery.pay({club_id:clubId!,tournament_id:selected.tournament_id,registration_id:selected.id,refund_id:refund.id,
+                            amount:refund.amount,cash_amount:cash,bank_amount:bank,shift_id:cash>0?shiftId:null,
+                            bank_reference:bank>0?refundBankRef.trim():null,evidence:refundEvidence.trim()});return;
+                        }
                         void mutate("cashier_complete_refund_v1", { p_refund_id: refund.id, p_cash_amount: cash,
                           p_bank_amount: bank, p_bank_reference: refundBankRef, p_evidence: refundEvidence }, () => {
                           setNotice("Đã ghi nhận chi hoàn; lịch sử ván không bị xóa."); setSelected(null);
