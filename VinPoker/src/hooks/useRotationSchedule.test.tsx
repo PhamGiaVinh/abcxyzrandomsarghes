@@ -1,16 +1,80 @@
 import {act,cleanup,renderHook,waitFor} from '@testing-library/react';
+import {StrictMode,type ReactNode} from 'react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({user:{id:'actor'} as {id:string}|null,session:{access_token:'local-a'},read:vi.fn(),events:[] as Array<()=>void>,remove:vi.fn()}));
+const f=vi.hoisted(()=>({user:{id:'actor'} as {id:string}|null,session:{access_token:'local-a'},read:vi.fn(),events:[] as Array<()=>void>,bindings:[] as string[],remove:vi.fn()}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:f.user,session:f.session})}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
- from:(table:string)=>{const q={select:()=>q,in:()=>q,order:()=>f.read(table),then:(resolve:(value:unknown)=>unknown,reject?:(reason:unknown)=>unknown)=>Promise.resolve(f.read(table)).then(resolve,reject)};return q;},
- channel:()=>{const c={on:(_event:string,_filter:unknown,callback:()=>void)=>{f.events.push(callback);return c;},subscribe:()=>c};return c;},removeChannel:(...args:unknown[])=>f.remove(...args),
+ from:(table:string)=>{const q={select:()=>q,in:()=>q,abortSignal:()=>q,order:()=>f.read(table),then:(resolve:(value:unknown)=>unknown,reject?:(reason:unknown)=>unknown)=>Promise.resolve(f.read(table)).then(resolve,reject)};return q;},
+ channel:()=>{const c={on:(_event:string,filter:{table:string},callback:()=>void)=>{f.bindings.push(filter.table);f.events.push(callback);return c;},subscribe:()=>c};return c;},removeChannel:(...args:unknown[])=>f.remove(...args),
 }}));
 import {useRotationSchedule} from './useRotationSchedule';
 const row=(club:string)=>({id:club+'-schedule',club_id:club,table_id:club+'-table',assignment_id:club+'-assignment',slot_index:0,in_attendance_id:null,status:'announced',updated_at:'2026-10-24T00:00:00Z'});
-beforeEach(()=>{f.user={id:'actor'};f.session={access_token:'local-a'};f.read.mockReset();f.events=[];f.remove.mockReset();});
+beforeEach(()=>{f.user={id:'actor'};f.session={access_token:'local-a'};f.read.mockReset();f.events=[];f.bindings=[];f.remove.mockReset();});
 afterEach(()=>cleanup());
 describe('rotation schedule scoped lifecycle',()=>{
+ it('retires an interrupted StrictMode read before accepting the new lifetime',async()=>{
+  let finish!:(value:unknown)=>void;
+  f.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+   .mockResolvedValue({data:[{...row('a'),id:'fresh-lifetime'}],error:null});
+  const wrapper=({children}:{children:ReactNode})=><StrictMode>{children}</StrictMode>;
+  const h=renderHook(()=>useRotationSchedule(['a']),{wrapper});
+  await waitFor(()=>expect(h.result.current.rows[0]?.id).toBe('fresh-lifetime'));
+  await act(async()=>{finish({data:[{...row('a'),id:'retired-read'}],error:null});});
+  expect(h.result.current.rows[0]?.id).toBe('fresh-lifetime');
+ });
+ it('bounds a stalled read and resumes private schedule reconciliation',async()=>{
+  vi.useFakeTimers();
+  try{
+   f.read.mockImplementationOnce(()=>new Promise(()=>{}))
+    .mockResolvedValue({data:[{...row('a'),id:'recovered-plan'}],error:null});
+   let h!:ReturnType<typeof renderHook<ReturnType<typeof useRotationSchedule>,unknown>>;
+   await act(async()=>{h=renderHook(()=>useRotationSchedule(['a']));});
+   await act(async()=>{await vi.advanceTimersByTimeAsync(9900);});
+   expect(f.read).toHaveBeenCalledTimes(1);
+   await act(async()=>{await vi.advanceTimersByTimeAsync(2200);});
+   expect(h.result.current.rows[0]?.id).toBe('recovered-plan');
+   expect(h.result.current.error).toBeNull();
+  }finally{cleanup();vi.useRealTimers();}
+ });
+ it('pauses the faster reconciliation while hidden and reads on return',async()=>{
+  vi.useFakeTimers();
+  const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+  try{
+   f.read.mockResolvedValue({data:[],error:null});
+   await act(async()=>{renderHook(()=>useRotationSchedule(['a']));});
+   visibility.mockReturnValue('hidden');
+   await act(async()=>{await vi.advanceTimersByTimeAsync(6000);});
+   expect(f.read).toHaveBeenCalledTimes(1);
+   visibility.mockReturnValue('visible');
+   await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});
+   expect(f.read).toHaveBeenCalledTimes(2);
+  }finally{cleanup();visibility.mockRestore();vi.useRealTimers();}
+ });
+ it('reconciles private schedule changes within two seconds without overlapping a slow read',async()=>{
+  vi.useFakeTimers();
+  try{
+   let finish!:(value:unknown)=>void;
+   f.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
+    .mockResolvedValue({data:[{...row('a'),id:'fresh-private-plan'}],error:null});
+   let h!:ReturnType<typeof renderHook<ReturnType<typeof useRotationSchedule>,unknown>>;
+   await act(async()=>{h=renderHook(()=>useRotationSchedule(['a']));});
+   await act(async()=>{await vi.advanceTimersByTimeAsync(4000);});
+   expect(f.read).toHaveBeenCalledTimes(1);
+   await act(async()=>{finish({data:[row('a')],error:null});});
+   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+   expect(h.result.current.rows[0]?.id).toBe('fresh-private-plan');
+   expect(f.read).toHaveBeenCalledTimes(2);
+  }finally{cleanup();vi.useRealTimers();}
+ });
+ it('uses published staff hints while the private schedule stays behind authorized reconciliation',async()=>{
+  f.read.mockResolvedValue({data:[],error:null});
+  const h=renderHook(()=>useRotationSchedule(['a']));
+  await waitFor(()=>expect(h.result.current.loading).toBe(false));
+  const published=new Set(['dealer_assignments','dealer_attendance']);
+  expect(f.bindings.length).toBeGreaterThan(0);
+  expect(f.bindings.every(table=>published.has(table))).toBe(true);
+  h.unmount();
+ });
  it('does not resurrect a delayed response after the club selection is cleared',async()=>{
   let finish!:(v:unknown)=>void;f.read.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
   const h=renderHook(({ids})=>useRotationSchedule(ids),{initialProps:{ids:['a']}});

@@ -94,9 +94,15 @@ function ScopedTrackerFloorAlertLane({ tournamentId, actorId }: TrackerFloorAler
 
   useEffect(() => {
     void reload();
+    // A timer or public hand does not prove a private alert revision changed.
+    // Do not discard a valid slow read or keep it queued forever under traffic.
+    // Explicit refresh/resume and transition recovery retain the stronger reload.
+    const reconcile = () => {
+      if (document.visibilityState === "visible" && !readFlight.current) void reload();
+    };
     const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void reload();
-    }, 10_000);
+      reconcile();
+    }, 2_000);
     const onVisible = () => {
       if (document.visibilityState === "visible") void reload();
     };
@@ -105,8 +111,10 @@ function ScopedTrackerFloorAlertLane({ tournamentId, actorId }: TrackerFloorAler
       .channel(`tracker-floor-alerts:${tournamentId}`)
       .on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "tracker_floor_alerts", filter: `tournament_id=eq.${tournamentId}` },
-        () => void reload(),
+        // Alert rows remain private/unpublished. A published hand is only an
+        // invalidation hint; every displayed alert still comes from its scoped RPC.
+        { event: "*", schema: "public", table: "tournament_hands", filter: `tournament_id=eq.${tournamentId}` },
+        reconcile,
       )
       .subscribe();
     return () => {

@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 
 export type RotationScheduleStatus =
   | "predicted"
@@ -72,7 +73,7 @@ const LIVE_STATUSES: RotationScheduleStatus[] = ["predicted", "announced", "exec
 /** announced/executing beat predicted when two live rows collide on a slot. */
 const STATUS_RANK: Record<string, number> = { executing: 3, announced: 2, predicted: 1 };
 
-async function fetchLiveScheduleRows(clubIds: string[]): Promise<{ data: RotationScheduleRow[] | null; error: any }> {
+async function fetchLiveScheduleRows(clubIds: string[], signal: AbortSignal): Promise<{ data: RotationScheduleRow[] | null; error: any }> {
   const { data: rows, error } = await (supabase as any)
     .from("dealer_rotation_schedule")
     .select(
@@ -80,6 +81,7 @@ async function fetchLiveScheduleRows(clubIds: string[]): Promise<{ data: Rotatio
     )
     .in("club_id", clubIds)
     .in("status", LIVE_STATUSES)
+    .abortSignal(signal)
     .order("slot_index", { ascending: true });
 
   if (error) return { data: null, error };
@@ -95,7 +97,8 @@ async function fetchLiveScheduleRows(clubIds: string[]): Promise<{ data: Rotatio
     const { data: atts, error: attError } = await supabase
       .from("dealer_attendance")
       .select("id, dealers(full_name, tier)")
-      .in("id", inIds);
+      .in("id", inIds)
+      .abortSignal(signal);
     if (!attError) {
       for (const att of (atts ?? []) as any[]) {
         if (att?.dealers?.full_name) {
@@ -124,7 +127,7 @@ async function fetchLiveScheduleRows(clubIds: string[]): Promise<{ data: Rotatio
 
 export function useRotationSchedule(
   clubIdsOrId: string[] | string,
-  pollFallbackMs = 60_000
+  pollFallbackMs = 2_000
 ): UseRotationScheduleResult {
   const { user, session } = useAuth();
   const clubKey = [...new Set(Array.isArray(clubIdsOrId) ? clubIdsOrId : clubIdsOrId ? [clubIdsOrId] : [])].sort().join(",");
@@ -139,19 +142,23 @@ export function useRotationSchedule(
   const [snapshot, setSnapshot] = useState<{ generation: number; rows: RotationScheduleRow[]; loading: boolean; error: string | null }>({ generation: scopeGeneration, rows: [], loading: !!user && clubIds.length > 0, error: null });
   const mounted = useRef(false);
   const generationRef = useRef(0);
+  const pendingRead = useRef<{ generation: number; controller: AbortController } | null>(null);
   /** Unique per-hook-instance id to prevent channel name collision. */
   const instanceId = useRef(Math.random().toString(36).slice(2, 8)).current;
   const refetch = useCallback(async () => {
     if (!mounted.current) return;
-    const gen = ++generationRef.current;
     const { clubIds: ids, enabled, generation } = latest.current;
     if (!enabled) {
       setSnapshot({ generation, rows: [], loading: false, error: null });
       return;
     }
+    if (pendingRead.current?.generation === generation) return;
+    const gen = ++generationRef.current;
+    const read = { generation, controller: new AbortController() };
+    pendingRead.current = read;
     const current = () => mounted.current && generation === latest.current.generation && gen === generationRef.current;
     try {
-      const { data, error: err } = await fetchLiveScheduleRows(ids);
+      const { data, error: err } = await observeTrackerContextRead(fetchLiveScheduleRows(ids, read.controller.signal));
       if (!current()) return;
       if (err) {
         const msg = (err as any)?.message || JSON.stringify(err);
@@ -165,23 +172,34 @@ export function useRotationSchedule(
       const msg = (e as Error)?.message || "Unknown error";
       console.error("[useRotationSchedule] threw:", msg);
       setSnapshot({ generation, rows: [], loading: false, error: msg });
+    } finally {
+      read.controller.abort();
+      if (pendingRead.current === read) pendingRead.current = null;
     }
   }, []);
 
   useEffect(() => {
     mounted.current = true;
     let active = true;
+    const canRefresh = () => document.visibilityState !== "hidden" && navigator.onLine !== false;
+    const refresh = () => { if (active && canRefresh()) void refetch(); };
+    const retire = () => {
+      active = false; mounted.current = false; ++generationRef.current;
+      if (pendingRead.current?.generation === scopeGeneration) {
+        pendingRead.current.controller.abort(); pendingRead.current = null;
+      }
+    };
     void refetch();
-    if (!latest.current.enabled) return () => { mounted.current = false; };
+    if (!latest.current.enabled) return retire;
 
     const ids = [...clubIds].sort().join("+");
     const channel = supabase.channel(`rotation-schedule:${ids}:${instanceId}`);
 
-    channel.on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "dealer_rotation_schedule" },
-      () => { if (active) void refetch(); }
-    );
+    // The private schedule is not published. These existing staff feeds hint
+    // at changes; bounded authorized polling also covers schedule-only writes.
+    for (const table of ["dealer_assignments", "dealer_attendance"]) {
+      channel.on("postgres_changes", { event: "*", schema: "public", table }, refresh);
+    }
 
     channel.subscribe((status) => {
       if (status === "SUBSCRIBED") {
@@ -192,13 +210,16 @@ export function useRotationSchedule(
       }
     });
 
-    const timer = window.setInterval(() => { if (active) void refetch(); }, pollFallbackMs);
+    const timer = window.setInterval(refresh, pollFallbackMs);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
 
     return () => {
-      active = false;
-      mounted.current = false;
+      retire();
       void supabase.removeChannel(channel);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeGeneration, pollFallbackMs, refetch]);

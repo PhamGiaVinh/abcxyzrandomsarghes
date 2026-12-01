@@ -145,6 +145,33 @@ describe("closed Cashier shift correction", () => {
       name === 'cashier_open_shift_v1' && args.p_opening_cash === 0)).toBe(true));
   });
 
+  it('refreshes a peer-paid registration and its canonical seat within two seconds without a local write', async () => {
+    vi.useFakeTimers();
+    try {
+      prepareCash(() => Promise.reject(new Error('receiver must not write')));
+      const normal = mock.rpc.getMockImplementation()!;
+      let paid = false;
+      mock.rpc.mockImplementation(async (name, args) => {
+        const result = await normal(name, args);
+        if (name !== 'cashier_tour_worklist_v1' || !paid) return result;
+        return { ...result, data: { ...result.data, rows: result.data.rows.map((row: Record<string, unknown>) => ({
+          ...row, status: 'confirmed', received: 100000, bucket: 'completed',
+          receipt_code: 'PEER-T7-S3', table_number: 7, seat_number: 3,
+        })) } };
+      });
+      await act(async () => { render(<TourCashierWorkbench />); });
+      await act(async () => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Nhóm khách' })).getByRole('button', { name: /^Tất cả/ })); });
+      fireEvent.click(screen.getByRole('button', { name: /TEST-CASH-PLAYER/ }));
+      expect(screen.queryByText(/Đã cấp phiếu/)).not.toBeInTheDocument();
+      paid = true;
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      const dialog = screen.getByRole('dialog', { name: 'Chi tiết buy-in TEST-CASH-PLAYER' });
+      expect(within(dialog).getByText(/Đã cấp phiếu · bàn 7, ghế 3/)).toBeInTheDocument();
+      expect(within(dialog).getByText('Không thu thêm')).toBeInTheDocument();
+      expect(mock.rpc.mock.calls.some(([name]) => name.startsWith('resolve_'))).toBe(false);
+    } finally { cleanup(); vi.useRealTimers(); }
+  });
+
   it('rejects blank cash counts but submits an explicitly counted zero', async () => {
     mock.openShift = {id:'active-shift',opening_cash:0,opened_at:'2026-09-15T08:00:00Z'};
     const confirm = vi.spyOn(window,'confirm').mockReturnValue(true);
@@ -511,9 +538,9 @@ describe("closed Cashier shift correction", () => {
       await act(async()=>{render(<TourCashierWorkbench/>);});
       await act(async()=>{await vi.advanceTimersByTimeAsync(4000);complete({error:null,data:{ok:true,enabled:true,
         updated_at:'2026-10-20T00:00:00Z',counts:{counter:0,completed:0,waiting_seat:0,needs_review:0,total:0},rows:[]}});});
-      await act(async()=>{await vi.advanceTimersByTimeAsync(6000);});
+      await act(async()=>{await vi.advanceTimersByTimeAsync(1999);});
       expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_tour_worklist_v1')).toHaveLength(1);
-      await act(async()=>{await vi.advanceTimersByTimeAsync(4000);});
+      await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
       expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_tour_worklist_v1')).toHaveLength(2);
     }finally{cleanup();vi.useRealTimers();}
   });

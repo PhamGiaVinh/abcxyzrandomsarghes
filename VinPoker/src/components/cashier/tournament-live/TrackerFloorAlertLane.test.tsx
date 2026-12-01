@@ -95,6 +95,41 @@ afterEach(() => {
 });
 
 describe("TrackerFloorAlertLane", () => {
+  it("publishes slow verified alert reads despite periodic polls and unrelated public hand hints", async () => {
+    vi.useFakeTimers();
+    const completes: Array<(value: Awaited<ReturnType<typeof listTrackerFloorAlerts>>) => void> = [];
+    vi.mocked(listTrackerFloorAlerts).mockImplementation(() => new Promise(resolve => { completes.push(resolve); }));
+    await act(async () => { render(<MemoryRouter><TrackerFloorAlertLane tournamentId="tournament-1" /></MemoryRouter>); });
+    const notify = channel.on.mock.calls.at(-1)![2] as () => void;
+    const hints = setInterval(notify, 50);
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      expect(listTrackerFloorAlerts).toHaveBeenCalledTimes(1);
+      await act(async () => { completes[0]({ ok: true, alerts: [{ ...baseAlert, title: "First slow verified result" }] }); });
+      expect(screen.getByText("First slow verified result")).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+      expect(listTrackerFloorAlerts).toHaveBeenCalledTimes(2);
+      await act(async () => { completes[1]({ ok: true, alerts: [{ ...baseAlert, title: "Second slow verified result", version: 2 }] }); });
+      expect(screen.getByText("Second slow verified result")).toBeInTheDocument();
+      expect(rpc).not.toHaveBeenCalled();
+    } finally { clearInterval(hints); }
+  });
+  it("uses a published hand hint rather than subscribing to private alert rows", async () => {
+    channel.on.mockClear();
+    await act(async () => { render(<MemoryRouter><TrackerFloorAlertLane tournamentId="tournament-1" /></MemoryRouter>); });
+    expect(channel.on).toHaveBeenCalledWith("postgres_changes", {
+      event: "*", schema: "public", table: "tournament_hands", filter: "tournament_id=eq.tournament-1",
+    }, expect.any(Function));
+  });
+
+  it("reconciles a private peer transition within two seconds without sending a transition", async () => {
+    vi.useFakeTimers();
+    await act(async () => { render(<MemoryRouter><TrackerFloorAlertLane tournamentId="tournament-1" /></MemoryRouter>); });
+    alertRows.value = [{ ...baseAlert, status: "acknowledged", version: 2 }];
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByRole("button", { name: "Bắt đầu xử lý" })).toBeInTheDocument();
+    expect(rpc).not.toHaveBeenCalled();
+  });
   it('does not resolve a correction while hand/table metadata is unverified',async()=>{
     locationFault.value=true;alertRows.value=[{...baseAlert,status:'in_progress'}];
     render(<MemoryRouter><TrackerFloorAlertLane tournamentId="tournament-1"/></MemoryRouter>);
@@ -174,12 +209,12 @@ describe("TrackerFloorAlertLane", () => {
     expect(screen.queryByText('Late timed-out snapshot')).toBeNull();
     expect(listTrackerFloorAlerts).toHaveBeenCalledTimes(2);
   });
-  it('coalesces realtime bursts and discards the invalidated in-flight snapshot',async()=>{
+  it('coalesces resume requests and discards their invalidated in-flight snapshot',async()=>{
     render(<MemoryRouter><TrackerFloorAlertLane tournamentId="tournament-1"/></MemoryRouter>);
     await screen.findByText('Sai action');
     let finish!:(value:Awaited<ReturnType<typeof listTrackerFloorAlerts>>)=>void;
     vi.mocked(listTrackerFloorAlerts).mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
-    const notify=channel.on.mock.calls.at(-1)![2] as ()=>void;
+    const notify=()=>document.dispatchEvent(new Event('visibilitychange'));
     act(()=>{notify();for(let n=0;n<20;n++)notify();});
     expect(listTrackerFloorAlerts).toHaveBeenCalledTimes(2);
     vi.mocked(listTrackerFloorAlerts).mockResolvedValueOnce({ok:true,alerts:[{...baseAlert,title:'Current server snapshot',status:'acknowledged',version:2}] as never});
@@ -188,13 +223,13 @@ describe("TrackerFloorAlertLane", () => {
     expect(screen.getByText('Current server snapshot')).toBeInTheDocument();
     expect(screen.queryByText('Obsolete snapshot')).toBeNull();
   });
-  it('does not hide a failed read behind a queued realtime refresh',async()=>{
+  it('does not hide a failed read behind a queued resume refresh',async()=>{
     let finish!:(value:Awaited<ReturnType<typeof listTrackerFloorAlerts>>)=>void;
     vi.mocked(listTrackerFloorAlerts)
       .mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}))
       .mockImplementationOnce(()=>new Promise(()=>{}));
     render(<MemoryRouter><TrackerFloorAlertLane tournamentId="tournament-1"/></MemoryRouter>);
-    const notify=channel.on.mock.calls.at(-1)![2] as ()=>void;
+    const notify=()=>document.dispatchEvent(new Event('visibilitychange'));
     act(()=>notify());
     await act(async()=>finish({ok:false,error:'TEST failed current read'}));
     expect(listTrackerFloorAlerts).toHaveBeenCalledTimes(2);
@@ -210,7 +245,7 @@ describe("TrackerFloorAlertLane", () => {
     vi.mocked(listTrackerFloorAlerts)
       .mockImplementationOnce(()=>new Promise(resolve=>{fail=resolve;}))
       .mockImplementationOnce(()=>new Promise(resolve=>{recover=resolve;}));
-    const notify=channel.on.mock.calls.at(-1)![2] as ()=>void;
+    const notify=()=>document.dispatchEvent(new Event('visibilitychange'));
     act(()=>{notify();notify();});
     await act(async()=>fail({ok:false,error:'TEST refresh not verified'}));
     expect(screen.getByText('TEST refresh not verified')).toBeInTheDocument();
