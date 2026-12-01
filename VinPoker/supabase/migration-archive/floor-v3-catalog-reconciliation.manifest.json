@@ -10361,6 +10361,12 @@
       "filename": "20270128000381_floor_bust_receipt_readback_v1.sql",
       "sha256": "1f3f61c43aa2177573fe8f68b6055b149b28a45ae28025926a19bf63ac60a99d",
       "domain": "floor-bust-caller-scoped-receipt-recovery"
+    },
+    {
+      "version": "20270128000382",
+      "filename": "20270128000382_floor_bust_receipt_authority_v1.sql",
+      "sha256": "abcc1556f38315774d9e1576ab8025e6bd5abb15b2d260a07546b6b801a73b8a",
+      "domain": "floor-bust-current-authority-after-receipt-lock"
     }
   ],
   "floorActiveAllowlist": [
