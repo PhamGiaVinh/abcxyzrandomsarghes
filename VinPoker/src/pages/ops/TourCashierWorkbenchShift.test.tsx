@@ -168,6 +168,7 @@ describe("closed Cashier shift correction", () => {
       expect(confirmation).toHaveTextContent('Bàn 7');
       expect(confirmation).toHaveTextContent('Ghế 3');
       expect(mock.rpc.mock.calls.filter(([name,args])=>name==='resolve_cashier_manual_bank_intent_v1'&&args.p_action==='record')).toHaveLength(1);
+      expect(mock.rpc.mock.calls.filter(([name])=>name==='get_cashier_manual_bank_workspace_v1')).toHaveLength(1);
       mock.cashierGranted=false;
       view.rerender(<TourCashierWorkbench/>);
       expect(screen.queryByTestId('cashier-manual-bank-confirmation')).not.toBeInTheDocument();

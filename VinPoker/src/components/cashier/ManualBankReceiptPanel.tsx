@@ -117,7 +117,10 @@ function RecordSession(p:RecordProps){
  const [open,setOpen]=useState(()=>{try{return readManualBankJournal(localStorage,p.actorId,p.clubId)?.state==='pending';}catch{return true;}});
  const scope=useWorkspace(p,null,open,p.registration?.id??null),current=useRef(scope);current.current=scope;
  const allowed=()=>!!current.current.authorized();
- const channel=useIntent(p,allowed,(status,message,confirmation)=>{scope.refresh();if(status==='recorded')p.onRecorded(message,confirmation);});
+ const channel=useIntent(p,allowed,(status,message,confirmation)=>{
+  if(status==='recorded'){setOpen(false);p.onRecorded(message,confirmation);}
+  else scope.refresh();
+ });
  const onPendingChange=p.onPendingChange;
  useEffect(()=>{onPendingChange?.(!!channel.pending||channel.error);},[channel.pending,channel.error,onPendingChange]);
  const [account,setAccount]=useState(''),[amount,setAmount]=useState(''),[reference,setReference]=useState(''),[note,setNote]=useState(''),[formError,setFormError]=useState<string|null>(null);
