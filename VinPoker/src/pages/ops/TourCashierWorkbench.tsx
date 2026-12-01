@@ -680,7 +680,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         </div>
       </div>
       <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Chọn tour phục vụ">
-        {tours.map((tour) => <button key={tour.id} type="button" disabled={busy||!!bookingFocus} onClick={() => changeTour(tour.id)}
+        {tours.map((tour) => <button key={tour.id} type="button" aria-pressed={tourId === tour.id} disabled={busy||!!bookingFocus} onClick={() => changeTour(tour.id)}
           className={`min-h-11 shrink-0 rounded-xl px-4 text-left text-sm ${tourId === tour.id ? "bg-[#89ef9e] font-bold text-[#092014]" : "border border-white/15 bg-white/5"}`}>
           {tour.name} · {dateTime(tour.start_time)}
         </button>)}
@@ -800,10 +800,10 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       {lookupError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{lookupError} Chưa thể thu tiền cho đăng ký này.</p>}
       <nav className="flex gap-2 overflow-x-auto pb-1" aria-label="Nhóm khách">
         {([ ["counter","Chờ tại quầy"], ["completed","Đã tự hoàn tất"], ["waiting_seat","Chờ ghế"], ["needs_review","Cần xử lý"], ["all","Tất cả"] ] as const)
-          .map(([key,label]) => <button type="button" key={key} disabled={busy||!!bookingFocus} onClick={() => { requestVersion.current++; setBucket(key); setIssuesView(false); setPage(0); setSelected(null); setWorklist(null); }}
+          .map(([key,label]) => <button type="button" key={key} aria-pressed={bucket === key && !issuesView} disabled={busy||!!bookingFocus} onClick={() => { requestVersion.current++; setBucket(key); setIssuesView(false); setPage(0); setSelected(null); setWorklist(null); }}
             className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${bucket===key && !issuesView ? "bg-[#89ef9e] font-bold text-[#092014]" : "border border-white/15"}`}>
             {label} · {worklist ? key === "all" ? worklist.counts.total : worklist.counts[key] : "—"}</button>)}
-        <button type="button" disabled={busy} onClick={() => { setIssuesView(true); setSelected(null); }} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${issuesView ? "bg-amber-300 font-bold text-[#241807]" : "border border-amber-300/30 text-amber-200"}`}>Chuyển khoản cần xử lý · {issueCountLabel}</button>
+        <button type="button" aria-pressed={issuesView} disabled={busy} onClick={() => { setIssuesView(true); setSelected(null); }} className={`min-h-11 shrink-0 rounded-xl px-4 text-sm ${issuesView ? "bg-amber-300 font-bold text-[#241807]" : "border border-amber-300/30 text-amber-200"}`}>Chuyển khoản cần xử lý · {issueCountLabel}</button>
       </nav>
       <p className="flex items-center gap-2 text-xs text-[#9fb1a6]"><Clock3 className="h-3.5 w-3.5" /> Cập nhật {dateTime(worklist?.updated_at ?? null)} · tự làm mới mỗi 2 giây {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
       {issuesView ? <section className="rounded-2xl border border-amber-300/20 bg-[#101c17] p-4">
