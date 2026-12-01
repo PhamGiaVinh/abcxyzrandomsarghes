@@ -10319,6 +10319,18 @@
       "filename": "20270128000374_wage_minute_attribution_v1.sql",
       "sha256": "9402f5d287cb1eff9b298c9bc95d10b784bbe2add91e4669ea0580f6c29810c7",
       "domain": "wage-minute-attribution"
+    },
+    {
+      "version": "20270128000375",
+      "filename": "20270128000375_series_packet_schedule_precision_v1.sql",
+      "sha256": "674456a23897bdc9beb6c1e41fbcce50d1cc38ab85e158ce707685adb015ab91",
+      "domain": "series-packet-schedule-precision"
+    },
+    {
+      "version": "20270128000376",
+      "filename": "20270128000376_series_packet_reader_timestamp_projection_v1.sql",
+      "sha256": "ac155de9ff1f937ae96fdc8d39b010215f1d33e3ea5dce77387b423e2f037f11",
+      "domain": "series-packet-reader-timestamp-projection"
     }
   ],
   "floorActiveAllowlist": [

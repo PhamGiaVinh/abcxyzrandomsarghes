@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const getDecisionEventState = vi.hoisted(() => vi.fn());
 const createDecisionPacket = vi.hoisted(() => vi.fn());
+const serverTime = vi.hoisted(() => ({ value: "2026-08-08T03:00:00.000Z" }));
 
 vi.mock("@/lib/series-intelligence/decisionPacketRpc", () => ({
   createDecisionPacket,
@@ -20,7 +21,7 @@ vi.mock("@/lib/series-intelligence/useSeriesCapture", () => ({
     clubs: [{ id: "club-1", name: "Club test" }],
     clubId: "club-1",
     setClubId: vi.fn(),
-    events: [{ id: "event-1", name: "Main Event", club_id: "club-1", start_time: "2026-08-08T03:00:00.000Z", status: "scheduled" }],
+    events: [{ id: "event-1", name: "Main Event", club_id: "club-1", start_time: serverTime.value, status: "scheduled" }],
     snapshots: [],
     decisions: [],
     campaigns: [],
@@ -40,6 +41,7 @@ import { DecisionRoomV1 } from "./DecisionRoomV1";
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  serverTime.value = "2026-08-08T03:00:00.000Z";
 });
 
 const state = {
@@ -52,6 +54,16 @@ const state = {
 };
 
 describe("DecisionRoomV1", () => {
+  it("normalizes a source schedule to the millisecond packet request contract", async () => {
+    serverTime.value = "2026-08-08T10:00:00.123456+07:00";
+    getDecisionEventState.mockResolvedValue({ ok: true, value: { ...state, event: { ...state.event, targetEventTs: serverTime.value } } });
+    createDecisionPacket.mockResolvedValue({ ok: true, value: { id: "packet", schema_version: "series-decision-packet-v1" } });
+    render(<DecisionRoomV1 />);
+    await waitFor(() => expect(screen.getByTestId("decision-room-create-packet")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("decision-room-create-packet"));
+    await waitFor(() => expect(createDecisionPacket).toHaveBeenCalledWith(expect.objectContaining({ targetEventTs: "2026-08-08T03:00:00.123Z" })));
+  });
+
   it("renders an honest no-data state without fabricating a score or outcome", async () => {
     getDecisionEventState.mockResolvedValue({ ok: true, value: state });
     render(<DecisionRoomV1 />);

@@ -13,9 +13,9 @@ import { DecisionRoomV1 } from "@/components/series-intelligence/DecisionRoomV1"
  */
 export default function SeriesDecisionLogAdmin() {
   const nav = useNavigate();
-  const { isAdmin, isClubAdmin, isClubOwner, loading } = useAuth();
+  const { isAdmin, isClubAdmin, isClubOwner, loading, rolesLoading } = useAuth();
 
-  if (loading) return null;
+  if (loading || rolesLoading) return <p role="status" className="container mx-auto max-w-4xl p-4 text-sm text-muted-foreground">Đang xác minh quyền CLB...</p>;
   if (!FEATURES.seriesDecisionLog) return <Navigate to="/" replace />;
   if (!(isClubAdmin || isClubOwner || isAdmin)) return <Navigate to="/" replace />;
 
