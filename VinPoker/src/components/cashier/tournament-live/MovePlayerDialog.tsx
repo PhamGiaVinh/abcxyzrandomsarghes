@@ -388,7 +388,7 @@ export function MovePlayerDialog({
   return (
     <>
       <Sheet open={open} onOpenChange={close}>
-        <SheetContent side="bottom" className="rounded-t-2xl max-h-[90vh] overflow-y-auto sm:mx-auto sm:max-w-md">
+        <SheetContent side="bottom" className="rounded-t-2xl max-h-[90vh] overflow-y-auto data-[state=open]:duration-150 data-[state=closed]:duration-100 motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none motion-reduce:transition-none sm:mx-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
               <ArrowRightLeft className="w-4 h-4 text-primary" /> Chuyển ghế — {playerName}
