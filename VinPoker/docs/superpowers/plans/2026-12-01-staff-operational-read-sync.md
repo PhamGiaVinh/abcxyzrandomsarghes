@@ -60,7 +60,10 @@ Directory:
   only when their source hashes match; do not charge or check-in those probes
   again. Such fault admission is separate from healthy performance grading.
 - Final-source full typecheck and production Vite build (59.23s) pass. Another
-  51 related tests across four files pass, for 171 tests across eight files.
+  51 related tests across four files pass. Initial CI found one stale static
+  inventory check requiring the rejected private bindings. Update that contract
+  to the published hints while retaining its authoritative RPC and fast-poll
+  checks; all four inventory contract tests pass. Total: 175 tests in nine files.
   Whole-file ESLint still reports the same 26 errors and 17 warnings as parent
   #1847; the per-file rule/message/severity baseline comparison adds none. Do
   not call whole-file lint clean or change rules to suppress this legacy debt.

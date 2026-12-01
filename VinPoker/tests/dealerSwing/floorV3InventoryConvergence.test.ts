@@ -12,7 +12,10 @@ describe("Dealer Swing Floor V3 inventory convergence", () => {
   it("reads the authoritative club table inventory while Floor V3 is enabled", () => {
     expect(hookSource).toContain("getClubTableInventory");
     expect(hookSource).toContain("projectDealerOperationalTable");
-    expect(hookSource).toContain('"table_sessions", "tournament_tables", "dealer_assignments"');
+    // Private session/table metadata is read through the authorized inventory
+    // RPC, not added as an unavailable CDC binding to a healthy staff feed.
+    expect(hookSource).toContain('? ["game_tables", "dealer_assignments"]');
+    expect(hookSource).toContain('pollFallbackMs: fastReconciliation ? 2000 : undefined');
   });
 
   it("opens and closes cash or VIP sessions through the fixed Floor V3 adapter", () => {
