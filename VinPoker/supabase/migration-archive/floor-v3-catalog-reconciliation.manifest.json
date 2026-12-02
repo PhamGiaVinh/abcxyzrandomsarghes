@@ -10514,6 +10514,13 @@
       "sha256": "1c52cb6d3d69796f2fa27ca4b52b84c562f3442be8cc2a320040749918c11c96",
       "domain": "satellite-immutable-waiting-start-target-before-clock-and-blind-prerequisites",
       "reason": "Actual isolated API and Main/Auth UI reproduction and forward fix: waiting original Start recovers another Floor's completed target without opening an extra hand; delayed first arrival, changed-key payload and future target fenced. Parent/admission/advisory role-wait denial, clean catalog/ACL, atomic/drift and pinned history-preserving rollback qualified. No production approval; final linked journeys, workload and release remain open."
+    },
+    {
+      "version": "20270128000405",
+      "filename": "20270128000405_satellite_blind_actor_fence_v1.sql",
+      "sha256": "53a0967b64b22046ad5614ed40f272c19c1799a7d76343b5f17eec0b7fbe8863",
+      "domain": "satellite-current-actor-fenced-canonical-blind-read-and-original-decision-confirmation",
+      "reason": "Actual isolated Auth/API and Main UI: independent Start/blind journals, committed blind reply discarded, reload original decision recovery, original Start continuation, confirmed server positions and completed four-player merged hand with80000chips conserved. Wrong actor and parent/advisory current-role wait denial;1512 old function bodies/owners/ACL unchanged plus2auth-only facades; atomic/drift/history-preserving pinned rollback qualified. Setup funding revision timezone defect and final ticket/workload/production journeys remain open; no release approval."
     }
   ],
   "floorActiveAllowlist": [

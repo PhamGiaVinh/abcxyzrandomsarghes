@@ -47,6 +47,9 @@ jobs:
           tests/onlinePoker/useTournamentGame.test.tsx
           tests/onlinePoker/tournamentGame.test.ts
           tests/onlinePoker/tournamentIntent.test.ts
+          tests/onlinePoker/tournamentBlind.test.ts
+          tests/onlinePoker/useTournamentBlind.test.tsx
+          tests/onlinePoker/blindChoiceScope.test.tsx
           tests/onlinePoker/runnerControl.test.ts
           tests/onlinePoker/useRunnerControl.test.tsx
           tests/onlinePoker/modeGate.test.tsx

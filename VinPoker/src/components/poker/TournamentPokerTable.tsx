@@ -17,6 +17,7 @@ import {SeatRing} from './SeatRing';
 import {HeroHud} from './HeroHud';
 import {ShowdownResult} from './ShowdownResult';
 import {TournamentGameControls} from './TournamentGameControls';
+import {TournamentBlindControls} from './TournamentBlindControls';
 
 const clockLabels:Record<string,string>={unavailable:'Chưa xác minh được đồng hồ',paused:'Đồng hồ tạm dừng',not_running:'Đồng hồ chưa chạy',break:'Đang nghỉ giữa giờ',expired:'Đã hết thời gian level',running:'Đồng hồ đang chạy'};
 export function TournamentPokerTable({tableId,actorId,scope,initialContext,runnerPage}:{tableId:string;actorId:string;scope:string;initialContext:TournamentPlayContext;runnerPage:RunnerPage}){
@@ -43,7 +44,7 @@ export function TournamentPokerTable({tableId,actorId,scope,initialContext,runne
  const mySeat=live&&context?.tournament.entry?.status==='seated'&&seats.some(s=>s.user_id===actorId&&s.seat_no===context.tournament.entry.seat)?context.tournament.entry.seat:null;
  const ring=context?buildRingView({id:tableId,maxSeats:context.table.maxSeats},hand,seats.map(s=>({seatNo:s.seat_no,userId:s.user_id,stack:s.stack,status:s.status,displayName:s.displayName??undefined})),mySeat):null;
  const bb=frame?.hand&&live?frame.hand.wire.config.bb:context?.table.bb;
- return <main aria-label="Bàn giải trực tuyến" className="mx-auto flex min-h-[100dvh] w-full max-w-5xl flex-col gap-3 bg-background p-3 text-foreground sm:p-5" data-server-hand={frame?.hand?.handId??''} data-server-version={frame?.hand?.stateVersion??''} data-live-seats={frame?.seats.length??''}>
+ return <main aria-label="Bàn giải trực tuyến" className="operations-typography mx-auto flex min-h-[100dvh] w-full max-w-5xl flex-col gap-3 bg-background p-3 text-foreground sm:p-5" data-server-hand={frame?.hand?.handId??''} data-server-version={frame?.hand?.stateVersion??''} data-live-seats={frame?.seats.length??''}>
   <header className="flex flex-wrap items-center justify-between gap-2"><div><h1 className="text-xl font-semibold">Bàn {context?.table.tableNumber??initialContext.table.tableNumber}</h1><p className="text-sm text-muted-foreground">Bàn thi đấu trong giải</p></div><Button asChild variant="outline"><Link to="/poker">Về sảnh</Link></Button></header>
   {read.status!=='ready'&&<section className="rounded-xl border p-4">{read.status==='error'?<p role="alert">Chưa xác minh được trạng thái bàn hoặc quyền truy cập. Dữ liệu bàn đã được ẩn.</p>:<p role="status">Đang xác minh trạng thái bàn…</p>}<Button type="button" variant="outline" className="mt-3" onClick={read.refresh}>Kiểm tra lại trạng thái bàn</Button></section>}
   {context&&ring&&<>
@@ -64,6 +65,7 @@ export function TournamentPokerTable({tableId,actorId,scope,initialContext,runne
    {!live&&<p role="status" className="text-center text-sm text-muted-foreground">{context.tournament.phase==='complete'?'Giải đã kết thúc.':context.table.status==='closed'?'Bàn đã đóng':'Bàn chưa có người chơi'}</p>}
    {hand?.status==='complete'&&hand.result&&<section aria-label="Kết quả ván gần nhất"><ShowdownResult result={hand.result} handNo={hand.handNo} seats={ring.seats} mySeat={hand.mySeat} bb={bb} nextHandLabel={context.tournament.phase==='complete'?'Giải đã kết thúc.':context.tournament.phase==='paused'||context.clock.status==='paused'?'Giải đang tạm dừng.':'Đang chờ ván tiếp theo.'}/></section>}
   </>}
+  <TournamentBlindControls frame={frame} actorId={actorId} tableId={tableId} scope={scope} denied={read.status==='error'} refresh={refresh}/>
   <TournamentGameControls frame={frame} hand={hand} scope={scope} runnerOwned={runner.owned} refresh={refresh} game={game}/>
  </main>;
 }
