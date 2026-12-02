@@ -592,12 +592,13 @@ export function useTodayCheckedOutDealers(clubIds: string[]) {
       if (!clubIds.length) return [];
 
       // Step 1: get dealers with active checked_in today
-      const { data: activeToday } = await supabase
+      const { data: activeToday, error: activeError } = await supabase
         .from("dealer_attendance")
-        .select("dealer_id")
+        .select("dealer_id, dealers!inner(club_id)")
         .in("dealers.club_id", clubIds)
         .eq("status", "checked_in")
         .gte("shift_date", today);
+      if (activeError) return { data: null, error: activeError };
       const activeIds = [...new Set((activeToday ?? []).map((a) => a.dealer_id))];
       // Step 2: get checked_out dealers, excluding active ones
       let query = supabase
