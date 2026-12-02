@@ -9,7 +9,7 @@ const choices=z.object({maxSeats:z.number().int().min(2).max(10),anteMode:z.enum
 const rules=choices.extend({version:z.literal('online-tournament-rules-v1'),engineVersion:z.literal('ge-1.7'),buttonPolicy:z.literal('dead-button-v1'),levels:z.array(level).min(1).max(128)}).strict().superRefine((v,ctx)=>{
  if(v.levels.some((l,i)=>l.level!==i+1||(l.isBreak?(l.smallBlind!=='0'||l.bigBlind!=='0'||l.ante!=='0'):(BigInt(l.smallBlind)<=0n||BigInt(l.bigBlind)<BigInt(l.smallBlind)||(v.anteMode==='none'&&l.ante!=='0')))))ctx.addIssue({code:'custom',message:'SETUP_LEVELS_INVALID'});
 });
-const view=z.object({version:z.literal(1),actorId:id,clubId:id,tournamentId:id,phase:z.enum(['not_prepared','prepared','running','paused','complete']),runtimeEpoch:epoch.nullable(),rules:rules.nullable(),levels:z.array(level).max(128),levelsReady:z.boolean(),startingStack:chip.nullable(),liveStatus:z.string().nullable(),tournamentStatus:z.string().nullable(),sourceClosed:z.boolean(),confirmedEntryCount:z.number().int().nonnegative(),physicalTableCount:z.number().int().nonnegative(),boundTableCount:z.number().int().nonnegative(),fundingLocked:z.boolean(),activated:z.boolean()});
+const view=z.object({version:z.literal(1),actorId:id,clubId:id,tournamentId:id,phase:z.enum(['not_prepared','prepared','running','paused','awaiting_td','complete']),runtimeEpoch:epoch.nullable(),rules:rules.nullable(),levels:z.array(level).max(128),levelsReady:z.boolean(),startingStack:chip.nullable(),liveStatus:z.string().nullable(),tournamentStatus:z.string().nullable(),sourceClosed:z.boolean(),confirmedEntryCount:z.number().int().nonnegative(),physicalTableCount:z.number().int().nonnegative(),boundTableCount:z.number().int().nonnegative(),fundingLocked:z.boolean(),activated:z.boolean()});
 const operation=z.enum(['prepare','open_tables','activate']);
 const intentSchema=z.object({version:z.literal(1),actorId:id,backend:z.string(),clubId:id,tournamentId:id,requestId:id,operation,rules:rules.nullable()}).strict().refine(v=>(v.operation==='prepare')===(v.rules!==null));
 export type SetupView=z.infer<typeof view>;
@@ -23,7 +23,7 @@ export function parseSetupView(value:unknown,actorId:string,clubId:string,tourna
  const v=view.parse(value);
  if(v.actorId!==actorId||v.clubId!==clubId||v.tournamentId!==tournamentId)throw Error('SETUP_SCOPE_CHANGED');
  if(v.phase==='not_prepared'?(v.runtimeEpoch!==null||v.rules!==null||v.activated||v.boundTableCount!==0):(!v.runtimeEpoch||!v.rules))throw Error('SETUP_PHASE_CHANGED');
- if((v.phase==='prepared'&&v.activated)||(['running','paused','complete'].includes(v.phase)&&!v.activated))throw Error('SETUP_PHASE_CHANGED');
+ if((v.phase==='prepared'&&v.activated)||(['running','paused','awaiting_td','complete'].includes(v.phase)&&!v.activated))throw Error('SETUP_PHASE_CHANGED');
  if(v.levelsReady)rules.parse({maxSeats:2,anteMode:'big-blind',shortStackPriority:'blinds_first',version:'online-tournament-rules-v1',engineVersion:'ge-1.7',buttonPolicy:'dead-button-v1',levels:v.levels});
  return v;
 }

@@ -36,7 +36,7 @@ export function parseTournamentLegal(value:unknown,frame:TournamentFrame):WireLe
 }
 export function captureTournamentStart(frame:TournamentFrame,actorId:string,backend:string,requestId:string):TournamentStartIntent{
  const c=frame.context;
- if(c.actorId!==actorId||!c.tournament.operator||c.tournament.phase==='complete')throw Error('TOURNAMENT_START_SCOPE_CHANGED');
+ if(c.actorId!==actorId||!c.tournament.operator||!['running','paused'].includes(c.tournament.phase)||frame.seats.length<2)throw Error('TOURNAMENT_START_SCOPE_CHANGED');
  const expectedHandNo=frame.hand?String(BigInt(frame.hand.handNo)+(frame.hand.wire.status==='complete'?1n:0n)):'1';
  const result=parseTournamentIntent(JSON.stringify({version:1,kind:'start',actorId,backend,tableId:c.tableId,requestId,payload:{runtimeEpoch:c.tournament.runtimeEpoch,tableEpoch:c.tournament.tableEpoch,expectedHandNo}}),actorId,backend,c.tableId);
  if(result.kind!=='start')throw Error('TOURNAMENT_START_SCOPE_CHANGED');return result;
@@ -75,6 +75,10 @@ export async function submitTournamentIntent(client:Client,intent:TournamentInte
  if(frame.context.actorId!==intent.actorId||frame.context.tableId!==intent.tableId)throw Error('TOURNAMENT_GAME_SCOPE_CHANGED');
  if(intent.kind==='action')return parseActionResult(await call(client,actionBody(intent,'tournament_submit_action'),signal),intent);
  const t=frame.context.tournament,l=t.lease;
+ if(t.operator&&frame.context.actorId===intent.actorId&&t.runtimeEpoch===intent.payload.runtimeEpoch&&t.tableEpoch===intent.payload.tableEpoch){
+  if(t.phase==='awaiting_td')return {kind:'waiting',code:'result_required'};
+  if(!['running','paused'].includes(t.phase)||frame.seats.length<2)return {kind:'waiting',code:'not_ready'};
+ }
  if(!t.operator||t.phase==='complete'||!l?.current||l.actorId!==intent.actorId||l.sessionId!==pageId||Date.parse(l.expiresAt)<=Date.now()||t.runtimeEpoch!==intent.payload.runtimeEpoch||t.tableEpoch!==intent.payload.tableEpoch)return {kind:'waiting',code:'runner_required'};
  // Older persisted journals can still read their original proof, but cannot
  // dispatch an unbound Start under a newer scene.

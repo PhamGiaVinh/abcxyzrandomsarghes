@@ -10,6 +10,11 @@ const initial=()=>parseSetupView({version:1,actorId:actor,clubId:club,tournament
 beforeEach(()=>{localStorage.clear();h.backend='https://test.example';h.read.mockReset();h.apply.mockReset();Object.defineProperty(document,'hidden',{configurable:true,value:false});Object.defineProperty(navigator,'onLine',{configurable:true,value:true});Object.defineProperty(navigator,'locks',{configurable:true,value:{request:(_key:string,options:unknown,work?:()=>unknown)=>Promise.resolve().then(()=>typeof options==='function'?options():work())}});});afterEach(cleanup);
 const mount=()=>render(<FloorSatelliteSetup scope="test-session" actorId={actor} clubId={club} tournamentId={tour}/>);
 describe('Floor Satellite setup controls',()=>{
+ it('labels awaiting TD as an authorized lifecycle and hides new setup mutations',async()=>{
+  const v=initial(),rules=captureSetupIntent(v,'https://test.example',tour,'prepare',{maxSeats:9,anteMode:'big-blind',shortStackPriority:'blinds_first'}).rules;
+  h.read.mockResolvedValue(parseSetupView({...v,phase:'awaiting_td',runtimeEpoch:'2',rules,activated:true,boundTableCount:2,fundingLocked:true,sourceClosed:true},actor,club,tour));mount();
+  expect(await screen.findByText('Chờ TD chốt kết quả · 2 bàn đã liên kết')).toBeInTheDocument();for(const name of['Lưu cấu hình chơi','Liên kết bàn chơi đã xếp','Kích hoạt giải trực tuyến'])expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
+ });
  it('keeps the Floor page usable and refuses setup when backend identity is missing',()=>{
   h.backend=null;mount();expect(screen.getByRole('alert')).toHaveTextContent('kết nối');expect(h.read).not.toHaveBeenCalled();expect(h.apply).not.toHaveBeenCalled();
  });

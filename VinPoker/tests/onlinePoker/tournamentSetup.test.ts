@@ -5,6 +5,11 @@ const levels=[{level:1,smallBlind:'100',bigBlind:'200',ante:'200',durationSecond
 const raw=()=>({version:1,actorId:actor,clubId:club,tournamentId:tour,phase:'not_prepared',runtimeEpoch:null,rules:null,levels,levelsReady:true,startingStack:'20000',liveStatus:'registering',tournamentStatus:'registering',sourceClosed:false,confirmedEntryCount:4,physicalTableCount:2,boundTableCount:0,fundingLocked:false,activated:false});
 const view=()=>parseSetupView(raw(),actor,club,tour),choices={maxSeats:9,anteMode:'big-blind' as const,shortStackPriority:'blinds_first' as const};
 describe('Floor setup contracts and original intent',()=>{
+ it('accepts the real awaiting-TD lifecycle while refusing every new setup operation',()=>{
+  const frozen=captureSetupIntent(view(),backend,request,'prepare',choices).rules;
+  const td=parseSetupView({...raw(),phase:'awaiting_td',runtimeEpoch:'2',rules:frozen,activated:true,sourceClosed:true,fundingLocked:true,boundTableCount:2},actor,club,tour);
+  expect(td.phase).toBe('awaiting_td');for(const op of['prepare','open_tables','activate'] as const)expect(()=>captureSetupIntent(td,backend,request,op,choices)).toThrow();
+ });
  it('captures server levels plus explicit valid Floor policies, without client financial state',()=>{
   const intent=captureSetupIntent(view(),backend,request,'prepare',choices);
   expect(intent).toMatchObject({actorId:actor,clubId:club,tournamentId:tour,operation:'prepare',requestId:request,rules:{...choices,levels,version:'online-tournament-rules-v1',engineVersion:'ge-1.7',buttonPolicy:'dead-button-v1'}});

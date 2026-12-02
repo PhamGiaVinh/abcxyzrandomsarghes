@@ -21,8 +21,9 @@ export function TournamentGameControls({frame,hand,scope,runnerOwned,refresh,gam
    <p role="status" className="text-sm">{pending.kind==='start'?'Đang giữ yêu cầu mở ván chưa xác minh.':'Đang giữ hành động chưa xác minh.'}</p>
    <Button type="button" className="mt-2" variant="outline" disabled={game.busy||game.journal.failed} onClick={()=>void game.resume()}>{game.busy?'Đang xác minh…':'Tiếp tục yêu cầu cũ'}</Button>
   </div>}
-  {t.operator&&t.phase!=='complete'&&<div className="rounded-xl border p-3">
-   <Button type="button" disabled={blocked||!runnerOwned||!!activeHand} onClick={()=>void game.start()}>Mở ván</Button>
+  {t.operator&&['running','paused'].includes(t.phase)&&<div className="rounded-xl border p-3">
+   <Button type="button" disabled={blocked||!runnerOwned||!!activeHand||frame.seats.length<2} onClick={()=>void game.start()}>Mở ván</Button>
+   {frame.seats.length<2&&<p className="mt-2 text-sm text-muted-foreground">Chờ Floor sắp xếp đủ người chơi tại bàn.</p>}
    {!runnerOwned&&<p className="mt-2 text-sm text-muted-foreground">Lấy quyền điều khiển bàn trước khi mở ván mới.</p>}
   </div>}
   {game.issue&&<p role="alert" className="text-sm text-destructive">{game.issue}</p>}

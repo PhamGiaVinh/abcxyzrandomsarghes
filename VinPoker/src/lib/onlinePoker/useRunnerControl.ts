@@ -6,7 +6,7 @@ import {claimRunner,renewRunner,type RunnerClaim,type RunnerRenew,type RunnerPag
 
 export function ownsRunnerLease(context:TournamentPlayContext|null,page:RunnerPage,actorId:string):boolean{
  const lease=context?.tournament.lease;
- return !!context?.tournament.operator&&context.tournament.phase!=='complete'&&!!lease?.current&&lease.actorId===actorId&&lease.sessionId===page.id&&Date.parse(lease.expiresAt)>Date.now();
+ return !!context?.tournament.operator&&['running','paused'].includes(context.tournament.phase)&&!!lease?.current&&lease.actorId===actorId&&lease.sessionId===page.id&&Date.parse(lease.expiresAt)>Date.now();
 }
 const message=(code?:string)=>code==='42501'?'Không còn quyền điều khiển bàn.':code==='PT409'?'Phiên điều khiển đã thay đổi hoặc hết hạn. Hãy lấy quyền lại.':code==='22023'?'Yêu cầu không khớp với chứng từ đã lưu. Giữ nguyên yêu cầu để kiểm tra.':code==='55006'?'Bàn đang có phiên điều khiển khác. Cần lý do tiếp quản.':'Chưa xác minh được kết quả. Giữ nguyên yêu cầu và kiểm tra lại.';
 export function useRunnerControl(client:SupabaseClient<Database>,context:TournamentPlayContext|null,page:RunnerPage,actorId:string,tableId:string,refresh:()=>void){
@@ -36,7 +36,7 @@ export function useRunnerControl(client:SupabaseClient<Database>,context:Tournam
  },[client,page,refresh]);
  const claim=useCallback(async(reason:string='')=>{
   const c=contextRef.current;
-  if(!c?.tournament.operator||c.actorId!==actorId||c.tableId!==tableId||c.tournament.phase==='complete'||document.hidden||flight.current)return;
+  if(!c?.tournament.operator||c.actorId!==actorId||c.tableId!==tableId||!['running','paused'].includes(c.tournament.phase)||document.hidden||flight.current)return;
   if(!page.pendingClaim){
    const other=c.tournament.lease?.current&&!ownsRunnerLease(c,page,actorId);
    if(other&&reason.trim().length<5){setIssue('Nhập lý do tiếp quản ít nhất 5 ký tự.');return;}

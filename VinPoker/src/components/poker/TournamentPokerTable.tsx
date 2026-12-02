@@ -49,7 +49,9 @@ export function TournamentPokerTable({tableId,actorId,scope,initialContext,runne
   {read.status!=='ready'&&<section className="rounded-xl border p-4">{read.status==='error'?<p role="alert">Chưa xác minh được trạng thái bàn hoặc quyền truy cập. Dữ liệu bàn đã được ẩn.</p>:<p role="status">Đang xác minh trạng thái bàn…</p>}<Button type="button" variant="outline" className="mt-3" onClick={read.refresh}>Kiểm tra lại trạng thái bàn</Button></section>}
   {context&&ring&&<>
    <section className="flex flex-wrap items-center justify-between gap-2 text-sm" aria-label="Trạng thái giải"><p>{clockLabels[context.clock.status]}</p><p className="text-muted-foreground">{connected?'Đã kết nối cập nhật trực tiếp':'Đang kiểm tra cập nhật trực tiếp'}</p>{context.tournament.operator&&<a className="min-h-11 content-center underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" href={`/ops/floor/tournaments/${context.tournament.tournamentId}/clock?club=${context.table.clubId}`}>Đồng hồ & blinds</a>}</section>
-   {context.tournament.operator&&context.tournament.phase!=='complete'&&<section aria-label="Điều khiển bàn" className="rounded-xl border p-3">
+   {context.tournament.phase==='awaiting_td'&&<p role="status" className="rounded-xl border p-3 text-sm">Chờ TD chốt kết quả. Bàn không mở ván mới.</p>}
+   {context.tournament.phase==='prepared'&&<p role="status" className="rounded-xl border p-3 text-sm">Giải chưa kích hoạt. Vui lòng chờ Floor hoàn tất thiết lập.</p>}
+   {context.tournament.operator&&['running','paused'].includes(context.tournament.phase)&&<section aria-label="Điều khiển bàn" className="rounded-xl border p-3">
     <h2 className="font-semibold">Quyền điều khiển bàn</h2>
     <p role="status" className="mt-1 text-sm text-muted-foreground">{runner.owned?'Bạn đang điều khiển bàn tại đây.':otherController?'Bàn đang được điều khiển ở phiên khác.':'Cần xác nhận quyền điều khiển trước khi vận hành bàn.'}</p>
     {runner.owned&&context.tournament.lease?.expiresAt&&<p className="mt-1 text-xs text-muted-foreground">Quyền hiện tại được xác nhận đến {new Date(context.tournament.lease.expiresAt).toLocaleTimeString('vi-VN')}.</p>}
@@ -62,8 +64,8 @@ export function TournamentPokerTable({tableId,actorId,scope,initialContext,runne
    </section>}
    {!context.tournament.operator&&context.tournament.entry?.status==='busted'&&<p role="status" className="text-sm text-muted-foreground">Lượt chơi của bạn đã kết thúc. Bạn đang xem bàn.</p>}
    <div className="relative min-h-[520px] flex-1 overflow-hidden sm:min-h-[560px]"><SeatRing hand={ring} bb={bb} heroAsHud fill/><HeroHud hand={ring} bb={bb}/></div>
-   {!live&&<p role="status" className="text-center text-sm text-muted-foreground">{context.tournament.phase==='complete'?'Giải đã kết thúc.':context.table.status==='closed'?'Bàn đã đóng':'Bàn chưa có người chơi'}</p>}
-   {hand?.status==='complete'&&hand.result&&<section aria-label="Kết quả ván gần nhất"><ShowdownResult result={hand.result} handNo={hand.handNo} seats={ring.seats} mySeat={hand.mySeat} bb={bb} nextHandLabel={context.tournament.phase==='complete'?'Giải đã kết thúc.':context.tournament.phase==='paused'||context.clock.status==='paused'?'Giải đang tạm dừng.':'Đang chờ ván tiếp theo.'}/></section>}
+   {!live&&!['prepared','awaiting_td'].includes(context.tournament.phase)&&<p role="status" className="text-center text-sm text-muted-foreground">{context.tournament.phase==='complete'?'Giải đã kết thúc.':context.table.status==='closed'?'Bàn đã đóng':'Bàn chưa có người chơi'}</p>}
+   {hand?.status==='complete'&&hand.result&&<section aria-label="Kết quả ván gần nhất"><ShowdownResult result={hand.result} handNo={hand.handNo} seats={ring.seats} mySeat={hand.mySeat} bb={bb} nextHandLabel={context.tournament.phase==='complete'?'Giải đã kết thúc.':context.tournament.phase==='awaiting_td'?'Chờ TD chốt kết quả.':context.tournament.phase==='paused'||context.clock.status==='paused'?'Giải đang tạm dừng.':'Đang chờ ván tiếp theo.'}/></section>}
   </>}
   <TournamentBlindControls frame={frame} actorId={actorId} tableId={tableId} scope={scope} denied={read.status==='error'} refresh={refresh}/>
   <TournamentGameControls frame={frame} hand={hand} scope={scope} runnerOwned={runner.owned} refresh={refresh} game={game}/>

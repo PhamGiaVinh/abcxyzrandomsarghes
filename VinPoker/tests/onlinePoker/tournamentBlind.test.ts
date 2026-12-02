@@ -4,6 +4,10 @@ const actor='11111111-1111-4111-8111-111111111111',table='22222222-2222-4222-822
 const positions={buttonSeat:3,sbPosition:3,sbSeat:3,bbSeat:4,deadButton:false,deadSb:false};
 const view=()=>({version:1,actorId:actor,tableId:table,tournamentId:tour,phase:'paused',runtimeEpoch:'2',tableEpoch:'1',roundNo:'2',roundState:'open',status:'placement_required',placementRequired:true,expectedHandNo:'2',handId:null,buttonChoices:[positions],confirmedPlacement:null});
 describe('TD blind decision boundary',()=>{
+ it('reads the valid awaiting-TD phase without permitting a new blind decision',()=>{
+  const waiting=parseBlindPlacement({...view(),phase:'awaiting_td',roundState:'awaiting_td',status:'waiting_for_round',placementRequired:false,buttonChoices:[],confirmedPlacement:null},table,actor);
+  expect(waiting.phase).toBe('awaiting_td');expect(()=>captureBlindIntent(waiting,backend,request,3,'TD still reviewing results')).toThrow();
+ });
  it('only captures a server-offered button with original scope and a trimmed reason',()=>{
   const v=parseBlindPlacement(view(),table,actor),intent=captureBlindIntent(v,backend,request,3,'  Floor confirms original pending hand  ');
   expect(intent.payload).toEqual({runtimeEpoch:'2',tableEpoch:'1',roundNo:'2',expectedHandNo:'2',buttonSeat:3,reason:'Floor confirms original pending hand'});

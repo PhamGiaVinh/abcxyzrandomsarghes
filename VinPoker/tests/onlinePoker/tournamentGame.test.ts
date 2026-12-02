@@ -4,11 +4,17 @@ import type {TournamentFrame} from '@/lib/onlinePoker/tournamentFrame';
 const h=vi.hoisted(()=>({frame:vi.fn()}));
 vi.mock('@/lib/onlinePoker/tournamentFrame',()=>({readTournamentFrame:(...args:unknown[])=>h.frame(...args)}));
 const actor='11111111-1111-4111-8111-111111111111',table='22222222-2222-4222-8222-222222222222',hand='33333333-3333-4333-8333-333333333333',entry='44444444-4444-4444-8444-444444444444',key='55555555-5555-4555-8555-555555555555',page='66666666-6666-4666-8666-666666666666',backend='https://test.example';
-const frame=()=>({context:{actorId:actor,tableId:table,mode:'tournament',table:{id:table},tournament:{operator:false,phase:'running',runtimeEpoch:'1',tableEpoch:'2',roundNo:'4',handId:hand,entry:{entryId:entry,entryEpoch:'3',seat:3,status:'seated'},lease:{leaseEpoch:'5',current:true,actorId:actor,sessionId:page,expiresAt:new Date(Date.now()+30000).toISOString()}}},hand:{handId:hand,handNo:'5',stateVersion:9,wire:{status:'betting',toAct:3,seats:[{seat:3,playerId:actor}]}},handCurrent:true}) as TournamentFrame;
+const frame=()=>({context:{actorId:actor,tableId:table,mode:'tournament',table:{id:table},tournament:{operator:false,phase:'running',runtimeEpoch:'1',tableEpoch:'2',roundNo:'4',handId:hand,entry:{entryId:entry,entryEpoch:'3',seat:3,status:'seated'},lease:{leaseEpoch:'5',current:true,actorId:actor,sessionId:page,expiresAt:new Date(Date.now()+30000).toISOString()}}},seats:[{seat_no:3,user_id:actor,stack:'20000',status:'sitting',entryStatus:'seated',displayName:null},{seat_no:4,user_id:entry,stack:'20000',status:'sitting',entryStatus:'seated',displayName:null}],hand:{handId:hand,handNo:'5',stateVersion:9,wire:{status:'betting',toAct:3,seats:[{seat:3,playerId:actor}]}},handCurrent:true}) as TournamentFrame;
 const signal=()=>new AbortController().signal;
 type Invoker=(name:string,options:{body:Record<string,unknown>})=>Promise<{data:unknown;error:null}>;
 const client=(invoke:ReturnType<typeof vi.fn>)=>({functions:{invoke}}) as unknown as Parameters<typeof submitTournamentIntent>[0];
 describe('controlled game boundary',()=>{
+ it('refuses new Starts with one canonical player or an inactive lifecycle; old waiting keys do not dispatch while TD reviews',async()=>{
+  const ready=frame();ready.context.tournament.operator=true;const original=captureTournamentStart(ready,actor,backend,key);
+  for(const phase of['prepared','awaiting_td','complete']){const f=frame();f.context.tournament.operator=true;f.context.tournament.phase=phase;expect(()=>captureTournamentStart(f,actor,backend,key)).toThrow();}
+  const single=frame();single.context.tournament.operator=true;single.seats=single.seats.slice(0,1);expect(()=>captureTournamentStart(single,actor,backend,key)).toThrow();
+  const td=frame();td.context.tournament.operator=true;td.context.tournament.phase='awaiting_td';const invoke=vi.fn<Invoker>();expect(await submitTournamentIntent(client(invoke),original,td,page,signal())).toEqual({kind:'waiting',code:'result_required'});expect(invoke).not.toHaveBeenCalled();
+ });
  it('freezes the next hand at click time and sends it unchanged after the frame advances',async()=>{
   const f=frame();f.context.tournament.operator=true;f.hand.wire.status='complete';
   const intent=captureTournamentStart(f,actor,backend,key);

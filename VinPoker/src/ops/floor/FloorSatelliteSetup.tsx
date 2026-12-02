@@ -6,7 +6,7 @@ import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
 import {useTournamentSetup} from '@/lib/onlinePoker/useTournamentSetup';
 
 const selectClass='mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-[#07100c] px-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50';
-const phaseLabel={not_prepared:'Chưa thiết lập',prepared:'Đã lưu cấu hình',running:'Đang chạy',paused:'Tạm dừng',complete:'Đã hoàn tất'};
+const phaseLabel={not_prepared:'Chưa thiết lập',prepared:'Đã lưu cấu hình',running:'Đang chạy',paused:'Tạm dừng',awaiting_td:'Chờ TD chốt kết quả',complete:'Đã hoàn tất'};
 const operationLabel={prepare:'lưu cấu hình chơi',open_tables:'liên kết bàn chơi',activate:'kích hoạt giải'};
 type Props={scope:string;actorId:string;clubId:string;tournamentId:string};
 export default function FloorSatelliteSetup(props:Props){
