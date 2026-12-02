@@ -1,5 +1,4 @@
 import {useCallback} from 'react';
-import {Link} from 'react-router-dom';
 import {Button} from '@/components/ui/button';
 import {useOpsAuth} from '@/ops/auth/OpsAuthProvider';
 import {useSupabaseClient,useSupabaseBackendScope} from '@/integrations/supabase/SupabaseClientContext';
@@ -27,6 +26,6 @@ function FloorTableScope({scope,actorId,tournamentId,clubId}:{scope:string;actor
   {read.status==='ready'&&read.data&&(read.data.status==='not_prepared'
    ?<p className="mt-3 text-sm text-muted-foreground">Giải chưa được thiết lập để chơi trên bàn trực tuyến.</p>
    :read.data.tables.length===0?<p className="mt-3 text-sm text-muted-foreground">Chưa có bàn được liên kết.</p>
-   :<ul className="mt-3 grid gap-2 sm:grid-cols-2">{read.data.tables.map(table=><li key={table.tableId}><Link to={`/poker/table/${table.tableId}`} aria-label={`Mở bàn ${table.tableNumber}`} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className="font-semibold">Bàn {table.tableNumber}</span><span className="text-sm text-muted-foreground">{table.status==='closed'?'Đã đóng':table.status==='paused'?'Tạm dừng':'Mở bàn'}</span></Link></li>)}</ul>)}
+   :<ul className="mt-3 grid gap-2 sm:grid-cols-2">{read.data.tables.map(table=><li key={table.tableId}><a href={`/poker/table/${table.tableId}`} aria-label={`Mở bàn ${table.tableNumber}`} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className="font-semibold">Bàn {table.tableNumber}</span><span className="text-sm text-muted-foreground">{table.status==='closed'?'Đã đóng':table.status==='paused'?'Tạm dừng':'Mở bàn'}</span></a></li>)}</ul>)}
  </section>;
 }

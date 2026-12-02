@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/SupabaseClientContext',()=>{const client={rpc:(
 vi.mock('@/ops/auth/OpsAuthProvider',()=>({useOpsAuth:()=>({user:{id:m.actor},session:m.session,loading:false})}));
 vi.mock('@/lib/onlinePoker/tournamentReads',async original=>({...await original<typeof import('@/lib/onlinePoker/tournamentReads')>(),TOURNAMENT_PLAY_UI_ENABLED:true}));
 const response=()=>({data:{version:1,status:'prepared',actorId:m.actor,clubId:m.club,tournamentId:m.tour,tournamentName:'Satellite',phase:'paused',runtimeEpoch:'1',tables:[{tableId:'22222222-2222-4222-8222-222222222222',tableEpoch:'1',name:null,tableNumber:91,status:'open',maxSeats:9,tournamentTableId:m.tour,tableSessionId:m.tour}]},error:null});
-afterEach(cleanup);beforeEach(()=>m.rpc.mockReset());
+afterEach(cleanup);beforeEach(()=>{m.rpc.mockReset();});
 const view=()=>render(<MemoryRouter><FloorSatelliteTables tournamentId={m.tour} clubId={m.club}/></MemoryRouter>);
 describe('Floor controlled table links',()=>{
  it('links the server bound physical table with its canonical number',async()=>{m.rpc.mockResolvedValue(response());view();expect(await screen.findByRole('link',{name:'Mở bàn 91'})).toHaveAttribute('href','/poker/table/22222222-2222-4222-8222-222222222222');});

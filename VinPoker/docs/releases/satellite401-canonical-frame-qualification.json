@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "status": "CANONICAL_READ_FRAME_AND_ROLE_UI_QUALIFIED_CONTROLLED_WRITES_AND_RELEASE_OPEN",
+  "parentSha": "5a4fad8a5bd8809f74f8447149faccc9f24e9898",
+  "migration": {
+    "path": "supabase/migrations/20270128000401_satellite_controlled_frame_v1.sql",
+    "normalizedSha256": "880557eb5ec18e55c03502067116632e6e33fa82e4a38bde21ae2602dabd5677",
+    "frozen": true
+  },
+  "production": false,
+  "criticalUiFlag": {
+    "name": "VITE_SATELLITE_PLAY_UI_V1",
+    "default": false,
+    "enabled": "Only in-memory isolated TEST compilation",
+    "productionApproved": false
+  },
+  "results": {
+    "canonical": "Two canonical seated entries projected; busted seat7 raw sitting/zero row and history remain untouched. A seated all-in zero is retained by status, never inferred busted from chip amount.",
+    "privacy": "Six actual Auth/HTTP roles; expected-actor spoof, anonymous/service execute and practice fallback denied; actor-own cards only. Actual P1/P2/P3 DOM privacy and Cashier denial.",
+    "authority": "Actual parent-lock and hand-lock waits; current Floor row removed while waiting. Same fixed valid GoTrue JWT used for RPC and getUser;42501/no data. Exact TEST row restored.",
+    "boundaries": "Before first hand returns verified two seats and explicit hand/cards null; completed runtime returns zero canonical seats and preserved public historical hand.",
+    "catalog": "Clean native install preserves1507 old function bodies/owners/ACL, adds1 scoped authenticated read API;36 private tables retain RLS/no client grants. Full1508 function bodies/owners/ACL match real HTTP WSL prototype. Final-install fault and last-parent drift roll back atomically.",
+    "ui": "Actual Main/Ops roots/password login/shared Auth session: Floor link opens correct controlled table through document navigation, canonical live count2. Player own-card views and denied Cashier show no generic practice ops.375px player document widths375. Existing ring merge body unchanged; server waiting label handles paused state.",
+    "fixture": "WSL19complete/paused,60000chips; native original14 retained. No controlled game write this milestone."
+  },
+  "checks": {
+    "focusedAndRegression": "77 tests in9files, then4 focused real-page practice lifecycle tests pass; unchanged suites reused",
+    "types": "Full app-config3GB run passes before final isolated practice cleanup guard; current scoped app-config including page/components passes after guard",
+    "build": "Full Vite production source passes2m14 before final practice cleanup guard; final exact revision remains subject to required CI",
+    "lint": "Scoped touched source/test ESLint passes; preexisting practice hand-effect warning unchanged",
+    "guards": "Catalog, control, static promotion and credential-context pass",
+    "practiceRegression": "Same-route hide and denied metadata recheck keep seat; actual SPA route exit leaves once; document unload keeps seat"
+  },
+  "evidence": [
+    {
+      "name": "real-network-396-v1/ui401-frame-red-v1.json",
+      "sha256": "e6c89c12f7857ac89bb5602c83755e02fba460fbaceab8dfe81aec29840a8237",
+      "result": "EXPECTED_RED_NO_ATOMIC_CANONICAL_CONTROLLED_FRAME_RPC"
+    },
+    {
+      "name": "real-network-396-v1/ui401-frame-green-v1.json",
+      "sha256": "0aa869f90553fea52599087986fb5664a265eacc7cc4f97047b992472cbe9981",
+      "result": "PASS401_REAL_HTTP_CANONICAL_SEATED_FRAME_TWO_LIVE_SEATS_60000_OWN_CARDS_CURRENT_SCOPE_DENIAL_NO_WRITES"
+    },
+    {
+      "name": "real-network-396-v1/ui401-role-wait-v1.json",
+      "sha256": "3006f4d386b2664f53342c0276a5e569d1b43d93087afc72c60e184dab02b0a7",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/ui401-role-wait-v2.json",
+      "sha256": "900a984218db670ec76ca951d1a0993247e74323b7e0394aa20db129f03ece11",
+      "result": "PASS401_REAL_HTTP_FRAME_DENIED_AFTER_PARENT_WAIT_CURRENT_ROLE_REMOVAL_SAME_VALID_JWT"
+    },
+    {
+      "name": "real-network-396-v1/ui401-hand-wait-v1.json",
+      "sha256": "d422f06c1adc654cc4098929d8abda857b2004e4a846c763726cd88c06ad369a",
+      "result": "PASS401_REAL_HTTP_FRAME_DENIED_AFTER_HAND_WAIT_CURRENT_ROLE_REMOVAL_SAME_VALID_JWT"
+    },
+    {
+      "name": "real-network-396-v1/ui401-boundary-states-v1.json",
+      "sha256": "2fa7d00fdc8d0ffcc73dd02ab92826d2f79135ca9c6e16d8566a7e0c8888ea41",
+      "result": "PASS401_REAL_HTTP_BEFORE_FIRST_HAND_EXPLICIT_NULLS_AND_COMPLETED_EMPTY_CANONICAL_SEATS"
+    },
+    {
+      "name": "runtime401-clean-catalog-v1.json",
+      "sha256": "322a9ede27acafa4a1c6064c64b77063334ea0f3fd48d46e16f1b0e3c656f401",
+      "result": "PASS401_CLEAN_INSTALL_1507_OLD_FUNCTIONS_BODY_OWNER_ACL_UNCHANGED_ONE_SCOPED_READ_API_36_PRIVATE_RLS_NO_GRANTS"
+    },
+    {
+      "name": "runtime401-atomic-and-drift-v1.json",
+      "sha256": "ce9df80ad4b3e8c8ed2d77d8ff19c0a090c1f249d187b9fcb3c5c215f05e6905",
+      "result": "PASS401_FINAL_INSTALL_FAULT_AND_LAST_PARENT_DRIFT_ATOMIC_NO_PARTIAL_FRAME_API"
+    },
+    {
+      "name": "runtime401-native-wsl-parity-v1.json",
+      "sha256": "6360d3b750010054089b7eb07931fcd05b62062d55d5e4b014110ec8c021b10f",
+      "result": "PASS401_NATIVE_CLEAN_AND_REAL_HTTP_WSL_1508_FUNCTION_BODIES_OWNERS_ACLS_MATCH"
+    },
+    {
+      "name": "real-network-396-v1/ui401-root-v2.json",
+      "sha256": "4d7ed9314254d64580447e23bd747d29db9ae3e46d9a5d6190d408ba204404d1",
+      "result": "PASS401_ACTUAL_CONTROLLED_CANONICAL_TWO_SEATS_BUSTED_SPECTATOR_OWN_CARD_DOM_CASHIER_DENIAL_RESPONSIVE_READ_ONLY"
+    },
+    {
+      "name": "real-network-396-v1/ui400-canonical-seat-discrepancy-v1.json",
+      "sha256": "eaf8623c9b2ed6f9f1bcf2e99e53b04085c95eff2b923a6117d50c3d5311184e",
+      "result": "OBSERVED_BUSTED_CANONICAL_ENTRY_STILL_HAS_SITTING_GENERIC_RAIL_ROW_UI_MUST_USE_CANONICAL_ENTRY_STATUS"
+    },
+    {
+      "name": "real-network-396-v1/ui400-overflow-diagnostic-v1.json",
+      "sha256": "716173a4b2118c4f4a874dadfbe18e9454eee28797b8eba496f28f6ae62d953f",
+      "result": "OBSERVED_OVERFLOW_REQUIRES_FIX"
+    }
+  ],
+  "renderedSourceHashes": {
+    "src/ops/floor/FloorSatelliteTables.tsx": "f14c28a85d6df6872b02c13667271ac53513352d8e6331da1fc46cc29cf3312b",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "f993b029cbe500b08ead2a6e98ac1bb0be7cdcf0281f1fddf0f6fdcfab4e3bf6",
+    "src/lib/onlinePoker/tournamentReads.ts": "c8ec2a20de01b8cbdabec22a05e1aba07c8d9296f296344a43943a94f196fcab",
+    "src/lib/onlinePoker/useTournamentRead.ts": "ddeae71958b911a2538ea688da151f1b5faedd16907e5ed7e313b6b22ec56a3c",
+    "src/lib/onlinePoker/tournamentFrame.ts": "5a4d017490f693560378565033ef119fa70b361b9e5bc917bb0cc61c1db94714",
+    "src/lib/onlinePoker/tableView.ts": "4f1ff14ccaa275942d99a50c4c7aaee7254f6e9a6f24224e4453fbddf529c21b",
+    "src/components/poker/OnlinePokerModeGate.tsx": "d18f326207ce4b8c4b92d3261dffb5cc406c67e03f8a2fe01378e4c93d84efcb",
+    "src/components/poker/TournamentPokerTable.tsx": "8dbe5e0dd11d945d6489b0328fc4a5c98532fdd8f4da607dbf001e81ecb99263",
+    "src/pages/OnlinePokerTable.tsx": "b617cdf6420872a7d2b0f0fdf16e3c3c9de6804702e015de8c97a019e248089d",
+    "src/components/poker/ShowdownResult.tsx": "7b52a446f677c2b06e1cf5ce5dc01f90ff847283273c10a0afb1058bf50f4730"
+  },
+  "retainedFailures": [
+    "Original generic-seat read showed a canonical busted entry as waiting; new forward401 read excludes by canonical status and preserves data.",
+    "Cross-shell React Link entered the Ops router fallback; document anchors now open Main table and return to Ops clock.",
+    "Original right-anchored empty-seat outer boxes overflowed375px; controlled felt uses existing practice overflow containment.",
+    "Initial role-wait harness compared an expired cached actor token prop to its actual SDK-refreshed replacement. Fixed header from a verified SDK session, reused exactly for RPC/getUser, proves current-role denial; original failure retained with credentials redacted.",
+    "New mode gate could unmount practice on hide/revalidation and trigger its old auto-leave cleanup. Real-page unit RED reproduced1 unwanted leave; cleanup now requires a genuine pathname change;4 regression cases pass."
+  ],
+  "remaining": [
+    "No operator lease claim/renew/heartbeat, immutable original Start/action UI, blind placement or complete controlled play controls yet",
+    "Actual setup/move/TD result/ticket UI and final-source one/multiple-table three-ticket journeys/pilot",
+    "Actual controlled UI WAL event-to-DOM under new game writes, reconnect/sleep/role-change linked full journeys",
+    "Staff200 FAIL; provenance/final combined restore; correct production target/catalog/backup/scoped CRITICAL approval/exact served revision/role verification/owner UAT"
+  ],
+  "webVerified": false,
+  "ownerUat": false
+}

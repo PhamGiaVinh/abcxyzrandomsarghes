@@ -9,12 +9,13 @@ const lease=z.object({leaseEpoch:epoch,expiresAt:z.string().datetime({offset:tru
 const meta=z.object({version:z.literal(1),tableId:id,tournamentId:id,phase:z.string(),runtimeEpoch:epoch,tableEpoch:epoch,roundNo:epoch.nullable(),handId:id.nullable(),memberState:z.string().nullable(),operator:z.boolean(),lease:lease.nullable(),entry:z.object({entryId:id,entryEpoch:epoch,seat,status:z.string()}).nullable()});
 const table=z.object({id,name:z.string().nullable(),tableNumber:z.number().int().positive(),tournamentTableId:id,maxSeats:z.number().int().min(2).max(10),sb:epoch,bb:epoch,status:z.enum(['open','paused','closed']),clubId:id});
 const identity={version:z.literal(1),tableId:id,actorId:id.nullable()};
+const controlledContext=z.object({...identity,mode:z.literal('tournament'),actorId:id,table,tournament:meta,clock:z.object({status:z.enum(['unavailable','paused','not_running','break','expired','running']),remainingSeconds:z.number().nonnegative().optional(),observedAt:z.string().optional()})});
 const context=z.discriminatedUnion('mode',[
  z.object({...identity,mode:z.literal('practice')}),z.object({...identity,mode:z.literal('missing')}),
- z.object({...identity,mode:z.literal('tournament'),actorId:id,table,tournament:meta,clock:z.object({status:z.enum(['unavailable','paused','not_running','break','expired','running']),remainingSeconds:z.number().nonnegative().optional(),observedAt:z.string().optional()})}),
+ controlledContext,
 ]);
 export type PlayContext=z.infer<typeof context>;
-export type TournamentPlayContext=Extract<PlayContext,{mode:'tournament'}>;
+export type TournamentPlayContext=z.infer<typeof controlledContext>;
 function requireMatch(value:unknown):asserts value {if(!value)throw Error('TOURNAMENT_READ_SCOPE_MISMATCH');}
 export function parsePlayContext(value:unknown,tableId:string,actorId:string|null):PlayContext{
  const r=context.parse(value);requireMatch(r.tableId===tableId&&r.actorId===actorId);

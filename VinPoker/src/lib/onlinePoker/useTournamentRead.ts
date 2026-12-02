@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 type ReadState<T>={scope:string;status:'loading'|'ready'|'error';data:T|null;code?:string};
 /** Shared by Floor index and play-mode reads. Session scope is cache isolation only;
  * the server still authorizes every read. A retired request cannot restore a view. */
-export function useTournamentRead<T>(scope:string,read:(signal:AbortSignal)=>Promise<T>){
+export function useTournamentRead<T>(scope:string,read:(signal:AbortSignal)=>Promise<T>,pollMs=5000){
  const [state,setState]=useState<ReadState<T>>({scope,status:'loading',data:null});
  const refreshRef=useRef<()=>void>(()=>{});
  const refresh=useCallback(()=>refreshRef.current(),[]);
@@ -23,9 +23,9 @@ export function useTournamentRead<T>(scope:string,read:(signal:AbortSignal)=>Pro
   };
   const reload=()=>{stop();setState({scope,status:'loading',data:null});void load();};
   refreshRef.current=reload;reload();
-  const timer=setInterval(()=>void load(),5000);
+  const timer=setInterval(()=>void load(),pollMs);
   document.addEventListener('visibilitychange',reload);window.addEventListener('online',reload);window.addEventListener('offline',reload);
   return()=>{active=false;stop();clearInterval(timer);document.removeEventListener('visibilitychange',reload);window.removeEventListener('online',reload);window.removeEventListener('offline',reload);};
- },[scope,read]);
+ },[scope,read,pollMs]);
  return {...(state.scope===scope?state:{scope,status:'loading' as const,data:null}),refresh};
 }

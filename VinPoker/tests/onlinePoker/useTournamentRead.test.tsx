@@ -4,6 +4,7 @@ import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
 const pending=<T,>()=>{let resolve!:(value:T)=>void,reject!:(e:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 afterEach(()=>{cleanup();vi.useRealTimers();});
 describe('tournament read lifecycle',()=>{
+ it('uses the controlled table polling interval',async()=>{vi.useFakeTimers();const read=vi.fn().mockResolvedValue('current');renderHook(()=>useTournamentRead('one',read,2000));await act(async()=>vi.advanceTimersByTimeAsync(2001));expect(read).toHaveBeenCalledTimes(2);});
  it('expires a stalled read and permits the next poll without reviving its late result',async()=>{
   vi.useFakeTimers();const old=pending<string>(),read=vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue('current');
   const {result}=renderHook(()=>useTournamentRead('one',read));await act(async()=>vi.advanceTimersByTimeAsync(12001));expect(result.current.status).toBe('error');

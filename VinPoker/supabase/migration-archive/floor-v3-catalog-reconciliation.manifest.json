@@ -10486,6 +10486,13 @@
       "sha256": "dc6108343871b6b9254b4ed1e2ad449a9e94af2a1010407a46a29665be9f3a5d",
       "domain": "satellite-current-role-explicit-play-mode-floor-table-index-and-own-card-read",
       "reason": "Isolated real Auth/HTTP current-role-after-lock wait, six actors, own-card privacy, canonical physical table labels, clean catalog and atomic fault/policy/dependency drift qualified. No production approval or UI journey qualification."
+    },
+    {
+      "version": "20270128000401",
+      "filename": "20270128000401_satellite_controlled_frame_v1.sql",
+      "sha256": "880557eb5ec18e55c03502067116632e6e33fa82e4a38bde21ae2602dabd5677",
+      "domain": "satellite-current-authority-atomic-canonical-table-frame",
+      "reason": "Actual isolated Auth/HTTP and Main/Ops DOM read qualification: canonical bust exclusion with raw history retained, own-card privacy, parent/hand lock role revocation, before-first-hand/completed-empty states; clean catalog/ACL and atomic/drift rollback pass. New read only; no production approval, gameplay UI or final release claim."
     }
   ],
   "floorActiveAllowlist": [
