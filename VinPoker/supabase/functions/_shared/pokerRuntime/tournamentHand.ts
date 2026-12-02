@@ -33,6 +33,11 @@ export interface TournamentStartContext {
     // Required for a previous dead SB; never infer it from adjacent seats.
     sbPosition?: number;
   } | null;
+  confirmedPlacement?: {
+    decisionId: string; handNo: string; roundNo: string; runtimeEpoch: string; tableEpoch: string;
+    buttonSeat: number; sbPosition: number; sbSeat: number | null; bbSeat: number;
+    deadButton: boolean; deadSb: boolean;
+  } | null;
 }
 
 function positiveInteger(value: string, label: string): bigint {
@@ -43,7 +48,7 @@ function positiveInteger(value: string, label: string): bigint {
 /** Build with the real engine, preserving both context and injected deck. */
 export function buildTournamentHand(context: TournamentStartContext, handId: string, deck: Card[]) {
   if (context.status !== 'ready') throw new Error('tournament context not ready');
-  const { rules, level, authority, previousHand } = context;
+  const { rules, level, authority, previousHand, confirmedPlacement } = context;
   if (rules.version !== 'online-tournament-rules-v1' || rules.engineVersion !== ENGINE_VERSION ||
       rules.buttonPolicy !== 'dead-button-v1') throw new Error('unsupported tournament engine/rules');
   if (!Number.isInteger(rules.maxSeats) || rules.maxSeats < 2 || rules.maxSeats > 10) throw new Error('invalid seat capacity');
@@ -75,17 +80,35 @@ export function buildTournamentHand(context: TournamentStartContext, handId: str
   });
   let blindPlacement;
   if (handNoValue === 1n) {
+    if (confirmedPlacement) throw new Error('unexpected confirmed placement for initial hand');
     if (previousHand !== null) throw new Error('unexpected previous hand lineage');
   } else {
     if (!previousHand || positiveInteger(previousHand.handNo, 'previous hand') !== handNoValue - 1n ||
         new Set(previousHand.dealtSeats).size !== previousHand.dealtSeats.length ||
         previousHand.dealtSeats.some(s => !Number.isInteger(s) || s < 1 || s > rules.maxSeats)) throw new Error('missing or invalid blind lineage');
-    blindPlacement = nextButtonFromBlindLineage({
-      maxSeats: rules.maxSeats, occupiedSeats: seats.map(s => s.seat),
-      previousDealtSeats: previousHand.dealtSeats, previousButtonSeat: previousHand.buttonSeat,
-      previousSbPosition: previousHand.sbSeat ?? previousHand.sbPosition ?? null,
-      previousBbSeat: previousHand.bbSeat,
-    });
+    if (confirmedPlacement) {
+      const occupied = seats.map(s => s.seat), nextAfter = (seat: number) => occupied.find(value => value > seat) ?? occupied[0];
+      const button = confirmedPlacement.buttonSeat;
+      const sbSeat = occupied.length === 2 ? button : nextAfter(button), bbSeat = nextAfter(sbSeat);
+      const knownBb = Number.isInteger(previousHand.bbSeat) && previousHand.bbSeat >= 1 && previousHand.bbSeat <= rules.maxSeats
+        && previousHand.dealtSeats.includes(previousHand.bbSeat);
+      if (typeof confirmedPlacement.decisionId !== 'string' || !confirmedPlacement.decisionId.trim() ||
+          confirmedPlacement.handNo !== context.expectedHandNo || confirmedPlacement.roundNo !== authority.roundNo ||
+          confirmedPlacement.runtimeEpoch !== authority.runtimeEpoch || confirmedPlacement.tableEpoch !== authority.tableEpoch ||
+          !Number.isInteger(button) || button < 1 || button > rules.maxSeats ||
+          (occupied.length === 2 && !occupied.includes(button)) ||
+          confirmedPlacement.sbSeat !== sbSeat || confirmedPlacement.sbPosition !== sbSeat || confirmedPlacement.bbSeat !== bbSeat ||
+          confirmedPlacement.deadButton !== !occupied.includes(button) || confirmedPlacement.deadSb !== false ||
+          (knownBb && bbSeat !== nextAfter(previousHand.bbSeat))) throw new Error('invalid confirmed blind placement');
+      blindPlacement = { buttonSeat: button, sbSeat, bbSeat, deadButton: confirmedPlacement.deadButton, deadSb: false };
+    } else {
+      blindPlacement = nextButtonFromBlindLineage({
+        maxSeats: rules.maxSeats, occupiedSeats: seats.map(s => s.seat),
+        previousDealtSeats: previousHand.dealtSeats, previousButtonSeat: previousHand.buttonSeat,
+        previousSbPosition: previousHand.sbSeat ?? previousHand.sbPosition ?? null,
+        previousBbSeat: previousHand.bbSeat,
+      });
+    }
     if (!blindPlacement) throw new Error('blind lineage requires placement confirmation');
   }
   const built = createHand({
@@ -98,9 +121,9 @@ export function buildTournamentHand(context: TournamentStartContext, handId: str
   }, [...deck], inputs);
   if (built.error) throw new Error(`tournament hand build rejected: ${built.error}`);
   const posted = built.events.find(event => event.type === 'blinds_posted');
-  const sbPosition = blindPlacement
+  const sbPosition = confirmedPlacement?.sbPosition ?? (blindPlacement
     ? inputs.length === 2 ? blindPlacement.sbSeat : previousHand?.bbSeat
-    : posted?.payload.sbSeat;
+    : posted?.payload.sbSeat);
   if (typeof sbPosition !== 'number' || !Number.isInteger(sbPosition) || sbPosition < 1 || sbPosition > rules.maxSeats) {
     throw new Error('missing recorded small blind position');
   }

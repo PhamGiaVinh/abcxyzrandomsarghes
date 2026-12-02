@@ -49,7 +49,17 @@ export interface PrivateHandState extends PublicHandState {
 
 export function toPublicView(state: HandState): PublicHandState {
   return {
-    config: { ...state.config, ...(state.config.bigBlindAnte ? { bigBlindAnte: { ...state.config.bigBlindAnte } } : {}) },
+    config: {
+      ...state.config,
+      ...(state.config.bigBlindAnte ? { bigBlindAnte: { ...state.config.bigBlindAnte } } : {}),
+      ...(state.config.blindPlacement ? { blindPlacement: {
+        buttonSeat: state.config.blindPlacement.buttonSeat,
+        sbSeat: state.config.blindPlacement.sbSeat,
+        bbSeat: state.config.blindPlacement.bbSeat,
+        deadButton: state.config.blindPlacement.deadButton,
+        deadSb: state.config.blindPlacement.deadSb,
+      } } : {}),
+    },
     street: state.street,
     board: [...state.board],
     seats: state.seats.map((s) => ({

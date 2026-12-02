@@ -109,6 +109,13 @@ export function deserializeAuthoritative(
       buttonSeat: wire.config.buttonSeat,
       sb: parseChip(wire.config.sb),
       bb: parseChip(wire.config.bb),
+      ...(wire.config.blindPlacement ? { blindPlacement: {
+        buttonSeat: wire.config.blindPlacement.buttonSeat,
+        sbSeat: wire.config.blindPlacement.sbSeat,
+        bbSeat: wire.config.blindPlacement.bbSeat,
+        deadButton: wire.config.blindPlacement.deadButton,
+        deadSb: wire.config.blindPlacement.deadSb,
+      } } : {}),
       ...(wire.config.bigBlindAnte ? { bigBlindAnte: {
         amount: parseChip(wire.config.bigBlindAnte.amount),
         priority: wire.config.bigBlindAnte.priority,

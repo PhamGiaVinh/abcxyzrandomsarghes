@@ -114,4 +114,67 @@ describe('shared authoritative tournament hand builder', () => {
     expect(third.state.config.blindPlacement).toEqual({ buttonSeat: 6, sbSeat: 8, bbSeat: 9, deadButton: true, deadSb: false });
     expect(checkInvariants(third.state, 4000n)).toEqual([]);
   });
+
+  it('uses the server-confirmed positions for the exact merged pending hand', () => {
+    const input = { ...context(), confirmedPlacement: {
+      decisionId: '20050000-0000-4000-8000-000000000395', handNo: '2', roundNo: '2', runtimeEpoch: '2', tableEpoch: '3',
+      buttonSeat: 3, sbPosition: 7, sbSeat: 7, bbSeat: 1, deadButton: false, deadSb: false,
+    } };
+    input.expectedHandNo = '2'; input.authority.roundNo = '2'; input.authority.tableEpoch = '3';
+    input.seats = [1, 2, 3, 7].map(seat => ({ entryId: `e${seat}`, entryEpoch: '2', playerId: `p${seat}`, seat, stack: '1000' }));
+    input.previousHand = { handNo: '1', buttonSeat: 3, sbSeat: 3, bbSeat: 7, dealtSeats: [3, 7] };
+    const before = structuredClone(input), built = buildTournamentHand(input, 'merged', makeDeck());
+    expect(built.state.config.blindPlacement).toEqual({ buttonSeat: 3, sbSeat: 7, bbSeat: 1, deadButton: false, deadSb: false });
+    expect(built.events.find(e => e.type === 'blinds_posted')?.payload).toMatchObject({ sbSeat: 7, sbPosition: 7, bbSeat: 1 });
+    expect(checkInvariants(built.state, 4000n)).toEqual([]);
+    expect(input).toEqual(before);
+  });
+
+  it('uses confirmed heads-up positions when the previous BB has left', () => {
+    const input = { ...context(), confirmedPlacement: {
+      decisionId: '20050000-0000-4000-8000-000000000395', handNo: '2', roundNo: '2', runtimeEpoch: '2', tableEpoch: '1',
+      buttonSeat: 2, sbPosition: 2, sbSeat: 2, bbSeat: 1, deadButton: false, deadSb: false,
+    } };
+    input.expectedHandNo = '2'; input.authority.roundNo = '2';
+    input.previousHand = { handNo: '1', buttonSeat: 1, sbSeat: 2, bbSeat: 3, dealtSeats: [1, 2, 3] };
+    const built = buildTournamentHand(input, 'heads-up', makeDeck());
+    expect(built.state.buttonSeat).toBe(2);
+    expect(built.state.config.blindPlacement?.bbSeat).toBe(1);
+    expect(built.events.find(e => e.type === 'blinds_posted')?.payload.sbPosition).toBe(2);
+    expect(checkInvariants(built.state, 1150n)).toEqual([]);
+  });
+
+  it('honors a confirmed dead button across sparse occupied seats', () => {
+    const input = { ...context(), confirmedPlacement: {
+      decisionId: '20050000-0000-4000-8000-000000000395', handNo: '2', roundNo: '2', runtimeEpoch: '2', tableEpoch: '1',
+      buttonSeat: 6, sbPosition: 8, sbSeat: 8, bbSeat: 9, deadButton: true, deadSb: false,
+    } };
+    input.expectedHandNo = '2'; input.authority.roundNo = '2';
+    input.seats = [1, 4, 8, 9].map(seat => ({ entryId: `e${seat}`, entryEpoch: '1', playerId: `p${seat}`, seat, stack: '1000' }));
+    input.previousHand = { handNo: '1', buttonSeat: 4, sbSeat: 4, bbSeat: 8, dealtSeats: [4, 8] };
+    const built = buildTournamentHand(input, 'dead-button', makeDeck());
+    expect(built.state.config.blindPlacement).toEqual({ buttonSeat: 6, sbSeat: 8, bbSeat: 9, deadButton: true, deadSb: false });
+    expect(checkInvariants(built.state, 4000n)).toEqual([]);
+  });
+
+  it('refuses stale or malformed confirmation metadata instead of ignoring it', () => {
+    const input = { ...context(), confirmedPlacement: {
+      decisionId: '20050000-0000-4000-8000-000000000395', handNo: '2', roundNo: '2', runtimeEpoch: '2', tableEpoch: '1',
+      buttonSeat: 2, sbPosition: 2, sbSeat: 2, bbSeat: 1, deadButton: false, deadSb: false,
+    } };
+    input.expectedHandNo = '2'; input.authority.roundNo = '2';
+    input.previousHand = { handNo: '1', buttonSeat: 1, sbSeat: 1, bbSeat: 2, dealtSeats: [1, 2] };
+    for (const change of [{ tableEpoch: '99' }, { roundNo: '1' }, { handNo: '3' }, { runtimeEpoch: '1' }, { decisionId: '' },
+      { sbSeat: 9 }, { bbSeat: 2 }, { deadButton: true }, { sbPosition: 1 }]) {
+      expect(() => buildTournamentHand({ ...input, confirmedPlacement: { ...input.confirmedPlacement, ...change } }, 'invalid', makeDeck())).toThrow(/confirmed/i);
+    }
+  });
+
+  it('refuses a confirmation attached to the initial hand', () => {
+    const input = { ...context(), confirmedPlacement: {
+      decisionId: '20050000-0000-4000-8000-000000000395', handNo: '1', roundNo: '1', runtimeEpoch: '2', tableEpoch: '1',
+      buttonSeat: 1, sbPosition: 1, sbSeat: 1, bbSeat: 2, deadButton: false, deadSb: false,
+    } };
+    expect(() => buildTournamentHand(input, 'initial', makeDeck())).toThrow(/confirmed/i);
+  });
 });

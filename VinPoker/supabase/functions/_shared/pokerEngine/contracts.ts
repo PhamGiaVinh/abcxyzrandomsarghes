@@ -23,7 +23,7 @@
 
 import type {
   ActionType, Action, Card, HandEvent, HandEventType, HandState, LegalActions,
-  SeatStatus, Street,
+  SeatStatus, Street, TournamentBlindPlacement,
 } from './types.ts';
 import { legalActions } from './betting.ts';
 import { toPublicView, toPrivateView } from './views.ts';
@@ -162,6 +162,7 @@ export interface WireHandConfig {
   sb: ChipString;
   bb: ChipString;
   bigBlindAnte?: { amount: ChipString; priority: 'blinds_first' | 'ante_first'; seat?: number };
+  blindPlacement?: TournamentBlindPlacement;
   schemaVersion: number;
 }
 
@@ -268,6 +269,13 @@ function wirePublicFromView(view: PublicHandState): WirePublicHandState {
       buttonSeat: view.config.buttonSeat,
       sb: chipToString(view.config.sb),
       bb: chipToString(view.config.bb),
+      ...(view.config.blindPlacement ? { blindPlacement: {
+        buttonSeat: view.config.blindPlacement.buttonSeat,
+        sbSeat: view.config.blindPlacement.sbSeat,
+        bbSeat: view.config.blindPlacement.bbSeat,
+        deadButton: view.config.blindPlacement.deadButton,
+        deadSb: view.config.blindPlacement.deadSb,
+      } } : {}),
       ...(view.config.bigBlindAnte ? { bigBlindAnte: {
         amount: chipToString(view.config.bigBlindAnte.amount),
         priority: view.config.bigBlindAnte.priority,

@@ -10444,6 +10444,13 @@
       "sha256": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec",
       "domain": "satellite-native-canonical-hand-boundary-moves-and-current-receipt-authority",
       "reason": "Exact native canonical movement, epoch and retired-zero evidence foundation only. No production apply approved; explicit blind placement after ambiguous handoff, actual Edge/Auth/HTTP/WS/UI and final release qualification remain required."
+    },
+    {
+      "version": "20270128000395",
+      "filename": "20270128000395_satellite_blind_confirmation_v1.sql",
+      "sha256": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999",
+      "domain": "satellite-native-explicit-blind-confirmation-and-lossless-placement-wire",
+      "reason": "Native current-authority immutable TD button confirmation and actual post-merge/HU continuation only. Production apply not approved; actual manual/automatic Edge, Auth/HTTP/WS/UI and final release qualification still required."
     }
   ],
   "floorActiveAllowlist": [
