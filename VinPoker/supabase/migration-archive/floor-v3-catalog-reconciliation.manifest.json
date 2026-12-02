@@ -10437,6 +10437,13 @@
       "sha256": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d",
       "domain": "satellite-native-canonical-floor-table-links-and-recorded-blind-lineage",
       "reason": "Exact native Floor table/session/seat mapping and blind-metadata foundation only. No production apply approved; final CRITICAL package still needs hand-boundary moves, actual Edge/Auth/HTTP/WS/UI and release qualification."
+    },
+    {
+      "version": "20270128000394",
+      "filename": "20270128000394_satellite_hand_boundary_move_v1.sql",
+      "sha256": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec",
+      "domain": "satellite-native-canonical-hand-boundary-moves-and-current-receipt-authority",
+      "reason": "Exact native canonical movement, epoch and retired-zero evidence foundation only. No production apply approved; explicit blind placement after ambiguous handoff, actual Edge/Auth/HTTP/WS/UI and final release qualification remain required."
     }
   ],
   "floorActiveAllowlist": [

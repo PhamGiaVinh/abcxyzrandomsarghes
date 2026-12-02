@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "status": "NATIVE_MOVEMENT_AND_RECEIPT_RECOVERY_ONLY_NOT_RELEASE_QUALIFIED",
+  "migration": {
+    "path": "supabase/migrations/20270128000394_satellite_hand_boundary_move_v1.sql",
+    "normalizedSha256": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "migration393": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d",
+    "engine": "ge-1.7",
+    "unchangedBuilder": "0657e9e5c151451df2e32b8a58945842de988e2db781a7b2e7037cebdf6076e7",
+    "sourceCi": "f37d4eee38e3bc04a1708f2804b73abb48374281_ALL_APPLICABLE_SUCCESS_EXPECTED_SUPABASE_SKIP"
+  },
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install394_move_20261202",
+    "auth": "NATIVE_SQL_ROLE_SUBJECT_NOT_GOTRUE_HTTP"
+  },
+  "results": {
+    "canonicalMove": "ACTUAL_MOVE_PLAYER_SEAT_V4_HISTORY_SEAT_DRAW_RECEIPT_AND_ENTRY_POINTER_IN_SAME_TRANSACTION_WITH_EXISTING_ONLINE_ROW_AND_BINDING",
+    "authority": "ENTRY_EPOCH_AND_BOTH_AFFECTED_TABLE_EPOCHS_ADVANCE; OLD_RUNNER_AND_OLD_ENTRY_COMMANDS_REFUSED",
+    "bustedSlot": "GENUINE_ZERO_FINAL_SETTLEMENT_BINDING_AND_SEAT_SNAPSHOT_IMMUTABLE_BEFORE_SLOT_REUSE; NO_CANONICAL_HISTORY_OR_CHIP_LOSS",
+    "concurrency": "SAME_KEY_TWO_REAL_WAITERS_ONE_CANONICAL_MOVE_RECEIPT; DISTINCT_FLOOR_ACTORS_KEYS_ONE_MOVE_OTHER_STALE",
+    "recovery": "CURRENT_ROLE_AFTER_PRIVATE_AND_LEGACY_RECEIPT_LOCK_WAITS; SAME_ORIGINAL_MOVE_PROOF_AFTER_LOST_RESPONSE",
+    "legacyFix": "V2_V3_CACHED_MOVE_ROLE_RED_REPRODUCED_ROLLBACK; V2_V3_V4_CACHED_AND_FINAL_SUCCESS_CURRENT_ROLE_CHECKS; UNACTIVATED_LEGACY_VALID_MOVE_PRESERVED",
+    "handBoundary": "PENDING_AND_RUNNING_HAND_REFUSE_MOVEMENT; WRONG_ACTOR_TOUR_ENTRY_TABLE_RUNTIME_ROUND_AND_OCCUPIED_SEAT_REFUSED",
+    "postMoveJourney": "F18_NEW_RUNNER_AND_REAL_ROUNDS4_5_THEN_FULL_FIVE_ENTRY_RESULT_ACTUAL_CLOSE_THREE_TICKETS_WITH_RETIRED_ZERO_PROOF;100000_CHIPS_CONSERVED",
+    "crossTable": "F20_TWO_REAL_INITIAL_HANDS_TWO_CANONICAL_MOVES_TO_ONE_TABLE; SINGLETON_ROUND_REFUSED; EMPTY_SOURCE_AND_EXPLICIT_FLOOR_PHYSICAL_CLOSE; NEXT_HAND_NEEDS_TD_PLACEMENT_NOT_GUESSED",
+    "financialHistory": "ACTUAL_WALLET_LEDGER_AND_SATELLITE_TABLE_DIGESTS_UNCHANGED_DURING_CROSS_TABLE_MOVES",
+    "runtimeRollback": "INJECTED_FINAL_PRIVATE_RECEIPT_FAULT_RESTORES_CANONICAL_SEATS_ENTRIES_SESSIONS_ONLINE_BINDINGS_EPOCHS_RECEIPTS_HISTORY_AND_RETIREMENT_EXACTLY",
+    "cleanInstall": {
+      "oldFunctions": 1484,
+      "newFunctions": 5,
+      "changedOldFunctions": [
+        "online_tournament_private.guard_bound_write_v1()",
+        "online_tournament_private.guard_canonical_write_v1()",
+        "online_tournament_private.assert_physical_table_v1(p_table_id uuid)",
+        "online_tournament_private.assert_published_result_v1(p_tournament_id uuid, p_revision bigint)",
+        "online_tournament_private.review_round_v1(p_actor uuid, p_tournament_id uuid, p_runtime_epoch bigint, p_round_no bigint)",
+        "public.op_tournament_lock_result_v1(p_tournament_id uuid, p_case_id uuid, p_runtime_epoch bigint, p_ranked_entries jsonb, p_reason text, p_request_id uuid)",
+        "public.move_player_seat_v2(p_entry_id uuid, p_to_tournament_table_id uuid, p_to_seat_number integer, p_expected_source_revision bigint, p_expected_destination_revision bigint, p_request_id uuid)",
+        "public.move_player_seat_v3(p_entry_id uuid, p_to_tournament_table_id uuid, p_to_seat_number integer, p_expected_source_revision bigint, p_expected_destination_revision bigint, p_request_id uuid)",
+        "public.move_player_seat_v4(p_entry_id uuid, p_from_tournament_table_id uuid, p_from_table_session_id uuid, p_to_tournament_table_id uuid, p_to_table_session_id uuid, p_to_seat_number integer, p_expected_source_revision bigint, p_expected_destination_revision bigint, p_expected_source_epoch bigint, p_expected_destination_epoch bigint, p_reason text, p_request_id uuid)"
+      ],
+      "oldOwnersAclPreserved": true,
+      "matchesFunctionalPrototype": true
+    },
+    "installRollback": "FINAL_INSTALL_FAULT_AND_LATE_LEGACY_PARENT_DRIFT_BOTH_ATOMIC",
+    "privateAcl": {
+      "tables": 32,
+      "newFunctions": 5,
+      "newAuthenticatedOnlyPublicApi": 1,
+      "newPrivateHelpersNoClientAccess": 4,
+      "rls": true,
+      "retiredEvidenceImmutable": true
+    }
+  },
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    {
+      "name": "runtime394-move-red-v1.json",
+      "sha256": "fabf53c336d6d2898df2721dea0157855c8ac86f53fb446a00686b30088ff359",
+      "result": "EXPECTED_RED_MOVE_API_MISSING_LEGACY_CANONICAL_MOVE_FENCED_ALL_PROBES_ROLLED_BACK"
+    },
+    {
+      "name": "runtime394-move-probe-v2.json",
+      "sha256": "d3b998ab0f2937a05be74b7091b9bf57a4678dc926e3f1a378015d4bac182137",
+      "result": "PASS_NATIVE_REAL_CANONICAL_MOVE_RETIRES_BUSTED_SLOT_PROJECTION_AND_FULLY_ROLLS_BACK"
+    },
+    {
+      "name": "runtime394-move-contract-v1.json",
+      "sha256": "95ce7d4837bb4fb7cd1943fbd8a121c9fe57007d4a7ca4fd5d107f170bd369f8",
+      "result": "PASS_NATIVE_CANONICAL_MOVE_BUSTED_SLOT_REUSE_CONCURRENCY_CURRENT_AUTHORITY_AND_OLD_EPOCH_FENCES"
+    },
+    {
+      "name": "runtime394-post-move-journey-v1.json",
+      "sha256": "28b7956a62722306bdee8ae5a69ddf7c950b61cbe586898323d427d8518a70f8",
+      "result": "PASS_NATIVE_POST_MOVE_NEW_RUNNER_ENTRY_EPOCH_REAL_HANDS_FULL_COHORT_CLOSE_THREE_TICKETS_WITH_RETIRED_ZERO_PROOF"
+    },
+    {
+      "name": "runtime394-cross-table-merge-v1.json",
+      "sha256": "821c5af82cbc291aeca3b847ad303d05d5640d530943c730ad78967eab90c74f",
+      "result": "PASS_NATIVE_CROSS_TABLE_CANONICAL_MERGE_EMPTY_SOURCE_STALE_SESSION_AND_EXPLICIT_PLACEMENT_REQUIRED"
+    },
+    {
+      "name": "runtime394-final-fault-and-distinct-actors-v1.json",
+      "sha256": "64f83d7a760afb8ec3d3c110090cd04b348b64a4eb98ab174001654b43233e5b",
+      "result": "PASS_NATIVE_FINAL_MOVE_FAULT_EXACT_ROLLBACK_AND_TWO_DISTINCT_FLOORS_ONE_MOVE_OTHER_STALE"
+    },
+    {
+      "name": "runtime394-legacy-move-authority-red-v1.json",
+      "sha256": "680c7a0811553fae5d56c81a2f594860cdb8d31317532fb996a3b147b13b59e9",
+      "result": "EXPECTED_RED_LEGACY_V2_V3_CACHED_CANONICAL_MOVE_PROOF_IGNORES_REVOKED_FLOOR_ALL_ROLE_CHANGES_ROLLED_BACK"
+    },
+    {
+      "name": "runtime394-legacy-move-authority-green-v1.json",
+      "sha256": "59ed466e895ee7230fc9c64873b39f8282c31ef2c716af3e99cfb67543c0a530",
+      "result": "PASS_NATIVE_LEGACY_V2_V3_V4_MOVE_RECEIPTS_CURRENT_ROLE_REAL_WAIT_REVOCATION_AND_VALID_LEGACY_COMPATIBILITY"
+    },
+    {
+      "name": "runtime394-current-fresh-move-probe-v1.json",
+      "sha256": "4d4766fbb269092163e07e2e94bb9679b7d24d7a9b85674fa9b772b32f3c568d",
+      "result": "PASS_CURRENT_FULL_MOVE_WITH_ALL_LEGACY_FINAL_AUTHORITY_CHECKS_FRESH_CANONICAL_WRITE_ROLLED_BACK"
+    },
+    {
+      "name": "runtime394-current-archived-result-recovery-v1.json",
+      "sha256": "d0dbbbce51452fbdc17e3b066d207d6ed633efcf4320c13347c83e3e2dc07491",
+      "result": "PASS_CURRENT_FULL_COHORT_ARCHIVED_ZERO_PROJECTION_AND_REAL_EXISTING_THREE_TICKET_RECOVERY"
+    },
+    {
+      "name": "runtime394-clean-move-install-v1.json",
+      "sha256": "2f7e6a3a1c5a6b893d850c876a6719dc1fd9a19e24b6a762beef7ff87a6cd643",
+      "result": "PASS_FULL_CURRENT394_SOURCE_INSTALL_1484_OLD_OWNER_ACL_NINE_PINNED_DELTAS_FUNCTIONAL_PROTOTYPE_MATCH"
+    },
+    {
+      "name": "runtime394-atomic-install-v1.json",
+      "sha256": "a19baf1082a22471f6733a55cff8167c5fddc5efd633158ad56b9c2936c772be",
+      "result": "PASS_FULL394_ATOMIC_INSTALL_FAULT_ROLLS_BACK_ALL_NEW_OBJECTS_OLD_BODIES_ACL_AND_PERMIT_COLUMN"
+    },
+    {
+      "name": "runtime394-precondition-drift-v1.json",
+      "sha256": "2b410a32fde7cb580f56be84c16bbf96ee0e32278017e686173dbcfa5d65f104",
+      "result": "PASS_NATIVE_LATE_LEGACY_PARENT_DRIFT_REFUSED_ALL_NEW_OBJECTS_AND_PRIOR_FUNCTION_CHANGES_ROLLED_BACK"
+    },
+    {
+      "name": "runtime394-private-acl-v1.json",
+      "sha256": "849fcc3a51c6557ec24fad960b6561ed88386cf376b6bf83e4926f68e5b94d82",
+      "result": "PASS_NATIVE_FIVE_NEW_FUNCTION_EXACT_GRANTS_32_PRIVATE_TABLES_RLS_AND_IMMUTABLE_RETIRED_PROOF"
+    }
+  ],
+  "retainedFailures": [
+    "Initial native move probe referenced missing online_poker_seats.updated_at; transaction rolled back; actual schema inspected and corrected",
+    "Prototype helper update succeeded before an unrelated missing harness-script read; subsequent actual native probe confirmed function state",
+    "Earlier failed runtime/probe receipts remain inspectable"
+  ],
+  "remaining": [
+    "Explicit TD-controlled next-hand placement for ambiguous heads-up-to-multiplayer or previous-BB-removed handoff; F20 paused with round2 pending/zero new hand",
+    "Actual manual Edge and automatic runner integration using all current epoch/placement contracts",
+    "Actual GoTrue Auth/HTTP/WS/UI/privacy/reconnect/pilot and fresh final-source full journeys",
+    "Staff200 remains FAIL; original provenance/combined restore/final scoped production approval/exact served revision/roles/owner UAT"
+  ],
+  "productionApplied": false,
+  "edgeIntegrated": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC_ONLY",
+    "credentialContext": "PASS",
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}
