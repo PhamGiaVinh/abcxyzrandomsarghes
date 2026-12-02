@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "status": "NATIVE_LIFECYCLE_AND_CONTROLLED_WRITES_ONLY_NOT_RELEASE_QUALIFIED",
+  "migration": {
+    "path": "supabase/migrations/20270128000391_satellite_lifecycle_v1.sql",
+    "normalizedSha256": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "migration390": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
+    "engine": "ge-1.7",
+    "builderCommit": "ecb94c157a55edfd763addcc80f80d6b02e98f31"
+  },
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install391_action_v4_20261202",
+    "auth": "NATIVE_SQL_ROLE_SUBJECT_NOT_GOTRUE_HTTP"
+  },
+  "results": {
+    "clock": "CANONICAL_ACTIVATION_PAUSE_RESUME_FRESH_SERVER_EXPIRY_FROZEN_ROUND",
+    "receivedSeat": "CANONICAL_FLOOR_MARKERS_REQUIRED_BEFORE_HAND_START",
+    "concurrency": "TWO_REAL_PARENT_ROW_WAITERS_ONE_START_OR_ACTION_ONE_RECEIPT",
+    "recovery": "ORIGINAL_RECEIPT_AFTER_LOST_RESPONSE_AND_PAUSE_CURRENT_AUTHORITY_RECHECKED",
+    "entryFences": "WRONG_PLAYER_ENTRY_EPOCH_CONFIG_AND_LEGACY_CANONICAL_WRITER_REFUSED",
+    "legacyGlobalKey": "REAL_UNBOUND_ENGINE_ACTION_COLLISION_REFUSED_ZERO_TARGET_WRITES",
+    "settlement": "CANONICAL_ENTRY_PHYSICAL_SEAT_ONLINE_SEAT_HAND_SEAT_STACKS_MATCH",
+    "forcedStart": "FRESH_CANONICAL_50_CHIP_ENTRIES_START_AND_SETTLE_WITH_ZERO_ACTION_ROWS",
+    "h4hBoundary": "P1_P2_SURVIVE_P3_P4_BUST_SAME_ROUND_ZERO_EXTRA_HANDS_TD_BRIDGE_MISSING",
+    "sourceClosure": "UNCONTROLLED_OWNER_COMPLETION_REFUSED_UNACTIVATED_LEGACY_PRESERVED",
+    "walletAndChipLedger": "ACTUAL_PLAYER_ACCOUNTS_AND_CHIP_LEDGER_MATCH_PARENT390_BEFORE_SEPARATE_SHORT_FIXTURE",
+    "cleanInstall": {
+      "oldFunctions": 1441,
+      "newFunctions": 15,
+      "oldOwnersAclPreserved": true,
+      "intentionalDeltas": [
+        "public.auto_finalize_on_last_bust()",
+        "online_tournament_private.guard_bound_write_v1()",
+        "online_tournament_private.lock_table_scope_v1(p_actor uuid, p_table_id uuid)"
+      ],
+      "matchesFunctionalQualDatabase": true
+    },
+    "rollback": "INJECTED_FINAL_INSTALL_FAULT_RESTORES_ALL_OLD_FUNCTION_BODIES_ACL_TABLES_AND_PERMIT_SCHEMA",
+    "privateAcl": {
+      "privateTables": 19,
+      "rls": true,
+      "anonAuthenticatedServiceDirectWrites": false,
+      "publicApis": 6,
+      "exactRoleGrants": true
+    }
+  },
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    "runtime391-parent-lock-green-v1.json",
+    "runtime391-action-settlement-contract-v1.json",
+    "runtime391-second-table-settlement-contract-v1.json",
+    "runtime391-global-key-collision-green-v1.json",
+    "runtime391-action-financial-actual-tables-v1.json",
+    "runtime391-h4h-two-table-engine-red-v1.json",
+    "runtime391-forced-start-settlement-v1.json",
+    "runtime391-result-close-fence-green-v1.json",
+    "runtime391-clean-action-install-v4.json",
+    "runtime391-atomic-install-green-v1.json",
+    "runtime391-private-acl-v1.json"
+  ],
+  "remaining": [
+    "Hand-boundary moves, actor/table/entry/runner/session epoch handoff and complete blind lineage metadata",
+    "All-table H4H TD case and immutable ruling/result revision including equal and unequal stacks and both message orders",
+    "Canonical source close/report/ticket issuance, redemption races and corrections",
+    "Actual manual Edge and automatic runner start/commit integration",
+    "Actual GoTrue Auth/HTTP/WS/UI/privacy/reconnect/pilot; native mocks do not qualify these",
+    "Staff200 remains FAIL; final combined restore/release package/scoped production GO/exact served revision and owner UAT"
+  ],
+  "productionApplied": false,
+  "edgeIntegrated": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC",
+    "credentialContext": "PASS",
+    "guardTests": 49,
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}

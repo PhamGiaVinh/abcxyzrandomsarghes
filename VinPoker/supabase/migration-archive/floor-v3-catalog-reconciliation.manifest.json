@@ -10416,6 +10416,13 @@
       "sha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
       "domain": "satellite-canonical-table-and-runner-preparation",
       "reason": "Exact source-bound native foundation only. Production apply requires the final approved CRITICAL package; no playable lifecycle or hand activation is qualified here."
+    },
+    {
+      "version": "20270128000391",
+      "filename": "20270128000391_satellite_lifecycle_v1.sql",
+      "sha256": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9",
+      "domain": "satellite-funded-lifecycle-and-controlled-native-engine-writes",
+      "reason": "Exact source-bound native lifecycle/start/action/settlement foundation only. No production apply approved; final CRITICAL package still needs moves, TD/result/ticket bridge and actual Edge/Auth/HTTP/WS/UI qualification."
     }
   ],
   "floorActiveAllowlist": [
