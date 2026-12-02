@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "status": "READ_CONTEXT_REAL_HTTP_CURRENT_AUTHORITY_QUALIFIED_UI_AND_RELEASE_OPEN",
+  "sourceHead": "f36d7e2b10d65e7a4e3b6de11557aec78d93db0a",
+  "migration": {
+    "path": "supabase/migrations/20270128000400_satellite_role_ui_read_context_v1.sql",
+    "normalizedSha256": "dc6108343871b6b9254b4ed1e2ad449a9e94af2a1010407a46a29665be9f3a5d",
+    "frozen": true
+  },
+  "results": {
+    "oldFunctionBodiesOwnersAclUnchanged": 1504,
+    "newReadApis": 3,
+    "privateRlsTables": 36,
+    "currentRoleAfterWait": "Three actual REST calls denied42501 after current Floor role removed during parent wait; same valid JWT, exact role restored",
+    "privacy": "Six actual Auth actors; only own cards; Cashier denied; anon practice/missing explicit, controlled denied",
+    "canonicalLabels": "Canonical physical table number/name/ID checked",
+    "writes": "No new hand: WSL19 complete/paused retained",
+    "rollback": "Final install fault/table policy drift/last parent drift atomic; no partial APIs"
+  },
+  "evidence": [
+    {
+      "name": "real-network-396-v1/ui400-read-red-v1.json",
+      "sha256": "0fc120ceff3cd13c5ccc89c2a6691be42707bf12cbc9901a3397274c33926a76",
+      "result": "EXPECTED_RED400_MISSING_EXPLICIT_PLAY_MODE_AUTHORIZED_TOURNAMENT_INDEX_AND_EXPECTED_ACTOR_OWN_CARD_READ"
+    },
+    {
+      "name": "real-network-396-v1/ui400-read-green-v1.json",
+      "sha256": "0d05b7678e058e535c5f404fe40a011bda68e447d11763efc121a05bbfef744c",
+      "result": "PASS400_REAL_HTTP_EXPLICIT_MODE_CANONICAL_FLOOR_INDEX_EXPECTED_ACTOR_OWN_CARDS_ROLE_ANON_SPOOF_DENIAL_NO_GAME_WRITE"
+    },
+    {
+      "name": "real-network-396-v1/ui400-read-green-v2.json",
+      "sha256": "20f275d7c306881728877693708a9003f295f048f609822778538f3a5d91f20c",
+      "result": "PASS400_REAL_HTTP_EXPLICIT_MODE_CANONICAL_FLOOR_INDEX_EXPECTED_ACTOR_OWN_CARDS_ROLE_ANON_SPOOF_DENIAL_NO_GAME_WRITE"
+    },
+    {
+      "name": "real-network-396-v1/ui400-role-wait-v1.json",
+      "sha256": "550b2289ac38b6a61c7d1bdc98339d947d8d6b5026e8474f224fdd192609ddb2",
+      "result": "PASS400_ALL_THREE_REAL_HTTP_READS_DENY_AFTER_PARENT_WAIT_CURRENT_ROLE_REMOVAL_SAME_VALID_JWT"
+    },
+    {
+      "name": "real-network-396-v1/ui400-role-wait-v2.json",
+      "sha256": "705a8a6f283e58f557b502e2c8a6b4c3677b0fc9c26074a99f9d59fefe58fa0e",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/wsl-auth-sync399-v1.json",
+      "sha256": "2cc5f6c93b967a43efce53e69822c854d18e5d1451a8c1abd3ccde7efe38309b",
+      "result": "PASS_SIX_REAL_AUTH_SDK_SESSION_REFRESH_AND_HEADER_SYNC_NO_USER_TOKEN_MINT"
+    },
+    {
+      "name": "real-network-396-v1/ui400-role-wait-v3.json",
+      "sha256": "550b2289ac38b6a61c7d1bdc98339d947d8d6b5026e8474f224fdd192609ddb2",
+      "result": "PASS400_ALL_THREE_REAL_HTTP_READS_DENY_AFTER_PARENT_WAIT_CURRENT_ROLE_REMOVAL_SAME_VALID_JWT"
+    },
+    {
+      "name": "runtime400-clean-catalog-v2.json",
+      "sha256": "585b4b6a9ac5871ac222411a051a7fa4c12a7006bc2895a9704a9852ee63d664",
+      "result": "PASS400_V2_CLEAN_INSTALL_1504_OLD_FUNCTIONS_UNCHANGED_THREE_NEW_READ_APIS_CANONICAL_LABELS_MATCH_ACTUAL_WSL_HTTP"
+    },
+    {
+      "name": "runtime400-atomic-and-drift-v2.json",
+      "sha256": "cf6b5cb0dc12f5db6106da4a9a4c99844ebc12618ae764769d9845d69f702334",
+      "result": "PASS400_FINAL_INSTALL_FAULT_TABLE_POLICY_DRIFT_AND_LAST_PARENT_DRIFT_ATOMIC_NO_PARTIAL_READ_APIS"
+    }
+  ],
+  "retainedFailures": [
+    "v2 role-wait harness retained an expired actor header while SDK refreshed its session. Actual SDK getSession/refreshSession synchronized headers and WS auth; v3 all three cases passed with same valid JWT. No user JWT minted."
+  ],
+  "productionApplied": false,
+  "uiVerified": false,
+  "webVerified": false,
+  "ownerUatRecorded": false
+}

@@ -10479,6 +10479,13 @@
       "sha256": "8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da",
       "domain": "satellite-controlled-timeout-current-authority-server-deadline-and-immutable-proof",
       "reason": "Scoped isolated real HTTP fold/check, current-role receipt wait, natural deadline/lease, player-vs-two-sweeps race, fault rollback and clean catalog qualified. No production apply/Edge/cron/flag approved; complete WS/UI/break-linked journey, workload and final release remain open."
+    },
+    {
+      "version": "20270128000400",
+      "filename": "20270128000400_satellite_role_ui_read_context_v1.sql",
+      "sha256": "dc6108343871b6b9254b4ed1e2ad449a9e94af2a1010407a46a29665be9f3a5d",
+      "domain": "satellite-current-role-explicit-play-mode-floor-table-index-and-own-card-read",
+      "reason": "Isolated real Auth/HTTP current-role-after-lock wait, six actors, own-card privacy, canonical physical table labels, clean catalog and atomic fault/policy/dependency drift qualified. No production approval or UI journey qualification."
     }
   ],
   "floorActiveAllowlist": [

@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "status": "WSL_RESTORE_REAL_AUTH_HTTP_WAL_PRIVACY_ROLE_REVOKE_RECONNECT_PROTOCOL_QUALIFIED_UI_RELEASE_OPEN",
+  "sourceHead": "f36d7e2b10d65e7a4e3b6de11557aec78d93db0a",
+  "source": {
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "port": 5551,
+    "retained": true,
+    "phase": "paused",
+    "latestFixtureHand": 14
+  },
+  "target": {
+    "database": "vinpoker_e09_ws399_20261202",
+    "port": 5549,
+    "postgres": "17.11 Ubuntu",
+    "origin": "http://127.0.0.1:3182",
+    "realtime": 4008,
+    "plugin": "Existing verified wal2json2.7 with preexisting explicit allowlist; no install/server configuration change",
+    "latestFixtureHand": 19,
+    "phase": "paused"
+  },
+  "restore": {
+    "bytesStreamed": 9637798,
+    "backupFileWritten": false,
+    "credentialArtifactWritten": false,
+    "functions": 1504,
+    "exactFunctionSourceOwnerAcl": true,
+    "tables": 524,
+    "effectiveOwnerAclRls": true,
+    "logicalDataTables": 501,
+    "exactLogicalRows": true,
+    "publications": "Exact column coverage including NULL all-column semantics, row predicates, publication flags and owners",
+    "integrity": "Constraints/indexes/triggers/policies/views/sequences/current runtime role attributes match"
+  },
+  "retainedFailures": [
+    "Native shared reverse transport has8 connections; Realtime consumes additional connections. Initial native WS data probe had PGRST000 before game write; original14 retained.",
+    "Windows17.11 has no wal2json DLL and refuses an unapproved plugin. Original Realtime client/container stopped; no security control or hook bypass. Existing Linux17.11 has verified private plugin and explicit allowlist.",
+    "Streamed pg_dump/pg_restore both exited0; initial publication recreation refused actual row predicate instead of dropping it. Exact predicate/column/owner parity repair in only the new TEST copy passed.",
+    "pg_restore normalized redundant explicit owner-only default table ACL to NULL. Raw comparison failed; effective aclexplode/acldefault permissions, owners and RLS match without new grants."
+  ],
+  "evidence": [
+    {
+      "name": "runtime399-wsl-restore-v1.json",
+      "sha256": "4ce1b2afaef2ca3e8d9553d665e6bdb94b86085bb86a31752a82a6232fedf632",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime399-wsl-publication-parity-v1.json",
+      "sha256": "f3b069466f592a142949bb849d9bd0183f53ee295b0e8bdde9461ece2b43602d",
+      "result": "PASS399_WSL_EXACT_PUBLICATIONS_ALL_COLUMN_SEMANTICS_ROW_FILTERS_FLAGS_OWNERS_NO_APP_DATA_CHANGE"
+    },
+    {
+      "name": "runtime399-wsl-data-parity-v1.json",
+      "sha256": "294ee9d4ab0efc34a17d321dd8a36f5b2b644f43f781aeea3f081174f6e7d38b",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime399-wsl-data-parity-v2.json",
+      "sha256": "b6be95315069ddcc79c6344617a19d0e2beae8106c4204ae21698bc9dda6847d",
+      "result": "PASS399_NATIVE_TO_WSL_EXACT_FUNCTIONS_EFFECTIVE_TABLE_ACL_RLS_ALL_SCOPED_LOGICAL_ROWS_NO_SECRET_ARTIFACT"
+    },
+    {
+      "name": "runtime399-wsl-integrity-parity-v1.json",
+      "sha256": "e24cc6c1dde819d00bc90fc883fc41552e8aa0f9d2e45c99097e024fc09aa698",
+      "result": "PASS399_WSL_CONSTRAINT_INDEX_TRIGGER_POLICY_VIEW_SEQUENCE_AND_RUNTIME_ROLE_ATTRIBUTES_PARITY"
+    },
+    {
+      "name": "real-network-396-v1/start-wsl399-v1.json",
+      "sha256": "77bbd8f5c812e3a7b457b50bda2babe2b4f30658dcb4b6c4f9cc278324c4b623",
+      "result": "PASS399_WSL_REAL_GOTRUE_FIVE_NEW_LOGINS_GETUSER_REAL_REST_THREE_ORIGINAL_DENO_ENTRYPOINTS_READY"
+    },
+    {
+      "name": "real-network-396-v1/boot-realtime399-wsl-v1.json",
+      "sha256": "c28d8d6058d5dc38b06b1fcb89016bd0a11a4a9d701e8e5073c5bbc23263aff9",
+      "result": "REALTIME399_HTTP_READY_LOOPBACK_ONLY_NOT_YET_WS_QUALIFIED"
+    },
+    {
+      "name": "real-network-396-v1/ws-subscribe399-wsl-v1.json",
+      "sha256": "d90869bb6e68e08e58a3dfa5f13ded762a13d5013a0aa0b0d1f08f62cc2ba160",
+      "result": "PASS_FIVE_REAL_GOTRUE_SDK_WEBSOCKET_POSTGRES_SUBSCRIPTIONS_READY_DATA_RLS_DELIVERY_NOT_YET_QUALIFIED"
+    },
+    {
+      "name": "real-network-396-v1/ws-data399-wsl-v1.json",
+      "sha256": "28f3a84bba12d3e0b6ebe43607c2ff242288a9de9a5fa23533e3b197d236463b",
+      "result": "PASS399_REAL_WAL_SDK_INSERT_AND_SETTLED_UPDATE_FOUR_AUTHORIZED_ROLES_CASHIER_ZERO_ROWS_EVENTS_OWN_CARDS_ONLY"
+    },
+    {
+      "name": "real-network-396-v1/ws-floor2-fixture399-v1.json",
+      "sha256": "01a1122bf833ce6010a173d36f0f03127df35a6e206680790bc722704db69026",
+      "result": "PASS_TEST_FIXTURE_SECOND_CURRENT_CLUB_FLOOR_REAL_AUTH_NO_PRODUCTION_OR_OWNER_INVITE_CLAIM"
+    },
+    {
+      "name": "real-network-396-v1/ws-role-revoke399-v1.json",
+      "sha256": "cf38048d57d59016e0a2875198f6bca1ce007493df267a5f4a8479dbaf069add",
+      "result": "PASS399_REAL_WAL_CURRENT_FLOOR_ROLE_REVOKED_VALID_SAME_JWT_SOCKET_NO_UPDATES_EXACT_RESTORE_RECEIVES_NEXT_HAND_WITHOUT_REJOIN"
+    },
+    {
+      "name": "real-network-396-v1/ws-reconnect399-v1.json",
+      "sha256": "f21c7d9b5c083e58aa549eda6eb3dd682f4968ed64972f244605c995bd75fb58",
+      "result": "PASS399_REAL_SDK_DISCONNECT_MISSED_WAL_AUTH_REFRESH_REJOIN_SOURCE_RESYNC_WITHIN10S_THEN_NEW_WAL_60000_CHIPS_PROTOCOL_ONLY"
+    }
+  ],
+  "realAuth": "Five new real password logins/getUser against restored identities",
+  "edge": "Three original Deno entrypoints, only host bind changed",
+  "websocketDataVerified": true,
+  "uiVerified": false,
+  "productionApplied": false,
+  "ownerUat": false,
+  "remaining": [
+    "Actual Main/Ops role UI, authenticated table-mode/own-card read contracts, lease heartbeat and immutable intents",
+    "Full browser reconnect/background/sleep/scope-change and full final-source Satellite/result/ticket journeys/pilot",
+    "Staff200 FAIL, provenance/combined restore, exact production target/catalog/backup/scoped approval/served revision/roles and owner UAT"
+  ],
+  "results": {
+    "wal": "Four authorized roles actually receive hand15 INSERT and settled UPDATE; Cashier receives0rows/0events; secret tables inaccessible and only actor-own two cards match server secrets; no private fields in WAL",
+    "currentRole": "Floor1 current role removed while same JWT and socket remain; second real Floor operates16 and valid old Floor receives no new state. Exact TEST role restored, same token/socket receives17 without rejoin",
+    "reconnect": "Deliberately disconnected P2 real SDK socket misses18 while HTTP/other viewers continue. Actual GoTrue refresh/getUser, new channel and authoritative latest18/version1 resync in410.254ms, then real19 WAL delivery. Protocol-only, not DOM/p95/pilot",
+    "chips": "60000 throughout; WSL19complete/paused, nativeoriginal14complete/paused",
+    "testActor": "Second real Auth account granted a narrow TEST club Floor row; no global role/policy change, production mutation or owner invitation UI claim"
+  },
+  "sourceFiles": {
+    "supabase/functions/online-poker-action/index.ts": "c965d0661c99a6b9ea635d8cba6b1ec45c83717d96d0bb4cbff2f63d47bbae06",
+    "supabase/functions/_shared/pokerRuntime/dealTournamentHand.ts": "d2ccf75c0407b9631d8ddb67d7b9ad5f55d1598d7ea12b15d9c7ceaaa53a3433",
+    "supabase/functions/_shared/pokerRuntime/tournamentActions.ts": "ed09c29e8095c1e954f39e07c2c26d6abdc4fb1ca390d4fad7214dbcf2e27ad0",
+    "supabase/functions/_shared/pokerRuntime/tournamentTimeouts.ts": "d5a7b0761f7bc75d518344a999f95b8f855feebc86d566d3caa909332aae2f5b",
+    "supabase/functions/_shared/pokerAdapter/serialize.ts": "c8c9cb6a8c33969d5019ad8858a7eec570f44fdfcdcc15bcb771371c816ee609",
+    "supabase/functions/_shared/pokerEngine/hand.ts": "f41116878520c1c19681a1cc08a0d81c5e896afac9d325f927e482eb762d612b",
+    "supabase/functions/_shared/pokerRuntime/tableRunner.ts": "cccc463f2e21a039d17635c57107a04b6e968957da4416986b47f25c26191698"
+  }
+}
