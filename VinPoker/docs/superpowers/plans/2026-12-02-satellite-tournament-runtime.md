@@ -1,0 +1,105 @@
+# Satellite tournament runtime implementation plan
+
+**Execution:** One writer, implement and verify each task in order using the project's Superpowers workflow. No delegation or routine owner plan gate.
+
+**Goal:** Connect verified tournament entries to the existing online engine, run one/multiple-table TEST tournaments, stop correctly at the Satellite boundary, record TD rulings, and redeem exactly the resulting tickets.
+
+**Architecture:** Reuse the existing engine, persistence, private-hole projections, Cashier entries and Satellite funding/issuance/redemption. Add a server-owned tournament lifecycle and explicit entry/table/seat bindings. Tournament round and runner authority must be checked by the actual persistence paths, including the automatic runner, rather than by UI buttons alone.
+
+**Stack:** Existing PostgreSQL17/Supabase RPCs, Deno online-poker-action and shared pokerRuntime, React. No new package or parallel poker engine.
+
+**Spec:** D:/Quy trình/deliverables/VBacker-ke-hoach-hoan-tat-2026-12-01.md E09/E10 and C:/Users/Lenovo/.codex/attachments/43b064a8-2395-4a46-86c8-4743c84fdb23/pasted-text-1.txt Goal6.
+
+## Verified starting point
+
+- Read-only local catalog: D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/satellite-current-catalog-v1.json and satellite-runtime-dependencies-v1.json. Database vinpoker_e09_deno_20261201, dedicated PostgreSQL5549; no production metadata claim.
+- Online tables currently bind club/host, seats bind table/user, hands bind table. Catalog has no tournament/entry bridge or H4H barrier relations. Existing Satellite issuance/redemption APIs are present. Their canonical bodies are under supabase/pending-migrations; remote-history receipt files do not substitute for definitions.
+- Existing actual HTTP/WS action/privacy/recovery cases are scoped evidence, not a completed Satellite tournament. Preserve them and qualify their dependencies.
+- Integration source2164e007a is9520/E08 plus the Dealer checkout-read correction. The standalone correction is merged as3df978f30f22437c8823e25fb6d212a446f762cd via PR1864, but production delivery is not verified.
+
+## Constraints
+
+- Server/DB owns money, chips, cards, results, round membership and current runner authority. Clients submit intent only.
+- Preserve all historical financial/audit/ticket/entry records and old migrations. New migrations must be CLI-scaffolded, collision-checked and catalog-pinned before qualification; no guessed existing signatures.
+- Freeze rules, funding/award-plan revision and level/button/ante policy before the first hand. Exact level configuration must reach the actual engine, including short antes and heads-up.
+- All busts in one H4H round that affect tickets require TD resolution, regardless of stack equality or arrival order. No tickets before all tables finish and the ruling is locked. Fixture explicitly chooses P3 with a reason.
+- Stop dealing when three eligible survivors can receive the three tickets without dispute. Extra hands must equal zero.
+- Entry movement is between hands only; old table/seat/runner commands cannot mutate either session afterward. Recheck actor/club/lease after lock waits and before returning a receipt.
+- No hidden cards or undealt deck in public HTTP/WS/metadata/evidence. Preserve private engine storage/projections.
+- Unknown-response retries recover the original receipt; different request IDs cannot duplicate a hand, entry or ticket redemption. No client-computed prize/chip settlement.
+- Native/mock tests alone do not qualify HTTP/WS/UI. Synthetic fixtures do not establish production/pilot capacity.
+- Full staff workload failures,100ms schedule gate,5s cadence,200 samples/type and2s/3s p95 remain unchanged. New runtime work does not relabel those runs.
+- Production remains untouched until the final approved CRITICAL package; do not use another channel to circumvent denied production metadata access or a protection gate.
+
+## Task1 — Pin the actual persistence and runner contracts
+
+- [ ] Read only op_start_hand, op_submit_action, op_load_action_context, runner and settlement definitions plus their triggers/ACL/constraints from the isolated catalog. Match available source definitions and record gaps/hash drift.
+- [x] Trace both online-poker-action.handleStart and _shared/pokerRuntime/dealNextHand.ts/tableRunner.ts. Identify every actual start/commit path and where settled stacks are authoritative.
+- [ ] Trace the existing locked award plan, issue_v2 and correction/reversal contract. Verify whether result revision, played-entry383 and all-round completion are currently enforced; do not infer from names.
+- [ ] Record a failing executable fixture for the absent tournament/entry binding and round gate before adding production code. Retain original failure evidence.
+
+## Task2 — Authoritative registration/seat bridge and frozen rules
+
+- [ ] CLI-scaffold the next free migration, then check origin/main/current worktree/catalog collisions before choosing the project's ordered slot. Add only required lifecycle, immutable rules revision, entry binding and receipt objects.
+- [ ] Admit only paid/eligible canonical entries from the same club/tournament; bind each to exactly one online seat and user, with no open-table wallet conversion. Refuse duplicate/live bindings, wrong actor/tenant, unconfirmed/cancelled entries and mismatched frozen rules.
+- [ ] Use existing canonical Cashier and registration paths for the fixture; freeze a funded three-ticket plan before play. Never construct fake successful receipts.
+- [ ] Verify concurrency, retry, lost ACK and conservation in native transactions. Preserve the original registration and chip lineage.
+
+## Task3 — Actual engine authority and safe table handoff
+
+- [ ] Add explicit runner/session epochs and a bounded lease with authoritative takeover. Legacy open-table behavior remains scoped to unbound tables.
+- [ ] Fence actual hand starts and commits for bound tables, including scheduled automatic starts. A client-side or Edge-only check is insufficient. Choose lock ordering after reading existing commit code.
+- [ ] Supply frozen blind/ante/button configuration to createHand on every path. Test heads-up, short ante, two all-ins, side pot and timeout using actual persisted state.
+- [ ] Move a bound entry only at the allowed completed-hand boundary; advance relevant epochs and invalidate the old seat. Delayed old-runner/table commands must leave hand/turn/stacks unchanged.
+
+## Task4 — H4H barrier, TD ruling and immutable results
+
+- [ ] Freeze round table/hand membership and starting stacks. Collect authoritative settled outcomes, independent of message order; reject partial/duplicate/old-round submissions.
+- [ ] Wait for all round tables. If busts affect tickets, create an auditable TD case and block both deal paths and issuance. Equal and unequal starting stacks both remain TD cases.
+- [ ] Record current-authority TD ruling/reason and immutable ranked result revision. Fixture awards P1/P2/P3, never P4. Retry returns the same ruling/issuance.
+- [ ] With exactly three eligible survivors and no dispute, finalize without another hand. Bind existing issuance to the locked result revision, preserving existing funding guards.
+
+## Task5 — Actual user surfaces and redemption/correction
+
+- [ ] Extend existing tournament/Satellite surfaces with the server's lifecycle, round waiting state, TD candidate evidence and explicit ruling action. Reuse existing components/contracts; no client ranking or automatic promotion.
+- [ ] Two Cashiers redeem one ticket using distinct request IDs: one effective destination entry/transfer, both can recover authoritative status.
+- [ ] Correct a result after the destination entry has received its seat: preserve entry and consumed ticket proof, block automatic reissue, create the required TD/owner/Cashier adjustment case. Test the pre-play audited reversal separately.
+- [ ] Actor/club changes, pending replies and revoked permissions must clear stale operational results while preserving unrelated club rights.
+
+## Task6 — Runtime qualification and release package
+
+- [ ] Run one full registration -> real Deno engine -> one/multiple tables -> locked result ->3tickets -> Cashier redemption fixture through actual Auth/HTTP/WS and role UI. Verify two devices against DB revisions and private/public payloads.
+- [ ] Run both H4H message orders with equal/unequal stacks, old runner takeover, old table intent, lost ACK and double redemption. Keep every error and missing outcome.
+- [ ] Report observed pilot tables/players/spectators/hands, click-to-own/peer p95 and failures; do not substitute prior HUD capacity or synthetic mock results.
+- [ ] Pin catalog/drift/ACL guards, rollback, migration/Edge/source hashes, flags and dependency order. Restore the combined candidate and recover already-issued receipts.
+- [ ] Add per-criterion evidence and exact-version scope to the Goal ledger. Prepare one concrete CRITICAL release request, then verify the approved hostname revision and real roles. Keep Goal open until every mandatory web criterion and handoff is satisfied.
+
+## Current external conditions
+
+- D has insufficient free storage for the frozen staff load admission. Windows C backup/restore works, but WSL NAT -> Windows private PostgreSQL connectivity timed out; the temporary server was stopped and HBA restored, with no firewall change. This is not permission to weaken workload admission or expose the DB.
+- Current Vercel connector cannot resolve the serving hostname/project; an asynchronous owner question requests the correct project/team. Existing protected deployment/preflight remains intact.
+- Original pre03 provenance, current production backup/catalog access and final production approval are still open. Continue independent implementation/TEST cases while these conditions remain.
+
+## Preparation checkpoint — native C TEST
+
+New390 is an uncommitted WIP preparation layer only: immutable rules/eligible-entry snapshots and actor-scoped request receipt. It creates no online table, seat or hand. Two canonical Cashier/Floor fixtures each have4entries and400000VND TEST movement. Native initial concurrency, cached/getter lock-wait revocation, exact recovery and frozen metadata tests passed. A full current-source clean install preserves1425old function bodies;9original engine/runner/Satellite bodies match the prior E09 database.
+
+Migration catalog currently FAILS because390is outside its active Floor allowlist; preserve this gate and qualify the eventual release-policy change explicitly. No release or completed runtime claim. Exact hashes, failed prototype runs and current limits: D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-preparation-checkpoint-v1.json.
+
+Actual old online SELECT policies are PUBLIC USING true. The next runtime binding work must add scoped privacy and legacy-operation fences before inserting any bound online rows. Both start paths also need the frozen level/ante adapter and current runner/session authority. Existing prepared ge-1.6/BBA fixtures are historical preparation tests only; do not rewrite their immutable snapshots or claim they can run antes.
+
+## Privacy checkpoint — native only
+
+Current390 adds private table-binding/viewer metadata, audited actor/request grants and revocations,6bound-only read predicates with drift preflight, explicit service SELECT policies, and table/seat/hand legacy-write triggers. Current own participant heartbeats and all unbound practice behavior are preserved. A pinned forward delta adds a bound-table gate to op_stand_up before its legacy ledger-key replay shortcut; other original bodies remain unchanged. Scope revalidation now checks current tournament club and the frozen runtime club before/after waits and returns. Actual RLS, grant/revoke/retry, wait revocation, cached-key and scope-change regressions passed natively; failed runs remain.
+
+Bound engine writes remain deliberately unavailable until the controlled authority path is implemented. No actual Auth/HTTP/WS/UI or playable-tournament proof. Exact source/evidence: D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-privacy-checkpoint-v1.json. Next: ante/level engine support and controlled real persistence, not further speculative changes to unrelated modules.
+
+## Ante and initial-settlement checkpoint — native TEST only
+
+Engine ge-1.7 adds opt-in schema2 big-blind ante, with the resolved live BB as payer and an explicit frozen blinds_first/ante_first policy. Dead ante is included in totalCommitted/gross pot, excluded from live call sizing and uncalled refunds, and kept in a separate main-pot layer when an ante-only all-in cannot contest live wagers. Decimal-string public persistence carries the policy and paid ante; resume rejects inconsistent paid amounts. Public projections and events retain the private-card boundary. No-ante schema1 state and event streams match the pinned2164 parent across160 legal lines/998 comparisons. The existing no-ante folded-overhang refund contract remains unchanged; the newly reachable ante-only survivor case retains folded dead money.
+
+Qualification:199tests/22files PASS, including320 short-stack action lines with conservation/resume checks, heads-up/dead SB/short priorities/side pots/folds/replay/timeout/payment event order. Scoped ESLint PASS. Engine TypeScript passes with explicit existing Vite ambient types; the stock engine command fails on ImportMeta.env declarations in unchanged featureFlags.ts, and its failed log is retained.
+
+Native PostgreSQL found an independent persisted-stack bug: a hand complete inside createHand stored final hand seats but left table seats at starting stacks. New390 now includes a second pinned forward function delta, op_start_hand, which locks seats, rejects stale preparation/hand numbers and settles an initially complete hand atomically. Actual wait tests cover cashout-first, start-first and duplicate-start; one cashout or hand is effective and150 chips are conserved. Five actual Node-engine/native-SQL ante cases prove initial and action settlement, exact action retry and persisted recovery; all five transaction fixtures roll back. These are not Deno/HTTP/WS tests. A fresh combined389 clone installs the full current390 and preserves1423 old function bodies, all old owners/ACL, with only the two pinned stand-up/start deltas and11new functions.
+
+Current bound tables still reject legacy starts/writes. No tournament activation, lease, move, H4H/TD/result/ticket bridge or UI has been implemented; prepared historical ge-1.6/BBA snapshots are not playable ge-1.7 fixtures. Current390 remains WIP and is not release-qualified. Catalog allowlist failure, full staff200, production release/revision and owner UAT remain open. Exact current hashes and retained failures are in runtime390-ante-checkpoint-v1.json beside the prior privacy checkpoint.

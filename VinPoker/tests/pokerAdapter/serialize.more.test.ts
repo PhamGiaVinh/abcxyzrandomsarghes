@@ -149,7 +149,7 @@ describe('adapter dbMap — pure row <-> engine maps', () => {
   });
 
   it('ENGINE_VERSION is the expected build tag', () => {
-    expect(ENGINE_VERSION).toBe('ge-1.6');
+    expect(ENGINE_VERSION).toBe('ge-1.7');
   });
 });
 

@@ -22,12 +22,28 @@ import { computeSidePots } from './pots.ts';
 export function checkInvariants(state: HandState, initialTotal?: bigint): string[] {
   const v: string[] = [];
   const seats = state.seats;
+  const ante = state.config.bigBlindAnte;
+  if (ante && (state.config.schemaVersion !== 2 || ante.amount <= 0n ||
+    !['blinds_first', 'ante_first'].includes(ante.priority) ||
+    !seats.some(s => s.seat === ante.seat))) v.push('invalid ante policy/schema/payer');
 
   // ── per-seat chip sanity ──
   for (const s of seats) {
     if (s.stack < 0n) v.push(`seat ${s.seat}: negative stack ${s.stack}`);
     if (s.committed < 0n) v.push(`seat ${s.seat}: negative committed ${s.committed}`);
     if (s.totalCommitted < 0n) v.push(`seat ${s.seat}: negative totalCommitted ${s.totalCommitted}`);
+    const paidAnte = s.anteCommitted ?? 0n;
+    if (paidAnte < 0n || paidAnte > s.totalCommitted || s.committed > s.totalCommitted - paidAnte ||
+      (s.anteCommitted !== undefined && (!ante || ante.seat !== s.seat || paidAnte > ante.amount))) {
+      v.push(`seat ${s.seat}: invalid ante contribution`);
+    }
+    if (ante?.seat === s.seat && s.anteCommitted === undefined) v.push(`seat ${s.seat}: missing ante contribution`);
+    if (ante?.seat === s.seat) {
+      const available = ante.priority === 'ante_first' ? s.startingStack :
+        (s.startingStack > state.config.bb ? s.startingStack - state.config.bb : 0n);
+      const expected = available < ante.amount ? available : ante.amount;
+      if (paidAnte !== expected) v.push(`seat ${s.seat}: ante differs from frozen starting-stack policy`);
+    }
     if (s.committed > s.totalCommitted) {
       v.push(`seat ${s.seat}: committed ${s.committed} > totalCommitted ${s.totalCommitted}`);
     }

@@ -19,6 +19,7 @@ export interface PublicSeat {
   stack: bigint;
   committed: bigint;
   totalCommitted: bigint;
+  anteCommitted?: bigint;
   status: SeatStatus;
   hasActedThisRound: boolean;
   canRaise: boolean;
@@ -48,7 +49,7 @@ export interface PrivateHandState extends PublicHandState {
 
 export function toPublicView(state: HandState): PublicHandState {
   return {
-    config: { ...state.config },
+    config: { ...state.config, ...(state.config.bigBlindAnte ? { bigBlindAnte: { ...state.config.bigBlindAnte } } : {}) },
     street: state.street,
     board: [...state.board],
     seats: state.seats.map((s) => ({
@@ -58,6 +59,7 @@ export function toPublicView(state: HandState): PublicHandState {
       stack: s.stack,
       committed: s.committed,
       totalCommitted: s.totalCommitted,
+      ...(s.anteCommitted !== undefined ? { anteCommitted: s.anteCommitted } : {}),
       status: s.status,
       hasActedThisRound: s.hasActedThisRound,
       canRaise: s.canRaise,
