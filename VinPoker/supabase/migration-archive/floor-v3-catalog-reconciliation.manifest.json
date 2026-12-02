@@ -10423,6 +10423,13 @@
       "sha256": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9",
       "domain": "satellite-funded-lifecycle-and-controlled-native-engine-writes",
       "reason": "Exact source-bound native lifecycle/start/action/settlement foundation only. No production apply approved; final CRITICAL package still needs moves, TD/result/ticket bridge and actual Edge/Auth/HTTP/WS/UI qualification."
+    },
+    {
+      "version": "20270128000392",
+      "filename": "20270128000392_satellite_result_bridge_v1.sql",
+      "sha256": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c",
+      "domain": "satellite-native-td-result-close-ticket-and-correction-bridge",
+      "reason": "Exact source-bound native result bridge only. No production apply approved; final CRITICAL package still needs hand-boundary moves, complete blind lineage, actual Edge/Auth/HTTP/WS/UI and release qualification."
     }
   ],
   "floorActiveAllowlist": [

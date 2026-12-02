@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "status": "NATIVE_RESULT_BRIDGE_ONLY_NOT_RELEASE_QUALIFIED",
+  "migration": {
+    "path": "supabase/migrations/20270128000392_satellite_result_bridge_v1.sql",
+    "normalizedSha256": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c",
+    "frozen": true,
+    "atomic": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY"
+  },
+  "dependencies": {
+    "migration390": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
+    "migration391": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9",
+    "engine": "ge-1.7"
+  },
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install392_result_20261202",
+    "auth": "NATIVE_SQL_ROLE_SUBJECT_NOT_GOTRUE_HTTP"
+  },
+  "results": {
+    "allTableBarrier": "ACTUAL_SETTLEMENTS_BEFORE_AUTOMATIC_CASE_CANONICAL_CLOCK_PAUSE",
+    "h4h": "FOUR_CANONICAL_EQUAL_UNEQUAL_BOTH_COMPLETION_ORDERS_TD_CHOOSES_P3_THREE_TICKETS_P4_ZERO",
+    "oneTable": "REAL_ENGINE_ONE_BUST_THREE_SURVIVORS_FINISH_CLOSE_ISSUE_REDEEM_RECEIVED_BEFORE_HAND",
+    "close": "ACTUAL_CASHIER_REPORT_400000_CASH_300000_SEPARATE_TICKET_LIABILITY_NO_FAKE_PRIZE_OR_PROFIT",
+    "recovery": "CURRENT_AUTHORITY_AFTER_REAL_ROW_WAIT_CACHED_RECEIPTS_AND_TWO_CASHIER_ONE_DESTINATION_ENTRY",
+    "correction": "POST_RECEIVED_SEAT_CASE_HELD_ACTUAL_CANONICAL_FINANCIAL_LINK_NO_AUTO_REISSUE_OR_HISTORY_OVERWRITE",
+    "unplayedReversal": "ACTUAL_OWNER_REVERSAL_ARCHIVES_UNTOUCHED_INITIAL_CHIP_PROJECTION_EFFECTIVE_STATUS_REVERSED",
+    "cleanInstall": {
+      "oldFunctions": 1456,
+      "newFunctions": 25,
+      "changedOldFunctions": [
+        "online_tournament_private.guard_clock_v1()",
+        "online_tournament_private.sync_clock_phase_v1()",
+        "online_tournament_private.guard_bound_write_v1()",
+        "online_tournament_private.guard_close_write_v1()",
+        "online_tournament_private.guard_canonical_write_v1()",
+        "public.satellite_get_issuance_v1(p_source_tournament_id uuid)",
+        "public.satellite_get_redemption_receipt_v1(p_request_id uuid)",
+        "public.satellite_redeem_ticket_v1(p_current_code uuid, p_request_id uuid, p_redeemed_for_player_id uuid, p_source_entry_id uuid)",
+        "public.satellite_approve_redemption_reversal_v1(p_ticket_id uuid, p_correction_request_id uuid, p_approved_reason text, p_request_id uuid)",
+        "public.op_tournament_start_hand_v1(p_authority jsonb, p_request_id uuid, p_state jsonb, p_deck jsonb, p_board_future jsonb, p_holes jsonb, p_events jsonb)"
+      ],
+      "oldOwnersAclPreserved": true,
+      "matchesFunctionalPrototype": true
+    },
+    "privateAcl": {
+      "tables": 27,
+      "newFunctions": 25,
+      "publicAuthenticatedOnly": 10,
+      "privateNoRoleAccess": 15
+    },
+    "rollback": "FINAL_INSTALL_FAULT_AND_WRONG_PARENT_SOURCE_DRIFT_REFUSED_ATOMICALLY"
+  },
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    {
+      "name": "runtime392-clean-result-install-v1.json",
+      "sha256": "b40ee439831c6a02c842a03ffa13a5e7f7864602cdbad747840ddcda30d48f98",
+      "result": "PASS_FULL_CURRENT392_SOURCE_INSTALL_1456_OLD_OWNER_ACL_TEN_PINNED_DELTAS_FUNCTIONAL_PROTOTYPE_MATCH"
+    },
+    {
+      "name": "runtime392-atomic-install-v1.json",
+      "sha256": "b15404e5a4a5a245566a845b42600112e333e8bccf12549e395aed7978233040",
+      "result": "PASS_FULL392_ATOMIC_INSTALL_FAULT_ROLLS_BACK_ALL_NEW_OBJECTS_OLD_BODIES_ACL_AND_PERMIT_COLUMN"
+    },
+    {
+      "name": "runtime392-precondition-drift-v1.json",
+      "sha256": "4da0db6e7dae67e80775964e95ae151a51fe6ae1ab7ec9a98f63a46eebbd0d94",
+      "result": "PASS_NATIVE_WRONG_PARENT_DEFINITION_REFUSED_AND_NEW_OBJECTS_ROLLED_BACK"
+    },
+    {
+      "name": "runtime392-private-acl-v1.json",
+      "sha256": "dd5aa983ea23a2f2e26a0b593f95e902e278b0597076ad69d165bc2f85b532a7",
+      "result": "PASS_NATIVE_25_NEW_FUNCTION_EXACT_GRANTS_EMPTY_SEARCH_PATH_27_PRIVATE_TABLES_RLS_NO_DIRECT_ROLE_ACCESS"
+    },
+    {
+      "name": "runtime392-review-contract-v2.json",
+      "sha256": "0f2435ae83d350bf076d82eae466fff479a9bb5abed6d998a0e9dcb8921f0d10",
+      "result": "PASS_NATIVE_TD_CASE_CONCURRENT_EXACT_REVIEW_CURRENT_AUTHORITY_AND_CLOCK_BOUNDARY"
+    },
+    {
+      "name": "runtime392-auto-final-review-v1.json",
+      "sha256": "4587a8ea374fbb13589c87cbe360439fd3c7edde17648cbd10378c7483922b14",
+      "result": "PASS_NATIVE_AUTO_TD_AFTER_ALL_SETTLEMENTS_CANONICAL_CLOCK_PAUSED_FINAL_FORCED_START_RECOVERY"
+    },
+    {
+      "name": "runtime392-lock-result-contract-v1.json",
+      "sha256": "65b7f0beec8306d738c5d313949267fc01ee9b3c2ff20a6abd42294bcf3c3fa9",
+      "result": "PASS_NATIVE_P3_TD_LOCK_CANONICAL_FINISH_CONCURRENCY_CURRENT_AUTHORITY_AND_IMMUTABILITY"
+    },
+    {
+      "name": "runtime392-financial-close-contract-v1.json",
+      "sha256": "eaa31df9b6c0935acaa5776cf10addc7d47ac81bba1cf0d65a10576d6a98583e",
+      "result": "PASS_NATIVE_REAL_FINANCIAL_CLOSE_CONCURRENCY_ACTUAL_CASH_AND_TICKET_LIABILITY_SEPARATE"
+    },
+    {
+      "name": "runtime392-result-issue-contract-v1.json",
+      "sha256": "e7f893de42c63f0fdf7c97f9b82b2b1ef0b11ffa57f53b77c71de5d91e7dde58",
+      "result": "PASS_NATIVE_OFFICIAL_THREE_TICKETS_CONCURRENCY_RESULT_BINDING_CURRENT_AUTHORITY_AND_ROLE_VIEWS"
+    },
+    {
+      "name": "runtime392-redemption-recovery-green-v1.json",
+      "sha256": "e69a7c4be6a34f09ae792ccdc76bb42030d6ce08c750fa620b3518636f02221f",
+      "result": "PASS_CURRENT_REDEMPTION_ROLES_EFFECTIVE_SCOPE_AND_PLAYED_VERSUS_INITIAL_PROJECTION_REVERSAL"
+    },
+    {
+      "name": "runtime392-reversed-issuance-status-green-v1.json",
+      "sha256": "29c5a860923ebd3cd2448a43f1673578054d4cedd08ca486ee8933dd3ab54390",
+      "result": "PASS_ISSUANCE_EFFECTIVE_REVERSAL_STATUS_AND_CODE_SUPPRESSION"
+    },
+    {
+      "name": "runtime392-redemption-v2-contract-v1.json",
+      "sha256": "0b18f3bb08d737f7b5a4ba4f17442d569dd8a399ec0a9d44194165f40c325e90",
+      "result": "PASS_NATIVE_SCOPE_BOUND_TWO_CASHIER_REDEMPTION_BOTH_REAL_PROOFS_AND_CURRENT_WAIT_AUTHORITY"
+    },
+    {
+      "name": "runtime392-result-correction-contract-v1.json",
+      "sha256": "8e1b46193d77686713b699c8c857eea7a91d04ae8b28049b3e270464527be683",
+      "result": "PASS_NATIVE_POST_PLAY_TD_CORRECTION_AND_CANONICAL_FINANCIAL_HOLD_WITHOUT_DESTINATION_OR_TICKET_REWRITE"
+    },
+    {
+      "name": "runtime392-one-table-journey-v3.json",
+      "sha256": "509f06404f919e07b62d233f72fdfa426c06226477c7599bacdd4eb073e5c49c",
+      "result": "PASS_NATIVE_ONE_TABLE_REAL_ENGINE_ONE_BUST_THREE_SURVIVORS_OFFICIAL_FINISH_CLOSE_THREE_TICKETS_NO_EXTRA_HAND"
+    },
+    {
+      "name": "runtime392-one-table-redemption-v1.json",
+      "sha256": "4d10447103d4e0dc4da0b0f8f11025acf256595450a0505a62696181672291ff",
+      "result": "PASS_NATIVE_ONE_TABLE_TICKET_ONE_DESTINATION_ENTRY_SAME_RECEIPT_RECOVERY_FLOOR_RECEIVED_BEFORE_HAND"
+    },
+    {
+      "name": "runtime392-h4h-v12-result-v2.json",
+      "sha256": "a2d90a93924b91eaad629207b5bef68956d70b7db8f0e345078012fd4df6fd07",
+      "result": "PASS_NATIVE_H4H_ALL_TABLE_BARRIER_TD_P3_THREE_TICKETS_EQUAL_FORWARD"
+    },
+    {
+      "name": "runtime392-h4h-v13-result-v1.json",
+      "sha256": "d26953184c02e9fbb3041edc9103ef6ac9cc51ce2bcd94835eed3d871fc1eccf",
+      "result": "PASS_NATIVE_H4H_ALL_TABLE_BARRIER_TD_P3_THREE_TICKETS_EQUAL_REVERSE"
+    },
+    {
+      "name": "runtime392-h4h-v14-result-v1.json",
+      "sha256": "fa5496ef6ccedfad81f69a73d715b7073285aa32d2b0d57a53717c0c6fd03809",
+      "result": "PASS_NATIVE_H4H_ALL_TABLE_BARRIER_TD_P3_THREE_TICKETS_UNEQUAL_FORWARD"
+    },
+    {
+      "name": "runtime392-h4h-v15-result-v1.json",
+      "sha256": "9203669e8e0a6ffbd5b32f6339d207219737ad59a5d9b0d83c46b235d60d216e",
+      "result": "PASS_NATIVE_H4H_ALL_TABLE_BARRIER_TD_P3_THREE_TICKETS_UNEQUAL_REVERSE"
+    }
+  ],
+  "retainedFailures": [
+    "Fixture bank reference containing spaces was invalid; no write; resumed same fixture with valid reference",
+    "One-table harness expected recorded instead of actual Floor confirmed; resumed existing activation",
+    "One-table final check used nonexistent ticket table; corrected read-only query without replaying writes",
+    "First equal-order matrix expected round status instead of actual refusal while awaiting TD; preserved and resumed existing case",
+    "Earlier runtime392 red/probe/install failures retained beside qualified results"
+  ],
+  "remaining": [
+    "Hand-boundary moves and complete recorded blind lineage metadata",
+    "Actual manual Edge and automatic runner start/action integration",
+    "Actual GoTrue Auth/HTTP/WS/UI/privacy/reconnect/pilot",
+    "Staff200 remains FAIL; final combined restore and release package",
+    "Scoped CRITICAL production approval, exact served hostname revision/role flows and owner UAT"
+  ],
+  "productionApplied": false,
+  "edgeIntegrated": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC_ONLY_REMOTE_LEDGER_NOT_QUALIFIED",
+    "credentialContext": "PASS",
+    "guardTests": 49,
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}
