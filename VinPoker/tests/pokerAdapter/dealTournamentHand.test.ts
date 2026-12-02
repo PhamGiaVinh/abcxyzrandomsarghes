@@ -17,6 +17,12 @@ const context: TournamentStartContext = {
 const admin = (rpc: AdminClient['rpc']) => ({ rpc, from: vi.fn(() => { throw new Error('No generic table/seat queries'); }) }) as AdminClient;
 
 describe('controlled shared manual/automatic deal', () => {
+  it('passes the click-time target to the service-only admission contract before dealing', async () => {
+    const rpc=vi.fn(async()=>({data:{status:'waiting',reason:'clock_not_running'},error:null})),deck=vi.fn(makeDeck);
+    expect(await dealTournamentHand(admin(rpc),authority,'request',deck,'2')).toMatchObject({status:'waiting'});
+    expect(rpc.mock.calls[0]).toEqual(['op_tournament_prepare_tick_v2',{p_authority:authority,p_request_id:'request',p_expected_hand_no:'2'}]);
+    expect(deck).not.toHaveBeenCalled();
+  });
   it('uses confirmed frozen positions and persists only through the controlled start', async () => {
     let captured: Record<string, unknown> | undefined;
     const rpc = vi.fn(async (name: string, params?: Record<string, unknown>) => {

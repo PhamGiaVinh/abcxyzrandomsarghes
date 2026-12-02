@@ -14,7 +14,7 @@ interface ActionFields {
 }
 export type TournamentIntent =
   | { op: 'tournament_start_hand'; expectedActorId: string; tableId: string; sessionId: string;
-      runtimeEpoch: string; tableEpoch: string; leaseEpoch: string; requestId: string }
+      runtimeEpoch: string; tableEpoch: string; leaseEpoch: string; requestId: string; expectedHandNo: string }
   | ({ op: 'tournament_submit_action' | 'get_tournament_action_receipt' } & ActionFields)
   | { op: 'tournament_legal_actions'; expectedActorId: string; handId: string; tournament: TournamentExpectation };
 type Json = (data: unknown, status?: number) => Response;
@@ -32,7 +32,7 @@ export async function handleTournamentAction(
     const result = await dealTournamentHand(admin, {
       tableId: body.tableId, actorId: uid, sessionId: body.sessionId,
       runtimeEpoch: body.runtimeEpoch, tableEpoch: body.tableEpoch, leaseEpoch: body.leaseEpoch,
-    }, body.requestId);
+    }, body.requestId, undefined, body.expectedHandNo);
     const http = result.status === 'failed' ? 409 : 200;
     log(result.status, { http, table_id: body.tableId });
     return json(result, http);

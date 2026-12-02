@@ -10507,6 +10507,13 @@
       "sha256": "ce3b48393a4564e2e40f21cdceba697c642cc58103439a6d7456c21003bbc17d",
       "domain": "satellite-current-role-original-start-readback-independent-of-runner-expiry",
       "reason": "Actual isolated Auth/HTTP expired original/alias readback, real precommit pending observation, completed-runtime absent proof, current-role parent/receipt/advisory wait revocation, privacy/no mutation, clean catalog/ACL, atomic/drift/parity and pinned rollback qualified. No production approval; linked final journeys/workload/release remain open."
+    },
+    {
+      "version": "20270128000404",
+      "filename": "20270128000404_satellite_waiting_start_admission_v1.sql",
+      "sha256": "1c52cb6d3d69796f2fa27ca4b52b84c562f3442be8cc2a320040749918c11c96",
+      "domain": "satellite-immutable-waiting-start-target-before-clock-and-blind-prerequisites",
+      "reason": "Actual isolated API and Main/Auth UI reproduction and forward fix: waiting original Start recovers another Floor's completed target without opening an extra hand; delayed first arrival, changed-key payload and future target fenced. Parent/admission/advisory role-wait denial, clean catalog/ACL, atomic/drift and pinned history-preserving rollback qualified. No production approval; final linked journeys, workload and release remain open."
     }
   ],
   "floorActiveAllowlist": [

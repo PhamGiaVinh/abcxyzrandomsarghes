@@ -37,7 +37,8 @@ export function parseTournamentLegal(value:unknown,frame:TournamentFrame):WireLe
 export function captureTournamentStart(frame:TournamentFrame,actorId:string,backend:string,requestId:string):TournamentStartIntent{
  const c=frame.context;
  if(c.actorId!==actorId||!c.tournament.operator||c.tournament.phase==='complete')throw Error('TOURNAMENT_START_SCOPE_CHANGED');
- const result=parseTournamentIntent(JSON.stringify({version:1,kind:'start',actorId,backend,tableId:c.tableId,requestId,payload:{runtimeEpoch:c.tournament.runtimeEpoch,tableEpoch:c.tournament.tableEpoch}}),actorId,backend,c.tableId);
+ const expectedHandNo=frame.hand?String(BigInt(frame.hand.handNo)+(frame.hand.wire.status==='complete'?1n:0n)):'1';
+ const result=parseTournamentIntent(JSON.stringify({version:1,kind:'start',actorId,backend,tableId:c.tableId,requestId,payload:{runtimeEpoch:c.tournament.runtimeEpoch,tableEpoch:c.tournament.tableEpoch,expectedHandNo}}),actorId,backend,c.tableId);
  if(result.kind!=='start')throw Error('TOURNAMENT_START_SCOPE_CHANGED');return result;
 }
 export function captureTournamentAction(frame:TournamentFrame,actorId:string,backend:string,requestId:string,action:{type:ActionType;amount?:string}):TournamentActionIntent{
@@ -75,12 +76,15 @@ export async function submitTournamentIntent(client:Client,intent:TournamentInte
  if(intent.kind==='action')return parseActionResult(await call(client,actionBody(intent,'tournament_submit_action'),signal),intent);
  const t=frame.context.tournament,l=t.lease;
  if(!t.operator||t.phase==='complete'||!l?.current||l.actorId!==intent.actorId||l.sessionId!==pageId||Date.parse(l.expiresAt)<=Date.now()||t.runtimeEpoch!==intent.payload.runtimeEpoch||t.tableEpoch!==intent.payload.tableEpoch)return {kind:'waiting',code:'runner_required'};
- const value=await call(client,{op:'tournament_start_hand',expectedActorId:intent.actorId,tableId:intent.tableId,sessionId:pageId,runtimeEpoch:intent.payload.runtimeEpoch,tableEpoch:intent.payload.tableEpoch,leaseEpoch:l.leaseEpoch,requestId:intent.requestId},signal);
+ // Older persisted journals can still read their original proof, but cannot
+ // dispatch an unbound Start under a newer scene.
+ if(!intent.payload.expectedHandNo)return {kind:'waiting',code:'start_target_required'};
+ const value=await call(client,{op:'tournament_start_hand',expectedActorId:intent.actorId,tableId:intent.tableId,sessionId:pageId,runtimeEpoch:intent.payload.runtimeEpoch,tableEpoch:intent.payload.tableEpoch,leaseEpoch:l.leaseEpoch,requestId:intent.requestId,expectedHandNo:intent.payload.expectedHandNo},signal);
  const waiting=z.object({status:z.literal('waiting'),tableId:id,reason:z.enum(['blind_placement_required','clock_not_running','arrival_not_confirmed','result_required','round_not_open','not_ready'])}).safeParse(value);
  if(waiting.success){if(waiting.data.tableId!==intent.tableId)throw Error('TOURNAMENT_START_RECEIPT_CHANGED');return {kind:'waiting',code:waiting.data.reason};}
  const failed=z.object({status:z.literal('failed'),tableId:id}).safeParse(value);
  if(failed.success)return {kind:'rejected',code:'start_unconfirmed'};
- const r=started.parse(value);if(r.tableId!==intent.tableId)throw Error('TOURNAMENT_START_RECEIPT_CHANGED');
+ const r=started.parse(value);if(r.tableId!==intent.tableId||r.handNo!==intent.payload.expectedHandNo)throw Error('TOURNAMENT_START_RECEIPT_CHANGED');
  return {kind:'confirmed',handId:r.handId,handNo:r.handNo,roundNo:r.roundNo};
 }
 export async function resolveTournamentStart(client:Client,intent:TournamentStartIntent,signal:AbortSignal):Promise<GameResult>{
@@ -89,7 +93,10 @@ export async function resolveTournamentStart(client:Client,intent:TournamentStar
  if(error){if(error.code==='42501'||error.code==='22023')return {kind:'rejected',code:error.code==='42501'?'not_allowed':'intent_conflict'};throw Error('TOURNAMENT_START_PROOF_UNAVAILABLE');}
  const r=startProof.parse(data);
  if(r.actorId!==intent.actorId||r.tableId!==intent.tableId||r.requestId!==intent.requestId||r.runtimeEpoch!==intent.payload.runtimeEpoch||r.tableEpoch!==intent.payload.tableEpoch)throw Error('TOURNAMENT_START_RECEIPT_CHANGED');
- if(r.status==='found')return {kind:'confirmed',handId:r.receipt.handId,handNo:r.receipt.handNo,roundNo:r.receipt.roundNo};
+ if(r.status==='found'){
+  if(intent.payload.expectedHandNo&&r.receipt.handNo!==intent.payload.expectedHandNo)throw Error('TOURNAMENT_START_RECEIPT_CHANGED');
+  return {kind:'confirmed',handId:r.receipt.handId,handNo:r.receipt.handNo,roundNo:r.receipt.roundNo};
+ }
  return {kind:r.status};
 }
 export async function resolveTournamentAction(client:Client,intent:TournamentActionIntent,signal:AbortSignal):Promise<GameResult>{

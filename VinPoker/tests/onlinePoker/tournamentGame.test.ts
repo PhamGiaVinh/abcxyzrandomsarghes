@@ -9,10 +9,27 @@ const signal=()=>new AbortController().signal;
 type Invoker=(name:string,options:{body:Record<string,unknown>})=>Promise<{data:unknown;error:null}>;
 const client=(invoke:ReturnType<typeof vi.fn>)=>({functions:{invoke}}) as unknown as Parameters<typeof submitTournamentIntent>[0];
 describe('controlled game boundary',()=>{
+ it('freezes the next hand at click time and sends it unchanged after the frame advances',async()=>{
+  const f=frame();f.context.tournament.operator=true;f.hand.wire.status='complete';
+  const intent=captureTournamentStart(f,actor,backend,key);
+  expect(intent.payload).toMatchObject({expectedHandNo:'6'});
+  f.hand.handNo='7';
+  const invoke=vi.fn<Invoker>(async()=>({data:{status:'replayed',tableId:table,handId:hand,handNo:'6',roundNo:'5'},error:null}));
+  expect(await submitTournamentIntent(client(invoke),intent,f,page,signal())).toMatchObject({kind:'confirmed',handNo:'6'});
+  expect(invoke.mock.calls[0][1].body).toHaveProperty('expectedHandNo','6');
+ });
  it('refuses a legal menu from another hand/version/seat and strips private overlays',()=>{
   const f=frame(),menu={ok:true,handId:hand,stateVersion:9,mySeat:3,legal:{seat:3,types:['fold','call'],toCall:'100',canCheck:false,minRaiseTo:'200',maxRaiseTo:'1000'},view:{myHoleCards:['Ac','Ad']}};
   expect(parseTournamentLegal(menu,f)).toEqual(menu.legal);
   for(const patch of [{handId:entry},{stateVersion:10},{mySeat:4}])expect(()=>parseTournamentLegal({...menu,...patch},f)).toThrow();
+ });
+ it('never resends an older journal without a captured target or accepts another hand as confirmation',async()=>{
+  const f=frame();f.context.tournament.operator=true;const intent=captureTournamentStart(f,actor,backend,key);
+  const invoke=vi.fn<Invoker>(async()=>({data:{status:'replayed',tableId:table,handId:hand,handNo:'6',roundNo:'4'},error:null}));
+  await expect(submitTournamentIntent(client(invoke),intent,f,page,signal())).rejects.toThrow('TOURNAMENT_START_RECEIPT_CHANGED');
+  delete intent.payload.expectedHandNo;
+  expect(await submitTournamentIntent(client(invoke),intent,f,page,signal())).toEqual({kind:'waiting',code:'start_target_required'});
+  expect(invoke).toHaveBeenCalledTimes(1);
  });
  it('sends the persisted original action and key, without leaking journal metadata or trusting returned private views',async()=>{
   const f=frame(),intent=captureTournamentAction(f,actor,backend,key,{type:'call'}),invoke=vi.fn<Invoker>(async()=>({data:{ok:true,handId:hand,stateVersion:10,view:{myHoleCards:['Ac','Ad']}},error:null}));

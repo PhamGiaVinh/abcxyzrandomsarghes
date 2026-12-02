@@ -80,7 +80,7 @@ const Body = z.discriminatedUnion("op", [
   z.object({ op: z.literal("submit_action"), ...ActionIntentFields }),
   z.object({ op: z.literal("get_action_receipt"), ...ActionIntentFields }),
   z.object({ op: z.literal("tournament_start_hand"), expectedActorId: z.string().uuid(), tableId: z.string().uuid(),
-    sessionId: z.string().uuid(), runtimeEpoch: Epoch, tableEpoch: Epoch, leaseEpoch: Epoch, requestId: z.string().uuid() }).strict(),
+    sessionId: z.string().uuid(), runtimeEpoch: Epoch, tableEpoch: Epoch, leaseEpoch: Epoch, requestId: z.string().uuid(), expectedHandNo: Epoch }).strict(),
   z.object({ op: z.literal("tournament_submit_action"), ...ActionIntentFields,
     idempotencyKey: IdemKey.max(128), tournament: TournamentExpectation }).strict(),
   z.object({ op: z.literal("get_tournament_action_receipt"), ...ActionIntentFields,

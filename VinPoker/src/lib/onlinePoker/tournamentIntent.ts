@@ -5,7 +5,7 @@ const epoch=z.string().regex(/^[1-9][0-9]*$/).max(19).refine(value=>BigInt(value
 const chip=z.string().regex(/^(0|[1-9][0-9]*)$/);
 export const tournamentExpectation=z.object({tableId:id,entryId:id,entryEpoch:epoch,runtimeEpoch:epoch,tableEpoch:epoch,roundNo:epoch,leaseEpoch:epoch}).strict();
 const identity={version:z.literal(1),actorId:id,backend:z.string(),tableId:id,requestId:id};
-const start=z.object({...identity,kind:z.literal('start'),payload:z.object({runtimeEpoch:epoch,tableEpoch:epoch}).strict()}).strict();
+const start=z.object({...identity,kind:z.literal('start'),payload:z.object({runtimeEpoch:epoch,tableEpoch:epoch,expectedHandNo:epoch.optional()}).strict()}).strict();
 const action=z.object({...identity,kind:z.literal('action'),payload:z.object({handId:id,handNo:epoch,expectedStateVersion:z.number().int().min(0).max(2147483646),seat:z.number().int().min(1).max(10),type:z.enum(['fold','check','call','bet','raise','allin']),amount:chip.optional(),tournament:tournamentExpectation}).strict()}).strict();
 const schema=z.discriminatedUnion('kind',[start,action]);
 export type TournamentIntent=z.infer<typeof schema>;

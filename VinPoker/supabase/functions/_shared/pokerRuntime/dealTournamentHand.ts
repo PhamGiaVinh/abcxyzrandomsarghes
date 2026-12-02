@@ -17,6 +17,7 @@ export type TournamentDealResult = {
 export async function dealTournamentHand(
   admin: AdminClient, authority: TournamentRunnerAuthority, requestId: string,
   makeDeck: () => Card[] = () => shuffledDeck(cryptoRng32),
+  expectedHandNo?: string,
 ): Promise<TournamentDealResult> {
   const fail = (reason: string): TournamentDealResult => ({ status: 'failed', tableId: authority.tableId, reason });
   const publicReceipt = (receipt: Record<string, unknown>, status: 'started' | 'replayed' | 'already_started'): TournamentDealResult => ({
@@ -26,8 +27,9 @@ export async function dealTournamentHand(
     ...(typeof receipt.roundNo === 'string' ? { roundNo: receipt.roundNo } : {}),
   });
   try {
-    const { data: context, error } = await admin.rpc('op_tournament_prepare_tick_v1', {
+    const { data: context, error } = await admin.rpc(expectedHandNo===undefined?'op_tournament_prepare_tick_v1':'op_tournament_prepare_tick_v2', {
       p_authority: authority, p_request_id: requestId,
+      ...(expectedHandNo===undefined?{}:{p_expected_hand_no:expectedHandNo}),
     });
     if (error || !context) return fail('context_unavailable');
     if (context.status === 'replayed' && ['started', 'already_started'].includes(context.receipt?.status)) {
