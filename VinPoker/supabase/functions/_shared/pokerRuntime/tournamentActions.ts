@@ -74,7 +74,8 @@ export async function handleTournamentAction(
   if (!seat) return refuse('not_allowed', 403);
   if (body.op === 'tournament_legal_actions') {
     log('ok', { http: 200, hand_id: body.handId });
-    return json({ ok: true, mySeat: seat.seat, legal: toWireLegalActions(state, seat.seat) }, 200);
+    return json({ ok: true, handId: body.handId, stateVersion: context.state_version,
+      mySeat: seat.seat, legal: toWireLegalActions(state, seat.seat) }, 200);
   }
   if (seat.seat !== body.seat) return refuse('not_allowed', 403);
   if (context.state_version !== body.expectedStateVersion) {

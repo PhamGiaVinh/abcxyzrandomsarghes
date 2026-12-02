@@ -1,0 +1,66 @@
+name: Satellite controlled play boundaries
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/satellite-controlled-play.yml"
+      - "VinPoker/src/lib/onlinePoker/**"
+      - "VinPoker/src/components/poker/**"
+      - "VinPoker/src/pages/OnlinePokerTable.tsx"
+      - "VinPoker/src/hooks/useAuth*"
+      - "VinPoker/src/lib/sessionReadEpoch*"
+      - "VinPoker/src/integrations/supabase/client.ts"
+      - "VinPoker/supabase/functions/online-poker-action/**"
+      - "VinPoker/supabase/functions/_shared/pokerRuntime/**"
+      - "VinPoker/supabase/functions/_shared/pokerAdapter/**"
+      - "VinPoker/supabase/functions/_shared/pokerEngine/**"
+      - "VinPoker/supabase/migrations/*satellite*.sql"
+      - "VinPoker/tests/onlinePoker/**"
+      - "VinPoker/tests/pokerAdapter/**"
+      - "VinPoker/vitest.config.ts"
+      - "VinPoker/package.json"
+      - "VinPoker/package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  controlled-play-boundaries:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: VinPoker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Verify controlled intents, private-read lifecycle and Edge contracts
+        run: >-
+          npx --no-install vitest run --maxWorkers=1 --minWorkers=1
+          tests/onlinePoker/gameReadLifecycle.test.tsx
+          tests/onlinePoker/useTournamentGame.test.tsx
+          tests/onlinePoker/tournamentGame.test.ts
+          tests/onlinePoker/tournamentIntent.test.ts
+          tests/onlinePoker/runnerControl.test.ts
+          tests/onlinePoker/useRunnerControl.test.tsx
+          tests/onlinePoker/modeGate.test.tsx
+          tests/onlinePoker/practiceModeLifecycle.test.tsx
+          tests/onlinePoker/useTournamentRead.test.tsx
+          tests/onlinePoker/tournamentReads.test.ts
+          tests/onlinePoker/tournamentFrame.test.ts
+          tests/onlinePoker/showdownResult.test.tsx
+          tests/pokerAdapter/tournamentHand.test.ts
+          tests/pokerAdapter/dealTournamentHand.test.ts
+          tests/pokerAdapter/tournamentTimeouts.test.ts
+          tests/pokerAdapter/tournamentLegalScope.test.ts
+      - name: Build controlled UI enabled without deployment
+        env:
+          NODE_OPTIONS: --max-old-space-size=3072
+          VITE_SATELLITE_PLAY_UI_V1: "true"
+        run: npm run build

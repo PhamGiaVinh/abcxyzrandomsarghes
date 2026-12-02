@@ -4,6 +4,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {useRunnerControl} from '@/lib/onlinePoker/useRunnerControl';
+import {useTournamentGame} from '@/lib/onlinePoker/useTournamentGame';
 import type {RunnerPage} from '@/lib/onlinePoker/runnerControl';
 import {supabase} from '@/integrations/supabase/client';
 import {readTournamentFrame} from '@/lib/onlinePoker/tournamentFrame';
@@ -15,6 +16,7 @@ import {isTableLive} from '@/lib/onlinePoker/tableDisplay';
 import {SeatRing} from './SeatRing';
 import {HeroHud} from './HeroHud';
 import {ShowdownResult} from './ShowdownResult';
+import {TournamentGameControls} from './TournamentGameControls';
 
 const clockLabels:Record<string,string>={unavailable:'Chưa xác minh được đồng hồ',paused:'Đồng hồ tạm dừng',not_running:'Đồng hồ chưa chạy',break:'Đang nghỉ giữa giờ',expired:'Đã hết thời gian level',running:'Đồng hồ đang chạy'};
 export function TournamentPokerTable({tableId,actorId,scope,initialContext,runnerPage}:{tableId:string;actorId:string;scope:string;initialContext:TournamentPlayContext;runnerPage:RunnerPage}){
@@ -31,6 +33,7 @@ export function TournamentPokerTable({tableId,actorId,scope,initialContext,runne
  },[tableId,refresh]);
  const frame=read.status==='ready'?read.data:null,context=frame?.context??null;
  const runner=useRunnerControl(supabase,context,runnerPage,actorId,tableId,refresh);
+ const game=useTournamentGame(supabase,frame,import.meta.env.VITE_SUPABASE_URL,runnerPage.id,refresh,{actorId,tableId,denied:read.status==='error'});
  const [takeoverReason,setTakeoverReason]=useState('');
  const otherController=!!context?.tournament.lease?.current&&(context.tournament.lease.actorId!==actorId||context.tournament.lease.sessionId!==runnerPage.id);
  const seats=context?.table.status==='closed'?[]:frame?.seats??[];
@@ -61,5 +64,6 @@ export function TournamentPokerTable({tableId,actorId,scope,initialContext,runne
    {!live&&<p role="status" className="text-center text-sm text-muted-foreground">{context.tournament.phase==='complete'?'Giải đã kết thúc.':context.table.status==='closed'?'Bàn đã đóng':'Bàn chưa có người chơi'}</p>}
    {hand?.status==='complete'&&hand.result&&<section aria-label="Kết quả ván gần nhất"><ShowdownResult result={hand.result} handNo={hand.handNo} seats={ring.seats} mySeat={hand.mySeat} bb={bb} nextHandLabel={context.tournament.phase==='complete'?'Giải đã kết thúc.':context.tournament.phase==='paused'||context.clock.status==='paused'?'Giải đang tạm dừng.':'Đang chờ ván tiếp theo.'}/></section>}
   </>}
+  <TournamentGameControls frame={frame} hand={hand} scope={scope} runnerOwned={runner.owned} refresh={refresh} game={game}/>
  </main>;
 }
