@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "status": "FUNDING_TIMEZONE_TEST_QUALIFIED_NOT_RELEASED_SETUP_RESULTS_TICKETS_AND_FINAL_JOURNEYS_OPEN",
+  "production": false,
+  "baseline": {
+    "originMain": "3df978f30f22437c8823e25fb6d212a446f762cd",
+    "mainAhead": "One unrelated merged dealer attendance-read change (#1864), useDealerSwing and its test; not an ancestor of this stacked branch. No overlap with funding SQL. Reconcile final release baseline before production; do not claim whole release compatibility from this scoped test."
+  },
+  "parentSha": "63d9e6fb97b5a2726ce885b77035e485ecc7efaa",
+  "pr": "https://github.com/PhamGiaVinh/abcxyzrandomsarghes/pull/1865",
+  "migration": {
+    "path": "supabase/migrations/20270128000406_satellite_funding_revision_timezone_v1.sql",
+    "normalizedSha256": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e",
+    "frozen": true
+  },
+  "change": "Canonicalize only seven fingerprint timestamptz fields using a private UTC serializer. Preserve exact original legacy body and accept an old locked digest only when exact current-source legacy digest, READY state and all current public financial semantics match. Existing public grants, calculation functions, historical locked plans, lifecycle snapshots and receipts remain unchanged.",
+  "compatibility": {
+    "canonical": "Exact old UTC fingerprint across UTC, HCM, Bangkok and New York request timezones; business calculations retain caller context.",
+    "legacy": "Current caller legacy digest then explicitly observed HCM legacy digest; immutable source_preview_revision retained in lock replay and lifecycle evidence. Other historical timezone locks require a match in their original caller context; no universal timezone search or forced unlock.",
+    "stale": "Changed target state still refused23514; no lifecycle written. Real concurrent native activation creates one lifecycle/receipt.",
+    "authority": "Actual Cashier denied42501; same valid Floor JWT denied after parent/advisory waits and TEST club role revocation; exact role restored."
+  },
+  "qualification": {
+    "native": "Real PostgreSQL17.11 native DB clones: clean install, null/fraction/microsecond/DST serialization and caller timezone restoration; legacy UTC/HCM locks and new canonical lock, concurrent activation, stale-source denial, financial digests unchanged.",
+    "actualHttp": "Retained pre406 HCM locked fixture created using actual GoTrue/Cashier/Floor SDK calls; actual Prefer timezone headers reproduce23514 before406, original failed request succeeds after406, original lock replay retained. Concurrent HTTP replays yield one receipt, no money/plan changes; clock paused.",
+    "catalog": "1517 exact native/WSL function definitions, owners and ACL; only two old public bodies changed and three private helpers added, no client helper execute. Final-install fault and last-parent drift produce no partial install.",
+    "rollback": "Pinned restore of two parent definitions and removal of three helpers on an isolated copy of actual native funded/activated fixtures restores1514 parent catalog, retaining all plans, lifecycle snapshots, activation receipts and financial tables."
+  },
+  "rollback": {
+    "path": "docs/releases/satellite406-funding-timezone-rollback.sql",
+    "sha256": "2eb6d805d1494b8d3eea8568cf36477d5b648b781023ad85e293a034c2298b57",
+    "restriction": "Owner-approved CRITICAL only. Suspend new funding locks/activations first. Restored pre406 fingerprints remain timezone sensitive; prepared plans stay suspended until requalified. No plan rewrite or repricing."
+  },
+  "checks": {
+    "catalog": "PASS",
+    "migrationControl": "PASS",
+    "promotion": "PASS --static; initial invocation without ledger/--static refused as intended",
+    "ci": "Pending exact new commit; all applicable parent63d CI passed. No frontend/Edge source changed in406; reuse matching parent tests/build and require exact new-head CI."
+  },
+  "release": {
+    "approved": false,
+    "dbAppliedProduction": false,
+    "edgeChanged": false,
+    "frontendChanged": false,
+    "flagsChanged": false,
+    "servedRevisionVerified": false,
+    "ownerUat": false
+  },
+  "open": [
+    "Owner/Floor setup, move, TD/results/ticket UI and end-to-end one/multiple-table three-ticket redemption journeys",
+    "Staff workload200 each operation; previous incomplete run retained",
+    "Whole Goal0–6/E01–E10 evidence integration, provenance, release package, exact production target/revision and owner approval/UAT"
+  ],
+  "retainedFailedHarnessRuns": [
+    "Native canonical-preview v1/v2 assumed nonexistent funded plans in cold parent; no writes",
+    "Native legacy-activation v1 normal local rollout gate closed after prepared fixture; v2/v3 resume guards stopped without duplicate payments",
+    "Native legacy-activation v4 guessed nonexistent wallet table before406 apply; v5 resumed exact paid/locked rows and catalog-discovered financial tables"
+  ],
+  "evidence": [
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/runtime406-clean-install-v1.json",
+      "sha256": "50684d7cdd30de4c37da41323b65bf3065134279cffbc1b0af6f33bba79d4eef",
+      "result": "PASS406_CLEAN_INSTALL_TWO_INTENDED_PUBLIC_BODIES_THREE_PRIVATE_NO_CLIENT_HELPERS_EXACT_LEGACY_BODY"
+    },
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/runtime406-timestamp-helper-v1.json",
+      "sha256": "0844abf667581157165fde283e711dc858c721d507db17d67eca31436b2fb234",
+      "result": "PASS406_TIMESTAMP_NATIVE_UTC_NULL_MICROSECOND_OFFSET_VALUES_CALLER_RESTORED_NO_CLIENT_EXECUTE"
+    },
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/runtime406-legacy-activation-v5.json",
+      "sha256": "bbc8742b93cc8f5f83f61520f4dff487c8db6208b2287087f0c38f04e7c6d7c1",
+      "result": "PASS406_NATIVE_REAL_LEGACY_UTC_HCM_LOCK_ACTIVATION_REPLAY_CANONICAL_CONTEXT_STALE_SOURCE_DENIAL_CONCURRENT_ONE_WRITE_MONEY_UNCHANGED"
+    },
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/runtime406-atomic-rollback-parity-v1.json",
+      "sha256": "9dfffef2f62cb0166999266c2a4b69d5f8348146ae279058f0045ee45f67aac6",
+      "result": "PASS406_ATOMIC_LAST_PARENT_DRIFT_PINNED_ROLLBACK_IMMUTABLE_HISTORY_NATIVE_WSL_PARITY"
+    },
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/real-network-396-v1/ui406-legacy-prefer-utc-red-v1.json",
+      "sha256": "80f1e2f2201e7a22313e9d462ea2e8c923d209538625ea7b80688ee125968ca6",
+      "result": "REPRODUCED406_ACTUAL_AUTH_REST_SAME_READY_DATA_LEGACY_HCM_LOCK_ACTIVATION_UTC_REFUSED"
+    },
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/real-network-396-v1/ui406-apply-and-http-green-v1.json",
+      "sha256": "d66f074ad05b72e5b5c999447613ea71d46ae6ea23a1e3613951a793161e0a99",
+      "result": "PASS406_ACTUAL_AUTH_REST_FOUR_TIMEZONES_ORIGINAL_LEGACY_LOCK_FAILED_ACTIVATION_RECOVERY_CONCURRENT_REPLAYS_CASHIER_DENIED"
+    },
+    {
+      "path": "C:/Users/Lenovo/.codex/vinpoker-evidence-offload/20261202/e09-deno-runtime/real-network-396-v1/ui406-activation-role-wait-v1.json",
+      "sha256": "1e71d68996f5eac99bbb85aec9c57672d8bc5568b3405439ee2529d66feaf085",
+      "result": "PASS406_ACTUAL_AUTH_PARENT_ADVISORY_WAIT_CURRENT_ROLE_DENIAL_NO_RECEIPT_WRITE_OR_DISCLOSURE"
+    }
+  ]
+}

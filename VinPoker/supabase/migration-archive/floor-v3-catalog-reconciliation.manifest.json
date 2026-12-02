@@ -10521,6 +10521,13 @@
       "sha256": "53a0967b64b22046ad5614ed40f272c19c1799a7d76343b5f17eec0b7fbe8863",
       "domain": "satellite-current-actor-fenced-canonical-blind-read-and-original-decision-confirmation",
       "reason": "Actual isolated Auth/API and Main UI: independent Start/blind journals, committed blind reply discarded, reload original decision recovery, original Start continuation, confirmed server positions and completed four-player merged hand with80000chips conserved. Wrong actor and parent/advisory current-role wait denial;1512 old function bodies/owners/ACL unchanged plus2auth-only facades; atomic/drift/history-preserving pinned rollback qualified. Setup funding revision timezone defect and final ticket/workload/production journeys remain open; no release approval."
+    },
+    {
+      "version": "20270128000406",
+      "filename": "20270128000406_satellite_funding_revision_timezone_v1.sql",
+      "sha256": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e",
+      "domain": "satellite-canonical-funding-fingerprint-timestamps-and-exact-immutable-legacy-lock-compatibility",
+      "reason": "Actual isolated GoTrue/REST pre406 timezone-only activation failure reproduced and original failed request recovered after406. Four request timezones produce exact canonical revision; original HCM lock and lifecycle revision retained, concurrent retries one receipt, Cashier and current-role parent/advisory wait denials. Native UTC/HCM legacy locks, fresh canonical lock, changed-source refusal, concurrent activation,1517 native/WSL catalog parity, atomic drift and pinned history-preserving rollback qualified. No production approval; setup/results/tickets UI, final journeys, staff workload and release remain open."
     }
   ],
   "floorActiveAllowlist": [
