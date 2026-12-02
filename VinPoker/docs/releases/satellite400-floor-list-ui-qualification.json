@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "status": "READ_ONLY_FLOOR_LIST_UI_AND_READ_BOUNDARY_QUALIFIED_CONTROLLED_PLAY_AND_RELEASE_OPEN",
+  "parentSha": "84f7b6ccc53675251437357e6450cad0231dd4b7",
+  "production": false,
+  "criticalFlag": {
+    "name": "VITE_SATELLITE_PLAY_UI_V1",
+    "default": false,
+    "productionBuildValue": "unset",
+    "test": "true only in-memory compile",
+    "approvedForProduction": false
+  },
+  "sourceNormalizedSha256": {
+    "src/lib/onlinePoker/tournamentReads.ts": "84bc2957d43efee394ae42033cf215c518250dccc73b6c530a604536477e399c",
+    "src/lib/onlinePoker/useTournamentRead.ts": "02b8a8708c0d564748563c186a9614a964d5523a6a71cb48b839c34ca1dcc763",
+    "src/ops/floor/FloorSatelliteTables.tsx": "517cdbfdd7446eaa7976cc70dffb59f0c27797b4420784853d8539294c3a1ce7",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "21a383447bd442856c0de72c887fd806464fc5625f12b419365cc9e3f4c3e411"
+  },
+  "checks": {
+    "focusedTests": 16,
+    "files": 3,
+    "result": "PASS",
+    "scopedAppConfigTypes": "PASS with existing vite/client ambient types",
+    "fullAppTypes": "FAIL Node2GB heap out of memory; not a PASS",
+    "eslint": "PASS seven touched source/test files",
+    "viteProductionBuild": "PASS59.82seconds with3GB heap; no deployment",
+    "reactReview": "Reviewed stable effect dependencies, abort/retirement cleanup, keyed scope, public props, accessible region/status/alert/button/link and existing UI components"
+  },
+  "actualUi": {
+    "root": "Actual Main/Ops roots; original AuthProvider and password login",
+    "backend": "Real GoTrue2.198/PostgREST14.10 restored WSL17.11",
+    "viewports": [
+      375,
+      1440
+    ],
+    "canonicalLink": "Bàn91 -> /poker/table/2cc3279e-880c-42a0-b8bd-2d0dd3e1aa25",
+    "linkClicked": false,
+    "offline": "Whole browser offline clears prior link; reconnect revalidates and restores",
+    "role": "Current Floor role removed: existing Ops capability gate denies full page on same valid JWT; exact role restored and same browser session reload recovers",
+    "noGameWrite": "WSL19complete/paused preserved"
+  },
+  "evidence": [
+    {
+      "name": "real-network-396-v1/ui400-frontend-parser-v1.json",
+      "sha256": "928954b4eaa7e5d5e080d214f3c2fdfa8e0c0eac25d6b7dc3dce485e2e98b151",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/ui400-frontend-parser-v2.json",
+      "sha256": "76d8e3bfe00ad3df054a14f5b7dafc7d0a35c5c9f2b89b6e7bd9c034ab56bae3",
+      "result": "PASS400_FRONTEND_PARSER_ACTUAL_SIX_AUTH_HTTP_SESSIONS_CURRENT_TABLE_INDEX_OWN_CARDS_AND_DENIAL_NO_GAME_WRITE"
+    },
+    {
+      "name": "real-network-396-v1/ui400-floor-root-v1.json",
+      "sha256": "2d87e5185173c34907e4c66af1f52973630207e6182a449a14e7522edf4fb750",
+      "result": "PASS400_ACTUAL_MAIN_OPS_AUTH_FLOOR_TABLE_LIST_CANONICAL_LINK_MOBILE_DESKTOP_READ_ONLY"
+    },
+    {
+      "name": "real-network-396-v1/ui400-floor-role-network-v1.json",
+      "sha256": "75d392bdf9fbdf0a9bc54058e8ad70ef325eed664a31327977652101735a1aa8",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/ui400-floor-role-network-v2.json",
+      "sha256": "a94761be9e5b7b93a2406c77adaafd6aa1149501498ec64bc9fcd02557771273",
+      "result": "PASS400_ACTUAL_MAIN_OPS_OFFLINE_RECONNECT_CURRENT_ROLE_DENIAL_AND_RECOVERY_SAME_VALID_JWT"
+    },
+    {
+      "name": "real-network-396-v1/ui400-floor-mobile-v1.png",
+      "sha256": "aee7ead1e72ce983c9b62505806634b7e2b7cd6005180a5526930432759e70ef",
+      "kind": "inspected-screenshot"
+    },
+    {
+      "name": "real-network-396-v1/ui400-floor-desktop-v1.png",
+      "sha256": "307115e770f9165d219ae2f7c2598c9cd98750b215594074e2f36eecc4c85b3f",
+      "kind": "inspected-screenshot"
+    },
+    {
+      "name": "real-network-396-v1/ui400-floor-denied-v2.png",
+      "sha256": "e1212832d79e04fa0172f2da10511ee2233b5489df6550869059baf714cf6f9b",
+      "kind": "inspected-screenshot"
+    }
+  ],
+  "retainedFailures": [
+    "Parser network harness incorrectly expected example table2; canonical server table91 was correct. Replaced guessed expectation with actual physical mapping query; original FAIL retained.",
+    "Role-network harness expected a child error while existing Ops current-capability gate had removed the full workspace. Verified explicit parent denial; same-JWT restoration/recovery passed in v2.",
+    "Full app typecheck exhausted default2GB Node heap. Scoped app-config check and full production build pass; no full typecheck PASS claim."
+  ],
+  "remaining": [
+    "Controlled table route/mode dispatch and play UI are not implemented. Do not enable the flag for production.",
+    "Lease heartbeat, immutable original Start/action recovery, blind confirmation, setup, movement, TD result/ticket journeys and final-source pilot",
+    "Existing legacy Floor board in this isolated compile is disabled by its own flags; full workspace is not qualified by the list proof",
+    "Staff200 workload and final combined restore/provenance, exact production target/catalog/backup, scoped CRITICAL approval, served revision and owner UAT"
+  ],
+  "webVerified": false,
+  "ownerUat": false
+}

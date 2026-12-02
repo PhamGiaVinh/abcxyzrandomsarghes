@@ -11,6 +11,7 @@ import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { OPS_FLOOR_REFUND_CLEARANCE_ENABLED } from "@/ops/opsMutations";
 import FloorRefundClearance from "./FloorRefundClearance";
+import FloorSatelliteTables from "./FloorSatelliteTables";
 import {
   FLOOR_TOURNAMENT_SECTIONS,
   type FloorTournamentSection,
@@ -94,7 +95,7 @@ export default function FloorTournamentWorkspace({ section }: { section: FloorTo
 
         <div key={`${section}:${tournament.revision}`} className="min-w-0">
           {section === "tables"
-            ? <OpsTables tournamentId={snapshot.tournamentId} />
+            ? <><FloorSatelliteTables tournamentId={snapshot.tournamentId} clubId={snapshot.clubId}/><OpsTables tournamentId={snapshot.tournamentId} /></>
             : <OpsTournamentCockpit section={section} />}
           {section === "players" && OPS_FLOOR_REFUND_CLEARANCE_ENABLED && <FloorRefundClearance />}
         </div>
