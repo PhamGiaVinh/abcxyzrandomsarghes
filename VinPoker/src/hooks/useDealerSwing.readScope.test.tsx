@@ -11,12 +11,17 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   rpc: (_name: string, args: { p_club_id: string }) => ({ abortSignal: (signal: AbortSignal) => state.inventoryRead(args.p_club_id, signal) }),
   from: () => {
     let ids: string[] = [];
+    let selection = "";
+    const filters: Array<[string, string, unknown]> = [];
     const query = {
-      select: () => query, eq: () => query, is: () => query,
+      select: (value: string) => { selection = value; return query; },
+      eq: (column: string, value: unknown) => { filters.push([column, "eq", value]); return query; }, is: () => query,
       in: (_column: string, values: string[]) => { ids = values; return query; },
+      gte: () => query,
+      not: (column: string, operator: string, value: unknown) => { filters.push([column, "not." + operator, value]); return query; },
       order: () => query,
       then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
-        Promise.resolve(state.read(ids)).then(resolve, reject),
+        Promise.resolve(state.read(ids, { selection, filters })).then(resolve, reject),
     };
     return query;
   },
@@ -30,7 +35,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   removeChannel: vi.fn(),
 } }));
 
-import { useCheckedInDealers, useDealerOperationalTables, useSwingConfigs } from "./useDealerSwing";
+import { useCheckedInDealers, useDealerOperationalTables, useSwingConfigs, useTodayCheckedOutDealers } from "./useDealerSwing";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -49,6 +54,30 @@ describe("Dealer production read scope", () => {
     state.callbacks = [];
     state.bindings = [];
     state.read.mockImplementation((ids: string[]) => rows(ids[0]));
+  });
+
+  it("excludes actively checked-in dealers from checkout history using a valid club-scoped embedded read", async () => {
+    state.read.mockImplementation((_ids, query) => {
+      const active = query.filters.some(([column, operator, value]: [string, string, unknown]) =>
+        column === "status" && operator === "eq" && value === "checked_in");
+      if (active && !query.selection.includes("dealers!inner(club_id)")) {
+        return { data: null, error: { code: "PGRST108", message: "dealers is not an embedded resource in this request" } };
+      }
+      if (active) return { data: [{ dealer_id: "active-dealer" }], error: null };
+      expect(query.filters).toContainEqual(["dealer_id", "not.in", "(active-dealer)"]);
+      return rows("checked-out-dealer");
+    });
+    const hook = renderHook(() => useTodayCheckedOutDealers(["club-a"]));
+    await waitFor(() => expect(hook.result.current.data[0]?.id).toBe("checked-out-dealer"));
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it("surfaces an active-attendance read error without treating it as no active dealers", async () => {
+    state.read.mockResolvedValue({ data: null, error: { message: "active attendance unavailable" } });
+    const hook = renderHook(() => useTodayCheckedOutDealers(["club-a"]));
+    await waitFor(() => expect(hook.result.current.error).toBe("active attendance unavailable"));
+    expect(state.read).toHaveBeenCalledOnce();
+    expect(hook.result.current.data).toEqual([]);
   });
 
   it("keeps attendance and operational inventory channels on readable published sources", async () => {
