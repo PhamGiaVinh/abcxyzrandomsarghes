@@ -10430,6 +10430,13 @@
       "sha256": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c",
       "domain": "satellite-native-td-result-close-ticket-and-correction-bridge",
       "reason": "Exact source-bound native result bridge only. No production apply approved; final CRITICAL package still needs hand-boundary moves, complete blind lineage, actual Edge/Auth/HTTP/WS/UI and release qualification."
+    },
+    {
+      "version": "20270128000393",
+      "filename": "20270128000393_satellite_canonical_table_lineage_v1.sql",
+      "sha256": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d",
+      "domain": "satellite-native-canonical-floor-table-links-and-recorded-blind-lineage",
+      "reason": "Exact native Floor table/session/seat mapping and blind-metadata foundation only. No production apply approved; final CRITICAL package still needs hand-boundary moves, actual Edge/Auth/HTTP/WS/UI and release qualification."
     }
   ],
   "floorActiveAllowlist": [

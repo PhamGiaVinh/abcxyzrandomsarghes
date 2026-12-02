@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "status": "NATIVE_CANONICAL_TABLE_AND_BLIND_LINEAGE_ONLY_NOT_RELEASE_QUALIFIED",
+  "migration": {
+    "path": "supabase/migrations/20270128000393_satellite_canonical_table_lineage_v1.sql",
+    "normalizedSha256": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "migration392": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c",
+    "engine": "ge-1.7",
+    "builder": "0657e9e5c151451df2e32b8a58945842de988e2db781a7b2e7037cebdf6076e7",
+    "builderTests": "c7ed62a4d4f3f24348a5d8b125b7fe6a1c8cc94476fe7913c81165e44431be02"
+  },
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install393_physical_20261202",
+    "auth": "NATIVE_SQL_ROLE_SUBJECT_NOT_GOTRUE_HTTP"
+  },
+  "results": {
+    "fixedDefect": "392 allowed arbitrary online seats different from Floor; a real activation red probe fully rolled back. New publication derives exact canonical physical session/table/seat; unmatched legacy preparation cannot activate.",
+    "canonicalJourney": "F17 actual matching physical seats real engine two-table barrier TD_P3 canonical report three tickets P1_P2_P3",
+    "blindLineage": "F18 five paid entries one canonical table three real hands; previous BB bust leads to dead SB event and next DB context preserves exact position;100000chips conserved",
+    "fences": "Changed physical seat/control epoch refuses activation or current runner; all mutation probes rolled back",
+    "concurrency": "Two actual parent-row waiters create one layout/two table links/four seats; entry rows unchanged",
+    "currentAuthority": "Floor role revoked during actual cached parent wait refuses; exact role restored and receipt recovers",
+    "cleanInstall": {
+      "oldFunctions": 1481,
+      "newFunctions": 3,
+      "changedOldFunctions": [
+        "public.op_tournament_activate_v1(p_tournament_id uuid, p_request_id uuid)",
+        "public.op_tournament_start_hand_v1(p_authority jsonb, p_request_id uuid, p_state jsonb, p_deck jsonb, p_board_future jsonb, p_holes jsonb, p_events jsonb)",
+        "public.op_tournament_start_context_v1(p_table_id uuid, p_actor_id uuid, p_session_id uuid, p_runtime_epoch bigint, p_table_epoch bigint, p_lease_epoch bigint)",
+        "online_tournament_private.assert_runner_v1(p_actor uuid, p_table_id uuid, p_session_id uuid, p_runtime_epoch bigint, p_table_epoch bigint, p_lease_epoch bigint)"
+      ],
+      "oldOwnersAclPreserved": true,
+      "matchesFunctionalPrototype": true
+    },
+    "privateAcl": {
+      "tables": 29,
+      "newFunctions": 3,
+      "newPublicAuthenticatedOnly": 1,
+      "newPrivateNoClientAccess": 2
+    },
+    "rollback": "FULL_FINAL_INSTALL_FAULT_ROLLBACK",
+    "tests": {
+      "files": 20,
+      "passed": 177,
+      "failed": 0,
+      "typecheck": "PASS_WITH_EXISTING_VITE_AMBIENT_TYPES",
+      "lint": "PASS_SCOPED"
+    }
+  },
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    {
+      "name": "runtime393-physical-layout-red-v1.json",
+      "sha256": "5319d9dffc60fc14113453049e3da21d9169c8083fb84bd62d8f48cc3c9e56ae",
+      "result": "EXPECTED_RED_392_ACCEPTS_NONCANONICAL_FLOOR_TABLE_SEAT_LAYOUT_ACTIVATION_FULLY_ROLLED_BACK"
+    },
+    {
+      "name": "runtime393-physical-layout-green-v1.json",
+      "sha256": "75cb6c58b3c12dd746aa8c501ffd526b903b8f80d946f3cde39325c4d7c1b79b",
+      "result": "PASS_NATIVE_MISMATCHED_LEGACY_LAYOUT_CANNOT_ACTIVATE_ZERO_LIFECYCLE"
+    },
+    {
+      "name": "runtime393-publication-contract-v1.json",
+      "sha256": "14c4d443cb9d16f436605d4c33de9cee2b185adf3802c76b537536be1f597d9f",
+      "result": "PASS_NATIVE_CANONICAL_PUBLICATION_TWO_REAL_WAITERS_ONE_LAYOUT_AND_CURRENT_ROLE_AFTER_CACHED_WAIT"
+    },
+    {
+      "name": "runtime393-physical-fences-v2.json",
+      "sha256": "7ca720ebf289dde8713166059e77988266d66585fb6a87252a7bae6d2287ca74",
+      "result": "PASS_NATIVE_PREACTIVATION_LAYOUT_AND_ACTIVE_RUNNER_PHYSICAL_EPOCH_FENCES_ALL_PROBES_ROLLED_BACK"
+    },
+    {
+      "name": "runtime393-canonical-auto-journey-v1.json",
+      "sha256": "2916cb8f5de427294aa71f91757dbfc1fdba7c22fbb91087e71ff01cb00c90e7",
+      "result": "PASS_NATIVE_CANONICAL_FLOOR_MAPPING_REAL_ENGINE_ALL_TABLE_TD_CLOSE_THREE_TICKETS"
+    },
+    {
+      "name": "runtime393-dead-sb-journey-v1.json",
+      "sha256": "86a2b5035f57771248953112ce7757aadec1c3ae6e41b428d8f6a12a934242d7",
+      "result": "PASS_NATIVE_CANONICAL_FIVE_ENTRIES_THREE_REAL_HANDS_RECORDED_DEAD_SB_CONTEXT_ZERO_GUESSING_100000_CONSERVED"
+    },
+    {
+      "name": "runtime393-clean-physical-install-v1.json",
+      "sha256": "27c22248a8ded1eca89fa59ccb26220a26533242b0db5731b6a9ee601a6fd5cf",
+      "result": "PASS_FULL_CURRENT393_SOURCE_INSTALL_1481_OLD_OWNER_ACL_FOUR_PINNED_DELTAS_FUNCTIONAL_PROTOTYPE_MATCH"
+    },
+    {
+      "name": "runtime393-atomic-install-v1.json",
+      "sha256": "f605609d5aeaec1b9c05a0cb5acc389a4a9e21f0c8ebed8af8b3622283934493",
+      "result": "PASS_FULL393_ATOMIC_INSTALL_FAULT_ROLLS_BACK_ALL_NEW_OBJECTS_OLD_BODIES_ACL_AND_PERMIT_COLUMN"
+    },
+    {
+      "name": "runtime393-private-acl-v1.json",
+      "sha256": "0431f502b807a10b98db085da89ca57806fdfc1e274ee1fbcffb5c006f9d8291",
+      "result": "PASS_NATIVE_THREE_NEW_FUNCTION_EXACT_GRANTS_EMPTY_SEARCH_PATH_29_PRIVATE_TABLES_RLS_NO_DIRECT_ROLE_ACCESS"
+    },
+    {
+      "name": "runtime393-blind-metadata-tdd-v1.json",
+      "sha256": "42ca553ad34b542738092606c385303a425cb9c66415e2fc1d614938f67c3ac2",
+      "result": "TDD_TWO_RED_TO_TEN_GREEN"
+    },
+    {
+      "name": "runtime393-source-verification-v1.json",
+      "sha256": "6a22817becc981ad7e8754a00703c9b86ea923b1d592e9d4c3530b1df5f103c1",
+      "result": "PASS_177_TESTS_TYPECHECK_AND_SCOPED_LINT"
+    }
+  ],
+  "remaining": [
+    "Hand-boundary moves through actual canonical Floor writer; advance table/entry/runner epochs and fence stale commands",
+    "Explicit controlled placement when a move removes the previous BB from a heads-up table; never guess",
+    "Actual manual Edge and automatic runner integration using new metadata builder and APIs",
+    "Actual GoTrue Auth/HTTP/WS/UI/privacy/reconnect/pilot and fresh full journeys on final source",
+    "Staff200 FAIL; original provenance/combined restore/final scoped production approval/exact served revision/roles/owner UAT"
+  ],
+  "productionApplied": false,
+  "edgeIntegrated": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC_ONLY",
+    "credentialContext": "PASS",
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}

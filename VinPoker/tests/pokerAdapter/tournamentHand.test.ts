@@ -93,4 +93,25 @@ describe('shared authoritative tournament hand builder', () => {
     expect(deck).toEqual(before);
     expect(checkInvariants(built.state, 1150n)).toEqual([]);
   });
+
+  it('records the actual initial SB position across empty seat numbers', () => {
+    const input = context();
+    input.seats = [1, 4, 6, 8].map(seat => ({ entryId: `e${seat}`, entryEpoch: '1', playerId: `p${seat}`, seat, stack: '1000' }));
+    const built = buildTournamentHand(input, 'hand', makeDeck());
+    expect(built.events.find(e => e.type === 'blinds_posted')?.payload).toMatchObject({ sbSeat: 4, sbPosition: 4, bbSeat: 6 });
+  });
+
+  it('records a dead SB position so the following hand can use its real lineage', () => {
+    const input = context(); input.expectedHandNo = '2';
+    input.seats = [1, 4, 8, 9].map(seat => ({ entryId: `e${seat}`, entryEpoch: '1', playerId: `p${seat}`, seat, stack: '1000' }));
+    input.previousHand = { handNo: '1', buttonSeat: 1, sbSeat: 4, bbSeat: 6, dealtSeats: [1, 4, 6, 8, 9] };
+    const second = buildTournamentHand(input, 'hand2', makeDeck());
+    const event = second.events.find(e => e.type === 'blinds_posted');
+    expect(event?.payload).toMatchObject({ sbSeat: null, sbPosition: 6, bbSeat: 8 });
+    input.expectedHandNo = '3';
+    input.previousHand = { handNo: '2', buttonSeat: 4, sbSeat: null, sbPosition: Number(event?.payload.sbPosition), bbSeat: 8, dealtSeats: [1, 4, 8, 9] };
+    const third = buildTournamentHand(input, 'hand3', makeDeck());
+    expect(third.state.config.blindPlacement).toEqual({ buttonSeat: 6, sbSeat: 8, bbSeat: 9, deadButton: true, deadSb: false });
+    expect(checkInvariants(third.state, 4000n)).toEqual([]);
+  });
 });

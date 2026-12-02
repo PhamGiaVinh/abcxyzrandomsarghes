@@ -97,5 +97,17 @@ export function buildTournamentHand(context: TournamentStartContext, handId: str
     } } : {}),
   }, [...deck], inputs);
   if (built.error) throw new Error(`tournament hand build rejected: ${built.error}`);
-  return built;
+  const posted = built.events.find(event => event.type === 'blinds_posted');
+  const sbPosition = blindPlacement
+    ? inputs.length === 2 ? blindPlacement.sbSeat : previousHand?.bbSeat
+    : posted?.payload.sbSeat;
+  if (typeof sbPosition !== 'number' || !Number.isInteger(sbPosition) || sbPosition < 1 || sbPosition > rules.maxSeats) {
+    throw new Error('missing recorded small blind position');
+  }
+  return {
+    ...built,
+    events: built.events.map(event => event.type === 'blinds_posted'
+      ? { ...event, payload: { ...event.payload, sbPosition } }
+      : event),
+  };
 }
