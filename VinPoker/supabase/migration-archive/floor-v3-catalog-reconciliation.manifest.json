@@ -10493,6 +10493,13 @@
       "sha256": "880557eb5ec18e55c03502067116632e6e33fa82e4a38bde21ae2602dabd5677",
       "domain": "satellite-current-authority-atomic-canonical-table-frame",
       "reason": "Actual isolated Auth/HTTP and Main/Ops DOM read qualification: canonical bust exclusion with raw history retained, own-card privacy, parent/hand lock role revocation, before-first-hand/completed-empty states; clean catalog/ACL and atomic/drift rollback pass. New read only; no production approval, gameplay UI or final release claim."
+    },
+    {
+      "version": "20270128000402",
+      "filename": "20270128000402_satellite_strict_runner_renewal_v1.sql",
+      "sha256": "75fc051d6792a2cf00a2f528f123b403f04b38b3a1abdafc783d664d7c6a28c8",
+      "domain": "satellite-explicit-actor-fenced-claim-and-strict-idempotent-current-lease-renewal",
+      "reason": "Isolated actual Auth/HTTP and Main/Ops DOM qualification: strict no-reclaim heartbeat, original-key recovery, natural expiry, SDK token refresh, reasoned takeover, current-role lock-wait denial, receipt fault rollback, concurrent takeover fencing, exact bigint strings, clean catalog/ACL/parity and atomic drift rollback. No production approval, Start/action UI or final release claim."
     }
   ],
   "floorActiveAllowlist": [

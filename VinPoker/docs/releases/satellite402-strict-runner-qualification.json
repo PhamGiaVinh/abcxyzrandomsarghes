@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "status": "STRICT_RUNNER_AND_ACTUAL_CONTROLLER_UI_QUALIFIED_START_ACTION_AND_RELEASE_OPEN",
+  "parentSha": "20e7d6f4ddc1157a2eceb83f308a83db275ebd6c",
+  "production": false,
+  "migration": {
+    "path": "supabase/migrations/20270128000402_satellite_strict_runner_renewal_v1.sql",
+    "normalizedSha256": "75fc051d6792a2cf00a2f528f123b403f04b38b3a1abdafc783d664d7c6a28c8",
+    "frozen": true
+  },
+  "criticalUiFlag": {
+    "name": "VITE_SATELLITE_PLAY_UI_V1",
+    "default": false,
+    "enabled": "Only isolated in-memory TEST compilation",
+    "productionApproved": false
+  },
+  "results": {
+    "explicitClaim": "Expected actor fenced v2 wrapper over frozen claim v1; exact bigint epoch strings and known logical conflicts terminate as HTTP409.",
+    "heartbeat": "Strict update-only renewal requires same current actor/page/runtime/table/lease before server expiry. It never creates a lease, takes over or reclaims expiry. One immutable renewal receipt; exact-key retry returns original deadline without extending twice.",
+    "authority": "Actual parent-lock wait with current Floor removal denies claim and renewal with42501/no receipt using the same still-valid GoTrue JWT. Exact role restored. Concurrent explicit second-Floor takeover fences old heartbeat.",
+    "rollback": "Actual receipt insert fault rolls back expiry update and receipt; same original key succeeds after narrow TEST fault removal. Clean install preserves1508 prior function bodies/owners/ACL; native and actual-HTTP WSL1510 definitions match. Both new APIs auth-only, empty search_path.36 private RLS tables/no client grants. Final install fault and final-parent drift roll back; isolated pinned rollback removes exact two APIs, retains original1508 and immutable receipts.",
+    "exactValues": "Actual HTTP normal epoch strings and UI parser large-value cases; rollback-only SQL on actual HTTP database F22 proves exact9007199254740994 claim/renew strings. No game/history updates persist.",
+    "actualUi": "Actual Main/Ops roots/password login/canonical link. Floor claim/5s strict renewal, actual shared SDK refresh retains page UUID/no extra claim. Floor2 takeover requires reason; old page loses ownership. Whole-browser33s offline expires lease and return does not auto-claim. Discarded committed claim response recovers by original key/one receipt. P1 spectator/P2/P3 own-card DOM/no foreign private cards; Cashier denied;375px document width375.",
+    "fixture": "WSL F22 remains19 complete hands/60000chips/paused; only controlled lease/receipt TEST writes this milestone. No Start/action/game writes."
+  },
+  "checks": {
+    "focusedTests": "41 tests in7files pass; ui402-focused-tests-v1.log",
+    "types": "Affected app-config tsc --noEmit passes after final UI/hook source",
+    "lint": "Touched source/tests zero errors; one preexisting practice-page hand-effect dependency warning",
+    "guards": "Catalog/control/static promotion/credential-context pass; promotion without --static first reported missing required ledger; no linked promotion performed",
+    "fullBuild": "Current full Vite production build PASS2m45; ui402-vite-build-v1.log. Default-OFF build only; actual enabled TEST source is separately DOM-qualified. Exact committed revision CI still required.",
+    "reactReview": "Reviewed stable heartbeat dependencies, scope/reset/abort handling, server-only authority, explicit claim handlers, labeled takeover input/status/error and responsive actual screenshots; no new dependency."
+  },
+  "renderedSourceHashes": {
+    "src/ops/floor/FloorSatelliteTables.tsx": "f14c28a85d6df6872b02c13667271ac53513352d8e6331da1fc46cc29cf3312b",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "f993b029cbe500b08ead2a6e98ac1bb0be7cdcf0281f1fddf0f6fdcfab4e3bf6",
+    "src/lib/onlinePoker/tournamentReads.ts": "c8ec2a20de01b8cbdabec22a05e1aba07c8d9296f296344a43943a94f196fcab",
+    "src/lib/onlinePoker/useTournamentRead.ts": "ddeae71958b911a2538ea688da151f1b5faedd16907e5ed7e313b6b22ec56a3c",
+    "src/lib/onlinePoker/tournamentFrame.ts": "5a4d017490f693560378565033ef119fa70b361b9e5bc917bb0cc61c1db94714",
+    "src/lib/onlinePoker/tableView.ts": "dca5602c8c58d820fea018f7caf01441e832a975732ec8e162c72df92c387187",
+    "src/components/poker/OnlinePokerModeGate.tsx": "d18f326207ce4b8c4b92d3261dffb5cc406c67e03f8a2fe01378e4c93d84efcb",
+    "src/components/poker/TournamentPokerTable.tsx": "09e207453adb30c5fcbdd96e5eb02a1d5e11833ac39bcc1c50d027aee317add5",
+    "src/pages/OnlinePokerTable.tsx": "b7fab80b743fd2a3981e1df39478ecb858e2bf61eea30f8d51fa429239df81bc",
+    "src/components/poker/ShowdownResult.tsx": "7b52a446f677c2b06e1cf5ce5dc01f90ff847283273c10a0afb1058bf50f4730",
+    "src/lib/onlinePoker/runnerControl.ts": "261df7b8e0c00e579cac6e6d827372bbde074075c905c4776000b8b14e88081a",
+    "src/lib/onlinePoker/useRunnerControl.ts": "bb675c223b222a716ba65ba6cf60a3f55bb959dd15081aee384051dc7551e101"
+  },
+  "evidence": [
+    {
+      "name": "real-network-396-v1/ui402-runner-red-v1.json",
+      "sha256": "c5d66bd8f07befd7f6d5641e42bbe27b78226ef8ef39fc98f784214061fa572c",
+      "result": "EXPECTED_RED_NO_FENCED_CLAIM_OR_STRICT_CURRENT_LEASE_RENEWAL"
+    },
+    {
+      "name": "real-network-396-v1/ui402-runner-green-v1.json",
+      "sha256": "6e43906d639a5bcf680918c8e4388d6caa28f43f3dd350e69df634aa0836f320",
+      "result": "PASS402_REAL_HTTP_FENCED_CLAIM_STRICT_RENEW_ORIGINAL_KEY_PROOF_NATURAL_EXPIRY_NO_RECLAIM_EXPLICIT_TAKEOVER"
+    },
+    {
+      "name": "real-network-396-v1/ui402-root-v1.json",
+      "sha256": "bf1a78a1430336cc335e91308690c38a4c4058decbd9d5e1fbdeea3db5a67260",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/ui402-boot-diagnostic-v1.json",
+      "sha256": "b75e9d0fbe7d482ffa8808d380eb5340060f616f37a2f321300ce8beb1e63f53",
+      "result": "DIAGNOSTIC_OR_FUNCTION_PINS"
+    },
+    {
+      "name": "real-network-396-v1/ui402-boot-diagnostic-v2.json",
+      "sha256": "3e3c0bae4b58e2a7d6ee64070ef381c36a7605c8541f115b2afc1f2c418241de",
+      "result": "DIAGNOSTIC_OR_FUNCTION_PINS"
+    },
+    {
+      "name": "real-network-396-v1/ui402-root-v2.json",
+      "sha256": "41c7a91c95cf5d62626952bb362eff2edae05e332cecdb79490a81e2b8424936",
+      "result": "PASS402_ACTUAL_MAIN_OPS_CLAIM_STRICT_HEARTBEAT_TOKEN_REFRESH_EXPLICIT_TAKEOVER_OUTAGE_NO_AUTO_RECLAIM_ORIGINAL_KEY_RECOVERY"
+    },
+    {
+      "name": "real-network-396-v1/ui402-authority-rollback-v1.json",
+      "sha256": "46b3dcb72324589ed9cb47b14ae249464a87505fd174df9fdd528cc4b4de5737",
+      "result": "PASS402_REAL_HTTP_CURRENT_ROLE_AFTER_WAIT_RECEIPT_FAULT_ATOMIC_RETRY_CONCURRENT_TAKEOVER_FENCING"
+    },
+    {
+      "name": "runtime402-clean-catalog-v1.json",
+      "sha256": "eceab1e9c14a25dbc6f2c70e1a74bf1d9f321f03ca5f33ff2c99a6897df769d9",
+      "result": "PASS402_CLEAN_INSTALL_1508_OLD_FUNCTIONS_BODY_OWNER_ACL_UNCHANGED_TWO_SCOPED_RUNNER_APIS_36_PRIVATE_RLS_NO_GRANTS"
+    },
+    {
+      "name": "runtime402-atomic-and-drift-v1.json",
+      "sha256": "778c7567dbd0245abbe225fe8ad6b5266be3728d496b589a4e5a4ba0382cbd97",
+      "result": "PASS402_FINAL_INSTALL_FAULT_AND_LAST_PARENT_DRIFT_ATOMIC_NO_PARTIAL_RUNNER_APIS"
+    },
+    {
+      "name": "runtime402-parity-acl-bigint-v1.json",
+      "sha256": "3ff62ba96e4d2603a0348512fbadc04eb6946a214fe99f063f5b7ec528ea31bb",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime402-parity-acl-bigint-v2.json",
+      "sha256": "e3c58d139be05d79e29c12dd2a0036366b56d6a9c64da87feb632ae045763755",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime402-parity-acl-bigint-v3.json",
+      "sha256": "3ff62ba96e4d2603a0348512fbadc04eb6946a214fe99f063f5b7ec528ea31bb",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime402-parity-acl-bigint-v4.json",
+      "sha256": "6a5440c8fe5c0cc5f7f674d7a57e9d1815becd6d3b98ed9f885d244a1bd57da5",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime402-parity-acl-bigint-v5.json",
+      "sha256": "4c42391533ef365f3821a76f3edc9b75ff11acf2c9bef00c252d61ddb91d4a67",
+      "result": "PASS402_NATIVE_WSL_1510_FUNCTION_PARITY_BOTH_API_ACL_EXACT_WSL_BIGINT_ROLLBACK_FIXTURE"
+    },
+    {
+      "name": "runtime402-rollback-v1.json",
+      "sha256": "fbf998b6fa6895b3874f95b742a3937be76b119ff00b41f07053e3a70b8864cb",
+      "result": "PASS402_ISOLATED_ROLLBACK_EXACT_TWO_APIS_REMOVED_ORIGINAL_1508_RETAINED_NO_RECEIPT_DELETE"
+    },
+    {
+      "name": "runtime402-function-pins-v1.json",
+      "sha256": "5ff21b128cd1d889502822274158b2ed3e9c228895152233e040a6d6afd7e81b",
+      "result": "DIAGNOSTIC_OR_FUNCTION_PINS"
+    },
+    {
+      "name": "ui402-focused-tests-v1.log",
+      "sha256": "81aad64c29ca0363360b26cb0aabd159b0cf77f5fc3caf938dec30d78763aa18",
+      "result": "PASS"
+    },
+    {
+      "name": "ui402-vite-build-v1.log",
+      "sha256": "536668a784b1b1f85262fedb1d45464b93e90402b80cd86379bdb3156a120898",
+      "result": "PASS"
+    }
+  ],
+  "screens": [
+    {
+      "name": "real-network-396-v1/ui402-floor-controller-mobile-v2.png",
+      "sha256": "315d7ad6d253acf522994ff523a4481f88dc2de643624b1852453a1140602f73",
+      "inspected": true
+    }
+  ],
+  "retainedFailures": [
+    "Initial UI402 external test bridge entry changed esbuild common source root; flattened assets then imported ../../ chunks outside the module prefix. Console/MIME diagnostic retained. Named esbuild entry outputs fix harness; actual root v2 passes. No product workaround.",
+    "Bigint v1 queried F22 in clean pre-F22 native parent; v2 refused cloning an active source with3 sessions; v3 sought a club-Floor lease in prephysical fixtures; v4 correctly denied missing physical link. No session termination, trigger weakening or source schema workaround. v5 reuses valid current F22 on actual HTTP database in a rollback-only transaction; exact values/parity/ACL pass."
+  ],
+  "rollback": {
+    "path": "docs/releases/satellite402-strict-runner-rollback.sql",
+    "leaseExpirySeconds": 30,
+    "deleteImmutableReceipts": false,
+    "productionApprovalRequired": true
+  },
+  "remaining": [
+    "Immutable original Start/action journal and legal-action UI, blind placement and operational clock gates",
+    "Actual setup/moves/TD result/ticket UI and final-source one/multiple-table three-ticket journeys/pilot",
+    "New game-write WAL-to-DOM, reconnect/background/sleep/current-role linked full journeys",
+    "Staff200 remains FAIL; final combined restore/provenance, correct production project/catalog/backup and scoped CRITICAL approval",
+    "Exact served revision/role smoke and owner UAT on vinpoker.vercel.app"
+  ],
+  "webVerified": false,
+  "ownerUat": false
+}

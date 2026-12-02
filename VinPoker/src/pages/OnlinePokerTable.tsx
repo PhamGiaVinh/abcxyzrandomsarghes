@@ -10,6 +10,7 @@ import {OnlinePokerModeGate} from '@/components/poker/OnlinePokerModeGate';
 import {TournamentPokerTable} from '@/components/poker/TournamentPokerTable';
 import {TOURNAMENT_PLAY_UI_ENABLED} from '@/lib/onlinePoker/tournamentReads';
 import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
+import {newRunnerPage,type RunnerPage} from '@/lib/onlinePoker/runnerControl';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
@@ -94,10 +95,13 @@ export default function OnlinePokerTable(){
 }
 function ScopedTableMode(){
   const {tableId=''}=useParams(),{user,session,loading,authError}=useAuth();
+  const controllerPage=useRef<RunnerPage|null>(null);
+  const pageScope=JSON.stringify([import.meta.env.VITE_SUPABASE_URL,user?.id??null,tableId]);
+  if(!loading&&!authError&&controllerPage.current?.scope!==pageScope)controllerPage.current=newRunnerPage(pageScope);
   if(loading)return <p role="status" className="p-6">Đang kiểm tra tài khoản…</p>;
   if(authError)return <p role="alert" className="p-6">Chưa xác minh được tài khoản. Hãy đăng nhập lại.</p>;
   const scope=JSON.stringify([import.meta.env.VITE_SUPABASE_URL,user?.id??null,sessionReadEpoch(session),tableId]);
-  return <OnlinePokerModeGate key={scope} scope={scope} tableId={tableId} actorId={user?.id??null} practice={<PracticeOnlinePokerTable/>} tournament={context=><TournamentPokerTable key={scope} scope={scope} tableId={tableId} actorId={context.actorId} initialContext={context}/>}/>;
+  return <OnlinePokerModeGate key={scope} scope={scope} tableId={tableId} actorId={user?.id??null} practice={<PracticeOnlinePokerTable/>} tournament={context=><TournamentPokerTable key={scope} scope={scope} tableId={tableId} actorId={context.actorId} initialContext={context} runnerPage={controllerPage.current}/>}/>;
 }
 function PracticeOnlinePokerTable() {
   const { tableId = '' } = useParams();
