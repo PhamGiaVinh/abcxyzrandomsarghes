@@ -10528,6 +10528,13 @@
       "sha256": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e",
       "domain": "satellite-canonical-funding-fingerprint-timestamps-and-exact-immutable-legacy-lock-compatibility",
       "reason": "Actual isolated GoTrue/REST pre406 timezone-only activation failure reproduced and original failed request recovered after406. Four request timezones produce exact canonical revision; original HCM lock and lifecycle revision retained, concurrent retries one receipt, Cashier and current-role parent/advisory wait denials. Native UTC/HCM legacy locks, fresh canonical lock, changed-source refusal, concurrent activation,1517 native/WSL catalog parity, atomic drift and pinned history-preserving rollback qualified. No production approval; setup/results/tickets UI, final journeys, staff workload and release remain open."
+    },
+    {
+      "version": "20270128000407",
+      "filename": "20270128000407_satellite_setup_controls_v1.sql",
+      "sha256": "d23da6af9fd63c3e781e5c6f7c3f7955237eec37b0b699aefabf40e6d31206ea",
+      "domain": "satellite-current-actor-club-fenced-setup-and-immutable-success-or-terminal-rejection-proof",
+      "reason": "Actual Main/Ops/Auth Floor preparation, canonical physical linking and funded activation each lose a real committed reply then recover the original key after reload to one parent receipt and two canonical links. Actual stale-level terminal rejection remains rejected after source restoration and delayed concurrent retries; changed payload conflicts. Three first-wrapper receipt races, seven same-valid-JWT current-role lock-wait denials, immutable receipts, native1524/WSL parity, atomic fault/last-parent drift and pinned rollback retaining private setup/parent/financial history qualified. No production approval; final-source UI checks, linked moves/TD/results/three-ticket/redemption, staff workload and release remain open."
     }
   ],
   "floorActiveAllowlist": [

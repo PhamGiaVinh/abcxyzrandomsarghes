@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "status": "FLOOR_SETUP_TEST_QUALIFIED_NOT_RELEASED_MOVES_TD_RESULTS_TICKETS_AND_FINAL_JOURNEYS_OPEN",
+  "production": false,
+  "parentSha": "6ae5136957179b9366b5a1c565b0ba7bc7f78a13",
+  "pr": "https://github.com/PhamGiaVinh/abcxyzrandomsarghes/pull/1865",
+  "baseline": {
+    "originMain": "3df978f30f22437c8823e25fb6d212a446f762cd",
+    "mainAhead": "One unrelated merged dealer attendance read change1864; final release baseline reconciliation remains required."
+  },
+  "migration": {
+    "path": "supabase/migrations/20270128000407_satellite_setup_controls_v1.sql",
+    "normalizedSha256": "d23da6af9fd63c3e781e5c6f7c3f7955237eec37b0b699aefabf40e6d31206ea",
+    "frozen": true
+  },
+  "sourceHashes": {
+    "src/ops/floor/FloorSatelliteSetup.tsx": "c4f72dc955acd9c2c34440b1abe51d7e0bdfb2aca330f4d4fbbdadf5d271635b",
+    "src/lib/onlinePoker/tournamentSetup.ts": "9ae410b853c130f0294943008d63b66f79e5abd38328c7733b4c552429118aa6",
+    "src/lib/onlinePoker/useTournamentSetup.ts": "9c83c2286e3f589323eff316e0237924e10a2a99e7d640a6d4e516e3fc8ec8a4",
+    "src/ops/floor/FloorSatelliteTables.tsx": "d3b06e7b328f305e3cddc81fbdf75fba99a7b8d09f91140bed5f2ac99a05958e",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "f993b029cbe500b08ead2a6e98ac1bb0be7cdcf0281f1fddf0f6fdcfab4e3bf6",
+    "src/lib/onlinePoker/tournamentReads.ts": "c8ec2a20de01b8cbdabec22a05e1aba07c8d9296f296344a43943a94f196fcab",
+    "src/lib/onlinePoker/useTournamentRead.ts": "ddeae71958b911a2538ea688da151f1b5faedd16907e5ed7e313b6b22ec56a3c",
+    "src/lib/onlinePoker/tournamentFrame.ts": "5a4d017490f693560378565033ef119fa70b361b9e5bc917bb0cc61c1db94714",
+    "src/lib/onlinePoker/tableView.ts": "dca5602c8c58d820fea018f7caf01441e832a975732ec8e162c72df92c387187",
+    "src/components/poker/OnlinePokerModeGate.tsx": "d18f326207ce4b8c4b92d3261dffb5cc406c67e03f8a2fe01378e4c93d84efcb",
+    "src/components/poker/TournamentPokerTable.tsx": "35a2b2f5978a16e1af00c888835bf5f38b99a41215fe44226594adb9699762d1",
+    "src/pages/OnlinePokerTable.tsx": "b7fab80b743fd2a3981e1df39478ecb858e2bf61eea30f8d51fa429239df81bc",
+    "src/components/poker/ShowdownResult.tsx": "7b52a446f677c2b06e1cf5ce5dc01f90ff847283273c10a0afb1058bf50f4730",
+    "src/lib/onlinePoker/runnerControl.ts": "261df7b8e0c00e579cac6e6d827372bbde074075c905c4776000b8b14e88081a",
+    "src/lib/onlinePoker/useRunnerControl.ts": "bb675c223b222a716ba65ba6cf60a3f55bb959dd15081aee384051dc7551e101",
+    "src/components/poker/TournamentGameControls.tsx": "f6b2dee1585e73547e600a6bd58175f0aaf4bba14ecebf55580aa9738b8ced4f",
+    "src/lib/onlinePoker/tournamentIntent.ts": "c84146d88a56c4ba9a6199113d4748c7d8cd70bbabf9c424376f95d81724b28a",
+    "src/lib/onlinePoker/tournamentGame.ts": "cd453cfbe26bd7238daa3396aa4ea4db35ff29aad745278ae3579ce2a8739871",
+    "src/lib/onlinePoker/tournamentBlind.ts": "e495012e5ed05169908c467885bdd01bb11a8ee7d85e3bac5123e223f8b2489e",
+    "src/lib/onlinePoker/useTournamentBlind.ts": "2e36b8252ac3d5f92e5e3911142f79177d136ef5502dbef86bf1527d23c0dc23",
+    "src/components/poker/TournamentBlindControls.tsx": "bc9ceed7a84069b90de9634c9963dc0c8443f2db3624ee05503e9cf7ff121207",
+    "src/lib/onlinePoker/useTournamentGame.ts": "aba19964ff2f5974c3be12597f7af5e05b0e87e1e01d267fb62a2616f05ebdc0",
+    "supabase/functions/_shared/pokerRuntime/tournamentActions.ts": "9949f60b18020a6c8718afa053d2a0548088eea15fe09d316120de631ec7f9f2",
+    "supabase/functions/_shared/pokerRuntime/dealTournamentHand.ts": "a6b0b6f237d96c76bc330c3946ce30da5563769e4aab34084b0a00cd7be7a869",
+    "supabase/functions/online-poker-action/index.ts": "d25a1a5837d9dded11186c5edc654f232ca6fb62d257580727545b13aebca8c5"
+  },
+  "sourceNormalizedHashes": {
+    "src/ops/floor/FloorSatelliteSetup.tsx": "c4f72dc955acd9c2c34440b1abe51d7e0bdfb2aca330f4d4fbbdadf5d271635b",
+    "src/lib/onlinePoker/tournamentSetup.ts": "9ae410b853c130f0294943008d63b66f79e5abd38328c7733b4c552429118aa6",
+    "src/lib/onlinePoker/useTournamentSetup.ts": "9c83c2286e3f589323eff316e0237924e10a2a99e7d640a6d4e516e3fc8ec8a4",
+    "src/ops/floor/FloorSatelliteTables.tsx": "5e261f010cd54e92720460c9c46fbc8726ec004682a93246bf10f1bf38db9d2f",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "21a383447bd442856c0de72c887fd806464fc5625f12b419365cc9e3f4c3e411",
+    "src/lib/onlinePoker/tournamentReads.ts": "ca6a0992f88feb372e0dbb527b51a015a54ca4cdcce5bb85658bef70218ce7cd",
+    "src/lib/onlinePoker/useTournamentRead.ts": "56d9abef1b6f267fe3478f8b07f99e650558fe0e462da02272c2e7d45e69911f",
+    "src/lib/onlinePoker/tournamentFrame.ts": "5a4d017490f693560378565033ef119fa70b361b9e5bc917bb0cc61c1db94714",
+    "src/lib/onlinePoker/tableView.ts": "581ae79c27392e6633709a5d37c4ab212e3e3354b47f2965f464e6aab39c981d",
+    "src/components/poker/OnlinePokerModeGate.tsx": "d398809137e4c6bcaa89d822d21f7b64f96269485155ebbada6ebefc56b95916",
+    "src/components/poker/TournamentPokerTable.tsx": "99b0e262096218f8165de60c23a6db45d29b175aae56f04287d56f6ef445d882",
+    "src/pages/OnlinePokerTable.tsx": "ba876ff44347b9616662e4d58dc40a8c16658801328285164a0faabead924804",
+    "src/components/poker/ShowdownResult.tsx": "484748f0fbb61a4a0f0e3cd3fcbd1c3a1b8e5c15a98d9a4ce0860e2224638989",
+    "src/lib/onlinePoker/runnerControl.ts": "1cd916d53cd6dff6906335af707fa43e54d3f2ab2fce54e6079c37c59ad4cba5",
+    "src/lib/onlinePoker/useRunnerControl.ts": "df85a699bff03a08c66793484fb125115e11fa91fabb6261c1ea7d2847366c51",
+    "src/components/poker/TournamentGameControls.tsx": "f6b2dee1585e73547e600a6bd58175f0aaf4bba14ecebf55580aa9738b8ced4f",
+    "src/lib/onlinePoker/tournamentIntent.ts": "c84146d88a56c4ba9a6199113d4748c7d8cd70bbabf9c424376f95d81724b28a",
+    "src/lib/onlinePoker/tournamentGame.ts": "cd453cfbe26bd7238daa3396aa4ea4db35ff29aad745278ae3579ce2a8739871",
+    "src/lib/onlinePoker/tournamentBlind.ts": "e495012e5ed05169908c467885bdd01bb11a8ee7d85e3bac5123e223f8b2489e",
+    "src/lib/onlinePoker/useTournamentBlind.ts": "2e36b8252ac3d5f92e5e3911142f79177d136ef5502dbef86bf1527d23c0dc23",
+    "src/components/poker/TournamentBlindControls.tsx": "bc9ceed7a84069b90de9634c9963dc0c8443f2db3624ee05503e9cf7ff121207",
+    "src/lib/onlinePoker/useTournamentGame.ts": "aba19964ff2f5974c3be12597f7af5e05b0e87e1e01d267fb62a2616f05ebdc0",
+    "supabase/functions/_shared/pokerRuntime/tournamentActions.ts": "9949f60b18020a6c8718afa053d2a0548088eea15fe09d316120de631ec7f9f2",
+    "supabase/functions/_shared/pokerRuntime/dealTournamentHand.ts": "a6b0b6f237d96c76bc330c3946ce30da5563769e4aab34084b0a00cd7be7a869",
+    "supabase/functions/online-poker-action/index.ts": "54271a1983ff646200bee19ccf8e063f92dd012c523ab4e26ce8e13c29f09a68"
+  },
+  "flag": {
+    "name": "VITE_SATELLITE_PLAY_UI_V1",
+    "default": false,
+    "actualTest": true,
+    "productionApproved": false
+  },
+  "change": "Current-actor/club-fenced setup snapshot and prepare/canonical-open/activate facades reuse exact frozen parent business paths. First preparation requires exact current canonical level JSON after locks; original parent requests replay with their original rules. A private immutable setup receipt serializes each actor/key/payload and preserves success or known business refusal, including a durable no-write rejection preventing a delayed original request from executing after configuration changes. Current role is checked before/after all waits and proofs.",
+  "client": "Separate actor/backend/club/tournament setup journal. Persist original operation/rules/key before RPC under Web Locks; raw CAS clear only after exact matched success or durable terminal rejection. Missing reply survives reload; current denial/hide/offline/scope retires pending work. Explicit seat/ante/short-stack policies, labeled controls, frozen server configuration and clock link. Observed current/frozen level mismatch refuses new activation; no client money/chip/result engine.",
+  "results": {
+    "actualUi": "Real Main/Ops/Auth Floor first preparation, canonical two-table opening and funded activation each discard a real committed reply, reload and recover the same original key to exactly one canonical parent receipt each and two authorized receiver links. Four actual paid entries,400000VND retained, no hand started; clock paused in finally. Original earlier terminal rejection remains alongside three successful setup receipts.",
+    "terminal": "Actual stale-level request returns a durable exact-payload rejection. Restore the source levels then concurrently resend the same original request: still rejected, no runtime created. Changed payload with the key is denied22023. Native equivalent and original immutable parent replay also pass.",
+    "authority": "Native Cashier/wrong actor/club refused. Actual first wrapper receipt races over each unchanged original parent receipt create one wrapper row each. Actual read and each write parent/advisory waits deny42501 after Floor revocation with the same valid JWT: seven cases. Exact TEST club role restored; cached setup history immutable.",
+    "catalog": "1517 prior function definitions/owners/ACL untouched; seven new empty-search-path functions, four auth-only public facades and three no-client private helpers. One new private RLS append-only receipt table. Exact1524 native/WSL source-owner-ACL parity.",
+    "rollback": "Final-install fault and last-parent drift leave no partial APIs/table/trigger. Pinned API rollback restores1517 parent function catalog, retains all private setup success/rejection records and original runtime/entries/parent/funding/financial history, with RLS/no client table privileges.",
+    "finalClient": "126 tests23files, full application types132s, affected lint and static migration checks pass; full controlled-flag-true Vite build86s. Actual final-source Main/Ops/Auth read-only DOM320/375/768/1440 has no overflow, page errors or setup/game writes; frozen server configuration and keyboard details visible. Exact source reconstruction proves the successful original write flow differs only in an added observed-level-conflict refusal and static frozen configuration display; final RED/green tests cover that refusal."
+  },
+  "fixture": {
+    "tour": "dc7d341e-4a03-4b04-a67f-fc9e39d0cfe3",
+    "target": "23ebf845-8dec-4279-9851-0b37f5b62987",
+    "club": "20050000-0000-4000-8000-000000000011",
+    "players": 4,
+    "production": false,
+    "setup": "Real existing GoTrue users, service registration/Cashier receipt/Floor physical opening API; only initial fixture metadata SQL. Cutoff/funding lock also actual Floor API, not owner/Cashier full UI qualification.",
+    "state": "paused;4paid entries;2bound tables;3funded tickets;0hands"
+  },
+  "uiHarness": "Actual application roots, existing AuthProviders and current Tailwind compiled by the isolated esbuild gateway to the real local GoTrue/PostgREST/WSL backend. Separate full Vite build passed. This is not production served-revision verification.",
+  "knownLimitations": [
+    "The legacy Floor board is disabled by its separate existing fixture flag in this isolated compile; no whole Floor workspace UI acceptance claim.",
+    "Move/TD/result/ticket UI and linked one/multiple-table three-ticket issuance/redemption/pilot remain required.",
+    "Staff200 remains retained FAIL16/1200 with1184notstarted; these game/UI checks are not workload grades.",
+    "Whole Goal0–6/E01–E10 provenance, final combined restore/catalog/backup, correct production project, one concrete CRITICAL approval, served revision/role smoke and owner UAT remain open."
+  ],
+  "retainedFailures": [
+    "Native v1 relative staff-fixture import resolved below the offload junction and failed before body/clone/write; v2 uses verified absolute fixture path and qualifies only the archived earlier prototype.",
+    "First actual407 contract probe observed the schema-cache reload race after successful prototype DDL. Resume v2 reused applied functions and original receipts; no reapplication/reset.",
+    "RED stale-level error exposed the need for durable terminal rejection. Archived unfrozen prototype; revised407 qualified from frozen406 in a fresh native clone, then only own six prototype TEST APIs atomically replaced under exact native pins without deleting data.",
+    "UI unit RED for missing backend identity prevented whole-page URL parsing failure. Final scope wrapper refuses setup cleanly.",
+    "RED observed-level mismatch case adds a conservative activation guard and frozen configuration display; full positive source delta/final DOM/checks separately retained."
+  ],
+  "rollback": {
+    "path": "docs/releases/satellite407-setup-controls-rollback.sql",
+    "sha256": "d20cf5e56f7a6bab2fd0051fc8cb8fc2193c9d1bc4ee722cd856f1009baac73d",
+    "restriction": "Owner-approved CRITICAL only after disabling/reverting setup UI. Preserve private receipt table/RLS/immutability trigger for audit. Re-enable through a new qualified forward migration; do not reapply407 over retained history."
+  },
+  "release": {
+    "approved": false,
+    "merged": false,
+    "dbAppliedProduction": false,
+    "edgeChanged": false,
+    "productionFlagsChanged": false,
+    "frontendDeployed": false,
+    "servedRevisionVerified": false,
+    "ownerUat": false,
+    "exactNewCommitCi": "Pending commit/push; parent6ae applicable CI all passed in ui406-head-ci-v1.json."
+  },
+  "evidence": [
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime407-native-contract-v3.json",
+      "sha256": "37a36ceecb6bc99f84d01864f5d2b87198c47b663e8a69153b4c658e4bd514b6",
+      "result": "PASS407_NATIVE_CLEAN_INSTALL_ORIGINAL_REPLAY_ACTOR_CLUB_LEVEL_STALENESS_DURABLE_TERMINAL_REJECTION_NO_DELAYED_WRITE"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime407-terminal-rejection-red-v1.json",
+      "sha256": "fd2f75f939ee2ad0ba087564738b00244e7718799f8a150312b3dac8b2ddef14",
+      "result": "REPRODUCED407_STALE_LEVEL_ERROR_WITHOUT_TERMINAL_RECEIPT_REQUIRES_SAFE_REJECTION_RECOVERY"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime407-atomic-rollback-parity-v1.json",
+      "sha256": "e9981ef7cb0a94bb4e24b8e7f044e388e861ff821a09627ac4e01eb5557f3bc7",
+      "result": "PASS407_ATOMIC_FAULT_LAST_PARENT_DRIFT_PINNED_ROLLBACK_ALL_RECEIPTS_HISTORY_PRIVATE_RLS_NATIVE_WSL_PARITY"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime407-positive-source-delta-v1.json",
+      "sha256": "570dcb87a0de95f415b29cf45a6f653074a98367d36aecffc2a3d92a1bd5d4d2",
+      "result": "PASS407_EXACT_POSITIVE_FLOW_SOURCE_DELTA_ONLY_OBSERVED_LEVEL_CONFLICT_GUARD_AND_FROZEN_CONFIG_DISPLAY"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime407-client-checks-v1.json",
+      "sha256": "af0d4cfc16e2cc475d4153a4bdfcc4c6c3262cf4f346cff909bfe70814faf83c",
+      "result": "PASS407_FINAL_CLIENT_CONTROLLED_TESTS_FULL_APP_TYPES_AFFECTED_LINT_STATIC_MIGRATION_CHECKS_AND_FLAG_TRUE_VITE_BUILD"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/ui407-setup-contract-red-v1.json",
+      "sha256": "304cf96798fffb96210108b2b81d8e88040735d66906caeff21e16885bfb3a1f",
+      "result": "REPRODUCED407_ACTUAL_AUTH_SETUP_SNAPSHOT_CONTRACT_ABSENT_NO_WRITES"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/ui407-terminal-upgrade-green-v3.json",
+      "sha256": "2408e93dba8cbf5fefd0f54ed66aac04368aee397aaa6ca42d226a44de52cfd8",
+      "result": "PASS407_ACTUAL_AUTH_DURABLE_TERMINAL_REJECTION_LATE_CONCURRENT_REPLAYS_NO_RUNTIME_CHANGED_PAYLOAD_DENIED"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/ui407-prepare-actual-ui-fixture-v1.json",
+      "sha256": "d8607d4f1a8f37b4700ed7c43c7f2342801bee7989545f60f7ac52cbf6bab9f1",
+      "result": "READY407_ACTUAL_UI_FIXTURE_FOUR_PAID_ENTRIES_TWO_TABLES_ORIGINAL_TERMINAL_PROOF_RETAINED_NO_PREPARATION_YET"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/ui407-root-setup-three-lost-replies-v1.json",
+      "sha256": "7c9929e9cdd884827971c845c5ec2d173a46263c569590347eb1115132a1a14f",
+      "result": "PASS407_ACTUAL_MAIN_OPS_AUTH_THREE_SETUP_WRITES_REAL_LOST_REPLIES_RELOAD_ORIGINAL_KEYS_ONE_PARENT_RECEIPT_EACH_TWO_RECEIVER_LINKS"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/ui407-concurrency-current-role-v1.json",
+      "sha256": "794199486c886e49b02bb6e41a28bc3783662403b9e4f279c10880f39d70b7f4",
+      "result": "PASS407_ACTUAL_AUTH_THREE_FIRST_WRAPPER_CONCURRENCY_ONE_EACH_SEVEN_CURRENT_ROLE_WAITS_SAME_JWT_NO_DISCLOSURE_IMMUTABLE_RECEIPTS"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/ui407-final-readonly-root-v1.json",
+      "sha256": "6cd26e320e5a76202a0e1bd64a7f1521a6ff95ced129d98fb60b214b8936f589",
+      "result": "PASS407_FINAL_SOURCE_MAIN_OPS_AUTH_FROZEN_SETUP_KEYBOARD_320_375_768_1440_NO_OVERFLOW_NO_BUSINESS_WRITES"
+    }
+  ]
+}

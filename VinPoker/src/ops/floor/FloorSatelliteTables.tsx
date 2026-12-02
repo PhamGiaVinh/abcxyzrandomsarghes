@@ -5,6 +5,7 @@ import {useSupabaseClient,useSupabaseBackendScope} from '@/integrations/supabase
 import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
 import {TOURNAMENT_PLAY_UI_ENABLED,readTournamentTables} from '@/lib/onlinePoker/tournamentReads';
 import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
+import FloorSatelliteSetup from './FloorSatelliteSetup';
 
 export default function FloorSatelliteTables({tournamentId,clubId}:{tournamentId:string;clubId:string}){
  const {user,session,loading}=useOpsAuth();const backend=useSupabaseBackendScope();
@@ -27,5 +28,6 @@ function FloorTableScope({scope,actorId,tournamentId,clubId}:{scope:string;actor
    ?<p className="mt-3 text-sm text-muted-foreground">Giải chưa được thiết lập để chơi trên bàn trực tuyến.</p>
    :read.data.tables.length===0?<p className="mt-3 text-sm text-muted-foreground">Chưa có bàn được liên kết.</p>
    :<ul className="mt-3 grid gap-2 sm:grid-cols-2">{read.data.tables.map(table=><li key={table.tableId}><a href={`/poker/table/${table.tableId}`} aria-label={`Mở bàn ${table.tableNumber}`} className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-white/10 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className="font-semibold">Bàn {table.tableNumber}</span><span className="text-sm text-muted-foreground">{table.status==='closed'?'Đã đóng':table.status==='paused'?'Tạm dừng':'Mở bàn'}</span></a></li>)}</ul>)}
+  <FloorSatelliteSetup scope={scope} actorId={actorId} clubId={clubId} tournamentId={tournamentId}/>
  </section>;
 }

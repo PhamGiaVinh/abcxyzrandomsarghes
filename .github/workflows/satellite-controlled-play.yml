@@ -6,6 +6,7 @@ on:
       - ".github/workflows/satellite-controlled-play.yml"
       - "VinPoker/src/lib/onlinePoker/**"
       - "VinPoker/src/components/poker/**"
+      - "VinPoker/src/ops/floor/FloorSatellite*"
       - "VinPoker/src/pages/OnlinePokerTable.tsx"
       - "VinPoker/src/hooks/useAuth*"
       - "VinPoker/src/lib/sessionReadEpoch*"
@@ -49,6 +50,10 @@ jobs:
           tests/onlinePoker/tournamentIntent.test.ts
           tests/onlinePoker/tournamentBlind.test.ts
           tests/onlinePoker/useTournamentBlind.test.tsx
+          tests/onlinePoker/tournamentSetup.test.ts
+          tests/onlinePoker/useTournamentSetup.test.tsx
+          src/ops/floor/FloorSatelliteSetup.test.tsx
+          src/ops/floor/FloorSatelliteTables.test.tsx
           tests/onlinePoker/blindChoiceScope.test.tsx
           tests/onlinePoker/runnerControl.test.ts
           tests/onlinePoker/useRunnerControl.test.tsx
