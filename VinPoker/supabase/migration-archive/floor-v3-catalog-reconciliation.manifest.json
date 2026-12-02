@@ -10458,6 +10458,13 @@
       "sha256": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5",
       "domain": "satellite-actual-edge-manual-automatic-current-authority-contexts-and-own-receipt-recovery",
       "reason": "Actual manual Edge and automatic core with native service/user RPC transport qualified only; modeled getUser/secret environment is not real Auth/HTTP/WS/UI. No production apply/Edge/cron/flag activation approved; final-source web, workload and release qualification still required."
+    },
+    {
+      "version": "20270128000397",
+      "filename": "20270128000397_satellite_logical_conflict_http409_v1.sql",
+      "sha256": "726ac32225807d0de4d6a20d19c0fcf8919491fac89aaff14002b527fe291461",
+      "domain": "satellite-logical-conflict-nonretrying-http409",
+      "reason": "Exact thirteen pinned definitions change explicit logical conflict SQLSTATE literals only. Real GoTrue/PostgREST/Deno HTTP stale responses now terminate; no production apply approved. Start-alias replay defect, WS/UI/pilot and final release remain open."
     }
   ],
   "floorActiveAllowlist": [
