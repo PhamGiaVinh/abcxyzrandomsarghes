@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "status": "REAL_HTTP_CONTROLLED_TIMEOUT_FOLD_CHECK_CAS_QUALIFIED_FULL_JOURNEYS_UI_RELEASE_OPEN",
+  "migration": {
+    "path": "supabase/migrations/20270128000399_satellite_controlled_timeout_v1.sql",
+    "normalizedSha256": "8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_LOOPBACK_TEST_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "parentHead": "e30c821123e37cbbbf2defa37e365229660fa743",
+    "migration398": "6d19b3c6b6f20f7675cb6a8029c9bba92a53cb09ac12d94d60e0a7a35578c010",
+    "engine": "ge-1.7",
+    "goTrue": "2.198.0",
+    "postgrest": "14.10",
+    "deno": "2.8.0"
+  },
+  "results": {
+    "red": "Actual original Edge on naturally expired original12 skipped controlled commit; preserved paused/no reset",
+    "fold": "Original12 resumed through actual new timeout Edge: one forcedfold, settlement, immutable private timeout proof; original commit recovery/duplicate no extra action; paused/wrong-secret/client-role denial",
+    "check": "Actual13 naturally expired with zero call owed; forcedcheck once. Early context/commit refused; old version after actual playercall is race_lost; expired lease omitted until current Floor explicitly claims; forgedfold when free refused",
+    "fault": "Actual final timeout receipt insert fault rolls back full hand/action/chips; same original13 retry succeeds; mistaken harness free-fold cleanup refused, retained, then original13 finished through real legal check/call actions",
+    "race": "Two actual timeout HTTP sweeps raced actual playerfold on naturally expired14; player won this run, exactly1action/1receipt/1settlement,0timeout receipts; all replies including stale conflict kept",
+    "authority": "Actual PostgREST original timeout receipt recovery waited on parent while Floor role removed; denied42501 despite still valid userJWT; exact role restored then original recovery succeeds. No table read for anon/authenticated/service, immutable UPDATE/DELETE denied",
+    "chips": "60000 conserved across preserved12/13 and actual14; latest14complete, phasepaused",
+    "catalog": {
+      "oldFunctions": 1501,
+      "oldBodyDeltas": 1,
+      "newServiceFunctions": 3,
+      "ownersAclPreserved": true,
+      "privateRlsTables": 36,
+      "clientPolicies": 0,
+      "clientGrants": 0,
+      "matchesHttpPrototype": true,
+      "atomic": "Final install fault and last controlled-writer dependency drift rollback all new tables/functions and old body"
+    },
+    "checks": {
+      "tests": 215,
+      "files": 23,
+      "testsResult": "PASS",
+      "engineTypes": "PASS with existing vite/client ambient types; base ImportMeta.env issue unchanged",
+      "eslint": "PASS touched timeout helper/Edge/regression file",
+      "deno": "PASS actual timeout entrypoint",
+      "registry": {
+        "catalog": "PASS",
+        "control": "PASS_10_RESERVATIONS",
+        "promotion": "PASS_STATIC_ONLY",
+        "credentialContext": "PASS",
+        "priorPinsChanged": false,
+        "productionPermissionChanged": false
+      }
+    }
+  },
+  "evidence": [
+    {
+      "name": "real-network-396-v1/timeout-red-v1.json",
+      "sha256": "a3fe77a4224b44f207fdc7f1f68a79da7670e9f4daf2bfc3234acd37a3c83d73",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/timeout-red-v2.json",
+      "sha256": "d783b1e84b4a1e3bdfda8d012823d1c97fc1cad054e205d385bf6b65c4538a67",
+      "result": "EXPECTED_RED_REAL_EXPIRED_CONTROLLED_HAND_INCLUDED_BY_LEGACY_SWEEP_BUT_NOT_COMMITTED_THROUGH_TOURNAMENT_AUTHORITY"
+    },
+    {
+      "name": "real-network-396-v1/timeout-green-v1.json",
+      "sha256": "019dae514d211ed7fab5918604a168bc28670bd43cd5ea799c5bfcbf71fbf0b7",
+      "result": "PASS_REAL_HTTP399_ORIGINAL_NATURALLY_EXPIRED_HAND12_FORCED_FOLD_SETTLED_ONCE_CURRENT_AUTHORITY_PRIVATE_RECEIPT_RECOVERY_60000_CHIPS"
+    },
+    {
+      "name": "real-network-396-v1/timeout-check-fault-v1.json",
+      "sha256": "13b5d332fe2da3295ad0557e69085338c14601c63d006beebc2e1d67e09c5af8",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/timeout-check-resume-v1.json",
+      "sha256": "8aa4a69dfde13e93181663bad9da838a6508e662a4418e03f42ff03d3b194e52",
+      "result": "PASS399_REAL_FREE_CHECK_FAULT_ROLLBACK_RETRY_PROOF_REUSED_AND_ORIGINAL13_FINISHED_THROUGH_ACTUAL_LEGAL_SERVER_ACTIONS"
+    },
+    {
+      "name": "real-network-396-v1/timeout-role-private-v1.json",
+      "sha256": "ad5038ab1504de593b466dc9ed9fee3ce8ce8a5f78612b15fbbaeef47bc52ff7",
+      "result": "PASS399_REAL_HTTP_CURRENT_ROLE_REVOKED_DURING_ORIGINAL_TIMEOUT_RECEIPT_WAIT_DENIED_IMMUTABLE_NO_CLIENT_ACCESS"
+    },
+    {
+      "name": "real-network-396-v1/timeout-concurrency-v1.json",
+      "sha256": "71bf3da021dd0e73a734e9f570de8ea450fdf1af96aedc476e706c903bfbed52",
+      "result": "PASS399_REAL_HTTP_TWO_TIMEOUT_SWEEPS_RACE_PLAYER_EXACTLY_ONE_ACTION_RECEIPT_SETTLEMENT_AND_60000_CHIPS"
+    },
+    {
+      "name": "runtime399-clean-catalog-v1.json",
+      "sha256": "bed556c1592e98ba0a34625b12a25f51d1d5514992fcbb750ede74d3fc08d46d",
+      "result": "PASS399_CLEAN_INSTALL_1501_OWNERS_ACLS_ONE_PINNED_GENERIC_DELTA_THREE_NEW_SERVICE_FUNCTIONS_36_PRIVATE_RLS_MATCH_HTTP"
+    },
+    {
+      "name": "runtime399-atomic-and-drift-v1.json",
+      "sha256": "c379929891e688c22954416d3c1862f3110bfa016ea34c07307578fe20fdde78",
+      "result": "PASS_NATIVE399_FINAL_FAULT_AND_LAST_DEPENDENCY_DRIFT_ATOMIC_TABLE_FUNCTION_BODY_OWNER_ACL_ROLLBACK"
+    }
+  ],
+  "retainedFailures": [
+    "Initial TEST host wrapper accepted only two older entrypoints, no game write; separate exact-source timeout wrapper used for3165.",
+    "Original legacy sweep RED also forced10 existing generic TEST actions while skipping controlled12; all actual counters retained; final onlyTournament qualifier isolates subsequent cases.",
+    "Free-check fault harness reached successful timeout check but attempted illegal freefold cleanup; no hidden reset. Exact13 finished with actual legal actions, separate linked proof retained."
+  ],
+  "remaining": [
+    "Actual break/clock-expiry linked full journeys and original-intent UI/reconnect/lease heartbeat across complete role flows",
+    "Actual WS/RLS/reconnect; final-source whole Satellite/result/ticket journeys and pilot",
+    "Staff200 workload FAIL; original provenance/final combined restore; correct production target/catalog/backup/scoped approval/exact served revision/owner UAT"
+  ],
+  "productionApplied": false,
+  "realAuthHttpVerified": true,
+  "websocketVerified": false,
+  "uiVerified": false,
+  "webVerified": false,
+  "ownerUatRecorded": false
+}

@@ -1,0 +1,24 @@
+# Satellite controlled timeout implementation plan
+
+**Goal:** A naturally expired controlled hand advances once through current tournament authority and normal settlement, without using the legacy writer or accepting a player-selected timeout.
+
+**Architecture:** Keep the existing cron secret and authoritative Edge engine. Add service-only job/context/commit RPCs with current Floor lease, entry/round epochs, running clock, actual server deadline and expected state version. Reuse the existing controlled action writer and immutable receipt. A private immutable timeout receipt keyed by hand/version records the server-generated opaque action key, avoiding collisions with arbitrary player-selected keys; retries recover that same key/proof. Exclude controlled tables from the generic sweep using its exact parent definition pin. No client grant, cron scheduling, lease renewal, production apply or old migration edit.
+
+**Evidence:** Real original timeout Edge on naturally expired F22hand12 returns a skipped operation and leaves version0/betting. `real-network-396-v1/timeout-red-v2.json` preserves this RED. Initial host-target mismatch retained in v1. Original12 remains paused, no fixture reset.
+
+**Files:** New forward migration399 after collision/native catalog checks and pinned CLI scaffold; `supabase/functions/_shared/pokerRuntime/tournamentTimeouts.ts`; existing `online-poker-timeout-sweep/index.ts`; focused runtime tests and release qualification record.
+
+- [ ] Jobs enumerate only due controlled hands with current Floor lease, running phase/clock and live bound entry. Context verifies the listed hand/version against the server; return no job-provided authority as truth. End-check current rights after waits.
+- [ ] Commit locks scope then hand, checks expired server deadline and version, to-act owner and exact engine policy check-if-free/else-fold from stored currentBet/committed. Deny extra action fields/bets/early timeout. Reuse controlled action commit with a server-generated opaque key and atomically insert private timeout receipt. Original stored proof may recover before active/deadline gates, with current authority and exact payload validation. Player/Cashier/anonymous cannot call service RPCs.
+- [ ] Shared Edge helper drives existing forcedTimeoutAction/applyAction/serialization, never logs private context, returns counters only. Integrate with existing secret-authenticated sweep and retain generic cash behavior; optional onlyTournament supports isolated qualification. No automatic creation/renewal/takeover of leases.
+- [ ] Verify actual naturally expired original12 progresses and settles once; lost reply/duplicates, player-versus-timeout race, stale epochs/role after wait, pause/break/no valid lease, free check and owed fold, fault rollback, ACL, clean install and parent drift. Preserve every failure. Run affected types/lint/Deno/tests and exact source pin, then Draft PR. WS/UI/workload/release remain separate open criteria.
+
+Execution uses the same writer in the existing isolated worktree; follow Superpowers TDD and verification. Owner approval is required only for the final concrete CRITICAL production package under project rules.
+
+## Qualified scoped checkpoint — 2026-12-02
+
+Frozen399 normalized SHA256 8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da. docs/releases/satellite399-real-http-qualification.json pins original failures and linked real HTTP proofs. Originalnaturallyexpired12 resumed through actual controlledtimeout, forcedfold/settlement exactlyonce, originalreceipt recovery/duplicate/currentrolerevocationafteractualwait, immutable/privateproof. Actual13 earlydeadline/CAS/expiredlease/forcedcheck/finalreceiptfaultrollback andsameoriginalretry; harnessillegalfreefold cleanup refused, retained and13finishedviaactuallegalcheck/call. Twoactualsweepsraceactualplayer on naturallyexpired14; playerwon,1action/receipt/settlement,0timeoutreceipts,allrepliespreserved.60000chips,14complete,phasepaused.
+
+Fullclean399matchesactualprototype:1501oldowners/ACL,onepinnedgenericbodydelta,three newservicefunctions,36privateRLStables/noclientpolicies/grants. Finalinstallfault/lastdependencydrift rollbackall.215tests/23files,engineTypeswithvite/client,scopedESLint,actualtimeoutDeno,catalog/control/staticpromotion/credentialguardsPASS.
+
+Remaining acceptance: actualbreak/clockexpiry linkedflow,realWS/RLS/reconnect/fullroleUI+leaseheartbeat,final-sourcewholeSatellite/result/ticketjourneys,pilot,staff200/provenance/combinedrestore/productiontarget+catalog+backup/scopedGO/exactservedwebroles/ownerUAT. No productionapply/Edge/cron/flag/merge/UAT. Aggregate ledger/handoff update for398 was blocked by automaticapprovalreview; that operation was not retried through another channel. Current exact scoped qualification and DraftPR remain reviewable.

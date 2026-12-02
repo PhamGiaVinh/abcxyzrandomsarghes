@@ -10472,6 +10472,13 @@
       "sha256": "6d19b3c6b6f20f7675cb6a8029c9bba92a53cb09ac12d94d60e0a7a35578c010",
       "domain": "satellite-immutable-start-attempt-original-member-recovery",
       "reason": "Real isolated GoTrue/PostgREST/Deno HTTP aliases, pending-race, lost-start-response, current-role wait, rollback and final-source automatic start qualified. No production apply/Edge/cron/flag activation approved; WS/UI/workload and final release remain open."
+    },
+    {
+      "version": "20270128000399",
+      "filename": "20270128000399_satellite_controlled_timeout_v1.sql",
+      "sha256": "8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da",
+      "domain": "satellite-controlled-timeout-current-authority-server-deadline-and-immutable-proof",
+      "reason": "Scoped isolated real HTTP fold/check, current-role receipt wait, natural deadline/lease, player-vs-two-sweeps race, fault rollback and clean catalog qualified. No production apply/Edge/cron/flag approved; complete WS/UI/break-linked journey, workload and final release remain open."
     }
   ],
   "floorActiveAllowlist": [
