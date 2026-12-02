@@ -119,5 +119,11 @@
     "Staff200 FAIL; provenance/final combined restore; correct production target/catalog/backup/scoped CRITICAL approval/exact served revision/role verification/owner UAT"
   ],
   "webVerified": false,
-  "ownerUat": false
+  "ownerUat": false,
+  "nonBehavioralSourceDifferenceAfterRender": {
+    "path": "src/lib/onlinePoker/tableView.ts",
+    "fromSha256": "4f1ff14ccaa275942d99a50c4c7aaee7254f6e9a6f24224e4453fbddf529c21b",
+    "toSha256": "dca5602c8c58d820fea018f7caf01441e832a975732ec8e162c72df92c387187",
+    "change": "Removed one trailing blank line flagged by staged diff-check; extracted function body unchanged. Rendered source hashes remain the actual original evidence."
+  }
 }

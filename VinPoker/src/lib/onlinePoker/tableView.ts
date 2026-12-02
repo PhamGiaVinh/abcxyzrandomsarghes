@@ -45,4 +45,3 @@ export function buildRingView(meta: Pick<LiveTableMeta,'id'|'maxSeats'>, hand: P
     mySeat: hand?.mySeat ?? mySeatNo ?? undefined,
   };
 }
-
