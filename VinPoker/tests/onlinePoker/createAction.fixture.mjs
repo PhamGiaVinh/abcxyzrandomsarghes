@@ -19,7 +19,7 @@ export function loadCreateAction(createClient,logs=[],url='http://local.invalid'
  const require=name=>{
   if(name==='npm:zod@3.25.76')return {z};
   if(name==='npm:@supabase/supabase-js@2.105.4')return {createClient};
-  if(['../_shared/pokerEngine/index.ts','../_shared/pokerAdapter/index.ts'].includes(name))return {};
+  if(['../_shared/pokerEngine/index.ts','../_shared/pokerAdapter/index.ts','../_shared/pokerRuntime/tournamentActions.ts'].includes(name))return {};
   if(cache.has(name))return cache.get(name);
   if(!(name in files))throw Error('unqualified handler dependency');
   const exports={};cache.set(name,exports);

@@ -10451,6 +10451,13 @@
       "sha256": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999",
       "domain": "satellite-native-explicit-blind-confirmation-and-lossless-placement-wire",
       "reason": "Native current-authority immutable TD button confirmation and actual post-merge/HU continuation only. Production apply not approved; actual manual/automatic Edge, Auth/HTTP/WS/UI and final release qualification still required."
+    },
+    {
+      "version": "20270128000396",
+      "filename": "20270128000396_satellite_edge_runtime_v1.sql",
+      "sha256": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5",
+      "domain": "satellite-actual-edge-manual-automatic-current-authority-contexts-and-own-receipt-recovery",
+      "reason": "Actual manual Edge and automatic core with native service/user RPC transport qualified only; modeled getUser/secret environment is not real Auth/HTTP/WS/UI. No production apply/Edge/cron/flag activation approved; final-source web, workload and release qualification still required."
     }
   ],
   "floorActiveAllowlist": [

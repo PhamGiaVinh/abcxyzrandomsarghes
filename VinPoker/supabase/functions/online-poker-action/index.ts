@@ -24,6 +24,7 @@ import { retryFetch } from "../_shared/retry.ts";
 import { parseBody, z } from "../_shared/validate.ts";
 import { corsHeaders, handleOptions, jsonResp } from "../_shared/cors.ts";
 import { buildLog, newCid, now } from "./log.ts";
+import { handleTournamentAction } from "../_shared/pokerRuntime/tournamentActions.ts";
 import {
   applyAction, createHand, shuffledDeck, cryptoRng32,
   actionFromRequest, classifyActionError, toWireLegalActions,
@@ -43,6 +44,11 @@ type LogDone = (outcome: string, extra?: Record<string, unknown>) => void;
 
 // ── request schema (discriminated by op) ────────────────────────────────────
 const IdemKey = z.string().min(8).max(200);
+const Epoch = z.string().regex(/^[1-9][0-9]*$/).max(19);
+const TournamentExpectation = z.object({
+  tableId: z.string().uuid(), entryId: z.string().uuid(), entryEpoch: Epoch,
+  runtimeEpoch: Epoch, tableEpoch: Epoch, roundNo: Epoch, leaseEpoch: Epoch,
+}).strict();
 const ActionIntentFields = {
   handId: z.string().uuid(),
   expectedActorId: z.string().uuid(),
@@ -73,6 +79,14 @@ const Body = z.discriminatedUnion("op", [
   z.object({ op: z.literal("rebuy_open"), tableId: z.string().uuid(), amount: z.string().regex(/^[1-9][0-9]*$/), idempotencyKey: IdemKey }),
   z.object({ op: z.literal("submit_action"), ...ActionIntentFields }),
   z.object({ op: z.literal("get_action_receipt"), ...ActionIntentFields }),
+  z.object({ op: z.literal("tournament_start_hand"), expectedActorId: z.string().uuid(), tableId: z.string().uuid(),
+    sessionId: z.string().uuid(), runtimeEpoch: Epoch, tableEpoch: Epoch, leaseEpoch: Epoch, requestId: z.string().uuid() }).strict(),
+  z.object({ op: z.literal("tournament_submit_action"), ...ActionIntentFields,
+    idempotencyKey: IdemKey.max(128), tournament: TournamentExpectation }).strict(),
+  z.object({ op: z.literal("get_tournament_action_receipt"), ...ActionIntentFields,
+    idempotencyKey: IdemKey.max(128), tournament: TournamentExpectation }).strict(),
+  z.object({ op: z.literal("tournament_legal_actions"), expectedActorId: z.string().uuid(),
+    handId: z.string().uuid(), tournament: TournamentExpectation }).strict(),
 ]);
 type BodyT = z.infer<typeof Body>;
 
@@ -136,6 +150,10 @@ Deno.serve(async (req) => {
 
     const admin = createClient(url, serviceKey, { global: { fetch: retryFetch } });
 
+    if (body.op === "get_tournament_action_receipt") {
+      return await handleTournamentAction(admin, userClient, uid, body, json, logDone);
+    }
+
     // Readback stays available after gameplay is disabled; it never applies an action.
     if (body.op === "get_action_receipt") {
       const stored = await readActionReceipt(userClient, uid, body);
@@ -147,6 +165,10 @@ Deno.serve(async (req) => {
     if (!(await isEnabled(admin))) { logDone("disabled", { http: 403 }); return json({ error: "online poker is disabled" }, 403); }
 
     switch (body.op) {
+      case "tournament_start_hand":
+      case "tournament_submit_action":
+      case "tournament_legal_actions":
+        return await handleTournamentAction(admin, userClient, uid, body, json, logDone);
       case "claim_daily_chips": return await rpcPassthrough(userClient, "op_claim_daily_chips", {}, json, (o) => logDone(o));
       // P0.2: get_my_hole_cards is the most sensitive endpoint — NEVER inspect/log its
       // data; logData:false forces a generic ok/error outcome only.
