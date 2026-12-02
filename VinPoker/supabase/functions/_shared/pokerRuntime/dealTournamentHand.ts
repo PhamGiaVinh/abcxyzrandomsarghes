@@ -30,7 +30,9 @@ export async function dealTournamentHand(
       p_authority: authority, p_request_id: requestId,
     });
     if (error || !context) return fail('context_unavailable');
-    if (context.status === 'replayed' && context.receipt?.status === 'started') return publicReceipt(context.receipt, 'replayed');
+    if (context.status === 'replayed' && ['started', 'already_started'].includes(context.receipt?.status)) {
+      return publicReceipt(context.receipt, 'replayed');
+    }
     if (context.status === 'already_started') return publicReceipt(context, 'already_started');
     if (context.status === 'waiting') {
       const reasons = ['blind_placement_required', 'clock_not_running', 'arrival_not_confirmed', 'result_required', 'round_not_open'];

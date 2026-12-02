@@ -48,6 +48,17 @@ describe('controlled shared manual/automatic deal', () => {
     expect(deck).not.toHaveBeenCalled(); expect(rpc).toHaveBeenCalledTimes(1);
   });
 
+  it('recovers a different-key already-started attempt against its original hand without shuffling', async () => {
+    const rpc = vi.fn(async () => ({ data: { status: 'replayed', receipt: {
+      status: 'already_started', handId: 'original', handNo: '9', roundNo: '9', holes: ['secret'],
+    } }, error: null }));
+    const deck = vi.fn(makeDeck);
+    expect(await dealTournamentHand(admin(rpc), authority, 'alias-request', deck)).toEqual({
+      status: 'replayed', tableId: 'table', handId: 'original', handNo: '9', roundNo: '9',
+    });
+    expect(deck).not.toHaveBeenCalled(); expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses context for a different authority before shuffling or persisting', async () => {
     const rpc = vi.fn(async () => ({ data: { ...context, authority: { ...context.authority, sessionId: 'other' } }, error: null }));
     const deck = vi.fn(makeDeck);

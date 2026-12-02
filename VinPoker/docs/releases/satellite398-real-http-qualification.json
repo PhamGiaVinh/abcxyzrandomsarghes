@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "status": "REAL_AUTH_HTTP398_START_INTENT_RECOVERY_QUALIFIED_WS_UI_RELEASE_OPEN",
+  "migration": {
+    "path": "supabase/migrations/20270128000398_satellite_start_attempt_binding_v1.sql",
+    "normalizedSha256": "6d19b3c6b6f20f7675cb6a8029c9bba92a53cb09ac12d94d60e0a7a35578c010",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_LOOPBACK_TEST_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "parentHead": "c7791638f857cbc191ae936746a231e61810a810",
+    "migration397": "726ac32225807d0de4d6a20d19c0fcf8919491fac89aaff14002b527fe291461",
+    "engine": "ge-1.7"
+  },
+  "environment": {
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "postgres": "17.11 native127:5551",
+    "auth": "REAL GoTrue2.198.0",
+    "rest": "REAL PostgREST14.10",
+    "edge": "REAL Deno2.8 HTTP with original source imports and loopback host binding only",
+    "websocket": "NOT_VERIFIED",
+    "credentials": "In process memory/environment only; no keys or user tokens persisted"
+  },
+  "results": {
+    "red": "Saved real alias hand8 replay unexpectedly started9; preserved history and hand9 completed through real Edge after fix",
+    "recovery": "Two distinct hand9 aliases; concurrent prepared10 commands; lost committed start10 response; primary and alias duplicates after completion; no extra hand; one canonical receipt",
+    "automatic": "Actual cron starts11; active-table job exclusion; actual player fold; alias recovers11 after completion without12;60000chips",
+    "authorization": "Bound key rejects different round even for trusted service caller; stale table epoch refused; validJWT role revoked during actual REST wait denied, exact role restored and original recovery succeeds",
+    "integrity": "Attempt immutable update/delete denied and anon/authenticated/service direct access denied; final attempt insert fault rolls back opened round and binding",
+    "install": "1501old functions owners/ACL preserved; exactly3bodydeltas;0newfunctions; one private immutable table; complete clean catalog matches actual HTTP prototype; final install fault and last-parent drift rollback all",
+    "checks": {
+      "engineAdapter": "195 tests in21files PASS",
+      "runner": "12 tests in1file PASS",
+      "totalTests": 207,
+      "eslint": "PASS scoped shared helper and regression file",
+      "engineTypes": "PASS existing vite/client ambient types; base tsconfig ImportMeta.env issue unchanged",
+      "denoCheck": "PASS both actual Edge entrypoints",
+      "registry": {
+        "catalog": "PASS",
+        "control": "PASS_10_RESERVATIONS",
+        "promotion": "PASS_STATIC_ONLY",
+        "credentialContext": "PASS",
+        "retainedAttempt": "Plain promotion command refused missing ledger input as designed; no production ledger bypass"
+      }
+    }
+  },
+  "evidence": [
+    {
+      "name": "runtime398-cli-scaffold-v1.json",
+      "sha256": "623edc64f65e7806ea9a31d9346d5fdd102f57a33d5e2135d3fc867bd578f3eb",
+      "result": "PASS_CLI_NEW398_ORDERED_SLOT_NATIVE_TABLE_ABSENT_REAL_HTTP_RED_RETAINED"
+    },
+    {
+      "name": "runtime398-clean-install-v1.json",
+      "sha256": "e65ec721bdf92cf9979abd9066a813b90ee010e865e6a18e4d39274391abc1f6",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime398-clean-install-v2.json",
+      "sha256": "f0b62eda1804eaab2732beaf116ae125444a3fcd48883b9d9cc1f2f16c0edfc6",
+      "result": "PASS_NATIVE398_FULL_INSTALL_1501_OWNER_ACL_EXACTLY3_BODY_DELTAS"
+    },
+    {
+      "name": "runtime398-atomic-and-drift-v1.json",
+      "sha256": "f3e2fa86ba45cf70367defec34d6fb88925f494befba3ae5078bd4b36c1096ff",
+      "result": "PASS_NATIVE398_FINAL_FAULT_AND_LAST_PARENT_DRIFT_ATOMIC_TABLE_BODY_OWNER_ACL_ROLLBACK"
+    },
+    {
+      "name": "runtime398-catalog-match-v1.json",
+      "sha256": "97d134d94ca6092c9c9080e14899c0cd7cef25211a74a3b6c1dbf90a4deda35b",
+      "result": "PASS398_CLEAN_INSTALL_MATCHES_ACTUAL_HTTP_PROTOTYPE_ALL_FUNCTION_BODIES_OWNERS_ACLS_PRIVATE_RLS"
+    },
+    {
+      "name": "real-network-396-v1/start-alias-red-v1.json",
+      "sha256": "50cd333353ab7ee407dc1dacada03e064f833d6f51b0057437cd408e3aad3574",
+      "result": "EXPECTED_RED_ALREADY_STARTED_SECOND_NONCE_IS_UNBOUND_AND_REPLAY_STARTS_AN_EXTRA_HAND"
+    },
+    {
+      "name": "real-network-396-v1/start-alias-green-v1.json",
+      "sha256": "9ef10e7c90930c23ab066431b3566a7600c181f819f814635d401b0b6f0d6e05",
+      "result": "PASS_REAL_HTTP398_ALIASES_PENDING_RACE_LOST_START_RESPONSE_DUPLICATES_NO_EXTRA_HAND_ONE_CANONICAL_RECEIPT"
+    },
+    {
+      "name": "real-network-396-v1/start-binding-denials-v1.json",
+      "sha256": "cc89e6e2d2ab57547e26cf4ada1075c559fd393e184aec5fed03228203d9571c",
+      "result": "PASS398_NATIVE_ATOMIC_INSERT_FAULT_IMMUTABLE_ACL_CROSS_ROUND_AND_REAL_HTTP_REVOKED_ROLE_RECOVERY_DENIED"
+    },
+    {
+      "name": "real-network-396-v1/start-auto398-v1.json",
+      "sha256": "1a5a699c699aabeed5a913d710a10e791a666e78eb95ed8d620e181bb7af1b4c",
+      "result": "PASS_REAL_HTTP398_AUTOMATIC_HAND11_ACTIVE_JOB_EXCLUSION_ACTUAL_ACTION_ALIAS_RECOVERY_NO_HAND12"
+    }
+  ],
+  "retainedFailures": [
+    "Initial clean398 clone failed because C disk full; target was not created. Evidence retained, rerun v2 passed after owned inactive evidence/database storage relocation with verified hashes/catalogs.",
+    "Original real HTTP alias defect producedhand9; no reset/overwrite; recovered and completed original9 before normal10/11."
+  ],
+  "remaining": [
+    "Actual WS/RLS/reconnect and full role UI: lease heartbeat, explicit blind confirmation, player intents, result/tickets",
+    "Actual automatic timeout path and final-source full linked journeys/pilot",
+    "Staff200 still FAIL; provenance and final combined restore; correct production project/catalog/backup/scoped approval/exact served revision and role checks/owner UAT"
+  ],
+  "productionApplied": false,
+  "realAuthHttpVerified": true,
+  "websocketVerified": false,
+  "uiVerified": false,
+  "webVerified": false,
+  "ownerUatRecorded": false
+}
