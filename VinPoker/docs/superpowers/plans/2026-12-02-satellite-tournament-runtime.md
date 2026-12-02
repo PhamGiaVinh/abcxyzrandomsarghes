@@ -117,3 +117,7 @@ Fresh source install in vinpoker_e09_install390_runner_20261202 matches the prot
 Next implementation: freeze the actual Satellite award/funding plan and lifecycle/round configuration before activation, then connect current lease and entry epochs to actual engine start/commit, round barrier/TD and tickets. Existing setup APIs must not be mistaken for a running tournament. Full staff200 and final release/web/UAT remain mandatory.
 
 Freeze390 at this foundation milestone after the current native qualification; subsequent lifecycle and controlled-writer changes belong in a new CLI-scaffolded migration. The catalog/promotion gate still needs its final qualified contract. This does not approve any production apply or release.
+
+## Exact catalog registration
+
+Draft1865 is stacked on1863. Initial CI catalog/control failures are retained: an unknown390 prevented verification/exclusion of historical comment-only receipts, producing cascading semantic-collision reports. The existing ownerGatedActiveAllowlist now pins only390 filename/version/hash d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91. No validator, workflow, prior pin, safety setting or production permission changed. Local catalog/control/static-promotion checks and53catalog/control/payroll-preparation guard tests pass. Final release-package qualification still includes the forthcoming lifecycle migration and actual runtime/web evidence.

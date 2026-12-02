@@ -10409,6 +10409,13 @@
       "filename": "20270128000389_series_registered_forecast_baseline_v1.sql",
       "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
       "domain": "owner-series-preregistered-baseline-atomic-prospective-issuance"
+    },
+    {
+      "version": "20270128000390",
+      "filename": "20270128000390_online_tournament_runtime_v1.sql",
+      "sha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
+      "domain": "satellite-canonical-table-and-runner-preparation",
+      "reason": "Exact source-bound native foundation only. Production apply requires the final approved CRITICAL package; no playable lifecycle or hand activation is qualified here."
     }
   ],
   "floorActiveAllowlist": [

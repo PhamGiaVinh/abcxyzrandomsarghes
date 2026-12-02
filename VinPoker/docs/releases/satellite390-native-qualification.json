@@ -96,6 +96,30 @@
     {
       "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-historical-prepare-recovery-v1.json",
       "sha256": "77efcbd7c6c85b2ee7f39196326fc8c57fb8ad3b08feb6807291bbf157d2a41d"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-migration-control-v1.log",
+      "sha256": "6952054a588383ae95ab92afd123cd231ea217ef600ad57d74155f5a39db5533"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-catalog-green-v1.log",
+      "sha256": "3b335d3ccdea72e67d9a74678d60f12373c7a94bb1aab601604232318ed69101"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-control-green-v1.log",
+      "sha256": "da4825d1e34e116f24375d24be5a9bf1f58aec8a3f3b3477cd10380718415128"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-registry-tests-v1.log",
+      "sha256": "eec09de4abf6e38ffc111bae7691853aa85ac59bbaee82ba5c77d69590a3159c"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-promotion-static-v1.log",
+      "sha256": "df9ff07701958431f572ccbc8047e86df44c434aee7f6b31bbcf8726adccdbc2"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-credential-context-v1.log",
+      "sha256": "2d04fa6ae905ceb6e7000c6a899517d9ea0148533b87ad9d397651fb495245d7"
     }
   ],
   "remaining": [
@@ -105,9 +129,18 @@
     "Actual Auth/HTTP/WS/UI/pilot and mandatory staff200",
     "Final catalog/control/replay/rollback/combined restore, scoped production approval, exact served revision and owner UAT"
   ],
-  "catalogGate": "CURRENT390_OUTSIDE_ACTIVE_FLOOR_ALLOWLIST_NOT_READY",
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
   "productionApplied": false,
   "edgeIntegrated": false,
   "webVerified": false,
-  "ownerUatRecorded": false
+  "ownerUatRecorded": false,
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC",
+    "guardTests": 53,
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
 }
