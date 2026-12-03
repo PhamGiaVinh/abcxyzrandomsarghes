@@ -6,7 +6,7 @@ import {canonicalSqlText, resolveWithinRoot, scanMigrationSource} from './ops-13
 import {backendObjectScope, backendSnapshotSql} from './all-fixes-backend-object-contract.mjs';
 
 // Preparation only. This module has no credentials, network client or apply path.
-export const payrollManifestSha256='f32ce06619e12250ecf26c33dfd90a662417d59a064ba82e6005f8f46dd731f8';
+export const payrollManifestSha256='4a4825c3e16b783472a74fd823210841b70c66dc8604bc78ce8ce62c14fab90b';
 const manifestPath='scripts/ops/payroll-e05-release-manifest.json';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 function readBoundFile(root,file){
@@ -24,7 +24,7 @@ export function preparePayrollRelease(root){
   assert.equal(manifest.productionApproved,false);
   assert.equal(manifest.migrations.length,12);
   const migrations=manifest.migrations.map((item,index)=>{
-    assert.equal(item.version,String(20270128000356n+BigInt(index)));
+    assert.equal(item.version,index===11?'20270128000416':String(20270128000356n+BigInt(index)));
     assert.equal(item.order,index+1);
     assert.equal(item.path,`supabase/migrations/${item.version}_${item.name}.sql`);
     const sql=canonicalSqlText(readBoundFile(root,item.path));

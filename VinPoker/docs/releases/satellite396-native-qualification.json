@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "status": "ACTUAL_EDGE_NATIVE_COMPONENTS_NOT_REAL_AUTH_HTTP_WS_UI_RELEASE_QUALIFIED",
+  "migration": {
+    "path": "supabase/migrations/20270128000396_satellite_edge_runtime_v1.sql",
+    "normalizedSha256": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "migration395": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999",
+    "parentHead": "4e6f1663846e30ef84841e99f3c7e1d75e5dae45",
+    "engine": "ge-1.7"
+  },
+  "sources": [
+    {
+      "path": "supabase/functions/_shared/pokerRuntime/dealTournamentHand.ts",
+      "normalizedSha256": "8c9259ac82fcce4abe90fcf0ff0a43705e9183148d848c2111d6c1c72814ec23"
+    },
+    {
+      "path": "supabase/functions/_shared/pokerRuntime/tournamentActions.ts",
+      "normalizedSha256": "ed09c29e8095c1e954f39e07c2c26d6abdc4fb1ca390d4fad7214dbcf2e27ad0"
+    },
+    {
+      "path": "supabase/functions/_shared/pokerRuntime/tableRunner.ts",
+      "normalizedSha256": "cccc463f2e21a039d17635c57107a04b6e968957da4416986b47f25c26191698"
+    },
+    {
+      "path": "supabase/functions/online-poker-action/index.ts",
+      "normalizedSha256": "c965d0661c99a6b9ea635d8cba6b1ec45c83717d96d0bb4cbff2f63d47bbae06"
+    },
+    {
+      "path": "supabase/functions/online-poker-table-runner/index.ts",
+      "normalizedSha256": "5c7d9c5d86ba11838c04079df0b413c7a6f12c4e9b6be2c5f9247e8391f3aa09"
+    },
+    {
+      "path": "tests/pokerAdapter/dealTournamentHand.test.ts",
+      "normalizedSha256": "e9ea2bc4940b395ab93d0645c251b1ea600f0a46c4c573ab568b7941ab3c202e"
+    },
+    {
+      "path": "tests/onlinePoker/tableRunner.test.ts",
+      "normalizedSha256": "f745d50bd6029721791e4ee16ea2bf0ed2bb63d221bab10a214d40777071eeaa"
+    },
+    {
+      "path": "tests/onlinePoker/createAction.fixture.mjs",
+      "normalizedSha256": "6759ebb1ca0bb3e58f6d0013f99cab2774e7f0293dee7589280870b8b81a189f"
+    }
+  ],
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install396_edge_20261202",
+    "auth": "MODELED_GETUSER_NATIVE_SQL_SUBJECTS_NOT_GOTRUE_JWT_HTTP",
+    "edgeExecution": "ACTUAL_FULL_SOURCE_BUNDLED_NODE_VM_NOT_DENO_HTTP"
+  },
+  "results": {
+    "manual": "ACTUAL_ONLINE_POKER_ACTION_SOURCE_TOURNAMENT_START_PREPARES_FROZEN_ROUND4_BUILDS_REAL_ENGINE_AND_CONTROLLED_PERSISTENCE",
+    "automatic": "ACTUAL_TABLE_RUNNER_CORE_OPENS_ROUND5_WITH_EXISTING_CURRENT_FLOOR_SESSION_NO_LEASE_CREATION_RENEWAL_OR_TAKEOVER",
+    "actions": "BOTH_HANDS_ACTUAL_EDGE_LEGALS_REAL_FOLD_CONTROLLED_COMMIT_OWN_PRIVATE_VIEW_ONE_EFFECTIVE_WRITE",
+    "recovery": "ACTUAL_EDGE_ORIGINAL_START_AFTER_COMPLETION_RECOVERS_WITHOUT_NEXT_ROUND; OWN_EXACT_ACTION_RECEIPT_DUPLICATE_AND_LOST_ACK_NO_SECOND_WRITE; READER_BEFORE_DISABLED_GATE",
+    "privacy": "LEGAL_RESPONSE_NO_CARDS; POST_ACTION_VIEW_OWN_HOLE_CARDS_ONLY; START_CRON_AND_LOGS_NO_SECRET_FIELDS; PUBLIC_PLAYER_METADATA_OMITS_OPERATOR_ID_SESSION",
+    "scope": "ONLY_TOURNAMENT_TICK_LEAVES_FOUR_EXISTING_GENERIC_DUE_TABLES_UNCHANGED; GENERIC_LISTER_DIAG_EXCLUDE_BOUND_TABLES",
+    "authority": "THREE_REAL_PARENT_LOCK_WAITS_REVOKE_FLOOR_DENY_PREPARE_PLAYER_CONTEXT_OPERATOR_METADATA_EXACT_ROLE_RESTORED",
+    "cron": "ACTUAL_SECRET_TRANSPORT_REJECTS_ABSENT_WRONG_SECRET_BEFORE_DB; NATIVE_TOURNAMENT_ONLY_DRY_RUN_NO_PREPARE_OR_WRITES",
+    "conservation": "F22_FIVE_REAL_HANDS_TOTAL_60000_CHIPS_PRESERVED_TWO_SURVIVORS_PAUSED_NO_RESULT_CASE",
+    "cleanInstall": {
+      "oldFunctions": 1495,
+      "newFunctions": 6,
+      "changedOldFunctions": [
+        "public.op_table_runner_diag(integer)",
+        "public.op_run_due_table_ticks(integer)"
+      ],
+      "oldOwnersAclPreserved": true,
+      "matchesFunctionalPrototype": true
+    },
+    "installRollback": "FINAL_FAULT_AND_LATE_SECOND_LEGACY_SCHEDULER_DRIFT_ATOMIC",
+    "privateAcl": {
+      "tables": 34,
+      "rls": true,
+      "newAuthenticated": 2,
+      "newServiceOnly": 3,
+      "newPrivate": 1
+    },
+    "tests": {
+      "files": 22,
+      "passed": 206,
+      "existingCreateNative": 14,
+      "denoEntrypoints": 2
+    }
+  },
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    {
+      "name": "runtime396-edge-contract-red-v1.json",
+      "sha256": "b4619368b191bf97e708b08f60f2f5bb7e6704f416c12856966d0e2e30df8915",
+      "result": "EXPECTED_RED_ACTUAL_EDGE_TOURNAMENT_CONTEXT_JOB_RECEIPT_APIS_ABSENT"
+    },
+    {
+      "name": "runtime396-cli-scaffold-v1.json",
+      "sha256": "dc7181460e6bd3df822add203ef50df194333268f79db89804e34c2da113e4a0",
+      "result": "PASS_CLI_NEW_ORDERED396_SOURCE_SLOT_NO_LEDGER_CLAIM"
+    },
+    {
+      "name": "runtime396-actual-manual-handler-red-v1.json",
+      "sha256": "6306f5cb1341e7518f824dcc05f8425060188267221303986e86b07021d098d5",
+      "result": "EXPECTED_RED_ACTUAL_EDGE_REJECTS_TOURNAMENT_START_AS_UNKNOWN_OP"
+    },
+    {
+      "name": "runtime396-edge-tdd-v1.json",
+      "sha256": "321608254207fa5abf34b927a6d5f93904dd1020a5e449e28d04555b3b4429fc",
+      "result": "PASS_CONTROLLED_SHARED_DEAL_RUNNER_TDD_REAL_ENTRYPOINT_TYPES_AND_EXISTING_CREATE_HANDLER_REGRESSIONS"
+    },
+    {
+      "name": "runtime396-actual-edge-native-journey-v1.json",
+      "sha256": "28f95379b3fc0d6d637a362e80ed46c18ebda0078895fc713a1e1d8d38c1eb3f",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime396-actual-edge-native-journey-v2.json",
+      "sha256": "8bce6ffde60f74917e3367c808801b4b1c361141df53e86601ae7cc5c4b8ba3e",
+      "result": "PASS_ACTUAL_MANUAL_EDGE_AND_AUTOMATIC_CORE_NATIVE_CONTROLLED_HANDS_ACTIONS_PRIVACY_RECEIPT_RECOVERY_60000_CONSERVED"
+    },
+    {
+      "name": "runtime396-native-authority-contract-v1.json",
+      "sha256": "1d5f8b84b4880776a8488f165096de32ebf5fc34fe8be049853a68899319e69a",
+      "result": "PASS_NATIVE396_CURRENT_ROLE_AFTER_REAL_WAITS_SERVICE_ONLY_SECRETS_OWN_RECEIPT_PAYLOAD_AND_METADATA_PRIVACY"
+    },
+    {
+      "name": "runtime396-actual-cron-transport-v1.json",
+      "sha256": "d41578a8a008eafa5badb0335d824f488d71b995f3d0be7d5fd0abb9d3485fe8",
+      "result": "PASS_ACTUAL_CRON_EDGE_SECRET_AUTH_AND_TOURNAMENT_ONLY_NATIVE_DRY_RUN_NO_WRITES"
+    },
+    {
+      "name": "runtime396-clean-edge-install-v1.json",
+      "sha256": "f2c442f4eeb0932f02e43101185e8767cbe77fee7729ce13884f00c05585438e",
+      "result": "PASS_FULL_CURRENT396_SOURCE_INSTALL_1495_OLD_OWNER_ACL_TWO_PINNED_DELTAS_FUNCTIONAL_PROTOTYPE_MATCH"
+    },
+    {
+      "name": "runtime396-atomic-install-v1.json",
+      "sha256": "930a6e4e5248c716be698a9476ff8630dd0622b77663f5cbfdd91d733bbfde42",
+      "result": "PASS_FULL396_ATOMIC_INSTALL_FAULT_ROLLS_BACK_ALL_NEW_OBJECTS_OLD_BODIES_ACL_AND_PERMIT_COLUMN"
+    },
+    {
+      "name": "runtime396-precondition-drift-v1.json",
+      "sha256": "89a55635a8925e9d7112b28a37cf08b9038db54ae72bbddf9929866e9c965cec",
+      "result": "PASS_NATIVE396_LATE_SECOND_SCHEDULER_PARENT_DRIFT_ATOMIC_ALL_NEW_APIS_AND_FIRST_SCHEDULER_CHANGE_ROLLED_BACK"
+    },
+    {
+      "name": "runtime396-private-acl-v1.json",
+      "sha256": "d63751bfd222e350e4a2d7521e45951ddaa36fc0b1c3d803b38fb319fde481af",
+      "result": "PASS_NATIVE396_34_PRIVATE_RLS_TABLES_ONE_PRIVATE_TWO_AUTH_THREE_SERVICE_EXACT_GRANTS"
+    }
+  ],
+  "retainedFailures": [
+    "Actual unknown-op manual handler HTTP400 RED before implementation; no writes",
+    "Initial native journey v1 stopped before hand4 because the modeled SDK tried JSON.parse on PostgreSQL boolean t; adapter fixed using to_jsonb; v2 resumed unchanged hand count and passed",
+    "Initial native loader generation had escaping syntax failure before requests; fixed without runtime writes",
+    "Initial scheduler source-read probe had extra parenthesis, read-only failure; exact source inspected and successful pinned delta installed",
+    "All prior native failures retained; no reset/replayed financial writes"
+  ],
+  "remaining": [
+    "Actual GoTrue Auth/JWT/PostgREST/Deno HTTP/WS/UI and current-role privacy/reconnect/pilot",
+    "Player and Floor UI for lease heartbeat, confirmation, manual/automatic play, result and tickets using current epoch contracts",
+    "Final-source full linked journeys, automatic timeout behavior and final combined restore/provenance",
+    "Staff200 remains FAIL; final scoped production approval, exact served hostname revision and role verification, owner UAT"
+  ],
+  "productionApplied": false,
+  "edgeIntegrated": true,
+  "realAuthHttpVerified": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC_ONLY",
+    "credentialContext": "PASS",
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}

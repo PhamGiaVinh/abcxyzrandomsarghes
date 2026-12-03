@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "status": "NATIVE_BLIND_CONFIRMATION_ONLY_NOT_RELEASE_QUALIFIED",
+  "migration": {
+    "path": "supabase/migrations/20270128000395_satellite_blind_confirmation_v1.sql",
+    "normalizedSha256": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "migration394": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec",
+    "engine": "ge-1.7"
+  },
+  "sources": [
+    {
+      "path": "supabase/functions/_shared/pokerRuntime/tournamentHand.ts",
+      "normalizedSha256": "5f5f3e1b7d2dfdb2bfb3b1a90bf473c815e39ab5beff9264ec09332f729fdf90"
+    },
+    {
+      "path": "supabase/functions/_shared/pokerEngine/contracts.ts",
+      "normalizedSha256": "1f194908a478b5db0bf850c5fcb6ebc1cadaa79f8bfced8e37f5759d8bd15967"
+    },
+    {
+      "path": "supabase/functions/_shared/pokerEngine/views.ts",
+      "normalizedSha256": "77c26ada21019930a510a8dc4022a37a4a4348e6ec138c32ed48f070d8debfe5"
+    },
+    {
+      "path": "supabase/functions/_shared/pokerAdapter/serialize.ts",
+      "normalizedSha256": "c8c9cb6a8c33969d5019ad8858a7eec570f44fdfcdcc15bcb771371c816ee609"
+    },
+    {
+      "path": "tests/pokerAdapter/tournamentHand.test.ts",
+      "normalizedSha256": "c90207199d5c3c79effdce80cf8fbe27254d07cddf2bc41d26abc96b9b888fcc"
+    },
+    {
+      "path": "tests/pokerAdapter/serialize.more.test.ts",
+      "normalizedSha256": "4f31de053d5b39f4a056b9f6788ff11c470cae551355b02b22792f7227934c7a"
+    }
+  ],
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install395_blind_20261202",
+    "auth": "NATIVE_SQL_ROLE_SUBJECT_NOT_GOTRUE_HTTP"
+  },
+  "results": {
+    "concurrency": "TWO_ACTUAL_DISTINCT_FLOOR_ACTORS_AND_KEYS_ONE_IMMUTABLE_POSITION_DECISION_ONE_AUDIT_TWO_RECEIPTS",
+    "authority": "CURRENT_FLOOR_OR_OWNER_GET_CONFIRM_AND_RECEIPT_AFTER_REAL_PARENT_WAITS_ROLE_REVOKE_DENIES_EXACT_ROLE_RESTORED",
+    "recovery": "ORIGINAL_DECISION_RECEIPT_AFTER_HAND_STARTED_WITH_CURRENT_AUTHORITY; NEW_LATE_OR_CONFLICTING_INTENT_REFUSED",
+    "rollback": "FINAL_REQUEST_INSERT_FAULT_RESTORES_DECISION_AUDIT_RECEIPT_AND_TEST_TRIGGER",
+    "merge": "F20_REAL_ROUNDS2_3_4_AFTER_CONFIRMATION_THEN_ROUND5_REAL_BUST_CANONICAL_RESULT_CASHIER_CLOSE_THREE_P1_P2_P3_TICKETS_P3_REDEMPTION_RECEIVEDSEAT_80000_CHIPS",
+    "headsUp": "F22_REAL_BB_BUST_SERVER_WAITS_VALID_OCCUPIED_BTN_ONLY_THEN_REAL_HU_HAND2_AND_AUTOMATIC_HU_HAND3_60000_CONSERVED",
+    "stateValidation": "FORGED_TOP_BUTTON_CONFIG_PLACEMENT_BBA_PAYER_EVENT_REFUSED_BEFORE_HAND",
+    "transport": "REAL_ENGINE_CONFIG_PRESERVED_LOSSLESSLY_BOTH_DIRECTIONS_WITH_EXPLICIT_FIVE_PUBLIC_FIELDS_NO_DECK_OR_HOLECARDS",
+    "cleanInstall": {
+      "oldFunctions": 1489,
+      "newFunctions": 6,
+      "oldOwnersAclPreserved": true,
+      "changedOldFunctions": 2,
+      "matchesFunctionalPrototype": true
+    },
+    "installRollback": "FINAL_FAULT_AND_LATE_SECOND_PARENT_SOURCE_DRIFT_ATOMIC",
+    "privateAcl": {
+      "tables": 34,
+      "newFunctions": 6,
+      "authenticatedPublic": 2,
+      "privateNoClient": 4,
+      "rls": true
+    },
+    "tests": {
+      "files": 20,
+      "passed": 186
+    }
+  },
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    {
+      "name": "runtime395-cli-scaffold-v1.json",
+      "sha256": "455ef7428e99e7306829874090c6c7f0fb6422181cb0b1e3274c6a7554d7cb4b",
+      "result": "PASS_CLI_NEW_ORDERED_SLOT_WITH_REF_AND_API_COLLISION_CHECKS"
+    },
+    {
+      "name": "runtime395-confirmation-red-v1.json",
+      "sha256": "7bd91925c6776afddb74600833a6440dc21677f85104011ae6398e66c4c7a627",
+      "result": "EXPECTED_RED_CURRENT_MERGED_PENDING_HAND_HAS_NO_AUTHORIZED_BLIND_CONFIRMATION_API"
+    },
+    {
+      "name": "runtime395-builder-tdd-v1.json",
+      "sha256": "bf6451436354ca9da1d6285460fbd7e1922f6613dffa8004055de13a2473e475",
+      "result": "OBSERVATION"
+    },
+    {
+      "name": "runtime395-transport-tdd-v1.json",
+      "sha256": "8f1ed5ba73d58dbb7a56a5ab3665359e0091c02ede9663cf7393d914a7f0676a",
+      "result": "PASS_REAL_ENGINE_PLACEMENT_LOSSLESS_ROUNDTRIP_AND_FIVE_PUBLIC_FIELD_WHITELIST"
+    },
+    {
+      "name": "runtime395-install-v1.json",
+      "sha256": "fb04d6176282c6cf087f97721699adc8d0c0f9a9bc2cdfa1da12c863bc9a9406",
+      "result": "PASS_WIP395_NATIVE_BLIND_CONFIRMATION_INSTALL"
+    },
+    {
+      "name": "runtime395-confirmation-probe-v1.json",
+      "sha256": "b830edc7bb53c22b18bd8b00547d5e19f41c505935bdcef3d93e0b12dea34c7b",
+      "result": "PASS_NATIVE_EXPLICIT_FLOOR_BUTTON_CONFIRMATION_DERIVES_NEXT_LIVE_BLINDS_AND_ROLLS_BACK"
+    },
+    {
+      "name": "runtime395-confirmation-contract-v1.json",
+      "sha256": "c2f763c81e0f872a6f43114bfa4627ce8d026a16efe549e0c09e6f27afa556cd",
+      "result": "PASS_NATIVE_TWO_FLOOR_BLIND_CONFIRMATION_IMMUTABILITY_FAULT_ROLLBACK_AND_CURRENT_AUTHORITY_AFTER_WAITS"
+    },
+    {
+      "name": "runtime395-merged-real-journey-v2.json",
+      "sha256": "c1131f4c39558ebf3aec3549b146f0a4f80e47aafa35ea43825e3d1bd9b0db59",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime395-merged-real-journey-v3.json",
+      "sha256": "541a11dc252af8544e3cd5914876d9bf09a273bf610e6db720df2a826efe5fd1",
+      "result": "PASS_NATIVE_EXPLICIT_TD_MERGE_BUTTON_REAL_CONTINUATION_P1_P2_P3_TICKETS_REDEEMED_RECEIVED_NO_EXTRA_HANDS"
+    },
+    {
+      "name": "runtime395-missing-bb-hu-journey-v1.json",
+      "sha256": "bd37091211c593fd2996579e7f2c50707926acb72a5f1fffee90996df7d12397",
+      "result": "FAIL"
+    },
+    {
+      "name": "runtime395-missing-bb-hu-journey-v2.json",
+      "sha256": "7ad5778d4a958d27b23f32b1456138ec593f45bb5356d34f68cb5035ba89cbb6",
+      "result": "PASS_NATIVE_THREE_REAL_HANDS_BB_BUST_HU_CONFIRMATION_NEXT_AUTOMATIC_LINEAGE_60000_CONSERVED"
+    },
+    {
+      "name": "runtime395-clean-blind-install-v1.json",
+      "sha256": "64b8560498abf9186557894d018505c733dbe0dc04416338df12a397d45f09e6",
+      "result": "PASS_FULL_CURRENT395_SOURCE_INSTALL_1489_OLD_OWNER_ACL_TWO_PINNED_DELTAS_FUNCTIONAL_PROTOTYPE_MATCH"
+    },
+    {
+      "name": "runtime395-atomic-install-v1.json",
+      "sha256": "fbcf2dd478fad084381e581c5060bc98ef3ec294bcb1c10d0f0f6329030c1c31",
+      "result": "PASS_FULL395_ATOMIC_INSTALL_FAULT_ROLLS_BACK_ALL_NEW_OBJECTS_OLD_BODIES_ACL_AND_PERMIT_COLUMN"
+    },
+    {
+      "name": "runtime395-precondition-drift-v1.json",
+      "sha256": "79f2e451affb9758ce2b08918e03fffed272b11c23b7d5b24e88099dab0f820a",
+      "result": "PASS_NATIVE_LATE_START_PARENT_DRIFT_REFUSED_ALL_NEW_TABLES_FUNCTIONS_AND_CONTEXT_CHANGE_ROLLED_BACK"
+    },
+    {
+      "name": "runtime395-private-acl-v1.json",
+      "sha256": "fdee74f708922dac2459b64bd4ba48bcefbce0e8273767e0590270ff6de54002",
+      "result": "PASS_NATIVE395_34_PRIVATE_RLS_TABLES_SIX_EXACT_NEW_FUNCTION_ACLS_ZERO_OPEN_PERMITS"
+    }
+  ],
+  "retainedFailures": [
+    "Merged journey v1 stopped before hand2 because existing wire omitted placement; RED reproduced and actual serializer/deserializer fixed",
+    "Merged journey v2 preserves real rounds2/3/4; final seed did not bust expected fixture player; v3 resumes pending5 only with covering actual opponent; no history reset or repeated financial writes",
+    "HU v1 preserves actual initial hand and expected waiting at2; expected two valid buttons was incorrect: known BB advance permits one. v2 resumes pending2 and completes3.",
+    "Earlier absent-column and script-generation syntax failures retained; no associated successful DB mutation"
+  ],
+  "remaining": [
+    "Actual manual Edge and automatic runner integration with current epochs and builder",
+    "Actual GoTrue Auth/HTTP/WS/UI/privacy/reconnect/pilot and fresh final-source complete journeys",
+    "Staff200 remains FAIL; original provenance/combined restore",
+    "Final scoped production approval, exact serving hostname revision and role-flow checks, owner UAT"
+  ],
+  "productionApplied": false,
+  "edgeIntegrated": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC_ONLY",
+    "credentialContext": "PASS",
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}

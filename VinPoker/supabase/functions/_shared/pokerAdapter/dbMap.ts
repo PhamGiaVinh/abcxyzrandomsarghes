@@ -14,7 +14,7 @@ import type { GameEventEnvelope } from '../pokerEngine/index.ts';
  * pinning. SCHEMA_VERSION (the HandState JSON shape) maps to state_schema_version
  * separately; this is the engine BUILD identity.
  */
-export const ENGINE_VERSION = 'ge-1.6';
+export const ENGINE_VERSION = 'ge-1.7';
 
 /** online_poker_seats row. `stack` arrives as TEXT (chip string) from SQL. */
 export interface SeatRow {

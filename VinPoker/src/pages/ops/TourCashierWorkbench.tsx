@@ -20,8 +20,11 @@ import {ManualBankRecordPanel} from '@/components/cashier/ManualBankReceiptPanel
 import {CashierRefundRecovery} from '@/components/cashier/CashierRefundRecovery';
 import {useCashierRefundRecovery} from '@/components/cashier/useCashierRefundRecovery';
 import type {RefundRpc} from '@/lib/cashierRefundIntent';
+import {TOURNAMENT_PLAY_UI_ENABLED} from '@/lib/onlinePoker/tournamentReads';
+import {TournamentResultControls} from '@/components/poker/TournamentResultControls';
+import {ControlledSatelliteTicketPanel} from '@/components/cashier/ControlledSatelliteTicketPanel';
 
-type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
+type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null; operations_mode?: string };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
 type Row = {
   id: string; tournament_id: string; tournament_name?: string; status: "pending" | "confirmed"; player_name: string; phone: string | null; member_card_id: string | null;
@@ -221,7 +224,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     let active = true;
     const controller=new AbortController();
     setBootstrapReady(false);
-    let tourRead=client.from("tournaments").select("id,name,start_time,status,registration_closed_at")
+    let tourRead=client.from("tournaments").select("id,name,start_time,status,registration_closed_at,operations_mode")
       .eq("club_id",clubId).is("deleted_at",null);
     if(bookingFocus)tourRead=tourRead.eq('id',bookingFocus.tournamentId);
     void observeTrackerContextRead(Promise.all([
@@ -702,6 +705,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         </button>)}
       </div>
     </header>
+    {TOURNAMENT_PLAY_UI_ENABLED&&user?.id&&<ControlledSatelliteTicketPanel scope={JSON.stringify([user.id,sessionReadEpoch(session),clubId])} actorId={user.id} clubId={clubId} activeTournamentId={tourId} onSelectTournament={changeTour} onSettled={refresh}/>}
+    {TOURNAMENT_PLAY_UI_ENABLED&&user?.id&&tourId&&tours.some(t=>t.id===tourId&&t.operations_mode==='satellite')&&<TournamentResultControls scope={JSON.stringify([user.id,sessionReadEpoch(session),clubId,tourId])} actorId={user.id} clubId={clubId} tournamentId={tourId}/>}
 
     {bootstrapError&&<p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{bootstrapError}</p>}
     {error && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100"><AlertTriangle className="mr-2 inline h-4 w-4" />{error}</p>}

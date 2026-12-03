@@ -11,6 +11,8 @@ import { nextButton } from '../../supabase/functions/_shared/pokerRuntime/dealNe
 
 interface Stage {
   enabled?: boolean;
+  tournamentJobs?: unknown[];
+  tournamentContext?: unknown;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   due?: any; diag?: any; table?: any; seats?: any[]; lastHand?: any; startHand?: any | (() => any);
 }
@@ -42,6 +44,8 @@ function makeAdmin(stage: Stage) {
     rpc(fn: string, _args?: any) {
       calls.rpc.push(fn);
       if (fn === 'op_is_enabled') return Promise.resolve(ok(stage.enabled ?? false));
+      if (fn === 'op_tournament_runner_jobs_v1') return Promise.resolve(ok({ version: 1, jobs: stage.tournamentJobs ?? [] }));
+      if (fn === 'op_tournament_prepare_tick_v1') return Promise.resolve(ok(stage.tournamentContext));
       if (fn === 'op_run_due_table_ticks') return Promise.resolve(ok(stage.due ?? { outcome: 'ok', tables: [] }));
       if (fn === 'op_table_runner_diag') return Promise.resolve(ok(stage.diag ?? { outcome: 'ok', tables: [] }));
       if (fn === 'op_start_hand') {
@@ -60,6 +64,53 @@ const TWO_FUNDED = [
   { seat_no: 1, user_id: 'u1', stack: '5000', status: 'sitting' },
   { seat_no: 2, user_id: 'u2', stack: '5000', status: 'sitting' },
 ];
+
+describe('runTableRunner — controlled tournament jobs', () => {
+  const job = { tableId: 'controlled', actorId: 'floor', sessionId: 'session', runtimeEpoch: '2', tableEpoch: '1', leaseEpoch: '3' };
+
+  it('processes a current controlled lease even when no generic cash-game tables are due', async () => {
+    const { admin, calls } = makeAdmin({ enabled: true, tournamentJobs: [job],
+      tournamentContext: { status: 'replayed', receipt: { status: 'started', handId: 'original', handNo: '1', roundNo: '1' } } });
+    const result = await runTableRunner(admin);
+    expect(result.scanned).toBe(1);
+    expect(result.dealt).toBe(0);
+    expect(result.skippedAlreadyActive).toBe(1);
+    expect(result.errors).toBe(0);
+    expect(calls.rpc).toContain('op_tournament_prepare_tick_v1');
+    expect(calls.startHand).toBe(0);
+    expect(JSON.stringify(result)).not.toMatch(/session|actorId|deck|holes/);
+  });
+
+  it('counts an expected placement wait without an error or generic deal', async () => {
+    const { admin, calls } = makeAdmin({ enabled: true, tournamentJobs: [job],
+      tournamentContext: { status: 'waiting', reason: 'blind_placement_required' } });
+    const result = await runTableRunner(admin);
+    expect(result.scanned).toBe(1);
+    expect(result.dealt).toBe(0);
+    expect(result.errors).toBe(0);
+    expect(calls.rpc).toContain('op_tournament_prepare_tick_v1');
+    expect(calls.startHand).toBe(0);
+  });
+
+  it('lists controlled jobs in dry-run without opening rounds or shuffling', async () => {
+    const { admin, calls } = makeAdmin({ enabled: true, tournamentJobs: [job] });
+    const result = await runTableRunner(admin, { dryRun: true });
+    expect(result.scanned).toBe(1);
+    expect(calls.rpc).toContain('op_tournament_runner_jobs_v1');
+    expect(calls.rpc).not.toContain('op_tournament_prepare_tick_v1');
+    expect(calls.startHand).toBe(0);
+  });
+
+  it('supports a tournament-only tick without touching existing cash-game tables', async () => {
+    const { admin, calls } = makeAdmin({ enabled: true, tournamentJobs: [job],
+      tournamentContext: { status: 'waiting', reason: 'blind_placement_required' },
+      due: { outcome: 'ok', tables: [{ table_id: 'legacy' }] } });
+    const result = await runTableRunner(admin, { onlyTournament: true });
+    expect(calls.rpc).not.toContain('op_run_due_table_ticks');
+    expect(result.scanned).toBe(1);
+    expect(result.errors).toBe(0);
+  });
+});
 
 describe('runTableRunner — fail-closed while disabled', () => {
   it('does nothing and never calls op_start_hand when op_is_enabled=false', async () => {

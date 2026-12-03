@@ -1,0 +1,295 @@
+{
+  "version": 2,
+  "status": "ACTOR_FENCED_DURABLE_BLIND_UI_TEST_QUALIFIED_FUNDING_TIMEZONE_SETUP_RESULTS_TICKETS_WORKLOAD_RELEASE_OPEN",
+  "parentSha": "f6001f84f6648aff133288000a4f85b9133139fa",
+  "production": false,
+  "pr": "https://github.com/PhamGiaVinh/abcxyzrandomsarghes/pull/1865",
+  "migration": {
+    "path": "supabase/migrations/20270128000405_satellite_blind_actor_fence_v1.sql",
+    "normalizedSha256": "53a0967b64b22046ad5614ed40f272c19c1799a7d76343b5f17eec0b7fbe8863",
+    "frozen": true
+  },
+  "sourceHashes": {
+    "src/ops/floor/FloorSatelliteTables.tsx": "f14c28a85d6df6872b02c13667271ac53513352d8e6331da1fc46cc29cf3312b",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "f993b029cbe500b08ead2a6e98ac1bb0be7cdcf0281f1fddf0f6fdcfab4e3bf6",
+    "src/lib/onlinePoker/tournamentReads.ts": "c8ec2a20de01b8cbdabec22a05e1aba07c8d9296f296344a43943a94f196fcab",
+    "src/lib/onlinePoker/useTournamentRead.ts": "ddeae71958b911a2538ea688da151f1b5faedd16907e5ed7e313b6b22ec56a3c",
+    "src/lib/onlinePoker/tournamentFrame.ts": "5a4d017490f693560378565033ef119fa70b361b9e5bc917bb0cc61c1db94714",
+    "src/lib/onlinePoker/tableView.ts": "dca5602c8c58d820fea018f7caf01441e832a975732ec8e162c72df92c387187",
+    "src/components/poker/OnlinePokerModeGate.tsx": "d18f326207ce4b8c4b92d3261dffb5cc406c67e03f8a2fe01378e4c93d84efcb",
+    "src/components/poker/TournamentPokerTable.tsx": "35a2b2f5978a16e1af00c888835bf5f38b99a41215fe44226594adb9699762d1",
+    "src/pages/OnlinePokerTable.tsx": "b7fab80b743fd2a3981e1df39478ecb858e2bf61eea30f8d51fa429239df81bc",
+    "src/components/poker/ShowdownResult.tsx": "7b52a446f677c2b06e1cf5ce5dc01f90ff847283273c10a0afb1058bf50f4730",
+    "src/lib/onlinePoker/runnerControl.ts": "261df7b8e0c00e579cac6e6d827372bbde074075c905c4776000b8b14e88081a",
+    "src/lib/onlinePoker/useRunnerControl.ts": "bb675c223b222a716ba65ba6cf60a3f55bb959dd15081aee384051dc7551e101",
+    "src/components/poker/TournamentGameControls.tsx": "f6b2dee1585e73547e600a6bd58175f0aaf4bba14ecebf55580aa9738b8ced4f",
+    "src/lib/onlinePoker/tournamentIntent.ts": "c84146d88a56c4ba9a6199113d4748c7d8cd70bbabf9c424376f95d81724b28a",
+    "src/lib/onlinePoker/tournamentGame.ts": "cd453cfbe26bd7238daa3396aa4ea4db35ff29aad745278ae3579ce2a8739871",
+    "src/lib/onlinePoker/tournamentBlind.ts": "e495012e5ed05169908c467885bdd01bb11a8ee7d85e3bac5123e223f8b2489e",
+    "src/lib/onlinePoker/useTournamentBlind.ts": "2e36b8252ac3d5f92e5e3911142f79177d136ef5502dbef86bf1527d23c0dc23",
+    "src/components/poker/TournamentBlindControls.tsx": "bc9ceed7a84069b90de9634c9963dc0c8443f2db3624ee05503e9cf7ff121207",
+    "src/lib/onlinePoker/useTournamentGame.ts": "aba19964ff2f5974c3be12597f7af5e05b0e87e1e01d267fb62a2616f05ebdc0",
+    "supabase/functions/_shared/pokerRuntime/tournamentActions.ts": "9949f60b18020a6c8718afa053d2a0548088eea15fe09d316120de631ec7f9f2",
+    "supabase/functions/_shared/pokerRuntime/dealTournamentHand.ts": "a6b0b6f237d96c76bc330c3946ce30da5563769e4aab34084b0a00cd7be7a869",
+    "supabase/functions/online-poker-action/index.ts": "d25a1a5837d9dded11186c5edc654f232ca6fb62d257580727545b13aebca8c5"
+  },
+  "flag": {
+    "name": "VITE_SATELLITE_PLAY_UI_V1",
+    "default": false,
+    "actualTest": true,
+    "productionApproved": false
+  },
+  "results": {
+    "authority": "Actor-fenced get/confirm wrappers preserve pinned395/397 parent decisions and current-role checks. Actual second authorized Floor using the original actor expectation is denied42501 before parent read/write. Parent and request-key lock waits deny after Floor revocation with the same still-valid GoTrue JWT; exact role restored.",
+    "journal": "Separate actor/backend/table blind namespace alongside unchanged Start/action journal. Only original epochs/round/hand/button/reason/key persisted. Web Locks before dispatch, storage raw CAS clear after exact proof, unknown preserved; loading keeps confirmation, denial/hide/offline/auth scope retires it. Server choices only, visible scope checked at click; new pending hand resets form selection/reason. A successful cohort/player frame with operator=false retires pending blind confirmation; loading with frame=null preserves it. Failed stored journals keep a visible error even if the current hand needs no new blind placement.",
+    "actualUi": "Real two-table initial hands and player Folds, canonical between-round Floor merge and ambiguous second hand. Main/Auth UI holds original waiting Start plus independent blind intent; actual committed blind reply discarded, reload repeats original key and gets one immutable proof without duplicate decision. Resume original Start starts only hand2 with exact confirmed button3/SB5/BB1; three actual player Folds complete it.80000chips conserved, both journals empty.",
+    "visual": "Final-source read-only Main/Auth DOM uses existing operations-typography with self-hosted Vietnamese subsets;375px/document375, no page errors or business writes. Full actual write-flow artifact remains valid for the positive operator/healthy-journal path: exact source normalization proves only the static typography class, observed operator-loss retirement and failed-journal error visibility changed. Every other source hash is identical. Final107tests include successful-member-frame operator loss versus loading; full flag-true Vite build validates final source.",
+    "catalog": "1512 existing function source/owners/ACL preserved plus2auth-only empty-search-path facades;1514 native/actual-WSL parity. Final-install fault and parent drift atomic; pinned rollback drops only2facades and preserves old catalog and blind history.",
+    "checks": "107 tests19files pass on final client source; affected types/lint pass; full controlled-flag-true Vite build1m3. Exact new commit CI pending until push."
+  },
+  "fixture": {
+    "source": "fdb7190d-8ab2-493f-b243-c9344e12bcb7",
+    "target": "c40b7b43-083d-45e5-a0fb-751489210fce",
+    "destination": "f47290a7-7bc1-46e7-ab00-f86d242567d1",
+    "players": 4,
+    "originalTables": 2,
+    "fundedTickets": 3,
+    "chips": "80000",
+    "phase": "paused",
+    "completedHandsAcrossFixture": 3,
+    "ownerSetup": "Initial tournaments/levels and owner cutoff/funding/activation used explicit SQL fixture setup. Actual GoTrue players, service registrations and authenticated Cashier payments, Floor physical/canonical tables, arrivals, moves and gameplay are separately evidenced. This does not prove full owner setup UI/Auth or ticket journey."
+  },
+  "retainedFailures": [
+    "First API call raced PostgREST schema cache after successful install; later exact existing install reused, no reapply.",
+    "Old four-seat fixture opened round2 but server correctly reported no placement required; round preserved, no hand written.",
+    "Old singleton fixture already crossed3-ticket boundary; preflight stopped before moves/hand.",
+    "Fresh fixture first module could not resolve an offloaded relative path, before body/writes; absolute canonical source used in v2.",
+    "Actual Floor activation refused funding revision although READY. Explicit owner SQL fixture activation with matching original locked revision continued setup. Read-only repro proves UTC vs Asia/Ho_Chi_Minh produce different revisions for identical semantics and same actor; actual REST matches Vietnam. Remains required forward fix with legacy-locked-plan compatibility; not a role policy decision or fixed here.",
+    "First merge selected occupied seat and was rolled back; two completed hands retained. A later harness queried a nonexistent table before moves; corrected from current source to moves_v1. Actual free-seat continuation succeeded.",
+    "Harness accidentally captured2private player response overlays for completed TEST hands. Overlays removed with original-byte SHA receipt; public proofs and move failure retained. No credentials affected. Later producers persist whitelisted public proof only.",
+    "Domain/lifecycle RED import failures, bad type-config path, unsupported RTL exact option/missing matcher type import, and stale callback lint warning all retained; final checks above pass."
+  ],
+  "evidence": [
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\runtime405-clean-install-v1.json",
+      "sha256": "6c6281f41a2e5c6bec6e1114399976befd0a0043e96aec662b0d062121237cac",
+      "result": "PASS405_CLEAN_1512_FUNCTIONS_PRESERVED_TWO_ACTOR_FENCED_AUTH_ONLY_APIS"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\runtime405-atomic-rollback-v1.json",
+      "sha256": "d66e5119f0365bf6018902e2e731000af5b6ef88f5f56bc12bfa1b32f202239b",
+      "result": "PASS405_ATOMIC_FAULT_LAST_PARENT_DRIFT_PINNED_API_ROLLBACK_PRESERVES_HISTORY"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-blind-boundary-discovery-v1.json",
+      "sha256": "faccdb96230f11cf21bada44ec598c8e74b7cb82815fb753ef5203cfbeb20f8e",
+      "result": "DISCOVERED405_ACTUAL_BLIND_V1_READ_WORKS_ACTOR_FENCED_V2_ABSENT"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-blind-api-v1.json",
+      "sha256": "94ce1626620668759518892281deca01212da0ce7d78b2411f3c17120c14ff23",
+      "result": "FAIL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-blind-api-v2.json",
+      "sha256": "dfa98a526ea9c0cd3a3ebee04ee79ad98373dd18906de7f74e93fbb14f18b128",
+      "result": "PASS405_ACTUAL_AUTH_READ_ORIGINAL_BLIND_PROOF_AND_SWITCHED_ACTOR_READ_WRITE_DENIAL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-prepare-ambiguous-round-v1.json",
+      "sha256": "a37cfa522c9418ce47c762fccbe9be2e5e0ec28197157bdc2f5d179f37e4843b",
+      "result": "FAIL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-canonical-merge-round-v1.json",
+      "sha256": "a11f7f13890a824c7bcd2a04933856d893b35a37b5786b9f3e0274a7a41b420f",
+      "result": "FAIL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-create-three-ticket-fixture-v2.json",
+      "sha256": "0ec36012486ebe0ae847c2a5974ea569bc705eb9e08891a799106aa1e1dda0ca",
+      "result": "FAIL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-continue-funded-fixture-v3.json",
+      "sha256": "937bd465fe2107725ee773a456010244c16606185ff36d35ebac4093c7b1827c",
+      "result": "PREPARED405_EXACT_EXISTING_FOUR_REAL_USERS_TWO_TABLES_THREE_TICKETS_OWNER_SQL_ACTIVATION_FOUR_ACTUAL_FLOOR_ARRIVALS"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-real-first-round-merge-v1.json",
+      "sha256": "565ea653e592a6c97deab186cab7937c3e4e8b6ca3679c593fe33530fb2f01b0",
+      "result": "FAIL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-private-proof-redaction-v1.json",
+      "sha256": "e1af2bddd03e41de8f03835741919564e8ec8dbf5e60c32a71b22cac59cce03a",
+      "result": "REDACTED405_PRIVATE_RESPONSE_OVERLAYS_PUBLIC_PROOFS_AND_FAILURE_RETAINED"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-continue-canonical-merge-v2.json",
+      "sha256": "66dbc916840797e5f24bae909792619f47e0df501a4e3ec975276fadad66ad1d",
+      "result": "FAIL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-continue-canonical-merge-v3.json",
+      "sha256": "3dcde8fcccb87376fffe6f8d5ad24d0f53710e6120e72a33b0489cda398f1187",
+      "result": "PASS405_ACTUAL_FREE_SEAT_CANONICAL_MERGE_AMBIGUOUS_HAND2_PENDING_80000_CHIPS"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-controls-build-v1.json",
+      "sha256": "5de3ac38b66733d61cf40bfce534a006cd848e3eafd691071c55b6300905d5db",
+      "result": "BUILD405_CURRENT_ROOTS_WITH_ACTOR_FENCED_DURABLE_BLIND_CONTROL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-controls-build-v2.json",
+      "sha256": "97fc5d82779842904ab742129469e1df18bfacdd032d5c8952b0b3d3d674474e",
+      "result": "BUILD405_CURRENT_ROOTS_WITH_ACTOR_FENCED_DURABLE_BLIND_CONTROL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-root-blind-lost-reply-v1.json",
+      "sha256": "d8509c00036686a22226ce692fbb16a3a8af95657cfbcba81b4e4774f04fa641",
+      "result": "PASS405_ACTUAL_ROOT_UI_TWO_DURABLE_JOURNALS_REAL_LOST_BLIND_REPLY_RELOAD_ORIGINAL_PROOF_ORIGINAL_START_CONFIRMED_POSITIONS_HAND2_COMPLETE"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-current-readonly-mobile-v1.json",
+      "sha256": "2086cc3a92c1fdddb1480b56b779f9e8a763dd23a4f9aa21d748b0d9160885e9",
+      "result": "PASS405_CURRENT_READ_ONLY_MAIN_DOM_SELF_HOSTED_VIETNAMESE_TYPOGRAPHY_375PX_NO_OVERFLOW_NO_BUSINESS_WRITES"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-blind-current-role-wait-v1.json",
+      "sha256": "70b768e1ceb4ebf28678f8b1bde123460d893e0bb9d805259dc2c918d3eb8c50",
+      "result": "PASS405_CURRENT_ROLE_AFTER_PARENT_ADVISORY_WAIT_DENIAL_SAME_VALID_JWT_ORIGINAL_DECISION_NO_NEW_WRITE"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-funding-revision-investigation-v1.json",
+      "sha256": "ba5c9989f66392e771915d4d555b1676b5de1f43437d55599c9274489355e542",
+      "result": "DISCOVERED405_OWNER_FLOOR_FUNDING_PREVIEW_DIFFERENCES_AFTER_ORIGINAL_REFUSAL_NO_MUTATION"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-funding-context-repro-v1.json",
+      "sha256": "f460d9129292e4c710ec8d267d525273763c646a659d881e1a81a0cb43da6854",
+      "result": "REPRODUCED405_FUNDING_REVISION_CONTEXT_VARIATION_WITH_IDENTICAL_PUBLIC_SEMANTICS"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-domain-red-v1.log",
+      "sha256": "29aafa5568bf901b616b1a3362752a26678574fe2137eb0038112274644588f5"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-domain-green-v1.log",
+      "sha256": "6d78c223bfb121f0e94397aeb03b0c76c6200671dc5b149f1b43d4ce200a9a70"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-lifecycle-red-v1.log",
+      "sha256": "b4d104d0bbbc68a4270b6ba6c890a80a604941b593bd7409f0ca92067c01e4a6"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-lifecycle-green-v1.log",
+      "sha256": "ceb43e20969cc05259841dcfceae0eb4c287bca51d5d06196bb0570abd890df0"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-widget-suite-v1.log",
+      "sha256": "d0de5a44473cf0c293abbfedb53ab8a295c4ac9d1aa77d7282c45817ed010109"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-controlled-suite-v1.log",
+      "sha256": "7a86bad4528d192dcc72b771012c34682b36a1c790882ce7715a1d515286c668"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-domain-types-v1.log",
+      "sha256": "08f35656e2fabdf9c9c932911d863c962113b357abe085465b192a4c6b4379e4"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-domain-types-v2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-controls-types-v1.log",
+      "sha256": "9dc7f764f8342c613457fd50833d5dab457d40a111f50a122201fc48398ce49a"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-controls-types-v2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-lint-v1.log",
+      "sha256": "0c179b91381f0d19e4eab2a66d176d2f28ed0dbaf5034f5c0770d6efe56a2240"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-lint-v2.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-vite-build-v1.log",
+      "sha256": "fc2c9f36282fa5b9dd5d758989f6e5e26407dc1e179af7413a8417d011600755"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-controls-build-v4.json",
+      "sha256": "775ec52e2402033405a7c9ab8f24326f6cd0d0d57d5bbb060a79110ac3cc7f50",
+      "result": "BUILD405_CURRENT_ROOTS_WITH_ACTOR_FENCED_DURABLE_BLIND_CONTROL"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1\\ui405-current-readonly-mobile-v3.json",
+      "sha256": "6ca4d3928eded9159616e8878fb54125bc0523ccaf97075f52a39e5202f50c17",
+      "result": "PASS405_CURRENT_READ_ONLY_MAIN_DOM_SELF_HOSTED_VIETNAMESE_TYPOGRAPHY_375PX_NO_OVERFLOW_NO_BUSINESS_WRITES"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-final-privilege-suite-v1.log",
+      "sha256": "24d629c0b386fbc21afd2dc732af20e438a06c1f7d7c93128b81633e4c77e955"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-controlled-suite-v2.log",
+      "sha256": "85c6b9c3bdcb10ed2f0758a2a273d0fcc4263a97b23145070e44bfad533f8513"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-controls-types-v3.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-blind-lint-v3.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\ui405-vite-build-v2.log",
+      "sha256": "f097cbfa6caf96205f3c3046b2491b3fe6d66e40fc7ba2ff63381b4a632c32a2"
+    },
+    {
+      "path": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\satellite405-pre-final-client-guards-qualification-v1.json",
+      "sha256": "73850d9806751a14dac7a8eb0495eb197beac0df912944df5ee60dca067cf119",
+      "result": "METADATA"
+    }
+  ],
+  "release": {
+    "approved": false,
+    "merged": false,
+    "productionDbApply": false,
+    "productionEdgeDeploy": false,
+    "productionFlagEnable": false,
+    "hostnameVerified": false,
+    "ownerUat": false,
+    "rollback": "docs/releases/satellite405-blind-actor-rollback.sql",
+    "preflight": "Exact target, frozen parents, free sequence405/new API signatures and compatible390–404 catalog; owner approval for full CRITICAL package required."
+  },
+  "remaining": [
+    "Canonical funding preview revision timezone independence and compatibility with immutable existing locked plans; preserve actual READY failure.",
+    "Actual owner setup/funding/activation UI/Auth, move/TD/result/ticket UI and full one/multiple-table three-ticket/redemption journeys/pilot.",
+    "Staff200 remains FAIL16/1200completed and1184notstarted; game samples do not replace workload.",
+    "E01–E10 final dependency/provenance, final combined restore/catalog/backup, correct production project, one concrete CRITICAL approval, served revision/roles and owner test links/UAT."
+  ],
+  "goal": "ACTIVE",
+  "finalClientDelta": {
+    "actualWriteFlow": "ui405-root-blind-lost-reply-v1.json",
+    "finalReadOnly": "ui405-current-readonly-mobile-v3.json",
+    "positiveOperatorBranchUnchangedByNewGuards": true,
+    "exactTextNormalizationVerified": true,
+    "newGuardTests": "blindChoiceScope.test.tsx and useTournamentBlind.test.tsx",
+    "cohortUiRoleLoss": "final source unit/lifecycle qualification; real API parent/advisory role-loss denial separately proven. Full E07 production acceptance remains open."
+  },
+  "nextRequiredDefect": {
+    "id": "E09_FUNDING_PREVIEW_TIMEZONE_REVISION",
+    "source": "public.satellite_source_funding_preview_v2(uuid,uuid,jsonb)",
+    "definitionMd5": "54198a781c92807eba43b634b5c1607b",
+    "evidence": "ui405-funding-context-repro-v1.json",
+    "observed": "Same actor and same semantic READY preview produce different revisions in UTC and Asia/Ho_Chi_Minh; actual REST matches Vietnam. Floor activation rejected the original owner-UTC lock. Owner SQL fixture activation is not proof of end-to-end Auth setup.",
+    "required": "Canonical revision context plus explicit backward-compatibility qualification for immutable already-locked plans; no repricing or rewriting historical locks."
+  }
+}

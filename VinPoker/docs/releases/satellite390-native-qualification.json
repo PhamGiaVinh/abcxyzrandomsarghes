@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "status": "NATIVE_FOUNDATION_ONLY_NOT_RELEASE_QUALIFIED",
+  "sourceCommit": "1a3d1f8a33bd731b22dfea17f8aa86ca41763ca1",
+  "engineCommit": "914fc9f1b8b8901b9e1082379c1b08353f72926b",
+  "migration": {
+    "path": "supabase/migrations/20270128000390_online_tournament_runtime_v1.sql",
+    "normalizedSha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "frozen": true
+  },
+  "environment": {
+    "postgres": "17.11",
+    "host": "loopback_only",
+    "database": "vinpoker_e09_runtime390_20261202",
+    "cleanInstallDatabase": "vinpoker_e09_install390_runner_20261202",
+    "auth": "NATIVE_SQL_ROLE_SUBJECT_NOT_GOTRUE_HTTP"
+  },
+  "results": {
+    "closedTables": "ONE_AND_TWO_TABLE_FOUR_CANONICAL_ENTRY_FIXTURES",
+    "concurrency": "TWO_ACTUAL_LOCK_WAITERS_ONE_TABLE_PUBLICATION_ONE_RECEIPT",
+    "walletAndFinancialHistory": "UNCHANGED_BY_TABLE_PREPARATION",
+    "sourceRefusals": "OTHER_TOURNAMENT_CANCELLED_ENTRY_CHANGED_STACK_INVALID_LAYOUTS",
+    "lease": "30_SECOND_REAL_EXPIRY_SAME_HUMAN_NEW_DEVICE_OTHER_ACTOR_TAKEOVER_EXACT_REPLAY_NO_RENEWAL",
+    "waitRevocation": "CACHED_LAYOUT_CACHED_LEASE_AND_SERVICE_CONTEXT_DENIED_AFTER_COMMITTED_OWNER_REVOCATION",
+    "epochs": "OLD_RUNTIME_AND_TABLE_EPOCHS_DENIED",
+    "privateContext": "NO_CARDS_NO_CLIENT_EXECUTE_NO_DIRECT_LEASE_OR_CAPABILITY_WRITES",
+    "legacy": "BOUND_START_REFUSED_DESPITE_SEED_GUC_UNBOUND_START_ACCEPTED",
+    "historicalProofs": "EXACT_GE16_PREPARATION_RECOVERY_PRESERVED",
+    "cleanInstall": {
+      "oldFunctions": 1425,
+      "oldBodiesPreserved": 1423,
+      "intentionalDeltas": [
+        "op_stand_up(uuid,text)",
+        "op_start_hand(jsonb,jsonb,jsonb,jsonb,jsonb,text,timestamp with time zone,uuid)"
+      ],
+      "oldOwnersAclPreserved": true,
+      "newFunctions": 16,
+      "privateRls": true
+    }
+  },
+  "engineVerification": {
+    "testFiles": 22,
+    "tests": 199,
+    "shortStackActionLines": 320,
+    "legacyLines": 160,
+    "legacyStateEventComparisons": 998,
+    "typecheck": "PASS_EXPLICIT_VITE_AMBIENT_TYPES",
+    "eslint": "PASS_SCOPED"
+  },
+  "evidence": [
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-prepare-contract-ge17-red-v1.json",
+      "sha256": "4bf87317ff62f324fb0da818c37cdae215973e05b2e90fd7b84ae162290854eb"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-prepare-contract-ge17-green-v1.json",
+      "sha256": "107ff0bc9675774ed144d913329c8821269bf714e3a8da5fc4c0a91fb439809c"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-layout-red-v1.json",
+      "sha256": "f60dfa7a19880417ba9f72a5b22af9cc09508937542f42746bcccddd96f3dd6f"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-layout-contract-v1.json",
+      "sha256": "b9b1589c2a2762c30ae5103a50022d3287fb1fc6412a495416b26286580fed09"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-one-table-contract-v1.json",
+      "sha256": "be1fe9fe61f97c72357ada4bbc40fcc3991883222e97b8f337433af290832217"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-layout-source-contract-v1.json",
+      "sha256": "615243ad28f541d6a18de58a254ef47acacf5b2b74482fea8e444f263ac686c4"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-lease-red-v1.json",
+      "sha256": "dca1fc0032f1eef477bb03856200ca5f3317ed2d01776e4106b863b82b38353e"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-lease-contract-v1.json",
+      "sha256": "18fedacf7b21bdc4e285b6da0a10d50bb266e2b6b4639e7f766c646c5687f898"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-runner-authority-waits-v1.json",
+      "sha256": "fb14246f48caf04d38aac0ab2780b685b4ccb2d4d12a53a288c79aaec9f4d675"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-clean-runner-install-v1.json",
+      "sha256": "d4e7f7b49d89c69d9220b42399097e36359d95ab4a9be8064f4041a7a22b287b"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-hand-start-gate-v3.json",
+      "sha256": "cb1034b0d85f0120a880527170e7299b2df954132e15b9f621088e56abc39f7b"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-historical-prepare-recovery-v1.json",
+      "sha256": "77efcbd7c6c85b2ee7f39196326fc8c57fb8ad3b08feb6807291bbf157d2a41d"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-migration-control-v1.log",
+      "sha256": "6952054a588383ae95ab92afd123cd231ea217ef600ad57d74155f5a39db5533"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-catalog-green-v1.log",
+      "sha256": "3b335d3ccdea72e67d9a74678d60f12373c7a94bb1aab601604232318ed69101"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-control-green-v1.log",
+      "sha256": "da4825d1e34e116f24375d24be5a9bf1f58aec8a3f3b3477cd10380718415128"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-registry-tests-v1.log",
+      "sha256": "eec09de4abf6e38ffc111bae7691853aa85ac59bbaee82ba5c77d69590a3159c"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-promotion-static-v1.log",
+      "sha256": "df9ff07701958431f572ccbc8047e86df44c434aee7f6b31bbcf8726adccdbc2"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/runtime390-credential-context-v1.log",
+      "sha256": "2d04fa6ae905ceb6e7000c6a899517d9ea0148533b87ad9d397651fb495245d7"
+    }
+  ],
+  "remaining": [
+    "Controlled real start/commit integration and entry/session/round fences",
+    "Frozen Satellite funding/award plan, lifecycle/levels and hand-boundary moves",
+    "H4H/TD immutable results, tickets/redemption/corrections",
+    "Actual Auth/HTTP/WS/UI/pilot and mandatory staff200",
+    "Final catalog/control/replay/rollback/combined restore, scoped production approval, exact served revision and owner UAT"
+  ],
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "productionApplied": false,
+  "edgeIntegrated": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC",
+    "guardTests": 53,
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}

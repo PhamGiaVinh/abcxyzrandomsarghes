@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "status": "REAL_AUTH_HTTP_AND_LOGICAL_CONFLICTS_QUALIFIED_START_ALIAS_WS_UI_RELEASE_OPEN",
+  "migration": {
+    "path": "supabase/migrations/20270128000397_satellite_logical_conflict_http409_v1.sql",
+    "normalizedSha256": "726ac32225807d0de4d6a20d19c0fcf8919491fac89aaff14002b527fe291461",
+    "frozen": true,
+    "applied": "OWNED_NATIVE_C_TEST_CLONES_ONLY",
+    "atomic": true
+  },
+  "dependencies": {
+    "migration396": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5",
+    "unchangedTypescriptHead": "d6e5c8bf22df61f5951cccc948804768e242f0b5",
+    "engine": "ge-1.7"
+  },
+  "environment": {
+    "database": "vinpoker_e09_runtime391_qual_20261202",
+    "postgres": "17.11 native Windows",
+    "listen": "127.0.0.1:5551 unchanged",
+    "transport": "Authenticated task-only reverse binary loopback between Windows and WSL; no Postgres listen broadening",
+    "auth": "REAL GoTrue v2.198.0",
+    "authBinarySha256": "4f8d02536bd885708ee14e9c28dff0a28929c12c1285042cee5f8439c23822b8",
+    "rest": "REAL PostgREST14.10",
+    "restBinarySha256": "f7934270752251bf27cb0f2cb60b3adefcde484dec3cfb0b5cd3a9deda07a62c",
+    "edge": "REAL Deno2.8 HTTP; unchanged original entrypoints imported with loopback-only host binding",
+    "credentials": "Fresh local keys/passwords/tokens in process memory/environment only, never application source/chat/logs",
+    "websocket": "NOT_YET_VERIFIED"
+  },
+  "results": {
+    "auth": "FIVE_REAL_PASSWORD_LOGINS_GETUSER_AND_PERSISTED_SESSIONS; INVALID_SIGNATURE_DENIED; REAL_TOKEN_REFRESH_AND_GETUSER",
+    "roles": "REAL_AUTHENTICATED_CASHIER_DENIED_FLOOR_TABLE_METADATA; PARTICIPANTS_NO_OPERATOR_ID_SESSION; SERVICE_CONTEXT_NOT_CLIENT_EXECUTABLE",
+    "wait": "VALID_JWT_FLOOR_REVOKED_DURING_ACTUAL_POSTGREST_PARENT_WAIT_DENIED_EXACT_ROLE_RESTORED",
+    "hands": "F22REAL_MANUAL6_AND_AUTOMATIC7_COMPLETE_WITH_REAL_EDGE_ENGINE_ACTIONS_60000_CONSERVED; ORIGINAL_FAILED_HAND6_RESUMED_NO_RESET",
+    "receipt": "REAL_RESPONSE_BODY_DISCARDED_AFTER_COMMIT_THEN_ORIGINAL_FROZEN_PLAYER_INTENT_RECOVERS; DUPLICATE_SAME_KEY_ONE_WRITE; CONFLICT_FOREIGN_SPOOF_AND_STALE_ENTRY_DENIED",
+    "staleHttp": [
+      {
+        "field": "entryEpoch",
+        "http": 409,
+        "code": "PT409",
+        "ms": 231,
+        "noRetriesRequired": true
+      },
+      {
+        "field": "leaseEpoch",
+        "http": 409,
+        "code": "PT409",
+        "ms": 86,
+        "noRetriesRequired": true
+      },
+      {
+        "field": "tableEpoch",
+        "http": 409,
+        "code": "PT409",
+        "ms": 48,
+        "noRetriesRequired": true
+      },
+      {
+        "field": "runtimeEpoch",
+        "http": 409,
+        "code": "PT409",
+        "ms": 48,
+        "noRetriesRequired": true
+      },
+      {
+        "field": "roundNo",
+        "http": 409,
+        "code": "PT409",
+        "ms": 98,
+        "noRetriesRequired": true
+      }
+    ],
+    "edgeConflict": {
+      "http": 409,
+      "code": "context_unavailable",
+      "ms": 745
+    },
+    "logicalTransport": "13_EXACT_PINNED_FUNCTION_DEFINITIONS_28_EXPLICIT_LOGICAL_CODES_40001_TO_PT409; CONDITIONS_MESSAGES_WRITES_OWNERS_ACL_UNCHANGED; GENUINE_ENGINE_SERIALIZATION_UNCHANGED",
+    "cleanInstall": {
+      "oldFunctions": 1501,
+      "newFunctions": 0,
+      "changedFunctions": 13,
+      "onlyExplicitLiteralsChanged": true,
+      "ownersAclPreserved": true,
+      "matchesHttpPrototype": true
+    },
+    "rollback": "FINAL_INSTALL_FAULT_AND_THIRTEENTH_PARENT_DRIFT_ATOMIC",
+    "reuse": "206_ENGINE_ADAPTER_RUNNER_TESTS_14_CREATE_NATIVE_TESTS_DENO_CHECKS_CURRENT_D6E_CI_REUSED_FOR_EXACT_UNCHANGED_TYPESCRIPT_SOURCES"
+  },
+  "affectedFunctions": [
+    {
+      "count": 2,
+      "digest": "cbd5d0d7accc447b0620d079ba75c42c",
+      "signature": "online_tournament_private.assert_physical_table_v1(uuid)"
+    },
+    {
+      "count": 2,
+      "digest": "9c8d21643594cba9e23569f17ae0d951",
+      "signature": "online_tournament_private.assert_runner_v1(uuid,uuid,uuid,bigint,bigint,bigint)"
+    },
+    {
+      "count": 1,
+      "digest": "852770c9dcdefda8d1885528c751cf8e",
+      "signature": "online_tournament_private.assert_start_lineage_v2(jsonb,jsonb,jsonb)"
+    },
+    {
+      "count": 2,
+      "digest": "7f15660f2c90d4fb5f7f1d786878085b",
+      "signature": "online_tournament_private.open_round_v1(uuid,uuid,bigint,bigint,uuid)"
+    },
+    {
+      "count": 3,
+      "digest": "0e2aaad554c93372156f7cd710c53b80",
+      "signature": "online_tournament_private.review_round_v1(uuid,uuid,bigint,bigint)"
+    },
+    {
+      "count": 2,
+      "digest": "b9aec907ca3e8673218265f9a21ea599",
+      "signature": "public.op_tournament_action_context_v1(uuid,uuid,jsonb)"
+    },
+    {
+      "count": 3,
+      "digest": "1126f5202943e3e80208236d026cb864",
+      "signature": "public.op_tournament_claim_runner_v1(uuid,uuid,bigint,bigint,bigint,text,uuid)"
+    },
+    {
+      "count": 2,
+      "digest": "9606fe4857b4231bde36847c7fde9c8b",
+      "signature": "public.op_tournament_confirm_blind_placement_v1(uuid,bigint,bigint,bigint,bigint,integer,text,uuid)"
+    },
+    {
+      "count": 1,
+      "digest": "5437a16f8ddbf093094f7b511c6b64b2",
+      "signature": "public.op_tournament_lock_result_v1(uuid,uuid,bigint,jsonb,text,uuid)"
+    },
+    {
+      "count": 4,
+      "digest": "b295492eb05aa6627f028cdea07775bb",
+      "signature": "public.op_tournament_move_entry_v1(uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,bigint,text,uuid)"
+    },
+    {
+      "count": 1,
+      "digest": "f3fc2874214ec7c407670c19398758bc",
+      "signature": "public.op_tournament_request_result_correction_v1(uuid,bigint,jsonb,text,uuid)"
+    },
+    {
+      "count": 3,
+      "digest": "e8c31de978c76390a79bfcfb519650bd",
+      "signature": "public.op_tournament_start_hand_v1(jsonb,uuid,jsonb,jsonb,jsonb,jsonb,jsonb)"
+    },
+    {
+      "count": 2,
+      "digest": "f17be0184608924c378b60ce7fff2da6",
+      "signature": "public.op_tournament_submit_action_v1(jsonb,uuid,uuid,jsonb,jsonb,jsonb,jsonb,integer,text)"
+    }
+  ],
+  "evidenceRoot": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime",
+  "evidence": [
+    {
+      "name": "runtime397-logical-conflict-red-v1.json",
+      "sha256": "07aa3f1a43198249fc6857ed973d9d322e27f85ec6ddc1be939810413436f393",
+      "result": "EXPECTED_RED_LOGICAL_STALE_SQLSTATE40001_IS_RETRIED_BY_REAL_POSTGREST_NO_SECOND_HAND_OR_ACTION"
+    },
+    {
+      "name": "runtime397-prototype-install-v1.json",
+      "sha256": "e62016ac0e9ea885a6e85a251dc5e267a1be0d8d7e7f625a883d41175944d44a",
+      "result": "PASS_WIP397_EXACT_PINNED_LOGICAL_CONFLICT_NATIVE_INSTALL"
+    },
+    {
+      "name": "runtime397-clean-install-v1.json",
+      "sha256": "0d45815ee34b0b5b8d1531cb5e09d73d03d72d22d1123a51ad5fa816ad3db432",
+      "result": "PASS_NATIVE397_FULL_INSTALL_1501_OWNER_ACL_EXACTLY13_LITERAL_ONLY_BODY_DELTAS_MATCH_HTTP_PROTOTYPE"
+    },
+    {
+      "name": "runtime397-atomic-and-drift-v1.json",
+      "sha256": "1d5305f1e36ba313608790705b8fc6a6abe34b302a7ba9bcf87cb5d02e311b4b",
+      "result": "PASS_NATIVE397_FINAL_FAULT_AND_THIRTEENTH_PARENT_DRIFT_ATOMIC_ALL_BODY_OWNER_ACL_ROLLBACK"
+    },
+    {
+      "name": "real-network-396-v1/auth-smoke-v1.json",
+      "sha256": "cfedf2200a9bc8e00e5b08dd2e84a5075a82704aeb75fb49f1ee53b78fb9b130",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/auth-smoke-v2.json",
+      "sha256": "76a563bbe22c837626955f2b9c3457a42f2178007a4fbc868f2ca2430739bb60",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/auth-smoke-v3.json",
+      "sha256": "ba514e30c508e3135a73eec9fe37291c9a4736cb6b58578a96b660789bf6bbac",
+      "result": "PASS_REAL_GOTRUE_FIVE_LOGINS_GETUSER_SESSIONS_POSTGREST_CURRENT_ROLES_METADATA_PRIVACY_NO_GAME_WRITES"
+    },
+    {
+      "name": "real-network-396-v1/auth-fixture-instance-fix-v1.json",
+      "sha256": "e23901411beceae97a64355b8fbd67c05a17e39d628138cee76e0a32abaf2b88",
+      "result": "FIXTURE_ONLY_AUTH_INSTANCE_CORRECTED_READY_FOR_REAL_API_RECHECK"
+    },
+    {
+      "name": "real-network-396-v1/auth-fixture-model-fix-v1.json",
+      "sha256": "23e8d66ffbd995c35553be7489f4a21486b7431a164c73f34baf4d6cf7e6e990",
+      "result": "NORMALIZED_ONLY_NULL_FIXTURE_NONPOINTER_GOTRUE_FIELDS_NO_STORED_TOKEN_OVERWRITE"
+    },
+    {
+      "name": "real-network-396-v1/boot-deno-v1.json",
+      "sha256": "71d528f4cac27122556fd4441d57fe7a7f2dae47abf8c1a63d71a9872ec2ea3d",
+      "result": "PASS_REAL_DENO_BOTH_ENTRYPOINTS_LISTEN_LOOPBACK_UNAUTHORIZED_HTTP401"
+    },
+    {
+      "name": "real-network-396-v1/edge-http-journey-v1.json",
+      "sha256": "7db8878d9f1b1cefa36ebf13a8ac381f85743690a513d66516590a8342ce9769",
+      "result": "FAIL"
+    },
+    {
+      "name": "real-network-396-v1/conflict-http-v1.json",
+      "sha256": "6e4447e6e4a9662badc2863d99f752b5765241b8f27e15d1377586fcdaf19df3",
+      "result": "PASS_REAL_HTTP_FIVE_STALE_CONFLICTS_PT409_AND_EDGE_FAST409_NO_RETRY_LOOP_NO_ACTION_OR_HAND_WRITE"
+    },
+    {
+      "name": "real-network-396-v1/edge-http-journey-v2.json",
+      "sha256": "70e030da1b94076ebe0a6503ce05edba88fe2babfad0a2c51b884b6796f7507b",
+      "result": "PASS_REAL_GOTRUE_POSTGREST_DENO_HTTP_MANUAL_AND_AUTOMATIC_HANDS_ROLE_WAIT_REVOKE_LOST_BODY_RECOVERY_60000_CONSERVED"
+    },
+    {
+      "name": "real-network-396-v1/start-alias-red-v1.json",
+      "sha256": "50cd333353ab7ee407dc1dacada03e064f833d6f51b0057437cd408e3aad3574",
+      "result": "EXPECTED_RED_ALREADY_STARTED_SECOND_NONCE_IS_UNBOUND_AND_REPLAY_STARTS_AN_EXTRA_HAND"
+    }
+  ],
+  "retainedFailures": [
+    "WSL cannot directly reach Windows127:5551; first interop-pipe approach failed without SQL changes; working reverse loopback transport retained",
+    "Initial exec command input closed before first login; owned services verified/stopped and relaunched under PTY; no game writes",
+    "Own new raw SQL Auth fixtures omitted instance_id and required non-null string/timestamp values. Only three F22 Auth fixtures normalized; no canonical entry or stored token overwritten; real API logins then pass",
+    "Real HTTP stale entry timed out10s and PostgREST kept retrying explicit40001; hand6 persisted and paused; exact real request/error/backend proof retained",
+    "Original failed HTTP harness did not retain its original start client nonce, so its start-key recovery was NOT re-claimed. Native original-key component proof remains separate.",
+    "Actual extra hand9 produced by original second-nonce already-started replay is retained as a required fix, not hidden or reset"
+  ],
+  "remaining": [
+    "Fix demonstrated START_ALREADY_STARTED_ALIAS_NONCE_REPLAY_EXTRA_HAND9 before release; bind every ready/terminal start attempt to its first frozen member and recheck concurrent different-key behavior",
+    "Real WS/RLS/reconnect and full role UI including lease heartbeat/confirmed blind placement/player actions/results/tickets",
+    "Actual automatic timeout path, final-source linked full journeys/pilot",
+    "Staff200 still FAIL; original provenance/combined restore; exact production project/catalog/backup/scoped approval/served revision/role checks and owner UAT"
+  ],
+  "productionApplied": false,
+  "realAuthHttpVerified": true,
+  "websocketVerified": false,
+  "uiVerified": false,
+  "webVerified": false,
+  "ownerUatRecorded": false,
+  "catalogGate": "PASS_EXACT_OWNER_GATED_SOURCE_PIN_PRODUCTION_NOT_APPROVED",
+  "registryVerification": {
+    "catalog": "PASS",
+    "control": "PASS_10_EXISTING_RESERVATIONS",
+    "promotion": "PASS_STATIC_ONLY",
+    "credentialContext": "PASS",
+    "validatorCodeChanged": false,
+    "priorPinsChanged": false,
+    "productionPermissionChanged": false
+  }
+}

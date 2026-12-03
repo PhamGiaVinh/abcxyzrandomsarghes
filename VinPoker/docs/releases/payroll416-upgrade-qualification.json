@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "productionApproved": false,
+  "productionApplied": false,
+  "sourceBase": "6444bb4713199e097d96e0f0f1edfe345d38beea",
+  "migration416Sha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3",
+  "source367ArchiveSha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
+  "evidenceRoot": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1",
+  "evidence": [
+    {
+      "name": "prod351-private-app-data-backup-v1.json",
+      "sha256": "5dcf462f1593b24b0ae3f9268c6a9c082328cabfaefa42c5ac616af6dfdc12da",
+      "result": "PASS_PRIVATE_AES256GCM_APP_AUTH_STORAGE_DATA_BACKUP_CONSISTENT_SNAPSHOT_RESTORE_PENDING"
+    },
+    {
+      "name": "prod351-private-app-data-restore-v1.json",
+      "sha256": "253ed209c507d5d386f005b7bf41d53f6e75d255e10771a943b236ece1f70b2b",
+      "result": "PASS_PRIVATE_ENCRYPTED_ACTUAL351_DATA_RESTORE_COUNTS_AND_PROTECTED_HISTORY_EXACT"
+    },
+    {
+      "name": "prod351-private-realtime-schema-restore-v1.json",
+      "sha256": "10ed31f1cea8c5fdb6f1e1f310c7afd5db13dc28f0cec06fa9077f542490923b",
+      "result": "PASS_ACTUAL_REALTIME_SCHEMA_ONLY_RESTORED_NO_MESSAGES_OR_SERVICE"
+    },
+    {
+      "name": "prod351-private-populated-upgrade-v2.json",
+      "sha256": "53c44b9b52a297609bfee488947d66e660467d68e61b138761bc6cf6e56dede9",
+      "result": "FAIL"
+    },
+    {
+      "name": "prod351-private-populated-upgrade-v3.json",
+      "sha256": "b40a1b69cb7752735b015813b456bae9128c1f1d6f7b552d6a2c4cdef451ae8a",
+      "result": "FAIL"
+    },
+    {
+      "name": "prod351-private-populated-upgrade-v4.json",
+      "sha256": "a9d251d44c136433596e9ca30241cd2035caa948c998df0577cabf88dbe0c380",
+      "result": "PASS_58_INDEPENDENT_MIGRATIONS_WITH_370_HELD_MANAGED_STORAGE_POLICY_PARITY_UNVERIFIED"
+    },
+    {
+      "name": "payroll416-actual-role-runtime-v1.json",
+      "sha256": "6f1c6755a3abecdcb7aa91f85bff958e7416e08303e7abaccbc4c838320bd9f0",
+      "result": "PASS_416_VALID_REORDERED_ACL_AND_FIVE_PERMISSION_BODY_DRIFT_REFUSALS_ALL_ROLLED_BACK"
+    },
+    {
+      "name": "payroll416-atomic-rollback-v1.json",
+      "sha256": "471611c5760887959268dd3de31aa280e0b10858929b7d0b90233283d8b4764b",
+      "result": "PASS_NARROWER_AUTHORITY_AND_LEDGER_INSERT_ATOMIC_FAULT_ROLLBACK"
+    },
+    {
+      "name": "prod351-managed-policy-capability-readonly-v1.json",
+      "sha256": "78c1075e3b7865254a5642f37d0f9253b3a9811fb95e2aacf109a52336e9a320",
+      "result": "READ_ONLY_METADATA"
+    }
+  ],
+  "qualified": "Private selected-scope actual-data restore,58independent atomic migrations,825original ledger rows and14protected histories unchanged,416exact-grants acceptance/five drift refusals/final-receipt fault rollback.",
+  "notQualified": [
+    "Full59populated migration path:370held because vanilla NativePostgreSQL lacks captured hosted managed Storage policy capability",
+    "Whole-project recovery including managed scopes and Storage object bytes",
+    "Originalpre03 CI artifact provenance",
+    "Staff200samples/type",
+    "Production release and correct-role web acceptance"
+  ]
+}

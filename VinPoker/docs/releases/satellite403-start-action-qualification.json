@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "status": "CONTROLLED_START_ACTION_UI_AND_START_READBACK_TEST_QUALIFIED_BLINDS_SETUP_TICKETS_WORKLOAD_RELEASE_OPEN",
+  "parentSha": "76d9188ee8bfe8b3a77bc8c11f4fbc67fd502a2e",
+  "production": false,
+  "migration": {
+    "path": "supabase/migrations/20270128000403_satellite_start_receipt_read_v1.sql",
+    "normalizedSha256": "ce3b48393a4564e2e40f21cdceba697c642cc58103439a6d7456c21003bbc17d",
+    "frozen": true,
+    "definitionMd5": "35bd211233f3864e0b6b48929c914ddf"
+  },
+  "criticalUiFlag": {
+    "name": "VITE_SATELLITE_PLAY_UI_V1",
+    "default": false,
+    "actualRootTest": true,
+    "productionApproved": false,
+    "enabledViteCiBuild": "New workflow explicitly compiles true; exact-head CI still pending"
+  },
+  "edge": {
+    "name": "online-poker-action",
+    "sourceChange": "Add exact handId/stateVersion to controlled legal-menu reply; existing engine/authorization/commit paths unchanged",
+    "handlerSha256": "afbce3022d1f1ccbac3aec729b66bfbb5caee621c584a3f08ca6987873bf554d",
+    "actualDenoLoaded": true,
+    "productionDeployed": false
+  },
+  "results": {
+    "readback": "Authenticated original actor/current Floor or owner may read original Start proof after natural lease expiry without claim/renew/Start. Original aliases recover their first frozen member. Current role/expected actor/epochs checked; unrelated actor sees missing, nonoperators/anon/service denied. Only explicit public proof fields returned.",
+    "pendingAndComplete": "Real manual Edge prepare committed one immutable attempt while its final start RPC was held at the loopback transport. Readback pending returned no receipt/new hand; later release committed the same original request. This successful pending assertion precedes a retained later UI failure in pending-showdown-v1. Existing completed runtime plus unknown request returns terminal not_applied/runtime_complete under locks; active missing never authorizes clearing.",
+    "authority": "Actual parent, immutable receipt and shared advisory waits; current Floor row removed during wait. Same fixed GoTrue JWT remains valid, each read returns42501/no proof. Exact TEST role restored.",
+    "journal": "Whitelisted actor/backend/table original logical Start or complete action intent; string epochs/chips, expected hand/version/entry/round/lease/action. No tokens/cards/runner session persisted. Web Locks serialize storage across tabs and abort lock waits. Save must succeed before dispatch; exact raw CAS clear only after matching server proof. Fresh past frame before missing action receipt proves terminal nonapplication; otherwise original retained.",
+    "ui": "Actual Main/Ops login and canonical link with existing role-scoped frame. Explicit manual Start; current server hand/version legal menus and ActionBar. Current source recovers the real discarded Start23 reply after natural expiry using a restored genuine original journal, zero new Start/claim for readback. Two simultaneous same-player tabs send one original action key, one receipt/state advance; discarded action response automatically resolves by original proof. P1 spectator/P2/P3 own-card DOM only; no foreign private cards.",
+    "normalAcknowledgements": "An observed committed Call21 lost its browser acknowledgement when same-scope WAL refresh unmounted game controls. Regression RED reproduced this. Controller now lives outside the private-frame rendering branch: loading clears the private view while preserving request confirmation; denial/hide/offline/auth unmount retire it. Current source restores that exact original Call receipt without writing, finishes21 via7 Checks and runs new22 via Call/Check across all4 streets to showdown. Every normal reply clears its journal automatically; all3 role DOM versions confirmed,375px widths retained.",
+    "fixture": "Real WSL F22 now23 complete hands/paused,60000chips, no outstanding game journals. Failed/partial21 and23 attempts preserved and continued; no replay/reset/deletion of committed play. Native original14 retained.",
+    "catalog": "Clean403 adds one auth-only definer read API, empty search_path;1510 prior bodies/owners/ACL unchanged.36 private tables retain RLS/no client grants. Native and actual HTTP WSL1511 definitions/owners/ACL match. Final installation fault and final parent drift roll back atomically. Pinned optional DB rollback removes only exact read API and retains1510 prior functions plus all history.",
+    "tenant": "New isolated nonplaying metadata-only club owned by the actual Floor2 Auth account; owner reads missing and actual current Floor of clubA receives42501 before original-key lookup. No entries/funding/hand/lease/payroll records created in this fixture; not a setup/game journey qualification."
+  },
+  "checks": {
+    "tests": "95 tests16files PASS ui403-ci-targeted-suite-v1.log. Final RTL matcher removed its ignored Playwright-only exact option to satisfy RTL types; behavior unchanged. Exact-head CI reruns these tests.",
+    "types": "Affected app/test config tsconfig-ui403-controls-v2.json --noEmit PASS including corrected RTL name matcher; touched source/tests ESLint PASS",
+    "lint": "All touched source/test files PASS no warnings",
+    "localBuild": "Full Vite production build PASS1m50 on current source; existing chunk/import warnings retained in log. No deployment.",
+    "ci": "New test/build-only workflow runs same95 tests and controlled-flag-true Vite build with read-only repository permission/no production credentials; exact pushed commit still needs all applicable CI",
+    "guards": "Catalog/control/static promotion/credential-context PASS; new workflow YAML parses"
+  },
+  "renderedCurrentSourceHashes": {
+    "src/ops/floor/FloorSatelliteTables.tsx": "f14c28a85d6df6872b02c13667271ac53513352d8e6331da1fc46cc29cf3312b",
+    "src/ops/floor/FloorTournamentWorkspace.tsx": "f993b029cbe500b08ead2a6e98ac1bb0be7cdcf0281f1fddf0f6fdcfab4e3bf6",
+    "src/lib/onlinePoker/tournamentReads.ts": "c8ec2a20de01b8cbdabec22a05e1aba07c8d9296f296344a43943a94f196fcab",
+    "src/lib/onlinePoker/useTournamentRead.ts": "ddeae71958b911a2538ea688da151f1b5faedd16907e5ed7e313b6b22ec56a3c",
+    "src/lib/onlinePoker/tournamentFrame.ts": "5a4d017490f693560378565033ef119fa70b361b9e5bc917bb0cc61c1db94714",
+    "src/lib/onlinePoker/tableView.ts": "dca5602c8c58d820fea018f7caf01441e832a975732ec8e162c72df92c387187",
+    "src/components/poker/OnlinePokerModeGate.tsx": "d18f326207ce4b8c4b92d3261dffb5cc406c67e03f8a2fe01378e4c93d84efcb",
+    "src/components/poker/TournamentPokerTable.tsx": "800c3bb68416702a050387d83ab1d198716e2c9b40a4df53fbf8e9b2020e90ea",
+    "src/pages/OnlinePokerTable.tsx": "b7fab80b743fd2a3981e1df39478ecb858e2bf61eea30f8d51fa429239df81bc",
+    "src/components/poker/ShowdownResult.tsx": "7b52a446f677c2b06e1cf5ce5dc01f90ff847283273c10a0afb1058bf50f4730",
+    "src/lib/onlinePoker/runnerControl.ts": "261df7b8e0c00e579cac6e6d827372bbde074075c905c4776000b8b14e88081a",
+    "src/lib/onlinePoker/useRunnerControl.ts": "bb675c223b222a716ba65ba6cf60a3f55bb959dd15081aee384051dc7551e101",
+    "src/components/poker/TournamentGameControls.tsx": "f6b2dee1585e73547e600a6bd58175f0aaf4bba14ecebf55580aa9738b8ced4f",
+    "src/lib/onlinePoker/tournamentIntent.ts": "7b839b0a4d3dddf9977baaac6bbf9190fc43ccac49bec559b69c2b042c9752ca",
+    "src/lib/onlinePoker/tournamentGame.ts": "b9243ab4e96a3f246564f07212c7893a5f74983f42836966ee55b008f697af0f",
+    "src/lib/onlinePoker/useTournamentGame.ts": "aba19964ff2f5974c3be12597f7af5e05b0e87e1e01d267fb62a2616f05ebdc0",
+    "supabase/functions/_shared/pokerRuntime/tournamentActions.ts": "afbce3022d1f1ccbac3aec729b66bfbb5caee621c584a3f08ca6987873bf554d"
+  },
+  "evidence": [
+    {
+      "name": "real-network-396-v1/ui403-start-expired-recovery-red-v1.json",
+      "sha256": "297217ea35aecadc14500d9a04fbd98a8779db5f01e20ba0f249e44df8778814",
+      "result": "EXPECTED_RED_ORIGINAL_START_RECEIPT_RECOVERY_WITHOUT_LIVE_RUNNER_UNAVAILABLE",
+      "producerSha256": "6d863329e71c97c03363e233e1d8d577c3a92beafba7281c178a258de898f4ac"
+    },
+    {
+      "name": "real-network-396-v1/ui403-start-receipt-green-v1.json",
+      "sha256": "fb7aa8559dfc397db43444e7534262c5de19db8ad9a6918410e367b35cc9f04a",
+      "result": "PASS403_REAL_HTTP_EXPIRED_START_READBACK_ORIGINAL_ALIAS_ROLE_SCOPE_PRIVACY_CONCURRENT_READ_NO_MUTATION",
+      "producerSha256": "405e8baf4d07fc128bc77e2fcb0291d159c5914b10616105d39bf7a8608e8476"
+    },
+    {
+      "name": "real-network-396-v1/ui403-start-receipt-green-v2.json",
+      "sha256": "832fd37eec31b52fb2ea6b6914fa5e5e06810f4f20fb81499c699a20b3cb4905",
+      "result": "PASS403_REAL_HTTP_EXPIRED_ORIGINAL_ALIAS_AND_COMPLETED_NO_COMMIT_PROOF_ROLE_SCOPE_PRIVACY_NO_MUTATION",
+      "producerSha256": "370247f9b2d502c49d73a88cc079c98f43fde88ec9de7cfbb2f2d30d703c0d7b"
+    },
+    {
+      "name": "real-network-396-v1/ui403-start-role-wait-v1.json",
+      "sha256": "c11a8de62f380224680f8984d83fa5538d392c69eda412c041b86f65646b51f3",
+      "result": "PASS403_REAL_HTTP_READBACK_PARENT_RECEIPT_ADVISORY_WAIT_CURRENT_ROLE_REVOCATION_SAME_VALID_JWT",
+      "producerSha256": "185584c52b9aca7804eba09e6ab1ce5ddd272b5b803b995b916081e081b5ce0c"
+    },
+    {
+      "name": "runtime403-clean-catalog-v1.json",
+      "sha256": "c4771958d1df2cbf9594a3ebdbd2ac2af2fab82d20dd742f9dabf5bf1e21ac3b",
+      "result": "PASS403_CLEAN_INSTALL_1510_OLD_FUNCTIONS_BODY_OWNER_ACL_UNCHANGED_ONE_SCOPED_READ_API_36_PRIVATE_RLS_NO_GRANTS",
+      "producerSha256": "c27fc9b8fda4e1f84b10715a688e07aecde5247d2681c7aed50429e9853c0104"
+    },
+    {
+      "name": "runtime403-atomic-and-drift-v1.json",
+      "sha256": "a50e48bf4d80ab434c9ffc01e00d87c8fcb11f09776364a822a1cca7c2c35f9d",
+      "result": "PASS403_FINAL_INSTALL_FAULT_AND_LAST_PARENT_DRIFT_ATOMIC_NO_PARTIAL_START_READ_API",
+      "producerSha256": "f4f2672ec8fd8824b31cd942ee8e5a569f787d1d2ac63526c6589dfd06e4d05d"
+    },
+    {
+      "name": "runtime403-native-wsl-parity-v1.json",
+      "sha256": "f584e246eba14ff1c7c93ef3f4bd20fbd7d777bd618865b46b37a8051f443e90",
+      "result": "PASS403_NATIVE_AND_REAL_HTTP_WSL_1511_FUNCTION_BODY_OWNER_ACL_PARITY",
+      "producerSha256": "ae42a57a1c9193b8fe4b45a6041086a62a4256e72ea76ad5aa2058b6d792b1e9"
+    },
+    {
+      "name": "runtime403-rollback-v1.json",
+      "sha256": "663c73357ecefdd4c57d3ee6e5441e388f526425ce688aedd25ff2c305d11d3e",
+      "result": "PASS403_ISOLATED_PINNED_ROLLBACK_ONE_READ_API_REMOVED_1510_OLD_FUNCTIONS_AND_HISTORY_RETAINED",
+      "producerSha256": "d66d6e16648dbc458d3b6e1ddb7b9fa445ba6cb9b115e2236e3558bacecd4b89"
+    },
+    {
+      "name": "real-network-396-v1/reload-action403-v1.json",
+      "sha256": "359fb3083ba246f1a96c06c4fdf89da06c4a0b6592f472a4ea61bde0ae291229",
+      "result": "PASS403_CURRENT_MANUAL_ACTION_DENO_LOADED_EXISTING_AUTH_REST_WAL_FIXTURE_RETAINED",
+      "producerSha256": "7e4e02e2d711bce7430857f05943d570f48a201f36c4695f64d1d9e551c8274c"
+    },
+    {
+      "name": "real-network-396-v1/ui403-root-game-v1.json",
+      "sha256": "ccc242a5b45b4ef696750e737879026c1f21044f5bd3b4589183a08809c5f93f",
+      "result": "PASS403_ACTUAL_ROOT_UI_START_LOST_REPLY_RELOAD_EXPIRED_READBACK_TWO_TAB_ACTION_SAME_KEY_PRIVATE_CARDS_CANONICAL_COMPLETE20",
+      "producerSha256": "3b1b67cae126949128e2f4dd0ad854af2f28b7a0eb9283e91fdbe7f93226179d"
+    },
+    {
+      "name": "real-network-396-v1/ui403-pending-showdown-v1.json",
+      "sha256": "ba1e38ea996d315bcd315f12e3ceb4a5989b83bcc2071fb13f2f4e40e8a70f15",
+      "result": "FAIL",
+      "producerSha256": "bcb04039953b832e17abd07242cb2d80f5730dd5d2b2148ff0a7b3724ea4d753"
+    },
+    {
+      "name": "real-network-396-v1/ui403-controls-build-v2.json",
+      "sha256": "ff258b6b24855456171ebcf5463e9577ef2538b2838455585f5cbe9b3b8fffd1",
+      "result": "BUILD403_CURRENT_ROOTS_AFTER_GAME_LIFECYCLE_FIX",
+      "producerSha256": "6635e4bde2db04555173bede11fe99e7f017bd3a2a24793d409b31f2481cf906"
+    },
+    {
+      "name": "real-network-396-v1/ui403-pending-showdown-v2.json",
+      "sha256": "59d608471912eeec6c5ad15cfaa3541365114073698bd0b4a3d3a36ae9ad6611",
+      "result": "PASS403_CURRENT_ROOT_LIFECYCLE_FIX_ORIGINAL21_RECOVERY_AND_UI_START_CALL_CHECK_FOUR_STREETS_SHOWDOWN22_NO_MANUAL_ACK_CLEANUP_60000",
+      "producerSha256": "577dc956863da97b0decbc55cc18419f6099f771cc9ea7464509d022b54e4409"
+    },
+    {
+      "name": "real-network-396-v1/ui403-root-game-v2.json",
+      "sha256": "af08e9a3b963d34023422de0d2339c0efced6e6a98619195d0b29ced532ed7dd",
+      "result": "FAIL",
+      "producerSha256": "694848d0cb37b991ba3bdab12b9ccae4982c56590b81d6dbc2958c62a6ee36e8"
+    },
+    {
+      "name": "real-network-396-v1/ui403-root-game-v3.json",
+      "sha256": "d76cc5cac65d43cc52d8058b86fe19d7be92fd7913ed997b510626a63de44312",
+      "result": "PASS403_CURRENT_ROOT_RESTORED_REAL_START23_EXPIRED_READBACK_TWO_TAB_ACTION_SAME_KEY_AUTO_PROOF_PRIVATE_CARDS_COMPLETE23",
+      "producerSha256": "f5e3d1b056832348dcb4621106d6f9b66450ade3c72587d05249d0d1228a01af"
+    },
+    {
+      "name": "ui403-domain-lifecycle-stall-v1.json",
+      "sha256": "4f3dfe6353b972a71bfe4c72295971d3c305f3fa2bd6aa7788155fde97c7b60b",
+      "result": "TERMINATED_TEST_HARNESS_RENDER_LOOP"
+    },
+    {
+      "name": "ui403-legal-scope-red-v1.log",
+      "sha256": "1e76c6837ec2cd3ef5cbc6a4636e2127df23bd17c34d086d96b1dad5acce749b",
+      "result": "EXPECTED_RED_RETAINED"
+    },
+    {
+      "name": "ui403-legal-scope-green-v1.log",
+      "sha256": "62716ef1d9ce2dd1898ffea726b9184052821bae5e13845839fba8995e17c0f7",
+      "result": "PASS"
+    },
+    {
+      "name": "ui403-frame-game-lifecycle-red-v1.log",
+      "sha256": "5e695c63edc5cb69b917d1cd540ce49ca2df7596f3fecbd298a2dbf1fde351da",
+      "result": "EXPECTED_RED_RETAINED"
+    },
+    {
+      "name": "ui403-frame-game-lifecycle-green-v1.log",
+      "sha256": "e5b8cf641eea437491632de3c8cbe9e0c0ea79e7607951597b280e162ec0759e",
+      "result": "PASS"
+    },
+    {
+      "name": "ui403-ci-targeted-suite-v1.log",
+      "sha256": "b3a4d4ec0e33ab984d7b67b868cdd09d39cb8be04ebb2353c4314977e5f3ec41",
+      "result": "PASS"
+    },
+    {
+      "name": "ui403-vite-build-v1.log",
+      "sha256": "2d1a859fa8fce8509af19b7b086e0f32d307892264b2314a6b47b174f71c5204",
+      "result": "PASS"
+    },
+    {
+      "name": "real-network-396-v1/ui403-other-tenant-v1.json",
+      "sha256": "42a18bc274192ca46aec5f6730e9354967aada10aae68f44454ac6503cda88bd",
+      "result": "PASS403_REAL_HTTP_OTHER_TENANT_DENIED_BEFORE_ORIGINAL_KEY_LOOKUP_NONPLAYING_METADATA_ONLY_FIXTURE",
+      "producerSha256": "28540644d54848d3618a48d6613d2c686a7dad56da9708d0a5ce9e88f89ab6d7"
+    }
+  ],
+  "retainedFailures": [
+    {
+      "artifact": "ui403-pending-showdown-v1.json",
+      "kind": "product lifecycle defect",
+      "detail": "Call21 committed exactly once but same-scope private frame reload unmounted/aborted the game controller before normal HTTP response. Original journal/key retained. Fixed lifecycle, unit RED/green, actual original recovery and full final-source22 game pass."
+    },
+    {
+      "artifact": "ui403-root-game-v2.json",
+      "kind": "test harness stale counter",
+      "detail": "Current source correctly started23 and retained its discarded reply, but reused test still expected20 at one poll. No reset or replacement Start. v3 restores that genuine journal, resolves23 with expired authority and completes23 with one original action receipt."
+    },
+    {
+      "artifact": "ui403-domain-lifecycle-stall-v1.json",
+      "kind": "test harness render loop",
+      "detail": "Third hook test created a new refresh mock on each render. Only exact own test Node tree stopped; stable mock fixes it. Actual consumer uses stable frame refresh."
+    }
+  ],
+  "rollback": {
+    "path": "docs/releases/satellite403-start-receipt-rollback.sql",
+    "frontendTarget": "76d9188ee8bfe8b3a77bc8c11f4fbc67fd502a2e",
+    "instruction": "Restore verified402 read/control frontend before optional read-API rollback; keep controlled mode for bound tables. Preserve immutable game state and durable journals. A frontend rollback may retain recovery API.",
+    "productionApprovalRequired": true
+  },
+  "remaining": [
+    "Blind confirmation UI and original-key TD decision recovery; actual setup/canonical tables/funded activation/moves/TD results/tickets UI",
+    "Final-source linked one/multiple-table three-ticket journeys/pilot and remaining E01–E10 web evidence",
+    "Staff200 remains FAIL (16/1200 planned old run;1184 not started); these game observations do not replace staff200 or prove its p95",
+    "Provenance/pre03, final combined restore, correct production target/catalog/backup, one scoped CRITICAL approval and exact served revision/role smoke on vinpoker.vercel.app"
+  ],
+  "webVerified": false,
+  "ownerUat": false
+}

@@ -5,6 +5,12 @@
 // host leaves. Server-authoritative: the engine decides cards, legality, winner, chips.
 
 import { useEffect, useRef, useState } from 'react';
+import {buildRingView} from '@/lib/onlinePoker/tableView';
+import {OnlinePokerModeGate} from '@/components/poker/OnlinePokerModeGate';
+import {TournamentPokerTable} from '@/components/poker/TournamentPokerTable';
+import {TOURNAMENT_PLAY_UI_ENABLED} from '@/lib/onlinePoker/tournamentReads';
+import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
+import {newRunnerPage,type RunnerPage} from '@/lib/onlinePoker/runnerControl';
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Card } from '@/components/ui/card';
@@ -13,10 +19,10 @@ import { Badge } from '@/components/ui/badge';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/useAuth';
 import { FEATURES } from '@/lib/featureFlags';
-import { RUNTIME_LIVE, type ActionType, type PublicHandResult, type PublicHandView, type PublicSeatView } from '@/lib/onlinePoker/types';
+import { RUNTIME_LIVE, type ActionType, type PublicHandResult, type PublicHandView } from '@/lib/onlinePoker/types';
 import type { RpcOutcome, SubmitActionResult } from '@/lib/onlinePoker/wire';
 import { useTableHand, useTableMeta } from '@/lib/onlinePoker/useOnlinePoker';
-import type { LiveSeat, LiveTableMeta } from '@/lib/onlinePoker/client';
+import type { LiveSeat } from '@/lib/onlinePoker/client';
 import { loadBuyinsLive, type BuyinSummary } from '@/lib/onlinePoker/client';
 import { PokerComingSoon } from '@/components/poker/PokerComingSoon';
 import { SeatRing } from '@/components/poker/SeatRing';
@@ -70,50 +76,6 @@ const OUTCOME_VN: Record<string, string> = {
 };
 const vn = (code?: string) => (code && OUTCOME_VN[code]) || 'Có lỗi xảy ra, thử lại.';
 
-/** Merge the active hand (if any) with the live seats into a full maxSeats ring. */
-function buildRingView(meta: LiveTableMeta, hand: PublicHandView | null, seats: LiveSeat[], mySeatNo: number | null): PublicHandView {
-  const handByNo = new Map<number, PublicSeatView>();
-  if (hand) for (const s of hand.seats) handByNo.set(s.seat, s);
-  const liveByNo = new Map<number, LiveSeat>();
-  for (const s of seats) liveByNo.set(s.seatNo, s);
-
-  const ringSeats: PublicSeatView[] = [];
-  for (let n = 1; n <= meta.maxSeats; n++) {
-    const hs = handByNo.get(n);
-    if (hs) {
-      // Keep the HAND seat intact (revealedCards / status / settled stack must NOT be
-      // lost at showdown); only borrow the live displayName so the felt + winner panel
-      // can name the player.
-      const ls = liveByNo.get(n);
-      ringSeats.push(ls?.displayName && !hs.displayName ? { ...hs, displayName: ls.displayName } : hs);
-      continue;
-    }
-    const ls = liveByNo.get(n);
-    if (ls) {
-      ringSeats.push({ seat: n, playerId: ls.userId, displayName: ls.displayName, stack: ls.stack, committed: '0', status: 'sitting_out' });
-    } else {
-      ringSeats.push({ seat: n, playerId: null, stack: '0', committed: '0', status: 'empty' });
-    }
-  }
-
-  return {
-    handId: hand?.handId ?? '',
-    tableId: meta.id,
-    handNo: hand?.handNo ?? 0,
-    street: hand?.street ?? 'preflop',
-    board: hand?.board ?? [],
-    pot: hand?.pot ?? '0',
-    toActSeat: hand?.toActSeat ?? null,
-    buttonSeat: hand?.buttonSeat ?? 0,
-    status: hand?.status ?? 'complete',
-    seats: ringSeats,
-    // Carry the server settlement so the felt can glow the winner + the result panel
-    // can announce the pot. Preserved through the merge (never recomputed client-side).
-    ...(hand?.result ? { result: hand.result } : {}),
-    myHoleCards: hand?.myHoleCards,
-    mySeat: hand?.mySeat ?? mySeatNo ?? undefined,
-  };
-}
 
 /** A full snapshot of a just-completed hand, held on screen during the showdown dwell. */
 type DwellSnap = {
@@ -127,7 +89,21 @@ type DwellSnap = {
 };
 const RESULT_DWELL_MS = 8000;
 
-export default function OnlinePokerTable() {
+export default function OnlinePokerTable(){
+  if(!TOURNAMENT_PLAY_UI_ENABLED)return <PracticeOnlinePokerTable/>;
+  return <ScopedTableMode/>;
+}
+function ScopedTableMode(){
+  const {tableId=''}=useParams(),{user,session,loading,authError}=useAuth();
+  const controllerPage=useRef<RunnerPage|null>(null);
+  const pageScope=JSON.stringify([import.meta.env.VITE_SUPABASE_URL,user?.id??null,tableId]);
+  if(!loading&&!authError&&controllerPage.current?.scope!==pageScope)controllerPage.current=newRunnerPage(pageScope);
+  if(loading)return <p role="status" className="p-6">Đang kiểm tra tài khoản…</p>;
+  if(authError)return <p role="alert" className="p-6">Chưa xác minh được tài khoản. Hãy đăng nhập lại.</p>;
+  const scope=JSON.stringify([import.meta.env.VITE_SUPABASE_URL,user?.id??null,sessionReadEpoch(session),tableId]);
+  return <OnlinePokerModeGate key={scope} scope={scope} tableId={tableId} actorId={user?.id??null} practice={<PracticeOnlinePokerTable/>} tournament={context=><TournamentPokerTable key={scope} scope={scope} tableId={tableId} actorId={context.actorId} initialContext={context} runnerPage={controllerPage.current}/>}/>;
+}
+function PracticeOnlinePokerTable() {
   const { tableId = '' } = useParams();
   const { user } = useAuth();
   const { hand, seats, mySeatNo, myUserId, hostUserId, amIHost, legal, loading, dealSignal, dealSeats, refresh, applyServerView, actions } = useTableHand(tableId);
@@ -189,6 +165,7 @@ export default function OnlinePokerTable() {
   // navigation away from the table (cleanup with no preceding unload) still leaves.
   const unloadingRef = useRef(false);
   useEffect(() => {
+    const mountedPath = window.location.pathname;
     const fireLeave = () => {
       const r = leaveRef.current;
       if (r && r.seated && !r.inActiveHand) void r.leave().catch(() => {});
@@ -198,7 +175,7 @@ export default function OnlinePokerTable() {
     window.addEventListener('pagehide', onPageHide);
     return () => {
       window.removeEventListener('pagehide', onPageHide);
-      if (!unloadingRef.current) fireLeave(); // leave only on a genuine in-app route change
+      if (!unloadingRef.current && window.location.pathname !== mountedPath) fireLeave(); // same-route revalidation keeps the seat
     };
   }, []);
 

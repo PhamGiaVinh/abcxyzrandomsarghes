@@ -7641,6 +7641,69 @@
       "ledgerVersionPresent": false,
       "originalPath": "supabase/migrations/20270128000327_schedule_rotation_retention.sql",
       "lineageEvidence": "PRODUCTION_PARTIAL_APPLY_20261108_326_PRESENT_327_ABSENT_JOB_ABSENT"
+    },
+    {
+      "version": "20270128000389",
+      "filename": "20270128000389_series_registered_forecast_baseline_v1.sql",
+      "classification": "ISOLATED_TEST_APPLIED / PRODUCTION_UNAPPLIED_SUPERSEDED",
+      "sourceOnly": true,
+      "superseded": true,
+      "unapplied": true,
+      "hasData": false,
+      "aliasVersions": [],
+      "reason": "Native-only platform fingerprints reject the actual hosted catalog; immutable389 source is replaced by415, not replayed on production.",
+      "sourceOnlyEvidence": true,
+      "supersededEvidence": true,
+      "bucket": "never-apply",
+      "archivePath": "supabase/migration-archive/never-apply/20270128000389_series_registered_forecast_baseline_v1.sql",
+      "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
+      "ledgerVersionPresent": false,
+      "isolatedTestApplied": true,
+      "originalPath": "supabase/migrations/20270128000389_series_registered_forecast_baseline_v1.sql",
+      "supersededBy": "20270128000415",
+      "lineageEvidence": "Read-only production825-row ledger ends351 with389 absent; existing isolated TEST installations remain preserved. No production ledger entry is fabricated or repaired."
+    },
+    {
+      "version": "20270128000371",
+      "filename": "20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "classification": "ISOLATED_TEST_APPLIED / PRODUCTION_UNAPPLIED_SUPERSEDED",
+      "sourceOnly": true,
+      "superseded": true,
+      "unapplied": true,
+      "hasData": false,
+      "aliasVersions": [],
+      "reason": "Obsolete movement CHECK prerequisite rejects actual351; replacement355 preserves prize_payout and rejects mixed manual/prize sources.",
+      "sourceOnlyEvidence": true,
+      "supersededEvidence": true,
+      "bucket": "never-apply",
+      "archivePath": "supabase/migration-archive/never-apply/20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "sha256": "66d00f56d95abfc656e60b15d839328fa1fde54cf7a4c20b147545f4639e98a4",
+      "ledgerVersionPresent": false,
+      "isolatedTestApplied": true,
+      "originalPath": "supabase/migrations/20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "supersededBy": "20270128000355",
+      "lineageEvidence": "Captured825-row actual production ledger ends351 with355 and371 absent; original371 refusal retained in upgrade351-ordered-chain-v1.json. No false371 ledger receipt."
+    },
+    {
+      "version": "20270128000367",
+      "filename": "20270128000367_staff_salary_club_authority_v1.sql",
+      "classification": "ISOLATED_TEST_APPLIED / PRODUCTION_UNAPPLIED_SUPERSEDED",
+      "sourceOnly": true,
+      "superseded": true,
+      "unapplied": true,
+      "hasData": false,
+      "aliasVersions": [],
+      "reason": "Raw ACL array equality refuses semantically exact privileges generated under actual postgres defaults; replacement416 compares exact named grant tuples without changing authority business DDL.",
+      "sourceOnlyEvidence": true,
+      "supersededEvidence": true,
+      "bucket": "never-apply",
+      "archivePath": "supabase/migration-archive/never-apply/20270128000367_staff_salary_club_authority_v1.sql",
+      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
+      "ledgerVersionPresent": false,
+      "isolatedTestApplied": true,
+      "originalPath": "supabase/migrations/20270128000367_staff_salary_club_authority_v1.sql",
+      "supersededBy": "20270128000416",
+      "lineageEvidence": "Actual825-row source snapshot ends351. Rehearsal under source postgres role stops at367 after12 commits; failed367 receipt absent. No false367 ledger receipt or grant expansion."
     }
   ],
   "pendingSources": [
@@ -10207,6 +10270,14 @@
       "domain": "tracker-bb-ante"
     },
     {
+      "version": "20270128000355",
+      "filename": "20270128000355_cashier_manual_bank_prize_compatible_v2.sql",
+      "sha256": "fefaaa1d418c20fa051f05e8da428bca0ff804c5080736082fa009e24348a912",
+      "domain": "cashier-manual-bank",
+      "supersedes": "20270128000371",
+      "reason": "Exact actual351 movement CHECK includes prize_payout; preserve it and reject manual-bank/prize double sources. Vacant355 precedes all consumers."
+    },
+    {
       "version": "20270128000356",
       "filename": "20270128000356_staff_self_ft_payslips_v1.sql",
       "sha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd",
@@ -10273,12 +10344,6 @@
       "domain": "payroll-e05"
     },
     {
-      "version": "20270128000367",
-      "filename": "20270128000367_staff_salary_club_authority_v1.sql",
-      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
-      "domain": "payroll-e05"
-    },
-    {
       "version": "20270128000368",
       "filename": "20270128000368_club_registry_owner_status_authority_v1.sql",
       "sha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5",
@@ -10295,12 +10360,6 @@
       "filename": "20270128000370_club_media_storage_gallery_v1.sql",
       "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
       "domain": "club-media"
-    },
-    {
-      "version": "20270128000371",
-      "filename": "20270128000371_cashier_manual_bank_receipts_v1.sql",
-      "sha256": "66d00f56d95abfc656e60b15d839328fa1fde54cf7a4c20b147545f4639e98a4",
-      "domain": "cashier-manual-bank"
     },
     {
       "version": "20270128000372",
@@ -10405,10 +10464,195 @@
       "domain": "floor-roster-v7-short-query-jit"
     },
     {
-      "version": "20270128000389",
-      "filename": "20270128000389_series_registered_forecast_baseline_v1.sql",
-      "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
-      "domain": "owner-series-preregistered-baseline-atomic-prospective-issuance"
+      "version": "20270128000390",
+      "filename": "20270128000390_online_tournament_runtime_v1.sql",
+      "sha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
+      "domain": "satellite-canonical-table-and-runner-preparation",
+      "reason": "Exact source-bound native foundation only. Production apply requires the final approved CRITICAL package; no playable lifecycle or hand activation is qualified here."
+    },
+    {
+      "version": "20270128000391",
+      "filename": "20270128000391_satellite_lifecycle_v1.sql",
+      "sha256": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9",
+      "domain": "satellite-funded-lifecycle-and-controlled-native-engine-writes",
+      "reason": "Exact source-bound native lifecycle/start/action/settlement foundation only. No production apply approved; final CRITICAL package still needs moves, TD/result/ticket bridge and actual Edge/Auth/HTTP/WS/UI qualification."
+    },
+    {
+      "version": "20270128000392",
+      "filename": "20270128000392_satellite_result_bridge_v1.sql",
+      "sha256": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c",
+      "domain": "satellite-native-td-result-close-ticket-and-correction-bridge",
+      "reason": "Exact source-bound native result bridge only. No production apply approved; final CRITICAL package still needs hand-boundary moves, complete blind lineage, actual Edge/Auth/HTTP/WS/UI and release qualification."
+    },
+    {
+      "version": "20270128000393",
+      "filename": "20270128000393_satellite_canonical_table_lineage_v1.sql",
+      "sha256": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d",
+      "domain": "satellite-native-canonical-floor-table-links-and-recorded-blind-lineage",
+      "reason": "Exact native Floor table/session/seat mapping and blind-metadata foundation only. No production apply approved; final CRITICAL package still needs hand-boundary moves, actual Edge/Auth/HTTP/WS/UI and release qualification."
+    },
+    {
+      "version": "20270128000394",
+      "filename": "20270128000394_satellite_hand_boundary_move_v1.sql",
+      "sha256": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec",
+      "domain": "satellite-native-canonical-hand-boundary-moves-and-current-receipt-authority",
+      "reason": "Exact native canonical movement, epoch and retired-zero evidence foundation only. No production apply approved; explicit blind placement after ambiguous handoff, actual Edge/Auth/HTTP/WS/UI and final release qualification remain required."
+    },
+    {
+      "version": "20270128000395",
+      "filename": "20270128000395_satellite_blind_confirmation_v1.sql",
+      "sha256": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999",
+      "domain": "satellite-native-explicit-blind-confirmation-and-lossless-placement-wire",
+      "reason": "Native current-authority immutable TD button confirmation and actual post-merge/HU continuation only. Production apply not approved; actual manual/automatic Edge, Auth/HTTP/WS/UI and final release qualification still required."
+    },
+    {
+      "version": "20270128000396",
+      "filename": "20270128000396_satellite_edge_runtime_v1.sql",
+      "sha256": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5",
+      "domain": "satellite-actual-edge-manual-automatic-current-authority-contexts-and-own-receipt-recovery",
+      "reason": "Actual manual Edge and automatic core with native service/user RPC transport qualified only; modeled getUser/secret environment is not real Auth/HTTP/WS/UI. No production apply/Edge/cron/flag activation approved; final-source web, workload and release qualification still required."
+    },
+    {
+      "version": "20270128000397",
+      "filename": "20270128000397_satellite_logical_conflict_http409_v1.sql",
+      "sha256": "726ac32225807d0de4d6a20d19c0fcf8919491fac89aaff14002b527fe291461",
+      "domain": "satellite-logical-conflict-nonretrying-http409",
+      "reason": "Exact thirteen pinned definitions change explicit logical conflict SQLSTATE literals only. Real GoTrue/PostgREST/Deno HTTP stale responses now terminate; no production apply approved. Start-alias replay defect, WS/UI/pilot and final release remain open."
+    },
+    {
+      "version": "20270128000398",
+      "filename": "20270128000398_satellite_start_attempt_binding_v1.sql",
+      "sha256": "6d19b3c6b6f20f7675cb6a8029c9bba92a53cb09ac12d94d60e0a7a35578c010",
+      "domain": "satellite-immutable-start-attempt-original-member-recovery",
+      "reason": "Real isolated GoTrue/PostgREST/Deno HTTP aliases, pending-race, lost-start-response, current-role wait, rollback and final-source automatic start qualified. No production apply/Edge/cron/flag activation approved; WS/UI/workload and final release remain open."
+    },
+    {
+      "version": "20270128000399",
+      "filename": "20270128000399_satellite_controlled_timeout_v1.sql",
+      "sha256": "8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da",
+      "domain": "satellite-controlled-timeout-current-authority-server-deadline-and-immutable-proof",
+      "reason": "Scoped isolated real HTTP fold/check, current-role receipt wait, natural deadline/lease, player-vs-two-sweeps race, fault rollback and clean catalog qualified. No production apply/Edge/cron/flag approved; complete WS/UI/break-linked journey, workload and final release remain open."
+    },
+    {
+      "version": "20270128000400",
+      "filename": "20270128000400_satellite_role_ui_read_context_v1.sql",
+      "sha256": "dc6108343871b6b9254b4ed1e2ad449a9e94af2a1010407a46a29665be9f3a5d",
+      "domain": "satellite-current-role-explicit-play-mode-floor-table-index-and-own-card-read",
+      "reason": "Isolated real Auth/HTTP current-role-after-lock wait, six actors, own-card privacy, canonical physical table labels, clean catalog and atomic fault/policy/dependency drift qualified. No production approval or UI journey qualification."
+    },
+    {
+      "version": "20270128000401",
+      "filename": "20270128000401_satellite_controlled_frame_v1.sql",
+      "sha256": "880557eb5ec18e55c03502067116632e6e33fa82e4a38bde21ae2602dabd5677",
+      "domain": "satellite-current-authority-atomic-canonical-table-frame",
+      "reason": "Actual isolated Auth/HTTP and Main/Ops DOM read qualification: canonical bust exclusion with raw history retained, own-card privacy, parent/hand lock role revocation, before-first-hand/completed-empty states; clean catalog/ACL and atomic/drift rollback pass. New read only; no production approval, gameplay UI or final release claim."
+    },
+    {
+      "version": "20270128000402",
+      "filename": "20270128000402_satellite_strict_runner_renewal_v1.sql",
+      "sha256": "75fc051d6792a2cf00a2f528f123b403f04b38b3a1abdafc783d664d7c6a28c8",
+      "domain": "satellite-explicit-actor-fenced-claim-and-strict-idempotent-current-lease-renewal",
+      "reason": "Isolated actual Auth/HTTP and Main/Ops DOM qualification: strict no-reclaim heartbeat, original-key recovery, natural expiry, SDK token refresh, reasoned takeover, current-role lock-wait denial, receipt fault rollback, concurrent takeover fencing, exact bigint strings, clean catalog/ACL/parity and atomic drift rollback. No production approval, Start/action UI or final release claim."
+    },
+    {
+      "version": "20270128000403",
+      "filename": "20270128000403_satellite_start_receipt_read_v1.sql",
+      "sha256": "ce3b48393a4564e2e40f21cdceba697c642cc58103439a6d7456c21003bbc17d",
+      "domain": "satellite-current-role-original-start-readback-independent-of-runner-expiry",
+      "reason": "Actual isolated Auth/HTTP expired original/alias readback, real precommit pending observation, completed-runtime absent proof, current-role parent/receipt/advisory wait revocation, privacy/no mutation, clean catalog/ACL, atomic/drift/parity and pinned rollback qualified. No production approval; linked final journeys/workload/release remain open."
+    },
+    {
+      "version": "20270128000404",
+      "filename": "20270128000404_satellite_waiting_start_admission_v1.sql",
+      "sha256": "1c52cb6d3d69796f2fa27ca4b52b84c562f3442be8cc2a320040749918c11c96",
+      "domain": "satellite-immutable-waiting-start-target-before-clock-and-blind-prerequisites",
+      "reason": "Actual isolated API and Main/Auth UI reproduction and forward fix: waiting original Start recovers another Floor's completed target without opening an extra hand; delayed first arrival, changed-key payload and future target fenced. Parent/admission/advisory role-wait denial, clean catalog/ACL, atomic/drift and pinned history-preserving rollback qualified. No production approval; final linked journeys, workload and release remain open."
+    },
+    {
+      "version": "20270128000405",
+      "filename": "20270128000405_satellite_blind_actor_fence_v1.sql",
+      "sha256": "53a0967b64b22046ad5614ed40f272c19c1799a7d76343b5f17eec0b7fbe8863",
+      "domain": "satellite-current-actor-fenced-canonical-blind-read-and-original-decision-confirmation",
+      "reason": "Actual isolated Auth/API and Main UI: independent Start/blind journals, committed blind reply discarded, reload original decision recovery, original Start continuation, confirmed server positions and completed four-player merged hand with80000chips conserved. Wrong actor and parent/advisory current-role wait denial;1512 old function bodies/owners/ACL unchanged plus2auth-only facades; atomic/drift/history-preserving pinned rollback qualified. Setup funding revision timezone defect and final ticket/workload/production journeys remain open; no release approval."
+    },
+    {
+      "version": "20270128000406",
+      "filename": "20270128000406_satellite_funding_revision_timezone_v1.sql",
+      "sha256": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e",
+      "domain": "satellite-canonical-funding-fingerprint-timestamps-and-exact-immutable-legacy-lock-compatibility",
+      "reason": "Actual isolated GoTrue/REST pre406 timezone-only activation failure reproduced and original failed request recovered after406. Four request timezones produce exact canonical revision; original HCM lock and lifecycle revision retained, concurrent retries one receipt, Cashier and current-role parent/advisory wait denials. Native UTC/HCM legacy locks, fresh canonical lock, changed-source refusal, concurrent activation,1517 native/WSL catalog parity, atomic drift and pinned history-preserving rollback qualified. No production approval; setup/results/tickets UI, final journeys, staff workload and release remain open."
+    },
+    {
+      "version": "20270128000407",
+      "filename": "20270128000407_satellite_setup_controls_v1.sql",
+      "sha256": "d23da6af9fd63c3e781e5c6f7c3f7955237eec37b0b699aefabf40e6d31206ea",
+      "domain": "satellite-current-actor-club-fenced-setup-and-immutable-success-or-terminal-rejection-proof",
+      "reason": "Actual Main/Ops/Auth Floor preparation, canonical physical linking and funded activation each lose a real committed reply then recover the original key after reload to one parent receipt and two canonical links. Actual stale-level terminal rejection remains rejected after source restoration and delayed concurrent retries; changed payload conflicts. Three first-wrapper receipt races, seven same-valid-JWT current-role lock-wait denials, immutable receipts, native1524/WSL parity, atomic fault/last-parent drift and pinned rollback retaining private setup/parent/financial history qualified. No production approval; final-source UI checks, linked moves/TD/results/three-ticket/redemption, staff workload and release remain open."
+    },
+    {
+      "version": "20270128000408",
+      "filename": "20270128000408_satellite_result_controls_v1.sql",
+      "sha256": "d53760f49efd2a1fd719232a3040c0e2fc97e5d6b3e21e9536848d5d46cc773f",
+      "domain": "satellite-actor-club-fenced-td-result-financial-close-issue-and-original-receipt-controls",
+      "reason": "Six additive APIs reuse frozen result parents and retain their original immutable receipts. Isolated TEST checks qualified; production remains owner-gated and final ticket redemption/journeys/release remain open."
+    },
+    {
+      "version": "20270128000409",
+      "filename": "20270128000409_satellite_player_profile_identity_v1.sql",
+      "sha256": "1ffcce5f007ce031068f549b369fd294276e49e360af10086fd77f359377b276",
+      "domain": "satellite-player-labels-join-unique-authenticated-profile-user-key",
+      "reason": "Two existing read predicates resolve player names through profiles.user_id, the unique auth.users key. Actor/club checks, function owners/ACL,cards,entries,results and tickets retained. Isolated TEST qualified; production remains owner-gated."
+    },
+    {
+      "version": "20270128000410",
+      "filename": "20270128000410_satellite_ticket_controls_v1.sql",
+      "sha256": "ea6065adab49d83edb6c85413fa9724ccbb41709a5c13b16f4864d7a17db621c",
+      "domain": "satellite-current-actor-club-ticket-handover-durable-redemption-recovery",
+      "reason": "Eight additive APIs/helpers and a private immutable control receipt retain canonical392 prices, money, re-entry and seats. TEST qualified current-role waits, two Cashier aliases, rotated/voided terminal resolution, actual UI lost replies and three target received-seat entries. Pinned API rollback preserves all history. Production remains owner-gated; complete journeys, corrections, workload and release remain open."
+    },
+    {
+      "version": "20270128000411",
+      "filename": "20270128000411_satellite_ticket_corrections_v1.sql",
+      "sha256": "f0f4ed4dd78b062733a64a3ec6830838073381b976142ef210dd4cac0664ded7",
+      "domain": "satellite-held-correction-owner-unused-reversal-private-original-recovery",
+      "reason": "Six additive APIs/helpers and immutable private correction proofs reuse canonical held requests and owner-only unused-voucher reversals. TEST qualified actor/club queues, current-role waits including owner downgrade, actual three played holds and unused reversal lost-reply recovery, immutable participation and conserved value. Pinned rollback preserves all529 populated tables and returns1538 parent functions. Production remains owner-gated; full journeys, workload and served-web release remain open."
+    },
+    {
+      "version": "20270128000412",
+      "filename": "20270128000412_satellite_floor_canonical_move_bridge_v1.sql",
+      "sha256": "7545526cc9008ce441541e6ef1027b1067ed49ca1ddbf737b1bcffed8889d71a",
+      "domain": "satellite-floor-exact-intent-canonical-move-bridge",
+      "reason": "Private bridge routes existing v4/v5 exact Floor intents into canonical hand-boundary moves, preserving legacy paths. TEST actual UI lost-reply same-key recovery, occupied/stale/incarnation/payload refusals, two-Floor concurrency, current-role cached wait, same-seat no-op compatibility, full source/owner/ACL parity and all529-table atomic rollback and snapshot-consistent populated restore passed. Production remains owner-gated; active-round UI refusal, full journeys, workload and served-web release remain open."
+    },
+    {
+      "version": "20270128000413",
+      "filename": "20270128000413_satellite_floor_move_boundary_refusal_v1.sql",
+      "sha256": "78bc28b431b402f37c6a6c11fba8bdd7aed7ee55bc8d28037413561733e37bdd",
+      "domain": "satellite-floor-definitive-hand-boundary-refusal",
+      "reason": "Translate only canonical SQLSTATE55000 tournament_move_hand_boundary_required after exception rollback into existing definitive source_table_busy. Actual original-intent and UI pending-round refusals preserve seats/moves/receipts and clear the journal; new-intent current-role HTTP wait denies42501. Native1545 parity, one changed private helper, final-fault/parent-drift atomicity and all529-table pinned rollback pass. Production owner-gated; move interaction regressions, full types, lint, static migrations and controlled build pass. Full journeys/workload/release remain open."
+    },
+    {
+      "version": "20270128000414",
+      "filename": "20270128000414_satellite_reversed_ticket_revenue_v1.sql",
+      "sha256": "d7f095b20881a1dcae0cf8840d5ce2703b71a0c7e05c874cb986c218d629d575",
+      "domain": "satellite-canonical-reversal-live-revenue-classification",
+      "reason": "Exclude a cancelled ticket redemption only when its immutable reversal matches the original registration, club, source/target tournaments, frozen price and fully conserved value transfer. Cash refund counts and unavailable-price guards remain. WSL/native TEST red-to-green, native final-fault/parent-drift/rollback/reapply, missing-proof and malformed-ticket fixtures, private-reader denial and actual owner finance/allocation reads pass. One private reader changes;457 application tables and function authority stay exact. No ledger, Edge, flag or production apply; production owner-gated and full Goal remains open."
+    },
+    {
+      "version": "20270128000415",
+      "filename": "20270128000415_series_registered_forecast_catalog_profiles_v2.sql",
+      "sha256": "2801b2336ec0dffaead2e81befdb04bafc1b4ee38eafd7d049f206e890d61062",
+      "domain": "owner-series-preregistered-baseline-exact-native-hosted-catalog-profiles",
+      "supersedes": "20270128000389",
+      "reason": "Replacement preserves normalized389 business DDL with exact whole native/hosted platform catalog profiles and name-sorted ACL guards. Isolated replay/fresh/refusal/atomicity proof only; no production approval or apply."
+    },
+    {
+      "version": "20270128000416",
+      "filename": "20270128000416_staff_salary_club_authority_named_acl_v2.sql",
+      "sha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3",
+      "domain": "payroll-e05",
+      "supersedes": "20270128000367",
+      "reason": "Compare exact named grantor/grantee/privilege/grant-option tuples under actual source postgres defaults without depending on ACL order. Preserve the narrower authority business DDL."
     }
   ],
   "floorActiveAllowlist": [
@@ -10499,10 +10743,10 @@
     }
   ],
   "counts": {
-    "historicalSources": 268,
+    "historicalSources": 271,
     "remoteEquivalent": 9,
-    "superseded": 34,
-    "neverReplay": 221,
+    "superseded": 37,
+    "neverReplay": 222,
     "legacyUnappliedNotForReplay": 4,
     "remoteHistoryReceipts": 66,
     "pendingSources": 3,

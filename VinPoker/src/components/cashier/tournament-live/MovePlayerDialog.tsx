@@ -63,6 +63,7 @@ function mapError(res: MoveResult | null, rawMessage?: string): string {
     case "invalid_destination_table": return "Bàn đích không hợp lệ hoặc đã đóng — tải lại danh sách bàn.";
     case "invalid_seat_number": return `Số ghế không hợp lệ${res?.max_seats ? ` (1–${res.max_seats})` : ""}.`;
     case "seat_occupied": return "Ghế vừa có người khác ngồi — sơ đồ đã được tải lại, chọn ghế khác.";
+    case "source_table_busy": return "Vòng chơi chưa hoàn tất. Chờ các bàn kết thúc ván rồi chuyển người.";
     default: return code ? `Chuyển ghế thất bại (${code}).` : "Chuyển ghế thất bại.";
   }
 }
@@ -412,18 +413,19 @@ export function MovePlayerDialog({
                 <div className="py-6 text-center text-sm text-muted-foreground">Không có bàn active để chuyển tới.</div>
               ) : (
                 <>
-                  <Select value={targetTableId} onValueChange={setTargetTableId}>
-                    <SelectTrigger aria-label="Chọn bàn đích" className="min-h-11">
-                      <SelectValue placeholder="Chọn bàn đích" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {tables.map((table) => (
-                        <SelectItem key={table.id} value={table.id}>
-                          Bàn {table.tableNumber} · {table.activeCount}/{table.maxSeats} người
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <select
+                    aria-label="Chọn bàn đích"
+                    className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    value={targetTableId}
+                    onChange={(event) => setTargetTableId(event.target.value)}
+                  >
+                    <option value="" disabled>Chọn bàn đích</option>
+                    {tables.map((table) => (
+                      <option key={table.id} value={table.id}>
+                        Bàn {table.tableNumber} · {table.activeCount}/{table.maxSeats} người
+                      </option>
+                    ))}
+                  </select>
                   {/* Kholdem-style number steppers: Bàn / Ghế */}
                   <div className="flex justify-center gap-8 py-2">
                     <div className="text-center">

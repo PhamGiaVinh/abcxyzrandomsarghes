@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 1,
+  "productionApproved": false,
+  "productionApplied": false,
+  "sourceHead": "5c22f3e7e1c95bbeb0309b3bf972fa5bafe8362b",
+  "evidenceRoot": "C:\\Users\\Lenovo\\.codex\\vinpoker-evidence-offload\\20261202\\e09-deno-runtime\\real-network-396-v1",
+  "qualified": "Selected actual production351 application/Auth/Storage snapshot restored privately;59 ordered atomic migration SQL+receipt transactions,including370,execute as NOSUPER postgres under pinned-source managed policy capability;462 original relations unchanged,825 original ledger rows and original bucket rows unchanged,14 protected histories unchanged;only59 exact receipts and one expected media bucket added.",
+  "model": {
+    "supautilsVersion": "3.2.2",
+    "sourceCommit": "64792e14681bba81c9adccdcfd598715cd052eb5",
+    "compiledTestMacro": 0,
+    "localPostgres": "17.11-1.pgdg24.04+2",
+    "capturedProductionPostgres": "17.6",
+    "productionSourceTag": "17.6.1.121",
+    "boundaryCases": 7,
+    "roleAndMembershipProfiles": "Captured source except LOGIN disabled; only fresh private admin login.",
+    "sourceSqlHashes": [
+      {
+        "version": "20270128000355",
+        "sha256": "fefaaa1d418c20fa051f05e8da428bca0ff804c5080736082fa009e24348a912"
+      },
+      {
+        "version": "20270128000356",
+        "sha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd"
+      },
+      {
+        "version": "20270128000357",
+        "sha256": "14d569dcb7fdd876e0269584f5288897ccc5f2d9dcbc12734de29a3bb841c5ad"
+      },
+      {
+        "version": "20270128000358",
+        "sha256": "91266c1d5d31ac0f965c5c9fc1cab1545073f64a3c064d6330c5d7f9b080454c"
+      },
+      {
+        "version": "20270128000359",
+        "sha256": "847710d7cb924a4458caaeb34797edf6be810f9bc8f087cbf508ea5117d547a5"
+      },
+      {
+        "version": "20270128000360",
+        "sha256": "780d6af5fbe19641996be162057cf91ef94cf9fb9049c04d549072673e3aafd6"
+      },
+      {
+        "version": "20270128000361",
+        "sha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9"
+      },
+      {
+        "version": "20270128000362",
+        "sha256": "bf326d5f79776082212f680abb660ecda583369d8f00b5ccb489dbfbcaa67bcd"
+      },
+      {
+        "version": "20270128000363",
+        "sha256": "38a6e2d0ecdb2045162dfca760a1eb170aaf7fd1e979c4d7076306870e28567f"
+      },
+      {
+        "version": "20270128000364",
+        "sha256": "020d938e575b5d79a0f9f07a23e6ad101205711efa4b6eeb6c8dc63f0b6d440b"
+      },
+      {
+        "version": "20270128000365",
+        "sha256": "06d32e3d8d88c316ca73584322717a87fa18927de289fb2b9aa1988d3ada9db1"
+      },
+      {
+        "version": "20270128000366",
+        "sha256": "7a22658a06d0e4379df22b4cfd2263852987fba1934eb53be79b0eb12c8d9628"
+      },
+      {
+        "version": "20270128000368",
+        "sha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5"
+      },
+      {
+        "version": "20270128000369",
+        "sha256": "ee6bb575286bbf795e9b2eabc63d06daf4edcaa9bd8d6e6fc9e7d0ca679c5941"
+      },
+      {
+        "version": "20270128000370",
+        "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8"
+      },
+      {
+        "version": "20270128000372",
+        "sha256": "a2280805b2265ff2dba735f720e9b8b843be8aa19e6985317e26cee2dbbc6485"
+      },
+      {
+        "version": "20270128000373",
+        "sha256": "345e669f4c9b409b8effe88489a483512aec4b482368c14185e4a151f8e6d618"
+      },
+      {
+        "version": "20270128000374",
+        "sha256": "9402f5d287cb1eff9b298c9bc95d10b784bbe2add91e4669ea0580f6c29810c7"
+      },
+      {
+        "version": "20270128000375",
+        "sha256": "674456a23897bdc9beb6c1e41fbcce50d1cc38ab85e158ce707685adb015ab91"
+      },
+      {
+        "version": "20270128000376",
+        "sha256": "ac155de9ff1f937ae96fdc8d39b010215f1d33e3ea5dce77387b423e2f037f11"
+      },
+      {
+        "version": "20270128000377",
+        "sha256": "ae12c2bf45136e5c0f82d84ad77560063d6697ad1c1174c2bf0e24a5372ad9cc"
+      },
+      {
+        "version": "20270128000378",
+        "sha256": "e3749cbb3cab0388b015f423c3589c71cfbad9f8d9457c042bcb1fa479970aa3"
+      },
+      {
+        "version": "20270128000379",
+        "sha256": "495071bd7d1ea2154dfae157cb186ecd03ecbe89e1bcec9a12a1bda175689414"
+      },
+      {
+        "version": "20270128000380",
+        "sha256": "9403593d048a28865835cbb488bade544a2fb9a9752c673d4fdf2afc4f632d8e"
+      },
+      {
+        "version": "20270128000381",
+        "sha256": "1f3f61c43aa2177573fe8f68b6055b149b28a45ae28025926a19bf63ac60a99d"
+      },
+      {
+        "version": "20270128000382",
+        "sha256": "abcc1556f38315774d9e1576ab8025e6bd5abb15b2d260a07546b6b801a73b8a"
+      },
+      {
+        "version": "20270128000383",
+        "sha256": "3aa433186eda6d98803f7ed0ecf3adb0c8f31f3d65ade4b66c7510a5e652e79f"
+      },
+      {
+        "version": "20270128000384",
+        "sha256": "0bc41b87070a375463fd2e87a7b924950ae02ee19e9ea39252dedbad2a57196a"
+      },
+      {
+        "version": "20270128000385",
+        "sha256": "b49c741590fa872b9c2b1ff8948af0de201232a9ad1c80d8f169b57f064d030f"
+      },
+      {
+        "version": "20270128000386",
+        "sha256": "62aa006ac1c5bb85b7365036d51cde12f5373f42a629986a87269bfc4748f729"
+      },
+      {
+        "version": "20270128000387",
+        "sha256": "426802ff69d0d89c5ea802a8cd21fddfad4aeb8640a9e321dbc446f7f69a13af"
+      },
+      {
+        "version": "20270128000388",
+        "sha256": "f160ce9915b9e5f535cc75e231f9863d5160425f24831d213227be01dab94cf0"
+      },
+      {
+        "version": "20270128000390",
+        "sha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91"
+      },
+      {
+        "version": "20270128000391",
+        "sha256": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9"
+      },
+      {
+        "version": "20270128000392",
+        "sha256": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c"
+      },
+      {
+        "version": "20270128000393",
+        "sha256": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d"
+      },
+      {
+        "version": "20270128000394",
+        "sha256": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec"
+      },
+      {
+        "version": "20270128000395",
+        "sha256": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999"
+      },
+      {
+        "version": "20270128000396",
+        "sha256": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5"
+      },
+      {
+        "version": "20270128000397",
+        "sha256": "726ac32225807d0de4d6a20d19c0fcf8919491fac89aaff14002b527fe291461"
+      },
+      {
+        "version": "20270128000398",
+        "sha256": "6d19b3c6b6f20f7675cb6a8029c9bba92a53cb09ac12d94d60e0a7a35578c010"
+      },
+      {
+        "version": "20270128000399",
+        "sha256": "8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da"
+      },
+      {
+        "version": "20270128000400",
+        "sha256": "dc6108343871b6b9254b4ed1e2ad449a9e94af2a1010407a46a29665be9f3a5d"
+      },
+      {
+        "version": "20270128000401",
+        "sha256": "880557eb5ec18e55c03502067116632e6e33fa82e4a38bde21ae2602dabd5677"
+      },
+      {
+        "version": "20270128000402",
+        "sha256": "75fc051d6792a2cf00a2f528f123b403f04b38b3a1abdafc783d664d7c6a28c8"
+      },
+      {
+        "version": "20270128000403",
+        "sha256": "ce3b48393a4564e2e40f21cdceba697c642cc58103439a6d7456c21003bbc17d"
+      },
+      {
+        "version": "20270128000404",
+        "sha256": "1c52cb6d3d69796f2fa27ca4b52b84c562f3442be8cc2a320040749918c11c96"
+      },
+      {
+        "version": "20270128000405",
+        "sha256": "53a0967b64b22046ad5614ed40f272c19c1799a7d76343b5f17eec0b7fbe8863"
+      },
+      {
+        "version": "20270128000406",
+        "sha256": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e"
+      },
+      {
+        "version": "20270128000407",
+        "sha256": "d23da6af9fd63c3e781e5c6f7c3f7955237eec37b0b699aefabf40e6d31206ea"
+      },
+      {
+        "version": "20270128000408",
+        "sha256": "d53760f49efd2a1fd719232a3040c0e2fc97e5d6b3e21e9536848d5d46cc773f"
+      },
+      {
+        "version": "20270128000409",
+        "sha256": "1ffcce5f007ce031068f549b369fd294276e49e360af10086fd77f359377b276"
+      },
+      {
+        "version": "20270128000410",
+        "sha256": "ea6065adab49d83edb6c85413fa9724ccbb41709a5c13b16f4864d7a17db621c"
+      },
+      {
+        "version": "20270128000411",
+        "sha256": "f0f4ed4dd78b062733a64a3ec6830838073381b976142ef210dd4cac0664ded7"
+      },
+      {
+        "version": "20270128000412",
+        "sha256": "7545526cc9008ce441541e6ef1027b1067ed49ca1ddbf737b1bcffed8889d71a"
+      },
+      {
+        "version": "20270128000413",
+        "sha256": "78bc28b431b402f37c6a6c11fba8bdd7aed7ee55bc8d28037413561733e37bdd"
+      },
+      {
+        "version": "20270128000414",
+        "sha256": "d7f095b20881a1dcae0cf8840d5ce2703b71a0c7e05c874cb986c218d629d575"
+      },
+      {
+        "version": "20270128000415",
+        "sha256": "2801b2336ec0dffaead2e81befdb04bafc1b4ee38eafd7d049f206e890d61062"
+      },
+      {
+        "version": "20270128000416",
+        "sha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3"
+      }
+    ]
+  },
+  "notQualified": [
+    "Hosted extension binary identity or complete managed-platform runtime parity",
+    "Whole-project recovery including managed data and Storage object bytes; Realtime schema-only capture is from a separate time",
+    "Pre-apply writes since snapshot2026-12-03T20:58:29.634692Z",
+    "Originalpre03 CI artifact provenance",
+    "Staff200samples/type and full11screen load latency",
+    "Production release,correct-role hostname verification and owner UAT"
+  ],
+  "evidence": [
+    {
+      "name": "prod370-supautils-source-lineage-v1.json",
+      "sha256": "66913aaac043bce7a78b69cfa2c33adaf5b75022a4fd7f3c568a28cd4db94cf4",
+      "result": "READ_ONLY_SOURCE_METADATA"
+    },
+    {
+      "name": "prod370-supautils-pinned-source-v2.json",
+      "sha256": "76689eb746e48a23257dd7e7adf00f88b2a1763eb4cf99101b6b78abafa6979e",
+      "result": "PASS_21_PUBLIC_MAKEFILE_AND_C_HEADERS_MATCH_EXACT_OFFICIAL_GIT_BLOBS"
+    },
+    {
+      "name": "prod370-linux-build-prerequisites-v2.json",
+      "sha256": "d2a446c3056658db4f7343a05c1556db964c9198858269e5dcde6ba65d55e74b",
+      "result": "PASS_EXACT17_11_HEADERS_INSTALLED_CLIENT_PGXS_AND_21_SOURCE_HASHES_READY"
+    },
+    {
+      "name": "prod370-linux-icu-headers-v2.json",
+      "sha256": "2a3750817a8634e143ee86dc9b9baffc71d5360e17c20aafd736802e408d1ca9",
+      "result": "PASS_EXACT_ICU_RUNTIME_MATCHED_HEADERS_EXTRACTED_AND_EXPLICIT_BUILD_CONFIG_PREPARED"
+    },
+    {
+      "name": "prod370-linux-supautils-build-v2.json",
+      "sha256": "c22da5e9986a602be8e3fb80fae00a90ccb5f6a8d036bfb06d1027c81475d349",
+      "result": "PASS_PINNED_SUPAUTILS3_2_2_COMPILED_TEST0_LOCAL17_11_NO_INSTALL_OR_DB_LOAD"
+    },
+    {
+      "name": "prod370-platform-settings-readonly-v1.json",
+      "sha256": "e9a3338bfd41e1d8780808be836c9ffb19915d0dd1ee75518430969cbe077a37",
+      "result": "READ_ONLY_SOURCE_METADATA"
+    },
+    {
+      "name": "prod370-platform-guc-contexts-readonly-v1.json",
+      "sha256": "1d7b2207103854734775627c8ed25ca9e0ca9691b6c80ebd373865f34df4b4bc",
+      "result": "READ_ONLY_SOURCE_METADATA"
+    },
+    {
+      "name": "prod370-constrained-guc-readonly-v1.json",
+      "sha256": "e9ccf3c4da360205812ab65f5c51be2834fe15a8392b411a639903b2811a89ca",
+      "result": "READ_ONLY_SOURCE_METADATA"
+    },
+    {
+      "name": "prod370-superuser-alias-readonly-v1.json",
+      "sha256": "93350087d3bab58deb7fd2044abe5b451203bb257b9e40c5911c6d79ce8f196f",
+      "result": "READ_ONLY_SOURCE_METADATA"
+    },
+    {
+      "name": "prod370-linux-private-config-v3.json",
+      "sha256": "09f9bf8a93bfcfd21cb2d66aa476f581e8e927b8dc6393317f06c7e3352e5014",
+      "result": "PASS_EMPTY_PRIVATE_CAPABILITY_CLUSTER_EXACT_SOURCE_ROLE_GUC_ALIAS_PROFILES_READY_FOR_BOUNDARY_PROBES"
+    },
+    {
+      "name": "prod370-managed-boundary-probes-v1.json",
+      "sha256": "c1422b8b018cdf1681f081bfe2c99e4abc82c314191e1c24f4e3e5df170be786",
+      "result": "PASS_SEVEN_REAL_MANAGED_POLICY_BOUNDARIES_EMPTY_CLUSTER_NO_PRIVATE_DATA"
+    },
+    {
+      "name": "prod370-linux-private-data-restore-v1.json",
+      "sha256": "331f3bd43f8f6378d1abd0874c51dddbc3aea0723c9c258d489ae6dfd8e2f784",
+      "result": "PASS_PRIVATE_LINUX_ACTUAL351_DATA_RESTORE_464_COUNTS_14_HISTORIES_AND_825_ORIGINAL_LEDGER_ROWS_EXACT"
+    },
+    {
+      "name": "prod370-linux-managed-prerequisites-v1.json",
+      "sha256": "20e39f8b703066daa5b5e3a718c5ce33b12d7500e6d3ca4fb94fe133526ed2b3",
+      "result": "PASS_MANAGED_SCHEMA_ONLY_PUBLICATION_PREREQUISITES_NO_ROW_OR_ROLE_REWRITES"
+    },
+    {
+      "name": "prod370-original-table-baseline-v1.json",
+      "sha256": "a5a49c1b3ad662db80bf7195fd4de8a3553ffc39fcfe8efd2ac38dae2f1a935e",
+      "result": "PASS_464_ORIGINAL_TABLE_VALUES_HASHED_BEFORE_ANY_MIGRATION_NO_ROW_EXPORT"
+    },
+    {
+      "name": "prod370-managed-ordered-chain-v1.json",
+      "sha256": "228ae8461dbedf1cd75136b11cb8e21d6c921276affea1a7087ac2baa3629a55",
+      "result": "PASS_59_ORDERED_ATOMIC_MIGRATIONS_INCLUDING370_AS_NOSUPER_POSTGRES_PENDING_ORIGINAL_TABLE_POSTCHECKS"
+    },
+    {
+      "name": "prod370-all-original-table-postcheck-v1.json",
+      "sha256": "604e573737ddf877069f910291b50135d9e94d84e940d5ef3b967dbde41061c1",
+      "result": "PASS_ALL_464_ORIGINAL_TABLES_PRESERVED_EXCEPT_59_EXACT_NEW_RECEIPTS_AND_ONE_EXPECTED_BUCKET"
+    },
+    {
+      "name": "prod370-linux-private-park-v1.json",
+      "sha256": "d8a460d49cc14357f9e5ff41bb468d22507178017fbdbe2202222869a78c4f16",
+      "result": "PASS_OWNED_5568_CLUSTER_PARKED_PRIVATE_DATA_AND_ARCHIVE_RETAINED"
+    }
+  ]
+}

@@ -27,6 +27,8 @@ import { applyAction, forcedTimeoutAction } from "../_shared/pokerEngine/index.t
 import {
   serializeAuthoritative, deserializeAuthoritative, actionToRow,
 } from "../_shared/pokerAdapter/index.ts";
+import { sweepTournamentTimeouts } from "../_shared/pokerRuntime/tournamentTimeouts.ts";
+import type { AdminClient } from "../_shared/pokerRuntime/dealNextHand.ts";
 
 const ACT_TIMEOUT_SECS = 30;
 const MAX_HANDS_PER_RUN = 200; // safety cap per sweep
@@ -50,10 +52,20 @@ Deno.serve(async (req) => {
     const { data: enabled, error: enErr } = await admin.rpc("op_is_enabled");
     if (enErr || enabled !== true) return json({ outcome: "disabled", swept: 0 }, 200);
 
-    const { data: sweep, error: swErr } = await admin.rpc("op_timeout_sweep");
-    if (swErr || !sweep || sweep.outcome !== "ok") return json({ outcome: "sweep_failed", swept: 0 }, 200);
+    let onlyTournament = false;
+    let limit = 50;
+    try {
+      const body = await req.json();
+      onlyTournament = body?.onlyTournament === true;
+      if (Number.isInteger(body?.limit) && body.limit > 0) limit = Math.min(body.limit, MAX_HANDS_PER_RUN);
+    } catch { /* empty/invalid body retains the existing full sweep default */ }
+    const controlled = await sweepTournamentTimeouts(admin as unknown as AdminClient, limit);
+    if (onlyTournament) return json(controlled, 200);
 
-    const hands: Array<{ hand_id: string }> = (sweep.hands ?? []).slice(0, MAX_HANDS_PER_RUN);
+    const { data: sweep, error: swErr } = await admin.rpc("op_timeout_sweep");
+    if (swErr || !sweep || sweep.outcome !== "ok") return json({ outcome: "sweep_failed", swept: 0, controlled }, 200);
+
+    const hands: Array<{ hand_id: string }> = (sweep.hands ?? []).slice(0, MAX_HANDS_PER_RUN - controlled.expired);
     let forced = 0, skipped = 0, raceLost = 0;
 
     for (const h of hands) {
@@ -96,7 +108,8 @@ Deno.serve(async (req) => {
       }
     }
 
-    return json({ outcome: "ok", expired: hands.length, forced, raceLost, skipped }, 200);
+    return json({ outcome: "ok", expired: hands.length + controlled.expired, forced: forced + controlled.forced,
+      raceLost: raceLost + controlled.raceLost, skipped: skipped + controlled.skipped, controlled }, 200);
   } catch (_e) {
     console.error("[online-poker-timeout-sweep] unexpected error"); // G1: no internals
     return json({ error: "internal error" }, 500);

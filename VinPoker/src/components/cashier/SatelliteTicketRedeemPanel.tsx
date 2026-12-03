@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { z } from "zod";
 import { useAuth } from "@/hooks/useAuth";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+import { TOURNAMENT_PLAY_UI_ENABLED } from "@/lib/onlinePoker/tournamentReads";
 
 type Verified = {
   ok: true; ticketId: string; status: string; serial: number;
@@ -36,6 +37,7 @@ const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export function SatelliteTicketRedeemPanel() {
   const {user,session}=useAuth();
   if(!user)return <Card className="p-4" role="alert">Sign in to verify or redeem a Satellite ticket.</Card>;
+  if(TOURNAMENT_PLAY_UI_ENABLED)return <Card className="space-y-3 p-4"><p>Đổi vé Satellite tại Quầy Buy-in của CLB.</p><a className="inline-flex min-h-11 items-center underline underline-offset-4" href="/ops/cashier/tour">Mở quầy đổi vé</a></Card>;
   return <ScopedSatelliteTicketRedeemPanel key={JSON.stringify([user.id,sessionReadEpoch(session)])}/>;
 }
 

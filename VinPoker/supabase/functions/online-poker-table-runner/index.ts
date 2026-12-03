@@ -35,11 +35,13 @@ Deno.serve(async (req) => {
 
     // Optional body: { dryRun?: boolean, limit?: number }
     let dryRun = false;
+    let onlyTournament = false;
     let limit = 50;
     try {
       const body = await req.json();
       if (body && typeof body === "object") {
         dryRun = body.dryRun === true;
+        onlyTournament = body.onlyTournament === true;
         if (Number.isInteger(body.limit) && body.limit > 0) limit = Math.min(body.limit, 200);
       }
     } catch { /* no/invalid body → defaults */ }
@@ -48,7 +50,7 @@ Deno.serve(async (req) => {
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(url, serviceKey, { global: { fetch: retryFetch } });
 
-    const result: RunnerResult = await runTableRunner(admin as unknown as AdminClient, { limit, dryRun });
+    const result: RunnerResult = await runTableRunner(admin as unknown as AdminClient, { limit, dryRun, onlyTournament });
     return json(result, 200);
   } catch (_e) {
     console.error("[online-poker-table-runner] unexpected error"); // G1: no internals
