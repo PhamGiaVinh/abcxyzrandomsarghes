@@ -10563,6 +10563,13 @@
       "sha256": "f0f4ed4dd78b062733a64a3ec6830838073381b976142ef210dd4cac0664ded7",
       "domain": "satellite-held-correction-owner-unused-reversal-private-original-recovery",
       "reason": "Six additive APIs/helpers and immutable private correction proofs reuse canonical held requests and owner-only unused-voucher reversals. TEST qualified actor/club queues, current-role waits including owner downgrade, actual three played holds and unused reversal lost-reply recovery, immutable participation and conserved value. Pinned rollback preserves all529 populated tables and returns1538 parent functions. Production remains owner-gated; full journeys, workload and served-web release remain open."
+    },
+    {
+      "version": "20270128000412",
+      "filename": "20270128000412_satellite_floor_canonical_move_bridge_v1.sql",
+      "sha256": "7545526cc9008ce441541e6ef1027b1067ed49ca1ddbf737b1bcffed8889d71a",
+      "domain": "satellite-floor-exact-intent-canonical-move-bridge",
+      "reason": "Private bridge routes existing v4/v5 exact Floor intents into canonical hand-boundary moves, preserving legacy paths. TEST actual UI lost-reply same-key recovery, occupied/stale/incarnation/payload refusals, two-Floor concurrency, current-role cached wait, same-seat no-op compatibility, full source/owner/ACL parity and all529-table atomic rollback and snapshot-consistent populated restore passed. Production remains owner-gated; active-round UI refusal, full journeys, workload and served-web release remain open."
     }
   ],
   "floorActiveAllowlist": [
