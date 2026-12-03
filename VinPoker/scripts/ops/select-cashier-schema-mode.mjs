@@ -43,7 +43,18 @@ function verifyTreeDiff(files, { repo, base, head }) {
     assert.ok(statuses[delta[i]], 'Unsupported tree change');
     actual.push([delta[i + 1], statuses[delta[i]]]);
   }
-  assert.deepEqual(files.map(f => [f.filename, f.status]).sort(), actual.sort(), 'PR pages do not match exact base/head tree diff');
+  // GitHub reports one rename while --no-renames reports both committed paths.
+  const reported = files.flatMap(file => {
+    if (file.status === 'renamed') {
+      assert.ok(typeof file.previous_filename === 'string' && file.previous_filename.length > 0
+        && file.previous_filename !== file.filename, 'Exact previous rename path required');
+      return [[file.previous_filename, 'removed'], [file.filename, 'added']];
+    }
+    assert.ok(['added', 'modified', 'removed'].includes(file.status), 'Unsupported PR tree diff status');
+    assert.equal(file.previous_filename, undefined, 'Renames require renamed status and exact previous path');
+    return [[file.filename, file.status]];
+  });
+  assert.deepEqual(reported.sort(), actual.sort(), 'PR pages do not match exact base/head tree diff');
   return { git, diffBase };
 }
 
