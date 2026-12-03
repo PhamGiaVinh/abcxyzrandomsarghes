@@ -7662,6 +7662,27 @@
       "originalPath": "supabase/migrations/20270128000389_series_registered_forecast_baseline_v1.sql",
       "supersededBy": "20270128000415",
       "lineageEvidence": "Read-only production825-row ledger ends351 with389 absent; existing isolated TEST installations remain preserved. No production ledger entry is fabricated or repaired."
+    },
+    {
+      "version": "20270128000371",
+      "filename": "20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "classification": "ISOLATED_TEST_APPLIED / PRODUCTION_UNAPPLIED_SUPERSEDED",
+      "sourceOnly": true,
+      "superseded": true,
+      "unapplied": true,
+      "hasData": false,
+      "aliasVersions": [],
+      "reason": "Obsolete movement CHECK prerequisite rejects actual351; replacement355 preserves prize_payout and rejects mixed manual/prize sources.",
+      "sourceOnlyEvidence": true,
+      "supersededEvidence": true,
+      "bucket": "never-apply",
+      "archivePath": "supabase/migration-archive/never-apply/20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "sha256": "66d00f56d95abfc656e60b15d839328fa1fde54cf7a4c20b147545f4639e98a4",
+      "ledgerVersionPresent": false,
+      "isolatedTestApplied": true,
+      "originalPath": "supabase/migrations/20270128000371_cashier_manual_bank_receipts_v1.sql",
+      "supersededBy": "20270128000355",
+      "lineageEvidence": "Captured825-row actual production ledger ends351 with355 and371 absent; original371 refusal retained in upgrade351-ordered-chain-v1.json. No false371 ledger receipt."
     }
   ],
   "pendingSources": [
@@ -10228,6 +10249,14 @@
       "domain": "tracker-bb-ante"
     },
     {
+      "version": "20270128000355",
+      "filename": "20270128000355_cashier_manual_bank_prize_compatible_v2.sql",
+      "sha256": "fefaaa1d418c20fa051f05e8da428bca0ff804c5080736082fa009e24348a912",
+      "domain": "cashier-manual-bank",
+      "supersedes": "20270128000371",
+      "reason": "Exact actual351 movement CHECK includes prize_payout; preserve it and reject manual-bank/prize double sources. Vacant355 precedes all consumers."
+    },
+    {
       "version": "20270128000356",
       "filename": "20270128000356_staff_self_ft_payslips_v1.sql",
       "sha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd",
@@ -10316,12 +10345,6 @@
       "filename": "20270128000370_club_media_storage_gallery_v1.sql",
       "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
       "domain": "club-media"
-    },
-    {
-      "version": "20270128000371",
-      "filename": "20270128000371_cashier_manual_bank_receipts_v1.sql",
-      "sha256": "66d00f56d95abfc656e60b15d839328fa1fde54cf7a4c20b147545f4639e98a4",
-      "domain": "cashier-manual-bank"
     },
     {
       "version": "20270128000372",
@@ -10697,9 +10720,9 @@
     }
   ],
   "counts": {
-    "historicalSources": 269,
+    "historicalSources": 270,
     "remoteEquivalent": 9,
-    "superseded": 35,
+    "superseded": 36,
     "neverReplay": 222,
     "legacyUnappliedNotForReplay": 4,
     "remoteHistoryReceipts": 66,

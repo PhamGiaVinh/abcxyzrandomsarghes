@@ -7,6 +7,14 @@ import test from "node:test";
 
 import { findMigrationCatalogProblems } from "../../scripts/security/check-migration-catalog.mjs";
 
+test("manual-bank371 with an obsolete movement prerequisite cannot return to the active catalog", () => {
+  const name = "20270128000371_cashier_manual_bank_receipts_v1.sql";
+  withCatalog([{ name, source: "SELECT 1;\n" }], (directory) => {
+    assert.ok(findMigrationCatalogProblems(directory).some((problem) =>
+      problem.startsWith(`forbidden active migration ${name}:`)));
+  });
+});
+
 test("native-only Series389 cannot return to the active release catalog", () => {
   const name = "20270128000389_series_registered_forecast_baseline_v1.sql";
   withCatalog([{ name, source: "SELECT 1;\n" }], (directory) => {

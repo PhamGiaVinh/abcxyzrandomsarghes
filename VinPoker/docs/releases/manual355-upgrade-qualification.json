@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "productionApproved": false,
+  "productionApplied": false,
+  "migration": "20270128000355",
+  "normalizedSqlSha256": "fefaaa1d418c20fa051f05e8da428bca0ff804c5080736082fa009e24348a912",
+  "supersededMigration": "20270128000371",
+  "selectedOrder": "355–370,372–388,390–415",
+  "selectedMigrations": 59,
+  "scope": "Isolated actual351 application schema rehearsal, not production-data compatibility or hosted acceptance. Historical825 version/name rows are metadata fixtures;31pg_trgm managed owner/ACL differences remain.",
+  "evidenceDirectory": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/",
+  "proofs": [
+    {
+      "file": "upgrade351-baseline-catalog-comparison-v6.json",
+      "sha256": "fcbc14c9bf261b12093e2a6bf5b8c048a5984f70a1b93bca4cd7b76237418c44"
+    },
+    {
+      "file": "upgrade351-ordered-chain-v3.json",
+      "sha256": "dcfe2e1ff25376971e404e7cfd04fd66c79f28c6594bf9e3b6c63f726af27f70"
+    },
+    {
+      "file": "manual355-fresh351-atomic-refusals-v1.json",
+      "sha256": "c722663855e0c42e59dad2183d73dca9e1446073ad1a9ae879c7692902ac9d3e"
+    },
+    {
+      "file": "manual355-shape-green-v2.json",
+      "sha256": "da04e833dccdf6bbd869aeb14f98e65dc2aa9caec1d1cb993e38fa2fa25ef118"
+    },
+    {
+      "file": "manual355-routine-parity-v2.json",
+      "sha256": "604373e107f0648a2507a060e3fb8e5aef86b1dfeb6159f9b2c70a5aa7186231"
+    },
+    {
+      "file": "prod371-prerequisite-readonly-v1.json",
+      "sha256": "fa30dd49c4241a064ee0e88ebfb3103a740abac4ac31e997c9493427b2b9dee8"
+    }
+  ]
+}

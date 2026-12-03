@@ -63,10 +63,13 @@ catalog compatibility and atomicity, not full hosted services, an actual
 
 ## Release and recovery
 
-The selected order is `356–388 → 390–414 → 415`, excluding preserved 389.
+The selected order is `355–370 → 372–388 → 390–415`, excluding preserved 371
+and 389. See [the manual-bank replacement](2026-12-04-cashier-prize-compatible-355.md)
+for the actual-351 schema rehearsal and its platform/data limitations.
 Source review finds no 390–414 dependency on the Series objects introduced by
-389; the full selected-chain rehearsal remains required. Source catalog
-promotion is not database application or release approval.
+389. The linked rehearsal verifies this schema ordering; populated-data and
+hosted runtime qualification remain required. Source catalog promotion is not
+database application or release approval.
 
 Do not apply the archived 389, alter managed schema ownership/ACLs to imitate
 TEST, weaken a drift guard, or fabricate a 389 ledger receipt. A fresh recoverable
