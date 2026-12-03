@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
@@ -65,6 +65,14 @@ const state = {
 };
 
 describe("DecisionRoomV1", () => {
+  it("shows a selected current actual instead of claiming it is missing when reason is null", async () => {
+    getDecisionEventState.mockResolvedValue({ ok: true, value: { ...state,
+      actualTruth: { ...state.actualTruth, state: "current", reason: null } } });
+    render(<DecisionRoomV1 />);
+    const truth = await screen.findByTestId("decision-room-truth");
+    await waitFor(() => expect(within(truth).getByText("Đã chọn bản kết quả hiện hành.")).toBeInTheDocument());
+    expect(within(truth).queryByText("Chưa có kết quả được chọn làm sự thật hiện hành.")).toBeNull();
+  });
   it("still permits native actual promotion after the event completes", async () => {
     getDecisionEventState.mockResolvedValue({ ok: true, value: { ...state, event: { ...state.event, status: "completed" },
       dataQuality: { ...state.dataQuality, legacyActualCacheAvailable: true } } });
@@ -133,7 +141,7 @@ describe("DecisionRoomV1", () => {
     await waitFor(() => expect(screen.getByTestId("decision-room-v1")).toBeInTheDocument());
     expect(screen.getByText("Chưa có kết quả")).toBeInTheDocument();
     expect(screen.getByText(/Chưa có bản ghi kết quả thật/)).toBeInTheDocument();
-    expect(screen.getByText(/Room không tự tính điểm/)).toBeInTheDocument();
+    expect(screen.getByText(/Đối chiếu chỉ để tham khảo/)).toBeInTheDocument();
     expect(screen.queryByText(/probability|khuyến nghị|tối ưu/i)).toBeNull();
   });
 

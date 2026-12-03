@@ -10403,6 +10403,12 @@
       "filename": "20270128000388_floor_roster_v7_avoid_short_query_jit_v1.sql",
       "sha256": "f160ce9915b9e5f535cc75e231f9863d5160425f24831d213227be01dab94cf0",
       "domain": "floor-roster-v7-short-query-jit"
+    },
+    {
+      "version": "20270128000389",
+      "filename": "20270128000389_series_registered_forecast_baseline_v1.sql",
+      "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
+      "domain": "owner-series-preregistered-baseline-atomic-prospective-issuance"
     }
   ],
   "floorActiveAllowlist": [

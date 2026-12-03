@@ -19,6 +19,8 @@ import {
 import type { SeriesEvent } from "@/lib/series-intelligence/nativeData";
 import type { UseSeriesCapture } from "@/lib/series-intelligence/useSeriesCapture";
 import { useTrustedForecastHistory } from "@/lib/series-intelligence/useTrustedForecastHistory";
+import { useRegisteredForecastCapture } from "@/lib/series-intelligence/useRegisteredForecastCapture";
+import { RegisteredForecastCohortPanelV1 } from "./RegisteredForecastCohortPanelV1";
 
 const timingLabel: Record<HorizonTimingStatus, string> = {
   ON_TIME: "Đến hạn",
@@ -50,6 +52,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
   const [asOfTs, setAsOfTs] = useState(() => new Date().toISOString());
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<Record<string, string>>({});
+  const registered = useRegisteredForecastCapture(hook.clubId, hook.reload);
   const trustedHistory = useTrustedForecastHistory({
     enabled: FEATURES.seriesProspectiveResearchCohortV1,
     clubId: hook.clubId,
@@ -87,7 +90,8 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
       provenanceCompleteness: snapshot.provenance_completeness,
     })),
   }), [asOfTs, hook.events, hook.snapshots, nativeEvents]);
-  const dueRows = queue.rows.filter((row) => row.nextAction === "capture_forecast").slice(0, 10);
+  const dueRows = queue.rows.filter((row) => row.nextAction === "capture_forecast"
+    && !registered.pending.some(intent => intent.snapshot.event_id === row.eventId && intent.snapshot.horizon === row.horizon)).slice(0, 10);
   const pastEvents = useMemo(() => buildNativeTruthPromotionQueueV1({
     asOfTs,
     events: hook.events.map((event) => ({ id: event.id, start_time: event.start_time, status: event.status })),
@@ -104,7 +108,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
       return false;
     }
     if (trustedHistory.status !== "ready") {
-      setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: trustedHistory.reason ?? "Trusted D2B history is unavailable." }));
+      setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: "Chưa xác minh được lịch sử kết quả. Làm mới dữ liệu rồi thử lại." }));
       return false;
     }
     const result = await buildProspectiveEngineSnapshotV1({
@@ -119,8 +123,8 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
       setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: result.reason }));
       return false;
     }
-    const ok = await hook.insertForecast(result.insert);
-    setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: ok ? "Đã ghi snapshot" : "Ghi thất bại" }));
+    const ok = await registered.issue(result.insert);
+    setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: ok ? "Đã ghi dự báo và mốc so sánh" : "Chưa xác minh kết quả; xem yêu cầu đang chờ." }));
     return ok;
   };
 
@@ -152,9 +156,9 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Hàng đợi thu thập nghiên cứu</CardTitle>
-            <CardDescription className="mt-1">Theo dõi các mốc cần ghi trước giải. Mọi ghi dữ liệu đều qua CAPTURE hiện có và cần owner bấm xác nhận.</CardDescription>
+            <CardDescription className="mt-1">Ghi dự báo và mốc so sánh cùng lúc trước giải, theo các mốc đến hạn. Chủ CLB chủ động xác nhận từng lượt ghi.</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={() => setAsOfTs(new Date().toISOString())} disabled={running}>
+          <Button variant="outline" size="sm" onClick={() => setAsOfTs(new Date().toISOString())} disabled={running || registered.busy}>
             <RefreshCw className="mr-2 h-4 w-4" /> Cập nhật mốc giờ
           </Button>
         </div>
@@ -166,16 +170,32 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
           <span className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1">Tối đa 10 thao tác/lần</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void captureAll()} disabled={running || dueRows.length === 0}>
+          <Button onClick={() => void captureAll()} disabled={running || registered.busy || trustedHistory.status !== "ready" || dueRows.length === 0}>
             <CheckCircle2 className="mr-2 h-4 w-4" /> Ghi các mốc đến hạn ({dueRows.length})
           </Button>
           <a className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted" href="/club/admin/series-decision-log">
             Mở Decision Room
           </a>
-          <Button variant="outline" onClick={() => void promoteNative()} disabled={running || pastEvents.length === 0}>
+          <Button variant="outline" onClick={() => void promoteNative()} disabled={running || registered.busy || pastEvents.length === 0}>
             <DatabaseZap className="mr-2 h-4 w-4" /> Đưa kết quả hệ thống vào ({pastEvents.length})
           </Button>
         </div>
+        {trustedHistory.status === "loading" && <p role="status" className="text-sm text-muted-foreground">Đang xác minh lịch sử kết quả…</p>}
+        {trustedHistory.status === "unavailable" && <p role="status" className="text-sm text-destructive">Chưa xác minh được lịch sử kết quả. Làm mới dữ liệu rồi thử lại.</p>}
+        {registered.error && <p role="status" className="text-sm text-destructive">{registered.error}</p>}
+        {registered.pending.length > 0 && <div className="space-y-3 rounded-md border border-border p-3" aria-label="Yêu cầu dự báo cần đối chiếu">
+          <p className="text-sm font-medium">Yêu cầu chưa xác minh</p>
+          <p className="text-xs text-muted-foreground">Kiểm tra chứng từ trước. Gửi lại dùng nguyên yêu cầu đã lưu; hủy chỉ có hiệu lực nếu server chưa ghi dự báo.</p>
+          {registered.pending.map(intent => <div key={intent.requestId} className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm">{hook.events.find(event => event.id === intent.snapshot.event_id)?.name ?? intent.snapshot.event_id} · {intent.snapshot.horizon}</span>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={running || registered.busy} onClick={() => void registered.resolve(intent, "read")}>Kiểm tra chứng từ</Button>
+              <Button size="sm" variant="outline" disabled={running || registered.busy} onClick={() => void registered.resolve(intent, "issue")}>Gửi lại yêu cầu gốc</Button>
+              <Button size="sm" variant="outline" disabled={running || registered.busy} onClick={() => void registered.resolve(intent, "cancel")}>Hủy nếu chưa ghi</Button>
+            </div>
+          </div>)}
+        </div>}
+        <RegisteredForecastCohortPanelV1 clubId={hook.clubId} />
         <div className="space-y-2" role="list" aria-label="Các mốc nghiên cứu">
           {queue.rows.length === 0 ? (
             <div className="rounded-md border border-border/60 bg-muted/10 p-4 text-sm text-muted-foreground" role="status">Chưa có giải sắp tới để đưa vào hàng đợi.</div>
@@ -190,9 +210,9 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
                     <Badge variant={rowBadge(row)}>{rowAction(row)}</Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">Mốc: {formatShortDate(row.dueAt)} · {timingLabel[row.timingStatus]}</p>
-                  {results[key] && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><TriangleAlert className="h-3 w-3" /> {results[key]}</p>}
+                  {results[key] && row.forecastState !== "captured" && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><TriangleAlert className="h-3 w-3" /> {results[key]}</p>}
                 </div>
-                {row.nextAction === "capture_forecast" && <Button variant="outline" size="sm" onClick={() => void captureOne(row)} disabled={running}>Ghi ngay</Button>}
+                {row.nextAction === "capture_forecast" && <Button variant="outline" size="sm" onClick={() => void captureOne(row)} disabled={running || registered.busy || trustedHistory.status !== "ready" || registered.pending.some(intent => intent.snapshot.event_id === row.eventId && intent.snapshot.horizon === row.horizon)}>Ghi ngay</Button>}
                 {row.nextAction === "open_decision_room" && <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/club/admin/series-decision-log">Mở Decision Room</a>}
               </div>
             );

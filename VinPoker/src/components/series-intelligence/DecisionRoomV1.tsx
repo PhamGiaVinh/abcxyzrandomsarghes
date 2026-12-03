@@ -178,7 +178,7 @@ function PacketList({
             </Badge>
           </div>
           <dl className="mt-3 grid gap-2 text-xs text-muted-foreground">
-            <div className="flex justify-between gap-3"><dt>Trạng thái dữ báo</dt><dd className="text-right text-foreground">{packet.forecastState}</dd></div>
+            <div className="flex justify-between gap-3"><dt>Trạng thái dự báo</dt><dd className="text-right text-foreground">{packet.forecastState}</dd></div>
             <div className="flex justify-between gap-3"><dt>Chỉ số</dt><dd className="text-right text-foreground">{packet.targetMetric}</dd></div>
             <div className="flex justify-between gap-3"><dt>Khóa lúc</dt><dd className="text-right text-foreground">{packet.frozenAt ? formatShortDate(packet.frozenAt) : "Chưa khóa"}</dd></div>
           </dl>
@@ -453,7 +453,7 @@ export function DecisionRoomV1() {
               <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><CheckCircle2 className="h-4 w-4 text-primary" /> Kết quả thật</CardTitle></CardHeader>
               <CardContent className="space-y-2 text-sm">
                 <div className="flex items-center justify-between gap-2"><span className="text-muted-foreground">Trạng thái</span><Badge variant={state.actualTruth.state === "current" ? "default" : "outline"}>{statusLabel(state.actualTruth.state)}</Badge></div>
-                <p className="text-xs text-muted-foreground">{state.actualTruth.reason ?? "Chưa có kết quả được chọn làm sự thật hiện hành."}</p>
+                <p className="text-xs text-muted-foreground">{state.actualTruth.reason ?? (state.actualTruth.state === "current" ? "Đã chọn bản kết quả hiện hành." : "Chưa có kết quả được chọn làm sự thật hiện hành.")}</p>
                 {state.actualTruth.sourceState && <p className="text-xs text-muted-foreground">Nguồn: <span className="text-foreground">{state.actualTruth.sourceState}</span></p>}
               </CardContent>
             </Card>
@@ -462,7 +462,7 @@ export function DecisionRoomV1() {
               <CardContent className="space-y-2 text-sm">
                 <Badge variant={state.scoring.eligibility === "eligible" ? "default" : "outline"}>{state.scoring.eligibility === "eligible" ? "Đủ điều kiện" : "Đang chặn"}</Badge>
                 <ul className="space-y-1 text-xs text-muted-foreground">{state.scoring.blockReasons.length === 0 ? <li>Không có lý do chặn.</li> : state.scoring.blockReasons.map((reason) => <li key={reason}>· {BLOCK_REASON_LABELS[reason] ?? reason}</li>)}</ul>
-                <p className="border-t border-border/60 pt-2 text-[11px] text-muted-foreground">Room không tự tính điểm, không dự báo và không tạo quyết định tiền.</p>
+                <p className="border-t border-border/60 pt-2 text-[11px] text-muted-foreground">Đối chiếu chỉ để tham khảo, không tự tạo quyết định tiền.</p>
               </CardContent>
             </Card>
           </div>

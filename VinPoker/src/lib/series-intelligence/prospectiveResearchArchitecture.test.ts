@@ -42,7 +42,9 @@ describe("D3A architecture boundary", () => {
   });
 
   it("keeps capture and native promotion behind existing boundaries", () => {
-    expect(component).toContain("hook.insertForecast");
+    expect(component).toContain("useRegisteredForecastCapture");
+    expect(component).toContain("registered.issue");
+    expect(component).not.toContain("hook.insertForecast");
     expect(component).toContain("promoteNativeEventActual");
     expect(component).toContain("getBuildGitSha");
     expect(component).toContain("useTrustedForecastHistory");
