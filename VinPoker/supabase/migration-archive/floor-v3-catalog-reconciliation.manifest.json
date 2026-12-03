@@ -10542,6 +10542,13 @@
       "sha256": "d53760f49efd2a1fd719232a3040c0e2fc97e5d6b3e21e9536848d5d46cc773f",
       "domain": "satellite-actor-club-fenced-td-result-financial-close-issue-and-original-receipt-controls",
       "reason": "Six additive APIs reuse frozen result parents and retain their original immutable receipts. Isolated TEST checks qualified; production remains owner-gated and final ticket redemption/journeys/release remain open."
+    },
+    {
+      "version": "20270128000409",
+      "filename": "20270128000409_satellite_player_profile_identity_v1.sql",
+      "sha256": "1ffcce5f007ce031068f549b369fd294276e49e360af10086fd77f359377b276",
+      "domain": "satellite-player-labels-join-unique-authenticated-profile-user-key",
+      "reason": "Two existing read predicates resolve player names through profiles.user_id, the unique auth.users key. Actor/club checks, function owners/ACL,cards,entries,results and tickets retained. Isolated TEST qualified; production remains owner-gated."
     }
   ],
   "floorActiveAllowlist": [
