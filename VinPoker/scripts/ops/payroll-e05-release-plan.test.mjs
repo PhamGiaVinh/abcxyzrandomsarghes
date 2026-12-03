@@ -23,7 +23,7 @@ test('qualifies the twelve exact forward migrations without enabling apply',()=>
   assert.equal(result.migrations.length,12);
   assert.equal(result.applyEnabled,false);
   assert.equal(result.migrations[0].version,'20270128000356');
-  assert.equal(result.migrations.at(-1).version,'20270128000367');
+  assert.equal(result.migrations.at(-1).version,'20270128000416');
 });
 test('rejects altered active SQL, missing files and changed reviewed pending source',()=>{
   for(const field of ['path','reviewedPendingPath'])fixture((target,m)=>{
@@ -49,6 +49,6 @@ test('preflight is read-only and includes full affected-table policies and raw f
   assert.match(sql,/candidate_ledger/);
   assert.match(sql,/supabase_migrations.schema_migrations/);
   assert.match(sql,/20261119093017/);
-  assert.match(sql,/20270128000367/);
+  assert.match(sql,/20270128000416/);
   assert.doesNotMatch(sql,/INSERT INTO|CREATE OR REPLACE|ALTER TABLE|UPDATE public|DELETE FROM/i);
 });

@@ -7,6 +7,14 @@ import test from "node:test";
 
 import { findMigrationCatalogProblems } from "../../scripts/security/check-migration-catalog.mjs";
 
+test("payroll367 with order-sensitive ACL guards cannot return to the active catalog", () => {
+  const name = "20270128000367_staff_salary_club_authority_v1.sql";
+  withCatalog([{ name, source: "SELECT 1;\n" }], (directory) => {
+    assert.ok(findMigrationCatalogProblems(directory).some((problem) =>
+      problem.startsWith(`forbidden active migration ${name}:`)));
+  });
+});
+
 test("manual-bank371 with an obsolete movement prerequisite cannot return to the active catalog", () => {
   const name = "20270128000371_cashier_manual_bank_receipts_v1.sql";
   withCatalog([{ name, source: "SELECT 1;\n" }], (directory) => {

@@ -1,5 +1,9 @@
 # Series forecast catalog replacement 415
 
+Current combined-candidate qualification also replaces payroll367 with416; see
+[416, the populated snapshot results and the managed370 limitation](2026-12-04-payroll-named-acl-416.md).
+Earlier full-chain schema-only results below remain scoped to their recorded source.
+
 Migration 389 pins the native TEST definition/owner/ACL of `auth.uid()` and the
 `auth`/`extensions` schemas. The actual hosted catalog differs. Its ACL ordering
 also depends on role OIDs: identical named grants can produce different hashes.

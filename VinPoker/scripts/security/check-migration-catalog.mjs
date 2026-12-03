@@ -31,6 +31,10 @@ const SAFE_BOOTSTRAP_MIGRATIONS = new Set([
 ]);
 const FORBIDDEN_ACTIVE_MIGRATION_FILENAMES = new Map([
   [
+    "20270128000367_staff_salary_club_authority_v1.sql",
+    "order-sensitive payroll ACL guard is superseded by migration416; preserve the immutable source in migration-archive/never-apply",
+  ],
+  [
     "20270128000371_cashier_manual_bank_receipts_v1.sql",
     "obsolete movement prerequisite is superseded by migration355; preserve the immutable source in migration-archive/never-apply",
   ],

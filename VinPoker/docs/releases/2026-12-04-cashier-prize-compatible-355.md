@@ -1,5 +1,11 @@
 # Manual-bank prerequisite replacement 355
 
+Subsequent populated/actual-role qualification found the independent payroll367
+ACL-order incompatibility. The current candidate replaces367 with416; see
+[the416 qualification and remaining managed370 limit](2026-12-04-payroll-named-acl-416.md).
+The59-migration schema-only result below records the earlier6444 candidate and is
+not a full populated qualification of the updated package.
+
 The actual production ledger ends at `20270128000351`. Its movement CHECK
 already supports cash `prize_payout`; its hash is
 `a9adb6bb4765ebf05e08b81d266fc5ef`. Migration 371 expects an older CHECK and

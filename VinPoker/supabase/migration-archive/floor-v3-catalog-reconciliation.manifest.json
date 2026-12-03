@@ -7683,6 +7683,27 @@
       "originalPath": "supabase/migrations/20270128000371_cashier_manual_bank_receipts_v1.sql",
       "supersededBy": "20270128000355",
       "lineageEvidence": "Captured825-row actual production ledger ends351 with355 and371 absent; original371 refusal retained in upgrade351-ordered-chain-v1.json. No false371 ledger receipt."
+    },
+    {
+      "version": "20270128000367",
+      "filename": "20270128000367_staff_salary_club_authority_v1.sql",
+      "classification": "ISOLATED_TEST_APPLIED / PRODUCTION_UNAPPLIED_SUPERSEDED",
+      "sourceOnly": true,
+      "superseded": true,
+      "unapplied": true,
+      "hasData": false,
+      "aliasVersions": [],
+      "reason": "Raw ACL array equality refuses semantically exact privileges generated under actual postgres defaults; replacement416 compares exact named grant tuples without changing authority business DDL.",
+      "sourceOnlyEvidence": true,
+      "supersededEvidence": true,
+      "bucket": "never-apply",
+      "archivePath": "supabase/migration-archive/never-apply/20270128000367_staff_salary_club_authority_v1.sql",
+      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
+      "ledgerVersionPresent": false,
+      "isolatedTestApplied": true,
+      "originalPath": "supabase/migrations/20270128000367_staff_salary_club_authority_v1.sql",
+      "supersededBy": "20270128000416",
+      "lineageEvidence": "Actual825-row source snapshot ends351. Rehearsal under source postgres role stops at367 after12 commits; failed367 receipt absent. No false367 ledger receipt or grant expansion."
     }
   ],
   "pendingSources": [
@@ -10323,12 +10344,6 @@
       "domain": "payroll-e05"
     },
     {
-      "version": "20270128000367",
-      "filename": "20270128000367_staff_salary_club_authority_v1.sql",
-      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
-      "domain": "payroll-e05"
-    },
-    {
       "version": "20270128000368",
       "filename": "20270128000368_club_registry_owner_status_authority_v1.sql",
       "sha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5",
@@ -10630,6 +10645,14 @@
       "domain": "owner-series-preregistered-baseline-exact-native-hosted-catalog-profiles",
       "supersedes": "20270128000389",
       "reason": "Replacement preserves normalized389 business DDL with exact whole native/hosted platform catalog profiles and name-sorted ACL guards. Isolated replay/fresh/refusal/atomicity proof only; no production approval or apply."
+    },
+    {
+      "version": "20270128000416",
+      "filename": "20270128000416_staff_salary_club_authority_named_acl_v2.sql",
+      "sha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3",
+      "domain": "payroll-e05",
+      "supersedes": "20270128000367",
+      "reason": "Compare exact named grantor/grantee/privilege/grant-option tuples under actual source postgres defaults without depending on ACL order. Preserve the narrower authority business DDL."
     }
   ],
   "floorActiveAllowlist": [
@@ -10720,9 +10743,9 @@
     }
   ],
   "counts": {
-    "historicalSources": 270,
+    "historicalSources": 271,
     "remoteEquivalent": 9,
-    "superseded": 36,
+    "superseded": 37,
     "neverReplay": 222,
     "legacyUnappliedNotForReplay": 4,
     "remoteHistoryReceipts": 66,

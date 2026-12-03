@@ -144,14 +144,14 @@
     },
     {
       "order": 12,
-      "version": "20270128000367",
-      "name": "staff_salary_club_authority_v1",
-      "path": "supabase/migrations/20270128000367_staff_salary_club_authority_v1.sql",
-      "reviewedPendingPath": "supabase/pending-migrations/20261129205501_staff_salary_club_authority_v1.sql",
-      "sha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626",
+      "version": "20270128000416",
+      "name": "staff_salary_club_authority_named_acl_v2",
+      "path": "supabase/migrations/20270128000416_staff_salary_club_authority_named_acl_v2.sql",
+      "reviewedPendingPath": "supabase/pending-migrations/20261204043000_staff_salary_club_authority_named_acl_v2.sql",
+      "sha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3",
       "action": "APPLY",
-      "reviewedPendingVersion": "20261129205501",
-      "reviewedPendingSha256": "08585294ea3e09dafc44c5b102a616e3be4215364f9295adf3dbd159a5b99626"
+      "reviewedPendingVersion": "20261204043000",
+      "reviewedPendingSha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3"
     }
   ]
 }
