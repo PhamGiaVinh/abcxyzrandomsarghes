@@ -63,6 +63,7 @@ function mapError(res: MoveResult | null, rawMessage?: string): string {
     case "invalid_destination_table": return "Bàn đích không hợp lệ hoặc đã đóng — tải lại danh sách bàn.";
     case "invalid_seat_number": return `Số ghế không hợp lệ${res?.max_seats ? ` (1–${res.max_seats})` : ""}.`;
     case "seat_occupied": return "Ghế vừa có người khác ngồi — sơ đồ đã được tải lại, chọn ghế khác.";
+    case "source_table_busy": return "Vòng chơi chưa hoàn tất. Chờ các bàn kết thúc ván rồi chuyển người.";
     default: return code ? `Chuyển ghế thất bại (${code}).` : "Chuyển ghế thất bại.";
   }
 }

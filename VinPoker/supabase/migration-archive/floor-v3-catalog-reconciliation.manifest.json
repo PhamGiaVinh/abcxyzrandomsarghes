@@ -10570,6 +10570,13 @@
       "sha256": "7545526cc9008ce441541e6ef1027b1067ed49ca1ddbf737b1bcffed8889d71a",
       "domain": "satellite-floor-exact-intent-canonical-move-bridge",
       "reason": "Private bridge routes existing v4/v5 exact Floor intents into canonical hand-boundary moves, preserving legacy paths. TEST actual UI lost-reply same-key recovery, occupied/stale/incarnation/payload refusals, two-Floor concurrency, current-role cached wait, same-seat no-op compatibility, full source/owner/ACL parity and all529-table atomic rollback and snapshot-consistent populated restore passed. Production remains owner-gated; active-round UI refusal, full journeys, workload and served-web release remain open."
+    },
+    {
+      "version": "20270128000413",
+      "filename": "20270128000413_satellite_floor_move_boundary_refusal_v1.sql",
+      "sha256": "78bc28b431b402f37c6a6c11fba8bdd7aed7ee55bc8d28037413561733e37bdd",
+      "domain": "satellite-floor-definitive-hand-boundary-refusal",
+      "reason": "Translate only canonical SQLSTATE55000 tournament_move_hand_boundary_required after exception rollback into existing definitive source_table_busy. Actual original-intent and UI pending-round refusals preserve seats/moves/receipts and clear the journal; new-intent current-role HTTP wait denies42501. Native1545 parity, one changed private helper, final-fault/parent-drift atomicity and all529-table pinned rollback pass. Production owner-gated; move interaction regressions, full types, lint, static migrations and controlled build pass. Full journeys/workload/release remain open."
     }
   ],
   "floorActiveAllowlist": [
