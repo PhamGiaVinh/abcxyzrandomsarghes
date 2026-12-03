@@ -52,12 +52,14 @@ class PublicTournamentRealtime {
             else {
               // Revalidate table access immediately. Clock/ranking/payout have
               // independent broadcasts and need not join the reconnect herd.
+              // Bound their delay so missed hints recover within 10s including
+              // transport reconnect, coordinated dispatch and the HTTP read.
               for(const component of all)this.epochs[component]=(this.epochs[component]??0)+1;
               this.emit({reason:'verify',components:['tables'],revisions:{},online:true,invalidatePending:true});
               this.metadataTimer=setTimeout(()=>{
                 this.metadataTimer=null;
                 if(!this.stopped&&this.online&&document.visibilityState!=='hidden')this.emit({reason:'verify',components:['ranking','payout','clock'],revisions:{},online:true});
-              },250+Math.random()*10000);
+              },250+Math.random()*2500);
             }
           }
           this.joined=true;
