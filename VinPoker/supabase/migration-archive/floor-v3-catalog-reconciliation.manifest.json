@@ -10556,6 +10556,13 @@
       "sha256": "ea6065adab49d83edb6c85413fa9724ccbb41709a5c13b16f4864d7a17db621c",
       "domain": "satellite-current-actor-club-ticket-handover-durable-redemption-recovery",
       "reason": "Eight additive APIs/helpers and a private immutable control receipt retain canonical392 prices, money, re-entry and seats. TEST qualified current-role waits, two Cashier aliases, rotated/voided terminal resolution, actual UI lost replies and three target received-seat entries. Pinned API rollback preserves all history. Production remains owner-gated; complete journeys, corrections, workload and release remain open."
+    },
+    {
+      "version": "20270128000411",
+      "filename": "20270128000411_satellite_ticket_corrections_v1.sql",
+      "sha256": "f0f4ed4dd78b062733a64a3ec6830838073381b976142ef210dd4cac0664ded7",
+      "domain": "satellite-held-correction-owner-unused-reversal-private-original-recovery",
+      "reason": "Six additive APIs/helpers and immutable private correction proofs reuse canonical held requests and owner-only unused-voucher reversals. TEST qualified actor/club queues, current-role waits including owner downgrade, actual three played holds and unused reversal lost-reply recovery, immutable participation and conserved value. Pinned rollback preserves all529 populated tables and returns1538 parent functions. Production remains owner-gated; full journeys, workload and served-web release remain open."
     }
   ],
   "floorActiveAllowlist": [

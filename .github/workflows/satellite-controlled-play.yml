@@ -7,6 +7,7 @@ on:
       - "VinPoker/src/lib/onlinePoker/**"
       - "VinPoker/src/components/poker/**"
       - "VinPoker/src/components/cashier/ControlledSatelliteTicketPanel.tsx"
+      - "VinPoker/src/components/cashier/SatelliteCorrectionPanel.tsx"
       - "VinPoker/src/components/cashier/SatelliteTicketRedeemPanel.tsx"
       - "VinPoker/src/pages/ops/TourCashierWorkbench.tsx"
       - "VinPoker/src/ops/floor/FloorSatellite*"
@@ -62,6 +63,9 @@ jobs:
           tests/onlinePoker/TournamentIssuedTickets.test.tsx
           tests/onlinePoker/ControlledSatelliteTicketPanel.test.tsx
           tests/onlinePoker/legacyTicketControlledRoute.test.tsx
+          tests/onlinePoker/tournamentCorrection.test.ts
+          tests/onlinePoker/useTournamentCorrection.test.tsx
+          tests/onlinePoker/SatelliteCorrectionPanel.test.tsx
           src/ops/floor/FloorSatelliteSetup.test.tsx
           src/ops/floor/FloorSatelliteTables.test.tsx
           tests/onlinePoker/blindChoiceScope.test.tsx

@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Database} from '@/integrations/supabase/types';
 import {ticketIntentKey,readTicketIntent,saveTicketIntent,clearTicketIntent,captureTicketIntent,hashTicketCode,readTicketReceipt,applyTicketIntent,type TicketIntent,type TicketView,type BearerChoices,type TicketProof} from './tournamentTicket';
+import {useTournamentRead} from './useTournamentRead';
 
 export type TicketFrame={view:TicketView|null;choices:BearerChoices|null;selectedPlayerId:string|null;code:string};
 type Journal={raw:string|null;intent:TicketIntent|null;failed:boolean};
@@ -13,6 +14,13 @@ export function useTournamentTicket(client:SupabaseClient<Database>,backend:stri
  identityRef.current=identity;frameRef.current=frame;settledRef.current=onSettled;retiredRef.current=onRetire;
  const load=useCallback(():Journal=>{try{return{...readTicketIntent(localStorage,actorId,backend,clubId),failed:false};}catch{return{raw:null,intent:null,failed:true};}},[actorId,backend,clubId]);
  const[journal,setJournal]=useState<Journal>(load),[busy,setBusy]=useState(false),[issue,setIssue]=useState(''),[outcome,setOutcome]=useState<Outcome|null>(null);
+ const settled=outcome?.proof.kind==='confirmed'?outcome:null;
+ const readSettled=useCallback(async(signal:AbortSignal)=>{
+  if(!settled)return null;const proof=await readTicketReceipt(client,settled.intent,signal);
+  if(proof.kind!=='confirmed')throw Error('TICKET_CURRENT_RECEIPT_UNAVAILABLE');return proof;
+ },[client,settled]);
+ const currentReceipt=useTournamentRead('ticket-settled:'+key+':'+(settled?.intent.requestId??'none'),readSettled,settled?2000:60000);
+ const displayedOutcome=settled?(currentReceipt.status==='error'?null:currentReceipt.status==='ready'&&currentReceipt.data?{intent:settled.intent,proof:currentReceipt.data}:settled):outcome;
  const alive=useRef(false),generation=useRef(0),flight=useRef<AbortController|null>(null),lastTour=useRef(identity.activeTournamentId);
  const reload=useCallback(()=>{if(alive.current)setJournal(load());},[load]);
  const invalidate=useCallback(()=>{generation.current++;flight.current?.abort();flight.current=null;if(alive.current){setBusy(false);setOutcome(null);}},[]);
@@ -63,5 +71,5 @@ export function useTournamentTicket(client:SupabaseClient<Database>,backend:stri
   return captureTicketIntent(shown.view,shown.choices,shown.selectedPlayerId,backend,crypto.randomUUID(),who.activeTournamentId,codeHash);
  },false),[actorId,backend,clubId,run]);
  const resume=useCallback(()=>run(async()=>{const saved=readTicketIntent(localStorage,actorId,backend,clubId);if(!saved.intent||saved.raw===null)throw Error('TICKET_INTENT_MISSING');return{intent:saved.intent,raw:saved.raw};},true),[actorId,backend,clubId,run]);
- return{journal,busy,issue,outcome,begin,resume,retire};
+ return{journal,busy,issue:issue||(settled&&currentReceipt.status==='error'?'Chưa cập nhật được chứng từ hiện tại. Kiểm tra lại kết nối và quyền.':''),outcome:displayedOutcome,begin,resume,retire};
 }

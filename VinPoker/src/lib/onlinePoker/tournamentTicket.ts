@@ -18,6 +18,7 @@ export type TicketView=z.infer<typeof verified>;
 export type BearerChoices=z.infer<typeof choicesSchema>;
 export type TicketIntent=z.infer<typeof intentSchema>;
 export type TicketReceipt=z.infer<typeof receipt>;
+export {receipt as ticketReceiptSchema};
 export type TicketProof={kind:'missing'}|{kind:'rejected';reason:string}|{kind:'confirmed';originalReceipt:TicketReceipt;effectiveReceipt:TicketReceipt};
 type Client=SupabaseClient<Database>;
 type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
