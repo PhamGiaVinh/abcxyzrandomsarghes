@@ -52,6 +52,8 @@ jobs:
           tests/onlinePoker/useTournamentBlind.test.tsx
           tests/onlinePoker/tournamentSetup.test.ts
           tests/onlinePoker/useTournamentSetup.test.tsx
+          tests/onlinePoker/tournamentResult.test.ts
+          tests/onlinePoker/useTournamentResult.test.tsx
           src/ops/floor/FloorSatelliteSetup.test.tsx
           src/ops/floor/FloorSatelliteTables.test.tsx
           tests/onlinePoker/blindChoiceScope.test.tsx
@@ -71,4 +73,5 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=3072
           VITE_SATELLITE_PLAY_UI_V1: "true"
+          VITE_OPS_TOUR_CASHIER: "production"
         run: npm run build
