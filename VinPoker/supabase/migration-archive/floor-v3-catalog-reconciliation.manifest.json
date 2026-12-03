@@ -10577,6 +10577,13 @@
       "sha256": "78bc28b431b402f37c6a6c11fba8bdd7aed7ee55bc8d28037413561733e37bdd",
       "domain": "satellite-floor-definitive-hand-boundary-refusal",
       "reason": "Translate only canonical SQLSTATE55000 tournament_move_hand_boundary_required after exception rollback into existing definitive source_table_busy. Actual original-intent and UI pending-round refusals preserve seats/moves/receipts and clear the journal; new-intent current-role HTTP wait denies42501. Native1545 parity, one changed private helper, final-fault/parent-drift atomicity and all529-table pinned rollback pass. Production owner-gated; move interaction regressions, full types, lint, static migrations and controlled build pass. Full journeys/workload/release remain open."
+    },
+    {
+      "version": "20270128000414",
+      "filename": "20270128000414_satellite_reversed_ticket_revenue_v1.sql",
+      "sha256": "d7f095b20881a1dcae0cf8840d5ce2703b71a0c7e05c874cb986c218d629d575",
+      "domain": "satellite-canonical-reversal-live-revenue-classification",
+      "reason": "Exclude a cancelled ticket redemption only when its immutable reversal matches the original registration, club, source/target tournaments, frozen price and fully conserved value transfer. Cash refund counts and unavailable-price guards remain. WSL/native TEST red-to-green, native final-fault/parent-drift/rollback/reapply, missing-proof and malformed-ticket fixtures, private-reader denial and actual owner finance/allocation reads pass. One private reader changes;457 application tables and function authority stay exact. No ledger, Edge, flag or production apply; production owner-gated and full Goal remains open."
     }
   ],
   "floorActiveAllowlist": [
