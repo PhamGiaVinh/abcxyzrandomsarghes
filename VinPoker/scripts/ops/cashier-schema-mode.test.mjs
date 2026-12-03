@@ -510,6 +510,56 @@ function mutation(change) {
   const head = commitTree(trustedBase);
   return { head, files: pagesFor(head).flat(), context: { ...context, head } };
 }
+
+function githubRenamedTree(from, to, alter = false) {
+  git('read-tree', qualifiedHead);
+  const bytes = git('show', `${qualifiedHead}:${from}`);
+  git('update-index', '--force-remove', from);
+  setBlob(to, bytes + (alter ? '\n-- changed after moving\n' : ''));
+  const head = commitTree(qualifiedHead);
+  const files = pagesFor(head, qualifiedHead).flat();
+  assert.ok(files.some(file => file.filename === from && file.status === 'removed'));
+  assert.ok(files.some(file => file.filename === to && file.status === 'added'));
+  return {
+    files: [...files.filter(file => file.filename !== from && file.filename !== to),
+      { filename: to, previous_filename: from, status: 'renamed' }],
+    context: { repo: fixtureRoot, base: qualifiedHead, head },
+  };
+}
+
+test('GitHub rename matches both committed paths and retains historical proof', () => {
+  const from = policy.scope.newSqlFiles[0].path;
+  for (const [source, target] of [
+    [from, 'VinPoker/supabase/migration-archive/never-apply/rename-fixture.sql'],
+    [from, 'VinPoker/docs/retired-migration.sql'],
+    ['VinPoker/playwright.config.ts', 'VinPoker/supabase/pending-migrations/rename-fixture.sql'],
+  ]) {
+    const renamed = githubRenamedTree(source, target);
+    assert.equal(selectCashierSchemaMode([renamed.files], renamed.context), 'pre03');
+  }
+  const changed = githubRenamedTree(from, 'VinPoker/docs/changed-migration.sql', true);
+  assert.equal(selectCashierSchemaMode([changed.files], changed.context), 'pre03');
+  const ordinary = githubRenamedTree('VinPoker/playwright.config.ts', 'VinPoker/renamed.config.ts');
+  assert.equal(selectCashierSchemaMode([ordinary.files], ordinary.context), 'current');
+});
+
+test('GitHub rename rejects false, missing, duplicate and unsupported path evidence', () => {
+  const renamed = githubRenamedTree(policy.scope.newSqlFiles[0].path,
+    'VinPoker/supabase/migration-archive/never-apply/rename-fixture.sql');
+  for (const change of [
+    file => { delete file.previous_filename; },
+    file => { file.previous_filename = file.filename; },
+    file => { file.previous_filename = 'VinPoker/src/hidden.ts'; },
+    file => { file.filename = 'VinPoker/src/hidden.ts'; },
+    file => { file.status = 'copied'; },
+    file => { file.status = 'added'; },
+  ]) {
+    const files = structuredClone(renamed.files);
+    change(files.find(file => file.status === 'renamed'));
+    assert.throws(() => selectCashierSchemaMode([files], renamed.context));
+  }
+  assert.throws(() => selectCashierSchemaMode([[...renamed.files, renamed.files[0]]], renamed.context), /Duplicate/);
+});
 test('complete actual qualified35 package selects current with committed provenance', () => {
   assert.equal(qualifiedHud35(pagesFor(qualifiedHead).flat(), context), true);
   assert.equal(selectCashierSchemaMode(pagesFor(qualifiedHead), context), 'current');
