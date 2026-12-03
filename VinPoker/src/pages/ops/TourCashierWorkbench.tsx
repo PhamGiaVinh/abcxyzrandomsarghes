@@ -22,6 +22,7 @@ import {useCashierRefundRecovery} from '@/components/cashier/useCashierRefundRec
 import type {RefundRpc} from '@/lib/cashierRefundIntent';
 import {TOURNAMENT_PLAY_UI_ENABLED} from '@/lib/onlinePoker/tournamentReads';
 import {TournamentResultControls} from '@/components/poker/TournamentResultControls';
+import {ControlledSatelliteTicketPanel} from '@/components/cashier/ControlledSatelliteTicketPanel';
 
 type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null; operations_mode?: string };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
@@ -704,6 +705,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         </button>)}
       </div>
     </header>
+    {TOURNAMENT_PLAY_UI_ENABLED&&user?.id&&<ControlledSatelliteTicketPanel scope={JSON.stringify([user.id,sessionReadEpoch(session),clubId])} actorId={user.id} clubId={clubId} activeTournamentId={tourId} onSelectTournament={changeTour} onSettled={refresh}/>}
     {TOURNAMENT_PLAY_UI_ENABLED&&user?.id&&tourId&&tours.some(t=>t.id===tourId&&t.operations_mode==='satellite')&&<TournamentResultControls scope={JSON.stringify([user.id,sessionReadEpoch(session),clubId,tourId])} actorId={user.id} clubId={clubId} tournamentId={tourId}/>}
 
     {bootstrapError&&<p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{bootstrapError}</p>}

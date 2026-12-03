@@ -10549,6 +10549,13 @@
       "sha256": "1ffcce5f007ce031068f549b369fd294276e49e360af10086fd77f359377b276",
       "domain": "satellite-player-labels-join-unique-authenticated-profile-user-key",
       "reason": "Two existing read predicates resolve player names through profiles.user_id, the unique auth.users key. Actor/club checks, function owners/ACL,cards,entries,results and tickets retained. Isolated TEST qualified; production remains owner-gated."
+    },
+    {
+      "version": "20270128000410",
+      "filename": "20270128000410_satellite_ticket_controls_v1.sql",
+      "sha256": "ea6065adab49d83edb6c85413fa9724ccbb41709a5c13b16f4864d7a17db621c",
+      "domain": "satellite-current-actor-club-ticket-handover-durable-redemption-recovery",
+      "reason": "Eight additive APIs/helpers and a private immutable control receipt retain canonical392 prices, money, re-entry and seats. TEST qualified current-role waits, two Cashier aliases, rotated/voided terminal resolution, actual UI lost replies and three target received-seat entries. Pinned API rollback preserves all history. Production remains owner-gated; complete journeys, corrections, workload and release remain open."
     }
   ],
   "floorActiveAllowlist": [

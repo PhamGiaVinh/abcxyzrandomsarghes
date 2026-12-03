@@ -6,6 +6,7 @@ import {useSupabaseClient,useSupabaseBackendScope} from '@/integrations/supabase
 import {readResultView,resultIntentKey,validateResultRanks,type ResultView,type ResultSelection} from '@/lib/onlinePoker/tournamentResult';
 import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
 import {useTournamentResult} from '@/lib/onlinePoker/useTournamentResult';
+import {TournamentIssuedTickets} from './TournamentIssuedTickets';
 
 type Props={scope:string;actorId:string;clubId:string;tournamentId:string};
 const operationLabel={lock:'khóa thứ hạng',close:'đóng tài chính',issue:'cấp vé'};
@@ -41,6 +42,7 @@ function ResultScope({scope,actorId,clubId,tournamentId,backend}:Props&{backend:
   </>}
   {v?.canClose&&<CloseResult key={v.result?.resultId} disabled={blocked} onConfirm={reason=>void control.begin('close',{reason},shown)}/>}
   {v?.canIssue&&<div className="space-y-2"><p className="text-sm">Cấp vé theo đúng thứ hạng và phương án đã khóa.</p><Button type="button" disabled={blocked} onClick={()=>void control.begin('issue',{},shown)}>Cấp vé theo kết quả đã khóa</Button></div>}
+  {v?.issued&&v.result&&v.case&&<TournamentIssuedTickets key={JSON.stringify([scope,v.result.resultId,v.result.revision])} actorId={actorId} clubId={clubId} tournamentId={tournamentId} resultId={v.result.resultId} resultRevision={v.result.revision}/>}
  </section>;
 }
 function TdRanks({view,disabled,onConfirm}:{view:ResultView;disabled:boolean;onConfirm:(s:ResultSelection)=>void}){
