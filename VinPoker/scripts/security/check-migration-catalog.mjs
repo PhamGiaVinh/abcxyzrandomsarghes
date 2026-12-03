@@ -31,6 +31,10 @@ const SAFE_BOOTSTRAP_MIGRATIONS = new Set([
 ]);
 const FORBIDDEN_ACTIVE_MIGRATION_FILENAMES = new Map([
   [
+    "20270128000389_series_registered_forecast_baseline_v1.sql",
+    "native-only Series catalog guards are superseded by migration415; preserve the immutable source in migration-archive/never-apply",
+  ],
+  [
     "20270113000000_dealer_payroll_statement_pdf_storage.sql",
     "historical Payroll source is preserved; inspect live lineage before any delta migration",
   ],

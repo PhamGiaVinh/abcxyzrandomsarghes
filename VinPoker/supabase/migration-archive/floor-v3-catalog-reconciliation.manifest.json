@@ -7641,6 +7641,27 @@
       "ledgerVersionPresent": false,
       "originalPath": "supabase/migrations/20270128000327_schedule_rotation_retention.sql",
       "lineageEvidence": "PRODUCTION_PARTIAL_APPLY_20261108_326_PRESENT_327_ABSENT_JOB_ABSENT"
+    },
+    {
+      "version": "20270128000389",
+      "filename": "20270128000389_series_registered_forecast_baseline_v1.sql",
+      "classification": "ISOLATED_TEST_APPLIED / PRODUCTION_UNAPPLIED_SUPERSEDED",
+      "sourceOnly": true,
+      "superseded": true,
+      "unapplied": true,
+      "hasData": false,
+      "aliasVersions": [],
+      "reason": "Native-only platform fingerprints reject the actual hosted catalog; immutable389 source is replaced by415, not replayed on production.",
+      "sourceOnlyEvidence": true,
+      "supersededEvidence": true,
+      "bucket": "never-apply",
+      "archivePath": "supabase/migration-archive/never-apply/20270128000389_series_registered_forecast_baseline_v1.sql",
+      "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
+      "ledgerVersionPresent": false,
+      "isolatedTestApplied": true,
+      "originalPath": "supabase/migrations/20270128000389_series_registered_forecast_baseline_v1.sql",
+      "supersededBy": "20270128000415",
+      "lineageEvidence": "Read-only production825-row ledger ends351 with389 absent; existing isolated TEST installations remain preserved. No production ledger entry is fabricated or repaired."
     }
   ],
   "pendingSources": [
@@ -10405,12 +10426,6 @@
       "domain": "floor-roster-v7-short-query-jit"
     },
     {
-      "version": "20270128000389",
-      "filename": "20270128000389_series_registered_forecast_baseline_v1.sql",
-      "sha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
-      "domain": "owner-series-preregistered-baseline-atomic-prospective-issuance"
-    },
-    {
       "version": "20270128000390",
       "filename": "20270128000390_online_tournament_runtime_v1.sql",
       "sha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
@@ -10584,6 +10599,14 @@
       "sha256": "d7f095b20881a1dcae0cf8840d5ce2703b71a0c7e05c874cb986c218d629d575",
       "domain": "satellite-canonical-reversal-live-revenue-classification",
       "reason": "Exclude a cancelled ticket redemption only when its immutable reversal matches the original registration, club, source/target tournaments, frozen price and fully conserved value transfer. Cash refund counts and unavailable-price guards remain. WSL/native TEST red-to-green, native final-fault/parent-drift/rollback/reapply, missing-proof and malformed-ticket fixtures, private-reader denial and actual owner finance/allocation reads pass. One private reader changes;457 application tables and function authority stay exact. No ledger, Edge, flag or production apply; production owner-gated and full Goal remains open."
+    },
+    {
+      "version": "20270128000415",
+      "filename": "20270128000415_series_registered_forecast_catalog_profiles_v2.sql",
+      "sha256": "2801b2336ec0dffaead2e81befdb04bafc1b4ee38eafd7d049f206e890d61062",
+      "domain": "owner-series-preregistered-baseline-exact-native-hosted-catalog-profiles",
+      "supersedes": "20270128000389",
+      "reason": "Replacement preserves normalized389 business DDL with exact whole native/hosted platform catalog profiles and name-sorted ACL guards. Isolated replay/fresh/refusal/atomicity proof only; no production approval or apply."
     }
   ],
   "floorActiveAllowlist": [
@@ -10674,10 +10697,10 @@
     }
   ],
   "counts": {
-    "historicalSources": 268,
+    "historicalSources": 269,
     "remoteEquivalent": 9,
-    "superseded": 34,
-    "neverReplay": 221,
+    "superseded": 35,
+    "neverReplay": 222,
     "legacyUnappliedNotForReplay": 4,
     "remoteHistoryReceipts": 66,
     "pendingSources": 3,

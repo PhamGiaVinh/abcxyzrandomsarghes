@@ -1,0 +1,67 @@
+{
+  "production": false,
+  "sourceOnly": true,
+  "featureComplete": false,
+  "parentCommit": "ec1ddb1c973e817c9072b52a52cadabd7ae7a9d1",
+  "migration": {
+    "path": "supabase/migrations/20270128000415_series_registered_forecast_catalog_profiles_v2.sql",
+    "normalizedSha256": "2801b2336ec0dffaead2e81befdb04bafc1b4ee38eafd7d049f206e890d61062"
+  },
+  "archived": {
+    "path": "supabase/migration-archive/never-apply/20270128000389_series_registered_forecast_baseline_v1.sql",
+    "normalizedSha256": "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2",
+    "immutableSourcePreserved": true,
+    "productionLedgerVersionPresent": false
+  },
+  "normalizedBusinessDdlIdentical": true,
+  "catalogObjects": 59,
+  "ownedObjects": 15,
+  "exactProfiles": [
+    "qualified-native",
+    "captured-hosted"
+  ],
+  "selectedOrder": "356–388,390–414,415;389 excluded",
+  "evidence": [
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/series415-native-clone-v2.json",
+      "sha256": "a7eb2215279280e17b7d5fa8cb62e42ccb1f2fc5f8c96c9d599a637464d14eb3",
+      "result": "PASS_SERIES415_NATIVE_PROFILE_REPLAY_EIGHT_REFUSALS_ATOMICITY_ALL_ROWS_EXACT"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/series415-hosted-profile-clone-v1.json",
+      "sha256": "f7e5faf451b80fc6bbb68ca9ff3d23ba85f9366400b4a5d8f51e1f09d017ba36",
+      "result": "PASS_SERIES415_EXACT_HOSTED_PROFILE_RED_GREEN_MIXED_AND_DRIFT_REFUSALS_529_ROWS_EXACT"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/series415-hosted-fresh-v1.json",
+      "sha256": "a7801fc0b2b11f1fc3aa3a05464ae308cad211573f3908a7475776c0dec8b8b4",
+      "result": "PASS_SERIES415_HOSTED_FRESH_INSTALL_REPLAY_TWO_ATOMIC_REFUSALS_527_OLD_TABLES_EXACT"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/series415-table378-projection-v1.json",
+      "sha256": "66b544488b8304f888bf41d4f64c6f1793d2164e61c9c0b23b40795ff9d91f9a",
+      "result": "PASS_378_EXACT_STRUCTURAL_PREREQUISITE_PROJECTION_NO_UNEXPLAINED_TABLE_DRIFT"
+    },
+    {
+      "path": "D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/e09-deno-runtime/real-network-396-v1/series415-issuance-hold-v1.json",
+      "sha256": "1f61db81e678625b00dbda2e47009b740b1136168e31bba1784296cea1430bb0",
+      "result": "PASS_SERIES415_EXISTING_ISSUANCE_HOLD_RESUME_EXACT_CATALOG_AND_529_TABLE_ROWS"
+    }
+  ],
+  "catalogRegression": {
+    "redObserved": true,
+    "greenTests": 40,
+    "staticPromotion": "PASS",
+    "migrationControl": "PASS"
+  },
+  "productionMutation": false,
+  "edgeOrFlagChange": false,
+  "ownerReleaseApproval": false,
+  "limits": [
+    "Full selected-chain upgrade rehearsal remains open",
+    "Direct-role schema export fails at managed/auth and application user_roles permissions; failures retained",
+    "Original pre03 CI artifact provenance remains unresolved",
+    "Exact hosted fingerprints reproduced on a disposable clone do not prove full hosted service parity",
+    "Fresh recoverable production backup, approval, actual web revision, role-flow verification and owner UAT remain required"
+  ]
+}

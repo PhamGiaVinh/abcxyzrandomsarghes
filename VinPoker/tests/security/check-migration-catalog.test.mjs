@@ -7,6 +7,14 @@ import test from "node:test";
 
 import { findMigrationCatalogProblems } from "../../scripts/security/check-migration-catalog.mjs";
 
+test("native-only Series389 cannot return to the active release catalog", () => {
+  const name = "20270128000389_series_registered_forecast_baseline_v1.sql";
+  withCatalog([{ name, source: "SELECT 1;\n" }], (directory) => {
+    assert.ok(findMigrationCatalogProblems(directory).some((problem) =>
+      problem.startsWith(`forbidden active migration ${name}:`)));
+  });
+});
+
 test("owner Dealer Ready exception pins complete bodies, not filenames or arbitrary endpoints", () => {
   for (const name of ["20270128000020_dealer_ready_backup_private_cron_v1.sql", "20270128000021_dealer_ready_private_trigger_v1.sql"]) {
     const source = readFileSync(new URL(`../../supabase/migrations/${name}`, import.meta.url), "utf8");
