@@ -88,14 +88,31 @@ const table = (number: number) => ({ tournamentTableId: `table-${number}`, gameT
   controlEpoch: 1, controlMode: "manual", tournamentTableStatus: "active", sessionClosedAt: null,
   activeDealerAssignmentId: null, seats: [], seatLocks: [], maxSeats: 9 });
 
-it("opens the requested roster after a realtime refresh supersedes its entry read", async () => {
+it.each([false, true])("opens a verified roster before slow secondary lists with fast bust %s", async fastBust => {
+  v3.fastBustEnabled = fastBust;
+  state.roster.mockResolvedValue({ ok: true, data: [table(20)] });
+  let finish!: (value: { ok: true; data: [] }) => void;
+  const secondary = new Promise(resolve => { finish = resolve; });
+  state.entries.mockReturnValue(secondary);
+  state.restorable.mockReturnValue(secondary);
+  render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Bàn 20, 0\/9 ghế/ }));
+  fireEvent.click(await screen.findByTestId("floor-seat-row-1"));
+  expect(screen.getByRole("button", { name: "Thêm người mới" })).toBeDisabled();
+  expect(state.close).not.toHaveBeenCalled();
+  expect(state.bust).not.toHaveBeenCalled();
+  await act(async () => { finish({ ok: true, data: [] }); });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Thêm người mới" })).toBeEnabled());
+});
+
+it("keeps the requested roster visible when a realtime refresh supersedes its entry read", async () => {
   vi.useFakeTimers();
   state.roster.mockResolvedValue({ ok: true, data: [table(17)] });
   await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
   let finish!: (value: { ok: true; data: [] }) => void;
   state.entries.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Bàn 17, 0\/9 ghế/ })); });
-  expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
+  expect(screen.getByTestId("floor-seat-row-1")).toBeInTheDocument();
   await act(async () => { live.channels[0].changes[0].read(); await vi.advanceTimersByTimeAsync(200); });
   await act(async () => { finish({ ok: true, data: [] }); });
   expect(screen.getByTestId("floor-seat-row-1")).toBeInTheDocument();

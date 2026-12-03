@@ -232,7 +232,7 @@ function ScopedFloorTableMapPanelV3({
             setTables(roster.data);
             setLoadError(null);
             setRosterReady(true);
-            if (v3.fastBustEnabled) finishRequestedOpen(roster.data);
+            finishRequestedOpen(roster.data);
           }
           return roster;
         }),
@@ -248,7 +248,7 @@ function ScopedFloorTableMapPanelV3({
       const pending = settled[3].status === "fulfilled" ? settled[3].value : failed("V3_PENDING_MOVES_NETWORK_FAILED");
       // A live refresh can supersede the click's read. Let the newest verified
       // generation finish that same request, without rebasing it onto a new session.
-      if (!v3.fastBustEnabled || !roster.ok) finishRequestedOpen(roster.ok ? roster.data : null);
+      if (!roster.ok) finishRequestedOpen(null);
       if (roster.ok === false) {
         if (!silent) setTables([]);
         const message = `Không tải được danh sách bàn: ${v3ErrorMessage(roster.error)}`;
