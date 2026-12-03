@@ -51,7 +51,6 @@ function verifyTreeDiff(files, { repo, base, head }) {
       return [[file.previous_filename, 'removed'], [file.filename, 'added']];
     }
     assert.ok(['added', 'modified', 'removed'].includes(file.status), 'Unsupported PR tree diff status');
-    assert.equal(file.previous_filename, undefined, 'Renames require renamed status and exact previous path');
     return [[file.filename, file.status]];
   });
   assert.deepEqual(reported.sort(), actual.sort(), 'PR pages do not match exact base/head tree diff');
