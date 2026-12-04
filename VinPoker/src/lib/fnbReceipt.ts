@@ -31,13 +31,13 @@ export async function readFnbReceipt(
       .eq("club_id", clubId).eq("order_id", orderId).order("id").abortSignal(controller.signal),
     client.from("clubs").select("id,name").eq("id", clubId).abortSignal(controller.signal).maybeSingle(),
   ]).finally(() => clearTimeout(deadline));
-  if (order.error || items.error || club.error) throw new Error("Chưa tải đủ dữ liệu hóa đơn. Hãy thử lại.");
+  if (order.error || items.error || club.error) throw new Error("fnbReceipt.loadError");
   const row = order.data;
   if (!row || row.id !== orderId || row.club_id !== clubId || club.data?.id !== clubId) {
-    throw new Error("Chưa xác minh được đơn và CLB của hóa đơn.");
+    throw new Error("fnbReceipt.scopeError");
   }
   if (row.status !== "paid" && row.status !== "shipped") {
-    throw new Error("Đơn chưa thanh toán hoặc đã hủy. Hãy kiểm tra lại tại quầy.");
+    throw new Error("fnbReceipt.statusError");
   }
   if (typeof club.data.name !== "string" || !club.data.name.trim()
     || !row.paid_at || !Number.isFinite(Date.parse(row.paid_at))
@@ -46,7 +46,7 @@ export async function readFnbReceipt(
     || (row.is_comp && row.subtotal_vnd !== 0)
     || !["cash", "bank_transfer"].includes(row.payment_method)
     || !Array.isArray(items.data) || items.data.length === 0) {
-    throw new Error("Thiếu thông tin thanh toán hoặc chi tiết món để in hóa đơn.");
+    throw new Error("fnbReceipt.invalidError");
   }
   const seen = new Set<string>();
   for (const item of items.data) {
@@ -54,7 +54,7 @@ export async function readFnbReceipt(
       || typeof item.name_snapshot !== "string" || !item.name_snapshot.trim()
       || !Number.isSafeInteger(item.qty) || item.qty <= 0
       || !Number.isSafeInteger(item.unit_price_snapshot) || item.unit_price_snapshot < 0) {
-      throw new Error("Chi tiết món chưa khớp với đơn. Hãy tải lại trước khi in.");
+      throw new Error("fnbReceipt.itemsError");
     }
     seen.add(item.id);
   }

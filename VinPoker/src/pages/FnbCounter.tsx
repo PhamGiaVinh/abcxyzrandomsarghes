@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -76,6 +77,7 @@ function FnbCounterInner() {
 function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   clubs: {id:string;name?:string|null}[];actorId:string;activeClub:string;setClubId:(id:string)=>void;canPay:boolean;
 }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const current = useRef(true);
   useEffect(() => { current.current=true; return () => { current.current=false; }; }, []);
@@ -252,7 +254,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
           <OrdersTab clubId={activeClub} status="paid" emptyText="Chưa có đơn đã thu.">
             {(o) => (
               <>
-              <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>Hóa đơn</Button>
+              <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
               {o.status === "paid" &&
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn

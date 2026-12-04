@@ -46,19 +46,19 @@ it("uses the stored total, scopes all reads and never derives a total from menu 
 });
 it.each(["fnb_orders", "fnb_order_items", "clubs"])("refuses an unavailable %s read", async table => {
   const f = fixture(); f.tables[table] = { data: null, error: { message: "503" } };
-  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("Chưa tải đủ");
+  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.loadError");
 });
 it.each(["pending", "cancelled", "expired"])("refuses a %s order", async status => {
   const f = fixture(); f.order.status = status;
-  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("Đơn chưa thanh toán");
+  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.statusError");
 });
 it("rejects a line from a different order even when it has the same club", async () => {
   const f = fixture(); f.item.order_id = "other";
-  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("chưa khớp");
+  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.itemsError");
 });
 it("rejects an order from a different club", async () => {
   const f = fixture(); f.order.club_id = "other";
-  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("Chưa xác minh");
+  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.scopeError");
 });
 it("keeps a stored zero complimentary order and accepts shipped orders", async () => {
   const f = fixture(); f.order.is_comp = true; f.order.subtotal_vnd = 0; f.order.status = "shipped";
@@ -66,13 +66,13 @@ it("keeps a stored zero complimentary order and accepts shipped orders", async (
 });
 it("rejects inconsistent comp money and missing items", async () => {
   const f = fixture(); f.order.is_comp = true;
-  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("Thiếu thông tin");
+  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.invalidError");
   f.order.is_comp = false; f.tables.fnb_order_items.data = null;
-  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("Thiếu thông tin");
+  await expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.invalidError");
 });
 it("aborts all receipt reads at the deadline", async () => {
   vi.useFakeTimers(); const f = fixture(); f.hang();
-  const pending = expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("Chưa tải đủ");
+  const pending = expect(readFnbReceipt(f.client, "club", "order")).rejects.toThrow("fnbReceipt.loadError");
   await vi.advanceTimersByTimeAsync(10001);
   await pending;
   expect(f.signals).toHaveLength(3);

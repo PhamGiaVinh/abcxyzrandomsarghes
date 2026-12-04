@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -44,9 +45,9 @@ function windowFixture() {
 it("revalidates before printing and refuses to print an order canceled since preview", async () => {
   const { win } = windowFixture();
   mount(); await screen.findByLabelText("Xem trước hóa đơn");
-  h.read.mockRejectedValueOnce(new Error("Đơn đã hủy"));
+  h.read.mockRejectedValueOnce(new Error("fnbReceipt.statusError"));
   fireEvent.click(screen.getByRole("button", { name: "In các liên đã chọn" }));
-  await screen.findByText("Đơn đã hủy");
+  await screen.findByText("Đơn chưa thanh toán hoặc đã hủy. Hãy kiểm tra lại tại quầy.");
   expect(win.close).toHaveBeenCalled();
   expect(win.print).not.toHaveBeenCalled();
 });
@@ -82,4 +83,13 @@ it("closes its pending popup when the receipt scope unmounts", async () => {
   await act(async () => finish(receipt));
   expect(win.close).toHaveBeenCalled();
   expect(win.print).not.toHaveBeenCalled();
+});
+
+it("uses the selected language for receipt labels and default copy names", async () => {
+  await i18n.changeLanguage("en");
+  try { mount(); const preview = await screen.findByLabelText("Receipt preview");
+    expect(within(preview).getByText("Copy 1/3 · Customer")).toBeInTheDocument();
+    expect(within(preview).getAllByText("Cash received")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: "Print selected copies" })).toBeInTheDocument();
+  } finally { cleanup(); await i18n.changeLanguage("vi"); }
 });
