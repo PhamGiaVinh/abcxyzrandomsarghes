@@ -362,3 +362,34 @@ Deno.test("PG-6: reserved dealer only goes to its OWN special table; the normal 
   assert(x.inAttendanceId === "A" || x.inAttendanceId === "B", "special table X must be relieved by one of its pool dealers");
   assertEq(y.inAttendanceId, "C", "normal table Y must get the non-reserved dealer, never A/B");
 });
+
+Deno.test("a shortage keeps the original dealing session overdue in every forecast round", () => {
+  const table = mkTable({
+    tableId: "STUCK",
+    assignedAtMs: NOW - 80 * MIN,
+    swingDueAtMs: NOW - 20 * MIN,
+  });
+  const original = JSON.stringify(table);
+  const plan = solveRotationPlan([table], [], { ...OPTS, restMs: 15 * MIN, forecastSlots: 2 });
+  assertEq(plan.rows.length, 3, "all forecast slots reported");
+  for (const row of plan.rows) {
+    assertEq(row.outAttendanceId, table.outAttendanceId, "same dealer is still working");
+    assertEq(row.inAttendanceId, null, "no invented relief dealer");
+    assertEq(row.isShortage, true, "shortage remains visible");
+    assertEq(row.reason.needAtMs, NOW, "overdue need is not postponed by an imaginary replacement");
+  }
+  assertEq(JSON.stringify(table), original, "input timestamps stay immutable");
+});
+
+Deno.test("a stuck dealer keeps priority when another table releases future forecast supply", () => {
+  const plan = solveRotationPlan([
+    mkTable({ tableId: "FIRST", assignedAtMs: NOW - 90 * MIN, swingDueAtMs: NOW - 30 * MIN }),
+    mkTable({ tableId: "STUCK", assignedAtMs: NOW - 80 * MIN, swingDueAtMs: NOW - 20 * MIN }),
+  ], [mkDealer({ attendanceId: "spare" })], { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  const current = plan.rows.filter(row => row.slotIndex === 0);
+  assertEq(current.find(row => row.tableId === "STUCK")?.inAttendanceId, null, "only one spare in reality");
+  const forecast = plan.rows.filter(row => row.slotIndex === 1);
+  assertEq(forecast[0].tableId, "STUCK", "unrelieved session stays the most urgent");
+  assertEq(forecast[0].inAttendanceId, "out-FIRST", "future replacement comes from the relieved table");
+  assert(forecast[0].plannedReliefAtMs >= NOW + 18 * MIN, "released dealer takes the full 15-minute rest");
+});
