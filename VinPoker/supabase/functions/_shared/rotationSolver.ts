@@ -160,6 +160,7 @@ interface SimTable {
   /** Dealer currently simulated on the table (changes across forecast rounds). */
   simOutAttendanceId: string | null;
   simOutName: string | null;
+  simOutDealer: RotationPlanTable["outDealer"];
   /** When the simulated current dealer sat in. */
   simAssignedAtMs: number;
   /** When the simulated current session is due to end. */
@@ -213,6 +214,7 @@ export function solveRotationPlan(
     src: t,
     simOutAttendanceId: t.outAttendanceId,
     simOutName: t.outDealerName,
+    simOutDealer: t.outDealer,
     simAssignedAtMs: t.assignedAtMs,
     simDueAtMs: t.swingDueAtMs,
   }));
@@ -226,21 +228,21 @@ export function solveRotationPlan(
     lockedSims.add(sim);
     lockedTableIds.push(t.tableId);
     const reliefMs = t.lockedPlannedReliefAtMs ?? Math.max(t.swingDueAtMs, nowMs);
+    const lockedDealer = pool.find((c) => c.attendanceId === t.lockedInAttendanceId);
     pool = pool.filter((c) => c.attendanceId !== t.lockedInAttendanceId);
     // Out-dealer re-enters supply after rest (simulation only).
-    pool.push({
+    if (sim.simOutDealer) pool.push({
       attendanceId: t.outAttendanceId,
-      dealerId: `sim-${t.outAttendanceId}`,
+      ...sim.simOutDealer,
       fullName: t.outDealerName,
-      tier: "B",
-      skills: [],
       prevSessionMinutes: Math.max(0, Math.round((reliefMs - t.assignedAtMs) / 60_000)),
       eligibleAtMs: reliefMs + restMs,
       score: 0,
       simulated: true,
     });
     sim.simOutAttendanceId = t.lockedInAttendanceId;
-    sim.simOutName = null;
+    sim.simOutName = lockedDealer?.fullName ?? null;
+    sim.simOutDealer = lockedDealer;
     sim.simAssignedAtMs = reliefMs;
     sim.simDueAtMs = reliefMs + t.swingDurationMs;
   }
@@ -276,23 +278,12 @@ export function solveRotationPlan(
       // The ideal relief if a fully-rested dealer existed right now.
       const idealReliefMs = Math.max(needAtMs, nowMs + announceLeadMs);
 
-      // Patch 5c — feature/final pool gate. A special table (poolDealerIds non-null)
-      // may only be relieved by a pool dealer; a non-pool dealer would be rejected by
-      // the seat trigger (DT006) → the proactive planner must never propose one. null
-      // = ungated. Simulated re-entrants (forecast rounds only — excluded from slot 0
-      // by the rule below) are not restricted: their real dealer_id is not carried, so
-      // they can't be pool-checked, and they are never locked.
+      // Pool reservations apply to every forecast round, including simulated
+      // re-entry after rest. Never discard the verified dealer identity.
       const tablePool: Set<string> | null = t.poolDealerIds == null ? null : new Set(t.poolDealerIds);
-      // Patch 5c: a SPECIAL table only accepts its own pool. Patch 5d: a NORMAL table
-      // (tablePool === null) must EXCLUDE any dealer reserved to a feature/final pool
-      // → reserved dealers stay exclusive to their special table. Simulated forecast
-      // re-entrants (never locked at slot 0) carry no real dealer_id → unrestricted.
-      const allowedByPool = (c: PoolEntry) =>
-        c.simulated === true
-          ? true
-          : tablePool === null
-            ? !reserved.has(c.dealerId)
-            : tablePool.has(c.dealerId);
+      const allowedByPool = (c: PoolEntry) => tablePool === null
+        ? !reserved.has(c.dealerId)
+        : tablePool.has(c.dealerId);
 
       const eligible = pool.filter(
         (c) =>
@@ -393,13 +384,11 @@ export function solveRotationPlan(
       // Advance the simulation: incoming dealer takes over, outgoing rests then re-enters.
       usedThisRound.add(best.attendanceId);
       pool = pool.filter((c) => c.attendanceId !== best.attendanceId);
-      if (sim.simOutAttendanceId) {
+      if (sim.simOutAttendanceId && sim.simOutDealer) {
         pool.push({
           attendanceId: sim.simOutAttendanceId,
-          dealerId: `sim-${sim.simOutAttendanceId}`,
+          ...sim.simOutDealer,
           fullName: sim.simOutName ?? "",
-          tier: "B",
-          skills: [],
           prevSessionMinutes: Math.max(0, Math.round((reliefMs - sim.simAssignedAtMs) / 60_000)),
           eligibleAtMs: reliefMs + restMs,
           score: 0,
@@ -408,6 +397,7 @@ export function solveRotationPlan(
       }
       sim.simOutAttendanceId = best.attendanceId;
       sim.simOutName = best.fullName;
+      sim.simOutDealer = best;
       sim.simAssignedAtMs = reliefMs;
       sim.simDueAtMs = reliefMs + t.swingDurationMs;
     }
