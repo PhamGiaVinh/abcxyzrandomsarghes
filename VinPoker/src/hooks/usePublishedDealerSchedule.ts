@@ -77,9 +77,10 @@ export function usePublishedDealerSchedule(
           .order("published_at", { ascending: false })
           .abortSignal(controller.signal);
         if (runsRes.error) throw runsRes.error;
+        if (!Array.isArray(runsRes.data)) throw new Error("Không xác minh được danh sách lịch đã phát hành.");
 
         const runByDate = new Map<string, { id: string; publishedAt: string | null }>();
-        for (const row of runsRes.data ?? []) {
+        for (const row of runsRes.data) {
           if (!runByDate.has(row.work_date)) {
             runByDate.set(row.work_date, { id: row.id, publishedAt: row.published_at ?? null });
           }
@@ -105,8 +106,9 @@ export function usePublishedDealerSchedule(
           .order("scheduled_start_at", { ascending: true })
           .abortSignal(controller.signal);
         if (assignmentsRes.error) throw assignmentsRes.error;
+        if (!Array.isArray(assignmentsRes.data)) throw new Error("Không xác minh được các ca đã xếp.");
 
-        const assignments = assignmentsRes.data ?? [];
+        const assignments = assignmentsRes.data;
         if (assignments.length === 0) {
           if (generation === generationRef.current && !controller.signal.aborted) setDaysByDate(next);
           return;
@@ -138,23 +140,24 @@ export function usePublishedDealerSchedule(
         ]);
         if (dealersRes.error) throw dealersRes.error;
         if (attendanceRes.error) throw attendanceRes.error;
+        if (lateEventsRes.error) throw lateEventsRes.error;
+        if (!Array.isArray(dealersRes.data) || !Array.isArray(attendanceRes.data) || !Array.isArray(lateEventsRes.data)) {
+          throw new Error("Chưa tải đủ hồ sơ, check-in và trạng thái đi trễ của lịch.");
+        }
 
         const dealerNames = new Map<string, string>(
-          (dealersRes.data ?? []).map((row) => [row.id, row.full_name ?? "Dealer"]),
+          dealersRes.data.map((row) => [row.id, row.full_name ?? "Dealer"]),
         );
         const payrollStarts = new Map<string, string>();
-        for (const row of attendanceRes.data ?? []) {
+        for (const row of attendanceRes.data) {
           if (typeof row.check_in_time !== "string") continue;
           const key = JSON.stringify([row.dealer_id, row.shift_date]);
           if (payrollStarts.has(key)) throw new Error("Không xác minh được ca: dealer có nhiều lượt check-in đang mở trong cùng ngày vận hành.");
           payrollStarts.set(key, row.check_in_time);
         }
-        // Late is shown only when the persisted event is readable. Never infer a
-        // status badge solely from the clock.
+        // Arrival and late markers must come from a fully verified read.
         const lateAssignmentIds = new Set<string>(
-          lateEventsRes.error
-            ? []
-            : (lateEventsRes.data ?? []).flatMap((row) => row.assignment_id ? [row.assignment_id] : []),
+          lateEventsRes.data.flatMap((row) => row.assignment_id ? [row.assignment_id] : []),
         );
 
         for (const row of assignments) {
