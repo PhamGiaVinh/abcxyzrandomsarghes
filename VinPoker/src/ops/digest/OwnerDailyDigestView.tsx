@@ -81,6 +81,22 @@ export function OwnerDailyDigestView({
       {report && (
         <>
           <OwnerDigestMetricGrid report={report} />
+          {(report.warningCodes.length > 0 || report.actionCodes.length > 0) && (
+            <section className="rounded-2xl border border-amber-300/20 bg-amber-300/7 p-4" aria-label="Lưu ý trong báo cáo">
+              {report.warningCodes.length > 0 && <>
+                <h2 className="font-semibold text-amber-100">Cần kiểm tra số liệu</h2>
+                <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#b9c8c0]">
+                  {report.warningCodes.map((code, index) => <li className="break-words" key={index}>{digestNotice(code)}</li>)}
+                </ul>
+              </>}
+              {report.actionCodes.length > 0 && <>
+                <h2 className="mt-4 font-semibold text-amber-100">Việc cần xem</h2>
+                <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-[#b9c8c0]">
+                  {report.actionCodes.map((code, index) => <li className="break-words" key={index}>{digestNotice(code)}</li>)}
+                </ul>
+              </>}
+            </section>
+          )}
           <section className="grid gap-3 md:grid-cols-2" aria-label="Giải thích trạng thái số tiền">
             <Notice title="Payout đang chờ" body="Đây là khoản phải trả, không phải doanh thu của CLB." />
             <Notice title="Lương tạm tính" body="Chưa phải lương đã chốt hoặc đã trả. Sai lệch phải đi qua quy trình duyệt riêng." />
@@ -149,4 +165,25 @@ function formatGeneratedAt(value: string): string {
 
 function maskId(value: string): string {
   return `${value.slice(0, 8)}…${value.slice(-4)}`;
+}
+
+const DIGEST_NOTICES: Record<string, string> = {
+  REGISTRATION_FEE_SPLIT_UNAVAILABLE: "Chưa đủ dữ liệu tách phí đăng ký để xác minh rake.",
+  FNB_SOURCE_UNAVAILABLE: "Chưa xác minh được nguồn doanh thu F&B.",
+  PAYROLL_AMOUNT_UNAVAILABLE: "Chưa xác minh được số tiền lương.",
+  PAYOUT_OUTSTANDING: "Còn khoản payout phải trả.",
+  ATTENDANCE_BELOW_REGISTRATION: "Số người tham dự thấp hơn số đăng ký.",
+  REVIEW_LEGACY_REGISTRATIONS: "Đối chiếu các đăng ký lịch sử và phần phí tương ứng.",
+  REVIEW_FNB_CONFIGURATION: "Kiểm tra cấu hình và nguồn dữ liệu F&B.",
+  REVIEW_PAYROLL_DATA: "Đối chiếu dữ liệu lương.",
+  REVIEW_PAYOUT_OUTSTANDING: "Kiểm tra các khoản payout còn phải trả.",
+  REVIEW_ATTENDANCE_GAP: "Đối chiếu đăng ký với người thực tế tham dự.",
+  MONEY_PROVISIONAL: "Số tiền trong báo cáo còn tạm tính.",
+  LIABILITY_PENDING: "Còn nghĩa vụ phải trả.",
+  REVIEW_DAILY_CLOSE: "Kiểm tra việc chốt ngày.",
+  REVIEW_PENDING_LIABILITIES: "Đối chiếu các nghĩa vụ còn phải trả.",
+};
+
+function digestNotice(code: string): string {
+  return DIGEST_NOTICES[code] ?? `Có lưu ý từ báo cáo cần đối chiếu. Mã ${code}`;
 }
