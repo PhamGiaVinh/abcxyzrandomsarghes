@@ -1,0 +1,27 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { StaffingOptimizerCard } from "./StaffingOptimizerCard";
+import type { DealerAttendance } from "@/hooks/useDealerSwing";
+
+const dealer = (id: string, minutes: number): DealerAttendance => ({
+  id, dealer_id: id, shift_date: "2026-12-05", status: "checked_in",
+  check_in_time: "2026-12-05T01:00:00Z", check_out_time: null, overtime_minutes: 0,
+  current_state: "available", worked_minutes_since_last_break: minutes, priority_break_flag: false,
+  last_released_at: "2026-12-05T05:50:00Z",
+  dealers: { full_name: id, tier: "B", club_id: "club" },
+});
+
+it("shows the longest recorded work first and requires an explicit checkout request", () => {
+  const request = vi.fn();
+  render(<StaffingOptimizerCard activeTables={1}
+    dealers={[dealer("TEST-240", 240), dealer("TEST-120", 120), dealer("TEST-0", 0)]}
+    assignments={[]} swingConfigs={[]} nowMs={Date.parse("2026-12-05T06:00:00Z")}
+    onRequestCheckout={request} onOpenCheckin={() => {}} />);
+  expect(screen.getByText("TEST-240")).toBeInTheDocument();
+  expect(screen.getByText("240′ · hạng B")).toBeInTheDocument();
+  expect(screen.queryByText("TEST-120")).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Cho 1 người về/ }));
+  expect(request).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledWith(["TEST-240"]);
+});
