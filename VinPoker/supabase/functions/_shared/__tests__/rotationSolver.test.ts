@@ -36,6 +36,7 @@ function mkTable(p: Partial<RotationPlanTable> & { tableId: string }): RotationP
     assignmentId: `asg-${p.tableId}`,
     outAttendanceId: `out-${p.tableId}`,
     outDealerName: `Out ${p.tableId}`,
+    outDealer: { dealerId: `dlr-out-${p.tableId}`, tier: "B", skills: [] },
     assignedAtMs: NOW - 30 * MIN,
     swingDueAtMs: NOW,
     swingDurationMs: 30 * MIN,
@@ -361,4 +362,78 @@ Deno.test("PG-6: reserved dealer only goes to its OWN special table; the normal 
   const y = plan.rows.find((r) => r.tableId === "Y" && r.slotIndex === 0)!;
   assert(x.inAttendanceId === "A" || x.inAttendanceId === "B", "special table X must be relieved by one of its pool dealers");
   assertEq(y.inAttendanceId, "C", "normal table Y must get the non-reserved dealer, never A/B");
+});
+
+Deno.test("a shortage keeps the original dealing session overdue in every forecast round", () => {
+  const table = mkTable({
+    tableId: "STUCK",
+    assignedAtMs: NOW - 80 * MIN,
+    swingDueAtMs: NOW - 20 * MIN,
+  });
+  const original = JSON.stringify(table);
+  const plan = solveRotationPlan([table], [], { ...OPTS, restMs: 15 * MIN, forecastSlots: 2 });
+  assertEq(plan.rows.length, 3, "all forecast slots reported");
+  for (const row of plan.rows) {
+    assertEq(row.outAttendanceId, table.outAttendanceId, "same dealer is still working");
+    assertEq(row.inAttendanceId, null, "no invented relief dealer");
+    assertEq(row.isShortage, true, "shortage remains visible");
+    assertEq(row.reason.needAtMs, NOW, "overdue need is not postponed by an imaginary replacement");
+  }
+  assertEq(JSON.stringify(table), original, "input timestamps stay immutable");
+});
+
+Deno.test("a stuck dealer keeps priority when another table releases future forecast supply", () => {
+  const plan = solveRotationPlan([
+    mkTable({ tableId: "FIRST", assignedAtMs: NOW - 90 * MIN, swingDueAtMs: NOW - 30 * MIN }),
+    mkTable({ tableId: "STUCK", assignedAtMs: NOW - 80 * MIN, swingDueAtMs: NOW - 20 * MIN }),
+  ], [mkDealer({ attendanceId: "spare" })], { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  const current = plan.rows.filter(row => row.slotIndex === 0);
+  assertEq(current.find(row => row.tableId === "STUCK")?.inAttendanceId, null, "only one spare in reality");
+  const forecast = plan.rows.filter(row => row.slotIndex === 1);
+  assertEq(forecast[0].tableId, "STUCK", "unrelieved session stays the most urgent");
+  assertEq(forecast[0].inAttendanceId, "out-FIRST", "future replacement comes from the relieved table");
+  assert(forecast[0].plannedReliefAtMs >= NOW + 18 * MIN, "released dealer takes the full 15-minute rest");
+});
+
+
+Deno.test("forecast never leaks a released reserved dealer onto a normal table", () => {
+  const tables = [
+    mkTable({ tableId: "X", poolDealerIds: ["dlr-out-X", "dlr-B"], lockedInAttendanceId: "B", lockedPlannedReliefAtMs: NOW + 3 * MIN }),
+    mkTable({ tableId: "Y" }),
+  ];
+  const plan = solveRotationPlan(tables, [mkDealer({ attendanceId: "B" })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 2, reservedDealerIds: ["dlr-out-X", "dlr-B"] });
+  assert(plan.rows.filter(r => r.tableId === "Y").every(r => r.inAttendanceId !== "out-X" && r.inAttendanceId !== "B"),
+    "reserved pool identity must survive simulated rest and every forecast round");
+});
+
+Deno.test("forecast does not turn an outgoing specialist into an eligible generalist", () => {
+  const table = mkTable({ tableId: "PLO", gameTypes: ["PLO"], outDealer: { dealerId: "nlh-only", tier: "A", skills: ["NLH"] } });
+  const plan = solveRotationPlan([table], [mkDealer({ attendanceId: "P", skills: ["PLO"] })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, null, "NLH-only outgoing dealer cannot relieve a PLO table");
+});
+
+Deno.test("forecast preserves the verified outgoing dealer tier", () => {
+  const table = mkTable({ tableId: "A", requiredTier: "A", outDealer: { dealerId: "qualified-A", tier: "A", skills: [] } });
+  const plan = solveRotationPlan([table], [mkDealer({ attendanceId: "P", tier: "A" })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  const forecast = plan.rows.find(r => r.slotIndex === 1)!;
+  assertEq(forecast.inAttendanceId, "out-A", "verified outgoing dealer returns after rest");
+  assertEq(forecast.tierMatched, true, "tier A must not become fabricated tier B");
+});
+
+Deno.test("forecast does not invent qualifications for an unknown outgoing dealer", () => {
+  const plan = solveRotationPlan([mkTable({ tableId: "UNKNOWN", outDealer: undefined })], [mkDealer({ attendanceId: "P" })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, null, "missing qualification snapshot remains unknown supply");
+});
+
+Deno.test("forecast keeps a qualified dealer in its own special pool after rest", () => {
+  const table = mkTable({ tableId: "X", poolDealerIds: ["dlr-out-X", "dlr-B"], outDealer: { dealerId: "dlr-out-X", tier: "A", skills: ["PLO"] }, gameTypes: ["PLO"], requiredTier: "A" });
+  const plan = solveRotationPlan([table], [mkDealer({ attendanceId: "B", tier: "A", skills: ["PLO"] })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 2, reservedDealerIds: ["dlr-out-X", "dlr-B"] });
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, "out-X", "qualified outgoing dealer may return to its own pool");
+  assertEq(plan.rows.find(r => r.slotIndex === 2)!.inAttendanceId, "B", "incoming dealer keeps its real identity on later re-entry");
+  assert(plan.rows.every(r => r.tierMatched), "verified tier survives multiple rotations");
 });

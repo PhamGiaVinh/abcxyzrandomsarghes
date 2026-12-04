@@ -94,6 +94,9 @@ interface ActiveAssignmentRow {
   } | null;
   dealer_attendance: {
     dealers: {
+      id: string;
+      tier: "A" | "B" | "C" | null;
+      skills: string[] | null;
       full_name: string;
       telegram_username: string | null;
       telegram_user_id: string | number | null;
@@ -153,7 +156,7 @@ async function fetchActiveAssignments(admin: any, clubId: string): Promise<Activ
       id, table_id, table_session_id, attendance_id, assigned_at, swing_due_at, overtime_started_at,
       pre_assigned_attendance_id, planned_relief_at, version,
       game_tables!inner(id, table_name, tour_tier, game_type),
-      dealer_attendance!attendance_id(dealers(full_name, telegram_username, telegram_user_id))
+      dealer_attendance!attendance_id(dealers(id, tier, skills, full_name, telegram_username, telegram_user_id))
     `)
     .eq("club_id", clubId)
     .eq("status", "assigned")
@@ -374,12 +377,17 @@ function buildSolverTables(
     // Patch 5c — feature/final pool gate: only present for special tables when the
     // kill-switch is ON (the map is empty otherwise) → ungated (null) for normal tables.
     const pool = featurePoolMap?.get(a.table_id);
+    const dealer = a.dealer_attendance?.dealers;
     return {
       tableId: a.table_id,
       tableName: a.game_tables?.table_name ?? a.table_id,
       assignmentId: a.id,
       outAttendanceId: a.attendance_id,
-      outDealerName: a.dealer_attendance?.dealers?.full_name ?? "Unknown",
+      outDealerName: dealer?.full_name ?? "Unknown",
+      outDealer: dealer?.id && ["A", "B", "C"].includes(dealer.tier ?? "C")
+        && (dealer.skills == null || (Array.isArray(dealer.skills) && dealer.skills.every(skill => typeof skill === "string")))
+        ? { dealerId: dealer.id, tier: dealer.tier ?? "C", skills: dealer.skills ?? [] }
+        : undefined,
       assignedAtMs: new Date(a.assigned_at).getTime(),
       swingDueAtMs: new Date(a.swing_due_at).getTime(),
       swingDurationMs: Math.max(1, ctx.swingDurationMinutes) * 60_000,
@@ -822,7 +830,7 @@ export async function replanSingleTable(
         id, table_id, table_session_id, attendance_id, assigned_at, swing_due_at, version,
         pre_assigned_attendance_id, status, released_at, swing_processed_at,
         game_tables!inner(id, table_name, tour_tier, game_type),
-        dealer_attendance!attendance_id(dealers(full_name, telegram_username, telegram_user_id))
+        dealer_attendance!attendance_id(dealers(id, tier, skills, full_name, telegram_username, telegram_user_id))
       `)
       .eq("id", assignmentId)
       .eq("club_id", ctx.clubId)
