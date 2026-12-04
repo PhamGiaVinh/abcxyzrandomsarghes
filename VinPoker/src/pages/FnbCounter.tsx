@@ -19,6 +19,7 @@ import { useFnbOrders, type FnbOrder } from "@/hooks/useFnbOrders";
 import { useFnbLinkTargets, type FnbLinkTargets } from "@/hooks/useFnbLinkTargets";
 import { OrderEntryPanel, type NewOrder } from "@/components/fnb/OrderEntryPanel";
 import { FnbConfirmPaymentDialog, type PayableOrder } from "@/components/fnb/FnbConfirmPaymentDialog";
+import { FnbReceiptDialog } from "@/components/fnb/FnbReceiptDialog";
 import { ShiftReconciliationPanel } from "@/components/fnb/ShiftReconciliationPanel";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   const [payOpen, setPayOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
   const [compOpen, setCompOpen] = useState(false);
   const [compOrder, setCompOrder] = useState<NewOrder | null>(null);
   const [compReason, setCompReason] = useState("");
@@ -249,9 +251,13 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         <TabsContent value="paid" className="mt-4">
           <OrdersTab clubId={activeClub} status="paid" emptyText="Chưa có đơn đã thu.">
             {(o) => (
+              <>
+              <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>Hóa đơn</Button>
+              {o.status === "paid" &&
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn
-              </Button>
+              </Button>}
+              </>
             )}
           </OrdersTab>
         </TabsContent>
@@ -264,6 +270,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
       </Tabs>
 
       <FnbConfirmPaymentDialog order={payOrder} open={payOpen} onOpenChange={setPayOpen} confirming={paying} onConfirm={doPay} />
+      {receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
 
       {FEATURES.fnbComp && (
         <Dialog open={compOpen} onOpenChange={setCompOpen}>
@@ -314,7 +321,7 @@ function OrdersTab({ clubId, status, emptyText, children }: {
   clubId: string; status: "pending" | "paid"; emptyText: string;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
-  const { data, isLoading, isError, refetch } = useFnbOrders(clubId, [status]);
+  const { data, isLoading, isError, refetch } = useFnbOrders(clubId, status === "paid" ? ["paid", "shipped"] : [status]);
   const { data: linkTargets } = useFnbLinkTargets(clubId);
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (isError) return <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
