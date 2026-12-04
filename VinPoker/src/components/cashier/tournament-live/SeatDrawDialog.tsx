@@ -70,7 +70,7 @@ function mapError(code?: string): string {
  * explainable state.
  */
 export function SeatDrawDialog({
-  open, onOpenChange, tournamentId, tournamentName, tournamentDate, registrations, onDone,
+  open, onOpenChange, tournamentId, tournamentName, tournamentDate, registrations, onDone, onSubmit, needsCashierReview,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -79,6 +79,8 @@ export function SeatDrawDialog({
   tournamentDate: string | null;
   registrations: DrawRegistration[];
   onDone: () => void;
+  onSubmit: () => void;
+  needsCashierReview: (id: string) => boolean;
 }) {
   const { user } = useAuth();
   const [phase, setPhase] = useState<"preview" | "committing" | "done">("preview");
@@ -117,10 +119,16 @@ export function SeatDrawDialog({
 
   const runDraw = async () => {
     if (!user) return;
+    onSubmit();
     setPhase("committing");
     const acc: DrawResultRow[] = [];
     let stopped = false;
     for (const reg of registrations) {
+      if (needsCashierReview(reg.id)) {
+        acc.push({ registrationId: reg.id, playerName: reg.player_name, ok: false, error: "Lỗi xếp ghế tại quầy. Đối chiếu mã đăng ký với Thu ngân." });
+        setResults([...acc]);
+        continue;
+      }
       if (stopped) {
         acc.push({ registrationId: reg.id, playerName: reg.player_name, ok: false, skipped: true });
         setResults([...acc]);
