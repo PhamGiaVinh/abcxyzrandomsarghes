@@ -340,9 +340,8 @@ export function solveRotationPlan(
           score: null,
           reason: { shortage: "no_eligible_dealer", needAtMs },
         });
-        // Simulate the relief happening anyway so later rounds stay coherent.
-        sim.simAssignedAtMs = reliefMs;
-        sim.simDueAtMs = reliefMs + t.swingDurationMs;
+        // No replacement occurred: retain the working dealer and original need.
+        // Later rounds must keep this session overdue and eligible for relief.
         continue;
       }
 
