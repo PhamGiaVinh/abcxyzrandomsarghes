@@ -81,6 +81,12 @@ export function OwnerDailyDigestView({
       {report && (
         <>
           <OwnerDigestMetricGrid report={report} />
+          <a
+            href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
+            className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"
+          >
+            Đối chiếu tài chính ngày này
+          </a>
           {(report.warningCodes.length > 0 || report.actionCodes.length > 0) && (
             <section className="rounded-2xl border border-amber-300/20 bg-amber-300/7 p-4" aria-label="Lưu ý trong báo cáo">
               {report.warningCodes.length > 0 && <>

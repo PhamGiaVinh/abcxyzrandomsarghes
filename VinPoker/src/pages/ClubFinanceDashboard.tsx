@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { formatVND } from "@/lib/format";
 import { exportToExcel } from "@/lib/exportExcel";
@@ -47,10 +47,11 @@ const tooltipStyle = {
 const ClubFinanceDashboard = () => {
   const { t } = useTranslation();
   const { isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
-  const [from, setFrom] = useState(rangeStartISO(30));
-  const [to, setTo] = useState(todayISO());
-  const [clubFilter, setClubFilter] = useState("all");
-  const [relativeRange,setRelativeRange]=useState<7|30|'month'|null>(30);
+  const [searchParams] = useSearchParams();
+  const [from, setFrom] = useState(() => searchParams.get("from") ?? rangeStartISO(30));
+  const [to, setTo] = useState(() => searchParams.get("to") ?? todayISO());
+  const [clubFilter, setClubFilter] = useState(() => searchParams.get("club") ?? "all");
+  const [relativeRange,setRelativeRange]=useState<7|30|'month'|null>(() => searchParams.has('from') || searchParams.has('to') ? null : 30);
   useEffect(()=>{
     if(relativeRange===null)return;
     return startLiveReportRefresh(async()=>{

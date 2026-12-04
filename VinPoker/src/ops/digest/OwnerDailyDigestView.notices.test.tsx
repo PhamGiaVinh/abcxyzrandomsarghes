@@ -11,6 +11,8 @@ it("shows snapshot warnings and requested reviews, including an unfamiliar serve
   if (!report) throw new Error("missing fixture");
   render(<OwnerDailyDigestView clubName="TEST" refreshing={false} onRefresh={() => {}}
     state={{ kind: "ready", report: { ...report, warningCodes: ["FNB_SOURCE_UNAVAILABLE", "NEW_SOURCE_WARNING"], actionCodes: ["REVIEW_FNB_CONFIGURATION"] } }} />);
+  expect(screen.getByRole("link", { name: "Đối chiếu tài chính ngày này" })).toHaveAttribute("href",
+    `/club/admin/finance?club=${report.clubId}&from=${report.reportDate}&to=${report.reportDate}`);
   expect(screen.getByText("Chưa xác minh được nguồn doanh thu F&B.")).toBeInTheDocument();
   expect(screen.getByText("Kiểm tra cấu hình và nguồn dữ liệu F&B.")).toBeInTheDocument();
   expect(screen.getByText(/NEW_SOURCE_WARNING/)).toBeInTheDocument();
