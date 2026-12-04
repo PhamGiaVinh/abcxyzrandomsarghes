@@ -93,8 +93,9 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
     if (profileError || !Array.isArray(profs)) throw new Error("Profile search unavailable");
     if (!current()) return;
 
+    const avatarByUserId = new Map(profs.map(profile => [profile.user_id, profile.avatar_url]));
     const merged: MemberHit[] = [
-      ...cmHits.map((m) => ({ source: "club_member" as const, ...m })),
+      ...cmHits.map((m) => ({ source: "club_member" as const, ...m, avatar_url: avatarByUserId.get(m.player_user_id) })),
       ...(profs ?? []).map((p) => ({ source: "profile" as const, ...p })),
     ];
     // Dedup profile rows that already linked from club_member
@@ -172,7 +173,7 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-full bg-muted overflow-hidden flex items-center justify-center shrink-0">
                     {h.avatar_url
-                      ? <img src={h.avatar_url} alt="" className="w-full h-full object-cover" />
+                      ? <img src={h.avatar_url} alt={h.full_name ?? h.display_name ?? ""} className="w-full h-full object-cover" />
                       : <UsersIcon className="w-4 h-4 text-muted-foreground" />}
                   </div>
                   <div className="flex-1 min-w-0">

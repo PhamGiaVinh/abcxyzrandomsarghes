@@ -1,13 +1,20 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const fixture = vi.hoisted(() => ({ invoke: vi.fn(), failProfiles: false, actor: 'cashier-test' }));
+const fixture = vi.hoisted(() => ({ invoke: vi.fn(), failProfiles: false, duplicateNames: false, actor: 'cashier-test' }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   functions: { invoke: fixture.invoke },
   from: (table: string) => {
     const result = table === 'profiles'
-      ? fixture.failProfiles ? { data: null, error: { message: '503' } } : { data: [{ user_id: 'player-test', display_name: 'TEST Player' }], error: null }
-      : { data: [], error: null };
+      ? fixture.failProfiles ? { data: null, error: { message: '503' } } : { data: fixture.duplicateNames ? [
+        { user_id: 'second', display_name: 'TEST Player', avatar_url: '/second.jpg' },
+        { user_id: 'first', display_name: 'TEST Player', avatar_url: '/first.jpg' },
+      ] : [{ user_id: 'player-test', display_name: 'TEST Player' }], error: null }
+      : table === 'club_members' && fixture.duplicateNames ? { data: [
+        { id: 'm1', club_id: 'club-a', member_card_id: 'CARD-1', full_name: 'TEST Player', player_user_id: 'first' },
+        { id: 'm2', club_id: 'club-a', member_card_id: 'CARD-2', full_name: 'TEST Player', player_user_id: 'second' },
+        { id: 'm3', club_id: 'club-a', member_card_id: 'CARD-3', full_name: 'TEST Player', player_user_id: null },
+      ], error: null } : { data: [], error: null };
     const query: Record<string, unknown> = { then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) };
     for (const method of ['select', 'in', 'or', 'limit', 'eq', 'order']) query[method] = () => query;
     return query;
@@ -23,7 +30,18 @@ function search() {
   fireEvent.keyDown(input, { key: 'Enter' });
 }
 describe('unified cashier lookup read integrity', () => {
-  beforeEach(() => { fixture.failProfiles = false; fixture.actor = 'cashier-test'; fixture.invoke.mockReset(); });
+  beforeEach(() => { fixture.failProfiles = false; fixture.duplicateNames = false; fixture.actor = 'cashier-test'; fixture.invoke.mockReset(); });
+  it('shows the matching app avatar on each linked member card when names are identical', async () => {
+    fixture.duplicateNames = true;
+    fixture.invoke.mockResolvedValue({ data: { deals: [] }, error: null });
+    render(view()); search();
+    await screen.findByText('CARD-1');
+    expect(screen.getAllByText('TEST Player')).toHaveLength(3);
+    const card = (id: string) => within(screen.getByText(id).closest('.rounded-lg') as HTMLElement);
+    expect(card('CARD-1').getByRole('img', { hidden: true })).toHaveAttribute('src', '/first.jpg');
+    expect(card('CARD-2').getByRole('img', { hidden: true })).toHaveAttribute('src', '/second.jpg');
+    expect(card('CARD-3').queryByRole('img', { hidden: true })).toBeNull();
+  });
   it('shows an Edge lookup failure as unavailable rather than a verified no-deal result', async () => {
     fixture.invoke.mockResolvedValue({ data: null, error: { message: '503' } });
     render(view()); search();
