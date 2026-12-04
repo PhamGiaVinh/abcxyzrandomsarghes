@@ -9,6 +9,7 @@ const COPY_NAMES = ["Khách", "Quầy", "Lưu hồ sơ", "Bếp"];
 const RECEIPT_CSS = `
 .fnb-receipt-sheet{color:#111;background:#fff;font:12px/1.45 Inter,Arial,sans-serif;width:80mm;max-width:100%;margin:auto}
 .fnb-receipt-copy{box-sizing:border-box;padding:5mm 4mm;overflow-wrap:anywhere;break-after:page;border-bottom:1px dashed #999}
+.fnb-receipt-copy *{color:inherit;font-family:inherit}
 .fnb-receipt-copy:last-child{break-after:auto;border-bottom:0}
 .fnb-receipt-copy h2{font-size:16px;margin:8px 0 2px;text-align:center}
 .fnb-receipt-copy p{margin:4px 0}
