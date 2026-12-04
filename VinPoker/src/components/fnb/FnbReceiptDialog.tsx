@@ -17,6 +17,7 @@ const RECEIPT_CSS = `
 .fnb-receipt-copy-name{text-align:center;font-size:11px}
 .fnb-receipt-code{font:10px/1.4 monospace;overflow-wrap:anywhere}
 .fnb-receipt-copy table{width:100%;border-collapse:collapse;margin:12px 0;table-layout:fixed}
+.fnb-receipt-sheet table,.fnb-receipt-sheet th,.fnb-receipt-sheet td{font-size:12px;line-height:1.45}
 .fnb-receipt-copy th{text-align:left;border-bottom:1px solid #111;font-weight:600}
 .fnb-receipt-copy th,.fnb-receipt-copy td{padding:5px 2px;vertical-align:top}
 .fnb-receipt-copy th:nth-child(2),.fnb-receipt-copy td:nth-child(2){width:24px;text-align:center}
