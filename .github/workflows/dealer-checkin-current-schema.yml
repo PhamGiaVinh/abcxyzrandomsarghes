@@ -504,7 +504,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: CI_PLACEHOLDER_ONLY
         run: |
           node node_modules/vitest/vitest.mjs run src/lib/dealerNextIntent.test.ts src/components/cashier/ChangePredictedDealerModal.test.tsx src/components/cashier/command-center/AttentionItem.test.tsx src/components/cashier/command-center/AttentionQueue.test.tsx --maxWorkers=1 --minWorkers=1
-          node node_modules/vitest/vitest.mjs run src/hooks/useScheduledRotationForecast.test.tsx src/components/cashier/dealer-swing/ScheduledRotationForecastCard.test.tsx src/components/cashier/DealerSwingTab.readState.test.tsx --maxWorkers=1 --minWorkers=1
+          node node_modules/vitest/vitest.mjs run src/hooks/useScheduledRotationForecast.test.tsx src/components/cashier/dealer-swing/ScheduledRotationForecastCard.test.tsx src/components/cashier/DealerSwingTab.readState.test.tsx src/components/cashier/dealer-swing/StaffingOptimizerCard.test.tsx src/lib/dealerWorkedMinutes.test.ts src/lib/__tests__/staffingOptimizer.test.ts --maxWorkers=1 --minWorkers=1
           node node_modules/typescript/bin/tsc -b --pretty false
           npm run build
       - name: Backup worker rejects unauthenticated privileged execution
