@@ -173,6 +173,20 @@ export async function loadScheduledRotationForecast(
     return {
       clubId,
       forecast,
+      tableNames: Object.fromEntries([
+        ...demand.demands.map((d) => [d.tableId, d.tableName]),
+        ...demand.unassignedTables.map((t) => [t.id, t.table_name]),
+      ]),
+      scheduledArrivals: arrivals.arrivals.map((a) => ({
+        assignmentId: a.assignmentId,
+        dealerId: a.dealerId,
+        fullName: a.fullName,
+        startAtMs: a.startAtMs,
+        endAtMs: a.endAtMs,
+        state: a.state,
+        late: a.late,
+        eligibility: { state: a.eligibility.state },
+      })),
       unassignedTables: demand.unassignedTables,
       attendanceNames: {
         ...demand.attendanceNames,

@@ -157,6 +157,8 @@ function setup(
 Deno.test("forecast loader composes observed empty sources without writers or fake dealers", async () => {
   const { admin, calls } = setup();
   const result = await loadScheduledRotationForecast(admin, club, Date.now());
+  assertEquals((result as unknown as { tableNames: unknown }).tableNames, {});
+  assertEquals((result as unknown as { scheduledArrivals: unknown }).scheduledArrivals, []);
   assertEquals(result.clubId, club);
   assertEquals(result.forecast.executable, false);
   assertEquals(result.forecast.baselineRows, []);

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { useAuth } from "@/hooks/useAuth";
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
+import { ScheduledRotationForecastCard } from './dealer-swing/ScheduledRotationForecastCard';
 import { mergeCheckinCandidateReads, type CheckinCandidate } from "@/lib/dealerCheckinCandidates";
 import { DealerCheckinCandidateList } from "./dealer-swing/DealerCheckinCandidateList";
 import { useManualSwingRecovery } from "./dealer-swing/useManualSwingRecovery";
@@ -2461,6 +2462,9 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
           {/* RIGHT COLUMN — Action Rail: Relief/Break Pool → Check-in/out → Quick actions */}
           <div className={cn("order-2 lg:order-none lg:col-span-4 space-y-4 min-h-0", mobileTab === "right" ? "" : "hidden md:block")}>
             <DealerSearchPanel value={tableSearch} onChange={setTableSearch} />
+            {(isAdmin || isClubAdmin || isClubOwner || isFloor) && (
+              <ScheduledRotationForecastCard clubId={filteredClubIds.length === 1 ? filteredClubIds[0] : null} nowMs={nowMs} />
+            )}
             <BreakPoolCard
               entries={breakPool ?? []}
               loading={breakPoolLoading}
