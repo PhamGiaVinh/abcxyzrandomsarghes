@@ -31,6 +31,13 @@ Red proof is missing RPC; current green proof includes races, idempotency,
 receipt recovery, wrong customer/club, role/session revocation and audit history.
 The reviewed local schema is not financial420/421 or hosted-privilege parity.
 
+`memberHandoff.waitAuthority.native.mjs` adds three actual lock-wait cases.
+The owned harness holds a member row, task row or request advisory lock, observes
+the RPC backend in `pg_blocking_pids`, then revokes the role or deletes the actual
+Auth session before releasing the lock. Create, claim and prior-receipt replay
+must return403 with task/revision/event data unchanged. These are customer
+handoff proofs; they do not qualify the separate PT421 salary authority package.
+
 Focused UI tests cover read failures/scope, late responses, storage failure,
 lost ACK with exact explicit retry, reload recovery and stale-revision rejection.
 Requests are journaled in localStorage before sending and protected by a Web Lock
@@ -46,8 +53,7 @@ Real component/AuthProvider/native backend browser checks cover390px/1280px,
 including lost ACK, tab closure/read-only recovery and cross-tab locking. This
 does not establish full Cashier/App navigation or hosted privilege parity.
 Open acceptance: final-schema/native integration; production release and served
-revision; long lists beyond the explicitly indicated first100; revoked authority
-while a writer waits. Clearing browser storage or changing devices can still
+revision; long lists beyond the explicitly indicated first100. Clearing browser storage or changing devices can still
 lose an unacknowledged client journal. Boss inbox,
 photo/CCCD editing and the overall reception workflow retain their separate
 acceptance criteria. This package does not claim full V03 completion.
