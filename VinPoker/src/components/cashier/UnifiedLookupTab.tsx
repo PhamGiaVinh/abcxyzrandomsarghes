@@ -13,6 +13,7 @@ import { Loader2, Search, Users as UsersIcon, IdCard, Phone, ExternalLink, Coins
 import { formatVND } from "@/lib/format";
 
 import { ClubPlayerPortrait } from "@/components/players/ClubPlayerPortrait";
+import MemberHandoffPanel from "./MemberHandoffPanel";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 
 type ClubRow = { id: string; name: string };
@@ -225,6 +226,7 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
                 {h.source === "club_member" && h.id && h.club_id && <ClubPlayerPortrait
                   key={JSON.stringify([user?.id, h.club_id, h.id])} client={supabase}
                   target={{ kind: "member", club: h.club_id, member: h.id }} name={h.full_name || "thành viên"} />}
+                {h.source === "club_member" && h.id && h.club_id && <MemberHandoffPanel clubId={h.club_id} memberId={h.id} />}
                 {userId && detailErrors[userId] && <p role="alert" className="text-xs text-destructive">{t("cashierLookup.detailsUnavailable")}</p>}
                 {deals.length > 0 && (
                   <div className="border-t pt-2 space-y-1.5">
