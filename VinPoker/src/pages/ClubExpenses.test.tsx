@@ -1,16 +1,36 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
+const f=vi.hoisted(()=>({requests:false,panel:vi.fn(),read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,isClubOwner:true})}));
-vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubExpenses:true}}));
+vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubExpenses:true,get clubExpenseRequestsV1(){return f.requests;}}}));
+vi.mock('@/components/club-expenses/ExpenseRequestsPanel',()=>({ExpenseRequestsPanel:(props:any)=>{f.panel(props);return <button onClick={()=>props.onOpenLedger({expenseId:'receipt-test',incurredAt:'2026-11-30T17:30:00Z'})}>Mở chứng từ TEST</button>;}}));
 vi.mock('@/lib/clubExpenses/dataSource',()=>({clubExpensesSource:()=> 'live'}));
 vi.mock('@/hooks/clubExpenses/useExpenseClubs',()=>({useExpenseClubs:()=>({data:f.clubs,isLoading:false,isError:f.clubError,refetch:vi.fn()})}));
 vi.mock('@/hooks/clubExpenses/useClubExpenses',()=>({useClubExpenses:(...args:unknown[])=>{f.read(...args);return f.summary;},useRecordClubExpense:()=>({isPending:false,mutateAsync:f.write,pendingInput:f.pendingInput,contextKey:'LOCAL_TEST'})}));
 import ClubExpenses from './ClubExpenses';
-beforeEach(()=>{f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
+beforeEach(()=>{f.requests=false;f.panel.mockReset();f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubExpenses/></MemoryRouter>);
+it('leaves the pending request workflow unmounted while its flag is off',()=>{
+ mount();expect(f.panel).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Đề nghị chi phí'})).toBeNull();
+});
+it('opens the receipt in the same club and Vietnam accounting month and focuses its actual ledger row',async()=>{
+ f.requests=true;
+ f.summary={...f.summary,isError:false,data:{rows:[{id:'receipt-test',category:'misc',amountVnd:10000,paymentStatus:'paid',paymentSource:'cash',description:'LOCAL TEST receipt',incurredAt:'2026-11-30T17:30:00Z'}],totalVnd:10000,paidVnd:10000,unpaidVnd:0}};
+ mount();fireEvent.click(screen.getByRole('button',{name:'Đề nghị chi phí'}));
+ expect(f.panel.mock.calls.at(-1)?.[0].clubId).toBe('club-a');
+ fireEvent.click(screen.getByRole('button',{name:'Mở chứng từ TEST'}));
+ expect(f.read).toHaveBeenLastCalledWith('live','club-a','2026-11-30T17:00:00.000Z','2026-12-31T17:00:00.000Z');
+ await waitFor(()=>expect(document.activeElement?.getAttribute('data-expense-id')).toBe('receipt-test'));
+ expect(screen.queryByRole('button',{name:'Mở chứng từ TEST'})).toBeNull();
+});
+it('reports a receipt not yet observed in the ledger instead of claiming successful handoff',()=>{
+ f.requests=true;f.summary={...f.summary,isError:false,data:{rows:[],totalVnd:0,paidVnd:0,unpaidVnd:0}};
+ mount();fireEvent.click(screen.getByRole('button',{name:'Đề nghị chi phí'}));fireEvent.click(screen.getByRole('button',{name:'Mở chứng từ TEST'}));
+ expect(screen.getByRole('status').textContent).toContain('Chưa quan sát được chứng từ');
+ fireEvent.click(screen.getByRole('button',{name:'Tải lại sổ'}));expect(f.summary.refetch).toHaveBeenCalledTimes(1);
+});
 it('does not render a failed expense read as verified zero or empty history',()=>{
  mount();expect(screen.getByRole('alert').textContent).toContain('Không xác minh được sổ chi phí');expect(screen.queryByText('Chưa có chi phí trong tháng này.')).toBeNull();expect(screen.getAllByText('Chưa xác minh')).toHaveLength(4);expect((screen.getByRole('button',{name:'Ghi chi phí'}) as HTMLButtonElement).disabled).toBe(true);
 });
