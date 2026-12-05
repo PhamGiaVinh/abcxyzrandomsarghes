@@ -159,6 +159,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   const [backDesignUrl, setBackDesignUrl] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const printInFlight = useRef(false);
   const clubMap = useMemo(() => Object.fromEntries(clubs.map((c) => [c.id, c])), [clubs]);
 
   useEffect(() => {
@@ -373,32 +374,39 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   };
 
   const saveMemberEdits = async () => {
-    if (!member) return;
+    if (!member) return false;
     const newName = editFullName.trim();
     const newCard = editMemberCardId.trim();
-    if (!newName || !newCard) { toast.error("Họ tên và mã thẻ không được để trống"); return; }
-    if (newName === (member.full_name ?? "") && newCard === member.member_card_id) return;
+    if (!newName || !newCard) { toast.error("Họ tên và mã thẻ không được để trống"); return false; }
+    if (newName === (member.full_name ?? "") && newCard === member.member_card_id) return true;
     setSavingMember(true);
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("club_members")
         .update({ full_name: newName, member_card_id: newCard })
-        .eq("id", member.id);
+        .eq("id", member.id)
+        .eq("club_id", member.club_id)
+        .select("id, club_id, member_card_id, full_name, player_user_id")
+        .single();
       if (error) throw error;
-      setMember({ ...member, full_name: newName, member_card_id: newCard });
+      if (!data) return false;
+      setMember(data);
       toast.success("Đã cập nhật hội viên");
+      return true;
     } catch (e) {
       toast.error(errorMessage(e, "Không cập nhật được hội viên"));
+      return false;
     } finally {
       setSavingMember(false);
     }
   };
 
   const printAndLog = async () => {
-    if (!member) return;
-    await saveMemberEdits();
+    if (!member || printInFlight.current || savingMember) return;
+    printInFlight.current = true;
     setPrinting(true);
     try {
+      if (!(await saveMemberEdits())) return;
       // Best-effort audit log — NEVER blocks printing. The physical card is the cashier's real job;
       // if card_reissue_log isn't applied yet (or a permission issue), we still print and just warn.
       const { data: u } = await supabase.auth.getUser();
@@ -431,6 +439,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       toast.warning("Đang in. " + errorMessage(e, ""));
       setTimeout(() => window.print(), 120);
     } finally {
+      printInFlight.current = false;
       setPrinting(false);
     }
   };
@@ -645,7 +654,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
                 placeholder="VD: thẻ mất, thẻ hỏng, đổi thông tin…" className="mt-1" />
             </div>
             <div className="flex gap-2">
-              <Button onClick={printAndLog} disabled={printing} className="flex-1">
+              <Button onClick={printAndLog} disabled={printing || savingMember} className="flex-1">
                 {printing ? <RefreshCw className="w-4 h-4 animate-spin mr-1" /> : <Printer className="w-4 h-4 mr-1" />}
                 Lưu, ghi log &amp; In 2 mặt
               </Button>
