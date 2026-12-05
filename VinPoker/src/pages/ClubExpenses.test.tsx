@@ -1,5 +1,5 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {MemoryRouter,Route,Routes} from 'react-router-dom';
+import {Link,MemoryRouter,Route,Routes} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({rolesLoading:false,owner:true,requests:false,panel:vi.fn(),read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,rolesLoading:f.rolesLoading,isClubOwner:f.owner})}));
@@ -12,6 +12,22 @@ import ClubExpenses from './ClubExpenses';
 beforeEach(()=>{f.rolesLoading=false;f.owner=true;f.requests=false;f.panel.mockReset();f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubExpenses/></MemoryRouter>);
+it('opens the exact club and Vietnam month linked from the owner report',()=>{
+ f.clubs.push({id:'club-b',name:'LOCAL TEST B'});render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-b&month=2026-10']}><ClubExpenses/></MemoryRouter>);
+ expect(f.read).toHaveBeenLastCalledWith('live','club-b','2026-09-30T17:00:00.000Z','2026-10-31T17:00:00.000Z');
+});
+it('does not substitute another club when the linked club is not currently verified',()=>{
+ render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-unverified&month=2026-10']}><ClubExpenses/></MemoryRouter>);expect(f.read.mock.calls.at(-1)?.[1]).toBeNull();expect(screen.queryByRole('button',{name:'Ghi chi phí'})).toBeNull();
+});
+it('applies a new linked month when navigation reuses the mounted ledger page',()=>{
+ render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-a&month=2026-10']}><Link to='/club/admin/expenses?club=club-a&month=2026-11'>TEST next linked month</Link><ClubExpenses/></MemoryRouter>);
+ fireEvent.click(screen.getByRole('button',{name:'Tháng trước'}));expect(f.read.mock.calls.at(-1)?.[2]).toBe('2026-08-31T17:00:00.000Z');
+ fireEvent.click(screen.getByRole('link',{name:'TEST next linked month'}));expect(f.read).toHaveBeenLastCalledWith('live','club-a','2026-10-31T17:00:00.000Z','2026-11-30T17:00:00.000Z');
+});
+it('rejects an invalid linked month without reading another financial period',()=>{
+ render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-a&month=2026-13']}><ClubExpenses/></MemoryRouter>);
+ expect(f.read.mock.calls.at(-1)?.[1]).toBeNull();expect(screen.getByRole('alert').textContent).toContain('Tháng trong liên kết không hợp lệ');expect(screen.queryByRole('button',{name:'Ghi chi phí'})).toBeNull();
+});
 it('waits for verified roles on a persisted-session direct route instead of redirecting its owner',()=>{
  f.rolesLoading=true;f.owner=false;
  const page=()=> <MemoryRouter initialEntries={['/club/admin/expenses']}><Routes><Route path='/club/admin/expenses' element={<ClubExpenses/>}/><Route path='/club/admin' element={<p>TEST unauthorized redirect</p>}/></Routes></MemoryRouter>;

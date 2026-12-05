@@ -40,6 +40,8 @@ function currentMonthKey(): string {
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
   const { loading: authLoading, rolesLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
   const [searchParams] = useSearchParams();
+  const linkedMonth=searchParams.get('month'),linkedMonthValid=linkedMonth===null||/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(linkedMonth);
+  const requestedClubId=scopedClubId??searchParams.get('club')??undefined;
   const source = clubExpensesSource();
   const preview = source === "mock";
   const mockPreview = preview && searchParams.get("preview") === "mock";
@@ -48,16 +50,20 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   const previewAllowed = isAdmin || isClubOwner;
   const allowed = FEATURES.clubExpenses ? liveAllowed : previewAllowed || mockPreview;
   const [clubId, setClubId] = useState<string>("");
-  const [monthKey, setMonthKey] = useState(currentMonthKey);
+  const initialMonth=linkedMonthValid&&linkedMonth!==null?linkedMonth:currentMonthKey();
+  const [monthSelection,setMonthSelection]=useState({link:linkedMonth,value:initialMonth});
+  const monthKey=monthSelection.link===linkedMonth?monthSelection.value:initialMonth;
+  const setMonthKey=(value:React.SetStateAction<string>)=>setMonthSelection(previous=>({link:linkedMonth,
+    value:typeof value==='function'?value(previous.link===linkedMonth?previous.value:initialMonth):value}));
   const [requestsOpen,setRequestsOpen]=useState(false),[focusedExpense,setFocusedExpense]=useState<string|null>(null);
   const ledgerRoot=useRef<HTMLDivElement|null>(null);
   const requestMode=FEATURES.clubExpenseRequestsV1&&!preview&&requestsOpen;
   const { from, to } = useMemo(() => monthBounds(monthKey), [monthKey]);
   const clubsQuery = useExpenseClubs(source, allowed);
   const clubs = clubsQuery.isError ? [] : clubsQuery.data ?? [];
-  const activeClubId = scopedClubId === undefined
+  const activeClubId = !linkedMonthValid?null:requestedClubId === undefined
     ? (clubs.some(c=>c.id===clubId) ? clubId : clubs[0]?.id ?? null)
-    : clubs.find((club) => club.id === scopedClubId)?.id ?? null;
+    : clubs.find((club) => club.id === requestedClubId)?.id ?? null;
   const expensesQuery = useClubExpenses(source, activeClubId, from, to);
   const recordExpense = useRecordClubExpense(source, activeClubId, from, to);
 
@@ -121,11 +127,13 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
         <Card role="alert" className="p-4 border-destructive/40 text-sm">
           Không tải được danh sách CLB. <Button variant="outline" size="sm" onClick={()=>void clubsQuery.refetch()}>Thử lại</Button>
         </Card>
+      ) : !linkedMonthValid ? (
+        <Card role="alert" className="p-6 text-sm">Tháng trong liên kết không hợp lệ. Hãy mở lại sổ từ báo cáo của CLB.</Card>
       ) : !activeClubId ? (
-        <Card className="p-6 border-border text-sm text-muted-foreground">Bạn chưa có CLB hoặc quyền thu ngân để ghi chi phí.</Card>
+        <Card className="p-6 border-border text-sm text-muted-foreground">{requestedClubId===undefined?'Bạn chưa có CLB hoặc quyền thu ngân để ghi chi phí.':'Không xác minh được CLB trong liên kết hoặc quyền truy cập hiện tại.'}</Card>
       ) : requestMode ? (
         <div className="space-y-3">
-          {scopedClubId===undefined&&clubs.length>1&&<Select value={activeClubId} onValueChange={setClubId}>
+          {requestedClubId===undefined&&clubs.length>1&&<Select value={activeClubId} onValueChange={setClubId}>
             <SelectTrigger aria-label="CLB cho đề nghị" className="w-full sm:w-64"><SelectValue/></SelectTrigger>
             <SelectContent>{clubs.map(club=><SelectItem key={club.id} value={club.id}>{club.name}</SelectItem>)}</SelectContent>
           </Select>}
@@ -152,7 +160,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
                   <h2 className="text-sm font-bold text-foreground">Chi tiết tháng</h2>
                   <p className="text-[12px] text-muted-foreground">{activeClub?.name ?? "Chưa chọn CLB"}</p>
                 </div>
-                {scopedClubId === undefined && clubs.length > 1 && (
+                {requestedClubId === undefined && clubs.length > 1 && (
                   <div className="w-full sm:w-64">
                     <Select value={activeClubId ?? ""} onValueChange={setClubId}>
                       <SelectTrigger className="bg-background border-border">
