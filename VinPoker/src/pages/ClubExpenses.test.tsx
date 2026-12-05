@@ -1,17 +1,23 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({requests:false,panel:vi.fn(),read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
-vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,isClubOwner:true})}));
+const f=vi.hoisted(()=>({rolesLoading:false,owner:true,requests:false,panel:vi.fn(),read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,rolesLoading:f.rolesLoading,isClubOwner:f.owner})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubExpenses:true,get clubExpenseRequestsV1(){return f.requests;}}}));
 vi.mock('@/components/club-expenses/ExpenseRequestsPanel',()=>({ExpenseRequestsPanel:(props:any)=>{f.panel(props);return <button onClick={()=>props.onOpenLedger({expenseId:'receipt-test',incurredAt:'2026-11-30T17:30:00Z'})}>Mở chứng từ TEST</button>;}}));
 vi.mock('@/lib/clubExpenses/dataSource',()=>({clubExpensesSource:()=> 'live'}));
 vi.mock('@/hooks/clubExpenses/useExpenseClubs',()=>({useExpenseClubs:()=>({data:f.clubs,isLoading:false,isError:f.clubError,refetch:vi.fn()})}));
 vi.mock('@/hooks/clubExpenses/useClubExpenses',()=>({useClubExpenses:(...args:unknown[])=>{f.read(...args);return f.summary;},useRecordClubExpense:()=>({isPending:false,mutateAsync:f.write,pendingInput:f.pendingInput,contextKey:'LOCAL_TEST'})}));
 import ClubExpenses from './ClubExpenses';
-beforeEach(()=>{f.requests=false;f.panel.mockReset();f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
+beforeEach(()=>{f.rolesLoading=false;f.owner=true;f.requests=false;f.panel.mockReset();f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubExpenses/></MemoryRouter>);
+it('waits for verified roles on a persisted-session direct route instead of redirecting its owner',()=>{
+ f.rolesLoading=true;f.owner=false;
+ const page=()=> <MemoryRouter initialEntries={['/club/admin/expenses']}><Routes><Route path='/club/admin/expenses' element={<ClubExpenses/>}/><Route path='/club/admin' element={<p>TEST unauthorized redirect</p>}/></Routes></MemoryRouter>;
+ const v=render(page());expect(screen.queryByText('TEST unauthorized redirect')).toBeNull();
+ f.rolesLoading=false;f.owner=true;v.rerender(page());expect(screen.getByRole('heading',{name:'Sổ chi phí',exact:true})).toBeTruthy();
+});
 it('leaves the pending request workflow unmounted while its flag is off',()=>{
  mount();expect(f.panel).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Đề nghị chi phí'})).toBeNull();
 });

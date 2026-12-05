@@ -38,7 +38,7 @@ function currentMonthKey(): string {
 }
 
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
-  const { loading: authLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
+  const { loading: authLoading, rolesLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
   const [searchParams] = useSearchParams();
   const source = clubExpensesSource();
   const preview = source === "mock";
@@ -71,7 +71,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
     row?.scrollIntoView?.({block:'center'});row?.focus({preventScroll:true});
   },[requestMode,focusedExpense,expensesQuery.data,expensesQuery.isError]);
 
-  if (authLoading || clubsQuery.isLoading) return <ExpensesSkeleton />;
+  if (authLoading || rolesLoading || clubsQuery.isLoading) return <ExpensesSkeleton />;
   // Embedded (accountant workspace): the parent already gates access — never redirect.
   if (!allowed && !embedded) return <Navigate to="/club/admin" replace />;
 
