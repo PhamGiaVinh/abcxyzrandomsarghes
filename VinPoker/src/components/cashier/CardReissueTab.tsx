@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,6 +137,7 @@ function CustomCardImage({ url, label }: { url: string; label: string }) {
 }
 
 export default function CardReissueTab({ clubIds, clubs }: Props) {
+  const { user, session, loading: authLoading } = useAuth();
   const [scan, setScan] = useState("");
   const [scanOpen, setScanOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -160,10 +162,30 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const printInFlight = useRef(false);
+  const clubScope = [...clubIds].sort().join(",");
+  const context = useMemo(() => ({ active: true }), [clubScope, user?.id, session?.access_token, authLoading]);
+  const latestContext = useRef(context);
+  latestContext.current = context;
+  const isCurrent = (attempt: typeof context) => attempt.active && latestContext.current === attempt && !authLoading;
   const clubMap = useMemo(() => Object.fromEntries(clubs.map((c) => [c.id, c])), [clubs]);
 
   useEffect(() => {
-    if (!targetClubId && clubIds[0]) setTargetClubId(clubIds[0]);
+    context.active = true;
+    setMember(null);
+    setEditFullName("");
+    setEditMemberCardId("");
+    setReason("");
+    setScan("");
+    setLogs(null);
+    setLoading(false);
+    setSavingMember(false);
+    setPrinting(false);
+    printInFlight.current = false;
+    return () => { context.active = false; };
+  }, [context]);
+
+  useEffect(() => {
+    if (!clubIds.includes(targetClubId)) setTargetClubId(clubIds[0] ?? "");
   }, [clubIds, targetClubId]);
 
   useEffect(() => {
@@ -183,6 +205,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   }, [member]);
 
   const loadLogs = useCallback(async () => {
+    const attempt = context;
+    if (!attempt.active || latestContext.current !== attempt || authLoading) return;
     if (!clubIds.length) { setLogs([]); return; }
     // card_reissue_log is not in the generated types until the migration is applied → cast.
     const { data, error } = await (supabase as any)
@@ -191,6 +215,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       .in("club_id", clubIds)
       .order("created_at", { ascending: false })
       .limit(20);
+    if (!attempt.active || latestContext.current !== attempt) return;
     if (error) {
       if (isMissingTable(error)) { setLogAvailable(false); setLogs([]); return; }
       setLogs([]);
@@ -198,15 +223,17 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
     }
     setLogAvailable(true);
     setLogs((data ?? []) as LogRow[]);
-  }, [clubIds]);
+  }, [clubIds, context, authLoading]);
 
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
 
   const autoEnroll = async (userId: string): Promise<MemberRow | null> => {
+    const attempt = context;
+    if (!isCurrent(attempt)) return null;
     const clubId = targetClubId || clubIds[0];
-    if (!clubId) {
+    if (!clubId || !clubIds.includes(clubId)) {
       toast.error("Chưa chọn CLB để tạo hội viên");
       return null;
     }
@@ -215,6 +242,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       .select("display_name, phone")
       .eq("user_id", userId)
       .maybeSingle();
+
+    if (!isCurrent(attempt)) return null;
 
     const fullName = profile?.display_name?.trim() || "Hội viên mới";
     const d = new Date();
@@ -239,6 +268,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       .select("id, club_id, member_card_id, full_name, player_user_id")
       .single();
 
+    if (!isCurrent(attempt)) return null;
+
     if (error) {
       toast.error(`Không thể tạo hội viên: ${error.message}`);
       return null;
@@ -248,6 +279,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   };
 
   const lookup = async (text: string) => {
+    const attempt = context;
+    if (!isCurrent(attempt) || printInFlight.current || savingMember) return;
     const parsed = parseScannedText(text);
     if (!parsed.value) {
       toast.error("Mã trống");
@@ -271,13 +304,14 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       }
 
       const { data, error } = await query.maybeSingle();
+      if (!isCurrent(attempt)) return;
       if (error) throw error;
 
       let row = data as MemberRow | null;
 
       if (!row && parsed.kind === "user_id") {
         row = await autoEnroll(parsed.value);
-        if (!row) return;
+        if (!row || !isCurrent(attempt)) return;
       }
 
       if (!row) {
@@ -290,9 +324,10 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       setEditMemberCardId(row.member_card_id);
       setReissueCode(buildReissueCode());
     } catch (e: unknown) {
+      if (!isCurrent(attempt)) return;
       toast.error(errorMessage(e, "Lỗi tra cứu"));
     } finally {
-      setLoading(false);
+      if (isCurrent(attempt)) setLoading(false);
     }
   };
 
@@ -374,7 +409,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   };
 
   const saveMemberEdits = async () => {
-    if (!member) return false;
+    const attempt = context;
+    if (!member || !isCurrent(attempt)) return false;
     const newName = editFullName.trim();
     const newCard = editMemberCardId.trim();
     if (!newName || !newCard) { toast.error("Họ tên và mã thẻ không được để trống"); return false; }
@@ -388,28 +424,46 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
         .eq("club_id", member.club_id)
         .select("id, club_id, member_card_id, full_name, player_user_id")
         .single();
+      if (!isCurrent(attempt)) return false;
       if (error) throw error;
       if (!data) return false;
       setMember(data);
       toast.success("Đã cập nhật hội viên");
       return true;
     } catch (e) {
+      if (!isCurrent(attempt)) return false;
       toast.error(errorMessage(e, "Không cập nhật được hội viên"));
       return false;
     } finally {
-      setSavingMember(false);
+      if (isCurrent(attempt)) setSavingMember(false);
     }
   };
 
   const printAndLog = async () => {
-    if (!member || printInFlight.current || savingMember) return;
+    const attempt = context;
+    if (!member || !isCurrent(attempt) || printInFlight.current || savingMember) return;
     printInFlight.current = true;
     setPrinting(true);
+    let printScheduled = false;
+    const schedulePrint = () => {
+      printScheduled = true;
+      setTimeout(() => {
+        try {
+          if (isCurrent(attempt)) window.print();
+        } finally {
+          if (isCurrent(attempt)) {
+            printInFlight.current = false;
+            setPrinting(false);
+          }
+        }
+      }, 120);
+    };
     try {
-      if (!(await saveMemberEdits())) return;
+      if (!(await saveMemberEdits()) || !isCurrent(attempt)) return;
       // Best-effort audit log — NEVER blocks printing. The physical card is the cashier's real job;
       // if card_reissue_log isn't applied yet (or a permission issue), we still print and just warn.
       const { data: u } = await supabase.auth.getUser();
+      if (!isCurrent(attempt) || u.user?.id !== user?.id) return;
       const uid = u.user?.id ?? null;
       if (uid) {
         const { error } = await (supabase as any).from("card_reissue_log").insert({
@@ -420,6 +474,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
           reason: reason.trim() || null,
           reissued_by: uid,
         });
+        if (!isCurrent(attempt)) return;
         if (error) {
           if (isMissingTable(error)) {
             setLogAvailable(false);
@@ -434,13 +489,16 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
         }
       }
       // ALWAYS open the print dialog.
-      setTimeout(() => window.print(), 120);
+      schedulePrint();
     } catch (e: unknown) {
+      if (!isCurrent(attempt)) return;
       toast.warning("Đang in. " + errorMessage(e, ""));
-      setTimeout(() => window.print(), 120);
+      schedulePrint();
     } finally {
-      printInFlight.current = false;
-      setPrinting(false);
+      if (!printScheduled && isCurrent(attempt)) {
+        printInFlight.current = false;
+        setPrinting(false);
+      }
     }
   };
 
@@ -455,7 +513,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   };
 
   return (
-    <div className="space-y-4">
+    <fieldset className="min-w-0 space-y-4" disabled={printing || savingMember}>
       {/* Hidden printable cards — both sides */}
       <div className="card-print-only fixed inset-0 z-[9999] hidden bg-white">
         <div className="card-print-page">
@@ -578,12 +636,12 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
               <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Mặt trước</div>
               <div>
                 <Label className="text-xs">Họ và tên</Label>
-                <Input value={editFullName} onChange={(e) => setEditFullName(e.target.value)} disabled={!member}
+                <Input value={editFullName} onChange={(e) => setEditFullName(e.target.value)} disabled={!member || printing || savingMember}
                   placeholder={member ? "" : "Quét QR để hiển thị tên"} className="mt-1" />
               </div>
               <div>
                 <Label className="text-xs">Mã thẻ</Label>
-                <Input value={editMemberCardId} onChange={(e) => setEditMemberCardId(e.target.value)} disabled={!member}
+                <Input value={editMemberCardId} onChange={(e) => setEditMemberCardId(e.target.value)} disabled={!member || printing || savingMember}
                   className="mt-1 font-mono" />
               </div>
               {member && (
@@ -702,6 +760,6 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       </Card>
 
       <QrScanDialog open={scanOpen} onOpenChange={setScanOpen} onResult={(text) => lookup(text)} />
-    </div>
+    </fieldset>
   );
 }
