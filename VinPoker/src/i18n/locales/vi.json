@@ -2076,7 +2076,8 @@
   },
   "cashierLookup": {
     "searchUnavailable": "Không tải được kết quả tra cứu. Chưa thể xác minh dữ liệu; hãy thử lại.",
-    "detailsUnavailable": "Không tải đủ thông tin deal hoặc lịch sử hồ sơ. Dữ liệu chưa được xác minh; hãy thử lại."
+    "detailsUnavailable": "Không tải đủ thông tin deal hoặc lịch sử hồ sơ. Dữ liệu chưa được xác minh; hãy thử lại.",
+    "avatarUnavailable": "Chưa tải được ảnh tài khoản liên kết."
   },
   "financeRead": {
     "missingEventStart": "Có giải đã phát sinh tiền nhưng thiếu ngày bắt đầu. Hãy xác minh ngày tổ chức của giải để xác định kỳ báo cáo.",

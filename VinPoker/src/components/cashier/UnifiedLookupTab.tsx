@@ -13,6 +13,7 @@ import { Loader2, Search, Users as UsersIcon, IdCard, Phone, ExternalLink, Coins
 import { formatVND } from "@/lib/format";
 
 import { ClubPlayerPortrait } from "@/components/players/ClubPlayerPortrait";
+import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 
 type ClubRow = { id: string; name: string };
 
@@ -43,6 +44,7 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
   const [resultContext, setResultContext] = useState<object | null>(null);
   const [searchError, setSearchError] = useState(false);
   const [detailErrors, setDetailErrors] = useState<Record<string, boolean>>({});
+  const [avatarErrors, setAvatarErrors] = useState<Set<string>>(new Set());
   const [term, setTerm] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<MemberHit[] | null>(null);
@@ -67,7 +69,7 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
     const current = () => activeContext.current === context && sequence.current === request;
     setResultContext(context);
     setBusy(true); setResults(null); setDealsByUser({}); setProfileLogsByUser({});
-    setSearchError(false); setDetailErrors({}); setExpandedLogs(new Set());
+    setSearchError(false); setDetailErrors({}); setAvatarErrors(new Set()); setExpandedLogs(new Set());
     const like = `%${s}%`;
     try {
     // 1) club_members scoped to cashier's clubs
@@ -102,6 +104,23 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
     const linkedUserIds = new Set(cmHits.map((m) => m.player_user_id).filter(Boolean));
     const dedup = merged.filter((h) => h.source === "club_member" || !linkedUserIds.has(h.user_id));
     setResults(dedup);
+    const missingAvatarIds = [...linkedUserIds].filter(uid => !avatarByUserId.has(uid));
+    const loadLinkedAvatars = async () => {
+      if (!missingAvatarIds.length) return;
+      try {
+        const { data, error } = await observeTrackerContextRead(supabase.from("profiles")
+          .select("user_id, avatar_url").in("user_id", missingAvatarIds).limit(missingAvatarIds.length));
+        if (!current()) return;
+        if (error || !Array.isArray(data)) throw new Error("Linked avatar read unavailable");
+        for (const profile of data) {
+          if (missingAvatarIds.includes(profile.user_id)) avatarByUserId.set(profile.user_id, profile.avatar_url);
+        }
+        setResults(dedup.map(hit => hit.source === "club_member"
+          ? { ...hit, avatar_url: avatarByUserId.get(hit.player_user_id) } : hit));
+      } catch {
+        if (current()) setAvatarErrors(new Set(missingAvatarIds));
+      }
+    };
 
     // Fetch active deals for each linked player
     const userIds = Array.from(new Set([
@@ -111,7 +130,7 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
     const dealMap: Record<string, any[]> = {};
     const logMap: Record<string, any[]> = {};
     const errors: Record<string, boolean> = {};
-      await Promise.all(userIds.map(async (uid) => {
+      await Promise.all([loadLinkedAvatars(), ...userIds.map(async (uid) => {
         if (!current()) return;
         try {
         const [dealRes, logRes] = await Promise.all([
@@ -123,7 +142,7 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
       if (logRes.error || !Array.isArray(logRes.data)) errors[uid] = true;
       else logMap[uid] = logRes.data;
         } catch { errors[uid] = true; }
-    }));
+    })]);
     if (!current()) return;
     setDealsByUser(dealMap);
     setProfileLogsByUser(logMap);
@@ -200,6 +219,8 @@ export default function UnifiedLookupTab({ clubIds, clubs }: { clubIds: string[]
                     </Button>
                   )}
                 </div>
+
+                {userId && avatarErrors.has(userId) && <p role="status" className="text-xs text-muted-foreground">{t("cashierLookup.avatarUnavailable")}</p>}
 
                 {h.source === "club_member" && h.id && h.club_id && <ClubPlayerPortrait
                   key={JSON.stringify([user?.id, h.club_id, h.id])} client={supabase}
