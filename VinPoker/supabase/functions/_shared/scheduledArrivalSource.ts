@@ -14,7 +14,7 @@ const SELECT = `id,club_id,work_date,status,published_at,
     id,club_id,run_id,dealer_id,work_date,scheduled_start_at,scheduled_end_at,status,checked_in_at,
     dealer:dealers!dealer_shift_assignments_dealer_id_fkey(
       id,club_id,full_name,tier,skills,status,deleted_at,
-      attendance:${attendance}(id,dealer_id,status,check_out_time),attendance_count:${attendance}(count),
+      attendance:${attendance}(id,dealer_id,status,check_in_time,check_out_time),attendance_count:${attendance}(count),
       pool_blocking_assignments:${poolAssignments}(id,dealer_id,status,released_at),pool_blocking_assignment_count:${poolAssignments}(count)),
     late_events:${events}(id,club_id,assignment_id,dealer_id,event_type),late_event_count:${events}(count))`;
 const states = ["published", "confirmed", "checked_in", "closed"];
@@ -57,7 +57,7 @@ function embeddedRows(data: unknown, summary: unknown): Record<string, unknown>[
 export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "from">, clubId: string, nowMs: number): Promise<{
   arrivals: ScheduledDealerArrival[];
   checkedInScheduledDealerIds: string[];
-  /** Raw admission blockers from222: ANY checked_in status or active unreleased assignment. Not complete eligibility. */
+  /**222 admission blockers plus14 attendance overlap at the planned arrival. Not complete eligibility. */
   poolEntryBlockerDealerIds: string[];
   /** null when there is no published-run parent to observe the club; [] means observed zero. */
   openLegacyShifts: { id: string; startTime: string; endTime: string }[] | null;
@@ -76,7 +76,10 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
         .lte(`${alias}.scheduled_start_at`, new Date(horizon).toISOString());
     }
     for (const alias of ["assignments.dealer.attendance", "assignments.dealer.attendance_count"]) {
-      query = query.eq(`${alias}.status`, "checked_in");
+      query = query.in(`${alias}.status`, ["checked_in", "checked_out"])
+        // Keep ANY checked_in status for222. Closed histories only need reading
+        // if they can still overlap a future [arrival,infinity) interval.
+        .or(`status.eq.checked_in,check_out_time.is.null,check_out_time.gt.${new Date(nowMs).toISOString()}`, { referencedTable: alias });
     }
     // _enter_dealer_pool blocks these by dealer_id, without a club or orphan
     // exception. Keep stricter admission facts distinct from rotation supply.
@@ -133,10 +136,18 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
         const seenAttendance = new Set<string>();
         for (const att of embeddedRows(dealer.attendance, dealer.attendance_count)) {
           if (!text(att.id) || seenAttendance.has(att.id) || att.dealer_id !== dealer.id
-            || att.status !== "checked_in") return unavailable();
-          if (att.check_out_time !== null) timestamp(att.check_out_time);
-          seenAttendance.add(att.id); poolEntryBlockers.add(row.dealer_id);
-          if (att.check_out_time === null) checkedIn.add(row.dealer_id);
+            || !["checked_in", "checked_out"].includes(String(att.status))) return unavailable();
+          const enteredAt = att.check_in_time === null ? null : timestamp(att.check_in_time);
+          const exitedAt = att.check_out_time === null ? null : timestamp(att.check_out_time);
+          if (enteredAt !== null && exitedAt !== null && exitedAt < enteredAt) return unavailable();
+          seenAttendance.add(att.id);
+          // Match14's tstzrange(...,...,'[)'): an empty finite interval never
+          // overlaps, and an end exactly at the new start does not overlap.
+          const nonempty = enteredAt === null || exitedAt === null || exitedAt > enteredAt;
+          if (att.status === "checked_in" || (nonempty && (exitedAt === null || exitedAt > startAtMs))) {
+            poolEntryBlockers.add(row.dealer_id);
+          }
+          if (att.status === "checked_in" && att.check_out_time === null) checkedIn.add(row.dealer_id);
         }
         const seenBlockingAssignments = new Set<string>();
         for (const assignment of embeddedRows(dealer.pool_blocking_assignments, dealer.pool_blocking_assignment_count)) {

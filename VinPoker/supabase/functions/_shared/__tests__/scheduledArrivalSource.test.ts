@@ -20,7 +20,7 @@ type Fixture = ReturnType<typeof run>;
 function admin(data: unknown, count: number | null = Array.isArray(data) ? data.length : null, error: unknown = null) {
   const ops: [string, ...unknown[]][] = [];
   const query: Record<string, unknown> = { then(resolve: (x: unknown) => unknown) { return Promise.resolve({ data, count, error }).then(resolve); } };
-  for (const name of ["select", "eq", "in", "lte", "gt", "is"]) query[name] = (...args: unknown[]) => { ops.push([name, ...args]); return query; };
+  for (const name of ["select", "eq", "in", "lte", "gt", "is", "or"]) query[name] = (...args: unknown[]) => { ops.push([name, ...args]); return query; };
   return { client: { from(table: string) { ops.push(["from", table]); return query; } }, ops };
 }
 async function load(data: unknown, count?: number | null, error?: unknown) {
@@ -84,7 +84,7 @@ Deno.test("scheduled source: persisted late marker and actual open attendance st
   const x = run(), row = x.assignments[0];
   row.late_events = [{ id: "late-1", assignment_id: row.id, club_id: "club-1", dealer_id: "dealer-1", event_type: "late" }];
   row.late_event_count[0].count = 1;
-  row.dealer.attendance = [{ id: "attendance-1", dealer_id: "dealer-1", status: "checked_in", check_out_time: null }];
+  row.dealer.attendance = [{ id: "attendance-1", dealer_id: "dealer-1", status: "checked_in", check_in_time: null, check_out_time: null }];
   row.dealer.attendance_count[0].count = 1;
   const { result } = await load([x]);
   assert(result.arrivals[0].late && result.arrivals[0].arrivalAtMs === null, "late event is not payroll arrival");
@@ -105,7 +105,7 @@ Deno.test("scheduled source: malformed late/attendance relationship cannot pass 
 });
 Deno.test("scheduled source: ANY checked-in status blocks pool entry even with a checkout timestamp", async () => {
   const x = run(), dealer = x.assignments[0].dealer;
-  dealer.attendance = [{ id: "attendance-1", dealer_id: "dealer-1", status: "checked_in", check_out_time: "2026-12-04T16:00:00Z" }];
+  dealer.attendance = [{ id: "attendance-1", dealer_id: "dealer-1", status: "checked_in", check_in_time: null, check_out_time: "2026-12-04T16:00:00Z" }];
   dealer.attendance_count[0].count = 1;
   const { result } = await load([x]);
   assert(JSON.stringify((result as unknown as { poolEntryBlockerDealerIds: string[] }).poolEntryBlockerDealerIds) === '["dealer-1"]', "matches _enter_dealer_pool ANY checked-in guard");
@@ -134,6 +134,25 @@ Deno.test("scheduled source: open legacy shifts are complete observations, never
   assert(result.arrivals[0].eligibility.state === "unavailable", "one shift alone is not complete eligibility");
   const empty = (await load([])).result as unknown as { openLegacyShifts: unknown };
   assert(empty.openLegacyShifts === null, "no published source is not proof of zero open shifts");
+});
+Deno.test("scheduled source: closed attendance can block a projected open interval", async () => {
+  for (const checkOut of [null, "2026-12-04T18:00:00Z"]) {
+    const x = run(), dealer = x.assignments[0].dealer;
+    dealer.attendance = [{ id: "closed-1", dealer_id: "dealer-1", status: "checked_out", check_in_time: "2026-12-04T16:00:00Z", check_out_time: checkOut }];
+    dealer.attendance_count[0].count = 1;
+    const { result } = await load([x]);
+    assert(JSON.stringify(result.poolEntryBlockerDealerIds) === '["dealer-1"]', "matches actual14 overlap trigger, not just222 checked-in guard");
+    assert(result.checkedInScheduledDealerIds.length === 0, "closed interval is not an open checked-in attendance");
+  }
+});
+Deno.test("scheduled source: half-open and empty closed intervals do not invent blockers", async () => {
+  for (const [start, end] of [["2026-12-04T16:00:00Z", "2026-12-04T17:01:00Z"], ["2026-12-04T18:00:00Z", "2026-12-04T18:00:00Z"]]) {
+    const x = run(), dealer = x.assignments[0].dealer;
+    dealer.attendance = [{ id: "closed-1", dealer_id: "dealer-1", status: "checked_out", check_in_time: start, check_out_time: end }];
+    dealer.attendance_count[0].count = 1;
+    const { result } = await load([x]);
+    assert(result.poolEntryBlockerDealerIds.length === 0, "Postgres [start,end) boundary/empty range semantics");
+  }
 });
 Deno.test("scheduled source: shift row-limit truncation is unavailable, not no open shift", async () => {
   const x = run(); x.club.open_shift_count[0].count = 1; await rejects([x]);
@@ -170,6 +189,9 @@ Deno.test("scheduled source: actual SDK issues one GET with matching data/count 
     assert(url.searchParams.get(`assignments.${field}`) === url.searchParams.get(`assignment_count.${field}`), "identical embedded count filter");
   }
   assert(!url.searchParams.has("assignments.dealer.attendance.check_out_time"), "do not hide checked-in admission blockers");
+  assert(url.searchParams.get("assignments.dealer.attendance.status") === "in.(checked_in,checked_out)", "include closed intervals capable of overlap");
+  assert(url.searchParams.get("assignments.dealer.attendance.or") === url.searchParams.get("assignments.dealer.attendance_count.or"), "matching possible-overlap count filter");
+  assert(url.searchParams.get("assignments.dealer.attendance.or")?.includes("check_out_time.gt."), "bounded closed-history read");
   for (const field of ["status"]) {
     assert(url.searchParams.has(`assignments.dealer.attendance.${field}`), "attendance filter present");
     assert(url.searchParams.get(`assignments.dealer.attendance.${field}`) === url.searchParams.get(`assignments.dealer.attendance_count.${field}`), "identical attendance count filter");
