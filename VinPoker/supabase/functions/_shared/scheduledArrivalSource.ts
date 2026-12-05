@@ -5,12 +5,14 @@ import { SWING_POLICY } from "./swingPolicy.ts";
 const assignments = "dealer_shift_assignments!dealer_shift_assignments_run_id_fkey";
 const attendance = "dealer_attendance!dealer_attendance_dealer_id_fkey";
 const events = "dealer_shift_events!dealer_shift_events_assignment_id_fkey";
+const poolAssignments = "dealer_assignments!dealer_assignments_dealer_id_fkey";
 const SELECT = `id,club_id,work_date,status,published_at,
   assignment_count:${assignments}(count),assignments:${assignments}(
     id,club_id,run_id,dealer_id,work_date,scheduled_start_at,scheduled_end_at,status,checked_in_at,
     dealer:dealers!dealer_shift_assignments_dealer_id_fkey(
       id,club_id,full_name,tier,skills,status,deleted_at,
-      attendance:${attendance}(id,dealer_id,status,check_out_time),attendance_count:${attendance}(count)),
+      attendance:${attendance}(id,dealer_id,status,check_out_time),attendance_count:${attendance}(count),
+      pool_blocking_assignments:${poolAssignments}(id,dealer_id,status,released_at),pool_blocking_assignment_count:${poolAssignments}(count)),
     late_events:${events}(id,club_id,assignment_id,dealer_id,event_type),late_event_count:${events}(count))`;
 const states = ["published", "confirmed", "checked_in", "closed"];
 const unavailable = (): never => { throw new Error("scheduled_arrival_source_unavailable"); };
@@ -47,6 +49,8 @@ function embeddedRows(data: unknown, summary: unknown): Record<string, unknown>[
 export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "from">, clubId: string, nowMs: number): Promise<{
   arrivals: ScheduledDealerArrival[];
   checkedInScheduledDealerIds: string[];
+  /** Raw admission blockers from222: ANY checked_in status or active unreleased assignment. Not complete eligibility. */
+  poolEntryBlockerDealerIds: string[];
 }> {
   if (!text(clubId) || !Number.isFinite(nowMs)) return unavailable();
   const horizon = nowMs + SWING_POLICY.rest.predictiveHorizonMinutes * 60_000;
@@ -59,7 +63,12 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
         .lte(`${alias}.scheduled_start_at`, new Date(horizon).toISOString());
     }
     for (const alias of ["assignments.dealer.attendance", "assignments.dealer.attendance_count"]) {
-      query = query.eq(`${alias}.status`, "checked_in").is(`${alias}.check_out_time`, null);
+      query = query.eq(`${alias}.status`, "checked_in");
+    }
+    // _enter_dealer_pool blocks these by dealer_id, without a club or orphan
+    // exception. Keep stricter admission facts distinct from rotation supply.
+    for (const alias of ["assignments.dealer.pool_blocking_assignments", "assignments.dealer.pool_blocking_assignment_count"]) {
+      query = query.in(`${alias}.status`, ["assigned", "pre_assigned", "in_transition"]).is(`${alias}.released_at`, null);
     }
     for (const alias of ["assignments.late_events", "assignments.late_event_count"]) {
       query = query.eq(`${alias}.club_id`, clubId).eq(`${alias}.event_type`, "late");
@@ -79,7 +88,7 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
       if (!previous || publishedMs > previous.publishedMs) byDate.set(row.work_date, { row, publishedMs, ambiguous: false });
       else if (publishedMs === previous.publishedMs) previous.ambiguous = true;
     }
-    const arrivals: ScheduledDealerArrival[] = [], checkedIn = new Set<string>(), seenAssignments = new Set<string>();
+    const arrivals: ScheduledDealerArrival[] = [], checkedIn = new Set<string>(), poolEntryBlockers = new Set<string>(), seenAssignments = new Set<string>();
     for (const { row: run, ambiguous } of byDate.values()) {
       if (ambiguous) return unavailable();
       for (const row of embeddedRows(run.assignments, run.assignment_count)) {
@@ -97,8 +106,17 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
         const seenAttendance = new Set<string>();
         for (const att of embeddedRows(dealer.attendance, dealer.attendance_count)) {
           if (!text(att.id) || seenAttendance.has(att.id) || att.dealer_id !== dealer.id
-            || att.status !== "checked_in" || att.check_out_time !== null) return unavailable();
-          seenAttendance.add(att.id); checkedIn.add(row.dealer_id);
+            || att.status !== "checked_in") return unavailable();
+          if (att.check_out_time !== null) timestamp(att.check_out_time);
+          seenAttendance.add(att.id); poolEntryBlockers.add(row.dealer_id);
+          if (att.check_out_time === null) checkedIn.add(row.dealer_id);
+        }
+        const seenBlockingAssignments = new Set<string>();
+        for (const assignment of embeddedRows(dealer.pool_blocking_assignments, dealer.pool_blocking_assignment_count)) {
+          if (!text(assignment.id) || seenBlockingAssignments.has(assignment.id) || assignment.dealer_id !== dealer.id
+            || !["assigned", "pre_assigned", "in_transition"].includes(String(assignment.status))
+            || assignment.released_at !== null) return unavailable();
+          seenBlockingAssignments.add(assignment.id); poolEntryBlockers.add(row.dealer_id);
         }
         const lateEvents = embeddedRows(row.late_events, row.late_event_count), seenEvents = new Set<string>();
         for (const event of lateEvents) {
@@ -115,7 +133,7 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
       }
     }
     arrivals.sort((a, b) => a.startAtMs - b.startAtMs || a.assignmentId.localeCompare(b.assignmentId));
-    return { arrivals, checkedInScheduledDealerIds: [...checkedIn].sort() };
+    return { arrivals, checkedInScheduledDealerIds: [...checkedIn].sort(), poolEntryBlockerDealerIds: [...poolEntryBlockers].sort() };
   } catch {
     return unavailable();
   }

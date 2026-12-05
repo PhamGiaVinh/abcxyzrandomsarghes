@@ -10,7 +10,8 @@ function run(id = "run-1", publishedAt = "2026-12-04T12:00:00Z") {
       scheduled_start_at: "2026-12-04T17:01:00Z", scheduled_end_at: "2026-12-05T00:00:00Z",
       status: "confirmed", checked_in_at: null,
       dealer: { id: "dealer-1", club_id: "club-1", full_name: "Dealer TEST", tier: "B", skills: ["holdem"],
-        status: "active", deleted_at: null, attendance: [] as unknown[], attendance_count: [{ count: 0 }] },
+        status: "active", deleted_at: null, attendance: [] as unknown[], attendance_count: [{ count: 0 }],
+        pool_blocking_assignments: [] as unknown[], pool_blocking_assignment_count: [{ count: 0 }] },
       late_events: [] as unknown[], late_event_count: [{ count: 0 }],
     }] };
 }
@@ -101,6 +102,28 @@ Deno.test("scheduled source: malformed late/attendance relationship cannot pass 
   const x = run(); x.assignments[0].late_events = [{ id: "late-1", club_id: "club-2", assignment_id: "assignment-1", event_type: "late" }]; x.assignments[0].late_event_count[0].count = 1; await rejects([x]);
   const y = run(); y.assignments[0].dealer.attendance = [{ id: "attendance-1", dealer_id: "other", status: "checked_in", check_out_time: null }]; y.assignments[0].dealer.attendance_count[0].count = 1; await rejects([y]);
 });
+Deno.test("scheduled source: ANY checked-in status blocks pool entry even with a checkout timestamp", async () => {
+  const x = run(), dealer = x.assignments[0].dealer;
+  dealer.attendance = [{ id: "attendance-1", dealer_id: "dealer-1", status: "checked_in", check_out_time: "2026-12-04T16:00:00Z" }];
+  dealer.attendance_count[0].count = 1;
+  const { result } = await load([x]);
+  assert(JSON.stringify((result as unknown as { poolEntryBlockerDealerIds: string[] }).poolEntryBlockerDealerIds) === '["dealer-1"]', "matches _enter_dealer_pool ANY checked-in guard");
+  assert(result.checkedInScheduledDealerIds.length === 0, "a closed attendance is not a current open attendance");
+});
+Deno.test("scheduled source: unresolved active assignment blocks entry without an orphan exception", async () => {
+  const x = run(), dealer = x.assignments[0].dealer;
+  dealer.pool_blocking_assignments = [{ id: "active-1", dealer_id: "dealer-1", status: "pre_assigned", released_at: null }];
+  dealer.pool_blocking_assignment_count[0].count = 1;
+  const { result } = await load([x]);
+  assert(JSON.stringify((result as unknown as { poolEntryBlockerDealerIds: string[] }).poolEntryBlockerDealerIds) === '["dealer-1"]', "pool admission is stricter than rotation orphan handling");
+  assert(result.arrivals[0].eligibility.state === "unavailable", "facts are not a fabricated complete eligibility proof");
+});
+Deno.test("scheduled source: blocker relation truncation or foreign dealer is unavailable", async () => {
+  const x = run(); x.assignments[0].dealer.pool_blocking_assignment_count[0].count = 1; await rejects([x]);
+  const y = run(), dealer = y.assignments[0].dealer;
+  dealer.pool_blocking_assignments = [{ id: "active-1", dealer_id: "other", status: "assigned", released_at: null }];
+  dealer.pool_blocking_assignment_count[0].count = 1; await rejects([y]);
+});
 
 Deno.test("scheduled source: actual SDK issues one GET with matching data/count filters", async () => {
   const requests: Request[] = [];
@@ -122,9 +145,14 @@ Deno.test("scheduled source: actual SDK issues one GET with matching data/count 
     assert(url.searchParams.has(`assignments.${field}`), "data filter present");
     assert(url.searchParams.get(`assignments.${field}`) === url.searchParams.get(`assignment_count.${field}`), "identical embedded count filter");
   }
-  for (const field of ["status", "check_out_time"]) {
+  assert(!url.searchParams.has("assignments.dealer.attendance.check_out_time"), "do not hide checked-in admission blockers");
+  for (const field of ["status"]) {
     assert(url.searchParams.has(`assignments.dealer.attendance.${field}`), "attendance filter present");
     assert(url.searchParams.get(`assignments.dealer.attendance.${field}`) === url.searchParams.get(`assignments.dealer.attendance_count.${field}`), "identical attendance count filter");
+  }
+  for (const field of ["status", "released_at"]) {
+    assert(url.searchParams.has(`assignments.dealer.pool_blocking_assignments.${field}`), "blocking assignment filter present");
+    assert(url.searchParams.get(`assignments.dealer.pool_blocking_assignments.${field}`) === url.searchParams.get(`assignments.dealer.pool_blocking_assignment_count.${field}`), "matching blocker count filter");
   }
   for (const field of ["club_id", "event_type"]) {
     assert(url.searchParams.has(`assignments.late_events.${field}`), "event filter present");
