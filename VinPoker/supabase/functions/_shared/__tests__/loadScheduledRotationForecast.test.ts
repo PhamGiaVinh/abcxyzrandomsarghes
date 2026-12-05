@@ -152,7 +152,39 @@ function setup(
       },
     },
   });
-  return { admin, calls };
+  return { admin, calls, now };
+}
+// Occupied Pass R uses the club's tournament configuration, including for cash
+// tables. READY vacancy fill has a different precedence and is not this path.
+for (const policy of [
+  { duration: 45, rest: 15, expectedMinute: 50, announceMinute: 44 },
+  { duration: 45, rest: 65, expectedMinute: 73, announceMinute: 70 },
+  { duration: 10, rest: 2, expectedMinute: 35, announceMinute: 29 },
+]) {
+  Deno.test(`occupied forecast preserves server duration/rest ${policy.duration}/${policy.rest} after CHOT`, async () => {
+    const { admin, now } = setup({
+      occupied: true,
+      locked: true,
+      config: {
+        club_id: club,
+        table_type: "tournament",
+        swing_duration_minutes: policy.duration,
+        min_inter_swing_rest_minutes: policy.rest,
+        pre_announce_minutes: 6,
+      },
+    });
+    const result = await loadScheduledRotationForecast(admin, club, now);
+    assertEquals(result.forecast.retainedLockedTableIds, ["table"]);
+    const next = result.forecast.baselineRows.find((r) => r.previewRound === 1);
+    assert(next);
+    assertEquals(next.targetTableId, "table");
+    assertEquals(next.outgoing, { kind: "attendance", attendanceId: "attendance-in" });
+    assertEquals(next.incoming, { kind: "attendance", attendanceId: "attendance-out" });
+    assertEquals(next.plannedReliefAtMs, now + policy.expectedMinute * 60_000);
+    assertEquals(next.announceAtMs, now + policy.announceMinute * 60_000);
+    assertEquals(result.forecast.ifArrivalsOnTimeRows, result.forecast.baselineRows);
+    assertEquals(result.forecast.executable, false);
+  });
 }
 Deno.test("forecast loader composes observed empty sources without writers or fake dealers", async () => {
   const { admin, calls } = setup();
