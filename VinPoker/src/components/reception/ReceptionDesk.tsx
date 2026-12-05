@@ -1,0 +1,64 @@
+import {useEffect,useRef,useState} from 'react';
+import {useAuth} from '@/hooks/useAuth';
+import {supabase} from '@/integrations/supabase/client';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import MemberHandoffPanel from '@/components/cashier/MemberHandoffPanel';
+
+type Club={club_id:string;club_name:string;can_manage_staff:boolean};
+type Member={id:string;club_id:string;full_name:string;member_card_id:string|null;phone:string|null;cccd:string|null;avatar_url:string|null};
+const rpc=supabase.rpc.bind(supabase) as unknown as (name:string,args?:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>;
+export default function ReceptionDesk(){
+ const {user,session,loading}=useAuth();
+ if(loading)return <p role="status">Đang xác minh phiên đăng nhập…</p>;
+ if(!user?.id||!session?.access_token)return <p role="alert">Đăng nhập để mở bàn Lễ tân.</p>;
+ return <Desk key={JSON.stringify([user.id,session.access_token])}/>;
+}
+function Desk(){
+ const [clubs,setClubs]=useState<Club[]|null>(null),[club,setClub]=useState(''),[scopeError,setScopeError]=useState(false),[reload,setReload]=useState(0);
+ const [term,setTerm]=useState(''),[hits,setHits]=useState<Member[]|null>(null),[more,setMore]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const sequence=useRef(0),mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;sequence.current++;};},[]);
+ useEffect(()=>{
+  let active=true;setClubs(null);setScopeError(false);setClub('');setHits(null);sequence.current++;
+  void (async()=>{try{
+   const {data,error}=await rpc('reception_club_scope_v1');
+   if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean')||new Set(data.map(c=>c.club_id)).size!==data.length)throw Error();
+   if(active){setClubs(data);setClub(data[0]?.club_id??'');}
+  }catch{if(active)setScopeError(true);}})();
+  return()=>{active=false;};
+ },[reload]);
+ const search=async()=>{
+  if(!club||term.trim().length<2||term.trim().length>128)return;
+  const request=++sequence.current;setBusy(true);setError(false);setHits(null);setMore(false);
+  try{
+   const {data,error}=await rpc('lookup_reception_members_v1',{p_club_id:club,p_term:term.trim()});
+   const result=data as {club_id:string;hits:Member[];has_more:boolean};
+   if(error||!result||result.club_id!==club||!Array.isArray(result.hits)||result.hits.length>30||typeof result.has_more!=='boolean'
+    ||!result.hits.every(m=>m&&m.club_id===club&&typeof m.id==='string'&&typeof m.full_name==='string'&&['member_card_id','phone','cccd','avatar_url'].every(k=>m[k as keyof Member]===null||typeof m[k as keyof Member]==='string'))
+    ||new Set(result.hits.map(m=>m.id)).size!==result.hits.length)throw Error();
+   if(mounted.current&&request===sequence.current){setHits(result.hits);setMore(result.has_more);}
+  }catch{if(mounted.current&&request===sequence.current)setError(true);}
+  finally{if(mounted.current&&request===sequence.current)setBusy(false);}
+ };
+ if(scopeError)return <div role="alert">Chưa xác minh được quyền Lễ tân. <Button onClick={()=>setReload(x=>x+1)}>Thử lại</Button></div>;
+ if(!clubs)return <p role="status">Đang tải CLB được phân công…</p>;
+ if(!clubs.length)return <p>Bạn chưa được phân công Lễ tân tại CLB nào.</p>;
+ return <section className="mx-auto max-w-4xl space-y-4 p-4">
+  <header><h1 className="text-2xl font-semibold">Lễ tân</h1><p className="text-sm text-muted-foreground">Tra cứu khách và bàn giao công việc theo CLB.</p></header>
+  <label className="block text-sm font-medium">CLB<select className="mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3" value={club} onChange={e=>{sequence.current++;setClub(e.target.value);setHits(null);setTerm('');setError(false);setBusy(false);setMore(false);}}>{clubs.map(c=><option key={c.club_id} value={c.club_id}>{c.club_name}</option>)}</select></label>
+  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void search();}}>
+   <Input aria-label="Tìm khách" placeholder="Tên / SĐT / Mã thẻ / CCCD" maxLength={128} value={term} onChange={e=>setTerm(e.target.value)}/>
+   <Button disabled={busy||term.trim().length<2} type="submit">{busy?'Đang tìm…':'Tìm khách'}</Button>
+  </form>
+  {error&&<p role="alert">Chưa tra cứu được khách hoặc quyền truy cập đã thay đổi. Hãy thử lại.</p>}
+  {hits?.length===0&&<p role="status">Không tìm thấy khách trong CLB này.</p>}
+  {more&&<p role="status">Đang hiển thị 30 khách. Nhập thêm thông tin để tìm chính xác hơn.</p>}
+  {hits?.map(m=><article key={m.id} className="rounded-xl border border-border bg-card p-4">
+   <div className="flex items-center gap-3">{m.avatar_url&&<img className="h-12 w-12 rounded-full object-cover" src={m.avatar_url} alt={`Ảnh ${m.full_name}`}/>}
+    <div className="min-w-0 break-words"><h2 className="font-semibold">{m.full_name||'Chưa có tên'}</h2><p className="text-sm text-muted-foreground">Mã thẻ: {m.member_card_id??'Chưa cấp'}</p></div></div>
+   <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><div><dt className="text-muted-foreground">Số điện thoại</dt><dd>{m.phone??'Chưa có'}</dd></div><div><dt className="text-muted-foreground">CCCD</dt><dd>{m.cccd??'Chưa có'}</dd></div></dl>
+   <MemberHandoffPanel clubId={club} memberId={m.id}/>
+  </article>)}
+ </section>;
+}

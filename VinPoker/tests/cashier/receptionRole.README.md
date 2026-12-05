@@ -37,8 +37,21 @@ original card actor; memberships, receipts and customer history are retained.
 Promotion/version ordering, final-schema compatibility and exact release approval
 remain required. Do not replay historical-never-replay migrations.
 
-Still to implement before calling this a reception feature: a dedicated desk and
-navigation in the existing App/Auth context, owner staff-assignment UI with safe
+An initial `/reception` route now uses the existing Auth context and the scoped
+reception RPCs, with member identity/contact/CCCD/photo and the existing handoff
+panel. `VITE_RECEPTION_DESK_V1` must equal `true`; it remains OFF by default.
+No cashier role or global profile fallback is used. Component tests cover club
+and actor changes, denied/malformed reads and the exact presentation gate.
+An additional isolated native run logs a reception-only account into the actual
+App route at 1280/390, searches the scoped customer and linked photo, and creates,
+claims and completes a handoff against PostgREST. Browser output and screenshots
+are in `v03-reception-role/reception-fullapp-browser-result.json` and adjacent
+PNGs. This is Vite development with synthetic data, not a production build or
+final-schema proof. Existing mobile app-install/bottom navigation overlays still
+overlap the working area; mobile UX acceptance remains open.
+
+Still to implement before calling this a reception feature: discoverable role
+navigation, owner staff-assignment UI with safe
 receipt recovery, frontend/native browser tests, profile/CCCD/photo edit workflow,
 night-before registration arrival and boss inbox. Do not route reception through
 Cashier or set isCashier to expose this role. No production activation is included.
