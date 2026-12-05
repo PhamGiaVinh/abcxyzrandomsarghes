@@ -2,9 +2,10 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
- IF current_database() NOT IN ('vinpoker_ops_expense_approval_v4','vinpoker_ops_expense_approval_v5')
+ IF current_database()<>'vinpoker_ops_expense_approval_v8'
  THEN RAISE EXCEPTION 'Owned TEST fixture required'; END IF;
 END $$;
+\ir club_expense_request_auth_fixture_v1.sql
 CREATE TEMP TABLE record_context AS SELECT c.id AS club_id,c.owner_id AS owner,gen_random_uuid() AS id,
  gen_random_uuid() AS intent,
  (SELECT count(*) FROM public.club_expenses) AS expense_rows,
@@ -13,7 +14,7 @@ FROM public.clubs c WHERE c.id='e1960000-0000-4000-8000-000000000010' AND c.name
 DO $$ BEGIN ASSERT (SELECT count(*) FROM record_context)=1; END $$;
 GRANT SELECT ON record_context TO authenticated;
 SELECT set_config('request.jwt.claim.sub',owner::text,true) FROM record_context;
-SELECT set_config('request.jwt.claims',jsonb_build_object('sub',owner,'role','authenticated')::text,true) FROM record_context;
+SELECT set_config('request.jwt.claims',pg_temp.expense_test_claims(owner)::text,true) FROM record_context;
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE c record; r jsonb; rejected boolean;

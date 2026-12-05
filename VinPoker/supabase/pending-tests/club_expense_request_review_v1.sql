@@ -2,9 +2,10 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
-  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4','vinpoker_ops_expense_approval_v5')
+  IF current_database()<>'vinpoker_ops_expense_approval_v8'
   THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
 END $$;
+\ir club_expense_request_auth_fixture_v1.sql
 CREATE TEMP TABLE review_context AS SELECT
   c.id AS club_id, c.owner_id AS actor, gen_random_uuid() AS request_id,
   (SELECT u.id FROM auth.users u WHERE NOT EXISTS(SELECT 1 FROM public.clubs oc WHERE oc.owner_id=u.id) ORDER BY u.id LIMIT 1) AS staff,
@@ -15,7 +16,7 @@ INSERT INTO public.club_cashiers(club_id,user_id) SELECT club_id,staff FROM revi
 GRANT SELECT ON review_context TO authenticated;
 SELECT set_config('request.jwt.claim.sub',actor::text,true) FROM review_context;
 SELECT set_config('request.jwt.claim.role','authenticated',true);
-SELECT set_config('request.jwt.claims',jsonb_build_object('sub',actor,'role','authenticated')::text,true) FROM review_context;
+SELECT set_config('request.jwt.claims',pg_temp.expense_test_claims(actor)::text,true) FROM review_context;
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE
@@ -51,7 +52,7 @@ BEGIN
   ASSERT r->>'state'='needs_info' AND (r->>'revision')::int=2,r::text;
   -- A cashier may submit, but cannot act as the club owner or read old review receipts.
   PERFORM set_config('request.jwt.claim.sub',c.staff::text,true);
-  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',c.staff,'role','authenticated')::text,true);
+  PERFORM set_config('request.jwt.claims',pg_temp.expense_test_claims(c.staff)::text,true);
   rejected:=false;
   BEGIN
     PERFORM public.review_club_expense_request_v1(c.club_id,c.request_id,1,k,'approved','');

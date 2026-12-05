@@ -2,8 +2,9 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
- IF current_database()<>'vinpoker_ops_expense_approval_v5' THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
+ IF current_database()<>'vinpoker_ops_expense_approval_v8' THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
 END $$;
+\ir club_expense_request_auth_fixture_v1.sql
 CREATE TEMP TABLE rollback_context AS SELECT id AS club_id,owner_id AS owner,gen_random_uuid() AS id,
  gen_random_uuid() AS intent,(SELECT count(*) FROM public.club_expenses) AS expense_rows
 FROM public.clubs WHERE id='e1960000-0000-4000-8000-000000000010' AND name LIKE '%TEST%';
@@ -16,7 +17,7 @@ END $$;
 CREATE TRIGGER vp_test_expense_record_failure BEFORE INSERT ON public.club_expenses
 FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_owned_expense();
 SELECT set_config('request.jwt.claim.sub',owner::text,true) FROM rollback_context;
-SELECT set_config('request.jwt.claims',jsonb_build_object('sub',owner,'role','authenticated')::text,true) FROM rollback_context;
+SELECT set_config('request.jwt.claims',pg_temp.expense_test_claims(owner)::text,true) FROM rollback_context;
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE c record; failed boolean:=false;

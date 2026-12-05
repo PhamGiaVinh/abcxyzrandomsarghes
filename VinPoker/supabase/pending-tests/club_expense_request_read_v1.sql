@@ -2,9 +2,10 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
- IF current_database() NOT IN ('vinpoker_ops_expense_approval_v5','vinpoker_ops_expense_approval_v6')
+ IF current_database()<>'vinpoker_ops_expense_approval_v8'
  THEN RAISE EXCEPTION 'Owned TEST fixture required'; END IF;
 END $$;
+\ir club_expense_request_auth_fixture_v1.sql
 CREATE TEMP TABLE read_context AS SELECT id AS club_id,owner_id AS owner,gen_random_uuid() AS id,
  gen_random_uuid() AS intent,gen_random_uuid() AS foreign_id,
  (SELECT owner_id FROM public.clubs WHERE id='e1960000-0000-4000-8000-000000000090') AS foreign_actor,
@@ -14,7 +15,7 @@ DO $$ BEGIN ASSERT (SELECT count(*) FROM read_context)=1; END $$;
 INSERT INTO public.club_cashiers(club_id,user_id) SELECT club_id,staff FROM read_context ON CONFLICT DO NOTHING;
 GRANT SELECT ON read_context TO authenticated;
 SELECT set_config('request.jwt.claim.sub',owner::text,true) FROM read_context;
-SELECT set_config('request.jwt.claims',jsonb_build_object('sub',owner,'role','authenticated')::text,true) FROM read_context;
+SELECT set_config('request.jwt.claims',pg_temp.expense_test_claims(owner)::text,true) FROM read_context;
 SET LOCAL ROLE authenticated;
 DO $$ DECLARE c record; BEGIN
  SELECT * INTO c FROM read_context;
@@ -24,10 +25,10 @@ DO $$ DECLARE c record; BEGIN
  PERFORM public.submit_club_expense_request_v1(c.club_id,gen_random_uuid(),'supplies',10000,transaction_timestamp(),'LOCAL TEST page one');
  PERFORM public.submit_club_expense_request_v1(c.club_id,gen_random_uuid(),'supplies',20000,transaction_timestamp(),'LOCAL TEST page two');
  PERFORM set_config('request.jwt.claim.sub',c.foreign_actor::text,true);
- PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',c.foreign_actor,'role','authenticated')::text,true);
+ PERFORM set_config('request.jwt.claims',pg_temp.expense_test_claims(c.foreign_actor)::text,true);
  PERFORM public.submit_club_expense_request_v1('e1960000-0000-4000-8000-000000000090',c.foreign_id,'supplies',99999,transaction_timestamp(),'LOCAL TEST foreign private');
  PERFORM set_config('request.jwt.claim.sub',c.owner::text,true);
- PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',c.owner,'role','authenticated')::text,true);
+ PERFORM set_config('request.jwt.claims',pg_temp.expense_test_claims(c.owner)::text,true);
 END $$;
 RESET ROLE;
 CREATE TEMP TABLE read_before AS SELECT
@@ -74,12 +75,12 @@ BEGIN
  EXCEPTION WHEN invalid_parameter_value THEN denied:=true; END;
  ASSERT denied,'Incomplete cursor accepted';
  PERFORM set_config('request.jwt.claim.sub',c.staff::text,true);
- PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',c.staff,'role','authenticated')::text,true);
+ PERFORM set_config('request.jwt.claims',pg_temp.expense_test_claims(c.staff)::text,true);
  r:=public.get_club_expense_request_v1(c.club_id,c.id,c.intent,NULL,10,NULL);
  ASSERT NOT (r->>'can_review')::boolean AND r->'request'->>'state'='recorded';
  ASSERT r->'intent_receipt'='null'::jsonb,'Another actor received a private intent receipt';
  PERFORM set_config('request.jwt.claim.sub',c.foreign_actor::text,true);
- PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',c.foreign_actor,'role','authenticated')::text,true);
+ PERFORM set_config('request.jwt.claims',pg_temp.expense_test_claims(c.foreign_actor)::text,true);
  denied:=false;
  BEGIN
   PERFORM public.get_club_expense_request_v1(c.club_id,c.id,c.intent,NULL,10,NULL);
@@ -105,7 +106,7 @@ CREATE TEMP TABLE saved_read_event AS SELECT * FROM public.club_expense_request_
 WHERE request_id=(SELECT id FROM read_context) AND revision=2;
 DELETE FROM public.club_expense_request_events WHERE request_id=(SELECT id FROM read_context) AND revision=2;
 SELECT set_config('request.jwt.claim.sub',owner::text,true) FROM read_context;
-SELECT set_config('request.jwt.claims',jsonb_build_object('sub',owner,'role','authenticated')::text,true) FROM read_context;
+SELECT set_config('request.jwt.claims',pg_temp.expense_test_claims(owner)::text,true) FROM read_context;
 SET LOCAL ROLE authenticated;
 DO $$ DECLARE c record; denied boolean:=false; BEGIN
  SELECT * INTO c FROM read_context;

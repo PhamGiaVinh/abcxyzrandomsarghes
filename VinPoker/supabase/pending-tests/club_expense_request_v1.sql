@@ -3,7 +3,7 @@
 BEGIN;
 SET LOCAL statement_timeout = '10s';
 DO $$ BEGIN
-  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v1','vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4','vinpoker_ops_expense_approval_v5') THEN
+  IF current_database()<>'vinpoker_ops_expense_approval_v8' THEN
     RAISE EXCEPTION 'Explicit owned TEST fixture required';
   END IF;
   IF NOT EXISTS (
@@ -12,13 +12,12 @@ DO $$ BEGIN
       AND name LIKE '%TEST%'
   ) THEN RAISE EXCEPTION 'Synthetic club fixture missing'; END IF;
 END $$;
+\ir club_expense_request_auth_fixture_v1.sql
 
 SELECT set_config('request.jwt.claim.sub', owner_id::text, true)
 FROM public.clubs WHERE id = 'e1960000-0000-4000-8000-000000000010';
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
-SELECT set_config('request.jwt.claims', jsonb_build_object(
-  'sub', owner_id, 'role', 'authenticated'
-)::text, true)
+SELECT set_config('request.jwt.claims', pg_temp.expense_test_claims(owner_id)::text, true)
 FROM public.clubs WHERE id = 'e1960000-0000-4000-8000-000000000010';
 
 CREATE TEMP TABLE expense_request_probe_before AS
@@ -96,7 +95,7 @@ BEGIN
   ASSERT v_rejected, 'Conflicting payload reused an old receipt';
   -- Even a known receipt is unavailable to another club's owner.
   PERFORM set_config('request.jwt.claim.sub',v_foreign::text,true);
-  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',v_foreign,'role','authenticated')::text,true);
+  PERFORM set_config('request.jwt.claims',pg_temp.expense_test_claims(v_foreign)::text,true);
   v_rejected:=false;
   BEGIN
     PERFORM public.submit_club_expense_request_v1(
