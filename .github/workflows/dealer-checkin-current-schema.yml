@@ -116,6 +116,7 @@ on:
       - 'VinPoker/supabase/functions/_shared/scheduledArrivalEligibility.ts'
       - 'VinPoker/supabase/functions/_shared/rotationDemandSource.ts'
       - 'VinPoker/supabase/functions/_shared/loadScheduledRotationForecast.ts'
+      - 'VinPoker/supabase/functions/scheduled-rotation-forecast/**'
       - 'VinPoker/supabase/functions/_shared/featureTableGate.ts'
       - 'VinPoker/supabase/functions/_shared/__tests__/loadScheduledRotationForecast.test.ts'
       - 'VinPoker/supabase/functions/_shared/__tests__/featureTableGate.test.ts'
@@ -521,6 +522,8 @@ jobs:
           deno test supabase/functions/_shared/__tests__/scheduledArrivalSource.test.ts
           deno test supabase/functions/_shared/__tests__/rotationDemandSource.test.ts
           deno test supabase/functions/_shared/__tests__/loadScheduledRotationForecast.test.ts supabase/functions/_shared/__tests__/featureTableGate.test.ts
+          deno check supabase/functions/scheduled-rotation-forecast/index.ts
+          deno test --allow-env supabase/functions/scheduled-rotation-forecast/runtime.test.ts
           deno test supabase/functions/_shared/__tests__/dealerMutationIntent.test.ts
           deno test --allow-env supabase/functions/process-swing/passes/passS2-empty-table-preassign.test.ts
           deno check supabase/functions/tournament-historical-settlement-worker/index.ts
