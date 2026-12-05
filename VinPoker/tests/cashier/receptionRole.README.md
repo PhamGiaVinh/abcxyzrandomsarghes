@@ -1,0 +1,44 @@
+# V03 reception role foundation — CRITICAL preparation
+
+This pending contract adds club-specific reception membership without assigning
+the global cashier role, editing cashier_club_ids/is_club_cashier, or granting
+club money/payroll management RPC access. Owners can assign/revoke their club's reception staff;
+super-admins use the existing trusted server role check. Assignment requests have
+immutable idempotent receipts. Replaying an old grant after revocation returns
+the historical receipt and must never re-enable the current membership.
+Owner UI must read current roster state separately from historical receipts.
+Assignments require expected revision0 for a new membership, or the current
+server revision for a change. Actor/request and club/user locks prevent two
+admins from overwriting the same initial or existing state.
+
+Current-session validation is shared by a narrowly scoped customer gate. The
+existing card actor helper delegates to this gate, extending only audited card
+and customer-handoff operations. Existing cashiers/owners keep those operations.
+The predecessor actor body and ownership are pinned; do not relax the pin if a
+target differs. This file is unpromoted and has no production authorization.
+
+The lookup RPC searches only club_members in the authorized club. It returns
+member identity/contact/CCCD plus a linked public avatar, with no bank, balance,
+rake or payroll fields. Results cap at30 and explicitly indicate more matches.
+Refine the search when capped. No global profiles fallback grants are added.
+
+Native test `receptionRole.native.mjs` uses four actual GoTrue accounts and real
+PostgREST/SDK. It covers owner-only assignment, retry/collision, lookup scope,
+unchanged cashier/global capability scope, card and note writers, revocation,
+historical grant replay, actual session deletion and existing cashier behavior.
+Separate native super-admin cases cover trusted global management, actor-bound
+receipt recovery, anonymous/staff denial, concurrent administrators and stale
+views. The local source harness/evidence is in
+`D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/v03-reception-role/`.
+It does not establish payroll/money runtime acceptance or hosted ACL parity.
+
+Recovery revokes the five new public RPC grants and restores the exact pinned
+original card actor; memberships, receipts and customer history are retained.
+Promotion/version ordering, final-schema compatibility and exact release approval
+remain required. Do not replay historical-never-replay migrations.
+
+Still to implement before calling this a reception feature: a dedicated desk and
+navigation in the existing App/Auth context, owner staff-assignment UI with safe
+receipt recovery, frontend/native browser tests, profile/CCCD/photo edit workflow,
+night-before registration arrival and boss inbox. Do not route reception through
+Cashier or set isCashier to expose this role. No production activation is included.
