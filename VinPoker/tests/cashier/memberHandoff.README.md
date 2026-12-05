@@ -16,6 +16,11 @@ change attendance, published rosters, payroll or customer pricing.
   allowlist or migration history changed. Reserve/review the final version and
   qualify the actual final schema before promotion. Do not apply by filename.
 - Four authenticated RPCs; both tables have RLS and no client DML grants.
+- The list RPC accepts optional `p_cursor` JSON (club, member, offset, version).
+  Pages contain at most100 tasks. One SQL statement snapshot supplies both page
+  data and the list version; new tasks or revision changes reject the old cursor
+  with PT409. The UI clears the incomplete list and requires an explicit reload.
+  Other customers' changes do not invalidate this customer's pages.
 - Revoke-only recovery SQL keeps notes/history. No drop/reset/backfill.
 - Production requires approval for exact SQL/SHA and the frontend dependency.
 
@@ -52,8 +57,15 @@ offered. A known server PT409 rejection may be cleared after refreshing state.
 Real component/AuthProvider/native backend browser checks cover390px/1280px,
 including lost ACK, tab closure/read-only recovery and cross-tab locking. This
 does not establish full Cashier/App navigation or hosted privilege parity.
-Open acceptance: final-schema/native integration; production release and served
-revision; long lists beyond the explicitly indicated first100. Clearing browser storage or changing devices can still
+`memberHandoff.pagination.native.mjs` covers201 tasks across three pages,
+scope/authority, malformed/replayed cursors, concurrent changes and revoked staff.
+The actual component/native browser also reads all pages at390px/1280px, rejects
+a changed list, reloads the new version, and fences a late other-customer page.
+Rollback must use the current three-argument list signature (JSON cursor defaults
+to NULL, so existing two-argument reads remain valid).
+
+Open acceptance: full Cashier/App navigation and final-schema/native integration;
+production release and served revision. Clearing browser storage or changing devices can still
 lose an unacknowledged client journal. Boss inbox,
 photo/CCCD editing and the overall reception workflow retain their separate
 acceptance criteria. This package does not claim full V03 completion.

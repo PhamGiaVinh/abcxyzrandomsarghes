@@ -3791,7 +3791,7 @@
     "refresh": "Reload",
     "loading": "Loading…",
     "empty": "No handoff tasks yet.",
-    "more": "Showing the first 100 tasks; more tasks exist.",
+    "more": "More handoff tasks are available. Load the next page to continue.",
     "normal": "Normal",
     "urgent": "Urgent",
     "open": "Open",
@@ -3809,6 +3809,7 @@
     "priority": "Priority",
     "save": "Save handoff",
     "staff": "Staff member",
-    "conflict": "This task changed. Check its current status before continuing."
+    "conflict": "This task changed. Check its current status before continuing.",
+    "loadMore": "Load more tasks"
   }
 }

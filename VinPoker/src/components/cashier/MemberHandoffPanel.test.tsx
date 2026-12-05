@@ -5,7 +5,7 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:{access_
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(name:string,args:unknown)=>{const response=h.rpc(name,args);return {setHeader:()=>({abortSignal:()=>response})};}}}));
 import MemberHandoffPanel from './MemberHandoffPanel';
 const props={clubId:'club-a',memberId:'member-a'};
-beforeEach(()=>{sessionStorage.clear();localStorage.clear();Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async(_key:string,_options:unknown,callback:(lock:unknown)=>unknown)=>callback({name:'TEST_LOCK'})}});h.actor='cashier';h.token='TEST_ONLY';h.rpc.mockReset();h.rpc.mockResolvedValue({data:{club_id:'club-a',member_id:'member-a',tasks:[],has_more:false},error:null});});
+beforeEach(()=>{sessionStorage.clear();localStorage.clear();Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async(_key:string,_options:unknown,callback:(lock:unknown)=>unknown)=>callback({name:'TEST_LOCK'})}});h.actor='cashier';h.token='TEST_ONLY';h.rpc.mockReset();h.rpc.mockResolvedValue({data:{club_id:'club-a',member_id:'member-a',tasks:[],has_more:false,version:'a'.repeat(32),next_cursor:null},error:null});});
 async function open(){fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));await screen.findByText('Chưa có việc bàn giao.');}
 it('loads persisted customer handoff only after opening the panel',async()=>{render(<MemberHandoffPanel {...props}/>);expect(h.rpc).not.toHaveBeenCalled();await open();expect(h.rpc).toHaveBeenCalledWith('list_member_handoffs_v1',{p_club_id:'club-a',p_member_id:'member-a'});});
 it('shows unavailable instead of an empty customer task list on read failure',async()=>{h.rpc.mockResolvedValue({data:null,error:{code:'503'}});render(<MemberHandoffPanel {...props}/>);fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));await screen.findByRole('alert');expect(screen.queryByText('Chưa có việc bàn giao.')).toBeNull();});
@@ -48,4 +48,16 @@ it('does not send a new operation when another tab owns the request lock',async(
  render(<MemberHandoffPanel {...props}/>);await open();Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async(_key:string,_options:unknown,callback:(lock:unknown)=>unknown)=>callback(null)}});
  fireEvent.change(screen.getByLabelText('Việc cần bàn giao'),{target:{value:'TEST note'}});fireEvent.change(screen.getByLabelText('Ca nhận việc'),{target:{value:'TEST shift'}});fireEvent.click(screen.getByRole('button',{name:'Lưu bàn giao'}));
  await screen.findByRole('alert');expect(h.rpc.mock.calls.some(([name])=>name==='create_member_handoff_v1')).toBe(false);expect(localStorage.length).toBe(0);
+});
+const row=(id:number)=>({id:'task-'+id,club_id:'club-a',member_id:'member-a',created_by:'cashier',note:'PAGE NOTE '+id,priority:'normal',target_shift:'TEST shift',status:'open',assigned_to:null,revision:1});
+const cursor={club_id:'club-a',member_id:'member-a',version:'a'.repeat(32),offset:100};
+async function firstPage(){h.rpc.mockResolvedValueOnce({data:{club_id:'club-a',member_id:'member-a',tasks:Array.from({length:100},(_,i)=>row(i)),has_more:true,version:cursor.version,next_cursor:cursor},error:null});render(<MemberHandoffPanel {...props}/>);fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));await screen.findByText('PAGE NOTE 0');}
+it('appends a scope-checked final page with the server cursor',async()=>{
+ await firstPage();h.rpc.mockResolvedValueOnce({data:{club_id:'club-a',member_id:'member-a',tasks:[row(100)],has_more:false,version:cursor.version,next_cursor:null},error:null});fireEvent.click(screen.getByRole('button',{name:'Tải thêm việc'}));await screen.findByText('PAGE NOTE 100');expect(screen.getByText('PAGE NOTE 0')).toBeInTheDocument();expect(h.rpc).toHaveBeenLastCalledWith('list_member_handoffs_v1',{p_club_id:'club-a',p_member_id:'member-a',p_cursor:cursor});expect(screen.queryByRole('button',{name:'Tải thêm việc'})).toBeNull();
+});
+it('clears the incomplete list when its version changed before the next page',async()=>{
+ await firstPage();h.rpc.mockResolvedValueOnce({data:null,error:{code:'PT409'}});fireEvent.click(screen.getByRole('button',{name:'Tải thêm việc'}));await screen.findByRole('alert');expect(screen.queryByText('PAGE NOTE 0')).toBeNull();expect(screen.queryByRole('button',{name:'Tải thêm việc'})).toBeNull();
+});
+it('rejects a repeated task on the next page instead of silently merging it',async()=>{
+ await firstPage();h.rpc.mockResolvedValueOnce({data:{club_id:'club-a',member_id:'member-a',tasks:[row(0)],has_more:false,version:cursor.version,next_cursor:null},error:null});fireEvent.click(screen.getByRole('button',{name:'Tải thêm việc'}));await screen.findByRole('alert');expect(screen.queryByText('PAGE NOTE 0')).toBeNull();
 });

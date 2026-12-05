@@ -96,23 +96,44 @@ BEGIN
  RETURN to_jsonb(task);
 END $$;
 
-CREATE FUNCTION public.list_member_handoffs_v1(p_club_id uuid,p_member_id uuid)
+CREATE FUNCTION public.list_member_handoffs_v1(p_club_id uuid,p_member_id uuid,p_cursor jsonb DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE actor uuid:=public._member_card_issuance_actor_v1(p_club_id);result jsonb;more boolean;
+ page_offset integer:=0;list_version text;total bigint;
 BEGIN
  IF p_member_id IS NULL OR NOT EXISTS(SELECT 1 FROM public.club_members WHERE id=p_member_id AND club_id=p_club_id)
  THEN RAISE EXCEPTION 'handoff_member_not_found' USING ERRCODE='PT404';END IF;
- WITH limited AS (
+ IF p_cursor IS NOT NULL THEN
+  IF jsonb_typeof(p_cursor) IS DISTINCT FROM 'object'
+   OR p_cursor->>'club_id' IS DISTINCT FROM p_club_id::text
+   OR p_cursor->>'member_id' IS DISTINCT FROM p_member_id::text
+   OR coalesce(p_cursor->>'version','') !~ '^[a-f0-9]{32}$'
+   OR jsonb_typeof(p_cursor->'offset') IS DISTINCT FROM 'number'
+   OR coalesce(p_cursor->>'offset','') !~ '^[0-9]{1,10}$'
+  THEN RAISE EXCEPTION 'handoff_cursor_invalid' USING ERRCODE='22023';END IF;
+  IF (p_cursor->>'offset')::numeric NOT BETWEEN 100 AND 2147483500
+   OR mod((p_cursor->>'offset')::numeric,100)<>0
+  THEN RAISE EXCEPTION 'handoff_cursor_invalid' USING ERRCODE='22023';END IF;
+  page_offset:=(p_cursor->>'offset')::integer;
+ END IF;
+ -- One statement snapshot supplies BOTH the version and page. Every supported
+ -- state transition increments revision; new task IDs also change this version.
+ WITH scoped AS MATERIALIZED (
   SELECT t.* FROM public.member_handoff_tasks t WHERE club_id=p_club_id AND member_id=p_member_id
-  ORDER BY (status='done'),(priority='urgent') DESC,created_at DESC,id LIMIT 101
+ ), meta AS (
+  SELECT md5(coalesce(string_agg(id::text||':'||revision::text,',' ORDER BY id),'')) AS version,count(*) AS size FROM scoped
  ), shown AS (
-  SELECT * FROM limited ORDER BY (status='done'),(priority='urgent') DESC,created_at DESC,id LIMIT 100
+  SELECT * FROM scoped ORDER BY (status='done'),(priority='urgent') DESC,created_at DESC,id OFFSET page_offset LIMIT 100
  ) SELECT coalesce((SELECT jsonb_agg(to_jsonb(t)||jsonb_build_object('assignee_name',(SELECT p.display_name FROM public.profiles p WHERE p.user_id=t.assigned_to),'history',(
   SELECT jsonb_agg(jsonb_build_object('id',e.id,'actor_id',e.actor_id,'actor_name',(SELECT p.display_name FROM public.profiles p WHERE p.user_id=e.actor_id),'action',e.payload->>'operation','revision',e.receipt->'revision','created_at',e.created_at) ORDER BY (e.receipt->>'revision')::integer)
   FROM public.member_handoff_events e WHERE e.task_id=t.id)) ORDER BY (t.status='done'),(t.priority='urgent') DESC,t.created_at DESC,t.id) FROM shown t),'[]'::jsonb),
-  (SELECT count(*)>100 FROM limited) INTO result,more;
+  (SELECT version FROM meta),(SELECT size FROM meta) INTO result,list_version,total;
  PERFORM public._member_card_issuance_actor_v1(p_club_id);
- RETURN jsonb_build_object('club_id',p_club_id,'member_id',p_member_id,'tasks',result,'has_more',more);
+ IF p_cursor IS NOT NULL AND p_cursor->>'version' IS DISTINCT FROM list_version
+ THEN RAISE EXCEPTION 'handoff_list_changed' USING ERRCODE='PT409';END IF;
+ more:=total>page_offset+100;
+ RETURN jsonb_build_object('club_id',p_club_id,'member_id',p_member_id,'tasks',result,'has_more',more,'version',list_version,
+  'next_cursor',CASE WHEN more THEN jsonb_build_object('club_id',p_club_id,'member_id',p_member_id,'version',list_version,'offset',page_offset+100) ELSE NULL END);
 END $$;
 CREATE FUNCTION public.get_member_handoff_request_v1(p_club_id uuid,p_member_id uuid,p_request_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
@@ -123,6 +144,6 @@ BEGIN
  PERFORM public._member_card_issuance_actor_v1(p_club_id);
  RETURN result;
 END $$;
-REVOKE ALL ON FUNCTION public.create_member_handoff_v1(uuid,uuid,uuid,text,text,text),public.transition_member_handoff_v1(uuid,uuid,uuid,uuid,integer,text),public.list_member_handoffs_v1(uuid,uuid),public.get_member_handoff_request_v1(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.create_member_handoff_v1(uuid,uuid,uuid,text,text,text),public.transition_member_handoff_v1(uuid,uuid,uuid,uuid,integer,text),public.list_member_handoffs_v1(uuid,uuid),public.get_member_handoff_request_v1(uuid,uuid,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_member_handoff_v1(uuid,uuid,uuid,text,text,text),public.transition_member_handoff_v1(uuid,uuid,uuid,uuid,integer,text),public.list_member_handoffs_v1(uuid,uuid,jsonb),public.get_member_handoff_request_v1(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.create_member_handoff_v1(uuid,uuid,uuid,text,text,text),public.transition_member_handoff_v1(uuid,uuid,uuid,uuid,integer,text),public.list_member_handoffs_v1(uuid,uuid,jsonb),public.get_member_handoff_request_v1(uuid,uuid,uuid) TO authenticated;
 COMMIT;

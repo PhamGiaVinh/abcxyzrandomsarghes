@@ -10,6 +10,7 @@ import {Badge} from '@/components/ui/badge';
 type Props={clubId:string;memberId:string};
 type Task={id:string;club_id:string;member_id:string;created_by:string;note:string;priority:'normal'|'urgent';target_shift:string;status:'open'|'in_progress'|'done';assigned_to:string|null;assignee_name?:string|null;revision:number;history?:{id:string;actor_id:string;actor_name?:string|null;action:string;revision:number;created_at:string}[]};
 type Intent={actor:string;club:string;member:string;name:'create_member_handoff_v1'|'transition_member_handoff_v1';args:Record<string,unknown>};
+type Cursor={club_id:string;member_id:string;version:string;offset:number};
 function isTask(v:unknown,club:string,member:string):v is Task{
  const t=v as Task;return !!t&&typeof t.id==='string'&&t.club_id===club&&t.member_id===member&&typeof t.created_by==='string'
   &&typeof t.note==='string'&&typeof t.target_shift==='string'&&['normal','urgent'].includes(t.priority)
@@ -26,9 +27,10 @@ export default function MemberHandoffPanel(props:Props){
 function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}){
  const {t}=useTranslation();const tr=(k:string)=>t('memberHandoff.'+k);
  const [open,setOpen]=useState(false),[rows,setRows]=useState<Task[]|null>(null),[more,setMore]=useState(false);
+ const [cursor,setCursor]=useState<Cursor|null>(null),[pageLoading,setPageLoading]=useState(false);
  const [note,setNote]=useState(''),[shift,setShift]=useState(''),[priority,setPriority]=useState<'normal'|'urgent'>('normal');
  const [pending,setPending]=useState<Intent|null>(null),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[storageBad,setStorageBad]=useState(false);
- const mounted=useRef(true),writing=useRef(false),generation=useRef(0);
+ const mounted=useRef(true),writing=useRef(false),generation=useRef(0),pagesBusy=useRef(false);
  const storageKey=JSON.stringify(['vinpoker-member-handoff-v1',actor,clubId,memberId]);
  const parseIntent=(raw:string):Intent=>{
   const i=JSON.parse(raw) as Intent;
@@ -56,14 +58,24 @@ function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}
    if(response.error)throw response.error;return response.data as unknown;
   }finally{window.clearTimeout(timeout);}
  };
- const refresh=async()=>{
-  const seq=++generation.current;setRows(null);
-  try{const data=await call('list_member_handoffs_v1',{p_club_id:clubId,p_member_id:memberId}) as {club_id:string;member_id:string;tasks:unknown[];has_more:boolean};
+ const refresh=async(append=false)=>{
+  if(pagesBusy.current||append&&(!cursor||!rows))return;
+  pagesBusy.current=true;setPageLoading(true);const seq=++generation.current;
+  const requested=append?cursor:null,previous=append?rows:[];
+  if(!append){setRows(null);setMore(false);setCursor(null);}
+  try{const data=await call('list_member_handoffs_v1',{p_club_id:clubId,p_member_id:memberId,...(requested?{p_cursor:requested}:{})}) as {club_id:string;member_id:string;tasks:unknown[];has_more:boolean;version:string;next_cursor:Cursor|null};
    if(!mounted.current||seq!==generation.current)return;
    if(data?.club_id!==clubId||data.member_id!==memberId||!Array.isArray(data.tasks)||typeof data.has_more!=='boolean'
-    ||!data.tasks.every(row=>isTask(row,clubId,memberId))||new Set(data.tasks.map(row=>(row as Task).id)).size!==data.tasks.length)throw Error('scope mismatch');
-   setRows(data.tasks as Task[]);setMore(data.has_more);
-  }catch{if(mounted.current&&seq===generation.current){setRows(null);setError('unavailable');}}
+    ||!data.tasks.every(row=>isTask(row,clubId,memberId))||data.tasks.length>100||typeof data.version!=='string'||!/^[a-f0-9]{32}$/.test(data.version)
+    ||requested&&(data.version!==requested.version||previous.length!==requested.offset))throw Error('page scope/version mismatch');
+   const joined=[...previous,...data.tasks as Task[]];
+   if(new Set(joined.map(row=>row.id)).size!==joined.length)throw Error('duplicate page');
+   if(data.has_more){const next=data.next_cursor;
+    if(data.tasks.length!==100||!next||next.club_id!==clubId||next.member_id!==memberId||next.version!==data.version||next.offset!==joined.length)throw Error('invalid next page');
+   }else if(data.next_cursor!==null)throw Error('unexpected next page');
+   setRows(joined);setMore(data.has_more);setCursor(data.next_cursor);
+  }catch(cause){if(mounted.current&&seq===generation.current){setRows(null);setMore(false);setCursor(null);setError((cause as {code?:string})?.code==='PT409'?'conflict':'unavailable');}}
+  finally{pagesBusy.current=false;if(mounted.current&&seq===generation.current)setPageLoading(false);}
  };
  const validateReceipt=(receipt:unknown,intent:Intent)=>{
   if(!isTask(receipt,clubId,memberId))throw Error('receipt unavailable');
@@ -73,7 +85,7 @@ function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}
    ||receipt.status!==({claim:'in_progress',release:'open',complete:'done'}[String(intent.args.p_action)]))throw Error('transition receipt mismatch');
  };
  const execute=async(intent:Intent,readOnly=false)=>{
-  if(writing.current||storageBad)return;writing.current=true;setBusy(true);setError(null);
+  if(writing.current||pagesBusy.current||storageBad)return;writing.current=true;setBusy(true);setError(null);
   try{
    if(!navigator.locks?.request){setStorageBad(true);setError('storageError');return;}
    await navigator.locks.request(storageKey,{ifAvailable:true},async lock=>{
@@ -114,7 +126,7 @@ function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}
     <Button size="sm" variant="outline" disabled={busy} onClick={()=>void execute(pending,true)}>{tr('recover')}</Button>
     <Button size="sm" variant="outline" disabled={busy} onClick={()=>void execute(pending)}>{tr('retry')}</Button>
    </div></div>}
-   <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={()=>{setError(null);void refresh();}}>{tr('refresh')}</Button>
+   <Button type="button" size="sm" variant="ghost" disabled={busy||pageLoading} onClick={()=>{setError(null);void refresh();}}>{tr('refresh')}</Button>
    {rows===null&&!error&&<p role="status">{tr('loading')}</p>}
    {rows?.length===0&&<p className="text-sm text-muted-foreground">{tr('empty')}</p>}
    {more&&<p role="status" className="text-sm text-warning">{tr('more')}</p>}
@@ -123,16 +135,17 @@ function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}
     <p className="text-sm whitespace-pre-wrap break-words">{task.note}</p><p className="text-xs text-muted-foreground">{tr('shift')}: {task.target_shift}</p>
     {task.assigned_to&&<p className="text-xs break-words">{tr('assignee')}: {task.assigned_to===actor?tr('you'):task.assignee_name||tr('staff')}</p>}
     <div className="flex flex-wrap gap-2">
-     {task.status==='open'&&<Button size="sm" disabled={busy||!!pending||storageBad} onClick={()=>change(task,'claim')}>{tr('claim')}</Button>}
-     {task.status==='in_progress'&&task.assigned_to===actor&&<><Button size="sm" disabled={busy||!!pending||storageBad} onClick={()=>change(task,'complete')}>{tr('complete')}</Button><Button size="sm" variant="outline" disabled={busy||!!pending||storageBad} onClick={()=>change(task,'release')}>{tr('release')}</Button></>}
+     {task.status==='open'&&<Button size="sm" disabled={busy||pageLoading||!!pending||storageBad} onClick={()=>change(task,'claim')}>{tr('claim')}</Button>}
+     {task.status==='in_progress'&&task.assigned_to===actor&&<><Button size="sm" disabled={busy||pageLoading||!!pending||storageBad} onClick={()=>change(task,'complete')}>{tr('complete')}</Button><Button size="sm" variant="outline" disabled={busy||pageLoading||!!pending||storageBad} onClick={()=>change(task,'release')}>{tr('release')}</Button></>}
     </div>
     {task.history&&<details><summary className="text-xs cursor-pointer">{tr('history')}</summary><ol className="text-xs space-y-1 mt-2">{task.history.map(event=><li key={event.id} className="break-words">{tr(event.action)} · {event.created_at} · {event.actor_id===actor?tr('you'):event.actor_name||tr('staff')}</li>)}</ol></details>}
    </li>)}</ul>}
+   {more&&<Button type="button" variant="outline" size="sm" disabled={busy||pageLoading} onClick={()=>void refresh(true)}>{tr('loadMore')}</Button>}
    <form className="space-y-2" onSubmit={e=>{e.preventDefault();create();}}>
     <label className="block text-sm">{tr('note')}<Textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={2000} required disabled={busy||!!pending||storageBad}/></label>
     <label className="block text-sm">{tr('shift')}<Input value={shift} onChange={e=>setShift(e.target.value)} maxLength={120} required disabled={busy||!!pending||storageBad}/></label>
     <label className="block text-sm">{tr('priority')}<select className="block w-full rounded border border-input bg-background p-2 mt-1" value={priority} onChange={e=>setPriority(e.target.value as 'normal'|'urgent')} disabled={busy||!!pending||storageBad}><option value="normal">{tr('normal')}</option><option value="urgent">{tr('urgent')}</option></select></label>
-    <Button type="submit" size="sm" disabled={rows===null||busy||!!pending||storageBad||!note.trim()||!shift.trim()}>{tr('save')}</Button>
+    <Button type="submit" size="sm" disabled={rows===null||busy||pageLoading||!!pending||storageBad||!note.trim()||!shift.trim()}>{tr('save')}</Button>
    </form>
   </div>}
  </section>;

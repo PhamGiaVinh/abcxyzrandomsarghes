@@ -3791,7 +3791,7 @@
     "refresh": "Tải lại",
     "loading": "Đang tải…",
     "empty": "Chưa có việc bàn giao.",
-    "more": "Chỉ hiển thị 100 việc đầu; vẫn còn việc khác.",
+    "more": "Còn việc bàn giao. Tải thêm để xem tiếp.",
     "normal": "Thông thường",
     "urgent": "Ưu tiên",
     "open": "Chờ nhận",
@@ -3809,6 +3809,7 @@
     "priority": "Mức ưu tiên",
     "save": "Lưu bàn giao",
     "staff": "Nhân viên",
-    "conflict": "Việc đã thay đổi. Hãy kiểm tra trạng thái mới trước khi thao tác tiếp."
+    "conflict": "Việc đã thay đổi. Hãy kiểm tra trạng thái mới trước khi thao tác tiếp.",
+    "loadMore": "Tải thêm việc"
   }
 }
