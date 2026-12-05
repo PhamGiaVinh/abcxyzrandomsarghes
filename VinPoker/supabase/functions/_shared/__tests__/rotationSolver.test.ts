@@ -1,3 +1,4 @@
+import { solveScheduledRotationForecast, type ScheduledDealerArrival } from "../scheduledRotationForecast.ts";
 // Deterministic pure-function tests for solveRotationPlan (Forward Rotation Scheduler).
 // HARD GATE: all cases must be green before any DB/edge integration goes live.
 // Run: deno test supabase/functions/_shared/__tests__/rotationSolver.test.ts
@@ -36,6 +37,7 @@ function mkTable(p: Partial<RotationPlanTable> & { tableId: string }): RotationP
     assignmentId: `asg-${p.tableId}`,
     outAttendanceId: `out-${p.tableId}`,
     outDealerName: `Out ${p.tableId}`,
+    outDealer: { dealerId: `dlr-out-${p.tableId}`, tier: "B", skills: [] },
     assignedAtMs: NOW - 30 * MIN,
     swingDueAtMs: NOW,
     swingDurationMs: 30 * MIN,
@@ -361,4 +363,218 @@ Deno.test("PG-6: reserved dealer only goes to its OWN special table; the normal 
   const y = plan.rows.find((r) => r.tableId === "Y" && r.slotIndex === 0)!;
   assert(x.inAttendanceId === "A" || x.inAttendanceId === "B", "special table X must be relieved by one of its pool dealers");
   assertEq(y.inAttendanceId, "C", "normal table Y must get the non-reserved dealer, never A/B");
+});
+
+Deno.test("a shortage keeps the original dealing session overdue in every forecast round", () => {
+  const table = mkTable({
+    tableId: "STUCK",
+    assignedAtMs: NOW - 80 * MIN,
+    swingDueAtMs: NOW - 20 * MIN,
+  });
+  const original = JSON.stringify(table);
+  const plan = solveRotationPlan([table], [], { ...OPTS, restMs: 15 * MIN, forecastSlots: 2 });
+  assertEq(plan.rows.length, 3, "all forecast slots reported");
+  for (const row of plan.rows) {
+    assertEq(row.outAttendanceId, table.outAttendanceId, "same dealer is still working");
+    assertEq(row.inAttendanceId, null, "no invented relief dealer");
+    assertEq(row.isShortage, true, "shortage remains visible");
+    assertEq(row.reason.needAtMs, NOW, "overdue need is not postponed by an imaginary replacement");
+  }
+  assertEq(JSON.stringify(table), original, "input timestamps stay immutable");
+});
+
+Deno.test("a stuck dealer keeps priority when another table releases future forecast supply", () => {
+  const plan = solveRotationPlan([
+    mkTable({ tableId: "FIRST", assignedAtMs: NOW - 90 * MIN, swingDueAtMs: NOW - 30 * MIN }),
+    mkTable({ tableId: "STUCK", assignedAtMs: NOW - 80 * MIN, swingDueAtMs: NOW - 20 * MIN }),
+  ], [mkDealer({ attendanceId: "spare" })], { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  const current = plan.rows.filter(row => row.slotIndex === 0);
+  assertEq(current.find(row => row.tableId === "STUCK")?.inAttendanceId, null, "only one spare in reality");
+  const forecast = plan.rows.filter(row => row.slotIndex === 1);
+  assertEq(forecast[0].tableId, "STUCK", "unrelieved session stays the most urgent");
+  assertEq(forecast[0].inAttendanceId, "out-FIRST", "future replacement comes from the relieved table");
+  assert(forecast[0].plannedReliefAtMs >= NOW + 18 * MIN, "released dealer takes the full 15-minute rest");
+});
+
+
+Deno.test("forecast never leaks a released reserved dealer onto a normal table", () => {
+  const tables = [
+    mkTable({ tableId: "X", poolDealerIds: ["dlr-out-X", "dlr-B"], lockedInAttendanceId: "B", lockedPlannedReliefAtMs: NOW + 3 * MIN }),
+    mkTable({ tableId: "Y" }),
+  ];
+  const plan = solveRotationPlan(tables, [mkDealer({ attendanceId: "B" })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 2, reservedDealerIds: ["dlr-out-X", "dlr-B"] });
+  assert(plan.rows.filter(r => r.tableId === "Y").every(r => r.inAttendanceId !== "out-X" && r.inAttendanceId !== "B"),
+    "reserved pool identity must survive simulated rest and every forecast round");
+});
+
+Deno.test("forecast does not turn an outgoing specialist into an eligible generalist", () => {
+  const table = mkTable({ tableId: "PLO", gameTypes: ["PLO"], outDealer: { dealerId: "nlh-only", tier: "A", skills: ["NLH"] } });
+  const plan = solveRotationPlan([table], [mkDealer({ attendanceId: "P", skills: ["PLO"] })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, null, "NLH-only outgoing dealer cannot relieve a PLO table");
+});
+
+Deno.test("forecast preserves the verified outgoing dealer tier", () => {
+  const table = mkTable({ tableId: "A", requiredTier: "A", outDealer: { dealerId: "qualified-A", tier: "A", skills: [] } });
+  const plan = solveRotationPlan([table], [mkDealer({ attendanceId: "P", tier: "A" })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  const forecast = plan.rows.find(r => r.slotIndex === 1)!;
+  assertEq(forecast.inAttendanceId, "out-A", "verified outgoing dealer returns after rest");
+  assertEq(forecast.tierMatched, true, "tier A must not become fabricated tier B");
+});
+
+Deno.test("forecast does not invent qualifications for an unknown outgoing dealer", () => {
+  const plan = solveRotationPlan([mkTable({ tableId: "UNKNOWN", outDealer: undefined })], [mkDealer({ attendanceId: "P" })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 1 });
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, null, "missing qualification snapshot remains unknown supply");
+});
+
+Deno.test("forecast keeps a qualified dealer in its own special pool after rest", () => {
+  const table = mkTable({ tableId: "X", poolDealerIds: ["dlr-out-X", "dlr-B"], outDealer: { dealerId: "dlr-out-X", tier: "A", skills: ["PLO"] }, gameTypes: ["PLO"], requiredTier: "A" });
+  const plan = solveRotationPlan([table], [mkDealer({ attendanceId: "B", tier: "A", skills: ["PLO"] })],
+    { ...OPTS, restMs: 15 * MIN, forecastSlots: 2, reservedDealerIds: ["dlr-out-X", "dlr-B"] });
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, "out-X", "qualified outgoing dealer may return to its own pool");
+  assertEq(plan.rows.find(r => r.slotIndex === 2)!.inAttendanceId, "B", "incoming dealer keeps its real identity on later re-entry");
+  assert(plan.rows.every(r => r.tierMatched), "verified tier survives multiple rotations");
+});
+
+
+Deno.test("availability window never promises relief after the scheduled stint can finish", () => {
+  const candidate = mkDealer({ attendanceId: "scheduled", eligibleAtMs: NOW, availableUntilMs: NOW + 32 * MIN });
+  const plan = solveRotationPlan([mkTable({ tableId: "T", swingDurationMs: 30 * MIN })], [candidate], OPTS);
+  assertEq(plan.rows[0].inAttendanceId, null, "3-minute announce plus 30-minute stint cannot fit a 32-minute window");
+});
+
+Deno.test("availability window accepts a stint ending exactly at the boundary", () => {
+  const candidate = mkDealer({ attendanceId: "scheduled", eligibleAtMs: NOW, availableUntilMs: NOW + 33 * MIN });
+  const plan = solveRotationPlan([mkTable({ tableId: "T", swingDurationMs: 30 * MIN })], [candidate], OPTS);
+  assertEq(plan.rows[0].inAttendanceId, "scheduled", "an exact-boundary full stint fits");
+});
+
+Deno.test("availability window survives the incoming dealer's simulated rest", () => {
+  const table = mkTable({ tableId: "T", swingDurationMs: 30 * MIN });
+  const candidate = mkDealer({ attendanceId: "scheduled", eligibleAtMs: NOW, availableUntilMs: NOW + 40 * MIN });
+  const plan = solveRotationPlan([table], [candidate], { ...OPTS, restMs: 15 * MIN, forecastSlots: 2 });
+  assertEq(plan.rows.find(r => r.slotIndex === 0)!.inAttendanceId, "scheduled", "first stint fits");
+  assertEq(plan.rows.find(r => r.slotIndex === 1)!.inAttendanceId, "out-T", "real outgoing dealer relieves after rest");
+  assertEq(plan.rows.find(r => r.slotIndex === 2)!.inAttendanceId, null, "scheduled dealer cannot return after its availability ended");
+});
+
+Deno.test("availability window also considers a later table need", () => {
+  const candidate = mkDealer({ attendanceId: "scheduled", eligibleAtMs: NOW, availableUntilMs: NOW + 35 * MIN });
+  const plan = solveRotationPlan([mkTable({ tableId: "T", swingDueAtMs: NOW + 10 * MIN, swingDurationMs: 30 * MIN })], [candidate], OPTS);
+  assertEq(plan.rows[0].inAttendanceId, null, "a candidate window must fit need-time plus the whole stint");
+});
+
+// Conditional-arrival contract exercises the real solver, including availability bounds.
+const ARRIVAL_NOW = Date.parse("2026-12-05T04:00:00Z");
+const arrivalOptions: RotationPlanOptions = { nowMs: ARRIVAL_NOW, announceLeadMs: 3 * MIN, preAnnounceMs: 6 * MIN,
+  restMs: 15 * MIN, forecastSlots: 2, solverVersion: "conditional-test" };
+const table: RotationPlanTable = { tableId: "T", tableName: "T", assignmentId: "actual-assignment",
+  outAttendanceId: "actual-out", outDealerName: "Current dealer", outDealer: { dealerId: "current", tier: "B", skills: [] },
+  assignedAtMs: ARRIVAL_NOW - 60 * MIN, swingDueAtMs: ARRIVAL_NOW, swingDurationMs: 30 * MIN,
+  requiredTier: "B", tournamentId: "tour", tournamentName: "TEST", gameTypes: [] };
+const arrival = (extra: Partial<ScheduledDealerArrival> = {}): ScheduledDealerArrival => ({
+  assignmentId: "shift-a", clubId: "club", dealerId: "future", fullName: "Future dealer", tier: "B", skills: [],
+  startAtMs: ARRIVAL_NOW + 5 * MIN, endAtMs: ARRIVAL_NOW + 90 * MIN, state: "confirmed", arrivalAtMs: null, late: false,
+  eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 0, score: 0 }, ...extra,
+});
+const run = (arrivals: ScheduledDealerArrival[], checkedInDealerIds: string[] = [], tables = [table]) =>
+  solveScheduledRotationForecast({ clubId: "club", tables, currentCandidates: [], checkedInDealerIds, arrivals }, arrivalOptions);
+const eq = (actual: unknown, expected: unknown) => { if (JSON.stringify(actual) !== JSON.stringify(expected)) throw Error(`expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`); };
+const throws = (fn: () => unknown) => { let caught = false; try { fn(); } catch { caught = true; } if (!caught) throw Error("expected unavailable snapshot, not a fabricated empty forecast"); };
+
+Deno.test("scheduled arrival is conditional and leaves actual baseline supply unchanged", () => {
+  const result = run([arrival()]);
+  eq(result.executable, false);
+  eq(result.baselineRows[0].incoming, null);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, { kind: "scheduled_arrival", dealerId: "future", scheduleAssignmentId: "shift-a", expectedArrivalAtMs: ARRIVAL_NOW + 5 * MIN, requiresCheckIn: true });
+  eq(result.ifArrivalsOnTimeRows[0].plannedReliefAtMs, ARRIVAL_NOW + 9 * MIN);
+  eq(JSON.stringify(result).includes("planned-arrival:"), false);
+  eq("assignmentId" in result.ifArrivalsOnTimeRows[0], false);
+});
+Deno.test("late, no-show and arrived-but-waiting shifts never become ready attendance", () => {
+  for (const row of [arrival({ startAtMs: ARRIVAL_NOW - MIN }), arrival({ late: true }), arrival({ state: "checked_in", arrivalAtMs: ARRIVAL_NOW - MIN })]) {
+    const result = run([row]);
+    eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+    eq(result.excluded.length, 1);
+  }
+});
+Deno.test("a checked-in dealer is never added again as a scheduled arrival", () => {
+  const result = run([arrival()], ["future"]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.excluded[0].reason, "already_checked_in");
+});
+Deno.test("a short published shift cannot promise a full dealing stint", () => {
+  const result = run([arrival({ endAtMs: ARRIVAL_NOW + 38 * MIN })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.ifArrivalsOnTimeRows[0].plannedReliefAtMs, null);
+});
+Deno.test("scheduled skills and special-table reservations are enforced", () => {
+  const special = { ...table, poolDealerIds: ["pool-only"], gameTypes: ["PLO"] };
+  eq(run([arrival({ skills: ["PLO"] })], [], [special]).ifArrivalsOnTimeRows[0].incoming, null);
+  eq(run([arrival({ dealerId: "pool-only", skills: ["NLH"] })], [], [special]).ifArrivalsOnTimeRows[0].incoming, null);
+  const result = run([arrival({ dealerId: "pool-only", skills: ["PLO"] })], [], [special]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming?.kind, "scheduled_arrival");
+});
+Deno.test("multiple future windows do not manufacture two copies of one dealer", () => {
+  const result = run([arrival(), arrival({ assignmentId: "shift-b", startAtMs: ARRIVAL_NOW + 10 * MIN })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.partial, true);
+  eq(result.excluded.map(row => row.reason), ["multiple_schedule_windows", "multiple_schedule_windows"]);
+});
+Deno.test("malformed or cross-club schedule data is unavailable, not an empty schedule", () => {
+  for (const row of [arrival({ clubId: "other" }), arrival({ endAtMs: NaN }), arrival({ endAtMs: ARRIVAL_NOW }), arrival({ fullName: "" })]) throws(() => run([row]));
+});
+Deno.test("forecast does not mutate its server snapshot or scheduling options", () => {
+  const arrivals = [arrival()], before = JSON.stringify({ arrivals, arrivalOptions, table });
+  run(arrivals);
+  eq(JSON.stringify({ arrivals, arrivalOptions, table }), before);
+});
+
+Deno.test("unknown future eligibility is partial evidence, never a ready first-session dealer", () => {
+  const result = run([arrival({ eligibility: { state: "unavailable" } })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.excluded[0].reason, "eligibility_unavailable");
+  eq(result.partial, true);
+});
+Deno.test("a canonical fatigue or eligibility block excludes a planned arrival", () => {
+  const result = run([arrival({ eligibility: { state: "blocked" } })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.excluded[0].reason, "eligibility_blocked");
+  eq(result.partial, false);
+});
+Deno.test("a returner waits for verified rest eligibility after its arrival", () => {
+  const result = run([arrival({ eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW + 20 * MIN, previousSessionMinutes: 90, score: 10 } })]);
+  eq(result.ifArrivalsOnTimeRows[0].plannedReliefAtMs, ARRIVAL_NOW + 23 * MIN);
+});
+Deno.test("verified prior sessions keep the solver fairness order for arrivals", () => {
+  const result = run([
+    arrival({ eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 120, score: 100 } }),
+    arrival({ assignmentId: "shift-b", dealerId: "future-b", eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 30, score: 0 } }),
+  ]);
+  const incoming = result.ifArrivalsOnTimeRows[0].incoming;
+  eq(incoming?.kind === "scheduled_arrival" ? incoming.scheduleAssignmentId : null, "shift-b");
+});
+Deno.test("verified health scores remain the arrival tie-break after fairness", () => {
+  const result = run([
+    arrival(),
+    arrival({ assignmentId: "shift-b", dealerId: "future-b", eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 0, score: 100 } }),
+  ]);
+  const incoming = result.ifArrivalsOnTimeRows[0].incoming;
+  eq(incoming?.kind === "scheduled_arrival" ? incoming.scheduleAssignmentId : null, "shift-b");
+});
+Deno.test("invalid future eligibility does not become fabricated zero values", () => {
+  for (const proof of [undefined,
+    { state: "eligible_at", eligibleAtMs: NaN, previousSessionMinutes: 0, score: 0 },
+    { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: -1, score: 0 },
+    { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 0, score: NaN },
+  ]) throws(() => run([arrival({ eligibility: proof as ScheduledDealerArrival["eligibility"] })]));
+});
+Deno.test("verified rest eligibility must still leave room for the whole stint", () => {
+  const result = run([arrival({ endAtMs: ARRIVAL_NOW + 45 * MIN,
+    eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW + 20 * MIN, previousSessionMinutes: 90, score: 0 } })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.ifArrivalsOnTimeRows[0].plannedReliefAtMs, null);
 });

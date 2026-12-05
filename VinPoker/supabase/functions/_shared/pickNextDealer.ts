@@ -29,6 +29,7 @@ import {
 import { getFeatureTablePoolIds, getReservedDealerIds } from "./featureTableGate.ts"; // Patch 5b/5d: feature/final pool gate + reserved exclusivity
 import { classifyPostgrestError } from "./postgrestError.ts";
 import { SWING_POLICY } from "./swingPolicy.ts";
+import { scoreDealerCandidate } from "./dealerCandidateScore.ts";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -56,6 +57,8 @@ export interface PickDealerOptions {
   excludeAttendanceIds?: Set<string>;
   returnTopN?: number;
   includeScoreBreakdown?: boolean;
+  /** Read-only previews may suppress this diagnostic INSERT. Eligibility and returned diagnostics are unchanged. */
+  persistSoftCapWarnings?: boolean;
   /** Known club average break ratio (pre-fetched). Skips batch query. */
   clubAvgBreakRatio?: number;
   /** Emergency: skip priority_break_flag filter. Use when OT dealer has no normal replacement. */
@@ -320,6 +323,7 @@ export async function buildDealerCandidates(
     currentTableId,
     excludeAttendanceIds = new Set(),
     includeScoreBreakdown,
+    persistSoftCapWarnings = true,
     clubAvgBreakRatio,
     skipPriorityBreakGuard = false,
     skipFatigueHardCap = false,
@@ -1046,7 +1050,7 @@ export async function buildDealerCandidates(
     // Issue 6: track high-consecutive dealers for admin review. Fire-and-forget
     // so the scoring loop isn't blocked by an insert. clubId is in scope from
     // buildDealerCandidates param (line 87). Warning only, no hard cap (P2).
-    if (consecutive >= SWING_POLICY.fatigue.softCapWarningConsecutive) {
+    if (persistSoftCapWarnings && consecutive >= SWING_POLICY.fatigue.softCapWarningConsecutive) {
       void (admin as unknown as {
         from: (table: string) => {
           insert: (values: Record<string, unknown>) => Promise<unknown>;
@@ -1087,112 +1091,10 @@ export async function buildDealerCandidates(
     // PHASE 2 — SOFT PREFERENCE SCORING (tiers 2–5). Only dealers that survived
     // every PHASE-1 hard filter reach here. These terms REORDER; never exclude.
     // ════════════════════════════════════════════════════════════════════════
-    let score = 0;
-
-    // ── On-break penalty ────────────────────────────────────────────────────────
-    // Dealers on_break are eligible but deprioritized vs available dealers.
-    // They've rested enough but are currently pulled out of rotation.
-    if (row.current_state === "on_break") { score += SWING_POLICY.scoring.onBreakPenalty; }
-    const breakdown: ScoreBreakdown = {
-      rest_bonus: 0, tier_bonus: 0,
-      back_to_back_penalty: 0, consecutive_penalty: 0,
-      mixed_bonus: 0, skill_bonus: 0,
-      priority_break_penalty: 0,
-      heavy_worker_penalty: 0, consecutive_high_penalty: 0,
-      tier_back_to_back_penalty: 0, break_equity_penalty: 0,
-      priority_swing_bonus: 0,
-      fatigue_penalty: 0,
-    };
-
-    // Rest bonus — prefer well-rested dealers
-    if (restMin >= SWING_POLICY.scoring.restBonusHighMinutes) { breakdown.rest_bonus = SWING_POLICY.scoring.restBonusHigh; score += SWING_POLICY.scoring.restBonusHigh; }
-    else if (restMin >= SWING_POLICY.scoring.restBonusMidMinutes) { breakdown.rest_bonus = SWING_POLICY.scoring.restBonusMid; score += SWING_POLICY.scoring.restBonusMid; }
-    else if (restMin >= SWING_POLICY.scoring.restBonusLowMinutes) { breakdown.rest_bonus = SWING_POLICY.scoring.restBonusLow; score += SWING_POLICY.scoring.restBonusLow; }
-
-    // Tier bonus — prefer dealers whose tier matches the table
-    if (tourTier === "HIGH") {
-      if (tier === "A") { breakdown.tier_bonus = SWING_POLICY.scoring.tierBonusHighA; score += SWING_POLICY.scoring.tierBonusHighA; }
-      else if (tier === "B") { breakdown.tier_bonus = SWING_POLICY.scoring.tierBonusHighB; score += SWING_POLICY.scoring.tierBonusHighB; }
-    } else if (tourTier === "MEDIUM") {
-      if (tier === "B") { breakdown.tier_bonus = SWING_POLICY.scoring.tierBonusMediumB; score += SWING_POLICY.scoring.tierBonusMediumB; }
-    } else {
-      if (tier === "C") { breakdown.tier_bonus = SWING_POLICY.scoring.tierBonusLowC; score += SWING_POLICY.scoring.tierBonusLowC; }
-    }
-
-    // Consecutive penalty — heavy load is tiring
-    if (consecutive >= SWING_POLICY.fatigue.consecutivePenaltyThreshold) {
-      breakdown.consecutive_penalty = consecutive * SWING_POLICY.scoring.consecutivePenaltyPerSwing;
-      score += breakdown.consecutive_penalty;
-    }
-
-    // Mixed bonus
-    if (skills.includes("Mixed")) { breakdown.mixed_bonus = SWING_POLICY.scoring.mixedBonus; score += SWING_POLICY.scoring.mixedBonus; }
-
-    // Skill bonus — +20 per matching game type
-    if (requiredGameTypes) {
-      for (const g of requiredGameTypes) {
-        if (skills.includes(g)) { breakdown.skill_bonus += SWING_POLICY.scoring.skillBonusPerMatch; score += SWING_POLICY.scoring.skillBonusPerMatch; }
-      }
-    }
-
-    // Priority break: handled as a TIER-1 HARD GATE in PHASE 1 (excluded until
-    // rested ≥ threshold). A2 removed the old -500 soft penalty — a flagged
-    // dealer who passed the gate competes normally. breakdown.priority_break_penalty
-    // stays 0 (field kept for C1 diagnostics shape).
-
-    // Heavy worker penalty — avoid repeatedly picking the same dealer
-    if (consecutive >= SWING_POLICY.fatigue.consecutivePenaltyThreshold) {
-      breakdown.heavy_worker_penalty = SWING_POLICY.scoring.heavyWorkerPenaltyPerSwing * (consecutive - SWING_POLICY.scoring.heavyWorkerBaselineSwings);
-      score += breakdown.heavy_worker_penalty;
-    }
-
-    // Consecutive HIGH penalty — rest after HIGH table assignments
-    if (tourTier === "HIGH" && lastTourTier === "HIGH") {
-      breakdown.consecutive_high_penalty = SWING_POLICY.scoring.consecutiveHighPenalty;
-      score += breakdown.consecutive_high_penalty;
-    }
-
-    // Tier-aware back-to-back penalty — reduced penalty if switching tiers
-    if (lastTableId && lastTableId === currentTableId) {
-      const sameTier = lastTourTier === tourTier;
-      breakdown.tier_back_to_back_penalty = sameTier ? SWING_POLICY.scoring.backToBackSameTierPenalty : SWING_POLICY.scoring.backToBackDiffTierPenalty;
-      score += breakdown.tier_back_to_back_penalty;
-    }
-
-    // ── Break equity penalty ───────────────────────────────────────────────
-    // Dealers with below-average break ratio get a small score penalty,
-    // making them less likely to be picked for another full swing.
-    // avgBreakRatio === null means insufficient data → skip entirely.
-    if (avgBreakRatio !== null && avgBreakRatio > 0 && metric) {
-      const dealerBreak = metric.total_break_minutes ?? 0;
-      const dealerWorked = metric.total_worked_minutes ?? 0;
-      const totalDealerTime = dealerBreak + dealerWorked;
-      const dealerRatio = totalDealerTime > 0 ? dealerBreak / totalDealerTime : 0;
-
-      if (dealerRatio < avgBreakRatio * SWING_POLICY.scoring.breakEquitySevereRatio) {
-        // Significant break deficit: -80 penalty
-        breakdown.break_equity_penalty = SWING_POLICY.scoring.breakEquitySeverePenalty;
-        score += breakdown.break_equity_penalty;
-      } else if (dealerRatio < avgBreakRatio * SWING_POLICY.scoring.breakEquityModerateRatio) {
-        // Moderate break deficit: -30 penalty (gentle nudge)
-        breakdown.break_equity_penalty = SWING_POLICY.scoring.breakEquityModeratePenalty;
-        score += breakdown.break_equity_penalty;
-      }
-    }
-
-    // Priority swing bonus — +300 ensures the priority table gets next available dealer
-    if (isPrioritySwing) {
-      breakdown.priority_swing_bonus = SWING_POLICY.scoring.prioritySwingBonus;
-      score += SWING_POLICY.scoring.prioritySwingBonus;
-    }
-
-    // ── Fatigue penalty (Level 3 emergency override) ────────────────────────
-    // When skipFatigueHardCap is active, dealers who haven't rested enough
-    // after 4+ consecutive assignments get a -300 score penalty.
-    if (skipFatigueHardCap && fatigueHardCap) {
-      breakdown.fatigue_penalty = SWING_POLICY.scoring.fatiguePenalty;
-      score += breakdown.fatigue_penalty;
-    }
+    const { score, breakdown } = scoreDealerCandidate({ currentState: row.current_state,
+      restMin, tier, tourTier, consecutive, skills, requiredGameTypes, lastTourTier,
+      lastTableId, currentTableId, avgBreakRatio, metric, isPrioritySwing,
+      skipFatigueHardCap, fatigueHardCap });
 
     const candidate: DealerCandidate = {
       id: row.id,
@@ -1329,6 +1231,7 @@ export async function buildRotationSupply(
     minInterSwingRestMinutes?: number;
     clubBreakDurationMinutes?: number;
     requiredGameTypes?: string[];
+    persistSoftCapWarnings?: boolean;
   } = {}
 ): Promise<RotationSupplyResult> {
   // Plan-time eligibility floor MUST match the execute-time gate
@@ -1346,6 +1249,7 @@ export async function buildRotationSupply(
     clubBreakDurationMinutes: options.clubBreakDurationMinutes ?? 20,
     minInterSwingRestMinutes: restMinutes,
     requiredGameTypes: options.requiredGameTypes,
+    persistSoftCapWarnings: options.persistSoftCapWarnings,
     reservationMode: true,
     // Admit dealers whose rest completes within the planning horizon. Horizon must
     // be >= the rest floor so a dealer who reaches the floor is still admitted.
@@ -1372,15 +1276,15 @@ export async function buildRotationSupply(
   const attendanceIds = candidates.map((c) => c.id);
 
   // Latest released session per candidate → prev session length + rest anchor.
-  const { data: releasedRows, error: releasedRowsError } = await admin
+  const { data: releasedRows, error: releasedRowsError, count: releasedRowsCount } = await admin
     .from("dealer_assignments")
-    .select("attendance_id, assigned_at, released_at")
+    .select("attendance_id, assigned_at, released_at", { count: "exact" })
     .in("attendance_id", attendanceIds)
     .not("released_at", "is", null)
     .order("released_at", { ascending: false })
-    // Global ordering means a prolific dealer's rows could crowd others out;
-    // ~25 sessions/dealer/day is well above any real shift.
-    .limit(Math.min(1000, attendanceIds.length * 25));
+    // A prolific dealer can crowd other histories out of a global limit. The
+    // exact count below must prove completeness before absence means "never dealt".
+    .limit(1000);
   if (releasedRowsError) {
     const failure = classifyPostgrestError(releasedRowsError);
     return {
@@ -1392,13 +1296,24 @@ export async function buildRotationSupply(
     };
   }
 
+  const unverifiedHistory: RotationSupplyResult = {
+    supply: [], avgBreakRatio, status: "query_failed",
+    errorCode: "rotation_supply_released_sessions_unverified",
+    ...(diag ? { diag } : {}),
+  };
+  if (!Array.isArray(releasedRows) || !Number.isSafeInteger(releasedRowsCount)
+    || releasedRowsCount !== releasedRows.length) return unverifiedHistory;
+  const requestedAttendance = new Set(attendanceIds);
   const lastSession = new Map<string, { assignedAtMs: number; releasedAtMs: number }>();
-  for (const row of (releasedRows ?? []) as Array<{ attendance_id: string; assigned_at: string | null; released_at: string }>) {
-    if (lastSession.has(row.attendance_id)) continue;
-    lastSession.set(row.attendance_id, {
-      assignedAtMs: row.assigned_at ? new Date(row.assigned_at).getTime() : new Date(row.released_at).getTime(),
-      releasedAtMs: new Date(row.released_at).getTime(),
-    });
+  for (const row of releasedRows) {
+    if (!row || !requestedAttendance.has(row.attendance_id)
+      || typeof row.assigned_at !== "string" || typeof row.released_at !== "string") return unverifiedHistory;
+    const assignedAtMs = Date.parse(row.assigned_at), releasedAtMs = Date.parse(row.released_at);
+    if (!Number.isFinite(assignedAtMs) || !Number.isFinite(releasedAtMs) || releasedAtMs < assignedAtMs) return unverifiedHistory;
+    const previous = lastSession.get(row.attendance_id);
+    if (!previous || releasedAtMs > previous.releasedAtMs) {
+      lastSession.set(row.attendance_id, { assignedAtMs, releasedAtMs });
+    }
   }
 
   const { data: poolRows, error: poolRowsError } = await admin
