@@ -95,6 +95,18 @@ it('keeps an unobserved receipt unknown and preserves the original intent',async
  await act(async()=>{await expect(v.result.current.reconcile()).resolves.toBeNull();});
  expect(v.result.current.pending?.requestId).toBe(id);expect(writes()).toHaveLength(1);
 });
+it('clears a fresh stale-revision intent on an explicit HTTP-conflict rollback without retrying it',async()=>{
+ const snapshot={category:'supplies',amount_vnd:10000,incurred_at:command.incurredAt,description:command.description,state:'submitted',revision:1,recorded_expense_id:null};
+ const packet={kind:'club_expense_request_v1',actor_id:ids.actor,club_id:ids.club,can_review:true,
+  request:{...snapshot,id:ids.other,club_id:ids.club,submitted_by:ids.actor,created_at:command.incurredAt},
+  events:[{revision:1,actor_id:ids.actor,action:'submitted',created_at:command.incurredAt,reason:null,snapshot}],
+  events_has_more:false,next_before_revision:null,intent_receipt:null,intent_observed:false};
+ f.rpc.mockImplementation((name,args)=>name==='get_club_expense_request_v1'?{data:packet,error:null}
+  :name==='review_club_expense_request_v1'?{data:null,error:{code:'PT409'}}:reply(name,args));
+ const v=mount(true,ids.other);await waitFor(()=>expect(v.result.current.detail.isSuccess).toBe(true));
+ await act(async()=>{await expect(v.result.current.execute({kind:'review',requestId:ids.other,expectedRevision:1,decision:'approved',reason:''})).rejects.toThrow();});
+ expect(v.result.current.pending).toBeNull();expect(f.rpc.mock.calls.filter(([name])=>name==='review_club_expense_request_v1')).toHaveLength(1);
+});
 it('keeps a timed-out write unknown even when its late success arrives',async()=>{
  let finish!:(value:unknown)=>void;
  f.rpc.mockImplementation((name,args)=>name==='submit_club_expense_request_v1'?new Promise(r=>finish=r):reply(name,args));

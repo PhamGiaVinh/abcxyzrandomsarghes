@@ -2,7 +2,9 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
-  IF current_database()<>'vinpoker_ops_expense_approval_v8'
+  IF position('vinpoker_ops_expense_' IN current_database())<>1
+  OR pg_catalog.shobj_description((SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database()),'pg_database')
+     IS DISTINCT FROM 'vinpoker-expense-requests-disposable-v1'
   THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
 END $$;
 \ir club_expense_request_auth_fixture_v1.sql
@@ -40,7 +42,7 @@ BEGIN
   rejected:=false;
   BEGIN
     PERFORM public.review_club_expense_request_v1(c.club_id,c.request_id,1,gen_random_uuid(),'rejected','stale');
-  EXCEPTION WHEN serialization_failure THEN rejected:=true; END;
+  EXCEPTION WHEN SQLSTATE 'PT409' THEN rejected:=true; END;
   ASSERT rejected,'Stale review revision accepted';
   PERFORM public.submit_club_expense_request_v1(c.club_id,other,'supplies',60000,transaction_timestamp(),'LOCAL TEST more information');
   rejected:=false;

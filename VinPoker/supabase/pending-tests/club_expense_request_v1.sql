@@ -3,7 +3,9 @@
 BEGIN;
 SET LOCAL statement_timeout = '10s';
 DO $$ BEGIN
-  IF current_database()<>'vinpoker_ops_expense_approval_v8' THEN
+  IF position('vinpoker_ops_expense_' IN current_database())<>1
+  OR pg_catalog.shobj_description((SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database()),'pg_database')
+     IS DISTINCT FROM 'vinpoker-expense-requests-disposable-v1' THEN
     RAISE EXCEPTION 'Explicit owned TEST fixture required';
   END IF;
   IF NOT EXISTS (

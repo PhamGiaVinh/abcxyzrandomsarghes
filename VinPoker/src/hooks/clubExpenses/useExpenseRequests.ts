@@ -85,7 +85,7 @@ export function useExpenseRequests(clubId:string|null,requestId:string|null=null
    const call=expenseRpc(intent),r=await bounded(send(call.name,call.args));assertScope();
    if(input!==undefined&&command.kind!=='submit'&&selected.current!==intent.requestId)throw Error(unknown);
    if(r.error){
-    if(fresh&&['22023','22P02','22003','23503','23514','40001'].includes(r.error.code??'')){
+    if(fresh&&['22023','22P02','22003','23503','23514','40001','PT409'].includes(r.error.code??'')){
      if(sessionStorage.getItem(store.key)===text)sessionStorage.removeItem(store.key);store.intent=null;redraw();refresh();
     }
     throw Error(r.error.code==='42501'?'Phiên hoặc quyền đã thay đổi. Đăng nhập lại để kiểm tra kết quả.':unknown);

@@ -2,7 +2,9 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
- IF current_database()<>'vinpoker_ops_expense_approval_v8' THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
+ IF position('vinpoker_ops_expense_' IN current_database())<>1
+ OR pg_catalog.shobj_description((SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-expense-requests-disposable-v1' THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
 END $$;
 \ir club_expense_request_auth_fixture_v1.sql
 CREATE TEMP TABLE rollback_context AS SELECT id AS club_id,owner_id AS owner,gen_random_uuid() AS id,

@@ -2,7 +2,9 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
- IF current_database()<>'vinpoker_ops_expense_approval_v8'
+ IF position('vinpoker_ops_expense_' IN current_database())<>1
+ OR pg_catalog.shobj_description((SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-expense-requests-disposable-v1'
  THEN RAISE EXCEPTION 'Owned TEST fixture required'; END IF;
 END $$;
 \ir club_expense_request_auth_fixture_v1.sql
@@ -58,7 +60,7 @@ BEGIN
  denied:=false;
  BEGIN
   PERFORM public.get_club_expense_request_v1(c.club_id,c.id,NULL,NULL,10,2);
- EXCEPTION WHEN serialization_failure THEN denied:=true; END;
+ EXCEPTION WHEN SQLSTATE 'PT409' THEN denied:=true; END;
  ASSERT denied,'Expected revision drift was ignored';
  r:=public.get_club_expense_request_v1(c.club_id,gen_random_uuid(),gen_random_uuid(),NULL,10,NULL);
  ASSERT r->'request'='null'::jsonb AND r->'intent_receipt'='null'::jsonb AND r->'events'='[]'::jsonb;

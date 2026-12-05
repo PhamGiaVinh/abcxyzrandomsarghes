@@ -1,7 +1,9 @@
 -- Native SQL fixture only, included inside rollback-only test transactions.
 -- Reuse an actual Auth-created session; never manufacture an Auth session row.
 DO $$ BEGIN
- IF current_database()<>'vinpoker_ops_expense_approval_v8'
+ IF position('vinpoker_ops_expense_' IN current_database())<>1
+ OR pg_catalog.shobj_description((SELECT oid FROM pg_catalog.pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-expense-requests-disposable-v1'
  THEN RAISE EXCEPTION 'Explicit owned Auth-qualified TEST database required'; END IF;
 END $$;
 CREATE FUNCTION pg_temp.expense_test_claims(p_actor uuid) RETURNS jsonb
