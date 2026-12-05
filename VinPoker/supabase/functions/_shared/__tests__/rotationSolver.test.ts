@@ -477,7 +477,8 @@ const table: RotationPlanTable = { tableId: "T", tableName: "T", assignmentId: "
   requiredTier: "B", tournamentId: "tour", tournamentName: "TEST", gameTypes: [] };
 const arrival = (extra: Partial<ScheduledDealerArrival> = {}): ScheduledDealerArrival => ({
   assignmentId: "shift-a", clubId: "club", dealerId: "future", fullName: "Future dealer", tier: "B", skills: [],
-  startAtMs: ARRIVAL_NOW + 5 * MIN, endAtMs: ARRIVAL_NOW + 90 * MIN, state: "confirmed", arrivalAtMs: null, late: false, ...extra,
+  startAtMs: ARRIVAL_NOW + 5 * MIN, endAtMs: ARRIVAL_NOW + 90 * MIN, state: "confirmed", arrivalAtMs: null, late: false,
+  eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 0, score: 0 }, ...extra,
 });
 const run = (arrivals: ScheduledDealerArrival[], checkedInDealerIds: string[] = [], tables = [table]) =>
   solveScheduledRotationForecast({ clubId: "club", tables, currentCandidates: [], checkedInDealerIds, arrivals }, arrivalOptions);
@@ -530,4 +531,50 @@ Deno.test("forecast does not mutate its server snapshot or scheduling options", 
   const arrivals = [arrival()], before = JSON.stringify({ arrivals, arrivalOptions, table });
   run(arrivals);
   eq(JSON.stringify({ arrivals, arrivalOptions, table }), before);
+});
+
+Deno.test("unknown future eligibility is partial evidence, never a ready first-session dealer", () => {
+  const result = run([arrival({ eligibility: { state: "unavailable" } })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.excluded[0].reason, "eligibility_unavailable");
+  eq(result.partial, true);
+});
+Deno.test("a canonical fatigue or eligibility block excludes a planned arrival", () => {
+  const result = run([arrival({ eligibility: { state: "blocked" } })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.excluded[0].reason, "eligibility_blocked");
+  eq(result.partial, false);
+});
+Deno.test("a returner waits for verified rest eligibility after its arrival", () => {
+  const result = run([arrival({ eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW + 20 * MIN, previousSessionMinutes: 90, score: 10 } })]);
+  eq(result.ifArrivalsOnTimeRows[0].plannedReliefAtMs, ARRIVAL_NOW + 23 * MIN);
+});
+Deno.test("verified prior sessions keep the solver fairness order for arrivals", () => {
+  const result = run([
+    arrival({ eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 120, score: 100 } }),
+    arrival({ assignmentId: "shift-b", dealerId: "future-b", eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 30, score: 0 } }),
+  ]);
+  const incoming = result.ifArrivalsOnTimeRows[0].incoming;
+  eq(incoming?.kind === "scheduled_arrival" ? incoming.scheduleAssignmentId : null, "shift-b");
+});
+Deno.test("verified health scores remain the arrival tie-break after fairness", () => {
+  const result = run([
+    arrival(),
+    arrival({ assignmentId: "shift-b", dealerId: "future-b", eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 0, score: 100 } }),
+  ]);
+  const incoming = result.ifArrivalsOnTimeRows[0].incoming;
+  eq(incoming?.kind === "scheduled_arrival" ? incoming.scheduleAssignmentId : null, "shift-b");
+});
+Deno.test("invalid future eligibility does not become fabricated zero values", () => {
+  for (const proof of [undefined,
+    { state: "eligible_at", eligibleAtMs: NaN, previousSessionMinutes: 0, score: 0 },
+    { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: -1, score: 0 },
+    { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW, previousSessionMinutes: 0, score: NaN },
+  ]) throws(() => run([arrival({ eligibility: proof as ScheduledDealerArrival["eligibility"] })]));
+});
+Deno.test("verified rest eligibility must still leave room for the whole stint", () => {
+  const result = run([arrival({ endAtMs: ARRIVAL_NOW + 45 * MIN,
+    eligibility: { state: "eligible_at", eligibleAtMs: ARRIVAL_NOW + 20 * MIN, previousSessionMinutes: 90, score: 0 } })]);
+  eq(result.ifArrivalsOnTimeRows[0].incoming, null);
+  eq(result.ifArrivalsOnTimeRows[0].plannedReliefAtMs, null);
 });

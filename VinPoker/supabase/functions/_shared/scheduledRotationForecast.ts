@@ -2,6 +2,11 @@ import { solveRotationPlan } from "./rotationSolver.ts";
 import { SWING_POLICY } from "./swingPolicy.ts";
 import type { DealerTier, RotationPlan, RotationPlanCandidate, RotationPlanOptions, RotationPlanTable } from "./rotationTypes.ts";
 
+/** Required server-derived canonical eligibility input, never client intent. */
+export type ScheduledArrivalEligibility = { state: "eligible_at"; eligibleAtMs: number; previousSessionMinutes: number; score: number }
+  | { state: "blocked" }
+  | { state: "unavailable" };
+
 export interface ScheduledDealerArrival {
   assignmentId: string;
   clubId: string;
@@ -14,6 +19,7 @@ export interface ScheduledDealerArrival {
   state: "published" | "confirmed" | "checked_in" | "closed";
   arrivalAtMs: number | null;
   late: boolean;
+  eligibility: ScheduledArrivalEligibility;
 }
 
 export interface ScheduledRotationSnapshot {
@@ -32,7 +38,7 @@ type ForecastParticipant = { kind: "attendance"; attendanceId: string } | {
   requiresCheckIn: true;
 };
 type ExclusionReason = "closed" | "shift_ended" | "already_checked_in" | "waiting_for_pool"
-  | "late_unverified" | "outside_horizon" | "multiple_schedule_windows";
+  | "late_unverified" | "outside_horizon" | "multiple_schedule_windows" | "eligibility_blocked" | "eligibility_unavailable";
 interface ForecastExclusion { scheduleAssignmentId: string; dealerId: string; reason: ExclusionReason }
 interface ForecastRow {
   targetTableId: string;
@@ -49,6 +55,7 @@ export interface ScheduledRotationForecast {
   kind: "conditional_scheduled_arrivals";
   executable: false;
   snapshotAtMs: number;
+  /** Arrival-admission look-ahead; later forecast rounds may extend past it. */
   horizonAtMs: number;
   baselineRows: ForecastRow[];
   ifArrivalsOnTimeRows: ForecastRow[];
@@ -89,7 +96,11 @@ export function solveScheduledRotationForecast(snapshot: ScheduledRotationSnapsh
       || !Array.isArray(row.skills) || row.skills.some(skill => !nonempty(skill))
       || !Number.isFinite(row.startAtMs) || !Number.isFinite(row.endAtMs) || row.endAtMs <= row.startAtMs
       || (row.arrivalAtMs !== null && !Number.isFinite(row.arrivalAtMs)) || typeof row.late !== "boolean"
-      || !["published", "confirmed", "checked_in", "closed"].includes(row.state)) unavailable();
+      || !["published", "confirmed", "checked_in", "closed"].includes(row.state)
+      || !row.eligibility || !["eligible_at", "blocked", "unavailable"].includes(row.eligibility.state)
+      || (row.eligibility.state === "eligible_at" && (!Number.isFinite(row.eligibility.eligibleAtMs)
+        || !Number.isSafeInteger(row.eligibility.previousSessionMinutes) || row.eligibility.previousSessionMinutes < 0
+        || !Number.isFinite(row.eligibility.score)))) unavailable();
     seen.add(row.assignmentId);
     if (row.state === "closed") { exclude(row, "closed"); continue; }
     if (present.has(row.dealerId)) { exclude(row, "already_checked_in"); continue; }
@@ -107,11 +118,15 @@ export function solveScheduledRotationForecast(snapshot: ScheduledRotationSnapsh
     // window and turn its end into unbounded future availability.
     if (group.length !== 1) { for (const row of group) exclude(row, "multiple_schedule_windows"); continue; }
     const row = group[0], id = PREVIEW_PREFIX + row.assignmentId;
+    const eligibility = row.eligibility;
+    if (eligibility.state === "blocked") { exclude(row, "eligibility_blocked"); continue; }
+    if (eligibility.state === "unavailable") { exclude(row, "eligibility_unavailable"); continue; }
     previewParticipants.set(id, { kind: "scheduled_arrival", dealerId: row.dealerId,
       scheduleAssignmentId: row.assignmentId, expectedArrivalAtMs: row.startAtMs, requiresCheckIn: true });
     projected.push({ attendanceId: id, dealerId: row.dealerId, fullName: row.fullName, tier: row.tier, skills: [...row.skills],
-      prevSessionMinutes: 0, eligibleAtMs: row.startAtMs + SWING_POLICY.rest.poolCooldownMinutes * 60_000,
-      availableUntilMs: row.endAtMs, score: 0 });
+      prevSessionMinutes: eligibility.previousSessionMinutes,
+      eligibleAtMs: Math.max(eligibility.eligibleAtMs, row.startAtMs + SWING_POLICY.rest.poolCooldownMinutes * 60_000),
+      availableUntilMs: row.endAtMs, score: eligibility.score });
   }
   projected.sort((a, b) => a.eligibleAtMs - b.eligibleAtMs || a.attendanceId.localeCompare(b.attendanceId));
   const baseline = solveRotationPlan(snapshot.tables, snapshot.currentCandidates, options);
@@ -128,5 +143,5 @@ export function solveScheduledRotationForecast(snapshot: ScheduledRotationSnapsh
   excluded.sort((a, b) => a.scheduleAssignmentId.localeCompare(b.scheduleAssignmentId));
   return { kind: "conditional_scheduled_arrivals", executable: false, snapshotAtMs: options.nowMs, horizonAtMs,
     baselineRows: rows(baseline), ifArrivalsOnTimeRows: rows(conditional), retainedLockedTableIds: [...baseline.lockedTableIds],
-    excluded, partial: excluded.some(row => row.reason === "multiple_schedule_windows") };
+    excluded, partial: excluded.some(row => row.reason === "multiple_schedule_windows" || row.reason === "eligibility_unavailable") };
 }
