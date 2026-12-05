@@ -1,0 +1,105 @@
+name: Expense requests fresh Auth runtime
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/club-expense-requests-disposable.yml'
+      - 'VinPoker/scripts/ops/club-expense-requests-runtime*'
+      - 'VinPoker/scripts/ops/restore-schema-test-baseline.mjs'
+      - 'VinPoker/supabase/pending-migrations/20261205140504_club_expense_requests_v1.sql'
+      - 'VinPoker/supabase/pending-tests/club_expense_request*.sql'
+      - 'VinPoker/src/hooks/clubExpenses/useExpenseRequests*'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: expense-fresh-auth-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fresh-auth-pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '55442'
+      PGUSER: postgres
+      EXPENSE_TEST_CLUSTER_DIRECTORY: /var/lib/postgresql/data
+      EXPENSE_TEST_AUTH_PORT: '5610'
+      EXPENSE_TEST_REST_PORT: '5611'
+      EXPENSE_TEST_SCHEMA_DIRECTORY: /tmp/vinpoker-expense-reviewed-schema
+      EXPENSE_TEST_OUTPUT_DIRECTORY: /tmp/vinpoker-expense-proof
+      EXPENSE_TEST_AUTH_BINARY: /tmp/vinpoker-expense-binaries/auth
+      EXPENSE_TEST_AUTH_MIGRATIONS: /tmp/vinpoker-expense-binaries/migrations
+      EXPENSE_TEST_REST_BINARY: /tmp/vinpoker-expense-binaries/postgrest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test TEST-only configuration fences
+        run: node --test VinPoker/scripts/ops/club-expense-requests-runtime.test.mjs
+      - name: Read exact recovered schema and original provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          recovery_run=38275767630
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/37820347781" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/37820347781" --jq .head_sha)" = 0463831bb9f8f142d585fd51c1b0633963b2161f
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" --jq .conclusion)" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" --jq .workflow_id)" = 322144993
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" --jq .event)" = workflow_dispatch
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" --jq .actor.login)" = "$GITHUB_REPOSITORY_OWNER"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" --jq .head_branch)" = main
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run" --jq .head_sha)" = 09cff8a829caf3f514a615b231ab96f4ed238757
+          artifact_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run/artifacts" --jq '[.artifacts[]|select(.name=="reviewed-operations-schema" and .expired==false)]|if length==1 then .[0].id else error("exact schema missing") end')"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/expense-schema.zip"
+          unzip -q "$RUNNER_TEMP/expense-schema.zip" -d "$EXPENSE_TEST_SCHEMA_DIRECTORY"
+          provenance_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$recovery_run/artifacts" --jq '[.artifacts[]|select(.name=="reviewed-operations-schema-provenance" and .expired==false)]|if length==1 then .[0].id else error("exact provenance missing") end')"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$provenance_id/zip" > "$RUNNER_TEMP/expense-provenance.zip"
+          unzip -q "$RUNNER_TEMP/expense-provenance.zip" -d "$RUNNER_TEMP/expense-provenance"
+          node VinPoker/scripts/deploy/validate-live-public-schema-artifact.mjs \
+            --artifact-directory "$EXPENSE_TEST_SCHEMA_DIRECTORY" \
+            --operations-recovery-provenance "$RUNNER_TEMP/expense-provenance/reviewed-operations-schema.provenance.json" \
+            --recovery-run-id "$recovery_run"
+      - name: Extract pinned native binaries without starting Auth container
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$EXPENSE_TEST_AUTH_BINARY")"
+          docker create --platform linux/amd64 --name vinpoker-expense-auth-image supabase/gotrue:v2.198.0
+          docker cp vinpoker-expense-auth-image:/usr/local/bin/auth "$EXPENSE_TEST_AUTH_BINARY"
+          docker cp vinpoker-expense-auth-image:/usr/local/etc/auth/migrations "$EXPENSE_TEST_AUTH_MIGRATIONS"
+          docker rm vinpoker-expense-auth-image
+          curl --fail --location --silent --show-error \
+            https://github.com/PostgREST/postgrest/releases/download/v14.10/postgrest-v14.10-linux-static-x86-64.tar.xz \
+            --output "$RUNNER_TEMP/expense-postgrest.tar.xz"
+          tar -xJf "$RUNNER_TEMP/expense-postgrest.tar.xz" -C "$(dirname "$EXPENSE_TEST_REST_BINARY")" postgrest
+          printf '4f8d02536bd885708ee14e9c28dff0a28929c12c1285042cee5f8439c23822b8  %s\n' "$EXPENSE_TEST_AUTH_BINARY" | sha256sum --check
+          printf 'f7934270752251bf27cb0f2cb60b3adefcde484dec3cfb0b5cd3a9deda07a62c  %s\n' "$EXPENSE_TEST_REST_BINARY" | sha256sum --check
+      - name: Start dedicated loopback PostgreSQL17
+        run: |
+          set -euo pipefail
+          docker run --detach --name vinpoker-expense-runtime-pg17 --network host \
+            --env POSTGRES_HOST_AUTH_METHOD=trust postgres:17 \
+            -c listen_addresses=127.0.0.1 -c port="$PGPORT"
+          ready=false
+          for attempt in $(seq 1 30); do
+            if pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres; then ready=true;break;fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Fresh Auth migrations, signed concurrency and seven rollback suites
+        env:
+          EXPENSE_TEST_DATABASE: vinpoker_ops_expense_ci_${{ github.run_id }}_${{ github.run_attempt }}
+        run: node VinPoker/scripts/ops/club-expense-requests-runtime.mjs
+      - name: Retain sanitized proof only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: expense-fresh-auth-${{ github.sha }}
+          path: ${{ env.EXPENSE_TEST_OUTPUT_DIRECTORY }}/*.json
+          if-no-files-found: warn
+      - name: Stop owned PostgreSQL container
+        if: always()
+        run: docker stop --time 5 vinpoker-expense-runtime-pg17 || true

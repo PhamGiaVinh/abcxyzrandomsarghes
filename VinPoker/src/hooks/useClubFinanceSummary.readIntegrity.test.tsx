@@ -21,6 +21,15 @@ function packet(net=0,q=scope) {
 function deferred(){let resolve!:(value:unknown)=>void;const promise=new Promise(resolvePromise=>{resolve=resolvePromise;});return {promise,resolve};}
 const scope={from:'2026-10-01',to:'2026-10-14',clubFilter:'all'};
 describe('finance read integrity',()=>{
+ it('preserves the server operating expense separately without recalculating net',async()=>{
+  const data=packet(-12345);data.cost={...data.cost,clubExpenses:50000} as typeof data.cost;
+  fixture.rpc.mockResolvedValue({data,error:null});const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));
+  await waitFor(()=>expect(result.current.loading).toBe(false));expect(result.current.summary?.cost.clubExpenses).toBe(50000);expect(result.current.summary?.net).toBe(-12345);unmount();
+ });
+ it('keeps an absent server operating expense unavailable instead of inventing zero',async()=>{
+  fixture.rpc.mockResolvedValue({data:packet(),error:null});const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));
+  await waitFor(()=>expect(result.current.loading).toBe(false));expect(result.current.summary?.cost.clubExpenses).toBeUndefined();unmount();
+ });
  it('keeps a late successful read hidden after logout and recovers only with the next session',async()=>{
   const stale=deferred();fixture.rpc.mockResolvedValueOnce({data:packet(7),error:null}).mockReturnValueOnce(stale.promise);
   const {result,rerender,unmount}=renderHook(()=>useClubFinanceSummary(scope));
