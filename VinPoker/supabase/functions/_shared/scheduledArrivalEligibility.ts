@@ -18,7 +18,7 @@ export function qualifyScheduledArrivals(source: ArrivalSource, options: {
 }): ScheduledDealerArrival[] {
   if (!Number.isFinite(options.nowMs) || typeof options.scheduledPoolEnabled !== "boolean"
     || (options.avgBreakRatio !== null && (!Number.isFinite(options.avgBreakRatio)
-      || options.avgBreakRatio < 0 || options.avgBreakRatio > 1))) return unavailable();
+      || options.avgBreakRatio < 0))) return unavailable();
   const blocked = new Set([...source.poolEntryBlockerDealerIds, ...source.checkedInScheduledDealerIds]);
   const horizon = options.nowMs + SWING_POLICY.rest.predictiveHorizonMinutes * 60_000;
   return source.arrivals.map(row => {

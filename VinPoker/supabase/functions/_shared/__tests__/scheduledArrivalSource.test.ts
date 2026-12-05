@@ -206,6 +206,12 @@ Deno.test("arrival eligibility: unknown clock or break metric is unavailable, ne
     assert(rejected, "unavailable input cannot produce an eligible row");
   }
 });
+Deno.test("arrival eligibility: break/work ratio above one remains a valid canonical metric", async () => {
+  const s = await eligibilitySource();
+  const result = qualifyScheduledArrivals(s, { ...eligibilityOptions, avgBreakRatio: 2 });
+  const proof = result[0].eligibility;
+  assert(proof.state === "eligible_at" && proof.score === -80, "existing total-break/total-work ratio is not a percentage capped at1");
+});
 Deno.test("arrival eligibility: real server loader uses stable service flag reads and no client proof", async () => {
   const fixture = run(); fixture.club.open_shifts = [{ id: "legacy-1", club_id: "club-1", start_time: "18:00:00", end_time: "06:00:00", closed_at: null, archived_at: null }]; fixture.club.open_shift_count[0].count = 1;
   const a = admin([fixture]); let calls = 0;
