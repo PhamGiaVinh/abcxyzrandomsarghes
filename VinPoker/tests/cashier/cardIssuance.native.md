@@ -64,3 +64,18 @@ unit tests do not replace native browser, lost-ACK/reload and multi-tab testing
 on this actual consumer. Do not report the feature complete or release it yet.
 Recovery script revokes RPC access while retaining receipts and committed members;
 disable the corresponding UI consumer first. Never delete snapshots to roll back.
+
+## Read-only preflight and recovery qualification
+
+Run `cardIssuance.preflight.sql` as the intended migration creator on the exact
+target. Missing/changed columns, helpers or Auth access require investigation.
+Existing candidate objects require drift/catalog review; never use `IF NOT EXISTS`
+to hide them. Compatibility and an absent candidate are not release authorization.
+The local catalog guard only checks source filename uniqueness; it does not verify
+the live migration ledger, promotion order, independent review or recovery point.
+
+The exact revoke-only recovery was tested on a new clone of the real multi-tab TEST
+DB: all four authenticated RPC grants changed from true to false, actual role calls
+failed with function-permission errors, and fingerprints of every member row,
+issuance snapshot and function body remained identical. This is a permission
+rollback, not restoration of previous member identities or a production backup.
