@@ -57,7 +57,22 @@ Navigation reads current reception scope when authenticated and refreshes on
 window focus; it drops the old entry on actor/session changes or a denied read.
 It grants no authority itself, and the desk/write RPCs retain their own checks.
 
-Still to implement before calling this a reception feature: owner staff-assignment UI with safe
-receipt recovery, frontend/native browser tests, profile/CCCD/photo edit workflow,
+The owner/Super-only panel reads current assignments and linked active staff
+through the existing staff table RLS, selecting only id/club/account/name. It
+persists each request before submission, uses a per-actor/club Web Lock, checks
+receipt scope/revision, and reads the current roster after recovery. NULL receipt
+reads preserve the pending intent; confirmed stale revisions refresh without an
+automatic rewrite. Staff candidates currently cap at200 with an explicit warning
+when incomplete; a larger-directory picker still needs qualification.
+Native owner browser runs at1280/390 hold an assignment response after commit,
+close the context with its durable journal, reopen and recover via GET-only RPC,
+then revoke using the current roster. Evidence: reception-owner-browser-result.json.
+Nine component cases cover journal persistence, scope mismatch, stale revisions,
+another-tab lock, unavailable storage, denied roster and linked candidate grants.
+The candidate used by the browser fixture already has a cashier role; absence of
+cashier grants for reception-only accounts is proven by the separate role suite.
+
+Still to implement before calling this a reception feature: further real multi-tab
+assignment coverage, profile/CCCD/photo edit workflow,
 night-before registration arrival and boss inbox. Do not route reception through
 Cashier or set isCashier to expose this role. No production activation is included.

@@ -4,6 +4,7 @@ import {supabase} from '@/integrations/supabase/client';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import MemberHandoffPanel from '@/components/cashier/MemberHandoffPanel';
+import ReceptionStaffPanel from './ReceptionStaffPanel';
 
 type Club={club_id:string;club_name:string;can_manage_staff:boolean};
 type Member={id:string;club_id:string;full_name:string;member_card_id:string|null;phone:string|null;cccd:string|null;avatar_url:string|null};
@@ -47,6 +48,7 @@ function Desk(){
  return <section className="mx-auto max-w-4xl space-y-4 p-4">
   <header><h1 className="text-2xl font-semibold">Lễ tân</h1><p className="text-sm text-muted-foreground">Tra cứu khách và bàn giao công việc theo CLB.</p></header>
   <label className="block text-sm font-medium">CLB<select className="mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3" value={club} onChange={e=>{sequence.current++;setClub(e.target.value);setHits(null);setTerm('');setError(false);setBusy(false);setMore(false);}}>{clubs.map(c=><option key={c.club_id} value={c.club_id}>{c.club_name}</option>)}</select></label>
+  {clubs.find(c=>c.club_id===club)?.can_manage_staff&&<ReceptionStaffPanel clubId={club}/>}
   <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void search();}}>
    <Input aria-label="Tìm khách" placeholder="Tên / SĐT / Mã thẻ / CCCD" maxLength={128} value={term} onChange={e=>setTerm(e.target.value)}/>
    <Button disabled={busy||term.trim().length<2} type="submit">{busy?'Đang tìm…':'Tìm khách'}</Button>

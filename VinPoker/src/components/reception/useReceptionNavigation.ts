@@ -15,8 +15,9 @@ export function useReceptionNavigation(actorId:string|null,session:{access_token
    if(inFlight)return;inFlight=true;
    try{
     const {data,error}=await observeTrackerContextRead(supabase.rpc('reception_club_scope_v1' as never).abortSignal(abort.signal));
-    if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean'))throw Error('scope_unavailable');
-    if(alive)setSnapshot({key,allowed:data.length>0});
+    const scope:unknown=data; // Pending RPC is deliberately absent from generated production types.
+    if(error||!Array.isArray(scope)||!scope.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean'))throw Error('scope_unavailable');
+    if(alive)setSnapshot({key,allowed:scope.length>0});
    }catch{if(alive)setSnapshot({key,allowed:false});}finally{inFlight=false;}
   };
   void refresh();window.addEventListener('focus',refresh);
