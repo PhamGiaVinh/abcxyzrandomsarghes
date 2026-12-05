@@ -74,6 +74,9 @@ BEGIN
   SELECT * INTO v_existing FROM public.member_card_issuance_requests
     WHERE actor_id=v_actor AND request_id=p_request_id;
   IF FOUND THEN
+    IF v_existing.club_id IS DISTINCT FROM p_club_id OR v_existing.member_id IS DISTINCT FROM p_member_id
+    THEN RAISE EXCEPTION 'card_request_scope_conflict' USING ERRCODE='42501'; END IF;
+    IF v_existing.receipt->>'state'='cancelled' THEN RETURN v_existing.receipt; END IF;
     IF v_existing.intent IS DISTINCT FROM v_payload
     THEN RAISE EXCEPTION 'card_intent_conflict' USING ERRCODE='PT409'; END IF;
     RETURN v_existing.receipt;
@@ -100,6 +103,38 @@ EXCEPTION WHEN unique_violation THEN
 END;
 $$;
 
+-- Terminal cancellation and submission share the SAME intent lock. A null read
+-- alone cannot prove that a delayed original request will never commit.
+CREATE FUNCTION public.cancel_member_card_issuance_v1(p_club_id uuid,p_member_id uuid,p_request_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
+DECLARE
+  v_actor uuid:=public._member_card_issuance_actor_v1(p_club_id);
+  v_existing public.member_card_issuance_requests%ROWTYPE;
+  v_id uuid:=gen_random_uuid();
+  v_receipt jsonb;
+BEGIN
+  IF p_member_id IS NULL OR p_request_id IS NULL
+  THEN RAISE EXCEPTION 'card_intent_invalid' USING ERRCODE='22023'; END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended(v_actor::text||':'||p_request_id::text,0));
+  PERFORM public._member_card_issuance_actor_v1(p_club_id);
+  SELECT * INTO v_existing FROM public.member_card_issuance_requests
+    WHERE actor_id=v_actor AND request_id=p_request_id;
+  IF FOUND THEN
+    IF v_existing.club_id IS DISTINCT FROM p_club_id OR v_existing.member_id IS DISTINCT FROM p_member_id
+    THEN RAISE EXCEPTION 'card_request_scope_conflict' USING ERRCODE='42501'; END IF;
+    -- Committed issuance cannot be undone by cancelling a local print dialog.
+    RETURN v_existing.receipt;
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.club_members WHERE id=p_member_id AND club_id=p_club_id)
+  THEN RAISE EXCEPTION 'card_member_not_found' USING ERRCODE='P0002'; END IF;
+  v_receipt:=jsonb_build_object('id',v_id,'actor_id',v_actor,'club_id',p_club_id,
+    'member_id',p_member_id,'request_id',p_request_id,'state','cancelled','created_at',transaction_timestamp());
+  INSERT INTO public.member_card_issuance_requests(id,actor_id,request_id,club_id,member_id,intent,receipt)
+    VALUES(v_id,v_actor,p_request_id,p_club_id,p_member_id,'{"cancelled":true}'::jsonb,v_receipt);
+  RETURN v_receipt;
+END;
+$$;
+
 CREATE FUNCTION public.get_member_card_issuance_v1(p_club_id uuid,p_request_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $$
 DECLARE v_actor uuid:=public._member_card_issuance_actor_v1(p_club_id);v_receipt jsonb;
@@ -119,8 +154,8 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION public.request_member_card_issuance_v1(uuid,uuid,uuid,text,text,text,text,text),
-  public.get_member_card_issuance_v1(uuid,uuid),public.list_member_card_issuances_v1(uuid)
+  public.get_member_card_issuance_v1(uuid,uuid),public.list_member_card_issuances_v1(uuid),public.cancel_member_card_issuance_v1(uuid,uuid,uuid)
   FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.request_member_card_issuance_v1(uuid,uuid,uuid,text,text,text,text,text),
-  public.get_member_card_issuance_v1(uuid,uuid),public.list_member_card_issuances_v1(uuid) TO authenticated;
+  public.get_member_card_issuance_v1(uuid,uuid),public.list_member_card_issuances_v1(uuid),public.cancel_member_card_issuance_v1(uuid,uuid,uuid) TO authenticated;
 COMMIT;
