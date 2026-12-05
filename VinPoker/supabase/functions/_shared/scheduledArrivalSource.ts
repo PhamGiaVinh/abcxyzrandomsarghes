@@ -67,22 +67,21 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
     const { data, error, count } = await query;
     if (error) return unavailable();
     const runs = completeRows(data, count), seenRuns = new Set<string>();
-    const byDate = new Map<string, { row: Record<string, unknown>; publishedMs: number }>();
+    const byDate = new Map<string, { row: Record<string, unknown>; publishedMs: number; ambiguous: boolean }>();
     // Publication ambiguity is a source failure even if a query happens to sort
     // one run first. Null publication is not a zero/oldest timestamp.
-    const publications = new Set<string>();
     for (const row of runs) {
       if (!text(row.id) || seenRuns.has(row.id) || row.club_id !== clubId || row.status !== "published"
         || !text(row.work_date) || !/^\d{4}-\d{2}-\d{2}$/.test(row.work_date)) return unavailable();
       seenRuns.add(row.id);
-      const publishedMs = timestamp(row.published_at), key = `${row.work_date}:${publishedMs}`;
-      if (publications.has(key)) return unavailable();
-      publications.add(key);
+      const publishedMs = timestamp(row.published_at);
       const previous = byDate.get(row.work_date);
-      if (!previous || publishedMs > previous.publishedMs) byDate.set(row.work_date, { row, publishedMs });
+      if (!previous || publishedMs > previous.publishedMs) byDate.set(row.work_date, { row, publishedMs, ambiguous: false });
+      else if (publishedMs === previous.publishedMs) previous.ambiguous = true;
     }
     const arrivals: ScheduledDealerArrival[] = [], checkedIn = new Set<string>(), seenAssignments = new Set<string>();
-    for (const { row: run } of byDate.values()) {
+    for (const { row: run, ambiguous } of byDate.values()) {
+      if (ambiguous) return unavailable();
       for (const row of embeddedRows(run.assignments, run.assignment_count)) {
         if (!text(row.id) || seenAssignments.has(row.id) || row.club_id !== clubId || row.run_id !== run.id
           || row.work_date !== run.work_date || !text(row.dealer_id) || !states.includes(String(row.status))) return unavailable();

@@ -68,6 +68,11 @@ Deno.test("scheduled source: exact count detects root or embedded truncation", a
 Deno.test("scheduled source: ambiguous or undated publication is unavailable", async () => {
   await rejects([run(), run("run-2")]); const x = run(); (x as unknown as { published_at: null }).published_at = null; await rejects([x]);
 });
+Deno.test("scheduled source: an old tied publication cannot invalidate a unique newer plan", async () => {
+  const newer = run("run-3", "2026-12-04T13:00:00Z"); newer.assignments = []; newer.assignment_count = [{ count: 0 }];
+  const { result } = await load([run(), run("run-2"), newer]);
+  assert(result.arrivals.length === 0, "only ambiguity at the selected latest publication matters");
+});
 Deno.test("scheduled source: validates club, run and operating-date bindings", async () => {
   for (const mutate of [(x: Fixture) => { x.club_id = "club-2"; }, (x: Fixture) => { x.assignments[0].club_id = "club-2"; },
     (x: Fixture) => { x.assignments[0].dealer.club_id = "club-2"; }, (x: Fixture) => { x.assignments[0].run_id = "other"; },
