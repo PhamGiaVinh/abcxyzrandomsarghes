@@ -25,3 +25,14 @@ it("shows the longest recorded work first and requires an explicit checkout requ
   expect(request).toHaveBeenCalledOnce();
   expect(request).toHaveBeenCalledWith(["TEST-240"]);
 });
+
+it("does not recommend releasing staff needed to cover the server rest floor", () => {
+  const request = vi.fn();
+  render(<StaffingOptimizerCard activeTables={12}
+    dealers={Array.from({ length: 17 }, (_, index) => dealer(`TEST-${index}`, 90))}
+    assignments={[]} swingConfigs={[]} nowMs={Date.parse("2026-12-05T06:00:00Z")}
+    onRequestCheckout={request} onOpenCheckin={() => {}} />);
+  expect(screen.getByText(/Cân đối/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /người về/ })).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});

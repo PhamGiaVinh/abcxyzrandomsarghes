@@ -9,9 +9,17 @@ import {
 } from "@/lib/staffingOptimizer";
 
 describe("computeStaffingTarget (nhịp xoay ca)", () => {
-  it("10 tables, deal 40 / rest 13 → required 14 (buffer 4)", () => {
+  for (const minRestMin of [undefined, 0, 13, 15]) it(`covers 12 tables at the server's 15-minute rest floor (configured ${minRestMin})`, () => {
+    expect(computeStaffingTarget({ activeTables: 12, swingDurationMin: 40, minRestMin })).toEqual({ required: 17, buffer: 5 });
+  });
+
+  it("keeps a configured rest above the server floor", () => {
+    expect(computeStaffingTarget({ activeTables: 12, swingDurationMin: 40, minRestMin: 20 })).toEqual({ required: 18, buffer: 6 });
+  });
+
+  it("10 tables, deal 40 / configured rest 13 → floor 15, required 14 (buffer 4)", () => {
     const t = computeStaffingTarget({ activeTables: 10, swingDurationMin: 40, minRestMin: 13 });
-    expect(t.required).toBe(14); // ceil(10 * 53/40) = ceil(13.25)
+    expect(t.required).toBe(14); // ceil(10 * 55/40) = ceil(13.75)
     expect(t.buffer).toBe(4);
   });
 
@@ -25,7 +33,7 @@ describe("computeStaffingTarget (nhịp xoay ca)", () => {
   it("falls back to defaults when config missing", () => {
     const t = computeStaffingTarget({ activeTables: 8 });
     const expected = Math.ceil((8 * (DEFAULT_SWING_DURATION_MIN + DEFAULT_MIN_REST_MIN)) / DEFAULT_SWING_DURATION_MIN);
-    expect(t.required).toBe(expected); // ceil(8*53/40)=ceil(10.6)=11
+    expect(t.required).toBe(expected); // ceil(8*55/40)=11
     expect(t.required).toBe(11);
   });
 
@@ -44,10 +52,10 @@ describe("computeStaffing (thừa/thiếu)", () => {
     expect(r.status).toBe("over");
   });
 
-  it("short: 12 tables (need 16) + 13 present → deficit 3", () => {
+  it("short: 12 tables (need 17) + 13 present → deficit 4", () => {
     const r = computeStaffing({ activeTables: 12, present: 13, swingDurationMin: 40, minRestMin: 13 });
-    expect(r.required).toBe(16); // ceil(12*53/40)=ceil(15.9)
-    expect(r.deficit).toBe(3);
+    expect(r.required).toBe(17); // ceil(12*55/40)=ceil(16.5)
+    expect(r.deficit).toBe(4);
     expect(r.surplus).toBe(0);
     expect(r.status).toBe("short");
   });
