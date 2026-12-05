@@ -65,4 +65,3 @@ DO $$ BEGIN
   ASSERT (SELECT count(*) FROM public.club_expenses)=(SELECT expense_rows FROM review_context),'Approval posted an expense';
 END $$;
 ROLLBACK;
-

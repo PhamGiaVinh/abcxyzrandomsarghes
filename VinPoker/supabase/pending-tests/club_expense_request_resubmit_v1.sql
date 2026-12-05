@@ -55,4 +55,3 @@ DO $$ BEGIN
  ASSERT (SELECT count(*) FROM public.club_expenses)=(SELECT expense_rows FROM resubmit_context),'Resubmission posted an expense';
 END $$;
 ROLLBACK;
-

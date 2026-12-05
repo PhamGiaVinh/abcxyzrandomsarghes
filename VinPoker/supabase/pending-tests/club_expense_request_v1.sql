@@ -131,4 +131,3 @@ DO $$ BEGIN
     (SELECT event_rows+1 FROM expense_request_probe_before), 'Replay duplicated audit';
 END $$;
 ROLLBACK;
-
