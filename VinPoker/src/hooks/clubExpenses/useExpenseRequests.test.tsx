@@ -19,7 +19,7 @@ function reply(name:string,args:Record<string,unknown>){
 }
 function mount(enabled=true,selected:string|null=null){const client=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});clients.push(client);return renderHook(({selected:target}:{selected:string|null}={selected})=>useExpenseRequests(ids.club,target,enabled),{initialProps:{selected},wrapper:({children}:PropsWithChildren)=><QueryClientProvider client={client}>{children}</QueryClientProvider>});}
 beforeEach(()=>{sessionStorage.clear();f.rpc.mockReset();f.header.mockReset();f.rpc.mockImplementation(reply);f.auth={user:{id:ids.actor},session:{access_token:'SYNTHETIC_A'},loading:false};});
-afterEach(()=>{cleanup();clients.splice(0).forEach(c=>c.clear());vi.restoreAllMocks();});
+afterEach(()=>{cleanup();clients.splice(0).forEach(c=>c.clear());vi.restoreAllMocks();vi.useRealTimers();});
 it('does not read or write while the critical feature is disabled',async()=>{
  const v=mount(false);await act(async()=>{await expect(v.result.current.execute(command)).rejects.toThrow();});expect(f.rpc).not.toHaveBeenCalled();
 });
@@ -94,4 +94,30 @@ it('keeps an unobserved receipt unknown and preserves the original intent',async
   request:null,events:[],events_has_more:false,next_before_revision:null,intent_receipt:null,intent_observed:false},error:null}:reply(name,args));
  await act(async()=>{await expect(v.result.current.reconcile()).resolves.toBeNull();});
  expect(v.result.current.pending?.requestId).toBe(id);expect(writes()).toHaveLength(1);
+});
+it('keeps a timed-out write unknown even when its late success arrives',async()=>{
+ let finish!:(value:unknown)=>void;
+ f.rpc.mockImplementation((name,args)=>name==='submit_club_expense_request_v1'?new Promise(r=>finish=r):reply(name,args));
+ const v=mount();await waitFor(()=>expect(v.result.current.list.isSuccess).toBe(true));vi.useFakeTimers();
+ let outcome!:Promise<unknown>;
+ await act(async()=>{outcome=v.result.current.execute(command).catch(e=>e);});const id=writes()[0][1].p_request_id;
+ await act(async()=>{await vi.advanceTimersByTimeAsync(20_001);});expect(await outcome).toBeInstanceOf(Error);
+ expect(v.result.current.pending?.requestId).toBe(id);
+ await act(async()=>{finish({data:{status:'ok',request_id:id,state:'submitted',revision:1,idempotent:false},error:null});await Promise.resolve();});
+ expect(v.result.current.pending?.requestId).toBe(id);expect(writes()).toHaveLength(1);
+});
+it('blocks an obsolete captured writer after actor A to B to A reentry',async()=>{
+ const v=mount();await waitFor(()=>expect(v.result.current.list.isSuccess).toBe(true));const obsolete=v.result.current.execute;
+ f.auth={...f.auth,user:{id:ids.other}};v.rerender();await waitFor(()=>expect(v.result.current.list.isSuccess).toBe(true));
+ f.auth={...f.auth,user:{id:ids.actor}};v.rerender();
+ await act(async()=>{await expect(obsolete(command)).rejects.toThrow();});expect(writes()).toHaveLength(0);
+ await act(async()=>{await expect(v.result.current.execute(command)).resolves.toMatchObject({status:'ok'});});expect(writes()).toHaveLength(1);
+});
+it('does not send a second write while its first outcome is still in flight',async()=>{
+ let finish!:(value:unknown)=>void;
+ f.rpc.mockImplementation((name,args)=>name==='submit_club_expense_request_v1'?new Promise(r=>finish=r):reply(name,args));const v=mount();let first!:Promise<unknown>;
+ await act(async()=>{first=v.result.current.execute(command);});
+ await act(async()=>{await expect(v.result.current.execute(command)).rejects.toThrow();});expect(writes()).toHaveLength(1);
+ const id=writes()[0][1].p_request_id;await act(async()=>{finish({data:{status:'ok',request_id:id,state:'submitted',revision:1,idempotent:false},error:null});await first;});
+ expect(v.result.current.pending).toBeNull();
 });
