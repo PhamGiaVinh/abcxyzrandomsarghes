@@ -22,10 +22,14 @@ CREATE TABLE public.club_expense_request_events (
   request_id uuid NOT NULL REFERENCES public.club_expense_requests(id),
   revision integer NOT NULL CHECK (revision > 0),
   actor_id uuid NOT NULL REFERENCES auth.users(id),
+  intent_id uuid NOT NULL,
+  intent jsonb NOT NULL,
+  receipt jsonb NOT NULL,
   action text NOT NULL,
   snapshot jsonb NOT NULL,
   created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
-  PRIMARY KEY (request_id, revision)
+  PRIMARY KEY (request_id, revision),
+  UNIQUE (request_id, intent_id)
 );
 ALTER TABLE public.club_expense_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.club_expense_request_events ENABLE ROW LEVEL SECURITY;
@@ -42,6 +46,9 @@ DECLARE
   v_actor uuid := auth.uid();
   v_row public.club_expense_requests%ROWTYPE;
   v_inserted boolean;
+  v_event public.club_expense_request_events%ROWTYPE;
+  v_intent jsonb;
+  v_receipt jsonb;
 BEGIN
   -- Authorize before looking up any idempotency receipt. Current membership is
   -- checked in DB; client role flags/metadata never grant access.
@@ -57,6 +64,8 @@ BEGIN
     OR p_incurred_at IS NULL OR NOT isfinite(p_incurred_at)
     OR p_description IS NULL OR length(btrim(p_description)) NOT BETWEEN 1 AND 2000
   THEN RAISE EXCEPTION 'expense_request_invalid' USING ERRCODE='22023'; END IF;
+  v_intent:=jsonb_build_object('category',p_category,'amount_vnd',p_amount_vnd,
+    'incurred_epoch',extract(epoch FROM p_incurred_at),'description',btrim(p_description));
 
   INSERT INTO public.club_expense_requests(id,club_id,submitted_by,category,amount_vnd,incurred_at,description)
   VALUES(p_request_id,p_club_id,v_actor,p_category,p_amount_vnd,p_incurred_at,btrim(p_description))
@@ -74,19 +83,123 @@ BEGIN
     OR public.is_club_accountant(v_actor,p_club_id)
   ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
   IF v_row.id IS NULL THEN RAISE EXCEPTION 'expense_request_conflict' USING ERRCODE='23505'; END IF;
-  IF v_row.category IS DISTINCT FROM p_category OR v_row.amount_vnd IS DISTINCT FROM p_amount_vnd
-    OR v_row.incurred_at IS DISTINCT FROM p_incurred_at OR v_row.description IS DISTINCT FROM btrim(p_description)
-  THEN RAISE EXCEPTION 'expense_request_conflict' USING ERRCODE='23505'; END IF;
-  IF v_inserted THEN
-    INSERT INTO public.club_expense_request_events(request_id,revision,actor_id,action,snapshot)
-    VALUES(v_row.id,v_row.revision,v_actor,'submitted',to_jsonb(v_row));
+  SELECT * INTO v_event FROM public.club_expense_request_events
+  WHERE request_id=p_request_id AND intent_id=p_request_id;
+  IF v_event.request_id IS NOT NULL THEN
+    IF v_event.actor_id IS DISTINCT FROM v_actor OR v_event.action <> 'submitted'
+      OR v_event.intent IS DISTINCT FROM v_intent
+    THEN RAISE EXCEPTION 'expense_request_conflict' USING ERRCODE='23505'; END IF;
+    RETURN v_event.receipt || '{"idempotent":true}'::jsonb;
   END IF;
-  RETURN jsonb_build_object('status','ok','request_id',v_row.id,'state',v_row.state,
-    'revision',v_row.revision,'idempotent',NOT v_inserted);
+  IF NOT v_inserted THEN RAISE EXCEPTION 'expense_request_integrity'; END IF;
+  v_receipt:=jsonb_build_object('status','ok','request_id',v_row.id,'state',v_row.state,
+    'revision',v_row.revision,'idempotent',false);
+  INSERT INTO public.club_expense_request_events(request_id,revision,actor_id,intent_id,intent,receipt,action,snapshot)
+  VALUES(v_row.id,v_row.revision,v_actor,p_request_id,v_intent,v_receipt,'submitted',to_jsonb(v_row));
+  RETURN v_receipt;
 END;
 $$;
 REVOKE ALL ON FUNCTION public.submit_club_expense_request_v1(uuid,uuid,public.expense_category,bigint,timestamptz,text) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.submit_club_expense_request_v1(uuid,uuid,public.expense_category,bigint,timestamptz,text) TO authenticated;
+
+CREATE FUNCTION public.review_club_expense_request_v1(
+  p_club_id uuid,p_request_id uuid,p_expected_revision integer,p_intent_id uuid,
+  p_decision text,p_reason text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
+AS $$
+DECLARE
+  v_actor uuid:=auth.uid();
+  v_row public.club_expense_requests%ROWTYPE;
+  v_event public.club_expense_request_events%ROWTYPE;
+  v_intent jsonb;
+  v_receipt jsonb;
+  v_reason text:=btrim(coalesce(p_reason,''));
+BEGIN
+  -- Review is the exact club owner's decision. Existing global ledger-submit
+  -- permissions do not silently grant an approval override.
+  IF v_actor IS NULL OR NOT EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+  THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  IF p_request_id IS NULL OR p_intent_id IS NULL OR p_expected_revision IS NULL OR p_expected_revision<1
+    OR p_decision IS NULL OR p_decision NOT IN ('approved','rejected','needs_info')
+    OR length(v_reason)>2000 OR (p_decision IN ('rejected','needs_info') AND v_reason='')
+  THEN RAISE EXCEPTION 'expense_review_invalid' USING ERRCODE='22023'; END IF;
+  v_intent:=jsonb_build_object('expected_revision',p_expected_revision,'decision',p_decision,'reason',v_reason);
+  SELECT * INTO v_row FROM public.club_expense_requests WHERE id=p_request_id AND club_id=p_club_id FOR UPDATE;
+  IF NOT EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR v_row.id IS NULL THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  SELECT * INTO v_event FROM public.club_expense_request_events WHERE request_id=p_request_id AND intent_id=p_intent_id;
+  IF v_event.request_id IS NOT NULL THEN
+    IF v_event.actor_id IS DISTINCT FROM v_actor OR v_event.action <> p_decision OR v_event.intent IS DISTINCT FROM v_intent
+    THEN RAISE EXCEPTION 'expense_review_conflict' USING ERRCODE='23505'; END IF;
+    RETURN v_event.receipt || '{"idempotent":true}'::jsonb;
+  END IF;
+  IF v_row.revision<>p_expected_revision THEN RAISE EXCEPTION 'expense_review_stale' USING ERRCODE='40001'; END IF;
+  IF v_row.state<>'submitted' THEN RAISE EXCEPTION 'expense_review_state_invalid' USING ERRCODE='22023'; END IF;
+  UPDATE public.club_expense_requests SET state=p_decision,revision=revision+1 WHERE id=p_request_id RETURNING * INTO v_row;
+  v_receipt:=jsonb_build_object('status','ok','request_id',v_row.id,'state',v_row.state,'revision',v_row.revision,'idempotent',false);
+  INSERT INTO public.club_expense_request_events(request_id,revision,actor_id,intent_id,intent,receipt,action,snapshot)
+  VALUES(v_row.id,v_row.revision,v_actor,p_intent_id,v_intent,v_receipt,p_decision,to_jsonb(v_row));
+  RETURN v_receipt;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.review_club_expense_request_v1(uuid,uuid,integer,uuid,text,text) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.review_club_expense_request_v1(uuid,uuid,integer,uuid,text,text) TO authenticated;
+
+CREATE FUNCTION public.resubmit_club_expense_request_v1(
+  p_club_id uuid,p_request_id uuid,p_expected_revision integer,p_intent_id uuid,
+  p_category public.expense_category,p_amount_vnd bigint,p_incurred_at timestamptz,p_description text
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
+AS $$
+DECLARE
+  v_actor uuid:=auth.uid();
+  v_row public.club_expense_requests%ROWTYPE;
+  v_event public.club_expense_request_events%ROWTYPE;
+  v_intent jsonb;
+  v_receipt jsonb;
+BEGIN
+  IF v_actor IS NULL OR p_club_id IS NULL OR NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  IF p_request_id IS NULL OR p_intent_id IS NULL OR p_expected_revision IS NULL OR p_expected_revision<1
+    OR p_category IS NULL OR p_amount_vnd IS NULL OR p_amount_vnd<=0 OR p_amount_vnd>9007199254740991
+    OR p_incurred_at IS NULL OR NOT isfinite(p_incurred_at)
+    OR p_description IS NULL OR length(btrim(p_description)) NOT BETWEEN 1 AND 2000
+  THEN RAISE EXCEPTION 'expense_resubmit_invalid' USING ERRCODE='22023'; END IF;
+  v_intent:=jsonb_build_object('expected_revision',p_expected_revision,'category',p_category,
+    'amount_vnd',p_amount_vnd,'incurred_epoch',extract(epoch FROM p_incurred_at),'description',btrim(p_description));
+  SELECT * INTO v_row FROM public.club_expense_requests WHERE id=p_request_id AND club_id=p_club_id FOR UPDATE;
+  IF v_row.id IS NULL OR v_row.submitted_by IS DISTINCT FROM v_actor OR NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  SELECT * INTO v_event FROM public.club_expense_request_events WHERE request_id=p_request_id AND intent_id=p_intent_id;
+  IF v_event.request_id IS NOT NULL THEN
+    IF v_event.actor_id IS DISTINCT FROM v_actor OR v_event.action<>'resubmitted' OR v_event.intent IS DISTINCT FROM v_intent
+    THEN RAISE EXCEPTION 'expense_resubmit_conflict' USING ERRCODE='23505'; END IF;
+    RETURN v_event.receipt || '{"idempotent":true}'::jsonb;
+  END IF;
+  IF v_row.revision<>p_expected_revision THEN RAISE EXCEPTION 'expense_resubmit_stale' USING ERRCODE='40001'; END IF;
+  IF v_row.state<>'needs_info' THEN RAISE EXCEPTION 'expense_resubmit_state_invalid' USING ERRCODE='22023'; END IF;
+  UPDATE public.club_expense_requests SET category=p_category,amount_vnd=p_amount_vnd,
+    incurred_at=p_incurred_at,description=btrim(p_description),state='submitted',revision=revision+1
+  WHERE id=p_request_id RETURNING * INTO v_row;
+  v_receipt:=jsonb_build_object('status','ok','request_id',v_row.id,'state',v_row.state,'revision',v_row.revision,'idempotent',false);
+  INSERT INTO public.club_expense_request_events(request_id,revision,actor_id,intent_id,intent,receipt,action,snapshot)
+  VALUES(v_row.id,v_row.revision,v_actor,p_intent_id,v_intent,v_receipt,'resubmitted',to_jsonb(v_row));
+  RETURN v_receipt;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.resubmit_club_expense_request_v1(uuid,uuid,integer,uuid,public.expense_category,bigint,timestamptz,text) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.resubmit_club_expense_request_v1(uuid,uuid,integer,uuid,public.expense_category,bigint,timestamptz,text) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;

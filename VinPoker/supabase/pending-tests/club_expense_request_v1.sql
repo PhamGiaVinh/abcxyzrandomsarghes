@@ -3,7 +3,7 @@
 BEGIN;
 SET LOCAL statement_timeout = '10s';
 DO $$ BEGIN
-  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v1','vinpoker_ops_expense_approval_v2') THEN
+  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v1','vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4') THEN
     RAISE EXCEPTION 'Explicit owned TEST fixture required';
   END IF;
   IF NOT EXISTS (
