@@ -1,4 +1,5 @@
 import { useClubMediaNavigation } from '@/components/club-media/useClubMediaNavigation';
+import { useReceptionNavigation } from '@/components/reception/useReceptionNavigation';
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -78,6 +79,7 @@ export const Layout = () => {
   const { t } = useTranslation();
   const { user, session, isAdmin, isClubAdmin, isClubOwner, isAccountant, isCashier, isStaffOps, isMedia, isFloor, isTracker, isDealer, isChipMaster, isMarketing, isFnb, isFnbCashier, isFnbKitchen, isFnbServer, signOut } = useAuth();
   const hasClubMediaNavigation=useClubMediaNavigation(user?.id??null,session);
+  const hasReceptionNavigation=useReceptionNavigation(user?.id??null,session);
   const userMetadata = user?.user_metadata as Record<string, unknown> | undefined;
   const userDisplayName =
     typeof userMetadata?.display_name === "string"
@@ -94,7 +96,7 @@ export const Layout = () => {
   const isViewerFocusRoute = (FEATURES.liveViewerRPTShell && /^\/live\/[^/]+\/?$/.test(location.pathname))
     || /^\/clock\/[^/]+\/?$/.test(location.pathname);
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
-  const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|club\/admin\/finance)\/?$/.test(location.pathname);
+  const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|reception|club\/admin\/finance)\/?$/.test(location.pathname);
   const isMediaFocusRoute = /^\/media\/?$/.test(location.pathname);
   const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
   const isInlineRegistrationRoute = isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
@@ -249,7 +251,7 @@ export const Layout = () => {
             {/* Operator entry (mobile + desktop) — role-aware menu (TD + cashier + dealer).
                 Each destination guards itself; this is a UI entry only. A pure dealer
                 (no operator role) sees this menu with ONLY the Dealer App item. */}
-            {(isCashier || isFloor || isTracker || isAdmin || isClubAdmin || isClubOwner || isDealer || isAccountant || (FEATURES.chipOps && isChipMaster) || (FEATURES.marketingModule && isMarketing) || (FEATURES.fnbModule && isFnb) || (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
+            {(hasReceptionNavigation || isCashier || isFloor || isTracker || isAdmin || isClubAdmin || isClubOwner || isDealer || isAccountant || (FEATURES.chipOps && isChipMaster) || (FEATURES.marketingModule && isMarketing) || (FEATURES.fnbModule && isFnb) || (FEATURES.fnbDemo && (isClubOwner || isAdmin))) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
@@ -264,6 +266,11 @@ export const Layout = () => {
                 <DropdownMenuContent align="end" className="w-52">
                   <DropdownMenuLabel>{t("layout.operations")}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  {hasReceptionNavigation && (
+                    <DropdownMenuItem onClick={() => nav("/reception")} className="gap-2.5 cursor-pointer">
+                      <ClipboardList className="w-4 h-4" />Lễ tân
+                    </DropdownMenuItem>
+                  )}
                   {canShowOwnerDailyDigestMenu({
                     isAdmin,
                     isClubAdmin,
