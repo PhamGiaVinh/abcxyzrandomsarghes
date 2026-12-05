@@ -2,17 +2,19 @@ import { act,cleanup, fireEvent, render, screen, waitFor } from "@testing-librar
 import { afterEach, expect, it, vi } from "vitest";
 import { RegistrationQueuePanel } from "./RegistrationQueuePanel";
 
-const fixture = vi.hoisted(() => ({ actor: "actorA",session:{access_token:'tokenA'}, failure: "",entryPlayer:'player',receiptEntry:null as string|null,reads:[] as string[],nullTable:'',entryStatus:null as string|null, pending: null as Promise<unknown> | null }));
+const fixture = vi.hoisted(() => ({ actor: "actorA",session:{access_token:'tokenA'}, failure: "", seatingError: null as string | null, entryPlayer:'player',receiptEntry:null as string|null,reads:[] as string[],nullTable:'',entryStatus:null as string|null, pending: null as Promise<unknown> | null }));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{movePlayer:true,registrationExtensions:true}}));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: fixture.actor ? { id: fixture.actor } : null,session:fixture.session }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: (table: string) => {
   const query: Record<string, unknown> = {};
   for (const method of ["select", "eq", "in", "order", "limit"]) query[method] = () => query;
+  let projection = '';
+  query.select = (columns: string) => { projection = columns; return query; };
   query.then = (done: (value: unknown) => unknown) => {
     fixture.reads.push(table);
     if (fixture.pending) return fixture.pending.then(done);
-    const rows = table === "tournament_registrations" ? [{ id: "reg", reference_code: "ref", status: fixture.entryStatus?'confirmed':"pending", player_id: "player", committed_at: "2026-10-14", total_pay: 0 }]
+    const rows = table === "tournament_registrations" ? [{ id: "reg", reference_code: "ref", status: fixture.entryStatus?'confirmed':"pending", player_id: "player", committed_at: "2026-10-14", total_pay: 0, cashier_seating_error: projection.includes("cashier_seating_error") ? fixture.seatingError : undefined }]
       :table==='tournament_entries'&&fixture.entryStatus?[{id:'entry',registration_id:'reg',player_id:fixture.entryPlayer,status:fixture.entryStatus,current_stack:0}]
       :table==='seat_draw_receipts'&&fixture.receiptEntry?[{entry_id:fixture.receiptEntry,registration_id:'reg',receipt_code:'receipt',status:'issued',table_number:7,seat_number:1,display_name:'TEST'}]:[];
     return Promise.resolve({ data: fixture.failure === table||fixture.nullTable===table ? null : rows, error: fixture.failure === table ? { message: "503" } : null }).then(done);
@@ -24,7 +26,7 @@ vi.mock("./MovePlayerDialog", () => ({ MovePlayerDialog: () => null }));
 vi.mock("@/components/tournament/seat/SeatReceiptDialog", () => ({ SeatReceiptDialog: () => null }));
 vi.mock("@/components/cashier/registrations/CancelRegistrationDialog", () => ({ CancelRegistrationDialog: () => null }));
 vi.mock("@/components/cashier/registrations/VoidRegistrationDialog", () => ({ VoidRegistrationDialog: () => null }));
-afterEach(() => { cleanup();vi.useRealTimers();vi.restoreAllMocks(); fixture.actor = "actorA";fixture.session={access_token:'tokenA'}; fixture.failure = ""; fixture.pending = null;fixture.entryStatus=null;fixture.nullTable='';fixture.reads=[];fixture.entryPlayer='player';fixture.receiptEntry=null; });
+afterEach(() => { cleanup();vi.useRealTimers();vi.restoreAllMocks(); fixture.actor = "actorA";fixture.session={access_token:'tokenA'}; fixture.failure = ""; fixture.seatingError = null; fixture.pending = null;fixture.entryStatus=null;fixture.nullTable='';fixture.reads=[];fixture.entryPlayer='player';fixture.receiptEntry=null; });
 const props = { tournamentId: "tourA", tournamentName: "TEST", tournamentDate: null, refreshTrigger: 0 };
 it.each(['completed','finished','cancelled'])('does not offer new seat draws for a %s tour',async tournamentStatus=>{
  render(<RegistrationQueuePanel {...props} tournamentStatus={tournamentStatus}/>);await screen.findByText('ref');
@@ -162,4 +164,25 @@ it.each([null,'entry'])('shows bagged qualifiers read-only with historical recei
  expect(screen.queryByRole('button',{name:'Yêu cầu hoàn tiền'})).toBeNull();
  expect(screen.queryByRole('button',{name:'Bốc thăm chỗ'})).toBeNull();
  if(receipt)expect(screen.getByRole('button',{name:'Xem phiếu'})).toBeEnabled();
+});
+
+it("retires a pending draw when Cashier reports a seating failure on the same registration", async () => {
+  const view = render(<RegistrationQueuePanel {...props} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Bốc thăm chỗ" }));
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+  fixture.seatingError = "seating_exception";
+  view.rerender(<RegistrationQueuePanel {...props} refreshTrigger={1} />);
+  expect(await screen.findByText(/đối chiếu mã đăng ký với Thu ngân/i)).toBeInTheDocument();
+  expect(screen.getByText("ref")).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Bốc thăm chỗ" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Huỷ" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Yêu cầu hoàn tiền" })).toBeNull();
+  expect(screen.getByRole("button", { name: /Bốc thăm tất cả/ })).toBeDisabled();
+
+  fixture.seatingError = null;
+  view.rerender(<RegistrationQueuePanel {...props} refreshTrigger={2} />);
+  expect(await screen.findByRole("button", { name: "Bốc thăm chỗ" })).toBeEnabled();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

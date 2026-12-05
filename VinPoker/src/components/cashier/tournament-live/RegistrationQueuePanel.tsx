@@ -20,7 +20,7 @@ import { VoidRegistrationDialog } from "@/components/cashier/registrations/VoidR
 
 const POLL_MS = 15_000; // tournament_registrations is NOT realtime-published — honest poll + seats-channel piggyback (refreshTrigger)
 
-type QueueStatus = "bagged" | "waiting" | "seated" | "printed" | "needs_review" | "cancelled" | "busted";
+type QueueStatus = "bagged" | "waiting" | "cashier_review" | "seated" | "printed" | "needs_review" | "cancelled" | "busted";
 
 interface QueueRow {
   id: string;
@@ -75,6 +75,7 @@ const QUEUE_BADGE: Record<QueueStatus, { label: string; cls: string }> = {
   waiting: { label: "⏳ Chờ xếp ghế", cls: "text-warning border-warning/40" },
   seated: { label: "🪑 Đã có ghế", cls: "text-success border-success/40" },
   printed: { label: "🖨 Đã in phiếu", cls: "text-sky-400 border-sky-500/40" },
+  cashier_review: { label: "Lỗi xếp ghế tại quầy", cls: "text-destructive border-destructive/40" },
   needs_review: { label: "⚠ Cần xử lý", cls: "text-destructive border-destructive/40" },
   cancelled: { label: "❌ Đã huỷ", cls: "text-muted-foreground" },
 };
@@ -108,6 +109,8 @@ function ScopedRegistrationQueuePanel({
   const [loading, setLoading] = useState(false);
   const [readError, setReadError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
+  const drawSubmitted = useRef(false);
+  const cashierReviewIds = useRef(new Set<string>());
   const [drawRegs, setDrawRegs] = useState<DrawRegistration[] | null>(null);
   const [receipt, setReceipt] = useState<SeatReceiptData | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
@@ -121,6 +124,7 @@ function ScopedRegistrationQueuePanel({
   useEffect(() => () => { ++seqRef.current;reading.current=null; }, []);
   useEffect(() => {
     if (!readError) return;
+    drawSubmitted.current = false;
     setDrawRegs(null);
     setCancelTarget(null);
     setVoidTarget(null);
@@ -136,7 +140,7 @@ function ScopedRegistrationQueuePanel({
     try {
     const [{ data: regs, error: regErr }, { data: entries, error: entryErr }, { data: receipts, error: receiptErr }] = await observeTrackerContextRead(Promise.all([
       supabase.from("tournament_registrations")
-        .select("id, reference_code, status, total_pay, committed_at, confirmed_at, confirmed_by, player_id")
+        .select("id, reference_code, status, total_pay, cashier_seating_error, committed_at, confirmed_at, confirmed_by, player_id")
         .eq("tournament_id", tournamentId)
         .in("status", ["pending", "confirmed"])
         .order("committed_at", { ascending: true })
@@ -187,13 +191,13 @@ function ScopedRegistrationQueuePanel({
         throw new Error('Đăng ký, entry và phiếu ghế không khớp. Cần kiểm tra dữ liệu trước khi thao tác.');
     }
 
-    setRows(base.map((r): QueueRow => {
+    const nextRows = base.map((r): QueueRow => {
       const entry = entryByReg.get(r.id);
       const rc = receiptByReg.get(r.id);
       let queueStatus: QueueStatus;
       if (entry?.status === 'bagged') queueStatus='bagged';
       else if (entry?.status === 'busted') queueStatus='busted';
-      else if (r.status === "pending") queueStatus = "waiting";
+      else if (r.status === "pending") queueStatus = r.cashier_seating_error != null ? "cashier_review" : "waiting";
       else if (entry && rc) queueStatus = rc.status === "printed" ? "printed" : "seated";
       else if (entry) queueStatus = "seated";
       else queueStatus = "needs_review"; // confirmed but no entry (already_confirmed_no_entry class)
@@ -216,7 +220,12 @@ function ScopedRegistrationQueuePanel({
         entry_id: entry?.id ?? null,
         starting_stack: entry?.current_stack ?? null,
       };
-    }));
+    });
+    setRows(nextRows);
+    const reviewIds = new Set(nextRows.filter(row => row.queueStatus === "cashier_review").map(row => row.id));
+    cashierReviewIds.current = reviewIds;
+    if (!drawSubmitted.current) setDrawRegs(current => current?.some(row => reviewIds.has(row.id)) ? null : current);
+    setCancelTarget(current => current && reviewIds.has(current.id) ? null : current);
     setLastRefreshed(new Date());
     setReadError(null);
     setLoading(false);
@@ -362,6 +371,9 @@ function ScopedRegistrationQueuePanel({
                       {r.confirmed_at ? <> · {formatDateTime(r.confirmed_at)}</> : null}
                     </div>
                   )}
+                  {r.queueStatus === "cashier_review" && (
+                    <p className="text-xs text-destructive">Đối chiếu mã đăng ký với Thu ngân trước khi xử lý ghế. Không thu lại tiền.</p>
+                  )}
                   {r.queueStatus === "needs_review" && (
                     <div className="text-xs text-destructive">Đã xác nhận nhưng chưa có ghế — xếp thủ công trong Table Draw rồi đối chiếu.</div>
                   )}
@@ -392,7 +404,7 @@ function ScopedRegistrationQueuePanel({
                       <ArrowRightLeft className="w-3.5 h-3.5 mr-1" /> Chuyển ghế
                     </Button>
                   )}
-                  {FEATURES.registrationExtensions && r.queueStatus !== "waiting" && r.queueStatus !== 'busted' && r.queueStatus !== 'bagged' && (
+                  {FEATURES.registrationExtensions && r.status === "confirmed" && r.queueStatus !== "waiting" && r.queueStatus !== 'busted' && r.queueStatus !== 'bagged' && (
                     <Button size="sm" variant="outline" className="flex-1 h-9 text-destructive border-destructive/40"
                       onClick={() => setVoidTarget(r)}>
                       <Undo2 className="w-3.5 h-3.5 mr-1" /> Yêu cầu hoàn tiền
@@ -407,7 +419,14 @@ function ScopedRegistrationQueuePanel({
 
       <SeatDrawDialog
         open={!tournamentEnded && drawRegs !== null && !readError}
-        onOpenChange={(v) => { if (!v) setDrawRegs(null); }}
+        onOpenChange={(v) => {
+          if (!v) {
+            drawSubmitted.current = false;
+            setDrawRegs(null);
+          }
+        }}
+        onSubmit={() => { drawSubmitted.current = true; }}
+        needsCashierReview={id => cashierReviewIds.current.has(id)}
         tournamentId={tournamentId}
         tournamentName={tournamentName}
         tournamentDate={tournamentDate}
