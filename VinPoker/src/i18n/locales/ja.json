@@ -1,4 +1,21 @@
 {
+  "memberCardIssuance": {
+    "create": "記録してカードを印刷",
+    "printConfirmed": "確認済み伝票を印刷",
+    "storageUnavailable": "リクエストを安全に保存できません。ブラウザーを確認してください。",
+    "unverified": "リクエストは未確認です",
+    "read": "再確認",
+    "retry": "同じリクエストを再送",
+    "cancel": "前の操作を終了",
+    "paperNote": "伝票は印刷依頼の記録です。手渡す前に実物のカードを確認してください。",
+    "history": "カード発行依頼の履歴",
+    "refresh": "更新",
+    "historyUnavailable": "発行履歴を読み込めません。",
+    "loading": "履歴を読み込み中…",
+    "empty": "発行依頼はありません",
+    "cancelled": "取り消した操作"
+  },
+
   "trackerPotDetails": "詳細",
   "tv": {"levelSoundOn":"通知音オン","levelSoundOff":"通知音を有効にする", "testSound": "音をテスト", "soundUnavailable": "音声を有効にできません。タブとデバイスの音声設定を確認してください。"},
   "clubDetailRead": {"error":"クラブのデータを読み込めませんでした。再試行してください。","retry":"再読み込み","loading":"クラブのデータを読み込み中…"},
