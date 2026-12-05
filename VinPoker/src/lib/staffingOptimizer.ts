@@ -21,7 +21,8 @@
 // existing DC batch-checkout flow for any actual release.
 
 /** Reasonable fallbacks when a club's swing_config is missing a field. */
-export const DEFAULT_SWING_DURATION_MIN = 40;
+// Mirror process-swing's default and minimum effective dealing duration.
+export const DEFAULT_SWING_DURATION_MIN = 30;
 // Mirror the planner/execute rest floor (SWING_POLICY.rest.executeMinRestFloorMinutes).
 // A staffing recommendation must not release someone the real rotation still needs.
 export const DEFAULT_MIN_REST_MIN = 15;
@@ -40,7 +41,9 @@ export function computeStaffingTarget(args: {
 }): StaffingTarget {
   const tables = Math.max(0, Math.round(args.activeTables));
   if (tables === 0) return { required: 0, buffer: 0 };
-  const deal = args.swingDurationMin && args.swingDurationMin > 0 ? args.swingDurationMin : DEFAULT_SWING_DURATION_MIN;
+  const deal = args.swingDurationMin && args.swingDurationMin > 0
+    ? Math.max(DEFAULT_SWING_DURATION_MIN, args.swingDurationMin)
+    : DEFAULT_SWING_DURATION_MIN;
   const rest = args.minRestMin != null && args.minRestMin >= 0
     ? Math.max(DEFAULT_MIN_REST_MIN, args.minRestMin)
     : DEFAULT_MIN_REST_MIN;

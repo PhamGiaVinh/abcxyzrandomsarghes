@@ -9,6 +9,9 @@ import {
 } from "@/lib/staffingOptimizer";
 
 describe("computeStaffingTarget (nhịp xoay ca)", () => {
+  for (const swingDurationMin of [undefined, 0, 20, 30]) it(`uses the server's 30-minute fallback/floor (configured ${swingDurationMin})`, () => {
+    expect(computeStaffingTarget({ activeTables: 12, swingDurationMin })).toEqual({ required: 18, buffer: 6 });
+  });
   for (const minRestMin of [undefined, 0, 13, 15]) it(`covers 12 tables at the server's 15-minute rest floor (configured ${minRestMin})`, () => {
     expect(computeStaffingTarget({ activeTables: 12, swingDurationMin: 40, minRestMin })).toEqual({ required: 17, buffer: 5 });
   });
@@ -33,8 +36,8 @@ describe("computeStaffingTarget (nhịp xoay ca)", () => {
   it("falls back to defaults when config missing", () => {
     const t = computeStaffingTarget({ activeTables: 8 });
     const expected = Math.ceil((8 * (DEFAULT_SWING_DURATION_MIN + DEFAULT_MIN_REST_MIN)) / DEFAULT_SWING_DURATION_MIN);
-    expect(t.required).toBe(expected); // ceil(8*55/40)=11
-    expect(t.required).toBe(11);
+    expect(t.required).toBe(expected); // ceil(8*45/30)=12
+    expect(t.required).toBe(12);
   });
 
   it("guards zero/negative swing duration with the default", () => {
