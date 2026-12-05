@@ -3,7 +3,7 @@
 BEGIN;
 SET LOCAL statement_timeout = '10s';
 DO $$ BEGIN
-  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v1','vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4') THEN
+  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v1','vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4','vinpoker_ops_expense_approval_v5') THEN
     RAISE EXCEPTION 'Explicit owned TEST fixture required';
   END IF;
   IF NOT EXISTS (
@@ -131,3 +131,4 @@ DO $$ BEGIN
     (SELECT event_rows+1 FROM expense_request_probe_before), 'Replay duplicated audit';
 END $$;
 ROLLBACK;
+

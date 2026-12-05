@@ -2,7 +2,7 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
-  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4')
+  IF current_database() NOT IN ('vinpoker_ops_expense_approval_v2','vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4','vinpoker_ops_expense_approval_v5')
   THEN RAISE EXCEPTION 'Owned TEST database required'; END IF;
 END $$;
 CREATE TEMP TABLE review_context AS SELECT
@@ -65,3 +65,4 @@ DO $$ BEGIN
   ASSERT (SELECT count(*) FROM public.club_expenses)=(SELECT expense_rows FROM review_context),'Approval posted an expense';
 END $$;
 ROLLBACK;
+

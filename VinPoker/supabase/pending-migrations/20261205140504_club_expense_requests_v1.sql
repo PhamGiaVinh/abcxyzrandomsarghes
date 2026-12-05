@@ -15,7 +15,9 @@ CREATE TABLE public.club_expense_requests (
   description text NOT NULL CHECK (length(description) BETWEEN 1 AND 2000),
   state text NOT NULL DEFAULT 'submitted' CHECK (state IN ('submitted','needs_info','rejected','approved','recorded')),
   revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
-  created_at timestamptz NOT NULL DEFAULT transaction_timestamp()
+  created_at timestamptz NOT NULL DEFAULT transaction_timestamp(),
+  recorded_expense_id uuid UNIQUE REFERENCES public.club_expenses(id),
+  CHECK ((state='recorded')=(recorded_expense_id IS NOT NULL))
 );
 CREATE INDEX club_expense_requests_club_created_idx ON public.club_expense_requests(club_id, created_at DESC, id);
 CREATE TABLE public.club_expense_request_events (
@@ -200,6 +202,97 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.resubmit_club_expense_request_v1(uuid,uuid,integer,uuid,public.expense_category,bigint,timestamptz,text) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.resubmit_club_expense_request_v1(uuid,uuid,integer,uuid,public.expense_category,bigint,timestamptz,text) TO authenticated;
+
+-- Explicit bookkeeping confirmation, not a transfer/payment execution API.
+-- Approval alone never calls the existing recorder or touches expense totals.
+CREATE FUNCTION public.record_approved_club_expense_v1(
+  p_club_id uuid,p_request_id uuid,p_expected_revision integer,p_intent_id uuid,
+  p_payment_source text,p_confirmed_paid boolean
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
+AS $$
+DECLARE
+  v_actor uuid:=auth.uid();
+  v_row public.club_expense_requests%ROWTYPE;
+  v_event public.club_expense_request_events%ROWTYPE;
+  v_expense public.club_expenses%ROWTYPE;
+  v_intent jsonb;
+  v_receipt jsonb;
+  v_record jsonb;
+  v_expense_id uuid;
+  v_private_key text;
+BEGIN
+  IF v_actor IS NULL OR p_club_id IS NULL OR NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  IF p_request_id IS NULL OR p_intent_id IS NULL OR p_expected_revision IS NULL OR p_expected_revision<1
+    OR p_payment_source IS NULL OR p_payment_source NOT IN ('cash','bank') OR p_confirmed_paid IS DISTINCT FROM true
+  THEN RAISE EXCEPTION 'expense_record_invalid' USING ERRCODE='22023'; END IF;
+  v_intent:=jsonb_build_object('expected_revision',p_expected_revision,'payment_source',p_payment_source,'confirmed_paid',true);
+  SELECT * INTO v_row FROM public.club_expense_requests WHERE id=p_request_id AND club_id=p_club_id FOR UPDATE;
+  IF v_row.id IS NULL OR NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  SELECT * INTO v_event FROM public.club_expense_request_events WHERE request_id=p_request_id AND intent_id=p_intent_id;
+  IF v_event.request_id IS NOT NULL THEN
+    IF v_event.actor_id IS DISTINCT FROM v_actor OR v_event.action<>'recorded' OR v_event.intent IS DISTINCT FROM v_intent
+    THEN RAISE EXCEPTION 'expense_record_conflict' USING ERRCODE='23505'; END IF;
+    RETURN v_event.receipt || '{"idempotent":true}'::jsonb;
+  END IF;
+  IF v_row.revision<>p_expected_revision THEN RAISE EXCEPTION 'expense_record_stale' USING ERRCODE='40001'; END IF;
+  IF v_row.state<>'approved' THEN RAISE EXCEPTION 'expense_record_state_invalid' USING ERRCODE='22023'; END IF;
+  SELECT * INTO v_event FROM public.club_expense_request_events WHERE request_id=p_request_id AND revision=v_row.revision;
+  IF v_event.action IS DISTINCT FROM 'approved' OR v_event.snapshot IS DISTINCT FROM to_jsonb(v_row)
+  THEN RAISE EXCEPTION 'expense_record_approval_integrity'; END IF;
+
+  -- Never adopt an unrelated client-created idempotency receipt. The nonce is
+  -- generated only for this atomic write; committed retries use our audit above.
+  v_private_key:='expense-request-v1:'||gen_random_uuid()::text;
+  v_record:=public.record_club_expense(p_club_id=>v_row.club_id,p_category=>v_row.category,
+    p_amount_vnd=>v_row.amount_vnd,p_incurred_at=>v_row.incurred_at,p_description=>v_row.description,
+    p_payment_status=>'paid',p_payment_source=>p_payment_source,p_idempotency_key=>v_private_key);
+  IF v_record->>'status' IS DISTINCT FROM 'ok' OR v_record ? 'error'
+    OR v_record->'idempotent' IS DISTINCT FROM 'false'::jsonb
+  THEN RAISE EXCEPTION 'expense_record_receipt_invalid'; END IF;
+  BEGIN
+    v_expense_id:=(v_record->>'expense_id')::uuid;
+  EXCEPTION WHEN invalid_text_representation THEN RAISE EXCEPTION 'expense_record_receipt_invalid';
+  END;
+  SELECT * INTO v_expense FROM public.club_expenses WHERE id=v_expense_id;
+  IF v_expense.id IS NULL OR v_expense.club_id IS DISTINCT FROM v_row.club_id
+    OR v_expense.category IS DISTINCT FROM v_row.category OR v_expense.amount_vnd IS DISTINCT FROM v_row.amount_vnd
+    OR v_expense.incurred_at IS DISTINCT FROM v_row.incurred_at OR v_expense.description IS DISTINCT FROM v_row.description
+    OR v_expense.payment_status IS DISTINCT FROM 'paid' OR v_expense.payment_source IS DISTINCT FROM p_payment_source
+    OR v_expense.entered_by IS DISTINCT FROM v_actor OR v_expense.idempotency_key IS DISTINCT FROM v_private_key
+    OR v_expense.tournament_id IS NOT NULL OR v_expense.series_id IS NOT NULL OR v_expense.adjusts_id IS NOT NULL
+    OR v_expense.attachment_url IS NOT NULL
+  THEN RAISE EXCEPTION 'expense_record_row_invalid'; END IF;
+  IF NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  UPDATE public.club_expense_requests SET state='recorded',revision=revision+1,recorded_expense_id=v_expense_id
+  WHERE id=p_request_id RETURNING * INTO v_row;
+  v_receipt:=jsonb_build_object('status','ok','request_id',v_row.id,'state',v_row.state,
+    'revision',v_row.revision,'expense_id',v_expense_id,'idempotent',false);
+  INSERT INTO public.club_expense_request_events(request_id,revision,actor_id,intent_id,intent,receipt,action,snapshot)
+  VALUES(v_row.id,v_row.revision,v_actor,p_intent_id,v_intent,v_receipt,'recorded',to_jsonb(v_row));
+  RETURN v_receipt;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.record_approved_club_expense_v1(uuid,uuid,integer,uuid,text,boolean) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.record_approved_club_expense_v1(uuid,uuid,integer,uuid,text,boolean) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 COMMIT;

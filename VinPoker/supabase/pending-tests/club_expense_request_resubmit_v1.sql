@@ -2,7 +2,7 @@
 BEGIN;
 SET LOCAL statement_timeout='10s';
 DO $$ BEGIN
- IF current_database() NOT IN ('vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4')
+ IF current_database() NOT IN ('vinpoker_ops_expense_approval_v3','vinpoker_ops_expense_approval_v4','vinpoker_ops_expense_approval_v5')
  THEN RAISE EXCEPTION 'Owned TEST fixture required'; END IF;
 END $$;
 CREATE TEMP TABLE resubmit_context AS SELECT c.id AS club_id,c.owner_id AS owner,gen_random_uuid() AS id,
@@ -55,3 +55,4 @@ DO $$ BEGIN
  ASSERT (SELECT count(*) FROM public.club_expenses)=(SELECT expense_rows FROM resubmit_context),'Resubmission posted an expense';
 END $$;
 ROLLBACK;
+
