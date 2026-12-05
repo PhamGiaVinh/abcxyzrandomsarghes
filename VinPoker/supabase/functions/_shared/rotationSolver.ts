@@ -284,6 +284,12 @@ export function solveRotationPlan(
       const allowedByPool = (c: PoolEntry) => tablePool === null
         ? !reserved.has(c.dealerId)
         : tablePool.has(c.dealerId);
+      // A conditional arrival must cover the whole proposed stint, not merely
+      // reach the table before its published availability ends.
+      const entryFor = (c: PoolEntry) =>
+        Math.max(needAtMs, Math.max(c.eligibleAtMs, nowMs) + announceLeadMs);
+      const fitsWindow = (c: PoolEntry) => c.availableUntilMs == null
+        || entryFor(c) + t.swingDurationMs <= c.availableUntilMs;
 
       const eligible = pool.filter(
         (c) =>
@@ -293,7 +299,8 @@ export function solveRotationPlan(
           // (simulation re-entry) can never be locked; forecast rounds may use them.
           (!isSlot0 || !c.simulated) &&
           allowedByPool(c) &&
-          skillsMatch(t, c)
+          skillsMatch(t, c) &&
+          fitsWindow(c)
       );
 
       if (eligible.length === 0) {
@@ -309,7 +316,8 @@ export function solveRotationPlan(
               !usedThisRound.has(c.attendanceId) &&
               c.attendanceId !== sim.simOutAttendanceId &&
               allowedByPool(c) &&
-              skillsMatch(t, c)
+              skillsMatch(t, c) &&
+              fitsWindow(c)
           )
           .map((c) => Math.max(c.eligibleAtMs, nowMs) + announceLeadMs);
         const reliefMs = futureSupply.length > 0
@@ -335,10 +343,6 @@ export function solveRotationPlan(
         // Later rounds must keep this session overdue and eligible for relief.
         continue;
       }
-
-      // Entry cannot precede: table need, announce-after-rest + 3-min lead.
-      const entryFor = (c: PoolEntry) =>
-        Math.max(needAtMs, Math.max(c.eligibleAtMs, nowMs) + announceLeadMs);
 
       eligible.sort((a, b) => {
         const ea = entryFor(a);

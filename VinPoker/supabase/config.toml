@@ -1,4 +1,7 @@
 project_id = "orlesggcjamwuknxwcpk"
+[functions.scheduled-rotation-forecast]
+# Dedicated read-only handler also verifies fresh Auth and club control twice.
+verify_jwt = true
 [functions.public-player-hud]
 verify_jwt = false
 [functions.public-hud-projector-v1]

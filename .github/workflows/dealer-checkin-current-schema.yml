@@ -109,6 +109,19 @@ on:
       - 'VinPoker/supabase/functions/process-swing/passes/pass1.5-rotation-planner*'
       - 'VinPoker/supabase/functions/process-swing/plannerDispatchOutcome.test.ts'
       - 'VinPoker/supabase/functions/_shared/__tests__/rotationSolver.test.ts'
+      - 'VinPoker/supabase/functions/_shared/dealerCandidateScore.ts'
+      - 'VinPoker/supabase/functions/_shared/pickNextDealer.ts'
+      - 'VinPoker/supabase/functions/_shared/__tests__/pickNextDealer.test.ts'
+      - 'VinPoker/supabase/functions/_shared/scheduledArrivalSource.ts'
+      - 'VinPoker/supabase/functions/_shared/scheduledArrivalEligibility.ts'
+      - 'VinPoker/supabase/functions/_shared/rotationDemandSource.ts'
+      - 'VinPoker/supabase/functions/_shared/loadScheduledRotationForecast.ts'
+      - 'VinPoker/supabase/functions/scheduled-rotation-forecast/**'
+      - 'VinPoker/supabase/functions/_shared/featureTableGate.ts'
+      - 'VinPoker/supabase/functions/_shared/__tests__/loadScheduledRotationForecast.test.ts'
+      - 'VinPoker/supabase/functions/_shared/__tests__/featureTableGate.test.ts'
+      - 'VinPoker/supabase/functions/_shared/__tests__/rotationDemandSource.test.ts'
+      - 'VinPoker/supabase/functions/_shared/__tests__/scheduledArrivalSource.test.ts'
       - 'VinPoker/supabase/migrations/20270128000066_floor_manual_seat_session_fence_v1.sql'
       - 'VinPoker/tests/floorProduction/manualSeatSessionFence*'
       - 'VinPoker/tests/floorProduction/manualEntryRestore*'
@@ -275,6 +288,8 @@ on:
       - 'VinPoker/scripts/ops/fixtures/dealer-checkin-14-ledger.json'
       - '.github/workflows/dealer-checkin-51-protected-apply.yml'
       - 'VinPoker/src/components/cashier/DealerSwingTab.tsx'
+      - 'VinPoker/src/components/cashier/dealer-swing/ScheduledRotationForecastCard*'
+      - 'VinPoker/src/hooks/useScheduledRotationForecast*'
       - 'VinPoker/supabase/migrations/20270128000016_chip_color_up_serialized_integrity_v1.sql'
       - 'VinPoker/tests/chipOps/colorUpCurrentSchema.pg17.sql'
       - 'VinPoker/tests/chipOps/issuance*'
@@ -489,6 +504,7 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: CI_PLACEHOLDER_ONLY
         run: |
           node node_modules/vitest/vitest.mjs run src/lib/dealerNextIntent.test.ts src/components/cashier/ChangePredictedDealerModal.test.tsx src/components/cashier/command-center/AttentionItem.test.tsx src/components/cashier/command-center/AttentionQueue.test.tsx --maxWorkers=1 --minWorkers=1
+          node node_modules/vitest/vitest.mjs run src/hooks/useScheduledRotationForecast.test.tsx src/components/cashier/dealer-swing/ScheduledRotationForecastCard.test.tsx src/components/cashier/DealerSwingTab.readState.test.tsx --maxWorkers=1 --minWorkers=1
           node node_modules/typescript/bin/tsc -b --pretty false
           npm run build
       - name: Backup worker rejects unauthenticated privileged execution
@@ -505,6 +521,12 @@ jobs:
           node node_modules/vitest/vitest.mjs run tests/dealerSwing/preAssignReadErrors.test.ts --maxWorkers=1 --minWorkers=1
           deno test --allow-env=PASS15_RPC_TIMEOUT_MS,PASS15_MAX_PAIRS supabase/functions/process-swing/passes/pass1.5-rotation-planner.test.ts
           deno test supabase/functions/_shared/__tests__/rotationSolver.test.ts
+          deno test supabase/functions/_shared/__tests__/pickNextDealer.test.ts
+          deno test supabase/functions/_shared/__tests__/scheduledArrivalSource.test.ts
+          deno test supabase/functions/_shared/__tests__/rotationDemandSource.test.ts
+          deno test supabase/functions/_shared/__tests__/loadScheduledRotationForecast.test.ts supabase/functions/_shared/__tests__/featureTableGate.test.ts
+          deno check supabase/functions/scheduled-rotation-forecast/index.ts
+          deno test --allow-env supabase/functions/scheduled-rotation-forecast/runtime.test.ts
           deno test supabase/functions/_shared/__tests__/dealerMutationIntent.test.ts
           deno test --allow-env supabase/functions/process-swing/passes/passS2-empty-table-preassign.test.ts
           deno check supabase/functions/tournament-historical-settlement-worker/index.ts

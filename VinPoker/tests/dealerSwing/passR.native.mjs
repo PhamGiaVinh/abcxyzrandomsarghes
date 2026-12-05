@@ -72,7 +72,7 @@ else{
  },from(table){
   const allowedTables=['dealer_assignments','dealer_attendance','dealers','dealer_shift_metrics','dealer_breaks','dealer_meal_breaks','dealer_rotation_schedule','app_settings','dealer_table_profiles','dealer_table_pool','table_sessions','tournament_tables','diagnostic_logs','swing_config','swing_configs','club_settings','clubs','swing_run_metrics','swing_metrics','game_tables','dealer_shifts','tournaments','dealer_open_operations','dealer_open_operation_targets'];
   if(!allowedTables.includes(table))adapterGaps.push('table:'+table);assert.ok(allowedTables.includes(table),'unexpected table '+table);
-  let filters=[],orders=[],limit='',patch=null,inserting=false,upserting=false,single=false,head=false,returning=false,selection='*';
+  let filters=[],orders=[],limit='',patch=null,inserting=false,upserting=false,single=false,head=false,returning=false,exactCount=false,selection='*';
   let joins='',value='to_jsonb(b)';
   if(table==='dealer_assignments'){joins=' LEFT JOIN public.game_tables g ON g.id=b.table_id LEFT JOIN public.dealer_attendance da ON da.id=b.attendance_id LEFT JOIN public.dealers d ON d.id=da.dealer_id';value="to_jsonb(b)||jsonb_build_object('game_tables',to_jsonb(g),'dealer_attendance',to_jsonb(da)||jsonb_build_object('dealers',to_jsonb(d)))";}
   if(table==='dealer_attendance'){joins=' LEFT JOIN public.dealers d ON d.id=b.dealer_id';value="to_jsonb(b)||jsonb_build_object('dealers',to_jsonb(d))";}
@@ -80,7 +80,7 @@ else{
   if(table==='tournament_tables'){joins=' LEFT JOIN public.tournaments t ON t.id=b.tournament_id';value="to_jsonb(b)||jsonb_build_object('tournaments',to_jsonb(t))";}
   if(table==='tournaments'){joins=' LEFT JOIN LATERAL (SELECT jsonb_agg(to_jsonb(tt)) AS rows FROM public.tournament_tables tt WHERE tt.tournament_id=b.id) tt ON true';value="to_jsonb(b)||jsonb_build_object('tournament_tables',coalesce(tt.rows,'[]'::jsonb))";}
   const field=k=>{const parts=k.split('.');if(parts.length===1)return 'b.'+ident(k);assert.equal(parts.length,2);const alias={dealers:'d',dealer_assignments:'da',tournaments:'t',game_tables:'g'}[parts[0]];assert.ok(alias,k);return alias+'.'+ident(parts[1]);};
-  const q={select(columns='*',options={}){selection=columns;head=options.head===true;returning=patch!==null;return q;},eq(k,v){filters.push(field(k)+'='+quote(v));return q;},
+  const q={select(columns='*',options={}){selection=columns;head=options.head===true;exactCount=options.count==='exact';returning=patch!==null;return q;},eq(k,v){filters.push(field(k)+'='+quote(v));return q;},
    in(k,values){assert.ok(values.length<=1000);filters.push(values.length?field(k)+' IN ('+values.map(quote).join(',')+')':'false');return q;},
    is(k,v){assert.equal(v,null);filters.push(field(k)+' IS NULL');return q;},not(k,operator,v){assert.equal(operator,'is');assert.equal(v,null);filters.push(field(k)+' IS NOT NULL');return q;},
    gt(k,v){filters.push(field(k)+'>'+quote(v));return q;},gte(k,v){filters.push(field(k)+'>='+quote(v));return q;},lt(k,v){filters.push(field(k)+'<'+quote(v));return q;},lte(k,v){filters.push(field(k)+'<='+quote(v));return q;},
@@ -114,12 +114,21 @@ else{
     if(selection.includes(relation+'!inner('))joins=joins.replace('LEFT JOIN public.'+relation+' '+alias,'INNER JOIN public.'+relation+' '+alias);
    }
    if(head)return {data:null,error:null,count:Number(await sql(service+`SELECT count(*) FROM public.${table} b${joins}${where}${innerArray};`))};
-   const rows=JSON.parse(await sql(service+`SELECT coalesce(jsonb_agg(r.value),'[]') FROM (SELECT ${value} AS value FROM public.${table} b${joins}${where}${innerArray}${orders.length?' ORDER BY '+orders.join(','):''}${limit}) r;`));
+   // Match PostgREST exact-count semantics: count the filtered relation BEFORE
+   // LIMIT, in the same SQL snapshot as the returned rows. Never use rows.length.
+   const result=JSON.parse(await sql(service+`SELECT jsonb_build_object('rows',coalesce(jsonb_agg(r.value),'[]'),'count',${exactCount?`(SELECT count(*) FROM public.${table} b${joins}${where}${innerArray})`:'NULL'}) FROM (SELECT ${value} AS value FROM public.${table} b${joins}${where}${innerArray}${orders.length?' ORDER BY '+orders.join(','):''}${limit}) r;`));
+   const rows=result.rows;
    if(single&&rows.length>1)return {data:null,error:{message:'multiple rows'}};
-   const projected=rows.map(row=>project(row,selection));return {data:single?projected[0]??null:projected,error:null};
+   const projected=rows.map(row=>project(row,selection));return {data:single?projected[0]??null:projected,error:null,...(exactCount?{count:result.count}:{})};
   }catch(e){bridgeErrors.push({scope:'query:'+table,error:String(e.stderr??e).slice(0,300)});return {data:null,error:{message:String(e.stderr??e),code:String(e.stderr??'').match(/ERROR:\s+([A-Z0-9]{5}):/)?.[1]}};}}
   return q;
  }};
+ // Qualify the adapter against the real PG fixture rather than manufacturing a
+ // count from limited rows. This also runs in fixtures with no released history.
+ const historyCount=await admin.from('dealer_assignments').select('id',{count:'exact'}).eq('club_id',fixture.club).limit(1);
+ assert.equal(historyCount.error,null);
+ assert.equal(historyCount.count,Number(await sql(service+`SELECT count(*) FROM public.dealer_assignments WHERE club_id=${quote(fixture.club)};`)));
+ assert.ok(historyCount.data.length<=1);
  let networkCalls=0;globalThis.fetch=()=>{networkCalls++;throw new Error('unexpected runtime network');};
  if(fixture.mainWorker){
   const tableCount=fixture.rows.length;assert.ok([2,10,40].includes(tableCount));
