@@ -1,4 +1,21 @@
 {
+  "memberCardIssuance": {
+    "create": "记录并打印会员卡",
+    "printConfirmed": "打印已核实凭证",
+    "storageUnavailable": "无法安全保存请求，请检查浏览器。",
+    "unverified": "请求尚未核实",
+    "read": "重新核实",
+    "retry": "重试同一请求",
+    "cancel": "结束上次操作",
+    "paperNote": "凭证仅记录打印请求，交付前请检查实体卡。",
+    "history": "发卡请求记录",
+    "refresh": "刷新",
+    "historyUnavailable": "暂时无法加载发卡记录。",
+    "loading": "正在加载记录…",
+    "empty": "暂无发卡请求",
+    "cancelled": "已取消的操作"
+  },
+
   "trackerPotDetails": "详情",
   "tv": {"levelSoundOn":"提示音已开启","levelSoundOff":"开启提示音", "testSound": "测试声音", "soundUnavailable": "无法开启声音，请检查此标签页及设备的声音设置。"},
   "clubDetailRead": {"error":"无法加载俱乐部资料，请重试。","retry":"重新加载","loading":"正在加载俱乐部资料…"},
@@ -1848,7 +1865,8 @@
   },
   "cashierLookup": {
     "searchUnavailable": "无法加载搜索结果。数据尚未核实，请重试。",
-    "detailsUnavailable": "无法完整加载交易或资料历史。数据尚未核实，请重试。"
+    "detailsUnavailable": "无法完整加载交易或资料历史。数据尚未核实，请重试。",
+    "avatarUnavailable": "暂时无法加载关联账户头像。"
   },
   "financeRead": {
     "forbidden": "您没有权限查看此俱乐部的财务报告。",

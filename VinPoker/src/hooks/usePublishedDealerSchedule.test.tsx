@@ -98,3 +98,39 @@ it('uses the operating date rather than the UTC calendar day for an overnight at
  expect(result.current.daysByDate[today].assignments[0].payrollStartAt).toBe('2026-10-21T19:00:00Z');
  expect(result.current.daysByDate[today].assignments[0].state).toBe('in_pool');
 });
+
+it.each(["dealer_schedule_runs", "dealer_shift_assignments", "dealers", "dealer_attendance", "dealer_shift_events"])(
+  "shows missing %s data as unavailable and recovers only after a complete reload",
+  async table => {
+    const normal = h.read.getMockImplementation()!;
+    h.read.mockImplementation((name: string) => name === table ? { data: null, error: null } : normal(name));
+    const { result } = renderHook(() => usePublishedDealerSchedule("club", [today]));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.daysByDate).toEqual({});
+
+    h.read.mockImplementation(normal);
+    act(() => result.current.refetch());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBeNull();
+    expect(result.current.daysByDate[today].assignments[0].state).toBe("in_pool");
+  },
+);
+it("does not mark late evidence as absent when the event read fails", async () => {
+  const normal = h.read.getMockImplementation()!;
+  h.read.mockImplementation((table: string) => table === "dealer_shift_events"
+    ? { data: null, error: { message: "events unavailable" } } : normal(table));
+  const { result } = renderHook(() => usePublishedDealerSchedule("club", [today]));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.error).toBeTruthy();
+  expect(result.current.daysByDate).toEqual({});
+});
+
+it.each(["dealer_schedule_runs", "dealer_shift_assignments"])("accepts a verified empty %s list", async table => {
+  const normal = h.read.getMockImplementation()!;
+  h.read.mockImplementation((name: string) => name === table ? { data: [], error: null } : normal(name));
+  const { result } = renderHook(() => usePublishedDealerSchedule("club", [today]));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.error).toBeNull();
+  expect(Object.values(result.current.daysByDate).flatMap(day => day.assignments)).toEqual([]);
+});
