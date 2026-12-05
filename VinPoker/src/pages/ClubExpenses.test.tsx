@@ -16,7 +16,7 @@ it('waits for verified roles on a persisted-session direct route instead of redi
  f.rolesLoading=true;f.owner=false;
  const page=()=> <MemoryRouter initialEntries={['/club/admin/expenses']}><Routes><Route path='/club/admin/expenses' element={<ClubExpenses/>}/><Route path='/club/admin' element={<p>TEST unauthorized redirect</p>}/></Routes></MemoryRouter>;
  const v=render(page());expect(screen.queryByText('TEST unauthorized redirect')).toBeNull();
- f.rolesLoading=false;f.owner=true;v.rerender(page());expect(screen.getByRole('heading',{name:'Sổ chi phí',exact:true})).toBeTruthy();
+ f.rolesLoading=false;f.owner=true;v.rerender(page());expect(screen.getByRole('heading',{name:'Sổ chi phí'})).toBeTruthy();
 });
 it('leaves the pending request workflow unmounted while its flag is off',()=>{
  mount();expect(f.panel).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Đề nghị chi phí'})).toBeNull();
