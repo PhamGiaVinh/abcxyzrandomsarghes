@@ -3811,5 +3811,33 @@
     "staff": "Staff member",
     "conflict": "This task changed. Check its current status before continuing.",
     "loadMore": "Load more tasks"
+  },
+  "receptionProfile": {
+    "title": "Guest profile",
+    "name": "Guest full name",
+    "phone": "Phone number",
+    "cccd": "Citizen ID",
+    "reason": "Reason for change",
+    "save": "Save profile",
+    "pending": "A profile change has an unconfirmed result.",
+    "recover": "Check result",
+    "retry": "Retry same request",
+    "refresh": "Reload profile",
+    "loading": "Loading profile and history…",
+    "history": "Profile change history",
+    "empty": "No profile changes yet.",
+    "before": "Before change",
+    "after": "After change",
+    "you": "You",
+    "staff": "Staff",
+    "missing": "Not provided",
+    "more": "Show older changes",
+    "storage": "Cannot access the saved request on this device. Further actions are unavailable.",
+    "locked": "Another window is processing this profile.",
+    "unknown": "The result is unconfirmed. Keep the request to check or retry.",
+    "readError": "Cannot load the current profile and history. Please retry.",
+    "phoneUsed": "This phone belongs to another club member. Check the guest identity.",
+    "invalid": "Check the name, phone, citizen ID and reason.",
+    "conflict": "The profile changed. Review the latest data before editing again."
   }
 }
