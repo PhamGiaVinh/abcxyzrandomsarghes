@@ -164,6 +164,8 @@ export interface RotationPlanTable {
   assignmentId: string;
   outAttendanceId: string;
   outDealerName: string;
+  /** Verified current dealer metadata; absent means no qualified forecast re-entry. */
+  outDealer?: { dealerId: string; tier: DealerTier; skills: string[]; availableUntilMs?: number };
   /** When the current dealer sat in (ms epoch). R4 urgency key. */
   assignedAtMs: number;
   /** Immutable contract time — never pushed by the planner. */
@@ -198,6 +200,8 @@ export interface RotationPlanCandidate {
   prevSessionMinutes: number;
   /** R1 — earliest moment the dealer may ENTER a table (rest + cooldown complete). */
   eligibleAtMs: number;
+  /** Optional forecast availability bound. It never causes an actual check-out. */
+  availableUntilMs?: number;
   /** Existing health score — final tie-break only. */
   score: number;
 }

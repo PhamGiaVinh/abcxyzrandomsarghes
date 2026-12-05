@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { useAuth } from "@/hooks/useAuth";
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
+import { ScheduledRotationForecastCard } from './dealer-swing/ScheduledRotationForecastCard';
 import { mergeCheckinCandidateReads, type CheckinCandidate } from "@/lib/dealerCheckinCandidates";
 import { DealerCheckinCandidateList } from "./dealer-swing/DealerCheckinCandidateList";
 import { useManualSwingRecovery } from "./dealer-swing/useManualSwingRecovery";
@@ -2484,6 +2485,8 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
             {FEATURES.dealerFeatureTables && (isAdmin || isClubAdmin || isClubOwner || isFloor) && (
               <FeatureTablePoolBox clubId={activeClubId} tables={tables ?? []} dealers={operatingDayPool} />
             )}
+            {/* Assigned dealer controllers need no global admin role; the read API verifies their club authority. */}
+            <ScheduledRotationForecastCard clubId={filteredClubIds.length === 1 ? filteredClubIds[0] : null} nowMs={nowMs} />
             <Collapsible>
               <CollapsibleTrigger className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-left text-sm font-medium text-foreground hover:bg-muted/60 [&[data-state=open]>svg]:rotate-180">
                 <span className="font-display tracking-wider">ĐỘI HÌNH / CHECK-IN</span>
