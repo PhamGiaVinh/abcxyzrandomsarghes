@@ -128,6 +128,15 @@ Deno.serve(async (req) => {
         free_rake_applied: existing.used_free_rake ?? false,
         savings: existing.used_free_rake ? rakeAmount : 0,
       });
+      // Validate the price before any quota write. A failed read is not a zero fee.
+      const { data: sf, error: sfErr } = await admin.from("tournaments")
+        .select("service_fee_amount").eq("id", tour.id).maybeSingle();
+      const rawServiceFee = sf?.service_fee_amount;
+      const serviceFee = rawServiceFee === null ? 0 : Number(rawServiceFee);
+      if (sfErr || !sf || rawServiceFee === undefined ||
+          !Number.isSafeInteger(serviceFee) || serviceFee < 0) {
+        return j({ error: "Registration unavailable" }, 503);
+      }
       // A retry/read failure must not spend a second free-rake allocation.
       // Requests with no existing registration observed reach the quota writer;
       // this does not make the legacy create sequence atomic across requests.
@@ -141,10 +150,6 @@ Deno.serve(async (req) => {
         }
         if (!consumeErr && consume === true) freeRakeApplied = true;
       }
-      let serviceFee = 0;
-      const { data: sf, error: sfErr } = await admin.from("tournaments")
-        .select("service_fee_amount").eq("id", tour.id).maybeSingle();
-      if (!sfErr && sf) serviceFee = Number((sf as { service_fee_amount?: number }).service_fee_amount ?? 0);
       const totalPay = (freeRakeApplied ? Number(tour.buy_in) : Number(tour.buy_in) + rakeAmount) + serviceFee;
       const refCode = "VINReg" + String(tour.id).replace(/-/g, "").slice(0, 4).toUpperCase() +
         Math.random().toString(36).slice(2, 6).toUpperCase();
