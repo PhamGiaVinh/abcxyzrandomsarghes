@@ -6,7 +6,10 @@ const assignments = "dealer_shift_assignments!dealer_shift_assignments_run_id_fk
 const attendance = "dealer_attendance!dealer_attendance_dealer_id_fkey";
 const events = "dealer_shift_events!dealer_shift_events_assignment_id_fkey";
 const poolAssignments = "dealer_assignments!dealer_assignments_dealer_id_fkey";
+const legacyShifts = "dealer_shifts!dealer_shifts_club_id_fkey";
 const SELECT = `id,club_id,work_date,status,published_at,
+  club:clubs!dealer_schedule_runs_club_id_fkey(id,
+    open_shifts:${legacyShifts}(id,club_id,start_time,end_time,closed_at,archived_at),open_shift_count:${legacyShifts}(count)),
   assignment_count:${assignments}(count),assignments:${assignments}(
     id,club_id,run_id,dealer_id,work_date,scheduled_start_at,scheduled_end_at,status,checked_in_at,
     dealer:dealers!dealer_shift_assignments_dealer_id_fkey(
@@ -24,6 +27,11 @@ function timestamp(x: unknown): number {
   if (!text(x)) return unavailable();
   const n = Date.parse(x);
   return Number.isFinite(n) ? n : unavailable();
+}
+function clockTime(x: unknown): x is string {
+  if (!text(x) || !/^\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/.test(x)) return false;
+  const [h, m, s] = x.split(":").map(Number);
+  return h <= 24 && m < 60 && s < 60 && (h < 24 || (m === 0 && s === 0));
 }
 function completeRows(data: unknown, count: unknown): Record<string, unknown>[] {
   if (!Array.isArray(data) || !Number.isSafeInteger(count) || count !== data.length) return unavailable();
@@ -51,12 +59,17 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
   checkedInScheduledDealerIds: string[];
   /** Raw admission blockers from222: ANY checked_in status or active unreleased assignment. Not complete eligibility. */
   poolEntryBlockerDealerIds: string[];
+  /** null when there is no published-run parent to observe the club; [] means observed zero. */
+  openLegacyShifts: { id: string; startTime: string; endTime: string }[] | null;
 }> {
   if (!text(clubId) || !Number.isFinite(nowMs)) return unavailable();
   const horizon = nowMs + SWING_POLICY.rest.predictiveHorizonMinutes * 60_000;
   try {
     let query = admin.from("dealer_schedule_runs").select(SELECT, { count: "exact" })
       .eq("club_id", clubId).eq("status", "published");
+    for (const alias of ["club.open_shifts", "club.open_shift_count"]) {
+      query = query.eq(`${alias}.club_id`, clubId).is(`${alias}.closed_at`, null).is(`${alias}.archived_at`, null);
+    }
     for (const alias of ["assignments", "assignment_count"]) {
       query = query.eq(`${alias}.club_id`, clubId).in(`${alias}.status`, states)
         .gt(`${alias}.scheduled_end_at`, new Date(nowMs).toISOString())
@@ -76,6 +89,20 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
     const { data, error, count } = await query;
     if (error) return unavailable();
     const runs = completeRows(data, count), seenRuns = new Set<string>();
+    let openLegacyShifts: { id: string; startTime: string; endTime: string }[] | null = null;
+    if (runs.length > 0) {
+      // All published parents have the same verified club FK. Read this shared
+      // relation once, within the same statement as the arrival/blocker facts.
+      const club = record(runs[0].club);
+      if (club.id !== clubId) return unavailable();
+      const seen = new Set<string>();
+      openLegacyShifts = embeddedRows(club.open_shifts, club.open_shift_count).map(shift => {
+        if (!text(shift.id) || seen.has(shift.id) || shift.club_id !== clubId || shift.closed_at !== null
+          || shift.archived_at !== null || !clockTime(shift.start_time) || !clockTime(shift.end_time)) return unavailable();
+        seen.add(shift.id);
+        return { id: shift.id, startTime: shift.start_time, endTime: shift.end_time };
+      }).sort((a, b) => a.id.localeCompare(b.id));
+    }
     const byDate = new Map<string, { row: Record<string, unknown>; publishedMs: number; ambiguous: boolean }>();
     // Publication ambiguity is a source failure even if a query happens to sort
     // one run first. Null publication is not a zero/oldest timestamp.
@@ -133,7 +160,7 @@ export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "fr
       }
     }
     arrivals.sort((a, b) => a.startAtMs - b.startAtMs || a.assignmentId.localeCompare(b.assignmentId));
-    return { arrivals, checkedInScheduledDealerIds: [...checkedIn].sort(), poolEntryBlockerDealerIds: [...poolEntryBlockers].sort() };
+    return { arrivals, checkedInScheduledDealerIds: [...checkedIn].sort(), poolEntryBlockerDealerIds: [...poolEntryBlockers].sort(), openLegacyShifts };
   } catch {
     return unavailable();
   }

@@ -5,6 +5,7 @@ const NOW = Date.parse("2026-12-04T16:58:00Z"); // 23:58 Ho Chi Minh; arrival af
 function assert(ok: unknown, message: string) { if (!ok) throw new Error(message); }
 function run(id = "run-1", publishedAt = "2026-12-04T12:00:00Z") {
   return { id, club_id: "club-1", work_date: "2026-12-04", status: "published", published_at: publishedAt,
+    club: { id: "club-1", open_shifts: [] as unknown[], open_shift_count: [{ count: 0 }] },
     assignment_count: [{ count: 1 }], assignments: [{
       id: "assignment-1", club_id: "club-1", run_id: id, dealer_id: "dealer-1", work_date: "2026-12-04",
       scheduled_start_at: "2026-12-04T17:01:00Z", scheduled_end_at: "2026-12-05T00:00:00Z",
@@ -124,6 +125,25 @@ Deno.test("scheduled source: blocker relation truncation or foreign dealer is un
   dealer.pool_blocking_assignments = [{ id: "active-1", dealer_id: "other", status: "assigned", released_at: null }];
   dealer.pool_blocking_assignment_count[0].count = 1; await rejects([y]);
 });
+Deno.test("scheduled source: open legacy shifts are complete observations, never inferred from schedule", async () => {
+  const x = run();
+  x.club.open_shifts = [{ id: "legacy-1", club_id: "club-1", start_time: "18:00:00", end_time: "06:00:00", closed_at: null, archived_at: null }];
+  x.club.open_shift_count[0].count = 1;
+  const { result } = await load([x]);
+  assert(JSON.stringify((result as unknown as { openLegacyShifts: unknown }).openLegacyShifts) === '[{"id":"legacy-1","startTime":"18:00:00","endTime":"06:00:00"}]', "actual overnight legacy shift metadata");
+  assert(result.arrivals[0].eligibility.state === "unavailable", "one shift alone is not complete eligibility");
+  const empty = (await load([])).result as unknown as { openLegacyShifts: unknown };
+  assert(empty.openLegacyShifts === null, "no published source is not proof of zero open shifts");
+});
+Deno.test("scheduled source: shift row-limit truncation is unavailable, not no open shift", async () => {
+  const x = run(); x.club.open_shift_count[0].count = 1; await rejects([x]);
+});
+Deno.test("scheduled source: foreign, closed or malformed legacy shift is unavailable", async () => {
+  for (const change of [{ club_id: "other" }, { closed_at: "2026-12-04T16:00:00Z" }, { archived_at: "2026-12-04T16:00:00Z" }, { start_time: "bad" }]) {
+    const x = run(); x.club.open_shifts = [{ id: "legacy-1", club_id: "club-1", start_time: "18:00:00", end_time: "06:00:00", closed_at: null, archived_at: null, ...change }];
+    x.club.open_shift_count[0].count = 1; await rejects([x]);
+  }
+});
 
 Deno.test("scheduled source: actual SDK issues one GET with matching data/count filters", async () => {
   const requests: Request[] = [];
@@ -141,6 +161,10 @@ Deno.test("scheduled source: actual SDK issues one GET with matching data/count 
   assert(request.method === "GET" && url.pathname === "/rest/v1/dealer_schedule_runs", "read only");
   assert(request.headers.get("prefer")?.includes("count=exact"), "root exact count header");
   assert(url.searchParams.get("club_id") === "eq.club-1" && url.searchParams.get("status") === "eq.published", "root scope");
+  for (const field of ["club_id", "closed_at", "archived_at"]) {
+    assert(url.searchParams.has(`club.open_shifts.${field}`), "legacy shift filter present");
+    assert(url.searchParams.get(`club.open_shifts.${field}`) === url.searchParams.get(`club.open_shift_count.${field}`), "identical legacy shift count filter");
+  }
   for (const field of ["club_id", "status", "scheduled_end_at", "scheduled_start_at"]) {
     assert(url.searchParams.has(`assignments.${field}`), "data filter present");
     assert(url.searchParams.get(`assignments.${field}`) === url.searchParams.get(`assignment_count.${field}`), "identical embedded count filter");
