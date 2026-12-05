@@ -294,5 +294,124 @@ $$;
 REVOKE ALL ON FUNCTION public.record_approved_club_expense_v1(uuid,uuid,integer,uuid,text,boolean) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION public.record_approved_club_expense_v1(uuid,uuid,integer,uuid,text,boolean) TO authenticated;
 
+CREATE FUNCTION public.list_club_expense_requests_v1(
+  p_club_id uuid,p_limit integer DEFAULT 30,p_before_created_at timestamptz DEFAULT NULL,p_before_id uuid DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
+AS $$
+DECLARE v_actor uuid:=auth.uid(); v_rows jsonb; v_more boolean; v_last jsonb;
+BEGIN
+  IF v_actor IS NULL OR p_club_id IS NULL OR NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+    OR (p_before_created_at IS NULL)<>(p_before_id IS NULL)
+    OR (p_before_created_at IS NOT NULL AND NOT isfinite(p_before_created_at))
+  THEN RAISE EXCEPTION 'expense_request_cursor_invalid' USING ERRCODE='22023'; END IF;
+  SELECT coalesce(jsonb_agg(to_jsonb(page) ORDER BY page.created_at DESC,page.id DESC),'[]'::jsonb)
+  INTO v_rows FROM (
+    SELECT q.id,q.club_id,q.submitted_by,q.category,q.amount_vnd,q.incurred_at,q.description,
+      q.state,q.revision,q.created_at,q.recorded_expense_id
+    FROM public.club_expense_requests q WHERE q.club_id=p_club_id AND (
+      p_before_created_at IS NULL OR (q.created_at,q.id)<(p_before_created_at,p_before_id))
+    ORDER BY q.created_at DESC,q.id DESC LIMIT p_limit+1
+  ) page;
+  v_more:=jsonb_array_length(v_rows)>p_limit;
+  IF v_more THEN v_rows:=v_rows-p_limit; END IF;
+  v_last:=v_rows->(jsonb_array_length(v_rows)-1);
+  IF NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  RETURN jsonb_build_object('kind','club_expense_requests_v1','actor_id',v_actor,'club_id',p_club_id,
+    'can_review',EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor),
+    'rows',v_rows,'has_more',v_more,'next_cursor',CASE WHEN v_more THEN
+      jsonb_build_object('created_at',v_last->'created_at','id',v_last->'id') ELSE NULL END);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.list_club_expense_requests_v1(uuid,integer,timestamptz,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.list_club_expense_requests_v1(uuid,integer,timestamptz,uuid) TO authenticated;
+
+CREATE FUNCTION public.get_club_expense_request_v1(
+  p_club_id uuid,p_request_id uuid,p_intent_id uuid DEFAULT NULL,p_before_revision integer DEFAULT NULL,
+  p_limit integer DEFAULT 50,p_expected_revision integer DEFAULT NULL
+) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public
+AS $$
+DECLARE
+  v_actor uuid:=auth.uid(); v_request jsonb; v_events jsonb; v_receipt jsonb;
+  v_revision integer; v_count bigint; v_max integer; v_more boolean; v_last jsonb;
+BEGIN
+  IF v_actor IS NULL OR p_club_id IS NULL OR NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  IF p_request_id IS NULL OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100
+    OR (p_before_revision IS NOT NULL AND p_before_revision<1)
+    OR (p_expected_revision IS NOT NULL AND p_expected_revision<1)
+  THEN RAISE EXCEPTION 'expense_request_read_invalid' USING ERRCODE='22023'; END IF;
+  -- One statement snapshot binds current request, audit page and exact intent.
+  -- Never expose private intent keys or the recorder's ledger nonce in history.
+  WITH request_row AS MATERIALIZED (
+    SELECT q.id,q.club_id,q.submitted_by,q.category,q.amount_vnd,q.incurred_at,q.description,
+      q.state,q.revision,q.created_at,q.recorded_expense_id
+    FROM public.club_expense_requests q WHERE q.id=p_request_id AND q.club_id=p_club_id
+  ), event_page AS MATERIALIZED (
+    SELECT e.revision,e.actor_id,e.action,e.created_at,e.intent->>'reason' AS reason,
+      jsonb_build_object('category',e.snapshot->'category','amount_vnd',e.snapshot->'amount_vnd',
+        'incurred_at',e.snapshot->'incurred_at','description',e.snapshot->'description',
+        'state',e.snapshot->'state','revision',e.snapshot->'revision',
+        'recorded_expense_id',e.snapshot->'recorded_expense_id') AS snapshot
+    FROM public.club_expense_request_events e JOIN request_row q ON q.id=e.request_id
+    WHERE p_before_revision IS NULL OR e.revision<p_before_revision
+    ORDER BY e.revision DESC LIMIT p_limit+1
+  ), event_facts AS (
+    SELECT count(*) AS n,max(e.revision) AS last_revision
+    FROM public.club_expense_request_events e JOIN request_row q ON q.id=e.request_id
+  )
+  SELECT (SELECT to_jsonb(q) FROM request_row q),
+    (SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY e.revision DESC),'[]'::jsonb) FROM event_page e),
+    (SELECT e.receipt FROM public.club_expense_request_events e JOIN request_row q ON q.id=e.request_id
+      WHERE e.intent_id=p_intent_id AND e.actor_id=v_actor),
+    (SELECT q.revision FROM request_row q),f.n,f.last_revision
+  INTO v_request,v_events,v_receipt,v_revision,v_count,v_max FROM event_facts f;
+  IF v_request IS NOT NULL AND (v_count<>v_revision OR v_max IS DISTINCT FROM v_revision)
+  THEN RAISE EXCEPTION 'expense_request_history_integrity'; END IF;
+  IF p_expected_revision IS NOT NULL AND v_revision IS DISTINCT FROM p_expected_revision
+  THEN RAISE EXCEPTION 'expense_request_read_stale' USING ERRCODE='40001'; END IF;
+  IF v_receipt IS NOT NULL AND (v_receipt->>'status' IS DISTINCT FROM 'ok'
+    OR v_receipt->>'request_id' IS DISTINCT FROM p_request_id::text)
+  THEN RAISE EXCEPTION 'expense_request_receipt_integrity'; END IF;
+  IF NOT (
+    public.has_role(v_actor,'super_admin'::public.app_role)
+    OR public.has_role(v_actor,'club_admin'::public.app_role)
+    OR EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor)
+    OR EXISTS(SELECT 1 FROM public.club_cashiers c WHERE c.club_id=p_club_id AND c.user_id=v_actor)
+    OR public.is_club_accountant(v_actor,p_club_id)
+  ) THEN RAISE EXCEPTION 'forbidden' USING ERRCODE='42501'; END IF;
+  v_more:=jsonb_array_length(v_events)>p_limit;
+  IF v_more THEN v_events:=v_events-p_limit; END IF;
+  v_last:=v_events->(jsonb_array_length(v_events)-1);
+  -- An unobserved intent is not proof that an in-flight write never committed.
+  RETURN jsonb_build_object('kind','club_expense_request_v1','actor_id',v_actor,'club_id',p_club_id,
+    'can_review',EXISTS(SELECT 1 FROM public.clubs c WHERE c.id=p_club_id AND c.owner_id=v_actor),
+    'request',v_request,'events',v_events,'events_has_more',v_more,
+    'next_before_revision',CASE WHEN v_more THEN (v_last->>'revision')::integer ELSE NULL END,
+    'intent_receipt',v_receipt,'intent_observed',v_receipt IS NOT NULL);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_club_expense_request_v1(uuid,uuid,uuid,integer,integer,integer) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.get_club_expense_request_v1(uuid,uuid,uuid,integer,integer,integer) TO authenticated;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;
