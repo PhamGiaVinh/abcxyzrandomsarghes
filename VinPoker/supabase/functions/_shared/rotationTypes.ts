@@ -164,6 +164,8 @@ export interface RotationPlanTable {
   assignmentId: string;
   outAttendanceId: string;
   outDealerName: string;
+  /** Verified current dealer metadata; absent means no qualified forecast re-entry. */
+  outDealer?: { dealerId: string; tier: DealerTier; skills: string[] };
   /** When the current dealer sat in (ms epoch). R4 urgency key. */
   assignedAtMs: number;
   /** Immutable contract time — never pushed by the planner. */
