@@ -1,5 +1,6 @@
 import { loadScheduledArrivalSource } from "../scheduledArrivalSource.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { qualifyScheduledArrivals, loadScheduledArrivalEligibility } from "../scheduledArrivalEligibility.ts";
 
 const NOW = Date.parse("2026-12-04T16:58:00Z"); // 23:58 Ho Chi Minh; arrival after midnight.
 function assert(ok: unknown, message: string) { if (!ok) throw new Error(message); }
@@ -164,6 +165,65 @@ Deno.test("scheduled source: foreign, closed or malformed legacy shift is unavai
   }
 });
 
+async function eligibilitySource() {
+  const x = run();
+  x.club.open_shifts = [{ id: "legacy-1", club_id: "club-1", start_time: "18:00:00", end_time: "06:00:00", closed_at: null, archived_at: null }];
+  x.club.open_shift_count[0].count = 1;
+  return (await load([x])).result;
+}
+const eligibilityOptions = { nowMs: NOW, scheduledPoolEnabled: true, avgBreakRatio: null };
+Deno.test("arrival eligibility: conditional fresh admission uses actual defaults and shared score", async () => {
+  const source = await eligibilitySource();
+  source.arrivals[0].tier = "C"; source.arrivals[0].skills = ["Mixed"];
+  const before = JSON.stringify(source);
+  const result = qualifyScheduledArrivals(source, { ...eligibilityOptions, avgBreakRatio: 0.2 });
+  const proof = result[0].eligibility;
+  assert(proof.state === "eligible_at", "future on-time check-in scenario qualifies");
+  assert(proof.state === "eligible_at" && proof.previousSessionMinutes === 0 && proof.score === -58, "verified fresh session and shared score, no999rest");
+  assert(proof.state === "eligible_at" && proof.eligibleAtMs === source.arrivals[0].startAtMs + 60_000, "forecast retains existing policy pool-cooldown floor");
+  assert(source.arrivals[0].eligibility.state === "unavailable", "qualification does not mutate raw observations");
+  assert(before === JSON.stringify(source), "qualification preserves all raw source fields");
+});
+Deno.test("arrival eligibility: disabled flag and zero/multiple shifts never qualify", async () => {
+  const s = await eligibilitySource();
+  assert(qualifyScheduledArrivals(s, { ...eligibilityOptions, scheduledPoolEnabled: false })[0].eligibility.state === "blocked", "flagoff");
+  assert(qualifyScheduledArrivals({ ...s, openLegacyShifts: [] }, eligibilityOptions)[0].eligibility.state === "blocked", "no shift");
+  assert(qualifyScheduledArrivals({ ...s, openLegacyShifts: [...s.openLegacyShifts!, { id: "other", startTime: "08:00:00", endTime: "16:00:00" }] }, eligibilityOptions)[0].eligibility.state === "blocked", "ambiguous shift");
+  assert(qualifyScheduledArrivals({ ...s, openLegacyShifts: null }, eligibilityOptions)[0].eligibility.state === "unavailable", "unknown is not zero or eligible");
+});
+Deno.test("arrival eligibility: admission blockers, late/arrived/closed and inactive profiles stay excluded", async () => {
+  const s = await eligibilitySource();
+  assert(qualifyScheduledArrivals({ ...s, poolEntryBlockerDealerIds: ["dealer-1"] }, eligibilityOptions)[0].eligibility.state === "blocked", "14/222 blocker");
+  for (const patch of [{ late: true }, { arrivalAtMs: NOW }, { state: "closed" as const }, { state: "checked_in" as const }, { eligibility: { state: "blocked" as const } }]) {
+    assert(qualifyScheduledArrivals({ ...s, arrivals: [{ ...s.arrivals[0], ...patch }] }, eligibilityOptions)[0].eligibility.state === "blocked", "must require a future fresh arrival");
+  }
+});
+Deno.test("arrival eligibility: unknown clock or break metric is unavailable, never default score", async () => {
+  const s = await eligibilitySource();
+  for (const options of [{ ...eligibilityOptions, nowMs: NaN }, { ...eligibilityOptions, avgBreakRatio: NaN }, { ...eligibilityOptions, avgBreakRatio: -1 }]) {
+    let rejected = false;
+    try { qualifyScheduledArrivals(s, options); } catch (e) { rejected = e instanceof Error && e.message === "scheduled_arrival_eligibility_unavailable"; }
+    assert(rejected, "unavailable input cannot produce an eligible row");
+  }
+});
+Deno.test("arrival eligibility: real server loader uses stable service flag reads and no client proof", async () => {
+  const fixture = run(); fixture.club.open_shifts = [{ id: "legacy-1", club_id: "club-1", start_time: "18:00:00", end_time: "06:00:00", closed_at: null, archived_at: null }]; fixture.club.open_shift_count[0].count = 1;
+  const a = admin([fixture]); let calls = 0;
+  const client = { ...a.client, rpc(name: string) { assert(name === "_dealer_scheduled_pool_enabled", "existing safe getter only"); calls++; return Promise.resolve({ data: true, error: null }); } };
+  const result = await loadScheduledArrivalEligibility(client as never, "club-1", NOW, null);
+  assert(calls === 2 && a.ops.filter(o => o[0] === "from").length === 1, "flag before/after one source GET");
+  assert(result.conditional && !result.executable && result.snapshotAtMs === NOW, "not a check-in command or lock proof");
+  assert(result.arrivals[0].eligibility.state === "eligible_at", "authorized caller obtains server-derived projection");
+});
+Deno.test("arrival eligibility: flag errors, malformed values or change during source read are unavailable", async () => {
+  for (const flags of [[true, false], [null], ["true"], [new Error("private failure")]]) {
+    const a = admin([run()]); let n = 0;
+    const client = { ...a.client, rpc() { const value = flags[Math.min(n++, flags.length - 1)]; return Promise.resolve(value instanceof Error ? { data: null, error: value } : { data: value, error: null }); } };
+    let rejected = false;
+    try { await loadScheduledArrivalEligibility(client as never, "club-1", NOW, null); } catch (e) { rejected = e instanceof Error && e.message === "scheduled_arrival_eligibility_unavailable"; }
+    assert(rejected, "unstable/failed policy is not a false flag or clean success");
+  }
+});
 Deno.test("scheduled source: actual SDK issues one GET with matching data/count filters", async () => {
   const requests: Request[] = [];
   const client = createClient("http://127.0.0.1:1", "TEST_ONLY_NOT_A_CREDENTIAL", {
