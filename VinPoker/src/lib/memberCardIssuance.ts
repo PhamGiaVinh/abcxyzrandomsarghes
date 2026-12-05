@@ -7,13 +7,13 @@ type Store=Pick<Storage,'getItem'|'setItem'>;
 type Journal={state:'pending'|'settled';intent:CardIssuanceIntent};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
-function backend(value:string):string {
+export function cardIssuanceBackend(value:string):string {
  const url=new URL(value);
  if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)throw Error('CARD_BACKEND_INVALID');
  return url.origin+url.pathname.replace(/\/+$/,'');
 }
 function intent(value:unknown,actor:string,club:string,source:string):CardIssuanceIntent {
- if(!object(value)||Object.keys(value).length!==10||value.actorId!==actor||value.clubId!==club||value.backend!==backend(source)
+ if(!object(value)||Object.keys(value).length!==10||value.actorId!==actor||value.clubId!==club||value.backend!==cardIssuanceBackend(source)
   ||![value.actorId,value.clubId,value.requestId,value.memberId].every(uuid)
   ||!(value.expectedName===null||typeof value.expectedName==='string')||typeof value.expectedCard!=='string'
   ||typeof value.fullName!=='string'||value.fullName!==value.fullName.trim()||value.fullName.length<1||value.fullName.length>200
@@ -23,7 +23,7 @@ function intent(value:unknown,actor:string,club:string,source:string):CardIssuan
 }
 export function cardIssuanceKey(actor:string,club:string,source:string):string {
  if(!uuid(actor)||!uuid(club))throw Error('CARD_SCOPE_INVALID');
- return `vinpoker:card-issuance:v1:${JSON.stringify([backend(source),actor,club])}`;
+ return `vinpoker:card-issuance:v1:${JSON.stringify([cardIssuanceBackend(source),actor,club])}`;
 }
 export function readCardIssuance(storage:Store,actor:string,club:string,source:string):Journal|null {
  const raw=storage.getItem(cardIssuanceKey(actor,club,source));if(raw===null)return null;

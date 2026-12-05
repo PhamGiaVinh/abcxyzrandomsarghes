@@ -1,4 +1,21 @@
 {
+  "memberCardIssuance": {
+    "create": "기록 후 카드 인쇄",
+    "printConfirmed": "확인된 증빙 인쇄",
+    "storageUnavailable": "요청을 안전하게 저장할 수 없습니다. 브라우저를 확인하세요.",
+    "unverified": "요청이 아직 확인되지 않았습니다",
+    "read": "다시 확인",
+    "retry": "같은 요청 재전송",
+    "cancel": "이전 시도 종료",
+    "paperNote": "증빙은 인쇄 요청 기록입니다. 전달하기 전에 실제 카드를 확인하세요.",
+    "history": "카드 발급 요청 내역",
+    "refresh": "새로 고침",
+    "historyUnavailable": "카드 발급 내역을 불러올 수 없습니다.",
+    "loading": "내역 불러오는 중…",
+    "empty": "카드 발급 요청이 없습니다",
+    "cancelled": "취소된 시도"
+  },
+
   "trackerPotDetails": "상세",
   "tv": {"levelSoundOn":"알림음 켜짐","levelSoundOff":"알림음 켜기", "testSound": "소리 테스트", "soundUnavailable": "소리를 켤 수 없습니다. 탭과 기기의 소리 설정을 확인하세요."},
   "clubDetailRead": {"error":"클럽 정보를 불러오지 못했습니다. 다시 시도해 주세요.","retry":"다시 불러오기","loading":"클럽 정보를 불러오는 중…"},

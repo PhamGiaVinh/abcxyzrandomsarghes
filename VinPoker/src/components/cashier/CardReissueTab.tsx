@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Camera, Printer, Search, RefreshCw, IdCard, History, Save, Upload, X, Info } from "lucide-react";
+import { Camera, Search, RefreshCw, IdCard, Save, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import MemberCardPreview, { CardData } from "./MemberCardPreview";
 import MemberCardBackPreview, { CardBackData } from "./MemberCardBackPreview";
 import QrScanDialog from "./QrScanDialog";
+import CardIssuanceActions from "./CardIssuanceActions";
+import type {CardIssuanceReceipt} from "@/lib/memberCardIssuance";
 
 interface Props {
   clubIds: string[];
@@ -26,26 +28,9 @@ type MemberRow = {
   player_user_id: string | null;
 };
 
-type LogRow = {
-  id: string;
-  member_card_id: string;
-  reissue_code: string;
-  reason: string | null;
-  created_at: string;
-  club_id: string;
-};
-
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 type Scanned = { kind: "user_id" | "member_card_id" | "unknown"; value: string };
-
-/** True when the DB error means the card_reissue_log table hasn't been applied yet (migration pending). */
-function isMissingTable(err: unknown): boolean {
-  const e = err as { code?: string; message?: string } | null;
-  if (!e) return false;
-  if (e.code === "42P01" || e.code === "PGRST205") return true;
-  return /schema cache|does not exist|could not find the table|relation .* does not exist/i.test(e.message ?? "");
-}
 
 function parseScannedText(raw: string): Scanned {
   const s = raw.trim();
@@ -77,15 +62,6 @@ function parseScannedText(raw: string): Scanned {
   }
   if (UUID_RE.test(s) && s.length <= 40) return { kind: "user_id", value: s.match(UUID_RE)![0] };
   return { kind: "member_card_id", value: s };
-}
-
-function buildReissueCode() {
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  const rand = String(Math.floor(Math.random() * 10000)).padStart(4, "0");
-  return `R-${yyyy}${mm}${dd}-${rand}`;
 }
 
 function errorMessage(error: unknown, fallback: string) {
@@ -143,9 +119,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   const [loading, setLoading] = useState(false);
   const [member, setMember] = useState<MemberRow | null>(null);
   const [reason, setReason] = useState("");
-  const [reissueCode, setReissueCode] = useState<string>(buildReissueCode());
-  const [logs, setLogs] = useState<LogRow[] | null>(null);
-  const [logAvailable, setLogAvailable] = useState(true); // false when card_reissue_log migration not applied
+  const [reissueCode, setReissueCode] = useState<string>("");
   const [printing, setPrinting] = useState(false);
   const [savingMember, setSavingMember] = useState(false);
   const [targetClubId, setTargetClubId] = useState<string>(clubIds[0] ?? "");
@@ -162,8 +136,10 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const printInFlight = useRef(false);
+  const [printSnapshot,setPrintSnapshot]=useState<CardIssuanceReceipt|null>(null);
+  const [printDialogPending,setPrintDialogPending]=useState(false);
   const clubScope = [...clubIds].sort().join(",");
-  const context = useMemo(() => ({ active: true }), [clubScope, user?.id, session?.access_token, authLoading]);
+  const context = useMemo(() => ({ active: true }), [clubScope, targetClubId, user?.id, session?.access_token, authLoading]);
   const latestContext = useRef(context);
   latestContext.current = context;
   const isCurrent = (attempt: typeof context) => attempt.active && latestContext.current === attempt && !authLoading;
@@ -176,7 +152,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
     setEditMemberCardId("");
     setReason("");
     setScan("");
-    setLogs(null);
+    setPrintSnapshot(null);
+    setPrintDialogPending(false);
     setLoading(false);
     setSavingMember(false);
     setPrinting(false);
@@ -203,31 +180,6 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
   useEffect(() => {
     inputRef.current?.focus();
   }, [member]);
-
-  const loadLogs = useCallback(async () => {
-    const attempt = context;
-    if (!attempt.active || latestContext.current !== attempt || authLoading) return;
-    if (!clubIds.length) { setLogs([]); return; }
-    // card_reissue_log is not in the generated types until the migration is applied → cast.
-    const { data, error } = await (supabase as any)
-      .from("card_reissue_log")
-      .select("id, member_card_id, reissue_code, reason, created_at, club_id")
-      .in("club_id", clubIds)
-      .order("created_at", { ascending: false })
-      .limit(20);
-    if (!attempt.active || latestContext.current !== attempt) return;
-    if (error) {
-      if (isMissingTable(error)) { setLogAvailable(false); setLogs([]); return; }
-      setLogs([]);
-      return;
-    }
-    setLogAvailable(true);
-    setLogs((data ?? []) as LogRow[]);
-  }, [clubIds, context, authLoading]);
-
-  useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
 
   const autoEnroll = async (userId: string): Promise<MemberRow | null> => {
     const attempt = context;
@@ -280,7 +232,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
 
   const lookup = async (text: string) => {
     const attempt = context;
-    if (!isCurrent(attempt) || printInFlight.current || savingMember) return;
+    if (!isCurrent(attempt) || !clubIds.includes(targetClubId) || printInFlight.current || savingMember) return;
     const parsed = parseScannedText(text);
     if (!parsed.value) {
       toast.error("Mã trống");
@@ -293,7 +245,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       let query = supabase
         .from("club_members")
         .select("id, club_id, member_card_id, full_name, player_user_id")
-        .in("club_id", clubIds);
+        .eq("club_id", targetClubId);
 
       if (parsed.kind === "user_id") {
         query = query.eq("player_user_id", parsed.value);
@@ -320,9 +272,10 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
       }
 
       setMember(row);
+      setPrintSnapshot(null);
       setEditFullName(row.full_name ?? "");
       setEditMemberCardId(row.member_card_id);
-      setReissueCode(buildReissueCode());
+      setReissueCode("");
     } catch (e: unknown) {
       if (!isCurrent(attempt)) return;
       toast.error(errorMessage(e, "Lỗi tra cứu"));
@@ -361,6 +314,8 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
     }),
     [activeClub, backRules, backHotline, backAddress],
   );
+
+  const printableData:CardData=printSnapshot?{...cardData,fullName:printSnapshot.member.full_name,memberCardId:printSnapshot.member.member_card_id,reissueCode:printSnapshot.reissue_code,issuedAt:new Date(printSnapshot.created_at)}:cardData;
 
   const saveBackCfg = () => {
     if (!activeClubId) return;
@@ -439,101 +394,38 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
     }
   };
 
-  const printAndLog = async () => {
-    const attempt = context;
-    if (!member || !isCurrent(attempt) || printInFlight.current || savingMember) return;
-    printInFlight.current = true;
-    setPrinting(true);
-    let printScheduled = false;
-    const schedulePrint = () => {
-      printScheduled = true;
-      setTimeout(() => {
-        try {
-          if (isCurrent(attempt)) window.print();
-        } finally {
-          if (isCurrent(attempt)) {
-            printInFlight.current = false;
-            setPrinting(false);
-          }
-        }
-      }, 120);
-    };
-    try {
-      if (!(await saveMemberEdits()) || !isCurrent(attempt)) return;
-      // Best-effort audit log — NEVER blocks printing. The physical card is the cashier's real job;
-      // if card_reissue_log isn't applied yet (or a permission issue), we still print and just warn.
-      const { data: u } = await supabase.auth.getUser();
-      if (!isCurrent(attempt) || u.user?.id !== user?.id) return;
-      const uid = u.user?.id ?? null;
-      if (uid) {
-        const { error } = await (supabase as any).from("card_reissue_log").insert({
-          club_id: member.club_id,
-          member_card_id: editMemberCardId.trim() || member.member_card_id,
-          player_user_id: member.player_user_id,
-          reissue_code: reissueCode,
-          reason: reason.trim() || null,
-          reissued_by: uid,
-        });
-        if (!isCurrent(attempt)) return;
-        if (error) {
-          if (isMissingTable(error)) {
-            setLogAvailable(false);
-            toast.warning("Đã in. Lịch sử cấp lại chưa bật (cần áp dụng cập nhật DB).");
-          } else {
-            toast.warning("Đã in. Không ghi được lịch sử: " + error.message);
-          }
-        } else {
-          setLogAvailable(true);
-          toast.success("Đã ghi lịch sử. Đang mở hộp in…");
-          loadLogs();
-        }
-      }
-      // ALWAYS open the print dialog.
-      schedulePrint();
-    } catch (e: unknown) {
-      if (!isCurrent(attempt)) return;
-      toast.warning("Đang in. " + errorMessage(e, ""));
-      schedulePrint();
-    } finally {
-      if (!printScheduled && isCurrent(attempt)) {
-        printInFlight.current = false;
-        setPrinting(false);
-      }
-    }
+  const handleReceipt = (receipt:CardIssuanceReceipt,print:boolean) => {
+    const attempt=context;
+    if(!isCurrent(attempt)||receipt.actor_id!==user?.id||!clubIds.includes(receipt.club_id))return;
+    setMember(receipt.member);setEditFullName(receipt.member.full_name);setEditMemberCardId(receipt.member.member_card_id);
+    setReissueCode(receipt.reissue_code);setReason(receipt.reason??"");setPrintSnapshot(receipt);
+    if(!print)return;
+    printInFlight.current=true;setPrintDialogPending(true);
+    setTimeout(()=>{try{if(isCurrent(attempt))window.print();}finally{if(isCurrent(attempt)){printInFlight.current=false;setPrintDialogPending(false);}}},120);
   };
 
   const reset = () => {
     setMember(null);
+    setPrintSnapshot(null);
     setScan("");
     setReason("");
     setEditFullName("");
     setEditMemberCardId("");
-    setReissueCode(buildReissueCode());
+    setReissueCode("");
     inputRef.current?.focus();
   };
 
   return (
-    <fieldset className="min-w-0 space-y-4" disabled={printing || savingMember}>
+    <fieldset className="min-w-0 space-y-4" disabled={printing || savingMember || printDialogPending}>
       {/* Hidden printable cards — both sides */}
       <div className="card-print-only fixed inset-0 z-[9999] hidden bg-white">
         <div className="card-print-page">
-          {frontDesignUrl ? <CustomCardImage url={frontDesignUrl} label="Mặt trước" /> : <MemberCardPreview data={cardData} />}
+          {frontDesignUrl ? <CustomCardImage url={frontDesignUrl} label="Mặt trước" /> : <MemberCardPreview data={printableData} />}
         </div>
         <div className="card-print-page">
           {backDesignUrl ? <CustomCardImage url={backDesignUrl} label="Mặt sau" /> : <MemberCardBackPreview data={backData} />}
         </div>
       </div>
-
-      {!logAvailable && (
-        <Card className="no-print p-3 flex items-start gap-2 border-warning/40 bg-warning/5">
-          <Info className="w-4 h-4 text-warning shrink-0 mt-0.5" />
-          <div className="text-xs text-muted-foreground">
-            <b className="text-foreground">In thẻ vẫn hoạt động bình thường.</b> Phần <b>Lịch sử cấp lại</b> chưa
-            bật — cần áp dụng cập nhật DB (<code className="font-mono">card_reissue_log</code>). Sau khi áp dụng,
-            mỗi lần in sẽ tự ghi nhật ký.
-          </div>
-        </Card>
-      )}
 
       <Card className="p-4 no-print">
         <form onSubmit={onSubmitInput} className="space-y-3">
@@ -711,12 +603,6 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
               <Input value={reason} onChange={(e) => setReason(e.target.value)}
                 placeholder="VD: thẻ mất, thẻ hỏng, đổi thông tin…" className="mt-1" />
             </div>
-            <div className="flex gap-2">
-              <Button onClick={printAndLog} disabled={printing || savingMember} className="flex-1">
-                {printing ? <RefreshCw className="w-4 h-4 animate-spin mr-1" /> : <Printer className="w-4 h-4 mr-1" />}
-                Lưu, ghi log &amp; In 2 mặt
-              </Button>
-            </div>
             <p className="text-[11px] text-muted-foreground">
               Khi mở dialog in, chọn máy in thẻ CR80 (85.6×54 mm). Bật "Background graphics" và in 2 trang (mặt trước + mặt sau).
             </p>
@@ -724,40 +610,7 @@ export default function CardReissueTab({ clubIds, clubs }: Props) {
         )}
       </Card>
 
-      <Card className="p-4 no-print">
-        <div className="flex items-center justify-between mb-2">
-          <div className="text-sm font-semibold flex items-center gap-2">
-            <History className="w-4 h-4" /> Lịch sử cấp lại gần đây
-          </div>
-          <Button size="sm" variant="ghost" onClick={loadLogs}><RefreshCw className="w-3.5 h-3.5" /></Button>
-        </div>
-        {!logAvailable ? (
-          <div className="text-center text-xs text-muted-foreground py-6">
-            Lịch sử sẽ bật sau khi áp dụng cập nhật DB <code className="font-mono">card_reissue_log</code>.
-          </div>
-        ) : logs === null ? (
-          <Skeleton className="h-24" />
-        ) : logs.length === 0 ? (
-          <div className="text-center text-xs text-muted-foreground py-6">Chưa có lịch sử</div>
-        ) : (
-          <div className="space-y-1 text-sm">
-            {logs.map((l) => (
-              <div key={l.id} className="flex items-center justify-between gap-2 border-b border-border/20 py-1.5 text-xs">
-                <div className="flex-1 min-w-0">
-                  <div className="font-mono font-semibold truncate">{l.member_card_id}</div>
-                  <div className="text-muted-foreground truncate">
-                    {clubMap[l.club_id]?.name ?? "—"}{l.reason ? ` • ${l.reason}` : ""}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-mono text-[10px] text-muted-foreground">{l.reissue_code}</div>
-                  <div className="text-[10px] text-muted-foreground">{new Date(l.created_at).toLocaleString("vi-VN")}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+      <CardIssuanceActions clubId={activeClubId||null} member={member} draft={{fullName:editFullName,memberCardId:editMemberCardId,reason}} onReceipt={handleReceipt} onBusy={setPrinting}/>
 
       <QrScanDialog open={scanOpen} onOpenChange={setScanOpen} onResult={(text) => lookup(text)} />
     </fieldset>
