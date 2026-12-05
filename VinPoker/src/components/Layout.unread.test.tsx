@@ -2,7 +2,8 @@ import {fireEvent,render,screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
-const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null},clubMedia:false}));
+const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null},clubMedia:false,reception:false}));
+vi.mock('@/components/reception/useReceptionNavigation',()=>({useReceptionNavigation:()=>Boolean(h.user&&h.reception)}));
 vi.mock('@/components/club-media/useClubMediaNavigation',()=>({useClubMediaNavigation:()=>Boolean(h.user&&h.clubMedia)}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,signOut:vi.fn()})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
@@ -20,10 +21,14 @@ vi.mock('@/components/LogoFanButton',()=>({LogoFanButton:()=>null}));
 vi.mock('@/components/RegisteredBadge',()=>({RegisteredBadge:({placement}:{placement?:string})=><span data-testid="registration-placement">{placement??'floating'}</span>}));
 import {Layout} from './Layout';
 describe('Layout unread availability',()=>{
- it.each(['/finance','/cashier','/accountant','/club/admin/finance','/media'])('keeps operator content free of floating consumer controls on %s',route=>{
+ it.each(['/reception','/reception/','/finance','/cashier','/accountant','/club/admin/finance','/media'])('keeps operator content free of floating consumer controls on %s',route=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
   expect(screen.queryByTestId('registration-placement')).toBeNull();
+ });
+ it.each(['/reception','/reception/'])('removes fixed player bottom navigation from the reception workspace on %s',route=>{
+  const view=render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
+  expect(view.container.querySelector('nav.fixed.bottom-0')).toBeNull();
  });
  it.each(['/tournament/test-tour','/tournament/test-tour/'])('keeps the install floater away from fixed tournament actions on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
@@ -51,7 +56,13 @@ describe('Layout unread availability',()=>{
   expect(notice.closest('main')).not.toBeNull();
   expect(notice.closest('nav')).toBeNull();
  });
- beforeEach(()=>{h.user={id:'test-actor'};h.unread={count:42,error:null};h.clubMedia=false;});
+ beforeEach(()=>{h.user={id:'test-actor'};h.unread={count:42,error:null};h.clubMedia=false;h.reception=false;});
+ it('offers the reception-only operator entry without a cashier role',async()=>{
+  h.reception=true;render(<MemoryRouter><Layout/></MemoryRouter>);
+  fireEvent.keyDown(screen.getByRole('button',{name:'layout.operations'}),{key:'Enter'});
+  expect(await screen.findByRole('menuitem',{name:'Lễ tân'})).toBeTruthy();
+  expect(screen.queryByRole('menuitem',{name:/cashier/i})).toBeNull();
+ });
  it('offers verified club Media navigation without a global role and removes it on logout',()=>{
   h.clubMedia=true;const view=render(<MemoryRouter><Layout/></MemoryRouter>);expect(screen.getByRole('link',{name:'MEDIA'})).toHaveAttribute('href','/media');h.user=null;view.rerender(<MemoryRouter><Layout/></MemoryRouter>);expect(screen.queryByRole('link',{name:'MEDIA'})).toBeNull();
  });

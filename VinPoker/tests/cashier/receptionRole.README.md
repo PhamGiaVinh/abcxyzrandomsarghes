@@ -47,11 +47,17 @@ App route at 1280/390, searches the scoped customer and linked photo, and create
 claims and completes a handoff against PostgREST. Browser output and screenshots
 are in `v03-reception-role/reception-fullapp-browser-result.json` and adjacent
 PNGs. This is Vite development with synthetic data, not a production build or
-final-schema proof. Existing mobile app-install/bottom navigation overlays still
-overlap the working area; mobile UX acceptance remains open.
+final-schema proof. Reception now shares the existing operator layout that hides
+the player bottom navigation and floating install button. A separate native run
+enters through Vận hành CLB → Lễ tân and checks these controls are absent at
+1280/390 (`reception-navigation-browser-result.json` and adjacent screenshots).
+This fixes the observed overlay; broader mobile UX acceptance remains open.
 
-Still to implement before calling this a reception feature: discoverable role
-navigation, owner staff-assignment UI with safe
+Navigation reads current reception scope when authenticated and refreshes on
+window focus; it drops the old entry on actor/session changes or a denied read.
+It grants no authority itself, and the desk/write RPCs retain their own checks.
+
+Still to implement before calling this a reception feature: owner staff-assignment UI with safe
 receipt recovery, frontend/native browser tests, profile/CCCD/photo edit workflow,
 night-before registration arrival and boss inbox. Do not route reception through
 Cashier or set isCashier to expose this role. No production activation is included.
