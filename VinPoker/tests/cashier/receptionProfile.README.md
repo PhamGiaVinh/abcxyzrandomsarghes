@@ -66,6 +66,21 @@ Evidence: `profile-browser-j.json`, `profile-verified-browser-result.json` and P
 in the local v03-reception-profile evidence directory. Vite/synthetic browser
 proof is not a production build, physical-device or final-schema qualification.
 
+Additional real two-tab profile runs at1280/390 hold the first response after
+commit, verify the shared Web Lock and pending journal, and reject a second
+tab's locked recovery without issuing an RPC. Two stale writes return409; an
+explicit edit after refreshing succeeds. Both customer cards reload the current
+profile. Evidence: `profile-multitab-browser-result.json` / `profile-multitab-k.json`.
+Three further native lock-wait cases use actual PostgreSQL member-row holders
+and confirm `pg_blocking_pids` before revoking authority. Reception role removal
+and deletion of the actual Auth session each prevent an already-waiting edit;
+cashier club-role removal prevents an already-waiting profile read. Member and
+audit fingerprints remain unchanged. Evidence: `profile-lockwait-l.json`.
+The native module accepts the existing harness plus `withMemberLock(callback)`,
+which supplies the real holder PID and an awaited release; it never substitutes
+a delay or mocked session for the observed blocker.
+
 Create-new-member workflow, portrait capture/storage, online registration arrival
 and boss inbox remain open. This slice does not complete reception/V03 or the
-full operating acceptance goal. Exact-head CI remains required for the UI commit.
+full operating acceptance goal. Exact UI-source a7280542d CI verify47582326523
+and tracker47582326251 passed, including the profile suite and full typecheck/build.
