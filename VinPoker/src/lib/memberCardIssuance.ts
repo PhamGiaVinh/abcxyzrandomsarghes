@@ -56,16 +56,22 @@ export function validateCardIssuanceReceipt(value:CardIssuanceIntent,packet:unkn
   ||!(member.player_user_id===null||uuid(member.player_user_id)))return null;
  return packet as unknown as CardIssuanceReceipt;
 }
-export type CardIssuanceOutcome={status:'confirmed';receipt:CardIssuanceReceipt}|{status:'absent'|'unknown'};
+export type CardIssuanceCancellation={id:string;actor_id:string;club_id:string;request_id:string;member_id:string;state:'cancelled';created_at:string};
+export type CardIssuanceOutcome={status:'confirmed';receipt:CardIssuanceReceipt}|{status:'cancelled';receipt:CardIssuanceCancellation}|{status:'absent'|'unknown'};
 type Rpc=(name:string,args:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown}>;
-export async function resolveCardIssuance(rpc:Rpc,value:CardIssuanceIntent,mode:'send'|'read'):Promise<CardIssuanceOutcome> {
+export async function resolveCardIssuance(rpc:Rpc,value:CardIssuanceIntent,mode:'send'|'read'|'cancel'):Promise<CardIssuanceOutcome> {
  try {
   intent(value,value.actorId,value.clubId,value.backend);
-  const response=await waitForManualPlayerResponse(rpc(mode==='read'?'get_member_card_issuance_v1':'request_member_card_issuance_v1',mode==='read'
+  const response=await waitForManualPlayerResponse(rpc(mode==='read'?'get_member_card_issuance_v1':mode==='cancel'?'cancel_member_card_issuance_v1':'request_member_card_issuance_v1',mode==='read'
    ?{p_club_id:value.clubId,p_request_id:value.requestId}
+   :mode==='cancel'?{p_club_id:value.clubId,p_member_id:value.memberId,p_request_id:value.requestId}
    :{p_club_id:value.clubId,p_member_id:value.memberId,p_request_id:value.requestId,p_expected_name:value.expectedName,p_expected_card:value.expectedCard,p_full_name:value.fullName,p_member_card_id:value.memberCardId,p_reason:value.reason}));
   if(response.error)return {status:'unknown'};
   if(mode==='read'&&response.data===null)return {status:'absent'};
+  const packet=response.data;
+  if(object(packet)&&packet.state==='cancelled'&&uuid(packet.id)&&packet.actor_id===value.actorId&&packet.club_id===value.clubId
+   &&packet.request_id===value.requestId&&packet.member_id===value.memberId&&typeof packet.created_at==='string'&&Number.isFinite(Date.parse(packet.created_at)))
+   return {status:'cancelled',receipt:packet as unknown as CardIssuanceCancellation};
   const receipt=validateCardIssuanceReceipt(value,response.data);
   return receipt?{status:'confirmed',receipt}:{status:'unknown'};
  }catch{return {status:'unknown'};}

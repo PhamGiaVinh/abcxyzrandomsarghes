@@ -43,3 +43,13 @@ it('bounds a hung write, retains its journal and does not retry automatically',a
  persistCardIssuance(localStorage,i);vi.useFakeTimers();const rpc=vi.fn().mockReturnValue(new Promise(()=>{})),pending=resolveCardIssuance(rpc,i,'send');
  await vi.advanceTimersByTimeAsync(20001);expect(await pending).toEqual({status:'unknown'});expect(rpc).toHaveBeenCalledTimes(1);expect(readCardIssuance(localStorage,i.actorId,i.clubId,i.backend)?.state).toBe('pending');
 });
+it('uses server cancellation rather than treating an absent read as cancellation',async()=>{
+ const cancelled={id:receipt().id,actor_id:i.actorId,club_id:i.clubId,request_id:i.requestId,member_id:i.memberId,state:'cancelled',created_at:receipt().created_at};
+ const rpc=vi.fn().mockResolvedValue({data:cancelled,error:null});
+ expect(await resolveCardIssuance(rpc,i,'cancel')).toEqual({status:'cancelled',receipt:cancelled});
+ expect(rpc).toHaveBeenCalledExactlyOnceWith('cancel_member_card_issuance_v1',{p_club_id:i.clubId,p_member_id:i.memberId,p_request_id:i.requestId});
+ rpc.mockResolvedValue({data:{...cancelled,member_id:crypto.randomUUID()},error:null});expect(await resolveCardIssuance(rpc,i,'cancel')).toEqual({status:'unknown'});
+});
+it('keeps the committed receipt when cancellation loses the server race',async()=>{
+ const rpc=vi.fn().mockResolvedValue({data:receipt(),error:null});expect(await resolveCardIssuance(rpc,i,'cancel')).toEqual({status:'confirmed',receipt:receipt()});
+});

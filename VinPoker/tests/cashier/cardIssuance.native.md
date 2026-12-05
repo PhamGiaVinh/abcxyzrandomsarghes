@@ -26,7 +26,7 @@ Retain the DB and sanitized proof, stop owned services, and never log passwords/
 Tests exercise actual concurrent same-intent requests, changed-intent conflict,
 read-only recovery, stale operator rejection, atomic name/card collision rollback,
 owner history, actor/club/anonymous denial, snapshot-table client privileges,
-membership removal and revoked exact Auth session across all three RPCs.
+membership removal and revoked exact Auth session across all four RPCs.
 Logout is the final test because it revokes the cashier's real session.
 
 ## Consumer contract still to implement
@@ -42,6 +42,21 @@ authorized club; `list_member_card_issuances_v1` gives authorized club history,
 newest first, at most50 rows. Later edits do not change older receipt snapshots.
 `state=print_requested` records an accepted print request, not actual paper output.
 This contract does not invalidate old physical cards or claim printer completion.
+
+`cancel_member_card_issuance_v1(club,member,request)` shares the submission's
+actor/request advisory lock. If nothing committed, it appends an immutable
+`cancelled` outcome; a delayed submission cannot reopen it. If issuance committed
+first, cancellation returns that exact print-request receipt, without undoing it.
+Concurrent submission and cancellation converge on one receipt. The UI must
+validate both variants and never print a cancelled receipt. A null recovery read
+alone is not a cancellation and cannot justify a new request UUID.
+
+The client journal protocol in `src/lib/memberCardIssuance.ts` keeps the original
+intent and validates server identity. The future consumer must acquire an
+origin-wide Web Lock before persisting/sending/settling, pin the captured session
+Authorization header, and discard obsolete callbacks. Only confirmed print
+requests or confirmed cancellation may settle the pending journal. Unknown,
+timeout, malformed and absent responses keep it pending. No bearer is stored.
 
 The current CardReissueTab has not yet switched from its legacy best-effort audit.
 Do not report the issuance feature complete or enable a production consumer yet.
