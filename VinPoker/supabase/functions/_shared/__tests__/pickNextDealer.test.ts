@@ -11,6 +11,7 @@
 // Run: deno test supabase/functions/_shared/__tests__/pickNextDealer.test.ts
 import { assertEquals, assertExists, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
 import { buildDealerCandidates, buildRotationSupply } from "../pickNextDealer.ts";
+import { scoreFreshArrivalCandidate } from "../dealerCandidateScore.ts";
 
 type Row = Record<string, unknown>;
 
@@ -246,6 +247,30 @@ Deno.test("read snapshots can suppress persistent soft-cap warnings without chan
   assertEquals(read.diag, normal.diag);
 });
 
+Deno.test("fresh arrival score: class B starts at actual rest0, not missing-metric999 bonus", async () => {
+  const row = poolRow("fresh", "d1", { tier: "B" });
+  const actual = await buildDealerCandidates(makeAdmin({ dealerIds: ["d1"], poolRows: [row], metricsRows: [metric("fresh", 0)] }), "club", { includeScoreBreakdown: true });
+  assertEquals(actual.candidates[0].score, 0);
+  const predicted = scoreFreshArrivalCandidate({ tier: "B", skills: [], avgBreakRatio: null });
+  assertEquals(predicted.score, actual.candidates[0].score);
+  assertEquals(predicted.breakdown, actual.candidates[0].score_breakdown);
+});
+Deno.test("fresh arrival score: class C retains current generic tier preference", async () => {
+  const actual = await buildDealerCandidates(makeAdmin({ dealerIds: ["d1"], poolRows: [poolRow("fresh", "d1", { tier: "C" })], metricsRows: [metric("fresh", 0)] }), "club", { includeScoreBreakdown: true });
+  assertEquals(actual.candidates[0].score, 20);
+  const predicted = scoreFreshArrivalCandidate({ tier: "C", skills: [], avgBreakRatio: null });
+  assertEquals(predicted.score, actual.candidates[0].score);
+  assertEquals(predicted.breakdown, actual.candidates[0].score_breakdown);
+});
+Deno.test("fresh arrival score: Mixed skill and break equity match actual fresh metrics", async () => {
+  const row = poolRow("fresh", "d1", { tier: "C" });
+  (row.dealers as Row).skills = ["Mixed"];
+  const actual = await buildDealerCandidates(makeAdmin({ dealerIds: ["d1"], poolRows: [row], metricsRows: [metric("fresh", 0)] }), "club", { includeScoreBreakdown: true, clubAvgBreakRatio: 0.2 });
+  assertEquals(actual.candidates[0].score, -58);
+  const predicted = scoreFreshArrivalCandidate({ tier: "C", skills: ["Mixed"], avgBreakRatio: 0.2 });
+  assertEquals(predicted.score, actual.candidates[0].score);
+  assertEquals(predicted.breakdown, actual.candidates[0].score_breakdown);
+});
 async function supplyWithHistory(rows: Row[] | null, count?: number | null) {
   return await buildRotationSupply(makeAdmin({ dealerIds: ["d1"], poolRows: [poolRow("a1", "d1")],
     metricsRows: [metric("a1", 30)], releasedSessionRows: rows, releasedSessionCount: count }), "club", { persistSoftCapWarnings: false });
