@@ -33,15 +33,21 @@ The reviewed local schema is not financial420/421 or hosted-privilege parity.
 
 Focused UI tests cover read failures/scope, late responses, storage failure,
 lost ACK with exact explicit retry, reload recovery and stale-revision rejection.
-Requests are journaled in sessionStorage before sending: reload in the same tab
-is recoverable; closing the tab can discard an unacknowledged client journal.
+Requests are journaled in localStorage before sending and protected by a Web Lock
+shared by the same actor/club/customer tabs. Opening another tab cannot overwrite
+an unknown intent or resend while the original tab owns the lock. After the
+originating tab closes, another tab can read the same server receipt without a
+new write. Existing per-tab journals remain readable during this draft upgrade.
 No automatic write retry occurs on mount. A null recovery read never proves the
 original request cannot commit later, so only explicit same-request retry is
 offered. A known server PT409 rejection may be cleared after refreshing state.
 
-Open acceptance: real browser on mobile/desktop with this actual component and
-native backend; final-schema/native integration; production release and served
+Real component/AuthProvider/native backend browser checks cover390px/1280px,
+including lost ACK, tab closure/read-only recovery and cross-tab locking. This
+does not establish full Cashier/App navigation or hosted privilege parity.
+Open acceptance: final-schema/native integration; production release and served
 revision; long lists beyond the explicitly indicated first100; revoked authority
-while a writer waits; recovery when the originating tab is closed. Boss inbox,
+while a writer waits. Clearing browser storage or changing devices can still
+lose an unacknowledged client journal. Boss inbox,
 photo/CCCD editing and the overall reception workflow retain their separate
 acceptance criteria. This package does not claim full V03 completion.

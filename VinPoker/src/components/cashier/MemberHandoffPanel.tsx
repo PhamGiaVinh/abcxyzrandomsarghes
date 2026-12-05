@@ -30,13 +30,26 @@ function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}
  const [pending,setPending]=useState<Intent|null>(null),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[storageBad,setStorageBad]=useState(false);
  const mounted=useRef(true),writing=useRef(false),generation=useRef(0);
  const storageKey=JSON.stringify(['vinpoker-member-handoff-v1',actor,clubId,memberId]);
- useEffect(()=>{mounted.current=true;try{
-  const raw=sessionStorage.getItem(storageKey);if(raw){const i=JSON.parse(raw) as Intent;
+ const parseIntent=(raw:string):Intent=>{
+  const i=JSON.parse(raw) as Intent;
    if(i.actor!==actor||i.club!==clubId||i.member!==memberId||!['create_member_handoff_v1','transition_member_handoff_v1'].includes(i.name)
     ||i.args?.p_club_id!==clubId||i.args?.p_member_id!==memberId||typeof i.args?.p_request_id!=='string')throw Error('invalid stored intent');
-   setPending(i);
-  }
- }catch{setStorageBad(true);setError('storageError');}return()=>{mounted.current=false;};},[storageKey,actor,clubId,memberId]);
+  return i;
+ };
+ // Preserve an old per-tab journal during this unpromoted feature's upgrade.
+ // New intents are durable across tab closure and coordinated by the same lock.
+ const readStored=()=>{const raw=localStorage.getItem(storageKey)??sessionStorage.getItem(storageKey);return raw?parseIntent(raw):null;};
+ const syncStored=()=>{try{setPending(readStored());}catch{setStorageBad(true);setError('storageError');}};
+ const clearStored=(intent:Intent)=>{
+  for(const storage of [localStorage,sessionStorage]){const raw=storage.getItem(storageKey);if(raw&&JSON.stringify(parseIntent(raw))===JSON.stringify(intent))storage.removeItem(storageKey);}
+  setPending(readStored());
+ };
+ useEffect(()=>{
+  mounted.current=true;syncStored();
+  const changed=(event:StorageEvent)=>{if(event.storageArea===localStorage&&(event.key===storageKey||event.key===null))syncStored();};
+  const focus=()=>syncStored();window.addEventListener('storage',changed);window.addEventListener('focus',focus);
+  return()=>{mounted.current=false;window.removeEventListener('storage',changed);window.removeEventListener('focus',focus);};
+ },[storageKey,actor,clubId,memberId]);
  const call=async(name:string,args:Record<string,unknown>)=>{
   const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),15000);
   try{const response=await supabase.rpc(name as never,args as never).setHeader('Authorization','Bearer '+token).abortSignal(controller.signal);
@@ -62,19 +75,28 @@ function Handoff({clubId,memberId,actor,token}:Props&{actor:string;token:string}
  const execute=async(intent:Intent,readOnly=false)=>{
   if(writing.current||storageBad)return;writing.current=true;setBusy(true);setError(null);
   try{
-   if(!readOnly){const raw=JSON.stringify(intent);sessionStorage.setItem(storageKey,raw);if(sessionStorage.getItem(storageKey)!==raw)throw Error('storage verification');}
+   if(!navigator.locks?.request){setStorageBad(true);setError('storageError');return;}
+   await navigator.locks.request(storageKey,{ifAvailable:true},async lock=>{
+   if(!mounted.current)return;
+   if(!lock){syncStored();setError('pending');return;}
+   const stored=readStored();
+   if(stored&&JSON.stringify(stored)!==JSON.stringify(intent)){setPending(stored);setError('pending');return;}
+   const raw=JSON.stringify(intent);localStorage.setItem(storageKey,raw);if(localStorage.getItem(storageKey)!==raw)throw Error('storage verification');
    setPending(intent);
+   try{
    const receipt=await call(readOnly?'get_member_handoff_request_v1':intent.name,readOnly?{p_club_id:clubId,p_member_id:memberId,p_request_id:intent.args.p_request_id}:intent.args);
    if(!mounted.current)return;
    if(receipt===null){setError('unknown');return;}
-   validateReceipt(receipt,intent);sessionStorage.removeItem(storageKey);setPending(null);setNote('');setShift('');await refresh();
+   validateReceipt(receipt,intent);clearStored(intent);setNote('');setShift('');await refresh();
   }catch(cause){if(mounted.current){
    const code=(cause as {code?:string})?.code;
    if(code==='PT409'){
-    try{sessionStorage.removeItem(storageKey);setPending(null);await refresh();if(mounted.current)setError('conflict');}
+    try{clearStored(intent);await refresh();if(mounted.current)setError('conflict');}
     catch{setError('unknown');}
    }else{if(code==='42501'||code==='PGRST301')setRows(null);setError('unknown');}
   }}
+   });
+  }catch{if(mounted.current){setStorageBad(true);setError('storageError');}}
   finally{writing.current=false;if(mounted.current)setBusy(false);}
  };
  const create=()=>{
