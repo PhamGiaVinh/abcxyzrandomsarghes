@@ -49,6 +49,8 @@ Các đường dẫn trên là cache hiện có trên máy owner, không là def
 
 Khai báo cùng các biến bằng `export`. `EXPENSE_TEST_PSQL` trỏ tới `psql` Linux; schema/output phải là đường dẫn Linux; binary/migrations là đường dẫn Linux. Chạy cùng `node scripts/ops/club-expense-requests-runtime.mjs`. Nhánh Linux cần bằng chứng thực riêng trước khi báo đã đạt trên Linux/CI.
 
+Workflow `.github/workflows/club-expense-requests-disposable.yml` chạy cùng runner trên Linux/Node22/PostgreSQL17 loopback. Nó lấy nguyên artifact d23c cùng provenance từ recovery run đã định danh, trích Auth từ image2.198.0 và PostgREST14.10 từ release, rồi đối chiếu byte hash trước khi chạy. Không cần `npm install`, không dùng credential production. Chỉ upload JSON proof đã lọc; không upload schema, Auth DB, secret hay log service. Chờ đúng run/SHA thành công trước khi ghi Linux/CI PASS. Workflow này không thay thế hoặc bỏ check artifact cũ35fc đang404.
+
 ## Đọc kết quả và tiếp tục
 
 1. Chỉ báo đạt khi exit0, `expense-runtime.json` không có FAIL và toàn bộ stage dự kiến xuất hiện. Bốn test cấu hình không phải runtime PASS. `expense-progress.json` ghi PID/stage khi đang chạy, không chứng minh process còn sống hay đã đạt: phải kiểm handle/PID thực. Nếu host crash chưa có file kết quả cuối, giữ checkpoint và DB; không gọi là PASS hoặc tự reset.
