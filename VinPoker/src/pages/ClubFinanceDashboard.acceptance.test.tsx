@@ -95,3 +95,9 @@ it('marks missing FT policy estimates unavailable rather than exporting a zero',
 it('waits for delayed club roles before deciding report access',()=>{
  f.rolesLoading=true;mount();expect(screen.getByRole('status')).toHaveTextContent('Đang xác minh quyền CLB');
 });
+it('opens the exact club and business date linked from the owner digest',()=>{
+ render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-test&from=2026-10-12&to=2026-10-12']}><ClubFinanceDashboard/></MemoryRouter>);
+ expect(f.read).toHaveBeenLastCalledWith({from:'2026-10-12',to:'2026-10-12',clubFilter:'club-test'});
+ fireEvent.click(screen.getByRole('button',{name:'7 ngày'}));
+ expect(f.read).toHaveBeenLastCalledWith({from:'2026-10-26',to:'2026-11-01',clubFilter:'club-test'});
+});

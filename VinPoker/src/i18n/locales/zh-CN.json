@@ -1865,7 +1865,8 @@
   },
   "cashierLookup": {
     "searchUnavailable": "无法加载搜索结果。数据尚未核实，请重试。",
-    "detailsUnavailable": "无法完整加载交易或资料历史。数据尚未核实，请重试。"
+    "detailsUnavailable": "无法完整加载交易或资料历史。数据尚未核实，请重试。",
+    "avatarUnavailable": "暂时无法加载关联账户头像。"
   },
   "financeRead": {
     "forbidden": "您没有权限查看此俱乐部的财务报告。",

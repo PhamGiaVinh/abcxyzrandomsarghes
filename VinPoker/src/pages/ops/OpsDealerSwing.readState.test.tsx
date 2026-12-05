@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DealerAttendance, GameTableRow } from "@/hooks/useDealerSwing";
 
 const state = vi.hoisted(() => ({ actorId: "actor", inventoryError: "503 TEST" as string | null,
-  tables: [] as GameTableRow[], roster: [] as DealerAttendance[], invoke: vi.fn(), error: vi.fn() }));
+  scheduleError: null as string | null, scheduleRetry: vi.fn(), tables: [] as GameTableRow[], roster: [] as DealerAttendance[], invoke: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: state.error, success: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: state.actorId } }) }));
 vi.mock("@/hooks/useOperatorClubs", () => ({ useOperatorClubs: () => ({
   loading: false, user: { id: state.actorId }, clubs: [{ id: "club", name: "TEST" }], clubIds: ["club"], dealerClubIds: ["club"], error: null,
 }) }));
-vi.mock("@/hooks/usePublishedDealerSchedule", () => ({ usePublishedDealerSchedule: () => ({ daysByDate: {}, loading: false, error: null }) }));
+vi.mock("@/hooks/usePublishedDealerSchedule", () => ({ usePublishedDealerSchedule: () => ({ daysByDate: {}, loading: false, error: state.scheduleError, refetch: state.scheduleRetry }) }));
 vi.mock("@/hooks/useDealerSwingPhoneRollout", () => ({ useDealerSwingPhoneRollout: () => ({ enabled: false, loading: false, error: null }) }));
 vi.mock("@/hooks/useShiftPlanner", () => ({ useShiftPlanner: () => ({ data: null, loading: false, error: null, refetch: vi.fn() }) }));
 vi.mock("@/hooks/useDealerSwing", () => ({
@@ -24,7 +24,16 @@ import OpsDealerSwing from "./OpsDealerSwing";
 
 describe("Swing mobile read verification", () => {
   beforeEach(() => { state.actorId = "actor"; state.inventoryError = "503 TEST";
-    state.tables = []; state.roster = []; state.invoke.mockReset(); state.error.mockReset(); });
+    state.scheduleError = null; state.scheduleRetry.mockReset(); state.tables = []; state.roster = []; state.invoke.mockReset(); state.error.mockReset(); });
+  it("shows the schedule read failure with a retry action on the actual mobile screen", async () => {
+    state.inventoryError = null;
+    state.scheduleError = "Chưa tải đủ hồ sơ, check-in và trạng thái đi trễ của lịch.";
+    render(<MemoryRouter><OpsDealerSwing /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Lịch" }));
+    expect(screen.getByText(state.scheduleError)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(state.scheduleRetry).toHaveBeenCalledOnce();
+  });
   it("does not expose operational actions when table inventory failed", async () => {
     render(<MemoryRouter><OpsDealerSwing /></MemoryRouter>);
     expect(await screen.findByText("Không xác minh được dữ liệu Dealer Swing")).toBeInTheDocument();

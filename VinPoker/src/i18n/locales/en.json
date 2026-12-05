@@ -2093,7 +2093,8 @@
   },
   "cashierLookup": {
     "searchUnavailable": "Search results could not be loaded. Data is unverified; try again.",
-    "detailsUnavailable": "Deal or profile history could not be fully loaded. Data is unverified; try again."
+    "detailsUnavailable": "Deal or profile history could not be fully loaded. Data is unverified; try again.",
+    "avatarUnavailable": "The linked account photo could not be loaded."
   },
   "financeRead": {
     "missingEventStart": "A tournament with financial activity has no start date. Verify its event date to determine the reporting period.",
