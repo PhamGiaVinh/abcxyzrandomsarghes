@@ -51,7 +51,7 @@ Khai báo cùng các biến bằng `export`. `EXPENSE_TEST_PSQL` trỏ tới `ps
 
 ## Đọc kết quả và tiếp tục
 
-1. Chỉ báo đạt khi exit0, `expense-runtime.json` không có FAIL và toàn bộ stage dự kiến xuất hiện. Bốn test cấu hình không phải runtime PASS.
+1. Chỉ báo đạt khi exit0, `expense-runtime.json` không có FAIL và toàn bộ stage dự kiến xuất hiện. Bốn test cấu hình không phải runtime PASS. `expense-progress.json` ghi PID/stage khi đang chạy, không chứng minh process còn sống hay đã đạt: phải kiểm handle/PID thực. Nếu host crash chưa có file kết quả cuối, giữ checkpoint và DB; không gọi là PASS hoặc tự reset.
 2. Đối chiếu `sourceHead`, `runnerSha256`, `migrationSha256` với source thực đã commit. Nếu source lúc chạy chưa commit, lập receipt mapping blob/hash; không đổi raw artifact để giả chạy đúng SHA.
 3. `PT409` là xung đột revision của ứng dụng; không dùng custom `40001` cho trường hợp này. PostgREST14 có thể lặp `40001` thay vì trả lỗi. Giữ mã native của lỗi isolation thực. [Supabase KB](https://supabase.com/kb/troubleshooting/high-cpu-and-infinite-transaction-retries-when-using-custom-error-codes-in-rpc-functions-77326b), [PostgREST custom HTTP errors](https://docs.postgrest.org/en/v14/references/errors.html#raise-errors-with-http-status-codes).
 4. Runner giữ DB, dừng đúng Auth/REST process mà nó mở. Xác minh PID đã thoát. Cluster PostgreSQL do người điều khiển quản lý, runner không stop/drop nó. Nếu không cần kiểm tiếp, park đúng cluster đã xác minh.

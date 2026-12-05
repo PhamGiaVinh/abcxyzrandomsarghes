@@ -46,22 +46,23 @@ export async function runExpenseTest(config){
  const remember=data=>{if(data&&typeof data==='object')for(const[key,value]of Object.entries(data)){if(['access_token','refresh_token'].includes(key)&&typeof value==='string')secrets.push(value);else if(value&&typeof value==='object')remember(value);}};
  const auth=async(path,body,token=anon)=>{const r=await fetch(authOrigin+path,{method:body===undefined?'GET':'POST',headers:{authorization:'Bearer '+token,apikey:anon,'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});const raw=await r.text();let data;try{data=JSON.parse(raw);}catch{data=raw;}remember(data);return {status:r.status,data};};
  const rpc=async(user,name,args)=>{const r=await fetch(restOrigin+'/rpc/'+name,{method:'POST',headers:{authorization:'Bearer '+(user?.token||anon),apikey:anon,'content-type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(15000)});const data=await r.json();calls.push({name,status:r.status});return {status:r.status,data};};
- const ok=r=>{assert.equal(r.status,200,scrub(JSON.stringify(r.data)));return r.data;},proof=(name,extra={})=>{results.push({name,status:'PASS',...extra});console.log('[expense-test] '+name);};
+ const checkpoint=(state='RUNNING_NOT_PASS')=>writeFileSync(join(config.outputDirectory,'expense-progress.json'),JSON.stringify({state,runnerPid:process.pid,observedAt:new Date().toISOString(),database:config.database,databaseCreated,stage,results,services:services.map(({label,pid,exit})=>({label,pid,exit}))},null,2)+'\n');
+ const ok=r=>{assert.equal(r.status,200,scrub(JSON.stringify(r.data)));return r.data;},proof=(name,extra={})=>{results.push({name,status:'PASS',...extra});checkpoint();console.log('[expense-test] '+name);};
  function serviceEnvironment(vars){
   const clean=Object.fromEntries(Object.entries(process.env).filter(([key])=>['PATH','Path','SystemRoot','WINDIR','COMSPEC','PATHEXT','TEMP','TMP','LOCALAPPDATA','APPDATA','USERPROFILE','HOME','WSL_INTEROP','WSL_DISTRO_NAME'].includes(key)));
   return {...clean,...vars,...(process.platform==='win32'?{WSLENV:Object.keys(vars).join(':')}:{})};
  }
  async function start(label,binary,vars){
-  const entry={label,binary,pid:null,exit:null,error:null};services.push(entry);
+  const entry={label,binary,pid:null,exit:null,error:null};services.push(entry);checkpoint();
   const command=process.platform==='win32'?'wsl.exe':binary;
   const args=process.platform==='win32'?['--exec','sh','-c','cd "$1";echo $$;exec "$2" '+(label==='auth'?'serve':''),'expense-test-service',work,binary]:(label==='auth'?['serve']:[]);
   const child=spawn(command,args,{env:serviceEnvironment(vars),...(process.platform==='win32'?{}:{cwd:work}),windowsHide:true});entry.child=child;if(process.platform!=='win32')entry.pid=child.pid;
-  let out='';child.stdout.on('data',bytes=>{out+=bytes;if(process.platform==='win32'){const line=out.split(/\r?\n/)[0];if(/^\d+$/.test(line))entry.pid=Number(line);}});
+  let out='';child.stdout.on('data',bytes=>{out+=bytes;if(process.platform==='win32'){const line=out.split(/\r?\n/)[0];if(/^\d+$/.test(line)){entry.pid=Number(line);checkpoint();}}});
   child.stderr.on('data',()=>{}); // Never retain service logs that may contain credentials or Auth payloads.
   child.on('error',error=>{entry.error=scrub(error.message);});child.on('exit',code=>{entry.exit=code??-1;});return entry;
  }
  async function ready(origin,path,entry){for(let i=0;i<100;i++){if(entry.error||entry.exit!==null)throw Error('TEST '+entry.label+' exited: '+(entry.error??entry.exit));try{const r=await fetch(origin+path,{signal:AbortSignal.timeout(500)});if(r.ok)return r;}catch{}await new Promise(r=>setTimeout(r,100));}throw Error('TEST '+entry.label+' readiness deadline');}
- mkdirSync(config.outputDirectory,{recursive:true});assert(!readable(join(config.outputDirectory,'expense-runtime.json')),'new evidence directory required');
+ mkdirSync(config.outputDirectory,{recursive:true});assert(!readable(join(config.outputDirectory,'expense-runtime.json'))&&!readable(join(config.outputDirectory,'expense-progress.json')),'new evidence directory required');checkpoint();
  function readable(file){try{readFileSync(file);return true;}catch{return false;}}
  try{
   assert.equal(hash(readFileSync(join(config.schemaDirectory,'live-public-schema.sql'))),SCHEMA_SHA,'reviewed schema identity required');
@@ -109,6 +110,7 @@ export async function runExpenseTest(config){
   for(const entry of services.reverse())if(entry.pid){try{if(process.platform==='win32')native('sh',['-c','if test -e /proc/$1;then test "$(readlink -f /proc/$1/exe)" = "$2" && kill -TERM "$1";fi','expense-test-stop',String(entry.pid),entry.binary]);else entry.child.kill('SIGTERM');for(let i=0;i<40&&entry.exit===null;i++)await new Promise(r=>setTimeout(r,50));assert.notEqual(entry.exit,null,'owned service did not exit');}catch(error){results.push({name:'cleanup_'+entry.label,status:'FAIL',error:scrub(error.message)});}}
   const proofFile={kind:'EXPENSE_PORTABLE_FRESH_AUTH_NATIVE_RUNTIME',observedAt:new Date().toISOString(),sourceHead:spawnSync('git',['rev-parse','HEAD'],{cwd:ROOT,encoding:'utf8'}).stdout?.trim(),runnerSha256:hash(readFileSync(fileURLToPath(import.meta.url))),database:config.database,databaseCreated,fixtureRetained:true,authBinarySha256:AUTH_SHA,restBinarySha256:REST_SHA,schemaSha256:SCHEMA_SHA,migrationSha256:hash(readFileSync(join(ROOT,MIGRATION))),scope:'Fresh database with actual Auth migrations and reviewed public schema; raw signed HTTP/concurrent RPCs and rollback-only native suites with actual Auth-created sessions. Not SDK/browser/final finance420 or hosted production proof. No database reset/drop or production apply.',services:services.map(({label,pid,exit})=>({label,pid,exit})),results,calls};
   writeFileSync(join(config.outputDirectory,'expense-runtime.json'),scrub(JSON.stringify(proofFile,null,2))+'\n');
+  checkpoint('FINISHED_SEE_EXPENSE_RUNTIME_JSON');
  }
  assert(results.length>0&&!results.some(x=>x.status!=='PASS'),'Expense runtime incomplete; inspect sanitized expense-runtime.json');return {passed:results.length,proofFile:join(config.outputDirectory,'expense-runtime.json')};
 }
