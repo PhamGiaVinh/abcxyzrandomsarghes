@@ -1377,15 +1377,15 @@ export async function buildRotationSupply(
   const attendanceIds = candidates.map((c) => c.id);
 
   // Latest released session per candidate → prev session length + rest anchor.
-  const { data: releasedRows, error: releasedRowsError } = await admin
+  const { data: releasedRows, error: releasedRowsError, count: releasedRowsCount } = await admin
     .from("dealer_assignments")
-    .select("attendance_id, assigned_at, released_at")
+    .select("attendance_id, assigned_at, released_at", { count: "exact" })
     .in("attendance_id", attendanceIds)
     .not("released_at", "is", null)
     .order("released_at", { ascending: false })
-    // Global ordering means a prolific dealer's rows could crowd others out;
-    // ~25 sessions/dealer/day is well above any real shift.
-    .limit(Math.min(1000, attendanceIds.length * 25));
+    // A prolific dealer can crowd other histories out of a global limit. The
+    // exact count below must prove completeness before absence means "never dealt".
+    .limit(1000);
   if (releasedRowsError) {
     const failure = classifyPostgrestError(releasedRowsError);
     return {
@@ -1397,13 +1397,24 @@ export async function buildRotationSupply(
     };
   }
 
+  const unverifiedHistory: RotationSupplyResult = {
+    supply: [], avgBreakRatio, status: "query_failed",
+    errorCode: "rotation_supply_released_sessions_unverified",
+    ...(diag ? { diag } : {}),
+  };
+  if (!Array.isArray(releasedRows) || !Number.isSafeInteger(releasedRowsCount)
+    || releasedRowsCount !== releasedRows.length) return unverifiedHistory;
+  const requestedAttendance = new Set(attendanceIds);
   const lastSession = new Map<string, { assignedAtMs: number; releasedAtMs: number }>();
-  for (const row of (releasedRows ?? []) as Array<{ attendance_id: string; assigned_at: string | null; released_at: string }>) {
-    if (lastSession.has(row.attendance_id)) continue;
-    lastSession.set(row.attendance_id, {
-      assignedAtMs: row.assigned_at ? new Date(row.assigned_at).getTime() : new Date(row.released_at).getTime(),
-      releasedAtMs: new Date(row.released_at).getTime(),
-    });
+  for (const row of releasedRows) {
+    if (!row || !requestedAttendance.has(row.attendance_id)
+      || typeof row.assigned_at !== "string" || typeof row.released_at !== "string") return unverifiedHistory;
+    const assignedAtMs = Date.parse(row.assigned_at), releasedAtMs = Date.parse(row.released_at);
+    if (!Number.isFinite(assignedAtMs) || !Number.isFinite(releasedAtMs) || releasedAtMs < assignedAtMs) return unverifiedHistory;
+    const previous = lastSession.get(row.attendance_id);
+    if (!previous || releasedAtMs > previous.releasedAtMs) {
+      lastSession.set(row.attendance_id, { assignedAtMs, releasedAtMs });
+    }
   }
 
   const { data: poolRows, error: poolRowsError } = await admin

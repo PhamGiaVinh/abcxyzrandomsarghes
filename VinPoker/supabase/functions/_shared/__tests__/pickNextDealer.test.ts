@@ -24,6 +24,8 @@ function makeAdmin(fix: {
   dealerIds: string[];
   poolRows: Row[];
   metricsRows: Row[];
+  releasedSessionRows?: Row[] | null;
+  releasedSessionCount?: number | null;
   diagnosticWrites?: Row[];
   metricsError?: { code?: string; message: string };
   clubMetricsError?: { code?: string; message: string };
@@ -61,7 +63,7 @@ function makeAdmin(fix: {
     const sel = () => (ops.find((o) => o.method === "select")?.args[0] as string | undefined) ?? "";
     const eqArg = (col: string) => ops.find((o) => o.method === "eq" && o.args[0] === col)?.args[1] as string | undefined;
     const inArg = (col: string) => ops.find((o) => o.method === "in" && o.args[0] === col)?.args[1] as string[] | undefined;
-    const resolve = (): { data: unknown; error: { message: string } | null; status?: number | null } => {
+    const resolve = (): { data: unknown; error: { message: string } | null; status?: number | null; count?: number | null } => {
       if (table === "dealers") {
         return { data: fix.dealerIds.map((id) => ({ id })), error: null };
       }
@@ -100,6 +102,10 @@ function makeAdmin(fix: {
         // selects dealer_id + status + attendance_id together. Every other one
         // (Step-4 last-2, pre_assigned refs, …) → [] (unchanged).
         const s = sel();
+        if (s === "attendance_id, assigned_at, released_at") {
+          const rows = fix.releasedSessionRows === undefined ? [] : fix.releasedSessionRows;
+          return { data: rows, error: null, count: fix.releasedSessionCount === undefined ? rows?.length ?? null : fix.releasedSessionCount };
+        }
         if (s.includes("dealer_id") && s.includes("status") && s.includes("attendance_id")) {
           return { data: fix.busyAssignments ?? [], error: null };
         }
@@ -240,6 +246,45 @@ Deno.test("read snapshots can suppress persistent soft-cap warnings without chan
   assertEquals(read.diag, normal.diag);
 });
 
+async function supplyWithHistory(rows: Row[] | null, count?: number | null) {
+  return await buildRotationSupply(makeAdmin({ dealerIds: ["d1"], poolRows: [poolRow("a1", "d1")],
+    metricsRows: [metric("a1", 30)], releasedSessionRows: rows, releasedSessionCount: count }), "club", { persistSoftCapWarnings: false });
+}
+Deno.test("rotation timing rejects truncated history instead of inventing a never-dealt candidate", async () => {
+  const result = await supplyWithHistory([], 26);
+  assertEquals(result.status, "query_failed"); assertEquals(result.supply, []);
+  assertEquals(result.errorCode, "rotation_supply_released_sessions_unverified");
+});
+Deno.test("rotation timing requires a successful complete empty history before assigning zero", async () => {
+  for (const [rows, count] of [[null, 0], [[], null]] as [Row[] | null, number | null][]) {
+    assertEquals((await supplyWithHistory(rows, count)).status, "query_failed");
+  }
+  const valid = await supplyWithHistory([], 0);
+  assertEquals(valid.status, "ok"); assertEquals(valid.supply[0].prev_session_minutes, 0);
+});
+Deno.test("rotation timing refuses malformed or reversed session timestamps", async () => {
+  for (const row of [
+    { attendance_id: "a1", assigned_at: null, released_at: "2026-12-01T00:00:00Z" },
+    { attendance_id: "a1", assigned_at: "broken", released_at: "2026-12-01T00:00:00Z" },
+    { attendance_id: "a1", assigned_at: "2026-12-01T00:00:00Z", released_at: "broken" },
+    { attendance_id: "a1", assigned_at: "2026-12-01T01:00:00Z", released_at: "2026-12-01T00:00:00Z" },
+  ]) {
+    const result = await supplyWithHistory([row]);
+    assertEquals(result.status, "query_failed"); assertEquals(result.supply, []);
+  }
+});
+Deno.test("rotation timing rejects history from an unrequested attendance", async () => {
+  const result = await supplyWithHistory([{ attendance_id: "other", assigned_at: "2026-12-01T00:00:00Z", released_at: "2026-12-01T01:00:00Z" }]);
+  assertEquals(result.status, "query_failed"); assertEquals(result.supply, []);
+});
+Deno.test("rotation timing uses the latest complete session and retains real duration", async () => {
+  const result = await supplyWithHistory([
+    { attendance_id: "a1", assigned_at: "2026-12-01T00:00:00Z", released_at: "2026-12-01T00:30:00Z" },
+    { attendance_id: "a1", assigned_at: "2026-12-01T01:00:00Z", released_at: "2026-12-01T02:20:00Z" },
+  ]);
+  assertEquals(result.status, "ok"); assertEquals(result.supply[0].prev_session_minutes, 80);
+  assertEquals(result.supply[0].eligible_at_ms, Date.parse("2026-12-01T02:35:00Z"));
+});
 Deno.test("rotation supply propagates read-only soft-cap warning suppression", async () => {
   const writes: Row[] = [];
   const result = await buildRotationSupply(makeAdmin({ dealerIds: ["d1"], poolRows: [poolRow("a1", "d1")],
