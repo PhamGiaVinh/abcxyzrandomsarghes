@@ -39,7 +39,10 @@ assert.equal(spawnSync("psql", ["-X", "-At", "-c", "SELECT count(*) FROM pg_tabl
     CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
     CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
     CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $auth$
-      SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
+      SELECT COALESCE(
+        NULLIF(current_setting('request.jwt.claim.sub', true), ''),
+        NULLIF(current_setting('request.jwt.claims', true), '')::jsonb->>'sub'
+      )::uuid
     $auth$;
     CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $auth$
       SELECT COALESCE(
