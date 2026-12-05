@@ -1,0 +1,31 @@
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {beforeEach,expect,it,vi} from 'vitest';
+const h=vi.hoisted(()=>({actor:'cashier',token:'TEST_ONLY',rpc:vi.fn()}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:{access_token:h.token},loading:false})}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(name:string,args:unknown)=>{const response=h.rpc(name,args);return {setHeader:()=>({abortSignal:()=>response})};}}}));
+import MemberHandoffPanel from './MemberHandoffPanel';
+const props={clubId:'club-a',memberId:'member-a'};
+beforeEach(()=>{sessionStorage.clear();h.actor='cashier';h.token='TEST_ONLY';h.rpc.mockReset();h.rpc.mockResolvedValue({data:{club_id:'club-a',member_id:'member-a',tasks:[],has_more:false},error:null});});
+async function open(){fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));await screen.findByText('Chưa có việc bàn giao.');}
+it('loads persisted customer handoff only after opening the panel',async()=>{render(<MemberHandoffPanel {...props}/>);expect(h.rpc).not.toHaveBeenCalled();await open();expect(h.rpc).toHaveBeenCalledWith('list_member_handoffs_v1',{p_club_id:'club-a',p_member_id:'member-a'});});
+it('shows unavailable instead of an empty customer task list on read failure',async()=>{h.rpc.mockResolvedValue({data:null,error:{code:'503'}});render(<MemberHandoffPanel {...props}/>);fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));await screen.findByRole('alert');expect(screen.queryByText('Chưa có việc bàn giao.')).toBeNull();});
+it('does not show another customer returned by the backend',async()=>{h.rpc.mockResolvedValue({data:{club_id:'club-a',member_id:'member-b',tasks:[],has_more:false},error:null});render(<MemberHandoffPanel {...props}/>);fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));await screen.findByRole('alert');expect(screen.queryByText('Chưa có việc bàn giao.')).toBeNull();});
+it('hides a late task response after switching customer',async()=>{let finish!:(v:unknown)=>void;h.rpc.mockReturnValue(new Promise(r=>finish=r));const v=render(<MemberHandoffPanel {...props}/>);fireEvent.click(screen.getByRole('button',{name:'Bàn giao ca'}));v.rerender(<MemberHandoffPanel {...props} memberId='member-b'/>);await act(async()=>finish({data:{club_id:'club-a',member_id:'member-a',tasks:[{note:'OLD PRIVATE NOTE'}]},error:null}));expect(screen.queryByText('OLD PRIVATE NOTE')).toBeNull();});
+it('blocks a write when intent storage cannot be verified',async()=>{render(<MemberHandoffPanel {...props}/>);await open();fireEvent.change(screen.getByLabelText('Việc cần bàn giao'),{target:{value:'TEST note'}});fireEvent.change(screen.getByLabelText('Ca nhận việc'),{target:{value:'TEST next shift'}});const spy=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw Error('TEST storage unavailable')});fireEvent.click(screen.getByRole('button',{name:'Lưu bàn giao'}));await screen.findByRole('alert');expect(h.rpc.mock.calls.some(([name])=>name==='create_member_handoff_v1')).toBe(false);spy.mockRestore();});
+it('retains the exact request for an explicit retry after lost acknowledgement',async()=>{render(<MemberHandoffPanel {...props}/>);await open();h.rpc.mockRejectedValueOnce(Error('TEST lost ACK'));fireEvent.change(screen.getByLabelText('Việc cần bàn giao'),{target:{value:'TEST original note'}});fireEvent.change(screen.getByLabelText('Ca nhận việc'),{target:{value:'TEST next shift'}});fireEvent.click(screen.getByRole('button',{name:'Lưu bàn giao'}));await screen.findByRole('button',{name:'Gửi lại cùng yêu cầu'});const first=h.rpc.mock.calls.find(([name])=>name==='create_member_handoff_v1')!;h.rpc.mockRejectedValueOnce(Error('TEST lost ACK again'));fireEvent.click(screen.getByRole('button',{name:'Gửi lại cùng yêu cầu'}));await waitFor(()=>expect(h.rpc.mock.calls.filter(([name])=>name==='create_member_handoff_v1')).toHaveLength(2));expect(h.rpc.mock.calls.at(-1)).toEqual(first);});
+it('restores the original request after remount without sending it automatically',async()=>{
+ const intent={actor:'cashier',club:'club-a',member:'member-a',name:'create_member_handoff_v1',args:{p_club_id:'club-a',p_member_id:'member-a',p_request_id:'ORIGINAL_TEST_REQUEST',p_note:'TEST note',p_priority:'normal',p_target_shift:'TEST next shift'}};
+ sessionStorage.setItem(JSON.stringify(['vinpoker-member-handoff-v1','cashier','club-a','member-a']),JSON.stringify(intent));render(<MemberHandoffPanel {...props}/>);await open();
+ expect(screen.getByRole('button',{name:'Lưu bàn giao'})).toBeDisabled();expect(h.rpc.mock.calls.every(([name])=>name==='list_member_handoffs_v1')).toBe(true);
+ h.rpc.mockResolvedValueOnce({data:null,error:null});fireEvent.click(screen.getByRole('button',{name:'Kiểm tra kết quả'}));await screen.findByRole('alert');
+ expect(h.rpc).toHaveBeenLastCalledWith('get_member_handoff_request_v1',{p_club_id:'club-a',p_member_id:'member-a',p_request_id:'ORIGINAL_TEST_REQUEST'});expect(screen.getByRole('button',{name:'Gửi lại cùng yêu cầu'})).toBeEnabled();
+});
+it('unlocks a known rejected revision conflict after refreshing current state',async()=>{
+ render(<MemberHandoffPanel {...props}/>);await open();h.rpc.mockResolvedValueOnce({data:null,error:{code:'PT409'}});
+ fireEvent.change(screen.getByLabelText('Việc cần bàn giao'),{target:{value:'TEST note'}});fireEvent.change(screen.getByLabelText('Ca nhận việc'),{target:{value:'TEST shift'}});fireEvent.click(screen.getByRole('button',{name:'Lưu bàn giao'}));
+ await screen.findByText('Việc đã thay đổi. Hãy kiểm tra trạng thái mới trước khi thao tác tiếp.');expect(screen.queryByRole('button',{name:'Gửi lại cùng yêu cầu'})).toBeNull();expect(sessionStorage.length).toBe(0);
+});
+it('rejects a stored request whose payload belongs to another customer',async()=>{
+ sessionStorage.setItem(JSON.stringify(['vinpoker-member-handoff-v1','cashier','club-a','member-a']),JSON.stringify({actor:'cashier',club:'club-a',member:'member-a',name:'create_member_handoff_v1',args:{p_club_id:'club-a',p_member_id:'member-b',p_request_id:'TEST'}}));
+ render(<MemberHandoffPanel {...props}/>);await open();expect(screen.getByRole('button',{name:'Lưu bàn giao'})).toBeDisabled();expect(h.rpc.mock.calls.every(([name])=>name==='list_member_handoffs_v1')).toBe(true);
+});
