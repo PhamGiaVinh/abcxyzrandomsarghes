@@ -2462,9 +2462,6 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
           {/* RIGHT COLUMN — Action Rail: Relief/Break Pool → Check-in/out → Quick actions */}
           <div className={cn("order-2 lg:order-none lg:col-span-4 space-y-4 min-h-0", mobileTab === "right" ? "" : "hidden md:block")}>
             <DealerSearchPanel value={tableSearch} onChange={setTableSearch} />
-            {(isAdmin || isClubAdmin || isClubOwner || isFloor) && (
-              <ScheduledRotationForecastCard clubId={filteredClubIds.length === 1 ? filteredClubIds[0] : null} nowMs={nowMs} />
-            )}
             <BreakPoolCard
               entries={breakPool ?? []}
               loading={breakPoolLoading}
@@ -2487,6 +2484,9 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
             )}
             {FEATURES.dealerFeatureTables && (isAdmin || isClubAdmin || isClubOwner || isFloor) && (
               <FeatureTablePoolBox clubId={activeClubId} tables={tables ?? []} dealers={operatingDayPool} />
+            )}
+            {(isAdmin || isClubAdmin || isClubOwner || isFloor) && (
+              <ScheduledRotationForecastCard clubId={filteredClubIds.length === 1 ? filteredClubIds[0] : null} nowMs={nowMs} />
             )}
             <Collapsible>
               <CollapsibleTrigger className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-left text-sm font-medium text-foreground hover:bg-muted/60 [&[data-state=open]>svg]:rotate-180">

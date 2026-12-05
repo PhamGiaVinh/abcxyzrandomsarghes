@@ -21,11 +21,11 @@ const reasons: Record<
   eligibility_blocked: "Chưa đủ điều kiện vào pool",
   eligibility_unavailable: "Chưa đủ dữ liệu điều kiện vào pool",
 };
-const clock = (ms: number) =>
-  new Date(ms).toLocaleTimeString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const timeFormat = new Intl.DateTimeFormat("vi-VN", {
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const clock = (ms: number) => timeFormat.format(new Date(ms));
 export function ScheduledRotationForecastCard(
   { clubId, nowMs }: { clubId: string | null; nowMs: number },
 ) {
@@ -152,7 +152,12 @@ export function ScheduledRotationForecastCard(
         <p role="alert" className="text-xs text-destructive">{read.error}</p>
       )}
       {data && (
-        <>
+        <div
+          role="region"
+          aria-label="Kết quả dự báo"
+          tabIndex={0}
+          className="max-h-[36rem] space-y-3 overflow-y-auto pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <p className="text-xs text-muted-foreground">
             Dữ liệu lúc {clock(data.forecast.snapshotAtMs)} · {age < 60
               ? `${age} giây trước`
@@ -227,7 +232,7 @@ export function ScheduledRotationForecastCard(
               ))}
             </section>
           )}
-        </>
+        </div>
       )}
     </Card>
   );
