@@ -13,6 +13,8 @@ on:
       - 'VinPoker/src/components/cashier/CardReissueTab*'
       - 'VinPoker/src/components/cashier/CardIssuanceActions*'
       - 'VinPoker/src/lib/memberCardIssuance*'
+      - 'VinPoker/src/components/reception/**'
+      - 'VinPoker/src/pages/ReceptionWorkspace*'
       - '.github/workflows/cashier-lookup-scope.yml'
   workflow_dispatch:
 permissions:
@@ -33,6 +35,8 @@ jobs:
       - run: node --test tests/cashier/lookupPlayerScope.repro.mjs
         working-directory: VinPoker
       - run: npx vitest run src/components/cashier/UnifiedLookupTab.readIntegrity.test.tsx src/components/cashier/MemberHandoffPanel.test.tsx src/components/cashier/CardReissueTab.saveBeforePrint.test.tsx src/components/cashier/CardIssuanceActions.test.tsx src/lib/memberCardIssuance.test.ts --maxWorkers=1 --minWorkers=1
+        working-directory: VinPoker
+      - run: npx vitest run src/components/reception src/pages/ReceptionWorkspace.test.tsx --maxWorkers=1 --minWorkers=1
         working-directory: VinPoker
       - run: npx tsc --noEmit -p tsconfig.app.json --pretty false
         working-directory: VinPoker

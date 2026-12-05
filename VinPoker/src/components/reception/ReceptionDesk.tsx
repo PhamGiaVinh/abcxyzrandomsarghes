@@ -5,6 +5,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import MemberHandoffPanel from '@/components/cashier/MemberHandoffPanel';
 import ReceptionStaffPanel from './ReceptionStaffPanel';
+import ReceptionProfilePanel from './ReceptionProfilePanel';
 
 type Club={club_id:string;club_name:string;can_manage_staff:boolean};
 type Member={id:string;club_id:string;full_name:string;member_card_id:string|null;phone:string|null;cccd:string|null;avatar_url:string|null};
@@ -60,6 +61,7 @@ function Desk(){
    <div className="flex items-center gap-3">{m.avatar_url&&<img className="h-12 w-12 rounded-full object-cover" src={m.avatar_url} alt={`Ảnh ${m.full_name}`}/>}
     <div className="min-w-0 break-words"><h2 className="font-semibold">{m.full_name||'Chưa có tên'}</h2><p className="text-sm text-muted-foreground">Mã thẻ: {m.member_card_id??'Chưa cấp'}</p></div></div>
    <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><div><dt className="text-muted-foreground">Số điện thoại</dt><dd>{m.phone??'Chưa có'}</dd></div><div><dt className="text-muted-foreground">CCCD</dt><dd>{m.cccd??'Chưa có'}</dd></div></dl>
+   <ReceptionProfilePanel clubId={club} memberId={m.id} onUnavailable={()=>{setHits(null);setError(true);}} onCurrent={p=>setHits(rows=>rows?.map(hit=>hit.id===p.member_id&&hit.club_id===p.club_id?{...hit,full_name:p.full_name??'',phone:p.phone,cccd:p.cccd}:hit)??null)}/>
    <MemberHandoffPanel clubId={club} memberId={m.id}/>
   </article>)}
  </section>;

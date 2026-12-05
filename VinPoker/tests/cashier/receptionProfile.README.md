@@ -36,6 +36,36 @@ it retains current member data and immutable history. Pending SQL is not promote
 or applied to production. Catalog, final finance420/421 schema compatibility,
 hosted ACL parity and an exact approved release remain separate requirements.
 
-The profile editor, read-only history UI, create-new-member workflow, portrait
-capture/storage and online registration arrival remain open. This backend alone
-does not complete reception/V03 or the full operating acceptance goal.
+The `/reception` customer card now mounts an editor and scoped history panel.
+It reads the current server version, requires a reason and keeps the original
+request in a per-actor/club/member durable journal before sending. Web Locks
+coordinate tabs; confirmed failures reload current data without auto-resubmission.
+An uncertain receipt read preserves the request. Recovery confirms the old
+receipt then reloads current server data; it never displays the old receipt as
+the current customer profile. Permission denial removes the sensitive customer
+card. The pending journal includes entered contact/CCCD values on this device
+until resolved; it contains no bearer token and is cleared after confirmation.
+
+History uses an additional pending read RPC with a30-row immutable keyset page,
+an exact club/member cursor and current session/role checks before returning.
+Eight native cases cover32 real writes and30+2 history pages, invalid cursors,
+tenant/member scope, read-only replay and role revocation. Its separate pinned
+recovery revokes only the history RPC. Full package recovery runs both revoke
+files and preserves customer/audit data.
+
+The editor has26 matching keys in all six existing locales. Ten editor component
+cases cover durable intent, uncertain recovery, storage/lock failures, history
+scope, stale edits, mismatched receipts and late customer reads. The full
+reception/gate component suite has38 passing cases. The existing cashier scope
+CI now includes these paths/tests and retains its complete typecheck/build.
+Actual reception-only App browser runs at1280/390 hold a profile response after
+commit, close/reopen the context and recover via GET-only receipt lookup with
+one write per edit. The parent customer card and current form match the server;
+history loads30+tail and verifies actual before/after name and CCCD values.
+Evidence: `profile-browser-j.json`, `profile-verified-browser-result.json` and PNGs
+in the local v03-reception-profile evidence directory. Vite/synthetic browser
+proof is not a production build, physical-device or final-schema qualification.
+
+Create-new-member workflow, portrait capture/storage, online registration arrival
+and boss inbox remain open. This slice does not complete reception/V03 or the
+full operating acceptance goal. Exact-head CI remains required for the UI commit.

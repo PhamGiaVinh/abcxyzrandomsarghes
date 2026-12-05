@@ -3811,5 +3811,33 @@
     "staff": "Nhân viên",
     "conflict": "Việc đã thay đổi. Hãy kiểm tra trạng thái mới trước khi thao tác tiếp.",
     "loadMore": "Tải thêm việc"
+  },
+  "receptionProfile": {
+    "title": "Hồ sơ khách",
+    "name": "Họ tên khách",
+    "phone": "Số điện thoại",
+    "cccd": "CCCD",
+    "reason": "Lý do thay đổi",
+    "save": "Lưu hồ sơ",
+    "pending": "Có yêu cầu sửa hồ sơ chưa xác nhận kết quả.",
+    "recover": "Kiểm tra kết quả",
+    "retry": "Thử lại cùng yêu cầu",
+    "refresh": "Tải lại hồ sơ",
+    "loading": "Đang tải hồ sơ và lịch sử…",
+    "history": "Lịch sử thay đổi hồ sơ",
+    "empty": "Chưa có thay đổi hồ sơ.",
+    "before": "Trước thay đổi",
+    "after": "Sau thay đổi",
+    "you": "Bạn",
+    "staff": "Nhân viên",
+    "missing": "Chưa có",
+    "more": "Xem lịch sử cũ hơn",
+    "storage": "Không truy cập được bản lưu yêu cầu trên thiết bị. Chưa thể tiếp tục.",
+    "locked": "Một cửa sổ khác đang xử lý hồ sơ này.",
+    "unknown": "Chưa xác nhận được kết quả. Giữ nguyên yêu cầu để kiểm tra hoặc thử lại.",
+    "readError": "Chưa tải được hồ sơ và lịch sử hiện tại. Vui lòng thử lại.",
+    "phoneUsed": "Số điện thoại đã thuộc hồ sơ khác trong CLB. Kiểm tra lại khách.",
+    "invalid": "Thông tin chưa hợp lệ. Kiểm tra họ tên, điện thoại, CCCD và lý do.",
+    "conflict": "Hồ sơ đã thay đổi. Kiểm tra dữ liệu mới trước khi sửa lại."
   }
 }
