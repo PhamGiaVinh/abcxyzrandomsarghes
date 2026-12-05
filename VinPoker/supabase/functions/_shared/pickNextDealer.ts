@@ -56,6 +56,8 @@ export interface PickDealerOptions {
   excludeAttendanceIds?: Set<string>;
   returnTopN?: number;
   includeScoreBreakdown?: boolean;
+  /** Read-only previews may suppress this diagnostic INSERT. Eligibility and returned diagnostics are unchanged. */
+  persistSoftCapWarnings?: boolean;
   /** Known club average break ratio (pre-fetched). Skips batch query. */
   clubAvgBreakRatio?: number;
   /** Emergency: skip priority_break_flag filter. Use when OT dealer has no normal replacement. */
@@ -320,6 +322,7 @@ export async function buildDealerCandidates(
     currentTableId,
     excludeAttendanceIds = new Set(),
     includeScoreBreakdown,
+    persistSoftCapWarnings = true,
     clubAvgBreakRatio,
     skipPriorityBreakGuard = false,
     skipFatigueHardCap = false,
@@ -1046,7 +1049,7 @@ export async function buildDealerCandidates(
     // Issue 6: track high-consecutive dealers for admin review. Fire-and-forget
     // so the scoring loop isn't blocked by an insert. clubId is in scope from
     // buildDealerCandidates param (line 87). Warning only, no hard cap (P2).
-    if (consecutive >= SWING_POLICY.fatigue.softCapWarningConsecutive) {
+    if (persistSoftCapWarnings && consecutive >= SWING_POLICY.fatigue.softCapWarningConsecutive) {
       void (admin as unknown as {
         from: (table: string) => {
           insert: (values: Record<string, unknown>) => Promise<unknown>;
@@ -1329,6 +1332,7 @@ export async function buildRotationSupply(
     minInterSwingRestMinutes?: number;
     clubBreakDurationMinutes?: number;
     requiredGameTypes?: string[];
+    persistSoftCapWarnings?: boolean;
   } = {}
 ): Promise<RotationSupplyResult> {
   // Plan-time eligibility floor MUST match the execute-time gate
@@ -1346,6 +1350,7 @@ export async function buildRotationSupply(
     clubBreakDurationMinutes: options.clubBreakDurationMinutes ?? 20,
     minInterSwingRestMinutes: restMinutes,
     requiredGameTypes: options.requiredGameTypes,
+    persistSoftCapWarnings: options.persistSoftCapWarnings,
     reservationMode: true,
     // Admit dealers whose rest completes within the planning horizon. Horizon must
     // be >= the rest floor so a dealer who reaches the floor is still admitted.

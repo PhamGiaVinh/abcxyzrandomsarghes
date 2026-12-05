@@ -10,7 +10,7 @@
 //
 // Run: deno test supabase/functions/_shared/__tests__/pickNextDealer.test.ts
 import { assertEquals, assertExists, assertMatch, assertNotMatch } from "jsr:@std/assert@1";
-import { buildDealerCandidates } from "../pickNextDealer.ts";
+import { buildDealerCandidates, buildRotationSupply } from "../pickNextDealer.ts";
 
 type Row = Record<string, unknown>;
 
@@ -24,6 +24,7 @@ function makeAdmin(fix: {
   dealerIds: string[];
   poolRows: Row[];
   metricsRows: Row[];
+  diagnosticWrites?: Row[];
   metricsError?: { code?: string; message: string };
   clubMetricsError?: { code?: string; message: string };
   // INV-2 (orphan-aware Step 5b) fixtures — optional, default empty so every
@@ -158,6 +159,11 @@ function makeAdmin(fix: {
       chain[m] = (...args: unknown[]) => { ops.push({ method: m, args }); return chain; };
     }
     chain.maybeSingle = () => Promise.resolve(maybeSingleImpl());
+    chain.insert = (values: Row) => {
+      if (table !== "diagnostic_logs") throw Error(`Unexpected write to ${table}`);
+      fix.diagnosticWrites?.push(values);
+      return Promise.resolve({ data: null, error: null });
+    };
     // deno-lint-ignore no-explicit-any
     chain.then = (onF: (v: any) => unknown, onR?: (e: unknown) => unknown) =>
       Promise.resolve(resolve()).then(onF, onR);
@@ -220,6 +226,38 @@ function onBreakPoolRow(id: string, dealerId: string): Row {
 // Expected baseline score for an available tier-C dealer, no tourTier, restMin≥20:
 //   rest_bonus(+200, restMin≥20) + tier_bonus(+20, LOW-branch tier C) = 220.
 const EXPECTED_BASELINE_SCORE = 220;
+
+Deno.test("read snapshots can suppress persistent soft-cap warnings without changing candidates", async () => {
+  const normalWrites: Row[] = [], readWrites: Row[] = [];
+  const fixture = { dealerIds: ["d1"], poolRows: [poolRow("a1", "d1")],
+    metricsRows: [{ ...metric("a1", 30), total_assignments: 4 }] };
+  const normal = await buildDealerCandidates(makeAdmin({ ...fixture, diagnosticWrites: normalWrites }), "club");
+  const read = await buildDealerCandidates(makeAdmin({ ...fixture, diagnosticWrites: readWrites }), "club", { persistSoftCapWarnings: false });
+  assertEquals(normal.candidates.length, 1);
+  assertEquals(normalWrites.length, 1);
+  assertEquals(readWrites.length, 0);
+  assertEquals(read.candidates, normal.candidates);
+  assertEquals(read.diag, normal.diag);
+});
+
+Deno.test("rotation supply propagates read-only soft-cap warning suppression", async () => {
+  const writes: Row[] = [];
+  const result = await buildRotationSupply(makeAdmin({ dealerIds: ["d1"], poolRows: [poolRow("a1", "d1")],
+    metricsRows: [{ ...metric("a1", 30), total_assignments: 4 }], diagnosticWrites: writes }), "club", { persistSoftCapWarnings: false });
+  assertEquals(result.status, "ok");
+  assertEquals(result.supply.length, 1);
+  assertEquals(writes.length, 0);
+});
+
+Deno.test("read-only warning suppression never relaxes the priority-break hard gate", async () => {
+  const writes: Row[] = [];
+  const result = await buildDealerCandidates(makeAdmin({ dealerIds: ["d1"], poolRows: [poolRow("a1", "d1", { priorityBreak: true })],
+    metricsRows: [metric("a1", 10)], diagnosticWrites: writes }), "club", { persistSoftCapWarnings: false });
+  assertEquals(result.status, "ok");
+  assertEquals(result.candidates, []);
+  assertEquals(result.diag?.priority_break_excluded, 1);
+  assertEquals(writes.length, 0);
+});
 
 Deno.test('operating-day eligibility excludes a fresh but closed/prior-day shift before scoring', async()=>{
  const admin=makeAdmin({dealerIds:['closed','current'],
