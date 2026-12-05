@@ -52,13 +52,15 @@ validate both variants and never print a cancelled receipt. A null recovery read
 alone is not a cancellation and cannot justify a new request UUID.
 
 The client journal protocol in `src/lib/memberCardIssuance.ts` keeps the original
-intent and validates server identity. The future consumer must acquire an
-origin-wide Web Lock before persisting/sending/settling, pin the captured session
-Authorization header, and discard obsolete callbacks. Only confirmed print
+intent and validates server identity. `CardIssuanceActions` acquires an
+origin-wide Web Lock before persisting/sending/settling, pins the captured session
+Authorization header, and discards obsolete callbacks. Only confirmed print
 requests or confirmed cancellation may settle the pending journal. Unknown,
 timeout, malformed and absent responses keep it pending. No bearer is stored.
 
-The current CardReissueTab has not yet switched from its legacy best-effort audit.
-Do not report the issuance feature complete or enable a production consumer yet.
+CardReissueTab now uses this consumer and the server snapshot for printing;
+the legacy best-effort audit/unaudited print fallback was removed. Its mounted
+unit tests do not replace native browser, lost-ACK/reload and multi-tab testing
+on this actual consumer. Do not report the feature complete or release it yet.
 Recovery script revokes RPC access while retaining receipts and committed members;
 disable the corresponding UI consumer first. Never delete snapshots to roll back.
