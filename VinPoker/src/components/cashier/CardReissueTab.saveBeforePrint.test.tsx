@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  update: vi.fn(), saveResult: vi.fn(), audit: vi.fn(), error: vi.fn(),
+  update: vi.fn(), saveResult: vi.fn(), audit: vi.fn(), error: vi.fn(), actor:'cashier-test',
   member: { id: 'member-test', club_id: 'club-test', member_card_id: 'CARD-TEST', full_name: 'TEST Member', player_user_id: 'player-test' },
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
@@ -22,22 +22,24 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   },
 } }));
 vi.mock('sonner', () => ({ toast: { error: h.error, warning: vi.fn(), success: vi.fn() } }));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:{access_token:'TEST_SESSION_'+h.actor},loading:false})}));
 vi.mock('./MemberCardPreview', () => ({ default: () => <div>Front preview</div> }));
 vi.mock('./MemberCardBackPreview', () => ({ default: () => <div>Back preview</div> }));
 vi.mock('./QrScanDialog', () => ({ default: () => null }));
 import CardReissueTab from './CardReissueTab';
 
 async function openMember() {
-  render(<CardReissueTab clubIds={['club-test']} clubs={[{ id: 'club-test', name: 'TEST Club' }]} />);
+  const view = render(<CardReissueTab clubIds={['club-test']} clubs={[{ id: 'club-test', name: 'TEST Club' }]} />);
   const lookup = screen.getByPlaceholderText('Quét QR hoặc nhập mã thẻ rồi Enter');
   fireEvent.change(lookup, { target: { value: 'CARD-TEST' } });
   fireEvent.submit(lookup.closest('form')!);
   await screen.findByDisplayValue('TEST Member');
+  return view;
 }
 const printButton = () => screen.getByRole('button', { name: /Lưu, ghi log/ });
 const editName = (value: string) => fireEvent.change(screen.getByDisplayValue('TEST Member'), { target: { value } });
 describe('card reissue saves before producing an edited card', () => {
-  beforeEach(() => { h.update.mockReset(); h.saveResult.mockReset().mockResolvedValue({ data: h.member, error: null }); h.audit.mockReset().mockResolvedValue({ error: null }); h.error.mockReset(); vi.spyOn(window, 'print').mockImplementation(() => {}); });
+  beforeEach(() => { h.actor='cashier-test'; h.update.mockReset(); h.saveResult.mockReset().mockResolvedValue({ data: h.member, error: null }); h.audit.mockReset().mockResolvedValue({ error: null }); h.error.mockReset(); vi.spyOn(window, 'print').mockImplementation(() => {}); });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
   it('does not audit or print when the edited member save fails', async () => {
     await openMember(); editName('Changed TEST');
@@ -80,5 +82,27 @@ describe('card reissue saves before producing an edited card', () => {
     await act(async () => finish({ data: { ...h.member, full_name: 'Changed TEST' }, error: null }));
     await waitFor(() => expect(window.print).toHaveBeenCalled());
     expect(h.audit).toHaveBeenCalledTimes(1); expect(window.print).toHaveBeenCalledTimes(1);
+  });
+  it('does not print or append old-club history after the club scope changes during save', async () => {
+    const view=await openMember(); editName('Changed TEST');
+    let finish!: (value: unknown) => void; h.saveResult.mockReturnValue(new Promise(resolve => { finish=resolve; }));
+    fireEvent.click(printButton()); await waitFor(() => expect(h.update).toHaveBeenCalled());
+    view.rerender(<CardReissueTab clubIds={['other-club']} clubs={[{id:'other-club',name:'Other TEST'}]} />);
+    vi.useFakeTimers(); await act(async () => { finish({data:{...h.member,full_name:'Changed TEST'},error:null}); await vi.advanceTimersByTimeAsync(200); });
+    expect(h.audit).not.toHaveBeenCalled(); expect(window.print).not.toHaveBeenCalled(); expect(screen.queryByDisplayValue('Changed TEST')).toBeNull();
+  });
+  it('does not open a delayed print dialog after the panel unmounts', async () => {
+    const view=await openMember(); vi.useFakeTimers(); fireEvent.click(printButton());
+    await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+    expect(h.audit).toHaveBeenCalledTimes(1); view.unmount();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(200);}); expect(window.print).not.toHaveBeenCalled();
+  });
+  it('does not append history or print after the signed-in actor changes during save',async()=>{
+    const view=await openMember(); editName('Changed TEST');
+    let finish!:(value:unknown)=>void; h.saveResult.mockReturnValue(new Promise(resolve=>{finish=resolve;}));
+    fireEvent.click(printButton());await waitFor(()=>expect(h.update).toHaveBeenCalled());h.actor='other-cashier';
+    view.rerender(<CardReissueTab clubIds={['club-test']} clubs={[{id:'club-test',name:'TEST Club'}]}/>);
+    vi.useFakeTimers();await act(async()=>{finish({data:{...h.member,full_name:'Changed TEST'},error:null});await vi.advanceTimersByTimeAsync(200);});
+    expect(h.audit).not.toHaveBeenCalled();expect(window.print).not.toHaveBeenCalled();
   });
 });
