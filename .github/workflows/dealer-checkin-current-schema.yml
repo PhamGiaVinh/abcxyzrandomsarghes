@@ -109,6 +109,8 @@ on:
       - 'VinPoker/supabase/functions/process-swing/passes/pass1.5-rotation-planner*'
       - 'VinPoker/supabase/functions/process-swing/plannerDispatchOutcome.test.ts'
       - 'VinPoker/supabase/functions/_shared/__tests__/rotationSolver.test.ts'
+      - 'VinPoker/supabase/functions/_shared/scheduledArrivalSource.ts'
+      - 'VinPoker/supabase/functions/_shared/__tests__/scheduledArrivalSource.test.ts'
       - 'VinPoker/supabase/migrations/20270128000066_floor_manual_seat_session_fence_v1.sql'
       - 'VinPoker/tests/floorProduction/manualSeatSessionFence*'
       - 'VinPoker/tests/floorProduction/manualEntryRestore*'
@@ -506,6 +508,7 @@ jobs:
           deno test --allow-env=PASS15_RPC_TIMEOUT_MS,PASS15_MAX_PAIRS supabase/functions/process-swing/passes/pass1.5-rotation-planner.test.ts
           deno test supabase/functions/_shared/__tests__/rotationSolver.test.ts
           deno test supabase/functions/_shared/__tests__/pickNextDealer.test.ts
+          deno test supabase/functions/_shared/__tests__/scheduledArrivalSource.test.ts
           deno test supabase/functions/_shared/__tests__/dealerMutationIntent.test.ts
           deno test --allow-env supabase/functions/process-swing/passes/passS2-empty-table-preassign.test.ts
           deno check supabase/functions/tournament-historical-settlement-worker/index.ts

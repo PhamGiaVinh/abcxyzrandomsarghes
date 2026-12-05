@@ -1,0 +1,123 @@
+import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { ScheduledDealerArrival } from "./scheduledRotationForecast.ts";
+import { SWING_POLICY } from "./swingPolicy.ts";
+
+const assignments = "dealer_shift_assignments!dealer_shift_assignments_run_id_fkey";
+const attendance = "dealer_attendance!dealer_attendance_dealer_id_fkey";
+const events = "dealer_shift_events!dealer_shift_events_assignment_id_fkey";
+const SELECT = `id,club_id,work_date,status,published_at,
+  assignment_count:${assignments}(count),assignments:${assignments}(
+    id,club_id,run_id,dealer_id,work_date,scheduled_start_at,scheduled_end_at,status,checked_in_at,
+    dealer:dealers!dealer_shift_assignments_dealer_id_fkey(
+      id,club_id,full_name,tier,skills,status,deleted_at,
+      attendance:${attendance}(id,dealer_id,status,check_out_time),attendance_count:${attendance}(count)),
+    late_events:${events}(id,club_id,assignment_id,dealer_id,event_type),late_event_count:${events}(count))`;
+const states = ["published", "confirmed", "checked_in", "closed"];
+const unavailable = (): never => { throw new Error("scheduled_arrival_source_unavailable"); };
+const text = (x: unknown): x is string => typeof x === "string" && !!x.trim();
+function record(x: unknown): Record<string, unknown> {
+  return x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : unavailable();
+}
+function timestamp(x: unknown): number {
+  if (!text(x)) return unavailable();
+  const n = Date.parse(x);
+  return Number.isFinite(n) ? n : unavailable();
+}
+function completeRows(data: unknown, count: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(data) || !Number.isSafeInteger(count) || count !== data.length) return unavailable();
+  return data.map(record);
+}
+function embeddedRows(data: unknown, summary: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(summary) || summary.length !== 1) return unavailable();
+  return completeRows(data, record(summary[0]).count);
+}
+
+/**
+ * Server-only source observations, not check-in authorization or eligibility.
+ * The caller must authenticate and authorize the actor/club before this service
+ * client read and revalidate scope before returning any forecast to a client.
+ *
+ * One PostgREST SELECT embeds the related rows in one DB statement. Exact counts
+ * at EVERY to-many boundary reject server row-limit truncation. All published
+ * runs are retained until latest-per-operating-date selection: filtering parents
+ * to those with arrivals could resurrect a superseded plan when the latest is
+ * empty. No guessed work-date window excludes an overnight shift. If history
+ * exceeds the server limit, report unavailable rather than a misleading plan.
+ */
+export async function loadScheduledArrivalSource(admin: Pick<SupabaseClient, "from">, clubId: string, nowMs: number): Promise<{
+  arrivals: ScheduledDealerArrival[];
+  checkedInScheduledDealerIds: string[];
+}> {
+  if (!text(clubId) || !Number.isFinite(nowMs)) return unavailable();
+  const horizon = nowMs + SWING_POLICY.rest.predictiveHorizonMinutes * 60_000;
+  try {
+    let query = admin.from("dealer_schedule_runs").select(SELECT, { count: "exact" })
+      .eq("club_id", clubId).eq("status", "published");
+    for (const alias of ["assignments", "assignment_count"]) {
+      query = query.eq(`${alias}.club_id`, clubId).in(`${alias}.status`, states)
+        .gt(`${alias}.scheduled_end_at`, new Date(nowMs).toISOString())
+        .lte(`${alias}.scheduled_start_at`, new Date(horizon).toISOString());
+    }
+    for (const alias of ["assignments.dealer.attendance", "assignments.dealer.attendance_count"]) {
+      query = query.eq(`${alias}.status`, "checked_in").is(`${alias}.check_out_time`, null);
+    }
+    for (const alias of ["assignments.late_events", "assignments.late_event_count"]) {
+      query = query.eq(`${alias}.club_id`, clubId).eq(`${alias}.event_type`, "late");
+    }
+    const { data, error, count } = await query;
+    if (error) return unavailable();
+    const runs = completeRows(data, count), seenRuns = new Set<string>();
+    const byDate = new Map<string, { row: Record<string, unknown>; publishedMs: number }>();
+    // Publication ambiguity is a source failure even if a query happens to sort
+    // one run first. Null publication is not a zero/oldest timestamp.
+    const publications = new Set<string>();
+    for (const row of runs) {
+      if (!text(row.id) || seenRuns.has(row.id) || row.club_id !== clubId || row.status !== "published"
+        || !text(row.work_date) || !/^\d{4}-\d{2}-\d{2}$/.test(row.work_date)) return unavailable();
+      seenRuns.add(row.id);
+      const publishedMs = timestamp(row.published_at), key = `${row.work_date}:${publishedMs}`;
+      if (publications.has(key)) return unavailable();
+      publications.add(key);
+      const previous = byDate.get(row.work_date);
+      if (!previous || publishedMs > previous.publishedMs) byDate.set(row.work_date, { row, publishedMs });
+    }
+    const arrivals: ScheduledDealerArrival[] = [], checkedIn = new Set<string>(), seenAssignments = new Set<string>();
+    for (const { row: run } of byDate.values()) {
+      for (const row of embeddedRows(run.assignments, run.assignment_count)) {
+        if (!text(row.id) || seenAssignments.has(row.id) || row.club_id !== clubId || row.run_id !== run.id
+          || row.work_date !== run.work_date || !text(row.dealer_id) || !states.includes(String(row.status))) return unavailable();
+        seenAssignments.add(row.id);
+        const startAtMs = timestamp(row.scheduled_start_at), endAtMs = timestamp(row.scheduled_end_at);
+        if (endAtMs <= startAtMs || endAtMs <= nowMs || startAtMs > horizon) return unavailable();
+        const arrivalAtMs = row.checked_in_at === null ? null : timestamp(row.checked_in_at);
+        const dealer = record(row.dealer);
+        if (dealer.id !== row.dealer_id || dealer.club_id !== clubId || !text(dealer.full_name)
+          || !["A", "B", "C"].includes(String(dealer.tier)) || !Array.isArray(dealer.skills)
+          || dealer.skills.some(skill => !text(skill)) || !text(dealer.status)
+          || (dealer.deleted_at !== null && !text(dealer.deleted_at))) return unavailable();
+        const seenAttendance = new Set<string>();
+        for (const att of embeddedRows(dealer.attendance, dealer.attendance_count)) {
+          if (!text(att.id) || seenAttendance.has(att.id) || att.dealer_id !== dealer.id
+            || att.status !== "checked_in" || att.check_out_time !== null) return unavailable();
+          seenAttendance.add(att.id); checkedIn.add(row.dealer_id);
+        }
+        const lateEvents = embeddedRows(row.late_events, row.late_event_count), seenEvents = new Set<string>();
+        for (const event of lateEvents) {
+          if (!text(event.id) || seenEvents.has(event.id) || event.club_id !== clubId || event.assignment_id !== row.id
+            || (event.dealer_id !== null && event.dealer_id !== row.dealer_id) || event.event_type !== "late") return unavailable();
+          seenEvents.add(event.id);
+        }
+        arrivals.push({ assignmentId: row.id, clubId, dealerId: row.dealer_id, fullName: dealer.full_name,
+          tier: dealer.tier as ScheduledDealerArrival["tier"], skills: dealer.skills as string[], startAtMs, endAtMs,
+          state: row.status as ScheduledDealerArrival["state"], arrivalAtMs, late: lateEvents.length > 0,
+          // Profile state can block a projection, but a schedule can NEVER prove
+          // canonical rest, shift, pool or per-table qualification by itself.
+          eligibility: { state: dealer.status === "active" && dealer.deleted_at === null ? "unavailable" : "blocked" } });
+      }
+    }
+    arrivals.sort((a, b) => a.startAtMs - b.startAtMs || a.assignmentId.localeCompare(b.assignmentId));
+    return { arrivals, checkedInScheduledDealerIds: [...checkedIn].sort() };
+  } catch {
+    return unavailable();
+  }
+}
