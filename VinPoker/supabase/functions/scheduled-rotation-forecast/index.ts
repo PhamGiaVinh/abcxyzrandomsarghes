@@ -1,4 +1,7 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import {
+  createClient,
+  isAuthSessionMissingError,
+} from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/staking-common.ts";
 import { loadScheduledRotationForecast } from "../_shared/loadScheduledRotationForecast.ts";
 
@@ -87,11 +90,13 @@ Deno.serve(async (req: Request) => {
       // original token; no local decode or user_metadata grants authority.
       const { data, error } = await admin.auth.getUser(token);
       if (error) {
+        // Auth JS normalizes GoTrue session_not_found into a session-missing
+        // error with status400. It is an expired/revoked login, not an outage.
+        const unauthorized = isAuthSessionMissingError(error) ||
+          error.status === 401 || error.status === 403;
         return json({
-          error: error.status === 401 || error.status === 403
-            ? "UNAUTHORIZED"
-            : "AUTH_UNAVAILABLE",
-        }, error.status === 401 || error.status === 403 ? 401 : 503);
+          error: unauthorized ? "UNAUTHORIZED" : "AUTH_UNAVAILABLE",
+        }, unauthorized ? 401 : 503);
       }
       if (
         !data.user || data.user.is_anonymous === true ||

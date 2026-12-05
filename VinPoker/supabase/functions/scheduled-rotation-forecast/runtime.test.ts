@@ -40,10 +40,12 @@ Deno.test("scheduled forecast API enforces read-only actor/club and pre/post aut
         "foreign_club",
         "anonymous_user",
         "missing_server_session",
+        "missing_server_session_sdk",
         "role_error",
         "role_malformed",
         "revoked_role",
         "revoked_auth",
+        "revoked_auth_sdk",
         "auth_network",
         "source_error",
         "extra_config",
@@ -76,13 +78,23 @@ Deno.test("scheduled forecast API enforces read-only actor/club and pre/post aut
             if (scenario === "auth_network") throw Error("private diagnostic");
             if (
               scenario === "missing_server_session" ||
-              scenario === "revoked_auth" && authCalls > 1
+              scenario === "missing_server_session_sdk" ||
+              (scenario === "revoked_auth" ||
+                  scenario === "revoked_auth_sdk") && authCalls > 1
             ) {
               return new Response(
-                JSON.stringify({
-                  code: "session_not_found",
-                  message: "session removed",
-                }),
+                JSON.stringify(
+                  scenario.endsWith("_sdk")
+                    ? {
+                      code: 403,
+                      error_code: "session_not_found",
+                      msg: "Session from session_id does not exist",
+                    }
+                    : {
+                      code: "session_not_found",
+                      message: "session removed",
+                    },
+                ),
                 {
                   status: 403,
                   headers: { "content-type": "application/json" },
@@ -160,8 +172,10 @@ Deno.test("scheduled forecast API enforces read-only actor/club and pre/post aut
               "missing_session",
               "expired",
               "revoked_auth",
+              "revoked_auth_sdk",
               "anonymous_user",
               "missing_server_session",
+              "missing_server_session_sdk",
             ]
               .includes(scenario)
           ? 401
@@ -206,6 +220,7 @@ Deno.test("scheduled forecast API enforces read-only actor/club and pre/post aut
             "foreign_club",
             "anonymous_user",
             "missing_server_session",
+            "missing_server_session_sdk",
           ].includes(
             scenario,
           )
