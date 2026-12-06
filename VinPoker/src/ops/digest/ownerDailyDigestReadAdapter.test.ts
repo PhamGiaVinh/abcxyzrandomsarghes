@@ -13,6 +13,11 @@ import {
 const LEGACY_POSTGRES_CLUB = "20000000-0000-0000-0000-000000000003";
 
 describe("Owner Daily Digest read adapter", () => {
+  it.each(["registrations", "attendance", "entries", "staff", "rake_retained_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"])("rejects negative %s while F&B is signed", async key => {
+    const copy = structuredClone(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A })) as { content_payload: { metrics: Record<string, number> } };
+    copy.content_payload.metrics[key] = -1;
+    expect(() => parseOwnerDailyDigestArtifact(copy)).toThrow("OWNER_DIGEST_AMOUNT_MALFORMED");
+  });
   it("retains an explicit source hash for AI binding without rejecting legacy reports", async () => {
     const artifact = await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A });
     const copy = structuredClone(artifact) as Record<string, unknown>;
@@ -61,7 +66,9 @@ describe("Owner Daily Digest read adapter", () => {
     const copy = structuredClone(artifact) as { content_payload: { metrics: { fnb_net_revenue_vnd: number } } };
     copy.content_payload.metrics.fnb_net_revenue_vnd = 0;
     expect(parseOwnerDailyDigestArtifact(copy).fnbAmount).toBe(0);
-    copy.content_payload.metrics.fnb_net_revenue_vnd = -1;
+    copy.content_payload.metrics.fnb_net_revenue_vnd = -50000;
+    expect(parseOwnerDailyDigestArtifact(copy).fnbAmount).toBe(-50000);
+    copy.content_payload.metrics.fnb_net_revenue_vnd = -0.5;
     expect(() => parseOwnerDailyDigestArtifact(copy)).toThrow("OWNER_DIGEST_AMOUNT_MALFORMED");
   });
 

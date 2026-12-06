@@ -77,7 +77,7 @@ export function parseOwnerDailyDigestArtifact(value: unknown): OwnerDailyDigestR
     entries: nonNegativeInteger(metrics.entries),
     staffCount: nonNegativeInteger(metrics.staff),
     rakeAmount: nonNegativeInteger(metrics.rake_retained_vnd),
-    fnbAmount: nonNegativeInteger(metrics.fnb_net_revenue_vnd),
+    fnbAmount: signedInteger(metrics.fnb_net_revenue_vnd),
     outstandingPayoutAmount: nonNegativeInteger(metrics.pending_liabilities_vnd),
     provisionalPayrollAmount: nonNegativeInteger(metrics.payroll_provisional_vnd),
     warningCodes: codeList(payload.warning_codes),
@@ -115,7 +115,15 @@ function enumValue<const T extends readonly string[]>(value: unknown, allowed: T
 }
 
 function nonNegativeInteger(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+  const amount = signedInteger(value);
+  if (amount < 0) {
+    throw new OwnerDailyDigestReadError("OWNER_DIGEST_AMOUNT_MALFORMED");
+  }
+  return amount;
+}
+
+function signedInteger(value: unknown): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
     throw new OwnerDailyDigestReadError("OWNER_DIGEST_AMOUNT_MALFORMED");
   }
   return value;

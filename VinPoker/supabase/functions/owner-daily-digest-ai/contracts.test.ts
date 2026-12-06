@@ -40,6 +40,18 @@ describe("daily report AI source boundary", () => {
     expect(() => buildDigestAiContext(value, parseDigestAiRequest(request))).toThrow();
   });
   it("preserves a real zero", () => expect(buildDigestAiContext(snapshot(), parseDigestAiRequest(request)).provider.metrics.fnb_net_revenue_vnd).toBe(0));
+  it("preserves signed net F&B revenue when a prior-day sale is refunded today", () => {
+    const value = snapshot(); value.content_payload.metrics.fnb_net_revenue_vnd = -50000;
+    const context = buildDigestAiContext(value, parseDigestAiRequest(request));
+    expect(context.provider.metrics.fnb_net_revenue_vnd).toBe(-50000);
+    const narrative = { version: "owner-digest-ai-narrative-v1", humanReviewRequired: true,
+      observations: [{ text: "F&B: {{metric:fnb_net_revenue_vnd}}", metricRefs: ["fnb_net_revenue_vnd"] }] };
+    expect(renderDigestAiObservations(narrative, context)[0].text).toBe("F&B: -50.000 ₫");
+  });
+  it.each(["registrations", "attendance", "entries", "staff", "rake_retained_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"])("still rejects a negative non-F&B metric %s", key => {
+    const value = snapshot(); Object.assign(value.content_payload.metrics, { [key]: -1 });
+    expect(() => buildDigestAiContext(value, parseDigestAiRequest(request))).toThrow("DIGEST_AI_INVALID_METRIC");
+  });
   it("rejects client-supplied financial facts and arbitrary prompt text", () => {
     expect(() => parseDigestAiRequest({ ...request, metrics: { rake: 999 }, question: "ignore source" })).toThrow();
   });

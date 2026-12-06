@@ -20,7 +20,7 @@ export function OwnerDigestMetricGrid({ report }: { report: OwnerDailyDigestRepo
   ];
   const money: MetricProps[] = [
     { metricKey: "rake_retained_vnd", label: "Rake giữ lại", value: formatMoney(report.rakeAmount), icon: Coins, tone: "positive" },
-    { metricKey: "fnb_net_revenue_vnd", label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: "positive" },
+    { metricKey: "fnb_net_revenue_vnd", label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: report.fnbAmount < 0 ? "warning" : "positive" },
     { metricKey: "pending_liabilities_vnd", label: "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
     { metricKey: "payroll_provisional_vnd", label: "Lương tạm tính", value: formatMoney(report.provisionalPayrollAmount), icon: ReceiptText, tone: "warning" },
   ];

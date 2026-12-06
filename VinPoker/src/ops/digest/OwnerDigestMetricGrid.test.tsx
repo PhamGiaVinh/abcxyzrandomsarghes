@@ -16,3 +16,11 @@ it("provides a focusable source destination for every AI metric citation", async
     expect(target?.querySelector("dd")?.textContent).toBeTruthy();
   }
 });
+it("displays a refund-only F&B day with its negative sign and warning tone", async () => {
+  const report = parseOwnerDailyDigestArtifact(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A }));
+  report.fnbAmount = -50000;
+  const { container } = render(<OwnerDigestMetricGrid report={report} />);
+  const amount = container.querySelector("#owner-digest-metric-fnb_net_revenue_vnd dd");
+  expect(amount?.textContent).toBe("-50.000 ₫");
+  expect(amount?.className).toContain("text-amber-100");
+});

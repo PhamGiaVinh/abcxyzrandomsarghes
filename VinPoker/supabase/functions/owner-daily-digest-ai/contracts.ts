@@ -78,7 +78,7 @@ export function buildDigestAiContext(value: unknown, request: DigestAiRequest): 
   if (typeof artifact.generated_at !== "string" || !Number.isFinite(Date.parse(artifact.generated_at))) return invalid("DIGEST_AI_INVALID_GENERATED_AT");
   const metrics = Object.fromEntries(DIGEST_AI_METRICS.map(key => {
     const amount = rawMetrics[key];
-    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || amount < 0) return invalid("DIGEST_AI_INVALID_METRIC");
+    if (typeof amount !== "number" || !Number.isSafeInteger(amount) || (key !== "fnb_net_revenue_vnd" && amount < 0)) return invalid("DIGEST_AI_INVALID_METRIC");
     return [key, amount];
   })) as Record<DigestAiMetricKey, number>;
   return {

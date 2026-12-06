@@ -9,6 +9,7 @@ on:
       - "VinPoker/deno.json"
       - "VinPoker/deno.lock"
       - "VinPoker/supabase/pending-migrations/20261206173000_owner_daily_digest_ai_v1.sql"
+      - "VinPoker/supabase/pending-migrations/20261207141000_owner_digest_signed_fnb_net_v1.sql"
       - "VinPoker/scripts/ops/owner-digest-ai-compensation.sql"
   workflow_dispatch:
 
