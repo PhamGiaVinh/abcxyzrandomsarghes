@@ -1,0 +1,49 @@
+name: Reception portrait Storage acceptance
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/reception-portrait-storage.yml"
+      - "VinPoker/tests/clubPlayerPortrait/**"
+      - "VinPoker/supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql"
+      - "VinPoker/supabase/pending-migrations/*reception*portrait*.sql"
+permissions:
+  contents: read
+jobs:
+  reception-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v2
+        with:
+          version: 2.101.0
+          github-token: ${{ github.token }}
+      - name: Start owned disposable Supabase
+        run: |
+          mkdir "$RUNNER_TEMP/reception-portrait-stack"
+          cd "$RUNNER_TEMP/reception-portrait-stack"
+          supabase init
+          supabase start --exclude analytics,edge-runtime,imgproxy,inbucket,meta,realtime,studio,vector > "$RUNNER_TEMP/reception-portrait-start.log" 2>&1
+          umask 077
+          supabase status -o json > "$RUNNER_TEMP/reception-portrait-local.json"
+      - name: Verify Reception role on real Auth and Storage
+        working-directory: VinPoker
+        run: |
+          db=$(jq -er '.DB_URL | select(startswith("postgresql://postgres:postgres@127.0.0.1:"))' "$RUNNER_TEMP/reception-portrait-local.json")
+          api=$(jq -er '.API_URL | select(. == "http://127.0.0.1:54321")' "$RUNNER_TEMP/reception-portrait-local.json")
+          psql "$db" -X -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA floor_private' -f tests/clubPlayerPortrait/club-fixture.sql \
+            -f supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql \
+            -f tests/clubPlayerPortrait/reception-fixture.sql
+          psql "$db" -X -v ON_ERROR_STOP=1 -c "INSERT INTO floor_private.club_portrait_storage_origin(origin) VALUES ('$api');" \
+            -c "NOTIFY pgrst, 'reload schema';"
+          for _ in {1..30}; do
+            if curl --silent --fail -o /dev/null -H "apikey: $(jq -r .ANON_KEY "$RUNNER_TEMP/reception-portrait-local.json")" "$api/rest/v1/"; then break; fi
+            sleep 1
+          done
+          node tests/clubPlayerPortrait/reception.storage.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-portrait-probe.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-portrait-storage-probe
+          path: ${{ runner.temp }}/reception-portrait-probe.json
+          if-no-files-found: ignore

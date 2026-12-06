@@ -1,0 +1,51 @@
+# Reception portrait integration — current preparation
+
+Reuse the existing PR1736 club portrait implementation. Its pending source is
+`20261122122716_club_member_portraits_v1.sql`; do not edit that source or weaken
+its protected apply controller. It already re-encodes a square JPEG thumbnail,
+requires display consent, keeps published thumbnails immutable for historical
+hands and prevents directory listing/stale publication. Raw camera files stay
+on the device. The published thumbnail is public to anyone holding its opaque
+URL; preserve the explicit table/spectator display consent.
+
+The current Reception workbench uses the separate club_reception_staff role.
+The old portrait staff helper recognizes Floor, cashier and club owner only.
+It does not establish the new managed-session/current-role contract. The old
+editor also keeps uncertain uploads only in memory and is not mounted in the
+new ReceptionDesk. These are gaps; finding old portrait source does not complete
+Reception photo acceptance.
+
+First diagnostic: reception-portrait-storage.yml starts a fresh loopback-only
+Supabase on a GitHub runner using the existing pinned CLI2.101.0. It preserves
+the legacy Storage acceptance workflow. The test uses actual GoTrue accounts,
+checks Auth.sessions, uploads a real JPEG as club owner, downloads identical
+bytes and then expects the assigned Reception actor to read that same member.
+The latter is deliberately RED on the unchanged legacy portrait contract.
+Do not turn a failed assertion into PASS; implement the missing permission path.
+
+The TEST-only probe records SQL/JWT role labels, whether a session claim is
+present and owner equality booleans during actual Storage metadata writes.
+It never records JWTs, API keys, passwords or session UUIDs. Only this diagnostic
+JSON is uploaded as a CI artifact, not the CLI status file or startup logs.
+Inspect that real Storage execution context before deciding where current-session
+checks must run: do not assume the final metadata transaction has the same role
+or claims as the client request. A mocked storage.objects row is not Storage PASS.
+
+After the RED run, prepare a new pending migration with source/body dependency
+guards, exact actor/member/club scope, current role/session checks at publication
+and source-pinned recovery. Add actual Reception upload/receipt, wrong scope,
+role/session removal, replay/concurrent replacement cases on real Storage.
+Preserve old Floor/cashier/owner behavior and immutable hand snapshots.
+Do not use AvatarUploader: it writes the signed-in operator's global profiles row.
+
+Then build the Reception UI using existing preparePortrait JPEG preparation and
+target member UUID. Fence actor/session/backend/club/member. Persist a recoverable
+exact upload intent before side effects; unknown publication must be reconciled
+read-only before a new intent or retry. Close/reopen and receipt/current-version
+behavior need actual Auth/App/Storage browser proof, not the old mocked E2E.
+Keep display consent explicit and never infer app identity from name or CCCD.
+
+No production bucket/policy/migration/Edge/flag activation is authorized by these
+tests. Both portrait/reception flags remain under the critical release gate.
+Final420/421/hosted privileges, physical camera/device UAT and the full operating
+Goal0–6/E01–E10/V01–V16 remain open. Current branch is stacked on card-history7bc.
