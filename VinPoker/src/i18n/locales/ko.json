@@ -1,5 +1,6 @@
 {
   "memberCardIssuance": {
+    "openSaved": "저장된 카드 요청 열기",
     "create": "기록 후 카드 인쇄",
     "printConfirmed": "확인된 증빙 인쇄",
     "storageUnavailable": "요청을 안전하게 저장할 수 없습니다. 브라우저를 확인하세요.",
@@ -3477,5 +3478,12 @@
     "front": "앞면",
     "back": "뒷면",
     "restore": "최근 생성한 고객 열기"
+  },
+  "receptionCard": {
+    "title": "카드 재발급",
+    "reason": "카드 재발급 사유",
+    "save": "카드 요청 기록",
+    "historyScope": "아래는 클럽의 최근 요청 50건입니다. 확인 후 별도로 미리 보고 인쇄하세요.",
+    "unavailable": "고객 정보 또는 카드 증빙을 확인하지 못했습니다. 다시 시도하세요."
   }
 }

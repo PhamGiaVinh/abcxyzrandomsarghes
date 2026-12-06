@@ -1,5 +1,6 @@
 {
   "memberCardIssuance": {
+    "openSaved": "Mở yêu cầu thẻ đã lưu",
     "create": "Ghi nhận & in thẻ",
     "printConfirmed": "In chứng từ đã xác minh",
     "storageUnavailable": "Chưa thể lưu yêu cầu an toàn. Vui lòng kiểm tra lại trình duyệt.",
@@ -3867,5 +3868,12 @@
     "front": "Mặt trước",
     "back": "Mặt sau",
     "restore": "Mở hồ sơ vừa tạo"
+  },
+  "receptionCard": {
+    "title": "Cấp lại thẻ",
+    "reason": "Lý do cấp lại thẻ",
+    "save": "Ghi nhận thẻ",
+    "historyScope": "Lịch sử bên dưới là 50 yêu cầu gần nhất của CLB. Ghi nhận xong, bấm xem và in riêng.",
+    "unavailable": "Chưa xác minh được hồ sơ hoặc chứng từ thẻ. Hãy thử lại."
   }
 }

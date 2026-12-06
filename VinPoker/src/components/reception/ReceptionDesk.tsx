@@ -7,6 +7,7 @@ import MemberHandoffPanel from '@/components/cashier/MemberHandoffPanel';
 import ReceptionStaffPanel from './ReceptionStaffPanel';
 import ReceptionProfilePanel from './ReceptionProfilePanel';
 import ReceptionMemberCreatePanel from './ReceptionMemberCreatePanel';
+import ReceptionMemberCardPanel from './ReceptionMemberCardPanel';
 
 type Club={club_id:string;club_name:string;can_manage_staff:boolean};
 type Member={id:string;club_id:string;full_name:string;member_card_id:string|null;phone:string|null;cccd:string|null;avatar_url:string|null};
@@ -65,6 +66,7 @@ function Desk(){
    <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><div><dt className="text-muted-foreground">Số điện thoại</dt><dd>{m.phone??'Chưa có'}</dd></div><div><dt className="text-muted-foreground">CCCD</dt><dd>{m.cccd??'Chưa có'}</dd></div></dl>
    <ReceptionProfilePanel clubId={club} memberId={m.id} onUnavailable={()=>{setHits(null);setError(true);}} onCurrent={p=>setHits(rows=>rows?.map(hit=>hit.id===p.member_id&&hit.club_id===p.club_id?{...hit,full_name:p.full_name??'',phone:p.phone,cccd:p.cccd}:hit)??null)}/>
    <MemberHandoffPanel clubId={club} memberId={m.id}/>
+   <ReceptionMemberCardPanel clubId={club} memberId={m.id} onUnavailable={()=>{setHits(null);setError(true);}} onCurrent={p=>setHits(rows=>rows?.map(hit=>hit.id===p.member_id&&hit.club_id===p.club_id?{...hit,full_name:p.full_name??'',member_card_id:p.member_card_id,phone:p.phone,cccd:p.cccd}:hit)??null)}/>
   </article>)}
  </section>;
 }

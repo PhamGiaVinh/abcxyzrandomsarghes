@@ -1,5 +1,6 @@
 {
   "memberCardIssuance": {
+    "openSaved": "保存済みカード申請を開く",
     "create": "記録してカードを印刷",
     "printConfirmed": "確認済み伝票を印刷",
     "storageUnavailable": "リクエストを安全に保存できません。ブラウザーを確認してください。",
@@ -3481,5 +3482,12 @@
     "front": "表面",
     "back": "裏面",
     "restore": "直近に作成したゲストを開く"
+  },
+  "receptionCard": {
+    "title": "カード再発行",
+    "reason": "再発行の理由",
+    "save": "カード申請を記録",
+    "historyScope": "以下はクラブの最新50件の申請です。確認後、別途プレビューして印刷してください。",
+    "unavailable": "プロフィールまたはカード証明を確認できませんでした。再試行してください。"
   }
 }

@@ -1,5 +1,6 @@
 {
   "memberCardIssuance": {
+    "openSaved": "打开已保存的卡片请求",
     "create": "记录并打印会员卡",
     "printConfirmed": "打印已核实凭证",
     "storageUnavailable": "无法安全保存请求，请检查浏览器。",
@@ -3481,5 +3482,12 @@
     "front": "正面",
     "back": "背面",
     "restore": "打开最近创建的客户档案"
+  },
+  "receptionCard": {
+    "title": "补发会员卡",
+    "reason": "补卡原因",
+    "save": "记录补卡请求",
+    "historyScope": "下方显示俱乐部最近50项请求。确认后请另行预览和打印。",
+    "unavailable": "暂时无法验证档案或卡片凭证，请重试。"
   }
 }
