@@ -3870,6 +3870,7 @@
     "restore": "Open last created guest"
   },
   "receptionCard": {
+    "selected": "Selected receipt",
     "title": "Reissue card",
     "reason": "Reason for card reissue",
     "save": "Record card request",

@@ -48,7 +48,7 @@ function Panel({clubId,memberId,onCurrent,onUnavailable,actor,token}:Props&{acto
     </>}
    </>}
   </div>
-  {open&&profile&&<ReceptionCardHistoryPanel clubId={clubId} memberId={memberId} readCurrent={readCurrent} onCurrent={publish} onError={deny}/>}
-  {open&&receipt&&<ReceptionCardPrintPanel key={receipt.id} receipt={receipt} readCurrent={readCurrent} onCurrent={publish} onError={deny} onBusy={setBusy}/>}
+  {open&&profile&&<ReceptionCardHistoryPanel clubId={clubId} memberId={memberId} onSelect={setReceipt} selectedId={receipt?.id} onError={deny}/>}
+  {open&&receipt&&<div className="space-y-2"><p className="no-print break-all text-xs text-muted-foreground">{tr('selected')}: {receipt.reissue_code}</p><ReceptionCardPrintPanel key={receipt.id} receipt={receipt} readCurrent={readCurrent} onCurrent={publish} onError={deny} onBusy={setBusy}/></div>}
  </section>;
 }

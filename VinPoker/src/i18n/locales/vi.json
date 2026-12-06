@@ -3870,6 +3870,7 @@
     "restore": "Mở hồ sơ vừa tạo"
   },
   "receptionCard": {
+    "selected": "Chứng từ đang chọn",
     "title": "Cấp lại thẻ",
     "reason": "Lý do cấp lại thẻ",
     "save": "Ghi nhận thẻ",

@@ -3484,6 +3484,7 @@
     "restore": "直近に作成したゲストを開く"
   },
   "receptionCard": {
+    "selected": "選択中の証明",
     "title": "カード再発行",
     "reason": "再発行の理由",
     "save": "カード申請を記録",

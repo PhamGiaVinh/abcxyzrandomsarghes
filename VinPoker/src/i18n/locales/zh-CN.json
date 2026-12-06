@@ -3484,6 +3484,7 @@
     "restore": "打开最近创建的客户档案"
   },
   "receptionCard": {
+    "selected": "已选凭证",
     "title": "补发会员卡",
     "reason": "补卡原因",
     "save": "记录补卡请求",

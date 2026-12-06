@@ -37,8 +37,10 @@ the selected customer card operation panel. It loads only on opening, validates
 the exact scope/receipt/cursor, rejects repeated pages, distinguishes unavailable
 from empty and drops results after session/scope replacement. Cancelled records
 cannot be selected for printing. Explicit selection of a historical actor receipt
-uses ReceptionCardPrintPanel and its current-profile checks before dispatch.
+updates one parent-owned selected receipt. Only that receipt has a print panel;
+its reference is visible and ReceptionCardPrintPanel checks current profile
+before dispatch. Selecting history replaces the previous current-card selection.
 Reception hides the legacy club50 list via an optional default-true prop; Cashier
-retains its existing history.98 related component/library cases passed.
-Current UI-head full CI and actual browser cross-layer proof are tracked separately. This backend
+retains its existing history.99 related component/library cases passed.
+Current UI-head full CI and actual browser cross-layer proof are tracked separately. This source
 slice does not complete reception/V03 or the full Goal0–6/E01–E10/V01–V16.

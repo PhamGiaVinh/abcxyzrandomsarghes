@@ -3480,6 +3480,7 @@
     "restore": "최근 생성한 고객 열기"
   },
   "receptionCard": {
+    "selected": "선택한 증빙",
     "title": "카드 재발급",
     "reason": "카드 재발급 사유",
     "save": "카드 요청 기록",
