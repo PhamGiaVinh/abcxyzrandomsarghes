@@ -13,13 +13,16 @@ async function rpc(user,name,args={}){const r=await fetch(new URL('/rest/v1/rpc/
 const results=[];let stage='setup';
 try{
  const owner=await signup('owner'),reception=await signup('reception'),clubA=randomUUID(),clubB=randomUUID(),clubDenied=randomUUID();
- const manual=randomUUID(),fallback=randomUUID(),override=randomUUID(),otherClubMember=randomUUID(),deniedMember=randomUUID();
+ const fallback=randomUUID(),override=randomUUID(),otherClubMember=randomUUID(),deniedMember=randomUUID();
  const fallbackOwner='http://127.0.0.1:5610/tests/clubPlayerPortrait/swatch.jpg?profile=owner',fallbackReception='http://127.0.0.1:5610/tests/clubPlayerPortrait/swatch.jpg?profile=reception';
  sql(`INSERT INTO public.clubs(id,owner_id,name) VALUES('${clubA}','${owner.id}','TEST CLB A'),('${clubB}','${owner.id}','TEST CLB B'),('${clubDenied}','${owner.id}','TEST CLB denied');
  INSERT INTO public.club_reception_staff(club_id,user_id,enabled,updated_by) VALUES('${clubA}','${reception.id}',true,'${owner.id}'),('${clubB}','${reception.id}',true,'${owner.id}');
  INSERT INTO public.profiles(user_id,display_name,avatar_url) VALUES('${owner.id}','TEST Linked Owner','${fallbackOwner}'),('${reception.id}','TEST Linked Reception','${fallbackReception}');
  INSERT INTO public.club_members(id,club_id,full_name,player_user_id,member_card_id,phone,cccd) VALUES
- ('${manual}','${clubA}','DUPLICATE TEST',NULL,'TEST-MANUAL-A','TEST-PHONE-1','TEST-CCCD-1'),('${fallback}','${clubA}','DUPLICATE TEST','${owner.id}','TEST-FALLBACK-A','TEST-PHONE-2','TEST-CCCD-2'),('${override}','${clubA}','DUPLICATE TEST','${reception.id}','TEST-OVERRIDE-A','TEST-PHONE-3','TEST-CCCD-3'),('${otherClubMember}','${clubB}','DUPLICATE TEST',NULL,'TEST-OTHER-B','TEST-PHONE-4','TEST-CCCD-4'),('${deniedMember}','${clubDenied}','DUPLICATE TEST',NULL,'TEST-DENIED-C','TEST-PHONE-5','TEST-CCCD-5');`);
+ ('${fallback}','${clubA}','DUPLICATE TEST','${owner.id}','TEST-FALLBACK-A','TEST-PHONE-2','TEST-CCCD-2'),('${override}','${clubA}','DUPLICATE TEST','${reception.id}','TEST-OVERRIDE-A','TEST-PHONE-3','TEST-CCCD-3'),('${otherClubMember}','${clubB}','DUPLICATE TEST',NULL,'TEST-OTHER-B','TEST-PHONE-4','TEST-CCCD-4'),('${deniedMember}','${clubDenied}','DUPLICATE TEST',NULL,'TEST-DENIED-C','TEST-PHONE-5','TEST-CCCD-5');`);
+ stage='full_package_create_guest_and_card_before_real_storage_publication';
+ const created=await rpc(reception,'create_reception_member_v1',{p_club_id:clubA,p_request_id:randomUUID(),p_member_card_id:'TEST-MANUAL-A',p_full_name:'DUPLICATE TEST',p_phone:'0900000101',p_cccd:null,p_reason:'TEST create guest before portrait'});assert.equal(created.status,200);const manual=created.data.member_id;assert.equal(created.data.profile.player_user_id,null);assert.equal(created.data.card_issuance.member.id,manual);assert.equal(created.data.card_issuance.state,'print_requested');
+ const cardHistory=await rpc(reception,'list_reception_member_card_history_v1',{p_club_id:clubA,p_member_id:manual});assert.equal(cardHistory.status,200);assert.equal(cardHistory.data.events.length,1);assert.equal(cardHistory.data.events[0].member.id,manual);results.push({name:stage,status:'PASS'});
  const jpeg=readFileSync(new URL('./swatch.jpg',import.meta.url));const portraits={};
  for(const [club,member] of [[clubA,manual],[clubA,override],[clubB,otherClubMember]]){
   const id=randomUUID(),prepared=await rpc(reception,'club_player_portrait_v1',{p_context:{kind:'member',club,member,expected_member:member,allow_table_display:true},p_action:'prepare',p_expected:null,p_upload:id});assert.equal(prepared.status,200);
