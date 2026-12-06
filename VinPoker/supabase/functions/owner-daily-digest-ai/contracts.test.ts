@@ -15,6 +15,24 @@ const answer = () => ({ version: "owner-digest-ai-narrative-v1", humanReviewRequ
   observations: [{ text: "Nguồn ghi nhận {{metric:registrations}} lượt đăng ký.", metricRefs: ["registrations"] }] });
 
 describe("daily report AI source boundary", () => {
+  it("exports only available V3 facts and separately identifies unavailable metrics", () => {
+    const legacy = snapshot();
+    const metrics = Object.fromEntries(Object.entries({ ...legacy.content_payload.metrics, service_fee_vnd: 2000 })
+      .map(([key, value]) => [key, { value, state: "AVAILABLE", reasonCodes: [] as string[] }]));
+    Object.assign(metrics.rake_retained_vnd, { value: null, state: "UNAVAILABLE", reasonCodes: ["UNVERIFIED_REGISTRATION_PRICE"] });
+    const v3 = { ...legacy, schema_version: 3, content_payload: {
+      version: "owner-digest-source-facts-v3", clubId, businessDate: request.businessDate,
+      moneyState: "PROVISIONAL", freshnessState: "PARTIAL", sourceAsOf: "2026-12-06T11:59:00Z",
+      effectiveTimezone: "Asia/Ho_Chi_Minh", windowStartUtc: "2026-12-05T23:00:00Z", windowEndUtc: "2026-12-06T23:00:00Z", metrics,
+    } };
+    const context = buildDigestAiContext(v3, parseDigestAiRequest(request));
+    expect(context.provider.metrics).not.toHaveProperty("rake_retained_vnd");
+    expect(context.provider.metrics.service_fee_vnd).toBe(2000);
+    expect(context.provider).toMatchObject({ unavailableMetrics: { rake_retained_vnd: ["UNVERIFIED_REGISTRATION_PRICE"] } });
+    expect(() => validateDigestAiNarrative({ ...answer(), observations: [{ text: "Rake {{metric:rake_retained_vnd}}", metricRefs: ["rake_retained_vnd"] }] }, context)).toThrow("DIGEST_AI_UNKNOWN_METRIC");
+    expect(renderDigestAiObservations({ ...answer(), observations: [{ text: "Phí dịch vụ {{metric:service_fee_vnd}}", metricRefs: ["service_fee_vnd"] }] }, context)[0].text).toBe("Phí dịch vụ 2.000 ₫");
+    expect(JSON.stringify(context.provider)).not.toContain(clubId);
+  });
   it("binds the exact club, day and immutable artifact requested by the owner", () => {
     const context = buildDigestAiContext(snapshot(), parseDigestAiRequest(request));
     expect(context.source).toMatchObject({ artifactId, clubId, businessDate: request.businessDate, contentSha256: "a".repeat(64) });

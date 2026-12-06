@@ -16,6 +16,15 @@ async function setup() {
   return { input, response, invoke, query: createOwnerDigestAiSource({ functions: { invoke } }).query };
 }
 describe("owner AI client boundary", () => {
+  it("accepts a known service-fee citation and rejects citations to unavailable values", async () => {
+    const { input, response, query } = await setup();
+    const citation = response.observations[0].citations[0];
+    citation.metricKey = "service_fee_vnd"; citation.href = "#owner-digest-metric-service_fee_vnd";
+    input.report.serviceFeeAmount = 0;
+    expect((await query(input)).observations[0].citations).toEqual(["service_fee_vnd"]);
+    input.report.serviceFeeAmount = null;
+    await expect(query(input)).rejects.toThrow("DIGEST_AI_RESPONSE_MISMATCH");
+  });
   it("sends exactly the source-bound intent, uses the current SDK transport, and projects plain display data", async () => {
     const { input, invoke, query } = await setup();
     expect(await query(input)).toMatchObject({ status: "ready", observations: [{ text: "Đăng ký 12", citations: ["registrations"] }] });

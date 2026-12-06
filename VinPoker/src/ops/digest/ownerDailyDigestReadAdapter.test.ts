@@ -12,6 +12,43 @@ import {
 
 const LEGACY_POSTGRES_CLUB = "20000000-0000-0000-0000-000000000003";
 
+function v3Artifact() {
+  return {
+    artifact_type: "OWNER_DAILY_DIGEST", schema_version: 3,
+    artifact_id: "10000000-0000-4000-8000-000000000001", club_id: OWNER_DIGEST_TEST_CLUB_A,
+    generated_at: "2026-09-02T01:00:01Z", content_sha256: "a".repeat(64), snapshot_version: 1,
+    content_payload: {
+      version: "owner-digest-source-facts-v3", clubId: OWNER_DIGEST_TEST_CLUB_A,
+      businessDate: "2026-09-01", effectiveTimezone: "Asia/Ho_Chi_Minh",
+      windowStartUtc: "2026-08-31T23:00:00Z", windowEndUtc: "2026-09-01T23:00:00Z",
+      sourceAsOf: "2026-09-02T01:00:00Z", moneyState: "PROVISIONAL", freshnessState: "PARTIAL",
+      metrics: Object.fromEntries(["registrations", "attendance", "entries", "staff", "rake_retained_vnd", "service_fee_vnd", "fnb_net_revenue_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"]
+        .map(key => [key, { value: 0 as number | null, state: "AVAILABLE", reasonCodes: [] as string[] }])),
+    },
+  };
+}
+
+describe("canonical V3 source availability", () => {
+  it("preserves unknown money independently of known zero and the ninth service fee", () => {
+    const artifact = v3Artifact();
+    artifact.content_payload.metrics.rake_retained_vnd = { value: null, state: "UNAVAILABLE", reasonCodes: ["PRICE_SNAPSHOT_MISSING"] };
+    artifact.content_payload.metrics.service_fee_vnd.value = 2000;
+    expect(parseOwnerDailyDigestArtifact(artifact)).toMatchObject({
+      rakeAmount: null, registrations: 0, serviceFeeAmount: 2000,
+      metricAvailability: { rake_retained_vnd: { state: "UNAVAILABLE", reasonCodes: ["PRICE_SNAPSHOT_MISSING"] } },
+      sourceAsOf: "2026-09-02T01:00:00Z", effectiveTimezone: "Asia/Ho_Chi_Minh",
+    });
+  });
+  it("rejects contradictory availability and an embedded foreign club", () => {
+    const artifact = v3Artifact();
+    artifact.content_payload.metrics.rake_retained_vnd.value = null;
+    expect(() => parseOwnerDailyDigestArtifact(artifact)).toThrow();
+    artifact.content_payload.metrics.rake_retained_vnd.value = 0;
+    artifact.content_payload.clubId = OWNER_DIGEST_TEST_CLUB_B;
+    expect(() => parseOwnerDailyDigestArtifact(artifact)).toThrow();
+  });
+});
+
 describe("Owner Daily Digest read adapter", () => {
   it.each(["registrations", "attendance", "entries", "staff", "rake_retained_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"])("rejects negative %s while F&B is signed", async key => {
     const copy = structuredClone(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A })) as { content_payload: { metrics: Record<string, number> } };

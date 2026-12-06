@@ -4,6 +4,8 @@ export const DIGEST_AI_PROMPT_VERSION = "owner-digest-ai-policy-v1" as const;
 export const DIGEST_AI_METRICS = ["registrations", "attendance", "entries", "staff", "rake_retained_vnd",
   "fnb_net_revenue_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"] as const;
 export type DigestAiMetricKey = typeof DIGEST_AI_METRICS[number];
+export const DIGEST_AI_V3_METRICS = [...DIGEST_AI_METRICS, "service_fee_vnd"] as const;
+export type DigestAiSourceMetricKey = typeof DIGEST_AI_V3_METRICS[number];
 export type DigestAiLocale = "vi" | "en" | "zh-CN" | "ko" | "ja" | "th";
 export interface DigestAiRequest {
   version: typeof DIGEST_AI_REQUEST_VERSION;
@@ -20,7 +22,9 @@ export interface DigestAiContext {
   locale: DigestAiLocale;
   provider: {
     source: { businessDate: string; generatedAt: string; moneyState: "NONE" | "PROVISIONAL" | "CLOSED"; freshnessState: "FRESH" | "PARTIAL" | "STALE" };
-    metrics: Record<DigestAiMetricKey, number>;
+    metrics: Partial<Record<DigestAiSourceMetricKey, number>>;
+    unavailableMetrics?: Partial<Record<DigestAiSourceMetricKey, string[]>>;
+    sourceWindow?: { sourceAsOf: string; startUtc: string; endUtc: string; timezone: string };
     warningCodes: string[];
     actionCodes: string[];
   };
@@ -28,7 +32,7 @@ export interface DigestAiContext {
 export interface DigestAiNarrative {
   version: typeof DIGEST_AI_NARRATIVE_VERSION;
   humanReviewRequired: true;
-  observations: { text: string; metricRefs: DigestAiMetricKey[] }[];
+  observations: { text: string; metricRefs: DigestAiSourceMetricKey[] }[];
 }
 export class DigestAiContractError extends Error {
   constructor(code: string) { super(code); this.name = "DigestAiContractError"; }
@@ -70,25 +74,55 @@ export function parseDigestAiRequest(value: unknown): DigestAiRequest {
 // Only the authorized server artifact enters here, never request-supplied facts.
 export function buildDigestAiContext(value: unknown, request: DigestAiRequest): DigestAiContext {
   const artifact = record(value), payload = record(artifact.content_payload), rawMetrics = record(payload.metrics);
-  if (artifact.artifact_type !== "OWNER_DAILY_DIGEST" || artifact.schema_version !== 1) return invalid("DIGEST_AI_INVALID_SNAPSHOT");
-  const artifactId = uuid(artifact.artifact_id), clubId = uuid(artifact.club_id), businessDate = date(payload.business_date);
+  const v3 = artifact.schema_version === 3;
+  if (artifact.artifact_type !== "OWNER_DAILY_DIGEST" || (!v3 && artifact.schema_version !== 1)) return invalid("DIGEST_AI_INVALID_SNAPSHOT");
+  const artifactId = uuid(artifact.artifact_id), clubId = uuid(artifact.club_id), businessDate = date(v3 ? payload.businessDate : payload.business_date);
+  if (v3 && (payload.version !== "owner-digest-source-facts-v3" || payload.clubId !== clubId)) return invalid("DIGEST_AI_SOURCE_CHANGED");
   if (artifactId !== request.artifactId || clubId !== request.clubId || businessDate !== request.businessDate) return invalid("DIGEST_AI_SOURCE_CHANGED");
   if (typeof artifact.content_sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(artifact.content_sha256)) return invalid("DIGEST_AI_INVALID_SOURCE_HASH");
   if (artifact.content_sha256.toLowerCase() !== request.sourceSha256) return invalid("DIGEST_AI_SOURCE_CHANGED");
   if (typeof artifact.generated_at !== "string" || !Number.isFinite(Date.parse(artifact.generated_at))) return invalid("DIGEST_AI_INVALID_GENERATED_AT");
-  const metrics = Object.fromEntries(DIGEST_AI_METRICS.map(key => {
-    const amount = rawMetrics[key];
+  const keys = v3 ? DIGEST_AI_V3_METRICS : DIGEST_AI_METRICS;
+  const metrics: Partial<Record<DigestAiSourceMetricKey, number>> = {};
+  const unavailableMetrics: Partial<Record<DigestAiSourceMetricKey, string[]>> = {};
+  if (v3 && Object.keys(rawMetrics).sort().join(",") !== [...keys].sort().join(",")) return invalid("DIGEST_AI_INVALID_METRIC");
+  for (const key of keys) {
+    let amount = rawMetrics[key];
+    if (v3) {
+      const metric = record(amount), reasons = codes(metric.reasonCodes);
+      if (metric.state === "UNAVAILABLE") {
+        if (metric.value !== null || reasons.length === 0) return invalid("DIGEST_AI_INVALID_METRIC");
+        unavailableMetrics[key] = reasons;
+        continue;
+      }
+      if (metric.state !== "AVAILABLE" || reasons.length) return invalid("DIGEST_AI_INVALID_METRIC");
+      amount = metric.value;
+    }
     if (typeof amount !== "number" || !Number.isSafeInteger(amount) || (key !== "fnb_net_revenue_vnd" && amount < 0)) return invalid("DIGEST_AI_INVALID_METRIC");
-    return [key, amount];
-  })) as Record<DigestAiMetricKey, number>;
+    metrics[key] = amount;
+  }
+  let sourceWindow: DigestAiContext["provider"]["sourceWindow"];
+  if (v3) {
+    for (const key of ["sourceAsOf", "windowStartUtc", "windowEndUtc"]) {
+      if (typeof payload[key] !== "string" || !Number.isFinite(Date.parse(payload[key] as string))) return invalid("DIGEST_AI_INVALID_SNAPSHOT");
+    }
+    if (Date.parse(payload.sourceAsOf as string) > Date.parse(artifact.generated_at)
+      || Date.parse(payload.windowStartUtc as string) >= Date.parse(payload.windowEndUtc as string)
+      || typeof payload.effectiveTimezone !== "string") return invalid("DIGEST_AI_INVALID_SNAPSHOT");
+    try { new Intl.DateTimeFormat("en", { timeZone: payload.effectiveTimezone }); }
+    catch { return invalid("DIGEST_AI_INVALID_SNAPSHOT"); }
+    sourceWindow = { sourceAsOf: payload.sourceAsOf as string, startUtc: payload.windowStartUtc as string,
+      endUtc: payload.windowEndUtc as string, timezone: payload.effectiveTimezone };
+  }
   return {
     source: { artifactId, clubId, businessDate, generatedAt: artifact.generated_at, contentSha256: artifact.content_sha256.toLowerCase() },
     locale: request.locale,
     provider: {
       source: { businessDate, generatedAt: artifact.generated_at,
-        moneyState: enumValue(payload.money_state, ["NONE", "PROVISIONAL", "CLOSED"] as const),
-        freshnessState: enumValue(payload.freshness_state, ["FRESH", "PARTIAL", "STALE"] as const) },
-      metrics, warningCodes: codes(payload.warning_codes), actionCodes: codes(payload.action_codes),
+        moneyState: v3 ? enumValue(payload.moneyState, ["PROVISIONAL"] as const) : enumValue(payload.money_state, ["NONE", "PROVISIONAL", "CLOSED"] as const),
+        freshnessState: v3 ? enumValue(payload.freshnessState, ["FRESH", "PARTIAL"] as const) : enumValue(payload.freshness_state, ["FRESH", "PARTIAL", "STALE"] as const) },
+      metrics, ...(v3 ? { unavailableMetrics, sourceWindow } : {}),
+      warningCodes: v3 ? ["MONEY_PROVISIONAL"] : codes(payload.warning_codes), actionCodes: v3 ? ["REVIEW_DAILY_CLOSE"] : codes(payload.action_codes),
     },
   };
 }
@@ -113,15 +147,15 @@ export function validateDigestAiNarrative(value: unknown, context: DigestAiConte
       || observation.metricRefs.some(key => typeof key !== "string")
       || new Set(observation.metricRefs).size !== observation.metricRefs.length
       || [...new Set(tokens)].sort().join(",") !== [...observation.metricRefs].sort().join(",")) return invalid("DIGEST_AI_CITATION_MISMATCH");
-    return { text, metricRefs: observation.metricRefs as DigestAiMetricKey[] };
+    return { text, metricRefs: observation.metricRefs as DigestAiSourceMetricKey[] };
   });
   return { version: DIGEST_AI_NARRATIVE_VERSION, humanReviewRequired: true, observations };
 }
 export function renderDigestAiObservations(narrative: DigestAiNarrative, context: DigestAiContext) {
   // Revalidate persisted/provider content before replacing tokens with source values.
   return validateDigestAiNarrative(narrative, context).observations.map(observation => ({
-    text: observation.text.replace(/\{\{metric:([a-z_]+)\}\}/g, (_, key: DigestAiMetricKey) =>
-      new Intl.NumberFormat(context.locale).format(context.provider.metrics[key]) + (key.endsWith("_vnd") ? " ₫" : "")),
+    text: observation.text.replace(/\{\{metric:([a-z_]+)\}\}/g, (_, key: DigestAiSourceMetricKey) =>
+      new Intl.NumberFormat(context.locale).format(context.provider.metrics[key]!) + (key.endsWith("_vnd") ? " ₫" : "")),
     citations: observation.metricRefs.map(metricKey => ({ ...context.source, metricKey, href: `#owner-digest-metric-${metricKey}` })),
   }));
 }

@@ -1,7 +1,7 @@
 import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 
 export type OwnerDigestAiLocale = "vi" | "en" | "zh-CN" | "ko" | "ja" | "th";
-export type OwnerDigestAiMetric = "registrations" | "attendance" | "entries" | "staff" | "rake_retained_vnd" | "fnb_net_revenue_vnd" | "pending_liabilities_vnd" | "payroll_provisional_vnd";
+export type OwnerDigestAiMetric = "registrations" | "attendance" | "entries" | "staff" | "rake_retained_vnd" | "service_fee_vnd" | "fnb_net_revenue_vnd" | "pending_liabilities_vnd" | "payroll_provisional_vnd";
 export type OwnerDigestAiState = {
   status: "absent" | "running" | "ready" | "failed" | "retry_required";
   leaseUntil: string | null;
@@ -52,7 +52,7 @@ function row(value: unknown): Record<string, unknown> {
 }
 function reject(): never { throw new OwnerDigestAiError("DIGEST_AI_RESPONSE_MISMATCH"); }
 function timestamp(value: unknown): string { return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : reject(); }
-const metricKeys = new Set(["registrations", "attendance", "entries", "staff", "rake_retained_vnd", "fnb_net_revenue_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"]);
+const metricKeys = new Set(["registrations", "attendance", "entries", "staff", "rake_retained_vnd", "service_fee_vnd", "fnb_net_revenue_vnd", "pending_liabilities_vnd", "payroll_provisional_vnd"]);
 function parseState(value: unknown, { report, locale }: OwnerDigestAiInput): OwnerDigestAiState {
   const state = row(value), source = row(state.source);
   function matches(candidate: Record<string, unknown>) {
@@ -77,7 +77,14 @@ function parseState(value: unknown, { report, locale }: OwnerDigestAiInput): Own
       || !Array.isArray(observation.citations) || observation.citations.length < 1 || observation.citations.length > 8) return reject();
     const citations = observation.citations.map(value => {
       const citation = row(value);
+      const availableValues: Record<string, number | null | undefined> = {
+        registrations: report.registrations, attendance: report.attendance, entries: report.entries, staff: report.staffCount,
+        rake_retained_vnd: report.rakeAmount, service_fee_vnd: report.serviceFeeAmount, fnb_net_revenue_vnd: report.fnbAmount,
+        pending_liabilities_vnd: report.outstandingPayoutAmount, payroll_provisional_vnd: report.provisionalPayrollAmount,
+      };
       if (!matches(citation) || typeof citation.metricKey !== "string" || !metricKeys.has(citation.metricKey)
+        || typeof availableValues[citation.metricKey] !== "number"
+        || report.metricAvailability?.[citation.metricKey]?.state === "UNAVAILABLE"
         || citation.href !== `#owner-digest-metric-${citation.metricKey}`) return reject();
       return citation.metricKey as OwnerDigestAiMetric;
     });

@@ -5,6 +5,16 @@ import { ownerDailyDigestFixtureSource, OWNER_DIGEST_TEST_CLUB_A } from "./owner
 import { parseOwnerDailyDigestArtifact } from "./ownerDailyDigestReadAdapter";
 
 afterEach(cleanup);
+it("keeps unavailable money distinct from a true zero and exposes the service-fee citation", async () => {
+  const report = parseOwnerDailyDigestArtifact(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A }));
+  report.rakeAmount = null;
+  report.serviceFeeAmount = 0;
+  report.metricAvailability = { rake_retained_vnd: { state: "UNAVAILABLE", reasonCodes: ["UNVERIFIED_REGISTRATION_PRICE"] } };
+  const { container } = render(<OwnerDigestMetricGrid report={report} />);
+  expect(container.querySelector("#owner-digest-metric-rake_retained_vnd dd")?.textContent).toBe("Chưa xác định");
+  expect(container.querySelector("#owner-digest-metric-service_fee_vnd dd")?.textContent).toBe("0 ₫");
+  expect(container.querySelector("#owner-digest-metric-rake_retained_vnd dt")?.textContent).toContain("Thiếu giá đã ghi nhận khi đăng ký.");
+});
 it("provides a focusable source destination for every AI metric citation", async () => {
   const report = parseOwnerDailyDigestArtifact(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A }));
   const { container } = render(<OwnerDigestMetricGrid report={report} />);

@@ -21,6 +21,7 @@
         "entries": "จำนวนรายการเข้าแข่ง",
         "staff": "พนักงาน",
         "rake_retained_vnd": "เรคที่คงไว้",
+        "service_fee_vnd": "ค่าบริการ",
         "fnb_net_revenue_vnd": "รายได้อาหารและเครื่องดื่ม",
         "pending_liabilities_vnd": "หนี้สินค้างจ่าย",
         "payroll_provisional_vnd": "เงินเดือนประมาณการ"

@@ -18,6 +18,7 @@ function request(value: unknown = intent, auth: string | null = "Bearer UNIT_CAL
 function harness() {
   const state = { status: "absent", beginStatus: "reserved", revoked: false, authActive: true, changedActor: false, lostAck: false,
     missingBackend: false, commitDenied: false, malformedState: false, rateLimited: false,
+    canonical: null as unknown, canonicalDenied: false, canonicalMissing: false,
     providerError: null as Error | null, onGenerate: null as null | (() => void), onCommit: null as null | (() => void),
     row: { artifact_id: artifactId, club_id: clubId, business_date: intent.businessDate, generated_at: "2026-12-06T12:00:00Z", content_sha256: intent.sourceSha256,
       money_state: "PROVISIONAL", freshness_state: "PARTIAL", registrations: 12, attendance: 10, entries: 11, staff_count: 2,
@@ -33,6 +34,11 @@ function harness() {
     const body = options?.body ? JSON.parse(String(options.body)) : {};
     calls.push({ path, body, auth: new Headers(options?.headers).get("Authorization") ?? "" });
     if (path === "/auth/v1/user") return state.authActive ? json({ id: state.changedActor ? jobId : actorId }) : json({}, 401);
+    if (path.endsWith("/get_owner_daily_digest_v3")) {
+      if (state.canonicalDenied) return json({}, 403);
+      if (state.canonicalMissing) return json({ code: "PGRST202" }, 404);
+      return json({ version: "owner-digest-read-v3", artifact: state.canonical, latestRun: null });
+    }
     if (path === "/rest/v1/owner_daily_digest_reports") return json(state.revoked ? [] : [state.row]);
     if (path.endsWith("/get_owner_daily_digest_ai_v1")) return state.missingBackend ? json({}, 404) : json(payload());
     if (path.endsWith("/begin_owner_daily_digest_ai_v1")) {
@@ -47,7 +53,7 @@ function harness() {
     }
     return json({}, 500);
   };
-  const generate = vi.fn(async () => {
+  const generate = vi.fn(async (_context: unknown) => {
     if (state.providerError) throw state.providerError;
     state.onGenerate?.(); return { narrative, receipt };
   });
@@ -57,6 +63,38 @@ function harness() {
   const mutations = () => calls.filter(call => /\/(begin|finish)_owner_daily_digest_ai_v1$/.test(call.path));
   return { state, calls, payload, fetchImpl, generate, providerFactory, handler, mutations };
 }
+it("uses the exact authenticated V3 artifact and gives the provider no invented unknown value", async () => {
+  const h = harness(), metrics = Object.fromEntries(Object.entries({
+    registrations: 12, attendance: 10, entries: 11, staff: 2, rake_retained_vnd: 100000, service_fee_vnd: 2000,
+    fnb_net_revenue_vnd: 0, pending_liabilities_vnd: 500000, payroll_provisional_vnd: 300000,
+  }).map(([key, value]) => [key, { state: "AVAILABLE", value: value as number | null, reasonCodes: [] as string[] }]));
+  metrics.rake_retained_vnd = { state: "UNAVAILABLE", value: null, reasonCodes: ["UNVERIFIED_REGISTRATION_PRICE"] };
+  h.state.canonical = { artifact_type: "OWNER_DAILY_DIGEST", schema_version: 3, artifact_id: artifactId, club_id: clubId,
+    generated_at: h.state.row.generated_at, content_sha256: intent.sourceSha256, content_payload: {
+      version: "owner-digest-source-facts-v3", clubId, businessDate: intent.businessDate, moneyState: "PROVISIONAL", freshnessState: "PARTIAL",
+      sourceAsOf: "2026-12-06T11:59:00Z", windowStartUtc: "2026-12-05T23:00:00Z", windowEndUtc: "2026-12-06T23:00:00Z",
+      effectiveTimezone: "Asia/Ho_Chi_Minh", metrics,
+    } };
+  expect((await h.handler(request())).status).toBe(200);
+  expect(h.generate.mock.calls[0][0]).toMatchObject({ provider: { metrics: { service_fee_vnd: 2000 }, unavailableMetrics: { rake_retained_vnd: ["UNVERIFIED_REGISTRATION_PRICE"] } } });
+  expect(JSON.stringify(h.generate.mock.calls[0][0])).not.toContain('"rake_retained_vnd":100000');
+  expect(h.calls.filter(x => x.path === "/rest/v1/owner_daily_digest_reports")).toHaveLength(0);
+  for (const call of h.calls.filter(x => x.path.endsWith("/get_owner_daily_digest_v3"))) {
+    expect(call.auth).toBe("Bearer UNIT_CALLER");
+    expect(call.body).toEqual({ p_club_id: clubId, p_business_date: intent.businessDate, p_artifact_id: artifactId });
+  }
+});
+it("does not fall back to legacy facts after canonical permission denial", async () => {
+  const h = harness(); h.state.canonicalDenied = true;
+  expect((await h.handler(request())).status).toBe(403);
+  expect(h.calls.filter(x => x.path === "/rest/v1/owner_daily_digest_reports")).toHaveLength(0);
+  expect(h.generate).not.toHaveBeenCalled();
+});
+it("supports the legacy artifact when the canonical RPC is genuinely absent", async () => {
+  const h = harness(); h.state.canonicalMissing = true;
+  expect((await h.handler(request())).status).toBe(200);
+  expect(h.generate).toHaveBeenCalledOnce();
+});
 it("serves preflight and rejects other methods without backend calls", async () => {
   const h = harness(); expect((await h.handler(new Request("http://localhost", { method: "OPTIONS" }))).status).toBe(204);
   expect((await h.handler(new Request("http://localhost"))).status).toBe(405); expect(h.calls).toHaveLength(0);

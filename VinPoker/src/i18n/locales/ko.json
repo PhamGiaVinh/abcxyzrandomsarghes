@@ -21,6 +21,7 @@
         "entries": "엔트리",
         "staff": "직원",
         "rake_retained_vnd": "보유 레이크",
+        "service_fee_vnd": "서비스 수수료",
         "fnb_net_revenue_vnd": "식음료 매출",
         "pending_liabilities_vnd": "미지급 부채",
         "payroll_provisional_vnd": "잠정 급여"

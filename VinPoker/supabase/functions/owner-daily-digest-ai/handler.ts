@@ -87,7 +87,7 @@ function publicState(state: Record<string, unknown>, context: DigestAiContext) {
 export function createDigestAiHandler(options: Options): (request: Request) => Promise<Response> {
   const { env } = options, fetchImpl = options.fetchImpl ?? fetch;
   const root = env.supabaseUrl.replace(/\/$/, "");
-  async function transport(path: string, auth: string, key: string, body?: unknown, signal?: AbortSignal) {
+  async function transport(path: string, auth: string, key: string, body?: unknown, signal?: AbortSignal, missingFunction = false) {
     const timeout = AbortSignal.timeout(10_000);
     let response: Response;
     try {
@@ -100,6 +100,12 @@ export function createDigestAiHandler(options: Options): (request: Request) => P
     }
     if (response.status === 401) return fail("DIGEST_AI_UNAUTHENTICATED", 401);
     if (response.status === 403) return fail("DIGEST_AI_FORBIDDEN", 403);
+    if (missingFunction && response.status === 404) {
+      let missing: unknown;
+      try { missing = await response.json(); } catch { return fail("DIGEST_AI_STORAGE_UNAVAILABLE", 503); }
+      if (["PGRST202", "42883"].includes(String(record(missing).code))) return undefined;
+      return fail("DIGEST_AI_STORAGE_UNAVAILABLE", 503);
+    }
     if (!response.ok) return fail("DIGEST_AI_STORAGE_UNAVAILABLE", 503);
     try { return await response.json(); } catch { return fail("DIGEST_AI_STORAGE_UNAVAILABLE", 503); }
   }
@@ -118,6 +124,15 @@ export function createDigestAiHandler(options: Options): (request: Request) => P
         const user = record(await transport("/auth/v1/user", auth, env.supabaseAnonKey, undefined, request.signal));
         if (!isId(user.id) || (actorId !== null && actorId !== user.id)) return fail("DIGEST_AI_UNAUTHENTICATED", 401);
         actorId = user.id;
+        // Read canonical availability under the human's current authority. Only
+        // an absent API or an exact artifact without V3 history uses the legacy path.
+        const canonical = await transport("/rest/v1/rpc/get_owner_daily_digest_v3", auth, env.supabaseAnonKey,
+          { p_club_id: intent.clubId, p_business_date: intent.businessDate, p_artifact_id: intent.artifactId }, request.signal, true);
+        if (canonical !== undefined) {
+          const envelope = record(canonical);
+          if (envelope.version !== "owner-digest-read-v3" || !("artifact" in envelope)) return fail("DIGEST_AI_STORAGE_UNAVAILABLE", 503);
+          if (envelope.artifact !== null) return buildDigestAiContext(envelope.artifact, intent);
+        }
         // Exact immutable artifact, not whichever snapshot became latest while
         // inference was pending. The existing table SELECT policy is authoritative.
         const query = new URLSearchParams({ artifact_id: `eq.${intent.artifactId}`, club_id: `eq.${intent.clubId}`, business_date: `eq.${intent.businessDate}`,
@@ -142,6 +157,7 @@ export function createDigestAiHandler(options: Options): (request: Request) => P
         return reply(publicState(existing, context));
       }
       if (!env.supabaseServiceRoleKey) return fail("DIGEST_AI_BACKEND_NOT_CONFIGURED", 503);
+      if (!Object.keys(context.provider.metrics).length) return fail("DIGEST_AI_SOURCE_UNAVAILABLE", 503);
       let provider: DigestAiProvider;
       try { provider = options.providerFactory?.() ?? createDigestAiProvider({ apiKey: env.geminiApiKey, modelId: env.modelId }); }
       catch (error) { const failure = providerFailure(error); return reply({ error: failure.code }, failure.status); }

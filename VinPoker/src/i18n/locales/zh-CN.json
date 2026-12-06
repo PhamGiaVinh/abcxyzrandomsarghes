@@ -21,6 +21,7 @@
         "entries": "参赛次数",
         "staff": "员工",
         "rake_retained_vnd": "留存抽水",
+        "service_fee_vnd": "服务费",
         "fnb_net_revenue_vnd": "餐饮收入",
         "pending_liabilities_vnd": "待付负债",
         "payroll_provisional_vnd": "暂估工资"

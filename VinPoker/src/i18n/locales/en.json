@@ -21,6 +21,7 @@
         "entries": "Entries",
         "staff": "Staff",
         "rake_retained_vnd": "Retained rake",
+        "service_fee_vnd": "Service fee",
         "fnb_net_revenue_vnd": "F&B revenue",
         "pending_liabilities_vnd": "Pending liabilities",
         "payroll_provisional_vnd": "Provisional payroll"
