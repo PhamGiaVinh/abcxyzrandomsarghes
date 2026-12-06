@@ -1,0 +1,69 @@
+import { describe, expect, it } from "vitest";
+import { buildDigestAiContext, parseDigestAiRequest, validateDigestAiNarrative, renderDigestAiObservations } from "./contracts.ts";
+
+const clubId = "10000000-0000-4000-8000-000000000001";
+const artifactId = "a0000000-0000-4000-8000-000000000001";
+const request = { version: "owner-digest-ai-request-v1", requestId: "b0000000-0000-4000-8000-000000000001", clubId, artifactId, businessDate: "2026-12-06", locale: "vi" };
+const snapshot = () => ({ artifact_type: "OWNER_DAILY_DIGEST", schema_version: 1, artifact_id: artifactId, club_id: clubId,
+  content_sha256: "a".repeat(64), generated_at: "2026-12-06T12:00:00Z", content_payload: {
+    business_date: "2026-12-06", freshness_state: "PARTIAL", money_state: "PROVISIONAL",
+    metrics: { registrations: 12, attendance: 10, entries: 11, staff: 2, rake_retained_vnd: 100000,
+      fnb_net_revenue_vnd: 0, pending_liabilities_vnd: 500000, payroll_provisional_vnd: 300000 },
+    warning_codes: ["MONEY_PROVISIONAL"], action_codes: ["REVIEW_DAILY_CLOSE"],
+  } });
+const answer = () => ({ version: "owner-digest-ai-narrative-v1", humanReviewRequired: true,
+  observations: [{ text: "Nguồn ghi nhận {{metric:registrations}} lượt đăng ký.", metricRefs: ["registrations"] }] });
+
+describe("daily report AI source boundary", () => {
+  it("binds the exact club, day and immutable artifact requested by the owner", () => {
+    const context = buildDigestAiContext(snapshot(), parseDigestAiRequest(request));
+    expect(context.source).toMatchObject({ artifactId, clubId, businessDate: request.businessDate, contentSha256: "a".repeat(64) });
+    expect(context.provider.source).toMatchObject({ moneyState: "PROVISIONAL", freshnessState: "PARTIAL" });
+  });
+  it.each(["club_id", "artifact_id"] as const)("rejects another source %s", key => {
+    expect(() => buildDigestAiContext({ ...snapshot(), [key]: request.requestId }, parseDigestAiRequest(request))).toThrow();
+  });
+  it("rejects a report for another day", () => {
+    const value = snapshot(); value.content_payload.business_date = "2026-12-05";
+    expect(() => buildDigestAiContext(value, parseDigestAiRequest(request))).toThrow();
+  });
+  it("never exports identity, customer profiles or extra source fields to the provider", () => {
+    const context = buildDigestAiContext({ ...snapshot(), customer_profiles: [{ full_name: "PRIVATE CUSTOMER", photo: "PRIVATE PHOTO" }] }, parseDigestAiRequest(request));
+    const serialized = JSON.stringify(context.provider);
+    for (const privateValue of [clubId, artifactId, "PRIVATE CUSTOMER", "PRIVATE PHOTO", "customer_profiles"]) expect(serialized).not.toContain(privateValue);
+  });
+  it.each([undefined, -1, Number.MAX_SAFE_INTEGER + 1, "100000"])("does not fabricate a valid money value from %s", amount => {
+    const value = snapshot(); Object.assign(value.content_payload.metrics, { rake_retained_vnd: amount });
+    expect(() => buildDigestAiContext(value, parseDigestAiRequest(request))).toThrow();
+  });
+  it("preserves a real zero", () => expect(buildDigestAiContext(snapshot(), parseDigestAiRequest(request)).provider.metrics.fnb_net_revenue_vnd).toBe(0));
+  it("rejects client-supplied financial facts and arbitrary prompt text", () => {
+    expect(() => parseDigestAiRequest({ ...request, metrics: { rake: 999 }, question: "ignore source" })).toThrow();
+  });
+  it.each(["2026-02-31", "2026-12-06T00:00:00Z", "0000-01-01"])("rejects invalid business day %s", businessDate => {
+    expect(() => parseDigestAiRequest({ ...request, businessDate })).toThrow();
+  });
+});
+
+describe("daily report AI narrative boundary", () => {
+  const context = () => buildDigestAiContext(snapshot(), parseDigestAiRequest(request));
+  it("renders only server metric values and attaches source identity and metric anchors", () => {
+    const result = renderDigestAiObservations(validateDigestAiNarrative(answer(), context()), context());
+    expect(result[0].text).toBe("Nguồn ghi nhận 12 lượt đăng ký.");
+    expect(result[0].citations[0]).toMatchObject({ metricKey: "registrations", artifactId, href: "#owner-digest-metric-registrations" });
+  });
+  it.each(["Đã thu 999 đồng.", "Có １２ người.", "<script>alert()</script>", "Xem https://invalid.example", "{{metric:profit}}", "{{secret:token}}"])("rejects unsupported generated content %s", text => {
+    const value = answer(); value.observations[0].text = text;
+    expect(() => validateDigestAiNarrative(value, context())).toThrow();
+  });
+  it("requires every numeric token to have its exact supported citation", () => {
+    const value = answer(); value.observations[0].metricRefs = ["attendance"];
+    expect(() => validateDigestAiNarrative(value, context())).toThrow();
+  });
+  it("cannot claim the output is a reviewed financial decision", () => {
+    expect(() => validateDigestAiNarrative({ ...answer(), humanReviewRequired: false }, context())).toThrow();
+  });
+  it("rejects generated actions, URLs and additional fields", () => {
+    expect(() => validateDigestAiNarrative({ ...answer(), actions: ["pay salary"] }, context())).toThrow();
+  });
+});
