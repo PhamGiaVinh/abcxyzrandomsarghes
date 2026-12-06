@@ -86,6 +86,15 @@ jobs:
       - name: Real AuthProvider and Storage browser recovery
         working-directory: VinPoker
         run: node tests/clubPlayerPortrait/reception.browser.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-portrait-browser.json"
+      - name: Real ReceptionWorkspace lookup browser
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.desk.browser.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-desk-state.json" "$RUNNER_TEMP/reception-desk-browser.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-desk-browser
+          path: ${{ runner.temp }}/reception-desk-browser*
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:

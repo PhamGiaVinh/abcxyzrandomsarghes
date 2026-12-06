@@ -43,6 +43,7 @@ const statements=[
  "REVOKE ALL ON FUNCTION public.reception_club_scope_v1(),public.lookup_reception_members_v1(uuid,text) FROM PUBLIC,anon,service_role;GRANT EXECUTE ON FUNCTION public.reception_club_scope_v1(),public.lookup_reception_members_v1(uuid,text) TO authenticated;",
  // Original photo acceptance deliberately ended with these APIs revoked. Restore only in this owned fixture.
  "GRANT EXECUTE ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid),public.reception_portrait_receipt_v1(uuid,uuid,uuid),public.cancel_reception_portrait_v1(uuid,uuid,uuid,uuid) TO authenticated;",
+ source('pending-migrations/20261206053751_reception_lookup_portrait_v1.sql').replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,''),
  "NOTIFY pgrst,'reload schema';",
 ];
 try{execFileSync('psql',[db.href,'-X','-q','-v','ON_ERROR_STOP=1'],{input:'BEGIN;\n'+statements.join('\n')+'\nCOMMIT;',stdio:['pipe','pipe','pipe']});console.log('Owned related Desk fixture installed from pinned source; no hosted target.');}
