@@ -14,6 +14,13 @@ on:
       - "VinPoker/scripts/ops/tests/owner-digest-source-facts-v3.sql"
       - "VinPoker/scripts/ops/owner-digest-source-facts-v3-compensation.sql"
       - "VinPoker/scripts/ops/owner-digest-ai-compensation.sql"
+      - "VinPoker/supabase/pending-migrations/20261207190000_owner_digest_publication_v3.sql"
+      - "VinPoker/supabase/pending-migrations/20261207223000_owner_digest_due_runner_v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-publication-v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-due-runner-v3.sql"
+      - "VinPoker/scripts/ops/owner-digest-publication-v3-compensation.sql"
+      - "VinPoker/scripts/ops/owner-digest-cron-v3-install-inactive.sql"
+      - "VinPoker/scripts/ops/owner-digest-scheduler-v3-compensation.sql"
   workflow_dispatch:
 
 permissions:
