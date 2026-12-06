@@ -3839,5 +3839,32 @@
     "phoneUsed": "This phone belongs to another club member. Check the guest identity.",
     "invalid": "Check the name, phone, citizen ID and reason.",
     "conflict": "The profile changed. Review the latest data before editing again."
+  },
+  "receptionCreate": {
+    "name": "Guest full name",
+    "phone": "Phone number",
+    "cccd": "Citizen ID",
+    "recover": "Check result",
+    "retry": "Retry same request",
+    "unknown": "The result is unconfirmed. Keep the request to check or retry.",
+    "storage": "Cannot access the saved request on this device. Further actions are unavailable.",
+    "title": "Create new guest profile",
+    "card": "Card code",
+    "reason": "Reason for creation",
+    "save": "Save profile and card request",
+    "scope": "For guests without a club profile. Enter or scan the chosen card code; no app account is linked automatically.",
+    "pending": "A profile creation request has an unconfirmed result.",
+    "locked": "Another window is creating a profile at this club.",
+    "unavailable": "Profile creation is not configured in this environment.",
+    "duplicate": "The card, phone or request already exists. Look up the guest before creating again.",
+    "invalid": "Check the card, name, phone, citizen ID and reason.",
+    "confirmed": "The profile and print request are saved. Paper output or handover is not confirmed.",
+    "print": "Preview and print saved card",
+    "another": "Create another guest",
+    "readError": "The profile is saved, but current data could not be loaded. Look up the guest again.",
+    "changed": "The profile or card changed. Check and record the current card before printing.",
+    "printError": "Cannot verify the data or images for printing. The saved profile is retained.",
+    "front": "Front",
+    "back": "Back"
   }
 }

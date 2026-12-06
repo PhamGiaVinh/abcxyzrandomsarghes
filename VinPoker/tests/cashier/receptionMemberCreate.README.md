@@ -35,8 +35,42 @@ created members, creation receipts and card requests. Do not remove those record
 to roll back the feature. Source is pending/unpromoted and needs final-schema
 qualification and exact approved critical release.
 
-Still open: create/recovery UI with durable device journal, confirmed-receipt card
-preview/print using current components, mobile/browser and printer acceptance,
-portrait capture/storage, app-account linking/online arrivals and boss inbox.
+The `/reception` desk now mounts a create panel with a backend/actor/club-bound
+durable journal and Web Lock. It retains uncertain requests, retries the same
+intent and supports GET-only recovery. A confirmed receipt is followed by a
+current-profile read; the form and customer card display current server values.
+The pending device journal contains entered contact/CCCD until confirmation and
+no bearer token. It is removed after a validated receipt. Creating another guest
+is a separate explicit action after confirmation.
+
+Printing requires an explicit action. Current name/card/account linkage must
+match the confirmed receipt, both before preparing assets and immediately before
+calling the browser print dialog. Unavailable metadata/images or denied current
+authority block printing while preserving the saved guest. No paper/delivery
+status is recorded. The front/back components, uploaded design renderer and
+per-device/club back/design configuration are shared with the existing cashier
+screen; its configuration semantics and four default rules are preserved.
+Screen previews scale to available width; the isolated print surfaces remain
+85.6×54mm and start at the page origin. Contact/CCCD inputs are hidden in print.
+Existing custom front-image behavior is retained; actual club designs, long-name
+truncation, physical pagination and printer alignment still need owner/device UAT.
+
+Nine creation component cases cover journal/storage/lock/receipt failure and
+current-authority print checks. A related77-case suite passed, with the19 create
+and existing cashier save-before-print cases rerun after preview changes.25new
+labels exist in all six locales; previous translations are preserved. Native App
+browser F at1280/390 creates a guest, holds the response after commit, closes and
+reopens retained storage, recovers without resubmission, and dispatches virtual
+print only after a click. It verifies current guest/form, shared default/custom
+back config, whole-card screen preview, two CR80 surfaces and hidden contact
+inputs. Failed C/D harness/print-layout runs and intermediate E are retained.
+Evidence: local `v03-reception-create/create-browser-f.json`,
+`create-fullapp-browser-result.json`, print-layout JSON and PNGs. A stubbed
+window.print proves dispatch and DOM/media behavior, never physical paper.
+
+Still open: completed-receipt history/reprint entry after closing a settled flow,
+existing-guest card operations, actual creation multi-tab/late-revocation browser
+coverage, physical/device printer acceptance, portrait capture/storage,
+app-account linking/online arrivals and boss inbox. Exact UI-head CI is pending.
 Do not use the cashier-only bulk sync path or auto-merge guests by name/CCCD.
 This preparation does not complete reception/V03 or the full operating goal.

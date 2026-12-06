@@ -3839,5 +3839,32 @@
     "phoneUsed": "Số điện thoại đã thuộc hồ sơ khác trong CLB. Kiểm tra lại khách.",
     "invalid": "Thông tin chưa hợp lệ. Kiểm tra họ tên, điện thoại, CCCD và lý do.",
     "conflict": "Hồ sơ đã thay đổi. Kiểm tra dữ liệu mới trước khi sửa lại."
+  },
+  "receptionCreate": {
+    "name": "Họ tên khách",
+    "phone": "Số điện thoại",
+    "cccd": "CCCD",
+    "recover": "Kiểm tra kết quả",
+    "retry": "Thử lại cùng yêu cầu",
+    "unknown": "Chưa xác nhận được kết quả. Giữ nguyên yêu cầu để kiểm tra hoặc thử lại.",
+    "storage": "Không truy cập được bản lưu yêu cầu trên thiết bị. Chưa thể tiếp tục.",
+    "title": "Tạo hồ sơ khách mới",
+    "card": "Mã thẻ",
+    "reason": "Lý do tạo hồ sơ",
+    "save": "Lưu hồ sơ và ghi nhận thẻ",
+    "scope": "Dành cho khách chưa có hồ sơ tại CLB. Nhập hoặc quét mã thẻ đã chọn; không tự liên kết tài khoản app.",
+    "pending": "Có yêu cầu tạo hồ sơ chưa xác nhận kết quả.",
+    "locked": "Một cửa sổ khác đang tạo hồ sơ tại CLB này.",
+    "unavailable": "Tính năng tạo hồ sơ chưa được cấu hình tại môi trường này.",
+    "duplicate": "Mã thẻ, số điện thoại hoặc yêu cầu đã tồn tại. Tra cứu khách trước khi tạo lại.",
+    "invalid": "Kiểm tra mã thẻ, họ tên, điện thoại, CCCD và lý do.",
+    "confirmed": "Hồ sơ và yêu cầu in đã được lưu. Chưa xác nhận thẻ đã in hoặc bàn giao.",
+    "print": "Xem và in thẻ đã lưu",
+    "another": "Tạo khách khác",
+    "readError": "Đã lưu hồ sơ nhưng chưa tải được dữ liệu mới nhất. Hãy tra cứu lại.",
+    "changed": "Hồ sơ hoặc thẻ đã thay đổi. Kiểm tra và ghi nhận thẻ hiện tại trước khi in.",
+    "printError": "Chưa xác minh được dữ liệu hoặc hình ảnh để in. Hồ sơ đã lưu vẫn được giữ.",
+    "front": "Mặt trước",
+    "back": "Mặt sau"
   }
 }

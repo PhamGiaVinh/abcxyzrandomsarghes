@@ -14,6 +14,8 @@ import MemberCardBackPreview, { CardBackData } from "./MemberCardBackPreview";
 import QrScanDialog from "./QrScanDialog";
 import CardIssuanceActions from "./CardIssuanceActions";
 import type {CardIssuanceReceipt} from "@/lib/memberCardIssuance";
+import {DEFAULT_RULES,backStorageKey,designStorageKey,loadBackCfg,loadDesignCfg,type DesignCfg} from "@/lib/memberCardPresentation";
+import CustomCardImage from "./CustomMemberCardImage";
 
 interface Props {
   clubIds: string[];
@@ -66,50 +68,6 @@ function parseScannedText(raw: string): Scanned {
 
 function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
-}
-
-const DEFAULT_RULES = [
-  "Xuất trình thẻ khi vào CLB.",
-  "Không cho mượn hoặc chuyển nhượng thẻ.",
-  "Báo mất trong 24h để được cấp lại.",
-  "Tuân thủ nội quy và hướng dẫn của CLB.",
-].join("\n");
-
-const backStorageKey = (clubId: string) => `cashier:card-back:${clubId}`;
-const designStorageKey = (clubId: string) => `cashier:card-design:${clubId}`;
-type BackCfg = { rules: string; hotline: string; address: string };
-type DesignCfg = { frontUrl?: string | null; backUrl?: string | null };
-
-function loadBackCfg(clubId: string, fallbackAddress?: string | null): BackCfg {
-  try {
-    const raw = localStorage.getItem(backStorageKey(clubId));
-    if (raw) return JSON.parse(raw) as BackCfg;
-  } catch {
-    /* ignore */
-  }
-  return { rules: DEFAULT_RULES, hotline: "", address: fallbackAddress ?? "" };
-}
-
-function loadDesignCfg(clubId: string): DesignCfg {
-  try {
-    const raw = localStorage.getItem(designStorageKey(clubId));
-    if (raw) return JSON.parse(raw) as DesignCfg;
-  } catch {
-    /* ignore */
-  }
-  return {};
-}
-
-/** Renders a custom uploaded card image at CR80 size (85.6×54mm). */
-function CustomCardImage({ url, label }: { url: string; label: string }) {
-  return (
-    <div
-      className="overflow-hidden shadow-xl"
-      style={{ width: "85.6mm", height: "54mm", borderRadius: "3mm", background: "#fff" }}
-    >
-      <img src={url} alt={label} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
-    </div>
-  );
 }
 
 export default function CardReissueTab({ clubIds, clubs }: Props) {
