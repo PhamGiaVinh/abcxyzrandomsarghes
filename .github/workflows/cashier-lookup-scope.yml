@@ -14,12 +14,16 @@ on:
       - 'VinPoker/src/components/cashier/CardIssuanceActions*'
       - 'VinPoker/src/lib/memberCardIssuance*'
       - 'VinPoker/src/components/reception/**'
+      - 'VinPoker/src/components/players/ClubPlayerPortrait*'
       - 'VinPoker/src/pages/ReceptionWorkspace*'
       - '.github/workflows/cashier-lookup-scope.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  reception-portrait-browser:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reception-portrait-storage.yml
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

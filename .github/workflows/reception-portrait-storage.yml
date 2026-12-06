@@ -1,0 +1,98 @@
+name: Reception portrait Storage acceptance
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - ".github/workflows/reception-portrait-storage.yml"
+      - "VinPoker/tests/clubPlayerPortrait/**"
+      - "VinPoker/supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql"
+      - "VinPoker/supabase/pending-migrations/*reception*.sql"
+      - "VinPoker/supabase/pending-migrations/20261206011500_member_card_issuance_v1.sql"
+      - "VinPoker/supabase/pending-migrations/20261206021000_member_handoff_v1.sql"
+      - "VinPoker/supabase/pending-migrations/20261206050000_reception_staff_v1.sql"
+      - "VinPoker/supabase/pending-tests/reception_portrait_sessions_v1_revoke_rollback.sql"
+      - "VinPoker/supabase/pending-tests/reception_portrait_receipt_v1_revoke_rollback.sql"
+      - "VinPoker/supabase/pending-tests/reception_portrait_cancel_v1_revoke_rollback.sql"
+      - "VinPoker/supabase/pending-tests/reception_lookup_portrait_v1_revoke_rollback.sql"
+permissions:
+  contents: read
+jobs:
+  reception-storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v2
+        with:
+          version: 2.101.0
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - name: Start owned disposable Supabase
+        run: |
+          mkdir "$RUNNER_TEMP/reception-portrait-stack"
+          cd "$RUNNER_TEMP/reception-portrait-stack"
+          supabase init
+          supabase start --exclude analytics,edge-runtime,imgproxy,inbucket,meta,realtime,studio,vector > "$RUNNER_TEMP/reception-portrait-start.log" 2>&1
+          umask 077
+          supabase status -o json > "$RUNNER_TEMP/reception-portrait-local.json"
+      - name: Verify Reception role on real Auth and Storage
+        working-directory: VinPoker
+        run: |
+          db=$(jq -er '.DB_URL | select(startswith("postgresql://postgres:postgres@127.0.0.1:"))' "$RUNNER_TEMP/reception-portrait-local.json")
+          api=$(jq -er '.API_URL | select(. == "http://127.0.0.1:54321")' "$RUNNER_TEMP/reception-portrait-local.json")
+          psql "$db" -X -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA floor_private' -f tests/clubPlayerPortrait/club-fixture.sql
+          node tests/clubPlayerPortrait/reception.foundation.setup.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-full-package-setup.json"
+          psql "$db" -X -v ON_ERROR_STOP=1 -c "INSERT INTO floor_private.club_portrait_storage_origin(origin) VALUES ('$api');" \
+            -c "NOTIFY pgrst, 'reload schema';"
+          for _ in {1..30}; do
+            if curl --silent --fail -o /dev/null -H "apikey: $(jq -r .ANON_KEY "$RUNNER_TEMP/reception-portrait-local.json")" "$api/rest/v1/"; then break; fi
+            sleep 1
+          done
+          node tests/clubPlayerPortrait/reception.storage.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-portrait-probe.json"
+      - name: Verify full package and restore declared TEST APIs after recovery
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.desk.setup.mjs "$RUNNER_TEMP/reception-portrait-local.json"
+      - name: Verify actual Reception lookup portrait projection
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.lookup.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-desk-proof.json" "$RUNNER_TEMP/reception-desk-state.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-desk-proof
+          path: ${{ runner.temp }}/reception-desk-proof*
+          if-no-files-found: ignore
+      - name: Install existing browser test dependencies in disposable runner
+        working-directory: VinPoker
+        run: |
+          npm ci --ignore-scripts
+          npx --no-install playwright install --with-deps chromium
+      - name: Real AuthProvider and Storage browser recovery
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.browser.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-portrait-browser.json"
+      - name: Real ReceptionWorkspace lookup browser
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.desk.browser.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-desk-state.json" "$RUNNER_TEMP/reception-desk-browser.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-desk-browser
+          path: ${{ runner.temp }}/reception-desk-browser*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-portrait-browser
+          path: ${{ runner.temp }}/reception-portrait-browser*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-portrait-storage-probe
+          path: |
+            ${{ runner.temp }}/reception-portrait-probe.json
+            ${{ runner.temp }}/reception-full-package-setup.json
+          if-no-files-found: ignore

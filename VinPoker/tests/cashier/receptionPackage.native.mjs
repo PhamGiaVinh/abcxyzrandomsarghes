@@ -1,0 +1,17 @@
+// Full pending package bridge after the existing creation suite; real RPCs only.
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+export async function receptionPackageBridgeAcceptance({rpc,sql,users,club,other,proof}){
+ const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.data));return r.data;};
+ const member=sql(`SELECT member_id FROM public.member_creation_requests WHERE club_id='${club}' AND intent->>'member_card_id'='TEST-CREATE-001'`);assert.match(member,/^[0-9a-f-]{36}$/);
+ const args={p_club_id:club,p_member_id:member};
+ const profile=ok(await rpc(users.cashier,'get_reception_member_profile_v1',args));assert.equal(profile.full_name,'TEST Later Edited');assert.equal(profile.player_user_id,null);
+ const found=ok(await rpc(users.cashier,'lookup_reception_members_v1',{p_club_id:club,p_term:'TEST-CREATE-001'}));assert.equal(found.hits.length,1);assert.equal(found.hits[0].id,member);assert.equal(found.hits[0].full_name,profile.full_name);assert.equal(found.hits[0].avatar_url,null);proof('full_package_created_member_lookup_matches_current_profile_by_exact_card');
+ const cards=ok(await rpc(users.cashier,'list_reception_member_card_history_v1',args));assert.equal(cards.events.length,1);assert.equal(cards.events[0].member.id,member);assert.equal(cards.events[0].member.full_name,'TEST New Guest');assert.equal(cards.events[0].member.member_card_id,'TEST-CREATE-001');proof('full_package_card_history_retains_creation_snapshot_after_profile_edit');
+ const history=ok(await rpc(users.cashier,'list_reception_profile_history_v1',args));assert.equal(history.events.length,1);assert.equal(history.events[0].before.full_name,'TEST New Guest');assert.equal(history.events[0].after.full_name,profile.full_name);proof('full_package_profile_history_connects_same_member_before_and_after');
+ const task=ok(await rpc(users.cashier,'create_member_handoff_v1',{...args,p_request_id:randomUUID(),p_note:'TEST full package next shift',p_priority:'urgent',p_target_shift:'TEST next shift'}));assert.equal(task.member_id,member);assert.equal(task.club_id,club);
+ const claim=ok(await rpc(users.cashier,'transition_member_handoff_v1',{...args,p_task_id:task.id,p_request_id:randomUUID(),p_expected_revision:task.revision,p_action:'claim'}));
+ const done=ok(await rpc(users.cashier,'transition_member_handoff_v1',{...args,p_task_id:task.id,p_request_id:randomUUID(),p_expected_revision:claim.revision,p_action:'complete'}));assert.equal(done.status,'done');assert.equal(sql(`SELECT member_id::text||'|'||status FROM public.member_handoff_tasks WHERE id='${task.id}'`),member+'|done');proof('full_package_same_created_customer_handoff_claim_complete_commits');
+ for(const name of ['get_reception_member_profile_v1','list_reception_member_card_history_v1','list_reception_profile_history_v1'])assert.equal((await rpc(users.foreign,name,args)).status,403);assert.equal((await rpc(users.cashier,'lookup_reception_members_v1',{p_club_id:other,p_term:'TEST-CREATE-001'})).status,403);proof('full_package_cross_department_reader_and_foreign_club_remain_denied');
+ assert.equal(sql(`SELECT count(*) FROM public.member_creation_requests WHERE club_id='${club}' AND member_id='${member}'`),'1');assert.equal(sql(`SELECT count(*) FROM public.member_card_issuance_requests WHERE club_id='${club}' AND member_id='${member}'`),'1');proof('full_package_read_and_handoff_do_not_duplicate_member_or_card_receipts');
+}
