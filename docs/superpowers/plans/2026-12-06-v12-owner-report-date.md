@@ -1,0 +1,11 @@
+# V12 — exact-day owner report selection
+
+The current report pages only request the latest digest, although the existing server read RPC and adapter already support a business date. Owner review and later AI explanation need the same exact club/day/snapshot, including a clear empty result when that day has no report.
+
+Add the date filter to the shared report view and wire it to both primary and Ops pages through the URL. Preserve the selected date when changing the authorized club. Only the explicit latest action clears it. Reject impossible calendar dates before requesting data; apply the same calendar contract to artifact dates. Keep the existing server amounts, RPC, scope authority and financial-source links. Scope rendered report state by club/date and retire late responses, so old-day data cannot appear under a new date selection.
+
+The default DEV route deliberately uses synthetic fixtures. Make that fixture return no report for days it does not contain; never fabricate historical reports by changing a fixture date. Mocked page integration and responsive shared-component tests are UI evidence, not genuine Auth/database acceptance.
+
+Eleven new behavioral tests fail before implementation. All 36 digest tests then pass, with scoped TypeScript, targeted ESLint, read-boundary/credential guards and production build. Actual Chromium rendering at 390/1280 uses existing project CSS/i18n and original fixture data: selected day, empty day, explicit latest and no horizontal overflow. All three new labels have six locale values. Existing build warnings (chunk sizes, mixed static/dynamic imports) and locale duplicate `feed` keys are outside this diff.
+
+This is read-only display of the existing server contract: no authorization, business writer, money calculation, database, Edge or feature-flag change. Release may follow the standing frontend permission after required CI and target revision verification. Do not call the full V12 complete: AI generation/storage, report-source citations and final authenticated owner acceptance remain open. Source tracing found the immutable snapshot generator in archived historical source and an existing Gemini Series provider with a different response contract; do not replay archived migrations or pretend the metric-only digest is a generated narrative.
