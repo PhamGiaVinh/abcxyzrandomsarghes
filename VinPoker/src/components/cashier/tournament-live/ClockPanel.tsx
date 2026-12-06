@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { waitForManualPlayerResponse } from '@/lib/floorManualPlayerIntent';
 import { Button } from "@/components/ui/button";
@@ -45,8 +46,8 @@ interface ClockData {
 
 export function ClockPanel({ tournamentId, refreshTrigger }: { tournamentId: string; refreshTrigger?: number }) {
   const { t } = useTranslation();
-  const { user } = useAuth();
-  const identity = JSON.stringify([user?.id, tournamentId]);
+  const { user, session } = useAuth();
+  const identity = JSON.stringify([user?.id, sessionReadEpoch(session), tournamentId]);
   const identityRef = useRef({ identity, generation: 0 });
   if (identityRef.current.identity !== identity) {
     identityRef.current = { identity, generation: identityRef.current.generation + 1 };
