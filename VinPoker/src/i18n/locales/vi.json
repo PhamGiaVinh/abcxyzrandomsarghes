@@ -3873,7 +3873,13 @@
     "title": "Cấp lại thẻ",
     "reason": "Lý do cấp lại thẻ",
     "save": "Ghi nhận thẻ",
-    "historyScope": "Lịch sử bên dưới là 50 yêu cầu gần nhất của CLB. Ghi nhận xong, bấm xem và in riêng.",
+    "historyScope": "Ghi nhận yêu cầu mới hoặc mở lịch sử riêng của khách. Chọn chứng từ, rồi bấm xem và in.",
     "unavailable": "Chưa xác minh được hồ sơ hoặc chứng từ thẻ. Hãy thử lại."
+  },
+  "receptionCardHistory": {
+    "title": "Lịch sử thẻ của khách",
+    "more": "Tải thêm lịch sử",
+    "empty": "Khách chưa có yêu cầu thẻ.",
+    "select": "Chọn chứng từ để in"
   }
 }

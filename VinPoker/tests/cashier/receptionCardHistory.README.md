@@ -32,7 +32,13 @@ Recovery revokes the new reader, retains the audit guard/index and compares full
 member/receipt fingerprints unchanged. A denied authenticated call proves revoke.
 
 Evidence lives in local e05-final-journey-20261130/v03-reception-card-history.
-This is a synthetic schema clone and native backend proof. Frontend pagination,
-historical receipt selection/current-profile print checks, real browser/native
-cross-layer proof and exact full CI are separate unfinished work. This backend
+This is a synthetic schema clone. ReceptionCardHistoryPanel now mounts below
+the selected customer card operation panel. It loads only on opening, validates
+the exact scope/receipt/cursor, rejects repeated pages, distinguishes unavailable
+from empty and drops results after session/scope replacement. Cancelled records
+cannot be selected for printing. Explicit selection of a historical actor receipt
+uses ReceptionCardPrintPanel and its current-profile checks before dispatch.
+Reception hides the legacy club50 list via an optional default-true prop; Cashier
+retains its existing history.98 related component/library cases passed.
+Current UI-head full CI and actual browser cross-layer proof are tracked separately. This backend
 slice does not complete reception/V03 or the full Goal0–6/E01–E10/V01–V16.

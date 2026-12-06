@@ -3873,7 +3873,13 @@
     "title": "Reissue card",
     "reason": "Reason for card reissue",
     "save": "Record card request",
-    "historyScope": "History below shows the latest 50 club requests. Preview and print separately after confirmation.",
+    "historyScope": "Record a new request or open this guest’s history. Select a receipt, then preview and print.",
     "unavailable": "The profile or card receipt could not be verified. Please retry."
+  },
+  "receptionCardHistory": {
+    "title": "Guest card history",
+    "more": "Load more history",
+    "empty": "This guest has no card requests.",
+    "select": "Select receipt for printing"
   }
 }
