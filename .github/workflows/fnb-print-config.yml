@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'VinPoker/src/components/fnb/FnbReceiptDialog*'
+      - 'VinPoker/src/components/fnb/FnbAuditedPrintPanel*'
+      - 'VinPoker/src/components/fnb/FnbReceiptSheet*'
       - 'VinPoker/src/hooks/useFnbPrintConfiguration*'
       - 'VinPoker/src/lib/fnbPrintConfig*'
       - 'VinPoker/src/lib/fnbPrintJobIntent*'
@@ -27,6 +29,6 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx vitest run src/hooks/useFnbPrintConfiguration.test.tsx src/lib/fnbPrintConfig.test.ts src/lib/fnbReceipt.test.ts src/components/fnb/FnbReceiptDialog.test.tsx src/hooks/useFnbPrintJobs.test.tsx src/lib/fnbPrintJobIntent.test.ts --maxWorkers=1 --minWorkers=1
+      - run: npx vitest run src/hooks/useFnbPrintConfiguration.test.tsx src/lib/fnbPrintConfig.test.ts src/lib/fnbReceipt.test.ts src/components/fnb/FnbReceiptDialog.test.tsx src/components/fnb/FnbAuditedPrintPanel.test.tsx src/hooks/useFnbPrintJobs.test.tsx src/lib/fnbPrintJobIntent.test.ts --maxWorkers=1 --minWorkers=1
       - run: npx tsc -p tsconfig.fnb-print-config.json --noEmit
       - run: npm run build
