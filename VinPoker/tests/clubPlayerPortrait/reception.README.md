@@ -1,3 +1,33 @@
+# Current qualification — 2026-12-06
+
+Product lookup f2679365f76abd19d2c376832cd5bb53c3bfd56b, latest TEST driver
+b8eb7ef86849a84c979cbc182a1f1c02389f00e9. CI47616457120 and full App
+verify47616457200 succeeded. Earlier open UI/wait/cancellation notes below
+are historical; use current ledger and the qualifications below.
+
+The related-schema CLI run verifies36 actual portrait API cases,4 lookup/recovery
+cases,6 image browser cases (including2 controlled actual two-tab cases), and4
+lookup browser cases (2 component entry plus2 ordinary main/App/Router/Layout
+/reception cases). The App cases restore the actual password-login session,
+search duplicate-name manual/linked guests, verify current club photo/profile
+fallback, navigate via the Operations menu, switch club and reload. No photo
+writes occur during lookup. The operator page hides player bottom navigation.
+
+Artifacts are under v03-reception-portraits in the existing external evidence
+root. Full App shell requests for unrelated minimal-fixture tables/functions
+are recorded as failed endpoints, never replaced by fake successful responses.
+This is actual route coverage on a RELATED TEST schema, not final420/421 schema,
+production rollout, device camera or physical printing acceptance. No hosted
+apply/Edge/flag/merge is authorized by these results.
+
+Pending migrations still require catalog/body/owner checks and final promotion
+order. Source dependency order is recorded externally, not executable timestamp
+replay. In particular card-history010524 requires card011500/profile073000 and
+portrait021814 requires reception050000. Existing normalize_phone must match
+qualified base catalog; never replay its historical-never-replay archive.
+
+--- Historical development notes retained ---
+
 # Current checkpoint: Reception portrait UI and real Storage
 
 Backend eff46077 passed20 real local Auth/PostgREST/Storage cases, including exact own-upload receipts after replacement and observed read/publication lock waits. Run47603367453; six runtime owner/definer/body pins match. Keep the earlier missing404 and midwait revoke200 failures as RED evidence.
