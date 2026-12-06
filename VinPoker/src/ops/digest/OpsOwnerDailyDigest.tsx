@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import { OwnerDailyDigestView, type OwnerDigestViewState } from "@/ops/digest/OwnerDailyDigestView";
 import {
   loadOwnerDailyDigestReport,
+  isOwnerDigestReportDate,
   type OwnerDailyDigestReadSource,
 } from "@/ops/digest/ownerDailyDigestReadAdapter";
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const capabilities = useOpsCapabilities();
   const { selectedClubId } = useOpsWorkspace();
   const allowedClubIds = capabilities.moduleClubIds("daily-digest");
@@ -18,17 +20,22 @@ export default function OpsOwnerDailyDigest() {
     ? selectedClubId
     : null;
   const [state, setState] = useState<OwnerDigestViewState>({ kind: "loading" });
+  const [stateScope, setStateScope] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
+  const reportDate = searchParams.get("date");
+  const dateValid = reportDate === null || isOwnerDigestReportDate(reportDate);
+  const readScope = JSON.stringify([clubId, reportDate]);
 
   useEffect(() => {
-    if (!clubId || capabilities.loading || capabilities.scopeError) return;
+    if (!clubId || capabilities.loading || capabilities.scopeError || !dateValid) return;
     let current = true;
     setRefreshing(true);
     setState({ kind: "loading" });
+    setStateScope(readScope);
 
     void resolveReadSource()
-      .then((source) => loadOwnerDailyDigestReport(source, { clubId }))
+      .then((source) => loadOwnerDailyDigestReport(source, { clubId, ...(reportDate !== null ? { reportDate } : {}) }))
       .then((report) => {
         if (current) setState(report ? { kind: "ready", report } : { kind: "empty" });
       })
@@ -46,14 +53,18 @@ export default function OpsOwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [capabilities.loading, capabilities.scopeError, clubId, revision]);
+  }, [capabilities.loading, capabilities.scopeError, clubId, revision, dateValid, readScope, reportDate]);
 
   const clubName = capabilities.clubs.find((club) => club.id === clubId)?.name ?? "CLB đã chọn";
 
   return (
     <OwnerDailyDigestView
       clubName={clubName}
-      state={capabilities.scopeError ? { kind: "error", code: "OWNER_DIGEST_SCOPE_UNAVAILABLE" } : state}
+      state={capabilities.scopeError ? { kind: "error", code: "OWNER_DIGEST_SCOPE_UNAVAILABLE" }
+        : !dateValid ? { kind: "error", code: "OWNER_DIGEST_DATE_MALFORMED" }
+        : stateScope === readScope ? state : { kind: "loading" }}
+      reportDate={reportDate}
+      onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
       refreshing={refreshing}
       environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
       onRefresh={() => setRevision((value) => value + 1)}

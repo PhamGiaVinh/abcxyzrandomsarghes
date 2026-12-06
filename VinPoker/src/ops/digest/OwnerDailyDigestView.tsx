@@ -9,7 +9,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { OwnerDigestMetricGrid } from "@/ops/digest/OwnerDigestMetricGrid";
-import type { OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
+import { isOwnerDigestReportDate, type OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
+import { useTranslation } from "react-i18next";
 
 export type OwnerDigestViewState =
   | { kind: "loading" }
@@ -25,6 +26,8 @@ export function OwnerDailyDigestView({
   environmentLabel,
   onRefresh,
   onChangeClub,
+  reportDate = null,
+  onReportDateChange,
 }: {
   clubName: string;
   state: OwnerDigestViewState;
@@ -32,7 +35,10 @@ export function OwnerDailyDigestView({
   environmentLabel?: string;
   onRefresh: () => void;
   onChangeClub?: () => void;
+  reportDate?: string | null;
+  onReportDateChange?: (value: string | null) => void;
 }) {
+  const { t } = useTranslation();
   const report = state.kind === "ready" ? state.report : null;
   return (
     <div className="min-w-0 space-y-4" data-owner-digest-report>
@@ -73,6 +79,25 @@ export function OwnerDailyDigestView({
           </div>
         )}
       </header>
+
+      {onReportDateChange && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[#07100c] px-4 py-3">
+          <label htmlFor="owner-digest-date" className="text-sm font-semibold text-[#d7e3dc]">
+            {t("ownerDigest.dateLabel", "Ngày báo cáo")}
+          </label>
+          <input id="owner-digest-date" type="date" value={isOwnerDigestReportDate(reportDate) ? reportDate : ""}
+            onChange={event => onReportDateChange(event.target.value || null)}
+            aria-invalid={reportDate !== null && !isOwnerDigestReportDate(reportDate)}
+            className="min-h-11 min-w-0 rounded-xl border border-emerald-300/20 bg-[#0b1711] px-3 text-sm text-white [color-scheme:dark] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300" />
+          <button type="button" disabled={reportDate === null} onClick={() => onReportDateChange(null)}
+            className="min-h-11 rounded-xl border border-white/10 px-3 text-sm text-[#d7e3dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50">
+            {t("ownerDigest.latest", "Mới nhất")}
+          </button>
+          {reportDate !== null && !isOwnerDigestReportDate(reportDate) && <p role="alert" className="w-full text-sm text-amber-200">
+            {t("ownerDigest.invalidDate", "Ngày báo cáo không hợp lệ.")}
+          </p>}
+        </div>
+      )}
 
       {state.kind === "loading" && <LoadingState />}
       {state.kind === "empty" && <MessageState icon={CalendarDays} title="Chưa có báo cáo cho ngày này" body="Digest chưa tạo snapshot. Hệ thống không hiển thị số 0 thay cho dữ liệu chưa có." />}

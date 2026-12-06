@@ -40,6 +40,7 @@ export async function loadOwnerDailyDigestReport(
   source: OwnerDailyDigestReadSource,
   input: OwnerDailyDigestReadInput,
 ): Promise<OwnerDailyDigestReport | null> {
+  if (input.reportDate !== undefined) dateOnly(input.reportDate, "OWNER_DIGEST_DATE_MALFORMED");
   const artifact = await source.getLatest(input);
   if (artifact === null) return null;
   const report = parseOwnerDailyDigestArtifact(artifact);
@@ -119,10 +120,16 @@ function uuid(value: unknown, code: string): string {
 }
 
 function dateOnly(value: unknown, code: string): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) {
+  if (!isOwnerDigestReportDate(value)) {
     throw new OwnerDailyDigestReadError(code);
   }
   return value;
+}
+
+export function isOwnerDigestReportDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value) || value < "0001-01-01") return false;
+  const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
 }
 
 function dateTime(value: unknown, code: string): string {

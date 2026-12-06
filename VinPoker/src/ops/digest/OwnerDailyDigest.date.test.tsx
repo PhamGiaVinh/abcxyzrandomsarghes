@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({ read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user, isClubOwner: true, loading: false }) }));
+vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({ useOpsCapabilities: () => ({
+  moduleClubIds: () => ["10000000-0000-4000-8000-000000000001"],
+  clubs: [{ id: "10000000-0000-4000-8000-000000000001", name: "TEST A" }], loading: false,
+}) }));
+vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({ useOpsWorkspace: () => ({ selectedClubId: "10000000-0000-4000-8000-000000000001" }) }));
+vi.mock("./ownerDailyDigestFixtures", async (original) => ({
+  ...await original<object>(),
+  ownerDailyDigestFixtureSource: { getLatest: state.read },
+  ownerDailyDigestFixtureClubScopeSource: { listClubs: state.clubs },
+}));
+import OwnerDailyDigest from "@/pages/OwnerDailyDigest";
+import OpsOwnerDailyDigest from "./OpsOwnerDailyDigest";
+import { loadOwnerDailyDigestReport, parseOwnerDailyDigestArtifact } from "./ownerDailyDigestReadAdapter";
+const original = await vi.importActual<typeof import("./ownerDailyDigestFixtures")>("./ownerDailyDigestFixtures");
+const club = original.OWNER_DIGEST_TEST_CLUB_A;
+const baseline = await original.ownerDailyDigestFixtureSource.getLatest({ clubId: club });
+function artifact(date: string, clubId = club) {
+  const copy = structuredClone(baseline) as { club_id: string; content_payload: { business_date: string } };
+  copy.club_id = clubId; copy.content_payload.business_date = date; return copy;
+}
+beforeEach(() => {
+  state.read.mockReset().mockImplementation(async ({ clubId, reportDate }) => artifact(reportDate ?? "2026-08-10", clubId));
+  state.clubs.mockReset().mockResolvedValue([{ id: club, name: "TEST A" }, { id: original.OWNER_DIGEST_TEST_CLUB_B, name: "TEST B" }]);
+});
+afterEach(cleanup);
+function mount(kind: "primary" | "ops", date: string) {
+  return render(<MemoryRouter initialEntries={[`/daily-digest?club=${club}&date=${date}`]}>
+    {kind === "primary" ? <OwnerDailyDigest /> : <OpsOwnerDailyDigest />}
+  </MemoryRouter>);
+}
+it.each(["primary", "ops"] as const)("%s reads and links the exact requested business date", async kind => {
+  mount(kind, "2026-08-09");
+  const link = await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  expect(state.read).toHaveBeenCalledWith({ clubId: club, reportDate: "2026-08-09" });
+  expect(screen.getByLabelText("Ngày báo cáo")).toHaveValue("2026-08-09");
+  expect(link).toHaveAttribute("href", `/club/admin/finance?club=${club}&from=2026-08-09&to=2026-08-09`);
+});
+it.each(["primary", "ops"] as const)("%s retires a delayed previous date after changing the selection", async kind => {
+  let finishOld!: (value: unknown) => void;
+  state.read.mockReturnValueOnce(new Promise(resolve => { finishOld = resolve; }));
+  mount(kind, "2026-08-08");
+  await waitFor(() => expect(state.read).toHaveBeenCalled());
+  fireEvent.change(screen.getByLabelText("Ngày báo cáo"), { target: { value: "2026-08-09" } });
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  await act(async () => { finishOld(artifact("2026-08-08")); });
+  expect(screen.getByRole("link", { name: "Đối chiếu tài chính ngày này" })).toHaveAttribute("href", expect.stringContaining("from=2026-08-09"));
+});
+it.each(["primary", "ops"] as const)("%s shows an empty day without substituting the latest report", async kind => {
+  state.read.mockResolvedValue(null);
+  mount(kind, "2026-08-09");
+  await screen.findByText("Chưa có báo cáo cho ngày này");
+  expect(state.read).toHaveBeenCalledWith({ clubId: club, reportDate: "2026-08-09" });
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+});
+it.each(["primary", "ops"] as const)("%s rejects an impossible date without reading a replacement report", async kind => {
+  mount(kind, "2026-02-31");
+  await screen.findByText("Ngày báo cáo không hợp lệ.");
+  expect(state.read).not.toHaveBeenCalled();
+});
+it("keeps the requested date when selecting another authorized club", async () => {
+  mount("primary", "2026-08-09");
+  fireEvent.change(await screen.findByLabelText("CLB đang xem"), { target: { value: original.OWNER_DIGEST_TEST_CLUB_B } });
+  await waitFor(() => expect(state.read).toHaveBeenCalledWith({ clubId: original.OWNER_DIGEST_TEST_CLUB_B, reportDate: "2026-08-09" }));
+});
+it("clears the explicit day only when the operator chooses the latest report", async () => {
+  mount("primary", "2026-08-09");
+  fireEvent.click(await screen.findByRole("button", { name: "Mới nhất" }));
+  await waitFor(() => expect(state.read).toHaveBeenCalledWith({ clubId: club }));
+});
+it("rejects impossible request and artifact dates at the existing read boundary", async () => {
+  await expect(loadOwnerDailyDigestReport({ getLatest: state.read }, { clubId: club, reportDate: "2026-02-31" })).rejects.toThrow("OWNER_DIGEST_DATE_MALFORMED");
+  expect(state.read).not.toHaveBeenCalled();
+  expect(() => parseOwnerDailyDigestArtifact(artifact("2026-02-31"))).toThrow("OWNER_DIGEST_DATE_MALFORMED");
+});
