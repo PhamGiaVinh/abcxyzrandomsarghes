@@ -14,7 +14,7 @@ const results=[];let browser,stage='setup',diagnostics={};
 // Never apply this TEST restoration to a hosted project.
 const server=spawn(process.platform==='win32'?'node.exe':'node',['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5610','--strictPort'],{stdio:'ignore',env:{...process.env,VITE_SUPABASE_URL:api.href.replace(/\/$/,''),VITE_SUPABASE_PUBLISHABLE_KEY:env.ANON_KEY,VITE_CLUB_PLAYER_PORTRAITS:'true'}});
 try{
- sql("GRANT EXECUTE ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid),public.reception_portrait_receipt_v1(uuid,uuid,uuid) TO authenticated");
+ sql("GRANT EXECUTE ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid),public.reception_portrait_receipt_v1(uuid,uuid,uuid),public.cancel_reception_portrait_v1(uuid,uuid,uuid,uuid) TO authenticated");
  let ready=false;for(let i=0;i<80;i++){try{ready=(await fetch(app+'/tests/clubPlayerPortrait/browser.fixture.html')).ok;if(ready)break;}catch{}await new Promise(r=>setTimeout(r,250));}assert(ready,'owned Vite fixture ready');
  browser=await chromium.launch({headless:true});
  for(const [label,viewport] of [['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}]]){
