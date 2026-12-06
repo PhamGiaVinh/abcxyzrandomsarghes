@@ -31,7 +31,7 @@ export function FnbAuditedPrintPanel({scope,config}:{scope:PrintScope;config:{re
   }finally{if(!called)win.close();busy.current=false;if(alive.current)setPrinting(false);}
  };
  const locked=jobs.busy||printing,grant=current?.events.some(e=>e.type==='dispatch_authorized')??false,browser=current?.events.some(e=>e.type==='browser_dialog_opened')??false;
- const pending=jobs.pending,canContinue=!!pending&&['created','claiming'].includes(pending.stage)&&job?.requestId===pending.intent.requestId&&!grant&&!jobs.observation;
+ const pending=jobs.pending,canContinue=!!pending&&['created','claiming'].includes(pending.stage)&&job?.requestId===pending.intent.requestId&&!grant&&!jobs.observation&&jobs.error!=='fnbPrintJob.rejected';
  return <section className="space-y-4 rounded-lg border border-border p-3" aria-label={t('fnbPrintJob.title')}>
   <h3 className="font-semibold">{t('fnbPrintJob.title')}</h3><p className="text-xs text-muted-foreground">{t('fnbPrintJob.noPaperProof')}</p>
   <Button variant="outline" disabled={locked} onClick={()=>void jobs.recover()}>{t('fnbPrintJob.recover')}</Button>

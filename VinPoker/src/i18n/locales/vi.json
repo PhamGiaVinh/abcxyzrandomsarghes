@@ -3763,6 +3763,7 @@
     "auditUnknown": "Chưa xác minh nhật ký. Chỉ đối chiếu, không in lại để sửa nhật ký.",
     "createdRecovered": "Đã khôi phục lượt in. Kiểm tra bản lưu rồi bấm tiếp tục.",
     "createUnknown": "Chưa thấy kết quả tạo lượt. Chỉ đối chiếu hoặc gửi lại cùng mã.",
+    "rejected": "Hệ thống đã từ chối yêu cầu vì đơn hoặc cấu hình đã thay đổi. Lần gửi này chưa gọi lệnh in. Kiểm tra dữ liệu và đối chiếu yêu cầu cũ.",
     "grantUnknown": "Chưa xác định bước gửi in. Kiểm tra nhật ký và giấy; không tự gửi lại.",
     "pending": "Còn yêu cầu chưa đối chiếu. Không tạo mã mới.",
     "reviewed": "Đã giữ nguyên lịch sử; yêu cầu cũ không tự gửi lại.",

@@ -46,6 +46,15 @@ it('never prints after a lost dispatch grant ACK and requires explicit review be
  await act(async()=>result.current.recover());await act(async()=>result.current.continuePrint(native));expect(native).not.toHaveBeenCalled();expect(events).toHaveLength(1);expect(result.current.pending?.stage).toBe('claiming');
  await act(async()=>result.current.reviewed());expect(readPrintJournal(localStorage,scope)?.stage).toBe('settled');
 });
+it.each(['create','claim'])('shows a definite %s rejection separately from an unknown transport result and never prints',async phase=>{
+ const actual=h.rpc.getMockImplementation()!;h.rpc.mockImplementation((name:string,args:Args)=>name===(phase==='create'?'fnb_create_print_job_v1':'fnb_claim_print_dispatch_v1')?Promise.resolve({data:null,error:{code:'22023',message:'fnb_print_order_unavailable'},status:400}):actual(name,args));
+ const {result}=mount();await waitFor(()=>expect(result.current.loading).toBe(false));const native=vi.fn(async()=>{});await act(async()=>result.current.start(draft,native));expect(native).not.toHaveBeenCalled();expect(result.current.error).toBe('fnbPrintJob.rejected');expect(events).toHaveLength(0);expect(result.current.pending?.stage).toBe(phase==='create'?'creating':'claiming');
+ await act(async()=>result.current.recover());if(phase==='create')expect(result.current.error).toBe('fnbPrintJob.rejected');expect(native).not.toHaveBeenCalled();expect(result.current.pending?.stage).toBe(phase==='create'?'creating':'claiming');
+});
+it('does not treat an uncertain server failure as proof that dispatch was rejected',async()=>{
+ const actual=h.rpc.getMockImplementation()!;h.rpc.mockImplementation((name:string,args:Args)=>name==='fnb_claim_print_dispatch_v1'?Promise.resolve({data:null,error:{code:'22023',message:'fnb_print_order_unavailable'},status:500}):actual(name,args));
+ const {result}=mount();await waitFor(()=>expect(result.current.loading).toBe(false));const native=vi.fn(async()=>{});await act(async()=>result.current.start(draft,native));expect(result.current.error).toBe('fnbPrintJob.grantUnknown');expect(native).not.toHaveBeenCalled();expect(result.current.pending?.stage).toBe('claiming');
+});
 it('an observation ACK loss recovers the exact event without calling native print again',async()=>{
  h.failEvent=true;const {result}=mount();await waitFor(()=>expect(result.current.loading).toBe(false));const native=vi.fn(async()=>{});await act(async()=>result.current.start(draft,native));
  expect(native).toHaveBeenCalledOnce();expect(readPrintJournal(localStorage,scope)?.stage).toBe('settled');expect(h.rpc.mock.calls.filter(c=>c[0]==='fnb_record_print_observation_v1')).toHaveLength(1);

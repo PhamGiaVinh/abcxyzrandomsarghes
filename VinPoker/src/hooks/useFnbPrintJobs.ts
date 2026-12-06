@@ -9,6 +9,7 @@ type Journal=ReturnType<typeof readPrintJournal>;type Observation=ReturnType<typ
 type State={key:string;loading:boolean;verified:boolean;blocked:boolean;busy:boolean;accessDenied:boolean;error:string|null;history:PrintJobReceipt[];current:PrintJobReceipt|null;pending:Journal;observation:Observation};
 type NativePrint=(job:PrintJob)=>Promise<void>;
 class AccessDenied extends Error{}
+class RejectedRequest extends Error{constructor(){super('fnbPrintJob.rejected');}}
 /** Caller remounts on credential replacement. No credentials or receipt PII are journaled.
  * NativePrint is the ONLY print entry. A false/undefined result does not prove
  * nothing printed: the native call may have succeeded with its audit ACK lost.
@@ -20,7 +21,9 @@ export function useFnbPrintJobs(scope:PrintScope){
  const alive=useRef<{key:string}|null>(null),writing=useRef(false),readEpoch=useRef(0);
  type Life={key:string};const live=(token:Life)=>alive.current===token&&token.key===key;
  const patch=(token:Life,change:Partial<State>)=>{if(live(token))setState(old=>({...old,key,...change}));};
- const call=async(name:string,args:Record<string,unknown>)=>{const r=await waitForManualPlayerResponse(rpc(name,args));if(r.error){if(r.status===401||r.status===403||(r.error as {code?:unknown}).code==='42501')throw new AccessDenied();throw Error('fnbPrintJob.unknown');}return r.data;};
+ const call=async(name:string,args:Record<string,unknown>)=>{const r=await waitForManualPlayerResponse(rpc(name,args));if(r.error){const e=r.error as {code?:unknown;message?:unknown};if(r.status===401||r.status===403||e.code==='42501')throw new AccessDenied();
+  if(r.status===400&&e.code==='22023'&&['fnb_print_order_unavailable','fnb_print_receipt_changed','fnb_print_config_changed'].includes(String(e.message)))throw new RejectedRequest();
+  throw Error('fnbPrintJob.unknown');}return r.data;};
  const auth={p_club_id:scope.clubId,p_expected_actor:scope.actorId};
  const slots=()=>({pending:readPrintJournal(localStorage,scope),observation:readPrintObservation(localStorage,scope)});
  const refreshSlots=(token:Life)=>{const s=slots();patch(token,{pending:s.pending?.stage==='settled'?null:s.pending,observation:s.observation?.state==='settled'?null:s.observation});return s;};
@@ -50,7 +53,7 @@ export function useFnbPrintJobs(scope:PrintScope){
   if(s.pending&&s.pending.stage!=='settled'){
    const i=s.pending.intent;let receipt=await exact(i.requestId);if(!live(token))return;owns(i);
    if(!receipt.job&&retry&&s.pending.stage==='creating'){
-    try{await call('fnb_create_print_job_v1',createArgs(i));}catch(e){if(e instanceof AccessDenied)throw e;}receipt=await exact(i.requestId);
+    try{await call('fnb_create_print_job_v1',createArgs(i));}catch(e){if(e instanceof AccessDenied||e instanceof RejectedRequest)throw e;}receipt=await exact(i.requestId);
    }
    if(!live(token))return;owns(i);if(!receipt.job){patch(token,{error:'fnbPrintJob.createUnknown'});return;}
    if(!matchPrintIntent(receipt.job,i))throw Error('fnbPrintJob.invalid');adopt(token,receipt);
@@ -85,7 +88,7 @@ export function useFnbPrintJobs(scope:PrintScope){
   const current=await exact(i.requestId);if(!live(token))return false;owns(i);if(!current.job||!matchPrintIntent(current.job,i))throw Error('fnbPrintJob.invalid');adopt(token,current);
   if(current.events.some(e=>e.type==='dispatch_authorized')){patch(token,{error:'fnbPrintJob.grantUnknown'});return false;}
   advance(token,i,'claiming');let raw:unknown;
-  try{raw=await call('fnb_claim_print_dispatch_v1',{...auth,p_job_id:current.job.id});}catch(e){if(e instanceof AccessDenied)throw e;patch(token,{error:'fnbPrintJob.grantUnknown'});return false;}
+  try{raw=await call('fnb_claim_print_dispatch_v1',{...auth,p_job_id:current.job.id});}catch(e){if(e instanceof AccessDenied||e instanceof RejectedRequest)throw e;patch(token,{error:'fnbPrintJob.grantUnknown'});return false;}
   if(!live(token))return false;owns(i);const receipt=parsePrintJobReceipt(raw,scope,i.requestId);if(!receipt.job||!matchPrintIntent(receipt.job,i))throw Error('fnbPrintJob.invalid');adopt(token,receipt);
   if((raw as {dispatch_granted?:unknown}).dispatch_granted!==true){patch(token,{error:'fnbPrintJob.grantUnknown'});return false;}
   if(!receipt.events.some(e=>e.type==='dispatch_authorized'&&e.reportedBy===scope.actorId))throw Error('fnbPrintJob.invalid');
@@ -96,7 +99,7 @@ export function useFnbPrintJobs(scope:PrintScope){
  const start=(draft:Pick<PrintIntent,'configRevision'|'copyNumbers'|'originalJobId'>,native:NativePrint)=>run(async token=>{
   if(!state.verified||state.loading||state.accessDenied)return false;const s=refreshSlots(token);if(s.pending?.stage!=='settled'&&s.pending||s.observation?.state==='pending'){patch(token,{error:'fnbPrintJob.pending'});return false;}
   const intent:PrintIntent={...scope,...draft,requestId:crypto.randomUUID()};persistPrintJournal(localStorage,intent,'creating');refreshSlots(token);let raw:unknown,confirmed=false;
-  try{raw=await call('fnb_create_print_job_v1',createArgs(intent));confirmed=(raw as {replayed?:unknown}).replayed===false;}catch(e){if(e instanceof AccessDenied)throw e;}
+  try{raw=await call('fnb_create_print_job_v1',createArgs(intent));confirmed=(raw as {replayed?:unknown}).replayed===false;}catch(e){if(e instanceof AccessDenied||e instanceof RejectedRequest)throw e;}
   if(!live(token))return false;owns(intent);const receipt=confirmed?parsePrintJobReceipt(raw,scope,intent.requestId):await exact(intent.requestId);
   if(!live(token))return false;owns(intent);if(!receipt.job){patch(token,{error:'fnbPrintJob.createUnknown'});return false;}if(!matchPrintIntent(receipt.job,intent))throw Error('fnbPrintJob.invalid');adopt(token,receipt);advance(token,intent,'created');
   if(!confirmed){patch(token,{error:'fnbPrintJob.createdRecovered'});return false;}return dispatch(token,intent,native);

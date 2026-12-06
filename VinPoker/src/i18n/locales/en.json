@@ -3763,6 +3763,7 @@
     "auditUnknown": "Audit outcome is unknown. Reconcile only; do not reprint to repair the audit.",
     "createdRecovered": "Print job recovered. Review the frozen copy before continuing.",
     "createUnknown": "Create outcome is unknown. Reconcile or retry only the same key.",
+    "rejected": "The server rejected this request because the order or configuration changed. This attempt did not call print. Check the data and review the existing request.",
     "grantUnknown": "Dispatch outcome is uncertain. Review history and paper; do not auto-resend.",
     "pending": "An intent needs reconciliation. Do not create a new key.",
     "reviewed": "History retained; the old intent will not auto-resend.",
