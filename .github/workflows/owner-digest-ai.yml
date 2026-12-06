@@ -21,6 +21,10 @@ on:
       - "VinPoker/scripts/ops/owner-digest-publication-v3-compensation.sql"
       - "VinPoker/scripts/ops/owner-digest-cron-v3-install-inactive.sql"
       - "VinPoker/scripts/ops/owner-digest-scheduler-v3-compensation.sql"
+      - "VinPoker/supabase/pending-migrations/20261208003000_owner_digest_inapp_delivery_v3.sql"
+      - "VinPoker/scripts/ops/tests/owner-digest-inapp-delivery-v3.sql"
+      - "VinPoker/scripts/ops/owner-digest-inapp-v3-install-inactive.sql"
+      - "VinPoker/scripts/ops/owner-digest-inapp-v3-compensation.sql"
   workflow_dispatch:
 
 permissions:

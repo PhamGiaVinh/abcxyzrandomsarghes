@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { playSuccessSound, playErrorSound, playWarningSound, playInfoSound, playAlertSound } from "@/lib/notifySound";
 import i18n from "@/i18n";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
+import { isOwnerDigestReportDate } from "@/ops/digest/ownerDailyDigestReadAdapter";
 
 export type NotificationType =
   | "deal_committed"
@@ -57,7 +58,14 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   result_disputed: () => "/staking/my-deals",
   release_requested: () => "/staking/portfolio",
   payout_executed: () => "/staking/portfolio",
-  system_announcement: () => "/",
+  system_announcement: (data) => {
+    const isUuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+    if (data.kind !== "owner_daily_digest_ready_v3" || !isUuid(data.club_id) || !isUuid(data.artifact_id)
+      || !isUuid(data.event_id) || !isOwnerDigestReportDate(data.business_date)
+      || typeof data.revision !== "number" || !Number.isSafeInteger(data.revision) || data.revision<1) return "/";
+    // Notification data selects a route only; the report rechecks current club authority.
+    return `/club/admin/daily-digest?club=${data.club_id}&date=${data.business_date}`;
+  },
   schedule_updated: () => "/",
   club_schedule_updated: () => "/",
   registration_confirmed: () => "/",
