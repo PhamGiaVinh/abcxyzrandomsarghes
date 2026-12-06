@@ -7,18 +7,12 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 
-type Profile={club_id:string;member_id:string;full_name:string|null;phone:string|null;cccd:string|null;member_card_id:string;player_user_id:string|null;version:string};
+import {isReceptionMemberProfile as profile,isReceptionProfileVersion as version,isReceptionUuid as uuid,type ReceptionMemberProfile as Profile} from './receptionProfileContract';
 type Receipt={id:string;club_id:string;member_id:string;actor_id:string;request_id:string;reason:string;before:Profile;after:Profile};
 type Event=Receipt&{created_at:string};
 type Cursor={id:string;created_at:string};
 type Intent={actor:string;club:string;member:string;args:{p_club_id:string;p_member_id:string;p_request_id:string;p_expected_version:string;p_full_name:string;p_phone:string|null;p_cccd:string|null;p_reason:string}};
 type Props={clubId:string;memberId:string;onCurrent:(profile:Profile)=>void;onUnavailable:()=>void};
-const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
-const version=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
-function profile(v:unknown,club:string,member:string):v is Profile{
- const p=v as Profile;return !!p&&p.club_id===club&&p.member_id===member&&version(p.version)&&typeof p.member_card_id==='string'
-  &&['full_name','phone','cccd','player_user_id'].every(k=>p[k as keyof Profile]===null||typeof p[k as keyof Profile]==='string');
-}
 function receipt(v:unknown,club:string,member:string):v is Receipt{
  const r=v as Receipt;return !!r&&uuid(r.id)&&uuid(r.request_id)&&typeof r.actor_id==='string'&&r.club_id===club&&r.member_id===member
   &&typeof r.reason==='string'&&r.reason.length>0&&r.reason.length<=2000&&profile(r.before,club,member)&&profile(r.after,club,member)
