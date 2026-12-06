@@ -8,6 +8,8 @@ on:
       - "VinPoker/vitest.owner-digest-ai.config.ts"
       - "VinPoker/deno.json"
       - "VinPoker/deno.lock"
+      - "VinPoker/supabase/pending-migrations/20261206173000_owner_daily_digest_ai_v1.sql"
+      - "VinPoker/scripts/ops/owner-digest-ai-compensation.sql"
   workflow_dispatch:
 
 permissions:
@@ -35,9 +37,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.8.0
-      - name: Check native Edge core without remote imports
+      - name: Check native Edge entrypoint without remote imports
         working-directory: VinPoker
         run: >-
           deno check --frozen --no-remote --config deno.json --lock deno.lock
-          supabase/functions/owner-daily-digest-ai/contracts.ts
-          supabase/functions/owner-daily-digest-ai/provider.ts
+          supabase/functions/owner-daily-digest-ai/index.ts

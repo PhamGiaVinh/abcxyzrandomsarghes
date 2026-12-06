@@ -8,9 +8,11 @@ export type DigestAiLocale = "vi" | "en" | "zh-CN" | "ko" | "ja" | "th";
 export interface DigestAiRequest {
   version: typeof DIGEST_AI_REQUEST_VERSION;
   requestId: string;
+  action: "read" | "generate";
   clubId: string;
   artifactId: string;
   businessDate: string;
+  sourceSha256: string;
   locale: DigestAiLocale;
 }
 export interface DigestAiContext {
@@ -57,10 +59,12 @@ function codes(value: unknown): string[] {
 }
 export function parseDigestAiRequest(value: unknown): DigestAiRequest {
   const row = record(value);
-  exactKeys(row, ["version", "requestId", "clubId", "artifactId", "businessDate", "locale"]);
+  exactKeys(row, ["version", "requestId", "action", "clubId", "artifactId", "businessDate", "sourceSha256", "locale"]);
   if (row.version !== DIGEST_AI_REQUEST_VERSION) return invalid("DIGEST_AI_INVALID_VERSION");
+  if (typeof row.sourceSha256 !== "string" || !/^[0-9a-f]{64}$/i.test(row.sourceSha256)) return invalid("DIGEST_AI_INVALID_SOURCE_HASH");
   return { version: DIGEST_AI_REQUEST_VERSION, requestId: uuid(row.requestId), clubId: uuid(row.clubId),
     artifactId: uuid(row.artifactId), businessDate: date(row.businessDate),
+    action: enumValue(row.action, ["read", "generate"] as const), sourceSha256: row.sourceSha256.toLowerCase(),
     locale: enumValue(row.locale, ["vi", "en", "zh-CN", "ko", "ja", "th"] as const) };
 }
 // Only the authorized server artifact enters here, never request-supplied facts.
@@ -70,6 +74,7 @@ export function buildDigestAiContext(value: unknown, request: DigestAiRequest): 
   const artifactId = uuid(artifact.artifact_id), clubId = uuid(artifact.club_id), businessDate = date(payload.business_date);
   if (artifactId !== request.artifactId || clubId !== request.clubId || businessDate !== request.businessDate) return invalid("DIGEST_AI_SOURCE_CHANGED");
   if (typeof artifact.content_sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(artifact.content_sha256)) return invalid("DIGEST_AI_INVALID_SOURCE_HASH");
+  if (artifact.content_sha256.toLowerCase() !== request.sourceSha256) return invalid("DIGEST_AI_SOURCE_CHANGED");
   if (typeof artifact.generated_at !== "string" || !Number.isFinite(Date.parse(artifact.generated_at))) return invalid("DIGEST_AI_INVALID_GENERATED_AT");
   const metrics = Object.fromEntries(DIGEST_AI_METRICS.map(key => {
     const amount = rawMetrics[key];

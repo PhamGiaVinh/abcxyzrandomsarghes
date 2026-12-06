@@ -3,7 +3,7 @@ import { buildDigestAiContext, parseDigestAiRequest, validateDigestAiNarrative, 
 
 const clubId = "10000000-0000-4000-8000-000000000001";
 const artifactId = "a0000000-0000-4000-8000-000000000001";
-const request = { version: "owner-digest-ai-request-v1", requestId: "b0000000-0000-4000-8000-000000000001", clubId, artifactId, businessDate: "2026-12-06", locale: "vi" };
+const request = { version: "owner-digest-ai-request-v1", action: "generate", sourceSha256: "a".repeat(64), requestId: "b0000000-0000-4000-8000-000000000001", clubId, artifactId, businessDate: "2026-12-06", locale: "vi" };
 const snapshot = () => ({ artifact_type: "OWNER_DAILY_DIGEST", schema_version: 1, artifact_id: artifactId, club_id: clubId,
   content_sha256: "a".repeat(64), generated_at: "2026-12-06T12:00:00Z", content_payload: {
     business_date: "2026-12-06", freshness_state: "PARTIAL", money_state: "PROVISIONAL",
@@ -26,6 +26,9 @@ describe("daily report AI source boundary", () => {
   it("rejects a report for another day", () => {
     const value = snapshot(); value.content_payload.business_date = "2026-12-05";
     expect(() => buildDigestAiContext(value, parseDigestAiRequest(request))).toThrow();
+  });
+  it("rejects a changed source hash even when the artifact identity matches", () => {
+    expect(() => buildDigestAiContext({ ...snapshot(), content_sha256: "b".repeat(64) }, parseDigestAiRequest(request))).toThrow("DIGEST_AI_SOURCE_CHANGED");
   });
   it("never exports identity, customer profiles or extra source fields to the provider", () => {
     const context = buildDigestAiContext({ ...snapshot(), customer_profiles: [{ full_name: "PRIVATE CUSTOMER", photo: "PRIVATE PHOTO" }] }, parseDigestAiRequest(request));

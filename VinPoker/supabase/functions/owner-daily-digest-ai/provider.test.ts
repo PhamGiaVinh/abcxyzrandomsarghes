@@ -8,7 +8,7 @@ const context = () => buildDigestAiContext({ artifact_type: "OWNER_DAILY_DIGEST"
     business_date: "2026-12-06", money_state: "PROVISIONAL", freshness_state: "PARTIAL", warning_codes: [], action_codes: [],
     metrics: { registrations: 12, attendance: 10, entries: 11, staff: 2, rake_retained_vnd: 100000,
       fnb_net_revenue_vnd: 0, pending_liabilities_vnd: 500000, payroll_provisional_vnd: 300000 },
-  } }, parseDigestAiRequest({ version: "owner-digest-ai-request-v1", requestId: "b0000000-0000-4000-8000-000000000001",
+  } }, parseDigestAiRequest({ version: "owner-digest-ai-request-v1", action: "generate", sourceSha256: "a".repeat(64), requestId: "b0000000-0000-4000-8000-000000000001",
     clubId, artifactId, businessDate: "2026-12-06", locale: "vi" }));
 const narrative = { version: "owner-digest-ai-narrative-v1", humanReviewRequired: true,
   observations: [{ text: "Nguồn ghi nhận {{metric:registrations}} lượt đăng ký.", metricRefs: ["registrations"] }] };

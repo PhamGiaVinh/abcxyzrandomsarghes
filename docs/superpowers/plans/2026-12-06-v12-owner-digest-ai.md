@@ -1,6 +1,6 @@
 # V12 — generated daily explanations tied to an immutable source
 
-Status: implementation in progress, CRITICAL package not ready for release. The contract/provider core is implemented; there is no Edge entrypoint, durable storage or owner UI consumer yet. Do not describe this as a working daily AI report.
+Status: backend implemented and qualified on owned TEST, CRITICAL package not ready for release. Contract/provider, native Edge entrypoint, authorized handler, durable storage protocol and compensation now exist. Owner UI, real external inference and production release remain open. Do not describe this as a working owner-facing daily AI report.
 
 ## Evidence and existing boundaries
 
@@ -12,7 +12,7 @@ Status: implementation in progress, CRITICAL package not ready for release. The 
 
 ## Implemented core
 
-`owner-daily-digest-ai/contracts.ts` parses a strict owner intent (request, club, artifact, business day, locale). It accepts facts only from the authorized server artifact and verifies all source identities, source hash, states and safe nonnegative integral metrics. The provider projection contains only allowlisted aggregate fields; no club/user/artifact UUIDs, names, photos or extra profile fields are exported.
+`owner-daily-digest-ai/contracts.ts` parses exactly eight owner-intent fields: version, action (read/generate), requestId, clubId, artifactId, businessDate, sourceSha256 and locale. It accepts facts only from the authorized server artifact and verifies all source identities, expected source hash, states and safe nonnegative integral metrics. The provider projection contains only allowlisted aggregate fields; no club/user/artifact UUIDs, names, photos or extra profile fields are exported.
 
 The generated narrative has bounded observations, exact metric-token citations and a mandatory human-review marker. Literal numeric claims, unknown tokens, mismatched references, extra actions, URLs, markup and control characters are rejected. Values and citation identities are attached from the source after validation. This does not prove all qualitative prose true: keep the model policy, source status display and human review requirement. Never call these constraints a proof against every hallucination.
 
@@ -20,7 +20,24 @@ The generated narrative has bounded observations, exact metric-token citations a
 
 Checks: 34 Node/Vitest tests pass, native Deno check passes offline and targeted ESLint passes. The first two runs used the app-only Vitest include list and collected zero tests; preserve them as invalid harness attempts, never as RED. The provider's missing-module run is a collection failure, not a semantic regression. A deliberate identity-guard negative control produces exactly three identity/date failures; the source was restored and all tests passed afterward. The later lint-only control-character expression change was checked again. No production source was ever running during this negative control.
 
-## Required next implementation, in dependency order
+## Backend milestone — 2026-12-07
+
+`handler.ts` validates a genuine GoTrue session, reads the exact artifact by ID under the human's existing RLS, and distinguishes read from explicit generation. It reserves through the authenticated RPC, calls the provider only for a new reservation, independently validates the response, and commits through the service-only RPC. It rechecks source/current authority after inference and before returning. Unknown commit acknowledgment returns an error; a subsequent read recovers the saved result without another paid inference. Missing model/key returns unavailable before reservation. No default model or production test-provider switch exists.
+
+Pending migration `20261206173000_owner_daily_digest_ai_v1.sql` adds private immutable request/event history and a fenced generation head. It guards actual source read-function/helper/policy fingerprints and collisions. Accepted narratives cannot be overwritten. Authenticated get/begin and service-only finish preserve owner, super-admin and explicit scoped club-admin policy. Permission checks run again after relevant row/advisory waits. Lease is 60 seconds; failed/expired attempts require a new explicit request identity. Budgets are five reservations per actor/club and twenty per club per ten minutes. Read/cache hits do not consume them. Compensation revokes only the three new public entrypoints while retaining all source and AI history.
+
+Evidence directory: `D:/Quy-trinh-hud-scale-evidence/e05-final-journey-20261130/v12-digest-ai`.
+
+- 58 focused Node tests passed (35 contract/provider, 23 handler), targeted ESLint and native offline Deno entrypoint check passed. Core harness mistakes/negative-control evidence above remain historical, not relabeled.
+- `storage-da-runtime.json`: actual GoTrue/PostgREST/Postgres, four actors/two clubs, duplicate/concurrent nonce, browser commit denial, retry/late completion, real elapsed lease, role loss during inference and observed lock waits, immutable history and durable budget. Forty-four selected source/business tables unchanged.
+- `handler-db-runtime.json` remains FAIL_RETAINED: a TCP-destroy experiment unexpectedly returned HTTP 200 instead of the asserted 503; the mechanism was not established. Earlier cached/source/tenant/concurrency cases in that run remain scoped evidence. Never relabel the whole run PASS or replay its completed writes.
+- `handler-dc-runtime.json`: actual native handler/provider adapter with owned HTTP model double, real Auth/REST/DB. A gateway consumed a true SQL commit then returned 503; the next read recovered exactly one accepted result with one inference. Ownership revoked while provider waited produced no successful result. Forty-four selected source/business tables unchanged. This is not real Gemini inference or browser acceptance.
+- `storage-compensation-owned-check.json`: exact compensation guards/revokes passed inside a rolled-back owned transaction, all history hashes unchanged.
+- `storage-collision-authority-negative-controls.json`: duplicate apply and deliberately drifted policy both rejected by unchanged guards; transaction restored policy and created no AI table. The first checker incorrectly expected psql exit 1 rather than any nonzero guarded failure; that harness error is retained separately.
+
+Synthetic reports in the owned clone are not reconciled real operational-day totals. No production DB/Edge/flag has changed. Bind all native evidence hashes to the final commit before handing over this milestone.
+
+## Implementation sequence (steps 1–4 and scoped part of 6 implemented; UI next)
 
 1. Inspect current main and retain the single writer. Add a new uniquely named pending migration; check catalog collision and the actual report/read-policy/helper metadata. Never change an old migration, baseline hash, scope rule or receipt guard to make it pass.
 2. Add durable AI generation state keyed by source artifact, locale and prompt contract. Keep accepted narratives immutable and preserve append-only attempt/outcome history. An authenticated owner intent reserves one bounded inference lease; duplicate requests return existing running/ready state rather than starting another paid inference. An expired/failed attempt requires an explicit retry with a new identity; a late previous attempt must not replace the new one. Bound repeated attempts using the existing project rate-policy pattern, with a documented limit and truthful retry response.
@@ -31,5 +48,7 @@ Checks: 34 Node/Vitest tests pass, native Deno check passes offline and targeted
 7. Add the focused CI and native checks, review the complete source/DB/Edge/flag package and rollback that preserves snapshots and accepted narratives. Only then prepare the exact CRITICAL release approval package under AGENTS.md. No production DB/Edge/flag activation before that approval. Reuse valid old tests; do not repeat prior Floor, F&B or date-selector cases unnecessarily.
 
 Keep V12 and the complete Goal0–6/E01–E10/V01–V16 open until authenticated web behavior and the approved final revision prove the requirements. This core checkpoint is progress toward the full feature, not a replacement acceptance scope.
+
+Next writer must preserve the exact tested migration and backend source unless a concrete new failure requires changes. First add sourceSha256 to the existing report parser without breaking legacy source reports that lack an AI-compatible hash. Add metric DOM anchors and one shared AI section to both primary/Ops report consumers, using the existing SDK/auth context. Never import server-only provider/handler modules into the browser. Validate returned artifact/club/day/hash/locale identity against the current display, retire requests on source/auth-context changes, and render only the server-projected observations/citations. Read on view; generate only on an explicit click. Poll only an active visible pending result, stop on scope changes/unmount, preserve the request ID for ambiguous-ACK recovery, and require a new explicit ID for retry after a terminal failure. Show unavailable, pending, failed, source/model timestamps and human review in all six locales. Test actual components plus an owned production-build browser flow because DEV report fixtures do not prove real Auth/DB behavior. No actual provider call until an explicitly configured allowed model/key and cost scope exist.
 
 API references consulted: [Google structured output](https://aistudio.google.com/docs/structured-output), [Google generation config schema](https://googleapis.github.io/js-genai/release_docs/interfaces/types.GenerationConfig.html). Structured output still requires independent semantic/source validation.
