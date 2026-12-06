@@ -63,6 +63,8 @@ describe('notification destinations match active routes',()=>{
       expect(routeForNotification({type:'system_announcement',data:{...data,...change}})).toBe('/');
     }
     expect(routeForNotification({type:'system_announcement',data:{url:'https://bad.example'}})).toBe('/');
+    expect(()=>routeForNotification({type:'system_announcement',data:null})).not.toThrow();
+    expect(routeForNotification({type:'system_announcement',data:null})).toBe('/');
   });
   for(const type of ['schedule_updated','club_schedule_updated','registration_confirmed','tournament_created'] as const){
     it(`${type} opens the current tournament list route`,()=>{
