@@ -95,6 +95,7 @@ const statements=[
  "ALTER TABLE public.club_members ADD CONSTRAINT reception_package_fixture_card UNIQUE(club_id,member_card_id);",
  "ALTER TABLE public.clubs ADD COLUMN name text NOT NULL DEFAULT 'TEST Club';ALTER TABLE public.profiles ADD COLUMN onesignal_external_user_id text;",
  "ALTER TABLE public.user_roles ENABLE ROW LEVEL SECURITY;ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;ALTER TABLE public.clubs ENABLE ROW LEVEL SECURITY;ALTER TABLE public.club_members ENABLE ROW LEVEL SECURITY;REVOKE ALL ON public.club_members FROM PUBLIC,anon,authenticated;",
+ "ALTER TABLE public.club_cashiers ENABLE ROW LEVEL SECURITY;ALTER TABLE public.club_floors ENABLE ROW LEVEL SECURITY;REVOKE ALL ON public.club_cashiers,public.club_floors FROM PUBLIC,anon,authenticated;",
  "CREATE POLICY package_own_roles ON public.user_roles FOR SELECT TO authenticated USING(user_id=auth.uid());CREATE POLICY package_public_profile ON public.profiles FOR SELECT TO authenticated USING(true);CREATE POLICY package_own_profile ON public.profiles FOR UPDATE TO authenticated USING(user_id=auth.uid()) WITH CHECK(user_id=auth.uid());CREATE POLICY package_owned_clubs ON public.clubs FOR SELECT TO authenticated USING(owner_id=auth.uid());GRANT SELECT ON public.user_roles,public.profiles,public.clubs TO authenticated;GRANT UPDATE(onesignal_external_user_id) ON public.profiles TO authenticated;",
  definition(base,'has_role','dae5cfc5a8d92461a428f6702e4e65af'),
  definition(cashier,'is_club_cashier','1aec6322d94543227ecd2bf70d1eb2aa'),normalize,
