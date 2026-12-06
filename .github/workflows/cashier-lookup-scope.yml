@@ -14,6 +14,7 @@ on:
       - 'VinPoker/src/components/cashier/CardIssuanceActions*'
       - 'VinPoker/src/lib/memberCardIssuance*'
       - 'VinPoker/src/components/reception/**'
+      - 'VinPoker/src/components/players/ClubPlayerPortrait*'
       - 'VinPoker/src/pages/ReceptionWorkspace*'
       - '.github/workflows/cashier-lookup-scope.yml'
   workflow_dispatch:

@@ -41,6 +41,7 @@ CREATE FUNCTION floor_private.club_portrait_session_current_v1(p_upload uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE v floor_private.club_member_portrait_versions%ROWTYPE;sid text;
 BEGIN
+ IF NOT has_function_privilege('authenticated','public.club_player_portrait_v1(jsonb,text,uuid,uuid)','EXECUTE') THEN RETURN false;END IF;
  SELECT * INTO v FROM floor_private.club_member_portrait_versions WHERE id=p_upload;
  IF NOT FOUND OR v.created_at<=clock_timestamp()-interval '30 minutes'
   OR jsonb_typeof(v.capture_context->'_portrait_session_v1') IS DISTINCT FROM 'object'

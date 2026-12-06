@@ -74,3 +74,22 @@ new ReceptionDesk proof. Protected old-controller tests2PASS/1nativeSKIP.
 The current Reception editor/journal/receipt/cancel/reopen integration, actor and
 scope boundaries, true mid-publication revocation and actual browser/Storage flow
 still require work. Do not mark portrait acceptance or the full goal complete.
+
+On208b2c7fe, real Storage run47598793351 passed6 cases: existing owner,
+assigned Reception read, Reception JPEG upload/download byte equality, server
+consent enforcement, role revocation, and actual Auth.session deletion denying
+read/unpublished upload. Old Storage run47598793503 also passed. Both successful
+metadata writes still ran service_role without user-session claims; the server
+capture, rather than that service identity, authorizes the human publication.
+This proof remains minimal-schema/API scope and does not complete the new UI.
+
+A pinned recovery now revokes the photo RPC/upload authorization without deleting
+records or thumbnails. The captured-session guard also checks the RPC grant so
+revoking it invalidates an existing prepared publication lease. The new runtime
+case first verifies a valid lease, applies exact-body-pinned revoke, checks RPC
+and upload denial, keeps both published URLs readable and compares member/version
+fingerprints unchanged. Actual mid-publication wait/revocation still needs its
+own observation; prepared-request denial alone must not be called that proof.
+The shared portrait component path is now covered by the existing full App
+CI workflow, retaining its required tests/typecheck/build instead of relying on
+Vercel readiness. These new recovery/full-build checks are pending for this delta.
