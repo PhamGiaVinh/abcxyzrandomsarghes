@@ -4,6 +4,7 @@ import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
 import {supabase} from '@/integrations/supabase/client';
 import {waitForManualPlayerResponse as wait} from '@/lib/floorManualPlayerIntent';
 import {Button} from '@/components/ui/button';
+import {Camera,ImagePlus} from 'lucide-react';
 import {preparePortrait} from '@/components/players/ClubPlayerPortrait';
 import {isReceptionUuid as uuid} from './receptionProfileContract';
 import {portraitBackend,portraitKey,portraitBase64,portraitBlob,readPortraitJournal,persistPortraitIntent,settlePortraitIntent,validatePortraitReceipt,type PortraitIntent,type PortraitReference,type PortraitJournal,type PortraitReceipt} from './receptionPortraitIntent';
@@ -25,7 +26,8 @@ function Panel(props:Props&{actor:string;token:string}){
 }
 function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props&{actor:string;token:string}){
  const [current,setCurrent]=useState<Current|null>(null),[journal,setJournal]=useState<PortraitJournal|null>(null),[receipt,setReceipt]=useState<PortraitReceipt|null>(null);
- const [draft,setDraft]=useState<{jpeg:string;expected:string|null}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[checked,setChecked]=useState(false),[blocked,setBlocked]=useState(false),[error,setError]=useState(false);
+ const [draft,setDraft]=useState<{jpeg:string;expected:string|null}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[checked,setChecked]=useState(false),[blocked,setBlocked]=useState(false),[error,setError]=useState<'unknown'|'changed'|'format'|null>(null);
+ const camera=useRef<HTMLInputElement>(null),gallery=useRef<HTMLInputElement>(null);
  const alive=useRef(true),flight=useRef(false),currentSequence=useRef(0),receiptSequence=useRef(0),refreshSequence=useRef(0),callbacks=useRef({onCurrent,onUnavailable});callbacks.current={onCurrent,onUnavailable};
  let backend='',key='';try{backend=portraitBackend(import.meta.env.VITE_SUPABASE_URL);key=portraitKey({actor,club:clubId,member:memberId,backend});}catch{/* Invalid scope disables all writes. */}
  const scope={actor,club:clubId,member:memberId,backend};
@@ -51,9 +53,9 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
   if(alive.current&&sequence===receiptSequence.current){setReceipt(result);setChecked(true);}return result;
  };
  const refresh=async()=>{
-  const sequence=++refreshSequence.current;receiptSequence.current++;setError(false);setChecked(false);
+  const sequence=++refreshSequence.current;receiptSequence.current++;setError(null);setChecked(false);
   try{const row=readPortraitJournal(localStorage,scope);if(alive.current)setJournal(row);await readCurrent();if(row&&alive.current&&sequence===refreshSequence.current)await readReceipt(row.intent);}
-  catch(cause){deny(cause);if(alive.current)setError(true);}
+  catch(cause){deny(cause);if(alive.current)setError('unknown');}
  };
  useEffect(()=>{
   alive.current=true;setBlocked(!key||!navigator.locks?.request);void refresh();
@@ -76,7 +78,7 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
  };
  const execute=async(mode:'save'|'read'|'retry')=>{
   if(!alive.current||flight.current||blocked||!key||!navigator.locks?.request)return;
-  flight.current=true;refreshSequence.current++;receiptSequence.current++;setReceipt(null);setChecked(false);setBusy(true);setError(false);
+  flight.current=true;refreshSequence.current++;receiptSequence.current++;setReceipt(null);setChecked(false);setBusy(true);setError(null);
   let intent:PortraitReference|undefined;
   try{await navigator.locks.request(key,{ifAvailable:true},async lock=>{
    if(!lock||!alive.current)throw Error('PORTRAIT_LOCK');
@@ -98,21 +100,22 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
    deny(cause);let known=false;
    // This GET cannot overwrite the journal outside its Web Lock.
    if(intent&&alive.current)try{known=(await readReceipt(intent))?.state==='published';}catch(readError){deny(readError);}
-   if(alive.current)setError(!known);
+   if(alive.current)setError(known?null:(cause as {message?:string})?.message==='PORTRAIT_CHANGED'?'changed':'unknown');
   }finally{flight.current=false;if(alive.current)setBusy(false);}
  };
  const select=async(event:ChangeEvent<HTMLInputElement>)=>{
   const file=event.target.files?.[0];event.target.value='';if(!file||!current||flight.current||journal?.state==='pending')return;const expected=current.version;
-  flight.current=true;setBusy(true);setError(false);setConsent(false);setDraft(null);
-  try{const jpeg=await portraitBase64(await preparePortrait(file));if(alive.current)setDraft({jpeg,expected});}catch{if(alive.current)setError(true);}
+  flight.current=true;setBusy(true);setError(null);setConsent(false);setDraft(null);
+  try{const jpeg=await portraitBase64(await preparePortrait(file));if(alive.current)setDraft({jpeg,expected});}catch{if(alive.current)setError('format');}
   finally{flight.current=false;if(alive.current)setBusy(false);}
  };
  const pending=journal?.state==='pending';
  return <div className="mt-3 space-y-3" aria-busy={busy}>
   <p className="break-words text-sm font-medium">{name}</p>
   {current?.url&&<img src={current.url} alt={'Ảnh hồ sơ hiện tại của '+name} className="h-24 w-24 rounded-xl object-cover"/>}
+  {current&&!current.url&&<p className="text-sm text-muted-foreground">Chưa có ảnh hồ sơ tại CLB.</p>}
   {!current&&!error&&<p role="status" className="text-sm">Đang xác minh ảnh…</p>}
-  {error&&<p role="alert" className="text-sm text-destructive">Chưa xác nhận được ảnh. Giữ nguyên lượt tải và xác minh lại trước khi chọn ảnh khác.</p>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error==='changed'?'Ảnh đã được cập nhật từ phiên khác. Kiểm tra ảnh mới rồi chọn lại.':error==='format'?'Chưa xử lý được ảnh. Chọn ảnh JPEG, PNG hoặc WebP tối đa 16 MB.':pending?'Chưa xác nhận được ảnh. Giữ nguyên lượt tải và xác minh lại trước khi chọn ảnh khác.':'Chưa xác nhận được trạng thái ảnh. Hãy tải lại để kiểm tra.'}</p>}
   {blocked&&<p role="status" className="text-sm text-muted-foreground">Thiết bị chưa hỗ trợ lưu lượt tải an toàn. Bạn vẫn có thể xem ảnh.</p>}
   {pending&&<div className="space-y-2 rounded-lg border border-border p-3">
    <p role="status" className="text-sm">{receipt?.state==='published'?'Máy chủ đã lưu lượt tải này. Xác nhận để tiếp tục.':'Có lượt tải đang chờ xác minh. Chưa thể chọn ảnh khác.'}</p>
@@ -122,8 +125,10 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
   {receipt?.state==='published'&&<p role="status" className="text-sm">{receipt.is_current?'Đã xác nhận ảnh đã lưu.':'Lượt tải đã lưu; hồ sơ hiện có ảnh mới hơn.'}</p>}
   {!pending&&<>
    <div className="grid gap-2 sm:grid-cols-2">
-    <label className="block text-sm">Chụp ảnh<input className="mt-1 block min-h-11 w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" capture="environment" disabled={busy||blocked||!current} onChange={e=>void select(e)}/></label>
-    <label className="block text-sm">Chọn ảnh<input className="mt-1 block min-h-11 w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" disabled={busy||blocked||!current} onChange={e=>void select(e)}/></label>
+    <Button type="button" variant="outline" className="min-h-11 gap-2" disabled={busy||blocked||!current} onClick={()=>camera.current?.click()}><Camera size={16} aria-hidden="true"/>Chụp ảnh</Button>
+    <Button type="button" variant="outline" className="min-h-11 gap-2" disabled={busy||blocked||!current} onClick={()=>gallery.current?.click()}><ImagePlus size={16} aria-hidden="true"/>Chọn ảnh</Button>
+    <input ref={camera} aria-label="Chụp ảnh" className="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" capture="environment" disabled={busy||blocked||!current} onChange={e=>void select(e)}/>
+    <input ref={gallery} aria-label="Chọn ảnh" className="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" disabled={busy||blocked||!current} onChange={e=>void select(e)}/>
    </div>
    {draft&&<><img src={'data:image/jpeg;base64,'+draft.jpeg} alt="Ảnh xem trước" className="h-24 w-24 rounded-xl object-cover"/>
     <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>Khách đồng ý dùng ảnh thu nhỏ trên bàn chơi và màn hình theo dõi. Ai có đường dẫn ảnh có thể xem ảnh.</label>

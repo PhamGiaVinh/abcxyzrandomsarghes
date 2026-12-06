@@ -38,11 +38,11 @@ try{
    page.on('response',response=>{if(response.status()>=400){const url=new URL(response.url());diagnostics.httpErrors.push({path:safe(url.pathname),status:response.status()});}});
    await page.goto(app+'/tests/clubPlayerPortrait/browser.fixture.html?club='+club+'&member='+member);
    await page.getByLabel('Email TEST').fill(reception.email);await page.getByLabel('Mật khẩu TEST').fill(reception.password);await page.getByRole('button',{name:'Đăng nhập TEST'}).click();
-   await page.getByRole('button',{name:'Ảnh hồ sơ khách'}).click();await page.getByLabel('Chọn ảnh',{exact:true}).waitFor({state:'visible'});
+   await page.getByRole('button',{name:'Ảnh hồ sơ khách'}).click();await page.getByLabel('Chọn ảnh',{exact:true}).waitFor({state:'attached'});
    await page.waitForFunction(()=>document.querySelector('input[type=file]:not([capture])')?.disabled===false);
    assert.equal(await page.locator('input[capture]').getAttribute('capture'),'environment');
    const png=await page.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=640;canvas.height=480;const g=canvas.getContext('2d');g.fillStyle='#246456';g.fillRect(0,0,640,480);return canvas.toDataURL('image/png').split(',')[1];});
-   await page.getByLabel('Chọn ảnh',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+   const picker=page.waitForEvent('filechooser');await page.getByRole('button',{name:'Chọn ảnh',exact:true}).click();await (await picker).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
    await page.getByAltText('Ảnh xem trước',{exact:true}).waitFor();assert(await page.getByRole('button',{name:'Lưu ảnh hồ sơ'}).isDisabled(),'explicit consent required');assert.equal(storagePosts,0);
    await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Lưu ảnh hồ sơ'}).click();await page.getByRole('button',{name:'Xác nhận lượt tải'}).waitFor();assert.equal(storagePosts,1);assert.equal(prepares,1);
    await page.getByRole('button',{name:'Ảnh hồ sơ khách'}).click();await page.getByRole('button',{name:'Ảnh hồ sơ khách'}).click();await page.getByRole('button',{name:'Xác nhận lượt tải'}).waitFor();assert.equal(storagePosts,1);assert.equal(prepares,1);
