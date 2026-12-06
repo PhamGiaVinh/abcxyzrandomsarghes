@@ -3730,6 +3730,27 @@
     "fnbAmount": "Giá trị đơn",
     "unverified_entry": "Lượt chơi thiếu phiếu thu"
   },
+  "fnbPrintConfig": {
+    "title": "Cấu hình liên in dùng chung",
+    "point": "Điểm bán",
+    "reload": "Tải cấu hình điểm bán",
+    "loading": "Đang tải cấu hình…",
+    "missing": "Điểm bán chưa có cấu hình. Chủ CLB cần lưu trước khi in.",
+    "unsaved": "Có thay đổi chưa lưu. Lưu cấu hình trước khi in.",
+    "revision": "Điểm {{point}} · Phiên bản {{revision}}",
+    "routingHint": "Nơi nhận và nhãn máy in dùng để phân liên. Chọn máy in trong trình duyệt; chưa xác nhận máy đã nhận lệnh hay giấy đã ra.",
+    "destination": "Nơi nhận liên {{number}}",
+    "printer": "Nhãn máy in liên {{number}} (tùy chọn)",
+    "save": "Lưu cấu hình chung",
+    "saving": "Đang lưu…",
+    "invalid": "Kiểm tra tên, nơi nhận và nhãn máy in của từng liên.",
+    "loadError": "Chưa xác minh được cấu hình hoặc quyền. Tải lại cấu hình trước khi in.",
+    "conflict": "Người khác đã đổi cấu hình. Tải lại phiên bản hiện tại trước khi lưu tiếp.",
+    "saveUnknown": "Chưa xác định lần lưu đã hoàn tất chưa. Tải lại để đối chiếu; chưa gửi lưu lần nữa.",
+    "changed": "Cấu hình đã thay đổi. Tải lại và kiểm tra các liên trước khi in.",
+    "receiptDestination": "Nơi nhận: {{destination}}",
+    "receiptPrinter": "Máy in dự kiến: {{printer}}"
+  },
   "fnbReceipt": {
     "open": "Hóa đơn",
     "title": "Hóa đơn F&B",

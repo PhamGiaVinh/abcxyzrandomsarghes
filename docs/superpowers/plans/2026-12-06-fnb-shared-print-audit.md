@@ -23,12 +23,14 @@ Implement sequentially with Superpowers executing-plans; one writer, no delegati
 - [x] Add pending20261206115947 (CLI generated) shared configuration, CAS revision and append-only history. Concurrent saves from same expected revision: exactly one winner, stale retry no new revision.
 - [x] Isolated BY actual owner/cashier/kitchen/outsider/foreign-club/expected-actor/payload/concurrency/role-revocation/history tests pass. Native source helpers do not impersonate human JWTs; all HTTP actors use genuine GoTrue login.
 - [x] Run committed rollback-only pending SQL regression with real owned fixture IDs. It is SQL contract coverage, separately labeled from real Auth/API proof.
-- [ ] Connect shared config to actual dialog: load authoritative config, show missing/error distinctly, owner save with expected revision, conflict forces reread, cashier read-only routing, stable point selection and discard old actor/club reads. Persisted server labels must appear on receipts.
+- [x] Connect shared config to actual dialog: load authoritative config, show missing/error distinctly, owner save with expected revision, conflict forces reread, cashier read-only routing, stable point selection and discard old actor/club/point/reload reads. CA actual UI four-copy save, cashier copy3/4 native browser attempt, config revision change and committed lost-ACK recovery PASS. CB actual held real200 point/reload ordering and scoped receipt role revocation PASS. Persisted labels appear on popup receipt.
 - [ ] Add frozen print job snapshot and immutable events, idempotent nonce, exact lost-ACK lookup, prior-job/copy-bound reprint and actor/tenant proof. Never append payment or stock movements from print paths.
 - [ ] Connect browser dispatch and explicit paper confirmation UI. Browser dialog opened is an operator/browser observation, not printer ACK. No silent native printing or fake success.
 - [ ] Test three/four copies, one missing copy, exact selected-copy reprint, late response after role/scope change, concurrent operators, cancellation/price evidence changes before dispatch, and preservation of money/stock.
 - [ ] Physical CLB printer/transport UAT remains open until real equipment and approved target exist. Do not simulate hardware PASS.
 - [ ] Targeted receipt/component tests, targeted typecheck/build for UI changes; required CI, Draft body with exact SHA/migration, final catalog integration and release gates.
+
+Current UI checks:30 tests across dialog/hook/parser/receipt, targeted tsc PASS. Local build before the final read-order amendment PASS; final source build is required by new FNB shared print configuration CI. CA/B evidence files under existing e09 evidence root. Do not rerun CA order creation: CA retains original cancelled order + one legitimate new paid150k order, stock6. Config pointcounter revision3, pointcounter-by revision3 after CB concurrency fixture. Auth/REST/Vite/browser stopped. The native popup was observed in headless Chromium; no physical paper claim.
 
 ## Resume commands and limits
 

@@ -3344,6 +3344,27 @@
     "fnbAmount": "订单金额",
     "unverified_entry": "未关联收款凭证的参赛"
   },
+  "fnbPrintConfig": {
+    "title": "共享打印配置",
+    "point": "销售点",
+    "reload": "加载销售点配置",
+    "loading": "正在加载配置…",
+    "missing": "此销售点尚无配置。俱乐部所有者须先保存再打印。",
+    "unsaved": "有未保存的更改。请先保存配置再打印。",
+    "revision": "销售点 {{point}} · 版本 {{revision}}",
+    "routingHint": "接收方和打印机名称用于区分各联。请在浏览器中选择打印机；尚未确认打印机接收或纸张输出。",
+    "destination": "第 {{number}} 联接收方",
+    "printer": "第 {{number}} 联打印机名称（可选）",
+    "save": "保存共享配置",
+    "saving": "正在保存…",
+    "invalid": "请检查各联名称、接收方和打印机名称。",
+    "loadError": "无法验证配置或权限。打印前请重新加载。",
+    "conflict": "其他人已更改配置。再次保存前请加载最新版本。",
+    "saveUnknown": "保存结果未知。请重新加载核对；尚未再次发送保存。",
+    "changed": "配置已更改。请重新加载并检查各联后再打印。",
+    "receiptDestination": "接收方：{{destination}}",
+    "receiptPrinter": "计划打印机：{{printer}}"
+  },
   "fnbReceipt": {
     "open": "收据",
     "title": "餐饮收据",

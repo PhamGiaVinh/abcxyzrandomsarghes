@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {"noEmit": true, "incremental": false},
+  "include": ["src/vite-env.d.ts", "src/lib/fnbPrintConfig.ts", "src/hooks/useFnbPrintConfiguration.ts", "src/components/fnb/FnbReceiptDialog.tsx"]
+}

@@ -5,6 +5,7 @@ import { readFnbReceipt, type FnbReceipt } from "@/lib/fnbReceipt";
 import { formatVND } from "@/lib/format";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {useFnbPrintConfiguration} from '@/hooks/useFnbPrintConfiguration';
 
 const COPY_KEYS = ["customerCopy", "counterCopy", "archiveCopy", "kitchenCopy"];
 const RECEIPT_CSS = `
@@ -28,14 +29,20 @@ const RECEIPT_CSS = `
 @media print{@page{size:80mm auto;margin:0}html,body{width:80mm;margin:0;padding:0;background:#fff}.fnb-receipt-sheet{max-width:80mm}}
 `;
 
-export function FnbReceiptDialog({ clubId, orderId, onClose }: { clubId: string; orderId: string; onClose: () => void }) {
+type Props={actorId:string;clubId:string;orderId:string;onClose:()=>void};
+export function FnbReceiptDialog(props:Props){
+ return <FnbReceiptDialogScope key={JSON.stringify([props.actorId,props.clubId,props.orderId])} {...props}/>;
+}
+function FnbReceiptDialogScope({actorId, clubId, orderId, onClose }:Props) {
   const { t, i18n } = useTranslation();
   const [receipt, setReceipt] = useState<FnbReceipt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState(0);
-  const [copyCount, setCopyCount] = useState(3);
-  const [names, setNames] = useState(() => COPY_KEYS.map(key => t("fnbReceipt." + key)));
+  const defaults=COPY_KEYS.map((key,index)=>({number:index+1,name:t('fnbReceipt.'+key),destination:t('fnbReceipt.'+key),printer_label:null}));
+  const config=useFnbPrintConfiguration(actorId,clubId,defaults.slice(0,3));
+  const copies=config.copies,copyCount=copies.length,names=copies.map(c=>c.name);
+  const [pointDraft,setPointDraft]=useState('counter');
   const [selected, setSelected] = useState([1, 2, 3]);
   const [reprint, setReprint] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -43,6 +50,7 @@ export function FnbReceiptDialog({ clubId, orderId, onClose }: { clubId: string;
   const lifetime = useRef<object | null>(null);
   const popup = useRef<Window | null>(null);
   const preview = useRef<HTMLDivElement>(null);
+  useEffect(()=>{setSelected(Array.from({length:copyCount},(_,i)=>i+1));},[copyCount,config.point]);
 
   useEffect(() => {
     const current = {};
@@ -60,7 +68,7 @@ export function FnbReceiptDialog({ clubId, orderId, onClose }: { clubId: string;
   }, [clubId, orderId, retry]);
 
   const print = async () => {
-    if (!receipt || !preview.current || busy.current || selected.length === 0) return;
+    if (!receipt || !preview.current || busy.current || selected.length === 0 || !config.ready) return;
     const current = lifetime.current;
     const win = window.open("", "_blank", "width=440,height=720");
     if (!win) { setNotice("fnbReceipt.popupBlocked"); return; }
@@ -70,6 +78,8 @@ export function FnbReceiptDialog({ clubId, orderId, onClose }: { clubId: string;
     try {
       const latest = await readFnbReceipt(supabase, clubId, orderId);
       if (lifetime.current !== current || win.closed) { win.close(); return; }
+      if(!await config.verify()){win.close();return;}
+      if(lifetime.current!==current||win.closed){win.close();return;}
       if (JSON.stringify(latest) !== JSON.stringify(receipt)) {
         setReceipt(latest);
         setNotice("fnbReceipt.changed");
@@ -103,35 +113,46 @@ export function FnbReceiptDialog({ clubId, orderId, onClose }: { clubId: string;
       <DialogHeader><DialogTitle>{t("fnbReceipt.title")}</DialogTitle><DialogDescription>{t("fnbReceipt.description")}</DialogDescription></DialogHeader>
       {error ? <div role="alert" className="space-y-3 text-sm text-destructive"><p>{t(error.startsWith("fnbReceipt.") ? error : "fnbReceipt.loadError")}</p><Button variant="outline" onClick={() => setRetry(value => value + 1)}>{t("fnbReceipt.retry")}</Button></div>
         : !receipt ? <p role="status">{t("fnbReceipt.loading")}</p> : <>
-          <fieldset disabled={printing} className="space-y-3">
+          <section className="space-y-3 rounded-lg border border-border p-3" aria-label={t('fnbPrintConfig.title')}>
+            <p className="text-sm font-semibold">{t('fnbPrintConfig.title')}</p>
+            <label className="block space-y-1 text-sm">{t('fnbPrintConfig.point')}<input value={pointDraft} maxLength={64} disabled={printing||config.saving} onChange={e=>setPointDraft(e.target.value)} className="min-h-11 w-full rounded-md border bg-background px-3"/></label>
+            <Button variant="outline" disabled={printing||config.saving||!pointDraft.trim()} onClick={()=>{if(pointDraft.trim()===config.point)void config.reload();else config.setPoint(pointDraft.trim());}}>{t('fnbPrintConfig.reload')}</Button>
+            {config.loading?<p role="status" className="text-sm">{t('fnbPrintConfig.loading')}</p>:config.error?<p role="alert" className="text-sm text-destructive">{t(config.error)}</p>:<p role="status" className="text-sm text-muted-foreground">{t(config.missing?'fnbPrintConfig.missing':config.dirty?'fnbPrintConfig.unsaved':'fnbPrintConfig.revision',{revision:config.revision,point:config.point})}</p>}
+            <p className="text-xs text-muted-foreground">{t('fnbPrintConfig.routingHint')}</p>
+          </section>
+          <fieldset disabled={printing||config.loading||config.saving} className="space-y-3">
             <label className="flex min-h-11 items-center justify-between gap-3">{t("fnbReceipt.copyCount")}
-              <select aria-label={t("fnbReceipt.copyCount")} value={copyCount} className="rounded-md border bg-background p-2" onChange={event => {
-                const count = Number(event.target.value); setCopyCount(count); setSelected(Array.from({ length: count }, (_, index) => index + 1));
+              <select disabled={!config.canConfigure||config.blocked} aria-label={t("fnbReceipt.copyCount")} value={copyCount} className="rounded-md border bg-background p-2" onChange={event => {
+                const count = Number(event.target.value); config.edit(Array.from({length:count},(_,index)=>copies[index]??defaults[index]));
               }}>{[1, 2, 3, 4].map(count => <option key={count} value={count}>{count}</option>)}</select>
             </label>
-            {names.slice(0, copyCount).map((name, index) => <div className="flex items-center gap-3" key={index}>
+            {names.slice(0, copyCount).map((name, index) => <div className="space-y-2 rounded-md border border-border p-3" key={index}><div className="flex items-center gap-3">
               <label className="flex min-h-11 shrink-0 items-center gap-2"><input type="checkbox" checked={selected.includes(index + 1)} onChange={event => setSelected(value => event.target.checked ? [...value, index + 1] : value.filter(id => id !== index + 1))} />{t("fnbReceipt.copyLabel", { number: index + 1 })}</label>
-              <input aria-label={t("fnbReceipt.copyNameLabel", { number: index + 1 })} value={name} maxLength={60} className="min-h-11 min-w-0 flex-1 rounded-md border bg-background px-3" onChange={event => setNames(value => value.map((label, i) => i === index ? event.target.value : label))} />
-            </div>)}
+              <input disabled={!config.canConfigure||config.blocked} aria-label={t("fnbReceipt.copyNameLabel", { number: index + 1 })} value={name} maxLength={60} className="min-h-11 min-w-0 flex-1 rounded-md border bg-background px-3" onChange={event => config.edit(copies.map((c,i)=>i===index?{...c,name:event.target.value}:c))} />
+            </div><div className="grid gap-2 sm:grid-cols-2"><label className="block space-y-1 text-xs">{t('fnbPrintConfig.destination',{number:index+1})}<input disabled={!config.canConfigure||config.blocked} value={copies[index].destination} maxLength={80} onChange={e=>config.edit(copies.map((c,i)=>i===index?{...c,destination:e.target.value}:c))} className="min-h-11 w-full rounded-md border bg-background px-3"/></label>
+              <label className="block space-y-1 text-xs">{t('fnbPrintConfig.printer',{number:index+1})}<input disabled={!config.canConfigure||config.blocked} value={copies[index].printer_label??''} maxLength={120} onChange={e=>config.edit(copies.map((c,i)=>i===index?{...c,printer_label:e.target.value||null}:c))} className="min-h-11 w-full rounded-md border bg-background px-3"/></label></div></div>)}
+            {config.canConfigure&&<Button variant="outline" disabled={config.saving||config.blocked||!config.dirty} onClick={()=>void config.save()}>{t(config.saving?'fnbPrintConfig.saving':'fnbPrintConfig.save')}</Button>}
             <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={reprint} onChange={event => setReprint(event.target.checked)} />{t("fnbReceipt.reprintCheckbox")}</label>
           </fieldset>
           <style>{RECEIPT_CSS}</style>
-          <div ref={preview} className="fnb-receipt-sheet" aria-label={t("fnbReceipt.preview")}>
-            {names.slice(0, copyCount).map((name, index) => selected.includes(index + 1) && <ReceiptCopy key={index} receipt={receipt} name={name} number={index + 1} count={copyCount} reprint={reprint} />)}
-          </div>
-          <Button disabled={printing || selected.length === 0 || names.slice(0, copyCount).some(name => !name.trim())} onClick={() => { void print(); }}>{t(printing ? "fnbReceipt.verifyingButton" : "fnbReceipt.printButton")}</Button>
+          {!config.loading&&!config.error&&(config.canConfigure||!config.missing)&&<div ref={preview} className="fnb-receipt-sheet" aria-label={t("fnbReceipt.preview")}>
+            {copies.map((copy,index)=>selected.includes(index+1)&&<ReceiptCopy key={index} receipt={receipt} name={copy.name} destination={copy.destination} printerLabel={copy.printer_label} number={index+1} count={copyCount} reprint={reprint}/>)}
+          </div>}
+          <Button disabled={printing || !config.ready || selected.length === 0} onClick={() => { void print(); }}>{t(printing ? "fnbReceipt.verifyingButton" : "fnbReceipt.printButton")}</Button>
         </>}
       {notice && <p role="status" className="text-sm text-muted-foreground">{t(notice)}</p>}
     </DialogContent>
   </Dialog>;
 }
 
-function ReceiptCopy({ receipt, name, number, count, reprint }: { receipt: FnbReceipt; name: string; number: number; count: number; reprint: boolean }) {
+function ReceiptCopy({ receipt, name, destination,printerLabel,number, count, reprint }: { receipt: FnbReceipt; name: string;destination:string;printerLabel:string|null; number: number; count: number; reprint: boolean }) {
   const { t, i18n } = useTranslation();
   return <section className="fnb-receipt-copy" aria-label={t("fnbReceipt.copyAria", { number, name })}>
     <div className="fnb-receipt-club">{receipt.clubName}</div>
     <h2>{t("fnbReceipt.title")}</h2>
     <p className="fnb-receipt-copy-name">{t("fnbReceipt.copyHeading", { number, count, name })}</p>
+    <p>{t('fnbPrintConfig.receiptDestination',{destination})}</p>
+    {printerLabel&&<p>{t('fnbPrintConfig.receiptPrinter',{printer:printerLabel})}</p>}
     {reprint && <div className="fnb-receipt-reprint">{t("fnbReceipt.reprintBadge")}</div>}
     <p className="fnb-receipt-code">{t("fnbReceipt.orderCode")} {receipt.orderId}</p>
     {receipt.reference && <p className="fnb-receipt-code">{t("fnbReceipt.reference")} {receipt.reference}</p>}

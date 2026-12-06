@@ -3340,6 +3340,27 @@
     "fnbAmount": "주문 금액",
     "unverified_entry": "수납 증빙 미연결 참가"
   },
+  "fnbPrintConfig": {
+    "title": "공유 인쇄 설정",
+    "point": "판매 지점",
+    "reload": "지점 설정 불러오기",
+    "loading": "설정 불러오는 중…",
+    "missing": "지점 설정이 없습니다. 인쇄 전에 클럽 소유자가 저장해야 합니다.",
+    "unsaved": "저장하지 않은 변경 사항이 있습니다. 인쇄 전에 저장하세요.",
+    "revision": "지점 {{point}} · 버전 {{revision}}",
+    "routingHint": "수신처와 프린터 이름은 사본 구분용입니다. 브라우저에서 프린터를 선택하세요. 수신 및 용지 출력은 확인되지 않았습니다.",
+    "destination": "사본 {{number}} 수신처",
+    "printer": "사본 {{number}} 프린터 이름(선택)",
+    "save": "공유 설정 저장",
+    "saving": "저장 중…",
+    "invalid": "각 사본의 이름, 수신처 및 프린터 이름을 확인하세요.",
+    "loadError": "설정 또는 권한을 확인할 수 없습니다. 인쇄 전에 다시 불러오세요.",
+    "conflict": "다른 사람이 설정을 변경했습니다. 저장 전에 최신 버전을 불러오세요.",
+    "saveUnknown": "저장 결과를 확인할 수 없습니다. 다시 불러와 대조하세요. 재저장은 전송하지 않았습니다.",
+    "changed": "설정이 변경되었습니다. 다시 불러와 사본을 확인하세요.",
+    "receiptDestination": "수신처: {{destination}}",
+    "receiptPrinter": "예정 프린터: {{printer}}"
+  },
   "fnbReceipt": {
     "open": "영수증",
     "title": "식음료 영수증",

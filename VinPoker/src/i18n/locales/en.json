@@ -3730,6 +3730,27 @@
     "fnbAmount": "Order amount",
     "unverified_entry": "Entry without linked receipt"
   },
+  "fnbPrintConfig": {
+    "title": "Shared print configuration",
+    "point": "Point of sale",
+    "reload": "Load point configuration",
+    "loading": "Loading configuration…",
+    "missing": "This point has no configuration. A club owner must save it before printing.",
+    "unsaved": "Unsaved changes. Save the configuration before printing.",
+    "revision": "Point {{point}} · Revision {{revision}}",
+    "routingHint": "Destinations and printer labels identify copies. Choose the printer in the browser; printer delivery and paper output are not confirmed.",
+    "destination": "Copy {{number}} destination",
+    "printer": "Copy {{number}} printer label (optional)",
+    "save": "Save shared configuration",
+    "saving": "Saving…",
+    "invalid": "Check each copy name, destination and printer label.",
+    "loadError": "Configuration or access could not be verified. Reload before printing.",
+    "conflict": "Someone changed this configuration. Reload the current revision before saving again.",
+    "saveUnknown": "Save outcome is unknown. Reload to reconcile; another save has not been sent.",
+    "changed": "Configuration changed. Reload and review the copies before printing.",
+    "receiptDestination": "Destination: {{destination}}",
+    "receiptPrinter": "Intended printer: {{printer}}"
+  },
   "fnbReceipt": {
     "open": "Receipt",
     "title": "F&B receipt",

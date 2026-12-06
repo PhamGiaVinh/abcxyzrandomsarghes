@@ -3344,6 +3344,27 @@
     "fnbAmount": "注文金額",
     "unverified_entry": "入金証憑に未連携の参加"
   },
+  "fnbPrintConfig": {
+    "title": "共通の印刷設定",
+    "point": "販売拠点",
+    "reload": "拠点の設定を読込",
+    "loading": "設定を読み込み中…",
+    "missing": "この拠点に設定がありません。印刷前にクラブ所有者が保存してください。",
+    "unsaved": "未保存の変更があります。印刷前に保存してください。",
+    "revision": "拠点 {{point}} · 版 {{revision}}",
+    "routingHint": "宛先とプリンター名は控えの識別用です。ブラウザーでプリンターを選択してください。受信や用紙出力は未確認です。",
+    "destination": "控え {{number}} の宛先",
+    "printer": "控え {{number}} のプリンター名（任意）",
+    "save": "共通設定を保存",
+    "saving": "保存中…",
+    "invalid": "各控えの名前、宛先、プリンター名を確認してください。",
+    "loadError": "設定または権限を確認できません。印刷前に再読込してください。",
+    "conflict": "他の人が設定を変更しました。保存前に最新版を再読込してください。",
+    "saveUnknown": "保存結果を確認できません。再読込して照合してください。再保存は送信していません。",
+    "changed": "設定が変更されました。再読込して控えを確認してください。",
+    "receiptDestination": "宛先: {{destination}}",
+    "receiptPrinter": "予定プリンター: {{printer}}"
+  },
   "fnbReceipt": {
     "open": "領収書",
     "title": "飲食領収書",
