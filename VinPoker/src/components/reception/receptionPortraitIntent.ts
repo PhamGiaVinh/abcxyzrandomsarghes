@@ -3,8 +3,8 @@ import {isReceptionUuid as uuid} from './receptionProfileContract';
 
 export type PortraitReference={actor:string;club:string;member:string;backend:string;id:string;expected:string|null};
 export type PortraitIntent=PortraitReference&{jpeg:string};
-export type PortraitJournal={state:'pending';intent:PortraitIntent}|{state:'settled';intent:PortraitReference};
-export type PortraitReceipt={id:string;actor_id:string;club_id:string;member_id:string;state:'published'|'prepared';published_at:string|null;expires_at:string;is_current:boolean;current_version:string|null;replaces:string|null;url:string|null;can_retry:boolean};
+export type PortraitJournal={state:'pending';intent:PortraitIntent}|{state:'settled'|'cancelled';intent:PortraitReference};
+export type PortraitReceipt={id:string;actor_id:string;club_id:string;member_id:string;state:'published'|'prepared'|'cancelled';published_at:string|null;cancelled_at?:string|null;expires_at:string;is_current:boolean;current_version:string|null;replaces:string|null;url:string|null;can_retry:boolean};
 type Store=Pick<Storage,'getItem'|'setItem'>;
 type Scope=Pick<PortraitReference,'actor'|'club'|'member'|'backend'>;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -36,10 +36,10 @@ export async function portraitBase64(blob:Blob):Promise<string> {
 }
 export function readPortraitJournal(store:Store,scope:Scope):PortraitJournal|null {
  const raw=store.getItem(portraitKey(scope));if(raw===null)return null;const row:unknown=JSON.parse(raw);
- if(!object(row)||Object.keys(row).length!==2||!['pending','settled'].includes(String(row.state)))throw Error('PORTRAIT_JOURNAL');
+ if(!object(row)||Object.keys(row).length!==2||!['pending','settled','cancelled'].includes(String(row.state)))throw Error('PORTRAIT_JOURNAL');
  const ref=reference(row.intent,scope);if(!object(row.intent))throw Error('PORTRAIT_JOURNAL');
- if(row.state==='settled'){
-  if(Object.keys(row.intent).length!==6)throw Error('PORTRAIT_JOURNAL');return {state:'settled',intent:ref};
+ if(row.state==='settled'||row.state==='cancelled'){
+  if(Object.keys(row.intent).length!==6)throw Error('PORTRAIT_JOURNAL');return {state:row.state,intent:ref};
  }
  if(Object.keys(row.intent).length!==7||typeof row.intent.jpeg!=='string')throw Error('PORTRAIT_JOURNAL');
  portraitBlob(row.intent.jpeg);return {state:'pending',intent:{...ref,jpeg:row.intent.jpeg}};
@@ -52,22 +52,27 @@ function write(store:Store,scope:Scope,row:PortraitJournal):void {
 export function persistPortraitIntent(store:Store,value:PortraitIntent):void {
  reference(value,value);portraitBlob(value.jpeg);const prior=readPortraitJournal(store,value);
  if(prior?.state==='pending'&&canonicalVoiceJson(prior.intent)!==canonicalVoiceJson(value))throw Error('PORTRAIT_UNRESOLVED');
- if(prior?.state==='settled'&&prior.intent.id===value.id)throw Error('PORTRAIT_SETTLED');
+ if(prior&&prior.state!=='pending'&&prior.intent.id===value.id)throw Error('PORTRAIT_SETTLED');
  write(store,value,{state:'pending',intent:value});
 }
 export function validatePortraitReceipt(intent:PortraitReference,packet:unknown):PortraitReceipt|null {
  try{reference(intent,intent);}catch{return null;}
  if(!object(packet)||packet.id!==intent.id||packet.actor_id!==intent.actor||packet.club_id!==intent.club||packet.member_id!==intent.member
-  ||packet.replaces!==intent.expected||!['published','prepared'].includes(String(packet.state))||!date(packet.expires_at)
+  ||packet.replaces!==intent.expected||!['published','prepared','cancelled'].includes(String(packet.state))||!date(packet.expires_at)
   ||typeof packet.is_current!=='boolean'||!nullableUuid(packet.current_version)||typeof packet.can_retry!=='boolean')return null;
  if(packet.state==='published'){
-  if(!date(packet.published_at)||packet.can_retry||packet.is_current!==(packet.current_version===intent.id)
+  if(!date(packet.published_at)||packet.cancelled_at!=null||packet.can_retry||packet.is_current!==(packet.current_version===intent.id)
    ||packet.url!==intent.backend+'/storage/v1/object/public/club-player-portraits/'+intent.id+'.jpg')return null;
- }else if(packet.published_at!==null||packet.url!==null||packet.is_current)return null;
+ }else{
+  if(packet.published_at!==null||packet.url!==null||packet.is_current||packet.current_version===intent.id)return null;
+  if(packet.state==='cancelled'){
+   if(!date(packet.cancelled_at)||packet.can_retry)return null;
+  }else if(packet.cancelled_at!=null||packet.can_retry&&packet.current_version!==intent.expected)return null;
+ }
  return packet as unknown as PortraitReceipt;
 }
 export function settlePortraitIntent(store:Store,value:PortraitReference,packet:unknown):void {
  const receipt=validatePortraitReceipt(value,packet),prior=readPortraitJournal(store,value);
- if(!receipt||receipt.state!=='published'||!prior||canonicalVoiceJson(reference(prior.intent,value))!==canonicalVoiceJson(reference(value,value)))throw Error('PORTRAIT_UNCONFIRMED');
- write(store,value,{state:'settled',intent:reference(value,value)});
+ if(!receipt||!['published','cancelled'].includes(receipt.state)||!prior||canonicalVoiceJson(reference(prior.intent,value))!==canonicalVoiceJson(reference(value,value)))throw Error('PORTRAIT_UNCONFIRMED');
+ write(store,value,{state:receipt.state==='cancelled'?'cancelled':'settled',intent:reference(value,value)});
 }

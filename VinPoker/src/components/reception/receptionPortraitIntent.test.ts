@@ -28,6 +28,13 @@ describe('durable exact Reception portrait intent',()=>{
   expect(validatePortraitReceipt(intent,{...packet,is_current:false,current_version:club})).toBeTruthy();
   expect(validatePortraitReceipt(intent,{...packet,state:'prepared',published_at:null,url:null,is_current:false,current_version:null,can_retry:true})).toBeTruthy();
  });
+ it('only releases a cancelled intent after an exact server cancellation receipt',()=>{
+  persistPortraitIntent(localStorage,intent);const cancelled={...packet,state:'cancelled',published_at:null,cancelled_at:'2026-12-06T00:05:00Z',url:null,is_current:false,current_version:null,can_retry:false};
+  expect(validatePortraitReceipt(intent,cancelled)).toEqual(cancelled);
+  for(const patch of [{cancelled_at:null},{cancelled_at:'invalid'},{can_retry:true},{published_at:'2026-12-06T00:01:00Z'},{url:packet.url},{current_version:id}])expect(validatePortraitReceipt(intent,{...cancelled,...patch})).toBeNull();
+  settlePortraitIntent(localStorage,intent,cancelled);expect(readPortraitJournal(localStorage,intent)?.state).toBe('cancelled');expect(localStorage.getItem(portraitKey(intent))).not.toContain('/9j/2Q==');expect(()=>persistPortraitIntent(localStorage,intent)).toThrow();
+  persistPortraitIntent(localStorage,{...intent,id:'00000000-0000-4000-8000-000000000005'});expect(readPortraitJournal(localStorage,intent)?.state).toBe('pending');
+ });
  it('rejects quota failure or unverified storage writes before any server action',()=>{
   const broken={getItem:()=>null,setItem:()=>{throw Error('quota');}};expect(()=>persistPortraitIntent(broken,intent)).toThrow();
   const dropped={getItem:()=>null,setItem:()=>{}};expect(()=>persistPortraitIntent(dropped,intent)).toThrow();

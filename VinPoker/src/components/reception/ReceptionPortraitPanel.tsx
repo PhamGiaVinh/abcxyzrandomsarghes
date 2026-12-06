@@ -3,6 +3,7 @@ import {useAuth} from '@/hooks/useAuth';
 import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
 import {supabase} from '@/integrations/supabase/client';
 import {waitForManualPlayerResponse as wait} from '@/lib/floorManualPlayerIntent';
+import {canonicalVoiceJson} from '@/lib/trackerVoice/canonicalRequest';
 import {Button} from '@/components/ui/button';
 import {Camera,ImagePlus} from 'lucide-react';
 import {preparePortrait} from '@/components/players/ClubPlayerPortrait';
@@ -26,7 +27,7 @@ function Panel(props:Props&{actor:string;token:string}){
 }
 function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props&{actor:string;token:string}){
  const [current,setCurrent]=useState<Current|null>(null),[journal,setJournal]=useState<PortraitJournal|null>(null),[receipt,setReceipt]=useState<PortraitReceipt|null>(null);
- const [draft,setDraft]=useState<{jpeg:string;expected:string|null}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[checked,setChecked]=useState(false),[blocked,setBlocked]=useState(false),[error,setError]=useState<'unknown'|'changed'|'format'|null>(null);
+ const [draft,setDraft]=useState<{jpeg:string;expected:string|null}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[checked,setChecked]=useState(false),[blocked,setBlocked]=useState(false),[error,setError]=useState<'unknown'|'changed'|'journal_changed'|'format'|null>(null);
  const camera=useRef<HTMLInputElement>(null),gallery=useRef<HTMLInputElement>(null);
  const alive=useRef(true),flight=useRef(false),currentSequence=useRef(0),receiptSequence=useRef(0),refreshSequence=useRef(0),callbacks=useRef({onCurrent,onUnavailable});callbacks.current={onCurrent,onUnavailable};
  let backend='',key='';try{backend=portraitBackend(import.meta.env.VITE_SUPABASE_URL);key=portraitKey({actor,club:clubId,member:memberId,backend});}catch{/* Invalid scope disables all writes. */}
@@ -65,9 +66,12 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
   // This editor is remounted for backend, actor, session, club or member changes.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
+ const acceptTerminal=async(intent:PortraitReference,result:PortraitReceipt|null)=>{
+  if(!alive.current||!result||!['published','cancelled'].includes(result.state))return;
+  settlePortraitIntent(localStorage,intent,result);setJournal(readPortraitJournal(localStorage,scope));setReceipt(result);setChecked(true);setDraft(null);setConsent(false);await readCurrent();
+ };
  const confirm=async(intent:PortraitReference)=>{
-  const result=await readReceipt(intent);if(!alive.current||result?.state!=='published')return result;
-  settlePortraitIntent(localStorage,intent,result);setJournal(readPortraitJournal(localStorage,scope));setDraft(null);setConsent(false);await readCurrent();return result;
+  const result=await readReceipt(intent);await acceptTerminal(intent,result);return result;
  };
  const send=async(intent:PortraitIntent)=>{
   const p=currentPacket(await call('club_player_portrait_v1',{p_context:{kind:'member',club:clubId,member:memberId,expected_member:memberId,allow_table_display:true},p_action:'prepare',p_expected:intent.expected,p_upload:intent.id}));
@@ -76,7 +80,7 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
   if(p.version!==intent.id){const uploaded=await wait(supabase.storage.from('club-player-portraits').upload(intent.id+'.jpg',portraitBlob(intent.jpeg),{contentType:'image/jpeg',upsert:false}));if(uploaded.error)throw uploaded.error;}
   if(alive.current&&(await confirm(intent))?.state!=='published')throw Error('PORTRAIT_UNKNOWN');
  };
- const execute=async(mode:'save'|'read'|'retry')=>{
+ const execute=async(mode:'save'|'read'|'retry'|'cancel')=>{
   if(!alive.current||flight.current||blocked||!key||!navigator.locks?.request)return;
   flight.current=true;refreshSequence.current++;receiptSequence.current++;setReceipt(null);setChecked(false);setBusy(true);setError(null);
   let intent:PortraitReference|undefined;
@@ -90,8 +94,16 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
     const next:PortraitIntent={...scope,id:crypto.randomUUID(),expected:draft.expected,jpeg:draft.jpeg};
     persistPortraitIntent(localStorage,next);intent=next;setJournal({state:'pending',intent:next});setDraft(null);setConsent(false);await send(next);
    }else{
-    if(!stored)return;intent=stored.intent;
-    const result=await confirm(intent);if(result?.state==='published'||!alive.current||mode==='read')return;
+    if(!stored)return;
+    if(!journal||canonicalVoiceJson(stored.intent)!==canonicalVoiceJson(journal.intent))throw Error('PORTRAIT_JOURNAL_CHANGED');
+    intent=stored.intent;
+    if(mode==='cancel'&&stored.state==='pending'){
+     const packet=await call('cancel_reception_portrait_v1',{p_club_id:clubId,p_member_id:memberId,p_upload_id:intent.id,p_expected:intent.expected});
+     const result=validatePortraitReceipt(intent,packet);
+     if(!result||!['published','cancelled'].includes(result.state))throw Error('PORTRAIT_CANCEL_UNKNOWN');
+     await acceptTerminal(intent,result);return;
+    }
+    const result=await confirm(intent);if(result&&result.state!=='prepared'||!alive.current||mode==='read'||mode==='cancel')return;
     if(stored.state!=='pending'||result&&!result.can_retry)throw Error('PORTRAIT_RETRY_BLOCKED');
     // Reuse the exact saved nonce, baseline and JPEG; never create an automatic retry.
     await send(stored.intent);
@@ -99,8 +111,8 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
   });}catch(cause){
    deny(cause);let known=false;
    // This GET cannot overwrite the journal outside its Web Lock.
-   if(intent&&alive.current)try{known=(await readReceipt(intent))?.state==='published';}catch(readError){deny(readError);}
-   if(alive.current)setError(known?null:(cause as {message?:string})?.message==='PORTRAIT_CHANGED'?'changed':'unknown');
+   if(intent&&alive.current)try{const result=await readReceipt(intent);known=!!result&&['published','cancelled'].includes(result.state);}catch(readError){deny(readError);}
+   if(alive.current)setError(known?null:(cause as {message?:string})?.message==='PORTRAIT_CHANGED'?'changed':(cause as {message?:string})?.message==='PORTRAIT_JOURNAL_CHANGED'?'journal_changed':'unknown');
   }finally{flight.current=false;if(alive.current)setBusy(false);}
  };
  const select=async(event:ChangeEvent<HTMLInputElement>)=>{
@@ -115,14 +127,18 @@ function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props
   {current?.url&&<img src={current.url} alt={'Ảnh hồ sơ hiện tại của '+name} className="h-24 w-24 rounded-xl object-cover"/>}
   {current&&!current.url&&<p className="text-sm text-muted-foreground">Chưa có ảnh hồ sơ tại CLB.</p>}
   {!current&&!error&&<p role="status" className="text-sm">Đang xác minh ảnh…</p>}
-  {error&&<p role="alert" className="text-sm text-destructive">{error==='changed'?'Ảnh đã được cập nhật từ phiên khác. Kiểm tra ảnh mới rồi chọn lại.':error==='format'?'Chưa xử lý được ảnh. Chọn ảnh JPEG, PNG hoặc WebP tối đa 16 MB.':pending?'Chưa xác nhận được ảnh. Giữ nguyên lượt tải và xác minh lại trước khi chọn ảnh khác.':'Chưa xác nhận được trạng thái ảnh. Hãy tải lại để kiểm tra.'}</p>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error==='changed'?'Ảnh đã được cập nhật từ phiên khác. Kiểm tra ảnh mới rồi chọn lại.':error==='journal_changed'?'Lượt tải đã thay đổi từ phiên khác. Hãy xác minh lại trước khi thao tác.':error==='format'?'Chưa xử lý được ảnh. Chọn ảnh JPEG, PNG hoặc WebP tối đa 16 MB.':pending?'Chưa xác nhận được ảnh. Giữ nguyên lượt tải và xác minh lại trước khi chọn ảnh khác.':'Chưa xác nhận được trạng thái ảnh. Hãy tải lại để kiểm tra.'}</p>}
   {blocked&&<p role="status" className="text-sm text-muted-foreground">Thiết bị chưa hỗ trợ lưu lượt tải an toàn. Bạn vẫn có thể xem ảnh.</p>}
   {pending&&<div className="space-y-2 rounded-lg border border-border p-3">
-   <p role="status" className="text-sm">{receipt?.state==='published'?'Máy chủ đã lưu lượt tải này. Xác nhận để tiếp tục.':'Có lượt tải đang chờ xác minh. Chưa thể chọn ảnh khác.'}</p>
-   <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('read')}>{receipt?.state==='published'?'Xác nhận lượt tải':'Xác minh lại'}</Button>
-    {checked&&receipt?.state!=='published'&&(!receipt||receipt.can_retry)&&<Button type="button" disabled={busy||blocked} onClick={()=>void execute('retry')}>Tải lại đúng ảnh</Button>}</div>
+   <p role="status" className="text-sm">{receipt?.state==='published'?'Máy chủ đã lưu lượt tải này. Xác nhận để tiếp tục.':receipt?.state==='cancelled'?'Máy chủ đã hủy lượt tải này. Xác nhận để tiếp tục.':'Có lượt tải đang chờ xác minh. Chưa thể chọn ảnh khác.'}</p>
+   {checked&&(!receipt||receipt.state==='prepared')&&journal?.state==='pending'&&<img src={'data:image/jpeg;base64,'+journal.intent.jpeg} alt="Ảnh của lượt đang chờ" className="h-24 w-24 rounded-xl object-cover"/>}
+   <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('read')}>{receipt?.state==='published'?'Xác nhận lượt tải':receipt?.state==='cancelled'?'Xác nhận hủy':'Xác minh lại'}</Button>
+    {checked&&(!receipt||receipt.state==='prepared'&&receipt.can_retry)&&<Button type="button" disabled={busy||blocked} onClick={()=>void execute('retry')}>Tải lại đúng ảnh</Button>}
+    {(!receipt||receipt.state==='prepared')&&<Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('cancel')}>Hủy lượt tải đang chờ</Button>}</div>
+   {(!receipt||receipt.state==='prepared')&&<p className="text-xs text-muted-foreground">Chỉ hủy lượt chưa công bố; giữ nguyên ảnh đã lưu.</p>}
   </div>}
   {receipt?.state==='published'&&<p role="status" className="text-sm">{receipt.is_current?'Đã xác nhận ảnh đã lưu.':'Lượt tải đã lưu; hồ sơ hiện có ảnh mới hơn.'}</p>}
+  {receipt?.state==='cancelled'&&<p role="status" className="text-sm">Đã hủy lượt tải chưa công bố. Ảnh đã lưu vẫn được giữ.</p>}
   {!pending&&<>
    <div className="grid gap-2 sm:grid-cols-2">
     <Button type="button" variant="outline" className="min-h-11 gap-2" disabled={busy||blocked||!current} onClick={()=>camera.current?.click()}><Camera size={16} aria-hidden="true"/>Chụp ảnh</Button>
