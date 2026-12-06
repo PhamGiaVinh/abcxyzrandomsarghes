@@ -88,6 +88,59 @@ const table = (number: number) => ({ tournamentTableId: `table-${number}`, gameT
   controlEpoch: 1, controlMode: "manual", tournamentTableStatus: "active", sessionClosedAt: null,
   activeDealerAssignmentId: null, seats: [], seatLocks: [], maxSeats: 9 });
 
+it("opens a verified roster without waiting for unrelated action lists when fast bust is off", async () => {
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  state.entries.mockImplementation(() => new Promise(() => {}));
+  state.restorable.mockImplementation(() => new Promise(() => {}));
+  render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+  await screen.findByRole("dialog", { name: /Bàn 1/ });
+  expect(screen.getByTestId("floor-seat-row-2")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Đóng bàn trống" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(state.close).not.toHaveBeenCalled();
+});
+
+it("keeps a table-open intent when background reconciliation supersedes its read", async () => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let finishClick!: (value: unknown) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { finishClick = resolve; }));
+  fireEvent.click(screen.getByTestId("floor-table-roster-card"));
+  await act(async () => { live.channels[0].changes[0].read(); await vi.advanceTimersByTimeAsync(200); });
+  expect(screen.getByRole("dialog", { name: /Bàn 1/ })).toBeVisible();
+  await act(async () => { finishClick({ ok: true, data: [table(99)] }); });
+  expect(screen.getByRole("dialog", { name: /Bàn 1/ })).toBeVisible();
+  expect(screen.queryByText("TEST table 99")).not.toBeInTheDocument();
+});
+
+it("retires an unverified open intent when the authenticated context changes", async () => {
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  const card = await screen.findByTestId("floor-table-roster-card");
+  let finishOld!: (value: unknown) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { finishOld = resolve; }));
+  fireEvent.click(card);
+  view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={2} refreshTrigger={0} />);
+  await screen.findByTestId("floor-table-roster-card");
+  await act(async () => { finishOld({ ok: true, data: [table(1)] }); });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("discards the open intent if the verified roster no longer includes that table", async () => {
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  const card = await screen.findByTestId("floor-table-roster-card");
+  state.roster.mockResolvedValue({ ok: true, data: [] });
+  fireEvent.click(card);
+  await screen.findByText(/Chưa có bàn đang hoạt động/);
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={1} />);
+  await screen.findByTestId("floor-table-roster-card");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
 it("opens the dealer map and links only tracker tables to their physical table setup", async () => {
   state.roster.mockResolvedValue({ ok: true, data: [table(1), { ...table(99), controlMode: "tracker" }] });
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" refreshTrigger={0} />);
