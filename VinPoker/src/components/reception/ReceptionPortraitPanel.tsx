@@ -1,0 +1,135 @@
+import {useEffect,useRef,useState,type ChangeEvent} from 'react';
+import {useAuth} from '@/hooks/useAuth';
+import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
+import {supabase} from '@/integrations/supabase/client';
+import {waitForManualPlayerResponse as wait} from '@/lib/floorManualPlayerIntent';
+import {Button} from '@/components/ui/button';
+import {preparePortrait} from '@/components/players/ClubPlayerPortrait';
+import {isReceptionUuid as uuid} from './receptionProfileContract';
+import {portraitBackend,portraitKey,portraitBase64,portraitBlob,readPortraitJournal,persistPortraitIntent,settlePortraitIntent,validatePortraitReceipt,type PortraitIntent,type PortraitReference,type PortraitJournal,type PortraitReceipt} from './receptionPortraitIntent';
+
+type Props={clubId:string;memberId:string;name:string;onCurrent:(url:string|null)=>void;onUnavailable:()=>void};
+type Current={club:string;member:string;version:string|null;url:string|null};
+type Request=PromiseLike<{data:unknown;error:unknown}>&{setHeader:(name:string,value:string)=>Request};
+export default function ReceptionPortraitPanel(props:Props){
+ const {user,session,loading}=useAuth();
+ if(import.meta.env.VITE_CLUB_PLAYER_PORTRAITS!=='true'||loading||!user?.id||!session?.access_token)return null;
+ return <Panel key={JSON.stringify([props.clubId,props.memberId,user.id,sessionReadEpoch(session),import.meta.env.VITE_SUPABASE_URL])} {...props} actor={user.id} token={session.access_token}/>;
+}
+function Panel(props:Props&{actor:string;token:string}){
+ const [open,setOpen]=useState(false);
+ return <section className="mt-3 rounded-xl border border-border p-3">
+  <Button type="button" variant="ghost" className="min-h-11 w-full justify-start" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>Ảnh hồ sơ khách</Button>
+  {open&&<Editor {...props}/>}
+ </section>;
+}
+function Editor({clubId,memberId,name,actor,token,onCurrent,onUnavailable}:Props&{actor:string;token:string}){
+ const [current,setCurrent]=useState<Current|null>(null),[journal,setJournal]=useState<PortraitJournal|null>(null),[receipt,setReceipt]=useState<PortraitReceipt|null>(null);
+ const [draft,setDraft]=useState<{jpeg:string;expected:string|null}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[checked,setChecked]=useState(false),[blocked,setBlocked]=useState(false),[error,setError]=useState(false);
+ const alive=useRef(true),flight=useRef(false),currentSequence=useRef(0),receiptSequence=useRef(0),refreshSequence=useRef(0),callbacks=useRef({onCurrent,onUnavailable});callbacks.current={onCurrent,onUnavailable};
+ let backend='',key='';try{backend=portraitBackend(import.meta.env.VITE_SUPABASE_URL);key=portraitKey({actor,club:clubId,member:memberId,backend});}catch{/* Invalid scope disables all writes. */}
+ const scope={actor,club:clubId,member:memberId,backend};
+ const call=async(fn:string,args:Record<string,unknown>)=>{
+  if(!alive.current||!key)throw Error('PORTRAIT_SCOPE');
+  const rpc=supabase.rpc.bind(supabase) as unknown as (name:string,args:Record<string,unknown>)=>Request;
+  const response=await wait(rpc(fn,args).setHeader('Authorization','Bearer '+token));if(response.error)throw response.error;return response.data;
+ };
+ const deny=(cause:unknown)=>{if(['42501','PT403','PGRST301'].includes((cause as {code?:string})?.code??'')){
+  if(alive.current){setCurrent(null);setReceipt(null);callbacks.current.onUnavailable();}
+ }};
+ const currentPacket=(packet:unknown):Current=>{
+  const p=packet as Current;if(!p||p.club!==clubId||p.member!==memberId||!(p.version===null||uuid(p.version))
+   ||p.url!==(p.version?backend+'/storage/v1/object/public/club-player-portraits/'+p.version+'.jpg':null))throw Error('PORTRAIT_PACKET');return p;
+ };
+ const readCurrent=async()=>{
+  const sequence=++currentSequence.current;const p=currentPacket(await call('club_player_portrait_v1',{p_context:{kind:'member',club:clubId,member:memberId},p_action:'read',p_expected:null,p_upload:null}));
+  if(alive.current&&sequence===currentSequence.current){setCurrent(p);callbacks.current.onCurrent(p.url);}return p;
+ };
+ const readReceipt=async(intent:PortraitReference)=>{
+  const sequence=++receiptSequence.current;const packet=await call('reception_portrait_receipt_v1',{p_club_id:clubId,p_member_id:memberId,p_upload_id:intent.id});
+  const result=packet===null?null:validatePortraitReceipt(intent,packet);if(packet!==null&&!result)throw Error('PORTRAIT_RECEIPT');
+  if(alive.current&&sequence===receiptSequence.current){setReceipt(result);setChecked(true);}return result;
+ };
+ const refresh=async()=>{
+  const sequence=++refreshSequence.current;receiptSequence.current++;setError(false);setChecked(false);
+  try{const row=readPortraitJournal(localStorage,scope);if(alive.current)setJournal(row);await readCurrent();if(row&&alive.current&&sequence===refreshSequence.current)await readReceipt(row.intent);}
+  catch(cause){deny(cause);if(alive.current)setError(true);}
+ };
+ useEffect(()=>{
+  alive.current=true;setBlocked(!key||!navigator.locks?.request);void refresh();
+  const changed=(event:StorageEvent)=>{if(!flight.current&&(event.key===null||event.key===key))void refresh();};
+  const focused=()=>{if(!flight.current)void refresh();};window.addEventListener('storage',changed);window.addEventListener('focus',focused);
+  return()=>{alive.current=false;window.removeEventListener('storage',changed);window.removeEventListener('focus',focused);};
+  // This editor is remounted for backend, actor, session, club or member changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
+ const confirm=async(intent:PortraitReference)=>{
+  const result=await readReceipt(intent);if(!alive.current||result?.state!=='published')return result;
+  settlePortraitIntent(localStorage,intent,result);setJournal(readPortraitJournal(localStorage,scope));setDraft(null);setConsent(false);await readCurrent();return result;
+ };
+ const send=async(intent:PortraitIntent)=>{
+  const p=currentPacket(await call('club_player_portrait_v1',{p_context:{kind:'member',club:clubId,member:memberId,expected_member:memberId,allow_table_display:true},p_action:'prepare',p_expected:intent.expected,p_upload:intent.id}));
+  if(!alive.current)return;
+  if(p.version!==intent.expected&&p.version!==intent.id)throw Error('PORTRAIT_CHANGED');
+  if(p.version!==intent.id){const uploaded=await wait(supabase.storage.from('club-player-portraits').upload(intent.id+'.jpg',portraitBlob(intent.jpeg),{contentType:'image/jpeg',upsert:false}));if(uploaded.error)throw uploaded.error;}
+  if(alive.current&&(await confirm(intent))?.state!=='published')throw Error('PORTRAIT_UNKNOWN');
+ };
+ const execute=async(mode:'save'|'read'|'retry')=>{
+  if(!alive.current||flight.current||blocked||!key||!navigator.locks?.request)return;
+  flight.current=true;refreshSequence.current++;receiptSequence.current++;setReceipt(null);setChecked(false);setBusy(true);setError(false);
+  let intent:PortraitReference|undefined;
+  try{await navigator.locks.request(key,{ifAvailable:true},async lock=>{
+   if(!lock||!alive.current)throw Error('PORTRAIT_LOCK');
+   const stored=readPortraitJournal(localStorage,scope);setJournal(stored);setChecked(false);
+   if(mode==='save'){
+    if(stored?.state==='pending'||!draft||!consent)throw Error('PORTRAIT_UNRESOLVED');
+    const latest=await readCurrent();if(!alive.current)return;
+    if(latest.version!==draft.expected){setDraft(null);setConsent(false);throw Error('PORTRAIT_CHANGED');}
+    const next:PortraitIntent={...scope,id:crypto.randomUUID(),expected:draft.expected,jpeg:draft.jpeg};
+    persistPortraitIntent(localStorage,next);intent=next;setJournal({state:'pending',intent:next});setDraft(null);setConsent(false);await send(next);
+   }else{
+    if(!stored)return;intent=stored.intent;
+    const result=await confirm(intent);if(result?.state==='published'||!alive.current||mode==='read')return;
+    if(stored.state!=='pending'||result&&!result.can_retry)throw Error('PORTRAIT_RETRY_BLOCKED');
+    // Reuse the exact saved nonce, baseline and JPEG; never create an automatic retry.
+    await send(stored.intent);
+   }
+  });}catch(cause){
+   deny(cause);let known=false;
+   // This GET cannot overwrite the journal outside its Web Lock.
+   if(intent&&alive.current)try{known=(await readReceipt(intent))?.state==='published';}catch(readError){deny(readError);}
+   if(alive.current)setError(!known);
+  }finally{flight.current=false;if(alive.current)setBusy(false);}
+ };
+ const select=async(event:ChangeEvent<HTMLInputElement>)=>{
+  const file=event.target.files?.[0];event.target.value='';if(!file||!current||flight.current||journal?.state==='pending')return;const expected=current.version;
+  flight.current=true;setBusy(true);setError(false);setConsent(false);setDraft(null);
+  try{const jpeg=await portraitBase64(await preparePortrait(file));if(alive.current)setDraft({jpeg,expected});}catch{if(alive.current)setError(true);}
+  finally{flight.current=false;if(alive.current)setBusy(false);}
+ };
+ const pending=journal?.state==='pending';
+ return <div className="mt-3 space-y-3" aria-busy={busy}>
+  <p className="break-words text-sm font-medium">{name}</p>
+  {current?.url&&<img src={current.url} alt={'Ảnh hồ sơ hiện tại của '+name} className="h-24 w-24 rounded-xl object-cover"/>}
+  {!current&&!error&&<p role="status" className="text-sm">Đang xác minh ảnh…</p>}
+  {error&&<p role="alert" className="text-sm text-destructive">Chưa xác nhận được ảnh. Giữ nguyên lượt tải và xác minh lại trước khi chọn ảnh khác.</p>}
+  {blocked&&<p role="status" className="text-sm text-muted-foreground">Thiết bị chưa hỗ trợ lưu lượt tải an toàn. Bạn vẫn có thể xem ảnh.</p>}
+  {pending&&<div className="space-y-2 rounded-lg border border-border p-3">
+   <p role="status" className="text-sm">{receipt?.state==='published'?'Máy chủ đã lưu lượt tải này. Xác nhận để tiếp tục.':'Có lượt tải đang chờ xác minh. Chưa thể chọn ảnh khác.'}</p>
+   <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('read')}>{receipt?.state==='published'?'Xác nhận lượt tải':'Xác minh lại'}</Button>
+    {checked&&receipt?.state!=='published'&&(!receipt||receipt.can_retry)&&<Button type="button" disabled={busy||blocked} onClick={()=>void execute('retry')}>Tải lại đúng ảnh</Button>}</div>
+  </div>}
+  {receipt?.state==='published'&&<p role="status" className="text-sm">{receipt.is_current?'Đã xác nhận ảnh đã lưu.':'Lượt tải đã lưu; hồ sơ hiện có ảnh mới hơn.'}</p>}
+  {!pending&&<>
+   <div className="grid gap-2 sm:grid-cols-2">
+    <label className="block text-sm">Chụp ảnh<input className="mt-1 block min-h-11 w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" capture="environment" disabled={busy||blocked||!current} onChange={e=>void select(e)}/></label>
+    <label className="block text-sm">Chọn ảnh<input className="mt-1 block min-h-11 w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" disabled={busy||blocked||!current} onChange={e=>void select(e)}/></label>
+   </div>
+   {draft&&<><img src={'data:image/jpeg;base64,'+draft.jpeg} alt="Ảnh xem trước" className="h-24 w-24 rounded-xl object-cover"/>
+    <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>Khách đồng ý dùng ảnh thu nhỏ trên bàn chơi và màn hình theo dõi. Ai có đường dẫn ảnh có thể xem ảnh.</label>
+    <p className="text-xs text-muted-foreground">Chỉ lưu ảnh JPEG thu nhỏ; ảnh gốc từ máy ảnh giữ trên thiết bị.</p>
+    <Button type="button" disabled={busy||blocked||!consent} onClick={()=>void execute('save')}>Lưu ảnh hồ sơ</Button></>}
+  </>}
+  {!pending&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void refresh()}>Tải lại ảnh hiện tại</Button>}
+ </div>;
+}

@@ -9,12 +9,18 @@ const clubs=[{club_id:'a',club_name:'CLB A',can_manage_staff:false},{club_id:'b'
 const hit={id:'m1',club_id:'a',full_name:'TEST Guest',member_card_id:'CARD-1',phone:'090TEST',cccd:'CCCD-TEST',avatar_url:'/linked.jpg'};
 async function search(){await screen.findByRole('combobox');await act(async()=>{fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'TEST'}});fireEvent.click(screen.getByRole('button',{name:'Tìm khách'}));});}
 describe('reception desk scoped reads',()=>{
- beforeEach(()=>{f.actor='reception-a';f.rpc.mockReset();f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:{club_id:'a',hits:[hit],has_more:false},error:null}));});
+ beforeEach(()=>{vi.unstubAllEnvs();f.actor='reception-a';f.rpc.mockReset();f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:{club_id:'a',hits:[hit],has_more:false},error:null}));});
  it('uses only the reception RPC and exact member identity for handoff',async()=>{
   render(<ReceptionDesk/>);await search();await screen.findByText('CARD-1',{exact:false});
   expect(screen.getByText('CCCD-TEST')).toBeTruthy();expect(screen.getByRole('img')).toHaveAttribute('src','/linked.jpg');
   expect(screen.getByText('handoff:a:m1')).toBeTruthy();expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['reception_club_scope_v1','lookup_reception_members_v1']);
   expect(f.rpc).toHaveBeenLastCalledWith('lookup_reception_members_v1',{p_club_id:'a',p_term:'TEST'});
+ });
+ it('offers guest photo recovery for the selected exact member when portraits are enabled',async()=>{
+  vi.stubEnv('VITE_CLUB_PLAYER_PORTRAITS','true');
+  render(<ReceptionDesk/>);await search();await screen.findByText('TEST Guest');
+  expect(screen.getByRole('button',{name:'Ảnh hồ sơ khách'})).toBeTruthy();
+  expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['reception_club_scope_v1','lookup_reception_members_v1']);
  });
  it('rejects a member from another club even when the envelope matches',async()=>{
   f.rpc.mockResolvedValueOnce({data:clubs,error:null}).mockResolvedValueOnce({data:{club_id:'a',hits:[{...hit,club_id:'b'}],has_more:false},error:null});
