@@ -17,7 +17,7 @@ export async function whilePortraitRequestBlocked({database,member,sql,upload,re
   const pid=sql(`SELECT pid FROM pg_stat_activity WHERE application_name='${tag}'`);assert.match(pid,/^[0-9]+$/);
   pending=upload().then(response=>({response}),error=>({error}));
   const observed=await until(()=>sql(`SELECT count(*) FROM pg_stat_activity WHERE ${pid}=ANY(pg_blocking_pids(pid)) AND wait_event_type='Lock'`)!=='0','real portrait request never waited on holder');
-  assert(observed);await revoke();
+  assert(observed);await revoke({holderPid:Number(pid)});
   holder.stdin.end('ROLLBACK;\n\\q\n');assert.equal(await exit,0,'lock holder exited cleanly');
   const completed=await pending;if(completed.error)throw completed.error;
   return {response:completed.response,blockingObserved:true,waitEventType:'Lock'};
