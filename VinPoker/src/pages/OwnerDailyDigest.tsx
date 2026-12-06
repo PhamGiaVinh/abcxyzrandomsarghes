@@ -56,7 +56,7 @@ export default function OwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [authorized, user]);
+  }, [authorized, user, revision]);
 
   const requestedClubId = searchParams.get("club");
   const selectedClub = useMemo(
@@ -93,7 +93,7 @@ export default function OwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [clubsError, clubsLoading, revision, selectedClub, dateValid, readScope, reportDate]);
+  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate]);
 
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {

@@ -70,7 +70,7 @@ export default function OpsOwnerDailyDigest() {
       onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
       refreshing={refreshing}
       environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
-      onRefresh={() => setRevision((value) => value + 1)}
+      onRefresh={() => { capabilities.refresh(); setRevision((value) => value + 1); }}
       onChangeClub={() => navigate("/ops/daily-digest")}
     />
   );
