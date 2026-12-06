@@ -34,6 +34,10 @@ on:
       - "VinPoker/src/components/admin/TournamentRegistrationsTab.notice.test.tsx"
       - "VinPoker/src/hooks/useNotifications.tsx"
       - "VinPoker/src/hooks/useNotifications.test.tsx"
+      - "VinPoker/src/hooks/useFnbClubs.ts"
+      - "VinPoker/src/hooks/useFnbClubs.test.tsx"
+      - "VinPoker/tsconfig.fnb-scope.json"
+      - "VinPoker/src/pages/FnbKitchenDisplay.tsx"
   workflow_dispatch:
 
 permissions:
@@ -67,6 +71,15 @@ jobs:
       - name: Type-check receipt notice consumers
         working-directory: VinPoker
         run: npx tsc -p tsconfig.registration-notice.json --pretty false
+      - name: Verify F&B scope retirement and read boundaries
+        working-directory: VinPoker
+        run: >-
+          npx vitest run src/hooks/useFnbClubs.test.tsx src/hooks/useFnbReadScope.test.tsx
+          src/hooks/useFnbQueuePayload.test.tsx src/pages/FnbQueueReadError.test.tsx
+          --maxWorkers=1 --minWorkers=1
+      - name: Type-check F&B scope reader
+        working-directory: VinPoker
+        run: npx tsc -p tsconfig.fnb-scope.json --pretty false
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.8.0

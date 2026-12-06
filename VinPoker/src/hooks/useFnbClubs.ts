@@ -11,12 +11,25 @@ type FnbClubIdsRpc = (name: "fnb_club_ids", args: { _user_id: string }) => Promi
  * none assigned (show the "chưa được phân công F&B" state). Single club → caller auto-selects;
  * multiple → caller shows a picker. The RPC response is validated before exposing a scope.
  */
-export function useFnbClubs() {
+export function useFnbClubs({ revalidateOnReturn = false }: { revalidateOnReturn?: boolean } = {}) {
   const { user, loading: authLoading } = useAuth();
   const userId = user?.id ?? null;
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ actor: string | null; clubs: FnbClubRow[] | null; error: string | null }>({ actor: null, clubs: null, error: null });
   const reload = useCallback(() => setAttempt(value => value + 1), []);
+
+  // Membership can change while the same authenticated session remains open.
+  // Retire the cached scope through the normal loading/error path on return.
+  useEffect(() => {
+    if (!revalidateOnReturn || !userId || authLoading) return;
+    const onVisible = () => { if (document.visibilityState === "visible") reload(); };
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [userId, authLoading, reload, revalidateOnReturn]);
 
   useEffect(() => {
     if (!userId) {
