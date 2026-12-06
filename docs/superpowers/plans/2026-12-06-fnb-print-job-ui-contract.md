@@ -32,3 +32,22 @@ Implement sequentially in the current Draft1890 worktree. This is CRITICAL; no p
 - SQL contract regression is separate from real GoTrue/PostgREST runtime. SourceCD initial native matrix was green but an added adversarial selected-copy test correctly failed: it allowed copy3 from an original selecting only1. Retain CD failure. The current pending candidate adds the subset guard and is fully tested on fresh CE cloned from CA; never repair old CD rows or rerun CA payments.
 
 This document does not claim the new APIs are wired into the receipt dialog yet. The previous UI currently uses shared configuration and native browser printing without these jobs. Do not claim completed V07 or release the audit feature until the client sequence is implemented and proven.
+
+## Client controller prepared; actual panel still required
+
+`src/lib/fnbPrintJobIntent.ts` decodes server snapshots/events and maintains two scoped local journals (print intent and observation). Keys include normalized backend + actor + club + order + point. It rejects corrupt storage, actor/tenant/point/request mismatches, stage regression and overwriting a pending nonce. No receipt/customer payload or credential is persisted. Job receipt values are mapped from the server without client money calculations.
+
+`src/hooks/useFnbPrintJobs.ts` now exposes:
+
+- `start({configRevision,copyNumbers,originalJobId}, nativePrint)`: new durable intent; only a fresh successful create and fresh grant can invoke the callback. A recovered create waits for explicit continuation.
+- `continuePrint(nativePrint)`: existing verified local intent only. An existing/replayed/lost grant is never permission to call native print.
+- `recover()`: history/exact-key reconciliation; when needed it retries only the same create/event key. This is not necessarily read-only, so label it “Đối chiếu / gửi lại cùng mã”. It never receives or calls a native print callback.
+- `observe(receipt,'paper_confirmed'|'print_failed',copyNumber,reason)`: journal and verify an operator report; missing browser prerequisite is refused before a paper-intent write. Audit ACK loss never repeats the native print call.
+- `reviewed()`: explicit operator reconciliation releases only this local print slot. It does **not** cancel a server request or prove paper output. Never invoke it automatically on error.
+- `select(receipt)`, `history`, `current`, `pending`, `observation`, `loading`, `verified`, `blocked`, `busy`, `accessDenied`, `error` drive the panel. Do not interpret a false/undefined operation return as “not printed”; audit may still be pending after a successful native call.
+
+Client unit22 checks cover durable ordering, unknown create/grant/audit ACKs, missing event retry, sibling slot blocking, stale history, permissions, storage failure after grant, no false paper event and an existing other-operator report without replacing its reporter. CH read-only real GoTrue/API bridge decodes all4 actual CE frozen jobs for Cashier and Owner; this proves packet compatibility of the pure decoder, **not** App/hook runtime. The hook is not imported by the actual receipt dialog yet.
+
+Next implementation: extract current safe React receipt sheet/CSS to `FnbReceiptSheet.tsx`; add `FnbAuditedPrintPanel.tsx` keyed by point and pass the current actor/backend/club/order. Replace the dialog's old direct-print path entirely, with no unaudited fallback. Keep shared configuration editing. First original batch uses all configured copies; subsequent selection comes from the frozen original job and always marks linked reprints. Render job/order/original identity and distinct grant/browser/employee-paper statuses. Close popup work on unmount; callback must print only its frozen job. Per-copy confirmation/failure requires a real operator gesture.
+
+Use a fresh owned clone of CE with its existing paid CA order; configure a new TEST point through the real Owner UI to get an empty audit history. Do not create/pay another order to test printing. Actual browser tests must inject create, grant and observation ACK loss separately and count native calls. Missing a receipt is not verified failure; storage or Web Lock absence blocks writes. The52 unit cases (including existing receipt coverage) and required CI do not replace this App journey or physical printer pilot. Add new panel/sheet paths and their tests to the existing receipt workflow when they are implemented.
