@@ -48,3 +48,6 @@ it('does not offer settled reopening by default or for another selected guest',a
 it('keeps an unavailable settled request without resubmitting it',async()=>{
  seedSettled();h.response.mockImplementation(name=>({data:name==='list_member_card_issuances_v1'?[]:null,error:null}));const p=props(),key=cardIssuanceKey(h.actor,h.club,'https://club.example.test'),before=localStorage.getItem(key);render(<CardIssuanceActions {...p} resumeSettled/>);fireEvent.click(await screen.findByRole('button',{name:'Mở yêu cầu thẻ đã lưu'}));await screen.findByText('Yêu cầu chưa được xác minh');expect(localStorage.getItem(key)).toBe(before);expect(p.onReceipt).not.toHaveBeenCalled();expect(h.calls.mock.calls.filter(c=>c[0]==='request_member_card_issuance_v1')).toHaveLength(0);
 });
+it('can hide the legacy club history without reading it or changing issuance behavior',async()=>{
+ const p=props();await act(async()=>{render(<CardIssuanceActions {...p} showHistory={false}/>);});expect(h.calls).not.toHaveBeenCalled();expect(screen.queryByText('Lịch sử yêu cầu cấp thẻ')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Ghi nhận & in thẻ'}));await waitFor(()=>expect(p.onReceipt).toHaveBeenCalledWith(expect.anything(),true));expect(h.calls.mock.calls.map(c=>c[0])).toEqual(['request_member_card_issuance_v1']);
+});

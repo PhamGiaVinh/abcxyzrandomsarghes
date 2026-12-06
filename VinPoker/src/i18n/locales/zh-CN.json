@@ -3484,10 +3484,17 @@
     "restore": "打开最近创建的客户档案"
   },
   "receptionCard": {
+    "selected": "已选凭证",
     "title": "补发会员卡",
     "reason": "补卡原因",
     "save": "记录补卡请求",
-    "historyScope": "下方显示俱乐部最近50项请求。确认后请另行预览和打印。",
+    "historyScope": "记录新请求或打开该客户的历史。选择凭证后预览并打印。",
     "unavailable": "暂时无法验证档案或卡片凭证，请重试。"
+  },
+  "receptionCardHistory": {
+    "title": "客户卡片历史",
+    "more": "加载更多历史",
+    "empty": "该客户暂无卡片请求。",
+    "select": "选择凭证以打印"
   }
 }

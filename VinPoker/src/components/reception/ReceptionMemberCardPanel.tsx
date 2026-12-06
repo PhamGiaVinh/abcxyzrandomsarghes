@@ -8,6 +8,7 @@ import CardIssuanceActions from '@/components/cashier/CardIssuanceActions';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
+import ReceptionCardHistoryPanel from './ReceptionCardHistoryPanel';
 import ReceptionCardPrintPanel from './ReceptionCardPrintPanel';
 import {isReceptionMemberProfile,type ReceptionMemberProfile as Profile} from './receptionProfileContract';
 type Props={clubId:string;memberId:string;onCurrent:(profile:Profile)=>void;onUnavailable:()=>void};
@@ -43,10 +44,11 @@ function Panel({clubId,memberId,onCurrent,onUnavailable,actor,token}:Props&{acto
   <div className="no-print space-y-3"><Button type="button" variant="outline" disabled={busy} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open&&!profile)void load();}}>{tr('title')}</Button>
    {open&&<><p className="text-xs text-muted-foreground">{tr('historyScope')}</p>{error&&<p role="alert" className="text-sm text-destructive">{tr('unavailable')}</p>}
     {profile&&<><p className="text-sm font-medium break-words">{profile.full_name}</p><label className="block text-sm">{t('receptionCreate.card')}<Input autoComplete="off" value={card} maxLength={128} disabled={busy} onChange={e=>setCard(e.target.value)}/></label><label className="block text-sm">{tr('reason')}<Textarea autoComplete="off" value={reason} maxLength={2000} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>
-     <CardIssuanceActions clubId={clubId} member={{id:memberId,club_id:clubId,full_name:profile.full_name,member_card_id:profile.member_card_id,player_user_id:profile.player_user_id}} canCreate={!!valid} resumeSettled draft={{fullName:profile.full_name??'',memberCardId:card,reason}} createLabel={tr('save')} onReceipt={r=>void accept(r)} onBusy={setBusy}/>
+     <CardIssuanceActions clubId={clubId} member={{id:memberId,club_id:clubId,full_name:profile.full_name,member_card_id:profile.member_card_id,player_user_id:profile.player_user_id}} canCreate={!!valid} resumeSettled showHistory={false} draft={{fullName:profile.full_name??'',memberCardId:card,reason}} createLabel={tr('save')} onReceipt={r=>void accept(r)} onBusy={setBusy}/>
     </>}
    </>}
   </div>
-  {open&&receipt&&<ReceptionCardPrintPanel key={receipt.id} receipt={receipt} readCurrent={readCurrent} onCurrent={publish} onError={deny} onBusy={setBusy}/>}
+  {open&&profile&&<ReceptionCardHistoryPanel clubId={clubId} memberId={memberId} onSelect={setReceipt} selectedId={receipt?.id} onError={deny}/>}
+  {open&&receipt&&<div className="space-y-2"><p className="no-print break-all text-xs text-muted-foreground">{tr('selected')}: {receipt.reissue_code}</p><ReceptionCardPrintPanel key={receipt.id} receipt={receipt} readCurrent={readCurrent} onCurrent={publish} onError={deny} onBusy={setBusy}/></div>}
  </section>;
 }
