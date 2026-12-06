@@ -30,3 +30,6 @@ it('rejects a cursor that does not identify the last receipt of its page',async(
 it('keeps the previous page with an error when a subsequent page repeats an existing receipt',async()=>{
  const rows=Array.from({length:30},()=>row());f.rpc.mockResolvedValueOnce({data:page(rows,true),error:null}).mockResolvedValueOnce({data:page([rows[0]]),error:null});render(view());fireEvent.click(screen.getByRole('button',{name:'Lịch sử thẻ của khách'}));await screen.findByText(rows[0].reissue_code);fireEvent.click(screen.getByRole('button',{name:'Tải thêm lịch sử'}));await screen.findByRole('alert');expect(screen.getAllByRole('button',{name:'Chọn chứng từ để in'})).toHaveLength(30);
 });
+it('clears the parent receipt selection when history closes',async()=>{
+ const r=row();f.rpc.mockResolvedValue({data:page([r]),error:null});render(view());const title=screen.getByRole('button',{name:'Lịch sử thẻ của khách'});fireEvent.click(title);await screen.findByText(r.reissue_code);fireEvent.click(screen.getByRole('button',{name:'Chọn chứng từ để in'}));expect(onSelect).toHaveBeenLastCalledWith(r);fireEvent.click(title);expect(onSelect).toHaveBeenLastCalledWith(null);expect(screen.queryByText(r.reissue_code)).toBeNull();
+});

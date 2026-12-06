@@ -45,7 +45,7 @@ function Panel({clubId,memberId,onSelect,selectedId,onError,token}:Props&{token:
   finally{clearTimeout(timer);working.current=false;if(alive.current)setBusy(false);}
  };
  return <section className="space-y-3">
-  <div className="no-print space-y-3"><Button type="button" variant="outline" disabled={busy} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open)void load();else setSelected(null);}}>{tr('title')}</Button>
+  <div className="no-print space-y-3"><Button type="button" variant="outline" disabled={busy} aria-expanded={open} onClick={()=>{setOpen(!open);if(!open)void load();else onSelect(null);}}>{tr('title')}</Button>
    {open&&<><div className="flex flex-wrap gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={()=>void load()}>{t('memberCardIssuance.refresh')}</Button>{cursor&&<Button type="button" variant="outline" disabled={busy} onClick={()=>void load(true)}>{tr('more')}</Button>}</div>
     {busy&&<p role="status" className="text-sm text-muted-foreground">{t('memberCardIssuance.loading')}</p>}{error&&<p role="alert" className="text-sm text-destructive">{t('memberCardIssuance.historyUnavailable')}</p>}{!error&&rows?.length===0&&<p className="text-sm text-muted-foreground">{tr('empty')}</p>}
     {rows?.map(r=><article key={r.id} className="space-y-1 border-t border-border pt-3 text-sm"><p className="text-muted-foreground">{new Date(r.created_at).toLocaleString(i18n.language)}</p>
