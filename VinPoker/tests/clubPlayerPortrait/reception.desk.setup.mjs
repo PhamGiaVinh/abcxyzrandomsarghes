@@ -22,7 +22,7 @@ const statements=[
  statement(base,/CREATE TABLE public\.profiles \([\s\S]*?\n\);/),
  // These projected fields come from canonical club_members20260512211631 and profiles20260513142022.
  "ALTER TABLE public.club_members ADD COLUMN member_card_id text,ADD COLUMN phone text,ADD COLUMN cccd text;",
- "UPDATE public.club_members SET member_card_id='TEST-'+id::text;ALTER TABLE public.club_members ALTER COLUMN member_card_id SET NOT NULL;",
+ "UPDATE public.club_members SET member_card_id='TEST-'||id::text;ALTER TABLE public.club_members ALTER COLUMN member_card_id SET NOT NULL;",
  "ALTER TABLE public.club_members ADD CONSTRAINT reception_desk_fixture_card UNIQUE(club_id,member_card_id);",
  "ALTER TABLE public.clubs ADD COLUMN name text NOT NULL DEFAULT 'TEST Club';",
  "ALTER TABLE public.profiles ADD COLUMN onesignal_external_user_id text;",
@@ -46,4 +46,4 @@ const statements=[
  "NOTIFY pgrst,'reload schema';",
 ];
 try{execFileSync('psql',[db.href,'-X','-q','-v','ON_ERROR_STOP=1'],{input:'BEGIN;\n'+statements.join('\n')+'\nCOMMIT;',stdio:['pipe','pipe','pipe']});console.log('Owned related Desk fixture installed from pinned source; no hosted target.');}
-catch{throw new Error('Owned Desk fixture setup failed; credentials suppressed.');}
+catch(error){const detail=String(error.stderr??'SQL setup failed').replaceAll(env.DB_URL,'[fixture-db]').replaceAll(db.href,'[fixture-db]').slice(0,1200);throw new Error('Owned Desk fixture setup failed: '+detail);}

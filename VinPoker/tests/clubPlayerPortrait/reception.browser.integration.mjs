@@ -20,7 +20,7 @@ try{
  browser=await chromium.launch({headless:true});
  for(const [label,viewport] of [['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}]]){
   stage=label+'_real_auth_storage_lost_ack_reopen';const owner=await signup(label+'-owner'),reception=await signup(label+'-reception'),club=randomUUID(),member=randomUUID();
-  sql(`INSERT INTO public.clubs(id,owner_id) VALUES('${club}','${owner.id}');INSERT INTO public.club_members(id,club_id,full_name,player_user_id,member_card_id) VALUES('${member}','${club}','TEST Browser Guest',NULL,'TEST-'+ '${member}');INSERT INTO public.club_reception_staff(club_id,user_id,enabled,updated_by) VALUES('${club}','${reception.id}',true,'${owner.id}')`);
+  sql(`INSERT INTO public.clubs(id,owner_id) VALUES('${club}','${owner.id}');INSERT INTO public.club_members(id,club_id,full_name,player_user_id,member_card_id) VALUES('${member}','${club}','TEST Browser Guest',NULL,'TEST-${member}');INSERT INTO public.club_reception_staff(club_id,user_id,enabled,updated_by) VALUES('${club}','${reception.id}',true,'${owner.id}')`);
   const before=sql(`SELECT md5(to_jsonb(m)::text) FROM public.club_members m WHERE id='${member}'`),context=await browser.newContext({viewport});
   try{
    let storagePosts=0,prepares=0,lost=false,abortNextUpload=false,dropCancelAck=false,cancelCalls=0,blockedUpload=null;
