@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {execFileSync,spawnSync} from 'node:child_process';
-import {whileStoragePublicationBlocked} from './reception.storageLock.mjs';
+import {whilePortraitRequestBlocked} from './reception.storageLock.mjs';
 
 const env=JSON.parse(readFileSync(process.argv[2],'utf8')),base=new URL(env.API_URL),database=new URL(env.DB_URL);
 for(const url of [base,database])assert.equal(url.hostname,'127.0.0.1','owned loopback fixture required');
@@ -44,7 +44,7 @@ try{
   sql(`INSERT INTO public.club_reception_staff(club_id,user_id,enabled,updated_by) VALUES('${club}','${actor.id}',true,'${owner.id}')`);
   assert.equal((await rpc(actor,'prepare',next,id)).status,200);
   const before=sql(`SELECT md5(to_jsonb(m)::text) FROM public.club_members m WHERE id='${member}'`);
-  const held=await whileStoragePublicationBlocked({database:database.href,member,sql,upload:()=>uploadJpeg(actor,id),revoke:async()=>{
+  const held=await whilePortraitRequestBlocked({database:database.href,member,sql,upload:()=>uploadJpeg(actor,id),revoke:async()=>{
    if(mode==='role')sql(`UPDATE public.club_reception_staff SET enabled=false WHERE club_id='${club}' AND user_id='${actor.id}'`);
    if(mode==='session'){const claims=JSON.parse(Buffer.from(actor.token.split('.')[1],'base64url'));sql(`DELETE FROM auth.sessions WHERE id='${claims.session_id}' AND user_id='${actor.id}'`);}
   }});
@@ -54,10 +54,26 @@ try{
   assert.equal(sql(`SELECT md5(to_jsonb(m)::text) FROM public.club_members m WHERE id='${member}'`),before);
   results.push({name:stage,status:'PASS',blockingObserved:held.blockingObserved,waitEventType:held.waitEventType});
  }
+ for(const mode of ['control','role','session','endpoint','photo_api']){
+  stage='exact_receipt_read_wait_'+mode;const actor=await signup('receipt-wait-'+mode),id=randomUUID();
+  sql(`INSERT INTO public.club_reception_staff(club_id,user_id,enabled,updated_by) VALUES('${club}','${actor.id}',true,'${owner.id}')`);assert.equal((await rpc(actor,'prepare',next,id)).status,200);const beforeReadWait=versionsFingerprint();
+  const held=await whilePortraitRequestBlocked({database:database.href,member,sql,lock:'versions',upload:()=>receiptRead(actor,id),revoke:async()=>{
+   if(mode==='role')sql(`UPDATE public.club_reception_staff SET enabled=false WHERE club_id='${club}' AND user_id='${actor.id}'`);
+   if(mode==='session'){const claims=JSON.parse(Buffer.from(actor.token.split('.')[1],'base64url'));sql(`DELETE FROM auth.sessions WHERE id='${claims.session_id}' AND user_id='${actor.id}'`);}
+   if(mode==='endpoint')sql('REVOKE ALL ON FUNCTION public.reception_portrait_receipt_v1(uuid,uuid,uuid) FROM authenticated');
+   if(mode==='photo_api')sql('REVOKE ALL ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid) FROM authenticated');
+  }});
+  assert.equal(held.response.status,mode==='control'?200:403,'receipt must recheck current permissions after the observed wait');
+  if(mode==='control')assert.equal(held.response.data.id,id);else assert.equal(held.response.data.code,'42501');
+  assert.equal(versionsFingerprint(),beforeReadWait);results.push({name:stage,status:'PASS',blockingObserved:held.blockingObserved,waitEventType:held.waitEventType});
+  // TEST ONLY: restore original declared grants after each isolated revoke scenario.
+  if(mode==='endpoint')sql('GRANT EXECUTE ON FUNCTION public.reception_portrait_receipt_v1(uuid,uuid,uuid) TO authenticated');
+  if(mode==='photo_api')sql('GRANT EXECUTE ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid) TO authenticated');
+ }
  stage='receipt_endpoint_revoke_recovery_is_source_pinned_and_read_only';const beforeReceiptRecovery=versionsFingerprint();assert.equal((await receiptRead(owner,upload)).status,200);sql(readFileSync(new URL('../../supabase/pending-tests/reception_portrait_receipt_v1_revoke_rollback.sql',import.meta.url),'utf8'));assert.equal((await receiptRead(owner,upload)).status,403);assert.equal(versionsFingerprint(),beforeReceiptRecovery);results.push({name:stage,status:'PASS'});
  // TEST ONLY: restore the endpoint's declared grant to test the separate whole-photo kill switch below.
  sql('GRANT EXECUTE ON FUNCTION public.reception_portrait_receipt_v1(uuid,uuid,uuid) TO authenticated');
- stage='pinned_rollback_disables_upload_lease_preserving_thumbnails';const stopped=randomUUID();assert.equal((await rpc(owner,'prepare',next,stopped)).status,200);assert.equal(sql(`SELECT floor_private.club_portrait_session_current_v1('${stopped}')`),'t');const inflight=randomUUID();assert.equal((await rpc(owner,'prepare',next,inflight)).status,200);const fingerprint=()=>sql("SELECT md5((SELECT string_agg(to_jsonb(v)::text,'|' ORDER BY id) FROM floor_private.club_member_portrait_versions v))||'|'||md5((SELECT string_agg(to_jsonb(m)::text,'|' ORDER BY id) FROM public.club_members m))"),before=fingerprint();const held=await whileStoragePublicationBlocked({database:database.href,member,sql,upload:()=>uploadJpeg(owner,inflight),revoke:async()=>{sql(readFileSync(new URL('../../supabase/pending-tests/reception_portrait_sessions_v1_revoke_rollback.sql',import.meta.url),'utf8'));}});assert(!held.response.ok,'revoked API rejects an already waiting Storage commit');assert(!(await fetch(imageUrl(inflight))).ok);assert.equal(sql(`SELECT count(*) FROM floor_private.club_member_portrait_versions WHERE id='${inflight}' AND published_at IS NOT NULL`),'0');results.push({name:'actual_storage_member_wait_api_revoke',status:'PASS',blockingObserved:held.blockingObserved,waitEventType:held.waitEventType});assert.equal((await rpc(owner,'read')).status,403);assert.equal((await receiptRead(owner,upload)).status,403);assert.equal(sql(`SELECT floor_private.club_portrait_session_current_v1('${stopped}')`),'f','revoked API stops an existing publication lease');assert.equal(sql("SELECT has_function_privilege('authenticated','floor_private.club_portrait_upload_allowed(text)','EXECUTE')"),'t','Storage policy predicate stays callable and denies through the revoked API guard');stage='rollback_rejects_prepared_upload';assert(!(await uploadJpeg(owner,stopped)).ok);stage='rollback_unpublished_image_not_public';assert(!(await fetch(imageUrl(stopped))).ok);stage='rollback_existing_thumbnail_remains_readable';assert.equal((await fetch(imageUrl(next))).status,200);assert.equal((await fetch(imageUrl(upload))).status,200);assert.equal(fingerprint(),before);results.push({name:stage,status:'PASS'});
+ stage='pinned_rollback_disables_upload_lease_preserving_thumbnails';const stopped=randomUUID();assert.equal((await rpc(owner,'prepare',next,stopped)).status,200);assert.equal(sql(`SELECT floor_private.club_portrait_session_current_v1('${stopped}')`),'t');const inflight=randomUUID();assert.equal((await rpc(owner,'prepare',next,inflight)).status,200);const fingerprint=()=>sql("SELECT md5((SELECT string_agg(to_jsonb(v)::text,'|' ORDER BY id) FROM floor_private.club_member_portrait_versions v))||'|'||md5((SELECT string_agg(to_jsonb(m)::text,'|' ORDER BY id) FROM public.club_members m))"),before=fingerprint();const held=await whilePortraitRequestBlocked({database:database.href,member,sql,upload:()=>uploadJpeg(owner,inflight),revoke:async()=>{sql(readFileSync(new URL('../../supabase/pending-tests/reception_portrait_sessions_v1_revoke_rollback.sql',import.meta.url),'utf8'));}});assert(!held.response.ok,'revoked API rejects an already waiting Storage commit');assert(!(await fetch(imageUrl(inflight))).ok);assert.equal(sql(`SELECT count(*) FROM floor_private.club_member_portrait_versions WHERE id='${inflight}' AND published_at IS NOT NULL`),'0');results.push({name:'actual_storage_member_wait_api_revoke',status:'PASS',blockingObserved:held.blockingObserved,waitEventType:held.waitEventType});assert.equal((await rpc(owner,'read')).status,403);assert.equal((await receiptRead(owner,upload)).status,403);assert.equal(sql(`SELECT floor_private.club_portrait_session_current_v1('${stopped}')`),'f','revoked API stops an existing publication lease');assert.equal(sql("SELECT has_function_privilege('authenticated','floor_private.club_portrait_upload_allowed(text)','EXECUTE')"),'t','Storage policy predicate stays callable and denies through the revoked API guard');stage='rollback_rejects_prepared_upload';assert(!(await uploadJpeg(owner,stopped)).ok);stage='rollback_unpublished_image_not_public';assert(!(await fetch(imageUrl(stopped))).ok);stage='rollback_existing_thumbnail_remains_readable';assert.equal((await fetch(imageUrl(next))).status,200);assert.equal((await fetch(imageUrl(upload))).status,200);assert.equal(fingerprint(),before);results.push({name:stage,status:'PASS'});
 }catch(error){results.push({name:stage,status:'FAIL',error:safe(error instanceof Error?error.message:'fixture failed'),stack:safe(error instanceof Error?error.stack:'')});process.exitCode=1;}
 finally{
  const diagnosticsErrors=[];let functions=[],probe=[],databaseHealth=null;
