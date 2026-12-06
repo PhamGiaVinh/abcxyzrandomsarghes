@@ -1,3 +1,15 @@
+# Current checkpoint: Reception portrait UI and real Storage
+
+Backend eff46077 passed20 real local Auth/PostgREST/Storage cases, including exact own-upload receipts after replacement and observed read/publication lock waits. Run47603367453; six runtime owner/definer/body pins match. Keep the earlier missing404 and midwait revoke200 failures as RED evidence.
+
+UI b9419d209 mounts a lazy portrait panel in ReceptionDesk under the existing default-off VITE_CLUB_PLAYER_PORTRAITS gate. Reuses actual preparePortrait; explicit public-display consent, JPEG thumbnail only, backend/actor/session/club/member fences, a Web Lock and verified durable intent before writes. Unknown results are read-only reconciled and exact retries retain nonce/baseline/bytes. Settled journals remove image bytes. Current photo changes after selection reject the draft rather than silently advance its baseline. Local related20 cases and full App CI47604806984 passed. These are component/source checks, not native browser PASS.
+
+A new disposable browser acceptance uses the actual AuthProvider, Supabase client and panel against real local GoTrue/PostgREST/Storage, with password login and no injected session. Drops a Storage acknowledgement only after real commit; closes/reopens, reloads, reconciles with no new prepare/upload, checks real JPEG and viewport. It uses a minimal TEST schema and a test-only entry, NOT the complete App route/final420/421. Browser result remains pending until its actual run/artifact. It restores only declared API grants after pinned recovery tests in this owned loopback fixture; never apply that restoration on a hosted project.
+
+Still open: server-confirmed pending cancellation/terminal recovery, club-photo propagation in the actual Reception search, cross-tab/native concurrency, full App/schema browser flow, device camera UAT, final migration ordering and exact critical release approval. No production activation. Do not claim portrait acceptance complete.
+
+--- Historical preparation and earlier proofs below ---
+
 # Reception portrait integration — current preparation
 
 Reuse the existing PR1736 club portrait implementation. Its pending source is

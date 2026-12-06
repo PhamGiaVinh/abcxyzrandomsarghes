@@ -21,6 +21,9 @@ on:
 permissions:
   contents: read
 jobs:
+  reception-portrait-browser:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/reception-portrait-storage.yml
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
