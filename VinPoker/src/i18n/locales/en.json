@@ -1,5 +1,6 @@
 {
   "memberCardIssuance": {
+    "openSaved": "Open saved card request",
     "create": "Record & print card",
     "printConfirmed": "Print verified receipt",
     "storageUnavailable": "The request cannot be saved safely. Please check your browser.",

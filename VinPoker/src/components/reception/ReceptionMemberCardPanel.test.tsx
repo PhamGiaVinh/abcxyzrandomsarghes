@@ -3,7 +3,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({rpc:vi.fn(),packet:null as unknown,actor:'actor-a'}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.actor},session:{access_token:f.actor},loading:false})}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(name:string,args:unknown)=>{const q={setHeader:()=>q,abortSignal:()=>q,then:(r:(v:unknown)=>unknown,j:(e:unknown)=>unknown)=>f.rpc(name,args).then(r,j)};return q;}}}));
-vi.mock('@/components/cashier/CardIssuanceActions',()=>({default:({member,onReceipt}:{member:unknown;onReceipt:(r:unknown,p:boolean)=>void})=><button disabled={!member} onClick={()=>onReceipt(f.packet,true)}>TEST record card</button>}));
+vi.mock('@/components/cashier/CardIssuanceActions',()=>({default:({member,onReceipt,canCreate}:{member:unknown;canCreate:boolean;onReceipt:(r:unknown,p:boolean)=>void})=><button disabled={!member||!canCreate} onClick={()=>onReceipt(f.packet,true)}>TEST record card</button>}));
 vi.mock('./ReceptionCardPrintPanel',()=>({default:()=> <p>TEST explicit print panel</p>}));
 import ReceptionMemberCardPanel from './ReceptionMemberCardPanel';
 const member='00000000-0000-4000-8000-000000000001',profile={club_id:'club',member_id:member,full_name:'TEST Guest',phone:null,cccd:null,member_card_id:'CARD',player_user_id:null,version:'a'.repeat(32)},onCurrent=vi.fn(),onUnavailable=vi.fn();

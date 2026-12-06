@@ -7,7 +7,10 @@ server name/link is retained; this form does not edit name, phone or CCCD.
 
 CardIssuanceActions reuses the existing per-backend/actor/club durable journal,
 Web Lock, exact request identity, GET-only recovery and cancellation contract.
-Its optional createLabel changes only the button text. Cashier keeps its existing
+Its optional createLabel changes only the button text. Reception opts into GET-only
+settled-request reopening for the selected member; canCreate gates only new requests,
+so reading an earlier receipt does not require a new reason. NULL/denied reads keep
+the settled journal without submission or automatic printing. Cashier keeps its existing
 label and behavior. Reception records first and exposes a separate explicit
 preview/print action after a matching actor/club/member receipt and current read.
 
@@ -19,7 +22,7 @@ intent clears other reception print surfaces and invalidates unfinished older
 attempts, so two open guest flows cannot leave two different cards in print media.
 The preview scales to available width. Contact/CCCD remain outside print surfaces.
 
-Related 87 component/library cases passed, including the existing Cashier paths,
+Related 90 component/library cases passed, including the existing Cashier paths,
 creation recovery, late profile change before dispatch and two open print flows.
 New cases were observed failing before implementation. Native browser, full
 project typecheck/build and physical-device qualification are tracked separately;

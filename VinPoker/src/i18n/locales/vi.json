@@ -1,5 +1,6 @@
 {
   "memberCardIssuance": {
+    "openSaved": "Mở yêu cầu thẻ đã lưu",
     "create": "Ghi nhận & in thẻ",
     "printConfirmed": "In chứng từ đã xác minh",
     "storageUnavailable": "Chưa thể lưu yêu cầu an toàn. Vui lòng kiểm tra lại trình duyệt.",
