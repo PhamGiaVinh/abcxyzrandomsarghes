@@ -38,14 +38,14 @@ try{
    // Continue with the real session from password login; load the ordinary HTML
    // entry/main/App/Router/Layout, rather than the component test entry.
    const shellResponses=[];page.on('response',response=>{const u=new URL(response.url());if(response.status()>=400&&u.hostname==='127.0.0.1')shellResponses.push({path:u.pathname,status:response.status()});});
-   await page.goto(app+'/reception',{waitUntil:'domcontentloaded'});await page.getByLabel('CLB',{exact:true}).selectOption(state.clubA);await search();await verifyA();
+   await page.goto(app+'/reception',{waitUntil:'domcontentloaded'});await page.locator('select').first().selectOption(state.clubA);await search();await verifyA();
    await page.waitForFunction(()=>[...document.querySelectorAll('article img')].every(img=>img.complete&&img.naturalWidth>0));
    assert.equal(new URL(page.url()).pathname,'/reception');assert.equal(await page.locator('nav.fixed.bottom-0').count(),0,'operator route hides player bottom navigation');
-   await page.getByRole('button',{name:'Vận hành CLB',exact:true}).click();await page.getByRole('menuitem',{name:'Lễ tân',exact:true}).click();await page.getByLabel('CLB',{exact:true}).selectOption(state.clubB);await search();await article('TEST-OTHER-B').waitFor();assert.equal(await page.locator('article').count(),1);
-   await page.reload();await page.getByLabel('CLB',{exact:true}).selectOption(state.clubA);await search();await verifyA();
+   await page.getByRole('button',{name:'Vận hành CLB',exact:true}).click();await page.getByRole('menuitem',{name:'Lễ tân',exact:true}).click();await page.locator('select').first().selectOption(state.clubB);await search();await article('TEST-OTHER-B').waitFor();assert.equal(await page.locator('article').count(),1);
+   await page.reload();await page.locator('select').first().selectOption(state.clubA);await search();await verifyA();
    assert.equal(writes,0);assert.equal(errors.length,0,'no full App runtime errors');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'actual App route has no horizontal overflow');
    await page.screenshot({path:process.argv[4].replace(/[.]json$/,'.'+label+'.full-app.png'),fullPage:true});results.push({name:stage,status:'PASS',viewport,actualMainAppRouterLayout:true,actualSessionRestored:true,operationsMenuNavigation:true,playerBottomNavHidden:true,photoWrites:writes,lookupCalls:lookups,missingUnrelatedShellEndpoints:shellResponses,scope:'Ordinary main/App/Router/Layout/Reception route with real GoTrue session and source-backed lookup/Storage on related schema. Missing unrelated shell endpoints are recorded, not stubbed. Not final420/421/production/device.'});
-  }finally{await context.close();}
+  }catch(error){const active=context.pages().at(-1);if(active){const diagnostics={url:safe(active.url()),body:safe(await active.locator('body').innerText().catch(()=>'' )).slice(0,4000)};await active.screenshot({path:process.argv[4].replace(/[.]json$/,'.'+label+'.failure.png'),fullPage:true}).catch(()=>{});throw new Error(safe(error.message)+'\n'+JSON.stringify(diagnostics));}throw error;}finally{await context.close();}
  }
 }catch(error){results.push({name:stage,status:'FAIL',error:safe(error.message),stack:safe(error.stack)});process.exitCode=1;}
 finally{await browser?.close();server.kill();writeFileSync(process.argv[4],JSON.stringify({scope:'Owned actual Workspace/Desk search with real GoTrue password login and RPCs; related TEST schema only.',results},null,2));console.log(JSON.stringify(results.map(({name,status,error})=>({name,status,error}))));}
