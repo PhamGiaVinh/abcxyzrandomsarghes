@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": [
+    "src/vite-env.d.ts",
+    "src/components/poker/TournamentResultControls.tsx",
+    "src/components/poker/TournamentResultCorrectionPanel.tsx",
+    "src/lib/onlinePoker/tournamentResultCorrection.ts",
+    "src/lib/onlinePoker/useTournamentResultCorrection.ts",
+    "tests/onlinePoker/tournamentResultCorrection.test.ts"
+  ]
+}
