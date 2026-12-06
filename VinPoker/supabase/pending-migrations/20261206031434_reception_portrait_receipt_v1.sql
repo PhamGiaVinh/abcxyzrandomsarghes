@@ -23,7 +23,8 @@ DECLARE actor uuid:=public._customer_session_actor_v1();
 BEGIN
  IF p_club_id IS NULL OR p_member_id IS NULL OR p_upload_id IS NULL
  THEN RAISE EXCEPTION 'portrait_invalid_request' USING ERRCODE='22023';END IF;
- IF NOT has_function_privilege('authenticated','public.club_player_portrait_v1(jsonb,text,uuid,uuid)','EXECUTE')
+ IF NOT has_function_privilege('authenticated','public.reception_portrait_receipt_v1(uuid,uuid,uuid)','EXECUTE')
+  OR NOT has_function_privilege('authenticated','public.club_player_portrait_v1(jsonb,text,uuid,uuid)','EXECUTE')
   OR NOT coalesce(floor_private.club_portrait_staff(p_club_id,actor),false)
   OR NOT EXISTS(SELECT 1 FROM public.club_members WHERE id=p_member_id AND club_id=p_club_id)
  THEN RAISE EXCEPTION 'portrait_forbidden' USING ERRCODE='42501';END IF;
@@ -40,6 +41,7 @@ BEGIN
   ON live.club_id=v.club_id AND live.member_id=v.member_id AND live.is_current
  WHERE v.id=p_upload_id AND v.actor_id=actor AND v.club_id=p_club_id AND v.member_id=p_member_id;
  IF actor IS DISTINCT FROM public._customer_session_actor_v1()
+  OR NOT has_function_privilege('authenticated','public.reception_portrait_receipt_v1(uuid,uuid,uuid)','EXECUTE')
   OR NOT has_function_privilege('authenticated','public.club_player_portrait_v1(jsonb,text,uuid,uuid)','EXECUTE')
   OR NOT coalesce(floor_private.club_portrait_staff(p_club_id,actor),false)
   OR NOT EXISTS(SELECT 1 FROM public.club_members WHERE id=p_member_id AND club_id=p_club_id)
