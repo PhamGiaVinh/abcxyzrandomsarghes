@@ -41,24 +41,8 @@ jobs:
         run: |
           db=$(jq -er '.DB_URL | select(startswith("postgresql://postgres:postgres@127.0.0.1:"))' "$RUNNER_TEMP/reception-portrait-local.json")
           api=$(jq -er '.API_URL | select(. == "http://127.0.0.1:54321")' "$RUNNER_TEMP/reception-portrait-local.json")
-          psql "$db" -X -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA floor_private' -f tests/clubPlayerPortrait/club-fixture.sql \
-            -f supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql \
-            -f tests/clubPlayerPortrait/reception-fixture.sql
-          node --input-type=module - "$db" <<'NODE'
-          import {readFileSync} from 'node:fs';
-          import {execFileSync} from 'node:child_process';
-          import {createHash} from 'node:crypto';
-          import assert from 'node:assert/strict';
-          const source=readFileSync('supabase/pending-migrations/20261206050000_reception_staff_v1.sql','utf8').replaceAll('\r\n','\n');
-          const definition=source.match(/CREATE FUNCTION public\._customer_session_actor_v1\(\)[\s\S]*?END \$\$;/)?.[0];
-          assert(definition,'actual qualified session helper required');
-          const body=definition.slice(definition.indexOf('AS $$')+5,definition.lastIndexOf('$$;'));
-          assert.equal(createHash('md5').update(body).digest('hex'),'a0722e6894b6dfd081dae26d2bb72635');
-          execFileSync('psql',[process.argv[2],'-X','-q','-v','ON_ERROR_STOP=1'],{input:definition+'\nREVOKE ALL ON FUNCTION public._customer_session_actor_v1() FROM PUBLIC,anon,authenticated,service_role;',stdio:['pipe','ignore','inherit']});
-          NODE
-          psql "$db" -X -v ON_ERROR_STOP=1 -f supabase/pending-migrations/20261206021814_reception_portrait_sessions_v1.sql \
-            -f supabase/pending-migrations/20261206031434_reception_portrait_receipt_v1.sql \
-            -f supabase/pending-migrations/20261206040900_reception_portrait_cancel_v1.sql
+          psql "$db" -X -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA floor_private' -f tests/clubPlayerPortrait/club-fixture.sql
+          node tests/clubPlayerPortrait/reception.foundation.setup.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-full-package-setup.json"
           psql "$db" -X -v ON_ERROR_STOP=1 -c "INSERT INTO floor_private.club_portrait_storage_origin(origin) VALUES ('$api');" \
             -c "NOTIFY pgrst, 'reload schema';"
           for _ in {1..30}; do
@@ -66,7 +50,7 @@ jobs:
             sleep 1
           done
           node tests/clubPlayerPortrait/reception.storage.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-portrait-probe.json"
-      - name: Install related Desk schema and actual source authority helpers
+      - name: Verify full package and restore declared TEST APIs after recovery
         working-directory: VinPoker
         run: node tests/clubPlayerPortrait/reception.desk.setup.mjs "$RUNNER_TEMP/reception-portrait-local.json"
       - name: Verify actual Reception lookup portrait projection
@@ -105,5 +89,7 @@ jobs:
         if: always()
         with:
           name: reception-portrait-storage-probe
-          path: ${{ runner.temp }}/reception-portrait-probe.json
+          path: |
+            ${{ runner.temp }}/reception-portrait-probe.json
+            ${{ runner.temp }}/reception-full-package-setup.json
           if-no-files-found: ignore
