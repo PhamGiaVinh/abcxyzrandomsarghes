@@ -72,7 +72,30 @@ try{
    assert.equal((await fetch(new URL('/storage/v1/object/public/club-player-portraits/'+id+'.jpg',api))).status,200);assert.equal(sql(`SELECT md5(to_jsonb(m)::text) FROM public.club_members m WHERE id='${member}'`),before);
    await page.waitForFunction(expected=>{const img=document.querySelector('img[alt="Ảnh ở danh sách khách"]');return img?.src===expected&&img.complete&&img.naturalWidth>0;},new URL('/storage/v1/object/public/club-player-portraits/'+replacement.intent.id+'.jpg',api).href);
    await page.screenshot({path:process.argv[3].replace(/[.]json$/,'.'+label+'.cancel.png'),fullPage:true});results.push({name:stage,status:'PASS',viewport,cancellationCalls:cancelCalls,fullReloadReadOnlyRecovery:true,abortedUnpublishedAttempt:1,successfulPublishedPhotos:2,totalPrepareCalls:prepares,totalStorageAttempts:storagePosts,oldPublishedUrlPreserved:true,guestRowUnchanged:true,scope:'Actual component/Auth/Storage; minimal schema, not final App route/device camera'});
+   stage=label+'_native_two_tab_stale_cancel_cannot_cancel_new_intent';
+   // Gate just before acquiring the real Web Lock to reproduce a suspended tab.
+   // Both tabs use the real shared journal and AuthProvider; no journal/session injection.
+   abortNextUpload=true;await pick();await page.getByAltText('Ảnh xem trước',{exact:true}).waitFor();await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Lưu ảnh hồ sơ'}).click();await page.getByRole('button',{name:'Tải lại đúng ảnh'}).waitFor();
+   const staleId=blockedUpload,peer=await context.newPage();
+   await peer.goto(page.url());await peer.getByRole('button',{name:'Ảnh hồ sơ khách'}).click();await peer.getByRole('button',{name:'Hủy lượt tải đang chờ'}).waitFor();
+   await page.evaluate(()=>{const original=navigator.locks.request.bind(navigator.locks);navigator.locks.request=async(...args)=>{navigator.locks.request=original;window.__portraitLockPaused=true;await new Promise(resolve=>{window.__releasePortraitLock=resolve;});return original(...args);};});
+   await page.getByRole('button',{name:'Hủy lượt tải đang chờ'}).click();await page.waitForFunction(()=>window.__portraitLockPaused===true);
+   await peer.getByRole('button',{name:'Hủy lượt tải đang chờ'}).click();await peer.getByLabel('Chọn ảnh',{exact:true}).waitFor({state:'attached'});
+   abortNextUpload=true;const chooser=peer.waitForEvent('filechooser');await peer.getByRole('button',{name:'Chọn ảnh',exact:true}).click();await (await chooser).setFiles({name:'synthetic-peer.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+   await peer.getByAltText('Ảnh xem trước',{exact:true}).waitFor();await peer.getByRole('checkbox').check();await peer.getByRole('button',{name:'Lưu ảnh hồ sơ'}).click();await peer.getByRole('button',{name:'Tải lại đúng ảnh'}).waitFor();
+   const newId=blockedUpload;assert.notEqual(newId,staleId);const cancelBefore=cancelCalls,prepareBefore=prepares,postsBefore=storagePosts;
+   const versionsBefore=sql(`SELECT md5(string_agg(to_jsonb(v)::text,',' ORDER BY id)) FROM floor_private.club_member_portrait_versions v WHERE club_id='${club}' AND member_id='${member}'`);
+   await page.evaluate(()=>window.__releasePortraitLock());await page.getByText('Lượt tải đã thay đổi từ phiên khác. Hãy xác minh lại trước khi thao tác.',{exact:true}).waitFor();
+   assert.equal(cancelCalls,cancelBefore,'stale tab must issue no cancellation for newer journal');assert.equal(prepares,prepareBefore);assert.equal(storagePosts,postsBefore);
+   assert.equal(sql(`SELECT md5(string_agg(to_jsonb(v)::text,',' ORDER BY id)) FROM floor_private.club_member_portrait_versions v WHERE club_id='${club}' AND member_id='${member}'`),versionsBefore);
+   assert.equal(sql(`SELECT count(*) FROM floor_private.club_member_portrait_versions WHERE id='${newId}' AND cancelled_at IS NULL AND published_at IS NULL`),'1');
+   await page.screenshot({path:process.argv[3].replace(/[.]json$/,'.'+label+'.two-tab.png'),fullPage:true});
+   await peer.getByRole('button',{name:'Hủy lượt tải đang chờ'}).click();await peer.getByLabel('Chọn ảnh',{exact:true}).waitFor({state:'attached'});await peer.close();
+   assert.equal(sql(`SELECT count(*) FROM floor_private.club_member_portrait_versions WHERE id IN ('${staleId}','${newId}') AND cancelled_at IS NOT NULL AND published_at IS NULL`),'2');
+   assert.equal((await fetch(new URL('/storage/v1/object/public/club-player-portraits/'+replacement.intent.id+'.jpg',api))).status,200);
+   results.push({name:stage,status:'PASS',viewport,actualPages:2,sharedRealAuthAndJournal:true,controlledInterleaving:'suspend selected action before real Web Lock; peer cancels old and prepares new via UI; resume stale action',staleActionCancellationCalls:cancelCalls-cancelBefore-1,staleActionWrites:0,newerIntentPreserved:true,bothPendingAttemptsExplicitlyCancelled:true,currentPublishedImagePreserved:true,scope:'Actual two-page component/Auth/Storage on related TEST schema; not final App route/device'});
   }finally{await context.close();}
  }
 }catch(error){results.push({name:stage,status:'FAIL',error:safe(error?.message),stack:safe(error?.stack),diagnostics});process.exitCode=1;}
 finally{await browser?.close();server.kill();writeFileSync(process.argv[3],JSON.stringify({scope:'Owned loopback real AuthProvider/component/Storage browser fixture; no production or final App-schema claim',results},null,2));console.log(JSON.stringify(results.map(({name,status,error})=>({name,status,error}))));}
+
