@@ -7,11 +7,11 @@ import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {cardIssuanceBackend,cardIssuanceKey,readCardIssuance,persistCardIssuance,settleCardIssuance,resolveCardIssuance,type CardIssuanceIntent,type CardIssuanceReceipt,type CardIssuanceCancellation} from '@/lib/memberCardIssuance';
 import {Button} from '@/components/ui/button';
 import {Card} from '@/components/ui/card';
-type Props={clubId:string|null;member:{id:string;club_id:string;full_name:string|null;member_card_id:string;player_user_id:string|null}|null;draft:{fullName:string;memberCardId:string;reason:string};onReceipt:(receipt:CardIssuanceReceipt,print:boolean)=>void;onBusy:(busy:boolean)=>void};
+type Props={clubId:string|null;member:{id:string;club_id:string;full_name:string|null;member_card_id:string;player_user_id:string|null}|null;draft:{fullName:string;memberCardId:string;reason:string};onReceipt:(receipt:CardIssuanceReceipt,print:boolean)=>void;onBusy:(busy:boolean)=>void;createLabel?:string};
 type Request=PromiseLike<{data:unknown;error:unknown}>&{setHeader:(name:string,value:string)=>Request};
 const rpc=supabase.rpc.bind(supabase) as unknown as (name:string,args:Record<string,unknown>)=>Request;
 type HistoryRow=CardIssuanceReceipt|CardIssuanceCancellation;
-export default function CardIssuanceActions({clubId,member,draft,onReceipt,onBusy}:Props){
+export default function CardIssuanceActions({clubId,member,draft,onReceipt,onBusy,createLabel}:Props){
  const {t}=useTranslation(),{user,session,loading}=useAuth(),epoch=sessionReadEpoch(session);
  let backend='',key='';try{backend=cardIssuanceBackend(import.meta.env.VITE_SUPABASE_URL);if(user?.id&&clubId)key=cardIssuanceKey(user.id,clubId,backend);}catch{/* Invalid context fails closed. */}
  const scope=useMemo(()=>({alive:true}),[key,epoch,loading]),active=useRef(scope);active.current=scope;
@@ -58,7 +58,7 @@ export default function CardIssuanceActions({clubId,member,draft,onReceipt,onBus
   finally{if(current()){flight.current=false;setBusy(false);}}
  };
  return <Card className="p-4 space-y-3 no-print">
-  <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||blocked||!!pending||!member||loading||!key} onClick={()=>void execute('new')}>{t('memberCardIssuance.create')}</Button>{confirmed&&confirmed.member.id===member?.id&&!pending&&<Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('print')}>{t('memberCardIssuance.printConfirmed')}</Button>}</div>
+  <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||blocked||!!pending||!member||loading||!key} onClick={()=>void execute('new')}>{createLabel??t('memberCardIssuance.create')}</Button>{confirmed&&confirmed.member.id===member?.id&&!pending&&<Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('print')}>{t('memberCardIssuance.printConfirmed')}</Button>}</div>
   {blocked&&<p role="alert" className="text-sm text-destructive">{t('memberCardIssuance.storageUnavailable')}</p>}
   {(pending||unknown)&&<div role="status" className="space-y-2 text-sm"><p>{t('memberCardIssuance.unverified')}</p>{pending&&<><p className="break-words">{pending.fullName} · {pending.memberCardId}</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('read')}>{t('memberCardIssuance.read')}</Button><Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('retry')}>{t('memberCardIssuance.retry')}</Button><Button type="button" variant="outline" disabled={busy||blocked} onClick={()=>void execute('cancel')}>{t('memberCardIssuance.cancel')}</Button></div></>}</div>}
   <p className="text-xs text-muted-foreground">{t('memberCardIssuance.paperNote')}</p>

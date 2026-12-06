@@ -3867,5 +3867,12 @@
     "front": "Front",
     "back": "Back",
     "restore": "Open last created guest"
+  },
+  "receptionCard": {
+    "title": "Reissue card",
+    "reason": "Reason for card reissue",
+    "save": "Record card request",
+    "historyScope": "History below shows the latest 50 club requests. Preview and print separately after confirmation.",
+    "unavailable": "The profile or card receipt could not be verified. Please retry."
   }
 }

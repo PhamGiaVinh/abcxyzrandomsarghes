@@ -4,11 +4,7 @@ import {useAuth} from '@/hooks/useAuth';
 import {supabase} from '@/integrations/supabase/client';
 import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
 import {cardIssuanceBackend,type CardIssuanceReceipt} from '@/lib/memberCardIssuance';
-import {loadBackCfg,loadDesignCfg,type BackCfg,type DesignCfg} from '@/lib/memberCardPresentation';
-import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
-import MemberCardPreview,{type CardData} from '@/components/cashier/MemberCardPreview';
-import MemberCardBackPreview from '@/components/cashier/MemberCardBackPreview';
-import CustomCardImage from '@/components/cashier/CustomMemberCardImage';
+import ReceptionCardPrintPanel from './ReceptionCardPrintPanel';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
@@ -18,7 +14,6 @@ type Props={clubId:string;onCreated:(profile:Profile)=>void;onUnavailable:()=>vo
 type Intent={actor:string;club:string;backend:string;args:{p_club_id:string;p_request_id:string;p_member_card_id:string;p_full_name:string;p_phone:string|null;p_cccd:string|null;p_reason:string}};
 type Reference={actor:string;club:string;backend:string;requestId:string};
 type Receipt={id:string;actor_id:string;request_id:string;club_id:string;member_id:string;state:'created_print_requested';profile:Profile;card_issuance:CardIssuanceReceipt;created_at:string};
-type PrintData={front:CardData;back:BackCfg;design:DesignCfg};
 export default function ReceptionMemberCreatePanel(props:Props){
  const {user,session,loading}=useAuth(),{t}=useTranslation();let backend='';
  try{backend=cardIssuanceBackend(import.meta.env.VITE_SUPABASE_URL);}catch{/* Invalid backend cannot receive a journal. */}
@@ -29,16 +24,9 @@ export default function ReceptionMemberCreatePanel(props:Props){
 function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor:string;token:string;backend:string}){
  const {t}=useTranslation(),tr=(k:string)=>t('receptionCreate.'+k);
  const [open,setOpen]=useState(false),[card,setCard]=useState(''),[name,setName]=useState(''),[phone,setPhone]=useState(''),[cccd,setCccd]=useState(''),[reason,setReason]=useState('');
- const [pending,setPending]=useState<Intent|null>(null),[confirmed,setConfirmed]=useState<Receipt|null>(null),[busy,setBusy]=useState(false),[storageBad,setStorageBad]=useState(false),[error,setError]=useState<string|null>(null),[printData,setPrintData]=useState<PrintData|null>(null);
+ const [pending,setPending]=useState<Intent|null>(null),[confirmed,setConfirmed]=useState<Receipt|null>(null),[busy,setBusy]=useState(false),[storageBad,setStorageBad]=useState(false),[error,setError]=useState<string|null>(null);
  const [reference,setReference]=useState<Reference|null>(null);
- const mounted=useRef(true),working=useRef(false),printRoot=useRef<HTMLDivElement>(null);
- const previewRoot=useRef<HTMLDivElement>(null),[previewScale,setPreviewScale]=useState(1);
- useEffect(()=>{
-  const node=previewRoot.current;if(!node)return;
-  const measure=()=>{const width=node.getBoundingClientRect().width;if(width>0)setPreviewScale(Math.min(1,width/(85.6*96/25.4)));};measure();
-  if(typeof ResizeObserver==='undefined')return;
-  const observer=new ResizeObserver(measure);observer.observe(node);return()=>observer.disconnect();
- },[printData,open]);
+ const mounted=useRef(true),working=useRef(false);
  const key=JSON.stringify(['vinpoker-reception-create-v1',backend,actor,clubId]);
  const referenceKey=JSON.stringify(['vinpoker-reception-created-reference-v1',backend,actor,clubId]);
  const readReference=():Reference|null=>{
@@ -70,7 +58,7 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
   const abort=new AbortController(),timer=window.setTimeout(()=>abort.abort(),15000);
   try{const r=await supabase.rpc(fn as never,args as never).setHeader('Authorization','Bearer '+token).abortSignal(abort.signal);if(r.error)throw r.error;return r.data as unknown;}finally{window.clearTimeout(timer);}
  };
- const deny=(cause:unknown)=>{if(['42501','PT403','PGRST301'].includes((cause as {code?:string})?.code??'')){setConfirmed(null);setPrintData(null);onUnavailable();}};
+ const deny=(cause:unknown)=>{if(['42501','PT403','PGRST301'].includes((cause as {code?:string})?.code??'')){setConfirmed(null);onUnavailable();}};
  const current=async(r:Receipt)=>{const p=await call('get_reception_member_profile_v1',{p_club_id:clubId,p_member_id:r.member_id});if(!profile(p,clubId,r.member_id))throw Error('invalid current profile');return p;};
  const publish=(p:Profile)=>{setCard(p.member_card_id);setName(p.full_name??'');setPhone(p.phone??'');setCccd(p.cccd??'');onCreated(p);};
  const validate=(v:unknown,intent:Intent):Receipt=>{
@@ -83,7 +71,7 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
   return r;
  };
  const accept=async(r:Receipt)=>{
-  setConfirmed(r);setPrintData(null);setReason(r.card_issuance.reason??'');
+  setConfirmed(r);setReason(r.card_issuance.reason??'');
   try{const p=await current(r);if(mounted.current)publish(p);}catch(cause){if(mounted.current){setError('readError');deny(cause);}}
  };
  const restore=async()=>{
@@ -122,25 +110,7 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
   finally{working.current=false;if(mounted.current)setBusy(false);}
  };
  const save=()=>{if(working.current||pending||confirmed||storageBad||!card.trim()||!name.trim()||!reason.trim())return;void execute({actor,club:clubId,backend,args:{p_club_id:clubId,p_request_id:crypto.randomUUID(),p_member_card_id:card.trim(),p_full_name:name.trim(),p_phone:phone.trim()||null,p_cccd:cccd.replace(/\s/g,'')||null,p_reason:reason.trim()}});};
- const print=async()=>{
-  if(!confirmed||pending||working.current)return;working.current=true;setBusy(true);setError(null);
-  const matches=(p:Profile)=>p.member_card_id===confirmed.card_issuance.member.member_card_id&&p.full_name===confirmed.card_issuance.member.full_name&&p.player_user_id===confirmed.card_issuance.member.player_user_id;
-  try{
-   const p=await current(confirmed);if(!mounted.current)return;publish(p);if(!matches(p)){setError('changed');setPrintData(null);return;}
-   const {data,error}=await observeTrackerContextRead(supabase.from('clubs').select('id,name,cover_url,address').eq('id',clubId).maybeSingle());
-   if(!mounted.current)return;if(error||!data||data.id!==clubId||typeof data.name!=='string'||!data.name||!['cover_url','address'].every(k=>data[k as keyof typeof data]===null||typeof data[k as keyof typeof data]==='string'))throw Error('club presentation unavailable');
-   const back=loadBackCfg(clubId,data.address),design=loadDesignCfg(clubId);
-   if(!back||typeof back.rules!=='string'||typeof back.hotline!=='string'||typeof back.address!=='string'||!design||!['frontUrl','backUrl'].every(k=>design[k as keyof DesignCfg]==null||typeof design[k as keyof DesignCfg]==='string'))throw Error('invalid card presentation');
-   setPrintData({front:{clubName:data.name,clubLogoUrl:data.cover_url,fullName:p.full_name!,memberCardId:p.member_card_id,reissueCode:confirmed.card_issuance.reissue_code,issuedAt:new Date(confirmed.card_issuance.created_at)},back,design});
-   await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));if(!mounted.current)return;
-   await observeTrackerContextRead(Promise.all(Array.from(printRoot.current?.querySelectorAll('img')??[]).map(img=>img.decode())));
-   const latest=await current(confirmed);if(!mounted.current)return;publish(latest);if(!matches(latest)){setError('changed');setPrintData(null);return;}window.print();
-  }catch(cause){if(mounted.current){setError('printError');setPrintData(null);deny(cause);}}
-  finally{working.current=false;if(mounted.current)setBusy(false);}
- };
  const disabled=busy||!!pending||!!confirmed||storageBad;
- const front=printData&&(printData.design.frontUrl?<CustomCardImage url={printData.design.frontUrl} label={tr('front')}/>:<MemberCardPreview data={printData.front}/>);
- const back=printData&&(printData.design.backUrl?<CustomCardImage url={printData.design.backUrl} label={tr('back')}/>:<MemberCardBackPreview data={{clubName:printData.front.clubName,clubLogoUrl:printData.front.clubLogoUrl,rules:printData.back.rules.split('\n'),hotline:printData.back.hotline,address:printData.back.address}}/>);
  return <section className="min-w-0 rounded-xl border border-border bg-card p-4 space-y-3">
   <div className="no-print space-y-3"><Button type="button" variant="outline" disabled={busy} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{tr('title')}</Button>
   {open&&<div className="space-y-3">
@@ -155,9 +125,8 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
     <label className="block text-sm">{tr('reason')}<Textarea autoComplete="off" value={reason} onChange={e=>setReason(e.target.value)} maxLength={2000} required disabled={disabled}/></label>
     <Button type="submit" disabled={disabled||!card.trim()||!name.trim()||!reason.trim()}>{tr('save')}</Button>
    </form>
-   {confirmed&&<div className="space-y-2"><p role="status" className="text-sm">{tr('confirmed')}</p><div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||!!pending} onClick={()=>void print()}>{tr('print')}</Button><Button type="button" variant="outline" disabled={busy||!!pending} onClick={()=>{setConfirmed(null);setPrintData(null);setCard('');setName('');setPhone('');setCccd('');setReason('');setError(null);}}>{tr('another')}</Button></div></div>}
-   {printData&&<div ref={previewRoot} data-card-preview className="min-w-0 max-w-full overflow-x-auto"><div className="space-y-3" style={{zoom:previewScale}}>{front}{back}</div></div>}
+   {confirmed&&<div className="space-y-2"><p role="status" className="text-sm">{tr('confirmed')}</p><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy||!!pending} onClick={()=>{setConfirmed(null);setCard('');setName('');setPhone('');setCccd('');setReason('');setError(null);}}>{tr('another')}</Button></div></div>}
   </div>}</div>
-  {printData&&<div ref={printRoot} style={{margin:0}} className="card-print-only fixed inset-0 z-[9999] hidden bg-white"><div className="card-print-page">{front}</div><div className="card-print-page">{back}</div></div>}
+  {open&&confirmed&&!pending&&<ReceptionCardPrintPanel key={confirmed.id} receipt={confirmed.card_issuance} readCurrent={()=>current(confirmed)} onCurrent={publish} onError={deny} onBusy={setBusy}/>}
  </section>;
 }
