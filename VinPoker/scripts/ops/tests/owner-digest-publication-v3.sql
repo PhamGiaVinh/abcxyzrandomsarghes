@@ -97,4 +97,24 @@ BEGIN
     RAISE EXCEPTION 'reverted_source_must_publish_new_latest_revision';END IF;
   RAISE NOTICE 'DIGEST_PUBLICATION_NATIVE_REVISION_PASS';
 END $revision$;
+DO $availability$
+DECLARE c uuid;player uuid;t uuid:=gen_random_uuid();x jsonb;f jsonb;row_value record;
+BEGIN
+  SELECT club_id INTO c FROM publication_inputs;
+  SELECT owner_id INTO STRICT player FROM public.clubs WHERE id=c;
+  INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount)
+    VALUES(t,c,'TEST publication unavailable price','live','registering','2026-09-04 06:00 Asia/Ho_Chi_Minh',100000,10000,2000);
+  INSERT INTO public.tournament_registrations(tournament_id,player_id,club_id,buy_in,total_pay,reference_code,status,confirmed_at)
+    VALUES(t,player,c,100000,100000,'TEST-publish-legacy-'||gen_random_uuid(),'confirmed','2026-09-04 07:00 Asia/Ho_Chi_Minh');
+  x:=public.generate_owner_daily_digest_v3(c,'2026-09-04',gen_random_uuid(),'manual');
+  IF x->>'status' IS DISTINCT FROM 'created' THEN RAISE EXCEPTION 'unavailable_publication_failed:%',x;END IF;
+  SELECT facts INTO STRICT f FROM private.owner_digest_snapshots_v3 WHERE artifact_id=(x->>'artifactId')::uuid;
+  SELECT rake_retained_vnd,service_fee_vnd,registrations INTO STRICT row_value
+    FROM public.owner_daily_digest_reports WHERE artifact_id=(x->>'artifactId')::uuid;
+  IF f#>>'{metrics,rake_retained_vnd,state}' IS DISTINCT FROM 'UNAVAILABLE'
+    OR f#>>'{metrics,service_fee_vnd,state}' IS DISTINCT FROM 'UNAVAILABLE'
+    OR row_value.rake_retained_vnd IS NOT NULL OR row_value.service_fee_vnd IS NOT NULL
+    OR row_value.registrations<>1 THEN RAISE EXCEPTION 'unavailable_became_zero_or_lost_known_count';END IF;
+  RAISE NOTICE 'DIGEST_PUBLICATION_NATIVE_AVAILABILITY_PASS';
+END $availability$;
 ROLLBACK;
