@@ -1,95 +1,25 @@
-import i18n from "@/i18n";
-import "@testing-library/jest-dom/vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { FnbReceiptDialog } from "./FnbReceiptDialog";
-import type { FnbReceipt } from "@/lib/fnbReceipt";
-const h = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-vi.mock("@/lib/fnbReceipt", () => ({ readFnbReceipt: h.read }));
-const receipt: FnbReceipt = { orderId: "order-test", clubId: "club", clubName: "CLB TEST", reference: "REF",
-  paidAt: "2026-12-05T04:00:00Z", tableLabel: "12", customerName: "Khách TEST",
-  paymentMethod: "cash", complimentary: false, total: 90000,
-  items: [{ id: "item", name: '<img src=x onerror="bad()">Trà đào', quantity: 2, unitPrice: 70000 }] };
-beforeEach(() => { h.read.mockReset(); h.read.mockResolvedValue(receipt); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
-const mount = () => render(<FnbReceiptDialog clubId="club" orderId="order-test" onClose={() => {}} />);
-it("renders three named copies, permits four, and retains the selected copy number for a reprint", async () => {
-  mount();
-  const preview = await screen.findByLabelText("Xem trước hóa đơn");
-  expect(within(preview).getAllByRole("region")).toHaveLength(3);
-  fireEvent.change(screen.getByLabelText("Số liên"), { target: { value: "4" } });
-  expect(within(preview).getAllByRole("region")).toHaveLength(4);
-  for (const id of [1, 2, 4]) fireEvent.click(screen.getByRole("checkbox", { name: "Liên " + id }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Đánh dấu bản in lại" }));
-  expect(within(preview).getAllByRole("region")).toHaveLength(1);
-  expect(within(preview).getByText("Liên 3/4 · Lưu hồ sơ")).toBeInTheDocument();
-  expect(within(preview).getByText("BẢN IN LẠI")).toBeInTheDocument();
-  expect(preview.querySelector("img")).toBeNull();
-  expect(within(preview).getByText(/Trà đào/)).toHaveTextContent('<img src=x onerror="bad()">Trà đào');
+import i18n from '@/i18n';
+import '@testing-library/jest-dom/vitest';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {FnbReceiptDialog} from './FnbReceiptDialog';
+const h=vi.hoisted(()=>({read:vi.fn(),rpc:vi.fn(),panel:vi.fn()}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:h.rpc}}));
+vi.mock('@/lib/fnbReceipt',()=>({readFnbReceipt:h.read}));
+vi.mock('./FnbAuditedPrintPanel',()=>({FnbAuditedPrintPanel:(props:{scope:{actorId:string;point:string};config:{copies:{name:string}[]}|null})=>{h.panel(props);return <div data-testid="audit" data-actor={props.scope.actorId} data-point={props.scope.point}>{props.config?props.config.copies.map(c=>c.name).join(','):'blocked'}</div>}}));
+beforeEach(()=>{h.read.mockReset();h.read.mockResolvedValue({orderId:'order',clubId:'club'});h.panel.mockReset();h.rpc.mockReset();h.rpc.mockImplementation(async(_name:string,args:{p_point:string;p_expected_actor:string})=>({data:{actor_id:args.p_expected_actor,club_id:'club',point:args.p_point,revision:1,can_configure:true,copies:['customerCopy','counterCopy','archiveCopy'].map((key,i)=>({number:i+1,name:i18n.t('fnbReceipt.'+key),destination:'Quầy',printer_label:null}))},error:null}));});
+afterEach(()=>{cleanup();vi.restoreAllMocks()});
+const mount=()=>render(<FnbReceiptDialog actorId="owner" clubId="club" orderId="order" onClose={()=>{}}/>);
+it('passes verified shared configuration and actor/point to the audited panel, with no direct printing fallback',async()=>{
+ const open=vi.spyOn(window,'open');mount();await waitFor(()=>expect(screen.getByTestId('audit')).toHaveTextContent('Khách'));expect(screen.getByTestId('audit')).toHaveAttribute('data-actor','owner');
+ fireEvent.change(screen.getByLabelText('Số liên'),{target:{value:'4'}});expect(screen.getByTestId('audit')).toHaveTextContent('blocked');expect(open).not.toHaveBeenCalled();
 });
-it("shows a retryable error instead of printing missing receipt data", async () => {
-  h.read.mockRejectedValueOnce(new Error("TEST unavailable"));
-  mount(); await screen.findByRole("alert");
-  expect(screen.queryByRole("button", { name: "In các liên đã chọn" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Tải lại hóa đơn" }));
-  await screen.findByLabelText("Xem trước hóa đơn");
+it('a failed paid receipt read is retryable and cannot mount an audit writer',async()=>{
+ h.read.mockRejectedValueOnce(Error('missing'));mount();await screen.findByRole('alert');expect(screen.queryByTestId('audit')).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Tải lại hóa đơn'}));await screen.findByTestId('audit');
 });
-function windowFixture() {
-  const doc = document.implementation.createHTMLDocument();
-  const win = { closed: false, opener: window, document: doc, focus: vi.fn(), print: vi.fn(),
-    close: vi.fn(() => { win.closed = true; }) };
-  const open = vi.spyOn(window, "open").mockReturnValue(win as unknown as Window);
-  return { win, open };
-}
-it("revalidates before printing and refuses to print an order canceled since preview", async () => {
-  const { win } = windowFixture();
-  mount(); await screen.findByLabelText("Xem trước hóa đơn");
-  h.read.mockRejectedValueOnce(new Error("fnbReceipt.statusError"));
-  fireEvent.click(screen.getByRole("button", { name: "In các liên đã chọn" }));
-  await screen.findByText("Đơn chưa thanh toán hoặc đã hủy. Hãy kiểm tra lại tại quầy.");
-  expect(win.close).toHaveBeenCalled();
-  expect(win.print).not.toHaveBeenCalled();
+it('point selection remounts the audited scope using the confirmed loaded configuration',async()=>{
+ mount();await screen.findByTestId('audit');fireEvent.change(screen.getByLabelText('Điểm bán'),{target:{value:'kitchen'}});fireEvent.click(screen.getByRole('button',{name:'Tải cấu hình điểm bán'}));await waitFor(()=>expect(screen.getByTestId('audit')).toHaveAttribute('data-point','kitchen'));await waitFor(()=>expect(screen.getByTestId('audit')).not.toHaveTextContent('blocked'));
 });
-it("replaces changed evidence in the preview and asks for a second review", async () => {
-  const { win } = windowFixture();
-  mount(); await screen.findByLabelText("Xem trước hóa đơn");
-  h.read.mockResolvedValueOnce({ ...receipt, total: 80000 });
-  fireEvent.click(screen.getByRole("button", { name: "In các liên đã chọn" }));
-  await screen.findByText("Đơn đã thay đổi. Kiểm tra bản xem trước rồi bấm in lại.");
-  expect(win.print).not.toHaveBeenCalled();
-  expect(screen.getAllByText(/80.000/)).toHaveLength(3);
-});
-it("prints one popup for rapid repeated clicks and waits for fresh evidence", async () => {
-  const { win, open } = windowFixture();
-  mount(); await screen.findByLabelText("Xem trước hóa đơn");
-  let finish!: (value: FnbReceipt) => void;
-  h.read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  const print = screen.getByRole("button", { name: "In các liên đã chọn" });
-  fireEvent.click(print); fireEvent.click(print);
-  expect(open).toHaveBeenCalledTimes(1);
-  await act(async () => finish(receipt));
-  await waitFor(() => expect(win.print).toHaveBeenCalledOnce());
-  expect(win.document.querySelectorAll(".fnb-receipt-copy")).toHaveLength(3);
-  expect(win.document.querySelector("img")).toBeNull();
-});
-it("closes its pending popup when the receipt scope unmounts", async () => {
-  const { win } = windowFixture();
-  const view = mount(); await screen.findByLabelText("Xem trước hóa đơn");
-  let finish!: (value: FnbReceipt) => void;
-  h.read.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
-  fireEvent.click(screen.getByRole("button", { name: "In các liên đã chọn" }));
-  view.unmount();
-  await act(async () => finish(receipt));
-  expect(win.close).toHaveBeenCalled();
-  expect(win.print).not.toHaveBeenCalled();
-});
-
-it("uses the selected language for receipt labels and default copy names", async () => {
-  await i18n.changeLanguage("en");
-  try { mount(); const preview = await screen.findByLabelText("Receipt preview");
-    expect(within(preview).getByText("Copy 1/3 · Customer")).toBeInTheDocument();
-    expect(within(preview).getAllByText("Cash received")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: "Print selected copies" })).toBeInTheDocument();
-  } finally { cleanup(); await i18n.changeLanguage("vi"); }
+it('default labels follow the selected language while audited printing owns its own copies',async()=>{
+ await i18n.changeLanguage('en');try{mount();await waitFor(()=>expect(screen.getByTestId('audit')).toHaveTextContent('Customer'));expect(screen.getByLabelText(i18n.t('fnbReceipt.copyCount'))).toBeInTheDocument();}finally{cleanup();await i18n.changeLanguage('vi')}
 });

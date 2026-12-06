@@ -272,7 +272,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
       </Tabs>
 
       <FnbConfirmPaymentDialog order={payOrder} open={payOpen} onOpenChange={setPayOpen} confirming={paying} onConfirm={doPay} />
-      {receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
+      {receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
 
       {FEATURES.fnbComp && (
         <Dialog open={compOpen} onOpenChange={setCompOpen}>
