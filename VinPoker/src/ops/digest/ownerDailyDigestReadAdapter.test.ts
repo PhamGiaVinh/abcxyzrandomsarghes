@@ -13,6 +13,16 @@ import {
 const LEGACY_POSTGRES_CLUB = "20000000-0000-0000-0000-000000000003";
 
 describe("Owner Daily Digest read adapter", () => {
+  it("retains an explicit source hash for AI binding without rejecting legacy reports", async () => {
+    const artifact = await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A });
+    const copy = structuredClone(artifact) as Record<string, unknown>;
+    delete copy.content_sha256;
+    expect(parseOwnerDailyDigestArtifact(copy).sourceSha256).toBeNull();
+    copy.content_sha256 = "A".repeat(64);
+    expect(parseOwnerDailyDigestArtifact(copy).sourceSha256).toBe("a".repeat(64));
+    copy.content_sha256 = "invalid";
+    expect(() => parseOwnerDailyDigestArtifact(copy)).toThrow("OWNER_DIGEST_SOURCE_HASH_MALFORMED");
+  });
   it("reproduces the canonical TEST values without recalculating", async () => {
     const a = await loadOwnerDailyDigestReport(ownerDailyDigestFixtureSource, { clubId: OWNER_DIGEST_TEST_CLUB_A });
     const b = await loadOwnerDailyDigestReport(ownerDailyDigestFixtureSource, { clubId: OWNER_DIGEST_TEST_CLUB_B });

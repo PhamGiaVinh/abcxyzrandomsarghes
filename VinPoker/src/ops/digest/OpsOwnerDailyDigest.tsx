@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
+import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
 import { OwnerDailyDigestView, type OwnerDigestViewState } from "@/ops/digest/OwnerDailyDigestView";
 import {
   loadOwnerDailyDigestReport,
@@ -10,6 +11,7 @@ import {
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
+  const { session } = useOpsAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const capabilities = useOpsCapabilities();
@@ -60,6 +62,7 @@ export default function OpsOwnerDailyDigest() {
   return (
     <OwnerDailyDigestView
       clubName={clubName}
+      ai={{ authContext: session, loadSource: resolveAiSource }}
       state={capabilities.scopeError ? { kind: "error", code: "OWNER_DIGEST_SCOPE_UNAVAILABLE" }
         : !dateValid ? { kind: "error", code: "OWNER_DIGEST_DATE_MALFORMED" }
         : stateScope === readScope ? state : { kind: "loading" }}
@@ -80,6 +83,10 @@ async function resolveReadSource(): Promise<OwnerDailyDigestReadSource> {
   }
   const source = await import("@/ops/digest/ownerDailyDigestSupabaseRuntimeSource");
   return source.ownerDailyDigestSupabaseSource;
+}
+
+async function resolveAiSource() {
+  return (await import("./ownerDailyDigestSupabaseRuntimeSource")).ownerDigestAiOpsSource;
 }
 
 function safeErrorCode(error: unknown): string {

@@ -1,5 +1,31 @@
 {
   "ownerDigest": {
+    "ai": {
+      "title": "AI所見",
+      "review": "AIは誤ることがあります。判断前に出典を確認してください。暫定額は確定額ではありません。",
+      "loading": "AIレポートを確認中…",
+      "sourceMissing": "このレポートにはAI生成に必要な検証済み出典ハッシュがありません。",
+      "accessLost": "出典またはアクセス権が変更されました。レポートを再読込してください。",
+      "unavailable": "AI結果を読み取れません。再生成する前に保存済み結果を確認してください。",
+      "running": "所見を生成中です。後で保存済み結果を確認できます。",
+      "failed": "前回の生成は完了しませんでした。手動で再試行できます。",
+      "absent": "この出典と言語のAI所見はまだありません。",
+      "sourceTime": "出典時刻",
+      "generatedTime": "AI生成時刻",
+      "generate": "AI所見を生成",
+      "retry": "再生成",
+      "check": "保存済み結果を確認",
+      "metrics": {
+        "registrations": "登録",
+        "attendance": "参加者",
+        "entries": "エントリー",
+        "staff": "スタッフ",
+        "rake_retained_vnd": "留保レーキ",
+        "fnb_net_revenue_vnd": "飲食売上",
+        "pending_liabilities_vnd": "未払債務",
+        "payroll_provisional_vnd": "暫定給与"
+      }
+    },
     "dateLabel": "レポートの日付",
     "latest": "最新のレポート",
     "invalidDate": "レポートの日付が無効です。"

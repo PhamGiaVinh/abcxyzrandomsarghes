@@ -1,5 +1,31 @@
 {
   "ownerDigest": {
+    "ai": {
+      "title": "AI分析",
+      "review": "AI可能出错。决策前请核对来源；暂估金额尚未结算。",
+      "loading": "正在检查AI报告…",
+      "sourceMissing": "此报告没有可供AI生成使用的已验证来源哈希。",
+      "accessLost": "来源或访问权限已变更。请重新加载报告。",
+      "unavailable": "暂时无法读取AI结果。再次生成前请检查已保存的结果。",
+      "running": "正在生成分析。您可以稍后返回读取已保存的结果。",
+      "failed": "上次生成未成功完成。您可以主动重试。",
+      "absent": "此来源和语言尚无AI分析。",
+      "sourceTime": "来源时间",
+      "generatedTime": "AI生成时间",
+      "generate": "生成AI分析",
+      "retry": "重新生成",
+      "check": "检查已保存的结果",
+      "metrics": {
+        "registrations": "报名",
+        "attendance": "到场人数",
+        "entries": "参赛次数",
+        "staff": "员工",
+        "rake_retained_vnd": "留存抽水",
+        "fnb_net_revenue_vnd": "餐饮收入",
+        "pending_liabilities_vnd": "待付负债",
+        "payroll_provisional_vnd": "暂估工资"
+      }
+    },
     "dateLabel": "报告日期",
     "latest": "最新报告",
     "invalidDate": "报告日期无效。"

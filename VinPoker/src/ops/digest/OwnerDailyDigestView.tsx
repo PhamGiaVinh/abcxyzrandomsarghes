@@ -11,6 +11,8 @@ import {
 import { OwnerDigestMetricGrid } from "@/ops/digest/OwnerDigestMetricGrid";
 import { isOwnerDigestReportDate, type OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
 import { useTranslation } from "react-i18next";
+import { OwnerDigestAiPanel } from "./OwnerDigestAiPanel";
+import type { OwnerDigestAiSource } from "./ownerDigestAiSource";
 
 export type OwnerDigestViewState =
   | { kind: "loading" }
@@ -28,6 +30,7 @@ export function OwnerDailyDigestView({
   onChangeClub,
   reportDate = null,
   onReportDateChange,
+  ai,
 }: {
   clubName: string;
   state: OwnerDigestViewState;
@@ -37,6 +40,7 @@ export function OwnerDailyDigestView({
   onChangeClub?: () => void;
   reportDate?: string | null;
   onReportDateChange?: (value: string | null) => void;
+  ai?: { authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
 }) {
   const { t } = useTranslation();
   const report = state.kind === "ready" ? state.report : null;
@@ -106,6 +110,7 @@ export function OwnerDailyDigestView({
       {report && (
         <>
           <OwnerDigestMetricGrid report={report} />
+          {ai && <OwnerDigestAiPanel report={report} {...ai} />}
           <a
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
             className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"

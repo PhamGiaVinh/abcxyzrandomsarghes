@@ -6,6 +6,7 @@ export type OwnerDailyDigestReport = {
   clubId: string;
   reportDate: string;
   generatedAt: string;
+  sourceSha256?: string | null;
   moneyState: OwnerDigestMoneyState;
   freshnessState: OwnerDigestFreshnessState;
   registrations: number;
@@ -68,6 +69,7 @@ export function parseOwnerDailyDigestArtifact(value: unknown): OwnerDailyDigestR
     clubId: uuid(artifact.club_id, "OWNER_DIGEST_CLUB_ID_MALFORMED"),
     reportDate: dateOnly(payload.business_date, "OWNER_DIGEST_DATE_MALFORMED"),
     generatedAt: dateTime(artifact.generated_at, "OWNER_DIGEST_GENERATED_AT_MALFORMED"),
+    sourceSha256: sourceHash(artifact.content_sha256),
     moneyState,
     freshnessState,
     registrations: nonNegativeInteger(metrics.registrations),
@@ -94,6 +96,15 @@ function asRecord(value: unknown, code: string): Record<string, unknown> {
     throw new OwnerDailyDigestReadError(code);
   }
   return value as Record<string, unknown>;
+}
+
+function sourceHash(value: unknown): string | null {
+  // Existing legacy snapshots still display, but cannot authorize AI generation.
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/iu.test(value)) {
+    throw new OwnerDailyDigestReadError("OWNER_DIGEST_SOURCE_HASH_MALFORMED");
+  }
+  return value.toLowerCase();
 }
 
 function enumValue<const T extends readonly string[]>(value: unknown, allowed: T): T[number] {

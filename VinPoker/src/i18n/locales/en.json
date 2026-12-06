@@ -1,5 +1,31 @@
 {
   "ownerDigest": {
+    "ai": {
+      "title": "AI observations",
+      "review": "AI can be wrong. Check the source before deciding; provisional amounts are not finalized.",
+      "loading": "Checking AI report…",
+      "sourceMissing": "This report has no verified source hash for AI generation.",
+      "accessLost": "The source or your access has changed. Reload the report.",
+      "unavailable": "AI results are unavailable. Check the saved result before generating again.",
+      "running": "Generating observations. You can return to read the saved result.",
+      "failed": "The previous attempt did not finish successfully. You may explicitly retry.",
+      "absent": "No AI observations exist for this source and language.",
+      "sourceTime": "Source time",
+      "generatedTime": "AI time",
+      "generate": "Generate AI observations",
+      "retry": "Try generating again",
+      "check": "Check saved result",
+      "metrics": {
+        "registrations": "Registrations",
+        "attendance": "Attendance",
+        "entries": "Entries",
+        "staff": "Staff",
+        "rake_retained_vnd": "Retained rake",
+        "fnb_net_revenue_vnd": "F&B revenue",
+        "pending_liabilities_vnd": "Pending liabilities",
+        "payroll_provisional_vnd": "Provisional payroll"
+      }
+    },
     "dateLabel": "Report date",
     "latest": "Latest",
     "invalidDate": "The report date is invalid."

@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
+vi.mock("@/ops/auth/OpsAuthProvider", () => ({ useOpsAuth: () => ({ session: null }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user, isClubOwner: true, loading: false }) }));
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({ useOpsCapabilities: () => ({
   moduleClubIds: () => ["10000000-0000-4000-8000-000000000001"],

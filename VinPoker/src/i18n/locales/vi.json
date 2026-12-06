@@ -1,5 +1,31 @@
 {
   "ownerDigest": {
+    "ai": {
+      "title": "Nhận xét AI",
+      "review": "AI có thể sai. Kiểm tra nguồn trước khi quyết định; số tạm tính chưa phải số đã chốt.",
+      "loading": "Đang kiểm tra báo cáo AI…",
+      "sourceMissing": "Báo cáo này chưa có mã kiểm chứng nguồn để tạo nhận xét AI.",
+      "accessLost": "Nguồn hoặc quyền truy cập đã thay đổi. Hãy tải lại báo cáo.",
+      "unavailable": "Chưa đọc được kết quả AI. Kiểm tra kết quả đã lưu trước khi thử tạo lại.",
+      "running": "Đang tạo nhận xét. Bạn có thể quay lại để đọc kết quả đã lưu.",
+      "failed": "Lần tạo trước chưa thành công. Bạn có thể chủ động thử lại.",
+      "absent": "Chưa có nhận xét AI cho nguồn và ngôn ngữ này.",
+      "sourceTime": "Nguồn lúc",
+      "generatedTime": "AI lúc",
+      "generate": "Tạo nhận xét AI",
+      "retry": "Thử tạo lại",
+      "check": "Kiểm tra kết quả đã lưu",
+      "metrics": {
+        "registrations": "Đăng ký",
+        "attendance": "Người tham dự",
+        "entries": "Entries",
+        "staff": "Nhân sự",
+        "rake_retained_vnd": "Rake giữ lại",
+        "fnb_net_revenue_vnd": "Doanh thu F&B",
+        "pending_liabilities_vnd": "Khoản phải trả đang chờ",
+        "payroll_provisional_vnd": "Lương tạm tính"
+      }
+    },
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",
     "invalidDate": "Ngày báo cáo không hợp lệ."

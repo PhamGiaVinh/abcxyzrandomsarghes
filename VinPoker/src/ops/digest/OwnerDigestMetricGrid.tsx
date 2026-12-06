@@ -13,16 +13,16 @@ import type { OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAd
 
 export function OwnerDigestMetricGrid({ report }: { report: OwnerDailyDigestReport }) {
   const operations: MetricProps[] = [
-    { label: "Đăng ký", value: formatCount(report.registrations), icon: TicketCheck },
-    { label: "Người tham dự", value: formatCount(report.attendance), icon: UserCheck },
-    { label: "Entries", value: formatCount(report.entries), icon: UsersRound },
-    { label: "Nhân sự", value: formatCount(report.staffCount), icon: BriefcaseBusiness },
+    { metricKey: "registrations", label: "Đăng ký", value: formatCount(report.registrations), icon: TicketCheck },
+    { metricKey: "attendance", label: "Người tham dự", value: formatCount(report.attendance), icon: UserCheck },
+    { metricKey: "entries", label: "Entries", value: formatCount(report.entries), icon: UsersRound },
+    { metricKey: "staff", label: "Nhân sự", value: formatCount(report.staffCount), icon: BriefcaseBusiness },
   ];
   const money: MetricProps[] = [
-    { label: "Rake giữ lại", value: formatMoney(report.rakeAmount), icon: Coins, tone: "positive" },
-    { label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: "positive" },
-    { label: "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
-    { label: "Lương tạm tính", value: formatMoney(report.provisionalPayrollAmount), icon: ReceiptText, tone: "warning" },
+    { metricKey: "rake_retained_vnd", label: "Rake giữ lại", value: formatMoney(report.rakeAmount), icon: Coins, tone: "positive" },
+    { metricKey: "fnb_net_revenue_vnd", label: "Doanh thu F&B", value: formatMoney(report.fnbAmount), icon: UtensilsCrossed, tone: "positive" },
+    { metricKey: "pending_liabilities_vnd", label: "Payout đang chờ", value: formatMoney(report.outstandingPayoutAmount), icon: WalletCards, tone: "warning" },
+    { metricKey: "payroll_provisional_vnd", label: "Lương tạm tính", value: formatMoney(report.provisionalPayrollAmount), icon: ReceiptText, tone: "warning" },
   ];
 
   return (
@@ -52,20 +52,21 @@ function MetricSection({ title, description, metrics }: {
 }
 
 type MetricProps = {
+  metricKey: string;
   label: string;
   value: string;
   icon: LucideIcon;
   tone?: "neutral" | "positive" | "warning";
 };
 
-function Metric({ label, value, icon: Icon, tone = "neutral" }: MetricProps) {
+function Metric({ metricKey, label, value, icon: Icon, tone = "neutral" }: MetricProps) {
   const toneClass = tone === "positive"
     ? "text-emerald-200"
     : tone === "warning"
       ? "text-amber-100"
       : "text-[#f2ece6]";
   return (
-    <div className="flex min-h-16 items-center gap-3 py-3">
+    <div id={`owner-digest-metric-${metricKey}`} tabIndex={-1} className="flex min-h-16 scroll-mt-24 items-center gap-3 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl border border-white/8 bg-white/[0.035] text-[#9fb4a9]">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
