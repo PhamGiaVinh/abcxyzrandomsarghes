@@ -31,6 +31,14 @@ try{
  assert.equal(found.data.hits.find(h=>h.id===fallback).avatar_url,fallbackOwner);assert.equal(found.data.hits.find(h=>h.id===override).avatar_url,portraits[override]);assert(found.data.hits.every(h=>h.club_id===clubA));assert.equal(new Set(found.data.hits.map(h=>h.id)).size,3);assert.equal(sql(`SELECT avatar_url FROM public.profiles WHERE user_id='${reception.id}'`),fallbackReception);results.push({name:stage,status:'PASS'});
  stage='lookup_assigned_other_club_and_unassigned_club_are_scoped';
  const other=await rpc(reception,'lookup_reception_members_v1',{p_club_id:clubB,p_term:'DUPLICATE'});assert.equal(other.status,200);assert.equal(other.data.hits.length,1);assert.equal(other.data.hits[0].id,otherClubMember);assert.equal(other.data.hits[0].avatar_url,portraits[otherClubMember]);assert.equal((await rpc(reception,'lookup_reception_members_v1',{p_club_id:clubDenied,p_term:'DUPLICATE'})).status,403);results.push({name:stage,status:'PASS'});
+ stage='lookup_recovery_revokes_only_lookup_and_preserves_photos';
+ const fingerprint=sql("SELECT md5(string_agg(row_to_json(v)::text,',' ORDER BY id)) FROM floor_private.club_member_portrait_versions v");
+ sql(readFileSync(new URL('../../supabase/pending-tests/reception_lookup_portrait_v1_revoke_rollback.sql',import.meta.url),'utf8'));
+ assert.equal((await rpc(reception,'lookup_reception_members_v1',{p_club_id:clubA,p_term:'DUPLICATE'})).status,403);
+ assert.equal(sql("SELECT md5(string_agg(row_to_json(v)::text,',' ORDER BY id)) FROM floor_private.club_member_portrait_versions v"),fingerprint);
+ assert.equal((await fetch(portraits[manual])).status,200);
+ sql('GRANT EXECUTE ON FUNCTION public.lookup_reception_members_v1(uuid,text) TO authenticated;');
+ assert.equal((await rpc(reception,'lookup_reception_members_v1',{p_club_id:clubA,p_term:'DUPLICATE'})).status,200);results.push({name:stage,status:'PASS'});
  // Private runner file only; never included in artifact patterns. No bearer saved.
  writeFileSync(process.argv[4],JSON.stringify({email:reception.email,password:reception.password,clubA,clubB,manual,fallback,override,otherClubMember,portraits,fallbackOwner,fallbackReception},null,2),{mode:0o600});
 }catch(error){results.push({name:stage,status:'FAIL',error:safe(error.message),stack:safe(error.stack)});process.exitCode=1;}
