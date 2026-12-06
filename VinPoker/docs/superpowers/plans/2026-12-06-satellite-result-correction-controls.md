@@ -12,7 +12,7 @@ Architecture: reuse the existing 392 correction APIs with server actor/club/tour
 - [x] Apply only to a new owned clone BF. Test actual GoTrue Owner/Floor/Cashier, scope mismatches, anonymous denial, role restrictions and repeated requests without new money/holds.
 - [x] Add scoped DTO validation, persistent request intent, exact response checks and correction UI using current tokens/components.
 - [x] Verify targeted TypeScript, behavior tests, build and rendered desktop/mobile Ops flow against real Auth/PostgREST (BF/BG/BI; exact limits in validation checkpoint).
-- [ ] Test lost committed response/reload, stale role/scope and multi-tab request handling through actual UI.
+- [x] Test lost committed response/reload, stale role/scope and multi-tab request handling through actual UI (BG proposal; BK two tabs and financial link; BL correction-panel late role denial only).
 - [x] Test guarded wrapper-only rollback on an isolated clone, preserving audit rows and original API existence/history (BF rollback; original mutation behavior covered separately by BE/BF).
 - [ ] Review complete diff and dependencies; commit/push and open stacked Draft PR with test evidence and limitations.
 - [ ] Prepare exact critical release package only after checks pass. Owner final approval required before merge/apply/deploy. Final420/421 lineage, broader E09 gaps and owner UAT remain separate requirements.
