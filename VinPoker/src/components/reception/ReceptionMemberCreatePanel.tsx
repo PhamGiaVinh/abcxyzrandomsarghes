@@ -16,6 +16,7 @@ import {isReceptionMemberProfile as profile,isReceptionUuid as uuid,type Recepti
 
 type Props={clubId:string;onCreated:(profile:Profile)=>void;onUnavailable:()=>void};
 type Intent={actor:string;club:string;backend:string;args:{p_club_id:string;p_request_id:string;p_member_card_id:string;p_full_name:string;p_phone:string|null;p_cccd:string|null;p_reason:string}};
+type Reference={actor:string;club:string;backend:string;requestId:string};
 type Receipt={id:string;actor_id:string;request_id:string;club_id:string;member_id:string;state:'created_print_requested';profile:Profile;card_issuance:CardIssuanceReceipt;created_at:string};
 type PrintData={front:CardData;back:BackCfg;design:DesignCfg};
 export default function ReceptionMemberCreatePanel(props:Props){
@@ -29,6 +30,7 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
  const {t}=useTranslation(),tr=(k:string)=>t('receptionCreate.'+k);
  const [open,setOpen]=useState(false),[card,setCard]=useState(''),[name,setName]=useState(''),[phone,setPhone]=useState(''),[cccd,setCccd]=useState(''),[reason,setReason]=useState('');
  const [pending,setPending]=useState<Intent|null>(null),[confirmed,setConfirmed]=useState<Receipt|null>(null),[busy,setBusy]=useState(false),[storageBad,setStorageBad]=useState(false),[error,setError]=useState<string|null>(null),[printData,setPrintData]=useState<PrintData|null>(null);
+ const [reference,setReference]=useState<Reference|null>(null);
  const mounted=useRef(true),working=useRef(false),printRoot=useRef<HTMLDivElement>(null);
  const previewRoot=useRef<HTMLDivElement>(null),[previewScale,setPreviewScale]=useState(1);
  useEffect(()=>{
@@ -38,6 +40,17 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
   const observer=new ResizeObserver(measure);observer.observe(node);return()=>observer.disconnect();
  },[printData,open]);
  const key=JSON.stringify(['vinpoker-reception-create-v1',backend,actor,clubId]);
+ const referenceKey=JSON.stringify(['vinpoker-reception-created-reference-v1',backend,actor,clubId]);
+ const readReference=():Reference|null=>{
+  const raw=localStorage.getItem(referenceKey);if(raw===null)return null;
+  const r=JSON.parse(raw) as Reference;
+  if(!r||Object.keys(r).length!==4||r.actor!==actor||r.club!==clubId||r.backend!==backend||!uuid(r.requestId))throw Error('invalid creation reference');
+  return r;
+ };
+ const remember=(r:Receipt)=>{
+  const ref={actor,club:clubId,backend,requestId:r.request_id},raw=JSON.stringify(ref);
+  localStorage.setItem(referenceKey,raw);if(localStorage.getItem(referenceKey)!==raw)throw Error('reference storage verification');setReference(ref);
+ };
  const parse=(raw:string):Intent=>{
   const i=JSON.parse(raw) as Intent,a=i?.args;
   if(i?.actor!==actor||i.club!==clubId||i.backend!==backend||a?.p_club_id!==clubId||!uuid(a.p_request_id)
@@ -47,12 +60,12 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
   return i;
  };
  const readStored=()=>{const raw=localStorage.getItem(key);return raw?parse(raw):null;};
- const sync=()=>{try{setPending(readStored());}catch{setStorageBad(true);setError('storage');}};
+ const sync=()=>{try{setPending(readStored());setReference(readReference());}catch{setStorageBad(true);setError('storage');}};
  const clear=(intent:Intent)=>{const raw=localStorage.getItem(key);if(raw&&JSON.stringify(parse(raw))===JSON.stringify(intent))localStorage.removeItem(key);setPending(readStored());};
  useEffect(()=>{
-  mounted.current=true;sync();const change=(e:StorageEvent)=>{if(e.storageArea===localStorage&&(e.key===key||e.key===null))sync();};window.addEventListener('storage',change);window.addEventListener('focus',sync);
+  mounted.current=true;sync();const change=(e:StorageEvent)=>{if(e.storageArea===localStorage&&(e.key===key||e.key===referenceKey||e.key===null))sync();};window.addEventListener('storage',change);window.addEventListener('focus',sync);
   return()=>{mounted.current=false;window.removeEventListener('storage',change);window.removeEventListener('focus',sync);};
- },[key]);
+ },[key,referenceKey]);
  const call=async(fn:string,args:Record<string,unknown>)=>{
   const abort=new AbortController(),timer=window.setTimeout(()=>abort.abort(),15000);
   try{const r=await supabase.rpc(fn as never,args as never).setHeader('Authorization','Bearer '+token).abortSignal(abort.signal);if(r.error)throw r.error;return r.data as unknown;}finally{window.clearTimeout(timer);}
@@ -69,6 +82,28 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
    ||c.reason!==a.p_reason.trim()||!m||m.club_id!==clubId||m.id!==r.member_id||m.member_card_id!==r.profile.member_card_id||m.full_name!==r.profile.full_name||m.player_user_id!==null)throw Error('creation receipt mismatch');
   return r;
  };
+ const accept=async(r:Receipt)=>{
+  setConfirmed(r);setPrintData(null);setReason(r.card_issuance.reason??'');
+  try{const p=await current(r);if(mounted.current)publish(p);}catch(cause){if(mounted.current){setError('readError');deny(cause);}}
+ };
+ const restore=async()=>{
+  if(working.current||pending||storageBad)return;working.current=true;setBusy(true);setError(null);
+  try{
+   if(!navigator.locks?.request){setStorageBad(true);setError('storage');return;}
+   await navigator.locks.request(key,{ifAvailable:true},async lock=>{
+    if(!mounted.current)return;if(!lock){sync();setError('locked');return;}
+    const pendingIntent=readStored();if(pendingIntent){setPending(pendingIntent);return;}
+    const ref=readReference();if(!ref)return;
+    const result=await call('get_reception_member_creation_v1',{p_club_id:clubId,p_request_id:ref.requestId});if(!mounted.current)return;
+    if(result===null){setError('readError');return;}
+    const r=result as Receipt;
+    if(!r||r.request_id!==ref.requestId||r.actor_id!==actor||r.club_id!==clubId||!uuid(r.member_id)||!profile(r.profile,clubId,r.member_id))throw Error('reference receipt mismatch');
+    const intent:Intent={actor,club:clubId,backend,args:{p_club_id:clubId,p_request_id:ref.requestId,p_member_card_id:r.profile.member_card_id,p_full_name:r.profile.full_name??'',p_phone:r.profile.phone,p_cccd:r.profile.cccd,p_reason:r.card_issuance?.reason??''}};
+    await accept(validate(result,intent));
+   });
+  }catch(cause){if(mounted.current){setError('readError');deny(cause);}}
+  finally{working.current=false;if(mounted.current)setBusy(false);}
+ };
  const execute=async(intent:Intent,readOnly=false)=>{
   if(working.current||storageBad)return;working.current=true;setBusy(true);setError(null);
   try{
@@ -80,8 +115,7 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
     try{
      const result=await call(readOnly?'get_reception_member_creation_v1':'create_reception_member_v1',readOnly?{p_club_id:clubId,p_request_id:intent.args.p_request_id}:intent.args);
      if(!mounted.current)return;if(result===null){setError('unknown');return;}
-     const r=validate(result,intent);clear(intent);setConfirmed(r);setPrintData(null);setReason(intent.args.p_reason);
-     try{const p=await current(r);if(mounted.current)publish(p);}catch(cause){if(mounted.current){setError('readError');deny(cause);}}
+     const r=validate(result,intent);remember(r);clear(intent);await accept(r);
     }catch(cause){if(mounted.current){const code=(cause as {code?:string})?.code;if(!readOnly&&['PT409','23505','22023'].includes(code??'')){clear(intent);setError(code==='22023'?'invalid':'duplicate');}else{setError('unknown');deny(cause);}}}
    });
   }catch{if(mounted.current){setStorageBad(true);setError('storage');}}
@@ -111,6 +145,7 @@ function Panel({clubId,onCreated,onUnavailable,actor,token,backend}:Props&{actor
   <div className="no-print space-y-3"><Button type="button" variant="outline" disabled={busy} aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{tr('title')}</Button>
   {open&&<div className="space-y-3">
    <p className="text-sm text-muted-foreground">{tr('scope')}</p>{error&&<p role="alert" className="text-sm text-destructive">{tr(error)}</p>}
+   {reference&&!pending&&!confirmed&&<Button type="button" variant="outline" disabled={busy||storageBad} onClick={()=>void restore()}>{tr('restore')}</Button>}
    {pending&&<div className="rounded-lg border border-border p-3 space-y-2"><p>{tr('pending')}</p><div className="flex flex-wrap gap-2"><Button type="button" disabled={busy||storageBad} onClick={()=>void execute(pending,true)}>{tr('recover')}</Button><Button type="button" variant="outline" disabled={busy||storageBad} onClick={()=>void execute(pending)}>{tr('retry')}</Button></div></div>}
    <form className="space-y-3" onSubmit={e=>{e.preventDefault();save();}}>
     <label className="block text-sm">{tr('card')}<Input autoComplete="off" value={card} onChange={e=>setCard(e.target.value)} maxLength={128} required disabled={disabled}/></label>

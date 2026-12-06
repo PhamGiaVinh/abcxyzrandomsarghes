@@ -44,4 +44,19 @@ describe('new guest creation journal',()=>{
  it('blocks print when current permission is denied and retains the saved member',async()=>{
   const print=vi.spyOn(window,'print').mockImplementation(()=>{});try{render(view());fill();await waitFor(()=>expect(onCreated).toHaveBeenCalled());f.rpc.mockResolvedValueOnce({data:null,error:{code:'42501'}});fireEvent.click(screen.getByRole('button',{name:'Xem và in thẻ đã lưu'}));await waitFor(()=>expect(onUnavailable).toHaveBeenCalled());expect(print).not.toHaveBeenCalled();expect(f.rpc.mock.calls.filter(c=>c[0]==='create_reception_member_v1')).toHaveLength(1);}finally{print.mockRestore();}
  });
+ it('reopens a settled creation after remount with an opaque reference and no second create',async()=>{
+  let saved:unknown;const handler=f.rpc.getMockImplementation()!;f.rpc.mockImplementation(async(name,args)=>{if(name==='get_reception_member_creation_v1')return {data:saved,error:null};const r=await handler(name,args);if(name==='create_reception_member_v1')saved=r.data;return r;});
+  const first=render(view());fill();await waitFor(()=>expect(onCreated).toHaveBeenCalled());first.unmount();onCreated.mockReset();render(view());
+  fireEvent.click(screen.getByRole('button',{name:'Tạo hồ sơ khách mới'}));fireEvent.click(await screen.findByRole('button',{name:'Mở hồ sơ vừa tạo'}));await waitFor(()=>expect(onCreated).toHaveBeenCalledWith(profile));
+  expect(f.rpc.mock.calls.filter(c=>c[0]==='create_reception_member_v1')).toHaveLength(1);expect(localStorage.getItem(key)).toBeNull();
+  const reference=Object.entries(localStorage).find(([k])=>k.includes('vinpoker-reception-created-reference-v1'));expect(reference).toBeTruthy();expect(reference![1]).not.toContain(profile.cccd);expect(reference![1]).not.toContain(profile.full_name);
+ });
+ it('retains a settled reference when its server receipt is unavailable without creating again',async()=>{
+  const requestId=crypto.randomUUID(),refKey=JSON.stringify(['vinpoker-reception-created-reference-v1','http://127.0.0.1:54321','reception-a','club-a']),value=JSON.stringify({actor:'reception-a',club:'club-a',backend:'http://127.0.0.1:54321',requestId});localStorage.setItem(refKey,value);f.rpc.mockResolvedValue({data:null,error:null});
+  render(view());fireEvent.click(screen.getByRole('button',{name:'Tạo hồ sơ khách mới'}));fireEvent.click(await screen.findByRole('button',{name:'Mở hồ sơ vừa tạo'}));await screen.findByRole('alert');expect(localStorage.getItem(refKey)).toBe(value);expect(f.rpc.mock.calls.map(c=>c[0])).toEqual(['get_reception_member_creation_v1']);
+ });
+ it('rejects a different actor receipt when reopening a settled reference',async()=>{
+  const requestId=crypto.randomUUID(),refKey=JSON.stringify(['vinpoker-reception-created-reference-v1','http://127.0.0.1:54321','reception-a','club-a']);localStorage.setItem(refKey,JSON.stringify({actor:'reception-a',club:'club-a',backend:'http://127.0.0.1:54321',requestId}));f.rpc.mockResolvedValue({data:{...receipt({p_request_id:requestId,p_reason:'TEST'}),actor_id:'other-actor'},error:null});
+  render(view());fireEvent.click(screen.getByRole('button',{name:'Tạo hồ sơ khách mới'}));fireEvent.click(await screen.findByRole('button',{name:'Mở hồ sơ vừa tạo'}));await screen.findByRole('alert');expect(onCreated).not.toHaveBeenCalled();expect(f.rpc).toHaveBeenCalledTimes(1);
+ });
 });

@@ -55,9 +55,9 @@ Screen previews scale to available width; the isolated print surfaces remain
 Existing custom front-image behavior is retained; actual club designs, long-name
 truncation, physical pagination and printer alignment still need owner/device UAT.
 
-Nine creation component cases cover journal/storage/lock/receipt failure and
-current-authority print checks. A related77-case suite passed, with the19 create
-and existing cashier save-before-print cases rerun after preview changes.25new
+Twelve creation component cases cover journal/storage/lock/receipt failure and
+current-authority print checks. A related80-case suite passed; the earlier19 create
+and existing cashier save-before-print cases were rerun after preview changes.26new
 labels exist in all six locales; previous translations are preserved. Native App
 browser F at1280/390 creates a guest, holds the response after commit, closes and
 reopens retained storage, recovers without resubmission, and dispatches virtual
@@ -68,9 +68,15 @@ Evidence: local `v03-reception-create/create-browser-f.json`,
 `create-fullapp-browser-result.json`, print-layout JSON and PNGs. A stubbed
 window.print proves dispatch and DOM/media behavior, never physical paper.
 
-Still open: completed-receipt history/reprint entry after closing a settled flow,
+A four-field backend/actor/club/request reference survives settled context closure.
+The explicit Open last created guest action performs receipt/current-profile GETs
+under the same Web Lock, with no creation resubmission or automatic print. It
+retains no guest name, phone, CCCD or token. Native browser G at1280/390 proves
+settled reopen and explicit virtual reprint with one creation per guest.
+Three added component cases cover remount recovery, NULL and actor mismatch.
+Still open: all-guest/other-staff completed-receipt history/reprint entry,
 existing-guest card operations, actual creation multi-tab/late-revocation browser
 coverage, physical/device printer acceptance, portrait capture/storage,
-app-account linking/online arrivals and boss inbox. Exact UI-head CI is pending.
+app-account linking/online arrivals and boss inbox. Prior effa CI completed successfully; updated UI-head CI is pending.
 Do not use the cashier-only bulk sync path or auto-merge guests by name/CCCD.
 This preparation does not complete reception/V03 or the full operating goal.

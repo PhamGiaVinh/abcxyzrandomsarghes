@@ -3865,6 +3865,7 @@
     "changed": "The profile or card changed. Check and record the current card before printing.",
     "printError": "Cannot verify the data or images for printing. The saved profile is retained.",
     "front": "Front",
-    "back": "Back"
+    "back": "Back",
+    "restore": "Open last created guest"
   }
 }

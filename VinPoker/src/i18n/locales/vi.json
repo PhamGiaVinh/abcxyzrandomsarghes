@@ -3865,6 +3865,7 @@
     "changed": "Hồ sơ hoặc thẻ đã thay đổi. Kiểm tra và ghi nhận thẻ hiện tại trước khi in.",
     "printError": "Chưa xác minh được dữ liệu hoặc hình ảnh để in. Hồ sơ đã lưu vẫn được giữ.",
     "front": "Mặt trước",
-    "back": "Mặt sau"
+    "back": "Mặt sau",
+    "restore": "Mở hồ sơ vừa tạo"
   }
 }
