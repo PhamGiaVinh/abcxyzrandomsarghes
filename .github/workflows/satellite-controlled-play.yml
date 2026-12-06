@@ -20,6 +20,9 @@ on:
       - "VinPoker/supabase/functions/_shared/pokerAdapter/**"
       - "VinPoker/supabase/functions/_shared/pokerEngine/**"
       - "VinPoker/supabase/migrations/*satellite*.sql"
+      - "VinPoker/supabase/pending-migrations/*satellite_result_correction*.sql"
+      - "VinPoker/supabase/maintenance/rollback_satellite_result_correction*.sql"
+      - "VinPoker/tsconfig.satellite-result-corrections.json"
       - "VinPoker/tests/onlinePoker/**"
       - "VinPoker/tests/pokerAdapter/**"
       - "VinPoker/vitest.config.ts"
@@ -57,6 +60,7 @@ jobs:
           tests/onlinePoker/tournamentSetup.test.ts
           tests/onlinePoker/useTournamentSetup.test.tsx
           tests/onlinePoker/tournamentResult.test.ts
+          tests/onlinePoker/tournamentResultCorrection.test.ts
           tests/onlinePoker/useTournamentResult.test.tsx
           tests/onlinePoker/tournamentTicket.test.ts
           tests/onlinePoker/useTournamentTicket.test.tsx
@@ -81,6 +85,10 @@ jobs:
           tests/pokerAdapter/dealTournamentHand.test.ts
           tests/pokerAdapter/tournamentTimeouts.test.ts
           tests/pokerAdapter/tournamentLegalScope.test.ts
+      - name: Typecheck Satellite result correction controls
+        env:
+          NODE_OPTIONS: --max-old-space-size=2304
+        run: npx --no-install tsc -p tsconfig.satellite-result-corrections.json --noEmit
       - name: Build controlled UI enabled without deployment
         env:
           NODE_OPTIONS: --max-old-space-size=3072
