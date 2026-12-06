@@ -44,3 +44,17 @@ Reception hides the legacy club50 list via an optional default-true prop; Cashie
 retains its existing history.100 related component/library cases passed.
 Current UI-head full CI and actual browser cross-layer proof are tracked separately. This source
 slice does not complete reception/V03 or the full Goal0–6/E01–E10/V01–V16.
+
+Four additional native lock-wait cases qualify the reader's second authority check.
+The harness holds ACCESS EXCLUSIVE on the owned history table and records the
+actual reader PID through pg_blocking_pids plus wait_event_type=Lock/relation.
+An unchanged-authority control returns its receipt after release. Removing the
+reception role through the actual owner RPC, deleting the actual GoTrue session,
+or removing cashier membership while the query is observed waiting each returns
+403/42501 without the receipt. Full member/card-request fingerprints remain equal.
+The portable receptionCardHistoryLockWait.native.mjs module accepts the existing
+native harness plus withHistoryLock(callback), which supplies PID and release.
+Evidence history-lockwait-a.json retains actual blockers/readers. No application,
+SQL, Auth helper, grant, flag or dependency changed for this additional coverage.
+The previous100 component cases and exact d0 full CI remain applicable to the
+unchanged application; required checks on the new test-only commit are separate.
