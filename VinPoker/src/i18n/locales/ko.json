@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "보고서 날짜",
+    "latest": "최신 보고서",
+    "invalidDate": "보고서 날짜가 올바르지 않습니다."
+  },
   "trackerPotDetails": "상세",
   "tv": {"levelSoundOn":"알림음 켜짐","levelSoundOff":"알림음 켜기", "testSound": "소리 테스트", "soundUnavailable": "소리를 켤 수 없습니다. 탭과 기기의 소리 설정을 확인하세요."},
   "clubDetailRead": {"error":"클럽 정보를 불러오지 못했습니다. 다시 시도해 주세요.","retry":"다시 불러오기","loading":"클럽 정보를 불러오는 중…"},

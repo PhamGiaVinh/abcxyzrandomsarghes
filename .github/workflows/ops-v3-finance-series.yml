@@ -7,6 +7,10 @@ on:
       - "VinPoker/src/OpsApp.tsx"
       - "VinPoker/src/ops/coverage/financeSeriesButtonManifest.ts"
       - "VinPoker/src/ops/finance/**"
+      - "VinPoker/src/ops/digest/**"
+      - "VinPoker/src/pages/OwnerDailyDigest.tsx"
+      - "VinPoker/src/i18n/locales/**"
+      - "VinPoker/tsconfig.owner-digest.json"
       - "VinPoker/src/ops/registry/opsModuleRegistry.ts"
       - "VinPoker/src/ops/series/**"
       - "VinPoker/scripts/security/check-ops-v3-shell-text.mjs"
@@ -70,6 +74,12 @@ jobs:
       - name: Type-check Finance and Series workspaces
         working-directory: VinPoker
         run: npx tsc -p tsconfig.ops-v3-finance-series.json --pretty false
+
+      - name: Verify exact-day owner reports and existing digest contracts
+        working-directory: VinPoker
+        run: |
+          npx vitest run src/ops/digest --maxWorkers=1 --minWorkers=1
+          npx tsc -p tsconfig.owner-digest.json --pretty false
 
       - name: Build production source
         working-directory: VinPoker

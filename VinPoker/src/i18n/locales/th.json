@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "วันที่รายงาน",
+    "latest": "รายงานล่าสุด",
+    "invalidDate": "วันที่รายงานไม่ถูกต้อง"
+  },
   "trackerPotDetails": "รายละเอียด",
   "tv": {"levelSoundOn":"เปิดเสียงแล้ว","levelSoundOff":"เปิดเสียงแจ้งเตือน", "testSound": "ทดสอบเสียง", "soundUnavailable": "เปิดเสียงไม่ได้ โปรดตรวจสอบเสียงของแท็บและอุปกรณ์"},
   "clubDetailRead": {"error":"ไม่สามารถโหลดข้อมูลคลับได้ โปรดลองอีกครั้ง","retry":"โหลดอีกครั้ง","loading":"กำลังโหลดข้อมูลคลับ…"},

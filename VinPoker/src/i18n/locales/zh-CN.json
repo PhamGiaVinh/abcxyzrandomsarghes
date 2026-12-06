@@ -1,4 +1,9 @@
 {
+  "ownerDigest": {
+    "dateLabel": "报告日期",
+    "latest": "最新报告",
+    "invalidDate": "报告日期无效。"
+  },
   "trackerPotDetails": "详情",
   "tv": {"levelSoundOn":"提示音已开启","levelSoundOff":"开启提示音", "testSound": "测试声音", "soundUnavailable": "无法开启声音，请检查此标签页及设备的声音设置。"},
   "clubDetailRead": {"error":"无法加载俱乐部资料，请重试。","retry":"重新加载","loading":"正在加载俱乐部资料…"},

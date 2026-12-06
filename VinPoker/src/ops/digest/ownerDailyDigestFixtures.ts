@@ -32,8 +32,9 @@ const TEST_ARTIFACTS = new Map<string, unknown>([
 ]);
 
 export const ownerDailyDigestFixtureSource: OwnerDailyDigestReadSource = {
-  async getLatest({ clubId }) {
+  async getLatest({ clubId, reportDate }) {
     await new Promise((resolve) => window.setTimeout(resolve, 120));
+    if (reportDate !== undefined && reportDate !== "2026-08-10") return null;
     return TEST_ARTIFACTS.get(clubId) ?? null;
   },
 };

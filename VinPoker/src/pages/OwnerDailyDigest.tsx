@@ -10,6 +10,7 @@ import type { OwnerDailyDigestClubScopeSource } from "@/ops/digest/ownerDailyDig
 import { OwnerDailyDigestView, type OwnerDigestViewState } from "@/ops/digest/OwnerDailyDigestView";
 import {
   loadOwnerDailyDigestReport,
+  isOwnerDigestReportDate,
   type OwnerDailyDigestReadSource,
 } from "@/ops/digest/ownerDailyDigestReadAdapter";
 
@@ -22,6 +23,7 @@ export default function OwnerDailyDigest() {
   const [clubsLoading, setClubsLoading] = useState(true);
   const [clubsError, setClubsError] = useState(false);
   const [state, setState] = useState<OwnerDigestViewState>({ kind: "loading" });
+  const [stateScope, setStateScope] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [revision, setRevision] = useState(0);
 
@@ -61,15 +63,19 @@ export default function OwnerDailyDigest() {
     () => selectOwnerDailyDigestClub(clubs, requestedClubId),
     [clubs, requestedClubId],
   );
+  const reportDate = searchParams.get("date");
+  const dateValid = reportDate === null || isOwnerDigestReportDate(reportDate);
+  const readScope = JSON.stringify([selectedClub?.id, reportDate]);
 
   useEffect(() => {
-    if (!selectedClub || clubsLoading || clubsError) return;
+    if (!selectedClub || clubsLoading || clubsError || !dateValid) return;
     let current = true;
     setRefreshing(true);
     setState({ kind: "loading" });
+    setStateScope(readScope);
 
     void resolveReadSource()
-      .then((source) => loadOwnerDailyDigestReport(source, { clubId: selectedClub.id }))
+      .then((source) => loadOwnerDailyDigestReport(source, { clubId: selectedClub.id, ...(reportDate !== null ? { reportDate } : {}) }))
       .then((report) => {
         if (current) setState(report ? { kind: "ready", report } : { kind: "empty" });
       })
@@ -87,7 +93,7 @@ export default function OwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [clubsError, clubsLoading, revision, selectedClub]);
+  }, [clubsError, clubsLoading, revision, selectedClub, dateValid, readScope, reportDate]);
 
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {
@@ -105,7 +111,7 @@ export default function OwnerDailyDigest() {
           <select
             id="daily-digest-club"
             value={selectedClub.id}
-            onChange={(event) => setSearchParams({ club: event.target.value }, { replace: true })}
+            onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set("club", event.target.value); return next; }, { replace: true })}
             className="min-h-11 min-w-64 rounded-xl border border-emerald-300/20 bg-[#0b1711] px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
           >
             {clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}
@@ -127,7 +133,9 @@ export default function OwnerDailyDigest() {
       ) : (
         <OwnerDailyDigestView
           clubName={selectedClub.name}
-          state={state}
+          state={!dateValid ? { kind: "error", code: "OWNER_DIGEST_DATE_MALFORMED" } : stateScope === readScope ? state : { kind: "loading" }}
+          reportDate={reportDate}
+          onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
           refreshing={refreshing}
           environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
           onRefresh={() => setRevision((value) => value + 1)}
