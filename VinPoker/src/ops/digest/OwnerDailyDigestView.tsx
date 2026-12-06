@@ -11,6 +11,7 @@ import {
 import { OwnerDigestMetricGrid } from "@/ops/digest/OwnerDigestMetricGrid";
 import { isOwnerDigestReportDate, type OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
 import { useTranslation } from "react-i18next";
+import { useEffect } from "react";
 import { OwnerDigestAiPanel } from "./OwnerDigestAiPanel";
 import type { OwnerDigestAiSource } from "./ownerDigestAiSource";
 
@@ -44,6 +45,12 @@ export function OwnerDailyDigestView({
 }) {
   const { t } = useTranslation();
   const report = state.kind === "ready" ? state.report : null;
+  useEffect(() => {
+    const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => { window.removeEventListener("focus", revalidate); document.removeEventListener("visibilitychange", revalidate); };
+  }, [onRefresh]);
   return (
     <div className="min-w-0 space-y-4" data-owner-digest-report>
       <header className="rounded-3xl border border-emerald-300/12 bg-[#07100c] px-4 py-5 sm:px-6 sm:py-6">

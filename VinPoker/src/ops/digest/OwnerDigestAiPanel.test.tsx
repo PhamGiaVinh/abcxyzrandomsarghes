@@ -115,3 +115,21 @@ it("aborts an in-flight read when unmounted without generating or publishing its
   await act(async () => finish(ready));
   expect(query).toHaveBeenCalledTimes(1);
 });
+it("revalidates a ready result on foreground return and hides stale prose while current access is checked", async () => {
+  const { props, query } = await setup();
+  let visibility: DocumentVisibilityState = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  let rejectRead!: (error: Error) => void;
+  query.mockResolvedValueOnce(ready).mockImplementationOnce(() => new Promise((_, reject) => { rejectRead = reject; }));
+  render(<OwnerDigestAiPanel {...props} />);
+  await screen.findByText("SOURCE BOUND OBSERVATION");
+  visibility = "hidden";
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  visibility = "visible";
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("focus")); });
+  expect(screen.queryByText("SOURCE BOUND OBSERVATION")).toBeNull();
+  await waitFor(() => expect(query).toHaveBeenCalledTimes(2));
+  await act(async () => rejectRead(new OwnerDigestAiError("DIGEST_AI_FORBIDDEN")));
+  await screen.findByText("Nguồn hoặc quyền truy cập đã thay đổi. Hãy tải lại báo cáo.");
+  expect(query.mock.calls.map(([input]) => input.action)).toEqual(["read", "read"]);
+});

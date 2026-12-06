@@ -52,11 +52,20 @@ function PanelSession({ report, authContext, loadSource, locale }: Props & { loc
       } finally { busy = false; if (active) schedule(); }
     }
     controls.current = { read: () => { void run("read"); }, generate: () => { void run("generate"); } };
-    const visibility = () => { clearTimeout(timer); if (document.visibilityState !== "hidden" && result?.status === "running") void run("read"); };
-    document.addEventListener("visibilitychange", visibility);
+    const revalidate = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== "hidden" && !busy) {
+        // A stable bearer is not evidence of current source-read permission.
+        // Retire ready prose until the server has checked the actor again.
+        result = null;
+        void run("read");
+      }
+    };
+    document.addEventListener("visibilitychange", revalidate);
+    window.addEventListener("focus", revalidate);
     if (report.sourceSha256) void run("read");
     else setView({ authContext, busy: false, result: null, error: "DIGEST_AI_SOURCE_UNAVAILABLE", retryAt: null });
-    return () => { active = false; controller?.abort(); clearTimeout(timer); controls.current = null; document.removeEventListener("visibilitychange", visibility); };
+    return () => { active = false; controller?.abort(); clearTimeout(timer); controls.current = null; document.removeEventListener("visibilitychange", revalidate); window.removeEventListener("focus", revalidate); };
   }, [authContext, loadSource, locale, report]);
   const current = view.authContext === authContext ? view : { busy: true, result: null, error: null, retryAt: null };
   const result = current.result;

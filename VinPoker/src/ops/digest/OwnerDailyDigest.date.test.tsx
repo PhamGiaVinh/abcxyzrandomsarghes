@@ -66,6 +66,16 @@ it.each(["primary", "ops"] as const)("%s rejects an impossible date without read
   await screen.findByText("Ngày báo cáo không hợp lệ.");
   expect(state.read).not.toHaveBeenCalled();
 });
+it.each(["primary", "ops"] as const)("%s retires the whole source report when a foreground read loses access", async kind => {
+  mount(kind, "2026-08-09");
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  state.read.mockRejectedValueOnce(new Error("OWNER_DIGEST_FORBIDDEN"));
+  fireEvent(window, new Event("focus"));
+  await screen.findByText("Không đọc được báo cáo");
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+  expect(screen.queryByText("Rake giữ lại")).toBeNull();
+  expect(state.read).toHaveBeenLastCalledWith({ clubId: club, reportDate: "2026-08-09" });
+});
 it("keeps the requested date when selecting another authorized club", async () => {
   mount("primary", "2026-08-09");
   fireEvent.change(await screen.findByLabelText("CLB đang xem"), { target: { value: original.OWNER_DIGEST_TEST_CLUB_B } });
