@@ -66,6 +66,18 @@ jobs:
             sleep 1
           done
           node tests/clubPlayerPortrait/reception.storage.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-portrait-probe.json"
+      - name: Install related Desk schema and actual source authority helpers
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.desk.setup.mjs "$RUNNER_TEMP/reception-portrait-local.json"
+      - name: Verify actual Reception lookup portrait projection
+        working-directory: VinPoker
+        run: node tests/clubPlayerPortrait/reception.lookup.integration.mjs "$RUNNER_TEMP/reception-portrait-local.json" "$RUNNER_TEMP/reception-desk-proof.json" "$RUNNER_TEMP/reception-desk-state.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reception-desk-proof
+          path: ${{ runner.temp }}/reception-desk-proof*
+          if-no-files-found: ignore
       - name: Install existing browser test dependencies in disposable runner
         working-directory: VinPoker
         run: |
