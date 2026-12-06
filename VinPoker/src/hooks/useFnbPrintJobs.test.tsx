@@ -12,7 +12,7 @@ function event(args:Args,type:string,number=0){return{id:id(50+events.length),jo
 beforeEach(()=>{localStorage.clear();h.rpc.mockReset();h.db=null;events=[];h.failCreate=false;h.failGrant=false;h.failEvent=false;h.eventCommitted=true;
  Object.defineProperty(navigator,'locks',{configurable:true,value:{request:vi.fn(async(_key:string,fn:()=>unknown)=>fn())}});
  h.rpc.mockImplementation(async(name:string,args:Args)=>{
-  if(name==='fnb_list_print_jobs_v1')return{data:{ok:true,jobs:h.db?[structuredClone(packet())]:[]},error:null};
+  if(name==='fnb_list_print_jobs_for_point_v1')return{data:{ok:true,jobs:h.db?[structuredClone(packet())]:[]},error:null};
   if(name==='fnb_get_print_job_v1')return{data:structuredClone(packet()),error:null};
   if(name==='fnb_create_print_job_v1'){
    expect(readPrintJournal(localStorage,scope)?.stage).toBe('creating');h.db={id:id(5),club_id:scope.clubId,order_id:scope.orderId,point:'counter',request_id:args.p_request_id,created_by:scope.actorId,created_at:'2026-12-06T00:00:00Z',original_job_id:args.p_original_job_id,copy_numbers:args.p_copy_numbers,config_snapshot:{point:'counter',revision:1,copies:[1,2].map(number=>({number,name:'Copy'+number,destination:'Quầy',printer_label:null}))},receipt_snapshot:{order_id:scope.orderId,club_id:scope.clubId,club_name:'CLB TEST',reference:null,paid_at:'2026-12-06T00:00:00Z',table_label:null,customer_name:null,payment_method:'cash',complimentary:false,total:100000,items:[{id:id(6),name:'Món',quantity:1,unit_price:100000}]}};
@@ -24,6 +24,14 @@ beforeEach(()=>{localStorage.clear();h.rpc.mockReset();h.db=null;events=[];h.fai
  });
 });afterEach(()=>{cleanup();vi.restoreAllMocks()});
 const mount=()=>renderHook(()=>useFnbPrintJobs(scope));
+it('reads history for the exact point and retains its original when adopting a 51st receipt',async()=>{
+ const first=mount();await waitFor(()=>expect(first.result.current.loading).toBe(false));await act(async()=>first.result.current.start(draft,vi.fn(async()=>{})));first.unmount();
+ const root=structuredClone(packet()),recent=Array.from({length:49},(_,n)=>({ok:true,job:{...root.job,id:id(200+n),request_id:id(300+n),original_job_id:id(5)},events:[]}));
+ const actual=h.rpc.getMockImplementation()!;h.rpc.mockImplementation((name:string,args:Args)=>name==='fnb_list_print_jobs_for_point_v1'?Promise.resolve({data:{ok:true,jobs:[...recent,root]},error:null}):actual(name,args));
+ const next=mount();await waitFor(()=>expect(next.result.current.loading).toBe(false));expect(h.rpc).toHaveBeenCalledWith('fnb_list_print_jobs_for_point_v1',{p_club_id:scope.clubId,p_expected_actor:scope.actorId,p_order_id:scope.orderId,p_point:scope.point});
+ const newer={...next.result.current.history[0],job:{...next.result.current.history[0].job!,id:id(999),requestId:id(998)}};act(()=>next.result.current.select(newer));
+ expect(next.result.current.history).toHaveLength(50);expect(next.result.current.history.some(r=>r.job?.originalJobId===null)).toBe(true);expect(next.result.current.current?.job?.id).toBe(id(999));
+});
 it('persists each phase before create/grant/native print and records the browser event once',async()=>{
  const {result}=mount();await waitFor(()=>expect(result.current.loading).toBe(false));const native=vi.fn(async()=>{expect(readPrintJournal(localStorage,scope)?.stage).toBe('may_have_printed')});
  await act(async()=>result.current.start(draft,native));expect(native).toHaveBeenCalledOnce();expect(readPrintJournal(localStorage,scope)?.stage).toBe('settled');expect(events.map(e=>e.event_type)).toEqual(['dispatch_authorized','browser_dialog_opened']);

@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.app.json",
   "compilerOptions": {"noEmit": true, "incremental": false},
-  "include": ["src/vite-env.d.ts", "src/lib/fnbPrintConfig.ts", "src/hooks/useFnbPrintConfiguration.ts", "src/components/fnb/FnbReceiptDialog.tsx", "src/lib/fnbPrintJobIntent.ts", "src/hooks/useFnbPrintJobs.ts"]
+  "include": ["src/vite-env.d.ts", "src/lib/fnbPrintConfig.ts", "src/hooks/useFnbPrintConfiguration.ts", "src/components/fnb/FnbReceiptDialog.tsx", "src/lib/fnbPrintJobIntent.ts", "src/hooks/useFnbPrintJobs.ts", "src/components/fnb/FnbAuditedPrintPanel.test.tsx", "src/components/fnb/FnbReceiptDialog.test.tsx", "src/hooks/useFnbPrintJobs.test.tsx", "src/hooks/useFnbPrintConfiguration.test.tsx", "src/lib/fnbPrintConfig.test.ts", "src/lib/fnbPrintJobIntent.test.ts", "src/lib/fnbReceipt.test.ts"]
 }

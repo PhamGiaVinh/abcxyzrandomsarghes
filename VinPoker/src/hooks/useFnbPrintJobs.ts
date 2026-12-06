@@ -24,11 +24,13 @@ export function useFnbPrintJobs(scope:PrintScope){
  const auth={p_club_id:scope.clubId,p_expected_actor:scope.actorId};
  const slots=()=>({pending:readPrintJournal(localStorage,scope),observation:readPrintObservation(localStorage,scope)});
  const refreshSlots=(token:Life)=>{const s=slots();patch(token,{pending:s.pending?.stage==='settled'?null:s.pending,observation:s.observation?.state==='settled'?null:s.observation});return s;};
- const adopt=(token:Life,receipt:PrintJobReceipt)=>{if(!live(token))return;setState(old=>({...old,current:receipt,history:receipt.job?[receipt,...old.history.filter(r=>r.job?.id!==receipt.job!.id)].slice(0,50):old.history}));};
+ const adopt=(token:Life,receipt:PrintJobReceipt)=>{if(!live(token))return;setState(old=>{const entries=receipt.job?[receipt,...old.history.filter(r=>r.job?.id!==receipt.job!.id)]:old.history;
+  const root=entries.find(r=>r.job?.originalJobId===null),history=entries.slice(0,50);if(root&&!history.includes(root))history[49]=root;
+  return{...old,current:receipt,history};});};
  const owns=(i:PrintIntent)=>{const s=readPrintJournal(localStorage,scope);if(!s||s.stage==='settled'||canonicalVoiceJson(s.intent)!==canonicalVoiceJson(i))throw Error('fnbPrintJob.retired');return s;};
  const advance=(token:Life,i:PrintIntent,stage:PrintStage)=>{if(!live(token))throw Error('fnbPrintJob.retired');owns(i);persistPrintJournal(localStorage,i,stage);refreshSlots(token);};
  const exact=async(requestId:string)=>parsePrintJobReceipt(await call('fnb_get_print_job_v1',{...auth,p_request_id:requestId}),scope,requestId);
- const history=async(token:Life)=>{const epoch=++readEpoch.current;const entries=parsePrintHistory(await call('fnb_list_print_jobs_v1',{...auth,p_order_id:scope.orderId}),scope);
+ const history=async(token:Life)=>{const epoch=++readEpoch.current;const entries=parsePrintHistory(await call('fnb_list_print_jobs_for_point_v1',{...auth,p_order_id:scope.orderId,p_point:scope.point}),scope);
   if(!live(token)||readEpoch.current!==epoch)return null;patch(token,{history:entries,verified:true,loading:false,blocked:false,accessDenied:false});return entries;};
  const observed=(events:PrintEvent[],i:PrintObservation)=>events.some(e=>e.reportedBy===scope.actorId&&e.type===i.event&&e.copyNumber===(i.copyNumber??0)&&e.reason===i.reason);
  const finishObservation=async(token:Life,i:PrintObservation,send:boolean)=>{
