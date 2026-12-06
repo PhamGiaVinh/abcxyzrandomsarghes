@@ -14,7 +14,7 @@ async function request(client: Client, target: PortraitTarget, action = "read", 
   const rpc = client.rpc.bind(client) as unknown as (name: string, args: Record<string, unknown>) =>
     Promise<{ data: Portrait | null; error: { message: string } | null }>;
   const { data, error } = await rpc("club_player_portrait_v1", {
-    p_context: { ...target, expected_member: baseline?.member }, p_action: action,
+    p_context: { ...target, expected_member: baseline?.member, ...(action==='read'?{}:{allow_table_display:true}) }, p_action: action,
     p_expected: baseline?.version ?? null, p_upload: upload ?? null,
   });
   if (error || !data?.member || !data.club) throw new Error(error?.message ?? "portrait_invalid_response");
