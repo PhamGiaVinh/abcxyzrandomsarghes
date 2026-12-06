@@ -25,6 +25,15 @@ on:
       - "VinPoker/scripts/ops/tests/owner-digest-inapp-delivery-v3.sql"
       - "VinPoker/scripts/ops/owner-digest-inapp-v3-install-inactive.sql"
       - "VinPoker/scripts/ops/owner-digest-inapp-v3-compensation.sql"
+      - "VinPoker/supabase/pending-migrations/20261208010000_registration_receipt_notice_v1.sql"
+      - "VinPoker/scripts/ops/tests/registration-receipt-notice-v1.sql"
+      - "VinPoker/scripts/ops/registration-receipt-notice-install-inactive.sql"
+      - "VinPoker/scripts/ops/registration-receipt-notice-compensation.sql"
+      - "VinPoker/tsconfig.registration-notice.json"
+      - "VinPoker/src/components/admin/TournamentRegistrationsTab.tsx"
+      - "VinPoker/src/components/admin/TournamentRegistrationsTab.notice.test.tsx"
+      - "VinPoker/src/hooks/useNotifications.tsx"
+      - "VinPoker/src/hooks/useNotifications.test.tsx"
   workflow_dispatch:
 
 permissions:
@@ -49,6 +58,15 @@ jobs:
       - name: Lint current AI core
         working-directory: VinPoker
         run: npx eslint supabase/functions/owner-daily-digest-ai/*.ts
+      - name: Verify server-owned receipt notice client boundary
+        working-directory: VinPoker
+        run: >-
+          npx vitest run src/components/admin/TournamentRegistrationsTab.notice.test.tsx
+          src/hooks/useNotifications.test.tsx src/components/NotificationBell.test.tsx
+          --maxWorkers=1 --minWorkers=1
+      - name: Type-check receipt notice consumers
+        working-directory: VinPoker
+        run: npx tsc -p tsconfig.registration-notice.json --pretty false
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.8.0

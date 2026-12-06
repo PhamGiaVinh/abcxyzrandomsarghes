@@ -61,6 +61,10 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   system_announcement: (data) => {
     if (!data || typeof data !== "object" || Array.isArray(data)) return "/";
     const isUuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+    if (data.kind === "registration_seat_receipt_ready_v1") {
+      return [data.club_id, data.tournament_id, data.registration_id, data.entry_id, data.receipt_id, data.event_id].every(isUuid)
+        ? `/tournament/${data.tournament_id}` : "/";
+    }
     if (data.kind !== "owner_daily_digest_ready_v3" || !isUuid(data.club_id) || !isUuid(data.artifact_id)
       || !isUuid(data.event_id) || !isOwnerDigestReportDate(data.business_date)
       || typeof data.revision !== "number" || !Number.isSafeInteger(data.revision) || data.revision<1) return "/";
