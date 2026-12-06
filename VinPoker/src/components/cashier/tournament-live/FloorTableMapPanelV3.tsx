@@ -135,6 +135,7 @@ function ScopedFloorTableMapPanelV3({
   const [openTable, setOpenTable] = useState(false);
   const [manualPlayerTarget, setManualPlayerTarget] = useState<{ tableId: string; sessionId: string; seat: number } | null>(null);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const pendingRosterOpen = useRef<{ tableId: string; scope: string } | null>(null);
   const [selectedSeatNumber, setSelectedSeatNumber] = useState<number | null>(null);
   const [entrySelection, setEntrySelection] = useState<FloorEntrySelection | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -197,7 +198,7 @@ function ScopedFloorTableMapPanelV3({
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
   const liveReadId = useId();
-  const load = useCallback(async (silent = false, onRosterVerified?: () => void) => {
+  const load = useCallback(async (silent = false) => {
     const sequence = ++readSequence.current;
     const hintAtStart = liveHintEpoch.current;
     const isCurrent = () => currentReadScope.current === readScope && readSequence.current === sequence;
@@ -218,7 +219,16 @@ function ScopedFloorTableMapPanelV3({
             setTables(roster.data);
             setLoadError(null);
             setRosterReady(true);
-            onRosterVerified?.();
+            // A background read may supersede the click's read. Keep its display
+            // intent until the latest authorized roster verifies that same table.
+            const pending = pendingRosterOpen.current;
+            if (pending?.scope === readScope) {
+              pendingRosterOpen.current = null;
+              if (roster.data.some(table => table.tournamentTableId === pending.tableId)) {
+                setSelectedTableId(pending.tableId);
+                setSelectedSeatNumber(null);
+              }
+            }
           }
           return roster;
         }),
@@ -592,13 +602,8 @@ function ScopedFloorTableMapPanelV3({
         <FloorTableRosterIndex tables={tableIndex} onOpen={(tableId) => {
           // The sheet may have been closed across a server-only mode transition.
           // Read once at entry; never require a failed write to discover new fences.
-          if (v3.fastBustEnabled) {
-            void load(true, () => { setSelectedTableId(tableId); setSelectedSeatNumber(null); });
-            return;
-          }
-          void load(true).then((verified) => {
-            if (verified) { setSelectedTableId(tableId); setSelectedSeatNumber(null); }
-          });
+          pendingRosterOpen.current = { tableId, scope: readScope };
+          void load(true);
         }} />
       )}
 
@@ -638,7 +643,7 @@ function ScopedFloorTableMapPanelV3({
         />
       )}
 
-      <Sheet open={selectedTable !== null} onOpenChange={(open) => { if (!open) setSelectedTableId(null); }}>
+      <Sheet open={selectedTable !== null} onOpenChange={(open) => { if (!open) { pendingRosterOpen.current = null; setSelectedTableId(null); } }}>
         <SheetContent
           side="right"
           closeLabel="Đóng danh sách bàn"
