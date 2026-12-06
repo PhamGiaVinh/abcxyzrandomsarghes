@@ -9,7 +9,9 @@ DO $$ BEGIN
    (p.oid=to_regprocedure('floor_private.commit_club_portrait_object()') AND p.prosecdef=true AND md5(p.prosrc)='b444cc533fcdf00a887d557b044f834d')))<>5
  THEN RAISE EXCEPTION 'reception_portrait_recovery_source_mismatch';END IF;
 END $$;
-REVOKE ALL ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid),floor_private.club_portrait_upload_allowed(text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.club_player_portrait_v1(jsonb,text,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+-- Keep the RLS predicate callable: it returns false once the public API is revoked.
+-- Revoking its EXECUTE while Storage policies still call it breaks policy evaluation.
 -- The captured-session guard observes the RPC revoke and rejects pending commits.
 -- Keep current/historical thumbnails, capture metadata, triggers and hand URLs.
 COMMIT;
