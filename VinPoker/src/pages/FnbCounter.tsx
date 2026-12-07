@@ -112,7 +112,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
     ...(operation==='order'?{table_ref:FEATURES.fnbTableLink?o.table_ref??null:null,player_ref:FEATURES.fnbTableLink?o.player_ref??null:null}:{reason:compReason.trim()||null})});
 
   const createOrder = async (o: NewOrder) => {
-    if(journal.busy||journal.pending||journal.blocked)return;
+    if(!canPay||journal.busy||journal.pending||journal.blocked)return;
     submittedRequest.current=o.client_request_id;
     const result=await journal.submit('order',o.client_request_id,payload(o,'order'));
     if(!result||!current.current||result.resumed||result.order.status!=='pending')return;
@@ -207,7 +207,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
 
       {!canPay && (
         <div className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
-          Bạn không có vai trò Thu ngân — có thể tạo đơn nhưng nút thu tiền/huỷ bị khoá (chủ CLB cấp quyền ở Quản trị → Nhân sự).
+          Quầy này yêu cầu quyền Thu ngân để tạo đơn, thu tiền hoặc hủy/hoàn. Chủ CLB cấp quyền ở Quản trị → Nhân sự.
         </div>
       )}
       {(journal.pending||journal.message)&&<Card role="alert" className="p-4 space-y-2 text-sm">
@@ -215,8 +215,8 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         {journal.pending&&<><p>Mã {journal.pending.operation==='comp'?'COMP':'đơn'}: {journal.pending.requestId}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" disabled={journal.busy||journal.blocked} onClick={()=>void journal.recover()}>Đối chiếu đơn</Button>
-            <Button variant="outline" disabled={journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.retry()}>Gửi lại cùng mã đơn</Button>
-            <Button variant="outline" disabled={journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.cancel()}>Hủy yêu cầu chưa ghi</Button>
+            <Button variant="outline" disabled={!canPay||journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.retry()}>Gửi lại cùng mã đơn</Button>
+            <Button variant="outline" disabled={!canPay||journal.busy||journal.blocked||journal.readOnlyRecovery} onClick={()=>void journal.cancel()}>Hủy yêu cầu chưa ghi</Button>
           </div></>}
         {journal.pending&&<p className="text-xs text-muted-foreground">Hủy chỉ ngăn yêu cầu chưa ghi. Nếu đơn đã được ghi, hệ thống sẽ đối chiếu đơn đó, không hoàn tác hoặc tự thu tiền.</p>}
       </Card>}
@@ -230,8 +230,8 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         </TabsList>
 
         <TabsContent value="new" className="mt-4">
-          <fieldset disabled={journal.blocked||journal.busy||!!journal.pending} className="min-w-0">
-            <OrderEntryPanel clubId={activeClub} submitting={creating||journal.blocked||!!journal.pending} resetKey={resetKey} onSubmit={createOrder} onSubmitComp={canPay ? handleCompClick : undefined} />
+          <fieldset disabled={!canPay||journal.blocked||journal.busy||!!journal.pending} className="min-w-0">
+            <OrderEntryPanel clubId={activeClub} submitting={!canPay||creating||journal.blocked||!!journal.pending} resetKey={resetKey} onSubmit={createOrder} onSubmitComp={canPay ? handleCompClick : undefined} />
           </fieldset>
         </TabsContent>
 
