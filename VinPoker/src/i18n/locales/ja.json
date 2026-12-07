@@ -2562,7 +2562,31 @@
     "sentWaiting": "参考画像を送信済み",
     "sending": "送信中...",
     "needProof": "任意の画像",
-    "transferred": "参考画像を送信"
+    "transferred": "参考画像を送信",
+    "quoteTitle": "登録見積もり",
+    "quoteCeiling": "レーキ免除なしの上限",
+    "quoteDiscounted": "レーキ免除適用時",
+    "quoteDiscountRule": "レーキ免除はバイインの全額入金時に決定します。この見積もりは免除枠や座席を確保しません。",
+    "quoteUnverified": "状態を確認できません。古い情報で送金せず、更新するか同じ操作を再試行してください。",
+    "quoteNeedsReview": "見積もりが期限切れか確認が必要です。支払い前に会計担当へご連絡ください。",
+    "quoteRefunded": "返金を記録しました。適用残額は以下のとおりです。",
+    "quoteApplied": "バイインへの適用残額",
+    "quoteUnallocated": "未配分の入金",
+    "acceptQuote": "この見積もりに同意する",
+    "quoteCounterPayment": "見積もりに同意しました。このコードを会計担当に提示してお支払いください。座席券ではありません。",
+    "quoteReceived": "受領済み入金",
+    "fundedQuoteCashier": "入金またはバイインを記録済みです。取消・返金は会計担当へご連絡ください。",
+    "cancelQuote": "未入金の見積もりを取り消す",
+    "refreshQuote": "状態を更新",
+    "confirmedReceiptPending": "登録は確定済みです。フロア担当に控えの確認を依頼し、再度支払わないでください。",
+    "registrationRefunded": "この登録は返金済みです。上の金額はバイイン履歴です。この参照番号で再度支払わないでください。",
+    "fundingReceived": "受領金額の累計",
+    "fundingApplied": "バイイン充当額",
+    "fundingSurplus": "未返金の余剰金",
+    "fundingReturned": "返金済みの余剰金",
+    "fundingRefunded": "バイイン返金額",
+    "fundingHeld": "保管中の金額",
+    "fundingHistoryNote": "入金・返金の履歴。未充当の余剰金は収益ではありません。"
   },
   "documentUpload": {
     "subtitleType": "字幕は .srt または .txt ファイルである必要があります",
@@ -3477,5 +3501,13 @@
     "statusError": "未払いまたはキャンセル済みの注文です。カウンターで確認してください。",
     "invalidError": "印刷に必要な支払い情報または品目明細がありません。",
     "itemsError": "品目が注文と一致しません。再読み込みしてから印刷してください。"
+  },
+  "cashierFunding": {
+    "title": "お預かり中のお客様の資金",
+    "asOf": "{{time}} 時点のクラブ全体の残高",
+    "cash": "未配分 · 現金",
+    "bank": "未配分 · 銀行",
+    "waiting": "支払済み · 席待ち",
+    "note": "新しい登録フローの資金のみを含みます。未配分の資金と席待ちの支払金は、まだ収益ではありません。上記時点のクラブ全体の残高のため、キャッシュフローに再度加算しないでください。"
   }
 }

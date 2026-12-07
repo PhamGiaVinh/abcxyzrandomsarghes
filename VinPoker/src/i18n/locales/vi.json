@@ -2840,7 +2840,31 @@
     "sentWaiting": "Đã gửi ảnh tham khảo",
     "sending": "Đang gửi...",
     "needProof": "Tùy chọn gửi ảnh",
-    "transferred": "Gửi ảnh tham khảo"
+    "transferred": "Gửi ảnh tham khảo",
+    "quoteTitle": "Báo giá đăng ký",
+    "quoteCeiling": "Tối đa nếu không miễn rake",
+    "quoteDiscounted": "Nếu được miễn rake",
+    "quoteDiscountRule": "Suất miễn rake được xét khi buy-in đủ tiền. Báo giá chưa giữ suất miễn rake hoặc chỗ ngồi.",
+    "quoteUnverified": "Chưa xác minh được trạng thái. Không chuyển tiền theo thông tin cũ. Làm mới hoặc thử lại đúng thao tác.",
+    "quoteNeedsReview": "Báo giá hết hạn hoặc cần kiểm tra. Liên hệ thu ngân trước khi thanh toán.",
+    "quoteRefunded": "Đã ghi nhận hoàn tiền. Số còn áp dụng được hiển thị bên dưới.",
+    "quoteApplied": "Còn áp dụng cho buy-in",
+    "quoteUnallocated": "Tiền chưa phân bổ",
+    "acceptQuote": "Tôi đồng ý báo giá này",
+    "quoteCounterPayment": "Đã xác nhận báo giá. Đưa mã này cho thu ngân để thanh toán; mã này chưa phải vé vào bàn.",
+    "quoteReceived": "Đã ghi nhận nhận tiền",
+    "fundedQuoteCashier": "Đã có tiền hoặc buy-in. Liên hệ thu ngân để yêu cầu hủy hoặc hoàn tiền.",
+    "cancelQuote": "Hủy báo giá chưa nộp tiền",
+    "refreshQuote": "Làm mới trạng thái",
+    "confirmedReceiptPending": "Đăng ký đã được xác nhận. Liên hệ Floor để kiểm tra phiếu; không thanh toán lại.",
+    "registrationRefunded": "Đăng ký đã hoàn tiền. Các số tiền ở trên là lịch sử của buy-in; không thanh toán lại cho mã này.",
+    "fundingReceived": "Tổng tiền đã nhận",
+    "fundingApplied": "Đã áp dụng cho buy-in",
+    "fundingSurplus": "Tiền dư chưa trả",
+    "fundingReturned": "Tiền dư đã trả",
+    "fundingRefunded": "Buy-in đã hoàn",
+    "fundingHeld": "Tiền còn giữ",
+    "fundingHistoryNote": "Lịch sử nhận và trả tiền; tiền dư chưa phải doanh thu."
   },
   "documentUpload": {
     "subtitleType": "Phụ đề phải là file .srt hoặc .txt",
@@ -3863,5 +3887,13 @@
     "statusError": "Đơn chưa thanh toán hoặc đã hủy. Hãy kiểm tra lại tại quầy.",
     "invalidError": "Thiếu thông tin thanh toán hoặc chi tiết món để in hóa đơn.",
     "itemsError": "Chi tiết món chưa khớp với đơn. Hãy tải lại trước khi in."
+  },
+  "cashierFunding": {
+    "title": "Tiền nhận trước của khách",
+    "asOf": "Số dư toàn CLB tại {{time}}",
+    "cash": "Chưa phân bổ · tiền mặt",
+    "bank": "Chưa phân bổ · ngân hàng",
+    "waiting": "Đã trả · đang chờ ghế",
+    "note": "Chỉ gồm các khoản qua luồng đăng ký mới. Tiền chưa phân bổ và tiền chờ ghế chưa phải doanh thu. Đây là số dư toàn CLB tại mốc trên; không cộng lại vào dòng tiền."
   }
 }

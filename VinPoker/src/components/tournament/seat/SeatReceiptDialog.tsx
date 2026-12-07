@@ -43,17 +43,21 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
   const exportRun = useRef<object | null>(null);
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
-  const scope = `${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
+  const requiresProof = Boolean(floorContext) || liveBuyin;
+  const scope = `${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
 
   useEffect(() => {
     let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const lifetime = {};
     dialogLifetime.current = lifetime;
     const dispose = () => {
       current = false;
+      clearTimeout(timer);
       if (dialogLifetime.current === lifetime) dialogLifetime.current = null;
     };
     exportRun.current = null;
@@ -75,22 +79,44 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
       });
       return dispose;
     }
-    void fetchBuyinReceiptWithClient(supabase, { receiptCode }).then((snapshot) => {
-      if (current && snapshot) setHydratedReceipt(toSeatReceiptData(snapshot, receiptRef.current));
-    });
+    const refresh = async () => {
+      try {
+        const snapshot = await fetchBuyinReceiptWithClient(supabase, { receiptCode });
+        if (!current || currentScope.current !== scope) return;
+        if (liveBuyin && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
+        if (snapshot) {
+          setHydratedReceipt(toSeatReceiptData(snapshot, receiptRef.current));
+          setProofScope(scope); setProofError(null);
+        }
+      } catch {
+        if (current && liveBuyin && currentScope.current === scope) {
+          setProofScope(null);
+          setProofError({ scope, message: "Chưa xác minh được trạng thái phiếu. Hãy tải lại trước khi sử dụng hoặc xuất phiếu." });
+        }
+      } finally {
+        if (current && liveBuyin) timer = setTimeout(() => void refresh(), 5000);
+      }
+    };
+    void refresh();
     return dispose;
-  }, [open, receipt?.receiptCode, supabase, scope, readRetry]);
+  }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin]);
 
-  const displayReceipt = useMemo(() => floorContext
+  const displayReceipt = useMemo(() => requiresProof
     ? proofScope === scope ? hydratedReceipt : null
-    : hydratedReceipt ?? receipt, [hydratedReceipt, receipt, proofScope, scope, floorContext]);
+    : hydratedReceipt ?? receipt, [hydratedReceipt, receipt, proofScope, scope, requiresProof]);
 
   const verifyForExport = async (lifetime: object | null) => {
-    if (!floorContext || !receipt || !displayReceipt) return;
-    const latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
+    if (!requiresProof || !receipt || !displayReceipt) return;
+    let latest: SeatReceiptData;
+    if (floorContext) latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
+    else {
+      const snapshot = await fetchBuyinReceiptWithClient(supabase, { receiptCode: receipt.receiptCode });
+      if (!snapshot || snapshot.registration_id !== receipt.registrationId) throw new Error("receipt_unavailable");
+      latest = toSeatReceiptData(snapshot, receipt);
+    }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
-    if (["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName"].some((field) =>
-      latest[field as keyof SeatReceiptData] !== displayReceipt[field as keyof SeatReceiptData])) {
+    if (["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName", "status", "qrValue", "totalPay", "completedAt", "confirmationCode", "funding"].some((field) =>
+      JSON.stringify(latest[field as keyof SeatReceiptData]) !== JSON.stringify(displayReceipt[field as keyof SeatReceiptData]))) {
       throw new Error("Nội dung phiếu đã thay đổi. Hãy xác minh lại trước khi in.");
     }
   };
@@ -108,7 +134,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
       toast.error(t("seatReceipt.printError"));
       return;
     }
-    if (floorContext) {
+    if (requiresProof) {
       const operation = {};
       exportRun.current = operation;
       setBusy(true);
@@ -140,7 +166,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     const operation = {};
     exportRun.current = operation;
     setBusy(true);
-    if (floorContext) {
+    if (requiresProof) {
       try { await verifyForExport(lifetime); }
       catch (cause) {
         failProof(cause, lifetime);
@@ -193,9 +219,9 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
           </DialogDescription>
         </DialogHeader>
 
-        {floorContext && proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
+        {requiresProof && proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
           <Button variant="outline" onClick={() => setReadRetry((value) => value + 1)}>Xác minh lại</Button></div>
-          : floorContext && !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu chuyển ghế…</div> : null}
+          : requiresProof && !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu…</div> : null}
         {displayReceipt ? (
           <div className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain py-2">
             <div className="flex justify-center">

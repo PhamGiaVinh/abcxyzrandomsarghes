@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeatReceiptDialog } from "./SeatReceiptDialog";
-const mocks = vi.hoisted(() => ({ floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {} }));
+const mocks = vi.hoisted(() => ({ floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {}, receipt: vi.fn() }));
 vi.mock("./floorSeatTicketCore", () => ({ fetchFloorSeatTicketWithClient: mocks.floor }));
 vi.mock("html2canvas", () => ({ default: mocks.canvas }));
 vi.mock("jspdf", () => ({ jsPDF: class { addImage() {} save = mocks.save; } }));
@@ -10,12 +10,12 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({
   useSupabaseClient: () => mocks.client,
 }));
 vi.mock("./buyinReceiptCore", () => ({
-  fetchBuyinReceiptWithClient: () => Promise.resolve(null),
-  toSeatReceiptData: vi.fn(),
+  fetchBuyinReceiptWithClient: mocks.receipt,
+  toSeatReceiptData: (snapshot: unknown) => snapshot,
 }));
 
 describe("SeatReceiptDialog printing", () => {
-  beforeEach(() => { mocks.floor.mockReset(); mocks.canvas.mockReset(); mocks.save.mockReset(); });
+  beforeEach(() => { mocks.receipt.mockReset().mockResolvedValue(null); mocks.floor.mockReset(); mocks.canvas.mockReset(); mocks.save.mockReset(); });
   afterEach(() => { vi.restoreAllMocks(); });
 
   it("writes a static HTML title and assigns a historical code only as text", () => {
@@ -155,4 +155,64 @@ describe("SeatReceiptDialog printing", () => {
       expect(printWindow.close).toHaveBeenCalledTimes(1);
     } finally { view.unmount(); }
   });
+});
+
+
+describe("live buy-in receipt freshness", () => {
+  const receipt = { registration_id: "reg", registrationId: "reg", tournamentName: "TEST", playerName: "TEST", tableNumber: 1, seatNumber: 2,
+    receiptCode: "LIVE", qrValue: "LIVE", totalPay: 510000, status: "confirmed" };
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  it("refreshes a server-backed confirmed receipt after the cashier refunds it", async () => {
+    vi.useFakeTimers(); mocks.receipt.mockReset().mockResolvedValueOnce(receipt).mockResolvedValue({ ...receipt, status: "refunded" });
+    const view = render(<SeatReceiptDialog open onOpenChange={vi.fn()} receipt={receipt} />);
+    try {
+      await act(async () => {});
+      expect(screen.getByText("Đã xác nhận", { exact: true })).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByText("Đã hoàn tiền", { exact: true })).toBeInTheDocument();
+      expect(screen.queryByText("Đã xác nhận", { exact: true })).not.toBeInTheDocument();
+    } finally { view.unmount(); }
+  });
+  it("hides unverified live QR and disables export when a refresh is unavailable", async () => {
+    vi.useFakeTimers(); mocks.receipt.mockReset().mockResolvedValueOnce(receipt).mockResolvedValue(null);
+    const view = render(<SeatReceiptDialog open onOpenChange={vi.fn()} receipt={receipt} />);
+    try {
+      await act(async () => {});
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(screen.queryByText("Đã xác nhận", { exact: true })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^In$/i })).toBeDisabled();
+      expect(screen.getByRole("button", { name: /PDF/ })).toBeDisabled();
+    } finally { view.unmount(); }
+  });
+  it("rechecks live status before export and refuses a stale confirmed print", async () => {
+    mocks.receipt.mockReset().mockResolvedValueOnce(receipt).mockResolvedValue({ ...receipt, status: "refunded" });
+    const printWindow = { document: { write: vi.fn(), close: vi.fn(), title: "" }, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    vi.spyOn(window, "open").mockReturnValue(printWindow as unknown as Window);
+    const view = render(<SeatReceiptDialog open onOpenChange={vi.fn()} receipt={receipt} />);
+    try {
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("button", { name: /^In$/i }));
+      await act(async () => {});
+      expect(printWindow.close).toHaveBeenCalled();
+      expect(printWindow.document.write).not.toHaveBeenCalled();
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+    } finally { view.unmount(); }
+  });
+  it.each([false,true])('compares server funding facts by value before printing; changed=%s',async changed=>{
+    const funding={intent_id:'55555555-5555-4555-8555-555555555555',received:560000,applied:510000,unallocated:50000,
+      returned_unallocated_amount:0,refunded_amount:0,net_received:560000,net_applied:510000};
+    const original={...receipt,funding};
+    const latest={...original,funding:changed?{...funding,unallocated:0,returned_unallocated_amount:50000,net_received:510000}:{...funding}};
+    mocks.receipt.mockReset().mockResolvedValueOnce(original).mockResolvedValue(latest);
+    const printWindow={document:{write:vi.fn(),close:vi.fn(),title:''},focus:vi.fn(),print:vi.fn(),close:vi.fn()};
+    vi.spyOn(window,'open').mockReturnValue(printWindow as unknown as Window);
+    const view=render(<SeatReceiptDialog open onOpenChange={vi.fn()} receipt={original}/>);
+    try{
+      await act(async()=>{});fireEvent.click(screen.getByRole('button',{name:/^In$/i}));await act(async()=>{});
+      if(changed){expect(printWindow.document.write).not.toHaveBeenCalled();expect(printWindow.close).toHaveBeenCalled();}
+      else{expect(printWindow.document.write).toHaveBeenCalledTimes(1);expect(printWindow.close).not.toHaveBeenCalled();}
+    }finally{view.unmount();}
+  });
+
 });

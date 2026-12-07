@@ -38,3 +38,32 @@ it("displays the drawer prize outflow from the server", async () => {
   expect(await screen.findByText("Thưởng đã chi từ két")).toBeVisible();
   expect(screen.getByText("125.000 VND")).toBeVisible();
 });
+
+const funding = {
+  flow_scope: 'club_range', balance_scope: 'club', as_of: range.to,
+  received_cash_in_period: 200000, received_bank_in_period: 100000, applied_in_period: 0,
+  refunded_cash_in_period: 0, refunded_bank_in_period: 0,
+  unapplied_cash_at_end: 200000, unapplied_bank_at_end: 100000,
+  applied_at_end: 560000, refunded_at_end: 0, net_applied_at_end: 560000, paid_waiting_at_end: 560000,
+};
+it('shows club-wide customer balances separately from period cashflow', async () => {
+  rpc.mockResolvedValue({data:{...response,v04_funding:funding},error:null});
+  render(<CashierCashflowPanel clubId="club-test" range={range} />);
+  expect(await screen.findByRole('region',{name:'Tiền nhận trước của khách'})).toBeVisible();
+  expect(screen.getByText('200.000 VND')).toBeVisible();
+  expect(screen.getByText('100.000 VND')).toBeVisible();
+  expect(screen.getByText('560.000 VND')).toBeVisible();
+  expect(screen.getByText(/Số dư toàn CLB/)).toBeVisible();
+  expect(screen.getByText(/chưa phải doanh thu/)).toBeVisible();
+  expect(screen.getByText(/Chỉ gồm các khoản qua luồng đăng ký mới/)).toBeVisible();
+});
+it.each(['invalid money','wrong end','wrong scope'])('rejects %s in a supplied funding block',async kind=>{
+  const value={...funding};
+  if(kind==='invalid money')value.unapplied_cash_at_end=-1;
+  if(kind==='wrong end')value.as_of='2026-11-03T00:00:00+07:00';
+  if(kind==='wrong scope')value.flow_scope='shift';
+  rpc.mockResolvedValue({data:{...response,v04_funding:value},error:null});
+  render(<CashierCashflowPanel clubId="club-test" range={range} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được');
+  expect(screen.queryByText('150.000 VND')).not.toBeInTheDocument();
+});

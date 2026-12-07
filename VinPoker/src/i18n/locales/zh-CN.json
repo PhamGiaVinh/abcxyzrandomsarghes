@@ -2562,7 +2562,31 @@
     "sentWaiting": "参考截图已发送",
     "sending": "发送中...",
     "needProof": "可选截图",
-    "transferred": "发送参考截图"
+    "transferred": "发送参考截图",
+    "quoteTitle": "报名报价",
+    "quoteCeiling": "未免服务费时的最高金额",
+    "quoteDiscounted": "获免服务费时",
+    "quoteDiscountRule": "免服务费资格在买入款项全额到账时决定。本报价不预留免服务费名额或座位。",
+    "quoteUnverified": "暂时无法确认状态。请勿按旧信息转账，请刷新或重试同一操作。",
+    "quoteNeedsReview": "报价已过期或需要审核。付款前请联系收银员。",
+    "quoteRefunded": "退款已记录。剩余已应用金额如下。",
+    "quoteApplied": "买入净应用金额",
+    "quoteUnallocated": "未分配款项",
+    "acceptQuote": "我同意此报价",
+    "quoteCounterPayment": "报价已确认。请向收银员出示此代码付款；此代码不是座位票。",
+    "quoteReceived": "已收到款项",
+    "fundedQuoteCashier": "已有款项或买入记录。如需取消或退款，请联系收银员。",
+    "cancelQuote": "取消尚未付款的报价",
+    "refreshQuote": "刷新状态",
+    "confirmedReceiptPending": "报名已确认。请联系场控核对凭证，请勿重复付款。",
+    "registrationRefunded": "此报名已退款。上方金额为买入历史，请勿再次按此参考码付款。",
+    "fundingReceived": "累计收款",
+    "fundingApplied": "已用于买入",
+    "fundingSurplus": "待退余额",
+    "fundingReturned": "已退余额",
+    "fundingRefunded": "已退买入款",
+    "fundingHeld": "仍持有款项",
+    "fundingHistoryNote": "收款与退款历史；未分配余额不属于收入。"
   },
   "documentUpload": {
     "subtitleType": "字幕必须是 .srt 或 .txt 文件",
@@ -3477,5 +3501,13 @@
     "statusError": "订单未付款或已取消，请向柜台核实。",
     "invalidError": "缺少打印所需的付款或菜品明细。",
     "itemsError": "菜品明细与订单不符，请重新加载后打印。"
+  },
+  "cashierFunding": {
+    "title": "代管客户款项",
+    "asOf": "截至 {{time}} 的全俱乐部余额",
+    "cash": "未分配 · 现金",
+    "bank": "未分配 · 银行",
+    "waiting": "已付款 · 等待座位",
+    "note": "仅包含新报名流程中的款项。未分配款项及等待座位的付款尚不属于收入。这些是上述时点的全俱乐部余额，请勿再次计入现金流。"
   }
 }

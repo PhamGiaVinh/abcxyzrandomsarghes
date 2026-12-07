@@ -2558,7 +2558,31 @@
     "sentWaiting": "참고용 이미지 전송됨",
     "sending": "전송 중...",
     "needProof": "선택 사항: 이미지",
-    "transferred": "참고용 이미지 보내기"
+    "transferred": "참고용 이미지 보내기",
+    "quoteTitle": "등록 견적",
+    "quoteCeiling": "레이크 면제 없는 최대 금액",
+    "quoteDiscounted": "레이크 면제 적용 시",
+    "quoteDiscountRule": "레이크 면제는 바이인 전액 입금 시 결정됩니다. 이 견적은 면제 혜택이나 좌석을 예약하지 않습니다.",
+    "quoteUnverified": "상태를 확인할 수 없습니다. 이전 정보로 송금하지 말고 새로고침하거나 같은 작업을 다시 시도하세요.",
+    "quoteNeedsReview": "견적이 만료되었거나 검토가 필요합니다. 결제 전에 계산원에게 문의하세요.",
+    "quoteRefunded": "환불이 기록되었습니다. 남은 적용 금액은 아래와 같습니다.",
+    "quoteApplied": "바이인에 적용된 순금액",
+    "quoteUnallocated": "미배분 금액",
+    "acceptQuote": "이 견적에 동의합니다",
+    "quoteCounterPayment": "견적에 동의했습니다. 계산원에게 이 코드를 제시하여 결제하세요. 좌석 티켓이 아닙니다.",
+    "quoteReceived": "받은 금액",
+    "fundedQuoteCashier": "입금 또는 바이인이 기록되었습니다. 취소나 환불은 계산원에게 문의하세요.",
+    "cancelQuote": "입금 전 견적 취소",
+    "refreshQuote": "상태 새로고침",
+    "confirmedReceiptPending": "등록이 확정되었습니다. 플로어 담당자에게 영수증을 확인하고 다시 결제하지 마세요.",
+    "registrationRefunded": "환불된 등록입니다. 위 금액은 바이인 내역이며 이 참조 번호로 다시 결제하지 마세요.",
+    "fundingReceived": "총 수령 금액",
+    "fundingApplied": "바이인 적용 금액",
+    "fundingSurplus": "반환 대기 잔액",
+    "fundingReturned": "반환한 잔액",
+    "fundingRefunded": "바이인 환불 금액",
+    "fundingHeld": "현재 보관 금액",
+    "fundingHistoryNote": "수령 및 반환 내역입니다. 미배정 잔액은 수익이 아닙니다."
   },
   "documentUpload": {
     "subtitleType": "자막은 .srt 또는 .txt 파일이어야 합니다",
@@ -3473,5 +3497,13 @@
     "statusError": "미결제 또는 취소된 주문입니다. 카운터에서 확인하세요.",
     "invalidError": "인쇄에 필요한 결제 또는 품목 정보가 없습니다.",
     "itemsError": "품목이 주문과 일치하지 않습니다. 새로고침 후 인쇄하세요."
+  },
+  "cashierFunding": {
+    "title": "보관 중인 고객 자금",
+    "asOf": "{{time}} 기준 클럽 전체 잔액",
+    "cash": "미배분 · 현금",
+    "bank": "미배분 · 은행",
+    "waiting": "결제 완료 · 좌석 대기",
+    "note": "새 등록 절차를 통해 받은 자금만 포함합니다. 미배분 자금과 좌석 대기 중인 결제금은 아직 매출이 아닙니다. 표시된 시점의 클럽 전체 잔액이므로 현금 흐름에 다시 더하지 마세요."
   }
 }

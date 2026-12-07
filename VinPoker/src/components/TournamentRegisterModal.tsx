@@ -1,3 +1,4 @@
+import {BuyinFundingSummary} from './tournament/BuyinFundingSummary';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,8 @@ import { z } from "zod";
 import { waitForManualPlayerResponse } from "@/lib/floorManualPlayerIntent";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+import { BuyinIntentPanel } from "@/components/tournament/BuyinIntentPanel";
+import { buyinIntentReceipt, type BuyinIntentReceipt } from "@/components/tournament/buyinIntentContract";
 
 interface RegInfo {
   registration_id: string;
@@ -92,6 +95,8 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   const [loading, setLoading] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [info, setInfo] = useState<RegInfo | null>(null);
+  const [intent, setIntent] = useState<BuyinIntentReceipt | null>(null);
+  const registrationRequest = useRef<string>();
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -99,6 +104,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   const [proofSubmitted, setProofSubmitted] = useState(false);
   const [confirmedReceipt, setConfirmedReceipt] = useState<BuyinReceiptSnapshot | null>(null);
   const [paymentSnapshot, setPaymentSnapshot] = useState<BuyinReceiptSnapshot | null>(null);
+  const [receiptReadRevision, setReceiptReadRevision] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const onCloseRef = useRef(onClose);
   const onCompletedRef = useRef(onCompleted);
@@ -117,7 +123,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   useEffect(() => {
     if (bootstrapSession.current === sessionEpoch) return;
     bootstrapSession.current = sessionEpoch;
-    setInfo(null); setConfirmedReceipt(null); setPaymentSnapshot(null); setLoading(false);
+    setInfo(null); setIntent(null); setConfirmedReceipt(null); setPaymentSnapshot(null); setLoading(false);
     setBootstrapError("Phiên đăng nhập đã thay đổi. Kiểm tra danh sách Đã đăng ký trước khi mở lại; chưa tự gửi đăng ký mới.");
   }, [sessionEpoch]);
 
@@ -128,6 +134,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
     const current = () => mounted && cancelScope.current === scope;
     (async () => {
       setInfo(null);
+      setIntent(null);
       setBootstrapError(null);
       setCancelling(false);
       setSubmitting(false);
@@ -139,9 +146,11 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
       setProofSubmitted(false);
       setLoading(true);
       try {
+      if (mode === "register") registrationRequest.current ??= crypto.randomUUID();
       const { data, error } = await waitForManualPlayerResponse(supabase.functions.invoke(
         mode === "reentry" ? "tournament-reentry" : "tournament-register",
-        { body: { tournament_id: tournamentId } },
+        { body: { tournament_id: tournamentId, ...(mode === "register"
+          ? { registration_protocol: "v04", request_id: registrationRequest.current } : {}) } },
       ));
       if (!current()) return;
       setLoading(false);
@@ -162,6 +171,13 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
         if (!current()) return;
         toast.error(msg);
         onCloseRef.current();
+        return;
+      }
+      if (mode === "register" && data?.kind === "buyin_intent") {
+        const parsedIntent = buyinIntentReceipt.safeParse(data.intent);
+        if (data.protocol !== "v04" || !parsedIntent.success || parsedIntent.data.player_id !== userId
+          || parsedIntent.data.tournament_id !== tournamentId) { setBootstrapError(registrationUnknown); return; }
+        setIntent(parsedIntent.data);
         return;
       }
       const parsed = registrationResponse.safeParse(data);
@@ -187,7 +203,8 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
     const scope = cancelScope.current;
     const refreshReceipt = async () => {
       const snapshot = await fetchBuyinReceipt({ registrationId: info.registration_id });
-      if (!current || cancelScope.current !== scope || !snapshot) return;
+      if (!current || cancelScope.current !== scope) return;
+      if (!snapshot) { if (info.already_registered) setPaymentSnapshot(null); return; }
       setPaymentSnapshot(snapshot);
       if (snapshot.status !== "confirmed" || !snapshot.receipt_code) return;
       setConfirmedReceipt(snapshot);
@@ -205,11 +222,17 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
       window.clearInterval(interval);
       window.clearTimeout(timeout);
     };
-  }, [open, info?.registration_id, confirmedReceipt, bootstrapError]);
+  }, [open, info?.registration_id, info?.already_registered, confirmedReceipt, bootstrapError, receiptReadRevision]);
 
 
   const transferContent = info ? `VINPoker ${info.reference_code}` : "";
   const paidWaitingSeat = paymentSnapshot?.payment_state === "paid_waiting_seat";
+  const refundedPayment = paymentSnapshot?.payment_state === "refunded" || paymentSnapshot?.status === "refunded";
+  const confirmedWithoutReceipt = !refundedPayment && (paymentSnapshot?.payment_state === "confirmed" || paymentSnapshot?.status === "confirmed");
+  const paymentUnverified = !!info?.already_registered && !refundedPayment && !confirmedWithoutReceipt
+    && (!paymentSnapshot || !paymentSnapshot.payment_state || paymentSnapshot.payment_state === "unverified"
+      || (paymentSnapshot.payment_state === "partial" && (paymentSnapshot.received_amount == null || paymentSnapshot.remaining_amount == null)));
+  const showPaymentInstructions = !paidWaitingSeat && !paymentUnverified && !refundedPayment && !confirmedWithoutReceipt;
   const remainingToTransfer = paymentSnapshot?.remaining_amount ?? info?.total_pay ?? 0;
   const hasBankTransfer = !!info?.bank_name && !!info.account_number && !!info.account_holder;
 
@@ -353,7 +376,14 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
           <DialogDescription className="text-xs">{tournamentName}</DialogDescription>
         </DialogHeader>
 
-        {!userId || bootstrapError ? <p role="alert" className="py-6 text-sm text-amber-200">{bootstrapError ?? "Chưa xác minh tài khoản đăng ký."}</p> : loading || !info ? (
+        {!userId || bootstrapError || bootstrapSession.current !== sessionEpoch ? <p role="alert" className="py-6 text-sm text-amber-200">{bootstrapError ?? "Chưa xác minh tài khoản đăng ký."}</p> : intent ? (
+          <BuyinIntentPanel key={intent.intent_id} initial={intent} playerId={userId} tournamentId={tournamentId}
+            onClose={onClose} onConfirmed={receipt => {
+              setConfirmedReceipt(receipt);
+              if (!completionNotified.current) { completionNotified.current = true; onCompletedRef.current?.(); }
+              window.dispatchEvent(new Event("vinpoker:registration-changed"));
+            }} />
+        ) : loading || !info ? (
           <div className="py-10 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
         ) : (
           <div className="space-y-4">
@@ -402,17 +432,24 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
                 })}
               </div>
             )}
+            {paymentSnapshot?.funding && <BuyinFundingSummary funding={paymentSnapshot.funding}/>}
             {paidWaitingSeat && (
               <div role="status" className="rounded-xl border border-success/40 bg-success/5 p-4 text-sm font-semibold">
                 {t("tournamentRegister.paidWaitingSeat")}
               </div>
             )}
-            {!paidWaitingSeat && hasBankTransfer && <p className="text-xs text-muted-foreground">{t("tournamentRegister.autoVerifyHint")}</p>}
-            {!paidWaitingSeat && !hasBankTransfer && <p role="status" className="rounded-xl border border-primary/30 bg-card p-3 text-sm">{t("tournamentRegister.counterCashOnly")}</p>}
+            {paymentUnverified && <div role="alert" className="rounded-xl border border-border p-3 space-y-2 text-sm">
+              <p>{t("tournamentRegister.quoteUnverified")}</p>
+              <Button variant="outline" onClick={() => setReceiptReadRevision(value => value + 1)}>{t("tournamentRegister.refreshQuote")}</Button>
+            </div>}
+            {confirmedWithoutReceipt && <p role="status" className="rounded-xl border border-border p-3 text-sm">{t("tournamentRegister.confirmedReceiptPending")}</p>}
+            {refundedPayment && <p role="status" className="rounded-xl border border-border p-3 text-sm">{t("tournamentRegister.registrationRefunded")}</p>}
+            {showPaymentInstructions && hasBankTransfer && <p className="text-xs text-muted-foreground">{t("tournamentRegister.autoVerifyHint")}</p>}
+            {showPaymentInstructions && !hasBankTransfer && <p role="status" className="rounded-xl border border-primary/30 bg-card p-3 text-sm">{t("tournamentRegister.counterCashOnly")}</p>}
 
 
             {/* Bank info */}
-            {!paidWaitingSeat && <>
+            {showPaymentInstructions && <>
             {hasBankTransfer && <div className="rounded-xl border border-primary/30 bg-card p-3 space-y-2">
               <div className="text-xs font-semibold text-primary">{t("tournamentRegister.transferInfo")}</div>
               {remainingToTransfer !== info.total_pay && <p className="text-xs text-success">{t("tournamentRegister.transferRemaining", { amount: formatVND(remainingToTransfer) })}</p>}

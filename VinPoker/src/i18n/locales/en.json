@@ -2840,7 +2840,31 @@
     "sentWaiting": "Reference image sent",
     "sending": "Sending...",
     "needProof": "Optional image",
-    "transferred": "Send reference image"
+    "transferred": "Send reference image",
+    "quoteTitle": "Registration quote",
+    "quoteCeiling": "Maximum without rake waiver",
+    "quoteDiscounted": "If rake waiver is awarded",
+    "quoteDiscountRule": "The waiver is decided when the buy-in is fully funded. This quote reserves neither a waiver nor a seat.",
+    "quoteUnverified": "Status could not be verified. Do not transfer using old details. Refresh or retry the same action.",
+    "quoteNeedsReview": "This quote expired or requires review. Contact the cashier before paying.",
+    "quoteRefunded": "A refund has been recorded. The remaining applied amount appears below.",
+    "quoteApplied": "Net applied to buy-in",
+    "quoteUnallocated": "Unallocated funds",
+    "acceptQuote": "I accept this quote",
+    "quoteCounterPayment": "Quote accepted. Show this code to the cashier to pay; this code is not a seat ticket.",
+    "quoteReceived": "Funds received",
+    "fundedQuoteCashier": "Funds or a buy-in have been recorded. Contact the cashier for cancellation or refund.",
+    "cancelQuote": "Cancel unfunded quote",
+    "refreshQuote": "Refresh status",
+    "confirmedReceiptPending": "Registration is confirmed. Ask Floor to check the receipt; do not pay again.",
+    "registrationRefunded": "This registration was refunded. Amounts above are the buy-in history; do not pay this reference again.",
+    "fundingReceived": "Total funds received",
+    "fundingApplied": "Applied to buy-in",
+    "fundingSurplus": "Surplus awaiting return",
+    "fundingReturned": "Surplus returned",
+    "fundingRefunded": "Buy-in refunded",
+    "fundingHeld": "Funds still held",
+    "fundingHistoryNote": "Receipt and return history; unallocated surplus is not revenue."
   },
   "documentUpload": {
     "subtitleType": "Subtitle must be a .srt or .txt file",
@@ -3863,5 +3887,13 @@
     "statusError": "The order is unpaid or canceled. Check with the counter.",
     "invalidError": "Payment or item details are missing for this receipt.",
     "itemsError": "Items do not match the order. Reload before printing."
+  },
+  "cashierFunding": {
+    "title": "Customer funds held",
+    "asOf": "Club-wide balances as of {{time}}",
+    "cash": "Unallocated · cash",
+    "bank": "Unallocated · bank",
+    "waiting": "Paid · awaiting a seat",
+    "note": "Includes only funds from the new registration flow. Unallocated funds and payments awaiting seats are not revenue. These are club-wide balances at the time shown; do not add them to cash flow again."
   }
 }

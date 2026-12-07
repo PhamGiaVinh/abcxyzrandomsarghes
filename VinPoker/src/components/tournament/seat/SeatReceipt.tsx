@@ -4,7 +4,13 @@ import { QRCodeSVG } from "qrcode.react";
 import { formatDateTime, formatStack } from "@/lib/format";
 import type { FloorSeatTicketContext } from "./floorSeatTicketCore";
 
+import { BuyinFundingSummary } from '../BuyinFundingSummary';
+import type { BuyinFundingSnapshot } from '../buyinIntentContract';
+
 export interface SeatReceiptData {
+  funding?: BuyinFundingSnapshot | null;
+  /** Server-backed registration; requires a current read before display/export. */
+  registrationId?: string | null;
   /** A seat-transfer ticket is verified separately from the financial buy-in receipt. */
   floorSeatContext?: FloorSeatTicketContext;
   tournamentName: string;
@@ -56,6 +62,7 @@ function ReceiptRow({ label, value, strong = false }: RowProps) {
 export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
   (
     {
+      funding,
       tournamentName,
       playerName,
       tableNumber,
@@ -140,6 +147,8 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
           {totalPay != null ? <ReceiptRow label={t("seatReceipt.totalPay")} value={receiptVnd(totalPay)} strong /> : null}
           {startingStack != null ? <ReceiptRow label={floorSeatContext ? "Stack lúc chuyển" : t("seatReceipt.startingStack")} value={formatStack(startingStack)} /> : null}
         </div>
+
+        {!floorSeatContext && funding ? <BuyinFundingSummary funding={funding}/> : null}
 
         <div style={{ marginTop: 14, padding: "12px 10px", border: "1px solid #d8d1c7", textAlign: "center" }}>
           {hasSeat ? (

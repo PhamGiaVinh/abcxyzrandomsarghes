@@ -6,7 +6,7 @@ import {z} from 'zod';
 
 // Only transport/Auth are modeled. Run the product Edge handler and shared
 // validation unchanged; its canonical registration RPC commits in native PG.
-export async function runRegisterBrowserEdge({body,fixture,user,sql,log,reentry=false}) {
+export async function runRegisterBrowserEdge({body,fixture,user,sql,log,reentry=false,userRpc}) {
  assert.equal(process.env.VINPOKER_NATIVE_BROWSER,'1');
  assert.equal(body.tournament_id,fixture.tour);
  assert.equal(sql('SELECT current_database();'),'vinpoker_ops_cash115_qualified_c');
@@ -18,13 +18,13 @@ export async function runRegisterBrowserEdge({body,fixture,user,sql,log,reentry=
  const specs={
   tournaments:['id, name, buy_in, start_time, status, club_id, rake_amount, free_rake_enabled, free_rake_slots, free_rake_used','id,name,club_id'],
   cashier_tour_settings:['enabled'],club_payment_config:['master_account_number'],
-  platform_bank_accounts:['id, club_id, bank_name, account_number, account_holder, qr_code_url','id,bank_name,account_number,account_holder,qr_code_url','bank_bin'],
+  platform_bank_accounts:['id, club_id, bank_name, account_number, account_holder, qr_code_url','id, bank_name, account_number, account_holder, qr_code_url','id,bank_name,account_number,account_holder,qr_code_url','bank_bin'],
  };
  const admin={rpc:async(name,args)=>{
-  assert.equal(name,reentry?'cashier_create_app_reentry_v1':'cashier_create_app_registration_v1');
+  assert.equal(name,reentry?'cashier_create_app_reentry_v1':'cashier_route_app_registration_v2');
   assert.equal(args.p_tournament_id,fixture.tour);assert.equal(args.p_player_id,user.id);
   const result=JSON.parse(sql(`BEGIN;SET LOCAL request.jwt.claim.role='service_role';SET LOCAL request.jwt.claims='{"role":"service_role"}';
-   SET LOCAL ROLE service_role;SELECT public.${name}('${fixture.tour}','${user.id}');COMMIT;`));
+   SET LOCAL ROLE service_role;SELECT public.${name}('${fixture.tour}','${user.id}'${reentry?'':`,${args.p_expected_cashier_enabled===true?'true':'false'}`});COMMIT;`));
   log.push({edgeRpc:name,tour:fixture.tour,registration:result.registration_id??null,alreadyRegistered:result.already_registered??null,ok:result.ok});
   return {data:result,error:null};
  },from:table=>{
@@ -70,7 +70,7 @@ export async function runRegisterBrowserEdge({body,fixture,user,sql,log,reentry=
  runInNewContext(source,{parseBody,z,Request,Response,console,
   retryFetch:()=>{throw Error('Unexpected external fetch in native registration');},
   Deno:{env:{get:key=>({SUPABASE_URL:'http://127.0.0.1:54329',SUPABASE_ANON_KEY:'LOCAL_TEST_ANON',SUPABASE_SERVICE_ROLE_KEY:'LOCAL_TEST_SERVICE'})[key]},serve:fn=>{handler=fn;}},
-  createClient:(_url,key)=>key==='LOCAL_TEST_SERVICE'?admin:{auth:{getUser:async()=>({data:{user},error:null})}},
+  createClient:(_url,key)=>key==='LOCAL_TEST_SERVICE'?admin:{auth:{getUser:async()=>({data:{user},error:null})},rpc:async(name,args)=>{assert.equal(typeof userRpc,"function","Unexpected caller-bound RPC");return userRpc(name,args);}},
  });
  assert.equal(typeof handler,'function');
  return handler(new Request(`http://127.0.0.1:54329/functions/v1/${endpoint}`,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer LOCAL_TEST_ALREADY_VERIFIED'},body:JSON.stringify(body)}));
