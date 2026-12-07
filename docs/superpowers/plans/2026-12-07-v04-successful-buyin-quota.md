@@ -1,0 +1,87 @@
+# V04 Successful Buy-in Quota Implementation Plan
+
+> For the continuing writer: use `superpowers-workflow` and its executing-plans reference, one task at a time. Keep one writer. This is a design/implementation checkpoint, not runtime acceptance or production approval.
+
+**Goal:** Award prospective free-rake slots only when a buy-in is fully funded, while preserving old price promises, money history, partial receipts and late-bank reconciliation.
+
+**Architecture:** Separate a pre-registration/quote from the final immutable registration. Record money when actually received, then allocate existing receipts to the final buy-in atomically with its quota award. Do not copy received money into a second incoming movement or edit old movements to attach a registration later.
+
+**Tech Stack:** Existing React/TypeScript, Supabase Auth/Edge/Postgres, cashier ledger and controlled pending migrations. No new external service or dependency.
+
+**Spec:** `D:/Quy trình/deliverables/VBacker-nghiem-thu-van-hanh-va-ma-nguon-mo-2026-12-05.md`, V04 and its V05 dependency; retain all Goal0–6/E01–E10/V01–V16 criteria.
+
+## Verified constraints
+
+- Current `cashier_create_app_registration_v1` freezes the discount into `price_snapshot` and increments `free_rake_used` before money is received.
+- `cashier_paid_registration_guard_v1` rejects changes to an existing server-priced registration, including while pending. Do not remove that protection to reprice old registrations.
+- `cashier_record_cash_buyin_v1` rejects money above the current remaining total. The verified-bank path separates received and applied amounts and exposes surplus. Preserve these legacy contracts.
+- Existing till and cashflow reports, refund requests, registration confirmations and revenue producers depend on movements/price snapshots. A quota-only patch is insufficient.
+- Preserve legacy pending free-rake promises and their existing quota accounting. Do not release/decrement them by guessing that an unpaid promise is disposable. New behavior is prospective and gated.
+- No production DB/Edge/flag activation, historic backfill or runtime PASS inferred from this document.
+
+## Proposed protocol; create and verify every new name before use
+
+The names below are proposed new objects, not claims about the current catalog. Reserve migration names through the installed project workflow and check collisions. Inspect actual column types, CHECK constraints, grants, owners, function hashes and lock order first. Preserve every existing movement purpose; never replace its constraint with a shorter guessed list.
+
+1. A private intent binds club, tournament, player, request identity, source, server quote/version/hash and maximum accepted total. A unique active identity prevents two pending intents or an intent plus an existing active registration for the same player/tournament.
+2. The quote shows the full standard fee ceiling and explains that the discount is determined at successful buy-in. No `free_rake_applied=true` promise or slot consumption at this stage. Persist genuine player's acceptance of the exact server quote before funding. An arbitrary caller-provided acceptance boolean or actor ID is not evidence. For an unverified/changed quote, use needs-review/requote; do not fabricate consent or silently raise the cap.
+3. Cash/bank receipt commands record one immutable cashier movement at the actual receipt time, linked to the intent. Proposed deposit/change purposes and an intent FK require an additive, guarded migration. The till sees the receipt immediately; an unapplied deposit is a liability, not rake or revenue.
+4. Private immutable allocations link portions of existing receipt movements to the final registration. Do not update `registration_id` on a historical receipt, duplicate an incoming movement, or use a synthetic payment to satisfy the old confirmation guard.
+5. A private allocator has two real callers: cashier cash-receipt and trusted verified-bank receipt. Under the tournament/intent locks, it derives the payable total from the accepted quote, current eligible quota and server rules. It only awards when available verified funding covers that total. The registration is inserted once with the final immutable price snapshot, allocations and unique quota grant in the same transaction.
+6. Existing payment-total reads/confirmation guards must understand those allocations for the new cohort, while retaining unchanged results for legacy registrations. Bind each allocation to one club/player/intent/registration and bound its sum by its original receipt. No client-supplied total, winner or recipient decides money.
+7. Actual incoming surplus remains an explicitly unallocated liability. Cash change/return needs its own authorized, idempotent outgoing ledger fact; bank surplus uses reviewed bank reconciliation/refund. Do not silently classify surplus as rake, auto-credit a wallet, claim cash was returned or discard received money.
+8. Once the buy-in commits, keep the existing paid→seating path and its failure containment. A paid buy-in may await seats; do not give back/reassign its quota merely because seating or push delivery fails. Reuse the server-owned receipt outbox; do not restore browser notification INSERTs or synchronous push in money commits.
+
+## Concrete arithmetic oracles
+
+Use owned fixtures: buy-in500000, rake50000, service10000; standard ceiling560000 and discounted payable510000. These are test values, not production prices.
+
+| Case | Required outcome |
+|---|---|
+| Twenty online intentions, no payment | Zero new awards; no rake booked; existing legacy counters unchanged |
+| Partial receipt200000 | Drawer/bank receipt recorded once; no quota award or final price/seat invented |
+| Funding reaches510000 with a slot | One immutable final registration510000, one grant, received facts conserved |
+| Funding510000 with no slot | Keep verified510000 and pending50000; no fictitious full payment, quota or price increase above accepted560000 |
+| Received560000 with a slot | Final applied510000; explicit50000 surplus/return liability, not extra rake |
+| Two eligible completions at19/20 | Exactly one discount; the other follows its accepted ceiling/funding state; no shared slot |
+| Lost reply/retry/same request | Same receipt, allocation, registration and award; no new monetary fact |
+| Late verified bank callback | Derive amount/club from trusted stored bank facts; one receipt; route changed/expired consent to review |
+
+## Task 1 — freeze the actual contract and source closure
+
+- [ ] Read `20270115000003_cashier_tour_money_v1.sql`, actual native definitions and later overrides of cash/bank/confirmation/refund/report functions. Compare body hashes with body hashes, not full-definition hashes.
+- [ ] Trace `tournament-register/index.ts`, `TournamentRegisterModal.tsx`, receipt/status Edge routes, cashier worklist/lookup and public confirmation paths. Record each consumer of registration ID, reference, `total_pay`, `price_snapshot` and paid sums.
+- [ ] Capture only schema/function metadata for relevant tables. Never print push-function bodies or secrets. Do not use the dirty PT421 checkout, rejected overlays or retained denied controller as a shortcut.
+- [ ] Write failing native arithmetic/admission/conservation cases against an owned clone. Reuse the known early-consumption finding instead of repeating it as new progress.
+- [ ] Finalize the lock order from those actual writers. In particular, verify bank-row versus tournament/intent locking; never introduce a tournament→bank cycle against a legacy bank→tournament path. Recheck actor, club and referenced context after every wait.
+
+## Task 2 — prospective funding and atomic allocation, default OFF
+
+- [ ] Add the smallest additive guarded schema for intents, quote acceptance, receipt association, allocations and unique quota awards. RLS and private grants must follow existing patterns. Preserve old ledger CHECK values and immutable history.
+- [ ] Add private conservation/admission helpers only with the actual cash and bank callers in this task. No unused abstraction or API that trusts a client total.
+- [ ] Implement receipt-before-allocation accounting and final immutable registration insertion. Support partial funding and explicit surplus as in the table. If an existing report cannot distinguish deposits from revenue, update and test it before enabling the cohort.
+- [ ] Add a dedicated prospectively enabled setting. Old active registrations continue through the old contract. When enabled, prevent the old service entrypoint from creating new price promises outside the new intent flow; do not strand old registrations or change their quotes.
+- [ ] Test owner/cashier/nonoperator/other club, same-player double click, different request keys, revoked membership during lock wait, bank callback replay, oversubscription and all four conservation balances: received, allocated, returned and still-unallocated.
+- [ ] Test quota loss and registration/allocation failure rollback together; a failed financial commit must not consume a slot. A later seating/notification failure must not erase committed payment/award.
+- [ ] Commit only after native behavior passes. Do not apply on production or mark V04 complete.
+
+## Task 3 — actual app/cashier and bank routing
+
+- [ ] Update the existing registration Edge route and modal for a versioned intent/quote response; don't pretend an intent ID is a legacy registration ID. Keep legacy response parsing and old receipt access explicit.
+- [ ] Show pending funding, exact accepted cap, possible discount and final applied price separately. New quote/consent must be required when its agreed terms change; don't turn a network failure into a new request.
+- [ ] Add intent rows to the existing cashier worklist and pass the same identity from customer→cashier→final registration/seat receipt. Retain old registration rows and historical exact-amount handling.
+- [ ] Expose received/applied/remaining/surplus correctly. Do not tell staff to collect the old quoted amount after a server decision without showing the current verified result.
+- [ ] Update trusted bank routing for the intent reference, with exact-once bank receipt ownership shared with legacy routing. Unverified, late, insufficient or ambiguous transfers stay in the existing reconciliation path; don't manufacture a match.
+- [ ] Verify actual genuine Auth/SDK/REST/DB/browser journeys, not only mocks. Reuse stable older card/printing proofs only where their dependencies still match.
+
+## Task 4 — V04 acceptance and V05 handoff
+
+- [ ] Qualify18/20,19/20 and20/20 with actual simultaneous cash/bank callers; include partial payments, receipt loss, retry, change due, bank surplus and legacy promised-free registrations.
+- [ ] Reconcile till, bank receipts, deposits/liabilities, applied buy-in, rake/service, change/refund and owner report. Do not clamp or overwrite a history value to make totals agree.
+- [ ] Verify customer and cashier displays and the same canonical seat receipt. Notification creation and actual recipient delivery remain separate criteria; a private outbox alone is not delivered notice.
+- [ ] Carry source hashes, migration bytes, flags, rollback/hold instructions, actor/tenant evidence and exact final web revision into the ledger. Then V05 may run its100 accounts/tally/inbox latency and late-app-open cases.
+- [ ] Compensation holds new-cohort writers while retaining all funding, allocations, awards, accepted quotes and compatible readers. Turning a flag off must not send allocated registrations through readers that ignore their funding. Never automatically restore an incompatible vulnerable body or delete accepted history.
+
+## Completion remains unproven
+
+This plan does not close V04, V05, the full goal, a financial release approval or a production deployment. The next action is Task1's actual source/catalog closure, followed by executable Task2 with both funding callers and meaningful native tests. Do not substitute a counter-only patch, dropping partial receipts, unsupported-bank fallback or a fixture-only happy path for the requested workflow.
