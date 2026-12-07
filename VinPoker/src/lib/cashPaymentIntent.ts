@@ -5,11 +5,13 @@ import {buyinIntentReceipt} from '../components/tournament/buyinIntentContract';
 type CashIdentity={actor_id:string;club_id:string;tournament_id:string;amount:number;request_id:string};
 export type CashReturnDetails={return_action:'return_surplus'|'cancel_intent';reason:string;evidence:string};
 export type BankReturnDetails={bank_return_request_id:string;bank_reference:string;evidence:string};
+export type BankFundingDetails={bank_transaction_id:string;reason:string;evidence:string};
 export type CashPaymentIntent = CashIdentity & (
   {registration_id:string;workflow?:never;buyin_intent_id?:never}
   |{workflow:'v04_funding_v2';buyin_intent_id:string;registration_id?:never}
   |({workflow:'v04_cash_return_v2';buyin_intent_id:string;registration_id?:never}&CashReturnDetails)
-  |({workflow:'v04_bank_return_v2';buyin_intent_id:string;registration_id?:never}&BankReturnDetails));
+  |({workflow:'v04_bank_return_v2';buyin_intent_id:string;registration_id?:never}&BankReturnDetails)
+  |({workflow:'v04_bank_funding_v2';buyin_intent_id:string;registration_id?:never}&BankFundingDetails));
 type Journal = {state:'pending'|'settled';intent:CashPaymentIntent};
 type Store = Pick<Storage,'getItem'|'setItem'>;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -22,8 +24,8 @@ function validIntent(v:unknown):v is CashPaymentIntent {
     &&typeof v.bank_reference==='string'&&v.bank_reference===v.bank_reference.trim()
     &&v.bank_reference.length>=4&&v.bank_reference.length<=2000
     &&typeof v.evidence==='string'&&v.evidence===v.evidence.trim()&&v.evidence.length>=8&&v.evidence.length<=2000;
-  if(v.workflow==='v04_cash_return_v2')return Object.keys(v).length===10&&uuid(v.buyin_intent_id)&&!('registration_id'in v)
-    &&['return_surplus','cancel_intent'].includes(String(v.return_action))
+  if(v.workflow==='v04_cash_return_v2'||v.workflow==='v04_bank_funding_v2')return Object.keys(v).length===10&&uuid(v.buyin_intent_id)&&!('registration_id'in v)
+    &&(v.workflow==='v04_bank_funding_v2'?uuid(v.bank_transaction_id):['return_surplus','cancel_intent'].includes(String(v.return_action)))
     &&[v.reason,v.evidence].every(value=>typeof value==='string'&&value===value.trim()&&value.length>=8&&value.length<=2000);
   return v.workflow==='v04_funding_v2'
     ? Object.keys(v).length===7&&uuid(v.buyin_intent_id)&&!('registration_id'in v)
@@ -75,7 +77,7 @@ export function validateCashPaymentOutcome(intent:CashPaymentIntent,value:unknow
       }
       if(total!==intent.amount)return {status:'unknown'};
     }
-    if(intent.workflow==='v04_funding_v2'||intent.workflow==='v04_cash_return_v2'){
+    if(intent.workflow==='v04_funding_v2'||intent.workflow==='v04_cash_return_v2'||intent.workflow==='v04_bank_funding_v2'){
       const receipt=buyinIntentReceipt.safeParse(result);
       if(!receipt.success||!uuid(intent.workflow==='v04_cash_return_v2'?result.return_movement_id:result.movement_id)||receipt.data.intent_id!==intent.buyin_intent_id
         ||receipt.data.club_id!==intent.club_id||receipt.data.tournament_id!==intent.tournament_id)return {status:'unknown'};
@@ -83,13 +85,14 @@ export function validateCashPaymentOutcome(intent:CashPaymentIntent,value:unknow
     return {status:'recorded',result};
   }
   if(value.status==='rejected'&&result.ok===false&&typeof result.error==='string'&&result.error)return {status:'rejected',result};
-  if(intent.workflow!=='v04_bank_return_v2'&&value.status==='cancelled'&&result.ok===false&&result.error==='cash_intent_cancelled')return {status:'cancelled',result};
+  if(intent.workflow!=='v04_bank_return_v2'&&value.status==='cancelled'&&result.ok===false
+    &&result.error===(intent.workflow==='v04_bank_funding_v2'?'bank_funding_command_cancelled':'cash_intent_cancelled'))return {status:'cancelled',result};
   return {status:'unknown'};
 }
 export async function resolveCashPaymentIntent(rpc:(name:string,args:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown}>,intent:CashPaymentIntent,action:'record'|'read'|'cancel'):Promise<CashPaymentOutcome> {
   try {
     if(intent.workflow==='v04_bank_return_v2'&&action==='cancel')return {status:'unknown'};
-    const name=intent.workflow==='v04_bank_return_v2'?'resolve_cashier_bank_return_intent_v2':intent.workflow==='v04_cash_return_v2'?'resolve_cashier_return_cash_intent_v2':intent.workflow==='v04_funding_v2'?'resolve_cashier_funding_cash_intent_v2':'resolve_cashier_cash_buyin_intent_v1';
+    const name=intent.workflow==='v04_bank_funding_v2'?'resolve_cashier_funding_bank_intent_v2':intent.workflow==='v04_bank_return_v2'?'resolve_cashier_bank_return_intent_v2':intent.workflow==='v04_cash_return_v2'?'resolve_cashier_return_cash_intent_v2':intent.workflow==='v04_funding_v2'?'resolve_cashier_funding_cash_intent_v2':'resolve_cashier_cash_buyin_intent_v1';
     const response=await waitForManualPlayerResponse(Promise.resolve(rpc(name,{p_intent:intent,p_action:action})));
     return response.error?{status:'unknown'}:validateCashPaymentOutcome(intent,response.data);
   }catch{return {status:'unknown'};}

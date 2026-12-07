@@ -1,5 +1,6 @@
 import BankReturnReviewPanel from './BankReturnReviewPanel';
-import type {CashReturnDetails,BankReturnDetails} from '@/lib/cashPaymentIntent';
+import BankFundingPanel from './BankFundingPanel';
+import type {CashReturnDetails,BankReturnDetails,BankFundingDetails} from '@/lib/cashPaymentIntent';
 import {useEffect,useRef,useState} from 'react';
 import {z} from 'zod';
 import {useSupabaseClient} from '@/integrations/supabase/SupabaseClientContext';
@@ -19,8 +20,9 @@ const listSchema=z.object({ok:z.literal(true),workflow:z.literal('v04_intent_wor
 type List=z.infer<typeof listSchema>;
 const buckets={active:'Đang chờ',committed:'Đã tạo buy-in',cancelled:'Đã hủy',all:'Tất cả'} as const;
 type Bucket=keyof typeof buckets;
-type Props={clubId:string;tournamentId:string;refreshToken?:number;cashEnabled?:boolean;returnEnabled?:boolean;bankEnabled?:boolean;
+type Props={clubId:string;tournamentId:string;refreshToken?:number;cashEnabled?:boolean;returnEnabled?:boolean;bankEnabled?:boolean;bankFundingEnabled?:boolean;
  onReceiveCash?:(intentId:string,amount:number)=>Promise<void>;
+ onReceiveBank?:(intentId:string,amount:number,details:BankFundingDetails)=>Promise<void>;
  onReturnCash?:(intentId:string,amount:number,details:CashReturnDetails)=>Promise<void>;
  onRequestBankReview?:(intentId:string,requestId:string,action:CashReturnDetails['return_action'],reason:string)=>Promise<void>;
  onRecordBankAck?:(intentId:string,amount:number,details:BankReturnDetails)=>Promise<void>};
@@ -28,7 +30,7 @@ type Props={clubId:string;tournamentId:string;refreshToken?:number;cashEnabled?:
 export default function CashierIntentWorkbench(props:Props){
  return <ScopedIntentWorkbench key={JSON.stringify([props.clubId,props.tournamentId])} {...props}/>;
 }
-function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=false,returnEnabled=cashEnabled,bankEnabled=false,onReceiveCash,onReturnCash,onRequestBankReview,onRecordBankAck}:Props){
+function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=false,returnEnabled=cashEnabled,bankEnabled=false,bankFundingEnabled=false,onReceiveCash,onReceiveBank,onReturnCash,onRequestBankReview,onRecordBankAck}:Props){
  const client=useSupabaseClient();
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[bucket,setBucket]=useState<Bucket>('active');
  const [page,setPage]=useState(0),[refresh,setRefresh]=useState(0),[data,setData]=useState<List|null>(null);
@@ -91,6 +93,7 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
       intentId={r.intent_id} committed={r.admission_state==='committed'} disabled={!returnEnabled||loading} giveBack={onReturnCash}/>}
      {r.received>0&&onRequestBankReview&&onRecordBankAck&&<BankReturnReviewPanel clubId={clubId} tournamentId={tournamentId} intentId={r.intent_id}
       playerId={r.player_id} committed={r.admission_state==='committed'} enabled={bankEnabled&&!loading} request={onRequestBankReview} record={onRecordBankAck}/>}
+     {onReceiveBank&&<BankFundingPanel key={JSON.stringify([r.intent_id,r.quote_hash,r.received,r.status])} clubId={clubId} tournamentId={tournamentId} intentId={r.intent_id} enabled={bankFundingEnabled&&!loading} record={onReceiveBank}/>}
     </article>)}</div>
     <div className="grid grid-cols-2 gap-2"><span className="col-span-2 text-center text-sm">Trang {page+1}</span>
      <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||page===0} onClick={()=>{setData(null);setPage(v=>v-1);}}>Trang trước báo giá</Button>

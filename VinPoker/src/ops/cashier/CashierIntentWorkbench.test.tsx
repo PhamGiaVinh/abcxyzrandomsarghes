@@ -12,6 +12,19 @@ const result={ok:true,workflow:'v04_intent_worklist_v2',club_id:club,tournament_
  counts:{active:1,committed:0,cancelled:0,total:1},rows:[{player_name:'TEST customer',phone:null,member_card_id:'TEST_CARD',created_at:'2026-12-07T00:00:00Z',receipt}]};
 const response=(data:unknown)=>Object.assign(Promise.resolve({data,error:null}),{abortSignal:()=>response(data)});
 beforeEach(()=>{vi.clearAllMocks();mock.rpc.mockImplementation(()=>response(result));});
+it.each([false,true])('separates new incoming-bank readiness from bank-return permission (%s)',async ready=>{
+ const bank={bank_transaction_id:'55555555-5555-4555-8555-555555555555',provider_txn_id:'TEST incoming readiness',amount:100000,
+  account_last4:'2001',content:'TEST incoming',txn_ref:null,occurred_at:null,api_verified_at:'2026-12-07T00:00:00Z'};
+ mock.rpc.mockImplementation((name:string)=>response(name==='cashier_intent_bank_candidates_v2'
+  ?{ok:true,workflow:'v04_bank_candidates_v2',intent_id:receipt.intent_id,club_id:club,tournament_id:tour,enabled:true,
+   updated_at:'2026-12-07T00:00:00Z',query:'',page:0,limit:20,total:1,rows:[bank]}:result));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour} bankEnabled bankFundingEnabled={ready} onReceiveBank={vi.fn()}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));await screen.findByText('TEST customer');
+ fireEvent.click(screen.getByRole('button',{name:'Ghép khoản ngân hàng vào báo giá'}));fireEvent.click(await screen.findByRole('button',{name:'Chọn khoản TEST incoming readiness'}));
+ fireEvent.change(screen.getByRole('textbox',{name:'Lý do ghép khoản'}),{target:{value:'TEST exact incoming reviewed'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Chứng từ đối chiếu'}),{target:{value:'TEST original provider evidence'}});fireEvent.click(screen.getByRole('checkbox'));
+ expect(screen.getByRole('button',{name:'Ghi nhận khoản ngân hàng đã chọn'}).hasAttribute('disabled')).toBe(!ready);
+});
 it('reads only when opened and displays the real quote/deposit identity',async()=>{
  render(<CashierIntentWorkbench clubId={club} tournamentId={tour}/>);expect(mock.rpc).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));

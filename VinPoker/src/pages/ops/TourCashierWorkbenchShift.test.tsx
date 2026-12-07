@@ -854,6 +854,32 @@ describe("closed Cashier shift correction", () => {
     ]);
   });
 
+  it('keeps the verified worklist when the cashier taps the already active tour',async()=>{
+    prepareCash(async()=>({data:null,error:null}));render(<TourCashierWorkbench/>);
+    const row=await screen.findByRole('button',{name:/TEST-CASH-PLAYER Còn/});
+    fireEvent.click(within(screen.getByLabelText('Chọn tour phục vụ')).getByRole('button',{name:/Tour A/}));
+    expect(row).toBeInTheDocument();expect(screen.getByRole('button',{name:'Chờ tại quầy · 1'})).toBeVisible();
+    expect(screen.queryByText('Chưa đọc được danh sách; bấm Làm mới để thử lại.')).toBeNull();
+  });
+
+  it('recovers a manual incoming bank command without a till and retries only its original journal payload',async()=>{
+    prepareCash(async()=>({data:null,error:null}));mock.openShift=null;
+    const command={workflow:'v04_bank_funding_v2' as const,actor_id:mock.auth.user.id,club_id:cashClub,tournament_id:cashTour,
+      buyin_intent_id:'e1120000-0000-4000-8000-000000000006',bank_transaction_id:'e1120000-0000-4000-8000-000000000008',
+      amount:100000,request_id:'e1120000-0000-4000-8000-000000000007',reason:'TEST manual incoming matching',evidence:'TEST provider verified incoming record'};
+    persistCashPaymentIntent(localStorage,command);const fallback=mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name:string,args:Record<string,unknown>)=>name==='resolve_cashier_funding_bank_intent_v2'
+      ?Promise.resolve({data:args.p_action==='read'?{ok:true,status:'unknown',intent:command}:{ok:true,status:'rejected',intent:command,result:{ok:false,error:'bank_receipt_already_recorded_or_not_actionable'}},error:null}):fallback(name,args));
+    render(<TourCashierWorkbench/>);fireEvent.click(await screen.findByRole('button',{name:'Kiểm tra ghép khoản ngân hàng'}));
+    await screen.findByText('Chưa xác minh được lệnh ghép khoản ngân hàng. Không thu thêm; kiểm tra hoặc ghi nhận lại cùng lệnh cũ.');
+    expect(screen.getByRole('button',{name:'Đóng yêu cầu chưa ghi nhận'})).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Ghi nhận lại cùng lệnh ghép'}));
+    await screen.findByText('Ghép khoản ngân hàng bị từ chối: bank_receipt_already_recorded_or_not_actionable');
+    expect(mock.rpc.mock.calls.filter(([name])=>name==='resolve_cashier_funding_bank_intent_v2')).toEqual([
+      ['resolve_cashier_funding_bank_intent_v2',{p_intent:command,p_action:'read'}],['resolve_cashier_funding_bank_intent_v2',{p_intent:command,p_action:'record'}],
+    ]);
+  });
+
   it('keeps an unknown bank ACK pending and retries only the SAME record without a cancel action or open till',async()=>{
     prepareCash(async()=>({data:null,error:null}));mock.openShift=null;
     const command={workflow:'v04_bank_return_v2' as const,actor_id:mock.auth.user.id,club_id:cashClub,tournament_id:cashTour,

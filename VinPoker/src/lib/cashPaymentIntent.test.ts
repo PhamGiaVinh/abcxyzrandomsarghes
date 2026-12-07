@@ -63,6 +63,22 @@ it('routes return read/cancel recovery with its exact original reason and eviden
 const bankAck={actor_id:intent.actor_id,club_id:intent.club_id,tournament_id:intent.tournament_id,amount:10000,request_id:intent.request_id,
  workflow:'v04_bank_return_v2',buyin_intent_id:'e1120000-0000-4000-8000-000000000006',bank_return_request_id:'e1120000-0000-4000-8000-000000000008',
  bank_reference:'TEST-BANK-ACK',evidence:'TEST outside-bank receipt'} as unknown as CashPaymentIntent;
+const bankFunding={...funding,workflow:'v04_bank_funding_v2',bank_transaction_id:'e1120000-0000-4000-8000-000000000012',
+ reason:'TEST selected verified bank receipt',evidence:'TEST incoming provider record checked'} as unknown as CashPaymentIntent;
+it('persists manual incoming bank matching in the same journal and fences all other money commands',()=>{
+ persistCashPaymentIntent(localStorage,bankFunding);
+ expect(readCashPaymentJournal(localStorage,intent.actor_id,intent.club_id)?.intent).toEqual(bankFunding);
+ for(const other of [intent,funding,cashReturn,bankAck])expect(()=>persistCashPaymentIntent(localStorage,other)).toThrow('UNRESOLVED');
+ expect(()=>persistCashPaymentIntent(localStorage,{...bankFunding,reason:''} as CashPaymentIntent)).toThrow('INVALID');
+});
+it('routes manual incoming bank recovery and accepts only its own cancellation contract',async()=>{
+ const rpc=vi.fn().mockResolvedValue({data:{ok:true,status:'cancelled',intent:bankFunding,result:{ok:false,error:'bank_funding_command_cancelled'}},error:null});
+ expect(await resolveCashPaymentIntent(rpc,bankFunding,'cancel')).toMatchObject({status:'cancelled'});
+ expect(rpc).toHaveBeenCalledExactlyOnceWith('resolve_cashier_funding_bank_intent_v2',{p_intent:bankFunding,p_action:'cancel'});
+ expect(validateCashPaymentOutcome(bankFunding,{ok:true,status:'cancelled',intent:bankFunding,result:{ok:false,error:'cash_intent_cancelled'}})).toEqual({status:'unknown'});
+ expect(validateCashPaymentOutcome(bankFunding,{ok:true,status:'recorded',intent:bankFunding,result:{ok:true}})).toEqual({status:'unknown'});
+ expect(validateCashPaymentOutcome(bankFunding,{ok:true,status:'rejected',intent:{...bankFunding,bank_transaction_id:crypto.randomUUID()},result:{ok:false,error:'bank_snapshot_changed'}})).toEqual({status:'unknown'});
+});
 it('keeps a pending bank acknowledgement in the SAME money journal and blocks cash commands',()=>{
  persistCashPaymentIntent(localStorage,bankAck);expect(readCashPaymentJournal(localStorage,intent.actor_id,intent.club_id)?.intent).toEqual(bankAck);
  expect(()=>persistCashPaymentIntent(localStorage,cashReturn)).toThrow('UNRESOLVED');
