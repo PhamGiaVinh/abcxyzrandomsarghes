@@ -63,7 +63,7 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
             )}
             <Cell label="Ngân hàng nhận" value={money(state.data.cash_flow.bank_in)} />
             <Cell label="Ngân hàng hoàn đã ghi" value={money(state.data.cash_flow.bank_out)} />
-            <Cell label="Khoản thừa chưa phân bổ" value={money(state.data.cash_flow.unallocated_bank)} />
+            <Cell label="Tiền ngân hàng chưa phân bổ" value={money(state.data.cash_flow.unallocated_bank)} />
             <Cell label="SePay xác minh chưa ghép" value={money(state.data.unmatched_verified_bank)} />
             <Cell label="Biến động quỹ thưởng" value={money(state.data.entry_allocation.prize_delta)} />
             <Cell label="Phí theo giá đã chốt" value={money(state.data.entry_allocation.fees_delta)} />

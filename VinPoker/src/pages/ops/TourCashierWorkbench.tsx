@@ -762,7 +762,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         <span>Thưởng đã chi từ két<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.prize_cash_out)}</strong></span>
       )}
       <span>Ngân hàng nhận<strong className="block text-sm text-white">{formatMoney(shiftSummary.totals.bank_in)}</strong></span>
-      <span>Khoản thừa chưa phân bổ<strong className="block text-sm text-amber-200">{formatMoney(shiftSummary.totals.unallocated_bank)}</strong></span>
+      <span>Tiền ngân hàng chưa phân bổ<strong className="block text-sm text-amber-200">{formatMoney(shiftSummary.totals.unallocated_bank)}</strong></span>
       <p className="col-span-full text-[#9fb1a6]">Tiền ngân hàng không cộng vào tiền mặt phải kiểm đếm. Số này chỉ là các khoản trên sổ giao dịch mới của ca.</p>
     </section>}
     {shiftSummary?.v04_funding && <CashierFundingSummary data={shiftSummary.v04_funding} />}
