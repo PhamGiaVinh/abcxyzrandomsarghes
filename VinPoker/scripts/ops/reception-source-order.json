@@ -1,0 +1,97 @@
+{
+  "status": "PENDING_NOT_A_PRODUCTION_APPLY_MANIFEST",
+  "sourceHead": "575dbb0eedd92a6401f52480a591362dd2e92e5e",
+  "sourceFilesUnchanged": true,
+  "applyOrder": [
+    {
+      "step": 1,
+      "path": "VinPoker/supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql",
+      "sha256LF": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff"
+    },
+    {
+      "step": 2,
+      "path": "VinPoker/supabase/pending-migrations/20261206011500_member_card_issuance_v1.sql",
+      "sha256LF": "8afd922c1f19cd0524ad8d25fdf999e728b2e9299b58285948ea2da16035704a"
+    },
+    {
+      "step": 3,
+      "path": "VinPoker/supabase/pending-migrations/20261206021000_member_handoff_v1.sql",
+      "sha256LF": "6446be8a691689529c768ca31e97cab7a09572bd0a773ac5d6d7dee0100c38fd"
+    },
+    {
+      "step": 4,
+      "path": "VinPoker/supabase/pending-migrations/20261206050000_reception_staff_v1.sql",
+      "sha256LF": "6a02a913dc32605570182ea54f3481c1e5b45c06fef43385e2319db9baa71e24"
+    },
+    {
+      "step": 5,
+      "path": "VinPoker/supabase/pending-migrations/20261206073000_reception_member_profile_v1.sql",
+      "sha256LF": "b0f6312da3531dee7b4df9e150c642c6835b7d5d0b4c6cac9a960697d675d5bd"
+    },
+    {
+      "step": 6,
+      "path": "VinPoker/supabase/pending-migrations/20261206074500_reception_profile_history_v1.sql",
+      "sha256LF": "644acd2efb81db8095eec3fe9b4eba6de2b31b7769ed16f530388ae94dcab336"
+    },
+    {
+      "step": 7,
+      "path": "VinPoker/supabase/pending-migrations/20261206083000_reception_member_create_v1.sql",
+      "sha256LF": "62aa0d08e7843c47cdbdbd98d1a0363afbc212f5b9a558ce9b86c734413d1059"
+    },
+    {
+      "step": 8,
+      "path": "VinPoker/supabase/pending-migrations/20261206010524_reception_member_card_history_v1.sql",
+      "sha256LF": "5621bde83ac62e3dd2245c492d24b3549456f9cf1dea10f21959e28a7340d25f"
+    },
+    {
+      "step": 9,
+      "path": "VinPoker/supabase/pending-migrations/20261206021814_reception_portrait_sessions_v1.sql",
+      "sha256LF": "52948cbd3c4b7d68920431ff7b8a055517549a857755a627efdfe357bee4dadc"
+    },
+    {
+      "step": 10,
+      "path": "VinPoker/supabase/pending-migrations/20261206031434_reception_portrait_receipt_v1.sql",
+      "sha256LF": "a4769faf8557bdd9c1427ce820019a41a4e295b66cb157f69e0ff231ca7c5a23"
+    },
+    {
+      "step": 11,
+      "path": "VinPoker/supabase/pending-migrations/20261206040900_reception_portrait_cancel_v1.sql",
+      "sha256LF": "4fbaeafce4f51be455783bfbd300ef4af6c2496e2b5e0a6952b6dfca58e82d20"
+    },
+    {
+      "step": 12,
+      "path": "VinPoker/supabase/pending-migrations/20261206053751_reception_lookup_portrait_v1.sql",
+      "sha256LF": "ca8af6aa98eee5f46e63c3ddb097dfe44615aa4d6644648e0d7c48f098288c2e"
+    }
+  ],
+  "flags": {
+    "VITE_RECEPTION_DESK_V1": {
+      "exactValue": "true",
+      "default": "OFF",
+      "consumers": [
+        "src/pages/ReceptionWorkspace.tsx",
+        "src/components/reception/useReceptionNavigation.ts"
+      ]
+    },
+    "VITE_CLUB_PLAYER_PORTRAITS": {
+      "exactValue": "true",
+      "default": "OFF",
+      "consumer": "src/components/reception/ReceptionPortraitPanel.tsx"
+    }
+  },
+  "releaseImpact": "CRITICAL. CardReissueTab and UnifiedLookupTab use new card/handoff consumers even with reception flags OFF; reviewed backend APIs must precede the approved frontend. No UI-only release inference.",
+  "baseRequirements": [
+    "Existing canonical Auth sessions/users/roles, club/member and Storage catalog; original helpers/owners/grants and migration preflight guards retained.",
+    "Existing normalize_phone(text) normalized body87d0a9c9c02769807e19f460880a32a8; never replay historical-never-replay source.",
+    "Steps follow explicit dependency order, not filenames. Guarded restore/new-object collisions must refuse instead of hiding drift."
+  ],
+  "qualifiedComposition": "Owned UN finance420 SLICE plus wage-reader parent. Full original64/421+V04 final source/catalog and hosted privileges remain open.",
+  "recovery": "Controlled endpoint HOLD only, after disabling the matching reception/photo presentation and holding active cashier card issuance. Pins all39 final function sources, contracts and authority metadata; revokes30 public APIs for PUBLIC/anon/authenticated/service_role, keeps the private Storage RLS helper callable, and retains all rows, images, markers, constraints and triggers. Not an automatic full data/feature rollback. Old standalone recovery scripts retain only their original source scopes and must not be concatenated as the full12 bundle.",
+  "remaining": [
+    "Exact required CI and final approved release manifest",
+    "Current composed actual Storage/photo and physical camera/printer qualification",
+    "Prior-evening customer registration, boss inbox and complete original Goal0-6/E01-E10/V01-V16 acceptance",
+    "Final correct vinpoker.vercel.app revision/screens and owner UAT"
+  ],
+  "recoverySource": "supabase/maintenance/reception_composed_api_hold_v1.sql"
+}
