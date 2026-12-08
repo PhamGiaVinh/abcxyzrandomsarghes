@@ -11,7 +11,7 @@ export interface ClubFinanceSummary {
   revenue: {
     stakingFees:number; stakingFixed:number; stakingPercent:number; stakingArchive:number; payoutFees:number;
     rake:number; rakeActual:number; rakeExpected:number; rakeVariance:number;
-    rakeOnline:number; rakeOffline:number; rakeReentry:number; serviceFee:number; total:number; fnb:number;
+    rakeOnline:number; rakeOffline:number; rakeReentry:number; rakeUnclassified?:number; serviceFee:number; total:number; fnb:number;
   };
   cost: {payrollNet:number; payrollGross:number; adjustments:number; fnbCogs:number; compCogs:number};
   net:number; statusTotals:Record<PayrollStatusKey,number>; unpaidTotal:number; reconciledTotal:number;
@@ -42,7 +42,7 @@ function parseSummary(value:unknown,query:FinanceQuery) {
     revenue:{stakingFees:r.stakingFees,stakingFixed:r.stakingFixed??r.stakingFees,stakingPercent:r.stakingPercent??0,
       stakingArchive:r.stakingArchive??0,payoutFees:r.payoutFees,rake:r.rake,rakeActual:r.rakeActual??r.rake,
       rakeExpected:r.rakeExpected??r.rake,rakeVariance:r.rakeVariance??0,rakeOnline:r.rakeOnline??0,
-      rakeOffline:r.rakeOffline??0,rakeReentry:r.rakeReentry??0,serviceFee:r.serviceFee??0,total:r.total,fnb:r.fnb??0},
+      rakeOffline:r.rakeOffline??0,rakeReentry:r.rakeReentry??0,...(r.rakeUnclassified!==undefined?{rakeUnclassified:r.rakeUnclassified}:{}),serviceFee:r.serviceFee??0,total:r.total,fnb:r.fnb??0},
     cost:{payrollNet:c.payrollNet,payrollGross:c.payrollGross,adjustments:c.adjustments,fnbCogs:c.fnbCogs??0,compCogs:c.compCogs??0},
     net,statusTotals,aging,unpaidTotal:financeNumber(data.unpaidTotal,'unpaidTotal'),reconciledTotal:financeNumber(data.reconciledTotal,'reconciledTotal'),
     fnbAvailable:Object.prototype.hasOwnProperty.call(r,'fnb')&&Object.prototype.hasOwnProperty.call(c,'fnbCogs')&&Object.prototype.hasOwnProperty.call(c,'compCogs'),

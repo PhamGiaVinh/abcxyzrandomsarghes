@@ -35,6 +35,14 @@ it.each([['2026-12-31T17:30:00Z','2027-01-01'],['2028-02-29T17:30:00Z','2028-03-
 it('does not export unverified data',()=>{
  mount();expect((screen.getByRole('button',{name:'Xuất Excel'}) as HTMLButtonElement).disabled).toBe(true);expect(f.export).not.toHaveBeenCalled();
 });
+it('shows server unclassified rake separately from known source channels',()=>{
+ f.summary={revenue:{total:60000,stakingFees:0,payoutFees:0,rake:50000,serviceFee:10000,fnb:0,
+ rakeOnline:0,rakeOffline:0,rakeReentry:0,rakeUnclassified:50000},
+ cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:60000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,
+ aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ mount();expect(screen.getByText('• Chưa phân loại')).toBeVisible();
+ expect(screen.getAllByText('50.000 ₫').length).toBeGreaterThan(0);
+});
 it('exports recorded total costs and dealer net entitlement with accurate headers',()=>{
  f.admin=true;
  f.summary={revenue:{total:200000,stakingFees:0,payoutFees:0,rake:200000,serviceFee:0,fnb:0},cost:{payrollNet:100000,fnbCogs:0,compCogs:0},net:50000,

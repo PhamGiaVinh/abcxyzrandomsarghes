@@ -53,7 +53,7 @@ function fields(object: Record<string, unknown>, required: string[], optional: s
 export function parseFinanceCore(value: unknown) {
   const data = financeRecord(value, 'summary');
   const revenue = fields(financeRecord(data.revenue, 'revenue'), ['stakingFees','payoutFees','rake','total'],
-    ['stakingFixed','stakingPercent','stakingArchive','rakeActual','rakeExpected','rakeVariance','rakeOnline','rakeOffline','rakeReentry','serviceFee','fnb'], 'revenue');
+    ['stakingFixed','stakingPercent','stakingArchive','rakeActual','rakeExpected','rakeVariance','rakeOnline','rakeOffline','rakeReentry','rakeUnclassified','serviceFee','fnb'], 'revenue');
   const cost = fields(financeRecord(data.cost, 'cost'), ['payrollNet','payrollGross','adjustments'],
     ['ptWagePaid','fnbCogs','compCogs','clubExpenses'], 'cost');
   return { data, revenue, cost, net: financeNumber(data.net, 'net') };
