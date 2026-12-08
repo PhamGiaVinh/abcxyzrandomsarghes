@@ -12,6 +12,18 @@ const result={ok:true,workflow:'v04_intent_worklist_v2',club_id:club,tournament_
  counts:{active:1,committed:0,cancelled:0,total:1},rows:[{player_name:'TEST customer',phone:null,member_card_id:'TEST_CARD',created_at:'2026-12-07T00:00:00Z',receipt}]};
 const response=(data:unknown)=>Object.assign(Promise.resolve({data,error:null}),{abortSignal:()=>response(data)});
 beforeEach(()=>{vi.clearAllMocks();mock.rpc.mockImplementation(()=>response(result));});
+it('identifies a server-recorded full refund and cancelled registration in quote history',async()=>{
+ const refunded={...receipt,status:'committed',received:560000,applied:560000,unallocated:0,
+  net_received:0,registration_id:'99999999-9999-4999-8999-999999999999',registration_status:'cancelled',
+  refund_status:'paid',refunded_amount:560000,net_applied:0,admission_state:'committed'};
+ mock.rpc.mockImplementation(()=>response({...result,counts:{active:0,committed:1,cancelled:0,total:1},
+  rows:[{...result.rows[0],receipt:refunded}]}));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));
+ fireEvent.click(screen.getByRole('button',{name:/Đã tạo buy-in/}));
+ expect(await screen.findByText(/Đã ghi nhận hoàn 560\.000\s*₫; đăng ký đã hủy\./)).toBeTruthy();
+ expect(screen.queryByText('Đã tạo đăng ký; trạng thái ghế theo phiếu của giải.')).toBeNull();
+});
 it.each([false,true])('separates new incoming-bank readiness from bank-return permission (%s)',async ready=>{
  const bank={bank_transaction_id:'55555555-5555-4555-8555-555555555555',provider_txn_id:'TEST incoming readiness',amount:100000,
   account_last4:'2001',content:'TEST incoming',txn_ref:null,occurred_at:null,api_verified_at:'2026-12-07T00:00:00Z'};

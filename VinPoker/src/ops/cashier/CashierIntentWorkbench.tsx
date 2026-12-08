@@ -85,7 +85,9 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
       <div><dt className="text-xs text-muted-foreground">Chưa phân bổ</dt><dd className="font-mono">{formatVND(r.unallocated)}</dd></div>
       <div><dt className="text-xs text-muted-foreground">Còn áp dụng cho buy-in</dt><dd className="font-mono">{formatVND(r.net_applied)}</dd></div>
      </dl>
-     <p className="text-xs">{r.status==='cancelled'?'Báo giá đã hủy':r.status==='needs_review'?'Cần thu ngân kiểm tra':r.admission_state==='committed'?'Đã tạo đăng ký; trạng thái ghế theo phiếu của giải.':'Chưa tạo đăng ký hoặc giữ chỗ ngồi.'}</p>
+     <p className="text-xs">{r.refund_status==='paid'&&r.registration_status==='cancelled'&&r.refunded_amount>0
+      ?`Đã ghi nhận hoàn ${formatVND(r.refunded_amount)}; đăng ký đã hủy.`
+      :r.status==='cancelled'?'Báo giá đã hủy':r.status==='needs_review'?'Cần thu ngân kiểm tra':r.admission_state==='committed'?'Đã tạo đăng ký; trạng thái ghế theo phiếu của giải.':'Chưa tạo đăng ký hoặc giữ chỗ ngồi.'}</p>
      {data.enabled&&r.accepted&&['open','funding'].includes(r.status)&&r.admission_state==='not_committed'&&Date.parse(r.expires_at)>Date.now()&&onReceiveCash
       &&<FundingCashForm intentId={r.intent_id} remaining={Math.max(0,r.quote.maximum_total-r.net_received)} received={r.received}
         disabled={!cashEnabled||loading} receive={onReceiveCash}/>}

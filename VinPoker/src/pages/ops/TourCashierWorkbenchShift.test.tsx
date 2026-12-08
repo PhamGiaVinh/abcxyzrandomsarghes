@@ -658,6 +658,37 @@ describe("closed Cashier shift correction", () => {
     expect(detail.getByRole("button", { name: "Yêu cầu hoàn tiền" })).toBeEnabled();
   });
 
+  it('removes refund payment controls after a lost acknowledgement until a fresh receipt is verified',async()=>{
+    prepareCash(async()=>({data:null,error:null}));
+    const fallback=mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name,args)=>name==='cashier_complete_refund_v1'
+      ?Promise.reject(new Error('TEST refund ACK lost'))
+      :name==='cashier_tour_worklist_v1'?Promise.resolve({data:{ok:true,enabled:true,updated_at:'2026-10-20T00:00:00Z',
+        counts:{counter:0,completed:0,waiting_seat:1,needs_review:0,total:1},
+        rows:[{id:cashRegistration,tournament_id:cashTour,status:'pending',player_name:'Refund ACK TEST',
+          reference_code:'REFUND-ACK-TEST',total_pay:100000,received:100000,bucket:'waiting_seat',
+          legacy_detail_missing:false,receipt_code:null,table_number:null,seat_number:null}]},error:null})
+        :fallback(name,args));
+    const requested={id:'refund-ack',amount:100000,status:'requested',reason:'TEST refund'};
+    let finish!:(v:unknown)=>void;
+    mock.refundReadFn.mockResolvedValueOnce({data:requested,error:null})
+      .mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+    vi.spyOn(window,'confirm').mockReturnValue(true);
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Chờ ghế · 1'}));
+    fireEvent.click(await screen.findByRole('button',{name:/Refund ACK TEST Còn/}));
+    fireEvent.change(await screen.findByRole('textbox',{name:'Tiền mặt',exact:true}),{target:{value:'100000'}});
+    fireEvent.change(screen.getByRole('textbox',{name:'Bằng chứng chi hoàn'}),{target:{value:'TEST cash handed to customer'}});
+    fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã chi hoàn'}));
+    await waitFor(()=>expect(mock.refundReadFn).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('button',{name:'Ghi nhận đã chi hoàn'})).toBeNull();
+    expect(screen.getByText(/Đang kiểm tra trạng thái hoàn tiền/)).toBeInTheDocument();
+    await act(async()=>{finish({data:{...requested,status:'paid'},error:null});});
+    expect(await screen.findByText(/Đã ghi nhận hoàn/)).toBeInTheDocument();
+    expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_complete_refund_v1')).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
   it("lets Cashier record a verified waiting-seat refund without a Floor click", async () => {
     mock.tours = [{ id: "tour-a", name: "Tour A", start_time: "2026-09-15T10:00:00Z", status: "registering" }];
     mock.refund = { id: "refund-a", amount: 6600000, status: "requested", reason: "Khách chờ hoàn tiền" };

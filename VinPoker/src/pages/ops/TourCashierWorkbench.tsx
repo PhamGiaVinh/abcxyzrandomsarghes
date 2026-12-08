@@ -550,12 +550,21 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const mutate = async (name: string, args: Record<string, unknown>, onSuccess: (result: Record<string, unknown>) => void) => {
     if (!OPS_TOUR_CASHIER_ENABLED || !bootstrapReady || mutationLock.current) return;
     mutationLock.current = true; setBusy(true); setError(null); setNotice(null);
+    let definitiveRefundRejection = false;
     try {
       const { data, error: rpcError } = await client.rpc(name as never, args as never);
+      definitiveRefundRejection = name === 'cashier_complete_refund_v1' && !rpcError
+        && !!data && typeof data === 'object' && (data as {ok?:unknown}).ok === false;
       const result = assertMutationOk(data, rpcError);
       onSuccess(result);
       refresh();
     } catch (cause) {
+      if (name === 'cashier_complete_refund_v1' && selectedId && !definitiveRefundRejection) {
+        setRefundRead({ registrationId: selectedId, loading: true, value: null, error: null });
+        setError('Chưa xác minh kết quả ghi hoàn. Không chi thêm tiền; hệ thống đang đọc lại chứng từ.');
+        refresh();
+        return;
+      }
       const code = cause instanceof Error ? cause.message : "";
       setError(code === "verified_payment_history_required"
         ? "Chưa đối chiếu đủ khoản thu trong sổ giao dịch; không thể hoàn tự động. Cần đối soát riêng."
