@@ -366,6 +366,7 @@ describe("closed Cashier shift correction", () => {
     const a=within(first.container),b=within(second.container);
     fireEvent.click(await a.findByRole('button',{name:/TEST-CASH-PLAYER/}));
     fireEvent.click(await b.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    await waitFor(()=>{expect(a.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeEnabled();expect(b.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeEnabled();});
     fireEvent.change(a.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:'10000'}});
     fireEvent.change(b.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:'10000'}});
     await act(async()=>{
@@ -385,6 +386,7 @@ describe("closed Cashier shift correction", () => {
     prepareCash(()=>new Promise(resolve=>{finish=resolve;}));
     const view=render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeEnabled());
     fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));
     await waitFor(()=>expect(mock.rpc.mock.calls.filter(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toHaveLength(1));
     const intent=mock.rpc.mock.calls.find(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')![1].p_intent;
@@ -570,6 +572,7 @@ describe("closed Cashier shift correction", () => {
     Object.defineProperty(navigator,'locks',{configurable:true,value:undefined});
     render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeEnabled());
     fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));
     await screen.findByText(/chưa hỗ trợ khóa journal giữa các tab/);
     expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
@@ -596,6 +599,7 @@ describe("closed Cashier shift correction", () => {
     });
     const view=render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeEnabled());
     fireEvent.change(screen.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:'10000'}});
     fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));
     await screen.findByText(/Chưa xác minh được khoản thu trước/);
