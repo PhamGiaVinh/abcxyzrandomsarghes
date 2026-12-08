@@ -29,6 +29,14 @@ it('keeps committed funding history visible after registration closes',()=>{
  expect(screen.getByText('tournamentRegister.quoteRegistrationClosed')).toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'tournamentRegister.cancelQuote'})).toBeNull();
 });
+it('keeps original received and returned amounts visible after cutoff instead of hiding their history',()=>{
+ render(<BuyinIntentPanel {...props()} registrationState="closed" initial={{...initial,status:'cancelled',accepted:true,received:100000,returned_unallocated_amount:100000}}/>);
+ expect(screen.getByText('tournamentRegister.fundingReceived')).toBeInTheDocument();
+ expect(screen.getByText('tournamentRegister.fundingReturned')).toBeInTheDocument();
+ expect(screen.getByText('tournamentRegister.fundingHeld')).toBeInTheDocument();
+ expect(screen.getAllByText('100.000 VND')).toHaveLength(2);
+ expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
+});
 it('shows a ceiling and conditional discount without accepting or exposing payment details',async()=>{
  render(<BuyinIntentPanel {...props()}/>);
  expect(screen.getByText('560.000 ₫')).toBeInTheDocument();expect(screen.getByText('510.000 ₫')).toBeInTheDocument();

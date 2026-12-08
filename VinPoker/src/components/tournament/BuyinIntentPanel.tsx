@@ -7,6 +7,7 @@ import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {buyinIntentReceipt,type BuyinIntentReceipt} from './buyinIntentContract';
 import {fetchBuyinReceipt,type BuyinReceiptSnapshot} from './seat/buyinReceipt';
 import type {TournamentRegistrationState} from '@/hooks/useTournamentRegistrationGate';
+import {BuyinFundingSummary} from './BuyinFundingSummary';
 
 type Props={initial:BuyinIntentReceipt;playerId:string;tournamentId:string;
  registrationState?:TournamentRegistrationState;onRegistrationRefresh?:()=>void;
@@ -83,6 +84,7 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,registrationStat
    <div className="flex justify-between gap-3"><span>{t('tournamentRegister.quoteDiscounted')}</span><span className="font-mono tabular-nums">{formatVND(receipt.quote.discounted_total)}</span></div>
    <p className="text-xs text-muted-foreground">{t('tournamentRegister.quoteDiscountRule')}</p>
   </div>
+  {verified&&funded&&<BuyinFundingSummary funding={receipt}/>}
   {error&&<p role="alert" className="text-sm text-destructive">{t('tournamentRegister.quoteUnverified')}</p>}
   {registrationState!=='open'&&<div role="status" className="rounded-xl border border-border p-3 text-sm space-y-2">
    <p>{t(registrationState==='closed'?'tournamentRegister.quoteRegistrationClosed':'tournamentRegister.quoteRegistrationUnverified')}</p>
