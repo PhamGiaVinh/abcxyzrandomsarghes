@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SupabaseClientProvider } from "@/integrations/supabase/SupabaseClientContext";
 import type { Tournament } from "@/types/tournament";
 
 const pendingResponse = new Promise<never>(() => {});
-const loaded = vi.hoisted(() => ({ ready: false, tables: [] as unknown[], seats: [] as unknown[] }));
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "test-floor-actor" } }) }));
+const loaded = vi.hoisted(() => ({ ready: false, tables: [] as unknown[], seats: [] as unknown[],actor:'test-floor-actor',session:{access_token:'LOCAL_FLOOR_SESSION_A'},readTables:null as null|(()=>Promise<unknown>) }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: loaded.actor },session:loaded.session }) }));
 vi.mock("@/lib/featureFlags", () => ({ FEATURES: { floorTableControlV3: false } }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -16,7 +16,7 @@ vi.mock("@/integrations/supabase/client", () => ({
     rpc: vi.fn(() => loaded.ready ? Promise.resolve({ data: [], error: null }) : pendingResponse),
     from: vi.fn((table: string) => ({
       select: vi.fn(() => ({
-        eq: vi.fn(() => loaded.ready ? Promise.resolve({ data: table === "tournament_tables" ? loaded.tables : [], error: null }) : pendingResponse),
+        eq: vi.fn(() => table==='tournament_tables'&&loaded.readTables?loaded.readTables():loaded.ready ? Promise.resolve({ data: table === "tournament_tables" ? loaded.tables : [], error: null }) : pendingResponse),
       })),
     })),
     functions: {
@@ -28,7 +28,23 @@ vi.mock("@/integrations/supabase/client", () => ({
 import { FloorTableMapPanel } from "../FloorTableMapPanel";
 import { supabase } from "@/integrations/supabase/client";
 
-afterEach(() => { cleanup(); loaded.ready = false; loaded.tables = []; loaded.seats = []; });
+afterEach(() => { cleanup(); loaded.ready = false; loaded.tables = []; loaded.seats = [];loaded.actor='test-floor-actor';loaded.session={access_token:'LOCAL_FLOOR_SESSION_A'};loaded.readTables=null;vi.clearAllMocks(); });
+
+const table=(name:string)=>({id:'logical',table_id:'physical',table_number:null,table_name:name,max_seats:9,status:'active',floor_control_mode:'manual',floor_control_revision:0});
+const tour=(id='tour')=>({id,club_id:'club',status:'live'} as Tournament);
+function view(tournament=tour()){return <SupabaseClientProvider client={supabase as never}><FloorTableMapPanel tournament={tournament} refreshTrigger={0}/></SupabaseClientProvider>;}
+it('retires an open legacy table sheet immediately on same-account credential replacement',async()=>{
+ loaded.ready=true;loaded.tables=[table('OLD TABLE')];const current=render(view());fireEvent.click(await screen.findByRole('button',{name:/OLD TABLE, 0\/9 ghế/}));expect(screen.getByRole('dialog')).toBeVisible();
+ loaded.readTables=()=>pendingResponse;loaded.session={access_token:'LOCAL_FLOOR_SESSION_B'};current.rerender(view());expect(screen.queryByRole('dialog')).toBeNull();expect(screen.queryByRole('button',{name:/OLD TABLE, 0\/9 ghế/})).toBeNull();
+});
+it('preserves the selected sheet on an ordinary rerender in the same verified context',async()=>{
+ loaded.ready=true;loaded.tables=[table('CURRENT TABLE')];const current=render(view());fireEvent.click(await screen.findByRole('button',{name:/CURRENT TABLE, 0\/9 ghế/}));current.rerender(view());expect(screen.getByRole('dialog')).toBeVisible();
+});
+it.each(['session','actor','tournament'])('a late legacy read cannot replace the current %s map',async change=>{
+ loaded.ready=true;let finish!:(value:unknown)=>void;let reads=0;loaded.readTables=()=>++reads===1?new Promise(resolve=>{finish=resolve;}):Promise.resolve({data:[table('CURRENT TABLE')],error:null});const current=render(view());
+ if(change==='session')loaded.session.access_token='LOCAL_FLOOR_SESSION_B';if(change==='actor')loaded.actor='other-floor';current.rerender(view(change==='tournament'?tour('other-tour'):tour()));
+ await act(async()=>{finish({data:[table('STALE TABLE')],error:null});});expect(screen.queryByRole('button',{name:/STALE TABLE, 0\/9 ghế/})).toBeNull();expect(await screen.findByRole('button',{name:/CURRENT TABLE, 0\/9 ghế/})).toBeVisible();expect(reads).toBe(2);
+});
 
 describe("FloorTableMapPanel loading state", () => {
   it("renders the table-map skeleton while the tournament tables are loading", () => {
