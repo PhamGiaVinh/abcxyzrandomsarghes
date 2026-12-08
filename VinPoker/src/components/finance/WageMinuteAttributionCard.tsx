@@ -23,10 +23,10 @@ function WageMinuteAttributionScoped({clubId,from,to,actorId,epoch}:Props){
   data-wage-source-current={data?String(data.source_current):undefined}
   className="mt-4 space-y-3 rounded-2xl border border-white/10 bg-[#121c17] p-4 text-white">
   <h2 className="text-base font-semibold">Phân bổ chi phí nhân sự</h2>
-  <p className="text-xs text-[#9fb1a6]">Tháng {new Date(from).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',month:'2-digit',year:'numeric'})} · Bản đã lưu, chỉ xem.</p>
+  <p className="text-xs text-[#9fb1a6]">Kỳ {new Date(from).toLocaleDateString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',month:'2-digit',year:'numeric'})} · Bản đã lưu, chỉ xem.</p>
   <p className="text-sm text-[#9fb1a6]">Đã nằm trong chi phí lương, không cộng thêm. Số tiền nhân viên nhận giữ nguyên.</p>
   {blocked?<div role="alert" className="space-y-2"><p>Chưa xác minh được phân bổ. Không thể kết luận là không phát sinh.</p>
-   <Button variant="outline" onClick={()=>void query.refetch()}>Thử đọc lại phân bổ</Button></div>
+   <Button variant="outline" className="min-h-11 min-w-11" onClick={()=>void query.refetch()}>Thử đọc lại phân bổ</Button></div>
    :query.isPending?<p role="status">Đang đọc bản phân bổ đã lưu…</p>
    :<>
     {data?<>
@@ -39,7 +39,7 @@ function WageMinuteAttributionScoped({clubId,from,to,actorId,epoch}:Props){
      </dl>}
      <p className="text-xs text-[#9fb1a6]">Bản {data.revision} · Đã lưu {formatDateTime(data.captured_at)}. Thiếu bằng chứng làm việc theo giải được giữ ở “Chưa phân bổ”.</p>
     </>:<p>Chưa có bản phân bổ được xác minh cho kỳ này.</p>}
-    <Button variant="outline" disabled={query.isFetching} onClick={()=>void query.refetch()}>Đọc lại phân bổ</Button>
+    <Button variant="outline" className="min-h-11 min-w-11" disabled={query.isFetching} onClick={()=>void query.refetch()}>Đọc lại phân bổ</Button>
    </>}
  </section>;
 }
