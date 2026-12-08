@@ -10,6 +10,8 @@ const registration = vi.hoisted(() => ({
 }));
 const cancel=vi.hoisted(()=>({update:vi.fn(),success:vi.fn(),error:vi.fn()}));
 const storage=vi.hoisted(()=>({upload:vi.fn(),signed:vi.fn()}));
+const gate=vi.hoisted(()=>({state:'open' as 'open'|'closed'|'unavailable',refresh:vi.fn()}));
+vi.mock('@/hooks/useTournamentRegistrationGate',()=>({useTournamentRegistrationGate:()=>gate}));
 const auth=vi.hoisted(()=>({user:{id:'player-test'} as {id:string}|null,session:undefined as {access_token:string}|undefined}));
 vi.mock('@/lib/compressImage',()=>({compressImage:vi.fn(async(file:File)=>file)}));
 vi.mock('sonner',()=>({toast:{success:cancel.success,error:cancel.error}}));
@@ -52,6 +54,17 @@ import { fetchBuyinReceipt } from "@/components/tournament/seat/buyinReceipt";
 import { supabase } from "@/integrations/supabase/client";
 
 describe("TournamentRegisterModal payment options", () => {
+  it('retains a legacy promised price but removes transfer instructions after cutoff',async()=>{
+    gate.state='closed';registration.bank_name='TEST Bank';registration.account_number='TEST_ACCOUNT';registration.account_holder='TEST OWNER';
+    try{
+      render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Legacy promise" open onClose={vi.fn()}/>);
+      await screen.findByText('tournamentRegister.quoteRegistrationClosed');
+      expect(screen.getByText('6.600.000 ₫')).toBeInTheDocument();
+      expect(screen.queryByText('tournamentRegister.transferInfo')).toBeNull();
+      expect(screen.queryByText('tournamentRegister.counterCashOnly')).toBeNull();
+      expect(screen.getByRole('button',{name:'tournamentRegister.refreshQuote'})).toBeEnabled();
+    }finally{gate.state='open';}
+  });
   afterEach(()=>{vi.useRealTimers();});
   it('preserves the reentry request contract without opting it into initial-buyin funding',async()=>{
     render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="TEST reentry" mode="reentry" open onClose={vi.fn()}/>);

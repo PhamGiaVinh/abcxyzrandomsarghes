@@ -2569,6 +2569,8 @@
     "quoteApplied": "바이인에 적용된 순금액",
     "quoteUnallocated": "미배분 금액",
     "acceptQuote": "이 견적에 동의합니다",
+    "quoteRegistrationClosed": "등록이 마감되었습니다. 추가 결제하지 마세요. 이미 이체한 금액은 계산원에게 확인하세요.",
+    "quoteRegistrationUnverified": "등록 접수 상태를 확인할 수 없습니다. 추가 결제하지 말고 상태를 새로고침하세요.",
     "quoteCounterPayment": "견적에 동의했습니다. 계산원에게 이 코드를 제시하여 결제하세요. 좌석 티켓이 아닙니다.",
     "quoteReceived": "받은 금액",
     "fundedQuoteCashier": "입금 또는 바이인이 기록되었습니다. 취소나 환불은 계산원에게 문의하세요.",

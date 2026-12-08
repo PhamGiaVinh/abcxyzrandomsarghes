@@ -2573,6 +2573,8 @@
     "quoteApplied": "买入净应用金额",
     "quoteUnallocated": "未分配款项",
     "acceptQuote": "我同意此报价",
+    "quoteRegistrationClosed": "报名已截止。请勿继续付款。已转账款项请联系收银员核对。",
+    "quoteRegistrationUnverified": "无法核实报名是否开放。请勿继续付款，请刷新状态后确认。",
     "quoteCounterPayment": "报价已确认。请向收银员出示此代码付款；此代码不是座位票。",
     "quoteReceived": "已收到款项",
     "fundedQuoteCashier": "已有款项或买入记录。如需取消或退款，请联系收银员。",

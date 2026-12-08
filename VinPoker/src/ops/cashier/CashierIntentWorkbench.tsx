@@ -8,6 +8,7 @@ import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {buyinIntentReceipt} from '@/components/tournament/buyinIntentContract';
 import {formatVND} from '@/lib/format';
 import {Button} from '@/components/ui/button';
+import type {TournamentRegistrationState} from '@/hooks/useTournamentRegistrationGate';
 
 const count=z.number().int().nonnegative().refine(Number.isSafeInteger);
 const stamp=z.string().refine(s=>Number.isFinite(Date.parse(s)));
@@ -21,6 +22,7 @@ type List=z.infer<typeof listSchema>;
 const buckets={active:'Đang chờ',committed:'Đã tạo buy-in',cancelled:'Đã hủy',all:'Tất cả'} as const;
 type Bucket=keyof typeof buckets;
 type Props={clubId:string;tournamentId:string;refreshToken?:number;cashEnabled?:boolean;returnEnabled?:boolean;bankEnabled?:boolean;bankFundingEnabled?:boolean;
+ registrationState?:TournamentRegistrationState;onRegistrationRefresh?:()=>void;
  onReceiveCash?:(intentId:string,amount:number)=>Promise<void>;
  onReceiveBank?:(intentId:string,amount:number,details:BankFundingDetails)=>Promise<void>;
  onReturnCash?:(intentId:string,amount:number,details:CashReturnDetails)=>Promise<void>;
@@ -30,7 +32,7 @@ type Props={clubId:string;tournamentId:string;refreshToken?:number;cashEnabled?:
 export default function CashierIntentWorkbench(props:Props){
  return <ScopedIntentWorkbench key={JSON.stringify([props.clubId,props.tournamentId])} {...props}/>;
 }
-function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=false,returnEnabled=cashEnabled,bankEnabled=false,bankFundingEnabled=false,onReceiveCash,onReceiveBank,onReturnCash,onRequestBankReview,onRecordBankAck}:Props){
+function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=false,returnEnabled=cashEnabled,bankEnabled=false,bankFundingEnabled=false,registrationState='loading',onRegistrationRefresh,onReceiveCash,onReceiveBank,onReturnCash,onRequestBankReview,onRecordBankAck}:Props){
  const client=useSupabaseClient();
  const [expanded,setExpanded]=useState(false),[query,setQuery]=useState(''),[bucket,setBucket]=useState<Bucket>('active');
  const [page,setPage]=useState(0),[refresh,setRefresh]=useState(0),[data,setData]=useState<List|null>(null);
@@ -66,13 +68,16 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
    <div className="flex flex-wrap items-end gap-2">
     <label className="min-w-0 flex-1 text-sm">Tìm báo giá<input className="mt-1 min-h-11 w-full rounded-lg border border-border bg-background px-3" value={query} maxLength={120}
      placeholder="Tên, thẻ, điện thoại hoặc VINQ" onChange={e=>{change();setQuery(e.target.value);}}/></label>
-    <Button variant="outline" onClick={()=>setRefresh(v=>v+1)}>Làm mới báo giá</Button>
+    <Button variant="outline" onClick={()=>{onRegistrationRefresh?.();setRefresh(v=>v+1);}}>Làm mới báo giá</Button>
    </div>
    <div className="flex flex-wrap gap-2" aria-label="Nhóm báo giá">{(Object.keys(buckets) as Bucket[]).map(key=><Button key={key} variant={key===bucket?'default':'outline'}
     aria-pressed={key===bucket} onClick={()=>{change();setBucket(key);}}>{buckets[key]}{data?` · ${data.counts[key==='all'?'total':key]}`:''}</Button>)}</div>
    {failed&&<p role="alert" className="text-sm text-destructive">Chưa xác minh được danh sách báo giá. Không dùng số liệu cũ để nhận hoặc hoàn tiền.</p>}
    {loading&&!data&&<p role="status" className="text-sm text-muted-foreground">Đang đọc báo giá…</p>}
    {data&&<>
+    {registrationState!=='open'&&<p role="status" className="text-sm text-amber-200">{registrationState==='closed'
+     ?'Đã đóng đăng ký. Không nhận thêm tiền; chỉ đối chiếu và xử lý các khoản đã có.'
+     :'Chưa xác minh cửa đăng ký. Không nhận thêm tiền; làm mới báo giá để kiểm tra.'}</p>}
     {!data.enabled&&<p role="status" className="text-sm text-amber-200">Đang tắt nhận buy-in mới qua báo giá. Các khoản đã có vẫn được giữ để xử lý.</p>}
     <p className="text-xs text-muted-foreground">Cập nhật {new Date(data.updated_at).toLocaleString('vi-VN')} · tự làm mới mỗi 10 giây</p>
     {!data.rows.length&&<p className="text-sm">Không có báo giá trong nhóm này.</p>}
@@ -90,12 +95,12 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
       :r.status==='cancelled'?'Báo giá đã hủy':r.status==='needs_review'?'Cần thu ngân kiểm tra':r.admission_state==='committed'?'Đã tạo đăng ký; trạng thái ghế theo phiếu của giải.':'Chưa tạo đăng ký hoặc giữ chỗ ngồi.'}</p>
      {data.enabled&&r.accepted&&['open','funding'].includes(r.status)&&r.admission_state==='not_committed'&&Date.parse(r.expires_at)>Date.now()&&onReceiveCash
       &&<FundingCashForm intentId={r.intent_id} remaining={Math.max(0,r.quote.maximum_total-r.net_received)} received={r.received}
-        disabled={!cashEnabled||loading} receive={onReceiveCash}/>}
+        disabled={!cashEnabled||loading||registrationState!=='open'} receive={onReceiveCash}/>}
      {r.unallocated>0&&onReturnCash&&<ReturnCashForm key={r.intent_id} clubId={clubId} tournamentId={tournamentId}
       intentId={r.intent_id} committed={r.admission_state==='committed'} disabled={!returnEnabled||loading} giveBack={onReturnCash}/>}
      {r.received>0&&onRequestBankReview&&onRecordBankAck&&<BankReturnReviewPanel clubId={clubId} tournamentId={tournamentId} intentId={r.intent_id}
       playerId={r.player_id} committed={r.admission_state==='committed'} enabled={bankEnabled&&!loading} request={onRequestBankReview} record={onRecordBankAck}/>}
-     {onReceiveBank&&<BankFundingPanel key={JSON.stringify([r.intent_id,r.quote_hash,r.received,r.status])} clubId={clubId} tournamentId={tournamentId} intentId={r.intent_id} enabled={bankFundingEnabled&&!loading} record={onReceiveBank}/>}
+     {onReceiveBank&&<BankFundingPanel key={JSON.stringify([r.intent_id,r.quote_hash,r.received,r.status])} clubId={clubId} tournamentId={tournamentId} intentId={r.intent_id} enabled={bankFundingEnabled&&!loading&&registrationState==='open'} record={onReceiveBank}/>}
     </article>)}</div>
     <div className="grid grid-cols-2 gap-2"><span className="col-span-2 text-center text-sm">Trang {page+1}</span>
      <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||page===0} onClick={()=>{setData(null);setPage(v=>v-1);}}>Trang trước báo giá</Button>

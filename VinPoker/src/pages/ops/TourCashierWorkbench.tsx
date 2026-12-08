@@ -1,4 +1,5 @@
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
+import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGate';
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
@@ -156,6 +157,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const [cashJournal,setCashJournal]=useState<{scope:string;pending:CashPaymentIntent|null;error:string|null}|null>(null);
   const currentCashJournal=cashJournal?.scope===cashScope?cashJournal:null;
   const cashReady=!!user?.id&&!!session?.access_token&&!authLoading&&!capabilities.loading&&!!clubId;
+  const registration=useTournamentRegistrationGate(client,tourId??'',cashReady&&bootstrapReady&&!!tourId,cashScope);
   useEffect(()=>{
     activeCashScope.current=cashScope;
     const load=()=>{
@@ -657,7 +659,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     }finally{mutationLock.current=false;setBusy(false);}
   };
   const recordCash = () => {
-    if (!selected || !tourId || !shift || selected.legacy_detail_missing) return;
+    if (!selected || !tourId || !shift || selected.legacy_detail_missing || registration.state!=='open') return;
     const amount = Number(cashAmount);
     const remaining = selected.total_pay - selected.received;
     if (!Number.isSafeInteger(amount) || amount < 1 || amount > remaining) {
@@ -691,7 +693,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         <div>
           <p className="text-xs uppercase tracking-[0.18em] text-emerald-300">Quầy Buy-in · {clubName}</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{activeTour?.name ?? "Chọn tour đang phục vụ"}</h1>
-          <p className="mt-1 text-sm text-[#a9baae]">{activeTour ? `${dateTime(activeTour.start_time)} · ${activeTour.registration_closed_at ? "Đã đóng đăng ký" : activeTour.status}` : "Màn Tất cả chỉ theo dõi; chọn một tour trước khi thu tiền."}</p>
+          <p className="mt-1 text-sm text-[#a9baae]">{activeTour ? `${dateTime(activeTour.start_time)} · ${activeTour.registration_closed_at || registration.state==='closed' ? "Đã đóng đăng ký" : activeTour.status}` : "Màn Tất cả chỉ theo dõi; chọn một tour trước khi thu tiền."}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={refresh} className="min-h-11 rounded-xl border border-white/15 px-3" aria-label="Làm mới"><RefreshCw className="h-4 w-4" /></button>
@@ -715,6 +717,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     {tourId && worklist && !worklist.enabled && <p role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Cashier V1 chưa được owner bật tại CLB này. Không nhận buy-in mới; ca và yêu cầu hoàn cũ vẫn có thể xử lý an toàn.</p>}
     {issues?.sepay_unavailable && <p role="alert" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Kênh quét SePay đang lỗi. Không xác nhận chuyển khoản bằng ảnh; kiểm tra Đối soát SePay trước khi thu phần còn thiếu.</p>}
     {clubId && tourId && !bookingFocus && <CashierIntentWorkbench key={cashScope} clubId={clubId} tournamentId={tourId} refreshToken={revision}
+      registrationState={registration.state} onRegistrationRefresh={registration.refresh}
       cashEnabled={cashReady&&bootstrapReady&&!!shift&&!!worklist?.enabled&&OPS_TOUR_CASHIER_ENABLED&&!!currentCashJournal&&!currentCashJournal.pending&&!currentCashJournal.error&&!busy}
       returnEnabled={cashReady&&bootstrapReady&&!!shift&&OPS_TOUR_CASHIER_ENABLED&&!!currentCashJournal&&!currentCashJournal.pending&&!currentCashJournal.error&&!busy}
       bankEnabled={cashReady&&bootstrapReady&&OPS_TOUR_CASHIER_ENABLED&&!!currentCashJournal&&!currentCashJournal.pending&&!currentCashJournal.error&&!busy}
@@ -888,10 +891,14 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
             : selected.status === "confirmed" ? <p className="mt-5 text-sm text-amber-200">Đăng ký đã xác nhận nhưng không tìm thấy phiếu hiện hành. Không thu thêm tiền; báo Floor và đối soát kiểm tra.</p>
             : selected.bucket === "needs_review" ? <p className="mt-5 text-sm text-amber-200">Đã nhận đủ tiền nhưng không xếp ghế được: {selected.cashier_seating_error ?? "cần kiểm tra"}. Không thu lại tiền; báo Floor kiểm tra.</p>
             : selected.bucket === "waiting_seat" ? <p className="mt-5 text-sm text-amber-200">Đã đủ tiền, chưa có ghế. Không thu lại tiền; hệ thống sẽ thử xếp khi có chỗ.</p>
-              : <div className="mt-5 space-y-3"><label className="block text-sm">Nhận tiền mặt (VND)
-                <input ref={cashInput} inputMode="numeric" disabled={busy||!!currentCashJournal?.pending} value={cashAmount} onChange={(event) => { setCashAmount(event.target.value); }}
+              : <div className="mt-5 space-y-3">
+                {registration.state!=='open'&&<p role="status" className="text-sm text-amber-200">{registration.state==='closed'
+                  ?'Đã đóng đăng ký. Không nhận thêm tiền; chỉ đối chiếu và xử lý các khoản đã có.'
+                  :'Chưa xác minh cửa đăng ký. Không nhận thêm tiền; bấm Làm mới để kiểm tra.'}</p>}
+                <label className="block text-sm">Nhận tiền mặt (VND)
+                <input ref={cashInput} inputMode="numeric" disabled={busy||!!currentCashJournal?.pending||registration.state!=='open'} value={cashAmount} onChange={(event) => { setCashAmount(event.target.value); }}
                   className="mt-1 min-h-12 w-full rounded-xl border border-white/15 bg-[#08120d] p-3 text-lg text-white" /></label>
-                <button type="button" disabled={!shift || busy || !cashReady || !currentCashJournal || !!currentCashJournal.pending || !!currentCashJournal.error || selected.legacy_detail_missing || !OPS_TOUR_CASHIER_ENABLED || !worklist?.enabled} onClick={recordCash}
+                <button type="button" disabled={!shift || busy || !cashReady || !currentCashJournal || !!currentCashJournal.pending || !!currentCashJournal.error || selected.legacy_detail_missing || !OPS_TOUR_CASHIER_ENABLED || !worklist?.enabled || registration.state!=='open'} onClick={recordCash}
                   className="min-h-12 w-full rounded-xl bg-[#89ef9e] px-4 font-bold text-[#092014] disabled:opacity-40">{busy ? "Đang ghi nhận…" : "Ghi nhận tiền mặt"}</button>
                 {!shift && <p className="text-xs text-amber-200">Mở ca chung trước khi nhận tiền mặt.</p>}
                 {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Đăng ký cũ chưa có giá server đã chốt. Không thu qua quầy mới; đối soát hoặc tạo lại đăng ký hợp lệ sau khi xử lý bản cũ.</p>}

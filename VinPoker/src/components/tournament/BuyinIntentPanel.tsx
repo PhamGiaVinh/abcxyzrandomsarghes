@@ -6,12 +6,14 @@ import {formatVND} from '@/lib/format';
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {buyinIntentReceipt,type BuyinIntentReceipt} from './buyinIntentContract';
 import {fetchBuyinReceipt,type BuyinReceiptSnapshot} from './seat/buyinReceipt';
+import type {TournamentRegistrationState} from '@/hooks/useTournamentRegistrationGate';
 
 type Props={initial:BuyinIntentReceipt;playerId:string;tournamentId:string;
+ registrationState?:TournamentRegistrationState;onRegistrationRefresh?:()=>void;
  onClose:()=>void;onConfirmed:(receipt:BuyinReceiptSnapshot)=>void};
 
 /** A quote is not a registration, payment, discount promise or seat receipt. */
-export function BuyinIntentPanel({initial,playerId,tournamentId,onClose,onConfirmed}:Props){
+export function BuyinIntentPanel({initial,playerId,tournamentId,registrationState='loading',onRegistrationRefresh,onClose,onConfirmed}:Props){
  const {t}=useTranslation();
  const [receipt,setReceipt]=useState(initial),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [verified,setVerified]=useState(true),[now,setNow]=useState(Date.now());
@@ -70,7 +72,7 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,onClose,onConfir
   finally{pending.current=false;if(current(version))setBusy(false);}
  };
  const expired=Date.parse(receipt.expires_at)<=now;
- const canPay=verified&&receipt.accepted&&!expired&&['open','funding'].includes(receipt.status);
+ const canPay=registrationState==='open'&&verified&&receipt.accepted&&!expired&&['open','funding'].includes(receipt.status);
  const funded=receipt.received>0||receipt.admission_state==='committed';
  const bindingValid=receipt.player_id===playerId&&receipt.tournament_id===tournamentId&&receipt.intent_id===initial.intent_id;
  if(!bindingValid)return <p role="alert">{t('tournamentRegister.quoteUnverified')}</p>;
@@ -82,6 +84,10 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,onClose,onConfir
    <p className="text-xs text-muted-foreground">{t('tournamentRegister.quoteDiscountRule')}</p>
   </div>
   {error&&<p role="alert" className="text-sm text-destructive">{t('tournamentRegister.quoteUnverified')}</p>}
+  {registrationState!=='open'&&<div role="status" className="rounded-xl border border-border p-3 text-sm space-y-2">
+   <p>{t(registrationState==='closed'?'tournamentRegister.quoteRegistrationClosed':'tournamentRegister.quoteRegistrationUnverified')}</p>
+   <p className="font-mono break-all">{receipt.reference_code}</p>
+  </div>}
   {(expired||receipt.status==='needs_review')&&<p role="status" className="text-sm">{t('tournamentRegister.quoteNeedsReview')}</p>}
   {receipt.status==='cancelled'&&<p role="status">{t('tournamentRegister.cancelled')}</p>}
   {receipt.admission_state==='committed'&&<div role="status" className="rounded-xl border border-success/40 p-3 space-y-2 text-sm">
@@ -89,7 +95,7 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,onClose,onConfir
    <p>{t('tournamentRegister.quoteApplied')}: <strong>{formatVND(receipt.net_applied)}</strong></p>
    {receipt.unallocated>0&&<p>{t('tournamentRegister.quoteUnallocated')}: {formatVND(receipt.unallocated)}</p>}
   </div>}
-  {!receipt.accepted&&!expired&&receipt.status==='open'&&<Button className="w-full" disabled={busy} onClick={()=>void command('accept')}>{t('tournamentRegister.acceptQuote')}</Button>}
+  {registrationState==='open'&&!receipt.accepted&&!expired&&receipt.status==='open'&&<Button className="w-full" disabled={busy} onClick={()=>void command('accept')}>{t('tournamentRegister.acceptQuote')}</Button>}
   {canPay&&<div role="status" className="rounded-xl border border-primary/30 p-3 space-y-2 text-sm">
    <p>{t('tournamentRegister.quoteCounterPayment')}</p>
    <p className="font-mono font-semibold break-all">{receipt.reference_code}</p>
@@ -98,7 +104,7 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,onClose,onConfir
   {funded&&<p className="text-xs text-muted-foreground">{t('tournamentRegister.fundedQuoteCashier')}</p>}
   <div className="flex flex-wrap gap-2">
    {!funded&&receipt.status!=='cancelled'&&<Button variant="outline" disabled={busy} onClick={()=>void command('cancel')}>{t('tournamentRegister.cancelQuote')}</Button>}
-   <Button variant="outline" disabled={busy} onClick={()=>void read()}>{t('tournamentRegister.refreshQuote')}</Button>
+   <Button variant="outline" disabled={busy} onClick={()=>{onRegistrationRefresh?.();void read();}}>{t('tournamentRegister.refreshQuote')}</Button>
   </div>
  </div>;
 }

@@ -2851,6 +2851,8 @@
     "quoteApplied": "Còn áp dụng cho buy-in",
     "quoteUnallocated": "Tiền chưa phân bổ",
     "acceptQuote": "Tôi đồng ý báo giá này",
+    "quoteRegistrationClosed": "Giải đã đóng đăng ký. Không nộp thêm tiền. Liên hệ thu ngân để đối chiếu khoản đã chuyển.",
+    "quoteRegistrationUnverified": "Chưa xác minh được cửa đăng ký. Không nộp thêm tiền; làm mới trạng thái để kiểm tra.",
     "quoteCounterPayment": "Đã xác nhận báo giá. Đưa mã này cho thu ngân để thanh toán; mã này chưa phải vé vào bàn.",
     "quoteReceived": "Đã ghi nhận nhận tiền",
     "fundedQuoteCashier": "Đã có tiền hoặc buy-in. Liên hệ thu ngân để yêu cầu hủy hoặc hoàn tiền.",

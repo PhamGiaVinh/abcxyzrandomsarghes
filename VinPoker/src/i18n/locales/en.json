@@ -2851,6 +2851,8 @@
     "quoteApplied": "Net applied to buy-in",
     "quoteUnallocated": "Unallocated funds",
     "acceptQuote": "I accept this quote",
+    "quoteRegistrationClosed": "Registration is closed. Do not pay more. Contact the cashier to review any transfer already made.",
+    "quoteRegistrationUnverified": "The registration window could not be verified. Do not pay more; refresh the status to check.",
     "quoteCounterPayment": "Quote accepted. Show this code to the cashier to pay; this code is not a seat ticket.",
     "quoteReceived": "Funds received",
     "fundedQuoteCashier": "Funds or a buy-in have been recorded. Contact the cashier for cancellation or refund.",

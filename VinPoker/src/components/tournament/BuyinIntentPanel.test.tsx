@@ -11,9 +11,24 @@ const initial={ok:true as const,workflow:'v04_funding_v2' as const,intent_id:'33
  quote:{version:'v04-quote-v1' as const,buy_in:500000,rake:50000,service_fee:10000,platform_fee:0 as const,maximum_total:560000,discounted_total:510000},
  status:'open' as const,expires_at:'2099-01-01T00:00:00Z',accepted:false,received:0,applied:0,unallocated:0,returned_unallocated_amount:0,net_received:0,
  registration_id:null,registration_status:null,free_rake_awarded:false,refund_status:null,refunded_amount:0,net_applied:0,admission_state:'not_committed' as const};
-const props=()=>({initial,playerId:player,tournamentId:tour,onClose:vi.fn(),onConfirmed:vi.fn()});
+const props=()=>({initial,playerId:player,tournamentId:tour,registrationState:'open' as const,onClose:vi.fn(),onConfirmed:vi.fn()});
 beforeEach(()=>{vi.clearAllMocks();mocks.rpc.mockResolvedValue({data:initial,error:null});mocks.receipt.mockResolvedValue(null);});
 afterEach(()=>vi.useRealTimers());
+it.each(['closed','loading','unavailable'] as const)('does not request acceptance or payment when registration is %s',async(registrationState)=>{
+ const p=props();const view=render(<BuyinIntentPanel {...p} registrationState={registrationState}/>);
+ expect(screen.queryByRole('button',{name:'tournamentRegister.acceptQuote'})).toBeNull();
+ view.rerender(<BuyinIntentPanel {...p} initial={{...initial,accepted:true}} registrationState={registrationState}/>);
+ expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
+ expect(screen.getByText(registrationState==='closed'?'tournamentRegister.quoteRegistrationClosed':'tournamentRegister.quoteRegistrationUnverified')).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'tournamentRegister.refreshQuote'})).toBeEnabled();
+ expect(mocks.rpc).not.toHaveBeenCalled();
+});
+it('keeps committed funding history visible after registration closes',()=>{
+ render(<BuyinIntentPanel {...props()} registrationState="closed" initial={{...initial,status:'committed',accepted:true,received:560000,applied:560000,net_received:560000,net_applied:560000,admission_state:'committed'}}/>);
+ expect(screen.getByText('tournamentRegister.paidWaitingSeat')).toBeInTheDocument();
+ expect(screen.getByText('tournamentRegister.quoteRegistrationClosed')).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'tournamentRegister.cancelQuote'})).toBeNull();
+});
 it('shows a ceiling and conditional discount without accepting or exposing payment details',async()=>{
  render(<BuyinIntentPanel {...props()}/>);
  expect(screen.getByText('560.000 ₫')).toBeInTheDocument();expect(screen.getByText('510.000 ₫')).toBeInTheDocument();

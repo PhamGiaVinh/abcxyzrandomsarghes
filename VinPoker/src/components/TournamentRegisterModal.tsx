@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { LiquidButton, LiquidGlassCard } from "@/components/kokonutui/liquid-glass-card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGate';
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { formatVND, formatStack } from "@/lib/format";
@@ -114,6 +115,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   onCompletedRef.current = onCompleted;
   translateRef.current = t;
   const userId = user?.id;
+  const registration = useTournamentRegistrationGate(supabase,tournamentId,open&&!!userId,sessionEpoch);
   const cancelKey=JSON.stringify([open,userId,tournamentId,mode,sessionEpoch]);
   const cancelScope=useRef({key:cancelKey});if(cancelScope.current.key!==cancelKey)cancelScope.current={key:cancelKey};
   const cancelRun=useRef<{scope:object}|null>(null),cancelMounted=useRef(false);
@@ -232,7 +234,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
   const paymentUnverified = !!info?.already_registered && !refundedPayment && !confirmedWithoutReceipt
     && (!paymentSnapshot || !paymentSnapshot.payment_state || paymentSnapshot.payment_state === "unverified"
       || (paymentSnapshot.payment_state === "partial" && (paymentSnapshot.received_amount == null || paymentSnapshot.remaining_amount == null)));
-  const showPaymentInstructions = !paidWaitingSeat && !paymentUnverified && !refundedPayment && !confirmedWithoutReceipt;
+  const showPaymentInstructions = registration.state==='open' && !paidWaitingSeat && !paymentUnverified && !refundedPayment && !confirmedWithoutReceipt;
   const remainingToTransfer = paymentSnapshot?.remaining_amount ?? info?.total_pay ?? 0;
   const hasBankTransfer = !!info?.bank_name && !!info.account_number && !!info.account_holder;
 
@@ -378,6 +380,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
 
         {!userId || bootstrapError || bootstrapSession.current !== sessionEpoch ? <p role="alert" className="py-6 text-sm text-amber-200">{bootstrapError ?? "Chưa xác minh tài khoản đăng ký."}</p> : intent ? (
           <BuyinIntentPanel key={intent.intent_id} initial={intent} playerId={userId} tournamentId={tournamentId}
+            registrationState={registration.state} onRegistrationRefresh={registration.refresh}
             onClose={onClose} onConfirmed={receipt => {
               setConfirmedReceipt(receipt);
               if (!completionNotified.current) { completionNotified.current = true; onCompletedRef.current?.(); }
@@ -444,6 +447,11 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
             </div>}
             {confirmedWithoutReceipt && <p role="status" className="rounded-xl border border-border p-3 text-sm">{t("tournamentRegister.confirmedReceiptPending")}</p>}
             {refundedPayment && <p role="status" className="rounded-xl border border-border p-3 text-sm">{t("tournamentRegister.registrationRefunded")}</p>}
+            {registration.state!=='open'&&<div role="status" className="rounded-xl border border-border p-3 text-sm space-y-2">
+              <p>{t(registration.state==='closed'?'tournamentRegister.quoteRegistrationClosed':'tournamentRegister.quoteRegistrationUnverified')}</p>
+              <p className="font-mono break-all">{info.reference_code}</p>
+              <Button variant="outline" onClick={()=>{registration.refresh();setReceiptReadRevision(v=>v+1);}}>{t('tournamentRegister.refreshQuote')}</Button>
+            </div>}
             {showPaymentInstructions && hasBankTransfer && <p className="text-xs text-muted-foreground">{t("tournamentRegister.autoVerifyHint")}</p>}
             {showPaymentInstructions && !hasBankTransfer && <p role="status" className="rounded-xl border border-primary/30 bg-card p-3 text-sm">{t("tournamentRegister.counterCashOnly")}</p>}
 

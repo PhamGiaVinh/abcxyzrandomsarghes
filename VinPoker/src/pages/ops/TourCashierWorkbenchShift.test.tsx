@@ -9,7 +9,7 @@ const mock = vi.hoisted(() => ({
   bootstrapSignals:[] as AbortSignal[],
   signals:[] as Array<{name:string;args:unknown;signal:AbortSignal}>,
   tourIs: vi.fn(),
-  tours: [] as Array<{ id: string; name: string; start_time: string; status: string; deleted_at?: string | null }>,
+  tours: [] as Array<{ id: string; name: string; start_time: string; status: string; deleted_at?: string | null; registration_closed_at?:string|null }>,
   refund: null as null | { id: string; amount: number; status: "requested"; reason: string },
   openShift: null as null | {id:string;opening_cash:number;opened_at:string},
   closedMoney:{counted_cash:100 as number|null,variance_cash:0 as number|null},
@@ -30,9 +30,10 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
     from: (table: string) => {
       let closed = false;
       let liveToursOnly = false;
+      let tournamentId:string|undefined;
       const query = {
         select: () => query,
-        eq: () => query,
+        eq: (column:string,value:unknown) => {if(table==='tournaments'&&column==='id')tournamentId=String(value);return query;},
         is: (...args: unknown[]) => {
           if (table === "tournaments") {
             mock.tourIs(...args);
@@ -47,7 +48,9 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
           { id: "shift-a", opened_at: "2026-09-15T08:00:00Z", closed_at: "2026-09-15T16:00:00Z", ...mock.closedMoney },
           { id: "shift-b", opened_at: "2026-09-14T08:00:00Z", closed_at: "2026-09-14T16:00:00Z", counted_cash: 200, variance_cash: 0 },
         ], error: null }),
-        maybeSingle: () => table === "cashier_refund_requests" ? mock.refundReadFn() : Promise.resolve({ data: table === "cashier_till_shifts" ? mock.openShift : null, error: null }),
+        maybeSingle: () => table === "cashier_refund_requests" ? mock.refundReadFn() : Promise.resolve({ data: table==='tournaments'
+          ? (mock.tours.find(t=>t.id===tournamentId)?{live_status:null,registration_closed_at:null,deleted_at:null,...mock.tours.find(t=>t.id===tournamentId)}:null)
+          :table === "cashier_till_shifts" ? mock.openShift : null, error: null }),
       };
       return query;
     },
@@ -124,6 +127,15 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it('retains a legacy quoted amount but blocks new cash after the server closes registration',async()=>{
+    const record=vi.fn(async()=>({data:{ok:true},error:null}));prepareCash(record);
+    mock.tours[0].registration_closed_at='2026-10-16T10:00:00Z';render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    await waitFor(()=>expect(screen.getByLabelText('Nhận tiền mặt (VND)')).toBeDisabled());
+    expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
+    expect(screen.getAllByText('TEST-CASH-REF').length).toBeGreaterThan(0);
+    expect(record).not.toHaveBeenCalled();
+  });
   it('identifies original bank receipts when unmatched amounts have no registration reference',async()=>{
     prepareCash(async()=>({data:{ok:true},error:null}));
     const bankA='e1120000-0000-4000-8000-0000000000a1',bankB='e1120000-0000-4000-8000-0000000000a2';
