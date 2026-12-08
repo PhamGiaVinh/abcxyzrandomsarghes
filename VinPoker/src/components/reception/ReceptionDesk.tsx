@@ -80,7 +80,7 @@ function Desk(){
    <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2"><div><dt className="text-muted-foreground">Số điện thoại</dt><dd>{m.phone??'Chưa có'}</dd></div><div><dt className="text-muted-foreground">CCCD</dt><dd>{m.cccd??'Chưa có'}</dd></div></dl>
    <ReceptionProfilePanel clubId={club} memberId={m.id} onUnavailable={unavailable} onCurrent={p=>setHits(rows=>rows?.map(hit=>hit.id===p.member_id&&hit.club_id===p.club_id?{...hit,full_name:p.full_name??'',phone:p.phone,cccd:p.cccd}:hit)??null)}/>
    <ReceptionPortraitPanel clubId={club} memberId={m.id} name={m.full_name} onUnavailable={unavailable} onCurrent={url=>{if(url)setHits(rows=>rows?.map(hit=>hit.id===m.id&&hit.club_id===club?{...hit,avatar_url:url}:hit)??null);}}/>
-   <MemberHandoffPanel clubId={club} memberId={m.id}/>
+   <MemberHandoffPanel clubId={club} memberId={m.id} onUnavailable={unavailable}/>
    <ReceptionMemberCardPanel clubId={club} memberId={m.id} onUnavailable={unavailable} onCurrent={p=>setHits(rows=>rows?.map(hit=>hit.id===p.member_id&&hit.club_id===p.club_id?{...hit,full_name:p.full_name??'',member_card_id:p.member_card_id,phone:p.phone,cccd:p.cccd}:hit)??null)}/>
   </article>)}
  </section>;

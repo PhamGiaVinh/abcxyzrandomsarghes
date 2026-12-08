@@ -3,7 +3,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({rpc:vi.fn(),actor:'reception-a'}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:f.rpc}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.actor},session:{access_token:f.actor},loading:false})}));
-vi.mock('@/components/cashier/MemberHandoffPanel',()=>({default:({clubId,memberId,buyinIntentId}:{clubId:string;memberId?:string;buyinIntentId?:string})=><p>{buyinIntentId?`registration-handoff:${clubId}:${buyinIntentId}`:`handoff:${clubId}:${memberId}`}</p>}));
+vi.mock('@/components/cashier/MemberHandoffPanel',()=>({default:({clubId,memberId,buyinIntentId,onUnavailable}:{clubId:string;memberId?:string;buyinIntentId?:string;onUnavailable?:()=>void})=><div><p>{buyinIntentId?`registration-handoff:${clubId}:${buyinIntentId}`:`handoff:${clubId}:${memberId}`}</p><button onClick={onUnavailable}>{buyinIntentId?'TEST registration handoff denied':'TEST member handoff denied'}</button></div>}));
 vi.mock('./ReceptionProfilePanel',()=>({default:({onUnavailable}:{onUnavailable:()=>void})=><button onClick={onUnavailable}>TEST profile denied</button>}));
 import ReceptionDesk from './ReceptionDesk';
 const clubs=[{club_id:'a',club_name:'CLB A',can_manage_staff:false},{club_id:'b',club_name:'CLB B',can_manage_staff:false}];
@@ -15,6 +15,15 @@ const waiting={source_kind:'v04_intent',source_id:'00000000-0000-4000-8000-00000
  stage:'waiting',intent_id:'00000000-0000-4000-8000-000000000011',registration_id:null,accepted:true,member_card_id:null};
 async function search(){await screen.findByRole('combobox');await act(async()=>{fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'TEST'}});fireEvent.click(screen.getByRole('button',{name:'Tìm khách'}));});}
 describe('reception desk scoped reads',()=>{
+ it.each(['member','registration'])('evicts both customer sources when %s handoff loses current authority',async(subject)=>{
+  f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:
+   name==='lookup_reception_registrations_v1'?{club_id:'a',rows:[waiting],has_more:false}:{club_id:'a',hits:[hit],has_more:false},error:null}));
+  render(<ReceptionDesk/>);await search();await screen.findByText('VINQ-NIGHT-TEST');await screen.findByText('CCCD-TEST');
+  fireEvent.click(screen.getByRole('button',{name:'TEST '+subject+' handoff denied'}));await screen.findByRole('alert');
+  expect(screen.queryByText('VINQ-NIGHT-TEST')).toBeNull();expect(screen.queryByText('TEST Guest')).toBeNull();
+  expect(screen.queryByText('CCCD-TEST')).toBeNull();expect(screen.queryByRole('img')).toBeNull();
+  expect(screen.queryByText('Không tìm thấy khách trong CLB này.')).toBeNull();
+ });
  beforeEach(()=>{vi.unstubAllEnvs();f.actor='reception-a';f.rpc.mockReset();f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:
   name==='lookup_reception_registrations_v1'?{club_id:'a',rows:[],has_more:false}:{club_id:'a',hits:[hit],has_more:false},error:null}));});
  it('uses only the reception RPC and exact member identity for handoff',async()=>{
