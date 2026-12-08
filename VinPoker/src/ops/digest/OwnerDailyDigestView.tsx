@@ -11,6 +11,9 @@ import {
 import { OwnerDigestMetricGrid } from "@/ops/digest/OwnerDigestMetricGrid";
 import { isOwnerDigestReportDate, type OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
 import { useTranslation } from "react-i18next";
+import { useEffect } from "react";
+import { OwnerDigestAiPanel } from "./OwnerDigestAiPanel";
+import type { OwnerDigestAiSource } from "./ownerDigestAiSource";
 
 export type OwnerDigestViewState =
   | { kind: "loading" }
@@ -28,6 +31,7 @@ export function OwnerDailyDigestView({
   onChangeClub,
   reportDate = null,
   onReportDateChange,
+  ai,
 }: {
   clubName: string;
   state: OwnerDigestViewState;
@@ -37,9 +41,16 @@ export function OwnerDailyDigestView({
   onChangeClub?: () => void;
   reportDate?: string | null;
   onReportDateChange?: (value: string | null) => void;
+  ai?: { authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
 }) {
   const { t } = useTranslation();
   const report = state.kind === "ready" ? state.report : null;
+  useEffect(() => {
+    const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => { window.removeEventListener("focus", revalidate); document.removeEventListener("visibilitychange", revalidate); };
+  }, [onRefresh]);
   return (
     <div className="min-w-0 space-y-4" data-owner-digest-report>
       <header className="rounded-3xl border border-emerald-300/12 bg-[#07100c] px-4 py-5 sm:px-6 sm:py-6">
@@ -106,6 +117,7 @@ export function OwnerDailyDigestView({
       {report && (
         <>
           <OwnerDigestMetricGrid report={report} />
+          {ai && <OwnerDigestAiPanel report={report} {...ai} />}
           <a
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
             className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"

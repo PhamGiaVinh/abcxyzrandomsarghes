@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createOwnerDailyDigestSupabaseSource } from "@/ops/digest/ownerDailyDigestSupabaseSource";
 
 describe("Owner Daily Digest Supabase source", () => {
-  it("calls only the owner-scoped snapshot RPC", async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: { artifact_id: "artifact" }, error: null });
+  it("uses the canonical owner-scoped V3 reader", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { version: "owner-digest-read-v3", artifact: { artifact_id: "artifact" }, latestRun: null }, error: null });
     const source = createOwnerDailyDigestSupabaseSource({ rpc });
 
     await expect(source.getLatest({
@@ -11,10 +11,27 @@ describe("Owner Daily Digest Supabase source", () => {
       reportDate: "2026-08-10",
     })).resolves.toEqual({ artifact_id: "artifact" });
     expect(rpc).toHaveBeenCalledOnce();
-    expect(rpc).toHaveBeenCalledWith("get_latest_owner_daily_digest_artifact", {
+    expect(rpc).toHaveBeenCalledWith("get_owner_daily_digest_v3", {
       p_club_id: "10000000-0000-4000-8000-000000000001",
       p_business_date: "2026-08-10",
     });
+  });
+
+  it.each(["42883", "PGRST202"])("retains the legacy reader only when V3 is absent: %s", async code => {
+    const rpc = vi.fn().mockResolvedValueOnce({ data: null, error: { code } })
+      .mockResolvedValueOnce({ data: { artifact_id: "legacy" }, error: null });
+    await expect(createOwnerDailyDigestSupabaseSource({ rpc }).getLatest({ clubId: "club" })).resolves.toEqual({ artifact_id: "legacy" });
+    expect(rpc.mock.calls[1][0]).toBe("get_latest_owner_daily_digest_artifact");
+  });
+  it("never falls back after permission loss or a failed canonical publication", async () => {
+    for (const response of [
+      { data: null, error: { code: "42501" } },
+      { data: { version: "owner-digest-read-v3", artifact: null, latestRun: { status: "FAILED" } }, error: null },
+    ]) {
+      const rpc = vi.fn().mockResolvedValue(response);
+      await expect(createOwnerDailyDigestSupabaseSource({ rpc }).getLatest({ clubId: "club" })).rejects.toThrow();
+      expect(rpc).toHaveBeenCalledOnce();
+    }
   });
 
   it.each(["42883", "42P01"])("maps missing read boundary %s to unavailable", async (code) => {

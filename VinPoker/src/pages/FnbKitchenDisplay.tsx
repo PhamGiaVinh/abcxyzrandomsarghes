@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * FIFO; tapping done ships lines and the order drops off when fully shipped (via realtime).
  */
 export default function FnbKitchenDisplay() {
-  const { loading, clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
+  const { loading, clubs, error: clubError, reload: reloadClubs } = useFnbClubs({ revalidateOnReturn: true });
   const [clubId, setClubId] = useState<string>("");
   const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
   const { data: orders, isLoading: ordersLoading, isError: ordersError, refetch } = useFnbKitchen(activeClub);

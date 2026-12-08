@@ -155,20 +155,7 @@ export const TournamentRegistrationsTab = ({ clubIds }: { clubIds?: string[] } =
     });
     setReceiptOpen(true);
 
-    // Notify the player of their seat (best-effort; failure here must not block the flow).
-    await supabase.from("notifications").insert({
-      user_id: r.player_id,
-      type: "system_announcement",
-      title: "Đăng ký giải đã được xác nhận",
-      body: `Bạn được xếp Bàn ${res.table_number ?? "?"}, Ghế ${res.seat_number} cho giải "${r.tournament?.name ?? ""}". Mã phiếu: ${res.receipt_code}.`,
-      data: {
-        registration_id: r.id,
-        tournament_id: r.tournament_id,
-        table_number: res.table_number,
-        seat_number: res.seat_number,
-        receipt_code: res.receipt_code,
-      },
-    });
+    // The authoritative receipt transaction captures the notification intent.
     load();
   };
 

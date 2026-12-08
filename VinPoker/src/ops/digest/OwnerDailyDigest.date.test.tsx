@@ -4,9 +4,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
+const state = vi.hoisted(() => ({ read: vi.fn(), clubs: vi.fn(), refreshScope: vi.fn(), user: { id: "owner" } }));
+vi.mock("@/ops/auth/OpsAuthProvider", () => ({ useOpsAuth: () => ({ session: null }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user, isClubOwner: true, loading: false }) }));
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({ useOpsCapabilities: () => ({
+  refresh: state.refreshScope,
   moduleClubIds: () => ["10000000-0000-4000-8000-000000000001"],
   clubs: [{ id: "10000000-0000-4000-8000-000000000001", name: "TEST A" }], loading: false,
 }) }));
@@ -27,6 +29,7 @@ function artifact(date: string, clubId = club) {
   copy.club_id = clubId; copy.content_payload.business_date = date; return copy;
 }
 beforeEach(() => {
+  state.refreshScope.mockReset();
   state.read.mockReset().mockImplementation(async ({ clubId, reportDate }) => artifact(reportDate ?? "2026-08-10", clubId));
   state.clubs.mockReset().mockResolvedValue([{ id: club, name: "TEST A" }, { id: original.OWNER_DIGEST_TEST_CLUB_B, name: "TEST B" }]);
 });
@@ -64,6 +67,26 @@ it.each(["primary", "ops"] as const)("%s rejects an impossible date without read
   mount(kind, "2026-02-31");
   await screen.findByText("Ngày báo cáo không hợp lệ.");
   expect(state.read).not.toHaveBeenCalled();
+});
+it.each(["primary", "ops"] as const)("%s retires the whole source report when a foreground read loses access", async kind => {
+  mount(kind, "2026-08-09");
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  state.read.mockRejectedValueOnce(new Error("OWNER_DIGEST_FORBIDDEN"));
+  fireEvent(window, new Event("focus"));
+  await screen.findByText("Không đọc được báo cáo");
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+  expect(screen.queryByText("Rake giữ lại")).toBeNull();
+  expect(state.read).toHaveBeenLastCalledWith({ clubId: club, reportDate: "2026-08-09" });
+});
+it("rechecks the primary club scope so a revoked source is not mislabeled as an empty day", async () => {
+  mount("primary", "2026-08-09");
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  state.clubs.mockResolvedValueOnce([]);
+  state.read.mockResolvedValueOnce(null);
+  fireEvent(window, new Event("focus"));
+  await screen.findByText("Bạn không có quyền xem CLB này");
+  expect(screen.queryByText("Chưa có báo cáo cho ngày này")).toBeNull();
+  expect(screen.queryByText("Rake giữ lại")).toBeNull();
 });
 it("keeps the requested date when selecting another authorized club", async () => {
   mount("primary", "2026-08-09");

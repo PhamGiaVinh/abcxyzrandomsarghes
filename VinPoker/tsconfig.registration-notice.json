@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [
+    "src/vite-env.d.ts",
+    "src/components/admin/TournamentRegistrationsTab.tsx",
+    "src/components/admin/TournamentRegistrationsTab.notice.test.tsx",
+    "src/hooks/useNotifications.tsx",
+    "src/hooks/useNotifications.test.tsx",
+    "src/components/NotificationBell.tsx",
+    "src/components/NotificationBell.test.tsx"
+  ]
+}

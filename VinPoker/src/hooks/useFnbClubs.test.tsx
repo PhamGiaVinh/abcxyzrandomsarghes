@@ -44,4 +44,22 @@ describe('F&B club read boundaries',()=>{
   h.rpc.mockResolvedValue({data:[],error:null});const {result}=renderHook(()=>useFnbClubs());
   await waitFor(()=>expect(result.current.clubs).toEqual([]));expect(result.current.error).toBeNull();
  });
+ it('revalidates on focus and retires the old club while revoked scope is pending',async()=>{
+  const {result}=renderHook(()=>useFnbClubs({revalidateOnReturn:true}));
+  await waitFor(()=>expect(result.current.clubs).toEqual([club]));
+  const scope=deferred<{data:string[];error:null}>();h.rpc.mockReturnValueOnce(scope.promise);
+  act(()=>window.dispatchEvent(new Event('focus')));
+  await waitFor(()=>expect(h.rpc).toHaveBeenCalledTimes(2));
+  expect(result.current.clubs).toBeNull();expect(result.current.loading).toBe(true);
+  await act(async()=>scope.resolve({data:[],error:null}));
+  await waitFor(()=>expect(result.current.clubs).toEqual([]));
+ });
+ it('checks scope when a tab becomes visible and fails closed on a failed refresh',async()=>{
+  const {result}=renderHook(()=>useFnbClubs({revalidateOnReturn:true}));
+  await waitFor(()=>expect(result.current.clubs).toEqual([club]));
+  h.rpc.mockResolvedValueOnce({data:null,error:{message:'503'}});
+  act(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await waitFor(()=>expect(result.current.error).toBeTruthy());
+  expect(result.current.clubs).toBeNull();expect(result.current.clubIds).toEqual([]);
+ });
 });

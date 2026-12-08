@@ -55,6 +55,26 @@ function deferred<T>() {
 }
 
 describe('notification destinations match active routes',()=>{
+  it('opens the actual tournament route for a validated server receipt notice',()=>{
+    const data={kind:'registration_seat_receipt_ready_v1',club_id:'d1a10000-0000-4000-8000-000000000002',
+      tournament_id:'d1a10000-0000-4000-8000-000000000003',registration_id:'d1a10000-0000-4000-8000-000000000004',
+      entry_id:'d1a10000-0000-4000-8000-000000000005',receipt_id:'d1a10000-0000-4000-8000-000000000006',
+      event_id:'d1a10000-0000-4000-8000-000000000007'};
+    expect(routeForNotification({type:'system_announcement',data})).toBe('/tournament/'+data.tournament_id);
+    expect(routeForNotification({type:'system_announcement',data:{...data,tournament_id:'https://bad.example'}})).toBe('/');
+    expect(routeForNotification({type:'system_announcement',data:{...data,receipt_id:null}})).toBe('/');
+  });
+  it('opens only a validated daily-report destination from the dedicated announcement kind',()=>{
+    const data={kind:'owner_daily_digest_ready_v3',club_id:'d1a10000-0000-4000-8000-000000000002',business_date:'2026-09-01',
+      artifact_id:'d1a10000-0000-4000-8000-000000000011',event_id:'d1a10000-0000-4000-8000-000000000012',revision:1};
+    expect(routeForNotification({type:'system_announcement',data})).toBe('/club/admin/daily-digest?club='+data.club_id+'&date=2026-09-01');
+    for(const change of [{kind:'other'},{club_id:'https://bad.example'},{business_date:'2026-02-30'},{artifact_id:null},{revision:0}]){
+      expect(routeForNotification({type:'system_announcement',data:{...data,...change}})).toBe('/');
+    }
+    expect(routeForNotification({type:'system_announcement',data:{url:'https://bad.example'}})).toBe('/');
+    expect(()=>routeForNotification({type:'system_announcement',data:null})).not.toThrow();
+    expect(routeForNotification({type:'system_announcement',data:null})).toBe('/');
+  });
   for(const type of ['schedule_updated','club_schedule_updated','registration_confirmed','tournament_created'] as const){
     it(`${type} opens the current tournament list route`,()=>{
       expect(routeForNotification({type,data:{}})).toBe('/');

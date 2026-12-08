@@ -22407,6 +22407,10 @@ export type Database = {
         Args: { p_business_date?: string; p_club_id: string }
         Returns: Json
       }
+      get_owner_daily_digest_v3: {
+        Args: { p_artifact_id?: string; p_business_date?: string; p_club_id: string }
+        Returns: Json
+      }
       get_member_history: { Args: { p_member_id: string }; Returns: Json }
       get_my_dealer_payroll: {
         Args: { p_dealer_id: string; p_month?: number; p_year?: number }
