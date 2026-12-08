@@ -1,7 +1,10 @@
 -- Guarded rollback candidate; restore exact canonical304 report, no data rewrite.
 BEGIN;
 DO $restore$ BEGIN
- IF current_user<>'postgres' OR md5(replace(pg_get_functiondef('public.get_club_finance_summary(timestamptz,timestamptz,uuid)'::regprocedure),chr(13),'')) IS DISTINCT FROM '77302bb0372b06ffb52067178e8e7e8d' THEN RAISE EXCEPTION 'finance_receipt_totals_rollback_drift';END IF;
+ IF current_user<>'postgres' OR md5(replace(pg_get_functiondef('public.get_club_finance_summary(timestamptz,timestamptz,uuid)'::regprocedure),chr(13),'')) IS DISTINCT FROM '77302bb0372b06ffb52067178e8e7e8d'
+ OR (SELECT pg_get_userbyid(proowner)<>'postgres' OR proacl::text IS DISTINCT FROM '{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'
+     FROM pg_proc WHERE oid='public.get_club_finance_summary(timestamptz,timestamptz,uuid)'::regprocedure)
+ THEN RAISE EXCEPTION 'finance_receipt_totals_rollback_drift';END IF;
  EXECUTE $original$CREATE OR REPLACE FUNCTION public.get_club_finance_summary(p_from timestamp with time zone, p_to timestamp with time zone, p_club_id uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
