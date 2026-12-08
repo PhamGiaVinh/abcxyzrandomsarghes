@@ -124,6 +124,23 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it('identifies original bank receipts when unmatched amounts have no registration reference',async()=>{
+    prepareCash(async()=>({data:{ok:true},error:null}));
+    const bankA='e1120000-0000-4000-8000-0000000000a1',bankB='e1120000-0000-4000-8000-0000000000a2';
+    const normal=mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name,args)=>name==='cashier_tour_issues_v1'
+      ? Promise.resolve({error:null,data:{ok:true,sepay_unavailable:false,shown:2,rows:[
+        {kind:'unmatched',bank_transaction_id:bankA,amount:560000,reference_code:null,occurred_at:null},
+        {kind:'surplus',bank_transaction_id:bankB,amount:560000,reference_code:'VINREG-KEPT',occurred_at:null},
+      ]}}):normal(name,args));
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:/Chuyển khoản cần xử lý/}));
+    expect(await screen.findByText(bankA,{exact:true})).toBeVisible();
+    expect(screen.getByText(bankB,{exact:true})).toBeVisible();
+    expect(screen.getByText(/VINREG-KEPT/)).toBeVisible();
+    expect(mock.rpc.mock.calls.some(([name])=>/resolve_|record_|manual_confirm/.test(name))).toBe(false);
+  });
+
   it.each(['toursNull','closedNull'] as const)('rejects unverified bootstrap list %s and retries explicitly',async(mode)=>{
     mock.bootstrapFailure=mode;render(<TourCashierWorkbench/>);
     expect(await screen.findByText('Không tải được danh sách tour hoặc ca thu ngân. Bấm Làm mới để thử lại.')).toBeInTheDocument();
