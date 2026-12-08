@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { financeReadErrorKey, financeBusinessToday } from "@/lib/financeSummaryRead";
 import { useTranslation } from "react-i18next";
+import AccountantWageAllocation from './AccountantWageAllocation';
 
 function currentYM(): { year: number; month: number } {
   const date=financeBusinessToday();
@@ -98,6 +99,7 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
               <Line label="Chi phí vận hành (Sổ chi phí)" value={s.cost.clubExpenses} />
             </Card>
           </div>
+          {clubId && <AccountantWageAllocation clubId={clubId} from={from} />}
         </>
       ) : null}
     </div>
