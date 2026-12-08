@@ -90,7 +90,7 @@
   "remaining": [
     "Exact required CI and final approved release manifest",
     "Current composed actual Storage/photo and physical camera/printer qualification",
-    "Prior-evening customer registration, boss inbox and complete original Goal0-6/E01-E10/V01-V16 acceptance",
+    "Pre-member identity images/CCCD, owner-to-late-staff inbox and complete original Goal0-6/E01-E10/V01-V16 acceptance; scoped overnight/handoff proofs are not full acceptance.",
     "Final correct vinpoker.vercel.app revision/screens and owner UAT"
   ],
   "recoverySource": "supabase/maintenance/reception_composed_api_hold_v1.sql",
@@ -111,5 +111,63 @@
     "presentation": "ReceptionDesk requires both member and registration readers; unavailable data is not an empty list.",
     "identity": "Join existing member only by exact club/player UUID. No creation or membership entitlement from a request or payment.",
     "qualifiedComposition": "Owned V04 selective67 plus unchanged reception12 and this reader. Not the final original64/420/421 composition."
+  },
+  "sourceFilesUnchangedScope": "The 12 SQL files in applyOrder only. Frontend updates are qualified separately by the queue/handoff follow-ups.",
+  "registrationHandoff": {
+    "status": "PENDING_NOT_PRODUCTION_QUALIFIED",
+    "requires": [
+      "Exact reception12 package and unchanged eight parent functions",
+      "Registration queue reader final895e827e981ae611396c0e6d7d18a3e6",
+      "Exact V04 intent and handoff table catalog pinned by candidate preflight"
+    ],
+    "pendingMigration": {
+      "path": "VinPoker/supabase/pending-migrations/20261208170957_registration_handoff_subject_v1.sql",
+      "sha256LF": "441a1f302b1c6fd147d808781ccf45e9d6a94a94cf24c1d53cae11d94e45ee59"
+    },
+    "functions": [
+      {
+        "signature": "private.registration_handoff_actor_v1(uuid,uuid)",
+        "md5": "76fc07232a898c9b54a902639e592abe",
+        "definer": false,
+        "result": "uuid"
+      },
+      {
+        "signature": "public.create_registration_handoff_v1(uuid,uuid,uuid,text,text,text)",
+        "md5": "1ff513025de06e95f88cd13af141af7a",
+        "definer": true,
+        "result": "jsonb"
+      },
+      {
+        "signature": "public.transition_registration_handoff_v1(uuid,uuid,uuid,uuid,integer,text)",
+        "md5": "b3c35f40fd5214ac70e196a760126883",
+        "definer": true,
+        "result": "jsonb"
+      },
+      {
+        "signature": "public.list_registration_handoffs_v1(uuid,uuid,jsonb)",
+        "md5": "516d6cfce77ee0ebf9f93b7bd44957d0",
+        "definer": true,
+        "result": "jsonb"
+      },
+      {
+        "signature": "public.get_registration_handoff_request_v1(uuid,uuid,uuid)",
+        "md5": "dc9dc5cfb10c007750cf1ddebd0028ea",
+        "definer": true,
+        "result": "jsonb"
+      }
+    ],
+    "subject": "Exactly one existing member or stable V04 buy-in intent per task. No member enrollment from request, payment or handoff.",
+    "existingMemberAPIs": "All four original function definitions unchanged; historical receipts without the new nullable column remain valid.",
+    "frontend": "MemberHandoffPanel retains exact member RPCs/journals by default; registration mode uses separate RPCs/journal keyed by original intent. Reception result cards retain that identity across waiting-to-paid changes.",
+    "recovery": {
+      "path": "VinPoker/supabase/maintenance/registration_handoff_api_hold_v1.sql",
+      "effect": "Endpoint HOLD for five new functions, preserving subject column/constraints, all tasks/events and all financial facts. Original full39 HOLD also disables this workflow through its parent create privilege. No schema/data rollback."
+    },
+    "qualification": "Owned selective67+Reception12+queue/new handoff. Genuine authority/claim races and actual unpaid task -> Cashier funded registration -> same task GET-only recovery -> later receptionist completion. Not the final original64/420/421 composition.",
+    "remaining": [
+      "Final compatible source/catalog, required CI baseline and exact CRITICAL release approval",
+      "Pre-member identity images/CCCD and owner-to-late-staff inbox",
+      "Correct production revision/screens and owner UAT, all remaining original Goal criteria"
+    ]
   }
 }

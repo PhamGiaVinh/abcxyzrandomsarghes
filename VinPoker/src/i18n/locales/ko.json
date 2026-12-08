@@ -3526,6 +3526,8 @@
     "cancelled": "취소된 시도"
   },
   "memberHandoff": {
+    "registrationTitle": "등록 인계",
+    "registrationScope": "이 등록 요청의 업무는 결제 후에도 유지됩니다. 인계받는 근무조는 인계 메모이며 근무 일정이 아닙니다.",
     "title": "교대 인계",
     "scope": "이 클럽의 고객에게 연결된 업무입니다. 인계받을 근무조는 메모이며 확정 근무표가 아닙니다.",
     "storageError": "기기에 요청을 저장할 수 없어 전송하지 않았습니다.",

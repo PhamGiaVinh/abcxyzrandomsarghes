@@ -71,7 +71,7 @@ function Desk(){
   </form>
   {error&&<p role="alert">Chưa tra cứu được khách hoặc quyền truy cập đã thay đổi. Hãy thử lại.</p>}
   {hits?.length===0&&registrations?.length===0&&<p role="status">Không tìm thấy khách trong CLB này.</p>}
-  {registrations&&<ReceptionRegistrationResults rows={registrations} more={registrationMore}/>}
+  {registrations&&<ReceptionRegistrationResults rows={registrations} more={registrationMore} onUnavailable={unavailable}/>}
   {more&&<p role="status">Đang hiển thị 30 khách. Nhập thêm thông tin để tìm chính xác hơn.</p>}
   {!!hits?.length&&<h2 className="font-semibold">Hồ sơ CLB</h2>}
   {hits?.map(m=><article key={m.id} className="rounded-xl border border-border bg-card p-4">

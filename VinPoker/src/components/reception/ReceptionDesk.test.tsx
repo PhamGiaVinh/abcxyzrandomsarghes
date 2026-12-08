@@ -3,7 +3,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({rpc:vi.fn(),actor:'reception-a'}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:f.rpc}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.actor},session:{access_token:f.actor},loading:false})}));
-vi.mock('@/components/cashier/MemberHandoffPanel',()=>({default:({clubId,memberId}:{clubId:string;memberId:string})=><p>handoff:{clubId}:{memberId}</p>}));
+vi.mock('@/components/cashier/MemberHandoffPanel',()=>({default:({clubId,memberId,buyinIntentId}:{clubId:string;memberId?:string;buyinIntentId?:string})=><p>{buyinIntentId?`registration-handoff:${clubId}:${buyinIntentId}`:`handoff:${clubId}:${memberId}`}</p>}));
 vi.mock('./ReceptionProfilePanel',()=>({default:({onUnavailable}:{onUnavailable:()=>void})=><button onClick={onUnavailable}>TEST profile denied</button>}));
 import ReceptionDesk from './ReceptionDesk';
 const clubs=[{club_id:'a',club_name:'CLB A',can_manage_staff:false},{club_id:'b',club_name:'CLB B',can_manage_staff:false}];
@@ -70,6 +70,7 @@ describe('reception desk scoped reads',()=>{
   expect(screen.getByRole('region',{name:'Hàng chờ đăng ký'})).toHaveTextContent('VINQ-NIGHT-TEST');
   expect(screen.getByRole('region',{name:'Đã đăng ký'})).not.toHaveTextContent('VINQ-NIGHT-TEST');
   expect(screen.getByText('TEST Tomorrow')).toBeTruthy();
+  expect(screen.getByText('registration-handoff:a:00000000-0000-4000-8000-000000000011')).toBeTruthy();
   expect(screen.getByText('handoff:a:m1')).toBeTruthy();
   expect(screen.queryByText('handoff:a:00000000-0000-4000-8000-000000000013')).toBeNull();
   expect(f.rpc.mock.calls.some(c=>/create|find_or_create|pay|record|seat/.test(c[0]))).toBe(false);

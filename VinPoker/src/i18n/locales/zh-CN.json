@@ -3530,6 +3530,8 @@
     "cancelled": "已取消的操作"
   },
   "memberHandoff": {
+    "registrationTitle": "报名交接",
+    "registrationScope": "工作关联此报名请求，付款后仍保留。接班信息是交接备注，不是工作排班。",
     "title": "交班事项",
     "scope": "事项属于本俱乐部的该客户。接班班次仅作交接备注，不代表排班。",
     "storageError": "无法在设备上保存请求，尚未发送。",

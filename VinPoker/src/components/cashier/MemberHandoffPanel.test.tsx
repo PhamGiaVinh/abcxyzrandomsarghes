@@ -61,3 +61,38 @@ it('clears the incomplete list when its version changed before the next page',as
 it('rejects a repeated task on the next page instead of silently merging it',async()=>{
  await firstPage();h.rpc.mockResolvedValueOnce({data:{club_id:'club-a',member_id:'member-a',tasks:[row(0)],has_more:false,version:cursor.version,next_cursor:null},error:null});fireEvent.click(screen.getByRole('button',{name:'Tải thêm việc'}));await screen.findByRole('alert');expect(screen.queryByText('PAGE NOTE 0')).toBeNull();
 });
+
+const registrationProps={clubId:'club-a',buyinIntentId:'intent-a'};
+const registrationList={club_id:'club-a',buyin_intent_id:'intent-a',tasks:[],has_more:false,version:'a'.repeat(32),next_cursor:null};
+async function openRegistration(){fireEvent.click(screen.getByRole('button',{name:'Bàn giao đăng ký'}));await screen.findByText('Chưa có việc bàn giao.');}
+it('loads registration work by its original intent without using a member identity',async()=>{
+ h.rpc.mockResolvedValue({data:registrationList,error:null});render(<MemberHandoffPanel {...registrationProps}/>);await openRegistration();
+ expect(h.rpc).toHaveBeenCalledWith('list_registration_handoffs_v1',{p_club_id:'club-a',p_buyin_intent_id:'intent-a'});
+ expect(h.rpc.mock.calls.some(([name])=>name==='list_member_handoffs_v1')).toBe(false);
+});
+it('recovers a registration request from its own durable journal without another create',async()=>{
+ h.rpc.mockResolvedValue({data:registrationList,error:null});const view=render(<MemberHandoffPanel {...registrationProps}/>);await openRegistration();
+ h.rpc.mockRejectedValueOnce(Error('TEST lost registration ACK'));
+ fireEvent.change(screen.getByLabelText('Việc cần bàn giao'),{target:{value:'TEST registration note'}});
+ fireEvent.change(screen.getByLabelText('Ca nhận việc'),{target:{value:'TEST later shift'}});
+ fireEvent.click(screen.getByRole('button',{name:'Lưu bàn giao'}));await screen.findByRole('button',{name:'Kiểm tra kết quả'});
+ const command=h.rpc.mock.calls.find(([name])=>name==='create_registration_handoff_v1')![1];
+ expect(command.p_buyin_intent_id).toBe('intent-a');expect(command).not.toHaveProperty('p_member_id');
+ const key=JSON.stringify(['vinpoker-registration-handoff-v1','cashier','club-a','intent-a']);expect(localStorage.getItem(key)).not.toBeNull();
+ view.unmount();sessionStorage.clear();render(<MemberHandoffPanel {...registrationProps}/>);await openRegistration();
+ h.rpc.mockResolvedValueOnce({data:null,error:null});fireEvent.click(screen.getByRole('button',{name:'Kiểm tra kết quả'}));await screen.findByRole('alert');
+ expect(h.rpc).toHaveBeenLastCalledWith('get_registration_handoff_request_v1',{p_club_id:'club-a',p_buyin_intent_id:'intent-a',p_request_id:command.p_request_id});
+ expect(h.rpc.mock.calls.filter(([name])=>name==='create_registration_handoff_v1')).toHaveLength(1);
+});
+it.each([
+ ['different intent',{...row(1),member_id:null,buyin_intent_id:'intent-b'}],
+ ['mixed member and intent',{...row(1),buyin_intent_id:'intent-a'}],
+])('rejects registration tasks with %s',async(_label,task)=>{
+ h.rpc.mockResolvedValue({data:{...registrationList,tasks:[task]},error:null});render(<MemberHandoffPanel {...registrationProps}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Bàn giao đăng ký'}));await screen.findByRole('alert');expect(screen.queryByText('PAGE NOTE 1')).toBeNull();
+});
+it('evicts the parent registration result when current handoff authority is denied',async()=>{
+ const unavailable=vi.fn();h.rpc.mockResolvedValue({data:null,error:{code:'42501'}});
+ render(<MemberHandoffPanel {...registrationProps} onUnavailable={unavailable}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Bàn giao đăng ký'}));await screen.findByRole('alert');expect(unavailable).toHaveBeenCalledOnce();
+});

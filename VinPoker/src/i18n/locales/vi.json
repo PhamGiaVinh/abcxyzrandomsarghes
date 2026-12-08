@@ -3916,6 +3916,8 @@
     "cancelled": "Lượt đã hủy"
   },
   "memberHandoff": {
+    "registrationTitle": "Bàn giao đăng ký",
+    "registrationScope": "Việc gắn với mã yêu cầu đăng ký này và giữ nguyên sau thanh toán. Ca nhận việc là ghi chú bàn giao, không thay lịch làm.",
     "title": "Bàn giao ca",
     "scope": "Việc gắn với hồ sơ khách tại CLB này. Ca nhận việc là ghi chú bàn giao, không thay lịch làm.",
     "storageError": "Không lưu được mã yêu cầu trên thiết bị. Chưa gửi thao tác.",

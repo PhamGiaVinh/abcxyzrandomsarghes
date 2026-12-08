@@ -1,3 +1,5 @@
+import MemberHandoffPanel from '@/components/cashier/MemberHandoffPanel';
+
 export type ReceptionRegistration={source_kind:'v04_intent'|'registration';source_id:string;intent_id:string|null;
  registration_id:string|null;club_id:string;tournament_id:string;player_id:string;reference_code:string|null;
  player_name:string|null;tournament_name:string;registered_at:string|null;tournament_start:string|null;
@@ -20,7 +22,7 @@ export function isReceptionRegistration(v:unknown,club:string):v is ReceptionReg
 function when(value:string|null){
  return value?new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'Chưa có thời điểm';
 }
-export default function ReceptionRegistrationResults({rows,more}:{rows:ReceptionRegistration[];more:boolean}){
+export default function ReceptionRegistrationResults({rows,more,onUnavailable}:{rows:ReceptionRegistration[];more:boolean;onUnavailable?:()=>void}){
  return <div className="space-y-4">
   {(['waiting','registered']as const).map(stage=>{
    const current=rows.filter(row=>row.stage===stage),title=stage==='waiting'?'Hàng chờ đăng ký':'Đã đăng ký';
@@ -40,6 +42,7 @@ export default function ReceptionRegistrationResults({rows,more}:{rows:Reception
       <p className="text-muted-foreground">Yêu cầu lúc: {when(row.registered_at)}</p>
       {row.stage==='waiting'&&row.accepted===false&&<p className="text-muted-foreground">Khách chưa xác nhận báo giá.</p>}
       {row.member_card_id&&<p className="break-words">Mã thẻ CLB: {row.member_card_id}</p>}
+      {row.intent_id&&<MemberHandoffPanel clubId={row.club_id} buyinIntentId={row.intent_id} onUnavailable={onUnavailable}/>}
      </li>)}</ul>}
    </section>;
   })}

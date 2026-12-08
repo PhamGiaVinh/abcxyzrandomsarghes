@@ -3916,6 +3916,8 @@
     "cancelled": "Cancelled attempt"
   },
   "memberHandoff": {
+    "registrationTitle": "Registration handoff",
+    "registrationScope": "Work belongs to this registration request and stays with it after payment. The receiving shift is a handoff note, not a work schedule.",
     "title": "Shift handoff",
     "scope": "Tasks belong to this customer and club. The receiving shift is a handoff label, not a work schedule.",
     "storageError": "Cannot store the request on this device. Nothing sent.",
