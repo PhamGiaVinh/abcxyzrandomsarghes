@@ -677,7 +677,7 @@ describe("closed Cashier shift correction", () => {
     render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:'Chờ ghế · 1'}));
     fireEvent.click(await screen.findByRole('button',{name:/Refund ACK TEST Còn/}));
-    fireEvent.change(await screen.findByRole('textbox',{name:'Tiền mặt',exact:true}),{target:{value:'100000'}});
+    fireEvent.change(await screen.findByRole('textbox',{name:'Tiền mặt'}),{target:{value:'100000'}});
     fireEvent.change(screen.getByRole('textbox',{name:'Bằng chứng chi hoàn'}),{target:{value:'TEST cash handed to customer'}});
     fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã chi hoàn'}));
     await waitFor(()=>expect(mock.refundReadFn).toHaveBeenCalledTimes(2));
