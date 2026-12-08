@@ -21,7 +21,7 @@ const row = (id: string, tournamentId: string, name: string, reference: string) 
   legacy_detail_missing: false, cashier_seating_error: null,
 });
 
-async function installMockSession(page: Page, requests: string[], cashGate?: Promise<void>, closedTours: readonly string[] = []) {
+async function installMockSession(page: Page, requests: string[], cashGate?: Promise<void>, closedTours: readonly string[] = [], registrationGate?: Promise<void>) {
   await page.addInitScript(({ session, sessionExpiry, sessionToken }) => {
     localStorage.setItem("sb-127-auth-token", JSON.stringify({
       access_token: sessionToken, refresh_token: "mock-refresh-token",
@@ -48,6 +48,7 @@ async function installMockSession(page: Page, requests: string[], cashGate?: Pro
     if (path.endsWith("/rpc/get_my_ops_global_capability")) return json([{ is_super_admin: false }]);
     if (path.endsWith("/clubs")) return json([{ id: clubId, name: "CLB TEST" }]);
     if (path.endsWith("/tournaments") && url.searchParams.get("select") === "id,status,live_status,registration_closed_at,deleted_at") {
+      if (registrationGate) await registrationGate;
       const id = url.searchParams.get("id")?.replace(/^eq\./u, "");
       return json([tourA,tourB].includes(id ?? "") ? {
         id, status: "registering", live_status: "registering", deleted_at: null,
@@ -146,12 +147,15 @@ test("Tour B scan opens its registration without changing serving Tour A", async
   expect(cashBodies[0]).toMatchObject({ registration_id: registrationB, tournament_id: tourB });
 });
 
-test("cash double-click sends one server intent and cannot switch tours in flight", async ({ page }) => {
+for (const delayedRegistration of [false, true]) {
+test(`cash double-click sends one server intent and cannot switch tours in flight${delayedRegistration ? " after delayed registration gate" : ""}`, async ({ page }) => {
   const requests: string[] = [];
   const cashBodies: Array<{ registration_id: string; tournament_id: string; amount: number; request_id: string }> = [];
   let releaseCash!: () => void;
   const cashGate = new Promise<void>((resolve) => { releaseCash = resolve; });
-  await installMockSession(page, requests, cashGate);
+  let releaseRegistration!: () => void;
+  const registrationGate = delayedRegistration ? new Promise<void>((resolve) => { releaseRegistration = resolve; }) : undefined;
+  await installMockSession(page, requests, cashGate, [], registrationGate);
   page.on("request", (request) => {
     if (request.url().endsWith("/rpc/resolve_cashier_cash_buyin_intent_v1")) {
       cashBodies.push(request.postDataJSON().p_intent);
@@ -162,7 +166,14 @@ test("cash double-click sends one server intent and cannot switch tours in fligh
   await page.getByRole("button", { name: /Tour A · 10:00/ }).first().click();
   await page.getByRole("button", { name: new RegExp(playerA) }).click();
   await expect(page.getByRole("dialog", { name: new RegExp(playerA) })).toBeVisible();
-  await page.getByRole("button", { name: "Ghi nhận tiền mặt" }).evaluate((button: HTMLButtonElement) => {
+  const cashButton = page.getByRole("button", { name: "Ghi nhận tiền mặt" });
+  if (delayedRegistration) {
+    await expect(cashButton).toBeDisabled();
+    expect(cashBodies).toHaveLength(0);
+    releaseRegistration();
+  }
+  await expect(cashButton).toBeEnabled();
+  await cashButton.evaluate((button: HTMLButtonElement) => {
     button.click();
     button.click();
   });
@@ -178,6 +189,7 @@ test("cash double-click sends one server intent and cannot switch tours in fligh
   expect(cashBodies[0]).toMatchObject({ registration_id: registrationA, tournament_id: tourA, amount: 6_600_000 });
   expect(cashBodies[0].request_id).toMatch(/^[0-9a-f-]{36}$/u);
 });
+}
 
 test("cross-tour registration uses its own closed gate while serving tour stays open", async ({ page }) => {
   const requests: string[] = [];
