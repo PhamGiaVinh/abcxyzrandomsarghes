@@ -24,6 +24,7 @@ import {
 import { solveRotationPlan } from "../../_shared/rotationSolver.ts";
 import { getDealerOperationalTables } from "../../_shared/dealerOperationalTables.ts";
 import { SWING_POLICY } from "../../_shared/swingPolicy.ts";
+import { computeVerifiedSwingDuration } from "../../_shared/computeSwingDuration.ts";
 import {
   getFeatureTablePoolsByTable,
   getFeatureTablePoolsByTableWithStatus,
@@ -54,6 +55,7 @@ export interface PassRContext {
   minInterSwingRestMinutes: number;
   clubBreakDurationMinutes: number;
   swingDurationMinutes: number;
+  autoAdjustDuration?: boolean;
   tierAMinBuyin: number;
   tierBMinBuyin: number;
   requiredGameTypes: string[];
@@ -363,12 +365,19 @@ async function reconcileAndAdopt(
 
 // ─── Build solver inputs ─────────────────────────────────────────────────────
 
-function buildSolverTables(
+async function buildSolverTables(
   assignments: ActiveAssignmentRow[],
   tournamentInfo: Map<string, { tournamentId: string; tournamentName: string | null; buyIn: number | null }>,
   ctx: PassRContext,
-  featurePoolMap?: Map<string, Set<string>>,
-): RotationPlanTable[] {
+  featurePoolMap: Map<string, Set<string>> | undefined,
+  admin: any,
+): Promise<RotationPlanTable[]> {
+  const duration = await computeVerifiedSwingDuration(admin, ctx.clubId, {
+    swing_duration_minutes: ctx.swingDurationMinutes,
+    auto_adjust_duration: ctx.autoAdjustDuration ?? false,
+    // Current compute reads fixed policy or the RPC; this bound is unused.
+    min_duration: 15,
+  });
   return assignments.map((a) => {
     const tinfo = tournamentInfo.get(a.table_id);
     const requiredTier =
@@ -390,7 +399,7 @@ function buildSolverTables(
         : undefined,
       assignedAtMs: new Date(a.assigned_at).getTime(),
       swingDueAtMs: new Date(a.swing_due_at).getTime(),
-      swingDurationMs: Math.max(1, ctx.swingDurationMinutes) * 60_000,
+      swingDurationMs: duration.durationMinutes * 60_000,
       requiredTier,
       tournamentId: tinfo?.tournamentId ?? null,
       tournamentName: tinfo?.tournamentName ?? null,
@@ -708,7 +717,7 @@ export async function passRRotationPlanner(
       return result;
     }
     const plan = solveRotationPlan(
-      buildSolverTables(assignments, tournamentInfo, ctx, featurePoolMap),
+      await buildSolverTables(assignments, tournamentInfo, ctx, featurePoolMap, admin),
       candidates,
       {
         nowMs: Date.now(),
@@ -794,6 +803,11 @@ export async function passRRotationPlanner(
     );
     return result;
   } catch (err: any) {
+    if (err?.message === "periodic_swing_duration_unverified") {
+      // The main worker must abort this club tick, including execution of old
+      // announced slots, when its current duration policy is unavailable.
+      throw new CandidateSnapshotFailure("query_failed", "periodic_swing_duration_unverified");
+    }
     result.errors.push({ scope: "passR", error: err?.message ?? String(err) });
     result.solverDurationMs = Date.now() - started;
     console.error("[Pass R] ❌ fatal:", err?.message ?? err);
@@ -889,7 +903,7 @@ export async function replanSingleTable(
     const featurePoolMap = await getFeatureTablePoolsByTable(admin, [a.table_id]); // Patch 5c
     const reservedDealerIds = [...await getReservedDealerIds(admin)]; // Patch 5d
     const plan = solveRotationPlan(
-      buildSolverTables([a as ActiveAssignmentRow], tournamentInfo, ctx, featurePoolMap),
+      await buildSolverTables([a as ActiveAssignmentRow], tournamentInfo, ctx, featurePoolMap, admin),
       candidates,
       {
         nowMs: Date.now(),

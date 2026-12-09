@@ -8,7 +8,7 @@ import {
 import { loadScheduledArrivalEligibility } from "./scheduledArrivalEligibility.ts";
 import { solveScheduledRotationForecast } from "./scheduledRotationForecast.ts";
 import { SWING_POLICY } from "./swingPolicy.ts";
-import { computeSwingDuration } from "./computeSwingDuration.ts";
+import { computeVerifiedSwingDuration } from "./computeSwingDuration.ts";
 
 const unavailable = (): never => {
   throw new Error("scheduled_rotation_snapshot_unavailable");
@@ -81,13 +81,7 @@ export async function loadScheduledRotationForecast(
       // fills use a different per-table override route and cannot supply the
       // duration for these projected rounds. The forecast must also refuse an
       // unverified dynamic read rather than presenting a fixed fallback as fact.
-      const duration = await computeSwingDuration({
-        rpc: async (name: string, args: Record<string, unknown>) => {
-          const result = await admin.rpc(name, args);
-          if (result.error || !Number.isSafeInteger(result.data) || result.data <= 0) return unavailable();
-          return result;
-        },
-      }, clubId, {
+      const duration = await computeVerifiedSwingDuration(admin, clubId, {
         swing_duration_minutes: config.swingDurationMinutes,
         auto_adjust_duration: config.autoAdjustDuration,
         // Current computeSwingDuration reads only the fixed duration/auto flag
@@ -96,7 +90,6 @@ export async function loadScheduledRotationForecast(
         min_duration: data ? 30 : 15,
         max_duration: config.maxDuration,
       });
-      if (!Number.isSafeInteger(duration.durationMinutes) || duration.durationMinutes <= 0) return unavailable();
       return { ...config, configuredSwingDurationMinutes: config.swingDurationMinutes, swingDurationMinutes: duration.durationMinutes };
     };
     const config = await readConfig();

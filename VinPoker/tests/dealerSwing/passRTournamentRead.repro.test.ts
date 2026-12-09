@@ -314,7 +314,7 @@ it('isolates a legacy row and still admits the valid table to reconciliation',as
  expect(result.errors).toContainEqual({scope:'table:physical-b',error:'rotation_assignment_session_missing'});
  expect(result.errors).toContainEqual({scope:'passR',error:'test_boundary_after_reconcile'});
 });
-it.each(['accepted','rejected','legacy','malformed'] as const)('handles commit receipt=%s',async(mode)=>{
+it.each(['accepted','rejected','legacy','malformed','duration-unavailable'] as const)('handles commit receipt=%s',async(mode)=>{
  const rejected=mode==='rejected';
  const entryStart=source.indexOf('export async function passRRotationPlanner(');
  const entryEnd=source.indexOf('// ─── replanSingleTable',entryStart);
@@ -327,16 +327,21 @@ it.each(['accepted','rejected','legacy','malformed'] as const)('handles commit r
   {rejected_table_ids:mode==='malformed'?null:rejected?['physical-a']:[]})},error:null}));
  const supply=vi.fn(async(_admin:unknown,_club:string,_options:{excludeAttendanceIds:Set<string>})=>({status:'ok',supply:[]}));
  const announce=vi.fn(async(_admin:unknown,_ctx:unknown,_assignments:unknown[])=>({locked:0,errors:[]}));
+ const solve=vi.fn((tables:unknown)=>{expect(Array.isArray(tables)).toBe(true);return {rows:[]};});
  const names=['getDealerOperationalTables','fetchActiveAssignments','fetchLiveScheduleRows','fetchTournamentInfo','reconcileAndAdopt',
   'markOvertime','buildRotationSupply','getFeatureTablePoolsByTableWithStatus','getReservedDealerIds',
   'solveRotationPlan','buildSolverTables','announceDueSlots','rowToJson','SWING_POLICY','ANNOUNCE_LEAD_MS',
-  'SOLVER_VERSION','console','crypto'];
+  'SOLVER_VERSION','console','crypto','CandidateSnapshotFailure'];
  const values=[operationalInventory,async()=>[assignment,invalid],async()=>[],read,async()=>({adopted:0,cancelled:0}),
   async()=>0,supply,async()=>({status:'ok',pools:new Map()}),async()=>new Set(),
-  ()=>({rows:[]}),()=>[],announce,(row:unknown)=>row,{rest:{executeMinRestFloorMinutes:15}},180000,
-  'test',{log:vi.fn(),warn:vi.fn(),error:vi.fn()},{randomUUID:()=> 'run-test'}];
+  solve,async()=>{if(mode==='duration-unavailable')throw Error('periodic_swing_duration_unverified');return [];},announce,(row:unknown)=>row,{rest:{executeMinRestFloorMinutes:15}},180000,
+  'test',{log:vi.fn(),warn:vi.fn(),error:vi.fn()},{randomUUID:()=> 'run-test'},CandidateSnapshotFailure];
  const planner=new Function(...names,`${entry};return passRRotationPlanner;`)(...values);
  const admin={...client(),rpc};
+ if(mode==='duration-unavailable'){
+  await expect(planner(admin,{clubId:'club-a',cycleExcludedIds:new Set()})).rejects.toMatchObject({status:'query_failed',errorCode:'periodic_swing_duration_unverified'});
+  expect(solve).not.toHaveBeenCalled();expect(rpc).not.toHaveBeenCalled();expect(announce).not.toHaveBeenCalled();return;
+ }
  const result=await planner(admin,{clubId:'club-a',cycleExcludedIds:new Set(['previously-excluded'])});
  expect(result.errors).toEqual([
   {scope:'table:physical-b',error:'rotation_assignment_session_missing'},
@@ -349,6 +354,36 @@ it.each(['accepted','rejected','legacy','malformed'] as const)('handles commit r
  expect(supply.mock.calls[0][2].excludeAttendanceIds).toEqual(new Set(['previously-excluded','blocked-out','blocked-in']));
  if(mode==='malformed') expect(announce).not.toHaveBeenCalled();
  else expect(announce.mock.calls[0][2]).toEqual(rejected?[]:[assignment]);
+});
+
+it.each([true,false])('actual periodic table builder uses verified executor timing, dynamic=%s',async(autoAdjustDuration)=>{
+ const ast=ts.createSourceFile('passR.ts',source,ts.ScriptTarget.Latest,true);
+ const node=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='buildSolverTables');
+ if(!node)throw Error('actual solver table builder missing');
+ const body=ts.transpileModule(node.getText(ast),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+ const duration=vi.fn(async()=>({durationMinutes:autoAdjustDuration?45:30}));
+ const build=new Function('tierForBuyIn','tourTierFallback','computeVerifiedSwingDuration',body+';return buildSolverTables;')(()=>null,()=>null,duration);
+ const a={id:'assignment',table_id:'table',attendance_id:'out',assigned_at:'2026-12-09T10:00:00Z',swing_due_at:'2026-12-09T10:30:00Z',pre_assigned_attendance_id:null,planned_relief_at:null};
+ const before=JSON.stringify(a),admin={rpc:vi.fn()},ctx={clubId:'club',swingDurationMinutes:30,autoAdjustDuration};
+ const tables=await build([a],new Map(),ctx,new Map(),admin);
+ expect(tables[0].swingDurationMs).toBe((autoAdjustDuration?45:30)*60000);
+ expect(duration).toHaveBeenCalledExactlyOnceWith(admin,'club',expect.objectContaining({swing_duration_minutes:30,auto_adjust_duration:autoAdjustDuration}));
+ expect(tables[0].swingDueAtMs).toBe(Date.parse(a.swing_due_at));expect(JSON.stringify(a)).toBe(before);
+});
+it('actual periodic table builder refuses unverifiable duration before solving',async()=>{
+ const ast=ts.createSourceFile('passR.ts',source,ts.ScriptTarget.Latest,true),node=ast.statements.find(n=>ts.isFunctionDeclaration(n)&&n.name?.text==='buildSolverTables');
+ if(!node)throw Error('actual solver table builder missing');
+ const body=ts.transpileModule(node.getText(ast),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+ const build=new Function('tierForBuyIn','tourTierFallback','computeVerifiedSwingDuration',body+';return buildSolverTables;')(()=>null,()=>null,vi.fn(async()=>{throw Error('periodic_swing_duration_unverified');}));
+ await expect(build([] ,new Map(),{clubId:'club',swingDurationMinutes:30,autoAdjustDuration:true},new Map(),{})).rejects.toThrow('periodic_swing_duration_unverified');
+});
+it.each([true,false])('actual worker context forwards dynamic execution mode=%s',auto_adjust_duration=>{
+ const ast=ts.createSourceFile('worker.ts',workerSource,ts.ScriptTarget.Latest,true);let declaration:ts.VariableDeclaration|undefined;
+ const visit=(n:ts.Node)=>{if(ts.isVariableDeclaration(n)&&n.name.getText(ast)==='passRCtx')declaration=n;ts.forEachChild(n,visit);};visit(ast);
+ if(!declaration?.initializer)throw Error('actual worker PassR context missing');
+ const js=ts.transpileModule('const passRCtx='+declaration.initializer.getText(ast)+';return passRCtx;',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
+ const context=new Function('cid','clubZone','pass2ChatId','botToken','cycleExcludedIds','required_game_types','clubCfg',js)('club',null,null,null,new Set(),[],{swing_duration_minutes:30,auto_adjust_duration});
+ expect(context.autoAdjustDuration).toBe(auto_adjust_duration);
 });
 it('announces a retained unchanged prediction from an earlier plan run',async()=>{
  const first=source.indexOf('async function announceDueSlots(');

@@ -2309,6 +2309,7 @@ if (tier2Count > 0) {
           minInterSwingRestMinutes: clubCfg.min_inter_swing_rest_minutes,
           clubBreakDurationMinutes: clubCfg.break_duration_minutes,
           swingDurationMinutes: clubCfg.swing_duration_minutes,
+          autoAdjustDuration: clubCfg.auto_adjust_duration,
           tierAMinBuyin: clubCfg.tier_a_min_buyin,
           tierBMinBuyin: clubCfg.tier_b_min_buyin,
           requiredGameTypes: required_game_types,
