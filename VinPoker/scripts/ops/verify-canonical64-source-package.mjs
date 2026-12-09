@@ -1,0 +1,69 @@
+// Read-only source qualification. This never authorizes or executes migrations.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve, dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createHash} from 'node:crypto';
+import {normalizedSqlSha256, readMigrationRows} from '../security/check-migration-control.mjs';
+
+const root=resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const file=resolve(root,'VinPoker/scripts/ops/canonical64-source-package.manifest.json');
+const manifest=JSON.parse(readFileSync(file,'utf8'));
+assert.equal(manifest.kind,'canonical64-source-qualification-package');
+assert.equal(manifest.productionApproved,false);
+assert.equal(manifest.productionApplied,false);
+assert.equal(manifest.automaticExecutionAllowed,false);
+assert.equal(manifest.canonical64.length,64);
+assert.equal(new Set(manifest.canonical64.map(x=>x.version)).size,64);
+assert.equal(manifest.v04Finance67.files.length,67);
+
+for(const row of manifest.canonical64){
+  assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.path),'utf8')),
+    row.normalizedSqlSha256,`canonical source drift: ${row.path}`);
+}
+for(const row of manifest.v04Finance67.files){
+  assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.path),'utf8')),
+    row.normalizedSqlSha256,`qualified V04 source drift: ${row.path}`);
+}
+for(const row of manifest.requiredCorrections){
+  assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.path),'utf8')),
+    row.sha256,`required correction drift: ${row.path}`);
+}
+const excluded=manifest.originalPrepared421Excluded;
+assert.equal(excluded.neverApply,true);
+assert.equal(createHash('sha256').update(readFileSync(resolve(root,excluded.path))).digest('hex'),excluded.sha256);
+
+const current=readMigrationRows([
+  resolve(root,'VinPoker/supabase/migrations'),
+  resolve(root,'VinPoker/supabase/pending-migrations'),
+]);
+for(const row of manifest.canonical64){
+  const matches=current.filter(x=>x.version===row.version);
+  assert.equal(matches.length,1,`canonical version missing or duplicated: ${row.version}`);
+  assert.equal(matches[0].normalizedSqlSha256,row.normalizedSqlSha256);
+}
+assert(!current.some(x=>x.normalizedSqlSha256===excluded.sha256), 'excluded old421 is executable');
+
+// Names are review hints only. Dynamic function patches and table/constraint
+// changes require actual isolated composition; this is not an apply-order solver.
+const names=path=>[...readFileSync(resolve(root,path),'utf8').matchAll(
+  /CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+((?:"[^"\r\n]+"|[a-z_][a-z0-9_]*)\s*\.\s*(?:"[^"\r\n]+"|[a-z_][a-z0-9_]*))\s*\(/gi,
+)].map(x=>x[1].replace(/["\s]/g,'').toLowerCase());
+const canonical=new Map();
+for(const row of manifest.canonical64)for(const name of names(row.path)){
+  canonical.set(name,[...(canonical.get(name)??[]),row.version]);
+}
+const overlap=[];
+for(const row of manifest.v04Finance67.files)for(const name of names(row.path)){
+  if(canonical.has(name))overlap.push({functionName:name,canonicalVersions:canonical.get(name),v04Path:row.path});
+}
+console.log(JSON.stringify({
+  status:'SOURCE_BINDINGS_VERIFIED_RUNTIME_COMPOSITION_PENDING',
+  canonicalSources:64,v04FinanceSources:67,requiredCorrections:manifest.requiredCorrections.length,
+  excludedPrepared421:true,currentCanonicalVersionCollisions:0,
+  originalCommittedSources:manifest.originalQualification.committedSources,
+  originalQualifiedUncommittedSources:manifest.originalQualification.qualifiedUncommittedFreezeSources,
+  explicitFunctionOverlapReviewHints:overlap,
+  runtimeCompositionQualified:false,productionReady:false,
+  unresolved:manifest.unresolved,
+},null,2));
