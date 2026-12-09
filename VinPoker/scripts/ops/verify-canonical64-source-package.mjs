@@ -28,6 +28,11 @@ for(const row of manifest.v04Finance67.files){
 for(const row of manifest.requiredCorrections){
   assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.path),'utf8')),
     row.sha256,`required correction drift: ${row.path}`);
+  if(row.recoveryPath || row.recoverySha256){
+    assert.match(row.recoveryPath,/^VinPoker\/supabase\/pending-migrations\/recovery\/\d{14}_[a-z0-9_]+\.rollback\.sql$/);
+    assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.recoveryPath),'utf8')),
+      row.recoverySha256,`required recovery drift: ${row.recoveryPath}`);
+  }
 }
 const excluded=manifest.originalPrepared421Excluded;
 assert.equal(excluded.neverApply,true);
