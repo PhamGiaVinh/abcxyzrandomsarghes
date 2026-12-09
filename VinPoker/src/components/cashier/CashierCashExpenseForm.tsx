@@ -16,6 +16,8 @@ const fields=z.object({shiftId:z.string().uuid(),category:z.custom<ExpenseCatego
 const intentSchema=z.object({version:z.literal(1),actor:z.string().uuid(),club:z.string().uuid(),request:z.string().uuid(),fields}).strict();
 const receiptSchema=z.object({status:z.literal('ok'),idempotent:z.boolean(),expense_id:z.string().uuid(),request_id:z.string().uuid(),
   shift_id:z.string().uuid(),amount_vnd:z.number().int().safe().positive(),paid_at:z.string().datetime({offset:true})});
+const expenseSchema=z.object({id:z.string().uuid(),category:fields.shape.category,amount_vnd:z.number().int().safe().positive(),
+  incurred_at:z.string().datetime({offset:true}),description:z.string().nullable(),payment_status:z.literal('paid'),payment_source:z.literal('cash')});
 type Intent=z.infer<typeof intentSchema>;
 type Receipt=z.infer<typeof receiptSchema>;
 type Props={actorId:string;clubId:string;clubName:string;sessionEpoch:number;shiftId:string|null;shiftOpenedAt:string|null;disabled?:boolean;
@@ -37,11 +39,35 @@ function ScopedCashExpense({actorId,clubId,clubName,shiftId,shiftOpenedAt,disabl
   const [amount,setAmount]=useState(''),[category,setCategory]=useState<ExpenseCategory>('misc');
   const [date,setDate]=useState(financeBusinessToday),[description,setDescription]=useState('');
   const [busy,setBusy]=useState(false),[receipt,setReceipt]=useState<(Receipt&{incurredAt:string})|null>(null);
+  const [viewOpen,setViewOpen]=useState(false),[viewBusy,setViewBusy]=useState(false),[viewError,setViewError]=useState(false);
+  const [expense,setExpense]=useState<z.infer<typeof expenseSchema>|null>(null);
+  const readFlight=useRef(false);
   const flight=useRef(false),alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const clear=(intent:Intent)=>{const raw=sessionStorage.getItem(key);
     if(raw!==null&&raw!==JSON.stringify(intent))throw Error(unknown);
     sessionStorage.removeItem(key);if(sessionStorage.getItem(key)!==null)throw Error(unknown);};
+
+  async function viewReceipt(){
+    if(!receipt||readFlight.current)return;
+    readFlight.current=true;setViewOpen(true);setViewBusy(true);setViewError(false);setExpense(null);
+    try{
+      const [year,month]=receipt.incurredAt.slice(0,7).split('-').map(Number);
+      const from=new Date(Date.UTC(year,month-1,1)-7*60*60*1000).toISOString();
+      const to=new Date(Date.UTC(year,month,1)-7*60*60*1000).toISOString();
+      const response=await waitForManualPlayerResponse(rpc('get_club_expenses',{p_club_id:clubId,p_from:from,p_to:to}));
+      if(!alive.current)return;
+      if(response.error)throw response.error;
+      const packet=z.object({club_id:z.string(),from:z.string(),to:z.string(),rows:z.array(z.unknown())}).parse(response.data);
+      if(packet.club_id!==clubId||Date.parse(packet.from)!==Date.parse(from)||Date.parse(packet.to)!==Date.parse(to))throw Error('EXPENSE_SCOPE');
+      const matches=packet.rows.filter(row=>row&&typeof row==='object'&&'id'in row&&row.id===receipt.expense_id);
+      if(matches.length!==1)throw Error('EXPENSE_RECEIPT');
+      const row=expenseSchema.parse(matches[0]);
+      if(row.amount_vnd!==receipt.amount_vnd||Date.parse(row.incurred_at)!==Date.parse(receipt.incurredAt))throw Error('EXPENSE_RECEIPT');
+      setExpense(row);
+    }catch{if(alive.current)setViewError(true);}
+    finally{readFlight.current=false;if(alive.current)setViewBusy(false);}
+  }
 
   async function submit(retry?:Intent){
     if(flight.current||disabled||initial.error)return;
@@ -86,7 +112,7 @@ function ScopedCashExpense({actorId,clubId,clubName,shiftId,shiftOpenedAt,disabl
     <p className="text-[#a9baae]">{clubName} · {t('cashierCashExpense.explainer','Ghi khoản chi phí đã trả từ ca két đang mở. Máy chủ xác minh tiền và chứng từ.')}</p>
     {error&&<p role="alert" className="text-amber-200">{error}</p>}
     {receipt&&<p role="status" className="break-all text-emerald-200">{t('cashierCashExpense.saved','Đã ghi chứng từ chi')}: {receipt.expense_id} · {formatVND(receipt.amount_vnd)}.
-      {' '}<a className="underline" href={'/club/admin/expenses?'+new URLSearchParams({club:clubId,month:receipt.incurredAt.slice(0,7)})}>{t('cashierCashExpense.ledger','Mở sổ chi phí')}</a></p>}
+      {' '}<Button variant="outline" disabled={viewBusy} onClick={()=>void viewReceipt()}>{t('cashierCashExpense.ledger','Xem chứng từ')}</Button></p>}
     {pending?<div className="space-y-2">
       <p>{t('cashierCashExpense.pending','Khoản chi đang chờ xác minh')}: {formatVND(pending.fields.amount)} · {t(`cashierCashExpense.categories.${pending.fields.category}`,EXPENSE_CATEGORY_LABELS[pending.fields.category])} · {pending.fields.description}</p>
       <Button disabled={busy||disabled} onClick={()=>void submit(pending)}>{t('cashierCashExpense.retry','Kiểm tra / ghi nhận lại khoản chi')}</Button>
@@ -109,9 +135,16 @@ function ScopedCashExpense({actorId,clubId,clubName,shiftId,shiftOpenedAt,disabl
     </form>}
     <Dialog open={!!confirm} onOpenChange={value=>{if(!value)setConfirm(null);}}><DialogContent><DialogHeader>
       <DialogTitle>{t('cashierCashExpense.confirmTitle','Xác nhận chi từ két')}</DialogTitle>
-      <DialogDescription>{clubName} · {confirm&&formatVND(confirm.amount)} · {confirm&&t(`cashierCashExpense.categories.${confirm.category}`,EXPENSE_CATEGORY_LABELS[confirm.category])}</DialogDescription>
-      </DialogHeader><p>{confirm?.description}</p><p>{t('cashierCashExpense.confirmHint','Chỉ xác nhận khoản tiền đã chi. Ghi lại cùng yêu cầu nếu chưa nhận được phản hồi; không chi tiền lần nữa.')}</p>
+      <DialogDescription>{clubName} · {clubId.slice(0,8)} · {confirm&&formatVND(confirm.amount)} · {confirm&&t(`cashierCashExpense.categories.${confirm.category}`,EXPENSE_CATEGORY_LABELS[confirm.category])}</DialogDescription>
+      </DialogHeader><p className="break-all">{t('cashierCashExpense.shiftRef','Mã ca két')}: {confirm?.shiftId}</p><p>{confirm?.description}</p><p>{t('cashierCashExpense.confirmHint','Chỉ xác nhận khoản tiền đã chi. Ghi lại cùng yêu cầu nếu chưa nhận được phản hồi; không chi tiền lần nữa.')}</p>
       <Button disabled={busy||disabled} onClick={()=>void submit()}>{t('cashierCashExpense.confirm','Xác nhận đã chi')}</Button>
+    </DialogContent></Dialog>
+    <Dialog open={viewOpen} onOpenChange={setViewOpen}><DialogContent><DialogHeader>
+      <DialogTitle>{t('cashierCashExpense.ledger','Xem chứng từ')}</DialogTitle><DialogDescription>{clubName} · {clubId.slice(0,8)}</DialogDescription>
+    </DialogHeader>
+      {viewBusy&&<p role="status">{t('cashierCashExpense.loading','Đang đọc chứng từ…')}</p>}
+      {viewError&&<div role="alert"><p>{t('cashierCashExpense.readError','Chưa đọc được chứng từ. Khoản chi đã xác nhận vẫn được giữ nguyên; không chi lại.')}</p><Button onClick={()=>void viewReceipt()}>{t('cashierCashExpense.readAgain','Đọc lại chứng từ')}</Button></div>}
+      {expense&&<div className="space-y-2"><p className="break-all">{expense.id}</p><p>{formatVND(expense.amount_vnd)} · {t(`cashierCashExpense.categories.${expense.category}`,EXPENSE_CATEGORY_LABELS[expense.category])}</p><p>{expense.incurred_at.slice(0,10)}</p><p className="break-words">{expense.description}</p><p className="break-all">{t('cashierCashExpense.shiftRef','Mã ca két')}: {receipt?.shift_id}</p></div>}
     </DialogContent></Dialog>
   </section>;
 }

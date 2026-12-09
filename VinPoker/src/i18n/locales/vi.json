@@ -4027,7 +4027,7 @@
     "title": "Chi phí từ két",
     "explainer": "Ghi khoản chi phí đã trả từ ca két đang mở. Máy chủ xác minh tiền và chứng từ.",
     "saved": "Đã ghi chứng từ chi",
-    "ledger": "Mở sổ chi phí",
+    "ledger": "Xem chứng từ",
     "pending": "Khoản chi đang chờ xác minh",
     "retry": "Kiểm tra / ghi nhận lại khoản chi",
     "invalid": "Nhập số tiền nguyên dương và ngày hợp lệ.",
@@ -4049,6 +4049,10 @@
       "maintenance": "Bảo trì",
       "tax_fee": "Thuế/phí",
       "misc": "Khác"
-    }
+    },
+    "shiftRef": "Mã ca két",
+    "loading": "Đang đọc chứng từ…",
+    "readError": "Chưa đọc được chứng từ. Khoản chi đã xác nhận vẫn được giữ nguyên; không chi lại.",
+    "readAgain": "Đọc lại chứng từ"
   }
 }

@@ -4025,7 +4025,7 @@
     "unknown": "This expense is not yet verified. Do not hand over cash again; check using the saved request.",
     "explainer": "Record an expense paid from the open till. The server verifies the money and receipt.",
     "saved": "Expense receipt recorded",
-    "ledger": "Open expense ledger",
+    "ledger": "View receipt",
     "pending": "Expense awaiting verification",
     "retry": "Check / record the same expense",
     "shiftChanged": "The till shift has changed. Review it before recording.",
@@ -4049,6 +4049,10 @@
       "maintenance": "Maintenance",
       "tax_fee": "Taxes / fees",
       "misc": "Other"
-    }
+    },
+    "shiftRef": "Till shift reference",
+    "loading": "Reading receipt…",
+    "readError": "The receipt is unavailable. The confirmed expense is retained; do not pay again.",
+    "readAgain": "Read receipt again"
   }
 }
