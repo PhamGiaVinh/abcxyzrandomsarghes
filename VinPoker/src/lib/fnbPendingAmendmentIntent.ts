@@ -35,8 +35,33 @@ export function parseFnbPendingAmendmentQuote(raw:unknown,scope:{actorId:string;
  {quote:FnbPaymentQuote;amendment_revision:number}{
  if(!object(raw)||!keys(raw,['quote','amendment_revision'])||!integer(raw.amendment_revision))throw Error('FNB_AMEND_QUOTE_INVALID');
  const quote=parseFnbPaymentQuote(raw.quote,scope);
- if(quote.status!=='pending'||quote.source!=='counter'||quote.payment_method!=='cash')throw Error('FNB_AMEND_NOT_EDITABLE');
+ if(quote.status!=='pending'||!((quote.source==='counter'&&quote.payment_method==='cash')||(quote.source==='table'&&quote.payment_method==='bank_transfer')))throw Error('FNB_AMEND_NOT_EDITABLE');
  return{quote,amendment_revision:raw.amendment_revision};
+}
+export type FnbPendingBankPreview={quote_hash:string;amendment_revision:number;before_subtotal_vnd:number;after_subtotal_vnd:number;
+ after_lines:{menu_item_id:string;name_snapshot:string;qty:number;unit_price_snapshot:number}[]};
+export function parseFnbPendingBankPreview(raw:unknown,current:ReturnType<typeof parseFnbPendingAmendmentQuote>,desired:Line[]):FnbPendingBankPreview{
+ const invalid=()=>{throw Error('FNB_AMEND_QUOTE_INVALID');};const q=current.quote,bank=object(raw)?raw.bank:null;
+ if(!object(raw)||!keys(raw,['order_id','club_id','actor_id','session_id','amendment_revision','source','payment_method','customer_name','table_label','table_ref','player_ref',
+  'before_subtotal_vnd','after_subtotal_vnd','before_lines','after_lines','lines','reference_code','bank','quote_hash'])
+  ||q.source!=='table'||q.payment_method!=='bank_transfer'||raw.source!==q.source||raw.payment_method!==q.payment_method
+  ||raw.order_id!==q.order_id||raw.club_id!==q.club_id||raw.actor_id!==q.actor_id||raw.session_id!==q.session_id
+  ||raw.amendment_revision!==current.amendment_revision||!hash(raw.quote_hash)
+  ||raw.customer_name!==q.customer_name||raw.table_label!==q.table_label||raw.table_ref!==q.table_ref||raw.player_ref!==q.player_ref
+  ||raw.before_subtotal_vnd!==q.subtotal_vnd||!integer(raw.after_subtotal_vnd)||!Array.isArray(raw.after_lines)||!raw.after_lines.length
+  ||canonicalVoiceJson(raw.before_lines)!==canonicalVoiceJson(q.items)||typeof raw.reference_code!=='string'||!raw.reference_code.trim()
+  ||!object(bank)||!keys(bank,['bank_name','bank_bin','account_number','account_holder','qr_code_url'])
+  ||typeof bank.account_number!=='string'||!bank.account_number.trim()
+  ||['bank_name','bank_bin','account_holder','qr_code_url'].some(k=>bank[k]!==null&&typeof bank[k]!=='string'))return invalid();
+ if(canonicalVoiceJson(canonicalLines(raw.lines))!==canonicalVoiceJson(canonicalLines(desired)))return invalid();
+ let total=0;const prior=new Map(q.items.map(l=>[l.menu_item_id,l]));
+ for(const l of raw.after_lines){
+  if(!object(l)||!keys(l,['menu_item_id','name_snapshot','qty','unit_price_snapshot'])||!uuid(l.menu_item_id)||typeof l.name_snapshot!=='string'||!qty(l.qty)||!integer(l.unit_price_snapshot))return invalid();
+  const old=prior.get(l.menu_item_id);if(old&&(old.unit_price_snapshot!==l.unit_price_snapshot||old.name_snapshot!==l.name_snapshot))return invalid();
+  total+=l.qty*l.unit_price_snapshot;if(!Number.isSafeInteger(total))return invalid();
+ }
+ if(total!==raw.after_subtotal_vnd||canonicalVoiceJson(canonicalLines(raw.after_lines.map(l=>({menu_item_id:l.menu_item_id,qty:l.qty}))))!==canonicalVoiceJson(canonicalLines(desired)))return invalid();
+ return raw as unknown as FnbPendingBankPreview;
 }
 export function fnbPendingAmendmentWrite(i:FnbPendingAmendmentIntent,cancel=false){
  const normalized=parseFnbPendingAmendmentIntent(JSON.stringify(i),i.actorId,i.clubId,i.backend);
@@ -75,7 +100,7 @@ export function resolveFnbPendingAmendmentReceipt(i:FnbPendingAmendmentIntent,ra
  }else if(raw.status==='cancelled'||raw.status==='rejected'){
   if(raw.event_id!==null||raw.after_subtotal_vnd!==null||raw.before_lines!==null||raw.after_lines!==null
    ||raw.before_subtotal_vnd!==null&&!integer(raw.before_subtotal_vnd))return unknown;
-  if(raw.status==='cancelled'?raw.code!==null:typeof raw.code!=='string'||!['FNB_AMEND_NOT_EDITABLE','FNB_AMEND_STALE','FNB_AMEND_MENU_UNAVAILABLE','FNB_AMEND_NO_CHANGE'].includes(raw.code))return unknown;
+  if(raw.status==='cancelled'?raw.code!==null:typeof raw.code!=='string'||!['FNB_AMEND_NOT_EDITABLE','FNB_AMEND_STALE','FNB_AMEND_MENU_UNAVAILABLE','FNB_AMEND_NO_CHANGE','FNB_AMEND_BANK_RECONCILIATION_REQUIRED','FNB_AMEND_BANK_INSTRUCTION_UNAVAILABLE'].includes(raw.code))return unknown;
  }else return unknown;
  return{status:raw.status,receipt:raw as unknown as FnbPendingAmendmentReceipt};
 }

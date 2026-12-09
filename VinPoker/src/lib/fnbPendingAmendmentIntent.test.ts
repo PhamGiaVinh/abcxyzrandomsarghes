@@ -15,11 +15,19 @@ const receipt=()=>({status:'applied',actor_id:actor,club_id:club,order_id:order,
  after_lines:[{...quote().items[0],qty:1},{id:id(8),menu_item_id:id(6),name_snapshot:'TEST added item',qty:1,unit_price_snapshot:30000}]});
 class Store{values=new Map<string,string>();getItem(k:string){return this.values.get(k)??null;}setItem(k:string,v:string){this.values.set(k,v);}}
 describe('pending amendment trust boundary and durable original command',()=>{
- it('accepts only an editable server counter/cash quote with a safe revision',()=>{
+ it('accepts editable server quotes only for the admitted source/payment pair with a safe revision',()=>{
   expect(parseFnbPendingAmendmentQuote({quote:quote(),amendment_revision:0},{actorId:actor,clubId:club,orderId:order})).toEqual({quote:quote(),amendment_revision:0});
   for(const change of [{status:'paid',paid_at:'2026-12-09T00:00:00Z'},{source:'table'},{payment_method:'bank_transfer'},{club_id:id(99)}])
    expect(()=>parseFnbPendingAmendmentQuote({quote:{...quote(),...change},amendment_revision:0},{actorId:actor,clubId:club,orderId:order})).toThrow();
   expect(()=>parseFnbPendingAmendmentQuote({quote:quote(),amendment_revision:0.5},{actorId:actor,clubId:club,orderId:order})).toThrow();
+ });
+ it('accepts a same-table bank quote while keeping unrelated source/payment pairs rejected',()=>{
+  const q={...quote(),source:'table',payment_method:'bank_transfer'};
+  expect(parseFnbPendingAmendmentQuote({quote:q,amendment_revision:1},{actorId:actor,clubId:club,orderId:order})).toEqual({quote:q,amendment_revision:1});
+ });
+ it.each(['FNB_AMEND_BANK_RECONCILIATION_REQUIRED','FNB_AMEND_BANK_INSTRUCTION_UNAVAILABLE'])('settles an immutable bank rejection %s without replaying writes',code=>{
+  const r={...receipt(),status:'rejected',event_id:null,code,before_subtotal_vnd:null,after_subtotal_vnd:null,before_lines:null,after_lines:null,amendment_revision:0};
+  expect(resolveFnbPendingAmendmentReceipt(parse(intent()),r)).toEqual({status:'rejected',receipt:r});
  });
  it('canonicalizes equivalent menu ordering and sends only server intent fields',()=>{
   const i=parse({...intent(),lines:[...intent().lines].reverse()});expect(i).toEqual(intent());

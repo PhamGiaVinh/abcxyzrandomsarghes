@@ -35,6 +35,10 @@ const receipt=(a:any)=>({status:'applied',actor_id:id(3),club_id:id(2),order_id:
 const args=()=>({p_order_id:id(1),p_request_id:id(9),p_quote_hash:original.quoteHash,p_expected_revision:0,p_lines:original.lines});
 const pay=()=>screen.getByRole('button',{name:'Thu tiền'});
 describe('counter same-order amendment handoff',()=>{
+ it('offers guest bank amendment without a cash-collection button',async()=>{
+  f.source='table';f.method='bank_transfer';render(<FnbCounter/>);
+  expect(await screen.findByRole('button',{name:'Sửa món'})).toBeEnabled();expect(screen.queryByRole('button',{name:'Thu tiền'})).toBeNull();expect(f.rpc).not.toHaveBeenCalled();
+ });
  beforeEach(()=>{localStorage.clear();vi.clearAllMocks();vi.stubEnv('VITE_SUPABASE_URL',backend);f.source='counter';f.method='cash';f.invalidate.mockResolvedValue(undefined);
   Object.defineProperty(navigator,'locks',{configurable:true,value:{request:vi.fn(async(_key:string,work:()=>unknown)=>work())}});
   let saved:unknown=null;

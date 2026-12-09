@@ -119,7 +119,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
     if(!current.current)return;
     setAmendOrderId(null);closePayment(false);
     await invalidate();if(!current.current)return;
-    if(receipt.status==='applied')toast.success('Đã lưu sửa món. Mở Thu tiền để tải báo giá mới.');
+    if(receipt.status==='applied')toast.success('Đã lưu sửa món. Kiểm tra đơn và chỉ dẫn thanh toán hiện tại trước khi thu tiền.');
     else if(receipt.status==='cancelled')toast.success('Đã bỏ yêu cầu sửa chưa ghi. Đơn vẫn giữ nguyên.');
     else toast.error(mapFnbError(receipt.code));
   },()=>{if(current.current){setAmendOrderId(null);closePayment(false);setPaymentDenied(true);}});
@@ -214,6 +214,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   };
 
   const payPending = (ord: FnbOrder) => {
+    if(ord.payment_method==='bank_transfer')return;
     void loadQuote(ord.id);
   };
 
@@ -297,11 +298,11 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
                 <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id || amendmentBlocks(o.id)} onClick={() => cancel(o.id, "Huỷ tại quầy")}>
                   <X className="w-3.5 h-3.5 mr-1" /> Huỷ
                 </Button>
-                {o.source==='counter'&&o.payment_method==='cash'&&<Button size="sm" variant="outline" disabled={!canPay||busyId===o.id||amendment.busy||amendment.blocked||!!amendment.pending||paying}
+                {((o.source==='counter'&&o.payment_method==='cash')||(o.source==='table'&&o.payment_method==='bank_transfer'))&&<Button size="sm" variant="outline" disabled={!canPay||busyId===o.id||amendment.busy||amendment.blocked||!!amendment.pending||paying}
                   onClick={()=>{if(canPay&&!amendment.busy&&!amendment.blocked&&!amendment.pending&&!paymentWriting.current){closePayment(false);setAmendOrderId(o.id);}}}>Sửa món</Button>}
-                <Button size="sm" className="bg-success hover:bg-success/90 text-success-foreground" disabled={!canPay || busyId === o.id || amendmentBlocks(o.id)} onClick={() => payPending(o)}>
+                {o.payment_method!=='bank_transfer'&&<Button size="sm" className="bg-success hover:bg-success/90 text-success-foreground" disabled={!canPay || busyId === o.id || amendmentBlocks(o.id)} onClick={() => payPending(o)}>
                   <Wallet className="w-3.5 h-3.5 mr-1" /> Thu tiền
-                </Button>
+                </Button>}
               </>
             )}
           </OrdersTab>

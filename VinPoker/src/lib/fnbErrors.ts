@@ -19,6 +19,8 @@ const VI: Record<string, string> = {
   FNB_AMEND_STALE: "Đơn hoặc báo giá đã thay đổi. Tải lại đơn trước khi gửi bản sửa mới.",
   FNB_AMEND_MENU_UNAVAILABLE: "Có món không còn bán hoặc không thuộc CLB này. Tải lại thực đơn để chọn lại.",
   FNB_AMEND_NO_CHANGE: "Số món và số lượng chưa thay đổi.",
+  FNB_AMEND_BANK_RECONCILIATION_REQUIRED: "Đơn đã có chứng từ ngân hàng cần đối chiếu. Nhờ nhân viên kiểm tra khoản chuyển trước khi sửa tiếp.",
+  FNB_AMEND_BANK_INSTRUCTION_UNAVAILABLE: "Chưa xác minh được chỉ dẫn chuyển khoản hiện tại. Giữ nguyên đơn và nhờ nhân viên kiểm tra.",
   FNB_AMEND_READ_UNAVAILABLE: "Chưa tải được đơn để sửa. Tải lại trước khi thao tác.",
   FNB_QUOTE_READ_UNKNOWN: "Chưa tải được báo giá hiện tại. Tải lại trước khi thu tiền.",
   FNB_QUOTE_CHANGED_DURING_PAYMENT: "Báo giá đã thay đổi; giao dịch chưa được ghi. Tải lại báo giá và xác nhận số tiền trước khi thu.",

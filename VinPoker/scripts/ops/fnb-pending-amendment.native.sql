@@ -75,7 +75,9 @@ DO $$BEGIN
  EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'FNB_AMEND_RECEIPT_IMMUTABLE'THEN RAISE;END IF;END;
  BEGIN DELETE FROM floor_private.fnb_pending_amend_receipts_v1;RAISE EXCEPTION 'receipt_delete_allowed';
  EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'FNB_AMEND_RECEIPT_IMMUTABLE'THEN RAISE;END IF;END;
- BEGIN TRUNCATE floor_private.fnb_pending_amend_receipts_v1;RAISE EXCEPTION 'receipt_truncate_allowed';
+ -- CASCADE also exercises the immutable trigger when a later instruction table
+ -- references these receipts; otherwise PostgreSQL rejects at the FK first.
+ BEGIN TRUNCATE floor_private.fnb_pending_amend_receipts_v1 CASCADE;RAISE EXCEPTION 'receipt_truncate_allowed';
  EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'FNB_AMEND_RECEIPT_IMMUTABLE'THEN RAISE;END IF;END;
  PERFORM pg_temp.amend_check(true,'receipt UPDATE DELETE TRUNCATE immutable');
 END $$;
