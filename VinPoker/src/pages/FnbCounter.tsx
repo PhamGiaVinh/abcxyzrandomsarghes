@@ -12,6 +12,8 @@ import { fnbOrderMutationOutcome, type FnbOrderMutationRpc } from "@/lib/fnbMuta
 import {parseFnbPaymentQuote,fnbQuotePaymentOutcome,type FnbPaymentQuote} from '@/lib/fnbPaymentQuote';
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import { useFnbCreateIntent } from "@/hooks/useFnbCreateIntent";
+import { useFnbPendingAmendment } from '@/hooks/useFnbPendingAmendment';
+import { FnbPendingAmendmentDialog } from '@/components/fnb/FnbPendingAmendmentDialog';
 import { fnbShiftBackend } from "@/lib/fnbShiftIntent";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import type { FnbCreatePayload } from "@/lib/fnbCreateIntent";
@@ -91,6 +93,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   const [quoteLoading,setQuoteLoading]=useState(false);
   const [quoteError,setQuoteError]=useState<string|null>(null);
   const [paymentDenied,setPaymentDenied]=useState(false);
+  const [amendOrderId,setAmendOrderId]=useState<string|null>(null);
   const quoteSequence=useRef(0),paymentWriting=useRef(false);
   const [payOpen, setPayOpen] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -112,8 +115,26 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
     setPayOpen(open);
     if(!open){quoteSequence.current++;setPayOrder(null);setPayTarget(null);setQuoteError(null);setQuoteLoading(false);}
   };
+  const amendment=useFnbPendingAmendment(actorId,activeClub,accessToken,async(_intent,receipt)=>{
+    if(!current.current)return;
+    setAmendOrderId(null);closePayment(false);
+    await invalidate();if(!current.current)return;
+    if(receipt.status==='applied')toast.success('Đã lưu sửa món. Mở Thu tiền để tải báo giá mới.');
+    else if(receipt.status==='cancelled')toast.success('Đã bỏ yêu cầu sửa chưa ghi. Đơn vẫn giữ nguyên.');
+    else toast.error(mapFnbError(receipt.code));
+  },()=>{if(current.current){setAmendOrderId(null);closePayment(false);setPaymentDenied(true);}});
+  const amendmentBlocks=(id:string)=>amendment.pending?.orderId===id||amendment.busy&&amendOrderId===id;
+  const amendmentRecovery=(amendment.pending||amendment.message)&&<Card role="alert" className="min-w-0 p-4 space-y-2 text-sm">
+    <p>{amendment.message??'Bản sửa chưa được đối chiếu. Giữ yêu cầu gốc trước khi thu tiền trên đơn này.'}</p>
+    {amendment.pending&&<><p className="break-all">Đơn: {amendment.pending.orderId}</p><p className="break-all">Mã sửa: {amendment.pending.requestId}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" className="min-h-11" disabled={amendment.busy||amendment.blocked} onClick={()=>void amendment.recover()}>Đối chiếu bản sửa</Button>
+        <Button variant="outline" className="min-h-11" disabled={!canPay||amendment.busy||amendment.blocked||amendment.readOnlyRecovery} onClick={()=>void amendment.retry()}>Gửi lại cùng bản sửa</Button>
+        <Button variant="outline" className="min-h-11" disabled={!canPay||amendment.busy||amendment.blocked||amendment.readOnlyRecovery} onClick={()=>void amendment.cancel()}>Bỏ yêu cầu sửa chưa ghi</Button>
+      </div><p className="text-xs text-muted-foreground">Bỏ yêu cầu chỉ ngăn bản sửa chưa ghi. Nếu đã lưu, hệ thống đối chiếu bản đó; không hủy đơn hoặc hoàn tiền.</p></>}
+  </Card>;
   const loadQuote=async(orderId:string)=>{
-    if(!canPay||paymentWriting.current||!accessToken)return;
+    if(!canPay||paymentWriting.current||!accessToken||amendmentBlocks(orderId))return;
     const sequence=++quoteSequence.current;setPayTarget(orderId);setPayOpen(true);setPayOrder(null);setQuoteError(null);setQuoteLoading(true);
     try{
       const {data,error}=await waitForManualPlayerResponse((supabase.rpc as unknown as QuoteRpc)('fnb_get_payment_quote_v1',{p_order_id:orderId})
@@ -152,7 +173,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   };
 
   const doPay = async () => {
-    if (!canPay||!payOrder||payOrder.status!=='pending'||quoteLoading||quoteError||paymentWriting.current||!accessToken) return;
+    if (!canPay||!payOrder||payOrder.status!=='pending'||quoteLoading||quoteError||paymentWriting.current||!accessToken||amendmentBlocks(payOrder.order_id)) return;
     const quote=payOrder;paymentWriting.current=true;
     setPaying(true);
     try {
@@ -197,6 +218,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   };
 
   const cancel = async (id: string, reason: string) => {
+    if(amendmentBlocks(id))return;
     setBusyId(id);
     try {
       const { data, error } = await (supabase.rpc as unknown as FnbOrderMutationRpc)("fnb_cancel_order", { p_order_id: id, p_reason: reason });
@@ -252,6 +274,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
           </div></>}
         {journal.pending&&<p className="text-xs text-muted-foreground">Hủy chỉ ngăn yêu cầu chưa ghi. Nếu đơn đã được ghi, hệ thống sẽ đối chiếu đơn đó, không hoàn tác hoặc tự thu tiền.</p>}
       </Card>}
+      {!amendOrderId&&amendmentRecovery}
 
       <Tabs defaultValue="new" className="w-full">
         <TabsList>
@@ -271,10 +294,12 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
           <OrdersTab clubId={activeClub} status="pending" emptyText="Không có đơn chờ thanh toán.">
             {(o) => (
               <>
-                <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Huỷ tại quầy")}>
+                <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id || amendmentBlocks(o.id)} onClick={() => cancel(o.id, "Huỷ tại quầy")}>
                   <X className="w-3.5 h-3.5 mr-1" /> Huỷ
                 </Button>
-                <Button size="sm" className="bg-success hover:bg-success/90 text-success-foreground" disabled={!canPay || busyId === o.id} onClick={() => payPending(o)}>
+                {o.source==='counter'&&o.payment_method==='cash'&&<Button size="sm" variant="outline" disabled={!canPay||busyId===o.id||amendment.busy||amendment.blocked||!!amendment.pending||paying}
+                  onClick={()=>{if(canPay&&!amendment.busy&&!amendment.blocked&&!amendment.pending&&!paymentWriting.current){closePayment(false);setAmendOrderId(o.id);}}}>Sửa món</Button>}
+                <Button size="sm" className="bg-success hover:bg-success/90 text-success-foreground" disabled={!canPay || busyId === o.id || amendmentBlocks(o.id)} onClick={() => payPending(o)}>
                   <Wallet className="w-3.5 h-3.5 mr-1" /> Thu tiền
                 </Button>
               </>
@@ -305,6 +330,10 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
 
       <FnbConfirmPaymentDialog order={payOrder} open={payOpen} onOpenChange={closePayment} confirming={paying} onConfirm={doPay}
         loading={quoteLoading} error={quoteError} onReload={()=>{if(payTarget)void loadQuote(payTarget);}} />
+      {amendOrderId&&<FnbPendingAmendmentDialog key={amendOrderId} actorId={actorId} clubId={activeClub} orderId={amendOrderId} accessToken={accessToken}
+        busy={amendment.busy} locked={!!amendment.pending||amendment.blocked} notice={null} recovery={amendmentRecovery}
+        onSubmit={draft=>{if(canPay)void amendment.submit(draft);}} onClose={()=>setAmendOrderId(null)}
+        onUnavailable={()=>{setAmendOrderId(null);closePayment(false);setPaymentDenied(true);}}/>}
       {receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
 
       {FEATURES.fnbComp && (
