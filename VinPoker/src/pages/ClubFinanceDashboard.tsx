@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { formatVND } from "@/lib/format";
 import { exportToExcel } from "@/lib/exportExcel";
@@ -61,6 +61,7 @@ const ClubFinanceDashboard = () => {
   },[relativeRange]);
 
   const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const expenseClubId=clubFilter!=='all'?clubFilter:clubs.length===1?clubs[0].id:null;
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -215,6 +216,18 @@ const ClubFinanceDashboard = () => {
           </div>
 
           {/* Net formula note */}
+          <Card role="region" aria-label="Chi phí vận hành đã ghi nhận" className="flex flex-wrap items-start justify-between gap-3 p-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold">Chi phí vận hành đã ghi nhận</h2>
+              {summary.cost.clubExpenses===undefined?<p className="text-sm text-muted-foreground">Chưa có dữ liệu chi phí vận hành đã xác minh.</p>
+                :<p className="text-lg font-semibold tabular-nums">{formatVND(summary.cost.clubExpenses)}</p>}
+              <p className="text-xs text-muted-foreground">Theo ngày phát sinh trong kỳ báo cáo. Đề nghị chưa ghi chi chưa cộng vào số này.</p>
+            </div>
+            {expenseClubId&&<Button variant="outline" asChild><Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,month:from.slice(0,7)})}`}>
+              Sổ chi phí tháng {from.slice(0,7)}
+            </Link></Button>}
+          </Card>
+
           <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
             <span className="text-foreground/80">Còn lại sau chi phí: tổng doanh thu trừ lương, giá vốn F&amp;B/COMP và chi phí CLB đã ghi nhận trên server.</span>
             <span>·</span>

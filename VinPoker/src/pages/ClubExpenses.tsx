@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { ExpenseRequestsPanel } from '@/components/club-expenses/ExpenseRequestsPanel';
 
 function monthBounds(monthKey: string): { from: string; to: string } {
   const [year, month] = monthKey.split("-").map(Number);
@@ -37,8 +38,10 @@ function currentMonthKey(): string {
 }
 
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
-  const { loading: authLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
+  const { loading: authLoading, rolesLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
   const [searchParams] = useSearchParams();
+  const linkedMonth=searchParams.get('month'),linkedMonthValid=linkedMonth===null||/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(linkedMonth);
+  const requestedClubId=scopedClubId??searchParams.get('club')??undefined;
   const source = clubExpensesSource();
   const preview = source === "mock";
   const mockPreview = preview && searchParams.get("preview") === "mock";
@@ -47,21 +50,34 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   const previewAllowed = isAdmin || isClubOwner;
   const allowed = FEATURES.clubExpenses ? liveAllowed : previewAllowed || mockPreview;
   const [clubId, setClubId] = useState<string>("");
-  const [monthKey, setMonthKey] = useState(currentMonthKey);
+  const initialMonth=linkedMonthValid&&linkedMonth!==null?linkedMonth:currentMonthKey();
+  const [monthSelection,setMonthSelection]=useState({link:linkedMonth,value:initialMonth});
+  const monthKey=monthSelection.link===linkedMonth?monthSelection.value:initialMonth;
+  const setMonthKey=(value:React.SetStateAction<string>)=>setMonthSelection(previous=>({link:linkedMonth,
+    value:typeof value==='function'?value(previous.link===linkedMonth?previous.value:initialMonth):value}));
+  const [requestsOpen,setRequestsOpen]=useState(false),[focusedExpense,setFocusedExpense]=useState<string|null>(null);
+  const ledgerRoot=useRef<HTMLDivElement|null>(null);
+  const requestMode=FEATURES.clubExpenseRequestsV1&&!preview&&requestsOpen;
   const { from, to } = useMemo(() => monthBounds(monthKey), [monthKey]);
   const clubsQuery = useExpenseClubs(source, allowed);
   const clubs = clubsQuery.isError ? [] : clubsQuery.data ?? [];
-  const activeClubId = scopedClubId === undefined
+  const activeClubId = !linkedMonthValid?null:requestedClubId === undefined
     ? (clubs.some(c=>c.id===clubId) ? clubId : clubs[0]?.id ?? null)
-    : clubs.find((club) => club.id === scopedClubId)?.id ?? null;
+    : clubs.find((club) => club.id === requestedClubId)?.id ?? null;
   const expensesQuery = useClubExpenses(source, activeClubId, from, to);
   const recordExpense = useRecordClubExpense(source, activeClubId, from, to);
 
   useEffect(() => {
     if (!clubId && clubs[0]?.id) setClubId(clubs[0].id);
   }, [clubId, clubs]);
+  useEffect(()=>{setFocusedExpense(null);},[activeClubId]);
+  useEffect(()=>{
+    if(requestMode||!focusedExpense||expensesQuery.isError)return;
+    const row=ledgerRoot.current?.querySelector<HTMLElement>(`[data-expense-id="${focusedExpense}"]`);
+    row?.scrollIntoView?.({block:'center'});row?.focus({preventScroll:true});
+  },[requestMode,focusedExpense,expensesQuery.data,expensesQuery.isError]);
 
-  if (authLoading || clubsQuery.isLoading) return <ExpensesSkeleton />;
+  if (authLoading || rolesLoading || clubsQuery.isLoading) return <ExpensesSkeleton />;
   // Embedded (accountant workspace): the parent already gates access — never redirect.
   if (!allowed && !embedded) return <Navigate to="/club/admin" replace />;
 
@@ -70,7 +86,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   const activeClub = clubs.find((c) => c.id === activeClubId);
 
   return (
-    <div className={embedded ? "space-y-4" : "container mx-auto max-w-6xl px-4 py-6 space-y-4"}>
+    <div ref={ledgerRoot} className={embedded ? "space-y-4" : "container mx-auto max-w-6xl px-4 py-6 space-y-4"}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -84,6 +100,10 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {FEATURES.clubExpenseRequestsV1&&!preview&&<Button variant="outline" aria-pressed={requestMode} onClick={()=>setRequestsOpen(v=>!v)}>
+            {requestMode?'Về sổ chi phí':'Đề nghị chi phí'}
+          </Button>}
+          {!requestMode&&<>
           <Button variant="outline" size="sm" onClick={() => setMonthKey((m) => shiftMonth(m, -1))} aria-label="Tháng trước">
             <ArrowLeft className="w-4 h-4" />
           </Button>
@@ -93,6 +113,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
           <Button variant="outline" size="sm" onClick={() => setMonthKey((m) => shiftMonth(m, 1))} aria-label="Tháng sau">
             <ArrowRight className="w-4 h-4" />
           </Button>
+          </>}
         </div>
       </header>
 
@@ -106,8 +127,20 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
         <Card role="alert" className="p-4 border-destructive/40 text-sm">
           Không tải được danh sách CLB. <Button variant="outline" size="sm" onClick={()=>void clubsQuery.refetch()}>Thử lại</Button>
         </Card>
+      ) : !linkedMonthValid ? (
+        <Card role="alert" className="p-6 text-sm">Tháng trong liên kết không hợp lệ. Hãy mở lại sổ từ báo cáo của CLB.</Card>
       ) : !activeClubId ? (
-        <Card className="p-6 border-border text-sm text-muted-foreground">Bạn chưa có CLB hoặc quyền thu ngân để ghi chi phí.</Card>
+        <Card className="p-6 border-border text-sm text-muted-foreground">{requestedClubId===undefined?'Bạn chưa có CLB hoặc quyền thu ngân để ghi chi phí.':'Không xác minh được CLB trong liên kết hoặc quyền truy cập hiện tại.'}</Card>
+      ) : requestMode ? (
+        <div className="space-y-3">
+          {requestedClubId===undefined&&clubs.length>1&&<Select value={activeClubId} onValueChange={setClubId}>
+            <SelectTrigger aria-label="CLB cho đề nghị" className="w-full sm:w-64"><SelectValue/></SelectTrigger>
+            <SelectContent>{clubs.map(club=><SelectItem key={club.id} value={club.id}>{club.name}</SelectItem>)}</SelectContent>
+          </Select>}
+          <ExpenseRequestsPanel clubId={activeClubId} clubName={activeClub?.name??'CLB đang chọn'} onOpenLedger={({expenseId,incurredAt})=>{
+            setMonthKey(financeBusinessToday(new Date(incurredAt)).slice(0,7));setFocusedExpense(expenseId);setRequestsOpen(false);
+          }}/>
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-3">
@@ -117,6 +150,9 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
               <MetricCard icon={WalletCards} label="Chưa trả" value={summary?formatVND(summary.unpaidVnd):'Chưa xác minh'} />
               <MetricCard icon={ClipboardList} label="Số dòng" value={summary?`${rows.length}`:'Chưa xác minh'} />
             </div>
+            {focusedExpense&&summary&&!rows.some(row=>row.id===focusedExpense)&&<p role="status" className="text-sm">
+              Chưa quan sát được chứng từ trong sổ kỳ này. <Button variant="outline" size="sm" onClick={()=>void expensesQuery.refetch()}>Tải lại sổ</Button>
+            </p>}
 
             <Card className="p-4 border-border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -124,7 +160,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
                   <h2 className="text-sm font-bold text-foreground">Chi tiết tháng</h2>
                   <p className="text-[12px] text-muted-foreground">{activeClub?.name ?? "Chưa chọn CLB"}</p>
                 </div>
-                {scopedClubId === undefined && clubs.length > 1 && (
+                {requestedClubId === undefined && clubs.length > 1 && (
                   <div className="w-full sm:w-64">
                     <Select value={activeClubId ?? ""} onValueChange={setClubId}>
                       <SelectTrigger className="bg-background border-border">
@@ -155,7 +191,8 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
               ) : (
                 <div className="divide-y divide-border">
                   {rows.map((row) => (
-                    <div key={row.id} className="py-3 flex items-start gap-3">
+                    <div key={row.id} data-expense-id={row.id} tabIndex={focusedExpense===row.id?-1:undefined}
+                      className={`py-3 flex items-start gap-3 ${focusedExpense===row.id?'rounded-md ring-2 ring-primary':''}`}>
                       <span className="grid place-items-center w-10 h-10 rounded-xl bg-muted text-muted-foreground shrink-0">
                         <CalendarDays className="w-5 h-5" />
                       </span>
