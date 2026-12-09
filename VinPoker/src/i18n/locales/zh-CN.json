@@ -3633,5 +3633,36 @@
     "more": "加载更多历史",
     "empty": "该客户暂无卡片请求。",
     "select": "选择凭证以打印"
+  },
+  "cashierCashExpense": {
+    "title": "从钱箱支付费用",
+    "unknown": "此笔费用尚未核实。请勿再次付现，请使用已保存的请求核查。",
+    "explainer": "记录从当前钱箱班次支付的费用。金额和凭证由服务器核实。",
+    "saved": "费用凭证已记录",
+    "ledger": "打开费用账簿",
+    "pending": "费用待核实",
+    "retry": "核查／重试同一笔费用",
+    "shiftChanged": "钱箱班次已更改，请重新核查后再记录。",
+    "invalid": "请输入正整数金额和有效日期。",
+    "shift": "钱箱开班时间",
+    "amount": "金额（VND）",
+    "date": "费用日期",
+    "category": "类别",
+    "description": "费用说明",
+    "review": "核对费用",
+    "confirmTitle": "确认钱箱费用",
+    "confirmHint": "仅确认已支付的现金。若未收到响应，请使用同一请求重试，勿重复付款。",
+    "confirm": "确认已付现",
+    "refused": "服务器拒绝了此笔费用，未记录凭证或扣减钱箱。修改前请检查权限、班次和金额。",
+    "categories": {
+      "rent": "租金",
+      "utilities": "水电费",
+      "salary_topup": "工资补发",
+      "marketing": "营销",
+      "supplies": "物料",
+      "maintenance": "维护",
+      "tax_fee": "税费",
+      "misc": "其他"
+    }
   }
 }

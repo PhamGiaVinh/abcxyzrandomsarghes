@@ -15,6 +15,14 @@ export function isTourCashierBuildEnabled(value: unknown): boolean {
 
 export const OPS_TOUR_CASHIER_ENABLED = isTourCashierBuildEnabled(import.meta.env.VITE_OPS_TOUR_CASHIER);
 
+// New cash-expense write surface: explicit local preview opt-in plus existing
+// cashier mutation gates. The server's per-club source gate remains separate.
+export function isCashierCashExpensePreviewEnabled(
+  flag:unknown=import.meta.env.VITE_OPS_CASHIER_CASH_EXPENSES_V1,
+  mutations:unknown=import.meta.env.VITE_OPS_CASHIER_MUTATIONS,
+  environment:unknown=import.meta.env.VITE_FLOOR_UAT_ENV,
+):boolean{return flag==='preview'&&mutations==='preview'&&environment==='preview';}
+
 /**
  * Floor Table Control V3 is dark unless the build supplies one exact approved
  * flag/environment pair. Truthy-looking, partial, or mixed values stay OFF.

@@ -4019,5 +4019,36 @@
     "more": "Load more history",
     "empty": "This guest has no card requests.",
     "select": "Select receipt for printing"
+  },
+  "cashierCashExpense": {
+    "title": "Expense from till",
+    "unknown": "This expense is not yet verified. Do not hand over cash again; check using the saved request.",
+    "explainer": "Record an expense paid from the open till. The server verifies the money and receipt.",
+    "saved": "Expense receipt recorded",
+    "ledger": "Open expense ledger",
+    "pending": "Expense awaiting verification",
+    "retry": "Check / record the same expense",
+    "shiftChanged": "The till shift has changed. Review it before recording.",
+    "invalid": "Enter a positive whole amount and a valid date.",
+    "shift": "Till opened at",
+    "amount": "Amount (VND)",
+    "date": "Expense date",
+    "category": "Category",
+    "description": "Expense description",
+    "review": "Review expense",
+    "confirmTitle": "Confirm expense from till",
+    "confirmHint": "Confirm only cash already paid. Use the same request if the response is missing; do not pay again.",
+    "confirm": "Confirm cash paid",
+    "refused": "The server rejected this expense. No receipt or till debit was recorded; check permissions, shift and amount before correcting it.",
+    "categories": {
+      "rent": "Rent",
+      "utilities": "Utilities",
+      "salary_topup": "Salary supplement",
+      "marketing": "Marketing",
+      "supplies": "Supplies",
+      "maintenance": "Maintenance",
+      "tax_fee": "Taxes / fees",
+      "misc": "Other"
+    }
   }
 }
