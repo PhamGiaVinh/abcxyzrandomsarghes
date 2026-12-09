@@ -4019,5 +4019,40 @@
     "more": "Tải thêm lịch sử",
     "empty": "Khách chưa có yêu cầu thẻ.",
     "select": "Chọn chứng từ để in"
+  },
+  "cashierCashExpense": {
+    "unknown": "Chưa xác minh được khoản chi. Không chi tiền lần nữa; kiểm tra lại cùng yêu cầu đã lưu.",
+    "shiftChanged": "Ca két đã thay đổi. Kiểm tra lại trước khi ghi.",
+    "refused": "Máy chủ từ chối khoản chi. Chưa ghi chứng từ hoặc trừ két; kiểm tra quyền, ca và số tiền trước khi sửa.",
+    "title": "Chi phí từ két",
+    "explainer": "Ghi khoản chi phí đã trả từ ca két đang mở. Máy chủ xác minh tiền và chứng từ.",
+    "saved": "Đã ghi chứng từ chi",
+    "ledger": "Xem chứng từ",
+    "pending": "Khoản chi đang chờ xác minh",
+    "retry": "Kiểm tra / ghi nhận lại khoản chi",
+    "invalid": "Nhập số tiền nguyên dương và ngày hợp lệ.",
+    "shift": "Ca két mở lúc",
+    "amount": "Số tiền (VND)",
+    "date": "Ngày chi",
+    "category": "Danh mục",
+    "description": "Mô tả khoản chi",
+    "review": "Kiểm tra khoản chi",
+    "confirmTitle": "Xác nhận chi từ két",
+    "confirmHint": "Chỉ xác nhận khoản tiền đã chi. Ghi lại cùng yêu cầu nếu chưa nhận được phản hồi; không chi tiền lần nữa.",
+    "confirm": "Xác nhận đã chi",
+    "categories": {
+      "rent": "Mặt bằng",
+      "utilities": "Điện nước",
+      "salary_topup": "Bổ sung lương",
+      "marketing": "Marketing",
+      "supplies": "Vật tư",
+      "maintenance": "Bảo trì",
+      "tax_fee": "Thuế/phí",
+      "misc": "Khác"
+    },
+    "shiftRef": "Mã ca két",
+    "loading": "Đang đọc chứng từ…",
+    "readError": "Chưa đọc được chứng từ. Khoản chi đã xác nhận vẫn được giữ nguyên; không chi lại.",
+    "readAgain": "Đọc lại chứng từ"
   }
 }

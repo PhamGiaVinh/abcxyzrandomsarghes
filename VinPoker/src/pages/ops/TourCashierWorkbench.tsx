@@ -8,7 +8,7 @@ import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 import { assertMutationOk } from "@/ops/opsMutations";
-import { OPS_TOUR_CASHIER_ENABLED } from "@/lib/featureFlags";
+import { OPS_TOUR_CASHIER_ENABLED,isCashierCashExpensePreviewEnabled } from "@/lib/featureFlags";
 import { SeatReceiptDialog } from "@/components/tournament/seat/SeatReceiptDialog";
 import type { SeatReceiptData } from "@/components/tournament/seat/SeatReceipt";
 import { normalizeCashierScan } from "./cashierScan";
@@ -20,6 +20,7 @@ import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,s
 import CashierFundingSummary from '@/ops/finance/CashierFundingSummary';
 import { cashierFundingSummary, type CashierFundingSummaryData } from '@/ops/finance/cashierFundingContract';
 import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
+import CashierCashExpenseForm from '@/components/cashier/CashierCashExpenseForm';
 
 type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
@@ -766,6 +767,10 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       <p className="col-span-full text-[#9fb1a6]">Tiền ngân hàng không cộng vào tiền mặt phải kiểm đếm. Số này chỉ là các khoản trên sổ giao dịch mới của ca.</p>
     </section>}
     {shiftSummary?.v04_funding && <CashierFundingSummary data={shiftSummary.v04_funding} />}
+    {isCashierCashExpensePreviewEnabled()&&user&&<CashierCashExpenseForm
+      actorId={user.id} clubId={clubId} clubName={clubName} sessionEpoch={sessionReadEpoch(session)}
+      shiftId={shift?.id??null} shiftOpenedAt={shift?.opened_at??null} disabled={busy}
+      rpc={(name,args)=>client.rpc(name as never,args as never)} onRecorded={refresh}/>}
     {closedShift && <section className="rounded-2xl border border-white/10 bg-[#101c17] p-3 text-sm" aria-label="Điều chỉnh ca đã chốt">
       <h2 className="font-semibold">Điều chỉnh ca đã chốt</h2>
       <label className="mt-2 block text-xs">Chọn ca đã chốt
