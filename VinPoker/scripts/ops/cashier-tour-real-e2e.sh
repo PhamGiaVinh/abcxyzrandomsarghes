@@ -2642,7 +2642,7 @@ ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled,allowed_club_ids=excluded
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000004')
  OR EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000006')
- OR EXISTS(SELECT 1 FROM public.game_tables WHERE club_id='a2000000-0000-4000-8000-000000000001' AND table_number BETWEEN 91 AND 94)
+ OR EXISTS(SELECT 1 FROM public.game_tables WHERE club_id='a2000000-0000-4000-8000-000000000001' AND (table_number BETWEEN 91 AND 93 OR table_number=97))
  THEN RAISE EXCEPTION 'redraw_fresh_fixture_collision';END IF;
 END $$;
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
@@ -2654,7 +2654,7 @@ SELECT ('ac710000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'a2000000-0000-4
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
 VALUES('a3000000-0000-4000-8000-000000000006','a2000000-0000-4000-8000-000000000001','Malformed redraw orphan TEST','registering','registering',now(),6000000,600000,0,false,0,0);
 INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
-VALUES('ac730000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','Malformed redraw target TEST',94,'tournament','inactive','available');
+VALUES('ac730000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','Malformed redraw target TEST',97,'tournament','inactive','available');
 INSERT INTO public.tournament_seats(id,tournament_id,player_id,seat_number,chip_count,is_active,status)
 SELECT 'ac730001-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000006',player_id,1,20000,true,'active'
 FROM public.tournament_registrations WHERE tournament_id='a3000000-0000-4000-8000-000000000001'AND status='confirmed'ORDER BY id LIMIT 1;
