@@ -25,7 +25,10 @@ export function createNativeReceiptHandler(sql,getCaller){
     if(single)assert.ok(result.length<=1);return Promise.resolve({data:single?(result[0]??null):result,error:null}).then(resolve,reject);
    }catch(error){return Promise.reject(error).then(resolve,reject);}},
   };return build;
- },rpc(name,args){assert.ok(['is_club_owner','is_club_cashier'].includes(name));
+ },rpc(name,args){if(name==='cashier_registration_payment_summary_v2'){
+  assert.match(args.p_registration_id,/^[0-9a-f-]{36}$/i);
+  return Promise.resolve({data:query(`SELECT public.cashier_registration_payment_summary_v2(${quote(args.p_registration_id)}::uuid)`),error:null});
+ }assert.ok(['is_club_owner','is_club_cashier'].includes(name));
   return Promise.resolve({data:query(`SELECT to_jsonb(public.${name}(${quote(args._user_id)}::uuid,${quote(args._club_id)}::uuid))`),error:null});}};
  const source=readFileSync('supabase/functions/get-buyin-receipt/index.ts','utf8').replace(/import\s+[\s\S]*?from\s+"[^"]+";/g,'');
  runInNewContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{

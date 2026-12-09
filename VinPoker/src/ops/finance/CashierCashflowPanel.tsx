@@ -4,6 +4,8 @@ import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
 import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import type { FinanceRange } from "./financeReadAdapter";
+import CashierFundingSummary from "./CashierFundingSummary";
+import { cashierFundingSummary } from "./cashierFundingContract";
 
 const amount = z.number().refine(Number.isSafeInteger);
 const cashflow = z.object({
@@ -16,6 +18,7 @@ const cashflow = z.object({
   entry_allocation: z.object({ prize_delta: amount, fees_delta: amount, unclassified_entries: z.number().int().nonnegative() }),
   closed_shift_variance: amount,
   drawer_adjustments: amount,
+  v04_funding: cashierFundingSummary.optional(),
 });
 type Cashflow = z.infer<typeof cashflow>;
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} VND`;
@@ -35,6 +38,8 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
         const result = cashflow.parse(data);
         if (result.club_id !== clubId || Date.parse(result.from) !== Date.parse(range.from)
           || Date.parse(result.to) !== Date.parse(range.to)) throw new Error("CASHFLOW_SCOPE_MISMATCH");
+        if (result.v04_funding && (result.v04_funding.flow_scope !== "club_range"
+          || Date.parse(result.v04_funding.as_of) !== Date.parse(range.to))) throw new Error("FUNDING_SCOPE_MISMATCH");
         if (active) setState({ data: result, error: null });
       } catch {
         if (active) setState({ data: null, error: "Không tải được sổ dòng tiền Cashier V1." });
@@ -58,13 +63,14 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
             )}
             <Cell label="Ngân hàng nhận" value={money(state.data.cash_flow.bank_in)} />
             <Cell label="Ngân hàng hoàn đã ghi" value={money(state.data.cash_flow.bank_out)} />
-            <Cell label="Khoản thừa chưa phân bổ" value={money(state.data.cash_flow.unallocated_bank)} />
+            <Cell label="Tiền ngân hàng chưa phân bổ" value={money(state.data.cash_flow.unallocated_bank)} />
             <Cell label="SePay xác minh chưa ghép" value={money(state.data.unmatched_verified_bank)} />
             <Cell label="Biến động quỹ thưởng" value={money(state.data.entry_allocation.prize_delta)} />
             <Cell label="Phí theo giá đã chốt" value={money(state.data.entry_allocation.fees_delta)} />
             <Cell label="Chênh lệch két đã chốt" value={money(state.data.closed_shift_variance)} />
             <Cell label="Điều chỉnh két ghi bổ sung" value={money(state.data.drawer_adjustments)} />
           </div>
+          {state.data.v04_funding && <CashierFundingSummary data={state.data.v04_funding} />}
           {state.data.entry_allocation.unclassified_entries > 0 && <p className="mt-3 text-xs text-amber-200">
             {state.data.entry_allocation.unclassified_entries} lượt cũ thiếu chi tiết giá đã lưu; không phân bổ phí bằng giá tour hiện tại.
           </p>}

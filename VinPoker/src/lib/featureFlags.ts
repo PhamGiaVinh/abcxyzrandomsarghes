@@ -1435,6 +1435,7 @@ export const FEATURES = {
    * yet, so every F&B page redirects / shows a placeholder and nothing queries the absent fnb_*
    * tables. Flip each ONLY after the matching backend is applied in a controlled DB session + UAT.
    */
+  fnbSourceAttribution: import.meta.env.VITE_FNB_SOURCE_ATTRIBUTION_V1 === 'true',
   fnbModule: true,
   fnbCounter: true,
   fnbKitchen: true,
@@ -1667,6 +1668,7 @@ export const FEATURES = {
    * false to instantly re-hide the whole portal (source objects stay, just unused by the UI).
    */
   staffApp: true,
+  staffFtPayslips: import.meta.env.VITE_STAFF_FT_PAYSLIPS_V1 === "true",
   /**
    * staffSelfSalary — the "Lương của tôi" screen inside the /staff portal (READ-ONLY),
    * parallel to `dealerSelfSalary` for the dealer app. Gates both the bottom-nav "Lương"
@@ -1704,6 +1706,8 @@ export const FEATURES = {
    * PR #844 was meant to ship but never merged). Kill-switch: set false to re-hide.
    */
   staffSalaryChot: true,
+  // New requests/approval UI only; approved supplement reads remain compatible when OFF.
+  staffSalaryAdjustments: import.meta.env.VITE_STAFF_SALARY_ADJUSTMENTS_V1 === "true",
   /**
    * accountantWorkspace — the full multi-tab "Kế toán" workspace at `/accountant` (Bảng
    * lương NV · Lương dealer · Nhân viên & lương · Sổ chi phí · F&B thu chi · Báo cáo).

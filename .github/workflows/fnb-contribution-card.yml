@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'VinPoker/src/components/series-intelligence/FnbClubContributionCard*'
+      - 'VinPoker/src/components/fnb/FnbReportPanel*'
+      - 'VinPoker/src/components/fnb/FnbSourceAttributionCard*'
+      - 'VinPoker/src/lib/fnbSourceAttribution*'
+      - 'VinPoker/src/lib/featureFlags.ts'
       - '.github/workflows/fnb-contribution-card.yml'
 permissions:
   contents: read
@@ -19,4 +23,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test -- src/components/series-intelligence/FnbClubContributionCard.test.tsx
+      - run: >-
+          npm test -- src/components/series-intelligence/FnbClubContributionCard.test.tsx
+          src/components/fnb/FnbSourceAttributionCard.test.tsx src/lib/fnbSourceAttribution.test.ts
+          src/components/fnb/FnbReportPanel.businessDate.test.tsx src/components/fnb/FnbReportPanel.readRecovery.test.tsx
+          --maxWorkers=1 --minWorkers=1

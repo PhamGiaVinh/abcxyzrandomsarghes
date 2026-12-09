@@ -10,6 +10,8 @@ const registration = vi.hoisted(() => ({
 }));
 const cancel=vi.hoisted(()=>({update:vi.fn(),success:vi.fn(),error:vi.fn()}));
 const storage=vi.hoisted(()=>({upload:vi.fn(),signed:vi.fn()}));
+const gate=vi.hoisted(()=>({state:'open' as 'open'|'closed'|'unavailable',refresh:vi.fn()}));
+vi.mock('@/hooks/useTournamentRegistrationGate',()=>({useTournamentRegistrationGate:()=>gate}));
 const auth=vi.hoisted(()=>({user:{id:'player-test'} as {id:string}|null,session:undefined as {access_token:string}|undefined}));
 vi.mock('@/lib/compressImage',()=>({compressImage:vi.fn(async(file:File)=>file)}));
 vi.mock('sonner',()=>({toast:{success:cancel.success,error:cancel.error}}));
@@ -52,7 +54,38 @@ import { fetchBuyinReceipt } from "@/components/tournament/seat/buyinReceipt";
 import { supabase } from "@/integrations/supabase/client";
 
 describe("TournamentRegisterModal payment options", () => {
+  it('retains a legacy promised price but removes transfer instructions after cutoff',async()=>{
+    gate.state='closed';registration.bank_name='TEST Bank';registration.account_number='TEST_ACCOUNT';registration.account_holder='TEST OWNER';
+    try{
+      render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Legacy promise" open onClose={vi.fn()}/>);
+      await screen.findByText('tournamentRegister.quoteRegistrationClosed');
+      expect(screen.getByText('6.600.000 ₫')).toBeInTheDocument();
+      expect(screen.queryByText('tournamentRegister.transferInfo')).toBeNull();
+      expect(screen.queryByText('tournamentRegister.counterCashOnly')).toBeNull();
+      expect(screen.getByRole('button',{name:'tournamentRegister.refreshQuote'})).toBeEnabled();
+    }finally{gate.state='open';}
+  });
   afterEach(()=>{vi.useRealTimers();});
+  it('preserves the reentry request contract without opting it into initial-buyin funding',async()=>{
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="TEST reentry" mode="reentry" open onClose={vi.fn()}/>);
+    await screen.findByText('tournamentRegister.totalPay');
+    expect(supabase.functions.invoke).toHaveBeenCalledWith('tournament-reentry',{body:{tournament_id:'tour-test'}});
+  });
+  it('requests a versioned quote and keeps its identity distinct from a registration',async()=>{
+    auth.user={id:'11111111-1111-4111-8111-111111111111'};
+    const tour='22222222-2222-4222-8222-222222222222';
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({data:{success:true,kind:'buyin_intent',protocol:'v04',intent:{
+      ok:true,workflow:'v04_funding_v2',intent_id:'33333333-3333-4333-8333-333333333333',club_id:'44444444-4444-4444-8444-444444444444',
+      tournament_id:tour,player_id:auth.user.id,reference_code:'VINQ123456789ABC',quote_hash:'a'.repeat(32),
+      quote:{version:'v04-quote-v1',buy_in:500000,rake:50000,service_fee:10000,platform_fee:0,maximum_total:560000,discounted_total:510000},
+      status:'open',expires_at:'2099-01-01T00:00:00Z',accepted:false,received:0,applied:0,unallocated:0,returned_unallocated_amount:0,net_received:0,
+      registration_id:null,registration_status:null,free_rake_awarded:false,refund_status:null,refunded_amount:0,net_applied:0,admission_state:'not_committed',
+    }},error:null});
+    render(<TournamentRegisterModal tournamentId={tour} tournamentName="TEST quote" open onClose={vi.fn()}/>);
+    expect(await screen.findByText('tournamentRegister.quoteTitle')).toBeInTheDocument();
+    expect(screen.queryByText('tournamentRegister.totalPay')).toBeNull();expect(fetchBuyinReceipt).not.toHaveBeenCalled();
+    expect(supabase.functions.invoke).toHaveBeenCalledWith('tournament-register',{body:{tournament_id:tour,registration_protocol:'v04',request_id:expect.any(String)}});
+  });
   it('shows an unknown bootstrap result rather than spinning forever after a thrown transport',async()=>{
     vi.mocked(supabase.functions.invoke).mockRejectedValueOnce(new Error('network failed'));
     const onClose=vi.fn();render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open onClose={onClose}/>);
@@ -245,6 +278,17 @@ describe("TournamentRegisterModal payment options", () => {
     expect(screen.queryByText("tournamentRegister.transferInfo")).not.toBeInTheDocument();
     expect(screen.queryByText("tournamentRegister.proofTitle")).not.toBeInTheDocument();
     expect(screen.queryByText("tournamentRegister.autoVerifyHint")).not.toBeInTheDocument();
+  });
+  it('does not ask an existing registration to pay again while its receipt is unavailable',async()=>{
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({data:{registration_id:'registration-test',reference_code:'VINREGTEST',total_pay:510000,
+      breakdown:{buy_in:500000,club_fee:0,service_fee:10000},bank_name:null,account_number:null,account_holder:null,already_registered:true},error:null});
+    vi.mocked(fetchBuyinReceipt).mockResolvedValue(null);
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open onClose={vi.fn()}/>);
+    expect(await screen.findByText('tournamentRegister.quoteUnverified')).toBeInTheDocument();
+    expect(screen.queryByText('tournamentRegister.counterCashOnly')).toBeNull();
+    expect(screen.queryByRole('button',{name:'tournamentRegister.cancelReg'})).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'tournamentRegister.refreshQuote'}));
+    await waitFor(()=>expect(fetchBuyinReceipt).toHaveBeenCalledTimes(2));expect(supabase.functions.invoke).toHaveBeenCalledTimes(1);
   });
 
   it("keeps verified-bank instructions when the server supplies an account", async () => {

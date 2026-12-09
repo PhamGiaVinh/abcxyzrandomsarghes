@@ -7,7 +7,7 @@ const { read, withinClubs } = vi.hoisted(() => ({ read: vi.fn(), withinClubs: vi
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "cashier" }, session: null }) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: () => {
   const query = { select: () => query, in: (...args: unknown[]) => { withinClubs(...args); return query; },
-    not: () => query, order: () => query, limit: () => query, abortSignal: read };
+    or: () => query, order: () => query, limit: () => query, abortSignal: read };
   return query;
 } } }));
 vi.mock("./tournament-live/PrizePayoutTrackingSection", () => ({ PrizePayoutTrackingSection: ({ tournamentId }: { tournamentId: string }) => <p>Payment:{tournamentId}</p> }));

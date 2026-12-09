@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import ts from 'typescript';
 import {describe,expect,it,vi} from 'vitest';
 
-async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
+async function run({intentRoute={handled:false,legacy_routing_allowed:true} as unknown,intentRouteError=false,autoConfirm=true,gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
  let handler!:(req:Request)=>Promise<Response>;
  const sensitive='SYNTHETIC_BANK_TOKEN_DO_NOT_LOG';const errors=vi.fn();
  const updates:unknown[]=[];let providerCalls=0;const providerUrls:string[]=[];
@@ -18,6 +18,7 @@ async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{c
   if(name==='settle_bank_transaction')return {data:null,error:{message:sensitive}};
   if(name==='sepay_take_settlement_batch_v1')return privacyFault==='worklist'?{data:null,error:{message:sensitive}}:missingWorklist?{data:null,error:{message:'missing RPC'}}
    :{data:badWorklist?[{id:'first'},{id:'first'}]:[{id:'first'},{id:'second'}],error:null};
+  if(name==='cashier_route_verified_intent_bank_v2')return intentRouteError?{data:null,error:{message:sensitive}}:{data:intentRoute,error:null};
   if(name==='cashier_record_verified_bank_v1') {
    if(privacyFault==='buyin'&&args?.p_bank_transaction_id==='first')return {data:null,error:{message:sensitive}};
    if(throwBuyin&&args?.p_bank_transaction_id==='first')throw new Error('TEST unavailable');
@@ -45,7 +46,7 @@ async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{c
   createClient:()=>admin,retryFetch:async(url:string)=>{providerUrls.push(url);if(privacyFault==='provider')throw new Error(sensitive);
    if(new URL(url).pathname==='/v2/bank-accounts')return new Response(JSON.stringify({data:accountRows,meta:{pagination:{has_more:false}}}),{status:providerStatus});
    return new Response(providerPages[providerCalls++]??providerBody,{status:providerStatus});},
-  Deno:{env:{get:(key:string)=>({SUPABASE_URL:'http://local.invalid',SUPABASE_SERVICE_ROLE_KEY:'LOCAL_TEST_KEY',SEPAY_RECONCILE_SECRET:'LOCAL_TEST_SECRET',SEPAY_AUTO_CONFIRM:'true'}[key])},serve:(fn:typeof handler)=>{handler=fn;}},
+  Deno:{env:{get:(key:string)=>({SUPABASE_URL:'http://local.invalid',SUPABASE_SERVICE_ROLE_KEY:'LOCAL_TEST_KEY',SEPAY_RECONCILE_SECRET:'LOCAL_TEST_SECRET',SEPAY_AUTO_CONFIRM:autoConfirm?'true':'false'}[key])},serve:(fn:typeof handler)=>{handler=fn;}},
   Request,Response,TextEncoder,crypto:webcrypto,console:{error:errors},Date,Uint8Array,
  });
  const response=await handler(new Request('http://local.invalid/reconcile',{method:'POST',headers:{'X-Reconcile-Secret':'LOCAL_TEST_SECRET'}}));
@@ -270,4 +271,18 @@ describe('actual SePay reconcile handler outcomes (mock I/O)',()=>{
   expect(rpc.mock.calls.filter(([name])=>name==='cashier_retry_paid_seating_v1')).toHaveLength(1);
  });
  it('reports observability write failure',async()=>{expect((await run({badUpdate:true})).body.ok).toBe(false);});
+});
+
+it('routes verified VINQ before legacy even when the old cashier gate is off',async()=>{
+ const r=await run({gateData:{enabled:false},intentRoute:{handled:true,outcome:'partial_received'}});
+ expect(r.rpc.mock.calls.filter(([name])=>name==='cashier_route_verified_intent_bank_v2')).toHaveLength(2);
+ expect(r.rpc.mock.calls.some(([name])=>name==='cashier_record_verified_bank_v1'||name==='settle_bank_transaction')).toBe(false);
+});
+it.each([null,{handled:false},{handled:true,outcome:'surprise'}])('never falls through an unverified VINQ route outcome (%j)',async intentRoute=>{
+ const r=await run({intentRoute});expect(r.rpc.mock.calls.some(([name])=>name==='cashier_record_verified_bank_v1'||name==='settle_bank_transaction')).toBe(false);
+});
+it('passes the OFF auto-confirm switch and holds routed VINQ without a legacy fallback',async()=>{
+ const r=await run({autoConfirm:false,intentRoute:{handled:true,outcome:'pending_auto_disabled'}});
+ expect(r.rpc).toHaveBeenCalledWith('cashier_route_verified_intent_bank_v2',{p_bank_transaction_id:'first',p_auto_confirm:false});
+ expect(r.rpc.mock.calls.some(([name])=>name==='cashier_record_verified_bank_v1'||name==='settle_bank_transaction')).toBe(false);
 });

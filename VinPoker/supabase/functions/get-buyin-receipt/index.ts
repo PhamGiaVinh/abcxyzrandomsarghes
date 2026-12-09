@@ -30,6 +30,23 @@ const registrationColumns =
   "id, tournament_id, player_id, club_id, total_pay, reference_code, status, confirmed_at";
 const receiptColumns =
   "id, registration_id, tournament_id, player_id, display_name, table_number, seat_number, receipt_code, status, issued_at, cancelled_at";
+const paymentMoney = z.number().nonnegative().refine(Number.isSafeInteger).nullable();
+const fundingMoney = z.number().nonnegative().refine(Number.isSafeInteger);
+const fundingSummary = z.object({intent_id:z.string().uuid(),received:fundingMoney,applied:fundingMoney,
+ unallocated:fundingMoney,returned_unallocated_amount:fundingMoney,refunded_amount:fundingMoney,
+ net_received:fundingMoney,net_applied:fundingMoney,
+}).refine(v=>v.received-v.applied-v.returned_unallocated_amount===v.unallocated
+ &&v.received-v.returned_unallocated_amount-v.refunded_amount===v.net_received
+ &&v.applied-v.refunded_amount===v.net_applied);
+const paymentSummary = z.object({
+  ok: z.literal(true), source: z.literal("cashier_registration_payment_v2"),
+  registration_id: z.string().uuid(), club_id: z.string().uuid(), tournament_id: z.string().uuid(), player_id: z.string().uuid(),
+  total_pay: paymentMoney, received_amount: paymentMoney, remaining_amount: paymentMoney,
+  funding: fundingSummary.nullish(),
+  refund_status: z.enum(["requested", "floor_cleared", "paid"]).nullable(),
+  refunded_at: z.string().refine(value => Number.isFinite(Date.parse(value))).nullable(),
+}).refine(value => value.remaining_amount === (value.total_pay === null || value.received_amount === null
+  ? null : Math.max(value.total_pay - value.received_amount, 0)));
 
 type AdminClient = SupabaseClient<any>;
 
@@ -216,7 +233,7 @@ Deno.serve(async (req) => {
       return jsonResp(req, { error: "RECEIPT_NOT_FOUND" }, 404);
     }
 
-    const [clubResult, memberResult, profileResult, refundResult, movementResult] = await Promise.all([
+    const [clubResult, memberResult, profileResult, paymentResult] = await Promise.all([
       admin.from("clubs").select("name, address, tv_logo_url").eq(
         "id",
         tournament.club_id,
@@ -229,18 +246,13 @@ Deno.serve(async (req) => {
       admin.from("profiles").select("display_name").eq("user_id", playerId)
         .maybeSingle(),
       registration?.id
-        ? admin.from("cashier_refund_requests").select("status,paid_at")
-          .eq("registration_id", registration.id).maybeSingle()
-        : Promise.resolve({ data: null, error: null }),
-      registration?.id
-        ? admin.from("cashier_buyin_movements").select("applied_amount")
-          .eq("registration_id", registration.id).eq("purpose", "buyin").eq("direction", "in")
+        ? admin.rpc("cashier_registration_payment_summary_v2", { p_registration_id: registration.id })
         : Promise.resolve({ data: null, error: null }),
     ]);
-    if (clubResult.error || memberResult.error || profileResult.error || refundResult.error || movementResult.error) {
+    if (clubResult.error || memberResult.error || profileResult.error || paymentResult.error) {
       throw new Error(
         clubResult.error?.message ?? memberResult.error?.message ??
-          profileResult.error?.message ?? refundResult.error?.message ?? movementResult.error?.message,
+          profileResult.error?.message ?? "Payment summary unavailable",
       );
     }
 
@@ -249,14 +261,21 @@ Deno.serve(async (req) => {
     const profileName = (profileResult.data?.display_name ?? "").trim();
     const completedAt = registration?.confirmed_at ?? receipt?.issued_at ??
       null;
-    const movementRows = movementResult.data ?? [];
-    const receivedAmount = movementRows.length
-      ? movementRows.reduce((sum: number, row: { applied_amount: number }) => sum + Number(row.applied_amount), 0)
-      : null;
-    const totalPay = registration ? numberOrNull(registration.total_pay) : null;
-    const remainingAmount = receivedAmount === null || totalPay === null
-      ? null : Math.max(0, totalPay - receivedAmount);
-    const paymentState = refundResult.data?.status === "paid" ? "refunded"
+    let payment: z.infer<typeof paymentSummary> | null = null;
+    if (registration?.id) {
+      const parsedPayment = paymentSummary.safeParse(paymentResult.data);
+      if (!parsedPayment.success || parsedPayment.data.registration_id !== registration.id
+        || parsedPayment.data.club_id !== tournament.club_id || parsedPayment.data.tournament_id !== tournamentId
+        || (parsedPayment.data.funding && parsedPayment.data.funding.applied !== parsedPayment.data.received_amount)
+        || parsedPayment.data.player_id !== playerId || parsedPayment.data.total_pay !== numberOrNull(registration.total_pay)) {
+        throw new Error("Payment summary unavailable");
+      }
+      payment = parsedPayment.data;
+    }
+    const receivedAmount = payment?.received_amount ?? null;
+    const totalPay = payment?.total_pay ?? null;
+    const remainingAmount = payment?.remaining_amount ?? null;
+    const paymentState = payment?.refund_status === "paid" ? "refunded"
       : registration?.status === "confirmed" ? "confirmed"
         : remainingAmount === null ? "unverified"
           : remainingAmount === 0 ? "paid_waiting_seat" : "partial";
@@ -268,12 +287,13 @@ Deno.serve(async (req) => {
         // Do not replace this with reference_code: operations scanners already rely on receipt_code.
         qr_value: receipt?.receipt_code ?? null,
         reference_code: registration?.reference_code ?? null,
-        status: refundResult.data?.status === "paid" ? "refunded" : registration?.status ??
+        status: payment?.refund_status === "paid" ? "refunded" : registration?.status ??
           (receipt?.cancelled_at ? "cancelled" : "confirmed"),
         payment_state: paymentState,
         received_amount: receivedAmount,
         remaining_amount: remainingAmount,
-        refunded_at: refundResult.data?.status === "paid" ? refundResult.data.paid_at : null,
+        funding: payment?.funding ?? null,
+        refunded_at: payment?.refunded_at ?? null,
         club: {
           name: clubResult.data?.name ?? null,
           address: clubResult.data?.address ?? null,

@@ -305,6 +305,7 @@ const ClubFinanceDashboard = () => {
                 <Line label="• Online" value={formatVND(summary.revenue.rakeOnline)} sub />
                 <Line label="• Offline" value={formatVND(summary.revenue.rakeOffline)} sub />
                 <Line label="• Re-entry" value={formatVND(summary.revenue.rakeReentry)} sub />
+                {summary.revenue.rakeUnclassified!==undefined && summary.revenue.rakeUnclassified>0 && <Line label="• Chưa phân loại" value={formatVND(summary.revenue.rakeUnclassified)} sub />}
                 <div className="h-px bg-border/50 my-1" />
                 <Line label="Thực thu (đối chiếu)" value={formatVND(summary.revenue.rakeActual)} muted />
                 <Line

@@ -193,14 +193,24 @@ function ScopedFloorTableMapPanelV3({
     && !loadError && (v3.fastBustEnabled || !loading);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
+  const pendingRosterOpen = useRef<{ scope: string; tableId: string } | null>(null);
   const readSequence = useRef(0);
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
   const liveReadId = useId();
-  const load = useCallback(async (silent = false, onRosterVerified?: () => void) => {
+  const load = useCallback(async (silent = false) => {
     const sequence = ++readSequence.current;
     const hintAtStart = liveHintEpoch.current;
     const isCurrent = () => currentReadScope.current === readScope && readSequence.current === sequence;
+    if (pendingRosterOpen.current?.scope !== readScope) pendingRosterOpen.current = null;
+    const openVerifiedRoster = (roster: FloorTournamentTableRoster[]) => {
+      const intent = pendingRosterOpen.current;
+      pendingRosterOpen.current = null;
+      if (intent?.scope === readScope && roster.some(table => table.tournamentTableId === intent.tableId)) {
+        setSelectedTableId(intent.tableId);
+        setSelectedSeatNumber(null);
+      }
+    };
     if (!v3.enabled) {
       setLoading(false);
       return false;
@@ -218,7 +228,7 @@ function ScopedFloorTableMapPanelV3({
             setTables(roster.data);
             setLoadError(null);
             setRosterReady(true);
-            onRosterVerified?.();
+            if (v3.fastBustEnabled) openVerifiedRoster(roster.data);
           }
           return roster;
         }),
@@ -232,6 +242,7 @@ function ScopedFloorTableMapPanelV3({
       const entries = settled[1].status === "fulfilled" ? settled[1].value : failed("V3_SEATABLE_NETWORK_FAILED");
       const restorable = settled[2].status === "fulfilled" ? settled[2].value : failed("V3_RESTORABLE_NETWORK_FAILED");
       const pending = settled[3].status === "fulfilled" ? settled[3].value : failed("V3_PENDING_MOVES_NETWORK_FAILED");
+      if (roster.ok && !v3.fastBustEnabled) openVerifiedRoster(roster.data);
       if (roster.ok === false) {
         if (!silent) setTables([]);
         const message = `Không tải được danh sách bàn: ${v3ErrorMessage(roster.error)}`;
@@ -592,13 +603,11 @@ function ScopedFloorTableMapPanelV3({
         <FloorTableRosterIndex tables={tableIndex} onOpen={(tableId) => {
           // The sheet may have been closed across a server-only mode transition.
           // Read once at entry; never require a failed write to discover new fences.
-          if (v3.fastBustEnabled) {
-            void load(true, () => { setSelectedTableId(tableId); setSelectedSeatNumber(null); });
-            return;
-          }
-          void load(true).then((verified) => {
-            if (verified) { setSelectedTableId(tableId); setSelectedSeatNumber(null); }
-          });
+          if (currentReadScope.current !== readScope) return;
+          // A background read can supersede this request; its verified snapshot
+          // must still honor the current actor's latest table selection.
+          pendingRosterOpen.current = { scope: readScope, tableId };
+          void load(true);
         }} />
       )}
 
@@ -638,7 +647,9 @@ function ScopedFloorTableMapPanelV3({
         />
       )}
 
-      <Sheet open={selectedTable !== null} onOpenChange={(open) => { if (!open) setSelectedTableId(null); }}>
+      <Sheet open={selectedTable !== null} onOpenChange={(open) => {
+        if (!open) { pendingRosterOpen.current = null; setSelectedTableId(null); }
+      }}>
         <SheetContent
           side="right"
           closeLabel="Đóng danh sách bàn"

@@ -291,6 +291,22 @@ Deno.serve(async (req) => {
       for (const bt of (worklist ?? []) as Array<{ id: string }>) {
         attempted++;
         try {
+        // The server owns VINQ classification. A declined or ambiguous VINQ
+        // must never be retried through the legacy confirmation writer.
+        const {data:intentRoute,error:intentRouteError}=await admin.rpc('cashier_route_verified_intent_bank_v2',{
+          p_bank_transaction_id:bt.id,p_auto_confirm:AUTO_CONFIRM,
+        });
+        if(intentRouteError){failed++;continue;}
+        if(intentRoute?.handled===true){
+          if(intentRoute.outcome==='already_recorded')succeeded++;
+          else if(intentRoute.outcome==='partial_received'){partial++;businessPending++;}
+          else if(intentRoute.outcome==='paid_waiting_seat'){waitingSeat++;businessPending++;}
+          else if(intentRoute.outcome==='surplus_received'){surplus++;businessPending++;}
+          else if(['pending_review','pending_auto_disabled'].includes(intentRoute.outcome))businessPending++;
+          else failed++;
+          continue;
+        }
+        if(intentRoute?.handled!==false||intentRoute.legacy_routing_allowed!==true){failed++;continue;}
         if (cashierEnabled) {
           const { data: buyinResult, error: buyinErr } = await admin.rpc("cashier_record_verified_bank_v1", {
             p_bank_transaction_id: bt.id,

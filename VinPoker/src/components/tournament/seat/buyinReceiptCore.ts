@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {buyinFundingSnapshot,type BuyinFundingSnapshot} from '../buyinIntentContract';
 import {z} from 'zod';
 import {observeTrackerContextRead} from '../../../lib/tournament/observeTrackerContextRead.ts';
 import type { SeatReceiptData } from "./SeatReceipt";
 
 export type BuyinReceiptSnapshot = {
   registration_id: string | null;
+  funding?: BuyinFundingSnapshot | null;
   receipt_code: string | null;
   qr_value: string | null;
   reference_code: string | null;
@@ -38,12 +40,14 @@ const snapshotSchema=z.object({
   registration_id:text,receipt_code:text,qr_value:text,reference_code:text,
   status:z.enum(['pending','confirmed','rejected','cancelled','refunded']),
   payment_state:z.enum(['unverified','partial','paid_waiting_seat','confirmed','refunded']).optional(),
+  funding:buyinFundingSnapshot.nullish(),
   received_amount:amount.optional(),remaining_amount:amount.optional(),
   club:z.object({name:text,address:text,logo_url:text}),
   player_name:text,tournament_name:text,total_pay:amount,completed_at:text,
   completed_at_source:z.enum(['confirmed_at','issued_at']).nullable(),
   table_number:z.number().int().positive().nullable(),seat_number:z.number().int().positive().nullable(),starting_stack:amount,
-}).refine(receipt=>receipt.qr_value===receipt.receipt_code);
+}).refine(receipt=>receipt.qr_value===receipt.receipt_code
+ &&(!receipt.funding||receipt.funding.applied===receipt.received_amount));
 
 /** Client-injected server-authorized receipt reader for every application shell. */
 export async function fetchBuyinReceiptWithClient(
@@ -74,6 +78,8 @@ export function toSeatReceiptData(
   fallback?: SeatReceiptData | null,
 ): SeatReceiptData {
   return {
+    registrationId: snapshot.registration_id,
+    funding: snapshot.funding ?? null,
     tournamentName: snapshot.tournament_name?.trim() || fallback?.tournamentName || "",
     playerName: snapshot.player_name?.trim() || fallback?.playerName || "",
     tableNumber: snapshot.table_number ?? fallback?.tableNumber ?? null,

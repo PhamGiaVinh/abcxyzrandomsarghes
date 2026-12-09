@@ -10205,6 +10205,12 @@
       "filename": "20270128000351_tracker_bb_ante_settlement_v1.sql",
       "sha256": "54821b77d5033cf64d7244653954d0a43793281276626cab77939f478ce363bd",
       "domain": "tracker-bb-ante"
+    },
+    {
+      "version": "20270128000373",
+      "filename": "20270128000373_fnb_frozen_source_attribution_v1.sql",
+      "sha256": "345e669f4c9b409b8effe88489a483512aec4b482368c14185e4a151f8e6d618",
+      "domain": "fnb-frozen-source-attribution"
     }
   ],
   "floorActiveAllowlist": [

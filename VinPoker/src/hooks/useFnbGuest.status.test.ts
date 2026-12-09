@@ -9,8 +9,15 @@ import {useFnbGuestOrderStatus} from './useFnbGuest';
 const orderId='10000000-0000-4000-8000-000000000003';
 const valid={status:'ok',order:{id:orderId,order_status:'pending',subtotal_vnd:10000,payment_method:'cash',reference_code:null,guest_seat:3,created_at:'2026-10-21T12:00:00Z',paid_at:null,expires_at:'2026-10-21T12:30:00Z'},bank:null};
 let client:QueryClient;
+const amended={...valid,order:{...valid.order,amendment_revision:1,items:[{id:'10000000-0000-4000-8000-000000000008',menu_item_id:'10000000-0000-4000-8000-000000000009',name_snapshot:'TEST current',qty:2,unit_price_snapshot:5000}]}};
 function mount(){client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});return renderHook(()=>useFnbGuestOrderStatus('LOCAL-TEST343',orderId),{wrapper:({children}:PropsWithChildren)=>createElement(QueryClientProvider,{client},children)});}
 afterEach(()=>{cleanup();client?.clear();rpc.mockReset();});
+it('retains verified amendment revision and current line snapshots',async()=>{
+ rpc.mockResolvedValue({data:amended,error:null});const {result}=mount();await waitFor(()=>expect(result.current.isSuccess).toBe(true));expect(result.current.data?.order).toEqual(amended.order);
+});
+it('rejects amended status whose current lines disagree with current subtotal',async()=>{
+ rpc.mockResolvedValue({data:{...amended,order:{...amended.order,subtotal_vnd:80000}},error:null});const {result}=mount();await waitFor(()=>expect(result.current.isError).toBe(true));
+});
 it.each([null,{...valid,order:{...valid.order,id:'10000000-0000-4000-8000-000000000004'}},{...valid,order:{...valid.order,subtotal_vnd:-1}},{...valid,order:{...valid.order,order_status:'invented'}},{...valid,status:'error'},{...valid,bank_source:'invented'}])('rejects unverified order status %j',async data=>{
  rpc.mockResolvedValue({data,error:null});const {result}=mount();
  await waitFor(()=>expect(result.current.isError).toBe(true));expect(result.current.data).toBeUndefined();

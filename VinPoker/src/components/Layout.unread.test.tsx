@@ -4,6 +4,7 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
 const h=vi.hoisted(()=>({user:{id:'test-actor'} as {id:string}|null,unread:{count:42,error:null as string|null}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,signOut:vi.fn()})}));
+vi.mock('@/components/reception/useReceptionNavigation',()=>({useReceptionNavigation:()=>false}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/hooks/useAdminPendingCounts',()=>({useAdminPendingCounts:()=>({total:0})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
@@ -19,7 +20,7 @@ vi.mock('@/components/LogoFanButton',()=>({LogoFanButton:()=>null}));
 vi.mock('@/components/RegisteredBadge',()=>({RegisteredBadge:({placement}:{placement?:string})=><span data-testid="registration-placement">{placement??'floating'}</span>}));
 import {Layout} from './Layout';
 describe('Layout unread availability',()=>{
- it.each(['/finance','/cashier','/accountant','/club/admin/finance'])('keeps finance content free of floating consumer controls on %s',route=>{
+ it.each(['/finance','/cashier','/accountant','/reception','/club/admin/finance'])('keeps finance content free of floating consumer controls on %s',route=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
   expect(screen.queryByTestId('registration-placement')).toBeNull();

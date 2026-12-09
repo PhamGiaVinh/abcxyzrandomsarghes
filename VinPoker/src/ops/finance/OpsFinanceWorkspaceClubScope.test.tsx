@@ -24,6 +24,7 @@ vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({
 vi.mock("@/ops/opsMutations", () => ({ OPS_CASHIER_MUTATIONS_ENABLED: false }));
 vi.mock("./CashierCashflowPanel", () => ({ default: () => null }));
 vi.mock("./TourRevenuePanel", () => ({ default: () => null }));
+vi.mock("./OwnerWageAllocation", () => ({ default: () => null }));
 vi.mock("./financeReadAdapter", () => ({
   currentMonthFinanceRange: () => ({ from: "2026-09-01", to: new Date().toISOString() }),
   loadFinanceSummary: mock.loadFinanceSummary,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useFnbReport } from "@/hooks/useFnbReport";
 import { formatVND } from "@/lib/format";
 import { Card } from "@/components/ui/card";
@@ -11,6 +11,8 @@ import { Loader2, TrendingUp, AlertTriangle } from "lucide-react";
 import { assertFinanceCalendarRange, financeBusinessToday } from "@/lib/financeSummaryRead";
 
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
+import {FEATURES} from '@/lib/featureFlags';
+const FnbSourceAttributionCard=lazy(()=>import('./FnbSourceAttributionCard').then(module=>({default:module.FnbSourceAttributionCard})));
 
 const todayISO = () => financeBusinessToday();
 const rangeStartISO = (days: number) => {
@@ -73,6 +75,8 @@ export function FnbReportPanel({ clubId }: { clubId: string }) {
       </Card>
 
       {!validRange && <p role="alert" className="text-sm text-destructive">Chọn khoảng ngày hợp lệ; ngày bắt đầu không được sau ngày kết thúc.</p>}
+      {validRange&&FEATURES.fnbSourceAttribution&&<Suspense fallback={<p role="status">Đang tải phân bổ F&B…</p>}><FnbSourceAttributionCard
+        key={`${clubId}:${from}:${to}`} clubId={clubId} from={`${from}T00:00:00+07:00`} to={`${to}T23:59:59.999999+07:00`}/></Suspense>}
       {validRange && isPaused && (
         <p role="status" className="text-sm text-muted-foreground py-4">
           Mất kết nối — báo cáo F&B sẽ tự cập nhật khi có mạng trở lại.

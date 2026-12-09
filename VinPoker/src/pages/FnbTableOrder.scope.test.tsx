@@ -163,17 +163,43 @@ it('preserves pending bank receipt instead of offering a local-only fake cancell
  const bank={bank_name:'LOCAL TEST NOT A BANK',bank_bin:null,account_number:'TEST-NON-BANK',account_holder:'NO REAL ACCOUNT',qr_code_url:null};
  const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:10000,payment_method:'bank_transfer',reference_code:'TEST350',bank,expires_at:'2026-10-21T12:30:00Z'};
  localStorage.setItem('fnb.guest.intent.v1.TEST-A',JSON.stringify({...intent,paymentMethod:'bank_transfer',resolved:true,receipt}));
- status.mockReturnValue({data:{order:{order_status:'pending'},bank,bank_source:'snapshot'}});
+ status.mockReturnValue({data:{order:{order_status:'pending',payment_method:'bank_transfer',subtotal_vnd:10000,reference_code:'TEST350'},bank,bank_source:'snapshot'}});
  render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
  expect(screen.queryByRole('button',{name:'Huỷ / gọi lại'})).toBeNull();
  expect(screen.getByText('Đơn chuyển khoản đang chờ')).toBeInTheDocument();
  expect(screen.getByText('Muốn hủy hoặc đổi cách thanh toán, vui lòng liên hệ nhân viên. Đơn vẫn đang chờ trên server.')).toBeInTheDocument();
  expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).not.toBeNull();expect(create).not.toHaveBeenCalled();expect(abandon).not.toHaveBeenCalled();
 });
+it('renders amended server amount and items while preserving original creation receipt',()=>{
+ const bank={bank_name:'TEST',bank_bin:'970436',account_number:'TEST-CURRENT',account_holder:null,qr_code_url:null};
+ const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:50000,payment_method:'bank_transfer',reference_code:'TESTBANK',bank,expires_at:'2026-10-21T12:30:00Z'};
+ const saved=JSON.stringify({...intent,paymentMethod:'bank_transfer',resolved:true,receipt});localStorage.setItem('fnb.guest.intent.v1.TEST-A',saved);
+ status.mockReturnValue({data:{order:{id:receipt.order_id,order_status:'pending',payment_method:'bank_transfer',subtotal_vnd:80000,reference_code:'TESTBANK',amendment_revision:1,
+ items:[{id:'10000000-0000-4000-8000-000000000008',menu_item_id:intent.lines[0].menu_item_id,name_snapshot:'TEST current item',qty:2,unit_price_snapshot:40000}]},bank,bank_source:'snapshot'}});
+ render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
+ expect(screen.getByText('Đơn đã được cập nhật')).toBeInTheDocument();expect(screen.getByText(/TEST current item × 2/)).toBeInTheDocument();
+ expect(screen.getByText(/80.000/)).toBeInTheDocument();expect(screen.queryByText(/50.000/)).toBeNull();expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).toBe(saved);expect(create).not.toHaveBeenCalled();
+});
+it.each([false,true])('does not resurrect a static creation QR or failed current read (readError=%s)',readError=>{
+ const bank={bank_name:'TEST UNRECOGNIZED',bank_bin:null,account_number:'TEST-CURRENT',account_holder:null,qr_code_url:'https://example.test/TEST-old50k.png'};
+ const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:50000,payment_method:'bank_transfer',reference_code:'TESTBANK',bank,expires_at:'2026-10-21T12:30:00Z'};
+ localStorage.setItem('fnb.guest.intent.v1.TEST-A',JSON.stringify({...intent,paymentMethod:'bank_transfer',resolved:true,receipt}));
+ status.mockReturnValue({data:{order:{order_status:'pending',payment_method:'bank_transfer',subtotal_vnd:80000,reference_code:'TESTBANK',amendment_revision:1,items:[]},bank,bank_source:'snapshot'},error:readError?Error('TEST stale read failed'):null,refetch:vi.fn()});
+ render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
+ expect(screen.queryByRole('img',{name:'QR'})).toBeNull();expect(screen.queryByText(/50.000/)).toBeNull();expect(create).not.toHaveBeenCalled();
+ if(readError)expect(screen.getByRole('alert')).toHaveTextContent('Không tải được trạng thái đơn');else expect(screen.getByText('Không tạo được mã QR. Vui lòng nhờ nhân viên kiểm tra đơn đang chờ; không đặt lại đơn.')).toBeInTheDocument();
+});
 it('shows a shipped order as delivered rather than still being prepared',()=>{
  savedOrder();status.mockReturnValue({data:{order:{order_status:'shipped'}}});
  render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
  expect(screen.getByText('Đã giao món!')).toBeInTheDocument();expect(screen.queryByText('Món của bạn đang được chuẩn bị. Cảm ơn bạn!')).toBeNull();
+});
+it.each(['paid','shipped'])('shows confirmed amendment details without transfer instructions when order is %s',order_status=>{
+ const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:50000,payment_method:'bank_transfer',reference_code:'TESTPAID',bank:{bank_name:'TEST',bank_bin:null,account_number:'TEST-ACCOUNT',account_holder:null,qr_code_url:null},expires_at:'2026-10-21T12:30:00Z'};
+ localStorage.setItem('fnb.guest.intent.v1.TEST-A',JSON.stringify({...intent,paymentMethod:'bank_transfer',resolved:true,receipt}));
+ status.mockReturnValue({data:{order:{order_status,payment_method:'bank_transfer',subtotal_vnd:80000,amendment_revision:1,items:[{id:'10000000-0000-4000-8000-000000000008',name_snapshot:'TEST confirmed item',qty:2,unit_price_snapshot:40000}]},bank:null,bank_source:'not_applicable'}});
+ render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
+ expect(screen.getByText('Đã xác nhận thanh toán cho các món dưới đây.')).toBeInTheDocument();expect(screen.queryByText(/trước khi chuyển khoản/)).toBeNull();expect(screen.getByText(/TEST confirmed item × 2/)).toBeInTheDocument();expect(create).not.toHaveBeenCalled();
 });
 it.each(['unverified',undefined])('does not fall back to cached bank instructions when source is %s',bank_source=>{
  const bank={bank_name:'LOCAL TEST NOT A BANK',bank_bin:null,account_number:'TEST-CACHED-ACCOUNT',account_holder:'NO REAL ACCOUNT',qr_code_url:null};

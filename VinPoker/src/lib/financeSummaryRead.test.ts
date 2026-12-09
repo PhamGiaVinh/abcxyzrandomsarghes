@@ -2,6 +2,12 @@ import {describe,it,expect} from 'vitest';
 import {parseFinanceCore,financeSessionReadEpoch,financeReadErrorKey} from './financeSummaryRead';
 const packet=()=>({revenue:{stakingFees:1,payoutFees:2,rake:3,total:6},cost:{payrollNet:7,payrollGross:8,adjustments:-1},net:-1});
 describe('finance RPC read contract',()=>{
+ it('preserves explicit unclassified rake without inventing a source channel or defaulting absent data',()=>{
+  const p=packet();
+  expect(parseFinanceCore({...p,revenue:{...p.revenue,rake:50000,rakeUnclassified:50000}}).revenue.rakeUnclassified).toBe(50000);
+  expect(parseFinanceCore(p).revenue.rakeUnclassified).toBeUndefined();
+  expect(()=>parseFinanceCore({...p,revenue:{...p.revenue,rakeUnclassified:null}})).toThrow();
+ });
  it('does not describe network or invalid payload errors as missing permission',()=>{
   expect(financeReadErrorKey({code:'42501'})).toBe('financeRead.forbidden');
   expect(financeReadErrorKey(new TypeError('Failed to fetch'))).toBe('financeRead.unavailable');

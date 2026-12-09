@@ -35,7 +35,9 @@ function ScopedTournamentPayoutTab({ clubIds }: { clubIds: string[] }) {
         if (!clubKey) return;
         const { data, error: readError } = await supabase.from("tournaments")
           .select("id, name, start_time").in("club_id", clubKey.split(":"))
-          .not("registration_closed_at", "is", null)
+          // Final carry entries do not open/close ordinary buy-in registration.
+          // The recipients RPC still verifies the finalized obligations before showing payment controls.
+          .or("registration_closed_at.not.is.null,and(phase.eq.final,status.eq.completed)")
           .order("start_time", { ascending: false }).limit(100).abortSignal(controller.signal);
         if (readError || !Array.isArray(data)) throw new Error("payout_tournaments_unavailable");
         if (active) setTours(data);

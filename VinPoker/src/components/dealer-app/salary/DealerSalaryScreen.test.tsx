@@ -111,6 +111,20 @@ describe("DealerSalaryScreen live PT balance", () => {
     await act(async()=>{await Promise.resolve();await Promise.resolve();});
     expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('0 ₫');expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+  it.each([
+    ['bank', 'Chuyển khoản'],
+    ['bank_transfer', 'Chuyển khoản'],
+    ['cash', 'Tiền mặt'],
+    ['LOCAL_TEST', 'LOCAL_TEST'],
+  ])('shows the server payment method %s without inferring cash',async(payment_method,label)=>{
+    testState.rpc.mockResolvedValueOnce({data:{...closedPt,recent_payments:[{
+      amount_vnd:300000,paid_at:'2026-08-10T07:00:00Z',payment_method,
+    }]},error:null});
+    render(<DealerSalaryScreen/>);
+    await act(async()=>{await Promise.resolve();await Promise.resolve();});
+    expect(screen.getByText(new RegExp(`· ${label}$`))).toBeInTheDocument();
+    if(payment_method!=='cash') expect(screen.queryByText(/· Tiền mặt$/)).not.toBeInTheDocument();
+  });
   it.each([{net_pay_vnd:null},{dealer_id:'other'},{has_data:undefined}])('does not invent a saved FT amount or identity',async(overrides)=>{
     testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
       .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,...overrides},error:null});
