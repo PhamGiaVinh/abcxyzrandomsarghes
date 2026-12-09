@@ -1,4 +1,5 @@
 import MemberHandoffPanel from '@/components/cashier/MemberHandoffPanel';
+import ReceptionRegistrationIdentityPanel from './ReceptionRegistrationIdentityPanel';
 
 export type ReceptionRegistration={source_kind:'v04_intent'|'registration';source_id:string;intent_id:string|null;
  registration_id:string|null;club_id:string;tournament_id:string;player_id:string;reference_code:string|null;
@@ -43,6 +44,7 @@ export default function ReceptionRegistrationResults({rows,more,onUnavailable}:{
       {row.stage==='waiting'&&row.accepted===false&&<p className="text-muted-foreground">Khách chưa xác nhận báo giá.</p>}
       {row.member_card_id&&<p className="break-words">Mã thẻ CLB: {row.member_card_id}</p>}
       {row.intent_id&&<MemberHandoffPanel clubId={row.club_id} buyinIntentId={row.intent_id} onUnavailable={onUnavailable}/>}
+      {row.intent_id&&<ReceptionRegistrationIdentityPanel clubId={row.club_id} intentId={row.intent_id} playerId={row.player_id} name={row.player_name||'Khách'} onUnavailable={onUnavailable}/>}
      </li>)}</ul>}
    </section>;
   })}

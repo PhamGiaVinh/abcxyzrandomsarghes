@@ -5,6 +5,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:f.rpc}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.actor},session:{access_token:f.actor},loading:false})}));
 vi.mock('@/components/cashier/MemberHandoffPanel',()=>({default:({clubId,memberId,buyinIntentId,onUnavailable}:{clubId:string;memberId?:string;buyinIntentId?:string;onUnavailable?:()=>void})=><div><p>{buyinIntentId?`registration-handoff:${clubId}:${buyinIntentId}`:`handoff:${clubId}:${memberId}`}</p><button onClick={onUnavailable}>{buyinIntentId?'TEST registration handoff denied':'TEST member handoff denied'}</button></div>}));
 vi.mock('./ReceptionProfilePanel',()=>({default:({onUnavailable}:{onUnavailable:()=>void})=><button onClick={onUnavailable}>TEST profile denied</button>}));
+vi.mock('./ReceptionRegistrationIdentityPanel',()=>({default:({clubId,intentId,playerId,onUnavailable}:{clubId:string;intentId:string;playerId:string;onUnavailable?:()=>void})=><div><p>{`identity:${clubId}:${intentId}:${playerId}`}</p><button onClick={onUnavailable}>TEST identity handoff denied</button></div>}));
 import ReceptionDesk from './ReceptionDesk';
 const clubs=[{club_id:'a',club_name:'CLB A',can_manage_staff:false},{club_id:'b',club_name:'CLB B',can_manage_staff:false}];
 const hit={id:'m1',club_id:'a',full_name:'TEST Guest',member_card_id:'CARD-1',phone:'090TEST',cccd:'CCCD-TEST',avatar_url:'/linked.jpg'};
@@ -15,7 +16,7 @@ const waiting={source_kind:'v04_intent',source_id:'00000000-0000-4000-8000-00000
  stage:'waiting',intent_id:'00000000-0000-4000-8000-000000000011',registration_id:null,accepted:true,member_card_id:null};
 async function search(){await screen.findByRole('combobox');await act(async()=>{fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'TEST'}});fireEvent.click(screen.getByRole('button',{name:'Tìm khách'}));});}
 describe('reception desk scoped reads',()=>{
- it.each(['member','registration'])('evicts both customer sources when %s handoff loses current authority',async(subject)=>{
+ it.each(['member','registration','identity'])('evicts both customer sources when %s handoff loses current authority',async(subject)=>{
   f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:
    name==='lookup_reception_registrations_v1'?{club_id:'a',rows:[waiting],has_more:false}:{club_id:'a',hits:[hit],has_more:false},error:null}));
   render(<ReceptionDesk/>);await search();await screen.findByText('VINQ-NIGHT-TEST');await screen.findByText('CCCD-TEST');
@@ -80,6 +81,7 @@ describe('reception desk scoped reads',()=>{
   expect(screen.getByRole('region',{name:'Đã đăng ký'})).not.toHaveTextContent('VINQ-NIGHT-TEST');
   expect(screen.getByText('TEST Tomorrow')).toBeTruthy();
   expect(screen.getByText('registration-handoff:a:00000000-0000-4000-8000-000000000011')).toBeTruthy();
+  expect(screen.getByText('identity:a:00000000-0000-4000-8000-000000000011:00000000-0000-4000-8000-000000000013')).toBeTruthy();
   expect(screen.getByText('handoff:a:m1')).toBeTruthy();
   expect(screen.queryByText('handoff:a:00000000-0000-4000-8000-000000000013')).toBeNull();
   expect(f.rpc.mock.calls.some(c=>/create|find_or_create|pay|record|seat/.test(c[0]))).toBe(false);

@@ -76,7 +76,10 @@
     "VITE_CLUB_PLAYER_PORTRAITS": {
       "exactValue": "true",
       "default": "OFF",
-      "consumer": "src/components/reception/ReceptionPortraitPanel.tsx"
+      "consumer": "src/components/reception/ReceptionPortraitPanel.tsx",
+      "additionalConsumers": [
+        "src/components/reception/ReceptionRegistrationIdentityPanel.tsx"
+      ]
     }
   },
   "releaseImpact": "CRITICAL. CardReissueTab and UnifiedLookupTab use new card/handoff consumers even with reception flags OFF; reviewed backend APIs must precede the approved frontend. No UI-only release inference.",
@@ -89,8 +92,8 @@
   "recovery": "Controlled endpoint HOLD only, after disabling the matching reception/photo presentation and holding active cashier card issuance. Pins all39 final function sources, contracts and authority metadata; revokes30 public APIs for PUBLIC/anon/authenticated/service_role, keeps the private Storage RLS helper callable, and retains all rows, images, markers, constraints and triggers. Not an automatic full data/feature rollback. Old standalone recovery scripts retain only their original source scopes and must not be concatenated as the full12 bundle.",
   "remaining": [
     "Exact required CI and final approved release manifest",
-    "Current composed actual Storage/photo and physical camera/printer qualification",
-    "Pre-member identity images/CCCD, owner-to-late-staff inbox and complete original Goal0-6/E01-E10/V01-V16 acceptance; scoped overnight/handoff proofs are not full acceptance.",
+    "Final production-compatible composed Storage/photo and physical camera/printer qualification; current canonical isolated private-byte/App results are scoped evidence",
+    "Final composed/approved pre-member identity rollout, owner-to-late-staff inbox and complete original Goal0-6/E01-E10/V01-V16 acceptance; local overnight/handoff/identity proofs are scoped",
     "Final correct vinpoker.vercel.app revision/screens and owner UAT"
   ],
   "recoverySource": "supabase/maintenance/reception_composed_api_hold_v1.sql",
@@ -110,7 +113,9 @@
     "recovery": "VinPoker/supabase/maintenance/reception_registration_queue_api_hold_v1.sql",
     "presentation": "ReceptionDesk requires both member and registration readers; unavailable data is not an empty list.",
     "identity": "Join existing member only by exact club/player UUID. No creation or membership entitlement from a request or payment.",
-    "qualifiedComposition": "Owned V04 selective67 plus unchanged reception12 and this reader. Not the final original64/420/421 composition."
+    "qualifiedComposition": "Owned V04 selective67 plus unchanged reception12 and this reader. Not the final original64/420/421 composition.",
+    "recoveryAfterRegistrationIdentity": "VinPoker/supabase/maintenance/reception_registration_identity_api_hold_v1.sql",
+    "readerAfterRegistrationIdentity": "aa5fbbf7f1359032b096233093de28d4"
   },
   "sourceFilesUnchangedScope": "The 12 SQL files in applyOrder only. Frontend updates are qualified separately by the queue/handoff follow-ups.",
   "registrationHandoff": {
@@ -169,5 +174,327 @@
       "Pre-member identity images/CCCD and owner-to-late-staff inbox",
       "Correct production revision/screens and owner UAT, all remaining original Goal criteria"
     ]
+  },
+  "registrationIdentity": {
+    "status": "DRAFT_CANDIDATE_NATIVE_REAL_STORAGE_AUTH_APP_AND_UNINTERRUPTED_PAYMENT_REMOUNT_SCOPED_PASS",
+    "requires": [
+      "Existing Reception12/V04 exact registration queue predecessor895e827e981ae611396c0e6d7d18a3e6",
+      "Current canonical TV Storage insert predicate; deny-all fixture stub is incompatible, never bypass it",
+      "Exact Storage operation helpers/objects/buckets/roles and remaining parent catalog pinned by candidate"
+    ],
+    "pendingMigration": {
+      "path": "VinPoker/supabase/pending-migrations/20261208202024_reception_registration_identity_v1.sql",
+      "sha256LF": "4b3a197fca094ce0f32d2f319cc34a4d5bff1a29d8246050c20d4f682eac4375"
+    },
+    "privateSubject": "Original V04 intent derives exact club/tournament/player. Registration-specific CCCD/note/private JPEG; never global profile or membership enrollment.",
+    "newFunctions": [
+      {
+        "acl": "{postgres=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.publish_registration_identity_portrait_v1()",
+        "source_md5": "228257f427737e61e3f9485dfbd367a1",
+        "volatility": "v",
+        "definition_md5": "d2a6cf16deff55b2b264f09f13360ab8"
+      },
+      {
+        "acl": "{postgres=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_actor_v1(uuid,uuid)",
+        "source_md5": "57a7241f0f42f3b27cc3ed120d0a1ea8",
+        "volatility": "v",
+        "definition_md5": "a3fae923d19232cbfd8fc5c0c259904e"
+      },
+      {
+        "acl": "{postgres=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_commit_v1(uuid,jsonb,uuid)",
+        "source_md5": "337abc6f6d4f6cd002eb10fcd3bde68a",
+        "volatility": "v",
+        "definition_md5": "9121028b736fea2c503a23f2deea49f0"
+      },
+      {
+        "acl": "{postgres=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_immutable_v1()",
+        "source_md5": "239634d5f0afda7dfe45aae07e597728",
+        "volatility": "v",
+        "definition_md5": "efb02d221e9a38829a3faf351cb3a392"
+      },
+      {
+        "acl": "{postgres=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_packet_v1(uuid,uuid,uuid,uuid)",
+        "source_md5": "6de25e4fbe23861eddf8b71d7cb973ba",
+        "volatility": "v",
+        "definition_md5": "9821eaf398c36267ecfb89b232a9d687"
+      },
+      {
+        "acl": "{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_read_allowed_v1(text)",
+        "source_md5": "cb4a2c5e007a314e639752c2f694fd0f",
+        "volatility": "v",
+        "definition_md5": "53fc7075ac31d328104d8a0c801aec93"
+      },
+      {
+        "acl": "{postgres=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_snapshot_v1(uuid)",
+        "source_md5": "13bbf693ced557f5393452dd2239ada3",
+        "volatility": "s",
+        "definition_md5": "ac22a2feef9fabd36084ac89dbf23e8f"
+      },
+      {
+        "acl": "{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "private.registration_identity_upload_allowed_v1(text)",
+        "source_md5": "061261ece3bfbc8f0cb848356ccb4fc1",
+        "volatility": "v",
+        "definition_md5": "e9f63fb9984a170a1026fea5b6f71e9d"
+      },
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "public.cancel_reception_registration_identity_v1(uuid,uuid,uuid)",
+        "source_md5": "8c07a6e491b4dca5482bab8e559902d9",
+        "volatility": "v",
+        "definition_md5": "3edf51fbb580885765fefb616e8a2777"
+      },
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "public.get_reception_registration_identity_request_v1(uuid,uuid,uuid)",
+        "source_md5": "06b961e83ff4b0041b9c4b5ac7037f42",
+        "volatility": "v",
+        "definition_md5": "99271b1e3d7a0d2621dd17ad561e0eba"
+      },
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "public.get_reception_registration_identity_v1(uuid,uuid,jsonb)",
+        "source_md5": "6beb73f0593f1bf3b17ab76faf41f657",
+        "volatility": "v",
+        "definition_md5": "ae30e9482d02dfbcae0f6b5aa4a23276"
+      },
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+        "kind": "f",
+        "owner": "postgres",
+        "config": [
+          "search_path=\"\""
+        ],
+        "signature": "public.save_reception_registration_identity_v1(uuid,uuid,uuid,integer,text,text,text,boolean)",
+        "source_md5": "bec64467fe265a2205c65e2af72c9a6c",
+        "volatility": "v",
+        "definition_md5": "9f4da20373f633ea02c898df3b474d21"
+      }
+    ],
+    "queueReader": {
+      "predecessorMD5": "895e827e981ae611396c0e6d7d18a3e6",
+      "sourceMD5": "aa5fbbf7f1359032b096233093de28d4",
+      "effect": "Exact current private CCCD search gated by all four identity APIs; numeric CCCD query when unavailable raises permission denial, never empty success. Recheck capability after final authority helper. Ordinary VINQ/name query retained; no CCCD projection or waiting/registered contract change."
+    },
+    "privateStorage": {
+      "bucket": "reception-registration-identities",
+      "public": false,
+      "maxBytes": 131072,
+      "mimeTypes": [
+        "image/jpeg"
+      ],
+      "access": "Authenticated current-role operation only. Client signing/listing/update/delete and bucket-publicity changes blocked. Existing buckets/policies retained.",
+      "publication": "Deferred constraint publisher runs only on final service_role object.upload commit, not rolled-back authenticated probes. Actor/session/full payload derive from immutable capture; expiry capped by original JWT exp and 30 minutes. All three request claim GUCs restored. Atomic revision CAS/profile/event/publication and final live-authority recheck."
+    },
+    "canonicalStorageDependency": {
+      "source": "VinPoker/supabase/pending-migrations/20260924065041_tv_layout_editor_v1.sql",
+      "sourceSHA256LF": "7ba0c94cb68149f7bd9f55fa2140d71a1367a811db540b6dae07fff45a23524b",
+      "exactPredicateSourceMD5": "f35405660d81a073a754deb1fb2e837d",
+      "scope": "DR composed from normal supported frozen Stock74 history and exact DE business archive, preserving canonical CRUD without TRUNCATE, implicit owner-only private intent ACL, original TV/portrait/delete and added app disabled-versioning guards. Exact parent CY and postimage DH; no replacement of required owner baseline or production compatibility claim."
+    },
+    "recovery": {
+      "path": "VinPoker/supabase/maintenance/reception_registration_identity_api_hold_v1.sql",
+      "sha256LF": "fb4239a1fa2b9a327ac85539bc3ce53ba5dff3530113cb779b810e04d3d9ddad",
+      "heldPublicEndpoints": 5,
+      "effect": "Guarded HOLD includes composed queue reader plus four new APIs; retain records/images/constraints/triggers and policy predicates. Supersedes old895 standalone queue HOLD after this candidate. No schema/data rollback."
+    },
+    "qualification": "Current DR:62 native behavior,7 install/catalog,7 HOLD checks. Real DS JPEG upload and exact-byte download PASS; six real privacy/session/revoke/HOLD/retention checks PASS. UI64 tests and tsconfig.app typecheck PASS. Prior DG/DI/DJ/DK/DL text/native/HTTP evidence is historical scoped proof; deferred-photo after-write HTTP rollback and new unpaid-to-paid identity journey remain open. DY six genuine ordinary App photo checks PASS: durable original photo command+commit/lostACK, fresh-session GET-only recovery with sensitive journal erasure, actual Blob/exact JPEG bytes, B same-intent revision2/historical actors, A immutable old receipt, delayed Storage400/current API403 role eviction and unchanged business facts. Mobile390/desktop1440 screenshots inspected. EC actual private JPEG after-profile-write waits5 behavior checks PASS, cleanup independently confirmed ED: A/B CAS one commit/one PT409 mapped Storage500, identical upload one object/event and same immutable recovered receipt, real owner revoke and exact HOLD rollback object/profile/event/publication. Physical files exactly2. EF actual fresh quote+unpaid photo2 checks and EI retained original request read/fund once/paid receiver/later B4 checks PASS; no old payment replay. EH source build with local cashier flag production exit0; EI reuses that artifact with public ephemeral anon rebind and correct ops.html fallback. EK five actual uninterrupted customer/unpaid-photo/lostACK/cashier-paid/row-remount/later-staff checks PASS on new owned clone. Actual pending journal SHA identical before and after full funding while receipt transport is deliberately unavailable until paid row is observed. Opening same intent GET-recovers saved receipt, strips all cccd/note/reason/jpeg/revision payload, no duplicate upload/save. Original request time/photo and A/B audit remain; one cash command/allocation/commit/quota/registration, no seat/member, old money/global notices/sourceDR unchanged. Customer paid dialog and390/1440 screens verified.",
+    "remaining": [
+      "Final canonical64/420/421+V04 source/catalog integration and package review; required CI owner schema baseline and current candidate checks; recoverable backup; exact CRITICAL approval; final production screens/UAT/provider/physical/restore workloads and all original criteria"
+    ],
+    "actualStorageStartup": {
+      "status": "HISTORICAL_DH_SCHEMA_STARTUP_FAILURE_RETAINED",
+      "database": "vinpoker_v03_arrivalid_20261209dh",
+      "failure": "Normal migration38 native UUID/text mismatch; preserved without forged history or schema weakening.",
+      "resolution": "New DR canonical business composition; genuine DS private byte proof. Do not restart or backfill DH."
+    },
+    "appPreparation": {
+      "files": [
+        "VinPoker/src/components/reception/ReceptionRegistrationIdentityPanel.tsx",
+        "VinPoker/src/components/reception/registrationIdentityIntent.ts",
+        "VinPoker/src/components/reception/ReceptionRegistrationResults.tsx"
+      ],
+      "behavior": "Lazy exact original-intent private identity; actor/session/backend/club/player isolation; durable Web Lock command before sending; immutable payload/receipt checks; read-only ACK recovery; exact unpublished photo cancellation without upload; authenticated no-store Blob read and URL cleanup/late read rejection; parent result eviction on current authority denial; history cursor validation. Storage semantic statusCode403/HTTP400 evicts; opaque image failure revalidates exact scoped current API before parent eviction. Authorized missing image keeps parent lookup.",
+      "testFiles": [
+        "VinPoker/src/components/reception/ReceptionRegistrationIdentityPanel.test.tsx",
+        "VinPoker/src/components/reception/registrationIdentityIntent.test.ts",
+        "VinPoker/src/components/reception/ReceptionDesk.test.tsx"
+      ],
+      "backendChanged": false,
+      "production": false,
+      "ordinaryAppVerified": "DY6 private photo/new-session/revoke; EC5 photo commit waits with ED cleanup; EF2+EI4 retained fresh flow; EK5 uninterrupted pending-journal through payment remount scoped PASS",
+      "typecheck": "dr-typecheck.log exit0; tsconfig.app.json heap4096",
+      "build": "DU/DX/EH serial Vite2560 exit0. EH enables cashier build flag production for isolated TEST; EI copies EH artifact with only public ephemeral anon key rebound and serves /ops via ops.html. No production flag change.",
+      "unit": "64/64 related tests dr-ui-related.log"
+    },
+    "actualStorageBootstrap": {
+      "status": "CANONICAL_BUSINESS_COMPOSITION_AND_PRIVATE_BYTES_PASS_SCOPED",
+      "runtimeVersionReported": "0.0.0",
+      "serverSHA256": "2a8e4692f8ddb0a4be75f0faf8badbae4b51a6da59185f26dc49cf65209eb134",
+      "normalAll": {
+        "databases": [
+          "vinpoker_v03_arrivalid_20261209dm",
+          "vinpoker_v03_arrivalid_20261209dn"
+        ],
+        "migrationRecords": 75,
+        "ready": true,
+        "stopped": true
+      },
+      "preVersioning": {
+        "database": "vinpoker_v03_arrivalid_20261209do",
+        "supportedFreeze": "revoke-grants-to-unused-operations",
+        "migrationRecords": 74,
+        "ready": true,
+        "stopped": true,
+        "additionalAppDarkGuardRequired": true
+      },
+      "findings": "Original DG/DH schema has current core columns but no genuine migration history. Clean normal startup passes including failing38. Stock existing-owner bootstrap matches both operation helper contracts exactly. App-specific policies/triggers/constraints and table ACL differ; keep canonical least privileges and preserve app guards, never loosen metadata to force old fixture PASS. Production metadata read was denied by connector.",
+      "scope": "DR canonical business composition qualified; DS retains one real private JPEG,profile1,event1,published1,cancelled1,Bdisabled2,HOLD5. No production or fresh unpaid-paid claim."
+    },
+    "currentCanonicalProof": {
+      "database": "vinpoker_v03_arrivalid_20261209dr",
+      "parent": "cy-parent-catalog.json",
+      "postimage": "dh-postimage.json",
+      "native": "ds-native62-installed.json",
+      "install": "dj-guards-install.json",
+      "hold": "dl-hold-native.json",
+      "actualPhoto": "do-storage-smoke.json",
+      "privacy": "dp-storage-smoke.json",
+      "production": false,
+      "actualAppPhoto": "dy-browser.json",
+      "photoAfterWriteWaits": "ed-photo-waits-qualified.json",
+      "freshUnpaidPaidJourney": [
+        "ef-browser.json",
+        "ei-browser.json"
+      ],
+      "uninterruptedPaymentRemount": "ek-browser.json"
+    },
+    "photoAfterWriteConcurrency": {
+      "path": "ed-photo-waits-qualified.json",
+      "raw": "ec-http-waits.json",
+      "database": "vinpoker_v03_arrivalid_20261209ec",
+      "checks": 5,
+      "physicalFiles": 2,
+      "cleanupVerifiedSeparately": true,
+      "production": false
+    },
+    "freshUnpaidPaid": {
+      "initial": "ef-browser.json",
+      "completion": "ei-browser.json",
+      "database": "vinpoker_v03_arrivalid_20261209ef",
+      "originalIntent": "230be8f8-185c-4e72-a329-abde56a66925",
+      "photo": "770691b9-025b-42c1-adc6-3670889b9dd6",
+      "registration": "f3ce1426-de0b-43f1-8f54-2db5ea55ba22",
+      "checks": {
+        "initialFreshQuoteUnpaidPhoto": 2,
+        "resumedActualApp": 4
+      },
+      "cashRecordCommands": 1,
+      "identityRevision": 3,
+      "identityEvents": 3,
+      "financial": {
+        "quota": 1,
+        "commits": 1,
+        "entries": 0,
+        "members": 0,
+        "movements": 1,
+        "registrations": 1
+      },
+      "scope": "Genuine customer main-App quote and acceptance, unpaid private JPEG; original TEST intent resumed after harness failure, cashier510k one allocation/commit and receiver same original time/photo, later staff immutable history. No claimed uninterrupted browser pending journal or physical cash/provider/production qualification."
+    },
+    "sourceBaseHead": "1d6761037faf17127043a4450cc0ffc525605f64",
+    "uninterruptedPaymentRemount": {
+      "path": "ek-browser.json",
+      "database": "vinpoker_v03_arrivalid_20261209ek",
+      "checks": 5,
+      "pendingJournalSha256": "2bffa9dbff71e5eb34f8fb9dea8d9dc486f4cef67f76df39278fcb3509597d56",
+      "pendingJournalAfterPaidSha256": "2bffa9dbff71e5eb34f8fb9dea8d9dc486f4cef67f76df39278fcb3509597d56",
+      "photoUploads": 1,
+      "cashRecordCommands": 1,
+      "identityCommands": 2,
+      "final": {
+        "intent": "21e02713-8f36-4313-beb2-d863db9043f7",
+        "registration": "32e24cb6-2f25-4e35-b0ab-beb7385aa2b3",
+        "photo": "6284418e-d3f1-47fc-9cb1-23c82cde8d33",
+        "identityRevision": 2,
+        "identityEvents": 2,
+        "financial": {
+          "quota": 1,
+          "commits": 1,
+          "entries": 0,
+          "members": 0,
+          "movements": 1,
+          "registrations": 1
+        },
+        "sameOriginalTime": true,
+        "originalMoneyAndGlobalMembersNoticesUnchanged": true,
+        "sourceDRUnchanged": true
+      },
+      "injection": "Actual upload commit then503 ACK; receipt transport unavailable before paid row verification only. Then genuine GET recovery; no client source changes or mocked successful responses.",
+      "servicesStopped": true,
+      "production": false
+    }
   }
 }
