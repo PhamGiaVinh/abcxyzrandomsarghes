@@ -27,6 +27,7 @@ const VI: Record<string, string> = {
   FNB_QUOTE_CHANGED: "Báo giá đã thay đổi; chưa thu tiền. Tải lại báo giá và xác nhận số tiền mới.",
   FNB_QUOTE_DATA_INVALID: "Chưa xác minh được báo giá. Tải lại trước khi thu tiền.",
   FNB_QUOTE_REQUIRED: "Cần tải báo giá hiện tại và xác nhận trước khi thu tiền.",
+  FNB_PAYMENT_METHOD_NOT_CASH: "Đơn chuyển khoản cần được đối chiếu giao dịch ngân hàng. Không xác nhận bằng thao tác thu tiền mặt.",
   FNB_ORDER_NOT_PAYABLE: "Đơn đã đổi trạng thái. Tải lại để kiểm tra; chưa thể thu tiền.",
   FNB_ORDER_NOT_FOUND: "Không tìm thấy đơn. Tải lại danh sách để kiểm tra.",
   FNB_PAID_QUOTE_INTEGRITY: "Chưa đối chiếu được số tiền đã thu. Cần kiểm tra chứng từ trước khi thao tác tiếp.",

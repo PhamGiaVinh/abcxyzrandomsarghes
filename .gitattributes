@@ -1,1 +1,2 @@
 VinPoker/scripts/test-canonical/compat/catalog.patch text eol=lf whitespace=-trailing-space
+VinPoker/supabase/pending-migrations/20261209061428_fnb_table_cash_quote_v3.sql text eol=lf

@@ -4,7 +4,7 @@ import { formatVND } from "@/lib/format";
 import { Loader2, Check } from "lucide-react";
 import type {FnbPaymentQuote} from '@/lib/fnbPaymentQuote';
 
-export function FnbConfirmPaymentDialog({ order, open, onOpenChange, confirming, onConfirm, loading, error, onReload }: {
+export function FnbConfirmPaymentDialog({ order, open, onOpenChange, confirming, onConfirm, loading, error, onReload,locationLabel }: {
   order: FnbPaymentQuote | null;
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -13,6 +13,7 @@ export function FnbConfirmPaymentDialog({ order, open, onOpenChange, confirming,
   loading: boolean;
   error: string | null;
   onReload: () => void;
+  locationLabel?:string;
 }) {
   return (
     <Dialog open={open} onOpenChange={value => {if(!confirming)onOpenChange(value);}}>
@@ -30,7 +31,7 @@ export function FnbConfirmPaymentDialog({ order, open, onOpenChange, confirming,
         {order && !loading && (
           <div className="space-y-3">
             <div className="flex justify-between text-xs text-muted-foreground">
-              <span>{order.table_label ? `Bàn: ${order.table_label}` : "Khách lẻ"}</span>
+              <span>{locationLabel??(order.table_label ? `Bàn: ${order.table_label}` : order.table_ref?'Đơn tại bàn':"Khách lẻ")}{order.guest_seat!=null?` · Ghế ${order.guest_seat}`:''}</span>
               <span>{order.customer_name ?? ""}</span>
             </div>
             <div className="space-y-1 max-h-56 overflow-y-auto">

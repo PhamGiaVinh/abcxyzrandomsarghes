@@ -2,7 +2,7 @@ import {fnbOrderMutationOutcome} from './fnbMutationOutcome';
 
 export type FnbPaymentQuote={order_id:string;club_id:string;actor_id:string;session_id:string;quote_hash:string;
  status:'pending'|'paid'|'shipped';paid_at:string|null;source:string;payment_method:string;is_comp:false;
- table_label:string|null;customer_name:string|null;table_ref:string|null;player_ref:string|null;subtotal_vnd:number;
+ table_label:string|null;customer_name:string|null;table_ref:string|null;player_ref:string|null;guest_seat?:number|null;subtotal_vnd:number;
  items:{id:string;menu_item_id:string;name_snapshot:string;qty:number;unit_price_snapshot:number}[]};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
 const text=(v:unknown)=>typeof v==='string';
@@ -23,6 +23,7 @@ export function parseFnbPaymentQuote(raw:unknown,scope:{orderId:string;clubId:st
   ||!text(r.source)||!r.source||!text(r.payment_method)||!r.payment_method||r.is_comp!==false
   ||!nullableText(r.table_label)||!nullableText(r.customer_name)
   ||(r.table_ref!==null&&!uuid(r.table_ref))||(r.player_ref!==null&&!uuid(r.player_ref))
+  ||(r.guest_seat!==undefined&&r.guest_seat!==null&&(!Number.isSafeInteger(r.guest_seat)||r.guest_seat<1||r.guest_seat>20))
   ||!money(r.subtotal_vnd)||!Array.isArray(r.items)||!r.items.length)return invalid();
  let sum=0;const ids=new Set<string>();
  for(const line of r.items){

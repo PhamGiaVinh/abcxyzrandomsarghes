@@ -13,7 +13,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])
 vi.mock('sonner',()=>({toast:{success:h.success,error:h.error}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:h.session,loading:false,isClubOwner:true,isAdmin:false,isFnb:true,isFnbCashier:true,isFnbServer:true})}));
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h.club,name:'TEST'}],error:null,reload:vi.fn()})}));
-vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[order],isLoading:false,isError:false,refetch:vi.fn()})}));
+vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[{...order,status:'pending'}],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({data:[order],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:({resetKey,onSubmit,onSubmitComp,submitting}:{resetKey:number;onSubmit:(o:unknown)=>void;onSubmitComp:(o:unknown)=>void;submitting:boolean})=>{
@@ -40,6 +40,21 @@ function respondCreate(data:unknown,verified:boolean,throwWrite=false){
   }
   return throwWrite?Promise.reject(new Error('Failed to fetch')):Promise.resolve({data,error:null});
  });
+}
+function respondSurface(data:unknown,throwWrite=false){
+ h.rpc.mockImplementation((name:string)=>{
+  if(name==='fnb_get_payment_quote_v1')return Promise.resolve({data:{order_id:order.id,club_id:h.club,actor_id:h.actor,
+   session_id:'60000000-0000-4000-8000-000000000001',quote_hash:'a'.repeat(32),status:'pending',paid_at:null,source:'table',
+   payment_method:'cash',is_comp:false,table_label:'TEST',customer_name:null,table_ref:null,player_ref:null,guest_seat:null,subtotal_vnd:50000,
+   items:[{id:'70000000-0000-4000-8000-000000000001',menu_item_id:'40000000-0000-4000-8000-000000000001',name_snapshot:'TEST coffee',qty:1,unit_price_snapshot:50000}]},error:null});
+  return throwWrite?Promise.reject(new Error('Failed to fetch')):Promise.resolve({data,error:null});
+ });
+}
+async function confirmSurface(surface:string){
+ if(surface==='kitchen'){await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Tất cả xong'}));});return;}
+ fireEvent.click(screen.getByRole('button',{name:'Xem báo giá thu tiền'}));
+ const pay=within(await screen.findByRole('dialog')).getByRole('button',{name:'Thu tiền'});
+ await waitFor(()=>expect(pay).toBeEnabled());fireEvent.click(pay);
 }
 describe('F&B order mutations require an explicit matching server outcome',()=>{
  beforeEach(()=>{h.canPay=true;localStorage.clear();vi.stubEnv('VITE_SUPABASE_URL','http://127.0.0.1:54329');
@@ -209,30 +224,38 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
  }
  for(const surface of ['serve','kitchen']){
   it(`${surface} accepts the canonical matching success and replay shape`,async()=>{
-   h.rpc.mockResolvedValue({data:{status:'ok',order_id:order.id,idempotent:true,all_shipped:true},error:null});
+   respondSurface({status:'ok',order_id:order.id,idempotent:true,all_shipped:true,...(surface==='serve'?{quote_hash:'a'.repeat(32),subtotal_vnd:50000}:{})});
    render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>{surface==='serve'?<FnbServe/>:<KitchenTicket order={order} onChanged={h.changed}/>}</QueryClientProvider></MemoryRouter>);
-   fireEvent.click(screen.getByRole('button',{name:surface==='serve'?'Đã thu tiền mặt':'Tất cả xong'}));
+   await confirmSurface(surface);
    await waitFor(()=>expect(surface==='serve'?h.success:h.changed).toHaveBeenCalledTimes(1));expect(h.error).not.toHaveBeenCalled();
   });
   it(`${surface} preserves the server business denial`,async()=>{
-   h.rpc.mockResolvedValue({data:{error:'BAD_STATE',status:'cancelled'},error:null});
+   respondSurface({error:'BAD_STATE',status:'cancelled'});
    render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>{surface==='serve'?<FnbServe/>:<KitchenTicket order={order} onChanged={h.changed}/>}</QueryClientProvider></MemoryRouter>);
-   fireEvent.click(screen.getByRole('button',{name:surface==='serve'?'Đã thu tiền mặt':'Tất cả xong'}));
-   await waitFor(()=>expect(h.error).toHaveBeenCalledWith('Đơn không ở trạng thái phù hợp để thao tác.'));expect(h.success).not.toHaveBeenCalled();expect(h.changed).not.toHaveBeenCalled();
+   await confirmSurface(surface);
+   if(surface==='serve')expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Đơn không ở trạng thái phù hợp để thao tác.');
+   else await waitFor(()=>expect(h.error).toHaveBeenCalledWith('Đơn không ở trạng thái phù hợp để thao tác.'));
+   expect(h.success).not.toHaveBeenCalled();expect(h.changed).not.toHaveBeenCalled();
   });
   for(const [name,data] of [['null',null],['unknown',{ok:true}],['wrong-order',{status:'ok',order_id:'other'}]] as const){
    it(`${surface} does not claim ${name} response succeeded`,async()=>{
-    h.rpc.mockResolvedValue({data,error:null});
+    respondSurface(data);
     render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>{surface==='serve'?<FnbServe/>:<KitchenTicket order={order} onChanged={h.changed}/>}</QueryClientProvider></MemoryRouter>);
-    fireEvent.click(screen.getByRole('button',{name:surface==='serve'?'Đã thu tiền mặt':'Tất cả xong'}));
-    await waitFor(()=>expect(h.error).toHaveBeenCalled());expect(h.success).not.toHaveBeenCalled();expect(h.changed).not.toHaveBeenCalled();
+    await confirmSurface(surface);
+    if(surface==='serve'){
+     const dialog=within(screen.getByRole('dialog'));await dialog.findByRole('alert');expect(dialog.getByRole('button',{name:'Thu tiền'})).toBeDisabled();expect(dialog.getByRole('button',{name:'Tải lại báo giá'})).toBeEnabled();
+     expect(h.rpc.mock.calls.filter(([called])=>called==='fnb_mark_quote_paid_v1')).toHaveLength(1);
+    }else await waitFor(()=>expect(h.error).toHaveBeenCalled());
+    expect(h.success).not.toHaveBeenCalled();expect(h.changed).not.toHaveBeenCalled();
    });
   }
   it(`${surface} releases busy state on thrown transport failure`,async()=>{
-   h.rpc.mockRejectedValue(new Error('Failed to fetch'));
+   respondSurface(null,true);
    render(<MemoryRouter><QueryClientProvider client={new QueryClient()}>{surface==='serve'?<FnbServe/>:<KitchenTicket order={order} onChanged={h.changed}/>}</QueryClientProvider></MemoryRouter>);
-   fireEvent.click(screen.getByRole('button',{name:surface==='serve'?'Đã thu tiền mặt':'Tất cả xong'}));
-   await waitFor(()=>expect(h.error).toHaveBeenCalled());expect(screen.getByRole('button',{name:surface==='serve'?'Đã thu tiền mặt':'Tất cả xong'}).hasAttribute('disabled')).toBe(false);
+   await confirmSurface(surface);
+   if(surface==='serve'){
+    const dialog=within(screen.getByRole('dialog'));await dialog.findByRole('alert');expect(dialog.getByRole('button',{name:'Thu tiền'})).toBeDisabled();expect(dialog.getByRole('button',{name:'Tải lại báo giá'})).toBeEnabled();
+   }else{await waitFor(()=>expect(h.error).toHaveBeenCalled());expect(screen.getByRole('button',{name:'Tất cả xong'})).toBeEnabled();}
    expect(h.success).not.toHaveBeenCalled();expect(h.changed).not.toHaveBeenCalled();
   });
  }
