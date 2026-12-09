@@ -1459,6 +1459,36 @@ prepare_current_movement_schema() {
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
       <"$repo_root/supabase/migrations/$move_migration"
   done
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'MOVE_ORIGINAL_PARITY'
+DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
+ FOR e IN SELECT * FROM (VALUES
+  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','ff4dfb830a158cc916a520891841c80c'),
+  ('public.move_player_seat_v3(uuid,uuid,integer,bigint,bigint,uuid)','57c67989cf157f1e5245a2c8fc366396'),
+  ('public.move_player_seat_v4(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','737256dbd19cec9d74faadf598b9e328'),
+  ('public.move_player_seat_v5(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','b610100979aaedd16d076728a382ed92'),
+  ('public.floor_queue_tracker_move_v1(uuid,uuid,integer,bigint,bigint,uuid)','00efba7f6c95125121233f5bf6dc9f48')
+ ) v(signature,digest) LOOP
+  SELECT * INTO STRICT p FROM pg_proc WHERE oid=e.signature::regprocedure;
+  IF md5(replace(p.prosrc,chr(13),''))<>e.digest OR p.proowner<>'postgres'::regrole
+   OR NOT p.prosecdef OR p.provolatile<>'v' OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
+   OR has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('service_role',p.oid,'EXECUTE')
+   OR NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+  THEN RAISE EXCEPTION 'isolated_exact_move_production_contract_mismatch: %',e.signature;END IF;
+ END LOOP;
+END $$;
+-- No schema changed in this parity read.
+MOVE_ORIGINAL_PARITY
+  # Preserve the original five-body parity gate, then qualify the new guarded
+  # physical-entry correction. This is candidate proof, not production parity.
+  node --input-type=module - "$repo_root/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql" >"$test_root/floor-move-physical-entry.sql" <<'MOVE_ENTRY_CORRECTION'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const source=readFileSync(process.argv[2],'utf8').replaceAll('\r','');
+assert.equal(createHash('sha256').update(source).digest('hex'),'c51ae1d7df472ec85139dbd89aabaa8da8948ef2a1e483492dca9831480d6134');
+process.stdout.write(source);
+MOVE_ENTRY_CORRECTION
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$test_root/floor-move-physical-entry.sql"
 }
 start_candidate_broadcast() {
   [[ -z "${clock_flush_pid:-}" ]]
@@ -2172,7 +2202,7 @@ REVENUE_IMMUTABILITY
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'MOVE_PARITY'
 DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
  FOR e IN SELECT * FROM (VALUES
-  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','ff4dfb830a158cc916a520891841c80c'),
+  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','d1bf16c886d6bcf13c1baffa1d1e15de'),
   ('public.move_player_seat_v3(uuid,uuid,integer,bigint,bigint,uuid)','57c67989cf157f1e5245a2c8fc366396'),
   ('public.move_player_seat_v4(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','737256dbd19cec9d74faadf598b9e328'),
   ('public.move_player_seat_v5(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','b610100979aaedd16d076728a382ed92'),
@@ -2183,22 +2213,11 @@ DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
    OR NOT p.prosecdef OR p.provolatile<>'v' OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
    OR has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('service_role',p.oid,'EXECUTE')
    OR NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
-  THEN RAISE EXCEPTION 'isolated_exact_move_production_contract_mismatch: %',e.signature;END IF;
+  THEN RAISE EXCEPTION 'isolated_exact_move_corrected_contract_mismatch: %',e.signature;END IF;
  END LOOP;
 END $$;
 -- No schema changed in this parity read.
 MOVE_PARITY
-  # Preserve the original five-body parity gate, then qualify the new guarded
-  # physical-entry correction. This is candidate proof, not production parity.
-  node --input-type=module - "$repo_root/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql" >"$test_root/floor-move-physical-entry.sql" <<'MOVE_ENTRY_CORRECTION'
-import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-const source=readFileSync(process.argv[2],'utf8').replaceAll('\r','');
-assert.equal(createHash('sha256').update(source).digest('hex'),'c51ae1d7df472ec85139dbd89aabaa8da8948ef2a1e483492dca9831480d6134');
-process.stdout.write(source);
-MOVE_ENTRY_CORRECTION
-  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$test_root/floor-move-physical-entry.sql"
   run_browser_proof '' '' 'current Floor exact movement conserves paid chips and retries through HTTP' '' 1
   movement_state="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
     "WITH registrations AS (SELECT r.* FROM public.tournament_registrations r WHERE r.tournament_id='a3000000-0000-4000-8000-000000000001'
