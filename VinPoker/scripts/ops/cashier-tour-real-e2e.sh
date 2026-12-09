@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 repo_root="$(pwd)"
+node --test "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.test.mjs"
 schema_dir="${SCHEMA_ARTIFACT_DIRECTORY:-}"
 schema_mode="${CASHIER_SCHEMA_MODE:-pre03}"
 realtime_mode="${LOCAL_OPERATIONS_REALTIME:-0}"
@@ -1029,8 +1030,20 @@ else
   printf '{}' >"$test_root/dealer-fixture.json"
 fi
 
+# Inspect the actual disposable catalog immediately before the failing HTTP
+# request. This never creates a compatibility RPC or changes the nine-contract
+# prerequisite check, captured baseline, caller authority or expected outcome.
+registration_edge_contracts="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
+  "BEGIN READ ONLY; SELECT json_build_object(
+   'router_service_rpc',to_regprocedure('public.cashier_route_app_registration_v2(uuid,uuid,boolean)') IS NOT NULL,
+   'quote_rpc',to_regprocedure('public.cashier_create_buyin_intent_v2(uuid,uuid)') IS NOT NULL,
+   'original_service_rpc',to_regprocedure('public.cashier_create_app_registration_v1(uuid,uuid)') IS NOT NULL,
+   'v04_settings',to_regclass('private.v04_settings_v1') IS NOT NULL,
+   'v04_intents',to_regclass('private.v04_intents_v1') IS NOT NULL); ROLLBACK;")"
+echo "REGISTRATION_EDGE_DEPENDENCIES: $registration_edge_contracts"
 registration_json="$(docker run --rm --network "$network" \
   --volume "$repo_root/supabase/pending-tests/cashier-tour-edge-register.mjs:/tests/register.mjs:ro" \
+  --volume "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.mjs:/tests/cashier-tour-edge-failure.mjs:ro" \
   --env API_BASE="http://$gateway_container:8000" \
   --env ANON_KEY="$anon_key" \
   --env PLAYER_EMAIL="$player_email" \
