@@ -13,3 +13,11 @@ export function registrationFailure(status,body){
   const reason=knownErrors.has(body?.error)?body.error:'unclassified backend response';
   return `registration failed (${http}; ${reason})`;
 }
+
+export function fixtureFailure(raw){
+  if(typeof raw!=='string')return 'unclassified_fixture_failure';
+  for(const [code,label] of [['P0002','no_data_found'],['23505','unique_violation'],['23514','check_violation'],['42501','insufficient_privilege'],['42P01','undefined_table'],['42883','undefined_function'],['P0001','fixture_exception']]){
+    if(new RegExp('ERROR:\\s+'+code+'\\b').test(raw))return label;
+  }
+  return 'unclassified_fixture_failure';
+}

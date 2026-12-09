@@ -20,6 +20,7 @@ operations_rest_pool="${LOCAL_OPERATIONS_REST_POOL:-10}"
 diagnostic_scope="${LOCAL_OPERATIONS_DIAGNOSTIC_SCOPE:-none}"
 source_generation_probe="${LOCAL_SOURCE_GENERATION_PROBE:-0}"
 pending_source_probe="${LOCAL_PENDING_SOURCE_PROBE:-0}"
+fixture_stage=none
 source_batch_probe="${LOCAL_SOURCE_BATCH_PROBE:-0}"
 if [[ "$source_batch_probe" != 0 && "$source_batch_probe" != 1 ]] ||
    [[ "$source_batch_probe" == 1 && ( "$pending_source_probe" != 1 || "$diagnostic_scope" != none ) ]]; then
@@ -116,6 +117,21 @@ stack_containers=()
 ephemeral_containers=()
 cleanup() {
   local exit_code=$?
+  if [[ "$exit_code" != 0 && "$fixture_stage" != none && -n "${db_container:-}" ]]; then
+    # Fixed stage and synthetic counts only; private fixture logs may contain
+    # credentials/claims and must never be copied into Actions output.
+    echo "FIXTURE_FAILURE_STAGE: $fixture_stage"
+    docker exec -i "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres <<'FIXTURE_FAILURE_COUNTS' || true
+BEGIN READ ONLY;
+SELECT json_build_object('auth_users',(SELECT count(*)FROM auth.users),
+ 'profiles',(SELECT count(*)FROM public.profiles),'clubs',(SELECT count(*)FROM public.clubs),
+ 'tournaments',(SELECT count(*)FROM public.tournaments),'cashiers',(SELECT count(*)FROM public.club_cashiers),
+ 'bank_accounts',(SELECT count(*)FROM public.platform_bank_accounts),'payment_configs',(SELECT count(*)FROM public.club_payment_config),
+ 'physical_tables',(SELECT count(*)FROM public.game_tables),'table_sessions',(SELECT count(*)FROM public.table_sessions),
+ 'logical_tables',(SELECT count(*)FROM public.tournament_tables));
+ROLLBACK;
+FIXTURE_FAILURE_COUNTS
+  fi
   if [[ -n "${payment_lock_sampler_pid:-}" ]]; then kill -TERM "$payment_lock_sampler_pid" 2>/dev/null || true;wait "$payment_lock_sampler_pid" 2>/dev/null || true;fi
   if [[ -n "${hud_browser_pid:-}" ]]; then docker rm -f "$network-hud-browser" >/dev/null 2>&1 || true;wait "$hud_browser_pid" 2>/dev/null || true;fi
   if [[ -n "${hud_projector_pid:-}" ]]; then kill -TERM "$hud_projector_pid" 2>/dev/null || true;wait "$hud_projector_pid" 2>/dev/null || true;fi
@@ -861,19 +877,35 @@ create_auth_user() {
       --data-binary @- "$api_url/auth/v1/admin/users")"
   jq -er '.id' <<<"$response"
 }
+fixture_stage=auth_users
 player_id="$(create_auth_user "$player_email" "$player_password")"
 owner_id="$(create_auth_user "$owner_email" "$owner_password")"
 
 canonical_seating=off
 if [[ "$schema_mode" == current ]]; then canonical_seating=on; fi
+fixture_stage=edge_fixture
+set +e
 docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
+  -v VERBOSITY=sqlstate \
   -v canonical_seating="$canonical_seating" -v player_id="$player_id" -v owner_id="$owner_id" \
   <"$repo_root/supabase/pending-tests/cashier_tour_edge_fixture.sql" \
   >"$test_root/edge-fixture.log" 2>&1
+fixture_rc=$?
+set -e
+if (( fixture_rc != 0 )); then
+  node --input-type=module - "$test_root/edge-fixture.log" "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.mjs" <<'FIXTURE_ERROR_CLASS'
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const {fixtureFailure}=await import(pathToFileURL(process.argv[3]).href);
+console.error('EDGE_FIXTURE_FAILURE: '+fixtureFailure(readFileSync(process.argv[2],'utf8')));
+FIXTURE_ERROR_CLASS
+  exit "$fixture_rc"
+fi
 
 # Current operations include today's Intelligence pulse. Choose the event day
 # before registrations, payments or immutable revenue snapshots are created.
 # Keep the historical pre03 fixture and its future event unchanged.
+fixture_stage=current_event_day
 if [[ "$schema_mode" == current && "$realtime_mode" == 1 ]]; then
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'CURRENT_EVENT_DAY'
 BEGIN;
@@ -893,6 +925,7 @@ fi
 
 # Independent users in the same isolated club, using real local Auth. Keep
 # credentials in the private temporary directory, never in published artifacts.
+fixture_stage=staff_users
 staff_fixture='[]'
 for staff_index in {1..20}; do
   staff_email="cashier-latency-$staff_index@test.invalid"
@@ -912,6 +945,7 @@ STAFF_FIXTURE
 done
 printf '%s' "$staff_fixture" >"$test_root/staff-private.json"
 checkin_fixture_enabled=''
+fixture_stage=dealer_fixture
 if [[ "$schema_mode" == current ]]; then
   other_owner_id="$(create_auth_user 'other-owner-latency@test.invalid' 'OtherOwnerLatencyFixture-2026!')"
   [[ "$other_owner_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$ ]]
@@ -1016,6 +1050,7 @@ SELECT jsonb_build_object('clubId','a2000000-0000-4000-8000-000000000001','shift
  'otherAttendanceId',(SELECT id FROM public.dealer_attendance WHERE dealer_id='ad400000-0000-4000-8000-000000000003' AND status='checked_in'));
 COMMIT;
 DEALER_FIXTURE
+  fixture_stage=clock_fixture
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'CLOCK_FIXTURE'
 -- A separate empty TEST tournament: no modification to Cashier or Floor fixtures.
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,current_level)
@@ -1025,6 +1060,7 @@ INSERT INTO public.tournament_levels(tournament_id,level_number,small_blind,big_
 VALUES('ac300000-0000-4000-8000-000000000001',1,100,200,200,20,false),
  ('ac300000-0000-4000-8000-000000000001',2,200,400,400,20,false);
 CLOCK_FIXTURE
+  fixture_stage=fnb_fixture
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'FNB_FIXTURE'
 -- Explicit opening stock/menu/recipe for isolated paid-order acceptance.
 -- Orders,payments,COGS and sale movements are created only by canonical RPCs.
@@ -1045,6 +1081,7 @@ else
   printf '{}' >"$test_root/dealer-fixture.json"
 fi
 
+fixture_stage=none
 # Inspect the actual disposable catalog immediately before the failing HTTP
 # request. This never creates a compatibility RPC or changes the nine-contract
 # prerequisite check, captured baseline, caller authority or expected outcome.
