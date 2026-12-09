@@ -1459,6 +1459,36 @@ prepare_current_movement_schema() {
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
       <"$repo_root/supabase/migrations/$move_migration"
   done
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'MOVE_ORIGINAL_PARITY'
+DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
+ FOR e IN SELECT * FROM (VALUES
+  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','ff4dfb830a158cc916a520891841c80c'),
+  ('public.move_player_seat_v3(uuid,uuid,integer,bigint,bigint,uuid)','57c67989cf157f1e5245a2c8fc366396'),
+  ('public.move_player_seat_v4(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','737256dbd19cec9d74faadf598b9e328'),
+  ('public.move_player_seat_v5(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','b610100979aaedd16d076728a382ed92'),
+  ('public.floor_queue_tracker_move_v1(uuid,uuid,integer,bigint,bigint,uuid)','00efba7f6c95125121233f5bf6dc9f48')
+ ) v(signature,digest) LOOP
+  SELECT * INTO STRICT p FROM pg_proc WHERE oid=e.signature::regprocedure;
+  IF md5(replace(p.prosrc,chr(13),''))<>e.digest OR p.proowner<>'postgres'::regrole
+   OR NOT p.prosecdef OR p.provolatile<>'v' OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
+   OR has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('service_role',p.oid,'EXECUTE')
+   OR NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
+  THEN RAISE EXCEPTION 'isolated_exact_move_production_contract_mismatch: %',e.signature;END IF;
+ END LOOP;
+END $$;
+-- No schema changed in this parity read.
+MOVE_ORIGINAL_PARITY
+  # Preserve the original five-body parity gate, then qualify the new guarded
+  # physical-entry correction. This is candidate proof, not production parity.
+  node --input-type=module - "$repo_root/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql" >"$test_root/floor-move-physical-entry.sql" <<'MOVE_ENTRY_CORRECTION'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const source=readFileSync(process.argv[2],'utf8').replaceAll('\r','');
+assert.equal(createHash('sha256').update(source).digest('hex'),'c51ae1d7df472ec85139dbd89aabaa8da8948ef2a1e483492dca9831480d6134');
+process.stdout.write(source);
+MOVE_ENTRY_CORRECTION
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$test_root/floor-move-physical-entry.sql"
 }
 start_candidate_broadcast() {
   [[ -z "${clock_flush_pid:-}" ]]
@@ -2172,7 +2202,7 @@ REVENUE_IMMUTABILITY
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'MOVE_PARITY'
 DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
  FOR e IN SELECT * FROM (VALUES
-  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','ff4dfb830a158cc916a520891841c80c'),
+  ('public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)','d1bf16c886d6bcf13c1baffa1d1e15de'),
   ('public.move_player_seat_v3(uuid,uuid,integer,bigint,bigint,uuid)','57c67989cf157f1e5245a2c8fc366396'),
   ('public.move_player_seat_v4(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','737256dbd19cec9d74faadf598b9e328'),
   ('public.move_player_seat_v5(uuid,uuid,uuid,uuid,uuid,integer,bigint,bigint,bigint,bigint,text,uuid)','b610100979aaedd16d076728a382ed92'),
@@ -2183,7 +2213,7 @@ DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
    OR NOT p.prosecdef OR p.provolatile<>'v' OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""']::text[]
    OR has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('service_role',p.oid,'EXECUTE')
    OR NOT has_function_privilege('authenticated',p.oid,'EXECUTE')
-  THEN RAISE EXCEPTION 'isolated_exact_move_production_contract_mismatch: %',e.signature;END IF;
+  THEN RAISE EXCEPTION 'isolated_exact_move_corrected_contract_mismatch: %',e.signature;END IF;
  END LOOP;
 END $$;
 -- No schema changed in this parity read.
@@ -2611,13 +2641,26 @@ ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled,allowed_club_ids=excluded
 -- Entries/payment/seats are created by canonical HTTP below,never copied.
 DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000004')
- OR EXISTS(SELECT 1 FROM public.game_tables WHERE club_id='a2000000-0000-4000-8000-000000000001' AND table_number BETWEEN 91 AND 93)
+ OR EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000006')
+ OR EXISTS(SELECT 1 FROM public.game_tables WHERE club_id='a2000000-0000-4000-8000-000000000001' AND (table_number BETWEEN 91 AND 93 OR table_number=97))
  THEN RAISE EXCEPTION 'redraw_fresh_fixture_collision';END IF;
 END $$;
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
 VALUES('a3000000-0000-4000-8000-000000000004','a2000000-0000-4000-8000-000000000001','Canonical redraw TEST','registering','registering',now(),6000000,600000,0,false,0,0);
 INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
 SELECT ('ac710000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'a2000000-0000-4000-8000-000000000001','Canonical redraw TEST '||n,90+n,'tournament','inactive','available' FROM generate_series(1,3)n;
+-- Explicit negative fixture: the main tour now has canonical links throughout.
+-- Do not corrupt/repair its paid seats to manufacture an orphan regression.
+INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
+VALUES('a3000000-0000-4000-8000-000000000006','a2000000-0000-4000-8000-000000000001','Malformed redraw orphan TEST','registering','registering',now(),6000000,600000,0,false,0,0);
+INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
+VALUES('ac730000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','Malformed redraw target TEST',97,'tournament','inactive','available');
+INSERT INTO public.tournament_seats(id,tournament_id,player_id,seat_number,chip_count,is_active,status)
+SELECT 'ac730001-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000006',player_id,1,20000,true,'active'
+FROM public.tournament_registrations WHERE tournament_id='a3000000-0000-4000-8000-000000000001'AND status='confirmed'ORDER BY id LIMIT 1;
+DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM public.tournament_seats WHERE id='ac730001-0000-4000-8000-000000000001'
+ AND is_active AND entry_id IS NULL AND tournament_table_id IS NULL AND table_session_id IS NULL)
+ THEN RAISE EXCEPTION 'redraw_negative_orphan_fixture_missing';END IF;END $$;
 COMMIT;
 REDRAW_RELEASE_FIXTURE
   if [[ "$audience_count" == 10 ]]; then

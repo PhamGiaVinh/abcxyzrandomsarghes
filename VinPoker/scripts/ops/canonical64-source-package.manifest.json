@@ -1164,6 +1164,22 @@
       "path": "VinPoker/supabase/pending-migrations/20270128000423_cashier_funding_finance_cash_breakdown_v1.sql",
       "sha256": "78516432054cdf8881b4c641e01a13312780ee5a96b315271d50d557ddb70cd1",
       "role": "Exact V04 reader parent only: restore canonical cash disbursement breakdown and open-shift signed-ledger balance; full canonical64/PT/V04 migration composition remains unqualified."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210000000_registration_notice_paid_reentry_v1.sql",
+      "role": "Exact original100/620 capture plus paid reentry139/233 parent: allow only the fully server-funded pending reentry generation and exact seat/session/chip tuple; worker still requires confirmed at delivery. Current33 CI20 reentry pass is scoped; mixed final64/620 runtime remains unqualified.",
+      "sha256": "425d8328a4eafb4872298cb99044129955bc78962a2f3b137c3e2f53abc70385",
+      "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261210000000_registration_notice_paid_reentry_v1.rollback.sql",
+      "recoverySha256": "079cc509cc5f887d1f422551bb33b120250d83998c8f38146aaf54d5821ac95e",
+      "finalRuntimeCompositionQualified": false
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql",
+      "role": "After exact original32/33/42/215 or original394 extension: keep immediate canonical entry physical table at validated destination within the same seat/receipt transaction. Deferred/redraw/final mixed-source runtime is not qualified by this correction.",
+      "sha256": "c51ae1d7df472ec85139dbd89aabaa8da8948ef2a1e483492dca9831480d6134",
+      "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261209212018_floor_move_physical_entry_v1.rollback.sql",
+      "recoverySha256": "361e8c3178c1e54e9b46fc157717fe2914d06836feb7e4cc974c964ce3d550f9",
+      "finalRuntimeCompositionQualified": false
     }
   ],
   "knownApplyConstraints": [
@@ -1178,12 +1194,21 @@
     {
       "before": "canonical374 and canonical417",
       "after": "VinPoker/supabase/pending-migrations/20261208150538_finance_wage_null_cashier_link_read_v1.sql"
+    },
+    {
+      "before": "original100 or original620 capture; original220 paid helper and original114/139/233 paid reentry bodies",
+      "after": "VinPoker/supabase/pending-migrations/20261210000000_registration_notice_paid_reentry_v1.sql"
+    },
+    {
+      "before": "original32/33/42/215 canonical movement, or its exact original394 extension; never before a later original writer replacement",
+      "after": "VinPoker/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql"
     }
   ],
   "unresolved": [
     "Final cross-branch dependency/version/apply order: timestamps of corrected pending files precede their canonical parents. Do not use default lexicographic db push for this mixed source package.",
     "V04 new movement/constraint contract versus canonical355/417–420 requires actual isolated composition and guarded forward reconciliation where observed; do not rewrite old sources or weaken parent guards.",
     "AB contains dealer374 receipt and is not a canonical374 lineage; preserve its history. Need separate owned versioned test lineage.",
-    "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open."
+    "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open.",
+    "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime."
   ]
 }
