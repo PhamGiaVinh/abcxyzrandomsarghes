@@ -33,9 +33,9 @@ assert.equal(query(`SELECT count(*)FROM public.game_tables WHERE club_id='${club
 assert.equal(query(`SELECT count(*)FROM floor_private.club_operational_inventory('${legacyClub}')WHERE availability_status='in_use'`),'0');
 assert.equal(query(`SELECT count(*)FROM public.game_tables WHERE club_id='${legacyClub}'AND status='active'`),'1');
 assert.equal(query("SELECT count(*)FROM pg_trigger WHERE tgrelid='public.swing_config'::regclass AND NOT tgisinternal AND (tgtype::int&4)<>0"),'0','temporary config INSERT must not invoke an insert trigger');
-const migration=resolve('supabase/pending-migrations/20270128000374_dealer_dynamic_canonical_inventory_v1.sql');
+const migration=resolve('supabase/pending-migrations/20270128000422_dealer_dynamic_canonical_inventory_v2.sql');
 const raw=readFileSync(migration,'utf8');
-const rollbackRaw=readFileSync(resolve('supabase/pending-migrations/ROLLBACK_20270128000374_dealer_dynamic_canonical_inventory_v1.sql'),'utf8');
+const rollbackRaw=readFileSync(resolve('supabase/pending-migrations/ROLLBACK_20270128000422_dealer_dynamic_canonical_inventory_v2.sql'),'utf8');
 assert.equal(raw.includes('\r'),false,'forward source must retain its hash-pinned LF bytes');
 assert.equal(rollbackRaw.includes('\r'),false,'rollback source must retain its hash-pinned LF bytes');
 let body='';
