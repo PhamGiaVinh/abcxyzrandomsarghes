@@ -7,7 +7,9 @@ const h=vi.hoisted(()=>({canPay:true,rpc:vi.fn(),success:vi.fn(),error:vi.fn(),c
 const order={id:'50000000-0000-4000-8000-000000000001',club_id:'20000000-0000-4000-8000-000000000001',status:'paid' as const,source:'table',table_label:'TEST',customer_name:null,note:null,
  subtotal_vnd:50000,cogs_vnd:0,created_at:'2026-10-18T00:00:00Z',paid_at:null,table_ref:null,guest_seat:null,payment_method:'cash',
  items:[{id:'line-test',order_id:'order-test',menu_item_id:'menu-test',name_snapshot:'TEST coffee',qty:1,unit_price_snapshot:50000,line_status:'paid' as const}]};
-vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:h.rpc}}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])=>{
+ const promise=Promise.resolve(h.rpc(...args));return Object.assign(promise,{setHeader:()=>promise});
+}}}));
 vi.mock('sonner',()=>({toast:{success:h.success,error:h.error}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:h.session,loading:false,isClubOwner:true,isAdmin:false,isFnb:true,isFnbCashier:true,isFnbServer:true})}));
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h.club,name:'TEST'}],error:null,reload:vi.fn()})}));
@@ -98,7 +100,8 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
    fireEvent.click(screen.getByRole('button',{name:'Thu tiền'}));
    expect(screen.getByRole('dialog')).toBeTruthy();
    h[scope]=scope==='actor'?'10000000-0000-4000-8000-000000000002':'20000000-0000-4000-8000-000000000002';mounted.rerender(view());
-   expect(screen.queryByRole('dialog')).toBeNull();expect(h.rpc).not.toHaveBeenCalled();
+   expect(screen.queryByRole('dialog')).toBeNull();
+   expect(h.rpc).toHaveBeenCalledTimes(1);expect(h.rpc).toHaveBeenCalledWith('fnb_get_payment_quote_v1',{p_order_id:order.id});
   });
   it(`counter ignores old create completion after ${scope} changes`,async()=>{
    let resolve!:(value:unknown)=>void;h.rpc.mockReturnValue(new Promise(r=>{resolve=r;}));
@@ -152,18 +155,32 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
  for(const action of ['pay','cancel']){
   for(const outcome of ['null','wrong-order','throw','confirmed']){
    it(`counter ${action} handles ${outcome} without false success or stuck busy`,async()=>{
-    if(outcome==='throw')h.rpc.mockRejectedValue(new Error('Failed to fetch'));
-    else h.rpc.mockResolvedValue({data:outcome==='null'?null:{status:'ok',order_id:outcome==='wrong-order'?'other':order.id},error:null});
+    const hash='a'.repeat(32);
+    h.rpc.mockImplementation((name:string)=>{
+     if(name==='fnb_get_payment_quote_v1')return Promise.resolve({data:{order_id:order.id,club_id:h.club,actor_id:h.actor,
+      session_id:'60000000-0000-4000-8000-000000000001',quote_hash:hash,status:'pending',paid_at:null,source:'counter',
+      payment_method:'cash',is_comp:false,table_label:'TEST',customer_name:null,table_ref:null,player_ref:null,subtotal_vnd:50000,
+      items:[{id:'70000000-0000-4000-8000-000000000001',menu_item_id:'40000000-0000-4000-8000-000000000001',name_snapshot:'TEST coffee',qty:1,unit_price_snapshot:50000}]},error:null});
+     if(outcome==='throw')return Promise.reject(new Error('Failed to fetch'));
+     return Promise.resolve({data:outcome==='null'?null:{status:'ok',order_id:outcome==='wrong-order'?'other':order.id,
+      ...(action==='pay'?{quote_hash:hash,subtotal_vnd:50000,idempotent:false}:{})},error:null});
+    });
     render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
     fireEvent.mouseDown(screen.getByRole('tab',{name:'Chờ thanh toán'}),{button:0,ctrlKey:false});
     if(action==='pay'){
      fireEvent.click(await screen.findByRole('button',{name:'Thu tiền'}));
-     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Thu tiền'}));
+     const pay=within(screen.getByRole('dialog')).getByRole('button',{name:'Thu tiền'});
+     await waitFor(()=>expect(pay).toBeEnabled());fireEvent.click(pay);
     }else fireEvent.click(await screen.findByRole('button',{name:'Huỷ'}));
-    await waitFor(()=>expect(outcome==='confirmed'?h.success:h.error).toHaveBeenCalledTimes(1));
+    if(action==='pay'&&outcome!=='confirmed')await within(screen.getByRole('dialog')).findByRole('alert');
+    else await waitFor(()=>expect(outcome==='confirmed'?h.success:h.error).toHaveBeenCalledTimes(1));
     if(outcome!=='confirmed')expect(h.success).not.toHaveBeenCalled();
     if(action==='cancel')expect(screen.getByRole('button',{name:'Huỷ'}).hasAttribute('disabled')).toBe(false);
-    else if(outcome!=='confirmed')expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Thu tiền'}).hasAttribute('disabled')).toBe(false);
+    else if(outcome!=='confirmed'){
+     expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Thu tiền'})).toBeDisabled();
+     expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Tải lại báo giá'})).toBeEnabled();
+     expect(h.rpc.mock.calls.filter(([name])=>name==='fnb_mark_quote_paid_v1')).toHaveLength(1);
+    }
    });
   }
  }
