@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "kind": "dealer-dynamic-forward-source-package",
+  "state": "PENDING_NOT_PROMOTED",
+  "productionApproved": false,
+  "productionApplied": false,
+  "scaffoldVersion": "20261209135753",
+  "forwardVersion": "20270128000422",
+  "reservedPredecessor": "20270128000421",
+  "canonicalWage374": {
+    "version": "20270128000374",
+    "name": "wage_minute_attribution_v1",
+    "normalizedSqlSha256": "9402f5d287cb1eff9b298c9bc95d10b784bbe2add91e4669ea0580f6c29810c7",
+    "source": "Original qualified64 archive; not restored or applied by this package"
+  },
+  "forward": {
+    "path": "supabase/pending-migrations/20270128000422_dealer_dynamic_canonical_inventory_v2.sql",
+    "sha256": "c81608ccf3f78f35af89b54099e895c92f55e12f7e2c9632d7c6b8aa19d238e9"
+  },
+  "reverse": {
+    "path": "supabase/pending-migrations/ROLLBACK_20270128000422_dealer_dynamic_canonical_inventory_v2.sql",
+    "sha256": "3c6e5294dae8b191813f8a1983865b63cb5afb013b694f370b1fceae99942ee3"
+  },
+  "retired": [
+    {
+      "path": "supabase/migration-archive/never-apply/dealer-dynamic374/20270128000374_dealer_dynamic_canonical_inventory_v1.sql",
+      "sha256": "d0fd5fe560cb6683b8ebb6461ce5a7d997576a23007437995727895170ef0d84"
+    },
+    {
+      "path": "supabase/migration-archive/never-apply/dealer-dynamic374/ROLLBACK_20270128000374_dealer_dynamic_canonical_inventory_v1.sql",
+      "sha256": "74f64e1fe9e93353bf778dc8a6fbf0a7c835ba43c63183ec4a423081c70070b8"
+    }
+  ],
+  "sqlAfterBeginByteIdentical": true,
+  "existingLocalReceipt": {
+    "database": "vinpoker_v09_forecast_20261209ab",
+    "version": "20270128000374",
+    "name": "dealer_dynamic_canonical_inventory_v1",
+    "action": "Retain unchanged. Not canonical wage374, not a422 receipt. New forward422 must refuse its already-patched postimage; no implicit adoption/ledger repair."
+  },
+  "remaining": [
+    "Production catalog/version collision check unavailable;422 is reserved only against inspected local source inventories.",
+    "Exact final64+421+V04 composition, independent promotion, technical preflight, recoverable backup and owner release approval remain required.",
+    "Whole rotation/payroll/workload/current production web remain open."
+  ]
+}
