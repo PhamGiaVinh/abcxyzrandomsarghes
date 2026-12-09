@@ -1,0 +1,141 @@
+{
+  "kind": "isolated-current-ci-registration-original33",
+  "schemaSha256": "d23cfa75a7381453ba0d6216346f6460c816a3b1525ef5d47984c3a995ddc56a",
+  "sources": [
+    {
+      "path": "supabase/migrations/20270128000113_cashier_canonical_paid_seating_v1.sql",
+      "sha256Lf": "4b5faf7b9e79868efe7b62c37436252aff5a9ffa86594cf0d3d2f8424cb3cf46"
+    },
+    {
+      "path": "supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql",
+      "sha256Lf": "152fd39600028313ecd87ac10456158ff990e6beb645c9e6f89b7e55eb88b28a"
+    },
+    {
+      "path": "supabase/migrations/20270128000225_cashier_sepay_intent_receipt_v1.sql",
+      "sha256Lf": "91c436d0c1ab11a53455423c7d4735653d840558892c400903c3b8d8d5db7c10"
+    },
+    {
+      "path": "supabase/migrations/20270128000226_cashier_manual_bank_allocation_v1.sql",
+      "sha256Lf": "4cf446c67e7f4cdcc4f1c61ad1e659d8ed05dde82bfb16d59d17cd0b5c33881f"
+    },
+    {
+      "path": "supabase/pending-migrations/20270128000390_online_tournament_runtime_v1.sql",
+      "sha256Lf": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91"
+    },
+    {
+      "path": "supabase/pending-migrations/20270128000391_satellite_lifecycle_v1.sql",
+      "sha256Lf": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9"
+    },
+    {
+      "path": "supabase/pending-migrations/20270128000392_satellite_result_bridge_v1.sql",
+      "sha256Lf": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c"
+    },
+    {
+      "path": "supabase/pending-migrations/20270128000393_satellite_canonical_table_lineage_v1.sql",
+      "sha256Lf": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d"
+    },
+    {
+      "path": "supabase/pending-migrations/20270128000406_satellite_funding_revision_timezone_v1.sql",
+      "sha256Lf": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208010000_registration_receipt_notice_v1.sql",
+      "sha256Lf": "7b5c398d024d0b389a5b3411545194a44500085ff534510d6a6e2291513b09df"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208020000_successful_buyin_funding_v2.sql",
+      "sha256Lf": "74400885e12b63cc6b7998a3a7c9822443c9254268bda73075aa48a0a0c59148"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208021000_successful_buyin_allocation_v2.sql",
+      "sha256Lf": "adeac9004cd68044d24cb8a70b1e5a2e0a4130710a03f946ccc0ede15ec2784b"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208022000_successful_buyin_paid_guards_v2.sql",
+      "sha256Lf": "93af9fb0a18e279854d38bde4c3f7f46ba00cd92256fbc7cfea08d947e5d2c26"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208023000_successful_buyin_cashier_reads_v2.sql",
+      "sha256Lf": "90712731410ae770ae0a794a7a9aa1b573ac4fe8d9b8eac7ebcf1422d6efe99f"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208024000_successful_buyin_refund_reads_v2.sql",
+      "sha256Lf": "3daebc0dcf926f1256f1e3fb70e967d43e1c14c4e4e286ad43191f5a3aa70a75"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208025000_successful_buyin_refund_receipt_v2.sql",
+      "sha256Lf": "c44d44130c4e35c5345d49eddbfe288ed276770d1bd0780a91397faa8646ebc4"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208030000_successful_buyin_cashflow_v2.sql",
+      "sha256Lf": "c002c596704d6321d66ef6944e4ca584ea06de666fa68dade2cfad49b0b56fca"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208031000_successful_buyin_cash_returns_v2.sql",
+      "sha256Lf": "ec0b93f9accc561092e93e9443dcc257d40730ed54c99b0f028c7bef25cd61a0"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208032000_successful_buyin_bank_return_review_v2.sql",
+      "sha256Lf": "8a8985baf91519b263bfb52985b6e82beed7668c7e270934442f4735b79378ce"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208033000_successful_buyin_bank_return_payment_v2.sql",
+      "sha256Lf": "2a38e479fb7ddf657928a4bf568aedd406b717a5c85086838a2c4db41688057d"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208034000_successful_buyin_entry_fence_v2.sql",
+      "sha256Lf": "f78acb85d4c927c227f7959f09269bbb231f321bc2ed3dbc1d0b2290c7f333a3"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208035000_successful_buyin_registration_route_v2.sql",
+      "sha256Lf": "0294a63080f78cb9997f79840730ab757029f08a7480e62c69d741398c8d6296"
+    },
+    {
+      "path": "supabase/migrations/20270128000114_cashier_canonical_reentry_seating_v1.sql",
+      "sha256Lf": "2059ceaf23a148b193ea540da2ee1f5e7e725bcc6c6271c7a02dc595223a8cea"
+    },
+    {
+      "path": "supabase/migrations/20270128000115_cashier_server_priced_reentry_v1.sql",
+      "sha256Lf": "ed00e60ad62c71b4859b4de6adbdafa690505a0b487477a12d6c618ea7dce8fa"
+    },
+    {
+      "path": "supabase/migrations/20270128000117_cashier_correction_alert_seating_fence_v1.sql",
+      "sha256Lf": "a3503ce6265cb2b8b0c8c88149e13cadf1c491a2c171c0f2534771f35214e5e8"
+    },
+    {
+      "path": "supabase/migrations/20270128000139_cashier_paid_stack_projection_v1.sql",
+      "sha256Lf": "656e1d0642b0e83f9c4a700c1e84e895c728be43d39c3c7708a8b6f765c240e4"
+    },
+    {
+      "path": "supabase/migrations/20270128000233_cashier_reentry_closed_registration_guard_v1.sql",
+      "sha256Lf": "ba174f4857e77bf2125e2b7c91d7d9581a9690b38e8a1f21d647182e8592c3a3"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208040000_successful_buyin_intent_worklist_v2.sql",
+      "sha256Lf": "62254fe782eea62561c3970d65fcae4759376c2542bb2c8e45783d7666364583"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208041000_successful_buyin_cash_command_recovery_v2.sql",
+      "sha256Lf": "f2691785fac510ed40fe8fd571ff05ce16bee32044a6d38f2de4ffb2ac3aac5b"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208042000_successful_buyin_receipt_payment_v2.sql",
+      "sha256Lf": "ca7f30a0ee12ea4e5242181bfc0beeeea4deb48708d6816638c9d2ceb977d9f6"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208043000_successful_buyin_cash_return_recovery_v2.sql",
+      "sha256Lf": "a2230e0fbe330da36c20dd4939960cd652d6b7f6678ddf24ec99484483f7f7df"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208044000_successful_buyin_bank_ack_recovery_v2.sql",
+      "sha256Lf": "5aefe36d57c042b8fca071a4d44701bf2dd684984b9fc4e2644fe4914a1b4b89"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208045000_successful_buyin_verified_bank_routing_v2.sql",
+      "sha256Lf": "d033f48c1e29d1f0b98bf96d6f8ed4d16ec6db130e074d733280061cc99138ab"
+    }
+  ],
+  "modeSourceSha256Lf": "b51c368af39a77998bde295d8577a048af0df3895811885f59c2d117c34b151d",
+  "modeDdlSha256": "ec5161591e98e6a71a4ee3cbca17e534cf02b2b56e24709604cd6a74a7aa8fda",
+  "paidPreflightSha256": "ae6f4ccacc5e5f631a3f4fb9cdb0b830aa7c53c0220774582336e5e733e3ee0a"
+}

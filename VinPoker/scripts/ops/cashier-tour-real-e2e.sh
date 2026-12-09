@@ -2,7 +2,8 @@
 set -euo pipefail
 umask 077
 repo_root="$(pwd)"
-node --test "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.test.mjs"
+node --test "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.test.mjs" \
+  "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.test.mjs"
 schema_dir="${SCHEMA_ARTIFACT_DIRECTORY:-}"
 schema_mode="${CASHIER_SCHEMA_MODE:-pre03}"
 realtime_mode="${LOCAL_OPERATIONS_REALTIME:-0}"
@@ -605,13 +606,15 @@ if [[ "$schema_mode" == current ]]; then
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
     <"$test_root/private-dependencies.sql"
   # pg_dump ACL statements assume creation defaults do not add named grantees.
-  # The empty Supabase service may grant them by default to restore-created RPCs.
+  # The empty Supabase service may add named grants to restore-created objects.
   # Reset only the local dump creator defaults; the captured ACLs stay authoritative.
   docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
-    'SELECT pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl FROM pg_default_acl WHERE defaclobjtype = '\''f'\'';'
+    'SELECT pg_get_userbyid(defaclrole), defaclnamespace::regnamespace, defaclobjtype, defaclacl FROM pg_default_acl WHERE defaclobjtype IN ('\''f'\'','\''r'\'');'
   docker exec -i "$db_container" sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres' <<'CREATOR_DEFAULTS'
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
 CREATOR_DEFAULTS
 fi
 set +e
@@ -795,6 +798,16 @@ if (( refund_money_rc != 0 )); then
 fi
 echo "REFUND_PROOF: mode=$schema_mode; rollback-only waiting-seat/historical refund assertions passed"
 
+if [[ "$schema_mode" == current ]]; then
+  # Current Edge requires its real module. Original sources and guards are
+  # atomic and hash-bound; historical pre03 provenance remains untouched.
+  node "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.mjs" "$test_root/registration-runtime-dependencies.sql"
+  { printf "SET vinpoker.isolated_current_registration='d23-original33';\n";
+    cat "$test_root/registration-runtime-dependencies.sql"; } |
+    docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+  echo 'REGISTRATION_SCHEMA_PROOF: original33 plus exact mode queue; current Edge and canonical paid bodies/ACLs; gates OFF'
+fi
+
 # Load the real handlers only after outbound denial, then exercise them through
 # the real local Auth, API gateway, Edge runtime and captured production schema.
 rm -rf -- supabase/functions/edge-dependency-cache
@@ -851,8 +864,10 @@ create_auth_user() {
 player_id="$(create_auth_user "$player_email" "$player_password")"
 owner_id="$(create_auth_user "$owner_email" "$owner_password")"
 
+canonical_seating=off
+if [[ "$schema_mode" == current ]]; then canonical_seating=on; fi
 docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-  -v player_id="$player_id" -v owner_id="$owner_id" \
+  -v canonical_seating="$canonical_seating" -v player_id="$player_id" -v owner_id="$owner_id" \
   <"$repo_root/supabase/pending-tests/cashier_tour_edge_fixture.sql" \
   >"$test_root/edge-fixture.log" 2>&1
 
@@ -1036,6 +1051,7 @@ fi
 registration_edge_contracts="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
   "BEGIN READ ONLY; SELECT json_build_object(
    'router_service_rpc',to_regprocedure('public.cashier_route_app_registration_v2(uuid,uuid,boolean)') IS NOT NULL,
+   'bank_router_service_rpc',to_regprocedure('public.cashier_route_verified_intent_bank_v2(uuid,boolean)') IS NOT NULL,
    'quote_rpc',to_regprocedure('public.cashier_create_buyin_intent_v2(uuid,uuid)') IS NOT NULL,
    'original_service_rpc',to_regprocedure('public.cashier_create_app_registration_v1(uuid,uuid)') IS NOT NULL,
    'v04_settings',to_regclass('private.v04_settings_v1') IS NOT NULL,
@@ -1103,6 +1119,27 @@ if [[ "$(jq -r '.ok' <<<"$first_reconcile")" != true ||
   exit 1
 fi
 
+if [[ "$schema_mode" == current ]]; then
+  # The real receipt outbox is default-off. Deliver only the isolated TEST
+  # club through the original worker, retaining the existing one-notice check.
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'RECEIPT_NOTICE_WORKER'
+BEGIN;
+DO $worker$ DECLARE r jsonb;BEGIN
+ IF current_database()<>'postgres' OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001'AND name='Cashier Edge TEST')
+ OR (SELECT count(*)FROM private.registration_notice_outbox_v1)<>1
+ OR EXISTS(SELECT 1 FROM private.registration_notice_settings_v1 WHERE enabled)
+ THEN RAISE EXCEPTION 'isolated_receipt_notice_fixture_drift';END IF;
+ UPDATE private.registration_notice_settings_v1 SET enabled=true WHERE club_id='a2000000-0000-4000-8000-000000000001';
+ r:=private.deliver_registration_receipt_notices_v1();
+ IF r->>'created'IS DISTINCT FROM'1'OR r->>'failed'IS DISTINCT FROM'0'THEN RAISE EXCEPTION 'isolated_receipt_notice_not_created';END IF;
+ r:=private.deliver_registration_receipt_notices_v1();
+ IF r->>'processed'IS DISTINCT FROM'0' THEN RAISE EXCEPTION 'isolated_receipt_notice_replay';END IF;
+ UPDATE private.registration_notice_settings_v1 SET enabled=false WHERE club_id='a2000000-0000-4000-8000-000000000001';
+END $worker$;
+COMMIT;
+RECEIPT_NOTICE_WORKER
+fi
+
 edge_state="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
   "SELECT
     (SELECT count(*) FROM public.tournament_registrations WHERE id='$registration_id'::uuid),
@@ -1168,34 +1205,8 @@ mkdir -p "$repo_root/output/operations-latency"
 # crypto stubs, published host ports or external network access are needed.
 current_schema_prepared=0
 install_current_paid_schema() {
-  # Canonical schema installation is independent of payment/refund fixture rows.
-  # Keep the exact current allocator and its original dependency guards.
-  # The public-only capture contains the allocator's helper functions but omits
-  # this private blocker queue. Restore only its exact source DDL/RLS/index,
-  # not unrelated mode writers. Read-only production catalog confirms ten columns.
-  node --input-type=module - "$repo_root" "$test_root/paid-private-dependencies.sql" <<'PAID_PRIVATE_SOURCE'
-import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
-const source=readFileSync(process.argv[2]+'/supabase/migrations/20270128000013_floor_mode_request_safe_boundary_v1.sql','utf8').replaceAll('\r','');
-const start=source.indexOf('CREATE TABLE floor_private.table_mode_requests_v1 ('),end=source.indexOf('CREATE FUNCTION floor_private.resolve_table_mode_request_v1(');
-assert.ok(start>=0&&end>start);
-const ddl=source.slice(start,end).trim();
-assert.equal(createHash('sha256').update(ddl).digest('hex'),'ec5161591e98e6a71a4ee3cbca17e534cf02b2b56e24709604cd6a74a7aa8fda');
-writeFileSync(process.argv[3],`BEGIN;\nDO $$ BEGIN IF to_regclass('floor_private.table_mode_requests_v1') IS NOT NULL THEN RAISE EXCEPTION 'isolated_paid_mode_queue_collision';END IF;END $$;\n${ddl}\nCOMMIT;\n`,{mode:0o600});
-PAID_PRIVATE_SOURCE
-  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-    <"$test_root/paid-private-dependencies.sql"
-  for paid_migration in \
-    20270128000113_cashier_canonical_paid_seating_v1.sql \
-    20270128000114_cashier_canonical_reentry_seating_v1.sql \
-    20270128000115_cashier_server_priced_reentry_v1.sql \
-    20270128000117_cashier_correction_alert_seating_fence_v1.sql \
-    20270128000139_cashier_paid_stack_projection_v1.sql \
-    20270128000233_cashier_reentry_closed_registration_guard_v1.sql; do
-    docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-      <"$repo_root/supabase/migrations/$paid_migration"
-  done
+  # Original27 was installed before registration and its first paid receipt.
+  # Recheck all six exact current bodies and caller ACLs; never replay113.
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'PAID_SEATING_PREFLIGHT'
 DO $$ BEGIN
  IF (SELECT md5(replace(prosrc,chr(13),'')) FROM pg_proc WHERE oid='public.confirm_registration_and_assign_seat(uuid,uuid,text)'::regprocedure)<>'f1f8edbbeb1da8b2d883f6322eafdbfd'
