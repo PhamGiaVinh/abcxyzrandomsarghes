@@ -7,3 +7,4 @@ VinPoker/supabase/migrations/20261029082610_dealer_ready_continuous_rest_anchor_
 VinPoker/supabase/pending-migrations/20261205140504_club_expense_requests_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000422_dealer_dynamic_canonical_inventory_v2.sql text eol=lf
 VinPoker/supabase/pending-migrations/ROLLBACK_20270128000422_dealer_dynamic_canonical_inventory_v2.sql text eol=lf
+VinPoker/supabase/pending-migrations/20270128000374_wage_minute_attribution_v1.sql text eol=lf
