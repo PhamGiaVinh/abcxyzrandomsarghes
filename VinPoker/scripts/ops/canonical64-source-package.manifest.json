@@ -1159,6 +1159,11 @@
       "path": "VinPoker/supabase/pending-migrations/20270128000422_dealer_dynamic_canonical_inventory_v2.sql",
       "sha256": "c81608ccf3f78f35af89b54099e895c92f55e12f7e2c9632d7c6b8aa19d238e9",
       "role": "Dealer inventory forward after local reserved421; no receipt adoption."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20270128000423_cashier_funding_finance_cash_breakdown_v1.sql",
+      "sha256": "78516432054cdf8881b4c641e01a13312780ee5a96b315271d50d557ddb70cd1",
+      "role": "Exact V04 reader parent only: restore canonical cash disbursement breakdown and open-shift signed-ledger balance; full canonical64/PT/V04 migration composition remains unqualified."
     }
   ],
   "knownApplyConstraints": [
