@@ -2188,6 +2188,17 @@ DO $$ DECLARE e record;p pg_proc%ROWTYPE;BEGIN
 END $$;
 -- No schema changed in this parity read.
 MOVE_PARITY
+  # Preserve the original five-body parity gate, then qualify the new guarded
+  # physical-entry correction. This is candidate proof, not production parity.
+  node --input-type=module - "$repo_root/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql" >"$test_root/floor-move-physical-entry.sql" <<'MOVE_ENTRY_CORRECTION'
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const source=readFileSync(process.argv[2],'utf8').replaceAll('\r','');
+assert.equal(createHash('sha256').update(source).digest('hex'),'c51ae1d7df472ec85139dbd89aabaa8da8948ef2a1e483492dca9831480d6134');
+process.stdout.write(source);
+MOVE_ENTRY_CORRECTION
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$test_root/floor-move-physical-entry.sql"
   run_browser_proof '' '' 'current Floor exact movement conserves paid chips and retries through HTTP' '' 1
   movement_state="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
     "WITH registrations AS (SELECT r.* FROM public.tournament_registrations r WHERE r.tournament_id='a3000000-0000-4000-8000-000000000001'
