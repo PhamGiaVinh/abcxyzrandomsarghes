@@ -24,3 +24,6 @@ verify_jwt = false
 [functions.tournament-historical-settlement-dispatcher]
 # Same constant-time handler authorization; a scoped credential stays scoped downstream.
 verify_jwt = false
+
+[functions.scheduled-rotation-forecast]
+verify_jwt = true

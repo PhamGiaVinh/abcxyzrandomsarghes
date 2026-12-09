@@ -12,7 +12,8 @@ const raw=process.argv.includes('--retained-target-rest-baseline')
  :readFileSync('supabase/functions/process-swing-on-dealer-ready/index.ts','utf8');
 const source=stripTypeScriptTypes(raw.replace(/^import[\s\S]*?from\s+["'][^"']+["'];\s*/gm,''));
 const id=n=>`e1800000-0000-4000-8000-${String(n).padStart(12,'0')}`;
-async function run({releasedHistory=true,verificationRest=15,actualDeficit=0,eligibility='valid',tableType='cash',verificationThreshold=15}={}){
+async function run({releasedHistory=true,verificationRest=15,actualDeficit=0,eligibility='valid',tableType='cash',verificationThreshold=15,
+ restPolicies={},restPolicyError=false,plannerEnabled=false}={}){
  const now=Date.now(),calls=[],metrics=[];let handler;
  const assignments=[...(releasedHistory?[{id:id(8),club_id:id(2),version:7,table_id:id(3),table_session_id:id(44),status:'assigned',released_at:new Date(now-60000).toISOString(),swing_due_at:new Date(now-600000).toISOString()}]:[]),
   {id:id(9),club_id:id(2),version:2,table_id:id(33),table_session_id:id(34),status:'assigned',released_at:null,swing_due_at:new Date(now-120000).toISOString()}];
@@ -27,12 +28,16 @@ async function run({releasedHistory=true,verificationRest=15,actualDeficit=0,eli
   }
   if(name==='worker_perform_swing')return args.p_assignment_id===id(9)?{data:{outcome:'swung',new_assignment_id:id(10),rest_deficit_minutes:actualDeficit},error:null}:{data:null,error:{message:'SWING_ASSIGNMENT_CONTEXT_MISMATCH'}};
   assert.fail('unexpected RPC '+name);},
-  from(table){const predicates=[];let order=null,limit=Infinity;const q={
-   select(){return q;},eq(column,value){predicates.push(r=>r[column]===value);return q;},in(column,values){predicates.push(r=>values.includes(r[column]));return q;},
+  from(table){const predicates=[],filters={};let selected='',order=null,limit=Infinity;const q={
+   select(columns){selected=columns;return q;},eq(column,value){filters[column]=value;predicates.push(r=>r[column]===value);return q;},in(column,values){predicates.push(r=>values.includes(r[column]));return q;},
    is(column,value){predicates.push(r=>r[column]===value);return q;},lt(column,value){predicates.push(r=>r[column]<value);return q;},order(column){order=column;return q;},limit(n){limit=n;return q;},
    async maybeSingle(){
     if(table==='club_settings')return {data:{auto_swing_enabled:true},error:null};
-    if(table==='swing_config')return {data:{rotation_planner_enabled:false,break_duration_minutes:15,min_inter_swing_rest_minutes:15},error:null};
+    if(table==='swing_config'){
+     assert.equal(filters.club_id,id(2));assert.ok(['cash','tournament','vip'].includes(filters.table_type));
+     if(selected==='break_duration_minutes,min_inter_swing_rest_minutes'&&restPolicyError)return {data:null,error:{message:'TEST rest policy unavailable'}};
+     return {data:{rotation_planner_enabled:plannerEnabled,break_duration_minutes:15,min_inter_swing_rest_minutes:15,...restPolicies[filters.table_type]},error:null};
+    }
     if(table==='swing_configs')return {data:null,error:null};
     if(table==='tournaments')return {data:{swing_duration_minutes:30},error:null};
     assert.equal(table,'dealer_assignments');const rows=assignments.filter(r=>predicates.every(p=>p(r))).sort((a,b)=>String(a[order]).localeCompare(String(b[order]))).slice(0,limit);
@@ -76,3 +81,30 @@ assert.equal(tournamentReady.status,200);
 assert.equal(tournamentReady.calls.find(call=>call.name==='worker_perform_swing')?.args.p_rest_deficit_minutes,0,
  'a completed tournament rest must not inherit the unrelated cash threshold');
 console.log('READY_TARGET_TOUR_REST15_CASH_RPC20_NO_FALSE_DEFICIT_PASS');
+
+// Actual ready handler, synthetic server transports. The configured break is a
+// compensation threshold here; SQL remains the final receipt authority.
+for(const row of [
+ {tableType:'cash',breakMinutes:25,minRest:15,rest:15,deficit:10},
+ {tableType:'cash',breakMinutes:10,minRest:20,rest:15,deficit:5},
+ {tableType:'tournament',breakMinutes:10,minRest:13,rest:15,deficit:0},
+ {tableType:'vip',breakMinutes:30,minRest:15,rest:20,deficit:10},
+ {tableType:'cash',breakMinutes:null,minRest:null,rest:15,deficit:0},
+]){
+ const answer=await run({tableType:row.tableType,verificationRest:row.rest,actualDeficit:row.deficit,
+  restPolicies:{[row.tableType]:{break_duration_minutes:row.breakMinutes,min_inter_swing_rest_minutes:row.minRest}}});
+ assert.equal(answer.status,200);const call=answer.calls.find(c=>c.name==='worker_perform_swing');assert.ok(call);
+ assert.equal(call.args.p_rest_deficit_minutes,row.deficit,'verified destination type and15 floor determine compensation');
+ assert.equal(call.args.p_break_duration_minutes,15,'does not turn compensation into a forced break');
+ assert.equal(answer.payload.rest_deficit_minutes,row.deficit,'reports committed receipt');
+}
+console.log('READY_DESTINATION_REST_CASH_TOURNAMENT_VIP_COMPENSATION_FLOOR15_5_CASES_PASS');
+for(const policy of [{break_duration_minutes:-1},{min_inter_swing_rest_minutes:1.5},{break_duration_minutes:'25'}]){
+ const answer=await run({restPolicies:{cash:policy}});assert.equal(answer.status,503);
+ assert.equal(answer.payload.error,'ready_rest_policy_unverified');assert.equal(answer.calls.some(c=>c.name==='worker_perform_swing'),false);
+}
+const unavailableRest=await run({restPolicyError:true});assert.equal(unavailableRest.status,503);assert.equal(unavailableRest.calls.some(c=>c.name==='worker_perform_swing'),false);
+console.log('READY_DESTINATION_REST_INVALID_OR_UNAVAILABLE_NO_WRITE_4_CASES_PASS');
+const plannerOwns=await run({plannerEnabled:true,restPolicyError:true});assert.equal(plannerOwns.status,200);
+assert.equal(plannerOwns.payload.skipped,'deferred_to_planner');assert.equal(plannerOwns.calls.some(c=>c.name==='worker_perform_swing'),false);
+console.log('READY_DEFERS_TO_PLANNER_BEFORE_FALLBACK_REST_POLICY_NO_SWING_PASS');
