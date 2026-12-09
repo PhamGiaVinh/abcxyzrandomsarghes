@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { classifyPostgrestError } from "./postgrestError.ts";
 
+// Opt-in for read-only forecasts: an unknown/truncated list is unavailable,
+// never an observed empty pool or an inactive reservation gate.
+const completeList = (data: unknown, count: number | null): boolean =>
+  Array.isArray(data) && Number.isSafeInteger(count) && count === data.length;
+
 /**
  * Patch 5b — feature/final pool gate (shared by pickNextDealer + process-swing emergency self-pick
  * + the shortage alert). Single source of truth so the TS picker, the SQL trigger
@@ -113,6 +118,7 @@ export interface FeatureTablePoolsSnapshot {
 export async function getFeatureTablePoolsByTableWithStatus(
   admin: SupabaseClient,
   tableIds: Array<string | null | undefined>,
+  options: { requireComplete?: boolean } = {},
 ): Promise<FeatureTablePoolsSnapshot> {
   const out = new Map<string, Set<string>>();
   const uniq = [...new Set(tableIds.filter(Boolean) as string[])];
@@ -152,11 +158,13 @@ export async function getFeatureTablePoolsByTableWithStatus(
     || (ksRow as { value?: unknown } | null)?.value === "true";
   if (!killSwitchOn) return { status: "ok", pools: out }; // inert when off
 
-  const { data: profiles, error: profErr } = await admin
+  const { data: profiles, error: profErr, count: profileCount } = await admin
     .from("dealer_table_profiles")
-    .select("table_id, table_mode, is_final")
+    .select("table_id, table_mode, is_final", options.requireComplete ? { count: "exact" } : undefined)
     .in("table_id", uniq);
   if (profErr) return failClosedAll("dealer_table_profiles", profErr);
+  if (options.requireComplete && !completeList(profiles, profileCount))
+    return failClosedAll("incomplete_profiles", new Error("incomplete_gate_snapshot"));
   const specialIds = (profiles ?? [])
     .filter((p: { table_mode?: string; is_final?: boolean }) =>
       p.table_mode === "feature" || p.is_final === true)
@@ -166,9 +174,9 @@ export async function getFeatureTablePoolsByTableWithStatus(
   // Seed every special table with an empty pool first → "no member" = clean shortage.
   for (const id of specialIds) out.set(id, new Set<string>());
 
-  const { data: members, error: memErr } = await admin
+  const { data: members, error: memErr, count: memberCount } = await admin
     .from("dealer_table_pool_members")
-    .select("table_id, dealer_id")
+    .select("table_id, dealer_id", options.requireComplete ? { count: "exact" } : undefined)
     .in("table_id", specialIds);
   if (memErr) {
     // We already know WHICH tables are special (the profiles query above succeeded) and have
@@ -187,6 +195,8 @@ export async function getFeatureTablePoolsByTableWithStatus(
       pools: out,
     };
   }
+  if (options.requireComplete && !completeList(members, memberCount))
+    return failClosedAll("incomplete_members", new Error("incomplete_gate_snapshot"));
   for (const m of (members ?? []) as Array<{ table_id: string; dealer_id: string }>) {
     out.get(m.table_id)?.add(m.dealer_id);
   }
@@ -216,7 +226,7 @@ export async function getFeatureTablePoolsByTable(
  *
  * Gate-aware: empty Set when the kill-switch is OFF → no reservation (pre-5d behavior).
  */
-export async function getReservedDealerIds(admin: SupabaseClient): Promise<Set<string>> {
+export async function getReservedDealerIds(admin: SupabaseClient, options: { requireComplete?: boolean } = {}): Promise<Set<string>> {
   const out = new Set<string>();
 
   const { data: ksRow, error: ksErr } = await admin
@@ -246,9 +256,9 @@ export async function getReservedDealerIds(admin: SupabaseClient): Promise<Set<s
   if (!killSwitchOn) return out; // inert when off
 
   // Special tables only (push the predicate into the query).
-  const { data: profiles, error: profErr } = await admin
+  const { data: profiles, error: profErr, count: profileCount } = await admin
     .from("dealer_table_profiles")
-    .select("table_id")
+    .select("table_id", options.requireComplete ? { count: "exact" } : undefined)
     .or("table_mode.eq.feature,is_final.eq.true");
   if (profErr) {
     const failure = classifyPostgrestError(profErr);
@@ -259,12 +269,14 @@ export async function getReservedDealerIds(admin: SupabaseClient): Promise<Set<s
     });
     throw new Error(`getReservedDealerIds_dealer_table_profiles_${failure.status}`);
   }
+  if (options.requireComplete && !completeList(profiles, profileCount))
+    throw new Error("getReservedDealerIds_incomplete_profiles");
   const specialIds = (profiles ?? []).map((p: { table_id: string }) => p.table_id);
   if (specialIds.length === 0) return out;
 
-  const { data: members, error: memErr } = await admin
+  const { data: members, error: memErr, count: memberCount } = await admin
     .from("dealer_table_pool_members")
-    .select("dealer_id")
+    .select("dealer_id", options.requireComplete ? { count: "exact" } : undefined)
     .in("table_id", specialIds);
   if (memErr) {
     const failure = classifyPostgrestError(memErr);
@@ -275,6 +287,8 @@ export async function getReservedDealerIds(admin: SupabaseClient): Promise<Set<s
     });
     throw new Error(`getReservedDealerIds_dealer_table_pool_members_${failure.status}`);
   }
+  if (options.requireComplete && !completeList(members, memberCount))
+    throw new Error("getReservedDealerIds_incomplete_members");
   for (const m of (members ?? []) as Array<{ dealer_id: string }>) out.add(m.dealer_id);
   return out;
 }
