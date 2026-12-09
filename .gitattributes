@@ -3,3 +3,4 @@ VinPoker/supabase/pending-migrations/20261209061428_fnb_table_cash_quote_v3.sql 
 VinPoker/supabase/migrations/20270128000373_fnb_frozen_source_attribution_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000374_dealer_dynamic_canonical_inventory_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/ROLLBACK_20270128000374_dealer_dynamic_canonical_inventory_v1.sql text eol=lf
+VinPoker/supabase/migrations/20261029082610_dealer_ready_continuous_rest_anchor_v1.sql text eol=lf
