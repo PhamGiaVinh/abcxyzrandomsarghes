@@ -9,6 +9,7 @@ const digest=text=>createHash('sha256').update(text).digest('hex');
 export function buildRegistrationRuntimeSql(readSource=url=>readFileSync(url,'utf8')) {
  assert.equal(manifest.kind,'isolated-current-ci-registration-original33');
  assert.equal(manifest.sources.length,33);
+ assert.equal(manifest.corrections.length,1);
  const modePath='supabase/migrations/20270128000013_floor_mode_request_safe_boundary_v1.sql';
  const mode=readSource(new URL('../../'+modePath,import.meta.url)).replaceAll('\r','');
  assert.equal(digest(mode),manifest.modeSourceSha256Lf,'mode source drift');
@@ -24,13 +25,13 @@ DO $context$ BEGIN
  OR to_regprocedure('public.cashier_route_app_registration_v2(uuid,uuid,boolean)')IS NOT NULL
  THEN RAISE EXCEPTION 'isolated_current_registration_context_required';END IF;
 END $context$;`,ddl];
- for(const item of manifest.sources){
+ for(const item of [...manifest.sources,...manifest.corrections]){
   assert.match(item.path,/^supabase\/(?:pending-migrations|migrations)\/\d{14}_[a-z0-9_]+\.sql$/);
   const source=readSource(new URL('../../'+item.path,import.meta.url)).replaceAll('\r','');
   assert.equal(digest(source),item.sha256Lf,'registration source drift: '+item.path);
   const begins=(source.match(/^BEGIN;$/gm)||[]).length,commits=(source.match(/^COMMIT;\s*$/gm)||[]).length;
   assert.equal(begins,commits);assert(begins<=1);
-  parts.push('-- BEGIN ORIGINAL '+basename(item.path),source.replace(/^BEGIN;\n/m,'').replace(/^COMMIT;\s*$/m,''));
+  parts.push('-- BEGIN '+(manifest.corrections.includes(item)?'CORRECTION ':'ORIGINAL ')+basename(item.path),source.replace(/^BEGIN;\n/m,'').replace(/^COMMIT;\s*$/m,''));
  }
  const ci=readSource(new URL('./cashier-tour-real-e2e.sh',import.meta.url)).replaceAll('\r','');
  const marker="<<'PAID_SEATING_PREFLIGHT'\n",begin=ci.indexOf(marker)+marker.length,finish=ci.indexOf('\nPAID_SEATING_PREFLIGHT',begin);
