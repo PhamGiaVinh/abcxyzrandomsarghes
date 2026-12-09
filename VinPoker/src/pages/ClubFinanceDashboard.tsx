@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { formatVND } from "@/lib/format";
 import { exportToExcel } from "@/lib/exportExcel";
 import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
 import {financeBusinessToday, financeReadErrorKey} from '@/lib/financeSummaryRead';
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
+import {wageMonthRange} from '@/lib/wageMinuteRange';
+import AccountantWageAllocation from '@/components/accountant/AccountantWageAllocation';
 import {
   PAYROLL_STATUS_META, AGING_BUCKETS, margin, formatPct, formatVndShort,
   type PayrollStatusKey,
@@ -61,6 +63,11 @@ const ClubFinanceDashboard = () => {
   },[relativeRange]);
 
   const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const expenseClubId=clubFilter!=='all'?clubFilter:clubs.length===1?clubs[0].id:null;
+  const wholeWageMonth = useMemo(() => {
+    if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])-01$/.test(from)) return false;
+    return wageMonthRange(from + 'T00:00:00+07:00').to.slice(0, 10) === to;
+  }, [from, to]);
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -77,6 +84,7 @@ const ClubFinanceDashboard = () => {
     () => (summary ? summary.perClub.filter((c) => c.cost !== 0 || c.revenue !== 0).slice(0, 8) : []),
     [summary],
   );
+  const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
 
   // Visible to club_admin, super_admin, OR club owner (clubs.owner_id). After all hooks (rules-of-hooks).
   if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
@@ -215,6 +223,20 @@ const ClubFinanceDashboard = () => {
           </div>
 
           {/* Net formula note */}
+          <Card role="region" aria-label="Chi phí vận hành đã ghi nhận" className="flex flex-wrap items-start justify-between gap-3 p-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold">Chi phí vận hành đã ghi nhận</h2>
+              {summary.cost.clubExpenses===undefined?<p className="text-sm text-muted-foreground">Chưa có dữ liệu chi phí vận hành đã xác minh.</p>
+                :<p className="text-lg font-semibold tabular-nums">{formatVND(summary.cost.clubExpenses)}</p>}
+              <p className="text-xs text-muted-foreground">Theo ngày phát sinh trong kỳ báo cáo. Đề nghị chưa ghi chi chưa cộng vào số này.</p>
+            </div>
+            {expenseClubId&&<Button variant="outline" asChild><Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,month:from.slice(0,7)})}`}>
+              Sổ chi phí tháng {from.slice(0,7)}
+            </Link></Button>}
+          </Card>
+
+          {expenseClubId && wholeWageMonth && <AccountantWageAllocation clubId={expenseClubId} from={from} />}
+
           <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
             <span className="text-foreground/80">Còn lại sau chi phí: tổng doanh thu trừ lương, giá vốn F&amp;B/COMP và chi phí CLB đã ghi nhận trên server.</span>
             <span>·</span>
@@ -408,18 +430,23 @@ const ClubFinanceDashboard = () => {
             </Card>
 
             {(isAdmin || isClubOwner) && (
-              <Card className="p-4 gradient-card border-primary/20">
+              <Card role="region" aria-label="Chi phí đã ghi nhận theo CLB" className="p-4 gradient-card border-primary/20">
                 <div className="text-sm font-semibold mb-2 flex items-center gap-2"><Building2 className="w-4 h-4 text-primary" /> Chi phí đã ghi nhận theo CLB</div>
                 <p className="text-xs text-muted-foreground mb-2">Độ dài thanh theo trị tuyệt đối; số âm là khoản giảm chi phí.</p>
+                <p className="text-xs text-muted-foreground mb-2">Kỳ {from} – {to} · UTC+7</p>
+                {costClubs.length > 0 && <p className="text-xs text-muted-foreground mb-2">
+                  {costClubs.some((club) => club.cost !== 0)
+                    ? `Mốc 100%: ${formatVND(costBarScale)} · ${costClubs.length} CLB đang hiển thị.`
+                    : 'Không có chi phí khác 0 để so chiều dài thanh.'}
+                </p>}
                 <div className="space-y-2.5">
                   {costClubs.length === 0 ? (
                     <div className="text-xs text-muted-foreground py-6 text-center">Chưa có dữ liệu.</div>
                   ) : costClubs.map((c) => {
-                    const max = Math.max(...costClubs.map((x) => Math.abs(x.cost)), 1);
                     return (
                       <div key={c.clubId}>
                         <div className="flex justify-between text-[11px] mb-1"><span className="truncate">{c.name}</span><span>{formatVND(c.cost)}</span></div>
-                        <div className="h-2 rounded bg-muted overflow-hidden"><div className="h-2 rounded" style={{ width: `${(Math.abs(c.cost) / max) * 100}%`, background: "#f0997b" }} /></div>
+                        <div className="h-2 rounded bg-muted overflow-hidden"><div className="h-2 rounded" style={{ width: `${(Math.abs(c.cost) / costBarScale) * 100}%`, background: "#f0997b" }} /></div>
                       </div>
                     );
                   })}

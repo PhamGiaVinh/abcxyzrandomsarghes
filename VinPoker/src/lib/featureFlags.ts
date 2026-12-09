@@ -1697,6 +1697,8 @@ export const FEATURES = {
    * 20261236000000); the entry page + accountant Sổ chi phí tab write to Supabase. Kill-switch: set false.
    */
   clubExpenses: true,
+  // Pending expense-request RPCs: local TEST opt-in until exact CRITICAL release approval.
+  clubExpenseRequestsV1: import.meta.env.DEV && import.meta.env.VITE_CLUB_EXPENSE_REQUESTS_V1 === 'true',
   /**
    * staffSalaryChot — the salary chốt/duyệt workspace (accountant computes + chốt the monthly
    * salary and submits it; the club owner approves/rejects; a run is marked paid only after

@@ -1,15 +1,49 @@
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),export:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
+const f=vi.hoisted(()=>({read:vi.fn(),export:vi.fn(),allocation:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
+vi.mock('@/components/accountant/AccountantWageAllocation',()=>({default:(props:any)=>{f.allocation(props);return <section aria-label="Phân bổ chi phí nhân sự">TEST saved allocation</section>;}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({isAdmin:f.admin,isClubAdmin:false,isClubOwner:true,rolesLoading:f.rolesLoading})}));
 vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn()};}}));
 vi.mock('@/lib/exportExcel',()=>({exportToExcel:(...args:unknown[])=>f.export(...args)}));
 vi.mock('recharts',()=>({ResponsiveContainer:()=>null,AreaChart:()=>null,Area:()=>null,XAxis:()=>null,YAxis:()=>null,CartesianGrid:()=>null,Tooltip:()=>null,PieChart:()=>null,Pie:()=>null,Cell:()=>null,BarChart:()=>null,Bar:()=>null}));
 import ClubFinanceDashboard from './ClubFinanceDashboard';
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.allocation.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubFinanceDashboard/></MemoryRouter>);
+it('opens the existing saved allocation for the same single club and whole calendar month without subtracting it again',()=>{
+ f.summary={revenue:{total:220000,stakingFees:0,payoutFees:0,rake:20000,serviceFee:0,fnb:200000},cost:{payrollNet:500000,fnbCogs:90000,compCogs:0,clubExpenses:0},net:-370000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-test&from=2026-12-01&to=2026-12-31']}><ClubFinanceDashboard/></MemoryRouter>);
+ expect(screen.getByRole('region',{name:'Phân bổ chi phí nhân sự'})).toBeVisible();expect(f.allocation).toHaveBeenLastCalledWith({clubId:'club-test',from:'2026-12-01'});
+ expect(screen.getByText(/-370[.,]000/)).toBeVisible();
+});
+it.each(['club=club-test&from=2026-12-01&to=2026-12-09','club=all&from=2026-12-01&to=2026-12-31','club=club-test&from=2026-12-02&to=2026-12-31'])('does not substitute a monthly or multi-club allocation for report scope %s',query=>{
+ f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:0,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ render(<MemoryRouter initialEntries={['/club/admin/finance?'+query]}><ClubFinanceDashboard/></MemoryRouter>);expect(f.allocation).not.toHaveBeenCalled();
+});
+it('shows server operating expenses and opens the same club and stated ledger month',()=>{
+ f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0,clubExpenses:50000},net:-50000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-test&from=2026-10-12&to=2026-10-12']}><ClubFinanceDashboard/></MemoryRouter>);
+ const section=screen.getByRole('region',{name:'Chi phí vận hành đã ghi nhận'});expect(within(section).getByText(/50[.,]000/)).toBeTruthy();
+ expect(within(section).getByRole('link',{name:'Sổ chi phí tháng 2026-10'}).getAttribute('href')).toBe('/club/admin/expenses?club=club-test&month=2026-10');
+ expect(within(section).getByText(/Đề nghị chưa ghi chi chưa cộng vào số này/)).toBeTruthy();
+});
+it('does not render a missing operating expense field as verified zero',()=>{
+ f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:0,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ mount();const section=screen.getByRole('region',{name:'Chi phí vận hành đã ghi nhận'});expect(within(section).getByText('Chưa có dữ liệu chi phí vận hành đã xác minh.')).toBeTruthy();
+});
+it('states the cost-bar denominator, displayed clubs and exact report period without changing signed costs',()=>{
+ f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:-50000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perPeriod:[],perClub:[{clubId:'a',name:'CLB TEST A',cost:-50000,revenue:0,net:50000},{clubId:'b',name:'CLB TEST B',cost:100000,revenue:0,net:-100000}]};
+ render(<MemoryRouter initialEntries={['/club/admin/finance?from=2026-10-01&to=2026-10-14']}><ClubFinanceDashboard/></MemoryRouter>);
+ const region=screen.getByRole('region',{name:'Chi phí đã ghi nhận theo CLB'});
+ expect(within(region).getByText('Kỳ 2026-10-01 – 2026-10-14 · UTC+7')).toBeVisible();
+ expect(within(region).getByText(/Mốc 100%: 100[.,]000/)).toBeVisible();expect(within(region).getByText(/2 CLB đang hiển thị/)).toBeVisible();
+ expect(within(region).getByText('CLB TEST A')).toBeVisible();expect(within(region).getByText(/-50[.,]000/)).toBeVisible();expect(within(region).getByText('CLB TEST B')).toBeVisible();
+});
+it('does not invent a money denominator when all displayed costs are zero',()=>{
+ f.summary={revenue:{total:1000,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:1000},cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:1000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perPeriod:[],perClub:[{clubId:'a',name:'CLB TEST A',cost:0,revenue:1000,net:1000}]};
+ mount();const region=screen.getByRole('region',{name:'Chi phí đã ghi nhận theo CLB'});expect(within(region).getByText('Không có chi phí khác 0 để so chiều dài thanh.')).toBeVisible();expect(within(region).queryByText(/Mốc 100%/)).toBeNull();
+});
 it.each([0,-500])('does not label an undefined margin as zero when revenue is %s',revenue=>{
  f.summary={fnbAvailable:true,revenue:{total:revenue,stakingFees:0,payoutFees:0,rake:revenue,serviceFee:0,fnb:0},
  cost:{payrollNet:100000,fnbCogs:0,compCogs:0},net:revenue-100000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,
