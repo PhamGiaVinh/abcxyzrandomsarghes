@@ -1635,9 +1635,9 @@ test('current Floor exact movement conserves paid chips and retries through HTTP
   const target=Array.from({length:9},(_,n)=>n+1).find(n=>!destination!.seats.some(s=>s.seat_number===n));expect(target).toBeTruthy();
   return {p_entry_id:seat.entry_id,p_from_tournament_table_id:source!.tournament_table_id,p_from_table_session_id:source!.table_session_id,p_to_tournament_table_id:destination!.tournament_table_id,p_to_table_session_id:destination!.table_session_id,p_to_seat_number:target!,p_expected_source_revision:source!.session_revision,p_expected_destination_revision:destination!.session_revision,p_expected_source_epoch:source!.control_epoch,p_expected_destination_epoch:destination!.control_epoch,p_reason:'isolated exact-move latency TEST',p_request_id:crypto.randomUUID()};
  };
- const rows:{ackMs:number;retryMs:number;independentReadMs:number}[]=[];let phase='authorization';let race:unknown=null;
+ const rows:{ackMs:number;retryMs:number;independentReadMs:number}[]=[];let phase='authorization';let race:unknown=null;let leaderboardRead:unknown=null;
  const dist=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b);return {samples:sorted.length,p95Ms:sorted.length===20?sorted[18]:null,maxMs:sorted.at(-1)??null};};
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-floor-exact-move-http.json'),JSON.stringify({kind:'REAL_AUTH_CURRENT_FLOOR_EXACT_MOVE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,actors:20,graded:20,warmup:0,rows,distributions:Object.fromEntries(['ackMs','retryMs','independentReadMs'].map(key=>[key,dist(rows.map(row=>row[key as keyof typeof row]))])),race,qualification:false,limitations:'Twenty serial moves of distinct paid entry2 players by20authorized cashier actors;manual-mode empty target seats in disposable9-max fixtures. Original current v2/v3/v4/v5/queue writer bodies pass exact parity before the new hash-bound physical-entry correction is applied. Placement/independent reads use rosterV6 in full candidate mode and the capturedV3 reader in the separate retained-schema mode. One21st move has20same-key concurrent requests from actor0. No browser move latency,active-hand deferred move,redraw,multiday-final runtime or mixed1000-viewer claim.'},null,2));
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-floor-exact-move-http.json'),JSON.stringify({kind:'REAL_AUTH_CURRENT_FLOOR_EXACT_MOVE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,actors:20,graded:20,warmup:0,rows,distributions:Object.fromEntries(['ackMs','retryMs','independentReadMs'].map(key=>[key,dist(rows.map(row=>row[key as keyof typeof row]))])),race,leaderboardRead,qualification:false,limitations:'Twenty serial moves of distinct paid entry2 players by20authorized cashier actors;manual-mode empty target seats in disposable9-max fixtures. Original current v2/v3/v4/v5/queue writer bodies pass exact parity before the new hash-bound physical-entry correction is applied. Placement/independent reads use rosterV6 in full candidate mode and the capturedV3 reader in the separate retained-schema mode. One21st move has20same-key concurrent requests from actor0. No browser move latency,active-hand deferred move,redraw,multiday-final runtime or mixed1000-viewer claim.'},null,2));
  try{
   // With20players on3nine-seat tables, the other two tables can both fill
   // while a source still contains2players. Open one explicit spare fixture
@@ -1664,6 +1664,16 @@ test('current Floor exact movement conserves paid chips and retries through HTTP
    expect((await rpc(identity.token,'move_player_seat_v5',{...intent,p_reason:intent.p_reason+' changed'})).data.error).toBe('IDEMPOTENCY_CONFLICT');
   }
   phase='same-key-race';const intent=await intentFor(staff[0].userId),results=await Promise.all(Array.from({length:20},()=>rpc(staff[0].token,'move_player_seat_v5',intent)));for(const result of results){expect(result.data.ok).toBe(true);expect(result.data).toEqual(results[0].data);}race={requests:20,identicalResults:true,latency:dist(results.map(r=>r.ms))};
+  phase='leaderboard-read';
+  type LeaderRow={player_id:string;entry_number:number;chip_count:number;is_active:boolean;is_itm:boolean};
+  const boards=await Promise.all(Array.from({length:20},()=>rpc(owner,'get_tournament_leaderboard',{p_tournament_id:tour}))),board=boards[0].data as {players:LeaderRow[];itm_places:number};
+  expect(Array.isArray(board.players)).toBe(true);for(const read of boards)expect(read.data).toEqual(board);
+  const keys=new Set(board.players.map(p=>p.player_id+'|'+p.entry_number));expect(keys.size).toBe(board.players.length);
+  const actorIds=new Set(staff.map(identity=>identity.userId)),ownRows=board.players.filter(p=>actorIds.has(p.player_id));expect(ownRows).toHaveLength(40);
+  for(const identity of staff){const entries=ownRows.filter(p=>p.player_id===identity.userId);expect(entries).toHaveLength(2);expect(entries.find(p=>p.entry_number===1)).toMatchObject({chip_count:0,is_active:false});expect(entries.find(p=>p.entry_number===2)).toMatchObject({chip_count:20000,is_active:true});}
+  if(board.itm_places===0)expect(board.players.every(p=>p.is_itm===false)).toBe(true);
+  leaderboardRead={samples:20,visibleRows:board.players.length,distinctKeys:keys.size,cashierGenerations:ownRows.length,identicalConcurrentResults:true,latency:dist(boards.map(r=>r.ms))};
+
   expect(rows).toHaveLength(20);expect(dist(rows.map(row=>row.ackMs)).p95Ms).toBeLessThanOrEqual(1000);phase='passed';report();
  }catch(error){phase+='-failed';report();throw error;}
 });

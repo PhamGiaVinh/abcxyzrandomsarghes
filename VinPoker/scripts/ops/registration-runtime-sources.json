@@ -142,6 +142,10 @@
     {
       "path": "supabase/pending-migrations/20261210000000_registration_notice_paid_reentry_v1.sql",
       "sha256Lf": "425d8328a4eafb4872298cb99044129955bc78962a2f3b137c3e2f53abc70385"
+    },
+    {
+      "path": "supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql",
+      "sha256Lf": "36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f"
     }
   ]
 }
