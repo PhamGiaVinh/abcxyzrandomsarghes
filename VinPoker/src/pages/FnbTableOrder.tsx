@@ -322,7 +322,7 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
   const bank: FnbGuestBank | null = status?.bank_source==='snapshot' ? status.bank : null;
   const currentOrder=status?.order;
   const changes=(currentOrder?.amendment_revision??0)>0&&<div role="status" className="rounded-lg border border-border p-3 text-left text-sm space-y-1">
-    <p className="font-medium">Đơn đã được cập nhật</p><p className="text-muted-foreground">Kiểm tra món và số tiền hiện tại trước khi chuyển khoản. Nếu đã chuyển, báo nhân viên để đối chiếu.</p>
+    <p className="font-medium">Đơn đã được cập nhật</p><p className="text-muted-foreground">{st==='paid'||st==='shipped'?'Đã xác nhận thanh toán cho các món dưới đây.':'Kiểm tra món và số tiền hiện tại trước khi chuyển khoản. Nếu đã chuyển, báo nhân viên để đối chiếu.'}</p>
     {currentOrder?.items?.map(l=><p key={l.id} className="break-words">{l.name_snapshot} × {l.qty} · {formatVND(l.unit_price_snapshot)}</p>)}
   </div>;
 

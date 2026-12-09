@@ -194,6 +194,13 @@ it('shows a shipped order as delivered rather than still being prepared',()=>{
  render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
  expect(screen.getByText('Đã giao món!')).toBeInTheDocument();expect(screen.queryByText('Món của bạn đang được chuẩn bị. Cảm ơn bạn!')).toBeNull();
 });
+it.each(['paid','shipped'])('shows confirmed amendment details without transfer instructions when order is %s',order_status=>{
+ const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:50000,payment_method:'bank_transfer',reference_code:'TESTPAID',bank:{bank_name:'TEST',bank_bin:null,account_number:'TEST-ACCOUNT',account_holder:null,qr_code_url:null},expires_at:'2026-10-21T12:30:00Z'};
+ localStorage.setItem('fnb.guest.intent.v1.TEST-A',JSON.stringify({...intent,paymentMethod:'bank_transfer',resolved:true,receipt}));
+ status.mockReturnValue({data:{order:{order_status,payment_method:'bank_transfer',subtotal_vnd:80000,amendment_revision:1,items:[{id:'10000000-0000-4000-8000-000000000008',name_snapshot:'TEST confirmed item',qty:2,unit_price_snapshot:40000}]},bank:null,bank_source:'not_applicable'}});
+ render(<MemoryRouter initialEntries={['/fnb/order?t=TEST-A']}><FnbTableOrder/></MemoryRouter>);
+ expect(screen.getByText('Đã xác nhận thanh toán cho các món dưới đây.')).toBeInTheDocument();expect(screen.queryByText(/trước khi chuyển khoản/)).toBeNull();expect(screen.getByText(/TEST confirmed item × 2/)).toBeInTheDocument();expect(create).not.toHaveBeenCalled();
+});
 it.each(['unverified',undefined])('does not fall back to cached bank instructions when source is %s',bank_source=>{
  const bank={bank_name:'LOCAL TEST NOT A BANK',bank_bin:null,account_number:'TEST-CACHED-ACCOUNT',account_holder:'NO REAL ACCOUNT',qr_code_url:null};
  const receipt={status:'ok',order_id:'10000000-0000-4000-8000-000000000003',idempotent:true,subtotal_vnd:10000,payment_method:'bank_transfer',reference_code:'TEST352',bank,expires_at:'2026-10-21T12:30:00Z'};
