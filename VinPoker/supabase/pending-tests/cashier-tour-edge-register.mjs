@@ -1,3 +1,5 @@
+import {registrationFailure} from './cashier-tour-edge-failure.mjs';
+
 const required = ["API_BASE", "ANON_KEY", "PLAYER_EMAIL", "PLAYER_PASSWORD"];
 for (const name of required) {
   if (!process.env[name]) throw new Error(`missing ${name}`);
@@ -49,7 +51,7 @@ const [first, second] = await Promise.all([
 ]);
 for (const call of [first, second]) {
   if (!call.response.ok || call.body?.success !== true) {
-    throw new Error(`registration failed (${call.response.status})`);
+    throw new Error(registrationFailure(call.response.status,call.body));
   }
   if (Number(call.body.total_pay) !== 6600000) throw new Error("server price snapshot is not 6.6m");
 }
