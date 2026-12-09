@@ -7,6 +7,8 @@ import { exportToExcel } from "@/lib/exportExcel";
 import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
 import {financeBusinessToday, financeReadErrorKey} from '@/lib/financeSummaryRead';
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
+import {wageMonthRange} from '@/lib/wageMinuteRange';
+import AccountantWageAllocation from '@/components/accountant/AccountantWageAllocation';
 import {
   PAYROLL_STATUS_META, AGING_BUCKETS, margin, formatPct, formatVndShort,
   type PayrollStatusKey,
@@ -62,6 +64,10 @@ const ClubFinanceDashboard = () => {
 
   const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
   const expenseClubId=clubFilter!=='all'?clubFilter:clubs.length===1?clubs[0].id:null;
+  const wholeWageMonth = useMemo(() => {
+    if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])-01$/.test(from)) return false;
+    return wageMonthRange(from + 'T00:00:00+07:00').to.slice(0, 10) === to;
+  }, [from, to]);
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -228,6 +234,8 @@ const ClubFinanceDashboard = () => {
               Sổ chi phí tháng {from.slice(0,7)}
             </Link></Button>}
           </Card>
+
+          {expenseClubId && wholeWageMonth && <AccountantWageAllocation clubId={expenseClubId} from={from} />}
 
           <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
             <span className="text-foreground/80">Còn lại sau chi phí: tổng doanh thu trừ lương, giá vốn F&amp;B/COMP và chi phí CLB đã ghi nhận trên server.</span>
