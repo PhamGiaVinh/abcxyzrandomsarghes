@@ -1,0 +1,1184 @@
+{
+  "schemaVersion": 1,
+  "kind": "canonical64-source-qualification-package",
+  "state": "SOURCE_COMPLETE_RUNTIME_COMPOSITION_PENDING",
+  "productionApproved": false,
+  "productionApplied": false,
+  "automaticExecutionAllowed": false,
+  "originalQualification": {
+    "manifestSha256": "a65e1ddc49b227f9f9632868a3527d99a35245d61b38229c284e6fc2a0678051",
+    "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+    "ordered64ReportSha256": "32dee64d88f1bd2f7294564eb576e9daaa723c011ace2677bf86b0e7058d5343",
+    "committedSources": 59,
+    "qualifiedUncommittedFreezeSources": 5,
+    "scope": "Reuse SQL/data preservation only at exact bytes. Does not certify financial/runtime/final-web safety."
+  },
+  "canonical64": [
+    {
+      "version": "20270128000354",
+      "name": "finance_expense_scope_idempotency",
+      "path": "VinPoker/supabase/pending-migrations/20270128000354_finance_expense_scope_idempotency.sql",
+      "normalizedSqlSha256": "4c7615860dba50225a6507f6b2db378f417701a3968bb0063414bdad1ac62632",
+      "provenance": {
+        "kind": "qualified-uncommitted-worktree-freeze",
+        "manifestSha256": "a65e1ddc49b227f9f9632868a3527d99a35245d61b38229c284e6fc2a0678051",
+        "originalHead": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "notPresentInOriginalCommit": true
+      }
+    },
+    {
+      "version": "20270128000355",
+      "name": "cashier_manual_bank_prize_compatible_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000355_cashier_manual_bank_prize_compatible_v2.sql",
+      "normalizedSqlSha256": "fefaaa1d418c20fa051f05e8da428bca0ff804c5080736082fa009e24348a912",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000355_cashier_manual_bank_prize_compatible_v2.sql"
+      }
+    },
+    {
+      "version": "20270128000356",
+      "name": "staff_self_ft_payslips_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000356_staff_self_ft_payslips_v1.sql",
+      "normalizedSqlSha256": "e8228d47c6d6a70f3f946b8e32fb07f58782f4264446d33185844aa04fc453bd",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000356_staff_self_ft_payslips_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000357",
+      "name": "staff_ft_payment_intent_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000357_staff_ft_payment_intent_v1.sql",
+      "normalizedSqlSha256": "14d569dcb7fdd876e0269584f5288897ccc5f2d9dcbc12734de29a3bb841c5ad",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000357_staff_ft_payment_intent_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000358",
+      "name": "staff_salary_payment_report_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000358_staff_salary_payment_report_v1.sql",
+      "normalizedSqlSha256": "91266c1d5d31ac0f965c5c9fc1cab1545073f64a3c064d6330c5d7f9b080454c",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000358_staff_salary_payment_report_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000359",
+      "name": "staff_salary_closed_shift_adjustments_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000359_staff_salary_closed_shift_adjustments_v1.sql",
+      "normalizedSqlSha256": "847710d7cb924a4458caaeb34797edf6be810f9bc8f087cbf508ea5117d547a5",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000359_staff_salary_closed_shift_adjustments_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000360",
+      "name": "staff_salary_supplement_requests_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000360_staff_salary_supplement_requests_v1.sql",
+      "normalizedSqlSha256": "780d6af5fbe19641996be162057cf91ef94cf9fb9049c04d549072673e3aafd6",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000360_staff_salary_supplement_requests_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000361",
+      "name": "staff_salary_supplement_self_reader_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql",
+      "normalizedSqlSha256": "335e7175c5b2a01a81d070a719494e3da0fa748a06807a7d048672996930fcb9",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000362",
+      "name": "payroll_period_table_authority_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000362_payroll_period_table_authority_v1.sql",
+      "normalizedSqlSha256": "bf326d5f79776082212f680abb660ecda583369d8f00b5ccb489dbfbcaa67bcd",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000362_payroll_period_table_authority_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000363",
+      "name": "payroll_club_rpc_authority_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000363_payroll_club_rpc_authority_v1.sql",
+      "normalizedSqlSha256": "38a6e2d0ecdb2045162dfca760a1eb170aaf7fd1e979c4d7076306870e28567f",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000363_payroll_club_rpc_authority_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000364",
+      "name": "payroll_pt_read_club_authority_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000364_payroll_pt_read_club_authority_v1.sql",
+      "normalizedSqlSha256": "020d938e575b5d79a0f9f07a23e6ad101205711efa4b6eeb6c8dc63f0b6d440b",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000364_payroll_pt_read_club_authority_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000365",
+      "name": "payroll_pt_direct_payment_club_authority_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000365_payroll_pt_direct_payment_club_authority_v1.sql",
+      "normalizedSqlSha256": "06d32e3d8d88c316ca73584322717a87fa18927de289fb2b9aa1988d3ada9db1",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000365_payroll_pt_direct_payment_club_authority_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000366",
+      "name": "payroll_pt_statement_covered_context_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000366_payroll_pt_statement_covered_context_v1.sql",
+      "normalizedSqlSha256": "7a22658a06d0e4379df22b4cfd2263852987fba1934eb53be79b0eb12c8d9628",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000366_payroll_pt_statement_covered_context_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000368",
+      "name": "club_registry_owner_status_authority_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000368_club_registry_owner_status_authority_v1.sql",
+      "normalizedSqlSha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000368_club_registry_owner_status_authority_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000369",
+      "name": "club_media_membership_posts_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000369_club_media_membership_posts_v1.sql",
+      "normalizedSqlSha256": "ee6bb575286bbf795e9b2eabc63d06daf4edcaa9bd8d6e6fc9e7d0ca679c5941",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000369_club_media_membership_posts_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000370",
+      "name": "club_media_storage_gallery_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000370_club_media_storage_gallery_v1.sql",
+      "normalizedSqlSha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000370_club_media_storage_gallery_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000372",
+      "name": "fnb_canonical_tournament_targets_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000372_fnb_canonical_tournament_targets_v1.sql",
+      "normalizedSqlSha256": "a2280805b2265ff2dba735f720e9b8b843be8aa19e6985317e26cee2dbbc6485",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000372_fnb_canonical_tournament_targets_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000373",
+      "name": "fnb_frozen_source_attribution_v1",
+      "path": "VinPoker/supabase/migrations/20270128000373_fnb_frozen_source_attribution_v1.sql",
+      "normalizedSqlSha256": "345e669f4c9b409b8effe88489a483512aec4b482368c14185e4a151f8e6d618",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000373_fnb_frozen_source_attribution_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000374",
+      "name": "wage_minute_attribution_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000374_wage_minute_attribution_v1.sql",
+      "normalizedSqlSha256": "9402f5d287cb1eff9b298c9bc95d10b784bbe2add91e4669ea0580f6c29810c7",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000374_wage_minute_attribution_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000375",
+      "name": "series_packet_schedule_precision_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000375_series_packet_schedule_precision_v1.sql",
+      "normalizedSqlSha256": "674456a23897bdc9beb6c1e41fbcce50d1cc38ab85e158ce707685adb015ab91",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000375_series_packet_schedule_precision_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000376",
+      "name": "series_packet_reader_timestamp_projection_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000376_series_packet_reader_timestamp_projection_v1.sql",
+      "normalizedSqlSha256": "ac155de9ff1f937ae96fdc8d39b010215f1d33e3ea5dce77387b423e2f037f11",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000376_series_packet_reader_timestamp_projection_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000377",
+      "name": "series_native_actual_metadata_precision_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000377_series_native_actual_metadata_precision_v1.sql",
+      "normalizedSqlSha256": "ae12c2bf45136e5c0f82d84ad77560063d6697ad1c1174c2bf0e24a5372ad9cc",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000377_series_native_actual_metadata_precision_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000378",
+      "name": "series_forecast_input_payload_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000378_series_forecast_input_payload_v1.sql",
+      "normalizedSqlSha256": "e3749cbb3cab0388b015f423c3589c71cfbad9f8d9457c042bcb1fa479970aa3",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000378_series_forecast_input_payload_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000379",
+      "name": "online_poker_table_publication_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000379_online_poker_table_publication_v1.sql",
+      "normalizedSqlSha256": "495071bd7d1ea2154dfae157cb186ecd03ecbe89e1bcec9a12a1bda175689414",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000379_online_poker_table_publication_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000380",
+      "name": "floor_roster_avoid_short_query_jit_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000380_floor_roster_avoid_short_query_jit_v1.sql",
+      "normalizedSqlSha256": "9403593d048a28865835cbb488bade544a2fb9a9752c673d4fdf2afc4f632d8e",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000380_floor_roster_avoid_short_query_jit_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000381",
+      "name": "floor_bust_receipt_readback_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000381_floor_bust_receipt_readback_v1.sql",
+      "normalizedSqlSha256": "1f3f61c43aa2177573fe8f68b6055b149b28a45ae28025926a19bf63ac60a99d",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000381_floor_bust_receipt_readback_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000382",
+      "name": "floor_bust_receipt_authority_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000382_floor_bust_receipt_authority_v1.sql",
+      "normalizedSqlSha256": "abcc1556f38315774d9e1576ab8025e6bd5abb15b2d260a07546b6b801a73b8a",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000382_floor_bust_receipt_authority_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000383",
+      "name": "floor_entry_arrival_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000383_floor_entry_arrival_v1.sql",
+      "normalizedSqlSha256": "3aa433186eda6d98803f7ed0ecf3adb0c8f31f3d65ade4b66c7510a5e652e79f",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000383_floor_entry_arrival_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000384",
+      "name": "player_crm_identity_attendance_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000384_player_crm_identity_attendance_v1.sql",
+      "normalizedSqlSha256": "0bc41b87070a375463fd2e87a7b924950ae02ee19e9ea39252dedbad2a57196a",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000384_player_crm_identity_attendance_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000385",
+      "name": "cashier_refund_busted_history_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000385_cashier_refund_busted_history_v1.sql",
+      "normalizedSqlSha256": "b49c741590fa872b9c2b1ff8948af0de201232a9ad1c80d8f169b57f064d030f",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000385_cashier_refund_busted_history_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000386",
+      "name": "cashier_refund_proof_recovery_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000386_cashier_refund_proof_recovery_v2.sql",
+      "normalizedSqlSha256": "62aa006ac1c5bb85b7365036d51cde12f5373f42a629986a87269bfc4748f729",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000386_cashier_refund_proof_recovery_v2.sql"
+      }
+    },
+    {
+      "version": "20270128000387",
+      "name": "floor_refund_clearance_scope_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000387_floor_refund_clearance_scope_v2.sql",
+      "normalizedSqlSha256": "426802ff69d0d89c5ea802a8cd21fddfad4aeb8640a9e321dbc446f7f69a13af",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000387_floor_refund_clearance_scope_v2.sql"
+      }
+    },
+    {
+      "version": "20270128000388",
+      "name": "floor_roster_v7_avoid_short_query_jit_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000388_floor_roster_v7_avoid_short_query_jit_v1.sql",
+      "normalizedSqlSha256": "f160ce9915b9e5f535cc75e231f9863d5160425f24831d213227be01dab94cf0",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000388_floor_roster_v7_avoid_short_query_jit_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000390",
+      "name": "online_tournament_runtime_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000390_online_tournament_runtime_v1.sql",
+      "normalizedSqlSha256": "d68f34f9df2ab0458daf2b5daf4f7155855276660ff192a6e1300a517d4c4c91",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000390_online_tournament_runtime_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000391",
+      "name": "satellite_lifecycle_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000391_satellite_lifecycle_v1.sql",
+      "normalizedSqlSha256": "4c92ab0c06bb2c7ae7326d4b58624c9ac9e6135a327c77a5d8b12a045f9868f9",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000391_satellite_lifecycle_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000392",
+      "name": "satellite_result_bridge_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000392_satellite_result_bridge_v1.sql",
+      "normalizedSqlSha256": "b5d268fcde346979b001f19ae24c7caef7725810f3ff882adeb2a5efcb6a426c",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000392_satellite_result_bridge_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000393",
+      "name": "satellite_canonical_table_lineage_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000393_satellite_canonical_table_lineage_v1.sql",
+      "normalizedSqlSha256": "542a64b241d149eec12674f37cd9de46586bc88127a0e71d16bba4c6c27a601d",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000393_satellite_canonical_table_lineage_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000394",
+      "name": "satellite_hand_boundary_move_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000394_satellite_hand_boundary_move_v1.sql",
+      "normalizedSqlSha256": "c20bc771608bc6ac06edc60b805e6e3f296a9ae1633cd349ffad1dc56700b0ec",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000394_satellite_hand_boundary_move_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000395",
+      "name": "satellite_blind_confirmation_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000395_satellite_blind_confirmation_v1.sql",
+      "normalizedSqlSha256": "cc66dee3f44d3f81edc51a2bc706a5a8e1efc3a577aea5d4b1aba0d9cbe25999",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000395_satellite_blind_confirmation_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000396",
+      "name": "satellite_edge_runtime_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000396_satellite_edge_runtime_v1.sql",
+      "normalizedSqlSha256": "e0cb8ab8b3227adc6a4ad2900f8e6968c9cbe34a91c06b971e6ef25295417aa5",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000396_satellite_edge_runtime_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000397",
+      "name": "satellite_logical_conflict_http409_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000397_satellite_logical_conflict_http409_v1.sql",
+      "normalizedSqlSha256": "726ac32225807d0de4d6a20d19c0fcf8919491fac89aaff14002b527fe291461",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000397_satellite_logical_conflict_http409_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000398",
+      "name": "satellite_start_attempt_binding_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000398_satellite_start_attempt_binding_v1.sql",
+      "normalizedSqlSha256": "6d19b3c6b6f20f7675cb6a8029c9bba92a53cb09ac12d94d60e0a7a35578c010",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000398_satellite_start_attempt_binding_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000399",
+      "name": "satellite_controlled_timeout_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000399_satellite_controlled_timeout_v1.sql",
+      "normalizedSqlSha256": "8a450f809331be2edfe299d89cae6994975594b4f8c1dd10f5773bbc121850da",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000399_satellite_controlled_timeout_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000400",
+      "name": "satellite_role_ui_read_context_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000400_satellite_role_ui_read_context_v1.sql",
+      "normalizedSqlSha256": "dc6108343871b6b9254b4ed1e2ad449a9e94af2a1010407a46a29665be9f3a5d",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000400_satellite_role_ui_read_context_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000401",
+      "name": "satellite_controlled_frame_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000401_satellite_controlled_frame_v1.sql",
+      "normalizedSqlSha256": "880557eb5ec18e55c03502067116632e6e33fa82e4a38bde21ae2602dabd5677",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000401_satellite_controlled_frame_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000402",
+      "name": "satellite_strict_runner_renewal_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000402_satellite_strict_runner_renewal_v1.sql",
+      "normalizedSqlSha256": "75fc051d6792a2cf00a2f528f123b403f04b38b3a1abdafc783d664d7c6a28c8",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000402_satellite_strict_runner_renewal_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000403",
+      "name": "satellite_start_receipt_read_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000403_satellite_start_receipt_read_v1.sql",
+      "normalizedSqlSha256": "ce3b48393a4564e2e40f21cdceba697c642cc58103439a6d7456c21003bbc17d",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000403_satellite_start_receipt_read_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000404",
+      "name": "satellite_waiting_start_admission_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000404_satellite_waiting_start_admission_v1.sql",
+      "normalizedSqlSha256": "1c52cb6d3d69796f2fa27ca4b52b84c562f3442be8cc2a320040749918c11c96",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000404_satellite_waiting_start_admission_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000405",
+      "name": "satellite_blind_actor_fence_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000405_satellite_blind_actor_fence_v1.sql",
+      "normalizedSqlSha256": "53a0967b64b22046ad5614ed40f272c19c1799a7d76343b5f17eec0b7fbe8863",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000405_satellite_blind_actor_fence_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000406",
+      "name": "satellite_funding_revision_timezone_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000406_satellite_funding_revision_timezone_v1.sql",
+      "normalizedSqlSha256": "e850cd2a9648d0befe0388f578574e0af711235a3676bd36ba140c2829ea5c1e",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000406_satellite_funding_revision_timezone_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000407",
+      "name": "satellite_setup_controls_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000407_satellite_setup_controls_v1.sql",
+      "normalizedSqlSha256": "d23da6af9fd63c3e781e5c6f7c3f7955237eec37b0b699aefabf40e6d31206ea",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000407_satellite_setup_controls_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000408",
+      "name": "satellite_result_controls_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000408_satellite_result_controls_v1.sql",
+      "normalizedSqlSha256": "d53760f49efd2a1fd719232a3040c0e2fc97e5d6b3e21e9536848d5d46cc773f",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000408_satellite_result_controls_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000409",
+      "name": "satellite_player_profile_identity_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000409_satellite_player_profile_identity_v1.sql",
+      "normalizedSqlSha256": "1ffcce5f007ce031068f549b369fd294276e49e360af10086fd77f359377b276",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000409_satellite_player_profile_identity_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000410",
+      "name": "satellite_ticket_controls_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000410_satellite_ticket_controls_v1.sql",
+      "normalizedSqlSha256": "ea6065adab49d83edb6c85413fa9724ccbb41709a5c13b16f4864d7a17db621c",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000410_satellite_ticket_controls_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000411",
+      "name": "satellite_ticket_corrections_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000411_satellite_ticket_corrections_v1.sql",
+      "normalizedSqlSha256": "f0f4ed4dd78b062733a64a3ec6830838073381b976142ef210dd4cac0664ded7",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000411_satellite_ticket_corrections_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000412",
+      "name": "satellite_floor_canonical_move_bridge_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000412_satellite_floor_canonical_move_bridge_v1.sql",
+      "normalizedSqlSha256": "7545526cc9008ce441541e6ef1027b1067ed49ca1ddbf737b1bcffed8889d71a",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000412_satellite_floor_canonical_move_bridge_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000413",
+      "name": "satellite_floor_move_boundary_refusal_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000413_satellite_floor_move_boundary_refusal_v1.sql",
+      "normalizedSqlSha256": "78bc28b431b402f37c6a6c11fba8bdd7aed7ee55bc8d28037413561733e37bdd",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000413_satellite_floor_move_boundary_refusal_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000414",
+      "name": "satellite_reversed_ticket_revenue_v1",
+      "path": "VinPoker/supabase/pending-migrations/20270128000414_satellite_reversed_ticket_revenue_v1.sql",
+      "normalizedSqlSha256": "d7f095b20881a1dcae0cf8840d5ce2703b71a0c7e05c874cb986c218d629d575",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000414_satellite_reversed_ticket_revenue_v1.sql"
+      }
+    },
+    {
+      "version": "20270128000415",
+      "name": "series_registered_forecast_catalog_profiles_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000415_series_registered_forecast_catalog_profiles_v2.sql",
+      "normalizedSqlSha256": "2801b2336ec0dffaead2e81befdb04bafc1b4ee38eafd7d049f206e890d61062",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000415_series_registered_forecast_catalog_profiles_v2.sql"
+      }
+    },
+    {
+      "version": "20270128000416",
+      "name": "staff_salary_club_authority_named_acl_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000416_staff_salary_club_authority_named_acl_v2.sql",
+      "normalizedSqlSha256": "94b62cd1d83443d7a6debe9b23e695424fc98863fe76d954543ba3cb9442ecd3",
+      "provenance": {
+        "kind": "original-committed-git",
+        "head": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "path": "VinPoker/supabase/migrations/20270128000416_staff_salary_club_authority_named_acl_v2.sql"
+      }
+    },
+    {
+      "version": "20270128000417",
+      "name": "finance_pt_cash_manual_bank_compatible_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000417_finance_pt_cash_manual_bank_compatible_v2.sql",
+      "normalizedSqlSha256": "04c568c14c6df5b3f1afcad7db025c519ccc0a5e6b6387b1dabe186f272ffe82",
+      "provenance": {
+        "kind": "qualified-uncommitted-worktree-freeze",
+        "manifestSha256": "a65e1ddc49b227f9f9632868a3527d99a35245d61b38229c284e6fc2a0678051",
+        "originalHead": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "notPresentInOriginalCommit": true
+      }
+    },
+    {
+      "version": "20270128000418",
+      "name": "finance_expense_cash_manual_bank_compatible_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000418_finance_expense_cash_manual_bank_compatible_v2.sql",
+      "normalizedSqlSha256": "400dc74770234caea161d2684ffa29a431c129a2a7d00bda99f21abb0a64b615",
+      "provenance": {
+        "kind": "qualified-uncommitted-worktree-freeze",
+        "manifestSha256": "a65e1ddc49b227f9f9632868a3527d99a35245d61b38229c284e6fc2a0678051",
+        "originalHead": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "notPresentInOriginalCommit": true
+      }
+    },
+    {
+      "version": "20270128000419",
+      "name": "finance_expense_source_status_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000419_finance_expense_source_status_v2.sql",
+      "normalizedSqlSha256": "05aaddedb39bfe458ba1fca69971c33f2a86f6fd012361a8d3499c9e363d9159",
+      "provenance": {
+        "kind": "qualified-uncommitted-worktree-freeze",
+        "manifestSha256": "a65e1ddc49b227f9f9632868a3527d99a35245d61b38229c284e6fc2a0678051",
+        "originalHead": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "notPresentInOriginalCommit": true
+      }
+    },
+    {
+      "version": "20270128000420",
+      "name": "finance_expense_authority_after_wait_v2",
+      "path": "VinPoker/supabase/pending-migrations/20270128000420_finance_expense_authority_after_wait_v2.sql",
+      "normalizedSqlSha256": "452920f30629bcecf524d08fcecc8d801583d08f2b678df28630b567949cfd54",
+      "provenance": {
+        "kind": "qualified-uncommitted-worktree-freeze",
+        "manifestSha256": "a65e1ddc49b227f9f9632868a3527d99a35245d61b38229c284e6fc2a0678051",
+        "originalHead": "742673a2d0c2f296390dfea99f676ce66e7d37ba",
+        "notPresentInOriginalCommit": true
+      }
+    }
+  ],
+  "originalPrepared421Excluded": {
+    "path": "VinPoker/supabase/migration-archive/never-apply/finance421-v1/20270128000421_finance_pt_authority_after_wait_v1.sql",
+    "sha256": "9852c092f307a5704d70b09a870b5ce11ef9d2f114bfa778ab6c9463a71d35a9",
+    "neverApply": true,
+    "reason": "Unapplied prepared source guard accepted IMMUTABLE actor metadata; corrected pendingv2 guards volatility/kind. Preserve original, never use it as safe421."
+  },
+  "v04Finance67": {
+    "originalManifestSha256": "f322686bad59aa069927313241006f6b9bdfdb2953eac77727b19baf531eedb4",
+    "originalHead": "730fc95439cef875b80e1177dc7cafc0ad7a7062",
+    "scope": "Selective FP+65+calendar+receipt totals =67 exact TEST source files. New2fn composition qualified from TB/TJ lineage; not full canonical finance420/PT421/fromempty, not production allowlist/versioned apply/approval.",
+    "files": [
+      {
+        "path": "VinPoker/supabase/migrations/20270128000112_cashier_cash_intent_receipts_v1.sql",
+        "qualifiedSha256": "5e07604d12b91d724327aff3fbc3cb5319cb444a517d160a0422f87b2a0360e4",
+        "normalizedSqlSha256": "6472bcae99b4ed01b75adbbcfdc595a4e7a3ef23257f98900bb39f5d580f9d39",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000225_cashier_sepay_intent_receipt_v1.sql",
+        "qualifiedSha256": "93cf5c78f36ece201a1deed4045fb8ceaf2cb9c20e25153e965cb720987759b6",
+        "normalizedSqlSha256": "91c436d0c1ab11a53455423c7d4735653d840558892c400903c3b8d8d5db7c10",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000226_cashier_manual_bank_allocation_v1.sql",
+        "qualifiedSha256": "e82409231e211d4dae727e6a106639695b2779f8b6240cc652244937044a0762",
+        "normalizedSqlSha256": "4cf446c67e7f4cdcc4f1c61ad1e659d8ed05dde82bfb16d59d17cd0b5c33881f",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208020000_successful_buyin_funding_v2.sql",
+        "qualifiedSha256": "74400885e12b63cc6b7998a3a7c9822443c9254268bda73075aa48a0a0c59148",
+        "normalizedSqlSha256": "74400885e12b63cc6b7998a3a7c9822443c9254268bda73075aa48a0a0c59148",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208021000_successful_buyin_allocation_v2.sql",
+        "qualifiedSha256": "adeac9004cd68044d24cb8a70b1e5a2e0a4130710a03f946ccc0ede15ec2784b",
+        "normalizedSqlSha256": "adeac9004cd68044d24cb8a70b1e5a2e0a4130710a03f946ccc0ede15ec2784b",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208022000_successful_buyin_paid_guards_v2.sql",
+        "qualifiedSha256": "93af9fb0a18e279854d38bde4c3f7f46ba00cd92256fbc7cfea08d947e5d2c26",
+        "normalizedSqlSha256": "93af9fb0a18e279854d38bde4c3f7f46ba00cd92256fbc7cfea08d947e5d2c26",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208023000_successful_buyin_cashier_reads_v2.sql",
+        "qualifiedSha256": "90712731410ae770ae0a794a7a9aa1b573ac4fe8d9b8eac7ebcf1422d6efe99f",
+        "normalizedSqlSha256": "90712731410ae770ae0a794a7a9aa1b573ac4fe8d9b8eac7ebcf1422d6efe99f",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208024000_successful_buyin_refund_reads_v2.sql",
+        "qualifiedSha256": "3daebc0dcf926f1256f1e3fb70e967d43e1c14c4e4e286ad43191f5a3aa70a75",
+        "normalizedSqlSha256": "3daebc0dcf926f1256f1e3fb70e967d43e1c14c4e4e286ad43191f5a3aa70a75",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208025000_successful_buyin_refund_receipt_v2.sql",
+        "qualifiedSha256": "c44d44130c4e35c5345d49eddbfe288ed276770d1bd0780a91397faa8646ebc4",
+        "normalizedSqlSha256": "c44d44130c4e35c5345d49eddbfe288ed276770d1bd0780a91397faa8646ebc4",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208030000_successful_buyin_cashflow_v2.sql",
+        "qualifiedSha256": "c002c596704d6321d66ef6944e4ca584ea06de666fa68dade2cfad49b0b56fca",
+        "normalizedSqlSha256": "c002c596704d6321d66ef6944e4ca584ea06de666fa68dade2cfad49b0b56fca",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208031000_successful_buyin_cash_returns_v2.sql",
+        "qualifiedSha256": "ec0b93f9accc561092e93e9443dcc257d40730ed54c99b0f028c7bef25cd61a0",
+        "normalizedSqlSha256": "ec0b93f9accc561092e93e9443dcc257d40730ed54c99b0f028c7bef25cd61a0",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208032000_successful_buyin_bank_return_review_v2.sql",
+        "qualifiedSha256": "8a8985baf91519b263bfb52985b6e82beed7668c7e270934442f4735b79378ce",
+        "normalizedSqlSha256": "8a8985baf91519b263bfb52985b6e82beed7668c7e270934442f4735b79378ce",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208033000_successful_buyin_bank_return_payment_v2.sql",
+        "qualifiedSha256": "2a38e479fb7ddf657928a4bf568aedd406b717a5c85086838a2c4db41688057d",
+        "normalizedSqlSha256": "2a38e479fb7ddf657928a4bf568aedd406b717a5c85086838a2c4db41688057d",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208034000_successful_buyin_entry_fence_v2.sql",
+        "qualifiedSha256": "f78acb85d4c927c227f7959f09269bbb231f321bc2ed3dbc1d0b2290c7f333a3",
+        "normalizedSqlSha256": "f78acb85d4c927c227f7959f09269bbb231f321bc2ed3dbc1d0b2290c7f333a3",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208035000_successful_buyin_registration_route_v2.sql",
+        "qualifiedSha256": "0294a63080f78cb9997f79840730ab757029f08a7480e62c69d741398c8d6296",
+        "normalizedSqlSha256": "0294a63080f78cb9997f79840730ab757029f08a7480e62c69d741398c8d6296",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208040000_successful_buyin_intent_worklist_v2.sql",
+        "qualifiedSha256": "62254fe782eea62561c3970d65fcae4759376c2542bb2c8e45783d7666364583",
+        "normalizedSqlSha256": "62254fe782eea62561c3970d65fcae4759376c2542bb2c8e45783d7666364583",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208041000_successful_buyin_cash_command_recovery_v2.sql",
+        "qualifiedSha256": "f2691785fac510ed40fe8fd571ff05ce16bee32044a6d38f2de4ffb2ac3aac5b",
+        "normalizedSqlSha256": "f2691785fac510ed40fe8fd571ff05ce16bee32044a6d38f2de4ffb2ac3aac5b",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208042000_successful_buyin_receipt_payment_v2.sql",
+        "qualifiedSha256": "ca7f30a0ee12ea4e5242181bfc0beeeea4deb48708d6816638c9d2ceb977d9f6",
+        "normalizedSqlSha256": "ca7f30a0ee12ea4e5242181bfc0beeeea4deb48708d6816638c9d2ceb977d9f6",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208043000_successful_buyin_cash_return_recovery_v2.sql",
+        "qualifiedSha256": "a2230e0fbe330da36c20dd4939960cd652d6b7f6678ddf24ec99484483f7f7df",
+        "normalizedSqlSha256": "a2230e0fbe330da36c20dd4939960cd652d6b7f6678ddf24ec99484483f7f7df",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208044000_successful_buyin_bank_ack_recovery_v2.sql",
+        "qualifiedSha256": "5aefe36d57c042b8fca071a4d44701bf2dd684984b9fc4e2644fe4914a1b4b89",
+        "normalizedSqlSha256": "5aefe36d57c042b8fca071a4d44701bf2dd684984b9fc4e2644fe4914a1b4b89",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208045000_successful_buyin_verified_bank_routing_v2.sql",
+        "qualifiedSha256": "d033f48c1e29d1f0b98bf96d6f8ed4d16ec6db130e074d733280061cc99138ab",
+        "normalizedSqlSha256": "d033f48c1e29d1f0b98bf96d6f8ed4d16ec6db130e074d733280061cc99138ab",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208050000_successful_buyin_manual_bank_recovery_v2.sql",
+        "qualifiedSha256": "83c447ffc1e3d440c0757c510dca91c88473c15f3911790ff5fc67ed5dc8f728",
+        "normalizedSqlSha256": "83c447ffc1e3d440c0757c510dca91c88473c15f3911790ff5fc67ed5dc8f728",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208051000_successful_buyin_bank_candidates_v2.sql",
+        "qualifiedSha256": "219c2e8c530fc355b624a0eea950ad58cc86d962b1d096e183e4981e0a88613a",
+        "normalizedSqlSha256": "219c2e8c530fc355b624a0eea950ad58cc86d962b1d096e183e4981e0a88613a",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208052000_successful_buyin_legacy_bank_fence_v2.sql",
+        "qualifiedSha256": "5ecc98a6a11de03700103a4fb763aad5baa8c74d523899b827088cb2217d6057",
+        "normalizedSqlSha256": "5ecc98a6a11de03700103a4fb763aad5baa8c74d523899b827088cb2217d6057",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208053000_successful_buyin_legacy_bank_wait_authority_v2.sql",
+        "qualifiedSha256": "d37d82d2bd530f06a687b82dd3c27ef9492634793598160d79b9d1e26606c4b1",
+        "normalizedSqlSha256": "d37d82d2bd530f06a687b82dd3c27ef9492634793598160d79b9d1e26606c4b1",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208054000_successful_buyin_satellite_classifier_v2.sql",
+        "qualifiedSha256": "dc268e319056d35d2b745a316a2ae18d4032eeb9fc42796289d0c335338f3850",
+        "normalizedSqlSha256": "dc268e319056d35d2b745a316a2ae18d4032eeb9fc42796289d0c335338f3850",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208055000_successful_buyin_satellite_source_contract_v2.sql",
+        "qualifiedSha256": "b2e6b51a310769386606e66819946ed97133733721f7e12bb56e517b551cf3c4",
+        "normalizedSqlSha256": "b2e6b51a310769386606e66819946ed97133733721f7e12bb56e517b551cf3c4",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208060000_successful_buyin_refund_request_wait_authority_v2.sql",
+        "qualifiedSha256": "327cdf0c4988eac964a24922d3aac7f14167de00f3d8240199f0da3dff141fcc",
+        "normalizedSqlSha256": "327cdf0c4988eac964a24922d3aac7f14167de00f3d8240199f0da3dff141fcc",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208061000_successful_buyin_multiday_registration_source_v2.sql",
+        "qualifiedSha256": "47f6e530df825cdab60461bf1b9a74745716551b98e9b66d7c5bad89ec7d9856",
+        "normalizedSqlSha256": "47f6e530df825cdab60461bf1b9a74745716551b98e9b66d7c5bad89ec7d9856",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000221_new_club_canonical_table_pool_v1.sql",
+        "qualifiedSha256": "48ed94132162999cbb28a3c10b5bb4d1e4928b52492d3cf108b432a078996e25",
+        "normalizedSqlSha256": "9efb31e748ad063a211be5338a7c8336ff5ab9c769e556a561dad93c6e54b47d",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000232_public_tournament_registration_summary_v1.sql",
+        "qualifiedSha256": "f9a9711523a5bb290093092e017be1a2f2012908e906318ff4c9646e591b71cc",
+        "normalizedSqlSha256": "5bc0e58db17b2e0f9267b2518649837b6714624236cd870ee9efa686b189896c",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000123_tournament_close_official_results_v1.sql",
+        "qualifiedSha256": "51201deeb5d96cd75518c714cfe4418a91dbbb30a5de90e05297b500eaa8ff72",
+        "normalizedSqlSha256": "8a5ce9fca6af9793ef5a8b91a224fffbf00d182f4b0728a072c3df7e546c33c8",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000124_payout_confirmation_integrity_v1.sql",
+        "qualifiedSha256": "fe30567f603f4ec8faf217d4370cb695e4eb07a43e3547b39edf5a483fea218a",
+        "normalizedSqlSha256": "7d92dd475fc6679550bb2d93495fc84452f6867b3a1d280cf8b4baac00268495",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000125_payout_liability_business_period_v2.sql",
+        "qualifiedSha256": "63824b69c29ab2893d6971a21930b1007f233d8443ed8abd8e3562c0824a9ea5",
+        "normalizedSqlSha256": "ff6b30f8915c47046a6fd18af9b6440b4fc3f0d52ad340b38b04391eb9aa2703",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000145_multiday_verified_payment_boundary_v1.sql",
+        "qualifiedSha256": "dc14f95f04137a8abc4cfc6c90523b35f39acc91ed2e51c58b08179de6ed33e0",
+        "normalizedSqlSha256": "e3e5a46111fff5bc47d021fe4e254dc7bef1ae702c2d985faa6aa4fb265886f6",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000146_multiday_live_paid_accounting_v1.sql",
+        "qualifiedSha256": "db46778509eaf363244e16bdfdfef5eb3e4259f93e88c7695f3e4f56ca9cf6a5",
+        "normalizedSqlSha256": "c9fb2e04ec310a2b2eafe4fc76b713b62a6f9ea06737c360eaebb0dfa0ed471e",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000147_multiday_frozen_obligation_payment_v1.sql",
+        "qualifiedSha256": "00187f5135018ca87ab24388f1f6fdb1cfabe3f37bf1eac61c638d81dd478d9c",
+        "normalizedSqlSha256": "5e1768faab611c8688129ee4645a083ec85eb337fe5221183f1d8b402a97be98",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000148_multiday_club_liability_accounting_v1.sql",
+        "qualifiedSha256": "c70ca1dac4874572a5830a0c8d2a9ad1725f5b24802a46d50ecc2b54434884f3",
+        "normalizedSqlSha256": "1eea5022e5edf0bfff609a70e8b4e8d10a8a864417b4fbea0dca4dc72c8cd478",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000216_multiday_payout_configuration_preview_v1.sql",
+        "qualifiedSha256": "9986756d0f6b04de52e7b4565bcb543d07e0d7305d912445b049a2b519dfd240",
+        "normalizedSqlSha256": "ddbe68fbe8150455f9a1d2931c4d6842dce4ceaab51bebecd2d60c6316fe2d50",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000217_multiday_prize_configuration_atomic_v1.sql",
+        "qualifiedSha256": "449e848bdd8c37a476af6b0bb8b0d5fbab8e50615e85ede08a9ad566d64f1240",
+        "normalizedSqlSha256": "0d6711fa6dc42fe76094f912d53a523dc9c6f6f4361c891b5c441a257dd49c81",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000218_multiday_overlay_verified_bank_scope_v1.sql",
+        "qualifiedSha256": "9aca1e36905fb32cb85ac988e724c7b8f7bc54a79bb8dfbbc5e1ffdee8317d16",
+        "normalizedSqlSha256": "940676345d4d260d0a9852c54e1b26094f6469b4d3d84dcf4122e720c2a4191e",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000180_tournament_finalizer_one_survivor_v1.sql",
+        "qualifiedSha256": "78035302075ad62dd03a7fd0d6e3352415d99e139959cdcb44c2ab040acf664b",
+        "normalizedSqlSha256": "a9bfffbd3a96630f03236ad142ac8985e51884d2d5ec39a48b185c876edeb2f2",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000181_tournament_finalizer_serialization_v1.sql",
+        "qualifiedSha256": "24148eaab489c9868b7e2e7b1bb1acb999991d819116cff2f21f8a836a97f63b",
+        "normalizedSqlSha256": "3a251a6620b77bb5cc954a9177adb7a345f2e0f352c4db3c6d124d71948fccba",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000182_tournament_finalizer_server_only_v1.sql",
+        "qualifiedSha256": "7a848f5e5c9d59245874ebd8237d1abc90d1d1076b70b1fb94178ebfde920003",
+        "normalizedSqlSha256": "020d1c74e4d9224776746edf757fe9745fc620afc75e2282187f63c47ce19f4e",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000296_manual_ranking_review_v1.sql",
+        "qualifiedSha256": "95f46767607b48cad63f6e2ded6f70e6550c35ba59049e64022694ab3a0e95bc",
+        "normalizedSqlSha256": "d786e04b14c42eaeb0832b97ea47f992eacd755ad1e94d9022f6a28920c778bd",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20261029053635_multiday_individual_complete_package_v1.sql",
+        "qualifiedSha256": "d91eb38de244e27a02af777c3fc5bc58e5f208176bb9c50c97e59e50405435fe",
+        "normalizedSqlSha256": "f6dfd3a2ae77c115f7f4dbe5722814816898ce80714d58fe6cbf0c4fc60e5ef0",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20261030162544_multiday_live_prize_configuration_cashier_boundary_v1.sql",
+        "qualifiedSha256": "a379fc3efb7f989b33edfdfd1a21e2901dd0e4b32f457dcab707344dd812fde9",
+        "normalizedSqlSha256": "47ae92efcfc9806ee580b0d0e2c0b87f5f096b88c02ee06224c585d18780f3ef",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000127_multiday_canonical_final_seating_v1.sql",
+        "qualifiedSha256": "bb4d61aeb3b949e041eb44518329f6e56153ec22ece4fd63e924adbe92523637",
+        "normalizedSqlSha256": "509224bebb8181e8aae6f661d53ccee4298da384b15f4b6fec25aadb89ca16d0",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000128_multiday_final_participation_name_v1.sql",
+        "qualifiedSha256": "bed2e8ac6977ce26ac91897acaa6968b81d893aa0d52d1b69905592bd9449e82",
+        "normalizedSqlSha256": "20ae85b7b6ac3f4b7382109156012eb48a5b46db211f3fe7561437ff934b27ae",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000129_multiday_final_playable_stack_v1.sql",
+        "qualifiedSha256": "c6986fe466333feb58858945e6c5b840e44c25061a8c832ef55298326901d600",
+        "normalizedSqlSha256": "1ad2b3cf32fd39d3924457f068c888c02a93669e606eb9208bb97e07caba3f6e",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208062000_registration_notice_multiday_carry_v2.sql",
+        "qualifiedSha256": "79c02e1d191471579593bbe398124e3060030fd68658c70810dc908b0181a97d",
+        "normalizedSqlSha256": "79c02e1d191471579593bbe398124e3060030fd68658c70810dc908b0181a97d",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208063000_successful_buyin_multiday_consumer_contract_v2.sql",
+        "qualifiedSha256": "69755b94eca348e43365eb7fd22393bf96cef40319fe62281f96e4add83f01db",
+        "normalizedSqlSha256": "69755b94eca348e43365eb7fd22393bf96cef40319fe62281f96e4add83f01db",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000035_tournament_seat_assign_integrity_v1.sql",
+        "qualifiedSha256": "a671b4ab80248fc7d168fb68c1d8c296ad01951f3094882aa6d6d37cd6dea132",
+        "normalizedSqlSha256": "18161246d73dc4e7aefb9d42665b5d168bd804b9b8ae63799b94d6e734ee6131",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000036_floor_manual_entry_roundtrip_v1.sql",
+        "qualifiedSha256": "b14afb061c45f003d4364100803f4eb8b2f44ede9a54011f40f094d4ef5883bb",
+        "normalizedSqlSha256": "306474110038315a5477b5e712067c831003b26cec60fc34375896c87baa05d5",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000066_floor_manual_seat_session_fence_v1.sql",
+        "qualifiedSha256": "bc5809b575fc7973bc39413806dd118206240da830318cf394267725bcb37ce4",
+        "normalizedSqlSha256": "2da4583e6d695ec2e36779f31dc4d784142e85e6e29888ab1ae633010490d90b",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000143_multiday_floor_roundtrip_v1.sql",
+        "qualifiedSha256": "435e851099318f4cd5d1a6f2d00b2093624b5391d8ba8a8abce00672106ed491",
+        "normalizedSqlSha256": "2d31598efbbc2b5753139432c03c70703400b4a3669651eb731f5f0f6f8b45d2",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000144_multiday_reseat_entry_projection_v1.sql",
+        "qualifiedSha256": "0b0350b4dcee73647d873d9bc50cee2d0c452cb7d1f2b5f6da776dc5fea6536f",
+        "normalizedSqlSha256": "52588067601b6c85da15708e10d69e06faae916e94995df329a2e407ef3b1656",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000208_main_event_child_live_status_v1.sql",
+        "qualifiedSha256": "0c0892e56f5475dc8cb5937fda123736e607c69ad8278d267b3ed15e1fedd706",
+        "normalizedSqlSha256": "e2b60875ce9c3ce91191fc4e9e8049619eb8ac229bbfc4bb714d509c03390a8e",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000209_main_event_create_receipt_v1.sql",
+        "qualifiedSha256": "a9aa3c9fcd2f796bd9dc9fb9095720d33823c7ceb82ff59c20199f693958a38e",
+        "normalizedSqlSha256": "e169654236fc38722aef393d73acd949f70515a27baa2e2ba947368a55190a77",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000210_main_event_shared_create_config_v1.sql",
+        "qualifiedSha256": "4ee287a46ea6d0049afcc8c6b5121e5343aa59c16f0f660022fda8a513c8c0b6",
+        "normalizedSqlSha256": "253002707e87fb7cc310c49dcd63343d5808f65f7769d50de40d0b3a1d5058ae",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000211_tv_main_event_guarantee_projection_v1.sql",
+        "qualifiedSha256": "a9bf6c27081aed9a2d9ac496babda6569a63d630af0d2dc3a5f6d6516d917a6f",
+        "normalizedSqlSha256": "e51c7c3009477025862138eae74acf7547ed072eda3db9a5a7ad2a292df08965",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000219_multiday_final_tv_funded_pool_v1.sql",
+        "qualifiedSha256": "3941da5039b9fa38aa22f11eddf141f7c941b052af24371b633d0dca3ff08445",
+        "normalizedSqlSha256": "67b0a3ca57c6369d6aad7a2b0ec3cff85c5f6449c01ded573a366563f8e41a51",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000220_tournament_tv_pool_shared_projection_v1.sql",
+        "qualifiedSha256": "50b57c0b739eaad8807bc607c16c589f78f722fb9b1db97fe23162dab82c2e52",
+        "normalizedSqlSha256": "4a2052deddd7d4460895afd76861ef139b4f09c7661e5db4cd4faa384c812f1d",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/migrations/20270128000130_multiday_final_roster_read_v1.sql",
+        "qualifiedSha256": "db9c5ba16c353ab290a77e8cfd192abc8d466ee71959c725b654bf8d50058538",
+        "normalizedSqlSha256": "67b55d6726963588c35ac05dbef6032bb8e8574bb38a0f5b275c22a14c41d470",
+        "binding": "EXACT_RAW"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208081053_successful_buyin_closed_window_history_v2.sql",
+        "qualifiedSha256": "617cdb7ccdc5aae38b2521f97e75d212521a6024f53f82c163620775d4b75c62",
+        "normalizedSqlSha256": "617cdb7ccdc5aae38b2521f97e75d212521a6024f53f82c163620775d4b75c62",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208102125_finance_calendar_current_source_v2.sql",
+        "qualifiedSha256": "1c834c2df6385c369586d8bb6ebae71684aa90afea300d1839d7a5342ae913df",
+        "normalizedSqlSha256": "1c834c2df6385c369586d8bb6ebae71684aa90afea300d1839d7a5342ae913df",
+        "binding": "EXACT_LF"
+      },
+      {
+        "path": "VinPoker/supabase/pending-migrations/20261208103239_finance_receipt_revenue_totals_v2.sql",
+        "qualifiedSha256": "cae88115549175bfe90fe50f978f28d7261c1eb965b0e91d4448c95673b17dbf",
+        "normalizedSqlSha256": "cae88115549175bfe90fe50f978f28d7261c1eb965b0e91d4448c95673b17dbf",
+        "binding": "EXACT_LF"
+      }
+    ]
+  },
+  "requiredCorrections": [
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql",
+      "sha256": "8ec236359afcf45ccdc3676d2bc680b3ba3c4477394f33c673a8e34bb4067703",
+      "role": "Corrected421 replacement; exact after-wait authority metadata guards; after canonical420."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql",
+      "sha256": "7ed6c3b66a528b804309a6aa9f8a79e37eca8e8c77d84da6ae1c7c5c97fc28b6",
+      "role": "NULL-safe statement-key scope; after corrected PT authority body."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261208150538_finance_wage_null_cashier_link_read_v1.sql",
+      "sha256": "c5a93b774f2ade01f4d0d94803326240fc2ebfcc07090fc152a692e20e0ab5b0",
+      "role": "Saved wage source read compatibility; after canonical374 +417 exact parent catalog."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20270128000422_dealer_dynamic_canonical_inventory_v2.sql",
+      "sha256": "c81608ccf3f78f35af89b54099e895c92f55e12f7e2c9632d7c6b8aa19d238e9",
+      "role": "Dealer inventory forward after local reserved421; no receipt adoption."
+    }
+  ],
+  "knownApplyConstraints": [
+    {
+      "before": "canonical420",
+      "after": "VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql"
+    },
+    {
+      "before": "canonical374 and canonical417",
+      "after": "VinPoker/supabase/pending-migrations/20261208150538_finance_wage_null_cashier_link_read_v1.sql"
+    }
+  ],
+  "unresolved": [
+    "Final cross-branch dependency/version/apply order: timestamps of corrected pending files precede their canonical parents. Do not use default lexicographic db push for this mixed source package.",
+    "V04 new movement/constraint contract versus canonical355/417–420 requires actual isolated composition and guarded forward reconciliation where observed; do not rewrite old sources or weaken parent guards.",
+    "AB contains dealer374 receipt and is not a canonical374 lineage; preserve its history. Need separate owned versioned test lineage.",
+    "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open."
+  ]
+}
