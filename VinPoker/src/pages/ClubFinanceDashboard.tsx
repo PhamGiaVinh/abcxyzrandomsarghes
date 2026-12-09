@@ -77,6 +77,7 @@ const ClubFinanceDashboard = () => {
     () => (summary ? summary.perClub.filter((c) => c.cost !== 0 || c.revenue !== 0).slice(0, 8) : []),
     [summary],
   );
+  const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
 
   // Visible to club_admin, super_admin, OR club owner (clubs.owner_id). After all hooks (rules-of-hooks).
   if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
@@ -407,18 +408,23 @@ const ClubFinanceDashboard = () => {
             </Card>
 
             {(isAdmin || isClubOwner) && (
-              <Card className="p-4 gradient-card border-primary/20">
+              <Card role="region" aria-label="Chi phí đã ghi nhận theo CLB" className="p-4 gradient-card border-primary/20">
                 <div className="text-sm font-semibold mb-2 flex items-center gap-2"><Building2 className="w-4 h-4 text-primary" /> Chi phí đã ghi nhận theo CLB</div>
                 <p className="text-xs text-muted-foreground mb-2">Độ dài thanh theo trị tuyệt đối; số âm là khoản giảm chi phí.</p>
+                <p className="text-xs text-muted-foreground mb-2">Kỳ {from} – {to} · UTC+7</p>
+                {costClubs.length > 0 && <p className="text-xs text-muted-foreground mb-2">
+                  {costClubs.some((club) => club.cost !== 0)
+                    ? `Mốc 100%: ${formatVND(costBarScale)} · ${costClubs.length} CLB đang hiển thị.`
+                    : 'Không có chi phí khác 0 để so chiều dài thanh.'}
+                </p>}
                 <div className="space-y-2.5">
                   {costClubs.length === 0 ? (
                     <div className="text-xs text-muted-foreground py-6 text-center">Chưa có dữ liệu.</div>
                   ) : costClubs.map((c) => {
-                    const max = Math.max(...costClubs.map((x) => Math.abs(x.cost)), 1);
                     return (
                       <div key={c.clubId}>
                         <div className="flex justify-between text-[11px] mb-1"><span className="truncate">{c.name}</span><span>{formatVND(c.cost)}</span></div>
-                        <div className="h-2 rounded bg-muted overflow-hidden"><div className="h-2 rounded" style={{ width: `${(Math.abs(c.cost) / max) * 100}%`, background: "#f0997b" }} /></div>
+                        <div className="h-2 rounded bg-muted overflow-hidden"><div className="h-2 rounded" style={{ width: `${(Math.abs(c.cost) / costBarScale) * 100}%`, background: "#f0997b" }} /></div>
                       </div>
                     );
                   })}
