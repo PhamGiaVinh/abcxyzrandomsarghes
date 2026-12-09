@@ -1435,6 +1435,7 @@ export const FEATURES = {
    * yet, so every F&B page redirects / shows a placeholder and nothing queries the absent fnb_*
    * tables. Flip each ONLY after the matching backend is applied in a controlled DB session + UAT.
    */
+  fnbSourceAttribution: import.meta.env.VITE_FNB_SOURCE_ATTRIBUTION_V1 === 'true',
   fnbModule: true,
   fnbCounter: true,
   fnbKitchen: true,
