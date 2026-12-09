@@ -7,7 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {buildRegistrationRuntimeSql} from './prepare-registration-runtime-dependencies.mjs';
 
-test('current registration bootstrap preserves all27 hash-bound guarded sources in one transaction',()=>{
+test('current registration bootstrap preserves all33 hash-bound guarded sources in one transaction',()=>{
  const sql=buildRegistrationRuntimeSql();
  assert.equal((sql.match(/^BEGIN;$/gm)||[]).length,1);
  assert.equal((sql.match(/^COMMIT;$/gm)||[]).length,1);
@@ -17,6 +17,8 @@ test('current registration bootstrap preserves all27 hash-bound guarded sources 
  assert.match(sql,/manual_bank226_definition_drift/);
  assert.match(sql,/v04_registration_route_parent_or_namespace_drift/);
  assert.match(sql,/paid_projection139_initial_baseline_drift/);
+ assert.match(sql,/v04_verified_bank_route_parent_or_namespace_drift/);
+ assert.match(sql,/CREATE FUNCTION public.cashier_route_verified_intent_bank_v2/);
  assert.match(sql,/CREATE TABLE floor_private.table_mode_requests_v1/);
  assert(sql.indexOf('CREATE FUNCTION public.cashier_route_app_registration_v2')<sql.indexOf('-- BEGIN ORIGINAL 20270128000114'));
  assert.doesNotMatch(sql,/INSERT INTO supabase_migrations\.schema_migrations/);

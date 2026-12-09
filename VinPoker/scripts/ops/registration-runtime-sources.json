@@ -1,5 +1,5 @@
 {
-  "kind": "isolated-current-ci-registration-original27",
+  "kind": "isolated-current-ci-registration-original33",
   "schemaSha256": "d23cfa75a7381453ba0d6216346f6460c816a3b1525ef5d47984c3a995ddc56a",
   "sources": [
     {
@@ -109,6 +109,30 @@
     {
       "path": "supabase/migrations/20270128000233_cashier_reentry_closed_registration_guard_v1.sql",
       "sha256Lf": "ba174f4857e77bf2125e2b7c91d7d9581a9690b38e8a1f21d647182e8592c3a3"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208040000_successful_buyin_intent_worklist_v2.sql",
+      "sha256Lf": "62254fe782eea62561c3970d65fcae4759376c2542bb2c8e45783d7666364583"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208041000_successful_buyin_cash_command_recovery_v2.sql",
+      "sha256Lf": "f2691785fac510ed40fe8fd571ff05ce16bee32044a6d38f2de4ffb2ac3aac5b"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208042000_successful_buyin_receipt_payment_v2.sql",
+      "sha256Lf": "ca7f30a0ee12ea4e5242181bfc0beeeea4deb48708d6816638c9d2ceb977d9f6"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208043000_successful_buyin_cash_return_recovery_v2.sql",
+      "sha256Lf": "a2230e0fbe330da36c20dd4939960cd652d6b7f6678ddf24ec99484483f7f7df"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208044000_successful_buyin_bank_ack_recovery_v2.sql",
+      "sha256Lf": "5aefe36d57c042b8fca071a4d44701bf2dd684984b9fc4e2644fe4914a1b4b89"
+    },
+    {
+      "path": "supabase/pending-migrations/20261208045000_successful_buyin_verified_bank_routing_v2.sql",
+      "sha256Lf": "d033f48c1e29d1f0b98bf96d6f8ed4d16ec6db130e074d733280061cc99138ab"
     }
   ],
   "modeSourceSha256Lf": "b51c368af39a77998bde295d8577a048af0df3895811885f59c2d117c34b151d",

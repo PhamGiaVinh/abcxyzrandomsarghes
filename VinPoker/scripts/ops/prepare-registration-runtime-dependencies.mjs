@@ -7,8 +7,8 @@ import {pathToFileURL} from 'node:url';
 const manifest=JSON.parse(readFileSync(new URL('./registration-runtime-sources.json',import.meta.url),'utf8'));
 const digest=text=>createHash('sha256').update(text).digest('hex');
 export function buildRegistrationRuntimeSql(readSource=url=>readFileSync(url,'utf8')) {
- assert.equal(manifest.kind,'isolated-current-ci-registration-original27');
- assert.equal(manifest.sources.length,27);
+ assert.equal(manifest.kind,'isolated-current-ci-registration-original33');
+ assert.equal(manifest.sources.length,33);
  const modePath='supabase/migrations/20270128000013_floor_mode_request_safe_boundary_v1.sql';
  const mode=readSource(new URL('../../'+modePath,import.meta.url)).replaceAll('\r','');
  assert.equal(digest(mode),manifest.modeSourceSha256Lf,'mode source drift');
@@ -18,7 +18,7 @@ export function buildRegistrationRuntimeSql(readSource=url=>readFileSync(url,'ut
 SET LOCAL lock_timeout='3s';SET LOCAL statement_timeout='30s';
 DO $context$ BEGIN
  IF current_user<>'postgres' OR current_database()<>'postgres'
- OR current_setting('vinpoker.isolated_current_registration',true)IS DISTINCT FROM'd23-original27'
+ OR current_setting('vinpoker.isolated_current_registration',true)IS DISTINCT FROM'd23-original33'
  OR EXISTS(SELECT 1 FROM auth.users) OR EXISTS(SELECT 1 FROM public.clubs)
  OR to_regclass('floor_private.table_mode_requests_v1')IS NOT NULL
  OR to_regprocedure('public.cashier_route_app_registration_v2(uuid,uuid,boolean)')IS NOT NULL
@@ -41,6 +41,9 @@ END $context$;`,ddl];
  OR has_function_privilege('authenticated','public.cashier_route_app_registration_v2(uuid,uuid,boolean)','EXECUTE')
  OR NOT has_function_privilege('service_role','public.cashier_route_app_registration_v2(uuid,uuid,boolean)','EXECUTE')
  OR NOT has_function_privilege('authenticated','public.cashier_create_buyin_intent_v2(uuid,uuid)','EXECUTE')
+ OR has_function_privilege('anon','public.cashier_route_verified_intent_bank_v2(uuid,boolean)','EXECUTE')
+ OR has_function_privilege('authenticated','public.cashier_route_verified_intent_bank_v2(uuid,boolean)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.cashier_route_verified_intent_bank_v2(uuid,boolean)','EXECUTE')
  OR EXISTS(SELECT 1 FROM private.v04_settings_v1 WHERE enabled)
  OR EXISTS(SELECT 1 FROM private.registration_notice_settings_v1 WHERE enabled)
  THEN RAISE EXCEPTION 'isolated_current_registration_contract_failed';END IF;
@@ -51,5 +54,5 @@ if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.u
  const output=process.argv[2];assert.equal(process.argv.length,3);
  assert(output&&isAbsolute(output)&&basename(output)==='registration-runtime-dependencies.sql','exact absolute disposable output required');
  writeFileSync(output,buildRegistrationRuntimeSql(),{flag:'wx',mode:0o600});
- console.log('ISOLATED_CURRENT_REGISTRATION_ORIGINAL27_PREPARED');
+ console.log('ISOLATED_CURRENT_REGISTRATION_ORIGINAL33_PREPARED');
 }

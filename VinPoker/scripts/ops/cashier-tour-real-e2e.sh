@@ -802,10 +802,10 @@ if [[ "$schema_mode" == current ]]; then
   # Current Edge requires its real module. Original sources and guards are
   # atomic and hash-bound; historical pre03 provenance remains untouched.
   node "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.mjs" "$test_root/registration-runtime-dependencies.sql"
-  { printf "SET vinpoker.isolated_current_registration='d23-original27';\n";
+  { printf "SET vinpoker.isolated_current_registration='d23-original33';\n";
     cat "$test_root/registration-runtime-dependencies.sql"; } |
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
-  echo 'REGISTRATION_SCHEMA_PROOF: original27 plus exact mode queue; current Edge and canonical paid bodies/ACLs; gates OFF'
+  echo 'REGISTRATION_SCHEMA_PROOF: original33 plus exact mode queue; current Edge and canonical paid bodies/ACLs; gates OFF'
 fi
 
 # Load the real handlers only after outbound denial, then exercise them through
@@ -1051,6 +1051,7 @@ fi
 registration_edge_contracts="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c \
   "BEGIN READ ONLY; SELECT json_build_object(
    'router_service_rpc',to_regprocedure('public.cashier_route_app_registration_v2(uuid,uuid,boolean)') IS NOT NULL,
+   'bank_router_service_rpc',to_regprocedure('public.cashier_route_verified_intent_bank_v2(uuid,boolean)') IS NOT NULL,
    'quote_rpc',to_regprocedure('public.cashier_create_buyin_intent_v2(uuid,uuid)') IS NOT NULL,
    'original_service_rpc',to_regprocedure('public.cashier_create_app_registration_v1(uuid,uuid)') IS NOT NULL,
    'v04_settings',to_regclass('private.v04_settings_v1') IS NOT NULL,
