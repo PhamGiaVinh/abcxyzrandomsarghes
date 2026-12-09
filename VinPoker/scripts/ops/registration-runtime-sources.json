@@ -137,5 +137,11 @@
   ],
   "modeSourceSha256Lf": "b51c368af39a77998bde295d8577a048af0df3895811885f59c2d117c34b151d",
   "modeDdlSha256": "ec5161591e98e6a71a4ee3cbca17e534cf02b2b56e24709604cd6a74a7aa8fda",
-  "paidPreflightSha256": "ae6f4ccacc5e5f631a3f4fb9cdb0b830aa7c53c0220774582336e5e733e3ee0a"
+  "paidPreflightSha256": "ae6f4ccacc5e5f631a3f4fb9cdb0b830aa7c53c0220774582336e5e733e3ee0a",
+  "corrections": [
+    {
+      "path": "supabase/pending-migrations/20261210000000_registration_notice_paid_reentry_v1.sql",
+      "sha256Lf": "425d8328a4eafb4872298cb99044129955bc78962a2f3b137c3e2f53abc70385"
+    }
+  ]
 }
