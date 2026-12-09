@@ -52,7 +52,7 @@ function ScopedCashExpense({actorId,clubId,clubName,shiftId,shiftOpenedAt,disabl
     if(!receipt||readFlight.current)return;
     readFlight.current=true;setViewOpen(true);setViewBusy(true);setViewError(false);setExpense(null);
     try{
-      const [year,month]=receipt.incurredAt.slice(0,7).split('-').map(Number);
+      const [year,month]=financeBusinessToday(new Date(receipt.incurredAt)).slice(0,7).split('-').map(Number);
       const from=new Date(Date.UTC(year,month-1,1)-7*60*60*1000).toISOString();
       const to=new Date(Date.UTC(year,month,1)-7*60*60*1000).toISOString();
       const response=await waitForManualPlayerResponse(rpc('get_club_expenses',{p_club_id:clubId,p_from:from,p_to:to}));
@@ -120,7 +120,11 @@ function ScopedCashExpense({actorId,clubId,clubName,shiftId,shiftOpenedAt,disabl
     {open&&!pending&&<form className="space-y-3" onSubmit={event=>{event.preventDefault();setError(null);
       if(!shiftId||disabled||busy)return;
       const value=Number(amount);
-      const candidate=fields.safeParse({shiftId,category,amount:value,incurredAt:`${date}T12:00:00+07:00`,description:description.trim()||null});
+      const now=new Date();
+      // Freeze today's actual intent time before confirmation, rather than a
+      // future noon that a month-to-now report would correctly exclude.
+      const incurredAt=date===financeBusinessToday(now)?now.toISOString():`${date}T12:00:00+07:00`;
+      const candidate=fields.safeParse({shiftId,category,amount:value,incurredAt,description:description.trim()||null});
       if(!/^\d+$/.test(amount)||!candidate.success){setError(t('cashierCashExpense.invalid','Nhập số tiền nguyên dương và ngày hợp lệ.'));return;}setConfirm(candidate.data);
     }}>
       <fieldset disabled={disabled||busy} className="min-w-0 space-y-3">
@@ -144,7 +148,7 @@ function ScopedCashExpense({actorId,clubId,clubName,shiftId,shiftOpenedAt,disabl
     </DialogHeader>
       {viewBusy&&<p role="status">{t('cashierCashExpense.loading','Đang đọc chứng từ…')}</p>}
       {viewError&&<div role="alert"><p>{t('cashierCashExpense.readError','Chưa đọc được chứng từ. Khoản chi đã xác nhận vẫn được giữ nguyên; không chi lại.')}</p><Button onClick={()=>void viewReceipt()}>{t('cashierCashExpense.readAgain','Đọc lại chứng từ')}</Button></div>}
-      {expense&&<div className="space-y-2"><p className="break-all">{expense.id}</p><p>{formatVND(expense.amount_vnd)} · {t(`cashierCashExpense.categories.${expense.category}`,EXPENSE_CATEGORY_LABELS[expense.category])}</p><p>{expense.incurred_at.slice(0,10)}</p><p className="break-words">{expense.description}</p><p className="break-all">{t('cashierCashExpense.shiftRef','Mã ca két')}: {receipt?.shift_id}</p></div>}
+      {expense&&<div className="space-y-2"><p className="break-all">{expense.id}</p><p>{formatVND(expense.amount_vnd)} · {t(`cashierCashExpense.categories.${expense.category}`,EXPENSE_CATEGORY_LABELS[expense.category])}</p><p>{financeBusinessToday(new Date(expense.incurred_at))}</p><p className="break-words">{expense.description}</p><p className="break-all">{t('cashierCashExpense.shiftRef','Mã ca két')}: {receipt?.shift_id}</p></div>}
     </DialogContent></Dialog>
   </section>;
 }
