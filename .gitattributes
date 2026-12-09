@@ -1,3 +1,5 @@
 VinPoker/scripts/test-canonical/compat/catalog.patch text eol=lf whitespace=-trailing-space
 VinPoker/supabase/pending-migrations/20261209061428_fnb_table_cash_quote_v3.sql text eol=lf
 VinPoker/supabase/migrations/20270128000373_fnb_frozen_source_attribution_v1.sql text eol=lf
+VinPoker/supabase/pending-migrations/20270128000374_dealer_dynamic_canonical_inventory_v1.sql text eol=lf
+VinPoker/supabase/pending-migrations/ROLLBACK_20270128000374_dealer_dynamic_canonical_inventory_v1.sql text eol=lf
