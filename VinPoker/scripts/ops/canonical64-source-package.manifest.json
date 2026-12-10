@@ -1180,6 +1180,14 @@
       "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261209212018_floor_move_physical_entry_v1.rollback.sql",
       "recoverySha256": "361e8c3178c1e54e9b46fc157717fe2914d06836feb7e4cc974c964ce3d550f9",
       "finalRuntimeCompositionQualified": false
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql",
+      "sha256": "36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f",
+      "role": "Exact666044 legacy leaderboard reader parent; one visible canonical/legacy generation, current entry stack and seat, no false zero-place ITM; preserve caller RLS/public headers and frozen result values; single-query snapshot. Native transaction qualified, final mixed/HTTP/UI qualification pending.",
+      "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261209223616_leaderboard_entry_generations_v1.rollback.sql",
+      "recoverySha256": "bba99e992e07ada926a020fd86f5f2c3a0bf2daa464419aacd7ae6d87ed69b0b",
+      "finalRuntimeCompositionQualified": false
     }
   ],
   "knownApplyConstraints": [
@@ -1202,6 +1210,10 @@
     {
       "before": "original32/33/42/215 canonical movement, or its exact original394 extension; never before a later original writer replacement",
       "after": "VinPoker/supabase/pending-migrations/20261209212018_floor_move_physical_entry_v1.sql"
+    },
+    {
+      "before": "captured get_tournament_leaderboard exact666044 function/metadata; no replay of historical archived migration",
+      "after": "VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql"
     }
   ],
   "unresolved": [
@@ -1209,6 +1221,7 @@
     "V04 new movement/constraint contract versus canonical355/417–420 requires actual isolated composition and guarded forward reconciliation where observed; do not rewrite old sources or weaken parent guards.",
     "AB contains dealer374 receipt and is not a canonical374 lineage; preserve its history. Need separate owned versioned test lineage.",
     "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open.",
-    "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime."
+    "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime.",
+    "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit."
   ]
 }

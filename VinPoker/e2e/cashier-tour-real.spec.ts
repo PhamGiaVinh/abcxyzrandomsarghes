@@ -1625,8 +1625,8 @@ test('current Floor exact movement conserves paid chips and retries through HTTP
  test.skip(process.env.LOCAL_OPERATIONS_EXACT_MOVE_ENABLED!=='1','Fifth isolated stage after revenue conservation');test.setTimeout(120_000);
  const owner=await loginOwner(page),staff=await loginFixtureStaff(),api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!,tour='a3000000-0000-4000-8000-000000000001';
  const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{const started=performance.now(),response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:anon,Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});const data=await response.json();expect(response.ok,JSON.stringify({rpc:name,status:response.status,code:data?.code,message:typeof data?.message==='string'?data.message.slice(0,500):undefined,details:typeof data?.details==='string'?data.details.slice(0,500):undefined})).toBe(true);return {data,ms:performance.now()-started};};
- type Seat={entry_id:string;player_id:string;entry_no:number;chip_count:number;seat_number:number};
- type Table={tournament_table_id:string;table_session_id:string;session_revision:number;control_epoch:number;control_mode:string;seats:Seat[]};
+ type Seat={entry_id:string;player_id:string;display_name:string;entry_no:number;chip_count:number;seat_number:number};
+ type Table={tournament_table_id:string;table_session_id:string;table_number:number;session_revision:number;control_epoch:number;control_mode:string;seats:Seat[]};
  const roster=async()=>{const result=await rpc(owner,floorRosterRpc,{p_tournament_id:tour});expect(Array.isArray(result.data)).toBe(true);return result.data as Table[];};
  const intentFor=async(player:string)=>{
   const tables=await roster(),source=tables.find(t=>t.seats.some(s=>s.player_id===player));expect(source).toBeTruthy();
@@ -1635,9 +1635,9 @@ test('current Floor exact movement conserves paid chips and retries through HTTP
   const target=Array.from({length:9},(_,n)=>n+1).find(n=>!destination!.seats.some(s=>s.seat_number===n));expect(target).toBeTruthy();
   return {p_entry_id:seat.entry_id,p_from_tournament_table_id:source!.tournament_table_id,p_from_table_session_id:source!.table_session_id,p_to_tournament_table_id:destination!.tournament_table_id,p_to_table_session_id:destination!.table_session_id,p_to_seat_number:target!,p_expected_source_revision:source!.session_revision,p_expected_destination_revision:destination!.session_revision,p_expected_source_epoch:source!.control_epoch,p_expected_destination_epoch:destination!.control_epoch,p_reason:'isolated exact-move latency TEST',p_request_id:crypto.randomUUID()};
  };
- const rows:{ackMs:number;retryMs:number;independentReadMs:number}[]=[];let phase='authorization';let race:unknown=null;
+ const rows:{ackMs:number;retryMs:number;independentReadMs:number}[]=[];let phase='authorization';let race:unknown=null;let leaderboardRead:unknown=null;let receivingBrowser:unknown=null;
  const dist=(values:number[])=>{const sorted=[...values].sort((a,b)=>a-b);return {samples:sorted.length,p95Ms:sorted.length===20?sorted[18]:null,maxMs:sorted.at(-1)??null};};
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-floor-exact-move-http.json'),JSON.stringify({kind:'REAL_AUTH_CURRENT_FLOOR_EXACT_MOVE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,actors:20,graded:20,warmup:0,rows,distributions:Object.fromEntries(['ackMs','retryMs','independentReadMs'].map(key=>[key,dist(rows.map(row=>row[key as keyof typeof row]))])),race,qualification:false,limitations:'Twenty serial moves of distinct paid entry2 players by20authorized cashier actors;manual-mode empty target seats in disposable9-max fixtures. Original current v2/v3/v4/v5/queue writer bodies pass exact parity before the new hash-bound physical-entry correction is applied. Placement/independent reads use rosterV6 in full candidate mode and the capturedV3 reader in the separate retained-schema mode. One21st move has20same-key concurrent requests from actor0. No browser move latency,active-hand deferred move,redraw,multiday-final runtime or mixed1000-viewer claim.'},null,2));
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-floor-exact-move-http.json'),JSON.stringify({kind:'REAL_AUTH_CURRENT_FLOOR_EXACT_MOVE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,actors:20,graded:20,warmup:0,rows,distributions:Object.fromEntries(['ackMs','retryMs','independentReadMs'].map(key=>[key,dist(rows.map(row=>row[key as keyof typeof row]))])),race,leaderboardRead,receivingBrowser,qualification:false,limitations:'Twenty serial moves of distinct paid entry2 players by20authorized cashier actors;manual-mode empty target seats in disposable9-max fixtures. Original current v2/v3/v4/v5/queue writer bodies pass exact parity before the new hash-bound physical-entry correction is applied. Placement/independent reads use rosterV6 in full candidate mode and the capturedV3 reader in the separate retained-schema mode. One21st move has20same-key concurrent requests from actor0. CandidateV6 additionally opens one actual Floor receiving roster after commit and verifies entry2/stack/session/revision;this is not button-to-render or continuous-open propagation latency. No browser move latency,active-hand deferred move,redraw,multiday-final runtime or mixed1000-viewer claim.'},null,2));
  try{
   // With20players on3nine-seat tables, the other two tables can both fill
   // while a source still contains2players. Open one explicit spare fixture
@@ -1664,6 +1664,31 @@ test('current Floor exact movement conserves paid chips and retries through HTTP
    expect((await rpc(identity.token,'move_player_seat_v5',{...intent,p_reason:intent.p_reason+' changed'})).data.error).toBe('IDEMPOTENCY_CONFLICT');
   }
   phase='same-key-race';const intent=await intentFor(staff[0].userId),results=await Promise.all(Array.from({length:20},()=>rpc(staff[0].token,'move_player_seat_v5',intent)));for(const result of results){expect(result.data.ok).toBe(true);expect(result.data).toEqual(results[0].data);}race={requests:20,identicalResults:true,latency:dist(results.map(r=>r.ms))};
+  phase='leaderboard-read';
+  type LeaderRow={player_id:string;entry_number:number;chip_count:number;is_active:boolean;is_itm:boolean};
+  const boards=await Promise.all(Array.from({length:20},()=>rpc(owner,'get_tournament_leaderboard',{p_tournament_id:tour}))),board=boards[0].data as {players:LeaderRow[];itm_places:number};
+  expect(Array.isArray(board.players)).toBe(true);for(const read of boards)expect(read.data).toEqual(board);
+  const keys=new Set(board.players.map(p=>p.player_id+'|'+p.entry_number));expect(keys.size).toBe(board.players.length);
+  const actorIds=new Set(staff.map(identity=>identity.userId)),ownRows=board.players.filter(p=>actorIds.has(p.player_id));expect(ownRows).toHaveLength(40);
+  for(const identity of staff){const entries=ownRows.filter(p=>p.player_id===identity.userId);expect(entries).toHaveLength(2);expect(entries.find(p=>p.entry_number===1)).toMatchObject({chip_count:0,is_active:false});expect(entries.find(p=>p.entry_number===2)).toMatchObject({chip_count:20000,is_active:true});}
+  if(board.itm_places===0)expect(board.players.every(p=>p.is_itm===false)).toBe(true);
+  leaderboardRead={samples:20,visibleRows:board.players.length,distinctKeys:keys.size,cashierGenerations:ownRows.length,identicalConcurrentResults:true,latency:dist(boards.map(r=>r.ms))};
+
+  if(currentFloorRosterV6){
+   phase='floor-receiving-browser';report();
+   const source=(await roster()).find(t=>t.tournament_table_id===intent.p_to_tournament_table_id)!;
+   expect(source).toBeTruthy();const seat=source.seats.find(s=>s.entry_id===intent.p_entry_id)!;expect(seat).toBeTruthy();expect(seat.entry_no).toBe(2);expect(seat.player_id).toBe(staff[0].userId);expect(typeof seat.display_name).toBe('string');expect(seat.display_name.length).toBeGreaterThan(0);
+   const loaded=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/rpc/'+floorRosterRpc)&&response.request().postDataJSON()?.p_tournament_id===tour);
+   await page.goto(`/ops/floor/tournaments/${tour}/tables?club=a2000000-0000-4000-8000-000000000001`);
+   const response=await loaded;expect(response.ok()).toBe(true);const renderedSource=((await response.json()) as Table[]).find(t=>t.tournament_table_id===source.tournament_table_id)!;
+   expect(renderedSource).toMatchObject({table_session_id:source.table_session_id,session_revision:source.session_revision,control_epoch:source.control_epoch});expect(renderedSource.seats.find(s=>s.entry_id===seat.entry_id)).toMatchObject({player_id:seat.player_id,entry_no:2,seat_number:seat.seat_number,chip_count:20000});
+   await expect(page.getByTestId('floor-table-map-v3')).toBeVisible();await page.locator(`[data-testid="floor-table-roster-card"][data-floor-table-number="${source.table_number}"]`).click();
+   const sheet=page.getByRole('dialog');await expect(sheet).toBeVisible();const seatRow=sheet.getByTestId('floor-seat-row-'+seat.seat_number);
+   await expect(seatRow).toContainText(seat.display_name);await expect(seatRow).toContainText('Lần tham gia 2');await expect(seatRow).toContainText(/20[.,]000/);
+   await sheet.getByText('Thông tin phiên bàn',{exact:true}).click();await expect(sheet.getByText(`Revision ${source.session_revision} · epoch ${source.control_epoch}`,{exact:true})).toBeVisible();
+   receivingBrowser={samples:1,rendered:true,entryId:seat.entry_id,playerId:seat.player_id,entryNo:2,tournamentTableId:source.tournament_table_id,tableSessionId:source.table_session_id,revision:source.session_revision,epoch:source.control_epoch,seatNumber:seat.seat_number,chips:20000,actualRosterRpc:floorRosterRpc,noRequestInterception:true,writeToRenderLatencyQualified:false};
+  }
+
   expect(rows).toHaveLength(20);expect(dist(rows.map(row=>row.ackMs)).p95Ms).toBeLessThanOrEqual(1000);phase='passed';report();
  }catch(error){phase+='-failed';report();throw error;}
 });
@@ -2431,8 +2456,13 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
  let phase='setup',failure:{operation:string;httpStatus:number;code:string|null;messageSha256:string|null;denialSha256:string|null}|null=null,paidRows=0,prizeTotal=0,reconcileDelta:number|null=null;
  const showdownHands:{number:number;pots:number[];endings:number[]}[]=[];
  const payoutUi={loaded:false,dialogVerified:false,cancelPreservedUnpaid:false,confirmed:false,paidVisible:false};
+ const payoutBrowser={route:'not-opened',pageErrorHashes:[] as string[],scopeResponses:[] as {resource:string;status:number}[],states:{} as Record<string,boolean>};
+ page.on('pageerror',error=>{if(payoutBrowser.pageErrorHashes.length<5)payoutBrowser.pageErrorHashes.push(createHash('sha256').update(error.message).digest('hex'));});
+ page.on('response',response=>{const pathname=new URL(response.url()).pathname,resource=pathname.split('/').pop()!;
+  if(['cashier_club_ids','clubs','profiles','user_roles'].includes(resource)&&payoutBrowser.scopeResponses.length<30)payoutBrowser.scopeResponses.push({resource,status:response.status()});
+ });
  const timings:{operation:string;ms:number}[]=[];
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,payoutUi,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,payoutUi,payoutBrowser,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
  const request=async(operation:string,path:string,body:Record<string,unknown>,custom=headers)=>{
   const at=performance.now(),response=await fetch(api+path,{method:'POST',headers:custom,body:JSON.stringify(body),signal:AbortSignal.timeout(10000)}),data=await response.json();
   timings.push({operation,ms:performance.now()-at});
@@ -2505,5 +2535,11 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
   const ready=await rpc('get_tournament_close_readiness_v1',{p_tournament_id:tour});expect(ready.ready).toBe(true);expect(ready.prize_total).toBe(18000000);expect(ready.reconcile_delta).toBe(0);
   const closed=await rpc('close_tournament',{p_tournament_id:tour,p_reason:'isolated canonical paid prize HTTP'});expect(closed.outcome).toBe('closed');expect(closed.prize_total).toBe(18000000);expect(closed.club_revenue).toBe(1800000);expect(closed.reconcile_delta).toBe(0);expect(closed.reconciled).toBe(true);prizeTotal=closed.prize_total;reconcileDelta=closed.reconcile_delta;
   const retry=await rpc('close_tournament',{p_tournament_id:tour,p_reason:'isolated close recovery'});expect(retry.outcome).toBe('already_closed');expect(retry.report_id).toBe(closed.report_id);expect(failure).toBeNull();phase='passed';report();
- }catch(error){phase+='-failed';report();throw error;}
+ }catch(error){
+  if(!page.isClosed()){
+   const pathname=new URL(page.url()).pathname;payoutBrowser.route=['/auth','/cashier','/finance'].includes(pathname)?pathname:'other';
+   for(const text of ['Trả thưởng giải','Không tải được quyền truy cập CLB. Kiểm tra kết nối rồi thử lại.','Đã xác nhận quyền CLB nhưng không tải được danh sách. Vui lòng thử lại.'])payoutBrowser.states[text]=await page.getByText(text,{exact:true}).first().isVisible().catch(()=>false);
+  }else payoutBrowser.route='page-closed';
+  phase+='-failed';report();throw error;
+ }
 });

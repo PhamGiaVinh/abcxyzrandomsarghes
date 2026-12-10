@@ -805,7 +805,7 @@ if [[ "$schema_mode" == current ]]; then
   { printf "SET vinpoker.isolated_current_registration='d23-original33';\n";
     cat "$test_root/registration-runtime-dependencies.sql"; } |
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
-  echo 'REGISTRATION_SCHEMA_PROOF: original33 plus guarded paid-reentry correction and exact mode queue; current Edge and canonical paid bodies/ACLs; gates OFF'
+  echo 'REGISTRATION_SCHEMA_PROOF: original33 plus guarded paid-reentry/leaderboard corrections and exact mode queue; current Edge and canonical paid bodies/ACLs; gates OFF'
 fi
 
 # Load the real handlers only after outbound denial, then exercise them through

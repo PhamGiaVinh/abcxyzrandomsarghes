@@ -9,7 +9,7 @@ const digest=text=>createHash('sha256').update(text).digest('hex');
 export function buildRegistrationRuntimeSql(readSource=url=>readFileSync(url,'utf8')) {
  assert.equal(manifest.kind,'isolated-current-ci-registration-original33');
  assert.equal(manifest.sources.length,33);
- assert.equal(manifest.corrections.length,1);
+ assert.equal(manifest.corrections.length,2);
  const modePath='supabase/migrations/20270128000013_floor_mode_request_safe_boundary_v1.sql';
  const mode=readSource(new URL('../../'+modePath,import.meta.url)).replaceAll('\r','');
  assert.equal(digest(mode),manifest.modeSourceSha256Lf,'mode source drift');
