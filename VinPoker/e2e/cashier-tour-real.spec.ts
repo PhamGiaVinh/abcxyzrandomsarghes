@@ -2510,6 +2510,7 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
  const headers={apikey:anon,Authorization:'Bearer '+owner,'Content-Type':'application/json'};
  let phase='setup',failure:{operation:string;httpStatus:number;code:string|null;messageSha256:string|null;denialSha256:string|null}|null=null,paidRows=0,prizeTotal=0,reconcileDelta:number|null=null;
  const showdownHands:{number:number;pots:number[];endings:number[]}[]=[];
+ const busyFinishAttempts:{scenario:number;attempt:number}[]=[];
  const payoutUi={loaded:false,dialogVerified:false,cancelPreservedUnpaid:false,confirmed:false,paidVisible:false};
  const payoutBrowser={route:'not-opened',pageErrorHashes:[] as string[],scopeResponses:[] as {resource:string;status:number}[],states:{} as Record<string,boolean>};
  page.on('pageerror',error=>{if(payoutBrowser.pageErrorHashes.length<5)payoutBrowser.pageErrorHashes.push(createHash('sha256').update(error.message).digest('hex'));});
@@ -2517,10 +2518,11 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
   if(['cashier_club_ids','clubs','profiles','user_roles'].includes(resource)&&payoutBrowser.scopeResponses.length<30)payoutBrowser.scopeResponses.push({resource,status:response.status()});
  });
  const timings:{operation:string;ms:number}[]=[];
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,payoutUi,payoutBrowser,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
- const request=async(operation:string,path:string,body:Record<string,unknown>,custom=headers)=>{
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,busyFinishAttempts,payoutUi,payoutBrowser,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
+ const request=async(operation:string,path:string,body:Record<string,unknown>,custom=headers,allowFinishBusy=false)=>{
   const at=performance.now(),response=await fetch(api+path,{method:'POST',headers:custom,body:JSON.stringify(body),signal:AbortSignal.timeout(10000)}),data=await response.json();
   timings.push({operation,ms:performance.now()-at});
+  if(allowFinishBusy&&operation==='record_tracker_manual_hand_v1'&&path==='/rest/v1/rpc/record_tracker_manual_hand_v1'&&response.status===200&&data?.ok===false&&data.error==='manual_finish_busy')return data;
   if(!response.ok||data.ok===false||data.success===false){
    failure={operation,httpStatus:response.status,code:typeof data.code==='string'&&/^[A-Z0-9]{5}$/.test(data.code)?data.code:null,
     messageSha256:typeof data.message==='string'?createHash('sha256').update(data.message).digest('hex'):null,
@@ -2566,7 +2568,15 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
    const pots=scenario===1?[{amount:200,eligible_player_ids:[bb.player_id]}]:scenario===2?[{amount:59700,eligible_player_ids:ranked.map(p=>p.player_id)},{amount:200,eligible_player_ids:ranked.slice(1).map(p=>p.player_id)}]:[{amount:300,eligible_player_ids:ranked.map(p=>p.player_id)},{amount:200,eligible_player_ids:ranked.slice(1).map(p=>p.player_id)}];
    hand=await handRead();const payload={players:frozen.map(p=>({...p,ending_stack:endings.get(p.player_id)!,is_eliminated:endings.get(p.player_id)===0,side_pots:[],hole_cards:scenario===1?[]:cards.get(p.player_id)})),actions,community_cards:board,side_pots:pots,pot_size:pots.reduce((n,p)=>n+p.amount,0),hand_time:hand.hand_time};
    const intent={actor_id:ownerId,request_id:crypto.randomUUID(),tournament_id:tour,tournament_table_id:table.tournament_table_id,hand_id:hand.id,table_session_id:table.table_session_id,control_epoch:table.control_epoch,source_revision:hand.source_revision,payload};
-   const finished=await rpc('record_tracker_manual_hand_v1',{p_intent:intent});expect(finished.ok).toBe(true);expect(finished.starting_total).toBe(60000);expect(finished.ending_total).toBe(60000);expect(await rpc('record_tracker_manual_hand_v1',{p_intent:intent})).toEqual(finished);expect(await rpc('get_tracker_manual_finish_receipt_v1',{p_intent:intent})).toEqual(finished);
+   const frozenFinish={p_intent:intent},frozenWire=JSON.stringify(frozenFinish);let finished;
+   for(let attempt=1;attempt<=3;attempt++){
+    expect(JSON.stringify(frozenFinish)).toBe(frozenWire);finished=await request('record_tracker_manual_hand_v1','/rest/v1/rpc/record_tracker_manual_hand_v1',frozenFinish,headers,true);
+    if(finished.ok!==false)break;
+    expect(finished.error).toBe('manual_finish_busy');busyFinishAttempts.push({scenario,attempt});report();
+    if(attempt<3)await new Promise(resolve=>setTimeout(resolve,50));
+    else failure={operation:'record_tracker_manual_hand_v1',httpStatus:200,code:null,messageSha256:null,denialSha256:createHash('sha256').update('manual_finish_busy').digest('hex')};
+   }
+   expect(finished.ok).toBe(true);expect(finished.starting_total).toBe(60000);expect(finished.ending_total).toBe(60000);expect(await rpc('record_tracker_manual_hand_v1',{p_intent:intent})).toEqual(finished);expect(await rpc('get_tracker_manual_finish_receipt_v1',{p_intent:intent})).toEqual(finished);
    expect((await handRead()).status).toBe('completed');const committed=await read('hand_players?select=player_id,ending_stack&hand_id=eq.'+hand.id);for(const p of committed)expect(p.ending_stack).toBe(endings.get(p.player_id));
    const seats=(await roster())[0].seats;expect(seats.reduce((n,p)=>n+p.chip_count,0)).toBe(60000);expect(seats).toHaveLength(scenario===3?1:3);for(const p of seats)expect(p.chip_count).toBe(endings.get(p.player_id));showdownHands.push({number,pots:pots.map(p=>p.amount),endings:[...endings.values()].sort((a,b)=>a-b)});
   }
