@@ -36,9 +36,15 @@ for(const [index,h]of r.hands.entries()){
 const handoff=r.resultsHandoff;assert.ok(handoff,'actual official-results receiver proof required');
 for(const key of ['actorId','reviewRequestId','finalizationRequestId'])assert.match(handoff[key],uuid);
 assert.notEqual(handoff.actorId,writer.userId);assert.notEqual(handoff.reviewRequestId,handoff.finalizationRequestId);
+assert.equal(handoff.actorId,r.actors.find(a=>a.role==='floor').userId);
+assert.equal(r.finalizationIntent.actor_id,handoff.actorId);assert.equal(r.finalizationIntent.request_id,handoff.finalizationRequestId);
+assert.equal(r.finalizationIntent.tournament_id,r.tournamentId);assert.equal(r.finalizationIntent.expected_source_hash,handoff.sourceHash);
+assert.match(r.cashier.actorId,uuid);assert.match(r.cashier.ownerActorId,uuid);
+assert.notEqual(r.cashier.actorId,r.cashier.ownerActorId);assert.ok(!r.actors.some(a=>a.userId===r.cashier.actorId));
+assert.equal(r.cashier.realAuth,true);assert.equal(r.cashier.withoutFloorOrTracker,true);
 assert.match(handoff.sourceHash,/^[a-f0-9]{32}$/);
 assert.equal(handoff.orderedEntryIds.length,3);assert.equal(new Set(handoff.orderedEntryIds).size,3);
 assert.deepEqual([...handoff.orderedEntryIds].sort(),r.hands[0].entries.map(e=>e.entryId).sort());
 for(const key of ['reviewUi','finalizationUi','officialRead','retryReceiptMatch','noPrematurePaymentOrClose'])assert.equal(handoff[key],true);
-assert.equal(r.ownerPaidScreen,true);assert.equal(r.finalConserved,true);
+assert.equal(r.cashierPaidScreen,true);assert.equal(r.finalConserved,true);
 assert.equal(r.qualification,false);assert.equal(r.productionChanged,false);

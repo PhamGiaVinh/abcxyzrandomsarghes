@@ -1756,7 +1756,7 @@ CLOSE_PRIZE_CANDIDATE_PATH
     node "$repo_root/scripts/ops/prepare-results-runtime-dependencies.mjs" "$test_root/results-runtime-dependencies.sql"
     { printf '%s\n' "SET vinpoker.isolated_results_fixture='current-auth-ranking-425';"; cat "$test_root/results-runtime-dependencies.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
-    echo 'RANKING_DEPENDENCY_PROOF: exact guarded123/180/181/182/296/424/425 then Floor-scope patch before paid-prize close supplement; no migration ledger repair or historical baseline substitution'
+    echo 'RANKING_DEPENDENCY_PROOF: exact guarded123/180/181/182/296/424/425 then Floor reader and explicit finalizer patches before paid-prize close supplement; no migration ledger repair or historical baseline substitution'
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$(cat "$test_root/close-prize-candidate-path")"
     if [[ "$operations_candidate_probe" == 1 ]]; then
       node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/tracker-readers.sql" --restore-tracker-readers
@@ -2944,6 +2944,13 @@ BEGIN
  SELECT jsonb_agg(id ORDER BY finished_place) INTO official FROM public.tournament_entries WHERE tournament_id=tour;
  IF receipt.actor_id IS DISTINCT FROM review.actor_id OR receipt.review_request_id IS DISTINCT FROM review.request_id OR receipt.source_hash IS DISTINCT FROM review.source_hash
  OR receipt.club_id IS DISTINCT FROM 'a2000000-0000-4000-8000-000000000001'::uuid
+ OR NOT public.is_club_floor(receipt.actor_id,receipt.club_id)
+ OR public.is_club_cashier(receipt.actor_id,receipt.club_id)
+ OR EXISTS(SELECT 1 FROM public.clubs WHERE id=receipt.club_id AND owner_id=receipt.actor_id)
+ OR NOT EXISTS(SELECT 1 FROM public.tournament_prize_payments p JOIN public.club_cashiers c
+  ON c.club_id=p.club_id AND c.user_id=p.paid_by JOIN public.clubs club ON club.id=p.club_id
+  WHERE p.tournament_id=tour AND p.paid_by<>receipt.actor_id AND p.paid_by<>club.owner_id
+   AND NOT public.is_club_floor(p.paid_by,p.club_id) AND NOT public.is_club_tracker(p.paid_by,p.club_id))
  OR receipt.result->'ordered_entry_ids' IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
  OR official IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
  OR (SELECT array_agg(finished_place ORDER BY finished_place) FROM public.tournament_entries WHERE tournament_id=tour) IS DISTINCT FROM ARRAY[1,2,3]
