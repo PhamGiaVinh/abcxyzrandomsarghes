@@ -42,6 +42,32 @@ const writes=()=>h.rpc.mock.calls.filter(([name])=>name==='confirm_tournament_ra
 const finalCalls=()=>h.rpc.mock.calls.filter(([name])=>name==='finalize_tournament_results_v1');
 const finalKey=()=>finalizationKey({backendScope:h.backend,actorId:h.actor,tournamentId:tour});
 const finalProps={...props,required:false,finalizationRequired:true};
+it('lets Floor review and finalize rankings when financial report access is denied, without closing finances',async()=>{
+ installFinalizationReplies();current.review=null;
+ const close=vi.fn(),reload=vi.fn();
+ h.report={report:null,loading:false,error:'actor_not_allowed',alreadyClosed:false,reload,closeTournament:close,readiness:null};
+ render(<CloseReportDialog open onOpenChange={vi.fn()} tournamentId={tour} tournamentName="Floor TEST"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'rankingReview.down:TEST 11'}));
+ fireEvent.click(screen.getByRole('button',{name:'rankingReview.confirm'}));
+ await screen.findByText('rankingReview.recorded');
+ expect(writes()).toHaveLength(1);expect(writes()[0][1]).toMatchObject({p_expected_actor_id:h.actor,
+  p_ordered_entry_ids:[id(10),id(12),id(11),id(13)]});
+ const finalize=await screen.findByRole('button',{name:'rankingFinalization.confirm'});
+ await waitFor(()=>expect(finalize).toBeEnabled());fireEvent.click(finalize);
+ await screen.findByText('rankingFinalization.recorded');expect(finalCalls()).toHaveLength(1);
+ expect(screen.getByRole('button',{name:'Tiếp tục'})).toBeDisabled();expect(close).not.toHaveBeenCalled();
+});
+it('keeps ranking writes unavailable when financial and ranking readers both deny access',async()=>{
+ const close=vi.fn();h.report={report:null,loading:false,error:'actor_not_allowed',alreadyClosed:false,
+  reload:vi.fn(),closeTournament:close,readiness:null};
+ h.rpc.mockResolvedValue({data:null,error:{code:'42501',message:'actor_not_allowed'}});
+ render(<CloseReportDialog open onOpenChange={vi.fn()} tournamentId={tour} tournamentName="Denied TEST"/>);
+ await screen.findByText('rankingReview.readError');
+ const confirm=screen.getByRole('button',{name:'rankingReview.confirm'});expect(confirm).toBeDisabled();fireEvent.click(confirm);
+ const finalize=screen.getByRole('button',{name:'rankingFinalization.confirm'});expect(finalize).toBeDisabled();fireEvent.click(finalize);
+ expect(screen.getByRole('button',{name:'Tiếp tục'})).toBeDisabled();expect(writes()).toHaveLength(0);
+ expect(finalCalls()).toHaveLength(0);expect(close).not.toHaveBeenCalled();
+});
 function installFinalizationReplies(){
  const normal=h.rpc.getMockImplementation()!;let committed:Record<string,unknown>|null=null;
  current.review={tournament_id:tour,source_hash:current.source.sourceHash,ordered_entry_ids:[id(10),id(12),id(11),id(13)],
