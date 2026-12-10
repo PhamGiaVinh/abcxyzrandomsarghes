@@ -2812,14 +2812,35 @@ INSERT INTO public.club_settings(club_id,player_history_enabled) VALUES('a200000
 ON CONFLICT(club_id) DO UPDATE SET player_history_enabled=true;
 COMMIT;
 PRIZE_CLOSE_FRESH_FIXTURE
+  prize_observer_stop_status=0
+  prize_observer_status=0
+  if [[ "$audience_count" == 10 ]]; then
+    # Observe the original prize-fixture payments without changing their writer,
+    # lock budget or audience. This stage has also returned seating_exception.
+    node "$repo_root/scripts/ops/operations-lock-diagnostics.mjs" "$db_container" "$repo_root/output/operations-latency/prize-original-payment-locks-http.json" "$source_sha" >"$test_root/prize-payment-lock-observer-private.log" 2>&1 &
+    payment_lock_sampler_pid=$!
+    prize_observer_ready=false
+    for _ in {1..30}; do
+      if ! kill -0 "$payment_lock_sampler_pid" 2>/dev/null; then wait "$payment_lock_sampler_pid";exit 1;fi
+      if node -e 'try{process.exit(JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8")).phase==="ready"?0:1)}catch{process.exit(1)}' "$repo_root/output/operations-latency/prize-original-payment-locks-http.json"; then prize_observer_ready=true;break;fi
+      sleep 1
+    done
+    [[ "$prize_observer_ready" == true ]]
+  fi
   prize_close_status=0
   LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED=1 run_browser_proof '' '' 'final current Floor Cashier prizes close over real Auth HTTP' || prize_close_status=$?
+  if [[ -n "${payment_lock_sampler_pid:-}" ]]; then
+    kill -TERM "$payment_lock_sampler_pid" || prize_observer_stop_status=$?
+    wait "$payment_lock_sampler_pid" || prize_observer_status=$?
+    payment_lock_sampler_pid=''
+  fi
   if [[ "$prize_history_before" == missing ]]; then
     docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c "DELETE FROM public.club_settings WHERE club_id='a2000000-0000-4000-8000-000000000001';"
   else
     docker exec "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c "UPDATE public.club_settings SET player_history_enabled=$prize_history_before WHERE club_id='a2000000-0000-4000-8000-000000000001';"
   fi
   [[ "$prize_close_status" == 0 ]]
+  [[ "$prize_observer_stop_status" == 0 && "$prize_observer_status" == 0 ]]
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-prize-close-http.json" "$source_sha" <<'FINAL_PRIZE_CLOSE_RECEIPT'
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.failure,null);assert.equal(r.paidRows,1);assert.equal(r.prizeTotal,18000000);assert.equal(r.reconcileDelta,0);assert.equal(r.qualification,false);
