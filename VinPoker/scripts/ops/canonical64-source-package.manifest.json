@@ -1188,6 +1188,18 @@
       "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261209223616_leaderboard_entry_generations_v1.rollback.sql",
       "recoverySha256": "bba99e992e07ada926a020fd86f5f2c3a0bf2daa464419aacd7ae6d87ed69b0b",
       "finalRuntimeCompositionQualified": false
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql",
+      "sha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f",
+      "role": "Exact original prize-drawer parent needed before canonical355 on the qualified empty AK capture; after original145 verified multi-day boundary. Preserves the captured movement CHECK while adding prize source. Not permission to replay on a catalog where it already exists."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210230949_captured_manual_bank_retry_v1.sql",
+      "sha256": "eff9191631601f4fe1c96f519795d49da5027c252f8c26f8d30863cf5e481aa1",
+      "holdPath": "VinPoker/supabase/maintenance/captured_manual_bank_retry_hold_v1.sql",
+      "holdSha256": "3a3daba043982937a182efb64d13174c49fb894c68aa5a945ab75dd3f815b5a3",
+      "role": "Exact LF-only captured227 parent and service-only metadata. Produces the normalized original227 definition required before canonical355. CRLF parents use immutable original227 instead; these two paths are exclusive. Guarded hold is for this exact intermediate retry body and refuses later V04/body variants."
     }
   ],
   "knownApplyConstraints": [
@@ -1214,6 +1226,18 @@
     {
       "before": "captured get_tournament_leaderboard exact666044 function/metadata; no replay of historical archived migration",
       "after": "VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000145_multiday_verified_payment_boundary_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql"
+    },
+    {
+      "before": "Exact LF captured retry25ae96f3423e89b39e563b710648f6a3; original227 rejects this byte representation",
+      "after": "VinPoker/supabase/pending-migrations/20261210230949_captured_manual_bank_retry_v1.sql"
+    },
+    {
+      "before": "Original226 manual-bank allocation, original145 verified boundary, prize-drawer parent and exactly one original227/CRLF or captured227/LF path",
+      "after": "canonical355"
     }
   ],
   "unresolved": [
@@ -1222,6 +1246,7 @@
     "AB contains dealer374 receipt and is not a canonical374 lineage; preserve its history. Need separate owned versioned test lineage.",
     "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open.",
     "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime.",
-    "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit."
+    "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit.",
+    "Owned AK composition now resolves all five exact355 parents with original226/145/prize drawer plus LF227 successor. Native original355 applied independently; ordered64 still stops at354 whose original guard expects CRLF bodyec4209 while the exact LF capture is2667e5. Do not infer a complete351 baseline or full64/V04 runtime; no old body/guard/receipt is rewritten."
   ]
 }
