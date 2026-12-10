@@ -350,7 +350,8 @@ if [[ "$operations_candidate_probe" == 1 ]]; then
   printf '%s\n' '[functions.tournament-live-clock]' 'verify_jwt = true' >>supabase/config.toml
 fi
 if [[ "$prize_close_probe" == 1 ]]; then
-  printf '%s\n' '[functions.compute-payouts]' 'verify_jwt = true' >>supabase/config.toml
+  printf '%s\n' '[functions.compute-payouts]' 'verify_jwt = true' \
+    '[functions.tournament-live-update]' 'verify_jwt = true' >>supabase/config.toml
 fi
 printf '%s\n' \
   'SEPAY_RECONCILE_SECRET=cashier-edge-reconcile-test' \
@@ -824,6 +825,32 @@ if [[ "$schema_mode" == current ]]; then
     cmp "$repo_root/supabase/functions/tournament-live-clock/controlPolicy.ts" supabase/functions/tournament-live-clock/controlPolicy.ts
     if [[ "$prize_close_probe" == 1 ]]; then
       cp -R "$repo_root/supabase/functions/compute-payouts" supabase/functions/compute-payouts
+      cp -R "$repo_root/supabase/functions/tournament-live-update" supabase/functions/tournament-live-update
+      # Match the existing historical Edge packaging: unchanged handler and
+      # pure local imports, remote SDK external and already warmed before isolation.
+      (
+        cd "$repo_root"
+        node --input-type=module - "$test_root/supabase/functions/tournament-live-update/index.ts" \
+          "$repo_root/output/operations-latency/dedicated-writer-edge-bundle-http.json" "$source_sha" <<'TRACKER_START_EDGE_BUNDLE'
+import {build} from 'esbuild';
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {dirname,resolve} from 'node:path';
+const handler='supabase/functions/tournament-live-update/index.ts',output=process.argv[2],receipt=process.argv[3];
+const hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex'),original=hash(handler);
+assert.notEqual(resolve(handler),resolve(output));
+const result=await build({entryPoints:[handler],outfile:output,bundle:true,format:'esm',platform:'neutral',external:['https://*','npm:*'],metafile:true,logLevel:'silent'});
+const inputs=Object.keys(result.metafile.inputs).sort();
+assert.ok(inputs.includes(handler));assert.ok(inputs.every(p=>p===handler||p.startsWith('supabase/functions/_shared/')||p.startsWith('src/lib/')));
+const external=[...new Set(Object.values(result.metafile.inputs).flatMap(i=>i.imports.filter(x=>x.external).map(x=>x.path)))].sort();
+assert.deepEqual(external,['https://esm.sh/@supabase/supabase-js@2']);
+assert.ok(readFileSync('supabase/pending-tests/edge-dependency-cache/index.ts','utf8').includes('import "https://esm.sh/@supabase/supabase-js@2"'));
+assert.equal(hash(handler),original);mkdirSync(dirname(receipt),{recursive:true});
+writeFileSync(receipt,JSON.stringify({kind:'UNCHANGED_TRACKER_EDGE_CANONICAL_SOURCE_BUNDLE',sha:process.argv[4],handler,handlerSha256:original,originalSourceUnchanged:true,
+ inputs:inputs.map(path=>({path,sha256:hash(path)})),external,existingSdkWarmed:true,outputSha256:hash(output),qualification:false,productionChanged:false},null,2));
+TRACKER_START_EDGE_BUNDLE
+      )
     fi
     cp -R "$repo_root/supabase/functions/tournament-historical-settlement" supabase/functions/tournament-historical-settlement
     # Local CLI may mount functions without src. Bundle the unchanged handler
@@ -849,6 +876,26 @@ fi
 api_url="$(jq -er '.API_URL' "$test_root/isolated-status.json")"
 anon_key="$(jq -er '.ANON_KEY' "$test_root/isolated-status.json")"
 service_key="$(jq -er '.SERVICE_ROLE_KEY' "$test_root/isolated-status.json")"
+if [[ "$prize_close_probe" == 1 ]]; then
+  # A gateway OPTIONS response need not load the handler. A valid local anon
+  # JWT must reach this unchanged handler's Auth rejection, without business intent.
+  tracker_edge_load_status="$(curl --silent --show-error --max-time 15 --request POST \
+    --header "apikey: $anon_key" --header "Authorization: Bearer $anon_key" \
+    --header 'Content-Type: application/json' --data '{}' \
+    --output "$test_root/tracker-edge-load-private.json" --write-out '%{http_code}' \
+    "$api_url/functions/v1/tournament-live-update")"
+  node --input-type=module - "$test_root/tracker-edge-load-private.json" "$tracker_edge_load_status" \
+    "$repo_root/output/operations-latency/dedicated-writer-edge-load-http.json" "$source_sha" <<'TRACKER_START_EDGE_LOAD'
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const raw=readFileSync(process.argv[2],'utf8'),status=Number(process.argv[3]);let body=null;try{body=JSON.parse(raw);}catch{/* Keep opaque gateway bodies private. */}
+const passed=status===401&&body&&typeof body==='object'&&Object.keys(body).length===1&&body.error==='Unauthorized';
+writeFileSync(process.argv[4],JSON.stringify({kind:'TRACKER_EDGE_MODULE_ANONYMOUS_AUTH_REJECTION',sha:process.argv[5],phase:passed?'passed':'failed',method:'POST',authKind:'local-anon-key-not-user',httpStatus:status,
+ bodySha256:createHash('sha256').update(raw).digest('hex'),handlerAuthBoundaryObserved:!!passed,qualification:false,productionChanged:false},null,2));
+assert.equal(status,401,'unchanged Tracker Edge must load and reject anonymous Auth');assert.equal(!!passed,true,'anonymous rejection must come from the unchanged Tracker handler');
+TRACKER_START_EDGE_LOAD
+fi
 player_email='cashier-edge-player@test.invalid'
 player_password='CashierEdgeTest-2026!'
 owner_email='cashier-edge-owner@test.invalid'
