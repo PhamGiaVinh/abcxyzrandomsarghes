@@ -1677,6 +1677,12 @@ CLOSE_PRIZE_CANDIDATE_PATH
     { printf '%s\n' "SET vinpoker.isolated_manual_cards='current-http-showdown-only';"; cat "$test_root/manual-cards-dependencies.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$(cat "$test_root/close-prize-candidate-path")"
+    if [[ "$operations_candidate_probe" == 1 ]]; then
+      node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/tracker-readers.sql" --restore-tracker-readers
+      { printf '%s\n' "SET vinpoker.isolated_tracker_readers='canonical76-77';"; cat "$test_root/tracker-readers.sql"; } |
+        docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+      echo 'TRACKER_READ_SCHEMA_PROOF: exact canonical76/77 scoped readers with original predecessor/collision/ACL guards; no roster or card writer changes'
+    fi
   fi
   node --input-type=module - "$repo_root/output/operations-latency/operations-candidate-package-http.json" "$source_sha" "$reentry_transport_probe" "$reentry_fault_mode" "$correction_undo_probe" <<'OPERATIONS_PACKAGE_APPLIED'
 import {writeFileSync} from 'node:fs';

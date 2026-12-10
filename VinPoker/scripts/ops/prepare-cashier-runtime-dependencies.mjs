@@ -10,7 +10,26 @@ const restoreClockPre32 = process.argv[3] === '--restore-clock-pre32';
 const restoreFloorV6 = process.argv[3] === '--restore-floor-v6-reader';
 const restoreTvSummary = process.argv[3] === '--restore-tv-summary-reader';
 const restoreModeBoundary = process.argv[3] === '--restore-mode-boundary';
-assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6 || restoreTvSummary || restoreModeBoundary)), 'unsupported dependency mode');
+const restoreTrackerReaders = process.argv[3] === '--restore-tracker-readers';
+assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6 || restoreTvSummary || restoreModeBoundary || restoreTrackerReaders)), 'unsupported dependency mode');
+if (restoreTrackerReaders) {
+  // The normal Tracker console needs both scoped readers after original75.
+  // Keep all canonical predecessor, collision, caller and metadata checks.
+  const files=[['20270128000076_tracker_hand_input_scoped_read_v1.sql','15ae40bf5e44c01d2f03d14090499f3687ca22e0d61da131962e1f17eba3de54'],['20270128000077_tracker_roster_scoped_read_v2.sql','9ac013f3a8be2cfd2d657f223b5182a3ebe48217e1a6df6b7eb5cad0120e6062']];
+  const bodies=files.map(([file,hash])=>{const source=readFileSync(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8').replaceAll('\r','');assert.equal(createHash('sha256').update(source).digest('hex'),hash,'canonical Tracker reader source drift');assert.equal((source.match(/^BEGIN;$/gm)||[]).length,1);assert.equal((source.match(/^COMMIT;$/gm)||[]).length,1);return source.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'');});
+  const sql=`BEGIN;
+DO $$ BEGIN
+ IF current_user<>'postgres' OR current_database()<>'postgres'
+ OR current_setting('vinpoker.isolated_tracker_readers',true) IS DISTINCT FROM 'canonical76-77'
+ OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
+ OR to_regclass('ops_load_fixture_v1.schema_fence') IS NOT NULL
+ THEN RAISE EXCEPTION 'isolated_tracker_readers_scope_required';END IF;
+END $$;
+${bodies.join('\n')}
+NOTIFY pgrst,'reload schema';
+COMMIT;`;
+  writeFileSync(output,sql+'\n');process.exit(0);
+}
 if (restoreModeBoundary) {
   // Restore both canonical safe-boundary and tombstone guards, never just the
   // public writer. Keep every source49 predecessor check and trigger intact.
