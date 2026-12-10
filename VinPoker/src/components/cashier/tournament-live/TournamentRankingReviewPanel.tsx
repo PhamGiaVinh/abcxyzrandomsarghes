@@ -175,12 +175,12 @@ function RankingReviewLifetime({actorId,authLoading,backendScope,client,...props
      {group&&<span className="block text-xs text-muted-foreground">{t('rankingReview.group',{group:s.simultaneousGroups.indexOf(group)+1})}</span>}
     </span>
     {group&&!view?.review&&<div className="flex gap-1">
-     <Button className="min-h-11 min-w-11" size="sm" variant="outline" aria-label={t('rankingReview.up',{name:actionName})} disabled={!!pending||busy||loading||position<=0} onClick={()=>swap(index,-1)}>↑</Button>
-     <Button className="min-h-11 min-w-11" size="sm" variant="outline" aria-label={t('rankingReview.down',{name:actionName})} disabled={!!pending||busy||loading||position===peers.length-1} onClick={()=>swap(index,1)}>↓</Button>
+     <Button className="min-h-11 min-w-11" size="sm" variant="outline" aria-label={t('rankingReview.up',{name:actionName})} disabled={!!pending||!!pendingFinal||busy||loading||position<=0} onClick={()=>swap(index,-1)}>↑</Button>
+     <Button className="min-h-11 min-w-11" size="sm" variant="outline" aria-label={t('rankingReview.down',{name:actionName})} disabled={!!pending||!!pendingFinal||busy||loading||position===peers.length-1} onClick={()=>swap(index,1)}>↓</Button>
     </div>}
    </li>;
   })}</ol>}
-  {!pending&&!view?.review&&(props.required||s?.requiresReview)&&<Button className="min-h-11" disabled={!eligible||loading||busy||!ready||storageError||!scope||!s||!validRankingOrder(s,draft)} onClick={()=>void submit()}>{t('rankingReview.confirm')}</Button>}
+  {!pending&&!view?.review&&(props.required||s?.requiresReview)&&<Button className="min-h-11" disabled={!!pendingFinal||!eligible||loading||busy||!ready||storageError||!scope||!s||!validRankingOrder(s,draft)} onClick={()=>void submit()}>{t('rankingReview.confirm')}</Button>}
   {!pendingFinal&&props.finalizationRequired&&!s?.hasOfficial&&<div className="space-y-2">
    <p className="text-xs text-muted-foreground">{t('rankingFinalization.note')}</p>
    <Button className="min-h-11" disabled={!canFinalize||!!pending||loading||busy||!ready||storageError||!scope} onClick={()=>void finalize()}>{t('rankingFinalization.confirm')}</Button>
