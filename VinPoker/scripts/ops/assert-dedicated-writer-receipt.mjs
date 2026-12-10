@@ -17,10 +17,12 @@ for(const key of ['route','contextRead','buttonConfirmed','startClicked','edgeRe
 assert.equal(r.ui.edgeHttpStatus,200);assert.equal(r.ui.edgeCode,null);assert.match(r.ui.bodySha256,/^[a-f0-9]{64}$/);
 for(const key of ['physical','logical','session','handId'])assert.match(r.ui[key],uuid);
 assert.ok(Number.isSafeInteger(r.ui.epoch)&&r.ui.epoch>0);
+assert.ok(Number.isSafeInteger(r.ui.buttonSeat)&&r.ui.buttonSeat>=1&&r.ui.buttonSeat<=9);
 assert.deepEqual(r.hands.map(h=>h.number),[880001,880002,880003]);
 assert.equal(new Set(r.hands.map(h=>h.handId)).size,3);assert.equal(r.hands[0].handId,r.ui.handId);
 for(const [index,h]of r.hands.entries()){
  assert.match(h.handId,uuid);assert.equal(h.actorId,writer.userId);
+ assert.equal(h.handTableId,r.ui.logical);assert.equal(h.buttonSeat,r.ui.buttonSeat);
  for(const key of ['physical','logical','session','epoch'])assert.equal(h[key],r.ui[key]);
  for(const key of ['createdByVerified','lockOwnerVerified','actionRetriesSafe','finishRetriesSafe','chipsConserved'])assert.equal(h[key],true);
  assert.ok(Number.isSafeInteger(h.actionCount)&&h.actionCount>0);
