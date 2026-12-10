@@ -9,7 +9,35 @@ assert.ok(output && isAbsolute(output), 'absolute disposable output required');
 const restoreClockPre32 = process.argv[3] === '--restore-clock-pre32';
 const restoreFloorV6 = process.argv[3] === '--restore-floor-v6-reader';
 const restoreTvSummary = process.argv[3] === '--restore-tv-summary-reader';
-assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6 || restoreTvSummary)), 'unsupported dependency mode');
+const restoreModeBoundary = process.argv[3] === '--restore-mode-boundary';
+assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6 || restoreTvSummary || restoreModeBoundary)), 'unsupported dependency mode');
+if (restoreModeBoundary) {
+  // Restore both canonical safe-boundary and tombstone guards, never just the
+  // public writer. Keep every source49 predecessor check and trigger intact.
+  const files=[['20270128000013_floor_mode_request_safe_boundary_v1.sql','b51c368af39a77998bde295d8577a048af0df3895811885f59c2d117c34b151d'],['20270128000049_floor_mode_tombstone_guard_v1.sql','eabbd6af0738a10d3a492b5e26c173b7e3c4fa3fc0c819ff4df2d06d433586a7']];
+  const bodies=files.map(([file,hash])=>{const source=readFileSync(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8').replaceAll('\r','');assert.equal(createHash('sha256').update(source).digest('hex'),hash,'canonical mode source drift');assert.equal((source.match(/^BEGIN;$/gm)||[]).length,1);assert.equal((source.match(/^COMMIT;$/gm)||[]).length,1);return source.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'');});
+  const sql=`BEGIN;SET LOCAL lock_timeout='5s';SET LOCAL statement_timeout='30s';
+DO $$ BEGIN IF current_user<>'postgres' OR current_database()<>'postgres'
+ OR current_setting('vinpoker.isolated_mode_restore',true) IS DISTINCT FROM 'canonical13-49'
+ OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
+ OR to_regclass('ops_load_fixture_v1.schema_fence') IS NOT NULL
+ OR to_regclass('floor_private.table_mode_requests_v1') IS NOT NULL
+ OR to_regclass('floor_private.table_mode_retry_cursor_v1') IS NOT NULL
+ OR to_regprocedure('public.floor_request_table_control_mode_v4(uuid,uuid,text,bigint,bigint,uuid)') IS NOT NULL
+ OR to_regprocedure('public.floor_get_table_control_mode_request_v1(uuid,uuid)') IS NOT NULL
+ OR to_regprocedure('public.floor_cancel_table_control_mode_request_v1(uuid,uuid,uuid)') IS NOT NULL
+ THEN RAISE EXCEPTION 'isolated_mode_restore_scope_or_collision';END IF;END $$;
+${bodies.join('\n')}
+DO $$ DECLARE signature text;BEGIN
+ FOR signature IN SELECT unnest(ARRAY['public.floor_request_table_control_mode_v4(uuid,uuid,text,bigint,bigint,uuid)','public.floor_get_table_control_mode_request_v1(uuid,uuid)','public.floor_cancel_table_control_mode_request_v1(uuid,uuid,uuid)']) LOOP
+  IF NOT has_function_privilege('authenticated',signature,'EXECUTE') OR has_function_privilege('anon',signature,'EXECUTE') OR has_function_privilege('service_role',signature,'EXECUTE') THEN RAISE EXCEPTION 'isolated_mode_restore_acl_drift';END IF;
+ END LOOP;
+ IF (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ('trg_mode_before_new_hand_v1','trg_mode_after_hand_v1','trg_mode_after_moves_v1','trg_mode_after_correction_v1','trg_mode_after_alert_v1','trg_mode_after_session_v1','trg_mode_tournament_lifecycle_v1'))<>7
+ OR NOT (SELECT relrowsecurity FROM pg_class WHERE oid='floor_private.table_mode_requests_v1'::regclass)
+ OR has_function_privilege('service_role','floor_private.resolve_pending_table_modes_v1(integer)','EXECUTE') THEN RAISE EXCEPTION 'isolated_mode_restore_guard_drift';END IF;
+END $$;COMMIT;`;
+  writeFileSync(output,sql+'\n');process.exit(0);
+}
 if (restoreTvSummary) {
   const source31=readFileSync(new URL('../../supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
   const source210=readFileSync(new URL('../../supabase/migrations/20270128000210_main_event_shared_create_config_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
