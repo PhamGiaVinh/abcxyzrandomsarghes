@@ -8,7 +8,57 @@ const output = process.argv[2];
 assert.ok(output && isAbsolute(output), 'absolute disposable output required');
 const restoreClockPre32 = process.argv[3] === '--restore-clock-pre32';
 const restoreFloorV6 = process.argv[3] === '--restore-floor-v6-reader';
-assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6)), 'unsupported dependency mode');
+const restoreTvSummary = process.argv[3] === '--restore-tv-summary-reader';
+assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6 || restoreTvSummary)), 'unsupported dependency mode');
+if (restoreTvSummary) {
+  const source31=readFileSync(new URL('../../supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
+  const source220=readFileSync(new URL('../../supabase/migrations/20270128000220_tournament_tv_pool_shared_projection_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
+  assert.equal(createHash('sha256').update(source220).digest('hex'),'4a2052deddd7d4460895afd76861ef139b4f09c7661e5db4cd4faa384c812f1d','canonical220 source drift');
+  const summaries=[...source31.matchAll(/CREATE OR REPLACE FUNCTION public\.get_tournament_participation_counts_v1\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g)];
+  const pools=[...source220.matchAll(/CREATE FUNCTION floor_private\.tournament_tv_pool_v1\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g)];
+  assert.equal(summaries.length,1);assert.equal(pools.length,1);
+  const summary=summaries[0][0],pool=pools[0][0];
+  assert.equal(createHash('md5').update(summaries[0][1]).digest('hex'),'2075e3e28f93fdb7c4396d38264aecc4','original31 summary body drift');
+  assert.equal(summary.split('AS $$')[0].replace(/\s+/g,' ').trim(),"CREATE OR REPLACE FUNCTION public.get_tournament_participation_counts_v1(p_tournament_id uuid) RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''",'summary metadata drift');
+  assert.equal(pool.split('AS $$')[0].replace(/\s+/g,' ').trim(),"CREATE FUNCTION floor_private.tournament_tv_pool_v1(p_tournament_id uuid) RETURNS numeric LANGUAGE sql STABLE SET search_path=''",'pool metadata drift');
+  // Reproduce only canonical220's exact summary addition. Do not replay its
+  // unrelated token-display patch or the older31 private participation reader.
+  const anchor=" RETURN jsonb_build_object('tournament_id',p_tournament_id,'counts',counts,";
+  assert.equal(summary.split(anchor).length,2,'canonical220 summary anchor drift');
+  const finalSummary=summary.replace(anchor,()=>anchor+"\n   'prize_pool',floor_private.tournament_tv_pool_v1(p_tournament_id),");
+  const finalBody=finalSummary.match(/AS \$\$([\s\S]*?)\$\$;/)[1];
+  assert.equal(createHash('md5').update(finalBody).digest('hex'),'01a198c3c2b2bdf5795aca7d187458ae','canonical31+220 summary drift');
+  const statements=["BEGIN;SET LOCAL lock_timeout='5s';SET LOCAL statement_timeout='30s';",
+    `DO $$ BEGIN IF current_user<>'postgres' OR current_database()<>'postgres'
+     OR current_setting('vinpoker.isolated_tv_reader',true) IS DISTINCT FROM 'current-summary31-220'
+     OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
+     OR to_regprocedure('public.get_tournament_participation_counts_v1(uuid)') IS NOT NULL
+     OR to_regprocedure('floor_private.tournament_tv_pool_v1(uuid)') IS NOT NULL
+     OR (SELECT md5(replace(prosrc,chr(13),'')) FROM pg_proc WHERE oid='floor_private.tournament_participation_v1(uuid)'::regprocedure) IS DISTINCT FROM 'b9624adaa8d7bb35713917486c40fe67'
+     THEN RAISE EXCEPTION 'isolated_tv_summary_dependency_collision_or_drift';END IF;
+     IF to_regprocedure('public.is_club_dealer_control(uuid,uuid)') IS NULL
+       OR to_regprocedure('public.is_club_floor(uuid,uuid)') IS NULL
+       OR to_regprocedure('public.is_club_tracker(uuid,uuid)') IS NULL
+       OR to_regprocedure('public.is_club_cashier(uuid,uuid)') IS NULL
+       OR (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('public.multi_day_payout_finalizations_v1') AND NOT attisdropped
+        AND ((attname IN ('club_id','event_id','final_tournament_id') AND atttypid='uuid'::regtype)
+          OR (attname IN ('direct_pool_vnd','recorded_overlay_vnd') AND atttypid='bigint'::regtype)))<>5
+     THEN RAISE EXCEPTION 'isolated_tv_summary_read_dependency_missing';END IF;
+    END $$;`,
+    pool,'ALTER FUNCTION floor_private.tournament_tv_pool_v1(uuid) OWNER TO postgres;',
+    'REVOKE ALL ON FUNCTION floor_private.tournament_tv_pool_v1(uuid) FROM PUBLIC,anon,authenticated,service_role;',
+    finalSummary,'ALTER FUNCTION public.get_tournament_participation_counts_v1(uuid) OWNER TO postgres;',
+    'REVOKE ALL ON FUNCTION public.get_tournament_participation_counts_v1(uuid) FROM PUBLIC,anon,authenticated,service_role;',
+    'GRANT EXECUTE ON FUNCTION public.get_tournament_participation_counts_v1(uuid) TO authenticated;',
+    `DO $$ BEGIN IF (SELECT md5(replace(prosrc,chr(13),'')) FROM pg_proc WHERE oid='public.get_tournament_participation_counts_v1(uuid)'::regprocedure)<>'01a198c3c2b2bdf5795aca7d187458ae'
+      OR has_function_privilege('anon','public.get_tournament_participation_counts_v1(uuid)','EXECUTE')
+      OR has_function_privilege('service_role','public.get_tournament_participation_counts_v1(uuid)','EXECUTE')
+      OR NOT has_function_privilege('authenticated','public.get_tournament_participation_counts_v1(uuid)','EXECUTE')
+     THEN RAISE EXCEPTION 'isolated_tv_summary_contract_drift';END IF;END $$;`,'COMMIT;'];
+  writeFileSync(output,statements.join('\n')+'\n',{mode:0o600});
+  console.log('EXACT_TV_SUMMARY31_220_READERS_PREPARED');
+  process.exit(0);
+}
 if (restoreFloorV6) {
   const source=readFileSync(new URL('../../supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql',import.meta.url),'utf8').replaceAll('\r\n','\n');
   const matches=[...source.matchAll(/CREATE OR REPLACE FUNCTION public\.get_tournament_participation_v1\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g)];
