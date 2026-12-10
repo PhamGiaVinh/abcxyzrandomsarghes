@@ -17,7 +17,19 @@ if (restoreModeBoundary) {
   const files=[['20270128000013_floor_mode_request_safe_boundary_v1.sql','b51c368af39a77998bde295d8577a048af0df3895811885f59c2d117c34b151d'],['20270128000049_floor_mode_tombstone_guard_v1.sql','eabbd6af0738a10d3a492b5e26c173b7e3c4fa3fc0c819ff4df2d06d433586a7']];
   const bodies=files.map(([file,hash])=>{const source=readFileSync(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8').replaceAll('\r','');assert.equal(createHash('sha256').update(source).digest('hex'),hash,'canonical mode source drift');assert.equal((source.match(/^BEGIN;$/gm)||[]).length,1);assert.equal((source.match(/^COMMIT;$/gm)||[]).length,1);return source.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'');});
   const sql=`BEGIN;SET LOCAL lock_timeout='5s';SET LOCAL statement_timeout='30s';
-DO $$ BEGIN IF current_user<>'postgres' OR current_database()<>'postgres'
+DO $$ BEGIN
+ RAISE NOTICE 'FLOOR_MODE_PREFLIGHT %',jsonb_build_object(
+  'userIsPostgres',current_user='postgres','databaseIsPostgres',current_database()='postgres',
+  'settingMatches',current_setting('vinpoker.isolated_mode_restore',true) IS NOT DISTINCT FROM 'canonical13-49',
+  'clubMatches',EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST'),
+  'schemaFencePresent',to_regclass('ops_load_fixture_v1.schema_fence') IS NOT NULL,
+  'modeTablePresent',to_regclass('floor_private.table_mode_requests_v1') IS NOT NULL,
+  'retryCursorPresent',to_regclass('floor_private.table_mode_retry_cursor_v1') IS NOT NULL,
+  'functions',(SELECT jsonb_agg(jsonb_build_object('signature',signature,'present',to_regprocedure(signature) IS NOT NULL,
+   'bodyMd5',(SELECT md5(replace(prosrc,chr(13),'')) FROM pg_proc WHERE oid=to_regprocedure(signature)),
+   'definitionMd5',(SELECT md5(replace(pg_get_functiondef(oid),chr(13),'')) FROM pg_proc WHERE oid=to_regprocedure(signature))))
+   FROM unnest(ARRAY['public.floor_request_table_control_mode_v4(uuid,uuid,text,bigint,bigint,uuid)','public.floor_get_table_control_mode_request_v1(uuid,uuid)','public.floor_cancel_table_control_mode_request_v1(uuid,uuid,uuid)'])signature));
+ IF current_user<>'postgres' OR current_database()<>'postgres'
  OR current_setting('vinpoker.isolated_mode_restore',true) IS DISTINCT FROM 'canonical13-49'
  OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
  OR to_regclass('ops_load_fixture_v1.schema_fence') IS NOT NULL
