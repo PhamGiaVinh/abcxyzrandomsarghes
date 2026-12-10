@@ -1401,6 +1401,7 @@ docker run --rm "${container_args[@]}" --network "container:$app_container" \
   --env LOCAL_REENTRY_TRANSPORT_PROBE="$reentry_transport_probe" \
   --env LOCAL_CORRECTION_UNDO_PROBE="$correction_undo_probe" \
   --env LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED="${LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED:-0}" \
+  --env LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED="${LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED:-0}" \
   --env LOCAL_OPERATIONS_REDRAW_ENABLED="${LOCAL_OPERATIONS_REDRAW_ENABLED:-0}" \
   --env LOCAL_REENTRY_FAULT_MODE="$reentry_fault_mode" \
   --env LOCAL_REENTRY_BANK_PROBE_STAGE="${LOCAL_REENTRY_BANK_PROBE_STAGE:-0}" \
@@ -2819,6 +2820,45 @@ fi
 
 
 if [[ "$prize_close_probe" == 1 ]]; then loaded_phase_checkpoint prize-end; fi
+if [[ "$schema_mode" == current && "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
+  loaded_phase_checkpoint two-entry-ui-start
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'TWO_ENTRY_UI_FRESH_FIXTURE'
+BEGIN;
+DO $$ BEGIN
+ IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-operational-schema-fence-disposable'
+ OR NOT EXISTS(SELECT 1 FROM ops_load_fixture_v1.schema_fence WHERE singleton AND frozen)
+ OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
+ OR EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000007')
+ OR EXISTS(SELECT 1 FROM public.tournament_levels WHERE id='ac740001-0000-4000-8000-000000000001')
+ OR EXISTS(SELECT 1 FROM public.game_tables WHERE id::text LIKE 'ac740000-0000-4000-8000-%')
+ OR (SELECT count(*) FROM generate_series(1,100) n WHERE NOT EXISTS(
+   SELECT 1 FROM public.game_tables g WHERE g.club_id='a2000000-0000-4000-8000-000000000001' AND g.table_number=n))<3
+ THEN RAISE EXCEPTION 'two_entry_ui_requires_fresh_owned_fixture'; END IF;
+END $$;
+INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
+VALUES('a3000000-0000-4000-8000-000000000007','a2000000-0000-4000-8000-000000000001','Two paid entry Floor UI TEST','registering','registering',now(),6000000,600000,0,false,0,0);
+INSERT INTO public.tournament_levels(id,tournament_id,level_number,small_blind,big_blind,ante,duration_minutes,is_break)
+VALUES('ac740001-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000007',1,100,200,0,20,false);
+UPDATE public.tournaments SET current_level=1,current_level_id='ac740001-0000-4000-8000-000000000001'
+WHERE id='a3000000-0000-4000-8000-000000000007';
+WITH slots AS(
+ SELECT n FROM generate_series(1,100) n WHERE NOT EXISTS(
+  SELECT 1 FROM public.game_tables g WHERE g.club_id='a2000000-0000-4000-8000-000000000001' AND g.table_number=n)
+ ORDER BY n LIMIT 3
+),numbered AS(SELECT n,row_number() OVER(ORDER BY n) seq FROM slots)
+INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
+SELECT ('ac740000-0000-4000-8000-'||lpad(seq::text,12,'0'))::uuid,'a2000000-0000-4000-8000-000000000001',
+ 'Two entry Floor UI TEST '||seq,n,'tournament','inactive','available' FROM numbered;
+COMMIT;
+TWO_ENTRY_UI_FRESH_FIXTURE
+  LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
+  node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
+import assert from'node:assert/strict';import{readFileSync}from'node:fs';
+const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.equal(r.qualification,false);
+TWO_ENTRY_UI_RECEIPT
+  loaded_phase_checkpoint two-entry-ui-end
+fi
 if [[ "$operations_candidate_probe" == 1 ]]; then
   loaded_phase_checkpoint before-drain
   if [[ "$audience_count" != 0 ]]; then

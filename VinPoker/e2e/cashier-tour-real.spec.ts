@@ -2449,12 +2449,68 @@ test('current owner rake closes once and exports the immutable event-day snapsho
 });
 
 
+test('two paid entry generations move and bust through actual Floor buttons',async({page})=>{
+ test.skip(process.env.LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED!=='1','Fresh owned V08 two-entry UI fixture only');test.setTimeout(180_000);
+ const owner=await loginOwner(page),player=(await loginFixtureStaff())[0],api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!,tour='a3000000-0000-4000-8000-000000000007',club='a2000000-0000-4000-8000-000000000001';
+ const headers=(token=owner)=>({apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'});
+ const post=async(path:string,args:Record<string,unknown>,token=owner)=>{const response=await fetch(api+path,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});expect(response.ok,path).toBe(true);const data=await response.json();expect(data.ok,path).not.toBe(false);expect(data.success,path).not.toBe(false);return data;};
+ const rpc=(name:string,args:Record<string,unknown>)=>post('/rest/v1/rpc/'+name,args);
+ const read=async(path:string)=>{const response=await fetch(api+'/rest/v1/'+path,{headers:headers(),signal:AbortSignal.timeout(10000)});expect(response.ok,'independent authenticated source read').toBe(true);return response.json();};
+ type Seat={entry_id:string;player_id:string;seat_id:string;entry_no:number;seat_number:number;chip_count:number;display_name:string};
+ type Table={tournament_table_id:string;table_session_id:string;table_number:number;session_revision:number;control_epoch:number;seats:Seat[]};
+ const roster=async()=>await rpc('get_floor_tournament_table_roster_v6',{p_tournament_id:tour}) as Table[];
+ const mainPath='tournament_entries?select=*&tournament_id=eq.a3000000-0000-4000-8000-000000000001&order=id',mainBefore=await read(mainPath);
+ const generations:{entryNo:number;entryId:string;registrationId:string;actualMoveButton:boolean;actualBustButton:boolean;receivingSeated:boolean;receivingEmpty:boolean;sourceSession:string;destinationSession:string;destinationTable:string;seat:number;moveRpc:string;bustRpc:string}[]=[];
+ let phase='open-manual-tables',cashRows=0,cashTotal=0,oldRegistrationUnchanged=false,mainTourUnchanged=false,firstRegistration:unknown=null,firstRegistrationId='';
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-two-entry-ui-http.json'),JSON.stringify({kind:'ACTUAL_FLOOR_TWO_PAID_ENTRY_MOVE_BUST_UI',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,tournamentId:tour,clubId:club,playerId:player.userId,generations,cashRows,cashTotal,oldRegistrationUnchanged,mainTourUnchanged,qualification:false,productionChanged:false,limits:'One real owner browser and one existing real Auth TEST player/cashier in a fresh dedicated tournament. Actual register/reentry Edge,canonical cash payment/retries and Floor move/bust confirmation buttons for each generation;independent entry/seat/money reads and explicit receiving-page navigation. Manual positive-chip bust follows existing canonical policy. No Tracker/TV screen,continuous-open propagation latency,200staff/1000viewers,bagged/endflight or hosted production qualification. New TEST outbox records do not prove provider delivery.'},null,2));
+ const openRoster=async(table:Table)=>{
+  const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/get_floor_tournament_table_roster_v6')&&r.request().postDataJSON()?.p_tournament_id===tour);
+  await page.goto(`/ops/floor/tournaments/${tour}/tables?club=${club}`);const response=await loaded;expect(response.ok()).toBe(true);
+  const body=await response.json() as Table[];expect(body.find(t=>t.tournament_table_id===table.tournament_table_id)).toMatchObject({table_session_id:table.table_session_id,control_epoch:table.control_epoch,session_revision:table.session_revision});
+  await page.locator(`[data-testid="floor-table-roster-card"][data-floor-table-number="${table.table_number}"]`).click();const sheet=page.getByRole('dialog');await expect(sheet).toBeVisible();return sheet;
+ };
+ try{
+  report();for(let n=1;n<=3;n++){const opened=await rpc('floor_open_tournament_table_v3',{p_tournament_id:tour,p_game_table_id:'ac740000-0000-4000-8000-'+String(n).padStart(12,'0'),p_control_mode:'manual',p_request_id:crypto.randomUUID()});expect(opened.ok).toBe(true);}
+  expect(await roster()).toHaveLength(3);
+  for(let entryNo=1;entryNo<=2;entryNo++){
+   phase='register-and-pay-entry-'+entryNo;report();
+   const registered=await post('/functions/v1/'+(entryNo===1?'tournament-register':'tournament-reentry'),{tournament_id:tour},player.token);expect(registered.success).toBe(true);expect(Number(registered.total_pay)).toBe(6600000);if(entryNo===2){expect(registered.reentry).toBe(true);expect(registered.free_rake_applied).toBe(false);}
+   const payment={p_intent:{actor_id:player.userId,club_id:club,tournament_id:tour,registration_id:registered.registration_id,amount:6600000,request_id:crypto.randomUUID()},p_action:'record'};
+   const paid=await post('/rest/v1/rpc/resolve_cashier_cash_buyin_intent_v1',payment,player.token);expect(paid).toMatchObject({ok:true,result:{payment_state:'paid',seating_state:'seated'}});expect(await post('/rest/v1/rpc/resolve_cashier_cash_buyin_intent_v1',payment,player.token)).toEqual(paid);
+   if(entryNo===1){firstRegistrationId=registered.registration_id;firstRegistration=await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId);}
+   const tables=await roster(),source=tables.find(t=>t.seats.some(s=>s.player_id===player.userId))!;expect(source).toBeTruthy();const seat=source.seats.find(s=>s.player_id===player.userId)!;expect(seat.entry_no).toBe(entryNo);expect(seat.chip_count).toBe(20000);
+   const destination=tables.find(t=>t.tournament_table_id!==source.tournament_table_id&&t.seats.length===0)!;expect(destination).toBeTruthy();
+   const row={entryNo,entryId:seat.entry_id,registrationId:registered.registration_id as string,actualMoveButton:false,actualBustButton:false,receivingSeated:false,receivingEmpty:false,sourceSession:source.table_session_id,destinationSession:destination.table_session_id,destinationTable:destination.tournament_table_id,seat:0,moveRpc:'',bustRpc:''};generations.push(row);
+   phase='move-button-entry-'+entryNo;report();const sourceSheet=await openRoster(source);await sourceSheet.getByTestId('floor-seat-row-'+seat.seat_number).click();await sourceSheet.locator('[data-ops-action="floor.player.open_move"]').click();
+   const move=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Chuyển ghế — '+seat.display_name,exact:true})});await expect(move).toBeVisible();await expect(move.getByRole('button',{name:'Tiếp tục',exact:true})).toBeEnabled();
+   const tableStepper=move.getByRole('button',{name:'Bàn kế',exact:true}).locator('..');
+   for(let n=0;n<tables.length&&!await tableStepper.getByText(String(destination.table_number),{exact:true}).isVisible();n++)await move.getByRole('button',{name:'Bàn kế',exact:true}).click();
+   await expect(tableStepper.getByText(String(destination.table_number),{exact:true})).toBeVisible();await move.getByRole('button',{name:'Tiếp tục',exact:true}).click();
+   const movedResponse=page.waitForResponse(r=>/\/rpc\/move_player_seat_v[45]$/.test(new URL(r.url()).pathname));await move.getByRole('button',{name:'Xác nhận chuyển',exact:true}).click();const moved=await movedResponse;expect(moved.ok()).toBe(true);expect((await moved.json()).ok).toBe(true);const moveIntent=moved.request().postDataJSON();
+   expect(moveIntent).toMatchObject({p_entry_id:seat.entry_id,p_from_tournament_table_id:source.tournament_table_id,p_from_table_session_id:source.table_session_id,p_to_tournament_table_id:destination.tournament_table_id,p_to_table_session_id:destination.table_session_id,p_expected_source_revision:source.session_revision,p_expected_destination_revision:destination.session_revision,p_expected_source_epoch:source.control_epoch,p_expected_destination_epoch:destination.control_epoch});row.actualMoveButton=true;row.moveRpc=new URL(moved.url()).pathname.split('/').at(-1)!;row.seat=moveIntent.p_to_seat_number;
+   await expect(move).toContainText('Đã chuyển');await move.getByRole('button',{name:'Đóng',exact:true}).click();
+   const afterMove=await roster();expect(afterMove.flatMap(t=>t.seats).filter(s=>s.entry_id===seat.entry_id)).toHaveLength(1);const receiving=afterMove.find(t=>t.tournament_table_id===destination.tournament_table_id)!;expect(receiving.seats.find(s=>s.entry_id===seat.entry_id)).toMatchObject({player_id:player.userId,entry_no:entryNo,chip_count:20000,seat_number:row.seat});
+   const receivingSheet=await openRoster(receiving),receivedSeat=receivingSheet.getByTestId('floor-seat-row-'+row.seat);await expect(receivedSeat).toContainText(seat.display_name);await expect(receivedSeat).toContainText('Lần tham gia '+entryNo);await expect(receivedSeat).toContainText(/20[.,]000/);row.receivingSeated=true;
+   phase='bust-button-entry-'+entryNo;report();await receivedSeat.click();await receivingSheet.locator('[data-ops-action="floor.player.open_bust"]').click();const confirm=page.getByRole('alertdialog');await expect(confirm.getByRole('heading',{name:'Loại người chơi khỏi giải?',exact:true})).toBeVisible();
+   const bustedResponse=page.waitForResponse(r=>/\/rpc\/(floor_bust_player_v3|floor_operator_bust_seat_v1)$/.test(new URL(r.url()).pathname));await confirm.locator('[data-ops-action="floor.player.bust"]').click();const busted=await bustedResponse;expect(busted.ok()).toBe(true);expect((await busted.json()).ok).toBe(true);row.actualBustButton=true;row.bustRpc=new URL(busted.url()).pathname.split('/').at(-1)!;
+   const entries=await read('tournament_entries?select=id,player_id,entry_no,status,current_stack&tournament_id=eq.'+tour+'&order=entry_no');expect(entries).toHaveLength(entryNo);expect(entries.every((e:{status:string;current_stack:number})=>e.status==='busted'&&e.current_stack===0)).toBe(true);expect((await roster()).flatMap(t=>t.seats)).toHaveLength(0);
+   const emptyTable=(await roster()).find(t=>t.tournament_table_id===destination.tournament_table_id)!;const emptySheet=await openRoster(emptyTable);await expect(emptySheet.getByTestId('floor-seat-row-'+row.seat)).toContainText('Ghế trống');row.receivingEmpty=true;report();
+  }
+  phase='final-independent-conservation';report();expect(generations[0].entryId).not.toBe(generations[1].entryId);expect(generations[0].registrationId).not.toBe(generations[1].registrationId);
+  const cash=await read('cashier_buyin_movements?select=id,registration_id,amount,applied_amount&registration_id=in.('+generations.map(g=>g.registrationId).join(',')+')');cashRows=cash.length;cashTotal=cash.reduce((sum:number,m:{applied_amount:number})=>sum+Number(m.applied_amount),0);expect(cashRows).toBe(2);expect(cash.every((m:{amount:number;applied_amount:number})=>Number(m.amount)===6600000&&Number(m.applied_amount)===6600000)).toBe(true);expect(cashTotal).toBe(13200000);
+  expect(await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId)).toEqual(firstRegistration);oldRegistrationUnchanged=true;expect(await read(mainPath)).toEqual(mainBefore);mainTourUnchanged=true;
+  const board=await rpc('get_tournament_leaderboard',{p_tournament_id:tour});expect(board.itm_places).toBe(0);expect(board.players).toHaveLength(2);expect(new Set(board.players.map((p:{entry_number:number})=>p.entry_number))).toEqual(new Set([1,2]));expect(board.players.every((p:{player_id:string;chip_count:number;is_active:boolean;is_itm:boolean})=>p.player_id===player.userId&&p.chip_count===0&&!p.is_active&&!p.is_itm)).toBe(true);
+  phase='passed';report();
+ }catch(error){phase+='-failed';report();throw error;}
+});
+
 test('final current Floor Cashier prizes close over real Auth HTTP',async({page})=>{
  test.skip(process.env.LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED!=='1','Explicit isolated full34 prize-close stage only');test.setTimeout(180_000);
  const owner=await loginOwner(page),staff=(await loginFixtureStaff()).slice(0,3),api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!,tour='a3000000-0000-4000-8000-000000000005',club='a2000000-0000-4000-8000-000000000001';
  const headers={apikey:anon,Authorization:'Bearer '+owner,'Content-Type':'application/json'};
  let phase='setup',failure:{operation:string;httpStatus:number;code:string|null;messageSha256:string|null;denialSha256:string|null}|null=null,paidRows=0,prizeTotal=0,reconcileDelta:number|null=null;
  const showdownHands:{number:number;pots:number[];endings:number[]}[]=[];
+ const busyFinishAttempts:{scenario:number;attempt:number}[]=[];
  const payoutUi={loaded:false,dialogVerified:false,cancelPreservedUnpaid:false,confirmed:false,paidVisible:false};
  const payoutBrowser={route:'not-opened',pageErrorHashes:[] as string[],scopeResponses:[] as {resource:string;status:number}[],states:{} as Record<string,boolean>};
  page.on('pageerror',error=>{if(payoutBrowser.pageErrorHashes.length<5)payoutBrowser.pageErrorHashes.push(createHash('sha256').update(error.message).digest('hex'));});
@@ -2462,10 +2518,11 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
   if(['cashier_club_ids','clubs','profiles','user_roles'].includes(resource)&&payoutBrowser.scopeResponses.length<30)payoutBrowser.scopeResponses.push({resource,status:response.status()});
  });
  const timings:{operation:string;ms:number}[]=[];
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,payoutUi,payoutBrowser,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
- const request=async(operation:string,path:string,body:Record<string,unknown>,custom=headers)=>{
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,busyFinishAttempts,payoutUi,payoutBrowser,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
+ const request=async(operation:string,path:string,body:Record<string,unknown>,custom=headers,allowFinishBusy=false)=>{
   const at=performance.now(),response=await fetch(api+path,{method:'POST',headers:custom,body:JSON.stringify(body),signal:AbortSignal.timeout(10000)}),data=await response.json();
   timings.push({operation,ms:performance.now()-at});
+  if(allowFinishBusy&&operation==='record_tracker_manual_hand_v1'&&path==='/rest/v1/rpc/record_tracker_manual_hand_v1'&&response.status===200&&data?.ok===false&&data.error==='manual_finish_busy')return data;
   if(!response.ok||data.ok===false||data.success===false){
    failure={operation,httpStatus:response.status,code:typeof data.code==='string'&&/^[A-Z0-9]{5}$/.test(data.code)?data.code:null,
     messageSha256:typeof data.message==='string'?createHash('sha256').update(data.message).digest('hex'):null,
@@ -2511,7 +2568,15 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
    const pots=scenario===1?[{amount:200,eligible_player_ids:[bb.player_id]}]:scenario===2?[{amount:59700,eligible_player_ids:ranked.map(p=>p.player_id)},{amount:200,eligible_player_ids:ranked.slice(1).map(p=>p.player_id)}]:[{amount:300,eligible_player_ids:ranked.map(p=>p.player_id)},{amount:200,eligible_player_ids:ranked.slice(1).map(p=>p.player_id)}];
    hand=await handRead();const payload={players:frozen.map(p=>({...p,ending_stack:endings.get(p.player_id)!,is_eliminated:endings.get(p.player_id)===0,side_pots:[],hole_cards:scenario===1?[]:cards.get(p.player_id)})),actions,community_cards:board,side_pots:pots,pot_size:pots.reduce((n,p)=>n+p.amount,0),hand_time:hand.hand_time};
    const intent={actor_id:ownerId,request_id:crypto.randomUUID(),tournament_id:tour,tournament_table_id:table.tournament_table_id,hand_id:hand.id,table_session_id:table.table_session_id,control_epoch:table.control_epoch,source_revision:hand.source_revision,payload};
-   const finished=await rpc('record_tracker_manual_hand_v1',{p_intent:intent});expect(finished.ok).toBe(true);expect(finished.starting_total).toBe(60000);expect(finished.ending_total).toBe(60000);expect(await rpc('record_tracker_manual_hand_v1',{p_intent:intent})).toEqual(finished);expect(await rpc('get_tracker_manual_finish_receipt_v1',{p_intent:intent})).toEqual(finished);
+   const frozenFinish={p_intent:intent},frozenWire=JSON.stringify(frozenFinish);let finished;
+   for(let attempt=1;attempt<=3;attempt++){
+    expect(JSON.stringify(frozenFinish)).toBe(frozenWire);finished=await request('record_tracker_manual_hand_v1','/rest/v1/rpc/record_tracker_manual_hand_v1',frozenFinish,headers,true);
+    if(finished.ok!==false)break;
+    expect(finished.error).toBe('manual_finish_busy');busyFinishAttempts.push({scenario,attempt});report();
+    if(attempt<3)await new Promise(resolve=>setTimeout(resolve,50));
+    else failure={operation:'record_tracker_manual_hand_v1',httpStatus:200,code:null,messageSha256:null,denialSha256:createHash('sha256').update('manual_finish_busy').digest('hex')};
+   }
+   expect(finished.ok).toBe(true);expect(finished.starting_total).toBe(60000);expect(finished.ending_total).toBe(60000);expect(await rpc('record_tracker_manual_hand_v1',{p_intent:intent})).toEqual(finished);expect(await rpc('get_tracker_manual_finish_receipt_v1',{p_intent:intent})).toEqual(finished);
    expect((await handRead()).status).toBe('completed');const committed=await read('hand_players?select=player_id,ending_stack&hand_id=eq.'+hand.id);for(const p of committed)expect(p.ending_stack).toBe(endings.get(p.player_id));
    const seats=(await roster())[0].seats;expect(seats.reduce((n,p)=>n+p.chip_count,0)).toBe(60000);expect(seats).toHaveLength(scenario===3?1:3);for(const p of seats)expect(p.chip_count).toBe(endings.get(p.player_id));showdownHands.push({number,pots:pots.map(p=>p.amount),endings:[...endings.values()].sort((a,b)=>a-b)});
   }
