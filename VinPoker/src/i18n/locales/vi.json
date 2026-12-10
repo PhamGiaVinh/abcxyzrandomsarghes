@@ -1,4 +1,5 @@
 {
+  "rankingFinalization": {"confirm":"Chốt thứ hạng","note":"Chốt thứ hạng để thu ngân nhận danh sách trả thưởng.","pending":"Yêu cầu chốt thứ hạng chưa có kết quả xác minh. Hãy kiểm tra yêu cầu đã lưu.","recorded":"Đã chốt thứ hạng chính thức. Thu ngân có thể đối chiếu và ghi nhận trả thưởng."},
   "ownerDigest": {
     "ai": {
       "title": "Nhận xét AI",

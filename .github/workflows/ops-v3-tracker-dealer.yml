@@ -21,6 +21,13 @@ on:
       - "VinPoker/tests/opsTrackerDealer/**"
       - "VinPoker/src/components/cashier/tournament-live/TournamentLiveView.tsx"
       - "VinPoker/src/components/cashier/tournament-live/ClockPanel*"
+      - "VinPoker/src/components/cashier/tournament-live/LeaderboardPanel*"
+      - "VinPoker/src/components/cashier/tournament-live/TournamentRankingReviewPanel*"
+      - "VinPoker/src/components/cashier/tournament-live/CloseReportDialog*"
+      - "VinPoker/src/lib/tournamentResultsFinalization*"
+      - "VinPoker/src/lib/tournamentRankingReview*"
+      - "VinPoker/src/lib/feltLifecycleReadiness*"
+      - "VinPoker/tests/cashier/results424.intent.test.mjs"
       - "VinPoker/src/components/LiveStateEditor*"
       - "VinPoker/src/components/floor/TournamentLifecycleControls*"
       - "VinPoker/src/lib/tournament/clockControlState*"
@@ -122,6 +129,12 @@ jobs:
           tests/viewerHub/tournamentLiveViewBlindContext.test.tsx
           tests/viewerHub/tournamentLiveViewInitialization.test.tsx
           src/components/cashier/tournament-live/ClockPanel.readScope.test.tsx
+          src/components/cashier/tournament-live/LeaderboardPanel.entries.test.tsx
+          src/components/cashier/tournament-live/TournamentRankingReviewPanel.test.tsx
+          src/components/cashier/tournament-live/CloseReportDialog.readiness.test.tsx
+          src/lib/tournamentRankingReview.test.ts
+          src/lib/feltLifecycleReadiness.test.ts
+          src/lib/feltLifecycleReadiness.rpcClient.test.ts
           src/lib/tournament/clockControlState.test.ts
           src/pages/ops/OpsTournamentCockpit.clockScope.test.tsx
           src/pages/TrackerDashboard.test.tsx
@@ -163,6 +176,10 @@ jobs:
           src/components/chip-ops/BankAuditTab.test.tsx
           src/lib/chipOpsMetrics.test.ts
           --maxWorkers=1 --minWorkers=1
+
+      - name: Test official-results intent and receipt scope
+        working-directory: VinPoker
+        run: node --experimental-strip-types --test tests/cashier/results424.intent.test.mjs
 
       - name: Test History read recovery callbacks and inventory
         working-directory: VinPoker

@@ -224,3 +224,28 @@ it('refreshes the same authenticated TV on tournament Broadcast without legacy c
  act(()=>onChanged({payload:{tournamentId:a,components:['clock']}}));
  await waitFor(()=>expect(result.current.data?.status).toBe('finished'),{timeout:4000});
 });
+
+it('refreshes a rejoined TV before the delayed metadata verification',async()=>{
+ vi.useFakeTimers();state.broadcast=true;
+ const random=vi.spyOn(Math,'random').mockReturnValue(0.9999);
+ const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ let onStatus!:(status:string)=>void,running=true;
+ const channel={on:vi.fn(()=>channel),subscribe:vi.fn(callback=>{onStatus=callback;return channel;})};
+ state.client.channel=vi.fn(()=>channel);
+ state.rpc.mockImplementation((name:string,args:{p_tournament_id:string})=>Promise.resolve(name==='get_tournament_clock'
+  ?{data:{remaining_seconds:600,is_running:running},error:null}
+  :{data:{tournament_id:args.p_tournament_id,counts,average_stack:20000,prize_pool:0},error:null}));
+ try{
+  const {result}=renderHook(()=>useTournamentTvDataCore(a,{userId:'owner',authLoading:false}));
+  await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+  expect(result.current.state).toBe('ready');
+  act(()=>onStatus('SUBSCRIBED'));
+  await act(async()=>{await vi.advanceTimersByTimeAsync(2500);});
+  expect(result.current.data?.isRunning).toBe(true);
+  const before=state.rpc.mock.calls.filter(([name])=>name==='get_tournament_clock').length;
+  running=false;act(()=>{onStatus('CLOSED');onStatus('SUBSCRIBED');});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(2500);});
+  expect(state.rpc.mock.calls.filter(([name])=>name==='get_tournament_clock').length).toBeGreaterThan(before);
+  expect(result.current.data?.isRunning).toBe(false);
+ }finally{await act(async()=>cleanup());random.mockRestore();visibility.mockRestore();}
+});
