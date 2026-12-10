@@ -1559,7 +1559,7 @@ CLOCK_CANDIDATE_PREFLIGHT
     node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-tv-summary-reader.sql" --restore-tv-summary-reader
     { printf "SET vinpoker.isolated_tv_reader='current-summary31-220';\n"; cat "$test_root/floor-tv-summary-reader.sql"; } | \
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
-    echo 'TV_READ_SCHEMA_PROOF: exact31 authenticated summary plus canonical220 shared pool; private participation and existing guards unchanged before299'
+    echo 'TV_READ_SCHEMA_PROOF: canonical31 summary,210 nullable event GTD with both integrity guards,and220 shared pool; private participation unchanged before299'
   fi
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
     <"$repo_root/supabase/migrations/20270128000299_participation_bagged_read_classification_v1.sql"

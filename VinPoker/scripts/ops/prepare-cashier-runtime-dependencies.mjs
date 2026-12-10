@@ -12,8 +12,14 @@ const restoreTvSummary = process.argv[3] === '--restore-tv-summary-reader';
 assert.ok(process.argv.length === 3 || (process.argv.length === 4 && (restoreClockPre32 || restoreFloorV6 || restoreTvSummary)), 'unsupported dependency mode');
 if (restoreTvSummary) {
   const source31=readFileSync(new URL('../../supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
+  const source210=readFileSync(new URL('../../supabase/migrations/20270128000210_main_event_shared_create_config_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
   const source220=readFileSync(new URL('../../supabase/migrations/20270128000220_tournament_tv_pool_shared_projection_v1.sql',import.meta.url),'utf8').replaceAll('\r','');
+  assert.equal(createHash('sha256').update(source210).digest('hex'),'253002707e87fb7cc310c49dcd63343d5808f65f7769d50de40d0b3a1d5058ae','canonical210 source drift');
   assert.equal(createHash('sha256').update(source220).digest('hex'),'4a2052deddd7d4460895afd76861ef139b4f09c7661e5db4cd4faa384c812f1d','canonical220 source drift');
+  const eventStart=source210.indexOf('ALTER TABLE public.tournament_events ADD COLUMN guarantee_amount numeric;'),eventEnd=source210.indexOf('\nDO $patch$',eventStart);
+  assert(eventStart>=0&&eventEnd>eventStart,'canonical210 read metadata/guards boundary');
+  const eventReadMetadata=source210.slice(eventStart,eventEnd).trim();
+  assert(eventReadMetadata.includes('CREATE TRIGGER main_event_guarantee_frozen210')&&eventReadMetadata.includes('CREATE TRIGGER main_event_registration_parent210'),'canonical210 integrity guards missing');
   const summaries=[...source31.matchAll(/CREATE OR REPLACE FUNCTION public\.get_tournament_participation_counts_v1\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g)];
   const pools=[...source220.matchAll(/CREATE FUNCTION floor_private\.tournament_tv_pool_v1\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g)];
   assert.equal(summaries.length,1);assert.equal(pools.length,1);
@@ -34,17 +40,24 @@ if (restoreTvSummary) {
      OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
      OR to_regprocedure('public.get_tournament_participation_counts_v1(uuid)') IS NOT NULL
      OR to_regprocedure('floor_private.tournament_tv_pool_v1(uuid)') IS NOT NULL
+     OR EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.tournament_events'::regclass AND attname='guarantee_amount' AND NOT attisdropped)
+     OR to_regprocedure('private.guard_main_event_guarantee210()') IS NOT NULL
+     OR to_regprocedure('private.lock_main_event_registration210()') IS NOT NULL
+     OR EXISTS(SELECT 1 FROM pg_trigger WHERE tgname IN ('main_event_guarantee_frozen210','main_event_registration_parent210'))
+     OR EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='public.tournament_events'::regclass AND conname='tournament_events_guarantee_amount_v1_check')
      OR (SELECT md5(replace(prosrc,chr(13),'')) FROM pg_proc WHERE oid='floor_private.tournament_participation_v1(uuid)'::regprocedure) IS DISTINCT FROM 'b9624adaa8d7bb35713917486c40fe67'
      THEN RAISE EXCEPTION 'isolated_tv_summary_dependency_collision_or_drift';END IF;
      IF to_regprocedure('public.is_club_dealer_control(uuid,uuid)') IS NULL
        OR to_regprocedure('public.is_club_floor(uuid,uuid)') IS NULL
        OR to_regprocedure('public.is_club_tracker(uuid,uuid)') IS NULL
        OR to_regprocedure('public.is_club_cashier(uuid,uuid)') IS NULL
+       OR to_regclass('public.multi_day_qualification_rules_v1') IS NULL
        OR (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('public.multi_day_payout_finalizations_v1') AND NOT attisdropped
         AND ((attname IN ('club_id','event_id','final_tournament_id') AND atttypid='uuid'::regtype)
           OR (attname IN ('direct_pool_vnd','recorded_overlay_vnd') AND atttypid='bigint'::regtype)))<>5
      THEN RAISE EXCEPTION 'isolated_tv_summary_read_dependency_missing';END IF;
     END $$;`,
+    eventReadMetadata,
     pool,'ALTER FUNCTION floor_private.tournament_tv_pool_v1(uuid) OWNER TO postgres;',
     'REVOKE ALL ON FUNCTION floor_private.tournament_tv_pool_v1(uuid) FROM PUBLIC,anon,authenticated,service_role;',
     finalSummary,'ALTER FUNCTION public.get_tournament_participation_counts_v1(uuid) OWNER TO postgres;',
@@ -54,9 +67,13 @@ if (restoreTvSummary) {
       OR has_function_privilege('anon','public.get_tournament_participation_counts_v1(uuid)','EXECUTE')
       OR has_function_privilege('service_role','public.get_tournament_participation_counts_v1(uuid)','EXECUTE')
       OR NOT has_function_privilege('authenticated','public.get_tournament_participation_counts_v1(uuid)','EXECUTE')
+      OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='public.tournament_events'::regclass AND attname='guarantee_amount' AND atttypid='numeric'::regtype AND NOT attnotnull AND NOT attisdropped)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgname IN ('main_event_guarantee_frozen210','main_event_registration_parent210') AND NOT tgisinternal)<>2
+      OR has_function_privilege('authenticated','private.guard_main_event_guarantee210()','EXECUTE')
+      OR has_function_privilege('authenticated','private.lock_main_event_registration210()','EXECUTE')
      THEN RAISE EXCEPTION 'isolated_tv_summary_contract_drift';END IF;END $$;`,'COMMIT;'];
   writeFileSync(output,statements.join('\n')+'\n',{mode:0o600});
-  console.log('EXACT_TV_SUMMARY31_220_READERS_PREPARED');
+  console.log('EXACT_TV_READERS31_210_220_PREPARED');
   process.exit(0);
 }
 if (restoreFloorV6) {
