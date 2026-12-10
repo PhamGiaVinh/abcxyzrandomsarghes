@@ -3,7 +3,8 @@ set -euo pipefail
 umask 077
 repo_root="$(pwd)"
 node --test "$repo_root/supabase/pending-tests/cashier-tour-edge-failure.test.mjs" \
-  "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.test.mjs"
+  "$repo_root/scripts/ops/prepare-registration-runtime-dependencies.test.mjs" \
+  "$repo_root/scripts/ops/prepare-results-runtime-dependencies.test.mjs"
 schema_dir="${SCHEMA_ARTIFACT_DIRECTORY:-}"
 schema_mode="${CASHIER_SCHEMA_MODE:-pre03}"
 realtime_mode="${LOCAL_OPERATIONS_REALTIME:-0}"
@@ -1746,6 +1747,10 @@ CLOSE_PRIZE_CANDIDATE_PATH
     node "$repo_root/scripts/ops/prepare-manual-cards-runtime-dependencies.mjs" "$test_root/manual-cards-dependencies.sql"
     { printf '%s\n' "SET vinpoker.isolated_manual_cards='current-http-showdown-only';"; cat "$test_root/manual-cards-dependencies.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    node "$repo_root/scripts/ops/prepare-results-runtime-dependencies.mjs" "$test_root/results-runtime-dependencies.sql"
+    { printf '%s\n' "SET vinpoker.isolated_results_fixture='current-auth-ranking-425';"; cat "$test_root/results-runtime-dependencies.sql"; } |
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    echo 'RANKING_DEPENDENCY_PROOF: exact guarded123/180/181/182/296/424/425 before paid-prize close supplement; no migration ledger repair or historical baseline substitution'
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$(cat "$test_root/close-prize-candidate-path")"
     if [[ "$operations_candidate_probe" == 1 ]]; then
       node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/tracker-readers.sql" --restore-tracker-readers
@@ -2921,6 +2926,28 @@ PRIZE_CLOSE_FRESH_FIXTURE
   fi
   [[ "$prize_close_status" == 0 ]]
   [[ "$prize_observer_stop_status" == 0 && "$prize_observer_status" == 0 ]]
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'RANKING_COMMITTED_RECEIVER_AUDIT'
+DO $$ DECLARE tour uuid:='a3000000-0000-4000-8000-000000000005';receipt floor_private.tournament_results_receipts424%ROWTYPE;review floor_private.tournament_ranking_reviews296%ROWTYPE;official jsonb;
+BEGIN
+ IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-operational-schema-fence-disposable'
+ OR NOT EXISTS(SELECT 1 FROM public.tournaments WHERE id=tour AND club_id='a2000000-0000-4000-8000-000000000001' AND name='Canonical paid prize TEST')
+ THEN RAISE EXCEPTION 'ranking_receiver_audit_requires_owned_fixture';END IF;
+ SELECT * INTO STRICT receipt FROM floor_private.tournament_results_receipts424 WHERE tournament_id=tour;
+ SELECT * INTO STRICT review FROM floor_private.tournament_ranking_reviews296 WHERE tournament_id=tour;
+ SELECT jsonb_agg(id ORDER BY finished_place) INTO official FROM public.tournament_entries WHERE tournament_id=tour;
+ IF receipt.actor_id IS DISTINCT FROM review.actor_id OR receipt.review_request_id IS DISTINCT FROM review.request_id OR receipt.source_hash IS DISTINCT FROM review.source_hash
+ OR receipt.club_id IS DISTINCT FROM 'a2000000-0000-4000-8000-000000000001'::uuid
+ OR receipt.result->'ordered_entry_ids' IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
+ OR official IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
+ OR (SELECT array_agg(finished_place ORDER BY finished_place) FROM public.tournament_entries WHERE tournament_id=tour) IS DISTINCT FROM ARRAY[1,2,3]
+ OR (SELECT count(*) FROM public.tournament_prize_payments WHERE tournament_id=tour AND status='paid' AND prize_amount=18000000)<>1
+ OR (SELECT count(*) FROM public.tournament_prize_payments WHERE tournament_id=tour)<>1
+ OR (SELECT count(*) FROM public.tournament_close_report WHERE tournament_id=tour)<>1
+ THEN RAISE EXCEPTION 'ranking_receiver_committed_rows_mismatch';END IF;
+END $$;
+SELECT 'RANKING_RECEIVER_AUDIT: exact reviewed order,one immutable results receipt,one paid prize,one close report';
+RANKING_COMMITTED_RECEIVER_AUDIT
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-prize-close-http.json" "$source_sha" <<'FINAL_PRIZE_CLOSE_RECEIPT'
 import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.failure,null);assert.equal(r.paidRows,1);assert.equal(r.prizeTotal,18000000);assert.equal(r.reconcileDelta,0);assert.equal(r.qualification,false);
