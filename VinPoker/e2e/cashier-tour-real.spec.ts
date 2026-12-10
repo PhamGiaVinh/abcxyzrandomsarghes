@@ -2641,13 +2641,14 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
     const roleReceipt={kind:'ACTUAL_DEDICATED_FLOOR_TRACKER_READ_UI',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,
      phase:'started',tournamentId:tour,clubId:club,physical:changed.game_table_id,logical:changed.tournament_table_id,
      session:changed.table_session_id,epoch:changed.control_epoch,
-     actors:[] as {role:string;userId:string;floor:boolean;tracker:boolean;contextRead:boolean;rosterRead:boolean;visible:boolean;floorLink:boolean;manualCardHint:boolean|null;startDeniedVisible:boolean;foreignDenied:boolean}[],
+     actors:[] as {role:string;userId:string;floor:boolean;tracker:boolean;contextRead:boolean;rosterRead:boolean;visible:boolean;floorLink:boolean;manualCardHint:boolean|null;normalModeVisible:boolean;trackerModeEnabled:boolean;startControlAbsent:boolean;writerContextRead:boolean;writerContextHttpStatus:number|null;foreignDenied:boolean}[],
      rosterUnchanged:false,handsUnchanged:false,qualification:false,productionChanged:false,
      limits:'Dedicated real Auth TEST actors; read scope, UI receiving tuple and capability hints only. Empty table, no hand writer authorization, occupied hand, revocation, concurrency or hosted qualification.'};
     const roleReport=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-dedicated-role-ui-http.json'),JSON.stringify(roleReceipt,null,2));roleReport();
     const roleActors=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_DEDICATED_ROLES_FILE!,'utf8')) as {role:string;userId:string;clubId:string;email:string;password:string}[];
     expect(roleActors.map(a=>a.role)).toEqual(['floor','tracker','foreign_tracker']);expect(new Set(roleActors.map(a=>a.userId)).size).toBe(3);
     for(const actor of roleActors){
+     roleReceipt.phase='actor:'+actor.role;roleReport();
      expect([player.userId,...await read('clubs?select=owner_id&id=eq.'+club).then((rows:{owner_id:string}[])=>rows.map(r=>r.owner_id))]).not.toContain(actor.userId);
      const auth=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({email:actor.email,password:actor.password}),signal:AbortSignal.timeout(10000)});
      expect(auth.ok,'dedicated real Auth login').toBe(true);const session=await auth.json();expect(session.user.id).toBe(actor.userId);expect(typeof session.access_token).toBe('string');
@@ -2655,7 +2656,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
      const floor=await call('is_club_floor',{_user_id:actor.userId,_club_id:club}),tracker=await call('is_club_tracker',{_user_id:actor.userId,_club_id:club});
      expect(floor).toBe(actor.role==='floor');expect(tracker).toBe(actor.role==='tracker');
      expect(await call('is_club_tracker',{_user_id:actor.userId,_club_id:actor.clubId})).toBe(actor.role!=='floor');
-     const result={role:actor.role,userId:actor.userId,floor,tracker,contextRead:false,rosterRead:false,visible:false,floorLink:false,manualCardHint:null as boolean|null,startDeniedVisible:false,foreignDenied:false};roleReceipt.actors.push(result);roleReport();
+     const result={role:actor.role,userId:actor.userId,floor,tracker,contextRead:false,rosterRead:false,visible:false,floorLink:false,manualCardHint:null as boolean|null,normalModeVisible:false,trackerModeEnabled:false,startControlAbsent:false,writerContextRead:false,writerContextHttpStatus:null as number|null,foreignDenied:false};roleReceipt.actors.push(result);roleReport();
      const rosterArgs={p_tournament_id:tour,p_tournament_table_id:changed.tournament_table_id,p_table_session_id:changed.table_session_id,p_expected_epoch:changed.control_epoch};
      if(actor.role==='foreign_tracker'){
       expect(await call('get_tracker_hand_input_tables_v4',{p_tournament_id:tour})).toEqual({ok:false,error:'actor_not_allowed'});
@@ -2684,11 +2685,21 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
       result.contextRead=true;result.manualCardHint=table.can_manual_cards;roleReport();
       const rosterMatch=(r:Response)=>/\/rpc\/get_tracker_roster_(snapshot_v2|with_portraits_v1)$/.test(new URL(r.url()).pathname)&&r.request().postDataJSON()?.p_tournament_table_id===changed.tournament_table_id;
       await expect.poll(()=>replies.some(rosterMatch),{timeout:10000}).toBe(true);const rosterResponse=replies.find(rosterMatch)!;expect(rosterResponse.ok()).toBe(true);expect(rosterResponse.request().postDataJSON()).toMatchObject(rosterArgs);
-      const snapshot=await rosterResponse.json();expect(snapshot).toMatchObject({ok:true,tournament_table_id:changed.tournament_table_id,table_session_id:changed.table_session_id,control_epoch:changed.control_epoch});expect(snapshot.seats).toHaveLength(table.max_seats);expect(snapshot.seats.every((s:{seat:unknown})=>s.seat===null)).toBe(true);result.rosterRead=true;
-      await expect(receivingPage.getByText(table.table_name,{exact:true}).first()).toBeVisible();await expect(receivingPage.getByText(/^Chưa bắt đầu ·/).first()).toBeVisible();result.visible=true;
-      if(actor.role==='floor'){await expect(receivingPage.getByText('Cần quyền Tracker của CLB để bắt đầu hand; quyền Floor không bao gồm thao tác này.',{exact:true})).toBeVisible();result.startDeniedVisible=true;}
+      const snapshot=await rosterResponse.json();expect(snapshot).toMatchObject({ok:true,tournament_table_id:changed.tournament_table_id,table_session_id:changed.table_session_id,control_epoch:changed.control_epoch});expect(snapshot.seats).toHaveLength(table.max_seats);expect(snapshot.seats.every((s:{seat:unknown})=>s.seat===null)).toBe(true);result.rosterRead=true;roleReport();
+      await expect(receivingPage.getByText(table.table_name,{exact:true}).first()).toBeVisible();await expect(receivingPage.getByText(/^Chưa bắt đầu ·/).first()).toBeVisible();result.visible=true;roleReport();
+      const modebar=receivingPage.getByRole('navigation',{name:'Chế độ bàn Dealer',exact:true}),trackerButton=modebar.getByRole('button',{name:'Tracker',exact:true});
+      if(actor.role==='floor'){
+       await expect(trackerButton).toBeDisabled();await expect(modebar.getByRole('button',{name:'Thường',exact:true})).toHaveAttribute('aria-pressed','true');await expect(receivingPage.getByRole('heading',{name:'Chế độ thường',exact:true})).toBeVisible();result.normalModeVisible=true;
+       await expect(receivingPage.getByRole('button',{name:'Bắt đầu Hand',exact:true,includeHidden:true})).toHaveCount(0);result.startControlAbsent=true;
+      }else{
+       const authorityMatch=(r:Response)=>new URL(r.url()).pathname.endsWith('/rpc/validate_tracker_table_writer_context_v3')&&r.request().postDataJSON()?.p_tournament_table_id===changed.tournament_table_id;
+       await expect.poll(()=>replies.some(authorityMatch),{timeout:10000}).toBe(true);const authorityResponse=replies.find(authorityMatch)!;result.writerContextHttpStatus=authorityResponse.status();roleReport();expect(authorityResponse.ok()).toBe(true);
+       expect(authorityResponse.request().postDataJSON()).toEqual({p_tournament_id:tour,p_tournament_table_id:changed.tournament_table_id,p_table_session_id:changed.table_session_id,p_control_epoch:changed.control_epoch});
+       expect(await authorityResponse.json()).toMatchObject({ok:true,tournament_id:tour,tournament_table_id:changed.tournament_table_id,table_session_id:changed.table_session_id,control_epoch:changed.control_epoch});result.writerContextRead=true;roleReport();
+       await expect(trackerButton).toBeEnabled();await expect(trackerButton).toHaveAttribute('aria-pressed','true');await expect(receivingPage.getByRole('button',{name:'Bắt đầu Hand',exact:true})).toBeVisible();result.trackerModeEnabled=true;
+      }
       roleReport();
-     }finally{await receiver.close();}
+     }catch(error){roleReceipt.phase='actor:'+actor.role+'-failed';roleReport();throw error;}finally{roleReport();await receiver.close();}
     }
     expect(await roster()).toEqual(modeAfter);roleReceipt.rosterUnchanged=true;expect(await read(mapHandsPath)).toEqual(mapHandsBefore);roleReceipt.handsUnchanged=true;roleReceipt.phase='passed';roleReport();
    }

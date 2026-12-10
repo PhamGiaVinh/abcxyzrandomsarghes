@@ -18,7 +18,11 @@ for(const actor of r.actors){
  assert.equal(actor.foreignDenied,actor.role==='foreign_tracker');
  for(const key of ['contextRead','rosterRead','visible'])assert.equal(actor[key],actor.role!=='foreign_tracker');
  assert.equal(actor.floorLink,actor.role==='floor');
- assert.equal(actor.startDeniedVisible,actor.role==='floor');
+ assert.equal(actor.normalModeVisible,actor.role==='floor');
+ assert.equal(actor.startControlAbsent,actor.role==='floor');
+ assert.equal(actor.trackerModeEnabled,actor.role==='tracker');
+ assert.equal(actor.writerContextRead,actor.role==='tracker');
+ assert.equal(actor.writerContextHttpStatus,actor.role==='tracker'?200:null);
  assert.equal(actor.manualCardHint,actor.role==='foreign_tracker'?null:actor.role==='tracker');
 }
 assert.equal(r.rosterUnchanged,true);assert.equal(r.handsUnchanged,true);

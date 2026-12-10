@@ -2886,6 +2886,7 @@ fi
 if [[ "$prize_close_probe" == 1 ]]; then loaded_phase_checkpoint prize-end; fi
 if [[ "$schema_mode" == current && "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
   loaded_phase_checkpoint two-entry-ui-start
+  cp "$test_root/dedicated-role-preflight.json" "$repo_root/output/operations-latency/dedicated-role-preflight.json"
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'TWO_ENTRY_UI_FRESH_FIXTURE'
 BEGIN;
 DO $$ BEGIN
