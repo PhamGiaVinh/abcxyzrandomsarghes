@@ -16,8 +16,23 @@ if (restoreModeBoundary) {
   // public writer. Keep every source49 predecessor check and trigger intact.
   const files=[['20270128000013_floor_mode_request_safe_boundary_v1.sql','b51c368af39a77998bde295d8577a048af0df3895811885f59c2d117c34b151d'],['20270128000049_floor_mode_tombstone_guard_v1.sql','eabbd6af0738a10d3a492b5e26c173b7e3c4fa3fc0c819ff4df2d06d433586a7']];
   const bodies=files.map(([file,hash])=>{const source=readFileSync(new URL('../../supabase/migrations/'+file,import.meta.url),'utf8').replaceAll('\r','');assert.equal(createHash('sha256').update(source).digest('hex'),hash,'canonical mode source drift');assert.equal((source.match(/^BEGIN;$/gm)||[]).length,1);assert.equal((source.match(/^COMMIT;$/gm)||[]).length,1);return source.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'');});
-  const sql=`BEGIN;SET LOCAL lock_timeout='5s';SET LOCAL statement_timeout='30s';
-DO $$ BEGIN
+  const tableStart=bodies[0].indexOf('CREATE TABLE floor_private.table_mode_requests_v1 ('),functionsStart=bodies[0].indexOf('CREATE FUNCTION floor_private.resolve_table_mode_request_v1(');
+  assert(tableStart>=0&&functionsStart>tableStart,'canonical mode prefix boundary drift');
+  assert.equal(createHash('sha256').update(bodies[0].slice(tableStart,functionsStart).trim()).digest('hex'),'ec5161591e98e6a71a4ee3cbca17e534cf02b2b56e24709604cd6a74a7aa8fda','registration mode prefix drift');
+  const modeFunctions=bodies[0].slice(functionsStart);
+  const modeTableCatalogQuery=String.raw`WITH target AS(SELECT * FROM pg_class WHERE oid=to_regclass('floor_private.table_mode_requests_v1')),doc AS(
+ SELECT jsonb_build_object('kind',t.relkind,'persistence',t.relpersistence,'ownerPostgres',t.relowner='postgres'::regrole,
+ 'rls',t.relrowsecurity,'forceRls',t.relforcerowsecurity,'options',t.reloptions,'replicaIdentity',t.relreplident,
+ 'nonOwnerGrants',(SELECT count(*) FROM aclexplode(coalesce(t.relacl,acldefault('r',t.relowner)))a WHERE a.grantee<>t.relowner),
+ 'apiPrivileges',(SELECT jsonb_agg(jsonb_build_array(role,has_table_privilege(role,t.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) ORDER BY role)FROM unnest(ARRAY['anon','authenticated','service_role'])role),
+ 'columns',(SELECT jsonb_agg(jsonb_build_array(a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attidentity,a.attgenerated,pg_get_expr(d.adbin,d.adrelid)) ORDER BY a.attnum)FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE a.attrelid=t.oid AND a.attnum>0 AND NOT a.attisdropped),
+ 'constraints',(SELECT jsonb_agg(jsonb_build_array(c.conname,c.contype,c.condeferrable,c.condeferred,c.convalidated,pg_get_constraintdef(c.oid)) ORDER BY c.conname)FROM pg_constraint c WHERE c.conrelid=t.oid),
+ 'indexes',(SELECT jsonb_agg(jsonb_build_array(i.relname,x.indisvalid,x.indisready,x.indisunique,pg_get_indexdef(i.oid)) ORDER BY i.relname)FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid WHERE x.indrelid=t.oid),
+ 'policies',(SELECT count(*)FROM pg_policy p WHERE p.polrelid=t.oid),
+ 'userTriggers',(SELECT count(*)FROM pg_trigger g WHERE g.tgrelid=t.oid AND NOT g.tgisinternal)) AS metadata FROM target t)
+ SELECT md5(metadata::text) FROM doc`;
+  const sql=`BEGIN;SET LOCAL search_path='';SET LOCAL lock_timeout='5s';SET LOCAL statement_timeout='30s';
+DO $$ DECLARE mode_catalog text;BEGIN
  RAISE NOTICE 'FLOOR_MODE_PREFLIGHT %',jsonb_build_object(
   'userIsPostgres',current_user='postgres','databaseIsPostgres',current_database()='postgres',
   'settingMatches',current_setting('vinpoker.isolated_mode_restore',true) IS NOT DISTINCT FROM 'canonical13-49',
@@ -33,13 +48,21 @@ DO $$ BEGIN
  OR current_setting('vinpoker.isolated_mode_restore',true) IS DISTINCT FROM 'canonical13-49'
  OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
  OR to_regclass('ops_load_fixture_v1.schema_fence') IS NOT NULL
- OR to_regclass('floor_private.table_mode_requests_v1') IS NOT NULL
+ OR to_regclass('floor_private.table_mode_requests_v1') IS NULL
  OR to_regclass('floor_private.table_mode_retry_cursor_v1') IS NOT NULL
  OR to_regprocedure('public.floor_request_table_control_mode_v4(uuid,uuid,text,bigint,bigint,uuid)') IS NOT NULL
  OR to_regprocedure('public.floor_get_table_control_mode_request_v1(uuid,uuid)') IS NOT NULL
  OR to_regprocedure('public.floor_cancel_table_control_mode_request_v1(uuid,uuid,uuid)') IS NOT NULL
- THEN RAISE EXCEPTION 'isolated_mode_restore_scope_or_collision';END IF;END $$;
-${bodies.join('\n')}
+ THEN RAISE EXCEPTION 'isolated_mode_restore_scope_or_collision';END IF;
+ -- Current registration bootstrap owns the exact table-only prefix. Validate
+ -- and retain it; never replay its CREATE TABLE or replace existing history.
+ LOCK TABLE floor_private.table_mode_requests_v1 IN SHARE MODE;
+ EXECUTE $mode_catalog$${modeTableCatalogQuery}$mode_catalog$ INTO mode_catalog;
+ RAISE NOTICE 'FLOOR_MODE_TABLE_PREFLIGHT %',jsonb_build_object('catalogMd5',mode_catalog,'empty',NOT EXISTS(SELECT 1 FROM floor_private.table_mode_requests_v1));
+ IF mode_catalog IS DISTINCT FROM '9fbf9938530e6af1362e7869c6159c14'
+ OR EXISTS(SELECT 1 FROM floor_private.table_mode_requests_v1) THEN RAISE EXCEPTION 'isolated_mode_existing_table_preimage_drift';END IF;
+END $$;
+${modeFunctions}\n${bodies[1]}
 DO $$ DECLARE signature text;BEGIN
  FOR signature IN SELECT unnest(ARRAY['public.floor_request_table_control_mode_v4(uuid,uuid,text,bigint,bigint,uuid)','public.floor_get_table_control_mode_request_v1(uuid,uuid)','public.floor_cancel_table_control_mode_request_v1(uuid,uuid,uuid)']) LOOP
   IF NOT has_function_privilege('authenticated',signature,'EXECUTE') OR has_function_privilege('anon',signature,'EXECUTE') OR has_function_privilege('service_role',signature,'EXECUTE') THEN RAISE EXCEPTION 'isolated_mode_restore_acl_drift';END IF;
