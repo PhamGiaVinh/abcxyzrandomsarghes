@@ -2855,7 +2855,7 @@ TWO_ENTRY_UI_FRESH_FIXTURE
   LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
 import assert from'node:assert/strict';import{readFileSync}from'node:fs';
-const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.equal(r.qualification,false);
+const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.deepEqual(r.trackerReceiving,{actualRpc:true,desktop:true,mobile:true,rows:2,httpStatus:200});assert.equal(r.qualification,false);
 TWO_ENTRY_UI_RECEIPT
   loaded_phase_checkpoint two-entry-ui-end
 fi
