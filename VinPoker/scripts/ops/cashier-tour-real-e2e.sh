@@ -2886,7 +2886,7 @@ fi
 if [[ "$prize_close_probe" == 1 ]]; then loaded_phase_checkpoint prize-end; fi
 if [[ "$schema_mode" == current && "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
   loaded_phase_checkpoint two-entry-ui-start
-  cp "$test_root/dedicated-role-preflight.json" "$repo_root/output/operations-latency/dedicated-role-preflight.json"
+  cp "$test_root/dedicated-role-preflight.json" "$repo_root/output/operations-latency/dedicated-role-preflight-http.json"
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'TWO_ENTRY_UI_FRESH_FIXTURE'
 BEGIN;
 DO $$ BEGIN
@@ -2932,7 +2932,7 @@ TWO_ENTRY_UI_RECEIPT
   docker exec -i "$db_container" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
     -v actors="$(jq -c 'map({role,userId,clubId,grantor})' "$test_root/dedicated-roles-private.json")" -v setup=0 \
     <"$repo_root/supabase/pending-tests/cashier_dedicated_role_fixture.sql" \
-    >"$repo_root/output/operations-latency/dedicated-role-postflight.json"
+    >"$repo_root/output/operations-latency/dedicated-role-postflight-http.json"
   loaded_phase_checkpoint two-entry-ui-end
 fi
 if [[ "$operations_candidate_probe" == 1 ]]; then
