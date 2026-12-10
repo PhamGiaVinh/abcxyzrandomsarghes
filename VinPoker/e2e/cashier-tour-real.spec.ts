@@ -151,8 +151,6 @@ const required = [
   "LOCAL_OWNER_EMAIL",
   "LOCAL_OWNER_PASSWORD",
   "LOCAL_SUPABASE_STORAGE_KEY",
-  "LOCAL_REFUND_REGISTRATION_ID",
-  "LOCAL_REFUND_REFERENCE_CODE",
 ];
 for (const name of required) {
   if (!process.env[name]) throw new Error(`missing ${name}`);
@@ -840,6 +838,9 @@ test("real Auth and Cashier backend render the completed seated buy-in", async (
 });
 
 test("real Cashier UI refunds a waiting Tour B registration while serving Tour A", async ({ page }) => {
+  for (const name of ["LOCAL_REFUND_REGISTRATION_ID", "LOCAL_REFUND_REFERENCE_CODE"]) {
+    if (!process.env[name]) throw new Error(`missing ${name}`);
+  }
   const token = await loginOwner(page);
   const lookupReads: string[] = [];
   page.on("response", async (response) => {
