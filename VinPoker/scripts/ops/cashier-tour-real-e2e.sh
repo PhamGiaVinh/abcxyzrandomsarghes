@@ -1756,7 +1756,7 @@ CLOSE_PRIZE_CANDIDATE_PATH
     node "$repo_root/scripts/ops/prepare-results-runtime-dependencies.mjs" "$test_root/results-runtime-dependencies.sql"
     { printf '%s\n' "SET vinpoker.isolated_results_fixture='current-auth-ranking-425';"; cat "$test_root/results-runtime-dependencies.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
-    echo 'RANKING_DEPENDENCY_PROOF: exact guarded123/180/181/182/296/424/425 before paid-prize close supplement; no migration ledger repair or historical baseline substitution'
+    echo 'RANKING_DEPENDENCY_PROOF: exact guarded123/180/181/182/296/424/425 then Floor-scope patch before paid-prize close supplement; no migration ledger repair or historical baseline substitution'
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$(cat "$test_root/close-prize-candidate-path")"
     if [[ "$operations_candidate_probe" == 1 ]]; then
       node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/tracker-readers.sql" --restore-tracker-readers

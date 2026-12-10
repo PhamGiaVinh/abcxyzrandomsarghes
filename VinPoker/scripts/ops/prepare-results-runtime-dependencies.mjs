@@ -1,5 +1,6 @@
 // Disposable current Auth journey only. Replay exact guarded candidates, never
 // reconstruct ranking bodies or relax the original predecessor/ACL checks.
+// Apply the separately guarded Floor-scope patch after the original family.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -16,6 +17,7 @@ const inputs=[
  ['migrations/20270128000296_manual_ranking_review_v1.sql','d786e04b14c42eaeb0832b97ea47f992eacd755ad1e94d9022f6a28920c778bd'],
  ['pending-migrations/20270128000424_tournament_results_handoff_v1.sql','5f9e456edfbe3f40884b71bdd1dcb5c6bb7ff2ca21830aab894db535999dcfcd'],
  ['pending-migrations/20270128000425_tournament_results_readiness_handoff_v1.sql','d33611563980e2e365d984d70813177df81d4f65082eab8c2615a0e85995a384'],
+ ['pending-migrations/20261210181248_ranking_review_floor_scope_v1.sql','b4cc947f83a6736a6d97a7f9b4e49647486fe9ffbdd5766737e67ab4c06a62c1'],
 ].map(([file,expected])=>{
  const sql=readFileSync(new URL('../../supabase/'+file,import.meta.url),'utf8').replace(/\r\n?/g,'\n');
  assert.equal(createHash('sha256').update(sql).digest('hex'),expected,`ranking dependency source drift:${file}`);
