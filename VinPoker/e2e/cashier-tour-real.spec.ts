@@ -2441,8 +2441,13 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
  let phase='setup',failure:{operation:string;httpStatus:number;code:string|null;messageSha256:string|null;denialSha256:string|null}|null=null,paidRows=0,prizeTotal=0,reconcileDelta:number|null=null;
  const showdownHands:{number:number;pots:number[];endings:number[]}[]=[];
  const payoutUi={loaded:false,dialogVerified:false,cancelPreservedUnpaid:false,confirmed:false,paidVisible:false};
+ const payoutBrowser={route:'not-opened',pageErrorHashes:[] as string[],scopeResponses:[] as {resource:string;status:number}[],states:{} as Record<string,boolean>};
+ page.on('pageerror',error=>{if(payoutBrowser.pageErrorHashes.length<5)payoutBrowser.pageErrorHashes.push(createHash('sha256').update(error.message).digest('hex'));});
+ page.on('response',response=>{const pathname=new URL(response.url()).pathname,resource=pathname.split('/').pop()!;
+  if(['cashier_club_ids','clubs','profiles','user_roles'].includes(resource)&&payoutBrowser.scopeResponses.length<30)payoutBrowser.scopeResponses.push({resource,status:response.status()});
+ });
  const timings:{operation:string;ms:number}[]=[];
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,payoutUi,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-prize-close-http.json'),JSON.stringify({kind:'REAL_AUTH_FLOOR_CASHIER_PAID_PRIZE_CLOSE_HTTP',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,failure,paidRows,prizeTotal,reconcileDelta,showdownHands,payoutUi,payoutBrowser,timings,qualification:false,productionChanged:false,limits:'Fresh3-entry TEST tour while the configured audience watches the main tour;loaded phase receipts prove connection boundaries. Actual GoTrue owner/staff and PostgREST/unchanged compute-payouts Edge. Three actual Tracker hands:fold,unequal-stack showdown and final elimination;record_action/cards/Finish/retries and independent source/roster reads. Actual Cashier payout UI dialog/cancel/confirm/paid display,then four same-key payment HTTP retries;no full ranking matrix.not load qualification or complete full34 ledger/activation proof.'},null,2));
  const request=async(operation:string,path:string,body:Record<string,unknown>,custom=headers)=>{
   const at=performance.now(),response=await fetch(api+path,{method:'POST',headers:custom,body:JSON.stringify(body),signal:AbortSignal.timeout(10000)}),data=await response.json();
   timings.push({operation,ms:performance.now()-at});
@@ -2515,5 +2520,11 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page}
   const ready=await rpc('get_tournament_close_readiness_v1',{p_tournament_id:tour});expect(ready.ready).toBe(true);expect(ready.prize_total).toBe(18000000);expect(ready.reconcile_delta).toBe(0);
   const closed=await rpc('close_tournament',{p_tournament_id:tour,p_reason:'isolated canonical paid prize HTTP'});expect(closed.outcome).toBe('closed');expect(closed.prize_total).toBe(18000000);expect(closed.club_revenue).toBe(1800000);expect(closed.reconcile_delta).toBe(0);expect(closed.reconciled).toBe(true);prizeTotal=closed.prize_total;reconcileDelta=closed.reconcile_delta;
   const retry=await rpc('close_tournament',{p_tournament_id:tour,p_reason:'isolated close recovery'});expect(retry.outcome).toBe('already_closed');expect(retry.report_id).toBe(closed.report_id);expect(failure).toBeNull();phase='passed';report();
- }catch(error){phase+='-failed';report();throw error;}
+ }catch(error){
+  if(!page.isClosed()){
+   const pathname=new URL(page.url()).pathname;payoutBrowser.route=['/auth','/cashier','/finance'].includes(pathname)?pathname:'other';
+   for(const text of ['Trả thưởng giải','Không tải được quyền truy cập CLB. Kiểm tra kết nối rồi thử lại.','Đã xác nhận quyền CLB nhưng không tải được danh sách. Vui lòng thử lại.'])payoutBrowser.states[text]=await page.getByText(text,{exact:true}).first().isVisible().catch(()=>false);
+  }else payoutBrowser.route='page-closed';
+  phase+='-failed';report();throw error;
+ }
 });
