@@ -2880,6 +2880,8 @@ const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,proc
 assert.deepEqual(r.showdownHands,[{number:880001,pots:[200],endings:[19900,20000,20100]},{number:880002,pots:[59700,200],endings:[100,200,59700]},{number:880003,pots:[300,200],endings:[0,0,60000]}]);
 assert.deepEqual(r.payoutUi,{loaded:true,dialogVerified:true,cancelPreservedUnpaid:true,confirmed:true,paidVisible:true});
 FINAL_PRIZE_CLOSE_RECEIPT
+  node "$repo_root/scripts/ops/assert-dedicated-writer-receipt.mjs" \
+    "$repo_root/output/operations-latency/cashier-http-dedicated-writer-http.json" "$source_sha"
 fi
 
 
