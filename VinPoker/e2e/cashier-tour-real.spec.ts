@@ -2449,7 +2449,7 @@ test('current owner rake closes once and exports the immutable event-day snapsho
 });
 
 
-test('two paid entry generations move and bust through actual Floor buttons',async({page})=>{
+test('two paid entry generations move and bust through actual Floor buttons',async({page,browser})=>{
  test.skip(process.env.LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED!=='1','Fresh owned V08 two-entry UI fixture only');test.setTimeout(180_000);
  const owner=await loginOwner(page),player=(await loginFixtureStaff())[0],api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!,tour='a3000000-0000-4000-8000-000000000007',club='a2000000-0000-4000-8000-000000000001';
  const headers=(token=owner)=>({apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'});
@@ -2461,9 +2461,10 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
  const roster=async()=>await rpc('get_floor_tournament_table_roster_v6',{p_tournament_id:tour}) as Table[];
  const mainPath='tournament_entries?select=*&tournament_id=eq.a3000000-0000-4000-8000-000000000001&order=id',mainBefore=await read(mainPath);
  const generations:{entryNo:number;entryId:string;registrationId:string;actualMoveButton:boolean;actualBustButton:boolean;receivingSeated:boolean;receivingEmpty:boolean;sourceSession:string;destinationSession:string;destinationTable:string;seat:number;moveRpc:string;bustRpc:string}[]=[];
- const trackerReceiving={actualRpc:false,desktop:false,mobile:false,rows:0,httpStatus:null as number|null};
+ const trackerReceiving={actualRpc:false,desktop:false,mobile:false,rows:0,httpStatus:null as number|null,distinctActor:false,existingTrackerScope:false};
+ let trackerContext:Awaited<ReturnType<typeof browser.newContext>>|undefined;
  let phase='open-manual-tables',cashRows=0,cashTotal=0,oldRegistrationUnchanged=false,mainTourUnchanged=false,firstRegistration:unknown=null,firstRegistrationId='';
- const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-two-entry-ui-http.json'),JSON.stringify({kind:'ACTUAL_FLOOR_TWO_PAID_ENTRY_MOVE_BUST_UI',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,tournamentId:tour,clubId:club,playerId:player.userId,generations,trackerReceiving,cashRows,cashTotal,oldRegistrationUnchanged,mainTourUnchanged,qualification:false,productionChanged:false,limits:'One real owner browser and one existing real Auth TEST player/cashier in a fresh dedicated tournament. Actual register/reentry Edge,canonical cash payment/retries and Floor move/bust confirmation buttons for each generation;independent entry/seat/money reads and explicit receiving-page navigation. Manual positive-chip bust follows existing canonical policy. Tracker leaderboard is read through existing owner/Floor scope on desktop and mobile;this does not qualify an independently assigned Tracker actor or Tracker hand-input/TV screens. No continuous-open propagation latency,200staff/1000viewers,bagged/endflight or hosted production qualification. New TEST outbox records do not prove provider delivery.'},null,2));
+ const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-two-entry-ui-http.json'),JSON.stringify({kind:'ACTUAL_FLOOR_TWO_PAID_ENTRY_MOVE_BUST_UI',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,tournamentId:tour,clubId:club,playerId:player.userId,generations,trackerReceiving,cashRows,cashTotal,oldRegistrationUnchanged,mainTourUnchanged,qualification:false,productionChanged:false,limits:'One real owner browser and one existing real Auth TEST player/cashier in a fresh dedicated tournament. Actual register/reentry Edge,canonical cash payment/retries and Floor move/bust confirmation buttons for each generation;independent entry/seat/money reads and explicit receiving-page navigation. Manual positive-chip bust follows existing canonical policy. Tracker leaderboard uses a separate real Auth staff browser, distinct from sender,club owner and player, with existing Tracker scope on desktop/mobile. The actor also has pre-existing cashier permissions;this is not an exclusive Tracker-role or Tracker hand-input/TV qualification. No continuous-open propagation latency,200staff/1000viewers,bagged/endflight or hosted production qualification. New TEST outbox records do not prove provider delivery.'},null,2));
  const openRoster=async(table:Table)=>{
   const loaded=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/get_floor_tournament_table_roster_v6')&&r.request().postDataJSON()?.p_tournament_id===tour);
   await page.goto(`/ops/floor/tournaments/${tour}/tables?club=${club}`);const response=await loaded;expect(response.ok()).toBe(true);
@@ -2501,17 +2502,24 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
   const cash=await read('cashier_buyin_movements?select=id,registration_id,amount,applied_amount&registration_id=in.('+generations.map(g=>g.registrationId).join(',')+')');cashRows=cash.length;cashTotal=cash.reduce((sum:number,m:{applied_amount:number})=>sum+Number(m.applied_amount),0);expect(cashRows).toBe(2);expect(cash.every((m:{amount:number;applied_amount:number})=>Number(m.amount)===6600000&&Number(m.applied_amount)===6600000)).toBe(true);expect(cashTotal).toBe(13200000);
   expect(await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId)).toEqual(firstRegistration);oldRegistrationUnchanged=true;expect(await read(mainPath)).toEqual(mainBefore);mainTourUnchanged=true;
   const board=await rpc('get_tournament_leaderboard',{p_tournament_id:tour});expect(board.itm_places).toBe(0);expect(board.players).toHaveLength(2);expect(new Set(board.players.map((p:{entry_number:number})=>p.entry_number))).toEqual(new Set([1,2]));expect(board.players.every((p:{player_id:string;chip_count:number;is_active:boolean;is_itm:boolean})=>p.player_id===player.userId&&p.chip_count===0&&!p.is_active&&!p.is_itm)).toBe(true);
-  phase='tracker-receiving-desktop';report();await page.goto('/tracker');
-  const tournamentPicker=page.getByRole('combobox').filter({hasText:/Chọn giải|Select tournament/});await tournamentPicker.click();await page.getByRole('option').filter({hasText:'Two paid entry Floor UI TEST'}).click();
-  const trackerRead=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/get_tournament_leaderboard')&&r.request().postDataJSON()?.p_tournament_id===tour);
-  await page.getByRole('tab',{name:/^(Bảng xếp hạng|Leaderboard)$/}).click();const actual=await trackerRead;trackerReceiving.httpStatus=actual.status();expect(actual.ok()).toBe(true);expect(await actual.json()).toEqual(board);trackerReceiving.actualRpc=true;
-  const panel=page.getByRole('tabpanel'),table=panel.getByRole('table');await expect(table).toBeVisible();await expect(table.getByRole('row')).toHaveCount(3);
+  phase='tracker-distinct-actor';report();
+  const credentials=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_STAFF_FILE!,'utf8')) as {email:string;password:string}[];
+  const signedIn=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify(credentials[1]),signal:AbortSignal.timeout(10000)});expect(signedIn.ok).toBe(true);const session=await signedIn.json();expect(typeof session.access_token).toBe('string');expect(typeof session.user?.id).toBe('string');expect(session.user.id).not.toBe(player.userId);
+  const sender=await fetch(api+'/auth/v1/user',{headers:headers(),signal:AbortSignal.timeout(10000)});expect(sender.ok).toBe(true);expect(session.user.id).not.toBe((await sender.json()).id);
+  const clubOwner=await read('clubs?select=owner_id&id=eq.'+club);expect(clubOwner).toHaveLength(1);expect(session.user.id).not.toBe(clubOwner[0].owner_id);trackerReceiving.distinctActor=true;
+  const scope=await post('/rest/v1/rpc/tracker_club_ids',{_user_id:session.user.id},session.access_token);expect(scope).toContain(club);trackerReceiving.existingTrackerScope=true;
+  trackerContext=await browser.newContext({baseURL:process.env.PLAYWRIGHT_BASE_URL,viewport:{width:1366,height:900}});await trackerContext.addInitScript(({key,value})=>{localStorage.setItem(key,JSON.stringify(value));},{key:process.env.LOCAL_SUPABASE_STORAGE_KEY!,value:session});const trackerPage=await trackerContext.newPage();
+  phase='tracker-receiving-desktop';report();await trackerPage.goto('/tracker');
+  const tournamentPicker=trackerPage.getByRole('combobox').filter({hasText:/Chọn giải|Select tournament/});await tournamentPicker.click();await trackerPage.getByRole('option').filter({hasText:'Two paid entry Floor UI TEST'}).click();
+  const trackerRead=trackerPage.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/get_tournament_leaderboard')&&r.request().postDataJSON()?.p_tournament_id===tour);
+  await trackerPage.getByRole('tab',{name:/^(Bảng xếp hạng|Leaderboard)$/}).click();const actual=await trackerRead;trackerReceiving.httpStatus=actual.status();expect(actual.ok()).toBe(true);expect(await actual.json()).toEqual(board);trackerReceiving.actualRpc=true;
+  const panel=trackerPage.getByRole('tabpanel'),table=panel.getByRole('table');await expect(table).toBeVisible();await expect(table.getByRole('row')).toHaveCount(3);
   for(const entryNo of [1,2]){const row=table.getByRole('row').filter({hasText:'Lần tham gia '+entryNo});await expect(row).toHaveCount(1);await expect(row).toContainText(board.players[0].player_name);await expect(row.getByRole('cell').nth(2)).toHaveText('0');}
-  trackerReceiving.rows=2;trackerReceiving.desktop=true;phase='tracker-receiving-mobile';report();await page.setViewportSize({width:390,height:844});
+  trackerReceiving.rows=2;trackerReceiving.desktop=true;phase='tracker-receiving-mobile';report();await trackerPage.setViewportSize({width:390,height:844});
   for(const entryNo of [1,2]){const label=panel.getByText(new RegExp('Lần tham gia '+entryNo+'$')).first();await expect(label).toBeVisible();await expect(label).toContainText('0 chip');}
   trackerReceiving.mobile=true;
   phase='passed';report();
- }catch(error){phase+='-failed';report();throw error;}
+ }catch(error){phase+='-failed';report();throw error;}finally{await trackerContext?.close();}
 });
 
 test('final current Floor Cashier prizes close over real Auth HTTP',async({page})=>{
