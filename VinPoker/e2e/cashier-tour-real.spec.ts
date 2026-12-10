@@ -2543,7 +2543,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
   for(const entryNo of [1,2]){const row=table.getByRole('row').filter({hasText:'Lần tham gia '+entryNo});await expect(row).toHaveCount(1);await expect(row).toContainText(board.players[0].player_name);await expect(row.getByRole('cell').nth(2)).toHaveText('0');}
   trackerReceiving.rows=2;trackerReceiving.desktop=true;phase='tracker-receiving-mobile';report();await trackerPage.setViewportSize({width:390,height:844});
   for(const entryNo of [1,2]){const label=panel.getByText(new RegExp('Lần tham gia '+entryNo+'$')).first();await expect(label).toBeVisible();await expect(label).toContainText('0 chip');}
-  trackerReceiving.mobile=true;expect(await read(mainPath)).toEqual(mainBefore);expect((await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId))[0]).toEqual(firstRegistration);expect(await read('cashier_buyin_movements?select=id,registration_id,amount,applied_amount&registration_id=in.('+generations.map(g=>g.registrationId).join(',')+')&order=id')).toEqual(cash);
+  trackerReceiving.mobile=true;expect(await read(mainPath)).toEqual(mainBefore);expect(await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId)).toEqual(firstRegistration);expect(await read('cashier_buyin_movements?select=id,registration_id,amount,applied_amount&registration_id=in.('+generations.map(g=>g.registrationId).join(',')+')&order=id')).toEqual(cash);
   phase='passed';report();
  }catch(error){phase+='-failed';report();throw error;}finally{await tvContext?.close();await trackerContext?.close();}
 });
