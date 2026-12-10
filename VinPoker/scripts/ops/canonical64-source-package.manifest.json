@@ -1200,6 +1200,15 @@
       "holdPath": "VinPoker/supabase/maintenance/captured_manual_bank_retry_hold_v1.sql",
       "holdSha256": "3a3daba043982937a182efb64d13174c49fb894c68aa5a945ab75dd3f815b5a3",
       "role": "Exact LF-only captured227 parent and service-only metadata. Produces the normalized original227 definition required before canonical355. CRLF parents use immutable original227 instead; these two paths are exclusive. Guarded hold is for this exact intermediate retry body and refuses later V04/body variants."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210233040_captured_expense_scope_v1.sql",
+      "sha256": "42feeb5dac70b1c52fc5926e7c0f637c492ed4a31813a700eae1fdc99115e20c",
+      "holdPath": "VinPoker/supabase/maintenance/captured_expense_scope_hold_v1.sql",
+      "holdSha256": "e84b54012f795cbf27917dde33056a76ab151243cd92274b09efc73303674b4e",
+      "equivalentCanonicalVersion": "20270128000354",
+      "equivalentDefinitionSha256": "e8f7233ee2208354ea233fc540b1c2e9adea8d77e69b937c73c26ab036274a92",
+      "role": "Exact LF capture alternative to immutable354; complete original function definition and output preserved, stricter LF/owner/ACL/config guard. CRLF uses original354 instead; record this actual source/version, never a fabricated354 ledger row. Guarded hold blocks future calls without undoing expense/receipt facts and refuses later writer bodies."
     }
   ],
   "knownApplyConstraints": [
@@ -1238,6 +1247,14 @@
     {
       "before": "Original226 manual-bank allocation, original145 verified boundary, prize-drawer parent and exactly one original227/CRLF or captured227/LF path",
       "after": "canonical355"
+    },
+    {
+      "before": "Exact LF record_club_expense capture full8d7fe94cf3b58f1165e217f890128807; mutually exclusive with canonical354/CRLF",
+      "after": "VinPoker/supabase/pending-migrations/20261210233040_captured_expense_scope_v1.sql"
+    },
+    {
+      "before": "Canonical354/CRLF or its exact LF354-equivalent successor, with actual applied version recorded",
+      "after": "canonical355 and remaining ordered64"
     }
   ],
   "unresolved": [
@@ -1247,6 +1264,6 @@
     "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open.",
     "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime.",
     "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit.",
-    "Owned AK composition now resolves all five exact355 parents with original226/145/prize drawer plus LF227 successor. Native original355 applied independently; ordered64 still stops at354 whose original guard expects CRLF bodyec4209 while the exact LF capture is2667e5. Do not infer a complete351 baseline or full64/V04 runtime; no old body/guard/receipt is rewritten."
+    "Owned AK+exact parents now composes LF354-equivalent, original355 and356 with actual-source test receipts; first357 rejects missing reviewed308. Preserve the failed step, do not invent354/357 or historical351 migration receipts, and qualify the missing staff305/306/308 ancestry before continuing. Full64/420/421/V04 runtime remains open."
   ]
 }

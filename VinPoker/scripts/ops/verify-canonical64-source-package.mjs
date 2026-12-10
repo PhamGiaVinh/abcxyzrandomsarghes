@@ -28,6 +28,21 @@ for(const row of manifest.v04Finance67.files){
 for(const row of manifest.requiredCorrections){
   assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.path),'utf8')),
     row.sha256,`required correction drift: ${row.path}`);
+  if(row.equivalentCanonicalVersion){
+    assert.equal(row.equivalentCanonicalVersion,'20270128000354');
+    const original=manifest.canonical64.find(x=>x.version===row.equivalentCanonicalVersion);
+    assert(original,'equivalent canonical source missing');
+    const definitions=[row.path,original.path].map(path=>{
+      const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');
+      const start=sql.indexOf('CREATE OR REPLACE FUNCTION public.record_club_expense(');
+      const end=sql.indexOf('$function$;',start);
+      assert(start>=0&&end>start,'equivalent expense definition missing');
+      return sql.slice(start,end+'$function$;'.length);
+    });
+    assert.equal(definitions[0],definitions[1],'equivalent354 definition drift');
+    assert.equal(createHash('sha256').update(definitions[0]).digest('hex'),row.equivalentDefinitionSha256);
+    assert(!row.path.includes(row.equivalentCanonicalVersion),'equivalent source must retain its actual new version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
