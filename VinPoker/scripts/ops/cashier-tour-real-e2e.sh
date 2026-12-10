@@ -347,6 +347,7 @@ printf '%s\n' \
   'verify_jwt = true' >>supabase/config.toml
 if [[ "$operations_candidate_probe" == 1 ]]; then
   printf '%s\n' '[functions.tournament-historical-settlement]' 'verify_jwt = true' >>supabase/config.toml
+  printf '%s\n' '[functions.tournament-live-clock]' 'verify_jwt = true' >>supabase/config.toml
 fi
 if [[ "$prize_close_probe" == 1 ]]; then
   printf '%s\n' '[functions.compute-payouts]' 'verify_jwt = true' >>supabase/config.toml
@@ -818,6 +819,9 @@ if [[ "$schema_mode" == current ]]; then
   cp -R "$repo_root/supabase/functions/checkout-dealer" supabase/functions/checkout-dealer
   cp -R "$repo_root/supabase/functions/tournament-reentry" supabase/functions/tournament-reentry
   if [[ "$operations_candidate_probe" == 1 ]]; then
+    cp -R "$repo_root/supabase/functions/tournament-live-clock" supabase/functions/tournament-live-clock
+    cmp "$repo_root/supabase/functions/tournament-live-clock/index.ts" supabase/functions/tournament-live-clock/index.ts
+    cmp "$repo_root/supabase/functions/tournament-live-clock/controlPolicy.ts" supabase/functions/tournament-live-clock/controlPolicy.ts
     if [[ "$prize_close_probe" == 1 ]]; then
       cp -R "$repo_root/supabase/functions/compute-payouts" supabase/functions/compute-payouts
     fi
@@ -2855,7 +2859,7 @@ TWO_ENTRY_UI_FRESH_FIXTURE
   LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
 import assert from'node:assert/strict';import{readFileSync}from'node:fs';
-const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.deepEqual(r.trackerReceiving,{actualRpc:true,desktop:true,mobile:true,rows:2,httpStatus:200,distinctActor:true,existingTrackerScope:true});assert.ok(r.closeReopen.actualCloseButton&&r.closeReopen.actualOpenButton&&r.closeReopen.receivingClosed&&r.closeReopen.receivingReopened&&r.closeReopen.oldRequestReplaySafe&&r.closeReopen.staleRequestDenied);assert.ok(r.closeReopen.gameTableId);assert.ok(r.closeReopen.oldSession);assert.ok(r.closeReopen.newSession);assert.notEqual(r.closeReopen.oldSession,r.closeReopen.newSession);assert.equal(r.closeReopen.newRevision,1);assert.equal(r.closeReopen.newEpoch,1);assert.equal(r.qualification,false);
+const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.deepEqual(r.trackerReceiving,{actualRpc:true,desktop:true,mobile:true,rows:2,httpStatus:200,distinctActor:true,existingTrackerScope:true});assert.ok(r.closeReopen.actualCloseButton&&r.closeReopen.actualOpenButton&&r.closeReopen.receivingClosed&&r.closeReopen.receivingReopened&&r.closeReopen.oldRequestReplaySafe&&r.closeReopen.staleRequestDenied);assert.ok(r.closeReopen.gameTableId);assert.ok(r.closeReopen.oldSession);assert.ok(r.closeReopen.newSession);assert.notEqual(r.closeReopen.oldSession,r.closeReopen.newSession);assert.equal(r.closeReopen.newRevision,1);assert.equal(r.closeReopen.newEpoch,1);assert.ok(r.tvClock.startButton&&r.tvClock.pauseButton&&r.tvClock.resumeButton&&r.tvClock.actualParticipationRead&&r.tvClock.fullscreenSkipped&&r.tvClock.visibleRunning&&r.tvClock.visiblePaused&&r.tvClock.actualOffline&&r.tvClock.failedOfflineRead&&r.tvClock.reconnectedCurrentRevision);assert.equal(r.tvClock.entries,2);for(const key of ['startRevision','pauseRevision','resumeRevision'])assert.ok(typeof r.tvClock[key]==='string'&&r.tvClock[key]);assert.notEqual(r.tvClock.startRevision,r.tvClock.pauseRevision);assert.notEqual(r.tvClock.pauseRevision,r.tvClock.resumeRevision);assert.equal(r.qualification,false);
 TWO_ENTRY_UI_RECEIPT
   loaded_phase_checkpoint two-entry-ui-end
 fi
