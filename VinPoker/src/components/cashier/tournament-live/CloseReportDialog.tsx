@@ -99,6 +99,7 @@ export default function CloseReportDialog({ open, onOpenChange, tournamentId, to
         </DialogHeader>
 
         <TournamentRankingReviewPanel tournamentId={tournamentId} required={readiness?.blockers.includes('manual_ranking_review_required')??false}
+          finalizationRequired={readiness?.blockers.includes('official_results_finalization_required')??false}
           enabled={open} onBlockingChange={setRankingBlocked} onRecorded={reload}/>
 
         {loading && (

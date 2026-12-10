@@ -1,4 +1,5 @@
 {
+  "rankingFinalization": {"confirm":"确认正式名次","note":"确认正式名次，以便收银员核对领奖名单。","pending":"名次确认请求的结果尚未核实。请核对已保存的请求。","recorded":"正式名次已确认。收银员可以核对并记录奖金支付。"},
   "ownerDigest": {
     "ai": {
       "title": "AI分析",

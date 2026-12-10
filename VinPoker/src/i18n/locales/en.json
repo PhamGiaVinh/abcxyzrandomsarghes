@@ -1,4 +1,5 @@
 {
+  "rankingFinalization": {"confirm":"Finalize official results","note":"Finalize official results so Cashier can verify prize recipients.","pending":"The results request is unverified. Check the saved request.","recorded":"Official results finalized. Cashier can verify and record prize payments."},
   "ownerDigest": {
     "ai": {
       "title": "AI observations",
