@@ -2637,6 +2637,60 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
      await expect(page.getByText(table.table_name,{exact:true}).first()).toBeVisible();await expect(page.getByText(/^Chưa bắt đầu ·/).first()).toBeVisible();trackerMapLink.consoleVisible=true;report();await page.getByRole('button',{name:'Bàn',exact:true}).click();trackerMapLink.backButton=true;await expect(page).toHaveURL(url=>url.searchParams.get('tournament')===tour&&!url.searchParams.has('table'));await expect(page.getByRole('heading',{name:'Bản đồ bàn Live Tracker',exact:true})).toBeVisible();await expect(tile.getByText('0 người chơi',{exact:true})).toBeVisible();trackerMapLink.mapReturned=true;report();
     }finally{page.off('response',mapReceive);}
     phase='floor-return-from-tracker-map';report();expect(await roster()).toEqual(modeAfter);trackerMapLink.rosterUnchanged=true;expect(await read(mapHandsPath)).toEqual(mapHandsBefore);trackerMapLink.handsUnchanged=true;report();await openRoster(changed);
+    phase='dedicated-floor-tracker-read';report();
+    const roleReceipt={kind:'ACTUAL_DEDICATED_FLOOR_TRACKER_READ_UI',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,
+     phase:'started',tournamentId:tour,clubId:club,physical:changed.game_table_id,logical:changed.tournament_table_id,
+     session:changed.table_session_id,epoch:changed.control_epoch,
+     actors:[] as {role:string;userId:string;floor:boolean;tracker:boolean;contextRead:boolean;rosterRead:boolean;visible:boolean;floorLink:boolean;manualCardHint:boolean|null;startDeniedVisible:boolean;foreignDenied:boolean}[],
+     rosterUnchanged:false,handsUnchanged:false,qualification:false,productionChanged:false,
+     limits:'Dedicated real Auth TEST actors; read scope, UI receiving tuple and capability hints only. Empty table, no hand writer authorization, occupied hand, revocation, concurrency or hosted qualification.'};
+    const roleReport=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-dedicated-role-ui-http.json'),JSON.stringify(roleReceipt,null,2));roleReport();
+    const roleActors=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_DEDICATED_ROLES_FILE!,'utf8')) as {role:string;userId:string;clubId:string;email:string;password:string}[];
+    expect(roleActors.map(a=>a.role)).toEqual(['floor','tracker','foreign_tracker']);expect(new Set(roleActors.map(a=>a.userId)).size).toBe(3);
+    for(const actor of roleActors){
+     expect([player.userId,...await read('clubs?select=owner_id&id=eq.'+club).then((rows:{owner_id:string}[])=>rows.map(r=>r.owner_id))]).not.toContain(actor.userId);
+     const auth=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({email:actor.email,password:actor.password}),signal:AbortSignal.timeout(10000)});
+     expect(auth.ok,'dedicated real Auth login').toBe(true);const session=await auth.json();expect(session.user.id).toBe(actor.userId);expect(typeof session.access_token).toBe('string');
+     const call=async(name:string,args:Record<string,unknown>)=>{const response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(session.access_token),body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});expect(response.ok,'dedicated role '+name).toBe(true);return response.json();};
+     const floor=await call('is_club_floor',{_user_id:actor.userId,_club_id:club}),tracker=await call('is_club_tracker',{_user_id:actor.userId,_club_id:club});
+     expect(floor).toBe(actor.role==='floor');expect(tracker).toBe(actor.role==='tracker');
+     expect(await call('is_club_tracker',{_user_id:actor.userId,_club_id:actor.clubId})).toBe(actor.role!=='floor');
+     const result={role:actor.role,userId:actor.userId,floor,tracker,contextRead:false,rosterRead:false,visible:false,floorLink:false,manualCardHint:null as boolean|null,startDeniedVisible:false,foreignDenied:false};roleReceipt.actors.push(result);roleReport();
+     const rosterArgs={p_tournament_id:tour,p_tournament_table_id:changed.tournament_table_id,p_table_session_id:changed.table_session_id,p_expected_epoch:changed.control_epoch};
+     if(actor.role==='foreign_tracker'){
+      expect(await call('get_tracker_hand_input_tables_v4',{p_tournament_id:tour})).toEqual({ok:false,error:'actor_not_allowed'});
+      expect(await call('get_tracker_roster_snapshot_v2',rosterArgs)).toEqual({ok:false,error:'actor_not_authorized'});
+      result.foreignDenied=true;roleReport();continue;
+     }
+     const receiver=await browser.newContext(),receivingPage=await receiver.newPage();
+     try{
+      await receivingPage.addInitScript(({key,value})=>localStorage.setItem(key,JSON.stringify(value)),{key:process.env.LOCAL_SUPABASE_STORAGE_KEY!,value:session});
+      const replies:Response[]=[];receivingPage.on('response',response=>{if(new URL(response.url()).pathname.startsWith('/rest/v1/'))replies.push(response);});
+      if(actor.role==='floor'){
+       await receivingPage.goto(`/ops/floor/tournaments/${tour}/tables?club=${club}`);
+       const card=receivingPage.locator(`[data-testid="floor-table-roster-card"][data-floor-table-number="${changed.table_number}"]`);await expect(card).toBeVisible();
+       const fresh=Date.now(),loaded=receivingPage.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/get_floor_tournament_table_roster_v6')&&r.request().postDataJSON()?.p_tournament_id===tour&&r.request().timing().startTime>=fresh);
+       await receivingPage.locator('[data-ops-action="floor.tables.refresh"]').click();const response=await loaded;expect(response.ok()).toBe(true);
+       expect((await response.json() as Table[]).find(t=>t.tournament_table_id===changed.tournament_table_id)).toMatchObject(changed);
+       await card.click();const sheet=receivingPage.getByRole('dialog');await expect(sheet).toBeVisible();await sheet.getByText('Thông tin phiên bàn',{exact:true}).click();
+       await expect(sheet.getByText(`Revision ${changed.session_revision} · epoch ${changed.control_epoch}`,{exact:true})).toBeVisible();
+       await sheet.locator('[data-ops-action="floor.tables.open_tracker_table"]').click();result.floorLink=true;
+      }else await receivingPage.goto(`/tracker/hand-input?tournament=${tour}&table=${changed.game_table_id}`);
+      await expect(receivingPage).toHaveURL(url=>url.pathname==='/tracker/hand-input'&&url.searchParams.get('tournament')===tour&&url.searchParams.get('table')===changed.game_table_id);
+      const contextMatch=(r:Response)=>new URL(r.url()).pathname.endsWith('/rpc/get_tracker_hand_input_tables_v4')&&r.request().postDataJSON()?.p_tournament_id===tour;
+      await expect.poll(()=>replies.some(contextMatch),{timeout:10000}).toBe(true);const contextResponse=replies.find(contextMatch)!;expect(contextResponse.ok()).toBe(true);
+      const context=await contextResponse.json();expect(context.ok).toBe(true);const table=context.tables.find((t:{tournament_table_id:string})=>t.tournament_table_id===changed.tournament_table_id);
+      expect(table).toMatchObject({table_id:changed.game_table_id,tournament_table_id:changed.tournament_table_id,table_session_id:changed.table_session_id,control_epoch:changed.control_epoch,control_mode:'tracker',player_count:0,has_live_hand:false,can_manual_cards:actor.role==='tracker'});
+      result.contextRead=true;result.manualCardHint=table.can_manual_cards;roleReport();
+      const rosterMatch=(r:Response)=>/\/rpc\/get_tracker_roster_(snapshot_v2|with_portraits_v1)$/.test(new URL(r.url()).pathname)&&r.request().postDataJSON()?.p_tournament_table_id===changed.tournament_table_id;
+      await expect.poll(()=>replies.some(rosterMatch),{timeout:10000}).toBe(true);const rosterResponse=replies.find(rosterMatch)!;expect(rosterResponse.ok()).toBe(true);expect(rosterResponse.request().postDataJSON()).toMatchObject(rosterArgs);
+      const snapshot=await rosterResponse.json();expect(snapshot).toMatchObject({ok:true,tournament_table_id:changed.tournament_table_id,table_session_id:changed.table_session_id,control_epoch:changed.control_epoch});expect(snapshot.seats).toHaveLength(table.max_seats);expect(snapshot.seats.every((s:{seat:unknown})=>s.seat===null)).toBe(true);result.rosterRead=true;
+      await expect(receivingPage.getByText(table.table_name,{exact:true}).first()).toBeVisible();await expect(receivingPage.getByText(/^Chưa bắt đầu ·/).first()).toBeVisible();result.visible=true;
+      if(actor.role==='floor'){await expect(receivingPage.getByText('Cần quyền Tracker của CLB để bắt đầu hand; quyền Floor không bao gồm thao tác này.',{exact:true})).toBeVisible();result.startDeniedVisible=true;}
+      roleReport();
+     }finally{await receiver.close();}
+    }
+    expect(await roster()).toEqual(modeAfter);roleReceipt.rosterUnchanged=true;expect(await read(mapHandsPath)).toEqual(mapHandsBefore);roleReceipt.handsUnchanged=true;roleReceipt.phase='passed';roleReport();
    }
   }
   modeControl.exactRetriesSafe=true;modeControl.emptySeatsPreserved=true;expect(modeControl.changes).toHaveLength(2);phase='final-after-mode-conservation';report();expect(await read(mainPath)).toEqual(mainBefore);expect(await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId)).toEqual(firstRegistration);expect(await read('cashier_buyin_movements?select=id,registration_id,amount,applied_amount&registration_id=in.('+generations.map(g=>g.registrationId).join(',')+')&order=id')).toEqual(cash);
