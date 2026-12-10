@@ -696,11 +696,17 @@ END $$;
 REPORT_PREFLIGHT
   # Exact read-only contracts absent from the captured baseline. Their source
   # definition/dependency guards remain intact; no migration guard is rewritten.
-  for report_migration in 20270128000090_public_clock_projection_v1.sql 20270128000264_finance_summary_business_dates_v2.sql; do
-    docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
-      <"$repo_root/supabase/migrations/$report_migration"
-  done
-  echo "REPORT_SCHEMA_PROOF: exact90/264 plus pinned private clock readers; disposable current runtime only"
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    <"$repo_root/supabase/migrations/20270128000090_public_clock_projection_v1.sql"
+  finance_parent="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -c "SELECT md5(replace(pg_get_functiondef('public.get_club_finance_summary(timestamptz,timestamptz,uuid)'::regprocedure),chr(13),''))")"
+  case "$finance_parent" in
+    157eb1862f4e1e5115ad7b0832269931) finance_calendar='supabase/migrations/20270128000264_finance_summary_business_dates_v2.sql' ;;
+    a90e29499e6c36d8551a0df656358c79) finance_calendar='supabase/pending-migrations/20261210173509_finance_captured_calendar_source_v1.sql' ;;
+    *) echo 'Unsupported exact current financial parent; refusing calendar restore' >&2; exit 1 ;;
+  esac
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$repo_root/$finance_calendar"
+  echo "REPORT_SCHEMA_PROOF: exact90 plus $finance_calendar and pinned private clock readers; disposable current runtime only"
   # The retained baseline predates the existing session-label uniqueness fix.
   # Keep its canonical function-body precondition intact; otherwise a second
   # open on a closed physical table conflicts with the legacy empty label.
