@@ -57,6 +57,20 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(tails[0]).digest('hex'),row.equivalentStorageDdlSha256);
     assert(!row.path.includes(row.equivalentStorageCanonicalVersion),'storage successor must retain actual version');
   }
+  if(row.equivalentPreviewParents){
+    assert.deepEqual(row.equivalentPreviewParents.map(x=>x.version),['20270128000140','20270128000141']);
+    const candidate=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n');
+    for(const parent of row.equivalentPreviewParents){
+      assert.match(parent.path,/^VinPoker\/supabase\/migrations\/\d{14}_[a-z0-9_]+\.sql$/);
+      assert(parent.path.includes(parent.version),'preview parent version mismatch');
+      const original=readFileSync(resolve(root,parent.path),'utf8').replace(/\r\n?/g,'\n');
+      assert.equal(normalizedSqlSha256(original),parent.sha256,'preview parent source drift');
+      assert.equal(original.split('911db1f308e78a06f940a0c80fb850fc').length,2,'preview parent guard shape drift');
+      const equivalent=original.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'')
+        .replace('911db1f308e78a06f940a0c80fb850fc','17a46472999fcff9150a3e2c168eb952');
+      assert(candidate.includes(equivalent),'original preview patch/grants drift');
+    }
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
