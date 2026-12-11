@@ -1,18 +1,18 @@
 // @vitest-environment jsdom
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {MediaClubSchedules} from './MediaClubSchedules';
-const mocks=vi.hoisted(()=>({upload:vi.fn(),insert:vi.fn(),success:vi.fn(),error:vi.fn(),warning:vi.fn()}));
-vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:'ee920000-0000-4000-8000-000000000001'}})}));
+const mocks=vi.hoisted(()=>({upload:vi.fn(),insert:vi.fn(),success:vi.fn(),error:vi.fn(),warning:vi.fn(),compress:vi.fn(),user:{id:'ee920000-0000-4000-8000-000000000001'},session:{access_token:'test-media-session-a'}}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:mocks.user,session:mocks.session})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubSeriesSchedule:true}}));
-vi.mock('@/lib/compressImage',()=>({compressImage:vi.fn(async(file:File)=>file)}));
+vi.mock('@/lib/compressImage',()=>({compressImage:mocks.compress}));
 vi.mock('sonner',()=>({toast:{success:mocks.success,error:mocks.error,warning:mocks.warning}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  storage:{from:()=>({upload:mocks.upload,getPublicUrl:(path:string)=>({data:{publicUrl:`https://example.test/${path}`}})})},
  from:(table:string)=>table==='clubs'?{select:()=>({eq:()=>({order:async()=>({data:[{id:'club-test',name:'Upload TEST',region:'TEST',daily_schedule_image_url:null,weekly_schedule_image_url:null}],error:null})})})}:{select:()=>({in:()=>({order:async()=>({data:[],error:null})})}),insert:mocks.insert},
 }}));
 afterEach(cleanup);
-beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();mocks.upload.mockResolvedValue({error:null});mocks.insert.mockResolvedValue({error:null});});
+beforeEach(()=>{vi.clearAllMocks();sessionStorage.clear();mocks.user={id:'ee920000-0000-4000-8000-000000000001'};mocks.session={access_token:'test-media-session-a'};mocks.compress.mockReset().mockImplementation(async(file:File)=>file);mocks.upload.mockResolvedValue({error:null});mocks.insert.mockResolvedValue({error:null});});
 async function uploadTwo(){
  render(<MediaClubSchedules/>);
  const label=(await screen.findByText('Tải nhiều ảnh')).closest('label');
@@ -40,5 +40,40 @@ describe('series upload result matches actual publication',()=>{
   mocks.insert.mockRejectedValueOnce(new TypeError('Failed to fetch'));await uploadTwo();
   expect(mocks.insert).toHaveBeenCalledTimes(1);expect(mocks.upload).toHaveBeenCalledTimes(1);
   expect(mocks.success).not.toHaveBeenCalled();expect(mocks.error).toHaveBeenCalled();
+ });
+});
+
+
+describe('media upload retires the old caller before any next write',()=>{
+ it.each(['actor','session','unmount'] as const)('does not upload after compression returns to a retired %s',async change=>{
+  let finish!: (file:File)=>void;
+  mocks.compress.mockReturnValueOnce(new Promise<File>(resolve=>{finish=resolve;}));
+  const mounted=render(<MediaClubSchedules/>);
+  const input=(await screen.findByText('Tải nhiều ảnh')).closest('label')!.querySelector('input')!;
+  const file=new File(['a'],'a.jpg',{type:'image/jpeg'});
+  fireEvent.change(input,{target:{files:[file]}});
+  await waitFor(()=>expect(mocks.compress).toHaveBeenCalledOnce());
+  if(change==='actor')mocks.user={id:'ee920000-0000-4000-8000-000000000002'};
+  if(change==='session')mocks.session={access_token:'test-media-session-b'};
+  if(change==='unmount')mounted.unmount();else mounted.rerender(<MediaClubSchedules/>);
+  await act(async()=>{finish(file);});
+  expect(mocks.upload).not.toHaveBeenCalled();
+  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(mocks.success).not.toHaveBeenCalled();
+ });
+ it.each(['actor','session','unmount'] as const)('does not publish an old upload under a retired %s',async change=>{
+  let finish!: (reply:{error:null})=>void;
+  mocks.upload.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+  const mounted=render(<MediaClubSchedules/>);
+  const input=(await screen.findByText('Tải nhiều ảnh')).closest('label')!.querySelector('input')!;
+  fireEvent.change(input,{target:{files:[new File(['a'],'a.jpg',{type:'image/jpeg'}),new File(['b'],'b.jpg',{type:'image/jpeg'})]}});
+  await waitFor(()=>expect(mocks.upload).toHaveBeenCalledOnce());
+  if(change==='actor')mocks.user={id:'ee920000-0000-4000-8000-000000000002'};
+  if(change==='session')mocks.session={access_token:'test-media-session-b'};
+  if(change==='unmount')mounted.unmount();else mounted.rerender(<MediaClubSchedules/>);
+  await act(async()=>{finish({error:null});});
+  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+  expect(mocks.success).not.toHaveBeenCalled();
  });
 });
