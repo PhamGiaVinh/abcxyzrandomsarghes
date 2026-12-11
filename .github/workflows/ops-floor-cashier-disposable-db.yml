@@ -40,6 +40,8 @@ on:
       - "VinPoker/src/lib/floorPendingMoveIntent.ts"
       - "VinPoker/src/components/cashier/OfflineBuyInPanel.tsx"
       - "VinPoker/src/components/TournamentRegisterModal.test.tsx"
+      - "VinPoker/src/components/RegisteredBadge.tsx"
+      - "VinPoker/src/components/RegisteredBadge.test.tsx"
       - "VinPoker/src/components/floor/useFloorTournaments.ts"
       - "VinPoker/src/components/floor/useFloorTournaments*.test.tsx"
       - "VinPoker/src/components/floor/MultiDayTournamentsBoard*"
@@ -120,6 +122,10 @@ jobs:
       - name: Verify retired GTO is absent from normal application bootstrap
         working-directory: VinPoker
         run: node --test tests/gtoRetirement.source.test.mjs
+
+      - name: Verify mobile registration payment labels and session reads
+        working-directory: VinPoker
+        run: npx vitest run src/components/RegisteredBadge.test.tsx --maxWorkers=1 --minWorkers=1
 
       - name: Run targeted Ops mutation and UI tests
         working-directory: VinPoker

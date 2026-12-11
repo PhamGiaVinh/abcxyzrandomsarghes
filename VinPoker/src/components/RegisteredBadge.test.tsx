@@ -18,6 +18,27 @@ beforeEach(()=>{vi.clearAllMocks();h.auth={user:{id:'actor-a'},loading:false,aut
  h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:table==='tournament_registrations'?[registration]:[{id:'tour-a',name:'PRIVATE A TOUR',status:'active'}],error:null})));
 });
 afterEach(()=>{cleanup();vi.useRealTimers();});
+it.each([
+ {payment_state:'partial',received_amount:0,remaining_amount:12000,label:'Hàng chờ đăng ký'},
+ {payment_state:'partial',received_amount:6000,remaining_amount:6000,label:'Hàng chờ đăng ký'},
+ {payment_state:'paid_waiting_seat',received_amount:12000,remaining_amount:0,label:'Đã đăng ký'},
+ {payment_state:'confirmed',received_amount:12000,remaining_amount:0,label:'Đã đăng ký'},
+])('labels the mobile registration from server payment state $payment_state ($received_amount received)',async(snapshot)=>{
+ h.receipt.mockResolvedValue({status:snapshot.payment_state==='confirmed'?'confirmed':'pending',receipt_code:null,...snapshot});
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg-a'}));
+ await waitFor(()=>expect(badge).toHaveTextContent(snapshot.label));
+ if(snapshot.payment_state==='partial')expect(badge).not.toHaveTextContent('Đã đăng ký');
+});
+it('does not call an unavailable payment snapshot paid or unpaid',async()=>{
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg-a'}));
+ await waitFor(()=>expect(badge).toHaveTextContent('Chưa xác minh đăng ký'));
+ expect(badge).not.toHaveTextContent('Đã đăng ký');
+ expect(badge).not.toHaveTextContent('Hàng chờ đăng ký');
+});
 it('keeps the DM inline registration error and verified receipt control out of the floating layer',async()=>{
  h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:null,error:{code:'503'}})));
  const view=render(<RegisteredBadge placement="inline"/>);
@@ -57,11 +78,22 @@ it('recovers failed metadata through an explicit read retry',async()=>{
  expect(await screen.findByRole('button',{name:'Xem phiếu đăng ký'})).toBeInTheDocument();expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 it('recovers an unavailable receipt without inferring a payment until the read succeeds',async()=>{
- h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce({status:'pending',receipt_code:null});
+ h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({status:'pending',payment_state:'partial',receipt_code:null});
  render(<RegisteredBadge/>);fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));await screen.findByRole('alert');
  fireEvent.click(screen.getByRole('button',{name:'Thử tải lại phiếu'}));
- expect(await screen.findByText(/Đang chờ xác nhận chuyển khoản/)).toBeInTheDocument();
- expect(h.receipt).toHaveBeenCalledTimes(2);expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ expect(await screen.findByText(/Chưa thanh toán đủ/)).toBeInTheDocument();
+ expect(h.receipt).toHaveBeenCalledTimes(3);expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+it('refreshes server payment state when reopening the receipt after payment',async()=>{
+ h.receipt.mockResolvedValueOnce({status:'pending',payment_state:'partial',receipt_code:null})
+  .mockResolvedValueOnce({status:'pending',payment_state:'paid_waiting_seat',receipt_code:null});
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(badge).toHaveTextContent('Hàng chờ đăng ký'));
+ fireEvent.click(badge);
+ await waitFor(()=>expect(badge).toHaveTextContent('Đã đăng ký'));
+ expect(await screen.findByText(/Đã nhận đủ thanh toán/)).toBeInTheDocument();
+ expect(h.receipt).toHaveBeenCalledTimes(2);
 });
 it.each(['logout','loading'])('hides the previous account registration immediately on %s',async(change)=>{
  const view=render(<RegisteredBadge/>);await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
