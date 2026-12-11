@@ -3,13 +3,15 @@ import {Link,MemoryRouter,Route,Routes} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({rolesLoading:false,owner:true,requests:false,panel:vi.fn(),read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,rolesLoading:f.rolesLoading,isClubOwner:f.owner})}));
+const access=vi.hoisted(()=>({loading:false,error:false,facets:[] as string[]}));
+vi.mock('@/hooks/useOperationalCapabilities',()=>({useOperationalCapabilities:()=>({...access,hasFacet:(facet:string)=>access.facets.includes(facet)})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubExpenses:true,get clubExpenseRequestsV1(){return f.requests;}}}));
 vi.mock('@/components/club-expenses/ExpenseRequestsPanel',()=>({ExpenseRequestsPanel:(props:any)=>{f.panel(props);return <button onClick={()=>props.onOpenLedger({expenseId:'receipt-test',incurredAt:'2026-11-30T17:30:00Z'})}>Mở chứng từ TEST</button>;}}));
 vi.mock('@/lib/clubExpenses/dataSource',()=>({clubExpensesSource:()=> 'live'}));
-vi.mock('@/hooks/clubExpenses/useExpenseClubs',()=>({useExpenseClubs:()=>({data:f.clubs,isLoading:false,isError:f.clubError,refetch:vi.fn()})}));
+vi.mock('@/hooks/clubExpenses/useExpenseClubs',()=>({useExpenseClubs:(_source:unknown,requested:boolean)=>({data:requested?f.clubs:undefined,isLoading:false,isError:f.clubError,refetch:vi.fn()})}));
 vi.mock('@/hooks/clubExpenses/useClubExpenses',()=>({useClubExpenses:(...args:unknown[])=>{f.read(...args);return f.summary;},useRecordClubExpense:()=>({isPending:false,mutateAsync:f.write,pendingInput:f.pendingInput,contextKey:'LOCAL_TEST'})}));
 import ClubExpenses from './ClubExpenses';
-beforeEach(()=>{f.rolesLoading=false;f.owner=true;f.requests=false;f.panel.mockReset();f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
+beforeEach(()=>{access.loading=false;access.error=false;access.facets=[];f.rolesLoading=false;f.owner=true;f.requests=false;f.panel.mockReset();f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubExpenses/></MemoryRouter>);
 it('opens the exact club and Vietnam month linked from the owner report',()=>{
@@ -33,6 +35,38 @@ it('waits for verified roles on a persisted-session direct route instead of redi
  const page=()=> <MemoryRouter initialEntries={['/club/admin/expenses']}><Routes><Route path='/club/admin/expenses' element={<ClubExpenses/>}/><Route path='/club/admin' element={<p>TEST unauthorized redirect</p>}/></Routes></MemoryRouter>;
  const v=render(page());expect(screen.queryByText('TEST unauthorized redirect')).toBeNull();
  f.rolesLoading=false;f.owner=true;v.rerender(page());expect(screen.getByRole('heading',{name:'Sổ chi phí'})).toBeTruthy();
+});
+const directExpenseRoute=()=> <MemoryRouter initialEntries={['/club/admin/expenses?club=club-a']}><Routes><Route path='/club/admin/expenses' element={<ClubExpenses/>}/><Route path='/club/admin' element={<p>TEST unauthorized redirect</p>}/></Routes></MemoryRouter>;
+it('keeps the accountant direct link while operational membership resolves after base roles',()=>{
+ f.owner=false;access.loading=true;
+ const view=render(directExpenseRoute());
+ expect(screen.queryByText('TEST unauthorized redirect')).toBeNull();
+ expect(screen.queryByRole('heading',{name:'Sổ chi phí'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Ghi chi phí'})).toBeNull();
+ expect(f.read.mock.calls.at(-1)?.[1]).toBeNull();
+ access.loading=false;access.facets=['can_accountant'];view.rerender(directExpenseRoute());
+ expect(screen.getByRole('heading',{name:'Sổ chi phí'})).toBeTruthy();
+});
+it('opens the direct link for verified cashier membership before the nav role arrives',()=>{
+ f.owner=false;access.facets=['can_cashier'];render(directExpenseRoute());
+ expect(screen.getByRole('heading',{name:'Sổ chi phí'})).toBeTruthy();
+});
+it('keeps failed membership verification explicit instead of redirecting as unauthorized',()=>{
+ f.owner=false;access.error=true;render(directExpenseRoute());
+ expect(screen.queryByText('TEST unauthorized redirect')).toBeNull();
+ expect(screen.getByRole('alert').textContent).toContain('Chưa xác minh được quyền truy cập sổ chi phí');
+ expect(screen.queryByRole('button',{name:'Ghi chi phí'})).toBeNull();
+});
+it('still redirects a verified non-member without a local role',()=>{
+ f.owner=false;render(directExpenseRoute());
+ expect(screen.getByText('TEST unauthorized redirect')).toBeTruthy();
+});
+it('does not turn an accountant capability into membership of another linked club',()=>{
+ f.owner=false;access.facets=['can_accountant'];
+ render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-b']}><ClubExpenses/></MemoryRouter>);
+ expect(screen.getByRole('heading',{name:'Sổ chi phí'})).toBeTruthy();
+ expect(f.read.mock.calls.at(-1)?.[1]).toBeNull();
+ expect(screen.queryByRole('button',{name:'Ghi chi phí'})).toBeNull();
 });
 it('leaves the pending request workflow unmounted while its flag is off',()=>{
  mount();expect(f.panel).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Đề nghị chi phí'})).toBeNull();
