@@ -139,6 +139,14 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentFnbWriterInstallerSha256);
     assert(!row.equivalentFnbWriterParents.some(r=>row.path.includes(r.version)),'FNB compound parent retains actual version only');
   }
+  if(row.equivalentEventDayParentVersion){
+    assert.equal(row.equivalentEventDayParentVersion,'20261029090402');
+    let parent=readFileSync(resolve(root,row.equivalentEventDayParentPath),'utf8').replace(/\r\n?/g,'\n');assert.equal(normalizedSqlSha256(parent),row.equivalentEventDayParentSha256);
+    const {from,to}=row.rawBodyPreimageReplacement;assert.equal(parent.split(from).length,2);parent=parent.replace(from,to);
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),installer=parent.slice(parent.indexOf('DO $patch$'));assert(parent.includes('DO $patch$')&&sql.includes('DO $patch$'));assert.equal(sql.slice(sql.indexOf('DO $patch$')),installer);
+    assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentEventDayInstallerSha256);
+    assert(!row.path.includes(row.equivalentEventDayParentVersion),'event-day parent retains actual version only');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

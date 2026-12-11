@@ -1333,6 +1333,19 @@
       ],
       "equivalentFnbWriterInstallerSha256": "33fa65667bf090dfc6e2b95e3347caa43385b003ee3bbedc2f1ef539c2ea2427",
       "purpose": "Exact LF150/278/281 parent chain for later304/373; full five-writer owner/ACL/definition/overload admission. Original intent binding, private event gate, enum/timestamp repairs and replay-before-new-reference validation retained. No financial/order/history row mutation. Actual version only; later304/373 and classifier dependencies remain separately qualified."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211023434_captured_finance_event_day_parent_v1.sql",
+      "sha256": "cfbfcdacd03570ae65eb464f6ee6c3e57bdad5d2b69b7a5f1174ed0cd98da793",
+      "equivalentEventDayParentVersion": "20261029090402",
+      "equivalentEventDayParentPath": "VinPoker/supabase/migrations/20261029090402_finance_rake_event_day_recognition_v1.sql",
+      "equivalentEventDayParentSha256": "76cc13229a9e5e7e4ee34f5d4760a2db60b1d66e96a1212b3d2c1aa9d91c6a46",
+      "rawBodyPreimageReplacement": {
+        "from": "c8a6b9d7bc5778a771b42a3c60454270",
+        "to": "37a7bdc3acfbd7ad0e5f18d0c748c2bc"
+      },
+      "equivalentEventDayInstallerSha256": "9c7d17e9d206edcf5e5d153d0078dea36396c51736d3667f75d43da52ae1b9e9",
+      "purpose": "Exact capturedLF event-day parent; full finance metadata/preimage pinned, complete original patch retained. Required before original092203/092520/092756/100324/100837/102508 classifier chain and304/373. No repricing/history/payment writes; actual version only."
     }
   ],
   "knownApplyConstraints": [
@@ -1447,6 +1460,10 @@
     {
       "before": "Exactly one reviewed150/278/281 originalCRLF or capturedLF writer ancestry with exact five-function preimages",
       "after": "20270128000304 and canonical373; also qualify missing tour revenue classifier before replacing owner finance reader"
+    },
+    {
+      "before": "Exactly qualified original090402 CRLF or capturedLF event-day parent, then immutable092203/092520/092756/100324/100837/102508 source-bound classifier chain",
+      "after": "Original304 owner finance/paid-cancel snapshots and unchangedcanonical373 source attribution"
     }
   ],
   "unresolved": [
