@@ -147,6 +147,17 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentEventDayInstallerSha256);
     assert(!row.path.includes(row.equivalentEventDayParentVersion),'event-day parent retains actual version only');
   }
+  if(row.capturedFloorRosterReadParents){
+    const p=row.capturedFloorRosterReadParents;assert.equal(p.whole31And32NotApplied,true);assert.equal(p.existingPrivateParticipationAndDisplayHelpersPreserved,true);
+    const s31=readFileSync(resolve(root,p.wrapperSource.path),'utf8').replace(/\r\n?/g,'\n'),s32=readFileSync(resolve(root,p.displaySource.path),'utf8').replace(/\r\n?/g,'\n');assert.equal(normalizedSqlSha256(s31),p.wrapperSource.sha256);assert.equal(normalizedSqlSha256(s32),p.displaySource.sha256);
+    const start=s31.indexOf('CREATE OR REPLACE FUNCTION public.get_tournament_participation_v1('),end=s31.indexOf('-- Compatibility read returns only current valid seating.');assert(start>0&&end>start);const wrapper=s31.slice(start,end).trim();assert.equal(createHash('sha256').update(wrapper).digest('hex'),p.wrapperSource.blockSha256);
+    assert(s32.includes('$old$'+p.displaySource.oldText+'$old$')&&s32.includes('$new$'+p.displaySource.newText+'$new$'));
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT FLOOR READ INSTALLER\n',b='\n-- END EXACT FLOOR READ INSTALLER';assert(sql.includes(a)&&sql.includes(b));const installer=sql.split(a)[1].split(b)[0];assert(installer.startsWith(wrapper+'\n'));assert.equal(createHash('sha256').update(installer).digest('hex'),p.installerSha256);
+    assert.equal(p.wrapperSource.path,'VinPoker/supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql');assert.equal(p.displaySource.path,'VinPoker/supabase/migrations/20270128000032_tournament_seat_display_preservation_v1.sql');
+    const quote=x=>"'"+x.replaceAll("'","''")+"'";
+    const patch="DO $read_patch$DECLARE d text;BEGIN SELECT pg_get_functiondef('public.get_floor_tournament_table_roster_v5(uuid)'::regprocedure)INTO d;IF cardinality(string_to_array(d,"+quote(p.displaySource.oldText)+"))<>2 THEN RAISE EXCEPTION 'roster_display_seam_drift';END IF;EXECUTE replace(d,"+quote(p.displaySource.oldText)+','+quote(p.displaySource.newText)+");ASSERT md5(replace(pg_get_functiondef('public.get_floor_tournament_table_roster_v5(uuid)'::regprocedure),chr(13),''))='4849ae19f6f74aadbde26ba4e86c2e8b';END $read_patch$;";
+    assert.equal(installer,wrapper+'\n'+patch,'scoped original31/32 read installer drift');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

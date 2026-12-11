@@ -1346,6 +1346,27 @@
       },
       "equivalentEventDayInstallerSha256": "9c7d17e9d206edcf5e5d153d0078dea36396c51736d3667f75d43da52ae1b9e9",
       "purpose": "Exact capturedLF event-day parent; full finance metadata/preimage pinned, complete original patch retained. Required before original092203/092520/092756/100324/100837/102508 classifier chain and304/373. No repricing/history/payment writes; actual version only."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211031043_captured_floor_roster_read_parents_v1.sql",
+      "sha256": "9c420012118cb02dc7b8f24fff35cdfe7a1e87c35922b2d3179200ee14290a64",
+      "capturedFloorRosterReadParents": {
+        "wrapperSource": {
+          "path": "VinPoker/supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql",
+          "sha256": "493cea04355059ea2d023ac97c539cb79b1ba60a4fc3e4875f105417b65d150d",
+          "blockSha256": "678cf82db8e3c5062a4c3f2987d4f500d0824293748db321b5d7ea97d82c5249"
+        },
+        "displaySource": {
+          "path": "VinPoker/supabase/migrations/20270128000032_tournament_seat_display_preservation_v1.sql",
+          "sha256": "43c5720e052341fd281f72a9d6d68876e800b3ef31f05b5083bf03d43a2694b5",
+          "oldText": "COALESCE(NULLIF(p.display_name, ''), NULLIF(s.player_name, ''), s.player_id::text)",
+          "newText": "COALESCE(NULLIF(p.display_name, ''), NULLIF(s.player_name, ''), floor_private.tournament_entry_display_v1(s.entry_id,s.player_id,s.tournament_id,s.entry_number)->>'player_name', s.player_id::text)"
+        },
+        "installerSha256": "bfc3625585a51dc4e7fc509ffc6d9b5f268db88695462c5a08088e1a50f3979f",
+        "whole31And32NotApplied": true,
+        "existingPrivateParticipationAndDisplayHelpersPreserved": true
+      },
+      "purpose": "Scoped read-only ancestors for captured mixed schema: exact original31 public participation wrapper and original32 v5 display fallback expression; seven whole metadata/overload pins. Existing private helpers and all seat/chip/entry/writer/TV paths unchanged; do not claim full31/32 migration or aliases. Apply unchanged62 and380 only after exact post-v5/private guards pass."
     }
   ],
   "knownApplyConstraints": [
@@ -1464,6 +1485,10 @@
     {
       "before": "Exactly qualified original090402 CRLF or capturedLF event-day parent, then immutable092203/092520/092756/100324/100837/102508 source-bound classifier chain",
       "after": "Original304 owner finance/paid-cancel snapshots and unchangedcanonical373 source attribution"
+    },
+    {
+      "before": "Exact mixed capture, required display/participation helpers already installed; only missing public31 wrapper and exact32 v5 display seam are installed through actual captured read-parent version",
+      "after": "Original20270128000062 then unchangedcanonical380"
     }
   ],
   "unresolved": [
