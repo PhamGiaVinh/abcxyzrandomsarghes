@@ -1473,6 +1473,141 @@
         "original345NotModified": true
       },
       "purpose": "Exact original345 full source parent is required for absent v7 and fast-bust RPC. Restrictive forward patch rechecks current club authority/soft deletion after both receipt locks and after business-row locks. Preserve original chip/bust/receipt algorithms and protected382 canonical writer; original388 follows unchanged. No alias or partial345 migration claim."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql",
+      "sha256": "a112691b9314997c044b602bf36c5d489a0760add48be2160111d422ec2515d5",
+      "baggedReleaseAuthority": {
+        "requiredOriginalParents": [
+          {
+            "path": "VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql",
+            "sha256": "152fd39600028313ecd87ac10456158ff990e6beb645c9e6f89b7e55eb88b28a"
+          },
+          {
+            "path": "VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql",
+            "sha256": "2ee9e954a0b9564c8a35b7df8d2465ac5fd4f4848cb83efe4f89ebd2d3d127cb"
+          }
+        ],
+        "target": "public.release_bagged_flight_table_v1(uuid,uuid,bigint,text,integer,uuid)",
+        "seams": [
+          " SELECT * INTO v_prior FROM floor_private.floor_table_v3_existing_receipt(v_actor,'release_bagged_flight_table_v1',p_request_id);",
+          " SELECT count(*),sum(r.tracked_stack) INTO v_count,v_total"
+        ],
+        "guards": [
+          " -- Current authority and release gate after receipt lock before replay.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  WHERE authority_table.id=p_tournament_table_id AND authority_tour.deleted_at IS NULL\n   AND authority_tour.phase='flight'\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(v_actor,authority_tour.club_id)\n ) THEN RAISE EXCEPTION 'bagged_release_actor_or_scope_denied' USING ERRCODE='42501';END IF;\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  JOIN public.multi_day_package_release_v1 authority_gate ON authority_gate.id\n   AND authority_gate.enabled AND authority_tour.club_id=ANY(authority_gate.allowed_club_ids)\n  WHERE authority_table.id=p_tournament_table_id\n ) THEN RAISE EXCEPTION 'multi_day_package_release_off' USING ERRCODE='42501';END IF;\n",
+          " -- Current authority and release gate after business-row locks.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  WHERE authority_table.id=p_tournament_table_id AND authority_tour.deleted_at IS NULL\n   AND authority_tour.phase='flight'\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(v_actor,authority_tour.club_id)\n ) THEN RAISE EXCEPTION 'bagged_release_actor_or_scope_denied' USING ERRCODE='42501';END IF;\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  JOIN public.multi_day_package_release_v1 authority_gate ON authority_gate.id\n   AND authority_gate.enabled AND authority_tour.club_id=ANY(authority_gate.allowed_club_ids)\n  WHERE authority_table.id=p_tournament_table_id\n ) THEN RAISE EXCEPTION 'multi_day_package_release_off' USING ERRCODE='42501';END IF;\n"
+        ],
+        "pins": [
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "dd854c41379c00e865ba5d0bd7371144",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "private.multi_day_after_end_roster_guard_v1()"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "1fdcf509235a612c85ad3dfcff4c68e8",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.close_tournament_table_v3(uuid,bigint,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "1d9295e2da7c50daddfea9552e297a7e",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.close_tournament_table_v4(uuid,bigint,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "1eb5c322975f7c8b1ab836c4e0a6b579",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_lock_receipt(uuid,text,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "b36883a4b7e4249af756400c2849cffc",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_existing_receipt(uuid,text,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "908e103b6531f09540f4edb5d09e35ee",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_save_receipt(uuid,text,uuid,text,jsonb)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "31191a2691e30698d1e3c0126b223421",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_actor_is_tournament_operator(uuid,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "3690b2bb282936e44aba55d94203d83c",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_has_active_hand(uuid,uuid,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "9c890899a3ac1d809892d9cb0dcf3ac6",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.get_bagged_flight_tables_v1(uuid)"
+          }
+        ],
+        "preNormalizedFullMd5": "2def3d435c90a7567a9bf3a9ba5660ca",
+        "postNormalizedFullMd5": "0afd2a3ebb2d2e85788e6e6f458f5902",
+        "original212213Unchanged": true,
+        "lockedBagReleaseRuntimeQualified": false,
+        "concurrencyQualified": false
+      },
+      "purpose": "Full unchanged212 bagged-release/permit/freeze and213 context supply exact missing bagged CHECK ancestor for unchanged392. Restrictive forward guard rechecks current actor/flight/gate after receipt and source-row waits, preserves all bag/stack/roster/close algorithms and history. Native scope is schema admission and trusted receipt reader; full locked-bag release/concurrency/Auth/browser remains required."
     }
   ],
   "knownApplyConstraints": [
@@ -1607,6 +1742,22 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql",
       "after": "canonical388"
+    },
+    {
+      "before": "Exact current multiday end-roster guard and closeV3/V4 plus original entry/seat CHECKs; no partial bagged CHECK patch",
+      "after": "VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql",
+      "after": "VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql",
+      "after": "canonical392"
     }
   ],
   "unresolved": [

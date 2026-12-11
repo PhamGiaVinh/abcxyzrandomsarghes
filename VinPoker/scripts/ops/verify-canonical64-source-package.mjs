@@ -179,6 +179,20 @@ for(const row of manifest.requiredCorrections){
     assert(sql.includes('pins constant jsonb:='+quote(JSON.stringify(p.pins))+'::jsonb;'));
     assert(p.pins.some(r=>r.signature==='public.floor_bust_player_v3(uuid,bigint,bigint,integer,uuid,text)'&&r.hash==='bc1e7fa56b7d7f24dc02be506986189f'));
   }
+  if(row.baggedReleaseAuthority){
+    const p=row.baggedReleaseAuthority;
+    assert.deepEqual(p.requiredOriginalParents.map(r=>r.path),['VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql','VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql']);
+    for(const parent of p.requiredOriginalParents)assert.equal(normalizedSqlSha256(readFileSync(resolve(root,parent.path),'utf8')),parent.sha256);
+    assert.equal(p.original212213Unchanged,true);assert.equal(p.lockedBagReleaseRuntimeQualified,false);assert.equal(p.concurrencyQualified,false);
+    assert.equal(p.preNormalizedFullMd5,'2def3d435c90a7567a9bf3a9ba5660ca');assert.equal(p.postNormalizedFullMd5,'0afd2a3ebb2d2e85788e6e6f458f5902');
+    const original=readFileSync(resolve(root,p.requiredOriginalParents[0].path),'utf8').replace(/\r\n?/g,'\n'),sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),quote=x=>"'"+x.replaceAll("'","''")+"'";
+    assert.equal(p.seams.length,2);assert.equal(p.guards.length,2);assert.equal(p.pins.length,9);
+    for(let i=0;i<2;i++){
+      assert.equal(original.split(p.seams[i]).length,2);assert(sql.includes('seam'+i+' constant text:='+quote(p.seams[i])+';'));assert(sql.includes('guard'+i+' constant text:='+quote(p.guards[i])+';'));
+      assert(p.guards[i].includes('authority_tour.deleted_at IS NULL'));assert(p.guards[i].includes('floor_private.floor_table_v3_actor_is_tournament_operator(v_actor,authority_tour.club_id)'));assert(p.guards[i].includes('authority_gate.enabled AND authority_tour.club_id=ANY(authority_gate.allowed_club_ids)'));
+    }
+    assert(sql.includes('pins constant jsonb:='+quote(JSON.stringify(p.pins))+'::jsonb;'));
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
