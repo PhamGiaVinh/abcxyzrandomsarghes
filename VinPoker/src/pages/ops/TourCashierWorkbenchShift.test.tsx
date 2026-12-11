@@ -17,6 +17,7 @@ const mock = vi.hoisted(() => ({
   search:'',
   scopeError:null as string|null,
   cashierGranted:true,
+  manualBank:false,
   refreshScope:vi.fn(),
   auth:{user:{id:'e1120000-0000-4000-8000-000000000001'},session:{access_token:'TEST-only-cash-token'},loading:false},
 }));
@@ -74,6 +75,7 @@ vi.mock("@/ops/opsMutations", () => ({
 vi.mock("@/lib/featureFlags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/featureFlags")>(),
   OPS_TOUR_CASHIER_ENABLED: true,
+  isCashierManualBankEnabled:()=>mock.manualBank,
 }));
 vi.mock("@/components/tournament/seat/SeatReceiptDialog", () => ({ SeatReceiptDialog: () => null }));
 
@@ -100,6 +102,7 @@ function prepareCash(reply:(args:Record<string,unknown>)=>Promise<{data:unknown;
 
 describe("closed Cashier shift correction", () => {
   beforeEach(() => {
+    mock.manualBank=false;
     mock.bootstrapFailure='';mock.bootstrapSignals=[];
     mock.tours = [];
     mock.refund = null;
@@ -125,6 +128,28 @@ describe("closed Cashier shift correction", () => {
       }, error: null });
       return Promise.resolve({ data: { ok: true }, error: null });
     });
+  });
+
+  it('persists the manual-bank command before dispatch, fences cash on lost ACK and recovers by read only',async()=>{
+    prepareCash(async()=>({data:null,error:null}));mock.manualBank=true;
+    const fallback=mock.rpc.getMockImplementation()!,manual='e1120000-0000-4000-8000-000000000021',movement='e1120000-0000-4000-8000-000000000022';
+    mock.rpc.mockImplementation((name:string,args:any)=>{
+      if(name==='get_cashier_manual_bank_workspace_v1')return Promise.resolve({error:null,data:{version:1,club_id:cashClub,registration_id:cashRegistration,as_of:'2026-12-11T12:00:00Z',pending_count:0,pending_amount:0,can_record:true,can_reconcile:true,accounts:[{id:'e1120000-0000-4000-8000-000000000020',club_id:cashClub,label:'TEST BANK',account_number:'TEST'}],receipts:[],bank:null,matches:[]}});
+      if(name==='resolve_cashier_manual_bank_intent_v1'){
+        const saved=JSON.parse(localStorage.getItem(`vp:cash-payment:v1:${mock.auth.user.id}:${cashClub}`)!);expect(saved.state).toBe('pending');expect(saved.intent.bank_reference).toBe('TEST-MANUAL-100000');
+        return Promise.resolve(args.p_action==='record'?{data:null,error:{message:'ACK_LOST'}}:{error:null,data:{ok:true,intent:args.p_intent,status:'recorded',result:{ok:true,manual_receipt_id:manual,movement_id:movement,amount:100000,payment_state:'paid',received:100000,remaining:0,reconciliation_state:'pending'}}});
+      }return fallback(name,args);
+    });
+    render(<TourCashierWorkbench/>);fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));await screen.findByLabelText('Tài khoản đã nhận');
+    fireEvent.change(screen.getByLabelText('Mã giao dịch chuyển khoản'),{target:{value:'TEST-MANUAL-100000'}});fireEvent.click(screen.getByLabelText('Tôi đã kiểm tra khoản chuyển và xác nhận đã nhận tiền'));fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã nhận chuyển khoản'}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Thử lại cùng lệnh chuyển khoản'})).toBeEnabled());
+    expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button',{name:'Kiểm tra khoản thu trước'}));await screen.findByText('Đã xác minh phiếu chuyển khoản. Trạng thái đối soát được tải lại từ máy chủ.');
+    const calls=mock.rpc.mock.calls.filter(([name])=>name==='resolve_cashier_manual_bank_intent_v1');expect(calls.map(([,a])=>a.p_action)).toEqual(['record','read']);expect(calls[0][1].p_intent).not.toHaveProperty('workflow');expect(calls[1][1].p_intent).toEqual(calls[0][1].p_intent);
+  });
+  it('leaves the new bank surface and its RPCs unmounted without the explicit build flag',async()=>{
+    prepareCash(async()=>({data:null,error:null}));render(<TourCashierWorkbench/>);fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
+    expect(screen.queryByRole('region',{name:'Chuyển khoản đã nhận'})).toBeNull();expect(mock.rpc.mock.calls.some(([name])=>name==='get_cashier_manual_bank_workspace_v1')).toBe(false);
   });
 
   it('retains a legacy quoted amount but blocks new cash after the server closes registration',async()=>{

@@ -6,12 +6,16 @@ type CashIdentity={actor_id:string;club_id:string;tournament_id:string;amount:nu
 export type CashReturnDetails={return_action:'return_surplus'|'cancel_intent';reason:string;evidence:string};
 export type BankReturnDetails={bank_return_request_id:string;bank_reference:string;evidence:string};
 export type BankFundingDetails={bank_transaction_id:string;reason:string;evidence:string};
+export type ManualBankDetails=
+  {workflow:'manual_bank_record_v1';bank_account_id:string;bank_reference:string;note:string|null}
+  |{workflow:'manual_bank_reconcile_v1';manual_receipt_id:string;bank_transaction_id:string;expected_token:string};
 export type CashPaymentIntent = CashIdentity & (
   {registration_id:string;workflow?:never;buyin_intent_id?:never}
   |{workflow:'v04_funding_v2';buyin_intent_id:string;registration_id?:never}
   |({workflow:'v04_cash_return_v2';buyin_intent_id:string;registration_id?:never}&CashReturnDetails)
   |({workflow:'v04_bank_return_v2';buyin_intent_id:string;registration_id?:never}&BankReturnDetails)
-  |({workflow:'v04_bank_funding_v2';buyin_intent_id:string;registration_id?:never}&BankFundingDetails));
+  |({workflow:'v04_bank_funding_v2';buyin_intent_id:string;registration_id?:never}&BankFundingDetails)
+  |(ManualBankDetails&{registration_id:string;buyin_intent_id?:never}));
 type Journal = {state:'pending'|'settled';intent:CashPaymentIntent};
 type Store = Pick<Storage,'getItem'|'setItem'>;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -19,6 +23,11 @@ const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{
 function validIntent(v:unknown):v is CashPaymentIntent {
   if(!object(v)||![v.actor_id,v.club_id,v.tournament_id,v.request_id].every(uuid)
     ||typeof v.amount!=='number'||!Number.isSafeInteger(v.amount)||v.amount<=0)return false;
+  if(v.workflow==='manual_bank_record_v1')return Object.keys(v).length===10&&uuid(v.registration_id)&&uuid(v.bank_account_id)
+    &&typeof v.bank_reference==='string'&&/^[A-Z0-9][A-Z0-9._/-]{3,119}$/.test(v.bank_reference)
+    &&(v.note===null||(typeof v.note==='string'&&v.note.length<=500));
+  if(v.workflow==='manual_bank_reconcile_v1')return Object.keys(v).length===10&&uuid(v.registration_id)
+    &&uuid(v.manual_receipt_id)&&uuid(v.bank_transaction_id)&&typeof v.expected_token==='string'&&/^[a-f0-9]{32}$/.test(v.expected_token);
   if(v.workflow==='v04_bank_return_v2')return Object.keys(v).length===10&&uuid(v.buyin_intent_id)
     &&uuid(v.bank_return_request_id)&&!('registration_id'in v)
     &&typeof v.bank_reference==='string'&&v.bank_reference===v.bank_reference.trim()
@@ -56,12 +65,27 @@ export function settleCashPaymentIntent(storage:Store,intent:CashPaymentIntent):
   storage.setItem(key,raw);if(storage.getItem(key)!==raw)throw new Error('CASH_JOURNAL_SETTLE_FAILED');
 }
 export type CashPaymentOutcome = {status:'unknown'}|{status:'recorded'|'rejected'|'cancelled';result:Record<string,unknown>};
+function manualBankPayload(intent:CashPaymentIntent):Record<string,unknown>|null {
+  const identity={version:1,actor_id:intent.actor_id,club_id:intent.club_id,request_id:intent.request_id};
+  if(intent.workflow==='manual_bank_record_v1')return {...identity,operation:'record',tournament_id:intent.tournament_id,
+    registration_id:intent.registration_id,amount:intent.amount,bank_account_id:intent.bank_account_id,bank_reference:intent.bank_reference,note:intent.note};
+  if(intent.workflow==='manual_bank_reconcile_v1')return {...identity,operation:'reconcile',manual_receipt_id:intent.manual_receipt_id,
+    bank_transaction_id:intent.bank_transaction_id,expected_token:intent.expected_token};
+  return null;
+}
 export function validateCashPaymentOutcome(intent:CashPaymentIntent,value:unknown):CashPaymentOutcome {
-  if(!object(value)||value.ok!==true||!validIntent(value.intent)
-    ||canonicalVoiceJson(value.intent)!==canonicalVoiceJson(intent))return {status:'unknown'};
+  const manual=manualBankPayload(intent);
+  if(!validIntent(intent)||!object(value)||value.ok!==true||!object(value.intent)||(!manual&&!validIntent(value.intent))
+    ||canonicalVoiceJson(value.intent)!==canonicalVoiceJson(manual??intent))return {status:'unknown'};
   if(value.status==='unknown')return {status:'unknown'};
   const result=value.result;if(!object(result))return {status:'unknown'};
   if(value.status==='recorded'&&result.ok===true){
+    if(intent.workflow==='manual_bank_record_v1'&&(!uuid(result.manual_receipt_id)||!uuid(result.movement_id)
+      ||result.amount!==intent.amount||result.reconciliation_state!=='pending'||!['paid','partial'].includes(String(result.payment_state))
+      ||typeof result.received!=='number'||!Number.isSafeInteger(result.received)||result.received<intent.amount
+      ||typeof result.remaining!=='number'||!Number.isSafeInteger(result.remaining)||result.remaining<0))return {status:'unknown'};
+    if(intent.workflow==='manual_bank_reconcile_v1'&&(result.manual_receipt_id!==intent.manual_receipt_id
+      ||result.bank_transaction_id!==intent.bank_transaction_id||result.amount!==intent.amount||result.reconciliation_state!=='reconciled'))return {status:'unknown'};
     if(intent.workflow==='v04_bank_return_v2'){
       if(result.status!=='paid'||result.bank_return_request_id!==intent.bank_return_request_id
         ||result.intent_id!==intent.buyin_intent_id||result.club_id!==intent.club_id||result.tournament_id!==intent.tournament_id
@@ -86,14 +110,16 @@ export function validateCashPaymentOutcome(intent:CashPaymentIntent,value:unknow
   }
   if(value.status==='rejected'&&result.ok===false&&typeof result.error==='string'&&result.error)return {status:'rejected',result};
   if(intent.workflow!=='v04_bank_return_v2'&&value.status==='cancelled'&&result.ok===false
-    &&result.error===(intent.workflow==='v04_bank_funding_v2'?'bank_funding_command_cancelled':'cash_intent_cancelled'))return {status:'cancelled',result};
+    &&result.error===(manual?'manual_bank_intent_cancelled':intent.workflow==='v04_bank_funding_v2'?'bank_funding_command_cancelled':'cash_intent_cancelled'))return {status:'cancelled',result};
   return {status:'unknown'};
 }
 export async function resolveCashPaymentIntent(rpc:(name:string,args:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown}>,intent:CashPaymentIntent,action:'record'|'read'|'cancel'):Promise<CashPaymentOutcome> {
   try {
+    if(!validIntent(intent))return {status:'unknown'};
     if(intent.workflow==='v04_bank_return_v2'&&action==='cancel')return {status:'unknown'};
-    const name=intent.workflow==='v04_bank_funding_v2'?'resolve_cashier_funding_bank_intent_v2':intent.workflow==='v04_bank_return_v2'?'resolve_cashier_bank_return_intent_v2':intent.workflow==='v04_cash_return_v2'?'resolve_cashier_return_cash_intent_v2':intent.workflow==='v04_funding_v2'?'resolve_cashier_funding_cash_intent_v2':'resolve_cashier_cash_buyin_intent_v1';
-    const response=await waitForManualPlayerResponse(Promise.resolve(rpc(name,{p_intent:intent,p_action:action})));
+    const manual=manualBankPayload(intent);
+    const name=manual?'resolve_cashier_manual_bank_intent_v1':intent.workflow==='v04_bank_funding_v2'?'resolve_cashier_funding_bank_intent_v2':intent.workflow==='v04_bank_return_v2'?'resolve_cashier_bank_return_intent_v2':intent.workflow==='v04_cash_return_v2'?'resolve_cashier_return_cash_intent_v2':intent.workflow==='v04_funding_v2'?'resolve_cashier_funding_cash_intent_v2':'resolve_cashier_cash_buyin_intent_v1';
+    const response=await waitForManualPlayerResponse(Promise.resolve(rpc(name,{p_intent:manual??intent,p_action:action})));
     return response.error?{status:'unknown'}:validateCashPaymentOutcome(intent,response.data);
   }catch{return {status:'unknown'};}
 }
