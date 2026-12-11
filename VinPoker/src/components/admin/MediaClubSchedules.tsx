@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { Card } from "@/components/ui/card";
@@ -35,6 +35,8 @@ const MediaClubSchedulesSession = () => {
   if(scopeRef.current.actor!==user?.id)scopeRef.current={actor:user?.id,epoch:scopeRef.current.epoch+1};
   const isCurrentScope = (actor: string | undefined, epoch: number) =>
     actorRef.current === actor && scopeRef.current.epoch === epoch;
+  // Retire callbacks in the unmount commit, before another caller can continue.
+  useLayoutEffect(() => () => { scopeRef.current.epoch++; }, []);
   const reorderBusy=useRef(false);
   const [pendingReorder,setPendingReorder]=useState<SeriesReorderRequest|null>(null);
   const [reorderBlocked,setReorderBlocked]=useState(false);
@@ -78,8 +80,6 @@ const MediaClubSchedulesSession = () => {
       catch{setReorderBlocked(true);}
     }
     void load();
-    // Invalidate pending callbacks on unmount, including a caller/session remount.
-    return () => { scopeRef.current.epoch++; };
   }, [user?.id]);
 
   const uploadSeries = async (clubId: string, files: FileList) => {
