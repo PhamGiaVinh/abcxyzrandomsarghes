@@ -1784,6 +1784,42 @@
       ],
       "equivalentEdgeInstallerSha256": "c227ec75e66f08f94aafef7288cbee490a86c542ca126723d75429c22b6bb806",
       "purpose": "Full canonical396 LF successor: two exact captured scheduler raw preimages are CRLF-byte equivalent; twelve full metadata/overload pins and six missing-API collisions guard admission. Entire installer/gates/authority/ACLs retained. Native selector/metadata qualification only, not Edge/dealing/cron/valid tick/lease/action/concurrency/Auth/browser. Actual new version; no old396 history alias."
+    },
+    {
+      "path": "VinPoker/supabase/migrations/20261030090948_pt_finalized_payment_monthly_overlap_guard_v1.sql",
+      "sha256": "ff1aedf8de2d23047a2509ba30a0bf9b6bb3ae5b53796fc7c1b205bb191c4143",
+      "purpose": "Immutable finalized PT payer prerequisite before exact LF417 successor: monthly-overlap protection, post-wait actor recheck, and parent lock ordering. Apply in explicit recorded dependency order; no payment replay or history rewrite."
+    },
+    {
+      "path": "VinPoker/supabase/migrations/20270128000312_dealer_finalized_pt_payment_wait_authority_v1.sql",
+      "sha256": "ba15b41c52fb821f9086f147e95ed2f726666f781386b62f9e39216fcbccaa6a",
+      "purpose": "Immutable finalized PT payer prerequisite before exact LF417 successor: monthly-overlap protection, post-wait actor recheck, and parent lock ordering. Apply in explicit recorded dependency order; no payment replay or history rewrite."
+    },
+    {
+      "path": "VinPoker/supabase/migrations/20270128000317_dealer_statement_parent_lock_order_v1.sql",
+      "sha256": "1ef330dfe8cf92ba07b96c679b0761ce688fd8f009f8dbca4d0aec09d6b4791f",
+      "purpose": "Immutable finalized PT payer prerequisite before exact LF417 successor: monthly-overlap protection, post-wait actor recheck, and parent lock ordering. Apply in explicit recorded dependency order; no payment replay or history rewrite."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql",
+      "sha256": "08075b459feade42d6eebd053cc8b0c7216f79fc1e5d7e555bb87a98f4c5634c",
+      "equivalentPtCashCanonicalVersion": "20270128000417",
+      "rawPtCashPreimageReplacements": [
+        {
+          "from": "05f2f114e3cae4cc9f2176c1e16fcefa",
+          "to": "8698c69fd9c885dbb7fdf0e11a178036"
+        },
+        {
+          "from": "680c8bd3b1d35ad7a64cbc5fa8f23ef9",
+          "to": "1e782ef7572000335d88f2982b0a6a28"
+        },
+        {
+          "from": "2d38704980a33f5f6a6e98345e0a4349",
+          "to": "6e50425deb32527e1784a56ecc88307e"
+        }
+      ],
+      "equivalentPtCashInstallerSha256": "cc44ae60150dd7c59ab31cad25a1b706713df19aff1665332ce4afd9b936fffe",
+      "purpose": "FULL canonical417 installer; only three byte-proven LF preimages adapt exact close and prize-compatible readers. Ten whole-function metadata/overload pins, four new helper collisions, default-OFF linking and original role/source/immutable guards retained. Requires three immutable payer parents; no old417 alias. Native cash/bank/close and actual concurrency qualifications are separate from source binding."
     }
   ],
   "knownApplyConstraints": [
@@ -1958,6 +1994,22 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql",
       "after": "canonical397"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20261030090948_pt_finalized_payment_monthly_overlap_guard_v1.sql",
+      "after": "VinPoker/supabase/migrations/20270128000312_dealer_finalized_pt_payment_wait_authority_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000312_dealer_finalized_pt_payment_wait_authority_v1.sql",
+      "after": "VinPoker/supabase/migrations/20270128000317_dealer_statement_parent_lock_order_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000317_dealer_statement_parent_lock_order_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql",
+      "after": "canonical418; exactly one original417 managed-encoding or reviewed LF417 path, actual new version only"
     }
   ],
   "unresolved": [

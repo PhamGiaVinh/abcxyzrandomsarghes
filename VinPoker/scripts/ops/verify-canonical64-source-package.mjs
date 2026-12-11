@@ -232,6 +232,18 @@ for(const row of manifest.requiredCorrections){
     assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentEdgeInstallerSha256);
     assert(!row.path.includes(row.equivalentEdgeCanonicalVersion),'LF successor must retain its actual version');
   }
+  if(row.equivalentPtCashCanonicalVersion){
+    assert.equal(row.equivalentPtCashCanonicalVersion,'20270128000417');
+    const original=manifest.canonical64.find(r=>r.version===row.equivalentPtCashCanonicalVersion);assert(original);
+    let installer=readFileSync(resolve(root,original.path),'utf8').replace(/\r\n?/g,'\n');
+    assert.deepEqual(row.rawPtCashPreimageReplacements,[{from:'05f2f114e3cae4cc9f2176c1e16fcefa',to:'8698c69fd9c885dbb7fdf0e11a178036'},{from:'680c8bd3b1d35ad7a64cbc5fa8f23ef9',to:'1e782ef7572000335d88f2982b0a6a28'},{from:'2d38704980a33f5f6a6e98345e0a4349',to:'6e50425deb32527e1784a56ecc88307e'}]);
+    for(const{from,to}of row.rawPtCashPreimageReplacements){assert.equal(installer.split(from).length,2);installer=installer.replace(from,to);}
+    installer=installer.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'').trim();
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT PT417 INSTALLER\n',b='\n-- END EXACT PT417 INSTALLER';
+    assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);
+    assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentPtCashInstallerSha256);
+    assert(!row.path.includes(row.equivalentPtCashCanonicalVersion),'LF successor must retain its actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
