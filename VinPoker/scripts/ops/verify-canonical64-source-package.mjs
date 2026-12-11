@@ -71,6 +71,20 @@ for(const row of manifest.requiredCorrections){
       assert(candidate.includes(equivalent),'original preview patch/grants drift');
     }
   }
+  if(row.equivalentRpcCanonicalVersion){
+    assert.equal(row.equivalentRpcCanonicalVersion,'20270128000363');
+    const original=manifest.canonical64.find(x=>x.version===row.equivalentRpcCanonicalVersion);
+    assert(original,'equivalent RPC source missing');
+    const tails=[row.path,original.path].map(path=>{
+      const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');
+      const start=sql.indexOf('CREATE OR REPLACE FUNCTION public.assert_payroll_actor(');
+      assert(start>=0,'equivalent RPC replacements missing');
+      return sql.slice(start);
+    });
+    assert.equal(tails[0],tails[1],'equivalent363 replacement definitions drift');
+    assert.equal(createHash('sha256').update(tails[0]).digest('hex'),row.equivalentRpcReplacementSha256);
+    assert(!row.path.includes(row.equivalentRpcCanonicalVersion),'RPC successor must retain actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

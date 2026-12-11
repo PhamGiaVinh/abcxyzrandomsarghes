@@ -1233,6 +1233,13 @@
         }
       ],
       "purpose": "Exact captured LF calculator parents for immutable140/141. Strict full metadata/owner/ACL guard; only club predecessor CRLF hash becomes its exact LF equivalent. Original default26/private-calculator and scoped-preview patches/grants preserved. Record actual new version, never old140/141 receipts; supports honest native166–169 ancestry."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211003142_captured_payroll_club_rpc_authority_v1.sql",
+      "sha256": "67085e85e372cdb493938377d9f27debf85489b68fb4c447606de87a54fbd9e9",
+      "equivalentRpcCanonicalVersion": "20270128000363",
+      "equivalentRpcReplacementSha256": "501972af1c3153d5d1b9bf453582d249394efc582359014f233a395e74faab85",
+      "purpose": "Exact LF capture successor to immutable363. Nine strict LF parent definitions with owner/ACL pins; original22 overload/catalog/storage checks retained. Complete original replacement definitions remain byte-identical. Fresh-only preflight refuses repeat or CRLF path; record actual version and preserve financial history/scoped access."
     }
   ],
   "knownApplyConstraints": [
@@ -1303,6 +1310,18 @@
     {
       "before": "Original166–169 plus canonical362 or LF362 equivalent",
       "after": "canonical363; exact overload/body/ACL guards remain authoritative"
+    },
+    {
+      "before": "Exact original166–169 effects, followed explicitly by original20261030090047 PT actual-hours boundary after its own guards; source timestamps alone are not an apply-order solver",
+      "after": "VinPoker/supabase/pending-migrations/20261211003142_captured_payroll_club_rpc_authority_v1.sql"
+    },
+    {
+      "before": "All22 reviewed payroll RPC overloads with exact captured LF parents (13 raw baseline matches plus9 proven CRLF equivalents), canonical362 or captured362 storage",
+      "after": "VinPoker/supabase/pending-migrations/20261211003142_captured_payroll_club_rpc_authority_v1.sql"
+    },
+    {
+      "before": "Exactly one original363/CRLF or captured363/LF successor; actual version recorded, no old363 alias",
+      "after": "canonical364 and remaining ordered64"
     }
   ],
   "unresolved": [
@@ -1313,6 +1332,7 @@
     "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime.",
     "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit.",
     "Owned AK+exact parents composes LF354-equivalent and original355–361 (8 requested obligations). Original362 rejects LF helper representation; exact LF362 successor preserves original DDL/postchecks and requires isolated native guards and ordered continuation. Do not invent original354/362 or historical351 migration receipts. Full64/420/421/V04 runtime remains open.",
-    "Original363 missing V2 RPCs trace to166–169, whose166 calculator prerequisite requires140/141. Captured LF140/141 successor preserves original patches; native synthetic read-only preview does not qualify real Auth, saved/paid payroll or full current mixed-source runtime. Original363 raw LF/CRLF catalog equivalence and later parents still require evidence."
+    "Original363 missing V2 RPCs trace to166–169, whose166 calculator prerequisite requires140/141. Captured LF140/141 successor preserves original patches; native synthetic read-only preview does not qualify real Auth, saved/paid payroll or full current mixed-source runtime. Original363 raw LF/CRLF catalog equivalence and later parents still require evidence.",
+    "Exact LF363 successor preserves original replacement definitions. Native39 guards and6 actual native concurrency cases on owned synthetic zero-amount fixtures are separate from genuine Auth/browser, nonzero salary/payment workload and final mixed-source64/420/421/V04 qualification. Ordered continuation remains to execute."
   ]
 }
