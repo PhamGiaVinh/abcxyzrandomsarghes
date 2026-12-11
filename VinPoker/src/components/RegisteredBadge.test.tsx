@@ -18,6 +18,27 @@ beforeEach(()=>{vi.clearAllMocks();h.auth={user:{id:'actor-a'},loading:false,aut
  h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:table==='tournament_registrations'?[registration]:[{id:'tour-a',name:'PRIVATE A TOUR',status:'active'}],error:null})));
 });
 afterEach(()=>{cleanup();vi.useRealTimers();});
+it.each([
+ {payment_state:'partial',received_amount:0,remaining_amount:12000,label:'Hàng chờ đăng ký'},
+ {payment_state:'partial',received_amount:6000,remaining_amount:6000,label:'Hàng chờ đăng ký'},
+ {payment_state:'paid_waiting_seat',received_amount:12000,remaining_amount:0,label:'Đã đăng ký'},
+ {payment_state:'confirmed',received_amount:12000,remaining_amount:0,label:'Đã đăng ký'},
+])('labels the mobile registration from server payment state $payment_state ($received_amount received)',async(snapshot)=>{
+ h.receipt.mockResolvedValue({status:snapshot.payment_state==='confirmed'?'confirmed':'pending',receipt_code:null,...snapshot});
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg-a'}));
+ await waitFor(()=>expect(badge).toHaveTextContent(snapshot.label));
+ if(snapshot.payment_state==='partial')expect(badge).not.toHaveTextContent('Đã đăng ký');
+});
+it('does not call an unavailable payment snapshot paid or unpaid',async()=>{
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg-a'}));
+ await waitFor(()=>expect(badge).toHaveTextContent('Chưa xác minh đăng ký'));
+ expect(badge).not.toHaveTextContent('Đã đăng ký');
+ expect(badge).not.toHaveTextContent('Hàng chờ đăng ký');
+});
 it('keeps the DM inline registration error and verified receipt control out of the floating layer',async()=>{
  h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:null,error:{code:'503'}})));
  const view=render(<RegisteredBadge placement="inline"/>);
