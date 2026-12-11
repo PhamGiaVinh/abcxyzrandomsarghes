@@ -1621,6 +1621,152 @@
       },
       "equivalentDeferredBreakInstallerSha256": "97318117842ea34fda44fcf1d2e2b4378232ed36d76e94ff7a582405d92e08bd",
       "purpose": "Full original29 LF captured parent: exact producer/consumer/close guards and break intent/hand hold retained, three whole function metadata/overload and absent object pins. Only raw deferred-consumer encoding preimage differs. Native proof uses trusted pending break setup and actual hand completion; public producer/current-authority waits, later ticket/display ancestors and final role journey remain separately required. Actual new version only; no old29 alias."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
+      "sha256": "013d219b4b3511a23178ff5d5a372be33430285009d2d767e210f188ce6a8fd5",
+      "capturedMissingDisplayParents": {
+        "path": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
+        "pins": [
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "3bdc172b5e4a4da80bbbe4b1a8f1a9de",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "3233c35769cfbf2dbee4aee3a5d2b09d",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_apply_tracker_moves_after_hand_v1()"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "8b17d37622d8e3aad982e8ac4736c6c2",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.floor_break_table_v5(uuid,bigint,uuid,text,text)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "9c02f956920214000c7089676123cb36",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.get_floor_tournament_table_roster_v3(uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "4849ae19f6f74aadbde26ba4e86c2e8b",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.get_floor_tournament_table_roster_v5(uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "f8a4eac6cc3eae47d0ba51c1d06d159c",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_break_plan_rows_v1(uuid,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "3ec6dd6e4db2e8f75602d2c62a925910",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.tournament_participation_v1(uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "b7f94cbd3c2df431d317d6ba8180edbf",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.tournament_entry_display_v1(uuid,uuid,uuid,integer)"
+          },
+          {
+            "acl": [
+              "=X/postgres",
+              "postgres=X/postgres",
+              "anon=X/postgres",
+              "authenticated=X/postgres",
+              "service_role=X/postgres"
+            ],
+            "hash": "754a878cd17019d6cb0b27aad6a10e84",
+            "owner": "postgres",
+            "config": null,
+            "signature": "public.is_club_tracker(uuid,uuid)"
+          },
+          {
+            "acl": [
+              "=X/postgres",
+              "postgres=X/postgres",
+              "anon=X/postgres",
+              "authenticated=X/postgres",
+              "service_role=X/postgres"
+            ],
+            "hash": "28967d0f86ef7c2ed5c583884a67214c",
+            "owner": "postgres",
+            "config": [
+              "search_path=public"
+            ],
+            "signature": "public.is_club_floor(uuid,uuid)"
+          }
+        ],
+        "source30": {
+          "path": "VinPoker/supabase/migrations/20270128000030_tracker_roster_intent_fence_v1.sql",
+          "sha256": "0484566b13c0992c90c2006c2f5bd8bda0bfa462544d0e891da48dfa5ca255c8",
+          "blockSha256": "68fb145571ba5328d42524e0c7417eb35dcd38912539c6439809b9129b73df69"
+        },
+        "source32": {
+          "path": "VinPoker/supabase/migrations/20270128000032_tournament_seat_display_preservation_v1.sql",
+          "sha256": "43c5720e052341fd281f72a9d6d68876e800b3ef31f05b5083bf03d43a2694b5",
+          "preserveBlockSha256": "0e8a90dd2c3024f8ecde8eb25837b4c12469496f26cb6463f9f4e51b50a87602",
+          "originalLoopSha256": "9777e8d362e11313534aa7966577657f356e1f6a9fc964c8515a7ef6e23463ab"
+        },
+        "seam": "  SELECT * INTO proc FROM pg_proc WHERE oid=fn;",
+        "skip": "  IF r.signature IN ('public.get_floor_tournament_table_roster_v5(uuid)','floor_private.tournament_participation_v1(uuid)') THEN\n   IF (r.signature='public.get_floor_tournament_table_roster_v5(uuid)'AND md5(replace(proc.prosrc,chr(13),''))='eb9f0a1a53ade72c1602fa401fa5a954')\n    OR(r.signature='floor_private.tournament_participation_v1(uuid)'AND md5(replace(proc.prosrc,chr(13),''))='b9624adaa8d7bb35713917486c40fe67')THEN CONTINUE;\n   ELSE RAISE EXCEPTION 'captured_display_already_current_reader_drift';END IF;\n  END IF;",
+        "installerSha256": "9d322e15de9b1b5c2f05d8e38ed304567157c2647666c4ee8604fcec4fd01d67",
+        "whole30And32NotApplied": true,
+        "existingDisplayHelperAndCurrentReadersPreserved": true
+      },
+      "purpose": "Exact missing30 token/snapshot read block and32 display-preserve helper/trigger plus six missing patches; ten whole metadata/overload pins. Existing private display helper/participation/v5 remain byte-identical; no full30/32 replay/version aliases or historical backfill. Needed before whole33/34/38/39/40/41/42/43/48/215 and394; runtime role/wait/final qualification remains separate."
     }
   ],
   "knownApplyConstraints": [
@@ -1779,6 +1925,14 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql",
       "after": "Missing original32 writer/display/tuple ancestors, then whole33/34/40/41/42/43/215 before canonical394; retain already-current private readers and v5."
+    },
+    {
+      "before": "Full LF29 successor and exact current display/participation/v5 plus original32 PRE writer/planner/reader states; missing source30 token/snapshot and display trigger",
+      "after": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
+      "after": "Whole original33/34/38/39/40/41/42/43/48/215 then canonical394; preserve later physical-entry correction ordering"
     }
   ],
   "unresolved": [

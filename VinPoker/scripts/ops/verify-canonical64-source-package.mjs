@@ -207,6 +207,20 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(parent).digest('hex'),row.equivalentDeferredBreakInstallerSha256);
     assert(!row.path.includes(row.equivalentDeferredBreakParentVersion),'actual LF successor must not alias old29');
   }
+  if(row.capturedMissingDisplayParents){
+    const p=row.capturedMissingDisplayParents,hash=s=>createHash('sha256').update(s).digest('hex');
+    assert.equal(p.whole30And32NotApplied,true);assert.equal(p.existingDisplayHelperAndCurrentReadersPreserved,true);assert.equal(p.pins.length,10);
+    assert.equal(p.source30.path,'VinPoker/supabase/migrations/20270128000030_tracker_roster_intent_fence_v1.sql');assert.equal(p.source32.path,'VinPoker/supabase/migrations/20270128000032_tournament_seat_display_preservation_v1.sql');
+    const s30=readFileSync(resolve(root,p.source30.path),'utf8').replace(/\r\n?/g,'\n'),s32=readFileSync(resolve(root,p.source32.path),'utf8').replace(/\r\n?/g,'\n');
+    assert.equal(hash(s30),p.source30.sha256);assert.equal(hash(s32),p.source32.sha256);
+    const readers=s30.slice(s30.indexOf('CREATE FUNCTION floor_private.tracker_roster_seat_token_v1('),s30.indexOf('CREATE FUNCTION public.set_tracker_table_roster_seat_v2(')).trim(),preserve=s32.slice(s32.indexOf('CREATE FUNCTION floor_private.preserve_tournament_seat_display_v1()'),s32.indexOf('-- Forward-only reader patches.')).trim(),originalLoop=s32.slice(s32.indexOf('DO $readers$'),s32.indexOf('$readers$;',s32.indexOf('DO $readers$'))+'$readers$;'.length);
+    assert.equal(hash(readers),p.source30.blockSha256);assert.equal(hash(preserve),p.source32.preserveBlockSha256);assert.equal(hash(originalLoop),p.source32.originalLoopSha256);
+    assert.equal(p.seam,'  SELECT * INTO proc FROM pg_proc WHERE oid=fn;');assert.equal(originalLoop.split(p.seam).length,2);
+    const skip="  IF r.signature IN ('public.get_floor_tournament_table_roster_v5(uuid)','floor_private.tournament_participation_v1(uuid)') THEN\n   IF (r.signature='public.get_floor_tournament_table_roster_v5(uuid)'AND md5(replace(proc.prosrc,chr(13),''))='eb9f0a1a53ade72c1602fa401fa5a954')\n    OR(r.signature='floor_private.tournament_participation_v1(uuid)'AND md5(replace(proc.prosrc,chr(13),''))='b9624adaa8d7bb35713917486c40fe67')THEN CONTINUE;\n   ELSE RAISE EXCEPTION 'captured_display_already_current_reader_drift';END IF;\n  END IF;";
+    assert.equal(p.skip,skip);
+    const installer=[readers,preserve,originalLoop.replace(p.seam,()=>p.seam+'\n'+skip)].join('\n'),sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT MISSING DISPLAY INSTALLER\n',b='\n-- END EXACT MISSING DISPLAY INSTALLER',quote=x=>"'"+x.replaceAll("'","''")+"'";
+    assert.equal(hash(installer),p.installerSha256);assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);assert(sql.includes('pins constant jsonb:='+quote(JSON.stringify(p.pins))+'::jsonb;'));
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
