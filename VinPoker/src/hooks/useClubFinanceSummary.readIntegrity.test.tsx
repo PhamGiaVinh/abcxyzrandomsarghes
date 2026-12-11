@@ -2,10 +2,10 @@ import {act,renderHook,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 const fixture=vi.hoisted(()=>({
  auth:{user:{id:'owner-a'},session:{access_token:'TEST_SESSION_A'},isAdmin:true,loading:false},
- rpc:vi.fn(),from:vi.fn(),
+ rpc:vi.fn(),from:vi.fn(),channel:vi.fn(),removeChannel:vi.fn(),subscriptions:[] as any[],
 }));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>fixture.auth}));
-vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:fixture.rpc,from:fixture.from}}));
+vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:fixture.rpc,from:fixture.from,channel:fixture.channel,removeChannel:fixture.removeChannel}}));
 import {useClubFinanceSummary} from './useClubFinanceSummary';
 
 function packet(net=0,q=scope) {
@@ -21,6 +21,29 @@ function packet(net=0,q=scope) {
 function deferred(){let resolve!:(value:unknown)=>void;const promise=new Promise(resolvePromise=>{resolve=resolvePromise;});return {promise,resolve};}
 const scope={from:'2026-10-01',to:'2026-10-14',clubFilter:'all'};
 describe('finance read integrity',()=>{
+ it('rereads committed registrations only for verified clubs and retires callbacks on session changes',async()=>{
+  vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
+  const club='24a485e1-b3e8-45c1-be7b-9324494e1bdb',q={...scope,clubFilter:club};
+  const data={...packet(7,q),clubs:[{id:club,name:'TEST verified club'}]};fixture.rpc.mockResolvedValue({data,error:null});
+  const {result,rerender,unmount}=renderHook(()=>useClubFinanceSummary(q));await waitFor(()=>expect(result.current.summary?.net).toBe(7));
+  await waitFor(()=>expect(fixture.subscriptions.length).toBeGreaterThan(0));const subscription=fixture.subscriptions.at(-1);
+  expect(subscription.handlers.map((h:any)=>h.filter)).toEqual([{event:'INSERT',schema:'public',table:'finance_receipt_changes_v1',filter:'club_id=eq.'+club}]);
+  const before=fixture.rpc.mock.calls.length;fixture.rpc.mockResolvedValue({data:{...data,net:9},error:null});
+  await act(async()=>subscription.handlers[0].callback({new:{club_id:club,total_pay:999999999}}));await waitFor(()=>expect(result.current.summary?.net).toBe(9));
+  expect(fixture.rpc.mock.calls.length).toBeGreaterThan(before);expect(result.current.summary?.net).not.toBe(999999999);
+  fixture.auth={...fixture.auth,user:null,session:null}as unknown as typeof fixture.auth;rerender();expect(result.current.summary).toBeNull();
+  expect(fixture.removeChannel).toHaveBeenCalledWith(subscription);const retired=fixture.rpc.mock.calls.length;
+  await act(async()=>{subscription.handlers[0].callback({});subscription.status('SUBSCRIBED');});expect(fixture.rpc).toHaveBeenCalledTimes(retired);unmount();
+ });
+ it('does not subscribe to a requested club after a denied report read',async()=>{
+  vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
+  fixture.rpc.mockResolvedValue({data:null,error:{code:'42501',message:'forbidden'}});const {result,unmount}=renderHook(()=>useClubFinanceSummary({...scope,clubFilter:'24a485e1-b3e8-45c1-be7b-9324494e1bdb'}));
+  await waitFor(()=>expect(result.current.loading).toBe(false));expect(fixture.channel).not.toHaveBeenCalled();unmount();
+ });
+ it('keeps receipt subscriptions OFF without an explicit release opt-in',async()=>{
+  const club='24a485e1-b3e8-45c1-be7b-9324494e1bdb',q={...scope,clubFilter:club};fixture.rpc.mockResolvedValue({data:{...packet(7,q),clubs:[{id:club,name:'TEST'}]},error:null});
+  const {result,unmount}=renderHook(()=>useClubFinanceSummary(q));await waitFor(()=>expect(result.current.summary?.net).toBe(7));expect(fixture.channel).not.toHaveBeenCalled();unmount();
+ });
  it('preserves the server operating expense separately without recalculating net',async()=>{
   const data=packet(-12345);data.cost={...data.cost,clubExpenses:50000} as typeof data.cost;
   fixture.rpc.mockResolvedValue({data,error:null});const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));
@@ -58,8 +81,12 @@ describe('finance read integrity',()=>{
   fixture.auth={...fixture.auth,loading:false};rerender();
   await waitFor(()=>expect(result.current.summary?.net).toBe(13));unmount();
  });
- afterEach(()=>vi.useRealTimers());
+ afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
  beforeEach(()=>{fixture.rpc.mockReset();fixture.from.mockReset();fixture.from.mockImplementation(()=>{throw new Error('client fallback forbidden');});
+  vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','');
+  fixture.subscriptions=[];fixture.channel.mockReset();fixture.removeChannel.mockReset();fixture.removeChannel.mockResolvedValue('ok');fixture.channel.mockImplementation(()=>{
+   const subscription:any={handlers:[],status:null,on:vi.fn((_kind,filter,callback)=>{subscription.handlers.push({filter,callback});return subscription;}),subscribe:vi.fn(status=>{subscription.status=status;return subscription;})};fixture.subscriptions.push(subscription);return subscription;
+  });
   fixture.auth={user:{id:'owner-a'},session:{access_token:'TEST_SESSION_A'},isAdmin:true,loading:false};});
  it('keeps same-scope verified totals while polling and clears them on failure',async()=>{
   vi.useFakeTimers();const pending=deferred();fixture.rpc.mockResolvedValueOnce({data:packet(100),error:null}).mockReturnValueOnce(pending.promise);

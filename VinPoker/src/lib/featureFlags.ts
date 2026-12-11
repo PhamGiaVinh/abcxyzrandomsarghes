@@ -15,6 +15,7 @@ export function isTourCashierBuildEnabled(value: unknown): boolean {
 
 export const OPS_TOUR_CASHIER_ENABLED = isTourCashierBuildEnabled(import.meta.env.VITE_OPS_TOUR_CASHIER);
 export function isCashierManualBankEnabled(value:unknown=import.meta.env.VITE_OPS_CASHIER_MANUAL_BANK_V1):boolean{return value==='true';}
+export function isFinanceReceiptRealtimeEnabled(value:unknown=import.meta.env.VITE_FINANCE_RECEIPT_REALTIME_V1):boolean{return value==='true';}
 
 // New cash-expense write surface: explicit local preview opt-in plus existing
 // cashier mutation gates. The server's per-club source gate remains separate.
