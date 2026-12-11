@@ -268,6 +268,18 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentExpenseAuthorityInstallerSha256);
     assert(!row.path.includes(row.equivalentExpenseAuthorityCanonicalVersion),'LF successor must retain its actual version');
   }
+  if(row.fullPtAuthorityAndKeyParents){
+    assert.deepEqual(row.fullPtAuthorityAndKeyParents.map(p=>p.path),['VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql','VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql']);
+    assert.deepEqual(row.rawPtActorPreimageReplacement,{from:'b14c69740dafc537e82f3f7e514ce0df',to:'f9d4ed9fc8c5ee5b8e0f07b92711c9ca',occurrencesPerBlock:2});
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n');
+    for(const p of row.fullPtAuthorityAndKeyParents){
+      const original=readFileSync(resolve(root,p.path),'utf8').replace(/\r\n?/g,'\n');assert.equal(normalizedSqlSha256(original),p.sha256LF);
+      const{from,to,occurrencesPerBlock}=row.rawPtActorPreimageReplacement;assert.equal(original.split(from).length,occurrencesPerBlock+1);
+      const installer=original.replace(/^BEGIN;/m,'').replace(/^COMMIT;\s*$/m,'').replaceAll(from,to).trim(),a='-- BEGIN EXACT '+p.marker+' INSTALLER\n',b='\n-- END EXACT '+p.marker+' INSTALLER';
+      assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);assert.equal(createHash('sha256').update(installer).digest('hex'),p.installerSha256LF);
+    }
+    assert(!row.path.includes('20270128000421'),'archived original421 must never become an executable alias');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

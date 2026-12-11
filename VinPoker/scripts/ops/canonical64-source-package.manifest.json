@@ -1860,6 +1860,30 @@
       },
       "equivalentExpenseAuthorityInstallerSha256": "0bafedea6157ee36c106799d53f2a3781971a9710d72606d8c73375825a626f8",
       "purpose": "FULL original420 installer with one byte-proved LF getter raw preimage. Four whole-function metadata/overload pins, exact original policy parsing/metadata guards retained. Current-tenant writer/read/RLS and post-insert/unique-wait/replay authority checks remain complete. Whole immutable419 must precede this actual new version; no old420 alias. Source binding is separate from native wait/full64 role UI qualification."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql",
+      "sha256": "af4301ffb55afc6a7dfa6e0c14504df6453e658f8aa3d686b4789e44b56346a2",
+      "fullPtAuthorityAndKeyParents": [
+        {
+          "path": "VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql",
+          "sha256LF": "8ec236359afcf45ccdc3676d2bc680b3ba3c4477394f33c673a8e34bb4067703",
+          "installerSha256LF": "e36c2ea557c89210f5c1a79cd495872aaa411c1a6ae4e7aab990d83973810282",
+          "marker": "PT421V2"
+        },
+        {
+          "path": "VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql",
+          "sha256LF": "7ed6c3b66a528b804309a6aa9f8a79e37eca8e8c77d84da6ae1c7c5c97fc28b6",
+          "installerSha256LF": "219934715639562f8792f6851ec8cb8b2ca079fcf8e5668610cb818a5865c48d",
+          "marker": "PTKEYSCOPE"
+        }
+      ],
+      "rawPtActorPreimageReplacement": {
+        "from": "b14c69740dafc537e82f3f7e514ce0df",
+        "to": "f9d4ed9fc8c5ee5b8e0f07b92711c9ca",
+        "occurrencesPerBlock": 2
+      },
+      "purpose": "FULL corrected421v2 and FULL statement NULL-key scope installers in one actual LF successor. Only four actor raw hashes adapt byte-proved CRLF; original actor volatility/kind/ACL/config and all postimages retained. Six whole-function metadata/overload pins and fail-fast payment/statement/movement DDL locks. Mutually exclusive with original corrected pair on CRLF parent; never the archived421. No backfill/history rewrite or old-version aliases; final64 current protected runtime/Auth/roleUI qualification required."
     }
   ],
   "knownApplyConstraints": [
@@ -2066,6 +2090,14 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql",
       "after": "Full64 effects source composition; final financial, authority, Auth/role UI and production approval qualification still required"
+    },
+    {
+      "before": "All64 source effects incl420; exact LF actor f9d4 body/149f full, payeraef6 and original417 movement trigger5b28",
+      "after": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql",
+      "after": "Final64 plus corrected421 and statement NULL-key effects; do not separately replay original corrected pair or archived421"
     }
   ],
   "unresolved": [
