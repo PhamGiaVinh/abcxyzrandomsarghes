@@ -256,6 +256,18 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentExpenseCashInstallerSha256);
     assert(!row.path.includes(row.equivalentExpenseCashCanonicalVersion),'LF successor must retain its actual version');
   }
+  if(row.equivalentExpenseAuthorityCanonicalVersion){
+    assert.equal(row.equivalentExpenseAuthorityCanonicalVersion,'20270128000420');
+    const original=manifest.canonical64.find(r=>r.version===row.equivalentExpenseAuthorityCanonicalVersion);assert(original);
+    let installer=readFileSync(resolve(root,original.path),'utf8').replace(/\r\n?/g,'\n');
+    assert.deepEqual(row.rawExpenseAuthorityPreimageReplacement,{from:'15d1b9d63df67e34ee1d999adc7ffe08',to:'dec24c008519d1c6b2145f775fad0c7d'});
+    const{from,to}=row.rawExpenseAuthorityPreimageReplacement;assert.equal(installer.split(from).length,2);installer=installer.replace(from,to);
+    installer=installer.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'').trim();
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT EXPENSE420 INSTALLER\n',b='\n-- END EXACT EXPENSE420 INSTALLER';
+    assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);
+    assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentExpenseAuthorityInstallerSha256);
+    assert(!row.path.includes(row.equivalentExpenseAuthorityCanonicalVersion),'LF successor must retain its actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

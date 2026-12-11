@@ -1849,6 +1849,17 @@
       ],
       "equivalentExpenseCashInstallerSha256": "79f337851cf31df217489d157287cc099ffbcc4814619c6432bc10bea8547c25",
       "purpose": "FULL original418 installer, including exact parsed PT CHECK/index/trigger/column contract. Four raw body hashes adapt byte-proven LF encodings only (close appears twice). Twelve whole-function metadata/overload pins and seven missing endpoint/helper collisions. Atomic expense/funding receipt/movement, immutable history and original role/till guards retained; no old418 alias. Actual new CLI version and runtime/concurrency required separately."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql",
+      "sha256": "789295f17af4126010337c4e0b316b48066d4c09dfe3515a141c07faf53a3647",
+      "equivalentExpenseAuthorityCanonicalVersion": "20270128000420",
+      "rawExpenseAuthorityPreimageReplacement": {
+        "from": "15d1b9d63df67e34ee1d999adc7ffe08",
+        "to": "dec24c008519d1c6b2145f775fad0c7d"
+      },
+      "equivalentExpenseAuthorityInstallerSha256": "0bafedea6157ee36c106799d53f2a3781971a9710d72606d8c73375825a626f8",
+      "purpose": "FULL original420 installer with one byte-proved LF getter raw preimage. Four whole-function metadata/overload pins, exact original policy parsing/metadata guards retained. Current-tenant writer/read/RLS and post-insert/unique-wait/replay authority checks remain complete. Whole immutable419 must precede this actual new version; no old420 alias. Source binding is separate from native wait/full64 role UI qualification."
     }
   ],
   "knownApplyConstraints": [
@@ -2047,6 +2058,14 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql",
       "after": "canonical419; actual new version only, preserve all PT/manual/prize branches and full parsed source contract"
+    },
+    {
+      "before": "Qualified full418 source and immutable canonical419 source-status reader",
+      "after": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql",
+      "after": "Full64 effects source composition; final financial, authority, Auth/role UI and production approval qualification still required"
     }
   ],
   "unresolved": [
