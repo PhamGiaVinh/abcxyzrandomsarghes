@@ -123,6 +123,15 @@ for(const row of manifest.requiredCorrections){
     assert.match(parent.path,/^VinPoker\/supabase\/migrations\/20261030091334_[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,parent.path),'utf8')),parent.sha256);
   }
+  if(row.equivalentFnbLinkParentVersion){
+    assert.equal(row.equivalentFnbLinkParentVersion,'20270128000280');
+    assert.match(row.equivalentFnbLinkParentPath,/^VinPoker\/supabase\/migrations\/20270128000280_[a-z0-9_]+\.sql$/);
+    assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.equivalentFnbLinkParentPath),'utf8')),row.equivalentFnbLinkParentSha256);
+    const installers=[row.path,row.equivalentFnbLinkParentPath].map(path=>{const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');const start=sql.indexOf('CREATE OR REPLACE FUNCTION');assert(start>=0);return sql.slice(start);});
+    assert.equal(installers[0],installers[1],'equivalent280 reader installer drift');
+    assert.equal(createHash('sha256').update(installers[0]).digest('hex'),row.equivalentFnbLinkInstallerSha256);
+    assert(!row.path.includes(row.equivalentFnbLinkParentVersion),'FNB parent must retain actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

@@ -1271,6 +1271,15 @@
         "sha256": "d3550bb1c071cc70ddf80b07599d20520b2c95f119b730b7a3390485aff295dc"
       },
       "purpose": "Exact LF366 actor-catalog path; fresh whole actor/reader owner/ACL/definition guard. Original admission and full coverage integrity installer remain unchanged. No money/history/intent mutation; record actual version, never old366 alias. Missing or mismatched linked settlement coverage fails closed."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211020916_captured_fnb_link_targets_v1.sql",
+      "sha256": "17ad76834c73238fbf0f82eced14af551079b0f7d34b2533afda5e8ebd1bc1d7",
+      "equivalentFnbLinkParentVersion": "20270128000280",
+      "equivalentFnbLinkParentPath": "VinPoker/supabase/migrations/20270128000280_fnb_canonical_link_targets_v1.sql",
+      "equivalentFnbLinkParentSha256": "e344766494695203068fade545342b14e2327bf839285587972a9bde19d2b77a",
+      "equivalentFnbLinkInstallerSha256": "63b36cc0bce6ff3084e7db195ffa4b08dbac8ec495bc6a695754c5a87df8d521",
+      "purpose": "Exact captured LF predecessor path for original280, required before unchanged canonical372. Full LF preimage owner/ACL/definition and overload pinned; original read-only canonical identity installer byte-identical. No business/history mutation; actual version only, never canonical280 alias."
     }
   ],
   "knownApplyConstraints": [
@@ -1377,6 +1386,10 @@
     {
       "before": "Exactly one original366/CRLF or captured366/LF successor with real actual version",
       "after": "canonical367 and remaining ordered64"
+    },
+    {
+      "before": "Exactly one original280 CRLF predecessor or captured280 LF predecessor path; unchanged canonical identity reader installer",
+      "after": "20270128000372"
     }
   ],
   "unresolved": [
@@ -1390,6 +1403,7 @@
     "Original363 missing V2 RPCs trace to166–169, whose166 calculator prerequisite requires140/141. Captured LF140/141 successor preserves original patches; native synthetic read-only preview does not qualify real Auth, saved/paid payroll or full current mixed-source runtime. Original363 raw LF/CRLF catalog equivalence and later parents still require evidence.",
     "Exact LF363 successor preserves original replacement definitions. Native39 guards and6 actual native concurrency cases on owned synthetic zero-amount fixtures are separate from genuine Auth/browser, nonzero salary/payment workload and final mixed-source64/420/421/V04 qualification. Ordered continuation remains to execute.",
     "Original cap/reservation and319 parents now qualify exact balance catalog required by364. ExactLF364 preserves the original installer; scoped native PT reader cases do not qualify nonzero accrual/payment, genuine Auth/browser, or final64/420/421/V04 composition. Ordered continuation remains to verify.",
-    "Exact LF366 preserves original coverage installer. Native finalizer-to-reader50000 and trusted malformed legacy contexts demonstrate scoped read/coverage denial under rollback, not genuine Auth/browser/payment UI or full final mixed-source64/420/421/V04 qualification. Ordered continuation remains to verify."
+    "Exact LF366 preserves original coverage installer. Native finalizer-to-reader50000 and trusted malformed legacy contexts demonstrate scoped read/coverage denial under rollback, not genuine Auth/browser/payment UI or full final mixed-source64/420/421/V04 qualification. Ordered continuation remains to verify.",
+    "LF280 predecessor and unchanged372 require scoped native session/seat/entry and actor validation; source binding alone does not qualify final64/420/421/V04 or genuineAuth/browser receiver screens."
   ]
 }
