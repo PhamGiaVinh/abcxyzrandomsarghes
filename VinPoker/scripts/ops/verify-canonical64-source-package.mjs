@@ -193,6 +193,20 @@ for(const row of manifest.requiredCorrections){
     }
     assert(sql.includes('pins constant jsonb:='+quote(JSON.stringify(p.pins))+'::jsonb;'));
   }
+  if(row.equivalentDeferredBreakParentVersion){
+    assert.equal(row.equivalentDeferredBreakParentVersion,'20270128000029');
+    assert.equal(row.equivalentDeferredBreakParentPath,'VinPoker/supabase/migrations/20270128000029_floor_deferred_break_intent_v1.sql');
+    let parent=readFileSync(resolve(root,row.equivalentDeferredBreakParentPath),'utf8').replace(/\r\n?/g,'\n');
+    assert.equal(normalizedSqlSha256(parent),row.equivalentDeferredBreakParentSha256);
+    const {from,to}=row.rawConsumerPreimageReplacement;
+    assert.equal(from,'ed7983412e3eca2d7a0554441be78cb2');assert.equal(to,'f3752a7203b642ae2a6108a586c12e77');
+    assert.equal(parent.split(from).length,2);
+    parent=parent.replace(from,to).replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'').trim();
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT DEFERRED BREAK INSTALLER\n',b='\n-- END EXACT DEFERRED BREAK INSTALLER';
+    assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],parent);
+    assert.equal(createHash('sha256').update(parent).digest('hex'),row.equivalentDeferredBreakInstallerSha256);
+    assert(!row.path.includes(row.equivalentDeferredBreakParentVersion),'actual LF successor must not alias old29');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

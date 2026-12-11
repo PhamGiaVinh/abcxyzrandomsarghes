@@ -1608,6 +1608,19 @@
         "concurrencyQualified": false
       },
       "purpose": "Full unchanged212 bagged-release/permit/freeze and213 context supply exact missing bagged CHECK ancestor for unchanged392. Restrictive forward guard rechecks current actor/flight/gate after receipt and source-row waits, preserves all bag/stack/roster/close algorithms and history. Native scope is schema admission and trusted receipt reader; full locked-bag release/concurrency/Auth/browser remains required."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql",
+      "sha256": "a00f9fdbb65fadf82d1b3cac8621669a6a1f76b336418ae311e74baebab27742",
+      "equivalentDeferredBreakParentVersion": "20270128000029",
+      "equivalentDeferredBreakParentPath": "VinPoker/supabase/migrations/20270128000029_floor_deferred_break_intent_v1.sql",
+      "equivalentDeferredBreakParentSha256": "c056e7b0179e6bcb4f2d05f39a9f67fe5fea7ceb11e3bfb92120a0bf4be697ac",
+      "rawConsumerPreimageReplacement": {
+        "from": "ed7983412e3eca2d7a0554441be78cb2",
+        "to": "f3752a7203b642ae2a6108a586c12e77"
+      },
+      "equivalentDeferredBreakInstallerSha256": "97318117842ea34fda44fcf1d2e2b4378232ed36d76e94ff7a582405d92e08bd",
+      "purpose": "Full original29 LF captured parent: exact producer/consumer/close guards and break intent/hand hold retained, three whole function metadata/overload and absent object pins. Only raw deferred-consumer encoding preimage differs. Native proof uses trusted pending break setup and actual hand completion; public producer/current-authority waits, later ticket/display ancestors and final role journey remain separately required. Actual new version only; no old29 alias."
     }
   ],
   "knownApplyConstraints": [
@@ -1758,6 +1771,14 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql",
       "after": "canonical392"
+    },
+    {
+      "before": "Exact LF captured deferred consumer f3752a7203b642ae2a6108a586c12e77 (byte-equivalent CRLFed7983412e3eca2d7a0554441be78cb2), producer9d5e and close01b16; mutually exclusive with original29",
+      "after": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql",
+      "after": "Missing original32 writer/display/tuple ancestors, then whole33/34/40/41/42/43/215 before canonical394; retain already-current private readers and v5."
     }
   ],
   "unresolved": [
