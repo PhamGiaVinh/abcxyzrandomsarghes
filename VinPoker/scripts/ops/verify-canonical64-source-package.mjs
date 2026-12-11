@@ -43,6 +43,20 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(definitions[0]).digest('hex'),row.equivalentDefinitionSha256);
     assert(!row.path.includes(row.equivalentCanonicalVersion),'equivalent source must retain its actual new version');
   }
+  if(row.equivalentStorageCanonicalVersion){
+    assert.equal(row.equivalentStorageCanonicalVersion,'20270128000362');
+    const original=manifest.canonical64.find(x=>x.version===row.equivalentStorageCanonicalVersion);
+    assert(original,'equivalent storage source missing');
+    const tails=[row.path,original.path].map(path=>{
+      const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');
+      const start=sql.indexOf('-- Scope raw payroll reads');
+      assert(start>=0,'equivalent storage DDL missing');
+      return sql.slice(start);
+    });
+    assert.equal(tails[0],tails[1],'equivalent362 DDL/postchecks drift');
+    assert.equal(createHash('sha256').update(tails[0]).digest('hex'),row.equivalentStorageDdlSha256);
+    assert(!row.path.includes(row.equivalentStorageCanonicalVersion),'storage successor must retain actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

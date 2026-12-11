@@ -1209,6 +1209,13 @@
       "equivalentCanonicalVersion": "20270128000354",
       "equivalentDefinitionSha256": "e8f7233ee2208354ea233fc540b1c2e9adea8d77e69b937c73c26ab036274a92",
       "role": "Exact LF capture alternative to immutable354; complete original function definition and output preserved, stricter LF/owner/ACL/config guard. CRLF uses original354 instead; record this actual source/version, never a fabricated354 ledger row. Guarded hold blocks future calls without undoing expense/receipt facts and refuses later writer bodies."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210235945_captured_payroll_storage_authority_v1.sql",
+      "sha256": "0badba3250258e802fc1de4b7922230abca1745e178c9bc328550ff749f531d4",
+      "equivalentStorageCanonicalVersion": "20270128000362",
+      "equivalentStorageDdlSha256": "9ae449016cccb0da2ebb83c6d49951b9fc8066c8760585eaf873cb8711dccc6a",
+      "purpose": "Exact LF helper-capture path for original362. Complete payroll ACL/policy/trigger DDL and postchecks unchanged; accepts only exact LF helper catalog8e050084c173f020b9c81c46501e9bff. Original CRLF path remains separate; record actual new version. No rollback to permissive financial writes."
     }
   ],
   "knownApplyConstraints": [
@@ -1255,6 +1262,18 @@
     {
       "before": "Canonical354/CRLF or its exact LF354-equivalent successor, with actual applied version recorded",
       "after": "canonical355 and remaining ordered64"
+    },
+    {
+      "before": "Canonical359 requires unchanged305/306/308 and exact20261102092616 staff inactive FT predecessor on this owned capture; all four actual source receipts must be retained",
+      "after": "canonical359 and remaining ordered64"
+    },
+    {
+      "before": "Canonical361, exact LF helper catalog and original362 five-table catalog, mutually exclusive with original362/CRLF path",
+      "after": "VinPoker/supabase/pending-migrations/20261210235945_captured_payroll_storage_authority_v1.sql"
+    },
+    {
+      "before": "Exactly one original362/CRLF or captured362/LF successor with actual applied version recorded",
+      "after": "canonical363 and remaining ordered64"
     }
   ],
   "unresolved": [
@@ -1264,6 +1283,6 @@
     "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open.",
     "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime.",
     "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit.",
-    "Owned AK+exact parents now composes LF354-equivalent, original355 and356 with actual-source test receipts; first357 rejects missing reviewed308. Preserve the failed step, do not invent354/357 or historical351 migration receipts, and qualify the missing staff305/306/308 ancestry before continuing. Full64/420/421/V04 runtime remains open."
+    "Owned AK+exact parents composes LF354-equivalent and original355–361 (8 requested obligations). Original362 rejects LF helper representation; exact LF362 successor preserves original DDL/postchecks and requires isolated native guards and ordered continuation. Do not invent original354/362 or historical351 migration receipts. Full64/420/421/V04 runtime remains open."
   ]
 }
