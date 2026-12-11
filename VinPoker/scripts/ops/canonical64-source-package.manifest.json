@@ -1884,6 +1884,14 @@
         "occurrencesPerBlock": 2
       },
       "purpose": "FULL corrected421v2 and FULL statement NULL-key scope installers in one actual LF successor. Only four actor raw hashes adapt byte-proved CRLF; original actor volatility/kind/ACL/config and all postimages retained. Six whole-function metadata/overload pins and fail-fast payment/statement/movement DDL locks. Mutually exclusive with original corrected pair on CRLF parent; never the archived421. No backfill/history rewrite or old-version aliases; final64 current protected runtime/Auth/roleUI qualification required."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211073047_staff_salary_negative_source_review_v1.sql",
+      "sha256": "8d19f0ad4983eacb1369eae2c164a8569f452973fff801698781809ae26f16c2",
+      "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261211073047_staff_salary_negative_source_review_v1.rollback.sql",
+      "recoverySha256": "4c52a4f75b18d820d56b433e0324d3b725dd93e79db25c28abe0a5d4933ea65f",
+      "role": "V01 negative source review read contract; after exact360 getter/source/operator metadata. Signed server review only, no negative payable, source recapture or paid-row write; FT consumer requires review_contract_version1.",
+      "finalRuntimeCompositionQualified": false
     }
   ],
   "knownApplyConstraints": [
@@ -2098,6 +2106,10 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql",
       "after": "Final64 plus corrected421 and statement NULL-key effects; do not separately replay original corrected pair or archived421"
+    },
+    {
+      "before": "Canonical360 exact salary request getter/source/operator; pinned STABLE read parents and immutable FT source contract",
+      "after": "VinPoker/supabase/pending-migrations/20261211073047_staff_salary_negative_source_review_v1.sql"
     }
   ],
   "unresolved": [
