@@ -1367,6 +1367,112 @@
         "existingPrivateParticipationAndDisplayHelpersPreserved": true
       },
       "purpose": "Scoped read-only ancestors for captured mixed schema: exact original31 public participation wrapper and original32 v5 display fallback expression; seven whole metadata/overload pins. Existing private helpers and all seat/chip/entry/writer/TV paths unchanged; do not claim full31/32 migration or aliases. Apply unchanged62 and380 only after exact post-v5/private guards pass."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql",
+      "sha256": "6d5255184e906ebb321261eba6ab404407b088f28ec69231d792589745489e0e",
+      "floorFastBustAuthority": {
+        "requiredOriginal345Parent": {
+          "path": "VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql",
+          "version": "20270128000345",
+          "sha256": "6a64cf4c2d4f54c980f046261aa8dabf02c2a601ade7f4393b612c9fcfa297a2"
+        },
+        "preNormalizedFullMd5": "4a85de9b27be3a9e3cd1fd6434933692",
+        "postNormalizedFullMd5": "89e005bbacf0fed080dfba623b2556f2",
+        "seams": [
+          " SELECT * INTO receipt FROM floor_private.floor_table_v3_existing_receipt(actor,'floor_operator_bust_seat_v1',p_request_id);",
+          " linked:=entry.id IS NOT NULL AND entry.tournament_id=tour.id AND entry.player_id=seat.player_id"
+        ],
+        "guards": [
+          " -- Current authority gates saved receipts after both receipt locks.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournaments authority_tour\n  WHERE authority_tour.id=p_tournament_id AND authority_tour.deleted_at IS NULL\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(actor,authority_tour.club_id)\n ) THEN\n  RETURN jsonb_build_object('ok',false,'error','actor_not_allowed');\n END IF;\n",
+          " -- Current authority gates writes after business-row locks.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournaments authority_tour\n  WHERE authority_tour.id=p_tournament_id AND authority_tour.deleted_at IS NULL\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(actor,authority_tour.club_id)\n ) THEN\n  RETURN jsonb_build_object('ok',false,'error','actor_not_allowed');\n END IF;\n"
+        ],
+        "pins": [
+          {
+            "signature": "public.get_floor_tournament_table_roster_v6(uuid)",
+            "hash": "3ec34514fd331fb6211629007c5af483",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\"",
+              "jit=off"
+            ]
+          },
+          {
+            "signature": "public.floor_bust_player_v3(uuid,bigint,bigint,integer,uuid,text)",
+            "hash": "bc1e7fa56b7d7f24dc02be506986189f",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_lock_receipt(uuid,text,uuid)",
+            "hash": "1eb5c322975f7c8b1ab836c4e0a6b579",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_existing_receipt(uuid,text,uuid)",
+            "hash": "b36883a4b7e4249af756400c2849cffc",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_save_receipt(uuid,text,uuid,text,jsonb)",
+            "hash": "908e103b6531f09540f4edb5d09e35ee",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_actor_is_tournament_operator(uuid,uuid)",
+            "hash": "31191a2691e30698d1e3c0126b223421",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_has_active_hand(uuid,uuid,uuid)",
+            "hash": "3690b2bb282936e44aba55d94203d83c",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          }
+        ],
+        "protectedLegacy382Required": true,
+        "original345NotModified": true
+      },
+      "purpose": "Exact original345 full source parent is required for absent v7 and fast-bust RPC. Restrictive forward patch rechecks current club authority/soft deletion after both receipt locks and after business-row locks. Preserve original chip/bust/receipt algorithms and protected382 canonical writer; original388 follows unchanged. No alias or partial345 migration claim."
     }
   ],
   "knownApplyConstraints": [
@@ -1489,6 +1595,18 @@
     {
       "before": "Exact mixed capture, required display/participation helpers already installed; only missing public31 wrapper and exact32 v5 display seam are installed through actual captured read-parent version",
       "after": "Original20270128000062 then unchangedcanonical380"
+    },
+    {
+      "before": "Exact captured v6/current protected382 and receipt helpers; original345 FULL source creates v7 and fast-bust writer, no calls before restrictive guard",
+      "after": "VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql",
+      "after": "canonical388"
     }
   ],
   "unresolved": [

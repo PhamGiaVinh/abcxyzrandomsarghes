@@ -158,6 +158,27 @@ for(const row of manifest.requiredCorrections){
     const patch="DO $read_patch$DECLARE d text;BEGIN SELECT pg_get_functiondef('public.get_floor_tournament_table_roster_v5(uuid)'::regprocedure)INTO d;IF cardinality(string_to_array(d,"+quote(p.displaySource.oldText)+"))<>2 THEN RAISE EXCEPTION 'roster_display_seam_drift';END IF;EXECUTE replace(d,"+quote(p.displaySource.oldText)+','+quote(p.displaySource.newText)+");ASSERT md5(replace(pg_get_functiondef('public.get_floor_tournament_table_roster_v5(uuid)'::regprocedure),chr(13),''))='4849ae19f6f74aadbde26ba4e86c2e8b';END $read_patch$;";
     assert.equal(installer,wrapper+'\n'+patch,'scoped original31/32 read installer drift');
   }
+  if(row.floorFastBustAuthority){
+    const p=row.floorFastBustAuthority,parent=p.requiredOriginal345Parent;
+    assert.equal(parent.path,'VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql');
+    assert.equal(parent.version,'20270128000345');
+    const original=readFileSync(resolve(root,parent.path),'utf8').replace(/\r\n?/g,'\n');
+    assert.equal(normalizedSqlSha256(original),parent.sha256);
+    assert.equal(p.original345NotModified,true);assert.equal(p.protectedLegacy382Required,true);
+    assert.equal(p.preNormalizedFullMd5,'4a85de9b27be3a9e3cd1fd6434933692');
+    assert.equal(p.postNormalizedFullMd5,'89e005bbacf0fed080dfba623b2556f2');
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),quote=x=>"'"+x.replaceAll("'","''")+"'";
+    assert.equal(p.seams.length,2);assert.equal(p.guards.length,2);assert.equal(p.pins.length,7);
+    for(let i=0;i<2;i++){
+      assert.equal(original.split(p.seams[i]).length,2);
+      assert(sql.includes('seam'+i+' constant text:='+quote(p.seams[i])+';'));
+      assert(sql.includes('guard'+i+' constant text:='+quote(p.guards[i])+';'));
+      assert(p.guards[i].includes('authority_tour.deleted_at IS NULL'));
+      assert(p.guards[i].includes('floor_private.floor_table_v3_actor_is_tournament_operator(actor,authority_tour.club_id)'));
+    }
+    assert(sql.includes('pins constant jsonb:='+quote(JSON.stringify(p.pins))+'::jsonb;'));
+    assert(p.pins.some(r=>r.signature==='public.floor_bust_player_v3(uuid,bigint,bigint,integer,uuid,text)'&&r.hash==='bc1e7fa56b7d7f24dc02be506986189f'));
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
