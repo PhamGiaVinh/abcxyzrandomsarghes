@@ -1,4 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+const MEDIA_UPLOAD_ACTOR='ee920000-0000-4000-8000-000000000001';
+async function installMediaUploadSession(page:Page) {
+ const user={id:MEDIA_UPLOAD_ACTOR,aud:'authenticated',role:'authenticated',email:'gallery@example.test',app_metadata:{},user_metadata:{},identities:[],created_at:'2026-10-15T00:00:00Z'};
+ await page.addInitScript(user=>localStorage.setItem('sb-127-auth-token',JSON.stringify({
+  access_token:'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJleHAiOjQxMDI0NDQ4MDAsInN1YiI6ImVlOTIwMDAwLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSJ9.',
+  refresh_token:'mock-refresh-token',expires_at:4102444800,token_type:'bearer',user,
+ })),user);
+ return user;
+}
 
 for (const width of [375,1280]) {
   test(`atomic create recovery keeps its original payload and fits ${width}px`,async({page})=>{
@@ -109,18 +118,22 @@ for (const width of [375, 1280]) {
 for (const width of [375, 1280]) {
   test(`series upload failure feedback stays truthful at ${width}px`, async ({ page }) => {
     await page.setViewportSize({width,height:850});
+    const user=await installMediaUploadSession(page);
     const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
     let storageCalls=0,publicationCalls=0;
     await page.route('http://127.0.0.1:54321/**',async route=>{
-      const path=new URL(route.request().url()).pathname;
+      const url=new URL(route.request().url()),path=url.pathname;
+      if(path.endsWith('/auth/v1/user')){await route.fulfill({contentType:'application/json',body:JSON.stringify(user)});return;}
+      if(path==='/rest/v1/profiles'&&route.request().method()==='PATCH'){expect(route.request().postDataJSON()).toEqual({onesignal_external_user_id:user.id});await route.fulfill({status:204});return;}
       if(path.includes('/storage/v1/object/')){
         storageCalls++;await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({statusCode:'503',error:'unavailable',message:'Storage TEST unavailable'})});return;
       }
       if(route.request().method()==='POST')publicationCalls++;
-      const data=path.endsWith('/clubs')?[{id:'club-test',name:'Schedule TEST',region:'TEST',daily_schedule_image_url:null,weekly_schedule_image_url:null}]:[];
+      const data=path.endsWith('/clubs')?(url.searchParams.has('owner_id')?[]:[{id:'club-test',name:'Schedule TEST',region:'TEST',daily_schedule_image_url:null,weekly_schedule_image_url:null}]):path.endsWith('/user_roles')?[{role:'media'}]:[];
       await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
     });
     await page.goto('/e2e/fixtures/operations-responsive.html?surface=schedule-upload');
+    await expect(page.locator('main[data-fixture-actor]')).toHaveAttribute('data-fixture-actor',user.id);
     const input=page.locator('input[type=file][multiple]');await expect(input).toBeAttached();
     // Valid one-pixel PNG exercises the real browser compression/upload path.
     const buffer=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBksAAAAASUVORK5CYII=','base64');
@@ -246,3 +259,59 @@ test("Floor roster and entry picker stay usable across phone, tablet and desktop
   await close.click();
   await expect(close).toBeHidden();
 });
+
+
+for(const width of [375,1280]) {
+ test(`media upload stops publication after sign-out at ${width}px`,async({page})=>{
+  await page.setViewportSize({width,height:850});
+  const user=await installMediaUploadSession(page),errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  let storageCalls=0,publications=0,release!:()=>void;
+  const ack=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('http://127.0.0.1:54321/**',async route=>{
+   const request=route.request(),url=new URL(request.url()),path=url.pathname;
+   if(path.endsWith('/auth/v1/user')){await route.fulfill({contentType:'application/json',body:JSON.stringify(user)});return;}
+   if(path.endsWith('/auth/v1/logout')||path==='/rest/v1/profiles'&&request.method()==='PATCH'){await route.fulfill({status:204});return;}
+   if(path.includes('/storage/v1/object/')&&request.method()==='POST'){
+    storageCalls++;await ack;await route.fulfill({contentType:'application/json',body:JSON.stringify({Key:'app-assets/test.png',Id:'ee920000-0000-4000-8000-000000000099'})});return;
+   }
+   if(request.method()==='POST')publications++;
+   const data=path.endsWith('/clubs')?(url.searchParams.has('owner_id')?[]:[{id:'club-test',name:'Schedule TEST',region:'TEST',daily_schedule_image_url:null,weekly_schedule_image_url:null}]):path.endsWith('/user_roles')?[{role:'media'}]:[];
+   await route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
+  });
+  try {
+   await page.goto('/e2e/fixtures/operations-responsive.html?surface=schedule-upload');
+   await expect(page.locator('main[data-fixture-actor]')).toHaveAttribute('data-fixture-actor',user.id);
+   const buffer=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBksAAAAASUVORK5CYII=','base64');
+   await page.locator('input[type=file][multiple]').setInputFiles([{name:'pending.png',mimeType:'image/png',buffer}]);
+   await expect.poll(()=>storageCalls).toBe(1);
+   await page.evaluate(async()=>{
+    const {supabase}=await import('/src/integrations/supabase/client.ts');
+    const {error}=await supabase.auth.signOut({scope:'local'});if(error)throw error;
+   });
+   await expect(page.locator('main[data-fixture-actor]')).toHaveAttribute('data-fixture-actor','anonymous');
+   const response=page.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/storage/v1/object/'));
+   release();await response;
+   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+   expect(publications).toBe(0);expect(storageCalls).toBe(1);
+   await expect(page.getByText('Series schedule images published.',{exact:true})).toHaveCount(0);
+   expect(errors).toEqual([]);
+  } finally {release();}
+ });
+ test(`anonymous media fixture starts no upload at ${width}px`,async({page})=>{
+  await page.setViewportSize({width,height:850});let writes=0;
+  await page.route('http://127.0.0.1:54321/**',async route=>{
+   const request=route.request(),path=new URL(request.url()).pathname;
+   if(!['GET','HEAD'].includes(request.method()))writes++;
+   const data=path.endsWith('/clubs')?[{id:'club-test',name:'Schedule TEST',region:'TEST',daily_schedule_image_url:null,weekly_schedule_image_url:null}]:[];
+   await route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
+  });
+  await page.goto('/e2e/fixtures/operations-responsive.html?surface=schedule-upload');
+  const input=page.locator('input[type=file][multiple]');await expect(input).toBeAttached();
+  await expect(page.locator('main[data-fixture-actor]')).toHaveAttribute('data-fixture-actor','anonymous');
+  await input.setInputFiles({name:'anonymous.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jBksAAAAASUVORK5CYII=','base64')});
+  await expect(input).toBeEnabled();
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  expect(writes).toBe(0);
+ });
+}
