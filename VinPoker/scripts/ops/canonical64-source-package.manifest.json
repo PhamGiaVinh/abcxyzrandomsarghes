@@ -1259,6 +1259,18 @@
         }
       ],
       "purpose": "Exact LF364 capture path with fresh whole-reader owner/ACL/definition guard. Original helper/overload admission and complete scoped-reader installer preserved; no wage formula/history changes. Exact cap/reservation and319 parents required; record actual version, never old364 alias."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql",
+      "sha256": "707424b568057b9c3b49dfd87305e1d0bda9cf4c6ed06871159245cd319b457c",
+      "equivalentPtContextCanonicalVersion": "20270128000366",
+      "equivalentPtContextInstallerSha256": "4a0a8a3a6e60a106026a36e8c0c2c40b748656458a685993d490e2df12a054a5",
+      "requiredPtStatusReaderParent": {
+        "path": "VinPoker/supabase/migrations/20261030091334_pt_statement_request_readback_v1.sql",
+        "version": "20261030091334",
+        "sha256": "d3550bb1c071cc70ddf80b07599d20520b2c95f119b730b7a3390485aff295dc"
+      },
+      "purpose": "Exact LF366 actor-catalog path; fresh whole actor/reader owner/ACL/definition guard. Original admission and full coverage integrity installer remain unchanged. No money/history/intent mutation; record actual version, never old366 alias. Missing or mismatched linked settlement coverage fails closed."
     }
   ],
   "knownApplyConstraints": [
@@ -1353,6 +1365,18 @@
     {
       "before": "Exactly one original364/CRLF or exactLF364 successor, actual version recorded",
       "after": "canonical365 and remaining ordered64"
+    },
+    {
+      "before": "Original20261030091334 additive PT request-status reader on exact reviewed actor catalog; source-bound, real native CLI receipt required",
+      "after": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql"
+    },
+    {
+      "before": "Exactly matched LF actor f9d4/149f and original status-reader c60a/c514; original366 CRLF actor path remains separate",
+      "after": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql"
+    },
+    {
+      "before": "Exactly one original366/CRLF or captured366/LF successor with real actual version",
+      "after": "canonical367 and remaining ordered64"
     }
   ],
   "unresolved": [
@@ -1365,6 +1389,7 @@
     "Owned AK+exact parents composes LF354-equivalent and original355–361 (8 requested obligations). Original362 rejects LF helper representation; exact LF362 successor preserves original DDL/postchecks and requires isolated native guards and ordered continuation. Do not invent original354/362 or historical351 migration receipts. Full64/420/421/V04 runtime remains open.",
     "Original363 missing V2 RPCs trace to166–169, whose166 calculator prerequisite requires140/141. Captured LF140/141 successor preserves original patches; native synthetic read-only preview does not qualify real Auth, saved/paid payroll or full current mixed-source runtime. Original363 raw LF/CRLF catalog equivalence and later parents still require evidence.",
     "Exact LF363 successor preserves original replacement definitions. Native39 guards and6 actual native concurrency cases on owned synthetic zero-amount fixtures are separate from genuine Auth/browser, nonzero salary/payment workload and final mixed-source64/420/421/V04 qualification. Ordered continuation remains to execute.",
-    "Original cap/reservation and319 parents now qualify exact balance catalog required by364. ExactLF364 preserves the original installer; scoped native PT reader cases do not qualify nonzero accrual/payment, genuine Auth/browser, or final64/420/421/V04 composition. Ordered continuation remains to verify."
+    "Original cap/reservation and319 parents now qualify exact balance catalog required by364. ExactLF364 preserves the original installer; scoped native PT reader cases do not qualify nonzero accrual/payment, genuine Auth/browser, or final64/420/421/V04 composition. Ordered continuation remains to verify.",
+    "Exact LF366 preserves original coverage installer. Native finalizer-to-reader50000 and trusted malformed legacy contexts demonstrate scoped read/coverage denial under rollback, not genuine Auth/browser/payment UI or full final mixed-source64/420/421/V04 qualification. Ordered continuation remains to verify."
   ]
 }

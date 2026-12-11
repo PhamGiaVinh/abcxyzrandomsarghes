@@ -105,6 +105,24 @@ for(const row of manifest.requiredCorrections){
       assert.equal(normalizedSqlSha256(readFileSync(resolve(root,parent.path),'utf8')),parent.sha256);
     }
   }
+  if(row.equivalentPtContextCanonicalVersion){
+    assert.equal(row.equivalentPtContextCanonicalVersion,'20270128000366');
+    const original=manifest.canonical64.find(x=>x.version===row.equivalentPtContextCanonicalVersion);
+    assert(original,'equivalent PT context source missing');
+    const installers=[row.path,original.path].map(path=>{
+      const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');
+      const start=sql.indexOf('DO $install$');
+      assert(start>=0,'equivalent PT context installer missing');
+      return sql.slice(start);
+    });
+    assert.equal(installers[0],installers[1],'equivalent366 coverage installer drift');
+    assert.equal(createHash('sha256').update(installers[0]).digest('hex'),row.equivalentPtContextInstallerSha256);
+    assert(!row.path.includes(row.equivalentPtContextCanonicalVersion),'PT context must retain actual version');
+    const parent=row.requiredPtStatusReaderParent;
+    assert.equal(parent.version,'20261030091334');
+    assert.match(parent.path,/^VinPoker\/supabase\/migrations\/20261030091334_[a-z0-9_]+\.sql$/);
+    assert.equal(normalizedSqlSha256(readFileSync(resolve(root,parent.path),'utf8')),parent.sha256);
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
