@@ -1240,6 +1240,25 @@
       "equivalentRpcCanonicalVersion": "20270128000363",
       "equivalentRpcReplacementSha256": "501972af1c3153d5d1b9bf453582d249394efc582359014f233a395e74faab85",
       "purpose": "Exact LF capture successor to immutable363. Nine strict LF parent definitions with owner/ACL pins; original22 overload/catalog/storage checks retained. Complete original replacement definitions remain byte-identical. Fresh-only preflight refuses repeat or CRLF path; record actual version and preserve financial history/scoped access."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211005046_captured_pt_reader_club_authority_v1.sql",
+      "sha256": "5ebe254d4296a0cfc57ae091e47c302cf6d1835f250cc63ddbef6a7f947267f0",
+      "equivalentPtReaderCanonicalVersion": "20270128000364",
+      "equivalentPtReaderInstallerSha256": "c91c0c2cc7bff92930c6287a1806bdafdf941ebc2ae1f33bf4c2ea49fd1ae5ce",
+      "requiredPtBalanceParents": [
+        {
+          "path": "VinPoker/supabase/migrations/20261030092830_pt_attendance_cap_reservation_anchor_v1.sql",
+          "version": "20261030092830",
+          "sha256": "dbf04b9496ffec776cdbd97f786b71fb750693337d3e595d53353a9f6e653569"
+        },
+        {
+          "path": "VinPoker/supabase/migrations/20270128000319_dealer_pt_segment_exact_sum_v1.sql",
+          "version": "20270128000319",
+          "sha256": "4763a65e45451e2482a7573b83393807b3282397b2f083ea99c7482cb4b287b8"
+        }
+      ],
+      "purpose": "Exact LF364 capture path with fresh whole-reader owner/ACL/definition guard. Original helper/overload admission and complete scoped-reader installer preserved; no wage formula/history changes. Exact cap/reservation and319 parents required; record actual version, never old364 alias."
     }
   ],
   "knownApplyConstraints": [
@@ -1322,6 +1341,18 @@
     {
       "before": "Exactly one original363/CRLF or captured363/LF successor; actual version recorded, no old363 alias",
       "after": "canonical364 and remaining ordered64"
+    },
+    {
+      "before": "Exact captured balancef828 -> original20261030092830 cap/reservation -> original319 exact-segment-sum, with genuine source receipts; these are parents, not substitutes for financial runtime",
+      "after": "VinPoker/supabase/pending-migrations/20261211005046_captured_pt_reader_club_authority_v1.sql"
+    },
+    {
+      "before": "Canonical363 or exact LF363, exact balance780876/5becc and LF reader22c78/db71b catalogs; mutually exclusive with immutable364/CRLF branch",
+      "after": "VinPoker/supabase/pending-migrations/20261211005046_captured_pt_reader_club_authority_v1.sql"
+    },
+    {
+      "before": "Exactly one original364/CRLF or exactLF364 successor, actual version recorded",
+      "after": "canonical365 and remaining ordered64"
     }
   ],
   "unresolved": [
@@ -1333,6 +1364,7 @@
     "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit.",
     "Owned AK+exact parents composes LF354-equivalent and original355–361 (8 requested obligations). Original362 rejects LF helper representation; exact LF362 successor preserves original DDL/postchecks and requires isolated native guards and ordered continuation. Do not invent original354/362 or historical351 migration receipts. Full64/420/421/V04 runtime remains open.",
     "Original363 missing V2 RPCs trace to166–169, whose166 calculator prerequisite requires140/141. Captured LF140/141 successor preserves original patches; native synthetic read-only preview does not qualify real Auth, saved/paid payroll or full current mixed-source runtime. Original363 raw LF/CRLF catalog equivalence and later parents still require evidence.",
-    "Exact LF363 successor preserves original replacement definitions. Native39 guards and6 actual native concurrency cases on owned synthetic zero-amount fixtures are separate from genuine Auth/browser, nonzero salary/payment workload and final mixed-source64/420/421/V04 qualification. Ordered continuation remains to execute."
+    "Exact LF363 successor preserves original replacement definitions. Native39 guards and6 actual native concurrency cases on owned synthetic zero-amount fixtures are separate from genuine Auth/browser, nonzero salary/payment workload and final mixed-source64/420/421/V04 qualification. Ordered continuation remains to execute.",
+    "Original cap/reservation and319 parents now qualify exact balance catalog required by364. ExactLF364 preserves the original installer; scoped native PT reader cases do not qualify nonzero accrual/payment, genuine Auth/browser, or final64/420/421/V04 composition. Ordered continuation remains to verify."
   ]
 }

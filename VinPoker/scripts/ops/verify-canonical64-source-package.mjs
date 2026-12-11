@@ -85,6 +85,26 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(tails[0]).digest('hex'),row.equivalentRpcReplacementSha256);
     assert(!row.path.includes(row.equivalentRpcCanonicalVersion),'RPC successor must retain actual version');
   }
+  if(row.equivalentPtReaderCanonicalVersion){
+    assert.equal(row.equivalentPtReaderCanonicalVersion,'20270128000364');
+    const original=manifest.canonical64.find(x=>x.version===row.equivalentPtReaderCanonicalVersion);
+    assert(original,'equivalent PT reader source missing');
+    const installers=[row.path,original.path].map(path=>{
+      const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');
+      const start=sql.indexOf('DO $install$');
+      assert(start>=0,'equivalent PT reader installer missing');
+      return sql.slice(start);
+    });
+    assert.equal(installers[0],installers[1],'equivalent364 installer drift');
+    assert.equal(createHash('sha256').update(installers[0]).digest('hex'),row.equivalentPtReaderInstallerSha256);
+    assert(!row.path.includes(row.equivalentPtReaderCanonicalVersion),'PT reader must retain actual version');
+    assert.deepEqual(row.requiredPtBalanceParents.map(x=>x.version),['20261030092830','20270128000319']);
+    for(const parent of row.requiredPtBalanceParents){
+      assert.match(parent.path,/^VinPoker\/supabase\/migrations\/\d{14}_[a-z0-9_]+\.sql$/);
+      assert(parent.path.includes(parent.version));
+      assert.equal(normalizedSqlSha256(readFileSync(resolve(root,parent.path),'utf8')),parent.sha256);
+    }
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
