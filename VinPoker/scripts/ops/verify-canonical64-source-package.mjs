@@ -132,6 +132,13 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(installers[0]).digest('hex'),row.equivalentFnbLinkInstallerSha256);
     assert(!row.path.includes(row.equivalentFnbLinkParentVersion),'FNB parent must retain actual version');
   }
+  if(row.equivalentFnbWriterParents){
+    assert.deepEqual(row.equivalentFnbWriterParents.map(r=>r.version),['20270128000150','20270128000278','20270128000281']);
+    const installer=row.equivalentFnbWriterParents.map(parent=>{let sql=readFileSync(resolve(root,parent.path),'utf8').replace(/\r\n?/g,'\n');assert.equal(normalizedSqlSha256(sql),parent.sha256);assert(parent.path.includes(parent.version));for(const {from,to}of parent.replacements){assert.equal(sql.split(from).length,2);sql=sql.replace(from,to);}return '-- Exact original parent '+parent.version+' with proved LF preimage pins\n'+sql.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'');}).join('\n');
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),start='-- BEGIN EXACT FNB PARENT INSTALLERS\n',end='\n-- END EXACT FNB PARENT INSTALLERS';assert(sql.includes(start)&&sql.includes(end));assert.equal(sql.split(start)[1].split(end)[0],installer);
+    assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentFnbWriterInstallerSha256);
+    assert(!row.equivalentFnbWriterParents.some(r=>row.path.includes(r.version)),'FNB compound parent retains actual version only');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

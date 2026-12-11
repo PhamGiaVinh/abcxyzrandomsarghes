@@ -1280,6 +1280,59 @@
       "equivalentFnbLinkParentSha256": "e344766494695203068fade545342b14e2327bf839285587972a9bde19d2b77a",
       "equivalentFnbLinkInstallerSha256": "63b36cc0bce6ff3084e7db195ffa4b08dbac8ec495bc6a695754c5a87df8d521",
       "purpose": "Exact captured LF predecessor path for original280, required before unchanged canonical372. Full LF preimage owner/ACL/definition and overload pinned; original read-only canonical identity installer byte-identical. No business/history mutation; actual version only, never canonical280 alias."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211022245_captured_fnb_writer_ancestry_v1.sql",
+      "sha256": "b6a9b47776208816d36fdccfe05927132c58a326ec83b0409ba5ba1f9bae22b1",
+      "equivalentFnbWriterParents": [
+        {
+          "path": "VinPoker/supabase/migrations/20270128000150_fnb_create_intent_binding_v1.sql",
+          "version": "20270128000150",
+          "sha256": "056e3de1a2f9255c6960da55bbb9f25887bcbf31b41c2836301cf66bf251d690",
+          "replacements": [
+            {
+              "from": "2c43647785b69858333084e6537e12b5",
+              "to": "7772bb776608325bcb4670353799910e"
+            },
+            {
+              "from": "5612637b3eff7936febbe767d4423882",
+              "to": "bb79bae01e03e22275568e3e82d5e96d"
+            }
+          ]
+        },
+        {
+          "path": "VinPoker/supabase/migrations/20270128000278_fnb_order_event_integrity_v1.sql",
+          "version": "20270128000278",
+          "sha256": "db6ae642849b117a1c0c36ae373dfb6f57dc9a9aee2a057e2072143652d0f71c",
+          "replacements": [
+            {
+              "from": "c8d1b825e471fab2038c0552532dbc15",
+              "to": "fe4f51ebe8e48b29e5a404a03411d7e0"
+            },
+            {
+              "from": "7a40b0d5f0103b4dbcf7848079aca94b",
+              "to": "67dd05cdd7d8aeb7d475b2d2b412288a"
+            },
+            {
+              "from": "779c15e9a2763eb2c8b7b0c0aaea7206",
+              "to": "00dc4b91a52c19a7c8e5364b02808ad0"
+            }
+          ]
+        },
+        {
+          "path": "VinPoker/supabase/migrations/20270128000281_fnb_create_recovery_ordering_v1.sql",
+          "version": "20270128000281",
+          "sha256": "f2594f816985f96384c0e26c494b7e2ccb52891820f716fb1218a05164c72eae",
+          "replacements": [
+            {
+              "from": "60212b28a72941f81499d72d1aaa92f3",
+              "to": "50c88bd8c98caf24ab0fa3e06d1a632c"
+            }
+          ]
+        }
+      ],
+      "equivalentFnbWriterInstallerSha256": "33fa65667bf090dfc6e2b95e3347caa43385b003ee3bbedc2f1ef539c2ea2427",
+      "purpose": "Exact LF150/278/281 parent chain for later304/373; full five-writer owner/ACL/definition/overload admission. Original intent binding, private event gate, enum/timestamp repairs and replay-before-new-reference validation retained. No financial/order/history row mutation. Actual version only; later304/373 and classifier dependencies remain separately qualified."
     }
   ],
   "knownApplyConstraints": [
@@ -1390,6 +1443,10 @@
     {
       "before": "Exactly one original280 CRLF predecessor or captured280 LF predecessor path; unchanged canonical identity reader installer",
       "after": "20270128000372"
+    },
+    {
+      "before": "Exactly one reviewed150/278/281 originalCRLF or capturedLF writer ancestry with exact five-function preimages",
+      "after": "20270128000304 and canonical373; also qualify missing tour revenue classifier before replacing owner finance reader"
     }
   ],
   "unresolved": [
