@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Building2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import {
   selectOwnerDailyDigestClub,
   type OwnerDailyDigestAccessibleClub,
@@ -15,7 +16,12 @@ import {
 } from "@/ops/digest/ownerDailyDigestReadAdapter";
 
 export default function OwnerDailyDigest() {
-  const { user, session, isAdmin, isClubAdmin, isClubOwner, loading } = useAuth();
+  const auth = useAuth();
+  return <OwnerDailyDigestSession key={`${auth.user?.id ?? "anonymous"}:${sessionReadEpoch(auth.session)}`} auth={auth} />;
+}
+
+function OwnerDailyDigestSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  const { user, session, isAdmin, isClubAdmin, isClubOwner, loading } = auth;
   const [searchParams, setSearchParams] = useSearchParams();
   const authorized = isAdmin || isClubOwner || isClubAdmin;
   const [redirectReady, setRedirectReady] = useState(false);
