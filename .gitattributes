@@ -73,3 +73,5 @@ VinPoker/supabase/pending-migrations/20270128000420_finance_expense_authority_af
 VinPoker/supabase/migration-archive/never-apply/finance421-v1/20270128000421_finance_pt_authority_after_wait_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000423_cashier_funding_finance_cash_breakdown_v1.sql text eol=lf
 VinPoker/supabase/maintenance/cashier_funding_finance_cash_breakdown_v1.rollback.sql text eol=lf
+VinPoker/supabase/pending-migrations/20261211162254_captured_fnb_cash_shift_namespace_v1.sql text eol=lf
+VinPoker/supabase/maintenance/fnb_cash_shift_captured_namespace_hold_v1.sql text eol=lf
