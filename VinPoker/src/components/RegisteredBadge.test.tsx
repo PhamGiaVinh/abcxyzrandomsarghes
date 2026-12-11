@@ -57,11 +57,22 @@ it('recovers failed metadata through an explicit read retry',async()=>{
  expect(await screen.findByRole('button',{name:'Xem phiếu đăng ký'})).toBeInTheDocument();expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 it('recovers an unavailable receipt without inferring a payment until the read succeeds',async()=>{
- h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce({status:'pending',receipt_code:null});
+ h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce(null).mockResolvedValueOnce({status:'pending',payment_state:'partial',receipt_code:null});
  render(<RegisteredBadge/>);fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));await screen.findByRole('alert');
  fireEvent.click(screen.getByRole('button',{name:'Thử tải lại phiếu'}));
- expect(await screen.findByText(/Đang chờ xác nhận chuyển khoản/)).toBeInTheDocument();
- expect(h.receipt).toHaveBeenCalledTimes(2);expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+ expect(await screen.findByText(/Chưa thanh toán đủ/)).toBeInTheDocument();
+ expect(h.receipt).toHaveBeenCalledTimes(3);expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+it('refreshes server payment state when reopening the receipt after payment',async()=>{
+ h.receipt.mockResolvedValueOnce({status:'pending',payment_state:'partial',receipt_code:null})
+  .mockResolvedValueOnce({status:'pending',payment_state:'paid_waiting_seat',receipt_code:null});
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(badge).toHaveTextContent('Hàng chờ đăng ký'));
+ fireEvent.click(badge);
+ await waitFor(()=>expect(badge).toHaveTextContent('Đã đăng ký'));
+ expect(await screen.findByText(/Đã nhận đủ thanh toán/)).toBeInTheDocument();
+ expect(h.receipt).toHaveBeenCalledTimes(2);
 });
 it.each(['logout','loading'])('hides the previous account registration immediately on %s',async(change)=>{
  const view=render(<RegisteredBadge/>);await screen.findByRole('button',{name:'Xem phiếu đăng ký'});

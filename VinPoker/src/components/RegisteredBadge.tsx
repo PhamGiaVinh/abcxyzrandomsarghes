@@ -15,9 +15,19 @@ type Registration = {
   tournamentName: string;
 };
 
-const STATUS_VI: Record<string, string> = {
-  pending: "Chờ thanh toán",
-  confirmed: "Đã xác nhận",
+const PAYMENT_STATUS_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state']>, string> = {
+  unverified: "Chưa xác minh đăng ký",
+  partial: "Hàng chờ đăng ký",
+  paid_waiting_seat: "Đã đăng ký",
+  confirmed: "Đã đăng ký",
+  refunded: "Đã hoàn tiền",
+};
+const PAYMENT_NOTICE_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state']>, string> = {
+  unverified: "Chưa xác minh được thanh toán. Hãy tải lại phiếu để kiểm tra trạng thái đăng ký.",
+  partial: "Chưa thanh toán đủ. Yêu cầu đang trong hàng chờ đăng ký.",
+  paid_waiting_seat: "Đã nhận đủ thanh toán. Đang chờ xếp chỗ và cấp phiếu buy-in.",
+  confirmed: "Đã xác nhận, đang cấp phiếu xếp chỗ.",
+  refunded: "Thanh toán đã được hoàn. Đăng ký này không còn được tính là đã thanh toán.",
 };
 
 /**
@@ -80,7 +90,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
       tournamentName: tournamentById.get(active.tournament_id)?.name ?? "Giải đấu",
     };
     })());
-    if(generation===request.current){setRegistration(result);setRegistrationError(null);}
+    if(generation===request.current){setReceipt(null);setReceiptError(null);setRegistration(result);setRegistrationError(null);}
     }catch{if(generation===request.current)setRegistrationError('Không tải được đăng ký. Chưa xác minh được trạng thái giải.');}
     finally{controller.abort();if(transport.current===controller)transport.current=null;}
   }, [actorId]);
@@ -95,7 +105,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
   useEffect(() => {
     let current = true;
     const registrationId = registration?.id;
-    if (!open || !registrationId) {
+    if (!registrationId) {
       setReceipt(null);
       setReceiptLoading(false);
       setReceiptError(null);
@@ -110,7 +120,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
       setReceiptLoading(false);
     }).catch(()=>{if(current){setReceiptLoading(false);setReceiptError('Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');}});
     return () => { current = false; };
-  }, [open, registration?.id,receiptRetry]);
+  }, [registration,receiptRetry]);
 
   if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
     <p>{registrationError}</p><button type="button" className="mt-2 underline" onClick={()=>void fetchRegistration()}>Thử tải lại đăng ký</button>
@@ -121,6 +131,9 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
   const confirmedReceipt = receipt?.status === "confirmed" && receipt.receipt_code
     ? toSeatReceiptData(receipt)
     : null;
+  const paymentState = receipt?.payment_state ?? "unverified";
+  const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
+  const registrationLabel = receiptLoading ? "Đang xác minh đăng ký" : PAYMENT_STATUS_VI[paymentState];
 
   return (
     <>
@@ -128,7 +141,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
         <motion.button
           key="reg-pill"
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => { setOpen(true);setReceiptRetry(value=>value+1); }}
           initial={{ opacity: 0, y: 8, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.9 }}
@@ -136,7 +149,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
           className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
           aria-label="Xem phiếu đăng ký"
         >
-          <BadgeCheck className="h-3.5 w-3.5" /> Đã đăng ký
+          {paid ? <BadgeCheck className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />} {registrationLabel}
         </motion.button>
       </AnimatePresence>
 
@@ -154,7 +167,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
             <div className="space-y-3">
               <div className="font-semibold">{registration.tournamentName}</div>
               <span className="inline-flex rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                {STATUS_VI[receipt?.status ?? registration.status] ?? receipt?.status ?? registration.status}
+                {registrationLabel}
               </span>
               {receiptLoading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Đang tải phiếu...</div>
@@ -163,7 +176,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
               </div> : (
                 <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-warning">
                   <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p className="text-sm">{receipt?.status === "confirmed" ? "Đã xác nhận, đang cấp phiếu xếp chỗ." : "Đang chờ xác nhận chuyển khoản. Phiếu buy-in sẽ tự hiện tại đây sau khi hệ thống xếp chỗ."}</p>
+                  <p className="text-sm">{PAYMENT_NOTICE_VI[paymentState]}</p>
                 </div>
               )}
             </div>
