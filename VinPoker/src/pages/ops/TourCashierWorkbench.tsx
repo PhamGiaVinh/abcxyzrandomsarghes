@@ -629,7 +629,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const plainCashierUrl='/ops/cashier/tour?'+new URLSearchParams({club:clubId}).toString();
   if(invalidBooking)return <section role="alert" className="space-y-3 p-6 text-amber-200"><p>Liên kết từ chat không hợp lệ. Chưa chọn tour hoặc đăng ký để thu tiền.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>;
   return <div className="min-w-0 space-y-4 pb-8 text-[#eef5ef]">
-    {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang xem đúng đăng ký được chọn từ chat. Đây chỉ là đối chiếu; chưa ghi nhận khoản thu nào. Kiểm tra người chơi, tour và số tiền trước khi thao tác.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
+    {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang đối chiếu đăng ký được chọn từ chat. Kiểm tra người chơi, tour, khoản đã thu và số tiền còn lại trước khi thao tác. Không thu lại khoản đã xác nhận.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
     {currentCashJournal?.error&&<p role="alert" className="rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">{currentCashJournal.error}</p>}
     {currentCashJournal?.pending&&<section role="status" className="space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">
       <p>Khoản thu {formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu lại, kể cả khi đổi khách hoặc tải lại trang.</p>
