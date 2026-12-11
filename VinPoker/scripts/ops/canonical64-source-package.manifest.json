@@ -1820,6 +1820,35 @@
       ],
       "equivalentPtCashInstallerSha256": "cc44ae60150dd7c59ab31cad25a1b706713df19aff1665332ce4afd9b936fffe",
       "purpose": "FULL canonical417 installer; only three byte-proven LF preimages adapt exact close and prize-compatible readers. Ten whole-function metadata/overload pins, four new helper collisions, default-OFF linking and original role/source/immutable guards retained. Requires three immutable payer parents; no old417 alias. Native cash/bank/close and actual concurrency qualifications are separate from source binding."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql",
+      "sha256": "cb9f63766afb12ef94d947fd794d949d8b81688590550656724b17b018e97a81",
+      "equivalentExpenseCashCanonicalVersion": "20270128000418",
+      "rawExpenseCashPreimageReplacements": [
+        {
+          "from": "7d502166c6b8d558dacdc7da40e77f25",
+          "to": "7973198771e0899022887f9b7b38d8f0",
+          "occurrences": 1
+        },
+        {
+          "from": "eca5ffe7c0adaac347944e24a970b1c5",
+          "to": "2b9f851b8645463d85bf8031b459c44f",
+          "occurrences": 1
+        },
+        {
+          "from": "05f2f114e3cae4cc9f2176c1e16fcefa",
+          "to": "8698c69fd9c885dbb7fdf0e11a178036",
+          "occurrences": 2
+        },
+        {
+          "from": "21190bf2f850451ef744e5dbccfbfab4",
+          "to": "c9529334e0312839750f31ed528aee44",
+          "occurrences": 1
+        }
+      ],
+      "equivalentExpenseCashInstallerSha256": "79f337851cf31df217489d157287cc099ffbcc4814619c6432bc10bea8547c25",
+      "purpose": "FULL original418 installer, including exact parsed PT CHECK/index/trigger/column contract. Four raw body hashes adapt byte-proven LF encodings only (close appears twice). Twelve whole-function metadata/overload pins and seven missing endpoint/helper collisions. Atomic expense/funding receipt/movement, immutable history and original role/till guards retained; no old418 alias. Actual new CLI version and runtime/concurrency required separately."
     }
   ],
   "knownApplyConstraints": [
@@ -2010,6 +2039,14 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql",
       "after": "canonical418; exactly one original417 managed-encoding or reviewed LF417 path, actual new version only"
+    },
+    {
+      "before": "Exactly one reviewed original417 or full LF417 successor, complete source and immutable payer ancestors",
+      "after": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql",
+      "after": "canonical419; actual new version only, preserve all PT/manual/prize branches and full parsed source contract"
     }
   ],
   "unresolved": [

@@ -244,6 +244,18 @@ for(const row of manifest.requiredCorrections){
     assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentPtCashInstallerSha256);
     assert(!row.path.includes(row.equivalentPtCashCanonicalVersion),'LF successor must retain its actual version');
   }
+  if(row.equivalentExpenseCashCanonicalVersion){
+    assert.equal(row.equivalentExpenseCashCanonicalVersion,'20270128000418');
+    const original=manifest.canonical64.find(r=>r.version===row.equivalentExpenseCashCanonicalVersion);assert(original);
+    let installer=readFileSync(resolve(root,original.path),'utf8').replace(/\r\n?/g,'\n');
+    assert.deepEqual(row.rawExpenseCashPreimageReplacements,[{from:'7d502166c6b8d558dacdc7da40e77f25',to:'7973198771e0899022887f9b7b38d8f0',occurrences:1},{from:'eca5ffe7c0adaac347944e24a970b1c5',to:'2b9f851b8645463d85bf8031b459c44f',occurrences:1},{from:'05f2f114e3cae4cc9f2176c1e16fcefa',to:'8698c69fd9c885dbb7fdf0e11a178036',occurrences:2},{from:'21190bf2f850451ef744e5dbccfbfab4',to:'c9529334e0312839750f31ed528aee44',occurrences:1}]);
+    for(const{from,to,occurrences}of row.rawExpenseCashPreimageReplacements){assert.equal(installer.split(from).length,occurrences+1);installer=installer.replaceAll(from,to);}
+    installer=installer.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'').trim();
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT EXPENSE418 INSTALLER\n',b='\n-- END EXACT EXPENSE418 INSTALLER';
+    assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);
+    assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentExpenseCashInstallerSha256);
+    assert(!row.path.includes(row.equivalentExpenseCashCanonicalVersion),'LF successor must retain its actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),
