@@ -221,6 +221,17 @@ for(const row of manifest.requiredCorrections){
     const installer=[readers,preserve,originalLoop.replace(p.seam,()=>p.seam+'\n'+skip)].join('\n'),sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT MISSING DISPLAY INSTALLER\n',b='\n-- END EXACT MISSING DISPLAY INSTALLER',quote=x=>"'"+x.replaceAll("'","''")+"'";
     assert.equal(hash(installer),p.installerSha256);assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);assert(sql.includes('pins constant jsonb:='+quote(JSON.stringify(p.pins))+'::jsonb;'));
   }
+  if(row.equivalentEdgeCanonicalVersion){
+    assert.equal(row.equivalentEdgeCanonicalVersion,'20270128000396');
+    const original=manifest.canonical64.find(r=>r.version===row.equivalentEdgeCanonicalVersion);assert(original);
+    let installer=readFileSync(resolve(root,original.path),'utf8').replace(/\r\n?/g,'\n');
+    assert.deepEqual(row.rawSchedulerPreimageReplacements,[{from:'226bcfd1212ac8f0b7a054470de0c0e0',to:'04f7c4305f56fd422cf430882ddce17e'},{from:'559981eb96b549856c39c14c8a74ab1a',to:'2fe6bfac6a13773356f24e2f17b5f9f9'}]);
+    for(const {from,to}of row.rawSchedulerPreimageReplacements){assert.equal(installer.split(from).length,2);installer=installer.replace(from,to);}
+    installer=installer.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'').trim();
+    const sql=readFileSync(resolve(root,row.path),'utf8').replace(/\r\n?/g,'\n'),a='-- BEGIN EXACT EDGE396 INSTALLER\n',b='\n-- END EXACT EDGE396 INSTALLER';
+    assert(sql.includes(a)&&sql.includes(b));assert.equal(sql.split(a)[1].split(b)[0],installer);assert.equal(createHash('sha256').update(installer).digest('hex'),row.equivalentEdgeInstallerSha256);
+    assert(!row.path.includes(row.equivalentEdgeCanonicalVersion),'LF successor must retain its actual version');
+  }
   if(row.holdPath || row.holdSha256){
     assert.match(row.holdPath,/^VinPoker\/supabase\/maintenance\/[a-z0-9_]+\.sql$/);
     assert.equal(normalizedSqlSha256(readFileSync(resolve(root,row.holdPath),'utf8')),

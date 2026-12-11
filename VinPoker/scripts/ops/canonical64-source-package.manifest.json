@@ -1767,6 +1767,23 @@
         "existingDisplayHelperAndCurrentReadersPreserved": true
       },
       "purpose": "Exact missing30 token/snapshot read block and32 display-preserve helper/trigger plus six missing patches; ten whole metadata/overload pins. Existing private display helper/participation/v5 remain byte-identical; no full30/32 replay/version aliases or historical backfill. Needed before whole33/34/38/39/40/41/42/43/48/215 and394; runtime role/wait/final qualification remains separate."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql",
+      "sha256": "a2edfbf1984a6f5b18583c5b600e24d9db5c1dbe68b7a5cec8e0017d7bbc9f1c",
+      "equivalentEdgeCanonicalVersion": "20270128000396",
+      "rawSchedulerPreimageReplacements": [
+        {
+          "from": "226bcfd1212ac8f0b7a054470de0c0e0",
+          "to": "04f7c4305f56fd422cf430882ddce17e"
+        },
+        {
+          "from": "559981eb96b549856c39c14c8a74ab1a",
+          "to": "2fe6bfac6a13773356f24e2f17b5f9f9"
+        }
+      ],
+      "equivalentEdgeInstallerSha256": "c227ec75e66f08f94aafef7288cbee490a86c542ca126723d75429c22b6bb806",
+      "purpose": "Full canonical396 LF successor: two exact captured scheduler raw preimages are CRLF-byte equivalent; twelve full metadata/overload pins and six missing-API collisions guard admission. Entire installer/gates/authority/ACLs retained. Native selector/metadata qualification only, not Edge/dealing/cron/valid tick/lease/action/concurrency/Auth/browser. Actual new version; no old396 history alias."
     }
   ],
   "knownApplyConstraints": [
@@ -1933,6 +1950,14 @@
     {
       "before": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
       "after": "Whole original33/34/38/39/40/41/42/43/48/215 then canonical394; preserve later physical-entry correction ordering"
+    },
+    {
+      "before": "Exact LF scheduler04f7/2fe6 (byte-proved CRLF226b/5599), protected current runner/clock/scope/read/release helpers; mutually exclusive with original396",
+      "after": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql",
+      "after": "canonical397"
     }
   ],
   "unresolved": [
