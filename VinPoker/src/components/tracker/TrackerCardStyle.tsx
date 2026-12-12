@@ -1,5 +1,4 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
-import { Layers2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export type TrackerCardStyle = 'classic' | 'four-color';
@@ -51,7 +50,13 @@ export function TrackerCardStyleToggle({ iconOnly = false }: { iconOnly?: boolea
     return <button type="button" className="lotus-deck-toggle" aria-label={label}
       title={t('trackerCards.deck') + ' · ' + t(fourColor ? 'trackerCards.fourColor' : 'trackerCards.classic')}
       aria-pressed={fourColor} onClick={() => context.setStyle?.(fourColor ? 'classic' : 'four-color')}>
-      <Layers2 size={18} aria-hidden="true"/>
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <path d="M7.8 19.6 6 20a2 2 0 0 1-2.4-1.5L1.3 6.7a2 2 0 0 1 1.6-2.3L12 2.6a2 2 0 0 1 2.3 1.6" />
+        <g transform="rotate(10 15 13)">
+          <rect x="9" y="5" width="12" height="16" rx="2" />
+          <path d="M15 8.5 18.5 13 15 17.5 11.5 13Z" fill="currentColor" stroke="none" />
+        </g>
+      </svg>
     </button>;
   }
   return <div role="group" aria-label={t('trackerCards.deck')} className="inline-flex shrink-0 rounded-xl border border-border bg-card/70 p-0.5">

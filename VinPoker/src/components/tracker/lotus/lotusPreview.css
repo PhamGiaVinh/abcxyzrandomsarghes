@@ -159,8 +159,6 @@
 }
 .lotus-deck-toggle[aria-pressed=true] { color: #ffdb83; background: #572316; }
 .lotus-deck-toggle:focus-visible { outline: 2px solid #efbf60; outline-offset: 2px; }
-@container (max-width: 639px) {
-}
 .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="9"]) .lotus-equity {
   top: auto;
   bottom: calc(100% + var(--portrait) * .34 + 3px);
@@ -210,7 +208,16 @@
   background-position: left center;
   border-radius: 8% 14% 14% 8%;
   border-right: 1px solid #eab569;
-  box-shadow: 3px 0 6px #250b06a8;
+  box-shadow: inset -2px 0 3px #ffdc915c, 3px 0 6px #250b06a8;
+  overflow: hidden;
+}
+.lotus-board-slot:is([data-peel=suit],[data-peel=face]) .lotus-peel-back::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(1.3cqi, 13px);
+  background: linear-gradient(to right, #37040800, #3e0309a8 27%, #b27b46 55%, #fff2bd 85%, #8d5e39);
+  border-radius: 0 55% 55% 0;
 }
 .lotus-peel-suit {
   display: flex; align-items: center; justify-content: flex-end;
