@@ -536,6 +536,7 @@ export async function computeAuthoritativeSettlement(
       const newStart = carry.get(key) ?? oldStart;
       const committed = laterContributions.get(player.player_id) ?? 0;
       if (committed > newStart) throw new Error(`later_hand_action_exceeds_stack:${later.hand_number}`);
+      if ((committed === oldStart) !== (committed === newStart)) throw new Error(`later_hand_state_divergence:${later.hand_number}`);
       const newEnd = newStart + (oldEnd - oldStart);
       if (newEnd < 0 || (oldEnd === 0) !== (newEnd === 0)) throw new Error(`later_hand_state_divergence:${later.hand_number}`);
       carry.set(key, newEnd);
