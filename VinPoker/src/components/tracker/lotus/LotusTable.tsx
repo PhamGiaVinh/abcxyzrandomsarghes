@@ -99,7 +99,8 @@ export function LotusTable({data, formatAmount, pot, potLayers, thumbnail=false,
      const toAnchor = distance(x,y,button);
      if (toAnchor >= nearest) continue;
      const toSeat = distance(x,y,physicalSeat);
-     if (otherSeats.some(seat => distance(x,y,seat) < toSeat)) continue;
+     // Leave a margin at seat boundaries for fractional CSS pixels.
+     if (otherSeats.some(seat => distance(x,y,seat) <= toSeat * 1.02)) continue;
      const cx=scene.left+x*scene.width/100, cy=scene.top+y*scene.height/100;
      if (obstacles.some(r => cx+size.width/2+1.5 >= r.left && cx-size.width/2-1.5 <= r.right
        && cy+size.height/2+1.5 >= r.top && cy-size.height/2-1.5 <= r.bottom)) continue;
