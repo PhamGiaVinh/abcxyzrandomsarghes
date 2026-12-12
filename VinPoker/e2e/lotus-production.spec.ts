@@ -66,3 +66,10 @@ test('split pots use individual chips and amounts while Variance stays visible',
   await expect(table.locator('.tilted-logo')).toHaveText('Variance');
   await expect(table.locator('.tilted-logo')).toBeVisible();
 });
+test('a blind still facing a raise does not create a visible side pot',async({page})=>{
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=3&step=4');
+  const pot=page.locator('[data-lotus-table] .tilted-pot');
+  await expect(pot).toContainText('7 BB');
+  await expect(pot.locator('.lotus-pot-group')).toHaveCount(0);
+  await expect(pot.locator('.lotus-chips')).toHaveCount(1);
+});
