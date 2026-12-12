@@ -153,7 +153,7 @@
 .lotus-equity small { grid-column: 1 / -1; grid-row: 2; }
 .lotus-equity button { grid-column: 2; grid-row: 1; padding: 2px; color: #f5cf7b; }
 .lotus-equity button:focus-visible { outline: 1px solid #f5cf7b; }
-@container (max-width: 420px) {
+@container (max-width: 440px) {
   .lotus-seat .lotus-equity { padding: 0 3px; line-height: 1.1; }
   .lotus-seat .lotus-equity:has(button) { grid-template-columns: auto; border-bottom-color: #ffda71; }
   .lotus-seat .lotus-equity button { position: absolute; inset: -4px 0; grid-column: auto; grid-row: auto; }
@@ -170,6 +170,11 @@
 .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="9"]) .lotus-equity {
   top: auto;
   bottom: calc(100% + var(--portrait) * .34 + 3px);
+}
+@container (max-width: 440px) {
+  .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="9"]) .lotus-equity {
+    bottom: calc(100% + var(--portrait) * .30);
+  }
 }
 .lotus-outs-panel { background:#310e13; color:#f7e5ba; border-color:#a58147; }
 .lotus-outs-panel p { margin:4px 0 8px; font-size:12px; }
