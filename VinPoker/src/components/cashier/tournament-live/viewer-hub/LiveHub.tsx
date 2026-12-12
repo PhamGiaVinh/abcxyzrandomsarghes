@@ -196,7 +196,7 @@ function LiveHubContent({
         <LiveTablesMap tables={displayedTables} activeTableId={featuredTableId} onSelect={setSelectedTableId} />
         <FeaturedTableCard
           badge={t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-          headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle />{!FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}</div>}
+          headerAction={!FEATURES.spectatorLotusTable && <div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
         >
           {viewer}
         </FeaturedTableCard>
@@ -255,7 +255,7 @@ function LiveHubContent({
           </button>
           <FeaturedTableCard
             badge={watch.kind === "replay" ? t("liveHub.watch.replay", "PHÁT LẠI VÁN") : t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-            headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle />{!FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}</div>}
+            headerAction={!FEATURES.spectatorLotusTable && <div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
           >
             {watchViewer}
           </FeaturedTableCard>
@@ -325,10 +325,10 @@ function LiveHubContent({
         onShare={onShare}
       />
       <LiveStatsBar prizePool={prizePool} playersRemaining={playersRemaining} chipLeader={rptChipLeader} rpt />
-      <div className="flex flex-wrap justify-end gap-2">
+      {!FEATURES.spectatorLotusTable && <div className="flex flex-wrap justify-end gap-2">
         <TrackerCardStyleToggle />
-        {watch && !FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
-      </div>
+        {watch && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
+      </div>}
       {realtimeEnabled && networkError && publicSnapshot?.access !== "revoked" && (
         <div role="status" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
           Mất kết nối tạm thời — đang giữ dữ liệu đã xác nhận gần nhất.

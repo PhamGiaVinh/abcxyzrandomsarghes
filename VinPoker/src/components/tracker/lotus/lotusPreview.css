@@ -26,7 +26,16 @@
   object-fit: fill; border-radius: inherit; pointer-events: none; user-select: none;
 }
 [data-skin=lotus] .tilted-logo { opacity: .76; color: #c59356; font: bold clamp(14px, 2.9cqi, 34px)/1 Georgia, serif; text-shadow: 0 1px 1px #240705; }
-[data-skin=lotus] .table-center-logo { opacity: .65; height: auto; gap: 3px; font-size: clamp(12px, 2cqi, 22px); line-height: 1.1; }
+[data-skin=lotus] .table-center-logo { opacity: 1; height: auto; gap: 3px; font-size: clamp(12px, 2cqi, 22px); line-height: 1.1; }
+[data-skin=lotus] .table-center-logo span {
+  color: #bc8c48;
+  background: linear-gradient(#805024 14%, #c99550 56%, #edbc73 85%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 -1px 0 #1d0202b3) drop-shadow(0 1px 0 #ffe09c29);
+}
 [data-skin=lotus] .table-center-logo img { height: clamp(12px, 2.5cqi, 24px); width: auto; max-width: 80px; }
 [data-skin=lotus] .tracker-seat-medallion { border: 1.5px solid #debe7c; color: #fff5df; background: radial-gradient(at 33% 15%, #526453, #263d35 53%, #12281e); }
 [data-skin=lotus] .tracker-seat-stack { color: #91ef85; }
@@ -140,18 +149,41 @@
 .lotus-flying-card { position:absolute; width:clamp(18px,4cqi,48px); aspect-ratio:5/7; pointer-events:none; z-index:20; transform:translate(-50%,-50%); }
 .lotus-equity { position:absolute; left:50%; top:calc(100% + 2px); transform:translateX(-50%); text-align:center; z-index:8; display:grid; gap:1px; color:#93ff83; background:#10281ce8; border:1px solid #8b8142; border-radius:8px; padding:2px 4px; font:700 clamp(10px,1.4cqi,16px)/1.2 'Segoe UI',sans-serif; white-space:nowrap; }
 .lotus-equity small,.lotus-equity button { font-size:9px; font-weight:500; }
-.lotus-outs-short { display: none; }
-@container (max-width: 639px) {
-  .lotus-equity:has(button) { grid-template-columns: auto auto; align-items: center; column-gap: 3px; }
-  .lotus-equity small { grid-column: 1 / -1; grid-row: 2; }
-  .lotus-outs-short { display: inline; }
-  .lotus-outs-full { display: none; }
+.lotus-equity:has(button) { grid-template-columns: auto auto; align-items: center; column-gap: 4px; }
+.lotus-equity small { grid-column: 1 / -1; grid-row: 2; }
+.lotus-equity button { grid-column: 2; grid-row: 1; padding: 2px; color: #f5cf7b; }
+.lotus-equity button:focus-visible { outline: 1px solid #f5cf7b; }
+@container (max-width: 440px) {
+  .lotus-seat .lotus-equity { padding: 0 3px; line-height: 1.1; }
+  .lotus-seat .lotus-equity:has(button) { grid-template-columns: auto; border-bottom-color: #ffda71; }
+  .lotus-seat .lotus-equity button { position: absolute; inset: -4px 0; grid-column: auto; grid-row: auto; }
+  .lotus-equity button svg { display: none; }
+  .lotus-seat[data-physical-seat="6"] .lotus-equity { left: 44%; }
+  .lotus-seat[data-physical-seat="4"] .lotus-equity { left: 56%; }
 }
+.lotus-deck-toggle {
+  width: 44px; min-height: 44px; display: inline-grid; place-items: center; flex-shrink: 0;
+  color: #f5e6c9; background: #210909; border-radius: 8px; border: 1px solid #ad763c;
+}
+.lotus-deck-toggle[aria-pressed=true] { color: #ffdb83; background: #572316; }
+.lotus-deck-toggle:focus-visible { outline: 2px solid #efbf60; outline-offset: 2px; }
 .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="9"]) .lotus-equity {
   top: auto;
   bottom: calc(100% + var(--portrait) * .34 + 3px);
 }
+@container (max-width: 440px) {
+  .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="9"]) .lotus-equity {
+    bottom: calc(100% + var(--portrait) * .30);
+  }
+}
 .lotus-outs-panel { background:#310e13; color:#f7e5ba; border-color:#a58147; }
+@container (max-width: 345px) {
+  [data-detail=full] .lotus-seat { --portrait: calc(var(--pod-width) * .51); }
+  [data-skin=lotus][data-detail=full] .table-center-logo { font-size: 11px; line-height: 1; }
+  .lotus-seat:is([data-physical-seat="4"], [data-physical-seat="5"], [data-physical-seat="6"]) .lotus-equity {
+    top: 100%;
+  }
+}
 .lotus-outs-panel p { margin:4px 0 8px; font-size:12px; }
 .lotus-pot-groups { display: flex; max-width: 54cqi; overflow-x: auto; align-items: center; gap: clamp(4px, 1.3cqi, 16px); }
 .lotus-pot-group { flex: none; display: flex; align-items: center; gap: 2px; padding: 1px 2px; color: #f9d17d; border-bottom: 1px solid transparent; border-radius: 5px; font-size: clamp(10px, 1.6cqi, 18px); }
@@ -189,12 +221,30 @@
 .lotus-chip-flight { position:absolute; pointer-events:none; z-index:7; animation:lotus-chip-flight .3s ease-out both; }
 .lotus-chip-collect { position:absolute; pointer-events:none; z-index:7; animation:lotus-chip-flight .42s ease-in-out both; }
 .tilted-scene[data-skin=lotus] .tracker-card-reveal { animation:none; }
-@media(prefers-reduced-motion:no-preference) {
-  [data-skin=lotus]:has([data-motion-street="flop"]) .tilted-board .tracker-card-reveal,
-  [data-skin=lotus]:has([data-motion-street="turn"]) .tilted-board > .tracker-card-reveal:last-child,
-  [data-skin=lotus]:has([data-motion-street="river"]) .tilted-board > .tracker-card-reveal:last-child { animation:lotus-board-flip .24s ease-out both; }
+.lotus-board-face, .lotus-peel-back, .lotus-peel-suit { position: absolute; inset: 0; }
+.lotus-peel-back {
+  right: auto;
+  background-size: auto 100%;
+  background-position: left center;
+  border-radius: 8% 14% 14% 8%;
+  border-right: 1px solid #eab569;
+  box-shadow: inset -2px 0 3px #ffdc915c, 3px 0 6px #250b06a8;
+  overflow: hidden;
 }
-@keyframes lotus-board-flip { from { transform:perspective(350px) rotateY(90deg); opacity:.3; } }
+.lotus-board-slot:is([data-peel=suit],[data-peel=face]) .lotus-peel-back::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(1.3cqi, 13px);
+  background: linear-gradient(to right, #37040800, #3e0309a8 27%, #b27b46 55%, #fff2bd 85%, #8d5e39);
+  border-radius: 0 55% 55% 0;
+}
+.lotus-peel-suit {
+  display: flex; align-items: center; justify-content: flex-end;
+  padding-right: 8%; border-radius: 8%; background: linear-gradient(100deg, #faf0d8, #dfc28b);
+  color: #241915; font: bold clamp(12px, 2.4cqi, 26px) Georgia, serif;
+}
+.lotus-peel-suit[data-red=true] { color: #a52328; }
 @keyframes lotus-chip-flight { to { transform:translate(calc(var(--flight-x) - 50%),calc(var(--flight-y) - 50%)); } }
 @media(prefers-reduced-motion:reduce) { .lotus-chip-flight,.lotus-chip-collect { display:none; } }
 @media(prefers-reduced-motion:reduce) { .lotus-all-in-pulse { display:none; } }

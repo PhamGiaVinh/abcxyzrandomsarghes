@@ -18,6 +18,7 @@ export interface SpectatorProgress {
   duration: number;
   playerId?: string;
   boardFrom: number;
+  animateBoard?: boolean;
   dealSeats: number[];
   complete: boolean;
   potIndex?: number;
@@ -57,7 +58,7 @@ export function buildSpectatorTimeline(hand: ReplayHand): SpectatorStep[] {
       add(street,street,street==='flop'?'Mở flop':street==='turn'?'Mở turn':'Mở river',{
         ...current,currentStreet:street,displayCards:hand.community_cards.map((c,i)=>i<size?c:'').concat(['','','','','']).slice(0,5),
         seats:current.seats.map(s=>({...s,current_bet:0,display_committed_bet:0})),
-      },street==='flop'?2700:street==='turn'?2200:1700);
+      },street==='turn'?2200:2700);
     }
   };
   for (let i=0;i<actions.length;i++) {

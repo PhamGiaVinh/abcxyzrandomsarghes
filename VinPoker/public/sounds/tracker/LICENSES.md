@@ -47,4 +47,10 @@ Automated validation checks decoded content and browser playback. Listening qual
 absence of background speech, and actual iPhone speaker output require owner UAT;
 they are not established by these measurements.
 
+## Lotus spectator award — 2026-12-13
+
+`lotus-pot-award.mp3` uses 0.320–1.230 s of the owner-provided `win pot sounds.mp4`.
+Only the audio for the award is included. FFmpeg trim, 6 ms fade-in, 50 ms fade-out,
+−1 dB gain, mono 44.1 kHz, libmp3lame quality 2. Decoded RMS / peak are −21.8 / −4.0 dBFS.
+
 Kenney Casino Audio (CC0), https://kenney.nl/assets/casino-audio. deal-one.mp3 is a trimmed card-slide-1.ogg. post-chip.mp3 is chip-lay-1.ogg.

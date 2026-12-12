@@ -9,6 +9,7 @@ export function useTrackerRunoutSounds(
   muted: boolean,
   hasRanking: boolean,
   playing = true,
+  awardSound: 'pot_award' | 'lotus_pot_award' = 'pot_award',
 ) {
   const consumed = useRef<{ key: string; startedAt: number; initial: boolean; award: boolean } | null>(null);
   const phase = presentation?.phase;
@@ -45,9 +46,9 @@ export function useTrackerRunoutSounds(
       const cancellationToken = trackerSoundCancellationToken();
       const timer = setTimeout(() => {
         cue.award = true;
-        if (trackerSoundCancellationToken() === cancellationToken) play("pot_award");
+        if (trackerSoundCancellationToken() === cancellationToken) play(awardSound);
       }, Math.max(0, POT_AWARD_TRAVEL_MS - (Date.now() - cue.startedAt)));
       return () => clearTimeout(timer);
     }
-  }, [enabled, hasRanking, key, muted, phase, playing]);
+  }, [awardSound, enabled, hasRanking, key, muted, phase, playing]);
 }

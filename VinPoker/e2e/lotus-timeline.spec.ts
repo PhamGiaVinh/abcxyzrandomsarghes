@@ -33,6 +33,60 @@ test('called all-in exposes recorded hands before flop and updates equity on tur
   await expect(faces).toHaveCount(0);
   await expect(odds).toHaveCount(0);
 });
+test('keeps the previous odds through a street reveal and peels the river suit before rank', async ({page}) => {
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=verified-bba-jj&seats=9&play=1&autoplay=0');
+  const table = page.locator('[data-lotus-table]');
+  const odds = table.locator('.lotus-equity strong');
+  const turn = page.getByRole('button',{name:'TURN',exact:true});
+  const play = page.getByRole('button',{name:'Phát',exact:true});
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await expect(odds).toHaveCount(2);
+  const flopOdds = await odds.allTextContents();
+  await play.click();
+  await expect(table.locator('.lotus-board-slot')).toHaveCount(4);
+  await expect(odds).toHaveText(flopOdds);
+  await expect.poll(() => odds.allTextContents()).not.toEqual(flopOdds);
+
+  await turn.click();
+  const turnOdds = await odds.allTextContents();
+  expect(turnOdds).toHaveLength(2);
+  await play.click();
+  const river = table.locator('.lotus-board-slot').nth(4);
+  await expect(river).toHaveAttribute('data-peel','back');
+  await expect(odds).toHaveText(turnOdds);
+  await expect(river).toHaveAttribute('data-peel','suit');
+  await expect(river.locator('.lotus-board-face')).toBeHidden();
+  await expect(odds).toHaveText(turnOdds);
+  await expect(river).not.toHaveAttribute('data-peel', /.+/);
+  await expect(odds).toHaveText([/^(100|0)\.0%$/, /^(100|0)\.0%$/]);
+  await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await expect(river).toHaveCount(0);
+  await expect(odds).toHaveText(flopOdds);
+});
+
+test('mobile equity stays clear of Variance and neighbouring plates', async ({page}) => {
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=verified-bba-jj&seats=9&play=1&autoplay=0');
+  await page.getByRole('button',{name:'TURN',exact:true}).click();
+  const table = page.locator('[data-lotus-table]');
+  await expect(table.locator('.lotus-equity strong')).toHaveCount(2);
+  for (const width of [278,348]) {
+    await page.locator('.lotus-preview__panel').evaluate((el,w) => { el.style.width = w+'px'; },width);
+    await expect.poll(() => table.evaluate(el => {
+      const obstacles = [...el.querySelectorAll('.tilted-logo,.lotus-seat-label,.lotus-board-slot')];
+      return [...el.querySelectorAll('.lotus-equity')].every(badge => {
+        const a = badge.getBoundingClientRect();
+        return obstacles.every(other => {
+          const b = other.getBoundingClientRect();
+          return a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
+        });
+      });
+    })).toBe(true);
+  }
+  await table.getByRole('button',{name:'Xem các lá giúp vượt lên hoặc hòa'}).first().click();
+  await expect(page.locator('.lotus-outs-panel')).toBeVisible();
+});
+
 test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
   await page.setViewportSize({width:1088,height:900});
   await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&play=1&autoplay=0');
@@ -72,15 +126,15 @@ test('pauses midway through the flop and resumes the same motion',async({page})=
   await page.getByRole('button',{name:'FLOP',exact:true}).click();
   await page.getByRole('button',{name:'Lùi 1 bước',exact:true}).click();
   await page.getByRole('button',{name:'Phát',exact:true}).click();
-  await page.waitForTimeout(240);
+  await expect(slots.first()).toHaveCSS('opacity','1');
+  await expect(slots.first()).not.toHaveCSS('transform','none');
   await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
   const frozen=await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform));
   await page.waitForTimeout(450);
   expect(await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).toEqual(frozen);
   await page.getByRole('button',{name:'2×',exact:true}).click();
   await page.getByRole('button',{name:'Phát',exact:true}).click();
-  await page.waitForTimeout(180);
-  expect(await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).not.toEqual(frozen);
+  await expect.poll(() => slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).not.toEqual(frozen);
 });
 test('worker returns exact backdoor equity and the outs label without blocking controls',async({page})=>{
   await page.setViewportSize({width:390,height:900});
