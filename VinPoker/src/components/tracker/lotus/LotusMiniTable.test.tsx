@@ -30,6 +30,7 @@ describe('Lotus thumbnail',()=>{
   const html=renderToStaticMarkup(<LotusMiniTable table={table} appearance={{feltColor:'#143d32',railColor:'#a68b4c',logoUrl:'/club-logo.webp'}}/>);
   expect(html).toContain('data-skin="lotus"');
   expect(html).toContain('/club-logo.webp');
+  expect(html).toContain('>Variance</span>');
   expect(html).not.toContain('--table-felt');
  });
 });

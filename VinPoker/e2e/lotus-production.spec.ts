@@ -27,6 +27,14 @@ for(const width of [320,390,1088])test('dealer marker remains clear at each phys
   const table=page.locator('[data-lotus-table]');
   const marker=table.getByRole('img',{name:'Nút dealer, ghế '+button});
   await expect(marker).toHaveCount(1);
+  await expect.poll(async () => table.evaluate(el=>{
+    const scene=el.getBoundingClientRect(), marker=el.querySelector('.lotus-dealer')!.getBoundingClientRect();
+    const x=marker.x+marker.width/2, y=marker.y+marker.height/2;
+    return [...el.querySelectorAll<HTMLElement>('[data-physical-seat]')].map(seat=>({
+      number:Number(seat.dataset.physicalSeat),
+      distance:(x-scene.x-parseFloat(seat.style.left)*scene.width/100)**2+(y-scene.y-parseFloat(seat.style.top)*scene.height/100)**2,
+    })).sort((a,b)=>a.distance-b.distance)[0]?.number;
+  })).toBe(button);
   const conflict=await table.evaluate(el=>{
     const marker=el.querySelector('.lotus-dealer')!.getBoundingClientRect();
     return [...el.querySelectorAll('[data-read-zone],.lotus-hand-card,.lotus-seat-state')].some(node=>{
@@ -41,4 +49,27 @@ for(const width of [320,390,1088])test('dealer marker remains clear at each phys
   });
   expect(collisions,'readable BB pots and wagers at '+width).toBe(false);
  }
+});
+test('split pots use individual chips and amounts while Variance stays visible',async({page})=>{
+  await page.setViewportSize({width:390,height:850});
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=verified-sidepots&seats=9');
+  const table=page.locator('[data-lotus-table]');
+  await expect(table.locator('.lotus-pot-group')).toHaveCount(2);
+  await expect(table.locator('.lotus-pot-group .lotus-chips')).toHaveCount(2);
+  await expect(table.locator('select')).toHaveCount(0);
+  await expect(table.locator('.tilted-logo')).toHaveText('Variance');
+  await expect(table.locator('.tilted-logo')).toBeVisible();
+  await table.getByRole('button',{name:/^Side pot 1 ·/}).click();
+  await expect(table.getByRole('button',{name:/^Side pot 1 ·/})).toHaveAttribute('aria-pressed','true');
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=allin-sidepots&seats=9&allbets=1');
+  await expect(table.locator('.tilted-bet')).not.toHaveCount(0);
+  await expect(table.locator('.tilted-logo')).toHaveText('Variance');
+  await expect(table.locator('.tilted-logo')).toBeVisible();
+});
+test('a blind still facing a raise does not create a visible side pot',async({page})=>{
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=3&step=4');
+  const pot=page.locator('[data-lotus-table] .tilted-pot');
+  await expect(pot).toContainText('7 BB');
+  await expect(pot.locator('.lotus-pot-group')).toHaveCount(0);
+  await expect(pot.locator('.lotus-chips')).toHaveCount(1);
 });

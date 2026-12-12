@@ -28,7 +28,7 @@ export function TiltedTableScene({ data, detail = 'full', appearanceCase = 'defa
     const hw = mini ? 14 : g.narrow ? 20 : cw * .8;
     return <><div ref={root} data-tilted-scene data-skin={skin} data-detail={detail} className="tilted-scene" style={{ height: g.h, '--pod-width': g.pod + 'px' } as CSSProperties}>
     {lotus ? <LotusSurface /> : <div className="tilted-art" style={{ left: g.surface.left + '%', top: g.surface.top + '%', width: g.surface.width + '%', height: g.surface.height + '%' }}><TiltedTableSurface felt={a.felt} rail={a.rail} mini={mini}/></div>}
-        {!empty && <><div className="tilted-logo" style={at(lotus ? lotusIdentity.wordmark : g.logo)}>{lotus ? 'VBacker' : <TableLogo url={a.logo}/>}</div>
+        {!empty && <><div className="tilted-logo" style={at(g.logo)}><TableLogo url={a.logo} wordmark={lotus ? 'Variance' : undefined}/></div>
         {lotus && <div className="lotus-mark" style={at(g.narrow ? lotusIdentity.narrowSeal : lotusIdentity.seal)}><LotusSeal/></div>}
         <div data-read-zone="board" className="tilted-board" style={at(g.board)}>{data.displayCards.filter(Boolean).map((c, i) => <PokerCard key={i} card={c} style={{ width: cw, height: cw * 1.4 }}/>)}</div>
         <div data-read-zone="pot" className="tilted-pot" style={at(g.pot)}>{lotus && !mini && <LotusChips side="left"/>}<TablePot compactTotal={lotus} total={formatStack(data.potSize)} layers={mini ? undefined : data.potBreakdown?.pots} formatAmount={formatStack}/>{lotus && !mini && <LotusChips side="right"/>}</div>

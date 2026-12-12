@@ -646,7 +646,7 @@ export function LiveFelt(props: LiveFeltProps) {
     : potBreakdown?.pots;
   const renderViewerPot = () => <TablePot total={potUnavailable ? "—" : formatGameplayAmount(displayPot)}
     compactTotal={props.skin === "lotus"}
-    layers={potUnavailable ? undefined : visiblePotLayers} formatAmount={formatGameplayAmount}
+    layers={potUnavailable || props.skin === 'lotus' ? undefined : visiblePotLayers} formatAmount={formatGameplayAmount}
     onAmountClick={viewerAmountUnit ? toggleViewerAmountUnit : undefined}
     amountUnitLabel={viewerAmountUnit === "bb" ? "Chip" : "BB"} />;
   const visibleMainPot = visibleSettlementPotLayers.find(pot => pot.kind === "main");
@@ -730,6 +730,16 @@ export function LiveFelt(props: LiveFeltProps) {
   }, [viewerLayout, portrait, unified, motionAspect, feltWrapRef, LANDSCAPE_DESIGN_W]);
 
   if (props.skin === "lotus") {
+    // Blind posts and outstanding calls can create temporary contribution levels.
+    // Show separate pots only when a shorter all-in actually caps each layer.
+    const liveLayers = potBreakdown?.pots;
+    const cappedLayers = liveLayers && potBreakdown.totalPot === displayPot && liveLayers.every((pot, index) =>
+      index === 0 || liveLayers[index - 1].eligible_player_ids.some(id =>
+        !pot.eligible_player_ids.includes(id) && seats.some(seat => seat.player_id === id && seat.is_all_in)
+      )
+    ) ? liveLayers : undefined;
+    const lotusPotLayers = confirmedPots?.reduce((sum, pot) => sum + pot.amount, 0) === displayPot
+      ? confirmedPots : cappedLayers;
     const lotusSeats = seats.map(seat => {
       const index = revealOrder?.indexOf(seat.player_id) ?? -1;
       return {
@@ -747,6 +757,7 @@ export function LiveFelt(props: LiveFeltProps) {
       data={{...props, onAmountClick: viewerAmountUnit ? toggleViewerAmountUnit : undefined, seats: lotusSeats}}
       formatAmount={formatGameplayAmount}
       pot={renderViewerPot()} showChips={!potUnavailable && displayPot > 0}
+      potLayers={potUnavailable ? undefined : lotusPotLayers}
       winnerSeats={winnerSeats}
       collectFrom={props.collectCommittedChips || settlementPayoutPhase === "pot_collect"
         ? committedSeatStacks.map(({seat})=>seat.seat_number) : []}
