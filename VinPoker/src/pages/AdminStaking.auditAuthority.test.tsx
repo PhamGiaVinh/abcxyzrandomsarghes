@@ -119,3 +119,29 @@ it("rechecks authority before showing cached metadata", async () => {
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("alert")).toBeInTheDocument();
 });
+
+it("retries after a denied read without replaying the export", async () => {
+  await open();
+  h.rpc.mockResolvedValueOnce(grant(false));
+  fireEvent.click(button());
+  fireEvent.click(await screen.findByRole("button", { name: "Thử lại" }));
+  await screen.findByText("old-action");
+  expect(h.download).not.toHaveBeenCalled();
+  expect(button()).toBeEnabled();
+});
+
+it("opens only the current metadata of the requested log", async () => {
+  await open();
+  h.audit.mockResolvedValue(response("new-action"));
+  fireEvent.click(screen.getByRole("button", { name: "View JSON" }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("new-action");
+  expect(h.download).not.toHaveBeenCalled();
+});
+
+it("retains no stale metadata if a different row now occupies the page", async () => {
+  await open();
+  h.audit.mockResolvedValue({ data: [{ ...response("replacement").data[0], id: "other" }] });
+  fireEvent.click(screen.getByRole("button", { name: "View JSON" }));
+  await screen.findByText("replacement");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
