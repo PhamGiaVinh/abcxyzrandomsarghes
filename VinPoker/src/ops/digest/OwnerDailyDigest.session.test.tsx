@@ -77,7 +77,7 @@ it("keeps the remaining club selectable after the requested club is revoked", as
   await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
 
   state.clubs.mockResolvedValue([{ id: otherClub, name: "TEST B" }]);
-  fireEvent.click(screen.getByRole("button", { name: "Làm mới", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
   await screen.findByText("Bạn không có quyền xem CLB này");
   expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
   expect(state.read).not.toHaveBeenCalledWith(expect.objectContaining({ clubId: otherClub }));
