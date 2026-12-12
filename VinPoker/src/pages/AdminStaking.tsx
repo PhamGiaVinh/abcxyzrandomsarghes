@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { parseOpsGlobalCapability } from "@/ops/auth/opsCapabilityContract";
+import type { OpsRpcClient } from "@/ops/auth/opsCapabilityLoader";
+import { useLayoutEffect, useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { z } from "zod";
 import {assertStakingFundingReceipt,stakingFundingDeliveryMessage,stakingFundingEmailDelivered} from '@/lib/stakingFundingReceipt';
 import {pendingStakingFunding,persistStakingFundingIntent,clearStakingFundingIntent,type StakingFundingIntent} from '@/lib/stakingFundingIntent';
@@ -116,23 +118,41 @@ type AuditLog = {
 
 const AdminStaking = () => {
   const { t } = useTranslation();
-  const { user, isAdmin, isCashier, isStaffOps, loading: authLoading } = useAuth();
+  const { user, isAdmin, isCashier, isStaffOps, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const nav = useNavigate();
+  const pending = authLoading || rolesLoading;
+  const accessError = authError || rolesError;
 
   useEffect(() => {
-    if (!authLoading) {
-      if (!user) nav("/auth");
-      else if (!isStaffOps) nav("/");
-    }
-  }, [authLoading, user, isStaffOps, nav]);
+    if (pending || accessError) return;
+    if (!user) nav("/auth");
+    else if (!isStaffOps) nav("/");
+  }, [pending, accessError, user, isStaffOps, nav]);
 
-  if (authLoading || !user) return <div className="text-muted-foreground">{t("stakingAdmin.loading")}</div>;
+  if (pending) return <div className="text-muted-foreground">{t("stakingAdmin.loading")}</div>;
+  if (accessError) return (
+    <div role="alert" className="space-y-3 p-6 text-center">
+      <p>{accessError}</p>
+      <Button variant="outline" onClick={() => window.location.reload()}>Thử lại</Button>
+    </div>
+  );
+  if (!user) return null;
   if (!isStaffOps) return (
     <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-6 text-center">
       <h2 className="text-lg font-bold text-destructive">{t("stakingAdmin.forbiddenTitle")}</h2>
       <p className="text-sm text-muted-foreground mt-1">{t("stakingAdmin.forbiddenDesc")}</p>
     </div>
   );
+
+  return <StakingWorkspace key={user.id} user={user} isAdmin={isAdmin} isCashier={isCashier} />;
+};
+
+const StakingWorkspace = ({ user, isAdmin, isCashier }: {
+  user: { id: string };
+  isAdmin: boolean;
+  isCashier: boolean;
+}) => {
+  const { t } = useTranslation();
 
   // Cashier: only sees ops group (counter / pending / release / dispute / history)
   const defaultGroup = isCashier && !isAdmin ? "ops" : "ops";
@@ -251,6 +271,29 @@ type ReviewDeal = {
   tournament?: { name: string; start_time: string; buy_in: number } | null;
 };
 
+function exportReview(deals: ReviewDeal[], filter: string) {
+  exportToExcel(
+    deals,
+    [
+      { header: "Deal ID", get: (d) => d.id },
+      { header: "Player", get: (d) => d.player?.display_name ?? "" },
+      { header: "Sự kiện", get: (d) => d.tournament?.name ?? d.custom_event_name ?? "" },
+      { header: "Ngày", get: (d) => formatExcelDate(d.tournament?.start_time ?? d.custom_event_date) },
+      { header: "Địa điểm", get: (d) => d.custom_event_venue ?? "" },
+      { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
+      { header: "% bán", get: (d) => Number(d.percentage_sold) },
+      { header: "Markup", get: (d) => Number(d.markup) },
+      { header: "Backer trả (VND)", get: (d) => Number(d.asking_price_vnd) },
+      { header: "Mô tả", get: (d) => d.description ?? "" },
+      { header: "Trạng thái duyệt", get: (d) => d.admin_review_status },
+      { header: "Ghi chú admin", get: (d) => d.admin_review_note ?? "" },
+      { header: "Tạo lúc", get: (d) => formatExcelDate(d.created_at) },
+    ],
+    `staking-review-${filter}`,
+    "Review",
+  );
+}
+
 export const ReviewListingsTab = () => {
   const {user,session}=useAuth();
   if(!user?.id)return <p>Đăng nhập để kiểm tra phiếu đăng ký.</p>;
@@ -271,7 +314,7 @@ const ScopedReviewListingsTab = ({actorId}:{actorId:string}) => {
   const reviewReadGeneration=useRef(0);
   const [reviewReadError,setReviewReadError]=useState(false);
   const reviewAlive=useRef(true);
-  useEffect(()=>{reviewAlive.current=true;return()=>{reviewAlive.current=false;deleteRead.current?.abort();reviewListRead.current?.abort();};},[]);
+  useLayoutEffect(()=>{reviewAlive.current=true;return()=>{reviewAlive.current=false;deleteRead.current?.abort();reviewListRead.current?.abort();};},[]);
   const [pendingArchives,setPendingArchives]=useState<StakingListingArchiveIntent[]>([]);
   const [archiveIntentError,setArchiveIntentError]=useState(false);
   const [archiveOutcome,setArchiveOutcome]=useState<string|null>(null);
@@ -325,48 +368,120 @@ const ScopedReviewListingsTab = ({actorId}:{actorId:string}) => {
     finally{if(timer)clearTimeout(timer);deleteInFlight.current=false;if(reviewAlive.current)setDeleting(false);}
   };
 
-  const load = useCallback(async () => {
-    const generation=++reviewReadGeneration.current;reviewListRead.current?.abort();
-    const controller=new AbortController();reviewListRead.current=controller;
-    const current=()=>reviewAlive.current&&generation===reviewReadGeneration.current;
-    let timer:ReturnType<typeof setTimeout>|undefined;
+  const [authorized, setAuthorized] = useState(false);
+  const retire = useCallback(() => {
+    ++reviewReadGeneration.current;
+    reviewListRead.current?.abort();
+    setAuthorized(false);
+    setDeals([]);
+    setReviewReadError(true);
+    setActOn(null);
+    setNote("");
+    setDeleteTarget(null);
+    setLoading(false);
+  }, []);
+
+  const load = useCallback(async (intent?: "export") => {
+    if (!reviewAlive.current) return;
+    const generation = ++reviewReadGeneration.current;
+    reviewListRead.current?.abort();
+    const controller = new AbortController();
+    reviewListRead.current = controller;
+    const current = () => reviewAlive.current && generation === reviewReadGeneration.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
     setReviewReadError(false);
-    const read=async()=>{
-    const { data, error } = await supabase
-      .from("staking_deals")
-      .select("id, player_id, buy_in_amount_vnd, percentage_sold, markup, asking_price_vnd, description, custom_event_name, custom_event_date, custom_event_venue, tournament_id, created_at, admin_review_status, admin_review_note, status")
-      .eq("admin_review_status", filter)
-      .eq("status", "listing")
-      .order("created_at", { ascending: false })
-      .limit(200).abortSignal(controller.signal);
-    if (error||!Array.isArray(data)) throw new Error('review_list_unavailable');
-    const list = data;
-    if (list.length === 0) return [];
-    const playerIds = Array.from(new Set(list.map((d) => d.player_id)));
-    const tIds = Array.from(new Set(list.map((d) => d.tournament_id).filter(Boolean) as string[]));
-    const [pRes, tRes] = await Promise.all([
-      supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", playerIds).abortSignal(controller.signal),
-      tIds.length ? supabase.from("tournaments").select("id, name, start_time, buy_in").in("id", tIds).abortSignal(controller.signal) : Promise.resolve({ data: [],error:null }),
-    ]);
-    if(pRes.error||tRes.error||!Array.isArray(pRes.data)||!Array.isArray(tRes.data))throw new Error('review_details_unavailable');
-    const pMap = new Map<string, any>((pRes.data ?? []).map((p: any) => [p.user_id, p]));
-    const tMap = new Map<string, any>((tRes.data ?? []).map((t: any) => [t.id, t]));
-    return list.map((d) => ({ ...d, player: pMap.get(d.player_id) ?? null, tournament: d.tournament_id ? tMap.get(d.tournament_id) ?? null : null }));
+    const read = async () => {
+      const identity = await supabase.auth.getUser();
+      if (!current() || identity.error || identity.data.user?.id !== actorId) throw new Error("review_identity");
+      await verifyStakingAdmin();
+      if (!current()) return [];
+      setAuthorized(true);
+      const fetchListings = async () => {
+        const { data, error } = await supabase
+          .from("staking_deals")
+          .select("id, player_id, buy_in_amount_vnd, percentage_sold, markup, asking_price_vnd, description, custom_event_name, custom_event_date, custom_event_venue, tournament_id, created_at, admin_review_status, admin_review_note, status")
+          .eq("admin_review_status", filter)
+          .eq("status", "listing")
+          .order("created_at", { ascending: false })
+          .limit(200).abortSignal(controller.signal);
+        if (!current() || error||!Array.isArray(data)) throw new Error('review_list_unavailable');
+        const list = data;
+        if (list.length === 0) return [];
+        const playerIds = Array.from(new Set(list.map((d) => d.player_id)));
+        const tIds = Array.from(new Set(list.map((d) => d.tournament_id).filter(Boolean) as string[]));
+        const [pRes, tRes] = await Promise.all([
+          supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", playerIds).abortSignal(controller.signal),
+          tIds.length ? supabase.from("tournaments").select("id, name, start_time, buy_in").in("id", tIds).abortSignal(controller.signal) : Promise.resolve({ data: [],error:null }),
+        ]);
+        if(pRes.error||tRes.error||!Array.isArray(pRes.data)||!Array.isArray(tRes.data))throw new Error('review_details_unavailable');
+        const pMap = new Map<string, any>((pRes.data ?? []).map((p: any) => [p.user_id, p]));
+        const tMap = new Map<string, any>((tRes.data ?? []).map((t: any) => [t.id, t]));
+        return list.map((d) => ({ ...d, player: pMap.get(d.player_id) ?? null, tournament: d.tournament_id ? tMap.get(d.tournament_id) ?? null : null }));
+      };
+      const rows = await fetchListings();
+      if (!current()) return [];
+      await verifyStakingAdmin();
+      return rows;
     };
-    try{const result=await Promise.race([read(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('review_read_timeout'));},10000);})]);if(current())setDeals(result);}
-    catch{if(current()){setReviewReadError(true);setDeleteTarget(null);}}
-    finally{if(timer)clearTimeout(timer);if(current())setLoading(false);}
-  }, [filter]);
+    try {
+      const result = await Promise.race([read(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("review_read_timeout")), 10000);
+      })]);
+      if (!current()) return;
+      setDeals(result);
+      if (intent === "export" && result.length) exportReview(result, filter);
+    } catch {
+      if (current()) retire();
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (current()) setLoading(false);
+    }
+  }, [actorId, filter, retire]);
 
-  useEffect(() => { load(); }, [load]);
+  useLayoutEffect(() => {
+    void load();
+    return () => {
+      ++reviewReadGeneration.current;
+      reviewListRead.current?.abort();
+    };
+  }, [load]);
 
   useEffect(() => {
+    if (!authorized) return;
+    let active = true;
+    let checking = false;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    // Listing events need not arrive after revocation. Check independently while this tab is visible.
+    const check = async () => {
+      if (checking || document.hidden || !active) return;
+      checking = true;
+      const generation = reviewReadGeneration.current;
+      try {
+        await Promise.race([verifyStakingAdmin(), new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => reject(new Error("review_authority_timeout")), 10000);
+        })]);
+      } catch {
+        if (active && generation === reviewReadGeneration.current) retire();
+      } finally { clearTimeout(deadline); checking = false; }
+    };
+    const interval = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
     const ch = supabase.channel("admin-review-listings")
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => {
+        if (active) void load();
+      })
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [load]);
+    return () => {
+      active = false;
+      clearTimeout(deadline);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+      void supabase.removeChannel(ch);
+    };
+  }, [authorized, load, retire]);
 
   const openAct = (deal: ReviewDeal, action: "approve" | "reject") => {
     setActOn({ deal, action });
@@ -422,29 +537,10 @@ const ScopedReviewListingsTab = ({actorId}:{actorId:string}) => {
           <span className="text-xs text-muted-foreground">{deals.length} deal</span>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={deals.length === 0} onClick={() => exportToExcel(
-            deals,
-            [
-              { header: "Deal ID", get: (d) => d.id },
-              { header: "Player", get: (d) => d.player?.display_name ?? "" },
-              { header: "Sự kiện", get: (d) => d.tournament?.name ?? d.custom_event_name ?? "" },
-              { header: "Ngày", get: (d) => formatExcelDate(d.tournament?.start_time ?? d.custom_event_date) },
-              { header: "Địa điểm", get: (d) => d.custom_event_venue ?? "" },
-              { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
-              { header: "% bán", get: (d) => Number(d.percentage_sold) },
-              { header: "Markup", get: (d) => Number(d.markup) },
-              { header: "Backer trả (VND)", get: (d) => Number(d.asking_price_vnd) },
-              { header: "Mô tả", get: (d) => d.description ?? "" },
-              { header: "Trạng thái duyệt", get: (d) => d.admin_review_status },
-              { header: "Ghi chú admin", get: (d) => d.admin_review_note ?? "" },
-              { header: "Tạo lúc", get: (d) => formatExcelDate(d.created_at) },
-            ],
-            `staking-review-${filter}`,
-            "Review",
-          )}>
+          <Button size="sm" variant="outline" disabled={loading || reviewReadError || !deals.length} onClick={() => void load("export")}>
             <Download className="w-3.5 h-3.5 mr-1" /> Xuất Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> Làm mới</Button>
+          <Button size="sm" variant="outline" onClick={() => void load()}><RefreshCw className="w-3.5 h-3.5 mr-1" /> Làm mới</Button>
         </div>
       </div>
 
@@ -605,6 +701,7 @@ const ReviewStat = ({ label, value, highlight }: { label: string; value: string;
 /* ---------------- TAB: CONFIRM HISTORY (funded purchases) ---------------- */
 
 type HistoryRow = {
+  club_id: string | null;
   id: string;
   deal_id: string;
   backer_id: string;
@@ -618,77 +715,156 @@ type HistoryRow = {
 };
 
 const ConfirmHistoryTab = ({ cashierOnlyUserId }: { cashierOnlyUserId: string | null }) => {
+  const { user, session } = useAuth();
+  const epoch = sessionReadEpoch(session);
+  if (!user?.id || !epoch) return null;
+  return <ScopedHistoryTab key={[user.id, epoch, cashierOnlyUserId].join(":")} actorId={user.id} cashier={!!cashierOnlyUserId} />;
+};
+
+async function stakingReadScope(actorId: string, cashier: boolean) {
+  const identity = await supabase.auth.getUser();
+  if (identity.error || identity.data.user?.id !== actorId) throw Error("HISTORY_ACCESS");
+  if (!cashier) {
+    await verifyStakingAdmin();
+    return null;
+  }
+  // The club RPC also includes owned clubs, even after staff roles are removed.
+  const [roles, clubs] = await Promise.all([
+    supabase.from("user_roles").select("role").eq("user_id", actorId),
+    supabase.rpc("cashier_club_ids", { _user_id: actorId }),
+  ]);
+  if (roles.error || !roles.data?.some(r => r.role === "cashier" || r.role === "club_cashier") || clubs.error)
+    throw Error("HISTORY_ACCESS");
+  return new Set(z.array(z.string().uuid()).parse(clubs.data));
+}
+
+async function readHistory(scope: Set<string> | null): Promise<HistoryRow[]> {
+  if (scope?.size === 0) return [];
+  let query = supabase.from("staking_purchases")
+    .select("id, deal_id, backer_id, amount_vnd, funded_at, reference_code, percent, staking_deals!inner(id, custom_event_name, tournament_id, club_id)")
+    .eq("status", "funded").order("funded_at", { ascending: false }).limit(200);
+  if (scope) query = query.in("staking_deals.club_id", [...scope]);
+  const { data, error } = await query;
+  if (error || !data) throw Error("HISTORY_READ");
+  const list = data.filter(({ staking_deals: deal }) => !scope || (deal.club_id && scope.has(deal.club_id)));
+  if (!list.length) return [];
+
+  const backers = [...new Set(list.map(p => p.backer_id))];
+  const tournaments = [...new Set(list.flatMap(({ staking_deals: d }) => d.tournament_id ? [d.tournament_id] : []))];
+  const clubs = [...new Set(list.flatMap(({ staking_deals: d }) => d.club_id ? [d.club_id] : []))];
+  const [b, t, c] = await Promise.all([
+    supabase.from("profiles").select("user_id, display_name").in("user_id", backers),
+    tournaments.length ? supabase.from("tournaments").select("id, name").in("id", tournaments) : { data: [], error: null },
+    clubs.length ? supabase.from("clubs").select("id, name").in("id", clubs) : { data: [], error: null },
+  ]);
+  if (b.error || t.error || c.error || !b.data || !t.data || !c.data) throw Error("HISTORY_LOOKUP");
+  const names = new Map(b.data.map(p => [p.user_id, p.display_name]));
+  const events = new Map<string, string>(t.data.map(p => [p.id, p.name] as const));
+  const venues = new Map<string, string>(c.data.map(p => [p.id, p.name] as const));
+  return list.map(({ staking_deals: deal, ...p }) => ({
+    ...p, club_id: deal.club_id,
+    backer_name: names.get(p.backer_id) ?? null,
+    deal_label: deal.tournament_id ? events.get(deal.tournament_id) ?? null : deal.custom_event_name,
+    club_name: deal.club_id ? venues.get(deal.club_id) ?? null : null,
+  }));
+}
+
+function filterHistory(rows: HistoryRow[], search: string) {
+  const q = search.trim().toLowerCase();
+  return rows.filter(r => !q || [r.reference_code, r.backer_name, r.deal_label].some(v => v?.toLowerCase().includes(q)));
+}
+
+function exportHistory(filtered: HistoryRow[]) {
+  exportToExcel(
+    filtered,
+    [
+      { header: "Thời gian", get: (r) => formatExcelDate(r.funded_at) },
+      { header: "Backer", get: (r) => r.backer_name ?? "" },
+      { header: "Backer ID", get: (r) => r.backer_id },
+      { header: "Deal ID", get: (r) => r.deal_id },
+      { header: "Deal", get: (r) => r.deal_label ?? "" },
+      { header: "CLB", get: (r) => r.club_name ?? "" },
+      { header: "%", get: (r) => Number(r.percent) },
+      { header: "VND", get: (r) => Number(r.amount_vnd) },
+      { header: "Mã CK", get: (r) => r.reference_code },
+    ],
+    "confirm-history",
+    "ConfirmHistory",
+  );
+}
+
+const ScopedHistoryTab = ({ actorId, cashier }: { actorId: string; cashier: boolean }) => {
   const { t } = useTranslation();
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const filterVersion = useRef(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-
-    let allowedDealIds: Set<string> | null = null;
-    if (cashierOnlyUserId) {
-      const { data: myClubs } = await supabase.rpc("cashier_club_ids", { _user_id: cashierOnlyUserId });
-      const clubIds = ((myClubs ?? []) as any[]).map((r: any) => (typeof r === "string" ? r : r.cashier_club_ids ?? r)).filter(Boolean);
-      if (clubIds.length === 0) { setRows([]); setLoading(false); return; }
-      const { data: scopedDeals } = await supabase.from("staking_deals").select("id").in("club_id", clubIds);
-      allowedDealIds = new Set((scopedDeals ?? []).map((d: any) => d.id));
-      if (allowedDealIds.size === 0) { setRows([]); setLoading(false); return; }
+  const load = useCallback(async (mode: "read" | "check" | "export", term = "") => {
+    if (mode === "check" && busy.current) return;
+    const id = ++generation.current;
+    const version = filterVersion.current;
+    busy.current = true;
+    if (mode !== "check") {
+      setRows([]);
+      setLoading(true);
+      setFailed(false);
     }
+    const fail = () => {
+      if (id !== generation.current) return;
+      generation.current++;
+      busy.current = false;
+      setLoading(false);
+      setRows([]);
+      setFailed(true);
+    };
+    const timer = window.setTimeout(fail, 12000);
+    try {
+      const before = await stakingReadScope(actorId, cashier);
+      if (generation.current !== id) return;
+      if (mode === "check") {
+        if (before) setRows(old => old.filter(r => r.club_id && before.has(r.club_id)));
+        return;
+      }
+      const fresh = await readHistory(before);
+      if (generation.current !== id) return;
+      const after = await stakingReadScope(actorId, cashier);
+      if (generation.current !== id) return;
+      const visible = after ? fresh.filter(r => r.club_id && after.has(r.club_id)) : fresh;
+      setRows(visible);
+      if (mode === "export" && version === filterVersion.current) {
+        const selected = filterHistory(visible, term);
+        if (selected.length) exportHistory(selected);
+      }
+    } catch {
+      fail();
+    } finally {
+      window.clearTimeout(timer);
+      if (generation.current === id) {
+        busy.current = false;
+        setLoading(false);
+      }
+    }
+  }, [actorId, cashier]);
 
-    let q = supabase
-      .from("staking_purchases")
-      .select("id, deal_id, backer_id, amount_vnd, funded_at, reference_code, percent")
-      .eq("status", "funded")
-      .order("funded_at", { ascending: false })
-      .limit(200);
-    if (allowedDealIds) q = q.in("deal_id", Array.from(allowedDealIds));
-    const { data, error } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
+  useLayoutEffect(() => {
+    void load("read");
+    const check = () => { void load("check"); };
+    const interval = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      generation.current++;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [load]);
 
-    const list = (data ?? []) as HistoryRow[];
-    if (list.length === 0) { setRows([]); setLoading(false); return; }
-
-    const dealIds = Array.from(new Set(list.map((p) => p.deal_id)));
-    const backerIds = Array.from(new Set(list.map((p) => p.backer_id)));
-    const [dRes, bRes] = await Promise.all([
-      supabase.from("staking_deals").select("id, custom_event_name, tournament_id, club_id").in("id", dealIds),
-      supabase.from("profiles").select("user_id, display_name").in("user_id", backerIds),
-    ]);
-    const deals = (dRes.data ?? []) as any[];
-    const tIds = deals.map((d) => d.tournament_id).filter(Boolean) as string[];
-    const cIds = deals.map((d) => d.club_id).filter(Boolean) as string[];
-    const [tRes, cRes] = await Promise.all([
-      tIds.length ? supabase.from("tournaments").select("id, name").in("id", tIds) : Promise.resolve({ data: [] } as any),
-      cIds.length ? supabase.from("clubs").select("id, name").in("id", cIds) : Promise.resolve({ data: [] } as any),
-    ]);
-    const tMap = new Map<string, any>((tRes.data ?? []).map((t: any) => [t.id, t]));
-    const cMap = new Map<string, any>((cRes.data ?? []).map((c: any) => [c.id, c]));
-    const dMap = new Map<string, any>(deals.map((d) => [d.id, d]));
-    const bMap = new Map<string, any>((bRes.data ?? []).map((p: any) => [p.user_id, p]));
-
-    setRows(list.map((p) => {
-      const d = dMap.get(p.deal_id);
-      return {
-        ...p,
-        backer_name: bMap.get(p.backer_id)?.display_name ?? null,
-        deal_label: d?.tournament_id ? tMap.get(d.tournament_id)?.name ?? null : d?.custom_event_name ?? null,
-        club_name: d?.club_id ? cMap.get(d.club_id)?.name ?? null : null,
-      };
-    }));
-    setLoading(false);
-  }, [cashierOnlyUserId]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const filtered = rows.filter((r) => {
-    if (!search.trim()) return true;
-    const q = search.trim().toLowerCase();
-    return (r.reference_code?.toLowerCase().includes(q))
-      || (r.backer_name?.toLowerCase().includes(q))
-      || (r.deal_label?.toLowerCase().includes(q));
-  });
-
+  const filtered = filterHistory(rows, search);
   const totalVnd = filtered.reduce((s, r) => s + Number(r.amount_vnd || 0), 0);
 
   return (
@@ -698,30 +874,15 @@ const ConfirmHistoryTab = ({ cashierOnlyUserId }: { cashierOnlyUserId: string | 
           {t("stakingAdmin.history.summary", { n: filtered.length, amt: totalVnd.toLocaleString("vi-VN") })}
         </div>
         <div className="flex gap-2">
-          <Input placeholder={t("stakingAdmin.history.searchPh")} value={search} onChange={(e) => setSearch(e.target.value)} className="md:w-72" />
-          <Button size="sm" variant="outline" disabled={filtered.length === 0} onClick={() => exportToExcel(
-            filtered,
-            [
-              { header: "Thời gian", get: (r) => formatExcelDate(r.funded_at) },
-              { header: "Backer", get: (r) => r.backer_name ?? "" },
-              { header: "Backer ID", get: (r) => r.backer_id },
-              { header: "Deal ID", get: (r) => r.deal_id },
-              { header: "Deal", get: (r) => r.deal_label ?? "" },
-              { header: "CLB", get: (r) => r.club_name ?? "" },
-              { header: "%", get: (r) => Number(r.percent) },
-              { header: "VND", get: (r) => Number(r.amount_vnd) },
-              { header: "Mã CK", get: (r) => r.reference_code },
-            ],
-            "confirm-history",
-            "ConfirmHistory",
-          )}>
+          <Input placeholder={t("stakingAdmin.history.searchPh")} value={search} onChange={(e) => { filterVersion.current++; setSearch(e.target.value); }} className="md:w-72" />
+          <Button size="sm" variant="outline" disabled={filtered.length === 0} onClick={() => load("export", search)}>
             <Download className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.exportExcel")}
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
+          <Button size="sm" variant="outline" onClick={() => load("read")}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
         </div>
       </div>
 
-      {loading ? (
+      {failed ? <p role="alert">Không thể xác minh quyền hoặc tải lịch sử. Hãy thử làm mới.</p> : loading ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : filtered.length === 0 ? (
         <div className="text-center py-12 rounded-xl border border-dashed border-border bg-card/30 text-sm text-muted-foreground">
@@ -1441,6 +1602,29 @@ const ACTIONS = [
   "cancelled","updated","auto_cancelled_timeout","admin_confirmed_funded","admin_cancelled_deal",
 ];
 
+async function verifyStakingAdmin() {
+  const { data, error } = await (supabase as unknown as OpsRpcClient).rpc("get_my_ops_global_capability");
+  if (error || !parseOpsGlobalCapability(data).is_super_admin) throw new Error("AUDIT_ACCESS");
+}
+
+function exportAuditPage(rows: AuditLog[]) {
+  exportToExcel(
+    rows,
+    [
+      { header: "Thời gian", get: (l) => formatExcelDate(l.created_at) },
+      { header: "Deal ID", get: (l) => l.deal_id ?? "" },
+      { header: "Action", get: (l) => l.action },
+      { header: "Old Status", get: (l) => l.old_status ?? "" },
+      { header: "New Status", get: (l) => l.new_status ?? "" },
+      { header: "Performer", get: (l) => l.performer?.display_name ?? l.performed_by ?? "system" },
+      { header: "Performed By ID", get: (l) => l.performed_by ?? "" },
+      { header: "Metadata", get: (l) => l.metadata ? JSON.stringify(l.metadata) : "" },
+    ],
+    "audit-logs",
+    "Audit",
+  );
+}
+
 const AuditTab = () => {
   const [rows, setRows] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1452,29 +1636,75 @@ const AuditTab = () => {
   const [to, setTo] = useState("");
   const [jsonView, setJsonView] = useState<any>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    let q = supabase.from("staking_audit_logs").select("*", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-    if (dealFilter.trim()) q = q.eq("deal_id", dealFilter.trim());
-    if (actionFilter !== "all") q = q.eq("action", actionFilter as any);
-    if (from) q = q.gte("created_at", from);
-    if (to) q = q.lte("created_at", to + "T23:59:59");
-    const { data, error, count } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    const list = (data ?? []) as AuditLog[];
-    const ids = Array.from(new Set(list.map((l) => l.performed_by).filter(Boolean) as string[]));
-    const { data: profs } = ids.length
-      ? await supabase.from("profiles").select("user_id, display_name").in("user_id", ids)
-      : { data: [] as any[] };
-    const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
-    setRows(list.map((l) => ({ ...l, performer: l.performed_by ? pMap.get(l.performed_by) ?? null : null })));
-    setHasMore((count ?? 0) > (page + 1) * PAGE_SIZE);
-    setLoading(false);
-  }, [page, dealFilter, actionFilter, from, to]);
+  const { user, session, isAdmin, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  const userId = user?.id;
+  const epoch = sessionReadEpoch(session);
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const [readError, setReadError] = useState<string | null>(null);
 
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async (intent?: { kind: "export" } | { kind: "metadata"; id: string }) => {
+    if (busy.current) return;
+    busy.current = true;
+    const request = ++generation.current;
+    const current = () => request === generation.current;
+    setLoading(true);
+    setRows([]);
+    setJsonView(null);
+    setHasMore(false);
+    setReadError(null);
+    try {
+      if (!userId || !epoch || !isAdmin || authLoading || rolesLoading || authError || rolesError) {
+        throw new Error("AUDIT_ACCESS");
+      }
+      const identity = await supabase.auth.getUser();
+      if (!current()) return;
+      if (identity.error || identity.data.user?.id !== userId) throw new Error("AUDIT_ACCESS");
+      await verifyStakingAdmin();
+      if (!current()) return;
+      let q = supabase.from("staking_audit_logs").select("*", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      if (dealFilter.trim()) q = q.eq("deal_id", dealFilter.trim());
+      if (actionFilter !== "all") q = q.eq("action", actionFilter as any);
+      if (from) q = q.gte("created_at", from);
+      if (to) q = q.lte("created_at", to + "T23:59:59");
+      const { data, error, count } = await q;
+      if (!current()) return;
+      if (error || !data) throw new Error("AUDIT_READ");
+      const list = data as AuditLog[];
+      const ids = Array.from(new Set(list.map((l) => l.performed_by).filter(Boolean) as string[]));
+      const { data: profs, error: profileError } = ids.length
+        ? await supabase.from("profiles").select("user_id, display_name").in("user_id", ids)
+        : { data: [], error: null };
+      if (!current()) return;
+      if (profileError || !profs) throw new Error("AUDIT_PROFILE");
+      const pMap = new Map(profs.map(p => [p.user_id, p] as const));
+      const verified = list.map(l => ({ ...l, performer: l.performed_by ? pMap.get(l.performed_by) ?? null : null }));
+      // The admin role can change while the page and performer lookups are in flight.
+      await verifyStakingAdmin();
+      if (!current()) return;
+      if (intent?.kind === "export" && verified.length) exportAuditPage(verified);
+      if (intent?.kind === "metadata") setJsonView(verified.find(row => row.id === intent.id)?.metadata ?? null);
+      setRows(verified);
+      setHasMore((count ?? 0) > (page + 1) * PAGE_SIZE);
+    } catch {
+      if (current()) setReadError("Không thể xác minh quyền hoặc tải nhật ký. Vui lòng thử lại.");
+    } finally {
+      if (current()) {
+        busy.current = false;
+        setLoading(false);
+      }
+    }
+  }, [page, dealFilter, actionFilter, from, to, userId, epoch, isAdmin, authLoading, rolesLoading, authError, rolesError]);
+
+  useLayoutEffect(() => {
+    void load();
+    return () => {
+      generation.current++;
+      busy.current = false;
+    };
+  }, [load]);
 
   return (
     <>
@@ -1488,7 +1718,12 @@ const AuditTab = () => {
         <Input type="date" value={to} onChange={(e) => { setPage(0); setTo(e.target.value); }} />
       </div>
 
-      {loading ? <Skeleton className="h-64 rounded-xl" /> : (
+      {readError ? (
+        <div role="alert" className="space-y-2 text-sm">
+          <p>{readError}</p>
+          <Button variant="outline" onClick={() => void load()}>Thử lại</Button>
+        </div>
+      ) : loading ? <Skeleton className="h-64 rounded-xl" /> : (
         <div className="rounded-xl border border-border bg-card overflow-hidden">
           <Table>
             <TableHeader>
@@ -1511,7 +1746,7 @@ const AuditTab = () => {
                   <TableCell className="text-xs">{l.performer?.display_name ?? (l.performed_by ? l.performed_by.slice(0,8) + "…" : "system")}</TableCell>
                   <TableCell>
                     {l.metadata && Object.keys(l.metadata).length > 0 ? (
-                      <Button size="sm" variant="ghost" onClick={() => setJsonView(l.metadata)}>View JSON</Button>
+                      <Button size="sm" variant="ghost" onClick={() => void load({ kind: "metadata", id: l.id })}>View JSON</Button>
                     ) : <span className="text-xs text-muted-foreground">—</span>}
                   </TableCell>
                 </TableRow>
@@ -1527,21 +1762,7 @@ const AuditTab = () => {
       <div className="flex items-center justify-between mt-3 text-sm">
         <span className="text-muted-foreground">Trang {page + 1}</span>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => exportToExcel(
-            rows,
-            [
-              { header: "Thời gian", get: (l) => formatExcelDate(l.created_at) },
-              { header: "Deal ID", get: (l) => l.deal_id ?? "" },
-              { header: "Action", get: (l) => l.action },
-              { header: "Old Status", get: (l) => l.old_status ?? "" },
-              { header: "New Status", get: (l) => l.new_status ?? "" },
-              { header: "Performer", get: (l) => l.performer?.display_name ?? l.performed_by ?? "system" },
-              { header: "Performed By ID", get: (l) => l.performed_by ?? "" },
-              { header: "Metadata", get: (l) => l.metadata ? JSON.stringify(l.metadata) : "" },
-            ],
-            "audit-logs",
-            "Audit",
-          )}>
+          <Button size="sm" variant="outline" disabled={loading || rows.length === 0} onClick={() => void load({ kind: "export" })}>
             <Download className="w-3.5 h-3.5 mr-1" /> Xuất Excel
           </Button>
           <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Trước</Button>
@@ -1550,7 +1771,7 @@ const AuditTab = () => {
       </div>
 
       <Dialog open={!!jsonView} onOpenChange={(o) => !o && setJsonView(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>Metadata</DialogTitle></DialogHeader>
           <pre className="text-xs bg-muted/30 p-3 rounded-lg overflow-auto max-h-[60vh]">{JSON.stringify(jsonView, null, 2)}</pre>
         </DialogContent>
@@ -1614,18 +1835,183 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Hoàn tất",
 };
 
-const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { currentUserId: string; isSuperAdmin: boolean; cashierOnlyUserId?: string | null }) => {
+type StakingList = "release" | "dispute";
+type ScopedDeal = ReleaseDeal & { club_id: string | null; updated_at: string };
+
+async function readStakingDeals(tab: StakingList, scope: Set<string> | null) {
+  const base = supabase
+    .from("staking_deals")
+    .select("id, updated_at, club_id, player_id, backer_id, buy_in_amount_vnd, percentage_sold, filled_percent, markup, result_prize_vnd, backer_payout_vnd, player_payout_vnd, platform_fee_vnd, platform_percent_fee, platform_archive_fee, result_proof_url, placement, result_entered_at, result_data, override_data, status, completed_at");
+  let q = tab === "dispute"
+    ? base.eq("status", "result_disputed").order("result_entered_at", { ascending: true })
+    : base.in("status", RELEASE_STATUSES as any).order("result_entered_at", { ascending: true, nullsFirst: false });
+  if (scope) q = q.in("club_id", [...scope]);
+  const { data, error } = await q;
+  if (error || !data) throw Error("RELEASE_READ");
+  const list = (data as unknown as ScopedDeal[])
+    .filter(d => tab === "dispute" ? d.status === "result_disputed" : RELEASE_STATUSES.includes(d.status))
+    .filter(d => !scope || (d.club_id && scope.has(d.club_id)));
+
+  const ids = Array.from(new Set([
+    ...list.map((d) => d.player_id),
+    ...list.map((d) => d.backer_id).filter(Boolean) as string[],
+  ]));
+  const dealIds = tab === "dispute" ? [] : list.map((d) => d.id);
+
+  const [{ data: profs, error: profileError }, { data: reqs, error: requestError }] = await Promise.all([
+    ids.length ? supabase.from("profiles").select("user_id, display_name").in("user_id", ids) : Promise.resolve({ data: [] as any[], error: null }),
+    dealIds.length
+      ? supabase.from("staking_release_requests").select("*").in("deal_id", dealIds)
+      : Promise.resolve({ data: [] as any[], error: null }),
+  ]);
+  if (profileError || requestError || !profs || !reqs) throw Error("RELEASE_DETAILS");
+  const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
+
+  const reqList = (reqs ?? []) as ReleaseRequest[];
+  const requesterIds = Array.from(new Set(reqList.map((r) => r.requested_by_admin_id)));
+  const { data: requesterProfs, error: requesterError } = requesterIds.length
+    ? await supabase.from("profiles").select("user_id, display_name").in("user_id", requesterIds)
+    : { data: [] as any[], error: null };
+  if (requesterError || !requesterProfs) throw Error("RELEASE_REQUESTER");
+  const rMap = new Map<string, any>((requesterProfs ?? []).map((p: any) => [p.user_id, p]));
+
+  const reqMap = new Map<string, ReleaseRequest>();
+  for (const r of reqList) {
+    reqMap.set(r.deal_id, { ...r, requester: rMap.get(r.requested_by_admin_id) ?? null });
+  }
+  const deals = list.map((d) => ({
+    ...d,
+    player: pMap.get(d.player_id) ?? null,
+    backer: d.backer_id ? pMap.get(d.backer_id) ?? null : null,
+  }));
+  return { deals, requests: reqMap };
+}
+
+function useStakingDealList(
+  tab: StakingList, currentUserId: string, cashierOnlyUserId: string | null | undefined,
+  closeDetails: () => void, exportRows: (rows: ReleaseDeal[]) => void,
+  syncDialog?: (rows: ScopedDeal[], openId?: string) => void,
+) {
+  const [rows, setRows] = useState<ReleaseDeal[]>([]);
+  const [requests, setRequests] = useState<Map<string, ReleaseRequest>>(new Map());
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const alive = useRef(false);
+  const previousScope = useRef<Set<string> | null>(null);
+  const load = useCallback(async (mode: "read" | "check" | "export" = "read", openId?: string) => {
+    if (!alive.current || (mode === "check" && busy.current)) return;
+    const id = ++generation.current;
+    const current = () => id === generation.current;
+    busy.current = true;
+    if (mode !== "check") {
+      setLoading(true);
+      setFailed(false);
+      setRows([]);
+      setRequests(new Map());
+    }
+    const retire = () => {
+      if (!current()) return;
+      generation.current++;
+      busy.current = false;
+      closeDetails();
+      setFailed(true);
+      setLoading(false);
+      setRows([]);
+      setRequests(new Map());
+      setSubscribed(false);
+    };
+    const timer = window.setTimeout(retire, 12000);
+    try {
+      const before = await stakingReadScope(currentUserId, !!cashierOnlyUserId);
+      if (!current()) return;
+      if (before?.size === 0) return retire();
+      const narrowed = before && previousScope.current && [...previousScope.current].some(club => !before.has(club));
+      if (mode === "check" && !narrowed) return;
+      if (narrowed) {
+        closeDetails();
+        setRows([]);
+        setRequests(new Map());
+        setLoading(true);
+      }
+      const { deals, requests } = await readStakingDeals(tab, before);
+      if (!current()) return;
+      const after = await stakingReadScope(currentUserId, !!cashierOnlyUserId);
+      if (!current()) return;
+      if (after?.size === 0) return retire();
+      if (before && after && [...before].some(club => !after.has(club))) closeDetails();
+      const visible = deals.filter(d => !after || (d.club_id && after.has(d.club_id)));
+      const ids = new Set(visible.map(d => d.id));
+      previousScope.current = after;
+      setRequests(new Map([...requests].filter(([dealId]) => ids.has(dealId))));
+      syncDialog?.(visible, openId);
+      setRows(visible);
+      setSubscribed(true);
+      if (mode === "export" && visible.length) exportRows(visible);
+    } catch {
+      retire();
+    } finally {
+      window.clearTimeout(timer);
+      if (current()) {
+        busy.current = false;
+        setLoading(false);
+      }
+    }
+  }, [currentUserId, cashierOnlyUserId, closeDetails, exportRows, syncDialog, tab]);
+
+  useLayoutEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+      generation.current++;
+    };
+  }, [load]);
+
+  useLayoutEffect(() => {
+    if (!subscribed) return;
+    let active = true;
+    const refresh = () => { if (active) void load(); };
+    const check = () => { if (active) void load("check"); };
+    const channel = supabase.channel("admin-" + tab)
+      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, refresh);
+    if (tab === "release") channel.on("postgres_changes", { event: "*", schema: "public", table: "staking_release_requests" }, refresh);
+    channel.subscribe();
+    const interval = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+      void supabase.removeChannel(channel);
+    };
+  }, [load, subscribed, tab]);
+
+  return { rows, requests, loading, failed, load };
+}
+
+type ReleaseProps = { currentUserId: string; isSuperAdmin: boolean; cashierOnlyUserId?: string | null };
+
+const ReleaseTab = (props: ReleaseProps) => {
+  const { user, session } = useAuth();
+  const epoch = sessionReadEpoch(session);
+  if (!epoch || user?.id !== props.currentUserId || (!props.isSuperAdmin && props.cashierOnlyUserId !== user.id)) return null;
+  return <ScopedReleaseTab key={[user.id, epoch, props.cashierOnlyUserId].join(":")} {...props} />;
+};
+
+const ScopedReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: ReleaseProps) => {
   const { t } = useTranslation();
-  const STATUS_LABEL_I18N: Record<string, string> = {
+  const STATUS_LABEL_I18N = useMemo<Record<string, string>>(() => ({
     result_entered: t("stakingAdmin.release.statusResultEntered"),
     result_verified: t("stakingAdmin.release.statusResultVerified"),
     release_requested: t("stakingAdmin.release.statusReleaseRequested"),
     cosigned: t("stakingAdmin.release.statusCosigned"),
     completed: t("stakingAdmin.release.statusCompleted"),
-  };
-  const [rows, setRows] = useState<ReleaseDeal[]>([]);
-  const [requests, setRequests] = useState<Map<string, ReleaseRequest>>(new Map());
-  const [loading, setLoading] = useState(true);
+  }), [t]);
   const [proofView, setProofView] = useState<string | null>(null);
   const [verifyDeal, setVerifyDeal] = useState<ReleaseDeal | null>(null);
   const [requestDeal, setRequestDeal] = useState<ReleaseDeal | null>(null);
@@ -1635,66 +2021,42 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
   const [viewMode, setViewMode] = useState<"scan" | "list">("scan");
   const [scanInput, setScanInput] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    let allowedClubIds: string[] | null = null;
-    if (cashierOnlyUserId) {
-      const { data: myClubs } = await supabase.rpc("cashier_club_ids", { _user_id: cashierOnlyUserId });
-      allowedClubIds = ((myClubs ?? []) as any[]).map((r: any) => (typeof r === "string" ? r : r.cashier_club_ids ?? r)).filter(Boolean);
-      if (allowedClubIds.length === 0) { setRows([]); setRequests(new Map()); setLoading(false); return; }
-    }
-    let q = supabase
-      .from("staking_deals")
-      .select("id, player_id, backer_id, buy_in_amount_vnd, percentage_sold, filled_percent, markup, result_prize_vnd, backer_payout_vnd, player_payout_vnd, platform_fee_vnd, platform_percent_fee, platform_archive_fee, result_proof_url, placement, result_entered_at, result_data, override_data, status, completed_at")
-      .in("status", RELEASE_STATUSES as any)
-      .order("result_entered_at", { ascending: true, nullsFirst: false });
-    if (allowedClubIds) q = q.in("club_id", allowedClubIds);
-    const { data, error } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    const list = (data ?? []) as unknown as ReleaseDeal[];
+  const exportRelease = useCallback((rows: ReleaseDeal[]) => {
+    exportToExcel(
+      rows,
+      [
+        { header: "Deal ID", get: (d) => d.id },
+        { header: "Player", get: (d) => d.player?.display_name ?? "" },
+        { header: "Backer", get: (d) => d.backer?.display_name ?? "" },
+        { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
+        { header: "% bán", get: (d) => Number(d.percentage_sold) },
+        { header: "Markup", get: (d) => Number(d.markup) },
+        { header: "Prize (VND)", get: (d) => d.result_prize_vnd == null ? null : Number(d.result_prize_vnd) },
+        { header: "Backer payout (VND)", get: (d) => d.backer_payout_vnd == null ? null : Number(d.backer_payout_vnd) },
+        { header: "Player payout (VND)", get: (d) => d.player_payout_vnd == null ? null : Number(d.player_payout_vnd) },
+        { header: "Placement", get: (d) => d.placement ?? "" },
+        { header: "Trạng thái", get: (d) => STATUS_LABEL_I18N[d.status] ?? d.status },
+        { header: "Nhập kết quả lúc", get: (d) => formatExcelDate(d.result_entered_at) },
+        { header: "Hoàn tất lúc", get: (d) => formatExcelDate(d.completed_at) },
+      ],
+      "release-history",
+      "Release",
+    );
+  }, [STATUS_LABEL_I18N]);
 
-    const ids = Array.from(new Set([
-      ...list.map((d) => d.player_id),
-      ...list.map((d) => d.backer_id).filter(Boolean) as string[],
-    ]));
-    const dealIds = list.map((d) => d.id);
+  const closeDetails = useCallback(() => {
+    setProofView(null);
+    setVerifyDeal(null);
+    setRequestDeal(null);
+    setCosignReq(null);
+    setExecuteReq(null);
+    setEffectRequest(null);
+    setScanInput("");
+  }, []);
 
-    const [{ data: profs }, { data: reqs }] = await Promise.all([
-      ids.length ? supabase.from("profiles").select("user_id, display_name").in("user_id", ids) : Promise.resolve({ data: [] as any[] }),
-      dealIds.length
-        ? supabase.from("staking_release_requests").select("*").in("deal_id", dealIds)
-        : Promise.resolve({ data: [] as any[] }),
-    ]);
-    const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
-
-    const reqList = (reqs ?? []) as ReleaseRequest[];
-    const requesterIds = Array.from(new Set(reqList.map((r) => r.requested_by_admin_id)));
-    const { data: requesterProfs } = requesterIds.length
-      ? await supabase.from("profiles").select("user_id, display_name").in("user_id", requesterIds)
-      : { data: [] as any[] };
-    const rMap = new Map<string, any>((requesterProfs ?? []).map((p: any) => [p.user_id, p]));
-
-    const reqMap = new Map<string, ReleaseRequest>();
-    for (const r of reqList) {
-      reqMap.set(r.deal_id, { ...r, requester: rMap.get(r.requested_by_admin_id) ?? null });
-    }
-    setRequests(reqMap);
-    setRows(list.map((d) => ({
-      ...d,
-      player: pMap.get(d.player_id) ?? null,
-      backer: d.backer_id ? pMap.get(d.backer_id) ?? null : null,
-    })));
-    setLoading(false);
-  }, [cashierOnlyUserId]);
-
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    const ch = supabase.channel("admin-release")
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_release_requests" }, () => load())
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [load]);
+  const { rows, requests, loading, failed, load } = useStakingDealList(
+    "release", currentUserId, cashierOnlyUserId, closeDetails, exportRelease,
+  );
 
   const copyId = (id: string) => { navigator.clipboard.writeText(id); toast.success(t("stakingAdmin.copyId")); };
 
@@ -1725,32 +2087,14 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
 
   return (
     <>
+      {failed && <p role="alert">Không thể xác minh quyền hoặc tải dữ liệu giải ngân. Hãy thử làm mới.</p>}
       <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
         <p className="text-sm text-muted-foreground">{t("stakingAdmin.release.summary", { n: rows.length })}</p>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => exportToExcel(
-            rows,
-            [
-              { header: "Deal ID", get: (d) => d.id },
-              { header: "Player", get: (d) => d.player?.display_name ?? "" },
-              { header: "Backer", get: (d) => d.backer?.display_name ?? "" },
-              { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
-              { header: "% bán", get: (d) => Number(d.percentage_sold) },
-              { header: "Markup", get: (d) => Number(d.markup) },
-              { header: "Prize (VND)", get: (d) => Number(d.result_prize_vnd ?? 0) },
-              { header: "Backer payout (VND)", get: (d) => Number(d.backer_payout_vnd ?? 0) },
-              { header: "Player payout (VND)", get: (d) => Number(d.player_payout_vnd ?? 0) },
-              { header: "Placement", get: (d) => d.placement ?? "" },
-              { header: "Trạng thái", get: (d) => STATUS_LABEL_I18N[d.status] ?? d.status },
-              { header: "Nhập kết quả lúc", get: (d) => formatExcelDate(d.result_entered_at) },
-              { header: "Hoàn tất lúc", get: (d) => formatExcelDate(d.completed_at) },
-            ],
-            "release-history",
-            "Release",
-          )}>
+          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => load("export")}>
             <Download className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.exportExcel")}
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
+          <Button size="sm" variant="outline" onClick={() => load()}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
           <Button size="sm" variant={viewMode === "scan" ? "default" : "outline"} onClick={() => setViewMode(viewMode === "scan" ? "list" : "scan")}>
             {viewMode === "scan" ? t("stakingAdmin.release.viewList") : t("stakingAdmin.release.viewScan")}
           </Button>
@@ -1781,7 +2125,7 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
         </div>
       )}
 
-      {viewMode === "list" && (loading ? (
+      {viewMode === "list" && !failed && (loading ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : rows.length === 0 ? (
         <div className="text-center py-12 rounded-xl border border-dashed border-border bg-card/30 text-sm text-muted-foreground">
@@ -1806,8 +2150,6 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
             <TableBody>
               {rows.map((d) => {
                 const req = requests.get(d.id);
-                const prize = Number(d.result_prize_vnd ?? 0);
-                const backerCalc = Number(d.backer_payout_vnd ?? Math.round((prize * d.percentage_sold) / 100));
                 return (
                   <TableRow key={d.id}>
                     <TableCell>
@@ -1820,8 +2162,8 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
                     <TableCell className="text-right text-xs">
                       {formatVND(d.buy_in_amount_vnd)} <span className="text-muted-foreground">/ {d.percentage_sold}% × {Number(d.markup).toFixed(2)}</span>
                     </TableCell>
-                    <TableCell className="text-right font-semibold">{formatVND(prize)}</TableCell>
-                    <TableCell className="text-right font-semibold text-success">{formatVND(backerCalc)}</TableCell>
+                    <TableCell className="text-right font-semibold">{d.result_prize_vnd == null ? "—" : formatVND(d.result_prize_vnd)}</TableCell>
+                    <TableCell className="text-right font-semibold text-success">{d.backer_payout_vnd == null ? "—" : formatVND(d.backer_payout_vnd)}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={STATUS_PILL[d.status] ?? ""}>
                         {STATUS_LABEL[d.status] ?? d.status}
@@ -1874,7 +2216,7 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
       ))}
 
       <Dialog open={!!proofView} onOpenChange={(o) => !o && setProofView(null)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>Ảnh kết quả</DialogTitle></DialogHeader>
           {proofView && <img src={proofView} alt="proof" className="w-full max-h-[75vh] object-contain rounded-lg" />}
         </DialogContent>
@@ -2588,51 +2930,48 @@ const ExecuteReleaseModalScope = ({ data, onClose, onDone, actorId }: ExecuteRel
 };
 
 /* ---------------- TAB 5: TRANH CHẤP ---------------- */
-const DisputeTab = ({ cashierOnlyUserId }: { cashierOnlyUserId?: string | null }) => {
-  const [rows, setRows] = useState<ReleaseDeal[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [active, setActive] = useState<ReleaseDeal | null>(null);
+function exportDisputes(rows: ReleaseDeal[]) {
+  exportToExcel(
+    rows,
+    [
+      { header: "Deal ID", get: (d) => d.id },
+      { header: "Player", get: (d) => d.player?.display_name ?? "" },
+      { header: "Backer", get: (d) => d.backer?.display_name ?? "" },
+      { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
+      { header: "% bán", get: (d) => Number(d.percentage_sold) },
+      { header: "Prize gốc (VND)", get: (d) => d.override_data?.original_prize ?? d.result_prize_vnd ?? null },
+      { header: "Override prize (VND)", get: (d) => d.override_data?.override_prize ?? null },
+      { header: "Override backer (VND)", get: (d) => d.override_data?.override_backer_amount ?? null },
+      { header: "Override player (VND)", get: (d) => d.override_data?.override_player_amount ?? null },
+      { header: "Lý do", get: (d) => d.override_data?.reason ?? "" },
+      { header: "Placement", get: (d) => d.placement ?? "" },
+      { header: "Nhập kết quả lúc", get: (d) => formatExcelDate(d.result_entered_at) },
+    ],
+    "disputes",
+    "Disputes",
+  );
+}
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    let allowedClubIds: string[] | null = null;
-    if (cashierOnlyUserId) {
-      const { data: myClubs } = await supabase.rpc("cashier_club_ids", { _user_id: cashierOnlyUserId });
-      allowedClubIds = ((myClubs ?? []) as any[]).map((r: any) => (typeof r === "string" ? r : r.cashier_club_ids ?? r)).filter(Boolean);
-      if (allowedClubIds.length === 0) { setRows([]); setLoading(false); return; }
-    }
-    let q = supabase
-      .from("staking_deals")
-      .select("id, player_id, backer_id, buy_in_amount_vnd, percentage_sold, filled_percent, markup, result_prize_vnd, backer_payout_vnd, player_payout_vnd, platform_fee_vnd, platform_percent_fee, platform_archive_fee, result_proof_url, placement, result_entered_at, result_data, override_data, status, completed_at")
-      .eq("status", "result_disputed" as any)
-      .order("result_entered_at", { ascending: true });
-    if (allowedClubIds) q = q.in("club_id", allowedClubIds);
-    const { data, error } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    const list = (data ?? []) as unknown as ReleaseDeal[];
-    const ids = Array.from(new Set([
-      ...list.map((d) => d.player_id),
-      ...list.map((d) => d.backer_id).filter(Boolean) as string[],
-    ]));
-    const { data: profs } = ids.length
-      ? await supabase.from("profiles").select("user_id, display_name").in("user_id", ids)
-      : { data: [] as any[] };
-    const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
-    setRows(list.map((d) => ({
-      ...d,
-      player: pMap.get(d.player_id) ?? null,
-      backer: d.backer_id ? pMap.get(d.backer_id) ?? null : null,
-    })));
-    setLoading(false);
-  }, [cashierOnlyUserId]);
+const DisputeTab = ({ cashierOnlyUserId }: { cashierOnlyUserId: string | null }) => {
+  const { user, session, isAdmin } = useAuth();
+  const epoch = sessionReadEpoch(session);
+  if (!user?.id || !epoch || (!isAdmin && cashierOnlyUserId !== user.id)) return null;
+  return <ScopedDisputeTab key={[user.id, epoch, cashierOnlyUserId].join(":")} actor={user.id} cashier={cashierOnlyUserId} />;
+};
 
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    const ch = supabase.channel("admin-dispute")
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => load())
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [load]);
+const ScopedDisputeTab = ({ actor, cashier }: { actor: string; cashier: string | null }) => {
+  const [active, setActive] = useState<ScopedDeal | null>(null);
+  const close = useCallback(() => setActive(null), []);
+  const syncDialog = useCallback((rows: ScopedDeal[], openId?: string) => {
+    // Never carry a draft decision across revisions or a change in club.
+    setActive(old => {
+      if (openId) return rows.find(d => d.id === openId) ?? null;
+      if (!old) return null;
+      const fresh = rows.find(d => d.id === old.id);
+      return fresh && fresh.club_id === old.club_id && fresh.updated_at === old.updated_at ? old : null;
+    });
+  }, []);
+  const { rows, loading, failed, load } = useStakingDealList("dispute", actor, cashier, close, exportDisputes, syncDialog);
 
   return (
     <>
@@ -2647,32 +2986,14 @@ const DisputeTab = ({ cashierOnlyUserId }: { cashierOnlyUserId?: string | null }
           </div>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => exportToExcel(
-            rows,
-            [
-              { header: "Deal ID", get: (d) => d.id },
-              { header: "Player", get: (d) => d.player?.display_name ?? "" },
-              { header: "Backer", get: (d) => d.backer?.display_name ?? "" },
-              { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
-              { header: "% bán", get: (d) => Number(d.percentage_sold) },
-              { header: "Prize gốc (VND)", get: (d) => Number(d.result_prize_vnd ?? 0) },
-              { header: "Override prize (VND)", get: (d) => Number(d.override_data?.prize_vnd ?? 0) },
-              { header: "Override backer (VND)", get: (d) => Number(d.override_data?.backer_payout_vnd ?? 0) },
-              { header: "Override player (VND)", get: (d) => Number(d.override_data?.player_payout_vnd ?? 0) },
-              { header: "Lý do", get: (d) => d.override_data?.reason ?? "" },
-              { header: "Placement", get: (d) => d.placement ?? "" },
-              { header: "Nhập kết quả lúc", get: (d) => formatExcelDate(d.result_entered_at) },
-            ],
-            "disputes",
-            "Disputes",
-          )}>
+          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => load("export")}>
             <Download className="w-3.5 h-3.5 mr-1" /> Xuất Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> Làm mới</Button>
+          <Button size="sm" variant="outline" onClick={() => load()}><RefreshCw className="w-3.5 h-3.5 mr-1" /> Làm mới</Button>
         </div>
       </div>
 
-      {loading ? <Skeleton className="h-64 rounded-xl" /> : rows.length === 0 ? (
+      {failed ? <p role="alert">Không thể xác minh quyền hoặc tải tranh chấp. Hãy thử làm mới.</p> : loading ? <Skeleton className="h-64 rounded-xl" /> : rows.length === 0 ? (
         <div className="text-center py-16 rounded-xl border border-dashed border-border bg-card/30">
           <div className="text-3xl mb-2">✅</div>
           <div className="text-sm text-muted-foreground">Không có tranh chấp nào</div>
@@ -2680,9 +3001,9 @@ const DisputeTab = ({ cashierOnlyUserId }: { cashierOnlyUserId?: string | null }
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {rows.map((d) => {
-            const prize = Number(d.result_prize_vnd ?? 0);
+            const prize = d.override_data?.original_prize ?? d.result_prize_vnd;
             return (
-              <button key={d.id} onClick={() => setActive(d)}
+              <button key={d.id} onClick={() => load("read", d.id)}
                 className={`group rounded-xl border text-left p-4 hover:border-destructive/60 hover:shadow-lg transition-all ${active?.id === d.id ? "border-destructive bg-destructive/5" : "border-border bg-card"}`}>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <Badge variant="outline" className="border-destructive/50 text-destructive text-[10px]">⚠ Tranh chấp</Badge>
@@ -2699,7 +3020,7 @@ const DisputeTab = ({ cashierOnlyUserId }: { cashierOnlyUserId?: string | null }
                   </div>
                   <div className="flex items-center gap-2 pt-1.5 border-t border-border/50 mt-1.5">
                     <span className="text-muted-foreground text-xs w-14 shrink-0">Prize</span>
-                    <b className="text-warning">{formatVND(prize)}</b>
+                    <b className="text-warning">{prize == null ? "—" : formatVND(prize)}</b>
                     {d.placement && <span className="text-xs text-muted-foreground ml-auto">#{d.placement}</span>}
                   </div>
                 </div>
@@ -2712,7 +3033,7 @@ const DisputeTab = ({ cashierOnlyUserId }: { cashierOnlyUserId?: string | null }
         </div>
       )}
 
-      <DisputeResolutionDialog deal={active} onClose={() => setActive(null)} onDone={() => { setActive(null); load(); }} />
+      <DisputeResolutionDialog key={active?.id} deal={active} onClose={() => setActive(null)} onDone={() => { setActive(null); load(); }} />
     </>
   );
 };
@@ -2778,7 +3099,7 @@ const DisputeResolutionDialog = ({ deal, onClose, onDone }: { deal: ReleaseDeal 
 
   return (
     <Dialog open={!!deal} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto p-0">
+      <DialogContent className="max-w-3xl max-h-[92vh] overflow-y-auto p-0" aria-describedby={undefined}>
         <DialogHeader className="px-5 pt-5 pb-3 border-b border-border sticky top-0 bg-background/95 backdrop-blur z-10">
           <DialogTitle className="flex items-center gap-2 text-base">
             <AlertTriangle className="w-4 h-4 text-destructive" />
