@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { PokerCard } from '@/components/cashier/tournament-live/PokerVisuals';
+import { RIVER_REVEAL_MS } from '@/lib/tracker-poker/spectatorTimeline';
 
 export function lotusBoardTiming(cardCount: number) {
-  return cardCount === 5 ? { duration: 1450, stagger: 180 } : { duration: 520, stagger: 180 };
+  return cardCount === 5 ? { duration: RIVER_REVEAL_MS, stagger: 180 } : { duration: 520, stagger: 180 };
 }
 
 export function useLotusLiveBoard(cards: readonly string[], handKey: string | null | undefined, enabled: boolean) {
@@ -46,7 +47,8 @@ export function LotusBoardCard({ card, width, elapsed, duration, peel }: {
 }) {
   const fraction = elapsed == null ? 1 : clamp(elapsed / duration);
   const peeling = peel && fraction < 1;
-  const opening = clamp((fraction - .19) / .81);
+  const arrival = 300 / duration;
+  const opening = clamp((fraction - arrival) / (1 - arrival));
   const face = clamp((fraction - .54) / .46);
   const suit = suits[card.slice(-1).toLowerCase()];
   return <div className="lotus-board-slot"
@@ -54,7 +56,7 @@ export function LotusBoardCard({ card, width, elapsed, duration, peel }: {
     style={{ width, height: width * 1.4,
       opacity: elapsed != null && elapsed < 0 || !peel && fraction === 0 ? 0 : 1,
       transform: peeling
-        ? `translateX(${-20 * (1 - clamp(fraction / .19))}px)`
+        ? `translateX(${-20 * (1 - clamp(fraction / arrival))}px)`
         : fraction < 1 ? `translateX(${-36 * (1 - fraction)}px) perspective(350px) rotateY(${90 * (1 - fraction)}deg)` : undefined,
     }}>
     <div className="lotus-board-face"

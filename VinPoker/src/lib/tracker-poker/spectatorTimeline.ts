@@ -1,5 +1,6 @@
 import { buildReplayFrames, type ReplayFrame, type ReplayHand } from './replayEngine';
 
+export const RIVER_REVEAL_MS = 5000;
 export type SpectatorStepKind = 'start' | 'action' | 'deal' | 'reveal' | 'flop' | 'turn' | 'river' | 'result';
 export interface SpectatorStep {
   id: string;
@@ -58,7 +59,7 @@ export function buildSpectatorTimeline(hand: ReplayHand): SpectatorStep[] {
       add(street,street,street==='flop'?'Mở flop':street==='turn'?'Mở turn':'Mở river',{
         ...current,currentStreet:street,displayCards:hand.community_cards.map((c,i)=>i<size?c:'').concat(['','','','','']).slice(0,5),
         seats:current.seats.map(s=>({...s,current_bet:0,display_committed_bet:0})),
-      },street==='turn'?2200:2700);
+      }, street === 'river' ? RIVER_REVEAL_MS + 1250 : street === 'turn' ? 2200 : 2700);
     }
   };
   for (let i=0;i<actions.length;i++) {

@@ -57,7 +57,7 @@ test('keeps the previous odds through a street reveal and peels the river suit b
   await expect(river).toHaveAttribute('data-peel','suit');
   await expect(river.locator('.lotus-board-face')).toBeHidden();
   await expect(odds).toHaveText(turnOdds);
-  await expect(river).not.toHaveAttribute('data-peel', /.+/);
+  await expect(river).not.toHaveAttribute('data-peel', /.+/, {timeout: 7000});
   await expect(odds).toHaveText([/^(100|0)\.0%$/, /^(100|0)\.0%$/]);
   await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
   await page.getByRole('button',{name:'FLOP',exact:true}).click();
