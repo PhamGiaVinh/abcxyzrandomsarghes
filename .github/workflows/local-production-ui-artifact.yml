@@ -5,6 +5,8 @@ on:
     branches: [codex/v12-current-source-composition]
     paths:
       - .github/workflows/local-production-ui-artifact.yml
+      - VinPoker/src/pages/OwnerDailyDigest.tsx
+      - VinPoker/src/ops/digest/**
   workflow_dispatch:
 
 permissions:
@@ -33,6 +35,12 @@ jobs:
           cache-dependency-path: VinPoker/package-lock.json
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --include=dev
+      - name: Verify report retirement and remaining-club recovery
+        env:
+          NODE_ENV: test
+        run: npx vitest run src/ops/digest/OwnerDailyDigest.session.test.tsx --maxWorkers=1 --minWorkers=1
+      - name: Type-check the actual application configuration
+        run: npx tsc --noEmit -p tsconfig.app.json --pretty false
       - name: Build normal production assets for the local TEST gateway
         run: npm run build
       - name: Bind the complete artifact to the exact source revision
