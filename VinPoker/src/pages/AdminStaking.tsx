@@ -701,6 +701,7 @@ const ReviewStat = ({ label, value, highlight }: { label: string; value: string;
 /* ---------------- TAB: CONFIRM HISTORY (funded purchases) ---------------- */
 
 type HistoryRow = {
+  club_id: string | null;
   id: string;
   deal_id: string;
   backer_id: string;
@@ -714,77 +715,156 @@ type HistoryRow = {
 };
 
 const ConfirmHistoryTab = ({ cashierOnlyUserId }: { cashierOnlyUserId: string | null }) => {
+  const { user, session } = useAuth();
+  const epoch = sessionReadEpoch(session);
+  if (!user?.id || !epoch) return null;
+  return <ScopedHistoryTab key={[user.id, epoch, cashierOnlyUserId].join(":")} actorId={user.id} cashier={!!cashierOnlyUserId} />;
+};
+
+async function historyScope(actorId: string, cashier: boolean) {
+  const identity = await supabase.auth.getUser();
+  if (identity.error || identity.data.user?.id !== actorId) throw Error("HISTORY_ACCESS");
+  if (!cashier) {
+    await verifyStakingAdmin();
+    return null;
+  }
+  // The club RPC also includes owned clubs, even after staff roles are removed.
+  const [roles, clubs] = await Promise.all([
+    supabase.from("user_roles").select("role").eq("user_id", actorId),
+    supabase.rpc("cashier_club_ids", { _user_id: actorId }),
+  ]);
+  if (roles.error || !roles.data?.some(r => r.role === "cashier" || r.role === "club_cashier") || clubs.error)
+    throw Error("HISTORY_ACCESS");
+  return new Set(z.array(z.string().uuid()).parse(clubs.data));
+}
+
+async function readHistory(scope: Set<string> | null): Promise<HistoryRow[]> {
+  if (scope?.size === 0) return [];
+  let query = supabase.from("staking_purchases")
+    .select("id, deal_id, backer_id, amount_vnd, funded_at, reference_code, percent, staking_deals!inner(id, custom_event_name, tournament_id, club_id)")
+    .eq("status", "funded").order("funded_at", { ascending: false }).limit(200);
+  if (scope) query = query.in("staking_deals.club_id", [...scope]);
+  const { data, error } = await query;
+  if (error || !data) throw Error("HISTORY_READ");
+  const list = data.filter(({ staking_deals: deal }) => !scope || (deal.club_id && scope.has(deal.club_id)));
+  if (!list.length) return [];
+
+  const backers = [...new Set(list.map(p => p.backer_id))];
+  const tournaments = [...new Set(list.flatMap(({ staking_deals: d }) => d.tournament_id ? [d.tournament_id] : []))];
+  const clubs = [...new Set(list.flatMap(({ staking_deals: d }) => d.club_id ? [d.club_id] : []))];
+  const [b, t, c] = await Promise.all([
+    supabase.from("profiles").select("user_id, display_name").in("user_id", backers),
+    tournaments.length ? supabase.from("tournaments").select("id, name").in("id", tournaments) : { data: [], error: null },
+    clubs.length ? supabase.from("clubs").select("id, name").in("id", clubs) : { data: [], error: null },
+  ]);
+  if (b.error || t.error || c.error || !b.data || !t.data || !c.data) throw Error("HISTORY_LOOKUP");
+  const names = new Map(b.data.map(p => [p.user_id, p.display_name]));
+  const events = new Map(t.data.map(p => [p.id, p.name]));
+  const venues = new Map(c.data.map(p => [p.id, p.name]));
+  return list.map(({ staking_deals: deal, ...p }) => ({
+    ...p, club_id: deal.club_id,
+    backer_name: names.get(p.backer_id) ?? null,
+    deal_label: deal.tournament_id ? events.get(deal.tournament_id) ?? null : deal.custom_event_name,
+    club_name: deal.club_id ? venues.get(deal.club_id) ?? null : null,
+  }));
+}
+
+function filterHistory(rows: HistoryRow[], search: string) {
+  const q = search.trim().toLowerCase();
+  return rows.filter(r => !q || [r.reference_code, r.backer_name, r.deal_label].some(v => v?.toLowerCase().includes(q)));
+}
+
+function exportHistory(filtered: HistoryRow[]) {
+  exportToExcel(
+    filtered,
+    [
+      { header: "Thời gian", get: (r) => formatExcelDate(r.funded_at) },
+      { header: "Backer", get: (r) => r.backer_name ?? "" },
+      { header: "Backer ID", get: (r) => r.backer_id },
+      { header: "Deal ID", get: (r) => r.deal_id },
+      { header: "Deal", get: (r) => r.deal_label ?? "" },
+      { header: "CLB", get: (r) => r.club_name ?? "" },
+      { header: "%", get: (r) => Number(r.percent) },
+      { header: "VND", get: (r) => Number(r.amount_vnd) },
+      { header: "Mã CK", get: (r) => r.reference_code },
+    ],
+    "confirm-history",
+    "ConfirmHistory",
+);
+}
+
+const ScopedHistoryTab = ({ actorId, cashier }: { actorId: string; cashier: boolean }) => {
   const { t } = useTranslation();
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const filterVersion = useRef(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-
-    let allowedDealIds: Set<string> | null = null;
-    if (cashierOnlyUserId) {
-      const { data: myClubs } = await supabase.rpc("cashier_club_ids", { _user_id: cashierOnlyUserId });
-      const clubIds = ((myClubs ?? []) as any[]).map((r: any) => (typeof r === "string" ? r : r.cashier_club_ids ?? r)).filter(Boolean);
-      if (clubIds.length === 0) { setRows([]); setLoading(false); return; }
-      const { data: scopedDeals } = await supabase.from("staking_deals").select("id").in("club_id", clubIds);
-      allowedDealIds = new Set((scopedDeals ?? []).map((d: any) => d.id));
-      if (allowedDealIds.size === 0) { setRows([]); setLoading(false); return; }
+  const load = useCallback(async (mode: "read" | "check" | "export", term = "") => {
+    if (mode === "check" && busy.current) return;
+    const id = ++generation.current;
+    const version = filterVersion.current;
+    busy.current = true;
+    if (mode !== "check") {
+      setRows([]);
+      setLoading(true);
+      setFailed(false);
     }
+    const fail = () => {
+      if (id !== generation.current) return;
+      generation.current++;
+      busy.current = false;
+      setLoading(false);
+      setRows([]);
+      setFailed(true);
+    };
+    const timer = window.setTimeout(fail, 12000);
+    try {
+      const before = await historyScope(actorId, cashier);
+      if (generation.current !== id) return;
+      if (mode === "check") {
+        if (before) setRows(old => old.filter(r => r.club_id && before.has(r.club_id)));
+        return;
+      }
+      const fresh = await readHistory(before);
+      if (generation.current !== id) return;
+      const after = await historyScope(actorId, cashier);
+      if (generation.current !== id) return;
+      const visible = after ? fresh.filter(r => r.club_id && after.has(r.club_id)) : fresh;
+      setRows(visible);
+      if (mode === "export" && version === filterVersion.current) {
+        const selected = filterHistory(visible, term);
+        if (selected.length) exportHistory(selected);
+      }
+    } catch {
+      fail();
+    } finally {
+      window.clearTimeout(timer);
+      if (generation.current === id) {
+        busy.current = false;
+        setLoading(false);
+      }
+    }
+  }, [actorId, cashier]);
 
-    let q = supabase
-      .from("staking_purchases")
-      .select("id, deal_id, backer_id, amount_vnd, funded_at, reference_code, percent")
-      .eq("status", "funded")
-      .order("funded_at", { ascending: false })
-      .limit(200);
-    if (allowedDealIds) q = q.in("deal_id", Array.from(allowedDealIds));
-    const { data, error } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
+  useLayoutEffect(() => {
+    void load("read");
+    const check = () => { void load("check"); };
+    const interval = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      generation.current++;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [load]);
 
-    const list = (data ?? []) as HistoryRow[];
-    if (list.length === 0) { setRows([]); setLoading(false); return; }
-
-    const dealIds = Array.from(new Set(list.map((p) => p.deal_id)));
-    const backerIds = Array.from(new Set(list.map((p) => p.backer_id)));
-    const [dRes, bRes] = await Promise.all([
-      supabase.from("staking_deals").select("id, custom_event_name, tournament_id, club_id").in("id", dealIds),
-      supabase.from("profiles").select("user_id, display_name").in("user_id", backerIds),
-    ]);
-    const deals = (dRes.data ?? []) as any[];
-    const tIds = deals.map((d) => d.tournament_id).filter(Boolean) as string[];
-    const cIds = deals.map((d) => d.club_id).filter(Boolean) as string[];
-    const [tRes, cRes] = await Promise.all([
-      tIds.length ? supabase.from("tournaments").select("id, name").in("id", tIds) : Promise.resolve({ data: [] } as any),
-      cIds.length ? supabase.from("clubs").select("id, name").in("id", cIds) : Promise.resolve({ data: [] } as any),
-    ]);
-    const tMap = new Map<string, any>((tRes.data ?? []).map((t: any) => [t.id, t]));
-    const cMap = new Map<string, any>((cRes.data ?? []).map((c: any) => [c.id, c]));
-    const dMap = new Map<string, any>(deals.map((d) => [d.id, d]));
-    const bMap = new Map<string, any>((bRes.data ?? []).map((p: any) => [p.user_id, p]));
-
-    setRows(list.map((p) => {
-      const d = dMap.get(p.deal_id);
-      return {
-        ...p,
-        backer_name: bMap.get(p.backer_id)?.display_name ?? null,
-        deal_label: d?.tournament_id ? tMap.get(d.tournament_id)?.name ?? null : d?.custom_event_name ?? null,
-        club_name: d?.club_id ? cMap.get(d.club_id)?.name ?? null : null,
-      };
-    }));
-    setLoading(false);
-  }, [cashierOnlyUserId]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const filtered = rows.filter((r) => {
-    if (!search.trim()) return true;
-    const q = search.trim().toLowerCase();
-    return (r.reference_code?.toLowerCase().includes(q))
-      || (r.backer_name?.toLowerCase().includes(q))
-      || (r.deal_label?.toLowerCase().includes(q));
-  });
-
+  const filtered = filterHistory(rows, search);
   const totalVnd = filtered.reduce((s, r) => s + Number(r.amount_vnd || 0), 0);
 
   return (
@@ -794,30 +874,15 @@ const ConfirmHistoryTab = ({ cashierOnlyUserId }: { cashierOnlyUserId: string | 
           {t("stakingAdmin.history.summary", { n: filtered.length, amt: totalVnd.toLocaleString("vi-VN") })}
         </div>
         <div className="flex gap-2">
-          <Input placeholder={t("stakingAdmin.history.searchPh")} value={search} onChange={(e) => setSearch(e.target.value)} className="md:w-72" />
-          <Button size="sm" variant="outline" disabled={filtered.length === 0} onClick={() => exportToExcel(
-            filtered,
-            [
-              { header: "Thời gian", get: (r) => formatExcelDate(r.funded_at) },
-              { header: "Backer", get: (r) => r.backer_name ?? "" },
-              { header: "Backer ID", get: (r) => r.backer_id },
-              { header: "Deal ID", get: (r) => r.deal_id },
-              { header: "Deal", get: (r) => r.deal_label ?? "" },
-              { header: "CLB", get: (r) => r.club_name ?? "" },
-              { header: "%", get: (r) => Number(r.percent) },
-              { header: "VND", get: (r) => Number(r.amount_vnd) },
-              { header: "Mã CK", get: (r) => r.reference_code },
-            ],
-            "confirm-history",
-            "ConfirmHistory",
-          )}>
+          <Input placeholder={t("stakingAdmin.history.searchPh")} value={search} onChange={(e) => { filterVersion.current++; setSearch(e.target.value); }} className="md:w-72" />
+          <Button size="sm" variant="outline" disabled={filtered.length === 0} onClick={() => load("export", search)}>
             <Download className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.exportExcel")}
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
+          <Button size="sm" variant="outline" onClick={() => load("read")}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
         </div>
       </div>
 
-      {loading ? (
+      {failed ? <p role="alert">Không thể xác minh quyền hoặc tải lịch sử. Hãy thử làm mới.</p> : loading ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : filtered.length === 0 ? (
         <div className="text-center py-12 rounded-xl border border-dashed border-border bg-card/30 text-sm text-muted-foreground">
