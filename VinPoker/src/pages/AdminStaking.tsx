@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from "react";
+import { parseOpsGlobalCapability } from "@/ops/auth/opsCapabilityContract";
+import type { OpsRpcClient } from "@/ops/auth/opsCapabilityLoader";
+import { useLayoutEffect, useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { z } from "zod";
 import {assertStakingFundingReceipt,stakingFundingDeliveryMessage,stakingFundingEmailDelivered} from '@/lib/stakingFundingReceipt';
 import {pendingStakingFunding,persistStakingFundingIntent,clearStakingFundingIntent,type StakingFundingIntent} from '@/lib/stakingFundingIntent';
@@ -1459,6 +1461,29 @@ const ACTIONS = [
   "cancelled","updated","auto_cancelled_timeout","admin_confirmed_funded","admin_cancelled_deal",
 ];
 
+async function verifyAuditAdmin() {
+  const { data, error } = await (supabase as unknown as OpsRpcClient).rpc("get_my_ops_global_capability");
+  if (error || !parseOpsGlobalCapability(data).is_super_admin) throw new Error("AUDIT_ACCESS");
+}
+
+function exportAuditPage(rows: AuditLog[]) {
+  exportToExcel(
+    rows,
+    [
+      { header: "Thời gian", get: (l) => formatExcelDate(l.created_at) },
+      { header: "Deal ID", get: (l) => l.deal_id ?? "" },
+      { header: "Action", get: (l) => l.action },
+      { header: "Old Status", get: (l) => l.old_status ?? "" },
+      { header: "New Status", get: (l) => l.new_status ?? "" },
+      { header: "Performer", get: (l) => l.performer?.display_name ?? l.performed_by ?? "system" },
+      { header: "Performed By ID", get: (l) => l.performed_by ?? "" },
+      { header: "Metadata", get: (l) => l.metadata ? JSON.stringify(l.metadata) : "" },
+    ],
+    "audit-logs",
+    "Audit",
+  );
+}
+
 const AuditTab = () => {
   const [rows, setRows] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1470,29 +1495,75 @@ const AuditTab = () => {
   const [to, setTo] = useState("");
   const [jsonView, setJsonView] = useState<any>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    let q = supabase.from("staking_audit_logs").select("*", { count: "exact" })
-      .order("created_at", { ascending: false })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
-    if (dealFilter.trim()) q = q.eq("deal_id", dealFilter.trim());
-    if (actionFilter !== "all") q = q.eq("action", actionFilter as any);
-    if (from) q = q.gte("created_at", from);
-    if (to) q = q.lte("created_at", to + "T23:59:59");
-    const { data, error, count } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    const list = (data ?? []) as AuditLog[];
-    const ids = Array.from(new Set(list.map((l) => l.performed_by).filter(Boolean) as string[]));
-    const { data: profs } = ids.length
-      ? await supabase.from("profiles").select("user_id, display_name").in("user_id", ids)
-      : { data: [] as any[] };
-    const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
-    setRows(list.map((l) => ({ ...l, performer: l.performed_by ? pMap.get(l.performed_by) ?? null : null })));
-    setHasMore((count ?? 0) > (page + 1) * PAGE_SIZE);
-    setLoading(false);
-  }, [page, dealFilter, actionFilter, from, to]);
+  const { user, session, isAdmin, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  const userId = user?.id;
+  const epoch = sessionReadEpoch(session);
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const [readError, setReadError] = useState<string | null>(null);
 
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(async (intent?: { kind: "export" } | { kind: "metadata"; id: string }) => {
+    if (busy.current) return;
+    busy.current = true;
+    const request = ++generation.current;
+    const current = () => request === generation.current;
+    setLoading(true);
+    setRows([]);
+    setJsonView(null);
+    setHasMore(false);
+    setReadError(null);
+    try {
+      if (!userId || !epoch || !isAdmin || authLoading || rolesLoading || authError || rolesError) {
+        throw new Error("AUDIT_ACCESS");
+      }
+      const identity = await supabase.auth.getUser();
+      if (!current()) return;
+      if (identity.error || identity.data.user?.id !== userId) throw new Error("AUDIT_ACCESS");
+      await verifyAuditAdmin();
+      if (!current()) return;
+      let q = supabase.from("staking_audit_logs").select("*", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      if (dealFilter.trim()) q = q.eq("deal_id", dealFilter.trim());
+      if (actionFilter !== "all") q = q.eq("action", actionFilter as any);
+      if (from) q = q.gte("created_at", from);
+      if (to) q = q.lte("created_at", to + "T23:59:59");
+      const { data, error, count } = await q;
+      if (!current()) return;
+      if (error || !data) throw new Error("AUDIT_READ");
+      const list = data as AuditLog[];
+      const ids = Array.from(new Set(list.map((l) => l.performed_by).filter(Boolean) as string[]));
+      const { data: profs, error: profileError } = ids.length
+        ? await supabase.from("profiles").select("user_id, display_name").in("user_id", ids)
+        : { data: [], error: null };
+      if (!current()) return;
+      if (profileError || !profs) throw new Error("AUDIT_PROFILE");
+      const pMap = new Map(profs.map(p => [p.user_id, p] as const));
+      const verified = list.map(l => ({ ...l, performer: l.performed_by ? pMap.get(l.performed_by) ?? null : null }));
+      // The admin role can change while the page and performer lookups are in flight.
+      await verifyAuditAdmin();
+      if (!current()) return;
+      if (intent?.kind === "export" && verified.length) exportAuditPage(verified);
+      if (intent?.kind === "metadata") setJsonView(verified.find(row => row.id === intent.id)?.metadata ?? null);
+      setRows(verified);
+      setHasMore((count ?? 0) > (page + 1) * PAGE_SIZE);
+    } catch {
+      if (current()) setReadError("Không thể xác minh quyền hoặc tải nhật ký. Vui lòng thử lại.");
+    } finally {
+      if (current()) {
+        busy.current = false;
+        setLoading(false);
+      }
+    }
+  }, [page, dealFilter, actionFilter, from, to, userId, epoch, isAdmin, authLoading, rolesLoading, authError, rolesError]);
+
+  useLayoutEffect(() => {
+    void load();
+    return () => {
+      generation.current++;
+      busy.current = false;
+    };
+  }, [load]);
 
   return (
     <>
@@ -1506,7 +1577,12 @@ const AuditTab = () => {
         <Input type="date" value={to} onChange={(e) => { setPage(0); setTo(e.target.value); }} />
       </div>
 
-      {loading ? <Skeleton className="h-64 rounded-xl" /> : (
+      {readError ? (
+        <div role="alert" className="space-y-2 text-sm">
+          <p>{readError}</p>
+          <Button variant="outline" onClick={() => void load()}>Thử lại</Button>
+        </div>
+      ) : loading ? <Skeleton className="h-64 rounded-xl" /> : (
         <div className="rounded-xl border border-border bg-card overflow-hidden">
           <Table>
             <TableHeader>
@@ -1529,7 +1605,7 @@ const AuditTab = () => {
                   <TableCell className="text-xs">{l.performer?.display_name ?? (l.performed_by ? l.performed_by.slice(0,8) + "…" : "system")}</TableCell>
                   <TableCell>
                     {l.metadata && Object.keys(l.metadata).length > 0 ? (
-                      <Button size="sm" variant="ghost" onClick={() => setJsonView(l.metadata)}>View JSON</Button>
+                      <Button size="sm" variant="ghost" onClick={() => void load({ kind: "metadata", id: l.id })}>View JSON</Button>
                     ) : <span className="text-xs text-muted-foreground">—</span>}
                   </TableCell>
                 </TableRow>
@@ -1545,21 +1621,7 @@ const AuditTab = () => {
       <div className="flex items-center justify-between mt-3 text-sm">
         <span className="text-muted-foreground">Trang {page + 1}</span>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => exportToExcel(
-            rows,
-            [
-              { header: "Thời gian", get: (l) => formatExcelDate(l.created_at) },
-              { header: "Deal ID", get: (l) => l.deal_id ?? "" },
-              { header: "Action", get: (l) => l.action },
-              { header: "Old Status", get: (l) => l.old_status ?? "" },
-              { header: "New Status", get: (l) => l.new_status ?? "" },
-              { header: "Performer", get: (l) => l.performer?.display_name ?? l.performed_by ?? "system" },
-              { header: "Performed By ID", get: (l) => l.performed_by ?? "" },
-              { header: "Metadata", get: (l) => l.metadata ? JSON.stringify(l.metadata) : "" },
-            ],
-            "audit-logs",
-            "Audit",
-          )}>
+          <Button size="sm" variant="outline" disabled={loading || rows.length === 0} onClick={() => void load({ kind: "export" })}>
             <Download className="w-3.5 h-3.5 mr-1" /> Xuất Excel
           </Button>
           <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Trước</Button>
@@ -1568,7 +1630,7 @@ const AuditTab = () => {
       </div>
 
       <Dialog open={!!jsonView} onOpenChange={(o) => !o && setJsonView(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>Metadata</DialogTitle></DialogHeader>
           <pre className="text-xs bg-muted/30 p-3 rounded-lg overflow-auto max-h-[60vh]">{JSON.stringify(jsonView, null, 2)}</pre>
         </DialogContent>
