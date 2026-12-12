@@ -232,7 +232,7 @@ const StakingWorkspace = ({ user, isAdmin, isCashier }: {
         {isAdmin && (
           <TabsContent value="config" className="mt-4">
             <Tabs value={configTab} onValueChange={setConfigTab}>
-              <TabsList className="flex flex-wrap gap-1">
+              <TabsList className="flex flex-wrap h-auto gap-1">
                 <TabsTrigger value="banks"><Landmark className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabBanks")}</TabsTrigger>
                 <TabsTrigger value="fees"><Wallet className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabFees")}</TabsTrigger>
                 <TabsTrigger value="revenue"><Wallet className="w-3.5 h-3.5 mr-1.5" /> Doanh thu phí</TabsTrigger>
