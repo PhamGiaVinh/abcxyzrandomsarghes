@@ -1,12 +1,13 @@
 import { playPokerLiveSound } from "@/lib/pokerLiveSound";
 import { AwardChips } from "./ChipStack";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import type { TableMotionEvent } from "@/lib/tracker-poker/tableMotion";
 
 type Point = { l: number; t: number };
 
 interface TableMotionLayerProps {
+  onDealSeats?: (seats: readonly number[] | null) => void;
   awardTravelMs?: number;
   enabled: boolean;
   handKey: string | null;
@@ -165,6 +166,7 @@ export function TableMotionVisual({
 }
 
 export function TableMotionLayer({
+  onDealSeats,
   awardTravelMs,
   enabled,
   handKey,
@@ -177,6 +179,10 @@ export function TableMotionLayer({
 }: TableMotionLayerProps) {
   const [queue, setQueue] = useState<TableMotionEvent[]>([]);
   const [active, setActive] = useState<TableMotionEvent | null>(null);
+  useLayoutEffect(() => {
+    onDealSeats?.(enabled && active?.kind === 'deal_hole' ? active.seatNumbers : null);
+    return () => onDealSeats?.(null);
+  }, [active, enabled, onDealSeats]);
   const seen = useRef(new Set<string>());
   useEffect(() => {
     if (!enabled) { setQueue([]); setActive(null); }

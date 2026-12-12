@@ -737,13 +737,13 @@ export function LiveFelt(props: LiveFeltProps) {
         display_committed_bet: settlementPayoutSequenceActive ? 0 : seat.display_committed_bet,
       };
     });
-    const winnerSeats = settlementPayoutPhase === "pot_award" && awardArrived && showdownPresentation?.enabled
+    const winnerSeats = (settlementPayoutPhase === "static" || (settlementPayoutPhase === "pot_award" && awardArrived)) && showdownPresentation?.enabled
       ? seats.filter(seat => showdownPresentation.potLayers[activePotLayerIndex]?.winnerPlayerIds.includes(seat.player_id)).map(seat => seat.seat_number)
       : [];
     return <LotusTable
       data={{...props, onAmountClick: viewerAmountUnit ? toggleViewerAmountUnit : undefined, seats: lotusSeats}}
       formatAmount={formatGameplayAmount}
-      pot={renderViewerPot()}
+      pot={renderViewerPot()} showChips={!potUnavailable && displayPot > 0}
       winnerSeats={winnerSeats}
       collectFrom={props.collectCommittedChips || settlementPayoutPhase === "pot_collect"
         ? committedSeatStacks.map(({seat})=>seat.seat_number) : []}
