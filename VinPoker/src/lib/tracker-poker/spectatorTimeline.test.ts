@@ -16,10 +16,25 @@ it('has one fold, separate street and reveal steps, and no premature archived fa
   expect(steps.filter(s=>['flop','turn','river'].includes(s.kind)).map(s=>s.kind)).toEqual(['flop','turn','river']);
   const reveals=steps.filter(s=>s.kind==='reveal');
   expect(reveals).toHaveLength(2);
+  const fold = steps.findIndex(s => s.kind === 'action' && s.playerId === 'c');
+  expect(steps.slice(fold + 1).map(s => s.kind)).toEqual(['reveal','reveal','flop','turn','river','result']);
+  for (const street of ['flop','turn']) {
+    const seats = steps.find(s => s.kind === street)!.frame.seats;
+    expect(seats.map(s => s.hole_cards)).toEqual([['Js','Jd'], ['As','Qh'], undefined]);
+  }
   expect(reveals[0].frame.seats.filter(s=>s.hole_cards?.length)).toHaveLength(1);
   expect(steps.slice(0,steps.indexOf(reveals[0])).every(s=>s.frame.seats.every(p=>!p.hole_cards))).toBe(true);
   expect(steps[0].frame.displayCards.filter(Boolean)).toHaveLength(0);
   expect(steps[steps.length-1].kind).toBe('result');
+});
+it('waits until showdown when two players can still bet a side pot', () => {
+  const sidePotHand = {
+    ...hand,
+    players: hand.players.map((p, i) => ({...p, starting_stack: i === 0 ? 100 : 300})),
+    actions: [...hand.actions.slice(0, 2), {...hand.actions[1], player_id:'c', action_order:3}],
+  };
+  const steps = buildSpectatorTimeline(sidePotHand);
+  expect(steps.findIndex(s => s.kind === 'river')).toBeLessThan(steps.findIndex(s => s.kind === 'reveal'));
 });
 it('uses stable physical identities and IDs when presentation frames are rebuilt',()=>{
   const first=buildSpectatorTimeline(hand), second=buildSpectatorTimeline({...hand});

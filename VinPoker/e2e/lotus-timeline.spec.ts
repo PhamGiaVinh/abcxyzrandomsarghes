@@ -1,5 +1,38 @@
 import { test, expect } from '@playwright/test';
 test.use({baseURL:process.env.PLAYWRIGHT_BASE_URL??'http://localhost:8080'});
+test('a card in flight keeps its 5:7 shape at desktop and phone widths', async ({page}) => {
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=best-five-quads&seats=2&play=1');
+  await page.getByRole('button',{name:'Về đầu',exact:true}).click();
+  await page.getByRole('button',{name:'Phát',exact:true}).click();
+  const flying = page.locator('.lotus-flying-card').first();
+  await flying.waitFor();
+  await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
+  for (const width of [1440,320]) {
+    await page.setViewportSize({width,height:900});
+    await expect.poll(async () => {
+      const box = await flying.boundingBox();
+      return box ? box.height / box.width : 0;
+    }).toBeCloseTo(7/5,1);
+    const box = await flying.boundingBox();
+    expect(box!.height).toBeLessThan(70);
+  }
+});
+
+test('called all-in exposes recorded hands before flop and updates equity on turn', async ({page}) => {
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=verified-bba-jj&seats=9&play=1');
+  const faces = page.locator('.lotus-hand [data-card-code]');
+  const odds = page.locator('.lotus-equity strong');
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await expect(faces).toHaveCount(4);
+  await expect(odds).toHaveCount(2);
+  const flop = await odds.allTextContents();
+  await page.getByRole('button',{name:'TURN',exact:true}).click();
+  await expect(odds).toHaveCount(2);
+  expect(await odds.allTextContents()).not.toEqual(flop);
+  await page.getByRole('button',{name:'Về đầu',exact:true}).click();
+  await expect(faces).toHaveCount(0);
+  await expect(odds).toHaveCount(0);
+});
 test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
   await page.setViewportSize({width:1088,height:900});
   await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&play=1&autoplay=0');
@@ -29,7 +62,7 @@ test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
   for(const width of [320,390]){
     await page.setViewportSize({width,height:950});
     await expect(table.locator('.lotus-board-slot')).toHaveCount(3);
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await table.screenshot({path:`output/n8-preview/timeline-${width}.png`});
   }
 });
@@ -55,5 +88,9 @@ test('worker returns exact backdoor equity and the outs label without blocking c
   await expect(page.getByText('Runner-runner',{exact:true})).toBeVisible();
   const percent=page.locator('.lotus-equity strong').first();
   expect(parseFloat(await percent.innerText())).toBeGreaterThan(0);
+  const badge=await percent.locator('..').boundingBox();
+  const table=await page.locator('[data-lotus-table]').boundingBox();
+  expect(badge!.y).toBeGreaterThanOrEqual(table!.y);
+  expect(badge!.y+badge!.height).toBeLessThanOrEqual(table!.y+table!.height);
   await page.locator('[data-lotus-table]').screenshot({path:'output/n8-preview/equity-runner-390.png'});
 });
