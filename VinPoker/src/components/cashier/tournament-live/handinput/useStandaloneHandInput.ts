@@ -29,6 +29,7 @@ import {
   readResumeCards,
   type ResumeActionRow,
 } from "./resumeHand";
+import {resumeUndo} from "./resumeUndo";
 import { computePotBreakdown, contributionsFromActions, toSidePotsJson } from "@/lib/tracker-poker/potEngine";
 import { actorView } from "@/lib/tracker-poker/handFlow";
 import {
@@ -292,7 +293,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   }, [startScope, user?.id, tournamentId, tableReloadAttempt]);
   const [selectedActorId, setSelectedActorId] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<
-    { players: PlayerState[]; actions: ActionRecord[]; currentStreet: Street; nextActionOrder: number }[]
+    { players: PlayerState[]; actions: ActionRecord[]; currentStreet: Street; nextActionOrder: number; expectedId?:string }[]
   >([]);
   const [sentCommunityStreets, setSentCommunityStreets] = useState<Set<Street>>(new Set());
   const [persistedBoardCount, setPersistedBoardCount] = useState(0);
@@ -2054,10 +2055,10 @@ export function useStandaloneHandInput(tournamentId: string) {
           .single(),
         supabase
           .from("hand_actions")
-          .select("player_id, action_type, action_amount, action_order, street")
+          .select("id, player_id, action_type, action_amount, action_order, street")
           .eq("hand_id", targetOrphan.id)
           .order("action_order", { ascending: true }),
-        supabase.from("hand_players").select("player_id, entry_number, hole_cards")
+        supabase.from("hand_players").select("player_id, entry_number, hole_cards, starting_stack")
           .eq("hand_id", targetOrphan.id),
       ]));
       if (!isCurrent()) return false;
@@ -2127,10 +2128,16 @@ export function useStandaloneHandInput(tournamentId: string) {
       setNextActionOrder(nextActionOrderFrom(rows));
       setSentCommunityStreets(sent);
       setPersistedBoardCount(communityCount);
+      const seedsMatch=players.length===cardResult.data?.length && players.every(p=>
+        cardResult.data?.some(s=>s.player_id===p.player_id && s.entry_number===p.entry_number && s.starting_stack===p.starting_stack));
+      const checkpoints=seedsMatch && !Object.keys(resumedCards).length
+        ? resumeUndo(players,rows,communityCount).map(({index,...checkpoint})=>({...checkpoint,actions:rebuiltActions.slice(0,index)}))
+        : [];
       setUndoStack([]);
       setSelectedActorId(null);
       if (!await claimHandLock(hand.id)) return false;
       if (!isCurrent()) return false;
+      setUndoStack(checkpoints);
       setPlayerHoleCards(resumedCards);
       holeCardsBroadcastRef.current = Object.keys(resumedCards).length > 0;
       const contenders = rebuiltPlayers.filter(player => !player.is_folded);
@@ -2821,6 +2828,9 @@ export function useStandaloneHandInput(tournamentId: string) {
         if (!current()) return stale;
         const sourceRevision = (handResult.data as unknown as { source_revision?: unknown } | null)?.source_revision;
         const actionId = actionResult.data?.id;
+        const checkpoint=undoStack[undoStack.length-1];
+        if(checkpoint?.expectedId && checkpoint.expectedId!==actionId)
+          return {ok:false,error:"Hành động cuối đã đổi. Tải lại bàn trước khi hoàn tác."};
         if (handResult.error || actionResult.error || typeof sourceRevision !== "number"
           || !Number.isSafeInteger(sourceRevision) || sourceRevision < 1 || typeof actionId !== "string") {
           return { ok: false, error: "Không xác minh được action cuối và phiên bản máy chủ." };

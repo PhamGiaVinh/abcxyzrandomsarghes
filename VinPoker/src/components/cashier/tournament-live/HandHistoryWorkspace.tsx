@@ -1330,6 +1330,7 @@ export function HandHistoryWorkspace({
               />
               {SERVER_CORRECTION_PREVIEW_ENABLED && resettleView && (
                 <ResettlePreview
+                  tournamentId={tournamentId}
                   view={resettleView}
                   busy={resettleBusy}
                   confirmationBlocked={!!correctionRecovery.message}
@@ -1440,6 +1441,7 @@ export function HandHistoryWorkspace({
 // money-path parent owns the RPC calls; this only renders the engine's decision + the
 // per-player current→new chips, or the engine's Vietnamese block reason.
 export function ResettlePreview({
+  tournamentId,
   view,
   busy,
   confirmationBlocked = false,
@@ -1447,6 +1449,7 @@ export function ResettlePreview({
   onConfirm,
   onClose,
 }: {
+  tournamentId?:string;
   view: { result: ResettleForwardResult; targetHandId?: string; expectedEndingStacks?: ExpectedHandEndStack[];
     serverPreview?: { sourceRevision: number; sourceChainHash: string; outcomeHash: string; requestHash: string; actorId: string } };
   busy: boolean;
@@ -1468,6 +1471,12 @@ export function ResettlePreview({
         {blocked.hand_number != null && (
           <div className="text-[11px] text-muted-foreground">Ván lệch: #{blocked.hand_number}</div>
         )}
+        {blocked.conflict && <p className="rounded-lg bg-red-950/60 p-3 text-sm">
+          #{blocked.conflict.order} · {nameOf(blocked.conflict.playerId)} còn {blocked.conflict.available.toLocaleString("vi")},
+          cần {blocked.conflict.required.toLocaleString("vi")} · Thiếu {(blocked.conflict.required-blocked.conflict.available).toLocaleString("vi")} chip
+        </p>}
+        {blocked.hand_id && tournamentId && <a className="inline-flex min-h-11 items-center underline" target="_blank" rel="noopener noreferrer"
+          href={'/tracker/history?'+new URLSearchParams({t:tournamentId,hand:blocked.hand_id})}>Xem ván #{blocked.hand_number} trong tab mới</a>}
         {blocked.affected_player_ids.length > 0 && (
           <div className="text-[11px] text-muted-foreground">
             Người liên quan: {blocked.affected_player_ids.map(nameOf).join(", ")}

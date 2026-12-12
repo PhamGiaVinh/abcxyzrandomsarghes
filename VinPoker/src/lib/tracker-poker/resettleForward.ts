@@ -153,6 +153,7 @@ export interface ResettleBlock {
   ok: false;
   /** A blocked result is NEVER safe to write, partially or otherwise. */
   safeToWrite: false;
+  conflict?: { order: number; available: number; required: number; playerId: string };
   reason: ResettleBlockReason;
   hand_id: string | null;
   hand_number: number | null;
@@ -430,7 +431,21 @@ export function resettleForward(input: ResettleForwardInput): ResettleForwardRes
     );
 
     const div = detectStructuralDivergence({ hand: h, recordedRun, newRun, eliminatedSoFar });
-    if (div) return block(div.reason, h, div.affected_player_ids, divergenceMessage(div.reason, h));
+    if (div) {
+      const blocked=block(div.reason,h,div.affected_player_ids,divergenceMessage(div.reason,h));
+      const remaining=new Map(h.players.map(p=>[p.player_id,carried.get(p.player_id)??p.starting_stack]));
+      for(const action of [...h.actions].sort((a,b)=>a.action_order-b.action_order)){
+        const available=remaining.get(action.player_id);
+        if(available==null)break;
+        const required=action.action_amount;
+        if(required>available){
+          blocked.conflict={order:action.action_order,available,required,playerId:action.player_id};
+          break;
+        }
+        remaining.set(action.player_id,available-required);
+      }
+      return blocked;
+    }
 
     // Physically identical → the recorded net delta transfers verbatim onto the new baseline.
     for (const p of h.players) {

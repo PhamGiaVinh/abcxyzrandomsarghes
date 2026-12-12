@@ -1,3 +1,4 @@
+import {RepairDraft} from "./RepairDraft";
 import { useState } from "react";
 import { Undo2, Wrench } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -21,6 +22,7 @@ export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;dis
           <Button className="mt-2 w-full" disabled={disabled||!hook.canUndo} onClick={undo}>Hoàn tác hành động cuối</Button>
           {!hook.canUndo&&<p className="text-sm">Không còn bước có thể hoàn tác trên máy. Nếu đã tải lại, hãy báo Floor để đối chiếu.</p>}
         </section>
+        <RepairDraft key={JSON.stringify([hook.actions,hook.communityCards,hook.buttonSeat])} hook={hook}/>
         <section><h3 className="font-bold">Sửa board</h3>
           {rollback?<><Button className="mt-2 w-full" variant="outline" disabled={disabled||rollback.busy||!!rollback.disabledReason} onClick={()=>{setOpen(false);hook.handleStreetRollback()}}>Hoàn tác vòng {rollback.label} {rollback.progress}</Button>
           <p>{rollback.disabledReason??'Các hành động của vòng này sẽ được gỡ trước khi nhập lại bài.'}</p></>:<p>Chưa có vòng đủ điều kiện hoàn tác.</p>}
