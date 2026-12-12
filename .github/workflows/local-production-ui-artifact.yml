@@ -2,11 +2,13 @@ name: Local production UI artifact
 
 on:
   push:
-    branches: [codex/v12-current-source-composition]
+    branches: [codex/v12-current-source-composition, codex/fee-export-authority]
     paths:
       - .github/workflows/local-production-ui-artifact.yml
       - VinPoker/src/pages/OwnerDailyDigest.tsx
       - VinPoker/src/ops/digest/**
+      - VinPoker/src/components/admin/FeeRevenueDashboard.tsx
+      - VinPoker/src/components/admin/FeeRevenueDashboard.exportAuthority.test.tsx
   workflow_dispatch:
 
 permissions:
@@ -38,7 +40,7 @@ jobs:
       - name: Verify report retirement and remaining-club recovery
         env:
           NODE_ENV: test
-        run: npx vitest run src/ops/digest/OwnerDailyDigest.session.test.tsx --maxWorkers=1 --minWorkers=1
+        run: npx vitest run src/ops/digest/OwnerDailyDigest.session.test.tsx src/components/admin/FeeRevenueDashboard.exportAuthority.test.tsx --maxWorkers=1 --minWorkers=1
       - name: Type-check the actual application configuration
         run: npx tsc --noEmit -p tsconfig.app.json --pretty false
       - name: Build normal production assets for the local TEST gateway
