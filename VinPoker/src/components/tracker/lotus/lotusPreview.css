@@ -177,6 +177,13 @@
   }
 }
 .lotus-outs-panel { background:#310e13; color:#f7e5ba; border-color:#a58147; }
+@container (max-width: 345px) {
+  [data-detail=full] .lotus-seat { --portrait: calc(var(--pod-width) * .51); }
+  [data-skin=lotus][data-detail=full] .table-center-logo { font-size: 11px; line-height: 1; }
+  .lotus-seat:is([data-physical-seat="4"], [data-physical-seat="5"], [data-physical-seat="6"]) .lotus-equity {
+    top: 100%;
+  }
+}
 .lotus-outs-panel p { margin:4px 0 8px; font-size:12px; }
 .lotus-pot-groups { display: flex; max-width: 54cqi; overflow-x: auto; align-items: center; gap: clamp(4px, 1.3cqi, 16px); }
 .lotus-pot-group { flex: none; display: flex; align-items: center; gap: 2px; padding: 1px 2px; color: #f9d17d; border-bottom: 1px solid transparent; border-radius: 5px; font-size: clamp(10px, 1.6cqi, 18px); }
