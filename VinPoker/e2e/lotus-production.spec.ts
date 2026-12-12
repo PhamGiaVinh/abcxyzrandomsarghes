@@ -20,3 +20,20 @@ for(const width of [320,390,1088]){
   await expect(table.locator('.lotus-card-back')).toHaveCount(18);
  });
 }
+for(const width of [320,390,1088])test('dealer marker remains clear at each physical seat '+width,async({page})=>{
+ await page.setViewportSize({width,height:850});
+ for(let button=1;button<=9;button++){
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=allin-sidepots&seats=9&buttonSeat='+button);
+  const table=page.locator('[data-lotus-table]');
+  const marker=table.getByRole('img',{name:'Nút dealer, ghế '+button});
+  await expect(marker).toHaveCount(1);
+  const conflict=await table.evaluate(el=>{
+    const marker=el.querySelector('.lotus-dealer')!.getBoundingClientRect();
+    return [...el.querySelectorAll('[data-read-zone],.lotus-hand-card,.lotus-seat-state')].some(node=>{
+      const b=node.getBoundingClientRect();
+      return Math.min(marker.right,b.right)-Math.max(marker.left,b.left)>1&&Math.min(marker.bottom,b.bottom)-Math.max(marker.top,b.top)>1;
+    });
+  });
+  expect(conflict,'dealer at seat '+button).toBe(false);
+ }
+});

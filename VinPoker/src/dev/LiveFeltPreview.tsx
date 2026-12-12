@@ -169,7 +169,7 @@ function LiveFeltPreviewContent() {
       showdownResult={frame.showdownResult}
       formatBB={formatBB}
       portrait={orientation ? orientation === "portrait" : undefined}
-      buttonSeat={hand.button_seat}
+      buttonSeat={params.has('buttonSeat') ? Number(params.get('buttonSeat')) : hand.button_seat}
       viewerLayout={viewerLayout}
       viewerAmountsInBB={viewerLayout}
       compact={compact}

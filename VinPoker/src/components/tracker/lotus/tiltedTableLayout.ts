@@ -4,9 +4,19 @@ export type Point = {
 };
 // Between the plates and the board on a narrow panel, allow one labelled wager per seat.
 const compactLotusBets: Record<number, Point> = {
-    1: { x: 41, y: 75 }, 2: { x: 27.5, y: 60.5 }, 3: { x: 27.5, y: 48 },
+    1: { x: 41, y: 75 }, 2: { x: 30.5, y: 60.5 }, 3: { x: 27.5, y: 48 },
     4: { x: 30, y: 36.3 }, 5: { x: 50, y: 36.3 }, 6: { x: 70, y: 36.3 },
-    7: { x: 72.5, y: 48 }, 8: { x: 72.5, y: 60.5 }, 9: { x: 59, y: 75 },
+    7: { x: 72.5, y: 48 }, 8: { x: 69.5, y: 60.5 }, 9: { x: 59, y: 75 },
+};
+const compactDealerPoints: Record<number, Point> = {
+    1:{x:44.5,y:88}, 2:{x:2.3,y:59.5}, 3:{x:2.3,y:25},
+    4:{x:39,y:36}, 5:{x:60,y:36}, 6:{x:61,y:36},
+    7:{x:97.5,y:25}, 8:{x:97.5,y:58}, 9:{x:55.5,y:88},
+};
+const wideDealerPoints: Record<number, Point> = {
+    1:{x:41,y:87}, 2:{x:20,y:69}, 3:{x:20,y:31},
+    4:{x:39,y:26}, 5:{x:59,y:26}, 6:{x:61,y:26},
+    7:{x:80,y:31}, 8:{x:80,y:69}, 9:{x:59,y:87},
 };
 export function tiltedTableLayout(w: number, mini = false, skin: 'tilted' | 'lotus' = 'tilted') {
     const narrow = w < 640;
@@ -26,7 +36,7 @@ export function tiltedTableLayout(w: number, mini = false, skin: 'tilted' | 'lot
     }
     const bets = compactLotus ? compactLotusBets : Object.fromEntries(Object.entries(seats).map(([id, p]) =>
         [id, { x: 50 + (p.x - 50) * .66, y: 50 + (p.y - 50) * .64 }])) as Record<number, Point>;
-    return { h, narrow, seats, bets, surface: { left: 2, top: (h - sh) / 2 / h * 100, width: 96, height: sh / h * 100 }, board: { x: 50, y: 48 }, pot: { x: 50, y: compactLotus ? 62 : 59 }, logo: { x: 50, y: 39 }, pod: compactLotus ? Math.min(80, w * .207) : narrow ? Math.min(76, w * .24) : Math.min(154, w * .138) };
+    return { h, narrow, seats, bets, dealer: compactLotus ? compactDealerPoints : wideDealerPoints, surface: { left: 2, top: (h - sh) / 2 / h * 100, width: 96, height: sh / h * 100 }, board: { x: 50, y: 48 }, pot: { x: 50, y: compactLotus ? 62 : 59 }, logo: { x: 50, y: 39 }, pod: compactLotus ? Math.min(80, w * .207) : narrow ? Math.min(76, w * .24) : Math.min(154, w * .138) };
 }
 export const at = (p: Point) => ({ left: p.x + '%', top: p.y + '%', transform: 'translate(-50%,-50%)' });
 

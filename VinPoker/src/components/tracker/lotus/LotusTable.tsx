@@ -38,7 +38,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
  },[]);
  useEffect(()=>{
    const el=ref.current;
-   if(!el)return;
+   if(!el || typeof ResizeObserver==='undefined')return;
    const observer=new ResizeObserver(()=>setWidth(el.clientWidth));
    observer.observe(el);setWidth(el.clientWidth);
    return ()=>observer.disconnect();
@@ -46,7 +46,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
  const layout=tiltedTableLayout(width,thumbnail,'lotus');
  const cardWidth=thumbnail?15:layout.narrow?Math.min(32,width*.059):Math.min(60,width*.052);
  const seats=Object.fromEntries(Object.entries(layout.seats).map(([id,p])=>[id,{l:p.x,t:p.y}]));
- const button= data.buttonSeat!=null?layout.seats[data.buttonSeat]:null;
+ const button= data.buttonSeat!=null?layout.dealer[data.buttonSeat]:null;
  const runout=data.replayRunoutPresentation;
  const award=runout?.phase==='pot_award' && data.showdownPresentation?.enabled
    ? data.showdownPresentation.potLayers[runout.potAwardIndex??0] : null;
@@ -73,11 +73,11 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
    <div className="tilted-pot" data-read-zone="pot" style={at(layout.pot)}>{pot}</div>
    {data.seats.map(seat=>layout.seats[seat.seat_number]&&<LotusPlayerSeat key={seat.seat_number} seat={seat}
      style={at(layout.seats[seat.seat_number])} thumbnail={thumbnail} reveal
-     hideCards={data.hideHoleCards} hideUnrecorded={data.hideUnrecordedHoleCards}
+     hideCards={data.hideHoleCards || (thumbnail && seat.is_folded == null)} hideUnrecorded={data.hideUnrecordedHoleCards}
      formatAmount={formatAmount} onSelect={data.onSeatClick?()=>data.onSeatClick!(seat.seat_number):undefined}
      onAmountClick={data.onAmountClick}/>)}
    {button&&<div className="lotus-dealer" role="img" aria-label={'Nút dealer, ghế '+data.buttonSeat}
-     style={at({x:50+(button.x-50)*.79,y:50+(button.y-50)*.79})}><LotusSeal/></div>}
+     style={at(button)}><LotusSeal/></div>}
    {!thumbnail&&data.seats.map(seat=>{
      const bet=seat.display_committed_bet??seat.current_bet??0;
      const point=layout.bets[seat.seat_number];

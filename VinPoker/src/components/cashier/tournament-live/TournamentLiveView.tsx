@@ -1,4 +1,3 @@
-import {SPECTATOR_LOTUS_ENABLED} from '@/lib/featureFlags';
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
 import { createLivePresentationQueue } from "@/lib/tracker-poker/livePresentationQueue";
 import { lazy, Suspense } from 'react';
@@ -2334,10 +2333,10 @@ function TournamentLiveViewContent({
             </div>
           ) : (
             <LiveFelt
-              skin={spectator && SPECTATOR_LOTUS_ENABLED ? "lotus" : "classic"}
+              skin={spectator && FEATURES.spectatorLotusTable ? "lotus" : "classic"}
               onSeatClick={spectator ? seatNumber => { const seat = viewerFeltProps.seats.find(s => s.seat_number === seatNumber); if (seat) setHudPlayerId(seat.player_id); } : undefined}
               {...viewerFeltProps}
-              buttonSeat={spectator && SPECTATOR_LOTUS_ENABLED && !isReplay
+              buttonSeat={spectator && FEATURES.spectatorLotusTable && !isReplay
                 ? publicButton?.scope === readScope && publicButton.hand === handId ? publicButton.seat : null
                 : viewerFeltProps.buttonSeat}
               portrait={orientationOverride ? orientationOverride === "portrait" : undefined}

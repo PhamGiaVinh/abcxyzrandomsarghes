@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.
    * ON 2026-08-10 at the owner's explicit request so club Owners can open the read-only

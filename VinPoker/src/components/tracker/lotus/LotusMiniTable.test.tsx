@@ -5,6 +5,18 @@ import type {PublicTableSnapshot} from '@/components/cashier/tournament-live/vie
 const table:PublicTableSnapshot={tableId:'t',tableSessionId:'s',name:'TEST',handId:null,handNumber:null,
  buttonSeat:null,street:null,board:null,pot:null,smallBlind:100,bigBlind:200,players:[],trackerState:'waiting'};
 describe('Lotus thumbnail',()=>{
+ it('keeps live hole-card backs and the public action status',()=>{
+  const player={entryId:'e',playerId:'p',entryNumber:1,seatNumber:1,name:'Player',avatarUrl:null,stack:1000,holeCards:[],isFolded:false,isAllIn:true};
+  const html=renderToStaticMarkup(<LotusMiniTable table={{...table,trackerState:'live',players:[player]}}/>);
+  expect(html.match(/class="lotus-card-back"/g)).toHaveLength(2);
+  expect(html).toContain('data-action="all_in"');
+ });
+ it('does not invent private cards for a completed snapshot',()=>{
+  const player={entryId:'e',playerId:'p',entryNumber:1,seatNumber:1,name:'Player',avatarUrl:null,stack:null,holeCards:[],isFolded:false};
+  const html=renderToStaticMarkup(<LotusMiniTable table={{...table,trackerState:'last_completed',bigBlind:null,players:[player]}}/>);
+  expect(html).not.toContain('class="lotus-card-back"');
+  expect(html).toContain('>—<');
+ });
  it('keeps the public waiting state and hides an unknown dealer',()=>{
   const html=renderToStaticMarkup(<LotusMiniTable table={table}/>);
   expect(html).toContain('Đang chờ ván bài');

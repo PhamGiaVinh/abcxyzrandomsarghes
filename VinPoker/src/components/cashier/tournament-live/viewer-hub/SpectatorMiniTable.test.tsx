@@ -1,7 +1,7 @@
 import {describe,expect,it,vi} from 'vitest';
 vi.mock('@/lib/featureFlags',async(importOriginal)=>{
  const original=await importOriginal<typeof import('@/lib/featureFlags')>();
- return {...original,SPECTATOR_LOTUS_ENABLED:false};
+ return {...original,FEATURES:{...original.FEATURES,spectatorLotusTable:false}};
 });
 import {renderToStaticMarkup} from 'react-dom/server';
 import {SpectatorMiniTable} from './SpectatorMiniTable';

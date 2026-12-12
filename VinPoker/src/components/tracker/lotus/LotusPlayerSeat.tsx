@@ -40,7 +40,7 @@ export function LotusPlayerSeat({ seat, style, thumbnail, hideCards, hideUnrecor
 }) {
   const allIn = Boolean(seat.is_all_in && !seat.is_folded);
   const hasPublicCards = Boolean(seat.hole_cards?.some(Boolean));
-  const dealt = (!thumbnail || hasPublicCards) && !hideCards && !seat.is_folded && (!hideUnrecorded || hasPublicCards);
+  const dealt = !hideCards && !seat.is_folded && (!hideUnrecorded || hasPublicCards);
   const expanded = dealt && (allIn || (reveal && hasPublicCards));
   const faceCards = expanded ? seat.hole_cards : undefined;
   const state = seat.is_folded ? 'folded' : allIn ? 'all-in' : 'active';
@@ -58,6 +58,9 @@ export function LotusPlayerSeat({ seat, style, thumbnail, hideCards, hideUnrecor
         </span>)}
       </div>}
       {!thumbnail && state !== 'active' && <span className="lotus-seat-state">{allIn ? 'ALL IN' : 'FOLD'}</span>}
+      {thumbnail && (seat.is_folded || seat.is_all_in || seat.last_action_type) && <span className="lotus-seat-state" data-action={seat.is_folded?'fold':seat.is_all_in?'all_in':seat.last_action_type}>
+        {seat.is_folded?'FOLD':seat.is_all_in?'ALL IN':seat.last_action_type?.replaceAll('_',' ').toUpperCase()}
+      </span>}
     </div>
     <div className="lotus-seat-label" data-read-zone="seat">
       <PlateFrame/>

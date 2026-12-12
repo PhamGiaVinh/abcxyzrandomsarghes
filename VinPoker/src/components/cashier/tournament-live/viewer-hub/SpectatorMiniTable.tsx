@@ -1,5 +1,5 @@
+import { FEATURES } from '@/lib/featureFlags';
 import { useTranslation } from 'react-i18next';
-import { SPECTATOR_LOTUS_ENABLED } from '@/lib/featureFlags';
 import { LotusMiniTable } from '@/components/tracker/lotus/LotusMiniTable';
 import { PokerCard, CardBack } from '../PokerVisuals';
 import { PotChips } from '../ChipStack';
@@ -17,7 +17,7 @@ export function SpectatorMiniTable({ table, appearance, onPlayerSelect }: { tabl
   const playersBySeat = new Map(table.players.map(player => [player.seatNumber, player]));
   const latestActor = table.latestAction ? table.players.find(player => player.playerId === table.latestAction?.playerId && player.entryNumber === table.latestAction.entryNumber) : null;
   const unit = useViewerAmountUnit();
-  if (SPECTATOR_LOTUS_ENABLED) return <LotusMiniTable table={table} appearance={appearance} onPlayerSelect={onPlayerSelect}/>;
+  if (FEATURES.spectatorLotusTable) return <LotusMiniTable table={table} appearance={appearance} onPlayerSelect={onPlayerSelect}/>;
   const amount = (value: number | null | undefined) => formatViewerAmount(value, table.bigBlind, unit);
   const stateLabel = table.trackerState === 'waiting' ? 'Đang chờ ván bài'
     : table.trackerState === 'inactive' ? 'Bàn chưa hoạt động'
