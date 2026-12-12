@@ -88,5 +88,9 @@ test('worker returns exact backdoor equity and the outs label without blocking c
   await expect(page.getByText('Runner-runner',{exact:true})).toBeVisible();
   const percent=page.locator('.lotus-equity strong').first();
   expect(parseFloat(await percent.innerText())).toBeGreaterThan(0);
+  const badge=await percent.locator('..').boundingBox();
+  const table=await page.locator('[data-lotus-table]').boundingBox();
+  expect(badge!.y).toBeGreaterThanOrEqual(table!.y);
+  expect(badge!.y+badge!.height).toBeLessThanOrEqual(table!.y+table!.height);
   await page.locator('[data-lotus-table]').screenshot({path:'output/n8-preview/equity-runner-390.png'});
 });
