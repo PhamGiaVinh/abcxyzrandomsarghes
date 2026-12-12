@@ -721,7 +721,7 @@ const ConfirmHistoryTab = ({ cashierOnlyUserId }: { cashierOnlyUserId: string | 
   return <ScopedHistoryTab key={[user.id, epoch, cashierOnlyUserId].join(":")} actorId={user.id} cashier={!!cashierOnlyUserId} />;
 };
 
-async function historyScope(actorId: string, cashier: boolean) {
+async function stakingReadScope(actorId: string, cashier: boolean) {
   const identity = await supabase.auth.getUser();
   if (identity.error || identity.data.user?.id !== actorId) throw Error("HISTORY_ACCESS");
   if (!cashier) {
@@ -823,7 +823,7 @@ const ScopedHistoryTab = ({ actorId, cashier }: { actorId: string; cashier: bool
     };
     const timer = window.setTimeout(fail, 12000);
     try {
-      const before = await historyScope(actorId, cashier);
+      const before = await stakingReadScope(actorId, cashier);
       if (generation.current !== id) return;
       if (mode === "check") {
         if (before) setRows(old => old.filter(r => r.club_id && before.has(r.club_id)));
@@ -831,7 +831,7 @@ const ScopedHistoryTab = ({ actorId, cashier }: { actorId: string; cashier: bool
       }
       const fresh = await readHistory(before);
       if (generation.current !== id) return;
-      const after = await historyScope(actorId, cashier);
+      const after = await stakingReadScope(actorId, cashier);
       if (generation.current !== id) return;
       const visible = after ? fresh.filter(r => r.club_id && after.has(r.club_id)) : fresh;
       setRows(visible);
@@ -1835,15 +1835,71 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Hoàn tất",
 };
 
-const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { currentUserId: string; isSuperAdmin: boolean; cashierOnlyUserId?: string | null }) => {
+async function readReleaseRows(scope: Set<string> | null) {
+  let q = supabase
+    .from("staking_deals")
+    .select("id, club_id, player_id, backer_id, buy_in_amount_vnd, percentage_sold, filled_percent, markup, result_prize_vnd, backer_payout_vnd, player_payout_vnd, platform_fee_vnd, platform_percent_fee, platform_archive_fee, result_proof_url, placement, result_entered_at, result_data, override_data, status, completed_at")
+    .in("status", RELEASE_STATUSES as any)
+    .order("result_entered_at", { ascending: true, nullsFirst: false });
+  if (scope) q = q.in("club_id", [...scope]);
+  const { data, error } = await q;
+  if (error || !data) throw Error("RELEASE_READ");
+  const list = (data as unknown as (ReleaseDeal & { club_id: string | null })[])
+    .filter(d => !scope || (d.club_id && scope.has(d.club_id)));
+
+  const ids = Array.from(new Set([
+    ...list.map((d) => d.player_id),
+    ...list.map((d) => d.backer_id).filter(Boolean) as string[],
+  ]));
+  const dealIds = list.map((d) => d.id);
+
+  const [{ data: profs, error: profileError }, { data: reqs, error: requestError }] = await Promise.all([
+    ids.length ? supabase.from("profiles").select("user_id, display_name").in("user_id", ids) : Promise.resolve({ data: [] as any[], error: null }),
+    dealIds.length
+      ? supabase.from("staking_release_requests").select("*").in("deal_id", dealIds)
+      : Promise.resolve({ data: [] as any[], error: null }),
+  ]);
+  if (profileError || requestError || !profs || !reqs) throw Error("RELEASE_DETAILS");
+  const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
+
+  const reqList = (reqs ?? []) as ReleaseRequest[];
+  const requesterIds = Array.from(new Set(reqList.map((r) => r.requested_by_admin_id)));
+  const { data: requesterProfs, error: requesterError } = requesterIds.length
+    ? await supabase.from("profiles").select("user_id, display_name").in("user_id", requesterIds)
+    : { data: [] as any[], error: null };
+  if (requesterError || !requesterProfs) throw Error("RELEASE_REQUESTER");
+  const rMap = new Map<string, any>((requesterProfs ?? []).map((p: any) => [p.user_id, p]));
+
+  const reqMap = new Map<string, ReleaseRequest>();
+  for (const r of reqList) {
+    reqMap.set(r.deal_id, { ...r, requester: rMap.get(r.requested_by_admin_id) ?? null });
+  }
+  const deals = list.map((d) => ({
+    ...d,
+    player: pMap.get(d.player_id) ?? null,
+    backer: d.backer_id ? pMap.get(d.backer_id) ?? null : null,
+  }));
+  return { deals, requests: reqMap };
+}
+
+type ReleaseProps = { currentUserId: string; isSuperAdmin: boolean; cashierOnlyUserId?: string | null };
+
+const ReleaseTab = (props: ReleaseProps) => {
+  const { user, session } = useAuth();
+  const epoch = sessionReadEpoch(session);
+  if (!epoch || user?.id !== props.currentUserId || (!props.isSuperAdmin && props.cashierOnlyUserId !== user.id)) return null;
+  return <ScopedReleaseTab key={[user.id, epoch, props.cashierOnlyUserId].join(":")} {...props} />;
+};
+
+const ScopedReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: ReleaseProps) => {
   const { t } = useTranslation();
-  const STATUS_LABEL_I18N: Record<string, string> = {
+  const STATUS_LABEL_I18N = useMemo<Record<string, string>>(() => ({
     result_entered: t("stakingAdmin.release.statusResultEntered"),
     result_verified: t("stakingAdmin.release.statusResultVerified"),
     release_requested: t("stakingAdmin.release.statusReleaseRequested"),
     cosigned: t("stakingAdmin.release.statusCosigned"),
     completed: t("stakingAdmin.release.statusCompleted"),
-  };
+  }), [t]);
   const [rows, setRows] = useState<ReleaseDeal[]>([]);
   const [requests, setRequests] = useState<Map<string, ReleaseRequest>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -1856,66 +1912,133 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
   const [viewMode, setViewMode] = useState<"scan" | "list">("scan");
   const [scanInput, setScanInput] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    let allowedClubIds: string[] | null = null;
-    if (cashierOnlyUserId) {
-      const { data: myClubs } = await supabase.rpc("cashier_club_ids", { _user_id: cashierOnlyUserId });
-      allowedClubIds = ((myClubs ?? []) as any[]).map((r: any) => (typeof r === "string" ? r : r.cashier_club_ids ?? r)).filter(Boolean);
-      if (allowedClubIds.length === 0) { setRows([]); setRequests(new Map()); setLoading(false); return; }
+  const exportRelease = useCallback((rows: ReleaseDeal[]) => {
+    exportToExcel(
+      rows,
+      [
+        { header: "Deal ID", get: (d) => d.id },
+        { header: "Player", get: (d) => d.player?.display_name ?? "" },
+        { header: "Backer", get: (d) => d.backer?.display_name ?? "" },
+        { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
+        { header: "% bán", get: (d) => Number(d.percentage_sold) },
+        { header: "Markup", get: (d) => Number(d.markup) },
+        { header: "Prize (VND)", get: (d) => d.result_prize_vnd == null ? null : Number(d.result_prize_vnd) },
+        { header: "Backer payout (VND)", get: (d) => d.backer_payout_vnd == null ? null : Number(d.backer_payout_vnd) },
+        { header: "Player payout (VND)", get: (d) => d.player_payout_vnd == null ? null : Number(d.player_payout_vnd) },
+        { header: "Placement", get: (d) => d.placement ?? "" },
+        { header: "Trạng thái", get: (d) => STATUS_LABEL_I18N[d.status] ?? d.status },
+        { header: "Nhập kết quả lúc", get: (d) => formatExcelDate(d.result_entered_at) },
+        { header: "Hoàn tất lúc", get: (d) => formatExcelDate(d.completed_at) },
+      ],
+      "release-history",
+      "Release",
+    );
+  }, [STATUS_LABEL_I18N]);
+
+  const [failed, setFailed] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+  const generation = useRef(0);
+  const busy = useRef(false);
+  const alive = useRef(false);
+  const previousScope = useRef<Set<string> | null>(null);
+  const closeDetails = useCallback(() => {
+    setProofView(null);
+    setVerifyDeal(null);
+    setRequestDeal(null);
+    setCosignReq(null);
+    setExecuteReq(null);
+    setEffectRequest(null);
+    setScanInput("");
+  }, []);
+
+  const load = useCallback(async (mode: "read" | "check" | "export" = "read") => {
+    if (!alive.current || (mode === "check" && busy.current)) return;
+    const id = ++generation.current;
+    const current = () => id === generation.current;
+    busy.current = true;
+    if (mode !== "check") {
+      setLoading(true);
+      setFailed(false);
+      setRows([]);
+      setRequests(new Map());
     }
-    let q = supabase
-      .from("staking_deals")
-      .select("id, player_id, backer_id, buy_in_amount_vnd, percentage_sold, filled_percent, markup, result_prize_vnd, backer_payout_vnd, player_payout_vnd, platform_fee_vnd, platform_percent_fee, platform_archive_fee, result_proof_url, placement, result_entered_at, result_data, override_data, status, completed_at")
-      .in("status", RELEASE_STATUSES as any)
-      .order("result_entered_at", { ascending: true, nullsFirst: false });
-    if (allowedClubIds) q = q.in("club_id", allowedClubIds);
-    const { data, error } = await q;
-    if (error) { toast.error(error.message); setLoading(false); return; }
-    const list = (data ?? []) as unknown as ReleaseDeal[];
-
-    const ids = Array.from(new Set([
-      ...list.map((d) => d.player_id),
-      ...list.map((d) => d.backer_id).filter(Boolean) as string[],
-    ]));
-    const dealIds = list.map((d) => d.id);
-
-    const [{ data: profs }, { data: reqs }] = await Promise.all([
-      ids.length ? supabase.from("profiles").select("user_id, display_name").in("user_id", ids) : Promise.resolve({ data: [] as any[] }),
-      dealIds.length
-        ? supabase.from("staking_release_requests").select("*").in("deal_id", dealIds)
-        : Promise.resolve({ data: [] as any[] }),
-    ]);
-    const pMap = new Map<string, any>((profs ?? []).map((p: any) => [p.user_id, p]));
-
-    const reqList = (reqs ?? []) as ReleaseRequest[];
-    const requesterIds = Array.from(new Set(reqList.map((r) => r.requested_by_admin_id)));
-    const { data: requesterProfs } = requesterIds.length
-      ? await supabase.from("profiles").select("user_id, display_name").in("user_id", requesterIds)
-      : { data: [] as any[] };
-    const rMap = new Map<string, any>((requesterProfs ?? []).map((p: any) => [p.user_id, p]));
-
-    const reqMap = new Map<string, ReleaseRequest>();
-    for (const r of reqList) {
-      reqMap.set(r.deal_id, { ...r, requester: rMap.get(r.requested_by_admin_id) ?? null });
+    const retire = () => {
+      if (!current()) return;
+      generation.current++;
+      busy.current = false;
+      closeDetails();
+      setFailed(true);
+      setLoading(false);
+      setRows([]);
+      setRequests(new Map());
+      setSubscribed(false);
+    };
+    const timer = window.setTimeout(retire, 12000);
+    try {
+      const before = await stakingReadScope(currentUserId, !!cashierOnlyUserId);
+      if (!current()) return;
+      if (before?.size === 0) return retire();
+      const narrowed = before && previousScope.current && [...previousScope.current].some(club => !before.has(club));
+      if (mode === "check" && !narrowed) return;
+      if (narrowed) {
+        closeDetails();
+        setRows([]);
+        setRequests(new Map());
+        setLoading(true);
+      }
+      const { deals, requests } = await readReleaseRows(before);
+      if (!current()) return;
+      const after = await stakingReadScope(currentUserId, !!cashierOnlyUserId);
+      if (!current()) return;
+      if (after?.size === 0) return retire();
+      if (before && after && [...before].some(club => !after.has(club))) closeDetails();
+      const visible = deals.filter(d => !after || (d.club_id && after.has(d.club_id)));
+      const ids = new Set(visible.map(d => d.id));
+      previousScope.current = after;
+      setRequests(new Map([...requests].filter(([dealId]) => ids.has(dealId))));
+      setRows(visible);
+      setSubscribed(true);
+      if (mode === "export" && visible.length) exportRelease(visible);
+    } catch {
+      retire();
+    } finally {
+      window.clearTimeout(timer);
+      if (current()) {
+        busy.current = false;
+        setLoading(false);
+      }
     }
-    setRequests(reqMap);
-    setRows(list.map((d) => ({
-      ...d,
-      player: pMap.get(d.player_id) ?? null,
-      backer: d.backer_id ? pMap.get(d.backer_id) ?? null : null,
-    })));
-    setLoading(false);
-  }, [cashierOnlyUserId]);
+  }, [currentUserId, cashierOnlyUserId, closeDetails, exportRelease]);
 
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    const ch = supabase.channel("admin-release")
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => load())
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_release_requests" }, () => load())
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
+  useLayoutEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+      generation.current++;
+    };
   }, [load]);
+
+  useLayoutEffect(() => {
+    if (!subscribed) return;
+    let active = true;
+    const refresh = () => { if (active) void load(); };
+    const check = () => { if (active) void load("check"); };
+    const channel = supabase.channel("admin-release")
+      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "staking_release_requests" }, refresh)
+      .subscribe();
+    const interval = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+      void supabase.removeChannel(channel);
+    };
+  }, [load, subscribed]);
 
   const copyId = (id: string) => { navigator.clipboard.writeText(id); toast.success(t("stakingAdmin.copyId")); };
 
@@ -1946,32 +2069,14 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
 
   return (
     <>
-      <div className="flex items-center justify-between mb-3">
+      {failed && <p role="alert">Không thể xác minh quyền hoặc tải dữ liệu giải ngân. Hãy thử làm mới.</p>}
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
         <p className="text-sm text-muted-foreground">{t("stakingAdmin.release.summary", { n: rows.length })}</p>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => exportToExcel(
-            rows,
-            [
-              { header: "Deal ID", get: (d) => d.id },
-              { header: "Player", get: (d) => d.player?.display_name ?? "" },
-              { header: "Backer", get: (d) => d.backer?.display_name ?? "" },
-              { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
-              { header: "% bán", get: (d) => Number(d.percentage_sold) },
-              { header: "Markup", get: (d) => Number(d.markup) },
-              { header: "Prize (VND)", get: (d) => Number(d.result_prize_vnd ?? 0) },
-              { header: "Backer payout (VND)", get: (d) => Number(d.backer_payout_vnd ?? 0) },
-              { header: "Player payout (VND)", get: (d) => Number(d.player_payout_vnd ?? 0) },
-              { header: "Placement", get: (d) => d.placement ?? "" },
-              { header: "Trạng thái", get: (d) => STATUS_LABEL_I18N[d.status] ?? d.status },
-              { header: "Nhập kết quả lúc", get: (d) => formatExcelDate(d.result_entered_at) },
-              { header: "Hoàn tất lúc", get: (d) => formatExcelDate(d.completed_at) },
-            ],
-            "release-history",
-            "Release",
-          )}>
+          <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => load("export")}>
             <Download className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.exportExcel")}
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
+          <Button size="sm" variant="outline" onClick={() => load()}><RefreshCw className="w-3.5 h-3.5 mr-1" /> {t("stakingAdmin.refresh")}</Button>
           <Button size="sm" variant={viewMode === "scan" ? "default" : "outline"} onClick={() => setViewMode(viewMode === "scan" ? "list" : "scan")}>
             {viewMode === "scan" ? t("stakingAdmin.release.viewList") : t("stakingAdmin.release.viewScan")}
           </Button>
@@ -2002,7 +2107,7 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
         </div>
       )}
 
-      {viewMode === "list" && (loading ? (
+      {viewMode === "list" && !failed && (loading ? (
         <Skeleton className="h-64 rounded-xl" />
       ) : rows.length === 0 ? (
         <div className="text-center py-12 rounded-xl border border-dashed border-border bg-card/30 text-sm text-muted-foreground">
@@ -2027,8 +2132,6 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
             <TableBody>
               {rows.map((d) => {
                 const req = requests.get(d.id);
-                const prize = Number(d.result_prize_vnd ?? 0);
-                const backerCalc = Number(d.backer_payout_vnd ?? Math.round((prize * d.percentage_sold) / 100));
                 return (
                   <TableRow key={d.id}>
                     <TableCell>
@@ -2041,8 +2144,8 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
                     <TableCell className="text-right text-xs">
                       {formatVND(d.buy_in_amount_vnd)} <span className="text-muted-foreground">/ {d.percentage_sold}% × {Number(d.markup).toFixed(2)}</span>
                     </TableCell>
-                    <TableCell className="text-right font-semibold">{formatVND(prize)}</TableCell>
-                    <TableCell className="text-right font-semibold text-success">{formatVND(backerCalc)}</TableCell>
+                    <TableCell className="text-right font-semibold">{d.result_prize_vnd == null ? "—" : formatVND(d.result_prize_vnd)}</TableCell>
+                    <TableCell className="text-right font-semibold text-success">{d.backer_payout_vnd == null ? "—" : formatVND(d.backer_payout_vnd)}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={STATUS_PILL[d.status] ?? ""}>
                         {STATUS_LABEL[d.status] ?? d.status}
@@ -2095,7 +2198,7 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
       ))}
 
       <Dialog open={!!proofView} onOpenChange={(o) => !o && setProofView(null)}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl" aria-describedby={undefined}>
           <DialogHeader><DialogTitle>Ảnh kết quả</DialogTitle></DialogHeader>
           {proofView && <img src={proofView} alt="proof" className="w-full max-h-[75vh] object-contain rounded-lg" />}
         </DialogContent>
