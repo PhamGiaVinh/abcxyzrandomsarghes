@@ -99,6 +99,7 @@ function LiveFeltPreviewContent() {
   const [motionEvents, setMotionEvents] = useState<TableMotionEvent[]>([]);
   const motionHandKey = hand.hand_id ?? fixture;
   const handleFrame = (f: ReplayFrame, source: string) => {
+    if (f.spectatorProgress) {setFrame(f);return;}
     const boardN = f.displayCards.filter(Boolean).length;
     const fx = deriveReplayPlaybackFx({
       prevIndex: prevFxRef.current.index,
@@ -144,11 +145,13 @@ function LiveFeltPreviewContent() {
       )
     : null;
 
+  const equityPreview=params.get('equity')==='runner';
   const felt = (
     <LiveFelt
       skin={params.get("design") === "production-lotus" ? "lotus" : "classic"}
       hideHoleCards={play && frame.holeCardsDealt === false}
-      seats={frame.seats.map(seat => ({ ...seat,
+      seats={frame.seats.map((seat,i) => ({ ...seat,
+        ...(equityPreview?{is_all_in:i<2,is_folded:i>=2,hole_cards:i===0?['As','Ks']:i===1?['Qd','Qh']:undefined,net_won:null,pot_winner:false}:{}),
         ...(params.get('stress') === '1' ? { display_name: `Nguyễn Hoàng Minh Anh · ${seat.seat_number}`, chip_count: 123456789012 } : {}),
         ...(params.has('allbets') ? { is_folded: false, current_bet: 1000000, display_committed_bet: 1000000 } : {}),
       }))}
@@ -160,9 +163,9 @@ function LiveFeltPreviewContent() {
           )
         : undefined}
       lastActorId={frame.lastActorId}
-      displayCards={frame.displayCards.map((card, index) => runout && index >= runout.visibleBoardCount ? "" : card)}
+      displayCards={(equityPreview?['Qc','7s','2d','','']:frame.displayCards).map((card, index) => runout && index >= runout.visibleBoardCount ? "" : card)}
       potSize={frame.potSize}
-      potBreakdown={frame.potBreakdown}
+      potBreakdown={equityPreview?null:frame.potBreakdown}
       multiTableUnresolved={false}
       handNumber={hand.hand_number}
       latestAction={frame.latestAction}
@@ -176,11 +179,12 @@ function LiveFeltPreviewContent() {
       tableFx={tableFx}
       collectCommittedChips={frame.index === frames.length - 1 && hand.actions.some((action) => action.action_type === "all_in")}
       bestFiveFocus={visiblePresentation.enabled ? visiblePresentation.focus : null}
-      showdownPresentation={visiblePresentation.enabled ? visiblePresentation : null}
+      showdownPresentation={!equityPreview && visiblePresentation.enabled ? visiblePresentation : null}
       bestFiveFocusPhase={replayRunoutFocusPhase(staticPayoutPresentation?.phase ?? null)}
       replayRunoutPhase={staticPayoutPresentation?.phase ?? null}
       replayRunoutPresentation={staticPayoutPresentation}
       dealSound={!muted}
+      spectatorProgress={frame.spectatorProgress}
       motionSpeed={motionSpeed}
       motionEnabled={play && tableFx}
       motionHandKey={motionHandKey}
@@ -192,7 +196,7 @@ function LiveFeltPreviewContent() {
 
   if (params.get("design") === "production-lotus") return <main className="lotus-preview" data-dev-livefelt-preview>
     <TrackerVisualStyles/><div className="lotus-preview__panel">{felt}</div>
-    {play && <ReplayScrubber hand={hand} onFrame={handleFrame} trackBets={viewerLayout && compact}/>}
+    {play && <ReplayScrubber hud soundMuted={muted} hand={hand} onFrame={handleFrame} trackBets={viewerLayout && compact} onRunoutPresentation={setRunout} onPlayingChange={setPlaying}/> }
   </main>;
   if (lotus) {
     const change = (key: string, value: string) => setParams(prev => {

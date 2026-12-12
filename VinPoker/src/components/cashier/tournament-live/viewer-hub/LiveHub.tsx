@@ -1,3 +1,4 @@
+import '@/components/tracker/lotus/lotusPreview.css';
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
 // Public "Live Poker Event Hub" shell (Viewer Event Hub).
 // Composes the hub header + stats bar around the spectator content. Presentational
@@ -307,7 +308,7 @@ function LiveHubContent({
   const panelValue = realtimeEnabled && activeTab === "photos" ? "updates" : viewerTabToPanel(activeTab);
 
   return (
-    <div data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
+    <div data-lotus-viewer={FEATURES.spectatorLotusTable || undefined} data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
       <LiveHubHeader
         title={title}
         clubName={clubName}

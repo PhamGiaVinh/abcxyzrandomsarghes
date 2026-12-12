@@ -1,3 +1,8 @@
+// Pins the complete classic rollback controller; Lotus transport is covered separately.
+vi.mock('@/lib/featureFlags', async importOriginal => {
+ const original=await importOriginal<typeof import('@/lib/featureFlags')>();
+ return {...original,FEATURES:{...original.FEATURES,spectatorLotusTable:false}};
+});
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { buildFixtureHand } from "@/dev/livefeltFixtures";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -49,7 +54,7 @@ it("plays SB, ante and BB before dealing two rounds to eight players", () => {
 });
 
 it("shows the exact verified History result only at the end without treating it as settlement proof", () => {
-  render(<ReplayScrubber hand={hand} onFrame={vi.fn()} hud />);
+  render(<ReplayScrubber hand={hand} onFrame={vi.fn()} viewerAmountUnit="chips" hud />);
   expect(screen.queryByTestId("replay-history-verified-result")).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle("Tới cuối (showdown)"));
   expect(screen.getByTestId("replay-history-verified-result")).toHaveTextContent("Player One");
@@ -64,7 +69,7 @@ it("shows a verified full refund at the end without inventing a pot winner", () 
       { playerId: "player-2", potAward: 0, refund: 0, netDelta: 0 }],
     pots: [], refunds: [{ playerId: "player-1", amount: 100, sourceActionId: "bb-action" }], handRanks: [],
   } };
-  render(<ReplayScrubber hand={refundHand} onFrame={vi.fn()} hud />);
+  render(<ReplayScrubber hand={refundHand} onFrame={vi.fn()} viewerAmountUnit="chips" hud />);
   expect(screen.queryByTestId("replay-full-refund")).not.toBeInTheDocument();
   fireEvent.click(screen.getByTitle("Tới cuối (showdown)"));
   expect(screen.getByTestId("replay-full-refund")).toHaveTextContent("Player One");

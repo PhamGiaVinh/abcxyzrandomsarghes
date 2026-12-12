@@ -225,6 +225,7 @@ const GEO_COMPACT_PORTRAIT = {
 };
 
 export interface LiveFeltProps {
+  spectatorProgress?: import('@/lib/tracker-poker/spectatorTimeline').SpectatorProgress;
   skin?: "classic" | "lotus";
   onAmountClick?: () => void;
   /** Active seats already positioned for the table on view. */
@@ -439,7 +440,9 @@ export function LiveFelt(props: LiveFeltProps) {
   const displayedStack = (seat: SeatInfo): number => {
     if (!viewerLayout || !showdownPresentation?.enabled || seat.payout_starting_stack == null
       || !Number.isFinite(seat.payout_starting_stack) || seat.payout_starting_stack < 0) return seat.chip_count;
-    const completedCount = settlementPayoutPhase === "pot_award"
+    const completedCount = props.spectatorProgress?.kind === "result"
+      ? (props.spectatorProgress.potIndex ?? 0) + (props.spectatorProgress.elapsed >= 840 ? 1 : 0)
+      : settlementPayoutPhase === "pot_award"
       ? (replayRunoutPresentation?.potAwardIndex ?? 0) + (awardArrived ? 1 : 0)
       : settlementPayoutPhase === "static" || !replayRunoutPresentation
         ? showdownPresentation.potLayers.length : 0;
@@ -737,7 +740,7 @@ export function LiveFelt(props: LiveFeltProps) {
         display_committed_bet: settlementPayoutSequenceActive ? 0 : seat.display_committed_bet,
       };
     });
-    const winnerSeats = (settlementPayoutPhase === "static" || (settlementPayoutPhase === "pot_award" && awardArrived)) && showdownPresentation?.enabled
+    const winnerSeats = (!props.spectatorProgress || props.spectatorProgress.elapsed >= 840) && (settlementPayoutPhase === "static" || (settlementPayoutPhase === "pot_award" && awardArrived)) && showdownPresentation?.enabled
       ? seats.filter(seat => showdownPresentation.potLayers[activePotLayerIndex]?.winnerPlayerIds.includes(seat.player_id)).map(seat => seat.seat_number)
       : [];
     return <LotusTable

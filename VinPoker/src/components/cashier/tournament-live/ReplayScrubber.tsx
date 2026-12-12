@@ -1,3 +1,5 @@
+import { FEATURES } from '@/lib/featureFlags';
+import { LotusReplayScrubber } from '@/components/tracker/lotus/LotusReplayScrubber';
 // Replay transport for a completed hand: street tabs, a timeline slider, play /
 // pause / step / speed controls, and a clickable action list. Self-contained —
 // owns step/play/speed state, builds frames from the hand, and pushes the
@@ -41,7 +43,8 @@ const STREET_LABELS: Record<string, string> = {
 
 export type ReplayFrameSource = "playback" | "scrub" | "jump";
 
-interface ReplayScrubberProps {
+export interface ReplayScrubberProps {
+  soundMuted?: boolean;
   hand: ReplayHand;
   onFrame: (frame: ReplayFrame, source: ReplayFrameSource) => void;
   /**
@@ -68,7 +71,7 @@ interface ReplayScrubberProps {
   onSelectedPotIndexChange?: (potIndex: number) => void;
 }
 
-export function ReplayScrubber({
+function ClassicReplayScrubber({
   hand,
   onFrame,
   hud = false,
@@ -631,4 +634,8 @@ export function ReplayScrubber({
       )}
     </div>
   );
+}
+
+export function ReplayScrubber(props: ReplayScrubberProps) {
+ return props.hud && FEATURES.spectatorLotusTable ? <LotusReplayScrubber {...props}/> : <ClassicReplayScrubber {...props}/>;
 }

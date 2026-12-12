@@ -1,3 +1,8 @@
+// Pins the complete classic rollback controller; Lotus transport is covered separately.
+vi.mock('@/lib/featureFlags', async importOriginal => {
+ const original=await importOriginal<typeof import('@/lib/featureFlags')>();
+ return {...original,FEATURES:{...original.FEATURES,spectatorLotusTable:false}};
+});
 // B1 (liveReplayHud → ReplayScrubber `hud`) — the RPT-style replay HUD. Pins:
 // hud absent → byte-identical scrubber (no HUD bar / tabs / jump-to-end); hud →
 // BB/POT bar uses the HAND's OWN blind, TÓM TẮT shows winner rows ±BB from

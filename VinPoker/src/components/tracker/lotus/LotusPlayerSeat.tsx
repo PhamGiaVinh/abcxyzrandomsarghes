@@ -1,4 +1,4 @@
-import { useId, type CSSProperties } from 'react';
+import { useId, type ReactNode, type CSSProperties } from 'react';
 import { formatStack, type LiveFeltProps } from '@/components/cashier/tournament-live/LiveFelt';
 import { PokerCard } from '@/components/cashier/tournament-live/PokerVisuals';
 import { PlayerSeatPlate, PlayerSeatPortrait } from '@/components/tracker/PlayerSeat';
@@ -27,7 +27,9 @@ function PlateFrame() {
 
 type Seat = LiveFeltProps['seats'][number];
 
-export function LotusPlayerSeat({ seat, style, thumbnail, dealIndex=-1, dealCount=0, speed=1, result, hideCards, hideUnrecorded, formatAmount = formatStack, onSelect, onAmountClick, reveal = false }: {
+export function LotusPlayerSeat({ seat, style, thumbnail, equity, progress, dealIndex=-1, dealCount=0, speed=1, result, hideCards, hideUnrecorded, formatAmount = formatStack, onSelect, onAmountClick, reveal = false }: {
+  equity?: ReactNode;
+  progress?: import('@/lib/tracker-poker/spectatorTimeline').SpectatorProgress;
   dealCount?:number;
   dealIndex?:number;
   speed?:number;
@@ -49,14 +51,18 @@ export function LotusPlayerSeat({ seat, style, thumbnail, dealIndex=-1, dealCoun
   const faceCards = expanded ? seat.hole_cards : undefined;
   const state = seat.is_folded ? 'folded' : allIn ? 'all-in' : 'active';
   return <div className="tilted-seat lotus-seat" data-physical-seat={seat.seat_number}
-    data-result={result} data-seat-state={state} data-expanded={expanded} style={style}>
+    data-result={result} data-folded={seat.is_folded || undefined} data-seat-state={state} data-expanded={expanded} style={style}>
+    {equity}
     {onSelect && <button type="button" className="lotus-hud-target" onClick={onSelect} aria-label={'Thống kê '+seat.display_name}/>}
     <div className="lotus-seat-crest">
       <div className="lotus-portrait-window">
         <PlayerSeatPortrait name={seat.display_name} photo={seat.avatar_url} seat={seat.seat_number}/>
       </div>
       {dealt && <div className="lotus-hand" role="group" aria-label={faceCards?.some(Boolean) ? 'Bài công khai' : 'Hai lá úp'}>
-        {[0, 1].map(i => <span key={i} className="lotus-hand-card" data-arriving={dealIndex >= 0 || undefined} style={dealIndex >= 0 ? {animationDelay: ((i * dealCount + dealIndex) * 200 / speed + Math.max(80,260 / speed)) + "ms"} : undefined}>
+        {[0, 1].map(i => <span key={i} className="lotus-hand-card" data-arriving={!progress && dealIndex >= 0 || undefined} style={progress ? {
+            visibility:progress.kind==='deal' && progress.elapsed < (i*progress.dealSeats.length+progress.dealSeats.indexOf(seat.seat_number))*400+520 ? 'hidden' : undefined,
+            transform:progress.kind==='reveal' && progress.playerId===seat.player_id ? 'rotate('+ (i===0?-10:10)+'deg) perspective(350px) rotateY('+Math.max(0,90*(1-progress.elapsed/600))+'deg)' : undefined,
+          } : dealIndex >= 0 ? {animationDelay: ((i * dealCount + dealIndex) * 200 / speed + Math.max(80,260 / speed)) + "ms"} : undefined}>
           {faceCards?.[i] ? <PokerCard card={faceCards[i]} style={{width:'100%', height:'100%'}}/>
             : <span className="lotus-card-back" aria-hidden="true"/>}
         </span>)}

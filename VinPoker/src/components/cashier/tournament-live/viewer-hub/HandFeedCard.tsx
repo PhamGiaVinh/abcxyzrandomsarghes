@@ -19,6 +19,15 @@ import type { ReplayTarget } from "./replayTarget";
 function FeedBack(props: React.ComponentProps<typeof CardBack>) {
   return FEATURES.spectatorLotusTable ? <img alt="Bài úp" src={lotusBack} className={props.className ?? 'h-8 w-6 rounded'} /> : <CardBack {...props}/>;
 }
+export function lotusSummaryPlayers(item: HandFeedItem) {
+  const players=item.allPlayers??item.players;
+  if(!item.actions?.length)return players;
+  const folded=new Set(item.actions.filter(a=>a.actionType==='fold').map(a=>a.playerId));
+  const remaining=players.filter(p=>!folded.has(p.playerId));
+  if(remaining.length>1)return remaining;
+  const lastFold=[...item.actions].sort((a,b)=>b.actionOrder-a.actionOrder).find(a=>a.actionType==='fold')?.playerId;
+  return players.filter(p=>!folded.has(p.playerId)||p.isWinner||p.playerId===lastFold);
+}
 const TAG_META: Record<HandFeedTag, { label: string; cls: string }> = {
   all_in: { label: "ALL-IN", cls: "border-[#991B1B] bg-[#991B1B]/25 text-[#ff9b9b]" },
   big_pot: { label: "BIG POT", cls: "border-success/40 bg-success/15 text-success" },
@@ -127,7 +136,7 @@ export function HandFeedCard({ item, rpt = false, tableName, onViewHand, onShare
           </div>
 
           <div className="divide-y divide-border/35 rounded-xl bg-background/20 px-2">
-            {item.players.map((player) => {
+            {(FEATURES.spectatorLotusTable ? lotusSummaryPlayers(item) : item.players).map((player) => {
               const name = publicPlayerName(player.name, player.playerId, t("liveHub.handFeed.unknownPlayer", "Người chơi"));
               const showFinish = player.isEliminated && player.finishPosition != null && player.finishPosition > 0;
               return (

@@ -1,3 +1,4 @@
+import '@/components/tracker/lotus/lotusPreview.css';
 import { useEffect, useMemo, useState } from "react";
 import { LegacyScheduleEvidenceNote } from "@/components/LegacyScheduleEvidenceNote";
 import { Link, useNavigate } from "react-router-dom";
@@ -266,7 +267,7 @@ const Tournaments = () => {
   const selectFromMore = MORE_VIEWS.includes(view);
 
   return (
-    <div className="space-y-8">
+    <div data-lotus-schedule={FEATURES.spectatorLotusTable && view === "livetracker" || undefined} className="space-y-8">
       {/* Hero Section */}
       <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-background px-5 py-6 md:px-8 md:py-8">
         {/* Decorative glow effects */}
@@ -884,7 +885,7 @@ const LiveTrackerSection = () => {
   }
 
   return (
-    <div className="space-y-3">
+    <div data-lotus-list={FEATURES.spectatorLotusTable || undefined} className="space-y-3">
       {liveTournaments.map((t) => (
         <Card key={t.id} className="border border-success/20 bg-gradient-to-r from-card to-success/10 p-4 hover:border-success/40 transition-all">
           <div className="flex items-center justify-between gap-3 flex-wrap">
