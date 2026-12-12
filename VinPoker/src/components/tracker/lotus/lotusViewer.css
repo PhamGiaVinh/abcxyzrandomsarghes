@@ -1,5 +1,5 @@
 /* The brass controls and green readouts follow the spectator table's two materials. */
-[data-lotus-schedule], [data-lotus-viewer][data-viewer-shell] {
+[data-lotus-schedule], [data-lotus-viewer][data-viewer-shell], .lotus-viewer-nav {
   --lotus-brass: linear-gradient(160deg, #ffdc75, #e3a439 43%, #bc791c 73%, #eab247);
   --lotus-lacquer: linear-gradient(168deg, #63140f, #370706 56%, #260404);
   --lotus-edge: #a46932;

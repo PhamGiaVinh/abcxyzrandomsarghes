@@ -1,8 +1,9 @@
 import { lazy, useEffect, useState, useCallback } from "react";
-import { useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, House, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { BackButton } from "@/components/BackButton";
 import { LiveHub } from "@/components/cashier/tournament-live/viewer-hub/LiveHub";
@@ -16,6 +17,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 const TournamentLiveView = lazy(() => import("@/components/cashier/tournament-live/TournamentLiveView").then(module => ({default: module.TournamentLiveView})));
 
 const TournamentLiveTracker = () => {
+  const { t } = useTranslation();
   const { tournamentId } = useParams();
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -219,6 +221,14 @@ const TournamentLiveTracker = () => {
         <div className="flex items-center gap-3">
           <BackButton />
         </div>
+      )}
+      {FEATURES.liveViewerRPTShell && FEATURES.spectatorLotusTable && (
+        <nav className="lotus-viewer-nav" aria-label={t("liveHub.watch.viewer", "Trình xem ván đấu")}>
+          <BackButton className="lotus-viewer-nav-link" />
+          <Link to="/" className="lotus-viewer-nav-link">
+            <House size={16} aria-hidden="true" /> {t("common.home", "Trang chủ")}
+          </Link>
+        </nav>
       )}
 
       <LiveHub

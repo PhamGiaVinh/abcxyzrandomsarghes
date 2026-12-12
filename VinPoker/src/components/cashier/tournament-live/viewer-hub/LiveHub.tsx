@@ -15,9 +15,7 @@ import { useTournamentTableAppearance } from "@/components/tracker/useTournament
 import { cloneElement, isValidElement, Suspense, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { TrackerViewerCardProvider, TrackerCardStyleToggle } from "@/components/tracker/TrackerCardStyle";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
-import { BackButton } from "@/components/BackButton";
-import { Activity, History, Trophy, Layers3, Image as ImageIcon, ArrowLeft, Share2, X, Radio, Crown, House } from "lucide-react";
+import { Activity, History, Trophy, Layers3, Image as ImageIcon, ArrowLeft, Share2, X, Radio, Crown } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LiveHubHeader } from "./LiveHubHeader";
 import { LiveStatsBar } from "./LiveStatsBar";
@@ -312,12 +310,6 @@ function LiveHubContent({
 
   return (
     <div data-lotus-viewer={FEATURES.spectatorLotusTable || undefined} data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
-      {FEATURES.spectatorLotusTable && <nav className="lotus-viewer-nav" aria-label={t("liveHub.watch.viewer", "Trình xem ván đấu")}>
-        <BackButton className="lotus-viewer-nav-link" />
-        <Link to="/" className="lotus-viewer-nav-link">
-          <House size={16} aria-hidden="true"/> {t("common.home", "Trang chủ")}
-        </Link>
-      </nav>}
       <LiveHubHeader
         title={title}
         clubName={clubName}

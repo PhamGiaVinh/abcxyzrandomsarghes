@@ -104,15 +104,15 @@ test('pauses midway through the flop and resumes the same motion',async({page})=
   await page.getByRole('button',{name:'FLOP',exact:true}).click();
   await page.getByRole('button',{name:'Lùi 1 bước',exact:true}).click();
   await page.getByRole('button',{name:'Phát',exact:true}).click();
-  await page.waitForTimeout(240);
+  await expect(slots.first()).toHaveCSS('opacity','1');
+  await expect(slots.first()).not.toHaveCSS('transform','none');
   await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
   const frozen=await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform));
   await page.waitForTimeout(450);
   expect(await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).toEqual(frozen);
   await page.getByRole('button',{name:'2×',exact:true}).click();
   await page.getByRole('button',{name:'Phát',exact:true}).click();
-  await page.waitForTimeout(180);
-  expect(await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).not.toEqual(frozen);
+  await expect.poll(() => slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).not.toEqual(frozen);
 });
 test('worker returns exact backdoor equity and the outs label without blocking controls',async({page})=>{
   await page.setViewportSize({width:390,height:900});
