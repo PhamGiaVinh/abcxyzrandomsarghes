@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
+import { isFinanceReceiptRealtimeEnabled } from '@/lib/featureFlags';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { type PayrollStatusKey, type AgingBucketKey, PAYROLL_STATUS_META } from '@/lib/clubFinance';
 import { parseFinanceCore, financeRecord, financeNumber, financeRows, financeText, financeSessionReadEpoch, assertFinanceCalendarRange, assertFinanceCalendarScope } from '@/lib/financeSummaryRead';
@@ -102,11 +103,23 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
       if(current()) setState({context,loading:false,error:message,clubs:[],summary:null});
     }
   },[context,authLoading,user?.id,session?.access_token,from,to,clubFilter]);
+  // The report's verified scope supplies filters; change packets only invalidate
+  // the read. Money and authorization still come from the calendar RPC and RLS.
+  const receiptClubs=isFinanceReceiptRealtimeEnabled()&&state.context===context&&!state.error&&state.summary
+    ? [...new Set(state.clubs.filter(c=>clubFilter==='all'||c.id===clubFilter).map(c=>c.id)
+      .filter(id=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)))].sort().join(',') : '';
   useEffect(()=>{
     active.current=context;
-    const stop=startLiveReportRefresh(load);
+    const stop=startLiveReportRefresh(load,5000,receiptClubs?refresh=>{
+      const channel=supabase.channel(`finance-receipts:${user?.id}:${financeSessionReadEpoch(session)}:${from}:${to}:${clubFilter}`);
+      for(const club of receiptClubs.split(','))channel.on('postgres_changes',{
+        event:'INSERT',schema:'public',table:'finance_receipt_changes_v1',filter:`club_id=eq.${club}`,
+      },refresh);
+      channel.subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
+      return()=>{void supabase.removeChannel(channel);};
+    }:undefined);
     return()=>{stop();if(active.current===context) active.current=null;};
-  },[context,load]);
+  },[context,load,receiptClubs]);
   const visible=state.context===context?state:{loading:true,error:null,clubs:[],summary:null};
   return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload:load};
 }

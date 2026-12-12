@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { OwnerDailyDigestView, type OwnerDigestViewState } from "@/ops/digest/OwnerDailyDigestView";
 import {
   loadOwnerDailyDigestReport,
@@ -12,6 +13,10 @@ import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
   const { session } = useOpsAuth();
+  return <OpsOwnerDailyDigestSession key={sessionReadEpoch(session)} session={session} />;
+}
+
+function OpsOwnerDailyDigestSession({ session }: Pick<ReturnType<typeof useOpsAuth>, "session">) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const capabilities = useOpsCapabilities();

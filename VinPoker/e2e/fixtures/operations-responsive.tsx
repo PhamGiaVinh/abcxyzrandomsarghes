@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import "../../src/index.css";
 import "../../src/i18n";
 import { ClockPanel } from "../../src/components/cashier/tournament-live/ClockPanel";
-import { AuthProvider } from "../../src/hooks/useAuth";
+import { AuthProvider, useAuth } from "../../src/hooks/useAuth";
 import { PrizesPanel } from "../../src/components/cashier/tournament-live/viewer-hub/PrizesPanel";
 import { supabase } from "../../src/integrations/supabase/client";
 import { SupabaseClientProvider } from "../../src/integrations/supabase/SupabaseClientContext";
@@ -31,6 +31,13 @@ function TournamentCreateFixture() {
       clubs={[]} defaultClubId="e9100000-0000-4000-8000-000000000011" multiClub={false}
       lockMode="single" onCreated={() => setCreated(true)} />}
   </main></AuthProvider>;
+}
+
+function ScheduleUploadFixture() {
+  const { user, loading } = useAuth();
+  return <main className="mx-auto max-w-5xl p-4" data-fixture-actor={user?.id ?? "anonymous"}>
+    {!loading && <MediaClubSchedules />}<Toaster />
+  </main>;
 }
 
 function PlayerActionFixture() {
@@ -93,7 +100,7 @@ function Fixture() {
   const surface = new URLSearchParams(location.search).get("surface");
   if (surface === "legacy-schedule") return <main className="mx-auto max-w-5xl p-4"><MemoryRouter initialEntries={['/club/club-test']}><Routes><Route path="/club/:id" element={<ClubDetail />} /></Routes></MemoryRouter></main>;
   if (surface === "tournament-create") return <TournamentCreateFixture />;
-  if (surface === "schedule-upload") return <main className="mx-auto max-w-5xl p-4"><AuthProvider><MediaClubSchedules /><Toaster /></AuthProvider></main>;
+  if (surface === "schedule-upload") return <AuthProvider><ScheduleUploadFixture /></AuthProvider>;
   if (surface === "player-actions") return <PlayerActionFixture />;
   if (surface === "floor") return <FloorMobileFixture />;
   if (surface === "clock") return <VinPokerTournamentClock data={{

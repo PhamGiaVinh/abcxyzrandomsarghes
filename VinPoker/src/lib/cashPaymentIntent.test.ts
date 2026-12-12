@@ -2,6 +2,30 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,settleCashPaymentIntent,validateCashPaymentOutcome,resolveCashPaymentIntent,type CashPaymentIntent} from './cashPaymentIntent';
 const intent:CashPaymentIntent={actor_id:'e1120000-0000-4000-8000-000000000001',club_id:'e1120000-0000-4000-8000-000000000002',tournament_id:'e1120000-0000-4000-8000-000000000003',registration_id:'e1120000-0000-4000-8000-000000000004',amount:10000,request_id:'e1120000-0000-4000-8000-000000000005'};
 afterEach(()=>{localStorage.clear();vi.useRealTimers();});
+const manual={...intent,workflow:'manual_bank_record_v1',bank_account_id:'e1120000-0000-4000-8000-000000000011',bank_reference:'TEST-MANUAL-BANK',note:null} as unknown as CashPaymentIntent;
+const manualPayload={version:1,operation:'record',actor_id:intent.actor_id,club_id:intent.club_id,tournament_id:intent.tournament_id,registration_id:intent.registration_id,amount:intent.amount,request_id:intent.request_id,bank_account_id:'e1120000-0000-4000-8000-000000000011',bank_reference:'TEST-MANUAL-BANK',note:null};
+const manualMatch={...intent,workflow:'manual_bank_reconcile_v1',manual_receipt_id:'e1120000-0000-4000-8000-000000000013',bank_transaction_id:'e1120000-0000-4000-8000-000000000014',expected_token:'a'.repeat(32)} as unknown as CashPaymentIntent;
+const matchPayload={version:1,operation:'reconcile',actor_id:intent.actor_id,club_id:intent.club_id,request_id:intent.request_id,manual_receipt_id:'e1120000-0000-4000-8000-000000000013',bank_transaction_id:'e1120000-0000-4000-8000-000000000014',expected_token:'a'.repeat(32)};
+it.each([manual,manualMatch])('fences manual-bank operations with the same pending cash journal',value=>{
+ persistCashPaymentIntent(localStorage,value);expect(readCashPaymentJournal(localStorage,intent.actor_id,intent.club_id)?.intent).toEqual(value);
+ expect(()=>persistCashPaymentIntent(localStorage,intent)).toThrow('UNRESOLVED');
+});
+it.each([[manual,manualPayload],[manualMatch,matchPayload]])('dispatches the exact manual-bank native payload without journal-only metadata',async(value,payload)=>{
+ const rpc=vi.fn().mockResolvedValue({data:{ok:true,status:'unknown',intent:payload},error:null});
+ expect(await resolveCashPaymentIntent(rpc,value as CashPaymentIntent,'read')).toEqual({status:'unknown'});
+ expect(rpc).toHaveBeenCalledExactlyOnceWith('resolve_cashier_manual_bank_intent_v1',{p_intent:payload,p_action:'read'});
+});
+it('validates manual declaration identity, amount and original movement before settling',()=>{
+ const result={ok:true,manual_receipt_id:'e1120000-0000-4000-8000-000000000013',movement_id:'e1120000-0000-4000-8000-000000000015',amount:10000,payment_state:'paid',received:10000,remaining:0,reconciliation_state:'pending'};
+ expect(validateCashPaymentOutcome(manual,{ok:true,status:'recorded',intent:manualPayload,result}).status).toBe('recorded');
+ for(const change of[{amount:9999},{movement_id:null},{reconciliation_state:'reconciled'},{received:1},{remaining:-1}])expect(validateCashPaymentOutcome(manual,{ok:true,status:'recorded',intent:manualPayload,result:{...result,...change}})).toEqual({status:'unknown'});
+});
+it('validates the exact server candidate and reconciled receipt without inventing another movement',()=>{
+ const result={ok:true,manual_receipt_id:matchPayload.manual_receipt_id,bank_transaction_id:matchPayload.bank_transaction_id,amount:10000,reconciliation_state:'reconciled'};
+ expect(validateCashPaymentOutcome(manualMatch,{ok:true,status:'recorded',intent:matchPayload,result}).status).toBe('recorded');
+ expect(validateCashPaymentOutcome(manualMatch,{ok:true,status:'recorded',intent:matchPayload,result:{...result,bank_transaction_id:crypto.randomUUID()}})).toEqual({status:'unknown'});
+ expect(validateCashPaymentOutcome(manualMatch,{ok:true,status:'cancelled',intent:matchPayload,result:{ok:false,error:'manual_bank_intent_cancelled'}}).status).toBe('cancelled');
+});
 it('retains exact pending intent and prevents overwrite or stale settlement',()=>{
  persistCashPaymentIntent(localStorage,intent);
  expect(readCashPaymentJournal(localStorage,intent.actor_id,intent.club_id)?.intent).toEqual(intent);

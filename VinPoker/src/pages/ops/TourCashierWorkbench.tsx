@@ -8,7 +8,7 @@ import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 import { assertMutationOk } from "@/ops/opsMutations";
-import { OPS_TOUR_CASHIER_ENABLED,isCashierCashExpensePreviewEnabled } from "@/lib/featureFlags";
+import { OPS_TOUR_CASHIER_ENABLED,isCashierCashExpensePreviewEnabled,isCashierManualBankEnabled } from "@/lib/featureFlags";
 import { SeatReceiptDialog } from "@/components/tournament/seat/SeatReceiptDialog";
 import type { SeatReceiptData } from "@/components/tournament/seat/SeatReceipt";
 import { normalizeCashierScan } from "./cashierScan";
@@ -16,11 +16,12 @@ import { useOpsAuth } from '@/ops/auth/OpsAuthProvider';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,settleCashPaymentIntent,
-  resolveCashPaymentIntent,type CashPaymentIntent,type CashReturnDetails,type BankReturnDetails,type BankFundingDetails } from '@/lib/cashPaymentIntent';
+  resolveCashPaymentIntent,type CashPaymentIntent,type CashReturnDetails,type BankReturnDetails,type BankFundingDetails,type ManualBankDetails } from '@/lib/cashPaymentIntent';
 import CashierFundingSummary from '@/ops/finance/CashierFundingSummary';
 import { cashierFundingSummary, type CashierFundingSummaryData } from '@/ops/finance/cashierFundingContract';
 import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
 import CashierCashExpenseForm from '@/components/cashier/CashierCashExpenseForm';
+import CashierManualBankPanel from '@/components/cashier/CashierManualBankPanel';
 
 type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
@@ -596,9 +597,12 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       refresh();
     }finally{mutationLock.current=false;if(activeCashScope.current===scope)setBusy(false);}
   };
-  const runCashIntent=async(action:'record'|'read'|'cancel'|'retry',amount?:number,fundingIntentId?:string,returnDetails?:CashReturnDetails,bankDetails?:BankReturnDetails,bankFundingDetails?:BankFundingDetails)=>{
+  const runCashIntent=async(action:'record'|'read'|'cancel'|'retry',amount?:number,fundingIntentId?:string,returnDetails?:CashReturnDetails,bankDetails?:BankReturnDetails,bankFundingDetails?:BankFundingDetails,manualDetails?:ManualBankDetails)=>{
     if(action==='retry'&&(!bootstrapReady||!OPS_TOUR_CASHIER_ENABLED))return;
-    if(action==='record'&&(!bootstrapReady||!OPS_TOUR_CASHIER_ENABLED||(!returnDetails&&!bankDetails&&!worklist?.enabled)||(!bankDetails&&!bankFundingDetails&&!shift))){
+    if(action==='record'&&manualDetails&&(!isCashierManualBankEnabled()||!selected||selected.legacy_detail_missing
+      ||(manualDetails.workflow==='manual_bank_record_v1'&&selectedRegistration.state!=='open')))throw Error('manual_bank_unavailable');
+    if(action==='record'&&(!bootstrapReady||!OPS_TOUR_CASHIER_ENABLED||(!manualDetails&&!returnDetails&&!bankDetails&&!worklist?.enabled)||(!manualDetails&&!bankDetails&&!bankFundingDetails&&!shift))){
+      if(manualDetails)throw Error('manual_bank_unavailable');
       if(bankFundingDetails)throw Error('bank_funding_unavailable');return;
     }
     if(mutationLock.current||!cashReady||!user?.id||!clubId||!currentCashJournal||currentCashJournal.error){
@@ -613,12 +617,16 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         const saved=readCashPaymentJournal(localStorage,actor,club);
         if(action!=='record'){
           if(saved?.state!=='pending')throw new Error('CASH_JOURNAL_CHANGED');
-          if(action==='retry'&&saved.intent.workflow!=='v04_bank_return_v2'&&saved.intent.workflow!=='v04_bank_funding_v2')throw new Error('CASH_SCOPE_CHANGED');
+          if(action==='retry'&&saved.intent.workflow!=='v04_bank_return_v2'&&saved.intent.workflow!=='v04_bank_funding_v2'
+            &&saved.intent.workflow!=='manual_bank_record_v1'&&saved.intent.workflow!=='manual_bank_reconcile_v1')throw new Error('CASH_SCOPE_CHANGED');
+          if(action==='retry'&&saved.intent.workflow?.startsWith('manual_bank_')&&!isCashierManualBankEnabled())throw new Error('CASH_SCOPE_CHANGED');
           return saved.intent;
         }
         if(saved?.state==='pending')throw new Error('CASH_INTENT_UNRESOLVED');
         if(!tourId||!amount||!Number.isSafeInteger(amount)||amount<1||(!fundingIntentId&&!selected))throw new Error('CASH_SCOPE_CHANGED');
-        const next:CashPaymentIntent=fundingIntentId&&bankFundingDetails
+        const next:CashPaymentIntent=manualDetails
+          ? {...manualDetails,actor_id:actor,club_id:club,tournament_id:selected!.tournament_id,registration_id:selected!.id,amount,request_id:crypto.randomUUID()}
+          : fundingIntentId&&bankFundingDetails
           ? {workflow:'v04_bank_funding_v2',actor_id:actor,club_id:club,tournament_id:tourId,
             buyin_intent_id:fundingIntentId,amount,request_id:crypto.randomUUID(),...bankFundingDetails}
           : fundingIntentId&&bankDetails
@@ -639,6 +647,9 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       const result=await resolveCashPaymentIntent(client.rpc.bind(client) as unknown as Parameters<typeof resolveCashPaymentIntent>[0],intent,action==='retry'?'record':action);
       if(activeCashScope.current!==scope)return;
       if(result.status==='unknown'){
+        if(intent.workflow==='manual_bank_record_v1'||intent.workflow==='manual_bank_reconcile_v1'){
+          setError('Chưa xác minh được kết quả chuyển khoản. Không ghi thêm khoản thu; kiểm tra hoặc thử lại đúng yêu cầu đang chờ.');return;
+        }
         setError(intent.workflow==='v04_bank_funding_v2'?'Chưa xác minh được lệnh ghép khoản ngân hàng. Không thu thêm; kiểm tra hoặc ghi nhận lại cùng lệnh cũ.':intent.workflow==='v04_bank_return_v2'?'Chưa xác minh được ghi nhận ngân hàng. Không chuyển tiền lần nữa; kiểm tra hoặc ghi nhận lại cùng lệnh cũ.':intent.workflow==='v04_cash_return_v2'?'Chưa xác minh được khoản chi trước. Không trả tiền lần nữa; kiểm tra hoặc đóng yêu cầu chưa ghi nhận bằng nút bên trên.':'Chưa xác minh được khoản thu trước. Không thu lại; kiểm tra hoặc đóng yêu cầu chưa ghi nhận bằng nút bên trên.');return;
       }
       await navigator.locks.request(key,()=>{
@@ -647,6 +658,13 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       });
       if(activeCashScope.current!==scope)return;
       setCashJournal({scope,pending:null,error:null});
+      if(intent.workflow==='manual_bank_record_v1'||intent.workflow==='manual_bank_reconcile_v1'){
+        if(result.status==='rejected')setError(`Chuyển khoản bị từ chối: ${String(result.result.error)}`);
+        else setNotice(result.status==='cancelled'?'Đã đóng yêu cầu chuyển khoản chưa ghi nhận. Không xóa hoặc hoàn khoản đã thu.'
+          :intent.workflow==='manual_bank_reconcile_v1'?'Đã liên kết đối soát. Không ghi thêm khoản thu.'
+          :'Đã xác minh phiếu chuyển khoản. Trạng thái đối soát được tải lại từ máy chủ.');
+        requestVersion.current++;setSelected(null);setCashAmount('');setWorklist(null);refresh();return;
+      }
       if(result.status==='rejected')setError(`${intent.workflow==='v04_bank_funding_v2'?'Ghép khoản ngân hàng':intent.workflow==='v04_bank_return_v2'?'Ghi nhận ngân hàng':intent.workflow==='v04_cash_return_v2'?'Khoản chi':'Khoản thu'} bị từ chối: ${String(result.result.error)}`);
       else setNotice(result.status==='cancelled'
         ? intent.workflow==='v04_bank_funding_v2'?'Đã đóng lệnh ghép chưa ghi nhận. Không hủy khoản chuyển ngân hàng.':intent.workflow==='v04_cash_return_v2'?'Đã đóng yêu cầu trả tiền chưa ghi nhận. Không phát sinh khoản chi hoặc thu hồi tiền.':'Đã đóng yêu cầu chưa ghi nhận. Không xóa hoặc hoàn khoản tiền đã thu.'
@@ -679,11 +697,12 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const plainCashierUrl='/ops/cashier/tour?'+new URLSearchParams({club:clubId}).toString();
   if(invalidBooking)return <section role="alert" className="space-y-3 p-6 text-amber-200"><p>Liên kết từ chat không hợp lệ. Chưa chọn tour hoặc đăng ký để thu tiền.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>;
   return <div className="min-w-0 space-y-4 pb-8 text-[#eef5ef]">
-    {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang xem đúng đăng ký được chọn từ chat. Đây chỉ là đối chiếu; chưa ghi nhận khoản thu nào. Kiểm tra người chơi, tour và số tiền trước khi thao tác.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
+    {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang đối chiếu đăng ký được chọn từ chat. Kiểm tra người chơi, tour, khoản đã thu và số tiền còn lại trước khi thao tác. Không thu lại khoản đã xác nhận.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
     {currentCashJournal?.error&&<p role="alert" className="rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">{currentCashJournal.error}</p>}
     {currentCashJournal?.pending&&<section role="status" className="space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">
-      <p>{currentCashJournal.pending.workflow==='v04_bank_funding_v2'?`Lệnh ghép khoản ngân hàng ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu thêm hoặc tạo lệnh ghép khác.`:currentCashJournal.pending.workflow==='v04_bank_return_v2'?`Ghi nhận ngân hàng ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không chuyển tiền lần nữa.`:currentCashJournal.pending.workflow==='v04_cash_return_v2'?`Khoản chi ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không trả tiền lần nữa, kể cả khi đổi khách hoặc tải lại trang.`:<>Khoản thu {formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu lại, kể cả khi đổi khách hoặc tải lại trang.</>}</p>
+      <p>{currentCashJournal.pending.workflow?.startsWith('manual_bank_')?`Yêu cầu chuyển khoản ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không ghi thêm khoản thu.`:currentCashJournal.pending.workflow==='v04_bank_funding_v2'?`Lệnh ghép khoản ngân hàng ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu thêm hoặc tạo lệnh ghép khác.`:currentCashJournal.pending.workflow==='v04_bank_return_v2'?`Ghi nhận ngân hàng ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không chuyển tiền lần nữa.`:currentCashJournal.pending.workflow==='v04_cash_return_v2'?`Khoản chi ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không trả tiền lần nữa, kể cả khi đổi khách hoặc tải lại trang.`:<>Khoản thu {formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu lại, kể cả khi đổi khách hoặc tải lại trang.</>}</p>
       <div className="flex flex-wrap gap-2">
+        {currentCashJournal.pending.workflow?.startsWith('manual_bank_')&&<button type="button" disabled={mutationBusy||!bootstrapReady||!OPS_TOUR_CASHIER_ENABLED||!isCashierManualBankEnabled()} onClick={()=>void runCashIntent('retry')} className="min-h-11 rounded-lg border border-amber-300/40 px-3">Thử lại cùng lệnh chuyển khoản</button>}
         <button type="button" disabled={mutationBusy} onClick={()=>void runCashIntent('read')} className="min-h-11 rounded-lg border border-amber-300/40 px-3">{currentCashJournal.pending.workflow==='v04_bank_funding_v2'?'Kiểm tra ghép khoản ngân hàng':currentCashJournal.pending.workflow==='v04_bank_return_v2'?'Kiểm tra ghi nhận ngân hàng':currentCashJournal.pending.workflow==='v04_cash_return_v2'?'Kiểm tra khoản chi trước':'Kiểm tra khoản thu trước'}</button>
         {currentCashJournal.pending.workflow==='v04_bank_funding_v2'&&<button type="button" disabled={mutationBusy||!bootstrapReady||!OPS_TOUR_CASHIER_ENABLED} onClick={()=>void runCashIntent('retry')} className="min-h-11 rounded-lg border border-amber-300/40 px-3">Ghi nhận lại cùng lệnh ghép</button>}
         {currentCashJournal.pending.workflow==='v04_bank_return_v2'?<button type="button" disabled={mutationBusy} onClick={()=>void runCashIntent('retry')} className="min-h-11 rounded-lg border border-amber-300/40 px-3">Ghi nhận lại cùng lệnh ngân hàng</button>
@@ -879,6 +898,11 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
           <h2 className="break-words text-xl font-bold">{selected.player_name}</h2>
           <p className="mt-1 text-sm text-amber-200">Tour của lượt này: {selectedTourName}</p>
           <p className="mt-1 break-all font-mono text-xs text-[#a9baae]">{selected.reference_code}</p>
+          {isCashierManualBankEnabled()&&user&&<CashierManualBankPanel actorId={user.id} clubId={clubId} sessionEpoch={sessionReadEpoch(session)}
+            registration={selected} disabled={busy||!currentCashJournal||!!currentCashJournal.pending||!!currentCashJournal.error}
+            recordAllowed={selectedRegistration.state==='open'&&!selected.legacy_detail_missing}
+            rpc={(name,args)=>client.rpc(name as never,args as never)}
+            onSubmit={(amount,details)=>runCashIntent('record',amount,undefined,undefined,undefined,undefined,details)}/>}
           <div className="mt-5 space-y-2 rounded-xl border border-white/10 p-4 text-sm">
             <p className="flex justify-between gap-3"><span>Buy-in đã chốt</span><strong>{formatMoney(selected.total_pay)}</strong></p>
             <p className="flex justify-between gap-3"><span>Đã xác minh</span><strong>{selected.legacy_detail_missing ? "Thiếu chi tiết lịch sử" : formatMoney(selected.received)}</strong></p>

@@ -1188,6 +1188,710 @@
       "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261209223616_leaderboard_entry_generations_v1.rollback.sql",
       "recoverySha256": "bba99e992e07ada926a020fd86f5f2c3a0bf2daa464419aacd7ae6d87ed69b0b",
       "finalRuntimeCompositionQualified": false
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql",
+      "sha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f",
+      "role": "Exact original prize-drawer parent needed before canonical355 on the qualified empty AK capture; after original145 verified multi-day boundary. Preserves the captured movement CHECK while adding prize source. Not permission to replay on a catalog where it already exists."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210230949_captured_manual_bank_retry_v1.sql",
+      "sha256": "eff9191631601f4fe1c96f519795d49da5027c252f8c26f8d30863cf5e481aa1",
+      "holdPath": "VinPoker/supabase/maintenance/captured_manual_bank_retry_hold_v1.sql",
+      "holdSha256": "3a3daba043982937a182efb64d13174c49fb894c68aa5a945ab75dd3f815b5a3",
+      "role": "Exact LF-only captured227 parent and service-only metadata. Produces the normalized original227 definition required before canonical355. CRLF parents use immutable original227 instead; these two paths are exclusive. Guarded hold is for this exact intermediate retry body and refuses later V04/body variants."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210233040_captured_expense_scope_v1.sql",
+      "sha256": "42feeb5dac70b1c52fc5926e7c0f637c492ed4a31813a700eae1fdc99115e20c",
+      "holdPath": "VinPoker/supabase/maintenance/captured_expense_scope_hold_v1.sql",
+      "holdSha256": "e84b54012f795cbf27917dde33056a76ab151243cd92274b09efc73303674b4e",
+      "equivalentCanonicalVersion": "20270128000354",
+      "equivalentDefinitionSha256": "e8f7233ee2208354ea233fc540b1c2e9adea8d77e69b937c73c26ab036274a92",
+      "role": "Exact LF capture alternative to immutable354; complete original function definition and output preserved, stricter LF/owner/ACL/config guard. CRLF uses original354 instead; record this actual source/version, never a fabricated354 ledger row. Guarded hold blocks future calls without undoing expense/receipt facts and refuses later writer bodies."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261210235945_captured_payroll_storage_authority_v1.sql",
+      "sha256": "0badba3250258e802fc1de4b7922230abca1745e178c9bc328550ff749f531d4",
+      "equivalentStorageCanonicalVersion": "20270128000362",
+      "equivalentStorageDdlSha256": "9ae449016cccb0da2ebb83c6d49951b9fc8066c8760585eaf873cb8711dccc6a",
+      "purpose": "Exact LF helper-capture path for original362. Complete payroll ACL/policy/trigger DDL and postchecks unchanged; accepts only exact LF helper catalog8e050084c173f020b9c81c46501e9bff. Original CRLF path remains separate; record actual new version. No rollback to permissive financial writes."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211001604_captured_payroll_preview_parents_v1.sql",
+      "sha256": "15a7630419c9ee3eb6857c4a889bf6970e9d1d8822e2e490ccd615c747ce96f1",
+      "equivalentPreviewParents": [
+        {
+          "version": "20270128000140",
+          "path": "VinPoker/supabase/migrations/20270128000140_payroll_preview_private_defaults_v1.sql",
+          "sha256": "4c62befb6a1db4061c615c6e6837fc3c7caa12ca401adbbd4a1b287e92c86172"
+        },
+        {
+          "version": "20270128000141",
+          "path": "VinPoker/supabase/migrations/20270128000141_payroll_club_preview_tenant_v1.sql",
+          "sha256": "6e7703376bca39048a544577b9f2ac0feea4b61aa8c2d7b252a5a8a88c3d4432"
+        }
+      ],
+      "purpose": "Exact captured LF calculator parents for immutable140/141. Strict full metadata/owner/ACL guard; only club predecessor CRLF hash becomes its exact LF equivalent. Original default26/private-calculator and scoped-preview patches/grants preserved. Record actual new version, never old140/141 receipts; supports honest native166–169 ancestry."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211003142_captured_payroll_club_rpc_authority_v1.sql",
+      "sha256": "67085e85e372cdb493938377d9f27debf85489b68fb4c447606de87a54fbd9e9",
+      "equivalentRpcCanonicalVersion": "20270128000363",
+      "equivalentRpcReplacementSha256": "501972af1c3153d5d1b9bf453582d249394efc582359014f233a395e74faab85",
+      "purpose": "Exact LF capture successor to immutable363. Nine strict LF parent definitions with owner/ACL pins; original22 overload/catalog/storage checks retained. Complete original replacement definitions remain byte-identical. Fresh-only preflight refuses repeat or CRLF path; record actual version and preserve financial history/scoped access."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211005046_captured_pt_reader_club_authority_v1.sql",
+      "sha256": "5ebe254d4296a0cfc57ae091e47c302cf6d1835f250cc63ddbef6a7f947267f0",
+      "equivalentPtReaderCanonicalVersion": "20270128000364",
+      "equivalentPtReaderInstallerSha256": "c91c0c2cc7bff92930c6287a1806bdafdf941ebc2ae1f33bf4c2ea49fd1ae5ce",
+      "requiredPtBalanceParents": [
+        {
+          "path": "VinPoker/supabase/migrations/20261030092830_pt_attendance_cap_reservation_anchor_v1.sql",
+          "version": "20261030092830",
+          "sha256": "dbf04b9496ffec776cdbd97f786b71fb750693337d3e595d53353a9f6e653569"
+        },
+        {
+          "path": "VinPoker/supabase/migrations/20270128000319_dealer_pt_segment_exact_sum_v1.sql",
+          "version": "20270128000319",
+          "sha256": "4763a65e45451e2482a7573b83393807b3282397b2f083ea99c7482cb4b287b8"
+        }
+      ],
+      "purpose": "Exact LF364 capture path with fresh whole-reader owner/ACL/definition guard. Original helper/overload admission and complete scoped-reader installer preserved; no wage formula/history changes. Exact cap/reservation and319 parents required; record actual version, never old364 alias."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql",
+      "sha256": "707424b568057b9c3b49dfd87305e1d0bda9cf4c6ed06871159245cd319b457c",
+      "equivalentPtContextCanonicalVersion": "20270128000366",
+      "equivalentPtContextInstallerSha256": "4a0a8a3a6e60a106026a36e8c0c2c40b748656458a685993d490e2df12a054a5",
+      "requiredPtStatusReaderParent": {
+        "path": "VinPoker/supabase/migrations/20261030091334_pt_statement_request_readback_v1.sql",
+        "version": "20261030091334",
+        "sha256": "d3550bb1c071cc70ddf80b07599d20520b2c95f119b730b7a3390485aff295dc"
+      },
+      "purpose": "Exact LF366 actor-catalog path; fresh whole actor/reader owner/ACL/definition guard. Original admission and full coverage integrity installer remain unchanged. No money/history/intent mutation; record actual version, never old366 alias. Missing or mismatched linked settlement coverage fails closed."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211020916_captured_fnb_link_targets_v1.sql",
+      "sha256": "17ad76834c73238fbf0f82eced14af551079b0f7d34b2533afda5e8ebd1bc1d7",
+      "equivalentFnbLinkParentVersion": "20270128000280",
+      "equivalentFnbLinkParentPath": "VinPoker/supabase/migrations/20270128000280_fnb_canonical_link_targets_v1.sql",
+      "equivalentFnbLinkParentSha256": "e344766494695203068fade545342b14e2327bf839285587972a9bde19d2b77a",
+      "equivalentFnbLinkInstallerSha256": "63b36cc0bce6ff3084e7db195ffa4b08dbac8ec495bc6a695754c5a87df8d521",
+      "purpose": "Exact captured LF predecessor path for original280, required before unchanged canonical372. Full LF preimage owner/ACL/definition and overload pinned; original read-only canonical identity installer byte-identical. No business/history mutation; actual version only, never canonical280 alias."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211022245_captured_fnb_writer_ancestry_v1.sql",
+      "sha256": "b6a9b47776208816d36fdccfe05927132c58a326ec83b0409ba5ba1f9bae22b1",
+      "equivalentFnbWriterParents": [
+        {
+          "path": "VinPoker/supabase/migrations/20270128000150_fnb_create_intent_binding_v1.sql",
+          "version": "20270128000150",
+          "sha256": "056e3de1a2f9255c6960da55bbb9f25887bcbf31b41c2836301cf66bf251d690",
+          "replacements": [
+            {
+              "from": "2c43647785b69858333084e6537e12b5",
+              "to": "7772bb776608325bcb4670353799910e"
+            },
+            {
+              "from": "5612637b3eff7936febbe767d4423882",
+              "to": "bb79bae01e03e22275568e3e82d5e96d"
+            }
+          ]
+        },
+        {
+          "path": "VinPoker/supabase/migrations/20270128000278_fnb_order_event_integrity_v1.sql",
+          "version": "20270128000278",
+          "sha256": "db6ae642849b117a1c0c36ae373dfb6f57dc9a9aee2a057e2072143652d0f71c",
+          "replacements": [
+            {
+              "from": "c8d1b825e471fab2038c0552532dbc15",
+              "to": "fe4f51ebe8e48b29e5a404a03411d7e0"
+            },
+            {
+              "from": "7a40b0d5f0103b4dbcf7848079aca94b",
+              "to": "67dd05cdd7d8aeb7d475b2d2b412288a"
+            },
+            {
+              "from": "779c15e9a2763eb2c8b7b0c0aaea7206",
+              "to": "00dc4b91a52c19a7c8e5364b02808ad0"
+            }
+          ]
+        },
+        {
+          "path": "VinPoker/supabase/migrations/20270128000281_fnb_create_recovery_ordering_v1.sql",
+          "version": "20270128000281",
+          "sha256": "f2594f816985f96384c0e26c494b7e2ccb52891820f716fb1218a05164c72eae",
+          "replacements": [
+            {
+              "from": "60212b28a72941f81499d72d1aaa92f3",
+              "to": "50c88bd8c98caf24ab0fa3e06d1a632c"
+            }
+          ]
+        }
+      ],
+      "equivalentFnbWriterInstallerSha256": "33fa65667bf090dfc6e2b95e3347caa43385b003ee3bbedc2f1ef539c2ea2427",
+      "purpose": "Exact LF150/278/281 parent chain for later304/373; full five-writer owner/ACL/definition/overload admission. Original intent binding, private event gate, enum/timestamp repairs and replay-before-new-reference validation retained. No financial/order/history row mutation. Actual version only; later304/373 and classifier dependencies remain separately qualified."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211023434_captured_finance_event_day_parent_v1.sql",
+      "sha256": "cfbfcdacd03570ae65eb464f6ee6c3e57bdad5d2b69b7a5f1174ed0cd98da793",
+      "equivalentEventDayParentVersion": "20261029090402",
+      "equivalentEventDayParentPath": "VinPoker/supabase/migrations/20261029090402_finance_rake_event_day_recognition_v1.sql",
+      "equivalentEventDayParentSha256": "76cc13229a9e5e7e4ee34f5d4760a2db60b1d66e96a1212b3d2c1aa9d91c6a46",
+      "rawBodyPreimageReplacement": {
+        "from": "c8a6b9d7bc5778a771b42a3c60454270",
+        "to": "37a7bdc3acfbd7ad0e5f18d0c748c2bc"
+      },
+      "equivalentEventDayInstallerSha256": "9c7d17e9d206edcf5e5d153d0078dea36396c51736d3667f75d43da52ae1b9e9",
+      "purpose": "Exact capturedLF event-day parent; full finance metadata/preimage pinned, complete original patch retained. Required before original092203/092520/092756/100324/100837/102508 classifier chain and304/373. No repricing/history/payment writes; actual version only."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211031043_captured_floor_roster_read_parents_v1.sql",
+      "sha256": "9c420012118cb02dc7b8f24fff35cdfe7a1e87c35922b2d3179200ee14290a64",
+      "capturedFloorRosterReadParents": {
+        "wrapperSource": {
+          "path": "VinPoker/supabase/migrations/20270128000031_tournament_participation_current_scope_v1.sql",
+          "sha256": "493cea04355059ea2d023ac97c539cb79b1ba60a4fc3e4875f105417b65d150d",
+          "blockSha256": "678cf82db8e3c5062a4c3f2987d4f500d0824293748db321b5d7ea97d82c5249"
+        },
+        "displaySource": {
+          "path": "VinPoker/supabase/migrations/20270128000032_tournament_seat_display_preservation_v1.sql",
+          "sha256": "43c5720e052341fd281f72a9d6d68876e800b3ef31f05b5083bf03d43a2694b5",
+          "oldText": "COALESCE(NULLIF(p.display_name, ''), NULLIF(s.player_name, ''), s.player_id::text)",
+          "newText": "COALESCE(NULLIF(p.display_name, ''), NULLIF(s.player_name, ''), floor_private.tournament_entry_display_v1(s.entry_id,s.player_id,s.tournament_id,s.entry_number)->>'player_name', s.player_id::text)"
+        },
+        "installerSha256": "bfc3625585a51dc4e7fc509ffc6d9b5f268db88695462c5a08088e1a50f3979f",
+        "whole31And32NotApplied": true,
+        "existingPrivateParticipationAndDisplayHelpersPreserved": true
+      },
+      "purpose": "Scoped read-only ancestors for captured mixed schema: exact original31 public participation wrapper and original32 v5 display fallback expression; seven whole metadata/overload pins. Existing private helpers and all seat/chip/entry/writer/TV paths unchanged; do not claim full31/32 migration or aliases. Apply unchanged62 and380 only after exact post-v5/private guards pass."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql",
+      "sha256": "6d5255184e906ebb321261eba6ab404407b088f28ec69231d792589745489e0e",
+      "floorFastBustAuthority": {
+        "requiredOriginal345Parent": {
+          "path": "VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql",
+          "version": "20270128000345",
+          "sha256": "6a64cf4c2d4f54c980f046261aa8dabf02c2a601ade7f4393b612c9fcfa297a2"
+        },
+        "preNormalizedFullMd5": "4a85de9b27be3a9e3cd1fd6434933692",
+        "postNormalizedFullMd5": "89e005bbacf0fed080dfba623b2556f2",
+        "seams": [
+          " SELECT * INTO receipt FROM floor_private.floor_table_v3_existing_receipt(actor,'floor_operator_bust_seat_v1',p_request_id);",
+          " linked:=entry.id IS NOT NULL AND entry.tournament_id=tour.id AND entry.player_id=seat.player_id"
+        ],
+        "guards": [
+          " -- Current authority gates saved receipts after both receipt locks.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournaments authority_tour\n  WHERE authority_tour.id=p_tournament_id AND authority_tour.deleted_at IS NULL\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(actor,authority_tour.club_id)\n ) THEN\n  RETURN jsonb_build_object('ok',false,'error','actor_not_allowed');\n END IF;\n",
+          " -- Current authority gates writes after business-row locks.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournaments authority_tour\n  WHERE authority_tour.id=p_tournament_id AND authority_tour.deleted_at IS NULL\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(actor,authority_tour.club_id)\n ) THEN\n  RETURN jsonb_build_object('ok',false,'error','actor_not_allowed');\n END IF;\n"
+        ],
+        "pins": [
+          {
+            "signature": "public.get_floor_tournament_table_roster_v6(uuid)",
+            "hash": "3ec34514fd331fb6211629007c5af483",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\"",
+              "jit=off"
+            ]
+          },
+          {
+            "signature": "public.floor_bust_player_v3(uuid,bigint,bigint,integer,uuid,text)",
+            "hash": "bc1e7fa56b7d7f24dc02be506986189f",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_lock_receipt(uuid,text,uuid)",
+            "hash": "1eb5c322975f7c8b1ab836c4e0a6b579",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_existing_receipt(uuid,text,uuid)",
+            "hash": "b36883a4b7e4249af756400c2849cffc",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_save_receipt(uuid,text,uuid,text,jsonb)",
+            "hash": "908e103b6531f09540f4edb5d09e35ee",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_actor_is_tournament_operator(uuid,uuid)",
+            "hash": "31191a2691e30698d1e3c0126b223421",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          },
+          {
+            "signature": "floor_private.floor_table_v3_has_active_hand(uuid,uuid,uuid)",
+            "hash": "3690b2bb282936e44aba55d94203d83c",
+            "owner": "postgres",
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "config": [
+              "search_path=\"\""
+            ]
+          }
+        ],
+        "protectedLegacy382Required": true,
+        "original345NotModified": true
+      },
+      "purpose": "Exact original345 full source parent is required for absent v7 and fast-bust RPC. Restrictive forward patch rechecks current club authority/soft deletion after both receipt locks and after business-row locks. Preserve original chip/bust/receipt algorithms and protected382 canonical writer; original388 follows unchanged. No alias or partial345 migration claim."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql",
+      "sha256": "a112691b9314997c044b602bf36c5d489a0760add48be2160111d422ec2515d5",
+      "baggedReleaseAuthority": {
+        "requiredOriginalParents": [
+          {
+            "path": "VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql",
+            "sha256": "152fd39600028313ecd87ac10456158ff990e6beb645c9e6f89b7e55eb88b28a"
+          },
+          {
+            "path": "VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql",
+            "sha256": "2ee9e954a0b9564c8a35b7df8d2465ac5fd4f4848cb83efe4f89ebd2d3d127cb"
+          }
+        ],
+        "target": "public.release_bagged_flight_table_v1(uuid,uuid,bigint,text,integer,uuid)",
+        "seams": [
+          " SELECT * INTO v_prior FROM floor_private.floor_table_v3_existing_receipt(v_actor,'release_bagged_flight_table_v1',p_request_id);",
+          " SELECT count(*),sum(r.tracked_stack) INTO v_count,v_total"
+        ],
+        "guards": [
+          " -- Current authority and release gate after receipt lock before replay.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  WHERE authority_table.id=p_tournament_table_id AND authority_tour.deleted_at IS NULL\n   AND authority_tour.phase='flight'\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(v_actor,authority_tour.club_id)\n ) THEN RAISE EXCEPTION 'bagged_release_actor_or_scope_denied' USING ERRCODE='42501';END IF;\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  JOIN public.multi_day_package_release_v1 authority_gate ON authority_gate.id\n   AND authority_gate.enabled AND authority_tour.club_id=ANY(authority_gate.allowed_club_ids)\n  WHERE authority_table.id=p_tournament_table_id\n ) THEN RAISE EXCEPTION 'multi_day_package_release_off' USING ERRCODE='42501';END IF;\n",
+          " -- Current authority and release gate after business-row locks.\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  WHERE authority_table.id=p_tournament_table_id AND authority_tour.deleted_at IS NULL\n   AND authority_tour.phase='flight'\n   AND floor_private.floor_table_v3_actor_is_tournament_operator(v_actor,authority_tour.club_id)\n ) THEN RAISE EXCEPTION 'bagged_release_actor_or_scope_denied' USING ERRCODE='42501';END IF;\n IF NOT EXISTS (\n  SELECT 1 FROM public.tournament_tables authority_table\n  JOIN public.tournaments authority_tour ON authority_tour.id=authority_table.tournament_id\n  JOIN public.multi_day_package_release_v1 authority_gate ON authority_gate.id\n   AND authority_gate.enabled AND authority_tour.club_id=ANY(authority_gate.allowed_club_ids)\n  WHERE authority_table.id=p_tournament_table_id\n ) THEN RAISE EXCEPTION 'multi_day_package_release_off' USING ERRCODE='42501';END IF;\n"
+        ],
+        "pins": [
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "dd854c41379c00e865ba5d0bd7371144",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "private.multi_day_after_end_roster_guard_v1()"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "1fdcf509235a612c85ad3dfcff4c68e8",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.close_tournament_table_v3(uuid,bigint,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "1d9295e2da7c50daddfea9552e297a7e",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.close_tournament_table_v4(uuid,bigint,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "1eb5c322975f7c8b1ab836c4e0a6b579",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_lock_receipt(uuid,text,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "b36883a4b7e4249af756400c2849cffc",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_existing_receipt(uuid,text,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "908e103b6531f09540f4edb5d09e35ee",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_save_receipt(uuid,text,uuid,text,jsonb)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "31191a2691e30698d1e3c0126b223421",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_actor_is_tournament_operator(uuid,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "3690b2bb282936e44aba55d94203d83c",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_table_v3_has_active_hand(uuid,uuid,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "9c890899a3ac1d809892d9cb0dcf3ac6",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.get_bagged_flight_tables_v1(uuid)"
+          }
+        ],
+        "preNormalizedFullMd5": "2def3d435c90a7567a9bf3a9ba5660ca",
+        "postNormalizedFullMd5": "0afd2a3ebb2d2e85788e6e6f458f5902",
+        "original212213Unchanged": true,
+        "lockedBagReleaseRuntimeQualified": false,
+        "concurrencyQualified": false
+      },
+      "purpose": "Full unchanged212 bagged-release/permit/freeze and213 context supply exact missing bagged CHECK ancestor for unchanged392. Restrictive forward guard rechecks current actor/flight/gate after receipt and source-row waits, preserves all bag/stack/roster/close algorithms and history. Native scope is schema admission and trusted receipt reader; full locked-bag release/concurrency/Auth/browser remains required."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql",
+      "sha256": "a00f9fdbb65fadf82d1b3cac8621669a6a1f76b336418ae311e74baebab27742",
+      "equivalentDeferredBreakParentVersion": "20270128000029",
+      "equivalentDeferredBreakParentPath": "VinPoker/supabase/migrations/20270128000029_floor_deferred_break_intent_v1.sql",
+      "equivalentDeferredBreakParentSha256": "c056e7b0179e6bcb4f2d05f39a9f67fe5fea7ceb11e3bfb92120a0bf4be697ac",
+      "rawConsumerPreimageReplacement": {
+        "from": "ed7983412e3eca2d7a0554441be78cb2",
+        "to": "f3752a7203b642ae2a6108a586c12e77"
+      },
+      "equivalentDeferredBreakInstallerSha256": "97318117842ea34fda44fcf1d2e2b4378232ed36d76e94ff7a582405d92e08bd",
+      "purpose": "Full original29 LF captured parent: exact producer/consumer/close guards and break intent/hand hold retained, three whole function metadata/overload and absent object pins. Only raw deferred-consumer encoding preimage differs. Native proof uses trusted pending break setup and actual hand completion; public producer/current-authority waits, later ticket/display ancestors and final role journey remain separately required. Actual new version only; no old29 alias."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
+      "sha256": "013d219b4b3511a23178ff5d5a372be33430285009d2d767e210f188ce6a8fd5",
+      "capturedMissingDisplayParents": {
+        "path": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
+        "pins": [
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "3bdc172b5e4a4da80bbbe4b1a8f1a9de",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.move_player_seat_v2(uuid,uuid,integer,bigint,bigint,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "3233c35769cfbf2dbee4aee3a5d2b09d",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_apply_tracker_moves_after_hand_v1()"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "8b17d37622d8e3aad982e8ac4736c6c2",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.floor_break_table_v5(uuid,bigint,uuid,text,text)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "9c02f956920214000c7089676123cb36",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.get_floor_tournament_table_roster_v3(uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres",
+              "authenticated=X/postgres"
+            ],
+            "hash": "4849ae19f6f74aadbde26ba4e86c2e8b",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "public.get_floor_tournament_table_roster_v5(uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "f8a4eac6cc3eae47d0ba51c1d06d159c",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.floor_break_plan_rows_v1(uuid,uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "3ec6dd6e4db2e8f75602d2c62a925910",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.tournament_participation_v1(uuid)"
+          },
+          {
+            "acl": [
+              "postgres=X/postgres"
+            ],
+            "hash": "b7f94cbd3c2df431d317d6ba8180edbf",
+            "owner": "postgres",
+            "config": [
+              "search_path=\"\""
+            ],
+            "signature": "floor_private.tournament_entry_display_v1(uuid,uuid,uuid,integer)"
+          },
+          {
+            "acl": [
+              "=X/postgres",
+              "postgres=X/postgres",
+              "anon=X/postgres",
+              "authenticated=X/postgres",
+              "service_role=X/postgres"
+            ],
+            "hash": "754a878cd17019d6cb0b27aad6a10e84",
+            "owner": "postgres",
+            "config": null,
+            "signature": "public.is_club_tracker(uuid,uuid)"
+          },
+          {
+            "acl": [
+              "=X/postgres",
+              "postgres=X/postgres",
+              "anon=X/postgres",
+              "authenticated=X/postgres",
+              "service_role=X/postgres"
+            ],
+            "hash": "28967d0f86ef7c2ed5c583884a67214c",
+            "owner": "postgres",
+            "config": [
+              "search_path=public"
+            ],
+            "signature": "public.is_club_floor(uuid,uuid)"
+          }
+        ],
+        "source30": {
+          "path": "VinPoker/supabase/migrations/20270128000030_tracker_roster_intent_fence_v1.sql",
+          "sha256": "0484566b13c0992c90c2006c2f5bd8bda0bfa462544d0e891da48dfa5ca255c8",
+          "blockSha256": "68fb145571ba5328d42524e0c7417eb35dcd38912539c6439809b9129b73df69"
+        },
+        "source32": {
+          "path": "VinPoker/supabase/migrations/20270128000032_tournament_seat_display_preservation_v1.sql",
+          "sha256": "43c5720e052341fd281f72a9d6d68876e800b3ef31f05b5083bf03d43a2694b5",
+          "preserveBlockSha256": "0e8a90dd2c3024f8ecde8eb25837b4c12469496f26cb6463f9f4e51b50a87602",
+          "originalLoopSha256": "9777e8d362e11313534aa7966577657f356e1f6a9fc964c8515a7ef6e23463ab"
+        },
+        "seam": "  SELECT * INTO proc FROM pg_proc WHERE oid=fn;",
+        "skip": "  IF r.signature IN ('public.get_floor_tournament_table_roster_v5(uuid)','floor_private.tournament_participation_v1(uuid)') THEN\n   IF (r.signature='public.get_floor_tournament_table_roster_v5(uuid)'AND md5(replace(proc.prosrc,chr(13),''))='eb9f0a1a53ade72c1602fa401fa5a954')\n    OR(r.signature='floor_private.tournament_participation_v1(uuid)'AND md5(replace(proc.prosrc,chr(13),''))='b9624adaa8d7bb35713917486c40fe67')THEN CONTINUE;\n   ELSE RAISE EXCEPTION 'captured_display_already_current_reader_drift';END IF;\n  END IF;",
+        "installerSha256": "9d322e15de9b1b5c2f05d8e38ed304567157c2647666c4ee8604fcec4fd01d67",
+        "whole30And32NotApplied": true,
+        "existingDisplayHelperAndCurrentReadersPreserved": true
+      },
+      "purpose": "Exact missing30 token/snapshot read block and32 display-preserve helper/trigger plus six missing patches; ten whole metadata/overload pins. Existing private display helper/participation/v5 remain byte-identical; no full30/32 replay/version aliases or historical backfill. Needed before whole33/34/38/39/40/41/42/43/48/215 and394; runtime role/wait/final qualification remains separate."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql",
+      "sha256": "a2edfbf1984a6f5b18583c5b600e24d9db5c1dbe68b7a5cec8e0017d7bbc9f1c",
+      "equivalentEdgeCanonicalVersion": "20270128000396",
+      "rawSchedulerPreimageReplacements": [
+        {
+          "from": "226bcfd1212ac8f0b7a054470de0c0e0",
+          "to": "04f7c4305f56fd422cf430882ddce17e"
+        },
+        {
+          "from": "559981eb96b549856c39c14c8a74ab1a",
+          "to": "2fe6bfac6a13773356f24e2f17b5f9f9"
+        }
+      ],
+      "equivalentEdgeInstallerSha256": "c227ec75e66f08f94aafef7288cbee490a86c542ca126723d75429c22b6bb806",
+      "purpose": "Full canonical396 LF successor: two exact captured scheduler raw preimages are CRLF-byte equivalent; twelve full metadata/overload pins and six missing-API collisions guard admission. Entire installer/gates/authority/ACLs retained. Native selector/metadata qualification only, not Edge/dealing/cron/valid tick/lease/action/concurrency/Auth/browser. Actual new version; no old396 history alias."
+    },
+    {
+      "path": "VinPoker/supabase/migrations/20261030090948_pt_finalized_payment_monthly_overlap_guard_v1.sql",
+      "sha256": "ff1aedf8de2d23047a2509ba30a0bf9b6bb3ae5b53796fc7c1b205bb191c4143",
+      "purpose": "Immutable finalized PT payer prerequisite before exact LF417 successor: monthly-overlap protection, post-wait actor recheck, and parent lock ordering. Apply in explicit recorded dependency order; no payment replay or history rewrite."
+    },
+    {
+      "path": "VinPoker/supabase/migrations/20270128000312_dealer_finalized_pt_payment_wait_authority_v1.sql",
+      "sha256": "ba15b41c52fb821f9086f147e95ed2f726666f781386b62f9e39216fcbccaa6a",
+      "purpose": "Immutable finalized PT payer prerequisite before exact LF417 successor: monthly-overlap protection, post-wait actor recheck, and parent lock ordering. Apply in explicit recorded dependency order; no payment replay or history rewrite."
+    },
+    {
+      "path": "VinPoker/supabase/migrations/20270128000317_dealer_statement_parent_lock_order_v1.sql",
+      "sha256": "1ef330dfe8cf92ba07b96c679b0761ce688fd8f009f8dbca4d0aec09d6b4791f",
+      "purpose": "Immutable finalized PT payer prerequisite before exact LF417 successor: monthly-overlap protection, post-wait actor recheck, and parent lock ordering. Apply in explicit recorded dependency order; no payment replay or history rewrite."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql",
+      "sha256": "08075b459feade42d6eebd053cc8b0c7216f79fc1e5d7e555bb87a98f4c5634c",
+      "equivalentPtCashCanonicalVersion": "20270128000417",
+      "rawPtCashPreimageReplacements": [
+        {
+          "from": "05f2f114e3cae4cc9f2176c1e16fcefa",
+          "to": "8698c69fd9c885dbb7fdf0e11a178036"
+        },
+        {
+          "from": "680c8bd3b1d35ad7a64cbc5fa8f23ef9",
+          "to": "1e782ef7572000335d88f2982b0a6a28"
+        },
+        {
+          "from": "2d38704980a33f5f6a6e98345e0a4349",
+          "to": "6e50425deb32527e1784a56ecc88307e"
+        }
+      ],
+      "equivalentPtCashInstallerSha256": "cc44ae60150dd7c59ab31cad25a1b706713df19aff1665332ce4afd9b936fffe",
+      "purpose": "FULL canonical417 installer; only three byte-proven LF preimages adapt exact close and prize-compatible readers. Ten whole-function metadata/overload pins, four new helper collisions, default-OFF linking and original role/source/immutable guards retained. Requires three immutable payer parents; no old417 alias. Native cash/bank/close and actual concurrency qualifications are separate from source binding."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql",
+      "sha256": "cb9f63766afb12ef94d947fd794d949d8b81688590550656724b17b018e97a81",
+      "equivalentExpenseCashCanonicalVersion": "20270128000418",
+      "rawExpenseCashPreimageReplacements": [
+        {
+          "from": "7d502166c6b8d558dacdc7da40e77f25",
+          "to": "7973198771e0899022887f9b7b38d8f0",
+          "occurrences": 1
+        },
+        {
+          "from": "eca5ffe7c0adaac347944e24a970b1c5",
+          "to": "2b9f851b8645463d85bf8031b459c44f",
+          "occurrences": 1
+        },
+        {
+          "from": "05f2f114e3cae4cc9f2176c1e16fcefa",
+          "to": "8698c69fd9c885dbb7fdf0e11a178036",
+          "occurrences": 2
+        },
+        {
+          "from": "21190bf2f850451ef744e5dbccfbfab4",
+          "to": "c9529334e0312839750f31ed528aee44",
+          "occurrences": 1
+        }
+      ],
+      "equivalentExpenseCashInstallerSha256": "79f337851cf31df217489d157287cc099ffbcc4814619c6432bc10bea8547c25",
+      "purpose": "FULL original418 installer, including exact parsed PT CHECK/index/trigger/column contract. Four raw body hashes adapt byte-proven LF encodings only (close appears twice). Twelve whole-function metadata/overload pins and seven missing endpoint/helper collisions. Atomic expense/funding receipt/movement, immutable history and original role/till guards retained; no old418 alias. Actual new CLI version and runtime/concurrency required separately."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql",
+      "sha256": "789295f17af4126010337c4e0b316b48066d4c09dfe3515a141c07faf53a3647",
+      "equivalentExpenseAuthorityCanonicalVersion": "20270128000420",
+      "rawExpenseAuthorityPreimageReplacement": {
+        "from": "15d1b9d63df67e34ee1d999adc7ffe08",
+        "to": "dec24c008519d1c6b2145f775fad0c7d"
+      },
+      "equivalentExpenseAuthorityInstallerSha256": "0bafedea6157ee36c106799d53f2a3781971a9710d72606d8c73375825a626f8",
+      "purpose": "FULL original420 installer with one byte-proved LF getter raw preimage. Four whole-function metadata/overload pins, exact original policy parsing/metadata guards retained. Current-tenant writer/read/RLS and post-insert/unique-wait/replay authority checks remain complete. Whole immutable419 must precede this actual new version; no old420 alias. Source binding is separate from native wait/full64 role UI qualification."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql",
+      "sha256": "af4301ffb55afc6a7dfa6e0c14504df6453e658f8aa3d686b4789e44b56346a2",
+      "fullPtAuthorityAndKeyParents": [
+        {
+          "path": "VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql",
+          "sha256LF": "8ec236359afcf45ccdc3676d2bc680b3ba3c4477394f33c673a8e34bb4067703",
+          "installerSha256LF": "e36c2ea557c89210f5c1a79cd495872aaa411c1a6ae4e7aab990d83973810282",
+          "marker": "PT421V2"
+        },
+        {
+          "path": "VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql",
+          "sha256LF": "7ed6c3b66a528b804309a6aa9f8a79e37eca8e8c77d84da6ae1c7c5c97fc28b6",
+          "installerSha256LF": "219934715639562f8792f6851ec8cb8b2ca079fcf8e5668610cb818a5865c48d",
+          "marker": "PTKEYSCOPE"
+        }
+      ],
+      "rawPtActorPreimageReplacement": {
+        "from": "b14c69740dafc537e82f3f7e514ce0df",
+        "to": "f9d4ed9fc8c5ee5b8e0f07b92711c9ca",
+        "occurrencesPerBlock": 2
+      },
+      "purpose": "FULL corrected421v2 and FULL statement NULL-key scope installers in one actual LF successor. Only four actor raw hashes adapt byte-proved CRLF; original actor volatility/kind/ACL/config and all postimages retained. Six whole-function metadata/overload pins and fail-fast payment/statement/movement DDL locks. Mutually exclusive with original corrected pair on CRLF parent; never the archived421. No backfill/history rewrite or old-version aliases; final64 current protected runtime/Auth/roleUI qualification required."
+    },
+    {
+      "path": "VinPoker/supabase/pending-migrations/20261211073047_staff_salary_negative_source_review_v1.sql",
+      "sha256": "8d19f0ad4983eacb1369eae2c164a8569f452973fff801698781809ae26f16c2",
+      "recoveryPath": "VinPoker/supabase/pending-migrations/recovery/20261211073047_staff_salary_negative_source_review_v1.rollback.sql",
+      "recoverySha256": "4c52a4f75b18d820d56b433e0324d3b725dd93e79db25c28abe0a5d4933ea65f",
+      "role": "V01 negative source review read contract; after exact360 getter/source/operator metadata. Signed server review only, no negative payable, source recapture or paid-row write; FT consumer requires review_contract_version1.",
+      "finalRuntimeCompositionQualified": false
     }
   ],
   "knownApplyConstraints": [
@@ -1214,6 +1918,198 @@
     {
       "before": "captured get_tournament_leaderboard exact666044 function/metadata; no replay of historical archived migration",
       "after": "VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000145_multiday_verified_payment_boundary_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql"
+    },
+    {
+      "before": "Exact LF captured retry25ae96f3423e89b39e563b710648f6a3; original227 rejects this byte representation",
+      "after": "VinPoker/supabase/pending-migrations/20261210230949_captured_manual_bank_retry_v1.sql"
+    },
+    {
+      "before": "Original226 manual-bank allocation, original145 verified boundary, prize-drawer parent and exactly one original227/CRLF or captured227/LF path",
+      "after": "canonical355"
+    },
+    {
+      "before": "Exact LF record_club_expense capture full8d7fe94cf3b58f1165e217f890128807; mutually exclusive with canonical354/CRLF",
+      "after": "VinPoker/supabase/pending-migrations/20261210233040_captured_expense_scope_v1.sql"
+    },
+    {
+      "before": "Canonical354/CRLF or its exact LF354-equivalent successor, with actual applied version recorded",
+      "after": "canonical355 and remaining ordered64"
+    },
+    {
+      "before": "Canonical359 requires unchanged305/306/308 and exact20261102092616 staff inactive FT predecessor on this owned capture; all four actual source receipts must be retained",
+      "after": "canonical359 and remaining ordered64"
+    },
+    {
+      "before": "Canonical361, exact LF helper catalog and original362 five-table catalog, mutually exclusive with original362/CRLF path",
+      "after": "VinPoker/supabase/pending-migrations/20261210235945_captured_payroll_storage_authority_v1.sql"
+    },
+    {
+      "before": "Exactly one original362/CRLF or captured362/LF successor with actual applied version recorded",
+      "after": "canonical363 and remaining ordered64"
+    },
+    {
+      "before": "Exact LF club2d31d9a3f20e3699ada6be081fb08dd6 and dealerda941d96d4e0b1852279a340961eb74e metadata; mutually exclusive with original140/141 CRLF branch",
+      "after": "VinPoker/supabase/pending-migrations/20261211001604_captured_payroll_preview_parents_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211001604_captured_payroll_preview_parents_v1.sql",
+      "after": "Original166→167→168→169, using real CLI receipts for migrations actually applied on the owned capture; never invent historical351 or substitute old140/141 receipts"
+    },
+    {
+      "before": "Original166–169 plus canonical362 or LF362 equivalent",
+      "after": "canonical363; exact overload/body/ACL guards remain authoritative"
+    },
+    {
+      "before": "Exact original166–169 effects, followed explicitly by original20261030090047 PT actual-hours boundary after its own guards; source timestamps alone are not an apply-order solver",
+      "after": "VinPoker/supabase/pending-migrations/20261211003142_captured_payroll_club_rpc_authority_v1.sql"
+    },
+    {
+      "before": "All22 reviewed payroll RPC overloads with exact captured LF parents (13 raw baseline matches plus9 proven CRLF equivalents), canonical362 or captured362 storage",
+      "after": "VinPoker/supabase/pending-migrations/20261211003142_captured_payroll_club_rpc_authority_v1.sql"
+    },
+    {
+      "before": "Exactly one original363/CRLF or captured363/LF successor; actual version recorded, no old363 alias",
+      "after": "canonical364 and remaining ordered64"
+    },
+    {
+      "before": "Exact captured balancef828 -> original20261030092830 cap/reservation -> original319 exact-segment-sum, with genuine source receipts; these are parents, not substitutes for financial runtime",
+      "after": "VinPoker/supabase/pending-migrations/20261211005046_captured_pt_reader_club_authority_v1.sql"
+    },
+    {
+      "before": "Canonical363 or exact LF363, exact balance780876/5becc and LF reader22c78/db71b catalogs; mutually exclusive with immutable364/CRLF branch",
+      "after": "VinPoker/supabase/pending-migrations/20261211005046_captured_pt_reader_club_authority_v1.sql"
+    },
+    {
+      "before": "Exactly one original364/CRLF or exactLF364 successor, actual version recorded",
+      "after": "canonical365 and remaining ordered64"
+    },
+    {
+      "before": "Original20261030091334 additive PT request-status reader on exact reviewed actor catalog; source-bound, real native CLI receipt required",
+      "after": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql"
+    },
+    {
+      "before": "Exactly matched LF actor f9d4/149f and original status-reader c60a/c514; original366 CRLF actor path remains separate",
+      "after": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql"
+    },
+    {
+      "before": "Exactly one original366/CRLF or captured366/LF successor with real actual version",
+      "after": "canonical367 and remaining ordered64"
+    },
+    {
+      "before": "Exactly one original280 CRLF predecessor or captured280 LF predecessor path; unchanged canonical identity reader installer",
+      "after": "20270128000372"
+    },
+    {
+      "before": "Exactly one reviewed150/278/281 originalCRLF or capturedLF writer ancestry with exact five-function preimages",
+      "after": "20270128000304 and canonical373; also qualify missing tour revenue classifier before replacing owner finance reader"
+    },
+    {
+      "before": "Exactly qualified original090402 CRLF or capturedLF event-day parent, then immutable092203/092520/092756/100324/100837/102508 source-bound classifier chain",
+      "after": "Original304 owner finance/paid-cancel snapshots and unchangedcanonical373 source attribution"
+    },
+    {
+      "before": "Exact mixed capture, required display/participation helpers already installed; only missing public31 wrapper and exact32 v5 display seam are installed through actual captured read-parent version",
+      "after": "Original20270128000062 then unchangedcanonical380"
+    },
+    {
+      "before": "Exact captured v6/current protected382 and receipt helpers; original345 FULL source creates v7 and fast-bust writer, no calls before restrictive guard",
+      "after": "VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000345_floor_operator_fast_bust_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211034052_floor_fast_bust_current_authority_v1.sql",
+      "after": "canonical388"
+    },
+    {
+      "before": "Exact current multiday end-roster guard and closeV3/V4 plus original entry/seat CHECKs; no partial bagged CHECK patch",
+      "after": "VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000212_multiday_bagged_table_release_v1.sql",
+      "after": "VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000213_multiday_bagged_table_context_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211035837_bagged_release_current_authority_v1.sql",
+      "after": "canonical392"
+    },
+    {
+      "before": "Exact LF captured deferred consumer f3752a7203b642ae2a6108a586c12e77 (byte-equivalent CRLFed7983412e3eca2d7a0554441be78cb2), producer9d5e and close01b16; mutually exclusive with original29",
+      "after": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211041501_captured_deferred_break_parent_v1.sql",
+      "after": "Missing original32 writer/display/tuple ancestors, then whole33/34/40/41/42/43/215 before canonical394; retain already-current private readers and v5."
+    },
+    {
+      "before": "Full LF29 successor and exact current display/participation/v5 plus original32 PRE writer/planner/reader states; missing source30 token/snapshot and display trigger",
+      "after": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211043034_captured_missing_display_writer_parents_v1.sql",
+      "after": "Whole original33/34/38/39/40/41/42/43/48/215 then canonical394; preserve later physical-entry correction ordering"
+    },
+    {
+      "before": "Exact LF scheduler04f7/2fe6 (byte-proved CRLF226b/5599), protected current runner/clock/scope/read/release helpers; mutually exclusive with original396",
+      "after": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211045201_captured_satellite_edge_runtime_v1.sql",
+      "after": "canonical397"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20261030090948_pt_finalized_payment_monthly_overlap_guard_v1.sql",
+      "after": "VinPoker/supabase/migrations/20270128000312_dealer_finalized_pt_payment_wait_authority_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000312_dealer_finalized_pt_payment_wait_authority_v1.sql",
+      "after": "VinPoker/supabase/migrations/20270128000317_dealer_statement_parent_lock_order_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/migrations/20270128000317_dealer_statement_parent_lock_order_v1.sql",
+      "after": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211051934_captured_pt_cash_manual_bank_compatible_v1.sql",
+      "after": "canonical418; exactly one original417 managed-encoding or reviewed LF417 path, actual new version only"
+    },
+    {
+      "before": "Exactly one reviewed original417 or full LF417 successor, complete source and immutable payer ancestors",
+      "after": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211053617_captured_expense_cash_manual_bank_compatible_v1.sql",
+      "after": "canonical419; actual new version only, preserve all PT/manual/prize branches and full parsed source contract"
+    },
+    {
+      "before": "Qualified full418 source and immutable canonical419 source-status reader",
+      "after": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211054849_captured_expense_authority_after_wait_v1.sql",
+      "after": "Full64 effects source composition; final financial, authority, Auth/role UI and production approval qualification still required"
+    },
+    {
+      "before": "All64 source effects incl420; exact LF actor f9d4 body/149f full, payeraef6 and original417 movement trigger5b28",
+      "after": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql"
+    },
+    {
+      "before": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql",
+      "after": "Final64 plus corrected421 and statement NULL-key effects; do not separately replay original corrected pair or archived421"
+    },
+    {
+      "before": "Canonical360 exact salary request getter/source/operator; pinned STABLE read parents and immutable FT source contract",
+      "after": "VinPoker/supabase/pending-migrations/20261211073047_staff_salary_negative_source_review_v1.sql"
     }
   ],
   "unresolved": [
@@ -1222,6 +2118,12 @@
     "AB contains dealer374 receipt and is not a canonical374 lineage; preserve its history. Need separate owned versioned test lineage.",
     "Production live catalog/metadata/backup, independent review/promotion, exact owner approval and final role/web/UAT remain open.",
     "The new paid-reentry capture and immediate-move entry corrections must both survive final mixed-source composition; include their guarded recovery bytes. Current33 and owned AB results do not qualify deferred movement, redraw or multiday-final runtime.",
-    "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit."
+    "New leaderboard read correction requires current HTTP/role/UI validation and final mixed-source composition. Canonical bagged/end-flight runtime remains separate; do not bypass its release permit.",
+    "Owned AK+exact parents composes LF354-equivalent and original355–361 (8 requested obligations). Original362 rejects LF helper representation; exact LF362 successor preserves original DDL/postchecks and requires isolated native guards and ordered continuation. Do not invent original354/362 or historical351 migration receipts. Full64/420/421/V04 runtime remains open.",
+    "Original363 missing V2 RPCs trace to166–169, whose166 calculator prerequisite requires140/141. Captured LF140/141 successor preserves original patches; native synthetic read-only preview does not qualify real Auth, saved/paid payroll or full current mixed-source runtime. Original363 raw LF/CRLF catalog equivalence and later parents still require evidence.",
+    "Exact LF363 successor preserves original replacement definitions. Native39 guards and6 actual native concurrency cases on owned synthetic zero-amount fixtures are separate from genuine Auth/browser, nonzero salary/payment workload and final mixed-source64/420/421/V04 qualification. Ordered continuation remains to execute.",
+    "Original cap/reservation and319 parents now qualify exact balance catalog required by364. ExactLF364 preserves the original installer; scoped native PT reader cases do not qualify nonzero accrual/payment, genuine Auth/browser, or final64/420/421/V04 composition. Ordered continuation remains to verify.",
+    "Exact LF366 preserves original coverage installer. Native finalizer-to-reader50000 and trusted malformed legacy contexts demonstrate scoped read/coverage denial under rollback, not genuine Auth/browser/payment UI or full final mixed-source64/420/421/V04 qualification. Ordered continuation remains to verify.",
+    "LF280 predecessor and unchanged372 require scoped native session/seat/entry and actor validation; source binding alone does not qualify final64/420/421/V04 or genuineAuth/browser receiver screens."
   ]
 }

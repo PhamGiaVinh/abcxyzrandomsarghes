@@ -16,7 +16,12 @@ const requestSchema=z.object({
   source_fingerprint:z.string().regex(/^[a-f0-9]{64}$/),child_run_id:z.string().min(1).nullable(),
   created_at:timestamp,approved_at:timestamp.nullable(),approved_by:z.string().min(1).nullable(),
 });
-const packetSchema=z.object({club_id:z.string(),period_year:z.number().int(),period_month:z.number().int(),requests:z.array(requestSchema)});
+const signed=z.number().int().safe();
+const reviewSchema=z.object({base_run_id:z.string().min(1),staff_id:z.string().min(1),status:z.literal('needs_review'),
+  recorded_net_vnd:amount,source_net_vnd:amount,delta_vnd:signed,gross_delta_vnd:signed})
+  .refine(row=>row.delta_vnd<0||row.gross_delta_vnd<0);
+const packetSchema=z.object({club_id:z.string(),period_year:z.number().int(),period_month:z.number().int(),
+  review_contract_version:z.literal(1),requests:z.array(requestSchema),reviews:z.array(reviewSchema)});
 export type SalaryAdjustment=z.infer<typeof requestSchema>;
 type ApprovalIntent={requestId:string;baseRunId:string;staffId:string};
 const rpc=(fn:string,args:Record<string,unknown>)=>(supabase as unknown as {
@@ -38,7 +43,8 @@ export function useSalaryAdjustments(source:StaffSalarySource,clubId:string|null
     assertCurrent();if(error)throw error;
     const packet=packetSchema.parse(data);
     if(packet.club_id!==clubId||packet.period_year!==year||packet.period_month!==month
-      ||new Set(packet.requests.map(row=>row.id)).size!==packet.requests.length)throw Error('Chưa xác minh được đề nghị bổ sung trong kỳ đang chọn.');
+      ||new Set(packet.requests.map(row=>row.id)).size!==packet.requests.length
+      ||new Set(packet.reviews.map(row=>row.base_run_id)).size!==packet.reviews.length)throw Error('Chưa xác minh được đề nghị bổ sung trong kỳ đang chọn.');
     const pendingBases=new Set<string>();
     for(const row of packet.requests){
       if(row.state==='approved' ? row.child_run_id!==row.id||!row.approved_at||!row.approved_by : !!row.child_run_id||!!row.approved_at||!!row.approved_by)throw Error('Chứng từ bổ sung không hợp lệ.');
@@ -57,6 +63,7 @@ export function useSalaryAdjustments(source:StaffSalarySource,clubId:string|null
     inFlight.current=true;let timer:ReturnType<typeof setTimeout>|undefined;
     try{
       const packet=await read(),request=packet.requests.find(row=>row.id===intent.requestId);
+      if(packet.reviews.some(row=>row.base_run_id===intent.baseRunId))throw Error('Nguồn công cần đối chiếu trước khi duyệt bổ sung.');
       if(!request||request.state!=='pending'||request.base_run_id!==intent.baseRunId||request.staff_id!==intent.staffId)throw Error('Đề nghị đã thay đổi. Tải lại trước khi duyệt.');
       assertCurrent();
       const {data,error}=await Promise.race([rpc('approve_staff_salary_adjustment_v1',{p_request_id:request.id}),new Promise<never>((_,reject)=>{
