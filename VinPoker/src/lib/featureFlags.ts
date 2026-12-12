@@ -4,6 +4,8 @@
 // This exact-string gate intentionally rejects truthy-looking deployment values
 // such as "1", "yes", and "TRUE". The server runtime gate must still approve
 // the exact Dealer assignment and Voice config before the panel can render.
+export const SPECTATOR_LOTUS_ENABLED = import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false";
+
 export function isTrackerVoiceBuildEnabled(value: unknown): boolean {
   return value === "true";
 }
@@ -65,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.
    * ON 2026-08-10 at the owner's explicit request so club Owners can open the read-only

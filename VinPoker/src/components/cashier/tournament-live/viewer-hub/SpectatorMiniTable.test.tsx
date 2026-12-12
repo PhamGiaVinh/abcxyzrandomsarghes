@@ -1,4 +1,8 @@
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
+vi.mock('@/lib/featureFlags',async(importOriginal)=>{
+ const original=await importOriginal<typeof import('@/lib/featureFlags')>();
+ return {...original,FEATURES:{...original.FEATURES,spectatorLotusTable:false}};
+});
 import {renderToStaticMarkup} from 'react-dom/server';
 import {SpectatorMiniTable} from './SpectatorMiniTable';
 import type {PublicTableSnapshot} from './publicSnapshotTypes';

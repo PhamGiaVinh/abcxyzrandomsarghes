@@ -152,7 +152,7 @@ function LiveHubContent({
   const isMobile = useIsMobile();
   const [orientation, setOrientation] = useState<Orientation | null>(null);
   const effectiveOrientation: Orientation = orientation ?? (isMobile ? "portrait" : "landscape");
-  const viewerOrientation = orientation ?? undefined;
+  const viewerOrientation = FEATURES.spectatorLotusTable ? "landscape" : orientation ?? undefined;
 
   // Event-tabs: which felt (if any) the viewer is actively watching. null → tabs.
   // Seeded synchronously from a deep-linked hand so it opens its replay
@@ -194,7 +194,7 @@ function LiveHubContent({
         <LiveTablesMap tables={displayedTables} activeTableId={featuredTableId} onSelect={setSelectedTableId} />
         <FeaturedTableCard
           badge={t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-          headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
+          headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle />{!FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}</div>}
         >
           {viewer}
         </FeaturedTableCard>
@@ -253,7 +253,7 @@ function LiveHubContent({
           </button>
           <FeaturedTableCard
             badge={watch.kind === "replay" ? t("liveHub.watch.replay", "PHÁT LẠI VÁN") : t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-            headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
+            headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle />{!FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}</div>}
           >
             {watchViewer}
           </FeaturedTableCard>
@@ -325,7 +325,7 @@ function LiveHubContent({
       <LiveStatsBar prizePool={prizePool} playersRemaining={playersRemaining} chipLeader={rptChipLeader} rpt />
       <div className="flex flex-wrap justify-end gap-2">
         <TrackerCardStyleToggle />
-        {watch && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
+        {watch && !FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
       </div>
       {realtimeEnabled && networkError && publicSnapshot?.access !== "revoked" && (
         <div role="status" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
