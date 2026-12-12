@@ -95,6 +95,9 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
         <div>{progress}</div>
         <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(clock) : felt}</div>
         {board}
+        {tracker && hook.handStarted && <div className="dealer-recent">
+          {hook.actions.slice(-3).map((a,i)=><span key={i}>G{a.seat_number} · {a.action_type} {a.amount>0?a.amount.toLocaleString('vi'):''}</span>)}
+        </div>}
         {typeof felt !== "function" && clock && <div className="text-center">
           <p className="text-xs text-amber-100">Ghế {hook.engineActor!.seat_number} · {hook.playerName(hook.engineActor!.player_id)}</p>
           {clock}
@@ -103,6 +106,10 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
       <aside className="dealer-control-region">
         {tracker ? <>
           {input === "voice" && <div className="dealer-voice-region">{voice}</div>}
+          {hook.showActionStep&&hook.actorPlayer&&<div className="dealer-turn">
+            <strong>Ghế {hook.actorPlayer.seat_number} · {hook.playerName(hook.actorPlayer.player_id)}</strong>
+            <span>Stack {hook.actorPlayer.current_stack.toLocaleString('vi')} · Call {(hook.actorViewData?.toCall??0).toLocaleString('vi')}</span>
+          </div>}
           {guided}
           {hook.handStarted && hook.actions.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Action trước khi tải lại không nằm trong Hoàn tác cục bộ. Dùng Báo Floor để yêu cầu sửa hand; không xóa action mù trên server.</p>}
         </> : <><DealerShotClock turnKey={turnKey} active={false} playerLabel="Dealer điều khiển đồng hồ" />

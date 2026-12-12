@@ -39,7 +39,7 @@ it.each([true,false])('selects the complete orientation behavior with Lotus %s',
 });
 
 describe("table history opens inside one selected table", () => {
-  it("keeps four event sections and opens the table-history child panel", () => {
+  it("separates chip ranking from prizes and opens the table-history child panel", () => {
     function App() {
       const [activeTab, onTabChange] = useState<ViewerTab>("hands");
       return <LiveHub tournamentId="tour" title="TEST" onShare={() => {}} activeTab={activeTab} onTabChange={onTabChange}><Viewer /></LiveHub>;
@@ -49,7 +49,7 @@ describe("table history opens inside one selected table", () => {
     }
     render(<App />);
     expect(screen.getByTestId("table-publication")).toHaveTextContent("unverified");
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getAllByRole("tab").map(tab=>tab.textContent?.trim())).toEqual(["Cập nhật","Bàn LIVE","Xếp hạng","Giải thưởng","Cấu trúc"]);
     expect(screen.getByRole("tab", { name: "Bàn LIVE" })).toHaveAttribute("aria-selected", "true");
     fireEvent.click(within(screen.getByRole("article", { name: "Bàn 2" })).getByRole("button", { name: "Lịch sử" }));
     expect(screen.getByTestId("viewer")).toHaveTextContent("table-2:history");

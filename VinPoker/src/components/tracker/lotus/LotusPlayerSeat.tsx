@@ -27,8 +27,9 @@ function PlateFrame() {
 
 type Seat = LiveFeltProps['seats'][number];
 
-export function LotusPlayerSeat({ seat, style, thumbnail, equity, progress, dealIndex=-1, dealCount=0, speed=1, result, hideCards, hideUnrecorded, formatAmount = formatStack, onSelect, onAmountClick, reveal = false }: {
+export function LotusPlayerSeat({ seat, style, thumbnail, equity, checkBadge, progress, dealIndex=-1, dealCount=0, speed=1, result, hideCards, hideUnrecorded, formatAmount = formatStack, onSelect, onAmountClick, reveal = false }: {
   equity?: ReactNode;
+  checkBadge?: ReactNode;
   progress?: import('@/lib/tracker-poker/spectatorTimeline').SpectatorProgress;
   dealCount?:number;
   dealIndex?:number;
@@ -67,6 +68,7 @@ export function LotusPlayerSeat({ seat, style, thumbnail, equity, progress, deal
             : <span className="lotus-card-back" aria-hidden="true"/>}
         </span>)}
       </div>}
+      {!thumbnail && state==='active' && checkBadge}
       {!thumbnail && state !== 'active' && <span className="lotus-seat-state">{allIn ? 'ALL IN' : 'FOLD'}</span>}
       {thumbnail && (seat.is_folded || seat.is_all_in || seat.last_action_type) && <span className="lotus-seat-state" data-action={seat.is_folded?'fold':seat.is_all_in?'all_in':seat.last_action_type}>
         {seat.is_folded?'FOLD':seat.is_all_in?'ALL IN':seat.last_action_type?.split('_').join(' ').toUpperCase()}

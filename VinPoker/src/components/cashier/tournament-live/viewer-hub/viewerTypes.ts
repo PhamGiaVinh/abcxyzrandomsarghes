@@ -1,6 +1,6 @@
 import type { HandFeedItem } from "./handFeedDerive";
 
-export type ViewerTab = "updates" | "hands" | "prizes" | "structure" | "photos";
+export type ViewerTab = "updates" | "hands" | "ranking" | "prizes" | "structure" | "photos";
 
 export type ViewerStreet = "preflop" | "flop" | "turn" | "river" | "showdown";
 

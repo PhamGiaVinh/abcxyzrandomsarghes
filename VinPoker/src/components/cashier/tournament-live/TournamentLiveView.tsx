@@ -220,6 +220,7 @@ function TournamentLiveViewContent({
   const presentationQueueRef = useRef<ReturnType<typeof createLivePresentationQueue> | null>(null);
   if (!presentationQueueRef.current) presentationQueueRef.current = createLivePresentationQueue();
   useEffect(() => () => presentationQueueRef.current?.reset(), []);
+  const [checkCue,setCheckCue]=useState<{key:string;seat:number;scope:string}>();
   const [tableMotionEvents, setTableMotionEvents] = useState<TableMotionEvent[]>([]);
   const [replayMotionSpeed, setReplayMotionSpeed] = useState(1);
   const [replayPlaying, setReplayPlaying] = useState(false);
@@ -1208,6 +1209,13 @@ function TournamentLiveViewContent({
     };
   }, [tournamentId, handId, mode, spectator, loadAllData]);
 
+  useEffect(()=>{
+    if(!checkCue)return;
+    if(mode!=='live'||checkCue.scope!==readScope+handId){setCheckCue(undefined);return;}
+    const timer=setTimeout(()=>setCheckCue(undefined),1200);
+    return ()=>clearTimeout(timer);
+  },[checkCue,readScope,handId,mode]);
+
   // Debounced refetch when the level clock hits 0 — once per zero crossing.
   const onClockZero=useCallback(() => {
     if (initialLoadedRef.current && !zeroRefetchDoneRef.current) {
@@ -1225,6 +1233,11 @@ function TournamentLiveViewContent({
     const prev = prevActionCountRef.current;
     prevActionCountRef.current = count;
     const last = actions[count - 1];
+
+    if (spectator && mode==='live' && handInProgress && prev!==null && count>prev &&
+        last?.action_type==='check' && document.visibilityState==='visible') {
+      setCheckCue({scope:readScope+handId,seat:last.seat_number,key:String(last.action_id??last.action_order)});
+    }
 
     // Sound — unchanged detection (new action by count, respects mute).
     if (mode === "live" && handInProgress && !soundMuted && prev !== null && count > prev && last && SOUND_KINDS.has(last.action_type)) {
@@ -2362,6 +2375,7 @@ function TournamentLiveViewContent({
               revealOrder={isReplay && selectedReplayFrame?.spectatorProgress ? undefined : revealOrder}
               dealSound={!soundMuted}
               motionEnabled={spectator && FEATURES.liveTableMotionV2 && (isReplay ? replayPlaying : tableDisplayState !== "last_completed" || (FEATURES.spectatorLotusTable && Boolean(livePayoutForHand)))}
+              checkCue={!isReplay && handInProgress && checkCue?.scope===readScope+handId?checkCue:undefined}
               motionEvents={tableDisplayState === "last_completed" && !isReplay ? [] : tableMotionEvents}
               motionSpeed={isReplay ? (spectator && FEATURES.liveReplayHud ? replayMotionSpeed : 2) : 1}
               bestFiveFocus={spectator
@@ -2429,7 +2443,7 @@ function TournamentLiveViewContent({
           )}
 
         {spectator && isReplay && selectedReplayHand && FEATURES.liveReplayHud && (
-          <aside className="min-w-0 min-[1200px]:sticky min-[1200px]:top-[calc(env(safe-area-inset-top)+3.75rem)]">
+          <aside className={FEATURES.spectatorLotusTable ? "contents" : "min-w-0 min-[1200px]:sticky min-[1200px]:top-[calc(env(safe-area-inset-top)+3.75rem)]"}>
             <ReplayScrubber soundMuted={soundMuted}
               key={selectedReplayHand.hand_id ?? `hand-${selectedReplayHand.hand_number}`}
               hand={selectedReplayHand}

@@ -1,3 +1,4 @@
+import "./streetHistory.css";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { useViewerAmountUnit } from "@/components/tracker/viewerAmountUnit";
@@ -9,7 +10,7 @@ const STREET_LABEL: Record<ViewerStreet, string> = {
   preflop: "Preflop", flop: "Flop", turn: "Turn", river: "River", showdown: "Showdown",
 };
 const ACTION_LABEL: Record<string, string> = {
-  post_sb: "SB", post_bb: "BB", post_ante: "BBA", check: "Check", call: "Call",
+  post_sb: "SB", post_bb: "BB", post_ante: "Ante", check: "Check", call: "Call",
   bet: "Bet", raise: "Raise", all_in: "All-in", fold: "Fold",
 };
 
@@ -17,7 +18,7 @@ function initials(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || "?";
 }
 
-export function ViewerActionTimeline({ actions, bigBlind }: { actions: ViewerActionItem[]; bigBlind: number }) {
+export function ViewerActionTimeline({ actions, bigBlind, board=[] }: { board?: string[]; actions: ViewerActionItem[]; bigBlind: number }) {
   const unit = useViewerAmountUnit();
   const [open, setOpen] = useState(false);
   if (actions.length === 0) return null;
@@ -28,30 +29,35 @@ export function ViewerActionTimeline({ actions, bigBlind }: { actions: ViewerAct
         <span>Lịch sử hành động <span className="font-medium text-muted-foreground">({actions.length})</span></span>
         <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
-      {open && (
-        <div className="border-t border-border/40 px-2 pb-2">
-          {STREET_ORDER.map((street) => {
-            const rows = actions.filter((action) => action.street === street);
-            if (rows.length === 0) return null;
-            return (
-              <div key={street} className="pt-2">
-                <div className="px-1 pb-1 text-[9px] font-black uppercase tracking-[0.16em] text-[hsl(var(--poker-gold))]">{STREET_LABEL[street]}</div>
-                <div className="space-y-1">
-                  {rows.map((action) => (
-                    <div key={action.actionId} className="grid min-h-11 grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-card/45 px-2 py-1.5">
-                      <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-lg border border-border/60 bg-secondary text-[9px] font-bold text-muted-foreground">
-                        {action.avatarUrl ? <img src={action.avatarUrl} alt="" loading="lazy" className="h-full w-full object-cover" /> : initials(action.playerName)}
-                      </span>
-                      <span className="min-w-0"><span className="block truncate text-[11px] font-bold text-foreground">{action.playerName}</span><span className="block text-[9px] text-muted-foreground">{action.seatNumber > 0 ? `Ghế ${action.seatNumber}` : ""}</span></span>
-                      <span className="text-right"><span className="block text-[11px] font-bold text-foreground">{ACTION_LABEL[action.actionType] || action.actionType.split("_").join(" ")}{action.amount > 0 ? ` ${formatViewerAmount(action.amount, bigBlind, unit)}` : ""}</span><span className="tracker-num block text-[9px] text-muted-foreground">Pot {formatViewerAmount(action.potAfter, bigBlind, unit)}</span></span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {open && <StreetHistory rows={actions} board={board} amount={value=>formatViewerAmount(value,bigBlind,unit)} />}
     </section>
   );
+}
+
+type Row = Pick<ViewerActionItem,'actionId'|'seatNumber'|'playerName'|'actionType'|'amount'|'avatarUrl'> & {
+  street:string; potAfter?:number;
+};
+
+export function StreetHistory({rows, board, amount, current, seek}:{
+  rows:Row[]; board:string[]; amount:(n:number)=>string; current?:string; seek?:(id:string)=>void
+}) {
+  return <div className="street-history"><div className="street-grid">
+    {STREET_ORDER.map((street,i)=>{
+      const group=rows.filter(row=>row.street===street);
+      if(i===4&&!group.length)return null;
+      const cards=[[],board.slice(0,3),board.slice(3,4),board.slice(4,5),[]][i].filter(Boolean);
+      return <section key={street}>
+        <h4>{STREET_LABEL[street]} <span>{cards.map(card=>card.replace(/([cdhs])$/i,(_,s)=>'♣♦♥♠'['cdhs'.indexOf(s.toLowerCase())])).join(' ')}</span></h4>
+        {!group.length&&<p>{!i||cards.length?'Không có hành động':'Chưa mở'}</p>}
+        {group.map(row=>{
+          const content=<><span className="street-person"><b>{row.seatNumber || initials(row.playerName)}</b>{row.playerName}</span>
+            <span data-move={row.actionType}>{ACTION_LABEL[row.actionType]??row.actionType}</span>
+            <strong>{row.amount>0?amount(row.amount):''}</strong>
+            {row.potAfter!=null&&<small>Pot {amount(row.potAfter)}</small>}</>;
+          return seek?<button key={row.actionId} type="button" aria-current={current===row.actionId?'step':undefined} onClick={()=>seek(row.actionId)}>{content}</button>
+            :<div key={row.actionId}>{content}</div>
+        })}
+      </section>
+    })}
+  </div></div>
 }

@@ -5,6 +5,7 @@ describe("viewer URL state", () => {
   it("accepts only known public tabs", () => {
     expect(parseViewerTab("updates")).toBe("updates");
     expect(parseViewerTab("hands")).toBe("hands");
+    expect(parseViewerTab("ranking")).toBe("ranking");
     expect(parseViewerTab("admin")).toBe("updates");
     expect(parseViewerTab(null, "photos")).toBe("photos");
   });
