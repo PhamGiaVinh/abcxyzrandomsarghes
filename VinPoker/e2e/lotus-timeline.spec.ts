@@ -62,7 +62,7 @@ test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
   for(const width of [320,390]){
     await page.setViewportSize({width,height:950});
     await expect(table.locator('.lotus-board-slot')).toHaveCount(3);
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await table.screenshot({path:`output/n8-preview/timeline-${width}.png`});
   }
 });
