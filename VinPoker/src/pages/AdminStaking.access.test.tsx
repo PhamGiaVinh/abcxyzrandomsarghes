@@ -13,7 +13,7 @@ vi.mock("@/components/admin/FeeRevenueDashboard", () => ({ default: () => null }
 vi.mock("@/components/admin/TournamentRegistrationsTab", () => ({ TournamentRegistrationsTab: () => null }));
 
 const member = { user: { id: "actor" }, loading: false, rolesLoading: false, isStaffOps: false };
-beforeEach(() => h.nav.mockReset());
+beforeEach(() => { h.nav.mockReset(); });
 afterEach(cleanup);
 
 it("keeps the deep link through session recovery and delayed admin roles", () => {
