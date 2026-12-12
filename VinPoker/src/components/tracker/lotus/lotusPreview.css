@@ -139,6 +139,13 @@
 .lotus-flying-card { position:absolute; width:clamp(18px,4cqi,48px); aspect-ratio:5/7; pointer-events:none; z-index:20; transform:translate(-50%,-50%); }
 .lotus-equity { position:absolute; left:50%; top:calc(100% + 2px); transform:translateX(-50%); text-align:center; z-index:8; display:grid; gap:1px; color:#93ff83; background:#10281ce8; border:1px solid #8b8142; border-radius:8px; padding:2px 4px; font:700 clamp(10px,1.4cqi,16px)/1.2 'Segoe UI',sans-serif; white-space:nowrap; }
 .lotus-equity small,.lotus-equity button { font-size:9px; font-weight:500; }
+.lotus-outs-short { display: none; }
+@container (max-width: 639px) {
+  .lotus-equity:has(button) { grid-template-columns: auto auto; align-items: center; column-gap: 3px; }
+  .lotus-equity small { grid-column: 1 / -1; grid-row: 2; }
+  .lotus-outs-short { display: inline; }
+  .lotus-outs-full { display: none; }
+}
 .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="9"]) .lotus-equity {
   top: auto;
   bottom: calc(100% + var(--portrait) * .34 + 3px);
