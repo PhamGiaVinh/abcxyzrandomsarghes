@@ -65,6 +65,28 @@ test('keeps the previous odds through a street reveal and peels the river suit b
   await expect(odds).toHaveText(flopOdds);
 });
 
+test('mobile equity stays clear of Variance and neighbouring plates', async ({page}) => {
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=verified-bba-jj&seats=9&play=1&autoplay=0');
+  await page.getByRole('button',{name:'TURN',exact:true}).click();
+  const table = page.locator('[data-lotus-table]');
+  await expect(table.locator('.lotus-equity strong')).toHaveCount(2);
+  for (const width of [278,348]) {
+    await page.locator('.lotus-preview__panel').evaluate((el,w) => { el.style.width = w+'px'; },width);
+    await expect.poll(() => table.evaluate(el => {
+      const obstacles = [...el.querySelectorAll('.tilted-logo,.lotus-seat-label,.lotus-board-slot')];
+      return [...el.querySelectorAll('.lotus-equity')].every(badge => {
+        const a = badge.getBoundingClientRect();
+        return obstacles.every(other => {
+          const b = other.getBoundingClientRect();
+          return a.bottom <= b.top || a.top >= b.bottom || a.right <= b.left || a.left >= b.right;
+        });
+      });
+    })).toBe(true);
+  }
+  await table.getByRole('button',{name:'Xem các lá giúp vượt lên hoặc hòa'}).first().click();
+  await expect(page.locator('.lotus-outs-panel')).toBeVisible();
+});
+
 test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
   await page.setViewportSize({width:1088,height:900});
   await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&play=1&autoplay=0');

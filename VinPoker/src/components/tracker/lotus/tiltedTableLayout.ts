@@ -14,7 +14,8 @@ export function tiltedTableLayout(w: number, mini = false, skin: 'tilted' | 'lot
     const narrow = w < 640;
     const compactLotus = skin === 'lotus' && narrow;
     const extraPotSpace = compactLotus && potCount > 2 ? Math.min(40, w * .12) : 0;
-    const h = compactLotus ? Math.max(mini ? 142 : 185, w * .62 + 6) + extraPotSpace
+    // Reserve the equity row above Variance even before the all-in, so the board stays still.
+    const h = compactLotus ? Math.max(mini ? 142 : 218, w * .62 + 6) + extraPotSpace
         : mini ? Math.max(230, w * .62) : narrow ? Math.max(302, w * .73) : w / 1.9 + 40;
     const sw = w * .96, sh = sw * 650 / 1200;
     const seats: Record<number, Point> = narrow ? { 1: { x: 30, y: 85 }, 2: { x: 14, y: 65 }, 3: { x: 14, y: 37 }, 4: { x: 24, y: 15 }, 5: { x: 50, y: 15 }, 6: { x: 76, y: 15 }, 7: { x: 86, y: 37 }, 8: { x: 86, y: 65 }, 9: { x: 70, y: 85 } } : { 1: { x: 31, y: 85 }, 2: { x: 9, y: 69 }, 3: { x: 9, y: 32 }, 4: { x: 28, y: 15 }, 5: { x: 50, y: 15 }, 6: { x: 72, y: 15 }, 7: { x: 91, y: 32 }, 8: { x: 91, y: 69 }, 9: { x: 69, y: 85 } };

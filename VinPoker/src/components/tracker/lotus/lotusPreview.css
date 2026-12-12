@@ -153,6 +153,14 @@
 .lotus-equity small { grid-column: 1 / -1; grid-row: 2; }
 .lotus-equity button { grid-column: 2; grid-row: 1; padding: 2px; color: #f5cf7b; }
 .lotus-equity button:focus-visible { outline: 1px solid #f5cf7b; }
+@container (max-width: 420px) {
+  .lotus-seat .lotus-equity { padding: 0 3px; line-height: 1.1; }
+  .lotus-seat .lotus-equity:has(button) { grid-template-columns: auto; border-bottom-color: #ffda71; }
+  .lotus-seat .lotus-equity button { position: absolute; inset: -4px 0; grid-column: auto; grid-row: auto; }
+  .lotus-equity button svg { display: none; }
+  .lotus-seat[data-physical-seat="6"] .lotus-equity { left: 44%; }
+  .lotus-seat[data-physical-seat="4"] .lotus-equity { left: 56%; }
+}
 .lotus-deck-toggle {
   width: 44px; min-height: 44px; display: inline-grid; place-items: center; flex-shrink: 0;
   color: #f5e6c9; background: #210909; border-radius: 8px; border: 1px solid #ad763c;
