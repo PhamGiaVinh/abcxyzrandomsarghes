@@ -10205,6 +10205,24 @@
       "filename": "20270128000351_tracker_bb_ante_settlement_v1.sql",
       "sha256": "54821b77d5033cf64d7244653954d0a43793281276626cab77939f478ce363bd",
       "domain": "tracker-bb-ante"
+    },
+    {
+      "version": "20270128000368",
+      "filename": "20270128000368_club_registry_owner_status_authority_v1.sql",
+      "sha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5",
+      "domain": "club-media"
+    },
+    {
+      "version": "20270128000369",
+      "filename": "20270128000369_club_media_membership_posts_v1.sql",
+      "sha256": "ee6bb575286bbf795e9b2eabc63d06daf4edcaa9bd8d6e6fc9e7d0ca679c5941",
+      "domain": "club-media"
+    },
+    {
+      "version": "20270128000370",
+      "filename": "20270128000370_club_media_storage_gallery_v1.sql",
+      "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
+      "domain": "club-media"
     }
   ],
   "floorActiveAllowlist": [
