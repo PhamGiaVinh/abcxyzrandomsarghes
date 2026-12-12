@@ -174,7 +174,7 @@ const SYNTH_FALLBACK_KINDS = new Set<PokerLiveSound>([
 
 const activeTrackerSounds = new Set<HTMLAudioElement>();
 const trackerBuffers = new Map<string, Promise<AudioBuffer>>();
-const trackerSources = new Set<AudioBufferSourceNode>();
+const trackerSources = new Set<AudioScheduledSourceNode>();
 let trackerSoundGeneration = 0;
 
 /** Scheduled presentation cues must capture this before waiting, including pause. */
@@ -212,10 +212,10 @@ function playTrackerBuffer(kind: PokerLiveSound, src: string, ctx: AudioContext)
     trackerSources.add(source);
     source.onended = () => { trackerSources.delete(source); source.disconnect(); gain.disconnect(); };
     source.start();
-    if (kind === "all_in") playSynthOnContext(ctx, kind);
+    if (kind === "all_in") playSynthOnContext(ctx, kind, true);
   }).catch(() => {
     if (generation === trackerSoundGeneration && !document.hidden && Date.now() - requestedAt <= 750 && ctx.state === "running" && SYNTH_FALLBACK_KINDS.has(kind)) {
-      playSynthOnContext(ctx, kind);
+      playSynthOnContext(ctx, kind, true);
     }
   });
 }
@@ -264,7 +264,7 @@ function ensureCtx(): AudioContext | null {
  * the muck slide). Noise → bandpass → gain envelope; exponential decay to ~0.001
  * (never to 0); nodes disconnect on `onended` so they don't leak.
  */
-function noiseBurst(
+function noiseBurstBase(
   ctx: AudioContext,
   startAt: number,
   dur: number,
@@ -272,12 +272,14 @@ function noiseBurst(
   q: number,
   gain: number,
   sweepTo?: number,
+  track = false,
 ) {
   const frames = Math.max(1, Math.ceil(ctx.sampleRate * dur));
   const buf = ctx.createBuffer(1, frames, ctx.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < frames; i++) data[i] = Math.random() * 2 - 1;
   const src = ctx.createBufferSource();
+  if (track) trackerSources.add(src);
   src.buffer = buf;
   const bp = ctx.createBiquadFilter();
   bp.type = "bandpass";
@@ -293,6 +295,7 @@ function noiseBurst(
   src.start(startAt);
   src.stop(startAt + dur);
   src.onended = () => {
+    if (track) trackerSources.delete(src);
     try {
       src.disconnect();
       bp.disconnect();
@@ -303,7 +306,8 @@ function noiseBurst(
   };
 }
 
-function playSynthOnContext(ctx: AudioContext, kind: PokerLiveSound) {
+function playSynthOnContext(ctx: AudioContext, kind: PokerLiveSound, track = false) {
+  const noiseBurst = (...args: Parameters<typeof noiseBurstBase>) => { args[7] = track; noiseBurstBase(...args); };
   try {
     const now = ctx.currentTime;
     switch (kind) {
@@ -356,6 +360,7 @@ function playSynthOnContext(ctx: AudioContext, kind: PokerLiveSound) {
       // Legacy tones (unchanged): fold beep / check tick.
       default: {
         const osc = ctx.createOscillator();
+        if (track) trackerSources.add(osc);
         const gain = ctx.createGain();
         osc.type = kind === "fold" ? "triangle" : "sine";
         osc.frequency.setValueAtTime(kind === "fold" ? 180 : 520, now);
@@ -366,6 +371,7 @@ function playSynthOnContext(ctx: AudioContext, kind: PokerLiveSound) {
         osc.start(now);
         osc.stop(now + (kind === "fold" ? 0.16 : 0.1));
         osc.onended = () => {
+          if (track) trackerSources.delete(osc);
           try {
             osc.disconnect();
             gain.disconnect();
@@ -422,7 +428,7 @@ export function playPokerLiveSound(kind: PokerLiveSound, options?: PokerLiveSoun
   }
   if (options?.profile === "tracker") {
     const ctx = ensureCtx();
-    if (ctx?.state === "running") playSynthOnContext(ctx, kind);
+    if (ctx?.state === "running") playSynthOnContext(ctx, kind, true);
     return;
   }
   playSynth(kind);

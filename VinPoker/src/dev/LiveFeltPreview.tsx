@@ -21,7 +21,7 @@
 // The default param set (viewerLayout=1 compact=1 tableFx=1, landscape, 9 seats,
 // allin-sidepots) reproduces the owner's problem configuration.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { cloneElement, useEffect, useMemo, useRef, useState } from "react";
 import { TrackerViewerCardProvider, TrackerCardStyleToggle } from '@/components/tracker/TrackerCardStyle';
 import { useSearchParams } from "react-router-dom";
 import { LiveFelt } from "@/components/cashier/tournament-live/LiveFelt";
@@ -40,6 +40,8 @@ import { deriveReplayTableMotionEvents, type TableMotionEvent } from "@/lib/trac
 import { deriveReplayPlaybackFx } from "@/lib/tracker-poker/replayFx";
 import { buildFixtureHand, type LiveFeltFixtureName } from "./livefeltFixtures";
 
+import { TiltedTableScene } from './tracker-table/TiltedTableScene';
+import { appearanceCases } from './tracker-table/tiltedTableFixtures';
 const FIXTURES: LiveFeltFixtureName[] = [
   "verified-sidepots", "verified-fold", "verified-bba-jj",
   "fold-walk",
@@ -51,13 +53,15 @@ const FIXTURES: LiveFeltFixtureName[] = [
 ];
 
 export default function LiveFeltPreview() {
-  return <TrackerViewerCardProvider><TrackerCardStyleToggle /><LiveFeltPreviewContent /></TrackerViewerCardProvider>;
+  const [params] = useSearchParams();
+  return <TrackerViewerCardProvider>{params.get("design") !== "lotus" && <TrackerCardStyleToggle />}<LiveFeltPreviewContent /></TrackerViewerCardProvider>;
 }
 
 function LiveFeltPreviewContent() {
-  const [params] = useSearchParams();
+  const [params,setParams] = useSearchParams();
   const fixtureParam = params.get("fixture") as LiveFeltFixtureName | null;
-  const fixture: LiveFeltFixtureName = fixtureParam && FIXTURES.includes(fixtureParam) ? fixtureParam : "allin-sidepots";
+  const lotus = params.get("design") === "lotus";
+  const fixture: LiveFeltFixtureName = fixtureParam && FIXTURES.includes(fixtureParam) ? fixtureParam : lotus ? "showdown" : "allin-sidepots";
   const seats = Math.max(3, Math.min(9, Number(params.get("seats")) || 9));
   const play = params.get("play") === "1";
   const orientation = params.get("orientation");
@@ -142,6 +146,7 @@ function LiveFeltPreviewContent() {
 
   const felt = (
     <LiveFelt
+      skin={params.get("design") === "production-lotus" ? "lotus" : "classic"}
       hideHoleCards={play && frame.holeCardsDealt === false}
       seats={frame.seats.map(seat => ({ ...seat,
         ...(params.get('stress') === '1' ? { display_name: `Nguyễn Hoàng Minh Anh · ${seat.seat_number}`, chip_count: 123456789012 } : {}),
@@ -185,6 +190,51 @@ function LiveFeltPreviewContent() {
     />
   );
 
+  if (params.get("design") === "production-lotus") return <main className="lotus-preview" data-dev-livefelt-preview>
+    <TrackerVisualStyles/><div className="lotus-preview__panel">{felt}</div>
+    {play && <ReplayScrubber hand={hand} onFrame={handleFrame} trackBets={viewerLayout && compact}/>}
+  </main>;
+  if (lotus) {
+    const change = (key: string, value: string) => setParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set(key, value);
+      return next;
+    });
+    const compare = params.get('compare') === '1';
+    const empty = params.get('empty') === '1';
+    return <main className="lotus-preview" data-dev-livefelt-preview>
+      <TrackerVisualStyles />
+      <div className="lotus-preview__panel" style={{ width: widthPx > 0 ? widthPx : undefined, maxWidth: widthPx > 0 ? '100%' : undefined }}>
+        <header className="lotus-preview__heading">
+          <h1>Bàn sen</h1><span>Live Tracker · {felt.props.seats.length} người chơi mẫu</span>
+        </header>
+        <TiltedTableScene skin="lotus" data={felt.props} detail={params.get('detail') === 'thumbnail' ? 'thumbnail' : 'full'} empty={empty}/>
+        <details className="lotus-tools">
+          <summary>Công cụ xem thử</summary>
+          <div className="lotus-tools__controls">
+            <select aria-label="Ván mẫu" value={fixture} onChange={e => change('fixture', e.target.value)}>
+              {FIXTURES.map(f => <option key={f}>{f}</option>)}
+            </select>
+            {[320,390,1056].map(w => <button key={w} aria-pressed={widthPx === w} onClick={() => change('width', String(w))}>{w} px</button>)}
+            <button aria-pressed={widthPx === 0} onClick={() => change('width','0')}>Vừa màn hình</button>
+            <button aria-pressed={empty} onClick={() => change('empty', empty ? '0' : '1')}>Khuôn trống</button>
+            <button aria-pressed={compare} onClick={() => change('compare', compare ? '0' : '1')}>So với bàn hiện tại</button>
+            <TrackerCardStyleToggle />
+          </div>
+        </details>
+        {compare && <section><h2>Bàn hiện tại</h2>{felt}</section>}
+        {play && <ReplayScrubber hand={hand} onFrame={handleFrame} trackBets={viewerLayout && compact}/>}
+      </div>
+    </main>;
+  }
+  if(params.get('design')==='tilted') {
+ const change=(key:string,value:string)=>setParams(prev=>{const n=new URLSearchParams(prev);n.set(key,value);return n;});
+ const data={...felt.props,seats:params.get('sparse')==='1'?felt.props.seats.filter(s=>[2,8].includes(s.seat_number)):felt.props.seats};
+ return <div className="tilted-lab" data-dev-livefelt-preview><TrackerVisualStyles/><h1>Bản thử khuôn bàn · Chờ owner duyệt</h1><p className="text-xs text-muted-foreground">Dữ liệu mẫu · Chỉ chạy local</p>
+ <div className="tilted-controls"><select aria-label="Fixture" value={fixture} onChange={e=>change('fixture',e.target.value)}>{FIXTURES.map(f=><option key={f}>{f}</option>)}</select><select aria-label="Appearance" value={params.get('appearanceCase')??'default'} onChange={e=>change('appearanceCase',e.target.value)}>{appearanceCases.map(a=><option key={a}>{a}</option>)}</select>{[320,390,1200].map(w=><button key={w} onClick={()=>change('width',String(w))}>{w}px</button>)}{['compare','guides','empty','sparse'].map(k=><button key={k} onClick={()=>change(k,params.get(k)==='1'?'0':'1')}>{k}</button>)}</div>
+ <div style={{width:widthPx>0?widthPx-16:undefined,maxWidth:'100%',margin:'auto'}}>{params.get('compare')==='1'&&<section><h2>Bàn hiện tại · cùng dữ liệu</h2>{cloneElement(felt,{seats:data.seats})}</section>}<h2>Khuôn mới · SVG 2.5D</h2><TiltedTableScene data={data} detail={params.get('detail')==='thumbnail'?'thumbnail':'full'} appearanceCase={params.get('appearanceCase')??'default'} guides={params.get('guides')==='1'} empty={params.get('empty')==='1'}/></div>
+ <h2>Thumbnail · các appearance độc lập</h2><div className="tilted-thumbs">{['default','stored','stored-old'].map(a=><div key={a}><TiltedTableScene data={data} detail="thumbnail" appearanceCase={a}/></div>)}</div>{play&&<ReplayScrubber hand={hand} onFrame={handleFrame} trackBets={viewerLayout&&compact}/>}</div>;
+ }
   // Consumer sims: plain full-width column (spectator page), the Standalone
   // hand-input console grid, and a viewer-hub FeaturedTableCard-like padded card.
   const wrapped =
