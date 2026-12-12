@@ -5,12 +5,12 @@ import type { PublicFreshness, PublicPayoutRow } from "./publicSnapshotTypes";
 export function RealtimePayoutPanel({ rows, freshness, loading, published, requirePaymentConfirmation = true }: { rows: PublicPayoutRow[]; freshness?: PublicFreshness; loading: boolean; published: boolean; requirePaymentConfirmation?: boolean }) {
   const { t } = useTranslation();
   if (loading) return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin" /></div>;
-  if (!published || rows.length === 0) return <div className="rounded-2xl border border-border/55 bg-card/45 py-12 text-center text-sm text-muted-foreground">Chưa công bố cơ cấu</div>;
+  if (!published || rows.length === 0) return <div className="viewer-payout-empty rounded-2xl border border-border/55 bg-card/45 py-12 text-center text-sm text-muted-foreground">Chưa công bố cơ cấu</div>;
   const champion = freshness?.state === "current"
     ? rows.find((row) => row.fromPlace === 1 && row.toPlace === 1 && row.resultStatus === "official" && row.playerName?.trim() && (!requirePaymentConfirmation || row.paymentConfirmed === true))
     : undefined;
   return (
-    <section className="overflow-hidden rounded-2xl border border-border/55 bg-card/55" aria-label="Cơ cấu giải thưởng">
+    <section className="viewer-payout overflow-hidden rounded-2xl border border-border/55 bg-card/55" aria-label="Cơ cấu giải thưởng">
       <header className="flex min-h-14 items-center gap-2 border-b border-amber-300/20 px-4"><Trophy className="h-5 w-5 text-amber-300" /><h3 className="text-sm font-extrabold uppercase tracking-wider text-amber-200">Giải thưởng</h3></header>
       {freshness?.state !== "current" && <p className="border-b border-border/40 px-4 py-2 text-xs text-amber-400">Dữ liệu giải thưởng đang cập nhật</p>}
       {champion && <div className="flex items-center gap-3 border-b border-amber-300/20 bg-amber-400/10 p-4">

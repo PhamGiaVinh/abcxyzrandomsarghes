@@ -23,7 +23,17 @@ export interface SpectatorProgress {
   potIndex?: number;
 }
 
-/** Adds only public presentation steps. Persisted final hole cards reveal at showdown. */
+/** A covering player must have answered the last wager before the board runs out. */
+export function isSpectatorAllInRunout(seats: ReplayFrame['seats']): boolean {
+  const active = seats.filter(seat => seat.is_active && !seat.is_folded);
+  if (active.length < 2 || !active.some(seat => seat.is_all_in)) return false;
+  const canAct = active.filter(seat => !seat.is_all_in);
+  if (canAct.length === 0) return true;
+  if (canAct.length > 1 || active.some(seat => seat.current_bet == null)) return false;
+  return canAct[0].current_bet! >= Math.max(...active.map(seat => seat.current_bet!));
+}
+
+/** Presentation order for a recorded hand, using its public showdown cards. */
 export function buildSpectatorTimeline(hand: ReplayHand): SpectatorStep[] {
   const frames = buildReplayFrames(hand, {trackBets:true});
   const actions = [...hand.actions].sort((a,b) => a.action_order-b.action_order);
@@ -67,14 +77,16 @@ export function buildSpectatorTimeline(hand: ReplayHand): SpectatorStep[] {
   }
   deal();
   const contenders=current.seats.filter(s=>!s.is_folded);
-  // The existing public contract stores reveal cards at showdown, without earlier timestamps.
-  // Do not move these faces before the final board on archived all-in hands.
-  if (contenders.length>1) board(hand.community_cards.length);
+  // After all decisions, reconstruct a called all-in with the recorded faces up.
+  // Streets already played (including side-pot betting) retain their original frames.
+  const allInRunout = isSpectatorAllInRunout(current.seats);
+  if (!allInRunout && contenders.length > 1) board(hand.community_cards.length);
   for (const seat of final.seats.filter(s=>!s.is_folded && s.hole_cards?.some(Boolean))) {
     add('reveal:'+seat.player_id,'reveal',seat.display_name+' lật '+seat.hole_cards!.join(' '),{
       ...current,seats:current.seats.map(s=>s.player_id===seat.player_id?{...s,hole_cards:seat.hole_cards}:s),
     },1600,seat.player_id);
   }
+  if (allInRunout) board(hand.community_cards.length);
   const potCount=Math.max(1,final.potAwards?.length??0);
   for(let i=0;i<potCount;i++) add('result:'+i,'result',potCount>1?(i===0?'Kết quả Main pot':'Kết quả Side pot '+i):'Kết quả ván',{
     ...final,holeCardsDealt:true,displayCards:current.displayCards,

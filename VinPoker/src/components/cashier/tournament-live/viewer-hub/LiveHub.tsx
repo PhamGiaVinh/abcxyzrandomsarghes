@@ -1,3 +1,4 @@
+import "@/components/tracker/lotus/lotusViewer.css";
 import '@/components/tracker/lotus/lotusPreview.css';
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
 // Public "Live Poker Event Hub" shell (Viewer Event Hub).

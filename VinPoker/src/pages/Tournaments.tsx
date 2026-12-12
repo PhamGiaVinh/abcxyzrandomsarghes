@@ -1,3 +1,4 @@
+import "@/components/tracker/lotus/lotusViewer.css";
 import '@/components/tracker/lotus/lotusPreview.css';
 import { useEffect, useMemo, useState } from "react";
 import { LegacyScheduleEvidenceNote } from "@/components/LegacyScheduleEvidenceNote";

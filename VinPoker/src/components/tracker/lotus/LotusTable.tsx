@@ -11,8 +11,12 @@ import {useSpectatorEquity} from './useSpectatorEquity';
 import {LotusEquity} from './LotusEquity';
 import {type EquityInput} from '@/lib/poker/spectatorEquity';
 import {POT_AWARD_TRAVEL_MS} from '@/lib/tracker-poker/replayRunoutTimeline';
+import {isSpectatorAllInRunout} from '@/lib/tracker-poker/spectatorTimeline';
 import './tiltedTablePreview.css';
 import './lotusPreview.css';
+
+const boardFlipMs = 520;
+const boardStaggerMs = 180;
 
 export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=(data.potSize ?? 0)>0, winnerSeats=[], collectFrom=[]}: {
  data: LiveFeltProps; formatAmount:(amount:number)=>string; pot:ReactNode; thumbnail?:boolean;
@@ -57,22 +61,23 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
  const seats=Object.fromEntries(Object.entries(layout.seats).map(([id,p])=>[id,{l:p.x,t:p.y}]));
  const button= data.buttonSeat!=null?layout.dealer[data.buttonSeat]:null;
  const runout=data.replayRunoutPresentation;
+ const count=data.displayCards.filter(Boolean).length;
+ const boardMoving = progress && ['flop','turn','river'].includes(progress.kind);
+ const equityReady = !progress || progress.complete || progress.elapsed >= (
+   boardMoving ? boardFlipMs + Math.max(0, count - progress.boardFrom - 1) * boardStaggerMs
+   : progress.kind === 'reveal' ? 600 : 0
+ );
  const equityInput=useMemo<EquityInput|null>(()=>{
    const active=data.seats.filter(s=>!s.is_folded && s.is_active);
-   const maxBet=Math.max(0,...active.map(s=>s.display_committed_bet??s.current_bet??0));
-   const locked=active.length>1 && active.some(s=>s.is_all_in) && active.filter(s=>!s.is_all_in).length<=1
-     && active.filter(s=>!s.is_all_in).every(s=>(s.display_committed_bet??s.current_bet??0)>=maxBet);
-   if(!locked || progress?.kind==='result' || data.displayCards.filter(Boolean).length===5)return null;
-   if(['flop','turn','river','reveal'].includes(progress?.kind??'') && progress!.elapsed < (progress!.kind==='flop'?800:600))return null;
+   if (!isSpectatorAllInRunout(data.seats) || progress?.kind==='result' || count===5 || !equityReady) return null;
    const ids=data.potBreakdown?.pots[selectedPot]?.eligible_player_ids ?? (selectedPot===0?active.map(s=>s.player_id):[]);
    const eligible=active.filter(s=>ids.includes(s.player_id));
    if(eligible.length<2 || eligible.some(s=>s.hole_cards?.filter(Boolean).length!==2))return null;
    const players=data.seats.filter(s=>s.hole_cards?.filter(Boolean).length===2).map(s=>({id:s.player_id,cards:s.hole_cards!}));
    const knownDead=data.seats.filter(s=>s.hole_cards?.filter(Boolean).length===1).flatMap(s=>s.hole_cards!.filter(Boolean));
    return {players,eligibleIds:ids,knownDead,board:data.displayCards.filter(Boolean)};
- },[data.seats,data.displayCards,data.potBreakdown,selectedPot,progress?.kind,progress?.elapsed]);
+ },[data.seats,data.displayCards,data.potBreakdown,selectedPot,progress?.kind,count,equityReady]);
  const odds=useSpectatorEquity(equityInput);
- const count=data.displayCards.filter(Boolean).length;
  const [dealerPoint,setDealerPoint]=useState<{x:number;y:number}|null>(null);
  useLayoutEffect(()=>{
    const el=ref.current,marker=el?.querySelector('.lotus-dealer');
@@ -130,7 +135,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
      const target=layout.seats[n];
      if(time<0||time>520||!target)return null;
      const fraction=time/520;
-     return <span key={round+'-'+n} className="lotus-card-back lotus-flying-card" style={{left:(50+(target.x-50)*fraction)+'%',top:(50+(target.y-50)*fraction)+'%'}}/>;
+     return <span key={round+'-'+n} aria-hidden="true" className="lotus-flying-card" style={{left:(50+(target.x-50)*fraction)+'%',top:(50+(target.y-50)*fraction)+'%'}}><span className="lotus-card-back"/></span>;
    }))}
    {data.motionEnabled&&collectFrom.map(n=>layout.bets[n]&&<span key={n} className="lotus-chip-collect" aria-hidden="true" style={{
      ...at(layout.bets[n]),
@@ -148,8 +153,8 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
    <div className="tilted-board" data-read-zone="board" style={at(layout.board)}>
      {data.displayCards.map((card,i)=>{
        if(!card)return null;
-       const moving=progress && ['flop','turn','river'].includes(progress.kind) && i>=progress.boardFrom;
-       const fraction=moving?Math.max(0,Math.min(1,(progress.elapsed-(i-progress.boardFrom)*180)/520)):1;
+       const moving=boardMoving && i>=progress.boardFrom;
+       const fraction=moving?Math.max(0,Math.min(1,(progress.elapsed-(i-progress.boardFrom)*boardStaggerMs)/boardFlipMs)):1;
        return <div key={i} className="lotus-board-slot" style={{width:cardWidth,height:cardWidth*1.4,
          opacity:fraction>0?1:0,transform:'translateX('+(-36*(1-fraction))+'px) perspective(350px) rotateY('+(90*(1-fraction))+'deg)'}}>
          <PokerCard card={card} style={{width:'100%',height:'100%'}}/>

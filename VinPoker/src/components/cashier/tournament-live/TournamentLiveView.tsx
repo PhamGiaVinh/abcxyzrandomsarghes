@@ -2111,7 +2111,7 @@ function TournamentLiveViewContent({
         </div>
       )}
 
-      <div className="flex items-center justify-between flex-wrap gap-2 p-3 bg-gradient-to-r from-card to-card/80 border border-emerald-500/20 rounded-lg border-l-4 border-l-emerald-500 shadow-sm">
+      <div className="viewer-hand-bar flex items-center justify-between flex-wrap gap-2 p-3 bg-gradient-to-r from-card to-card/80 border border-emerald-500/20 rounded-lg border-l-4 border-l-emerald-500 shadow-sm">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="text-lg font-bold text-emerald-400 tracking-wide">
             {headerHandNumber
@@ -2246,11 +2246,12 @@ function TournamentLiveViewContent({
 
       {/* Live / Replay mode toggle — available to spectators too, so the public
           viewer can replay past hands (watch what happened). */}
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="viewer-mode-bar flex items-center gap-3 flex-wrap">
         {!spectator && <TrackerCardStyleToggle />}
         <div className="inline-flex rounded-lg border border-border overflow-hidden text-xs font-bold">
           <button
             onClick={goLive}
+            aria-pressed={!isReplay && tableDisplayState === "live"}
             className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 transition-colors ${
               !isReplay && tableDisplayState === "live" ? "bg-emerald-500/20 text-emerald-300" : "text-muted-foreground hover:text-emerald-300"
             }`}
@@ -2259,6 +2260,7 @@ function TournamentLiveViewContent({
           </button>
           <button
             onClick={enterReplay}
+            aria-pressed={isReplay}
             className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 transition-colors border-l border-border ${
               isReplay ? "bg-amber-500/20 text-amber-300" : "text-muted-foreground hover:text-amber-300"
             }`}
