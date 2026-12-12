@@ -744,6 +744,8 @@ export function LiveFelt(props: LiveFeltProps) {
       formatAmount={formatGameplayAmount}
       pot={renderViewerPot()}
       winnerSeats={winnerSeats}
+      collectFrom={props.collectCommittedChips || settlementPayoutPhase === "pot_collect"
+        ? committedSeatStacks.map(({seat})=>seat.seat_number) : []}
     />;
   }
 

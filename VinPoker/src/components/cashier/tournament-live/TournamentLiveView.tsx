@@ -2355,7 +2355,7 @@ function TournamentLiveViewContent({
               collectCommittedChips={tableDisplayState !== "last_completed" && collectCommittedChips}
               revealOrder={revealOrder}
               dealSound={!soundMuted}
-              motionEnabled={spectator && FEATURES.liveTableMotionV2 && (isReplay ? replayPlaying : tableDisplayState !== "last_completed")}
+              motionEnabled={spectator && FEATURES.liveTableMotionV2 && (isReplay ? replayPlaying : tableDisplayState !== "last_completed" || (FEATURES.spectatorLotusTable && Boolean(livePayoutForHand)))}
               motionEvents={tableDisplayState === "last_completed" && !isReplay ? [] : tableMotionEvents}
               motionSpeed={isReplay ? (spectator && FEATURES.liveReplayHud ? replayMotionSpeed : 2) : 1}
               bestFiveFocus={spectator

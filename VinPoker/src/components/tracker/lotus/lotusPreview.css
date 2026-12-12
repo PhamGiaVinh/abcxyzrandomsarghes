@@ -137,7 +137,8 @@
 @keyframes lotus-all-in { to { opacity:0; } }
 .lotus-winner-ring { position:absolute; width:var(--pod-width); height:38px; border:1px solid #f6ce79; border-radius:20%; box-shadow:0 0 16px #eec169; z-index:3; pointer-events:none; }
 .lotus-chip-flight { position:absolute; pointer-events:none; z-index:7; animation:lotus-chip-flight .3s ease-out both; }
+.lotus-chip-collect { position:absolute; pointer-events:none; z-index:7; animation:lotus-chip-flight .42s ease-in-out both; }
 .tilted-scene[data-skin=lotus] .tracker-card-reveal { animation:none; }
 @keyframes lotus-chip-flight { to { transform:translate(calc(var(--flight-x) - 50%),calc(var(--flight-y) - 50%)); } }
-@media(prefers-reduced-motion:reduce) { .lotus-chip-flight { display:none; } }
+@media(prefers-reduced-motion:reduce) { .lotus-chip-flight,.lotus-chip-collect { display:none; } }
 @media(prefers-reduced-motion:reduce) { .lotus-all-in-pulse { display:none; } }

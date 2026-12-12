@@ -11,9 +11,10 @@ import {POT_AWARD_TRAVEL_MS} from '@/lib/tracker-poker/replayRunoutTimeline';
 import './tiltedTablePreview.css';
 import './lotusPreview.css';
 
-export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeats=[]}: {
+export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeats=[], collectFrom=[]}: {
  data: LiveFeltProps; formatAmount:(amount:number)=>string; pot:ReactNode; thumbnail?:boolean;
  winnerSeats?:number[];
+ collectFrom?:number[];
 }) {
  const ref=useRef<HTMLDivElement>(null);
  const [width,setWidth]=useState(300);
@@ -59,6 +60,11 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
  return <div ref={ref} className="tilted-scene" data-skin="lotus" data-detail={thumbnail?'thumbnail':'full'}
    data-lotus-table style={{height:layout.h,'--pod-width':layout.pod+'px'} as CSSProperties}>
    <LotusSurface/>
+   {data.motionEnabled&&collectFrom.map(n=>layout.bets[n]&&<span key={n} className="lotus-chip-collect" aria-hidden="true" style={{
+     ...at(layout.bets[n]),
+     '--flight-x':(layout.pot.x-layout.bets[n].x)*width/100+'px',
+     '--flight-y':(layout.pot.y-layout.bets[n].y)*layout.h/100+'px',
+   } as CSSProperties}><LotusBetChip/></span>)}
    {flight!=null&&layout.seats[flight]&&layout.bets[flight]&&<span key={data.chipPush?.nonce} className="lotus-chip-flight" aria-hidden="true" style={{
      ...at(layout.seats[flight]),
      '--flight-x':(layout.bets[flight].x-layout.seats[flight].x)*width/100+'px',
@@ -85,7 +91,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
        <LotusBetChip/><span>{formatAmount(bet)}</span>
      </div>:null;
    })}
-   {!thumbnail&&<TableMotionLayer key={award?awards[0]?.id:motionKey} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled || !!(award&&data.tableFx)} handKey={motionKey}
+   {!thumbnail&&<TableMotionLayer key={award?awards[0]?.id:motionKey} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled} handKey={motionKey}
      events={runout?awards:data.motionEvents??[]} seatPositions={seats} potPosition={{l:layout.pot.x,t:layout.pot.y}}
      aspectRatio={width/layout.h} speed={data.motionSpeed} dealSound={data.dealSound}/>}
  </div>;

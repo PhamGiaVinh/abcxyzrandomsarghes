@@ -2,13 +2,14 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ViewerTab } from "./viewerTypes";
+const lotusFlag=vi.hoisted(()=>({enabled:false}));
 const { hubData, publicData, snapshotReads } = vi.hoisted(() => ({
   snapshotReads:vi.fn(),
   hubData: { tables: [], feed: [], storyFeed: [] },
   publicData: { snapshot: { access: "public", sections: { tables: { catalog: [{ tableId: "table-2", name: "Bàn 2", playerCount: 3, searchPlayers: [] }], items: [] } } } },
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-vi.mock("@/lib/featureFlags", () => ({ FEATURES: { publicSpectatorRealtimeV2: true, publicSpectatorLastHandHistory: true, liveEventTabs: true, liveViewerRPTShell: true, liveHandFeed: true } }));
+vi.mock("@/lib/featureFlags", () => ({ FEATURES: { get spectatorLotusTable(){return lotusFlag.enabled;}, publicSpectatorRealtimeV2: true, publicSpectatorLastHandHistory: true, liveEventTabs: true, liveViewerRPTShell: true, liveHandFeed: true } }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }) }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
 vi.mock("./useLiveTrackerData", () => ({ useLiveTrackerData: () => hubData }));
@@ -20,7 +21,22 @@ vi.mock("./LiveStoryFeed", () => ({ LiveStoryFeed: () => null }));
 vi.mock("./LiveUpdatesFeed", () => ({ LiveUpdatesFeed: () => null }));
 vi.mock("./LiveHandFeed", () => ({ LiveHandFeed: ({ featuredTableId, initialTableHistory, variant }: { featuredTableId: string; initialTableHistory: boolean; variant: string }) => <output data-testid="feed">{variant}:{featuredTableId}:{String(initialTableHistory)}</output> }));
 import { LiveHub } from "./LiveHub";
-afterEach(cleanup);
+afterEach(()=>{cleanup();lotusFlag.enabled=false;});
+
+it.each([true,false])('selects the complete orientation behavior with Lotus %s',(enabled)=>{
+  lotusFlag.enabled=enabled;
+  function Viewer({orientationOverride}:{orientationOverride?:string}){
+    return <output data-testid="viewer-direction">{orientationOverride??'auto'}</output>;
+  }
+  render(<LiveHub tournamentId="tour" title="TEST" onShare={()=>{}} activeTab="hands" onTabChange={()=>{}}><Viewer/></LiveHub>);
+  fireEvent.click(within(screen.getByRole("article",{name:"Bàn 2"})).getByRole("button",{name:"Lịch sử"}));
+  expect(screen.getByTestId('viewer-direction')).toHaveTextContent(enabled?'landscape':'auto');
+  if(enabled)expect(screen.queryByRole('button',{name:'Dọc'})).not.toBeInTheDocument();
+  else{
+    fireEvent.click(screen.getByRole('button',{name:'Dọc'}));
+    expect(screen.getByTestId('viewer-direction')).toHaveTextContent('portrait');
+  }
+});
 
 describe("table history opens inside one selected table", () => {
   it("keeps four event sections and opens the table-history child panel", () => {
