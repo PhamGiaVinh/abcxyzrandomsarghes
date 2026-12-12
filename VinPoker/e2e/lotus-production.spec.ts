@@ -35,5 +35,10 @@ for(const width of [320,390,1088])test('dealer marker remains clear at each phys
     });
   });
   expect(conflict,'dealer at seat '+button).toBe(false);
+  const collisions=await table.evaluate(el=>{
+    const zones=[...el.querySelectorAll('[data-read-zone]')].map(n=>({kind:n.getAttribute('data-read-zone'),r:n.getBoundingClientRect()}));
+    return zones.some((a,i)=>zones.slice(i+1).some(b=>Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left)>1&&Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top)>1));
+  });
+  expect(collisions,'readable BB pots and wagers at '+width).toBe(false);
  }
 });

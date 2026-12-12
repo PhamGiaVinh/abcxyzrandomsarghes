@@ -642,6 +642,7 @@ export function LiveFelt(props: LiveFeltProps) {
     ? (confirmedPots?.reduce((sum, pot) => sum + pot.amount, 0) === displayPot ? confirmedPots : undefined)
     : potBreakdown?.pots;
   const renderViewerPot = () => <TablePot total={potUnavailable ? "—" : formatGameplayAmount(displayPot)}
+    compactTotal={props.skin === "lotus"}
     layers={potUnavailable ? undefined : visiblePotLayers} formatAmount={formatGameplayAmount}
     onAmountClick={viewerAmountUnit ? toggleViewerAmountUnit : undefined}
     amountUnitLabel={viewerAmountUnit === "bb" ? "Chip" : "BB"} />;

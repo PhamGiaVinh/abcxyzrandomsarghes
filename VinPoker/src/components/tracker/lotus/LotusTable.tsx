@@ -93,6 +93,6 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
    })}
    {!thumbnail&&<TableMotionLayer key={award?awards[0]?.id:motionKey} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled} handKey={motionKey}
      events={runout?awards:data.motionEvents??[]} seatPositions={seats} potPosition={{l:layout.pot.x,t:layout.pot.y}}
-     aspectRatio={width/layout.h} speed={data.motionSpeed} dealSound={data.dealSound}/>}
+     aspectRatio={width/layout.h} speed={award?1:data.motionSpeed} dealSound={data.dealSound}/>}
  </div>;
 }

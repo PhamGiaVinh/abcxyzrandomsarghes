@@ -15,7 +15,7 @@ export function LotusMiniTable({table,appearance,onPlayerSelect}: {
  return <div data-hand-id={table.handId??undefined} data-tracker-state={table.trackerState}>
    {label&&<p role="status" className="text-center text-xs">{label}</p>}
    <LotusTable thumbnail formatAmount={amount}
-   pot={<TablePot total={amount(table.pot)} formatAmount={amount} onAmountClick={toggleViewerAmountUnit}/>}
+   pot={<TablePot total={amount(table.pot)} formatAmount={amount} onAmountClick={toggleViewerAmountUnit} amountUnitLabel={unit==='bb'?'Chip':'BB'}/>}
    data={{seats:table.players.map(p=>({
      player_id:p.playerId,display_name:p.name,avatar_url:p.avatarUrl,seat_number:p.seatNumber,
      chip_count:p.stack,is_active:true,table_id:table.tableId,position:'',

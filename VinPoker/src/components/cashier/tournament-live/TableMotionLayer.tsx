@@ -223,6 +223,7 @@ export function TableMotionLayer({
       key={active.id}
       data-testid="table-motion-layer"
       data-motion-kind={active.kind}
+      data-motion-street={active.kind === "board_reveal" ? active.street : undefined}
       className="pointer-events-none absolute inset-0 z-[26] overflow-visible"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
