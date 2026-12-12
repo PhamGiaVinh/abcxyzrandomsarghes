@@ -27,6 +27,10 @@ it('has one fold, separate street and reveal steps, and no premature archived fa
   expect(steps[0].frame.displayCards.filter(Boolean)).toHaveLength(0);
   expect(steps[steps.length-1].kind).toBe('result');
 });
+it('allows five seconds to reveal the river and keeps the full-face hold', () => {
+  const streets = buildSpectatorTimeline(hand).filter(step => ['flop','turn','river'].includes(step.kind));
+  expect(streets.map(step => step.duration)).toEqual([2700, 2200, 6250]);
+});
 it('waits until showdown when two players can still bet a side pot', () => {
   const sidePotHand = {
     ...hand,
