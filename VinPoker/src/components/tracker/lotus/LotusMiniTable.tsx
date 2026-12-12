@@ -29,7 +29,7 @@ export function LotusMiniTable({table,appearance,onPlayerSelect}: {
    onSeatClick:onPlayerSelect?n=>{const p=table.players.find(p=>p.seatNumber===n);if(p)onPlayerSelect(p.playerId);}:undefined}}/>
    <TableBlinds level={table.levelNumber} sb={table.smallBlind} bb={table.bigBlind} ante={table.ante}/>
    {table.latestAction&&table.trackerState==='live'&&<p className="text-center text-xs" title={table.latestAction.actionType}>
-     {table.players.find(p=>p.playerId===table.latestAction?.playerId&&p.entryNumber===table.latestAction.entryNumber)?.name} · {table.latestAction.actionType.replaceAll('_',' ')}
+     {table.players.find(p=>p.playerId===table.latestAction?.playerId&&p.entryNumber===table.latestAction.entryNumber)?.name} · {table.latestAction.actionType.split('_').join(' ')}
      {(table.latestAction.amount??0)>0?' '+amount(table.latestAction.amount!):''}
    </p>}
  </div>;
