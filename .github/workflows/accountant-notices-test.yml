@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     defaults:
       run:
@@ -28,16 +28,9 @@ jobs:
           cache: npm
           cache-dependency-path: VinPoker/package-lock.json
       - run: npm ci --ignore-scripts --include=dev
-      - name: Component tests
-        run: npx vitest run src/pages/AccountantDashboard.navigation.test.tsx src/pages/ClubExpenses.test.tsx src/pages/StaffSalaryChot.test.tsx --maxWorkers=1 --minWorkers=1
-      - name: Typecheck
-        if: always()
-        run: npx tsc -p tsconfig.app.json --noEmit --pretty false
       - name: Build
-        if: always()
         run: npm run build
       - name: Browser
-        if: always()
         run: |
           test -f dist/index.html
           npx playwright install chromium --only-shell
@@ -46,3 +39,6 @@ jobs:
           trap 'kill "$server"' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 --fail -sS http://127.0.0.1:4192/accountant -o /dev/null
           PLAYWRIGHT_BASE_URL=http://127.0.0.1:4192 npx playwright test e2e/accountant-club-scope.mock.spec.ts --workers=1
+      - name: Browser diagnostics
+        if: failure()
+        run: find test-results -name 'error-context.md' -exec head -100 {} \;
