@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties} from 'react';
+import {useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties} from 'react';
 import type {LiveFeltProps} from '@/components/cashier/tournament-live/LiveFelt';
 import {PokerCard} from '@/components/cashier/tournament-live/PokerVisuals';
 import {TableMotionLayer} from '@/components/cashier/tournament-live/TableMotionLayer';
@@ -7,6 +7,9 @@ import {LotusSurface, LotusSeal, LotusBetChip, LotusChips} from './LotusArtwork'
 import {LotusPlayerSeat} from './LotusPlayerSeat';
 import {tiltedTableLayout, at, lotusIdentity} from './tiltedTableLayout';
 import type {TableMotionEvent} from '@/lib/tracker-poker/tableMotion';
+import {useSpectatorEquity} from './useSpectatorEquity';
+import {LotusEquity} from './LotusEquity';
+import {type EquityInput} from '@/lib/poker/spectatorEquity';
 import {POT_AWARD_TRAVEL_MS} from '@/lib/tracker-poker/replayRunoutTimeline';
 import './tiltedTablePreview.css';
 import './lotusPreview.css';
@@ -46,11 +49,56 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
    return ()=>observer.disconnect();
  },[]);
  const [dealSeats,setDealSeats]=useState<readonly number[] | null>(null);
+ const [selectedPot,setSelectedPot]=useState(0);
+ useEffect(()=>setSelectedPot(0),[data.motionHandKey]);
+ const progress=data.spectatorProgress;
  const layout=tiltedTableLayout(width,thumbnail,'lotus');
- const cardWidth=thumbnail?15:layout.narrow?Math.min(32,width*.059):Math.min(60,width*.052);
+ const cardWidth=layout.narrow?Math.min(40,width*.07):Math.min(76,width*.06);
  const seats=Object.fromEntries(Object.entries(layout.seats).map(([id,p])=>[id,{l:p.x,t:p.y}]));
  const button= data.buttonSeat!=null?layout.dealer[data.buttonSeat]:null;
  const runout=data.replayRunoutPresentation;
+ const equityInput=useMemo<EquityInput|null>(()=>{
+   const active=data.seats.filter(s=>!s.is_folded && s.is_active);
+   const maxBet=Math.max(0,...active.map(s=>s.display_committed_bet??s.current_bet??0));
+   const locked=active.length>1 && active.some(s=>s.is_all_in) && active.filter(s=>!s.is_all_in).length<=1
+     && active.filter(s=>!s.is_all_in).every(s=>(s.display_committed_bet??s.current_bet??0)>=maxBet);
+   if(!locked || progress?.kind==='result' || data.displayCards.filter(Boolean).length===5)return null;
+   if(['flop','turn','river','reveal'].includes(progress?.kind??'') && progress!.elapsed < (progress!.kind==='flop'?800:600))return null;
+   const ids=data.potBreakdown?.pots[selectedPot]?.eligible_player_ids ?? (selectedPot===0?active.map(s=>s.player_id):[]);
+   const eligible=active.filter(s=>ids.includes(s.player_id));
+   if(eligible.length<2 || eligible.some(s=>s.hole_cards?.filter(Boolean).length!==2))return null;
+   const players=data.seats.filter(s=>s.hole_cards?.filter(Boolean).length===2).map(s=>({id:s.player_id,cards:s.hole_cards!}));
+   const knownDead=data.seats.filter(s=>s.hole_cards?.filter(Boolean).length===1).flatMap(s=>s.hole_cards!.filter(Boolean));
+   return {players,eligibleIds:ids,knownDead,board:data.displayCards.filter(Boolean)};
+ },[data.seats,data.displayCards,data.potBreakdown,selectedPot,progress?.kind,progress?.elapsed]);
+ const odds=useSpectatorEquity(equityInput);
+ const count=data.displayCards.filter(Boolean).length;
+ const [dealerPoint,setDealerPoint]=useState<{x:number;y:number}|null>(null);
+ useLayoutEffect(()=>{
+   const el=ref.current,marker=el?.querySelector('.lotus-dealer');
+   if(!el||!marker||!button){setDealerPoint(null);return;}
+   let active=true;
+   const place=()=>{
+   if(!active)return;
+   const scene=el.getBoundingClientRect(),size=marker.getBoundingClientRect();
+   const obstacles=[...el.querySelectorAll('[data-read-zone],.lotus-hand,.lotus-hand-card,.lotus-equity,.lotus-seat-state,.lotus-pot-select')].map(n=>n.getBoundingClientRect());
+   const candidates=[];
+   for(let x=10;x<=90;x+=2)for(let y=26;y<=78;y+=2){
+     if(((x-50)/42)**2+((y-51)/30)**2>.84)continue;
+     const cx=scene.left+x*scene.width/100,cy=scene.top+y*scene.height/100;
+     if(obstacles.every(r=>cx+size.width/2+3<r.left||cx-size.width/2-3>r.right||cy+size.height/2+3<r.top||cy-size.height/2-3>r.bottom))candidates.push({x,y});
+   }
+   candidates.sort((a,b)=>(a.x-button.x)**2+(a.y-button.y)**2-((b.x-button.x)**2+(b.y-button.y)**2));
+   const next=candidates[0]??button;
+   setDealerPoint(previous=>previous?.x===next.x&&previous?.y===next.y?previous:next);
+   };
+   place();
+   el.addEventListener('load',place,true);
+   void document.fonts?.ready.then(place);
+   const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(place):null;
+   el.querySelectorAll('.lotus-hand-card,.lotus-equity,[data-read-zone]').forEach(node=>observer?.observe(node));
+   return ()=>{active=false;observer?.disconnect();el.removeEventListener('load',place,true);};
+ },[data.buttonSeat,width,layout.h,selectedPot,odds,progress?.stepId]);
  const award=runout?.phase==='pot_award' && data.showdownPresentation?.enabled
    ? data.showdownPresentation.potLayers[runout.potAwardIndex??0] : null;
  const motionKey=data.motionHandKey??(award?runout!.key:null);
@@ -64,6 +112,26 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
  return <div ref={ref} className="tilted-scene" data-skin="lotus" data-detail={thumbnail?'thumbnail':'full'}
    data-lotus-table style={{height:layout.h,'--pod-width':layout.pod+'px'} as CSSProperties}>
    <LotusSurface/>
+   {progress?.kind==='action' && progress.elapsed<600 && data.latestAction && ['post_sb','post_bb','post_ante','call','bet','raise','all_in'].includes(data.latestAction.action_type) && (()=>{
+     const n=data.latestAction.seat_number,from=layout.seats[n];
+     const target=data.latestAction.action_type==='post_ante'?layout.pot:layout.bets[n];
+     if(!from||!target)return null;
+     const fraction=progress.elapsed/600;
+     return <span className="lotus-award-flight" style={at({x:from.x+(target.x-from.x)*fraction,y:from.y+(target.y-from.y)*fraction})}><LotusBetChip/></span>;
+   })()}
+   {progress?.kind==='result' && progress.elapsed < 840 && data.showdownPresentation?.enabled && data.showdownPresentation.potLayers[progress.potIndex??0]?.winnerPlayerIds.map(id=>{
+     const seat=data.seats.find(s=>s.player_id===id),target=seat?layout.seats[seat.seat_number]:null;
+     if(!target)return null;
+     const fraction=Math.min(1,progress.elapsed/840);
+     return <span className="lotus-award-flight" key={id} style={{...at({x:layout.pot.x+(target.x-layout.pot.x)*fraction,y:layout.pot.y+(target.y-layout.pot.y)*fraction})}}><LotusBetChip/></span>;
+   })}
+   {progress?.kind==='deal' && !progress.complete && [0,1].flatMap(round=>progress.dealSeats.map((n,i)=>{
+     const time=progress.elapsed-(round*progress.dealSeats.length+i)*400;
+     const target=layout.seats[n];
+     if(time<0||time>520||!target)return null;
+     const fraction=time/520;
+     return <span key={round+'-'+n} className="lotus-card-back lotus-flying-card" style={{left:(50+(target.x-50)*fraction)+'%',top:(50+(target.y-50)*fraction)+'%'}}/>;
+   }))}
    {data.motionEnabled&&collectFrom.map(n=>layout.bets[n]&&<span key={n} className="lotus-chip-collect" aria-hidden="true" style={{
      ...at(layout.bets[n]),
      '--flight-x':(layout.pot.x-layout.bets[n].x)*width/100+'px',
@@ -78,10 +146,23 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
    {pulse!=null&&layout.seats[pulse]&&<span className="lotus-all-in-pulse" aria-hidden="true" style={at(layout.seats[pulse])}/>}
    <div className="tilted-logo" style={at(lotusIdentity.wordmark)}><TableLogo url={data.appearance?.logoUrl}/></div>
    <div className="tilted-board" data-read-zone="board" style={at(layout.board)}>
-     {data.displayCards.map((card,i)=>card?<PokerCard key={i} card={card} style={{width:cardWidth,height:cardWidth*1.4}}/>:null)}
+     {data.displayCards.map((card,i)=>{
+       if(!card)return null;
+       const moving=progress && ['flop','turn','river'].includes(progress.kind) && i>=progress.boardFrom;
+       const fraction=moving?Math.max(0,Math.min(1,(progress.elapsed-(i-progress.boardFrom)*180)/520)):1;
+       return <div key={i} className="lotus-board-slot" style={{width:cardWidth,height:cardWidth*1.4,
+         opacity:fraction>0?1:0,transform:'translateX('+(-36*(1-fraction))+'px) perspective(350px) rotateY('+(90*(1-fraction))+'deg)'}}>
+         <PokerCard card={card} style={{width:'100%',height:'100%'}}/>
+       </div>;
+     })}
    </div>
    <div className="tilted-pot" data-read-zone="pot" style={at(layout.pot)}>{showChips && <LotusChips side="left"/>}{pot}</div>
+   {(data.potBreakdown?.pots.length??0)>1 && <select className="lotus-pot-select" aria-label="Equity theo pot" value={selectedPot} onChange={e=>setSelectedPot(Number(e.target.value))}>
+     {data.potBreakdown!.pots.map((_,i)=><option key={i} value={i}>{i===0?'Main pot':'Side pot '+i}</option>)}
+   </select>}
    {data.seats.map(seat=>layout.seats[seat.seat_number]&&<LotusPlayerSeat key={seat.seat_number} seat={seat}
+     progress={progress}
+     equity={equityInput?.eligibleIds.includes(seat.player_id)?<LotusEquity row={odds?.rows.find(r=>r.id===seat.player_id)} approximate={odds?.approximate} pending={!odds} street={count}/>:undefined}
      dealIndex={dealSeats?.indexOf(seat.seat_number) ?? -1} dealCount={dealSeats?.length ?? 0} speed={data.motionSpeed}
      result={winnerSeats.length ? winnerSeats.includes(seat.seat_number) ? 'winner' : 'loser' : undefined}
      style={at(layout.seats[seat.seat_number])} thumbnail={thumbnail} reveal
@@ -89,7 +170,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
      formatAmount={formatAmount} onSelect={data.onSeatClick?()=>data.onSeatClick!(seat.seat_number):undefined}
      onAmountClick={data.onAmountClick}/>)}
    {button&&<div className="lotus-dealer" role="img" aria-label={'Nút dealer, ghế '+data.buttonSeat}
-     style={at(button)}><LotusSeal/></div>}
+     style={at(dealerPoint??button)}><LotusSeal/></div>}
    {!thumbnail&&data.seats.map(seat=>{
      const bet=seat.display_committed_bet??seat.current_bet??0;
      const point=layout.bets[seat.seat_number];
@@ -97,7 +178,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
        <LotusBetChip/><span>{formatAmount(bet)}</span>
      </div>:null;
    })}
-   {!thumbnail&&<TableMotionLayer key={award?awards[0]?.id:motionKey} onDealSeats={setDealSeats} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled} handKey={motionKey}
+   {!thumbnail&&!progress&&<TableMotionLayer key={award?awards[0]?.id:motionKey} onDealSeats={setDealSeats} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled} handKey={motionKey}
      events={runout?awards:orderedEvents} seatPositions={seats} potPosition={{l:layout.pot.x,t:layout.pot.y}}
      aspectRatio={width/layout.h} speed={award?1:data.motionSpeed} dealSound={data.dealSound}/>}
  </div>;

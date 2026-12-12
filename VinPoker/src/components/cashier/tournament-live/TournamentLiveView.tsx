@@ -1328,7 +1328,7 @@ function TournamentLiveViewContent({
   // Flag OFF → no-op (replay stays silent, exactly as today).
   useEffect(() => {
     const scheduler = replayActionFxSchedulerRef.current;
-    if (mode !== "replay" || !FEATURES.liveTableFx || !replayFrame) {
+    if (mode !== "replay" || !FEATURES.liveTableFx || !replayFrame || replayFrame.spectatorProgress) {
       scheduler?.cancel();
       replayFxRef.current = { index: null, board: 0, revealed: false };
       return;
@@ -1381,7 +1381,7 @@ function TournamentLiveViewContent({
   }, [replayFrame, replayFrameSource, mode]);
 
   useEffect(() => {
-    if (mode !== "replay" || !FEATURES.liveTableMotionV2 || !replayFrame || !replayHand) {
+    if (mode !== "replay" || !FEATURES.liveTableMotionV2 || !replayFrame || !replayHand || replayFrame.spectatorProgress) {
       replayMotionFrameRef.current = null;
       return;
     }
@@ -1971,6 +1971,7 @@ function TournamentLiveViewContent({
     ? selectedReplayFrame
       ? {
           seats: selectedReplayFrame.seats,
+          spectatorProgress: selectedReplayFrame.spectatorProgress,
           lastActorId: selectedReplayFrame.lastActorId,
           toActId: null,
           displayCards: replayDisplayCards ?? selectedReplayFrame.displayCards,
@@ -2353,7 +2354,7 @@ function TournamentLiveViewContent({
               appearance={appearance.data}
               runout={!isReplay && tableDisplayState === "live" && liveRunout}
               collectCommittedChips={tableDisplayState !== "last_completed" && collectCommittedChips}
-              revealOrder={revealOrder}
+              revealOrder={isReplay && selectedReplayFrame?.spectatorProgress ? undefined : revealOrder}
               dealSound={!soundMuted}
               motionEnabled={spectator && FEATURES.liveTableMotionV2 && (isReplay ? replayPlaying : tableDisplayState !== "last_completed" || (FEATURES.spectatorLotusTable && Boolean(livePayoutForHand)))}
               motionEvents={tableDisplayState === "last_completed" && !isReplay ? [] : tableMotionEvents}
@@ -2381,7 +2382,7 @@ function TournamentLiveViewContent({
           )}
           {spectator && hudPlayerId && <Suspense fallback={<p role="status">Đang mở hồ sơ người chơi…</p>}><PublicPlayerHud tournamentId={tournamentId} playerId={hudPlayerId} onClose={() => setHudPlayerId(null)} /></Suspense>}
           {isReplay && selectedReplayHand && !(spectator && FEATURES.liveReplayHud) && (
-            <ReplayScrubber
+            <ReplayScrubber soundMuted={soundMuted}
               key={selectedReplayHand.hand_id ?? `hand-${selectedReplayHand.hand_number}`}
               hand={selectedReplayHand}
               viewerAmountUnit={spectator ? amountUnit : undefined}
@@ -2424,7 +2425,7 @@ function TournamentLiveViewContent({
 
         {spectator && isReplay && selectedReplayHand && FEATURES.liveReplayHud && (
           <aside className="min-w-0 min-[1200px]:sticky min-[1200px]:top-[calc(env(safe-area-inset-top)+3.75rem)]">
-            <ReplayScrubber
+            <ReplayScrubber soundMuted={soundMuted}
               key={selectedReplayHand.hand_id ?? `hand-${selectedReplayHand.hand_number}`}
               hand={selectedReplayHand}
               viewerAmountUnit={spectator ? amountUnit : undefined}

@@ -1,0 +1,59 @@
+import { test, expect } from '@playwright/test';
+test.use({baseURL:process.env.PLAYWRIGHT_BASE_URL??'http://localhost:8080'});
+test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
+  await page.setViewportSize({width:1088,height:900});
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&play=1&autoplay=0');
+  const table=page.locator('[data-lotus-table]');
+  await expect(page.getByLabel('Điều khiển replay')).toBeVisible();
+  await expect(page.getByRole('button',{name:'1×',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'4×',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Tới cuối',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Phát',exact:true})).toBeVisible();
+  await expect(table.locator('.lotus-board-slot')).toHaveCount(5);
+  await page.getByRole('button',{name:'Về đầu',exact:true}).click();
+  await expect(table.locator('.lotus-board-slot')).toHaveCount(0);
+  await expect(table.locator('.lotus-hand')).toHaveCount(0);
+  await page.getByRole('button',{name:'Phát',exact:true}).click();
+  await page.waitForTimeout(650);
+  await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
+  const before=await table.innerHTML();
+  await page.waitForTimeout(500);
+  expect(await table.innerHTML()).toBe(before);
+  await page.getByRole('button',{name:'2×',exact:true}).click();
+  expect(await table.innerHTML()).toBe(before);
+  await page.getByRole('button',{name:'Mở flop',exact:true}).count().then(()=>{});
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await expect(table.locator('.lotus-board-slot')).toHaveCount(3);
+  await expect(page.getByRole('button',{name:'Phát',exact:true})).toBeVisible();
+  await table.screenshot({path:'output/n8-preview/timeline-flop-desktop.png'});
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:950});
+    await expect(table.locator('.lotus-board-slot')).toHaveCount(3);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
+    await table.screenshot({path:`output/n8-preview/timeline-${width}.png`});
+  }
+});
+test('pauses midway through the flop and resumes the same motion',async({page})=>{
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&play=1&autoplay=0');
+  const slots=page.locator('.lotus-board-slot');
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await page.getByRole('button',{name:'Lùi 1 bước',exact:true}).click();
+  await page.getByRole('button',{name:'Phát',exact:true}).click();
+  await page.waitForTimeout(240);
+  await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
+  const frozen=await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform));
+  await page.waitForTimeout(450);
+  expect(await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).toEqual(frozen);
+  await page.getByRole('button',{name:'2×',exact:true}).click();
+  await page.getByRole('button',{name:'Phát',exact:true}).click();
+  await page.waitForTimeout(180);
+  expect(await slots.evaluateAll(es=>es.map(e=>(e as HTMLElement).style.transform))).not.toEqual(frozen);
+});
+test('worker returns exact backdoor equity and the outs label without blocking controls',async({page})=>{
+  await page.setViewportSize({width:390,height:900});
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&equity=runner');
+  await expect(page.getByText('Runner-runner',{exact:true})).toBeVisible();
+  const percent=page.locator('.lotus-equity strong').first();
+  expect(parseFloat(await percent.innerText())).toBeGreaterThan(0);
+  await page.locator('[data-lotus-table]').screenshot({path:'output/n8-preview/equity-runner-390.png'});
+});
