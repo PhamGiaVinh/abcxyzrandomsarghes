@@ -21,7 +21,7 @@ export function LotusMiniTable({table,appearance,onPlayerSelect}: {
      chip_count:p.stack,is_active:true,table_id:table.tableId,position:'',
      hole_cards:p.holeCards,is_folded:p.isFolded,is_all_in:p.isAllIn,
      last_action_type:p.lastAction?.actionType,
-   })),appearance,buttonSeat:table.buttonSeat,displayCards:table.board??[],potSize:table.pot??0,
+   })),appearance,buttonSeat:table.handId?table.buttonSeat:null,displayCards:table.board??[],potSize:table.pot??0,
    potBreakdown:null,latestAction:null,handNumber:table.handNumber??null,lastActorId:null,
    multiTableUnresolved:false,formatBB:()=>null,onAmountClick:toggleViewerAmountUnit,
    hideHoleCards:table.trackerState!=='live'&&table.trackerState!=='last_completed',

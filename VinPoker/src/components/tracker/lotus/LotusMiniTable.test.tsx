@@ -23,7 +23,7 @@ describe('Lotus thumbnail',()=>{
   expect(html).not.toContain('Nút dealer');
  });
  it('shows exactly one dealer marker even at an empty physical seat',()=>{
-  const html=renderToStaticMarkup(<LotusMiniTable table={{...table,buttonSeat:9}}/>);
+  const html=renderToStaticMarkup(<LotusMiniTable table={{...table,handId:'hand',handNumber:1,buttonSeat:9}}/>);
   expect(html.match(/Nút dealer, ghế 9/g)).toHaveLength(1);
  });
  it('keeps tournament colors out of the Lotus surface and preserves its logo',()=>{
