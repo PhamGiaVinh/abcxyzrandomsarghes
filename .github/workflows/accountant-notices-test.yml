@@ -1,0 +1,48 @@
+name: Accountant club notice verification
+on:
+  push:
+    branches: [codex/accountant-notices-test-132]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: VinPoker
+    env:
+      NODE_OPTIONS: --max-old-space-size=5376
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_owned_TEST_only
+      VITE_SUPABASE_ANON_KEY: sb_publishable_owned_TEST_only
+      VERCEL_GIT_COMMIT_SHA: 08373627bcc2aca2ec6476f03d5348ec8721f257
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 08373627bcc2aca2ec6476f03d5348ec8721f257
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - run: npm ci --ignore-scripts --include=dev
+      - name: Component tests
+        run: npx vitest run src/pages/AccountantDashboard.navigation.test.tsx src/pages/ClubExpenses.test.tsx src/pages/StaffSalaryChot.test.tsx --maxWorkers=1 --minWorkers=1
+      - name: Typecheck
+        if: always()
+        run: npx tsc -p tsconfig.app.json --noEmit --pretty false
+      - name: Build
+        if: always()
+        run: npm run build
+      - name: Browser
+        if: always()
+        run: |
+          test -f dist/index.html
+          npx playwright install chromium --only-shell
+          npx vite preview --port 4192 --host 127.0.0.1 --strictPort > /tmp/vp-preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 --fail -sS http://127.0.0.1:4192/accountant -o /dev/null
+          PLAYWRIGHT_BASE_URL=http://127.0.0.1:4192 npx playwright test e2e/accountant-club-scope.mock.spec.ts --workers=1
