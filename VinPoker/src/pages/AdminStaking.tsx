@@ -271,6 +271,29 @@ type ReviewDeal = {
   tournament?: { name: string; start_time: string; buy_in: number } | null;
 };
 
+function exportReview(deals: ReviewDeal[], filter: string) {
+  exportToExcel(
+    deals,
+    [
+      { header: "Deal ID", get: (d) => d.id },
+      { header: "Player", get: (d) => d.player?.display_name ?? "" },
+      { header: "Sự kiện", get: (d) => d.tournament?.name ?? d.custom_event_name ?? "" },
+      { header: "Ngày", get: (d) => formatExcelDate(d.tournament?.start_time ?? d.custom_event_date) },
+      { header: "Địa điểm", get: (d) => d.custom_event_venue ?? "" },
+      { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
+      { header: "% bán", get: (d) => Number(d.percentage_sold) },
+      { header: "Markup", get: (d) => Number(d.markup) },
+      { header: "Backer trả (VND)", get: (d) => Number(d.asking_price_vnd) },
+      { header: "Mô tả", get: (d) => d.description ?? "" },
+      { header: "Trạng thái duyệt", get: (d) => d.admin_review_status },
+      { header: "Ghi chú admin", get: (d) => d.admin_review_note ?? "" },
+      { header: "Tạo lúc", get: (d) => formatExcelDate(d.created_at) },
+    ],
+    `staking-review-${filter}`,
+    "Review",
+  );
+}
+
 export const ReviewListingsTab = () => {
   const {user,session}=useAuth();
   if(!user?.id)return <p>Đăng nhập để kiểm tra phiếu đăng ký.</p>;
@@ -291,7 +314,7 @@ const ScopedReviewListingsTab = ({actorId}:{actorId:string}) => {
   const reviewReadGeneration=useRef(0);
   const [reviewReadError,setReviewReadError]=useState(false);
   const reviewAlive=useRef(true);
-  useEffect(()=>{reviewAlive.current=true;return()=>{reviewAlive.current=false;deleteRead.current?.abort();reviewListRead.current?.abort();};},[]);
+  useLayoutEffect(()=>{reviewAlive.current=true;return()=>{reviewAlive.current=false;deleteRead.current?.abort();reviewListRead.current?.abort();};},[]);
   const [pendingArchives,setPendingArchives]=useState<StakingListingArchiveIntent[]>([]);
   const [archiveIntentError,setArchiveIntentError]=useState(false);
   const [archiveOutcome,setArchiveOutcome]=useState<string|null>(null);
@@ -345,48 +368,120 @@ const ScopedReviewListingsTab = ({actorId}:{actorId:string}) => {
     finally{if(timer)clearTimeout(timer);deleteInFlight.current=false;if(reviewAlive.current)setDeleting(false);}
   };
 
-  const load = useCallback(async () => {
-    const generation=++reviewReadGeneration.current;reviewListRead.current?.abort();
-    const controller=new AbortController();reviewListRead.current=controller;
-    const current=()=>reviewAlive.current&&generation===reviewReadGeneration.current;
-    let timer:ReturnType<typeof setTimeout>|undefined;
+  const [authorized, setAuthorized] = useState(false);
+  const retire = useCallback(() => {
+    ++reviewReadGeneration.current;
+    reviewListRead.current?.abort();
+    setAuthorized(false);
+    setDeals([]);
+    setReviewReadError(true);
+    setActOn(null);
+    setNote("");
+    setDeleteTarget(null);
+    setLoading(false);
+  }, []);
+
+  const load = useCallback(async (intent?: "export") => {
+    if (!reviewAlive.current) return;
+    const generation = ++reviewReadGeneration.current;
+    reviewListRead.current?.abort();
+    const controller = new AbortController();
+    reviewListRead.current = controller;
+    const current = () => reviewAlive.current && generation === reviewReadGeneration.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
     setReviewReadError(false);
-    const read=async()=>{
-    const { data, error } = await supabase
-      .from("staking_deals")
-      .select("id, player_id, buy_in_amount_vnd, percentage_sold, markup, asking_price_vnd, description, custom_event_name, custom_event_date, custom_event_venue, tournament_id, created_at, admin_review_status, admin_review_note, status")
-      .eq("admin_review_status", filter)
-      .eq("status", "listing")
-      .order("created_at", { ascending: false })
-      .limit(200).abortSignal(controller.signal);
-    if (error||!Array.isArray(data)) throw new Error('review_list_unavailable');
-    const list = data;
-    if (list.length === 0) return [];
-    const playerIds = Array.from(new Set(list.map((d) => d.player_id)));
-    const tIds = Array.from(new Set(list.map((d) => d.tournament_id).filter(Boolean) as string[]));
-    const [pRes, tRes] = await Promise.all([
-      supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", playerIds).abortSignal(controller.signal),
-      tIds.length ? supabase.from("tournaments").select("id, name, start_time, buy_in").in("id", tIds).abortSignal(controller.signal) : Promise.resolve({ data: [],error:null }),
-    ]);
-    if(pRes.error||tRes.error||!Array.isArray(pRes.data)||!Array.isArray(tRes.data))throw new Error('review_details_unavailable');
-    const pMap = new Map<string, any>((pRes.data ?? []).map((p: any) => [p.user_id, p]));
-    const tMap = new Map<string, any>((tRes.data ?? []).map((t: any) => [t.id, t]));
-    return list.map((d) => ({ ...d, player: pMap.get(d.player_id) ?? null, tournament: d.tournament_id ? tMap.get(d.tournament_id) ?? null : null }));
+    const read = async () => {
+      const identity = await supabase.auth.getUser();
+      if (!current() || identity.error || identity.data.user?.id !== actorId) throw new Error("review_identity");
+      await verifyStakingAdmin();
+      if (!current()) return [];
+      setAuthorized(true);
+      const fetchListings = async () => {
+        const { data, error } = await supabase
+          .from("staking_deals")
+          .select("id, player_id, buy_in_amount_vnd, percentage_sold, markup, asking_price_vnd, description, custom_event_name, custom_event_date, custom_event_venue, tournament_id, created_at, admin_review_status, admin_review_note, status")
+          .eq("admin_review_status", filter)
+          .eq("status", "listing")
+          .order("created_at", { ascending: false })
+          .limit(200).abortSignal(controller.signal);
+        if (!current() || error||!Array.isArray(data)) throw new Error('review_list_unavailable');
+        const list = data;
+        if (list.length === 0) return [];
+        const playerIds = Array.from(new Set(list.map((d) => d.player_id)));
+        const tIds = Array.from(new Set(list.map((d) => d.tournament_id).filter(Boolean) as string[]));
+        const [pRes, tRes] = await Promise.all([
+          supabase.from("profiles").select("user_id, display_name, avatar_url").in("user_id", playerIds).abortSignal(controller.signal),
+          tIds.length ? supabase.from("tournaments").select("id, name, start_time, buy_in").in("id", tIds).abortSignal(controller.signal) : Promise.resolve({ data: [],error:null }),
+        ]);
+        if(pRes.error||tRes.error||!Array.isArray(pRes.data)||!Array.isArray(tRes.data))throw new Error('review_details_unavailable');
+        const pMap = new Map<string, any>((pRes.data ?? []).map((p: any) => [p.user_id, p]));
+        const tMap = new Map<string, any>((tRes.data ?? []).map((t: any) => [t.id, t]));
+        return list.map((d) => ({ ...d, player: pMap.get(d.player_id) ?? null, tournament: d.tournament_id ? tMap.get(d.tournament_id) ?? null : null }));
+      };
+      const rows = await fetchListings();
+      if (!current()) return [];
+      await verifyStakingAdmin();
+      return rows;
     };
-    try{const result=await Promise.race([read(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('review_read_timeout'));},10000);})]);if(current())setDeals(result);}
-    catch{if(current()){setReviewReadError(true);setDeleteTarget(null);}}
-    finally{if(timer)clearTimeout(timer);if(current())setLoading(false);}
-  }, [filter]);
+    try {
+      const result = await Promise.race([read(), new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("review_read_timeout")), 10000);
+      })]);
+      if (!current()) return;
+      setDeals(result);
+      if (intent === "export" && result.length) exportReview(result, filter);
+    } catch {
+      if (current()) retire();
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (current()) setLoading(false);
+    }
+  }, [actorId, filter, retire]);
 
-  useEffect(() => { load(); }, [load]);
+  useLayoutEffect(() => {
+    void load();
+    return () => {
+      ++reviewReadGeneration.current;
+      reviewListRead.current?.abort();
+    };
+  }, [load]);
 
   useEffect(() => {
+    if (!authorized) return;
+    let active = true;
+    let checking = false;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    // Listing events need not arrive after revocation. Check independently while this tab is visible.
+    const check = async () => {
+      if (checking || document.hidden || !active) return;
+      checking = true;
+      const generation = reviewReadGeneration.current;
+      try {
+        await Promise.race([verifyStakingAdmin(), new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => reject(new Error("review_authority_timeout")), 10000);
+        })]);
+      } catch {
+        if (active && generation === reviewReadGeneration.current) retire();
+      } finally { clearTimeout(deadline); checking = false; }
+    };
+    const interval = window.setInterval(check, 15000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
     const ch = supabase.channel("admin-review-listings")
-      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "staking_deals" }, () => {
+        if (active) void load();
+      })
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [load]);
+    return () => {
+      active = false;
+      clearTimeout(deadline);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+      void supabase.removeChannel(ch);
+    };
+  }, [authorized, load, retire]);
 
   const openAct = (deal: ReviewDeal, action: "approve" | "reject") => {
     setActOn({ deal, action });
@@ -442,29 +537,10 @@ const ScopedReviewListingsTab = ({actorId}:{actorId:string}) => {
           <span className="text-xs text-muted-foreground">{deals.length} deal</span>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={deals.length === 0} onClick={() => exportToExcel(
-            deals,
-            [
-              { header: "Deal ID", get: (d) => d.id },
-              { header: "Player", get: (d) => d.player?.display_name ?? "" },
-              { header: "Sự kiện", get: (d) => d.tournament?.name ?? d.custom_event_name ?? "" },
-              { header: "Ngày", get: (d) => formatExcelDate(d.tournament?.start_time ?? d.custom_event_date) },
-              { header: "Địa điểm", get: (d) => d.custom_event_venue ?? "" },
-              { header: "Buy-in (VND)", get: (d) => Number(d.buy_in_amount_vnd) },
-              { header: "% bán", get: (d) => Number(d.percentage_sold) },
-              { header: "Markup", get: (d) => Number(d.markup) },
-              { header: "Backer trả (VND)", get: (d) => Number(d.asking_price_vnd) },
-              { header: "Mô tả", get: (d) => d.description ?? "" },
-              { header: "Trạng thái duyệt", get: (d) => d.admin_review_status },
-              { header: "Ghi chú admin", get: (d) => d.admin_review_note ?? "" },
-              { header: "Tạo lúc", get: (d) => formatExcelDate(d.created_at) },
-            ],
-            `staking-review-${filter}`,
-            "Review",
-          )}>
+          <Button size="sm" variant="outline" disabled={loading || reviewReadError || !deals.length} onClick={() => void load("export")}>
             <Download className="w-3.5 h-3.5 mr-1" /> Xuất Excel
           </Button>
-          <Button size="sm" variant="outline" onClick={load}><RefreshCw className="w-3.5 h-3.5 mr-1" /> Làm mới</Button>
+          <Button size="sm" variant="outline" onClick={() => void load()}><RefreshCw className="w-3.5 h-3.5 mr-1" /> Làm mới</Button>
         </div>
       </div>
 
@@ -1461,7 +1537,7 @@ const ACTIONS = [
   "cancelled","updated","auto_cancelled_timeout","admin_confirmed_funded","admin_cancelled_deal",
 ];
 
-async function verifyAuditAdmin() {
+async function verifyStakingAdmin() {
   const { data, error } = await (supabase as unknown as OpsRpcClient).rpc("get_my_ops_global_capability");
   if (error || !parseOpsGlobalCapability(data).is_super_admin) throw new Error("AUDIT_ACCESS");
 }
@@ -1519,7 +1595,7 @@ const AuditTab = () => {
       const identity = await supabase.auth.getUser();
       if (!current()) return;
       if (identity.error || identity.data.user?.id !== userId) throw new Error("AUDIT_ACCESS");
-      await verifyAuditAdmin();
+      await verifyStakingAdmin();
       if (!current()) return;
       let q = supabase.from("staking_audit_logs").select("*", { count: "exact" })
         .order("created_at", { ascending: false })
@@ -1541,7 +1617,7 @@ const AuditTab = () => {
       const pMap = new Map(profs.map(p => [p.user_id, p] as const));
       const verified = list.map(l => ({ ...l, performer: l.performed_by ? pMap.get(l.performed_by) ?? null : null }));
       // The admin role can change while the page and performer lookups are in flight.
-      await verifyAuditAdmin();
+      await verifyStakingAdmin();
       if (!current()) return;
       if (intent?.kind === "export" && verified.length) exportAuditPage(verified);
       if (intent?.kind === "metadata") setJsonView(verified.find(row => row.id === intent.id)?.metadata ?? null);

@@ -126,11 +126,11 @@ it.each(['withdrawn','malformed','wrong-user','late','lookup'] as const)('retire
 });
 
 it('withdraws a visible listing and open archive prompt while idle and recovers by manual refresh', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   await openReview();
   fireEvent.click(screen.getByRole('button',{name:'Lưu trữ phiếu đăng ký'}));
   expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   h.rpc.mockResolvedValue(authority(false));
-  vi.useFakeTimers();
   try { await act(async () => { await vi.advanceTimersByTimeAsync(30001); }); }
   finally { vi.useRealTimers(); }
   expect(screen.queryByRole('alertdialog')).toBeNull();
