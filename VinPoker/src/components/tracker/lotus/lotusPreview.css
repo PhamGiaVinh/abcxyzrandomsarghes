@@ -26,6 +26,8 @@
   object-fit: fill; border-radius: inherit; pointer-events: none; user-select: none;
 }
 [data-skin=lotus] .tilted-logo { opacity: .76; color: #c59356; font: bold clamp(14px, 2.9cqi, 34px)/1 Georgia, serif; text-shadow: 0 1px 1px #240705; }
+[data-skin=lotus] .table-center-logo { opacity: .65; height: auto; gap: 3px; font-size: clamp(12px, 2cqi, 22px); line-height: 1.1; }
+[data-skin=lotus] .table-center-logo img { height: clamp(12px, 2.5cqi, 24px); width: auto; max-width: 80px; }
 [data-skin=lotus] .tracker-seat-medallion { border: 1.5px solid #debe7c; color: #fff5df; background: radial-gradient(at 33% 15%, #526453, #263d35 53%, #12281e); }
 [data-skin=lotus] .tracker-seat-stack { color: #91ef85; }
 .lotus-card-back {
@@ -112,7 +114,6 @@
   [data-detail=full] .lotus-seat { --portrait: calc(var(--pod-width) * .57); }
   [data-skin=lotus] .tilted-board { gap: 2px; }
   [data-skin=lotus] .tilted-pot:has(.tracker-pot-button) .lotus-chips { display: flex; }
-  [data-skin=lotus]:has(.tilted-bet) .tilted-logo { visibility: hidden; }
   .lotus-seat .tracker-seat-plate { padding: 2px 6%; }
   .lotus-seat .tracker-seat-stack { margin: 0; padding: 0; }
   .lotus-seat-state { left: 65%; padding: 1px 2px; }
@@ -152,7 +153,16 @@
 }
 .lotus-outs-panel { background:#310e13; color:#f7e5ba; border-color:#a58147; }
 .lotus-outs-panel p { margin:4px 0 8px; font-size:12px; }
-.lotus-pot-select { position:absolute; left:50%; top:74%; transform:translateX(-50%); z-index:10; max-width:110px; font-size:10px; background:#281218; border:1px solid #b4914c; border-radius:5px; color:#edcf96; }
+.lotus-pot-groups { display: flex; max-width: 54cqi; overflow-x: auto; align-items: center; gap: clamp(4px, 1.3cqi, 16px); }
+.lotus-pot-group { flex: none; display: flex; align-items: center; gap: 2px; padding: 1px 2px; color: #f9d17d; border-bottom: 1px solid transparent; border-radius: 5px; font-size: clamp(10px, 1.6cqi, 18px); }
+.tilted-pot .lotus-pot-group .lotus-chips img { width: clamp(7px, 1.6cqi, 20px); }
+.lotus-pot-group .lotus-chips img + img { display: none; }
+.lotus-pot-group[aria-pressed=true] { border-color: #c59549; background: #20302066; }
+.lotus-pot-group:focus-visible { outline: 2px solid #e3b95a; outline-offset: 2px; }
+@container (max-width: 639px) {
+  .lotus-pot-groups { max-width: 42cqi; gap: 2px; scrollbar-width: thin; }
+  [data-skin=lotus] .tilted-bet:is([data-bet-seat="2"],[data-bet-seat="8"],[data-bet-seat="4"],[data-bet-seat="5"],[data-bet-seat="6"]) { display: flex; align-items: center; gap: 2px; }
+}
 .lotus-transport { --primary:112 95% 73%; --background:358 77% 9%; --secondary:355 52% 21%; display:grid; gap:14px; padding:16px; background:radial-gradient(ellipse at top left,#691917,transparent 70%), linear-gradient(150deg,#390706,#230305); border:1px solid #a57a43; border-radius:14px; color:#f3dfb3; font-size:12px; }
 .lotus-transport button { min-width:40px; min-height:40px; display:inline-flex; align-items:center; justify-content:center; padding:5px 9px; border:1px solid #9c6d3b; border-radius:8px; background:linear-gradient(#63292a,#390f16); }
 .lotus-transport button[aria-pressed=true] { background:linear-gradient(165deg,#ffda72 0%,#dfa63a 42%,#be811e 72%,#e7ae45); color:#27130c; }

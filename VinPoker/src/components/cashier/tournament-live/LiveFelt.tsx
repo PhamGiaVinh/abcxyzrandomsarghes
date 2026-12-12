@@ -649,6 +649,7 @@ export function LiveFelt(props: LiveFeltProps) {
     layers={potUnavailable ? undefined : visiblePotLayers} formatAmount={formatGameplayAmount}
     onAmountClick={viewerAmountUnit ? toggleViewerAmountUnit : undefined}
     amountUnitLabel={viewerAmountUnit === "bb" ? "Chip" : "BB"} />;
+  const lotusPotLayers = potUnavailable ? undefined : visiblePotLayers ?? potBreakdown?.pots;
   const visibleMainPot = visibleSettlementPotLayers.find(pot => pot.kind === "main");
   const visibleSidePots = visibleSettlementPotLayers.filter(pot => pot.kind === "side");
   const settlementClusters = [
@@ -747,6 +748,7 @@ export function LiveFelt(props: LiveFeltProps) {
       data={{...props, onAmountClick: viewerAmountUnit ? toggleViewerAmountUnit : undefined, seats: lotusSeats}}
       formatAmount={formatGameplayAmount}
       pot={renderViewerPot()} showChips={!potUnavailable && displayPot > 0}
+      potLayers={lotusPotLayers?.reduce((sum, layer) => sum + layer.amount, 0) === displayPot ? lotusPotLayers : undefined}
       winnerSeats={winnerSeats}
       collectFrom={props.collectCommittedChips || settlementPayoutPhase === "pot_collect"
         ? committedSeatStacks.map(({seat})=>seat.seat_number) : []}
