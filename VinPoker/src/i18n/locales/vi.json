@@ -2436,7 +2436,7 @@
   },
   "mediaCenterPage": {
     "noPermissionTitle": "Không có quyền",
-    "noPermissionDesc": "Cần vai trò Media hoặc Super Admin.",
+    "noPermissionDesc": "Hãy liên hệ người quản lý CLB để kiểm tra quyền đăng bài hoặc quản lý ảnh giải đấu.",
     "heading": "Media Center",
     "subtitle": "Quản lý nội dung, banner, series, lịch CLB và hỗ trợ khách hàng.",
     "tabNews": "Tin tức",

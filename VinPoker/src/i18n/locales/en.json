@@ -2436,7 +2436,7 @@
   },
   "mediaCenterPage": {
     "noPermissionTitle": "No permission",
-    "noPermissionDesc": "Requires Media or Super Admin role.",
+    "noPermissionDesc": "Contact your club manager to check whether you can publish posts or manage tournament photos.",
     "heading": "Media Center",
     "subtitle": "Manage content, banners, series, club schedules and customer support.",
     "tabNews": "News",

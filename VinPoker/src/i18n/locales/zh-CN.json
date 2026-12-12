@@ -2158,7 +2158,7 @@
   },
   "mediaCenterPage": {
     "noPermissionTitle": "无权限",
-    "noPermissionDesc": "需要 Media 或 Super Admin 角色。",
+    "noPermissionDesc": "请联系俱乐部管理员，确认您是否有权限发帖或管理赛事照片。",
     "heading": "Media Center",
     "subtitle": "管理内容、横幅、系列赛、俱乐部赛程和客户支持。",
     "tabNews": "新闻",

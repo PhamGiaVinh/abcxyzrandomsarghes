@@ -2158,7 +2158,7 @@
   },
   "mediaCenterPage": {
     "noPermissionTitle": "ไม่มีสิทธิ์",
-    "noPermissionDesc": "ต้องมีบทบาท Media หรือ Super Admin",
+    "noPermissionDesc": "ติดต่อผู้จัดการคลับเพื่อตรวจสอบสิทธิ์ในการโพสต์หรือจัดการรูปภาพการแข่งขัน",
     "heading": "Media Center",
     "subtitle": "จัดการเนื้อหา แบนเนอร์ ซีรีส์ ตารางคลับ และฝ่ายสนับสนุนลูกค้า",
     "tabNews": "ข่าวสาร",

@@ -2158,7 +2158,7 @@
   },
   "mediaCenterPage": {
     "noPermissionTitle": "権限がありません",
-    "noPermissionDesc": "Media または Super Admin の役割が必要です。",
+    "noPermissionDesc": "投稿や大会写真の管理に必要な権限について、クラブの管理者にご確認ください。",
     "heading": "Media Center",
     "subtitle": "コンテンツ、バナー、シリーズ、クラブスケジュール、カスタマーサポートを管理します。",
     "tabNews": "ニュース",

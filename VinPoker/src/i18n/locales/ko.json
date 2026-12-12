@@ -2154,7 +2154,7 @@
   },
   "mediaCenterPage": {
     "noPermissionTitle": "권한 없음",
-    "noPermissionDesc": "Media 또는 Super Admin 권한이 필요합니다.",
+    "noPermissionDesc": "게시물 작성 또는 대회 사진 관리 권한을 클럽 관리자에게 확인하세요.",
     "heading": "Media Center",
     "subtitle": "콘텐츠, 배너, 시리즈, 클럽 일정 및 고객 지원을 관리합니다.",
     "tabNews": "뉴스",
