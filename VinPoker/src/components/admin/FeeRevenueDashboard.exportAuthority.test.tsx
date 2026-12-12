@@ -52,6 +52,11 @@ it('rejects a malformed global authority response instead of trusting cached isA
   await open();f.rpc.mockResolvedValue({data:[],error:null});click();
   await waitFor(()=>expect(screen.getByRole('alert')).toBeVisible());expect(f.download).not.toHaveBeenCalled();
 });
+it('rechecks authority after the fresh report reads before creating either workbook',async()=>{
+  await open();f.rpc.mockResolvedValueOnce({data:[{is_super_admin:true}],error:null}).mockResolvedValueOnce({data:[{is_super_admin:false}],error:null});click();
+  await waitFor(()=>expect(f.rpc).toHaveBeenCalledTimes(2));expect(f.download).not.toHaveBeenCalled();
+  await waitFor(()=>expect(screen.getByRole('alert')).toBeVisible());
+});
 it('serializes double clicks while current authority is being checked',async()=>{
   await open();const pending=deferred();f.rpc.mockReturnValueOnce(pending.promise);click();click();
   await waitFor(()=>expect(f.rpc).toHaveBeenCalledTimes(1));expect(f.download).not.toHaveBeenCalled();
