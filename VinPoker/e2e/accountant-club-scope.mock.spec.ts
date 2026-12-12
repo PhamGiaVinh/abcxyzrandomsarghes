@@ -18,15 +18,18 @@ for (const width of [1440, 390]) {
     await page.addInitScript((session) => localStorage.setItem("sb-127-auth-token", JSON.stringify(session)), {
       access_token, refresh_token: "fixture-refresh", expires_at: expiry, token_type: "bearer", user,
     });
+    let list: "both" | "empty" | "error" | "bravo" = "both";
     await page.route(`${api}/**`, async (route) => {
       const request = route.request();
       const url = new URL(request.url());
       const json = (body: unknown) => route.fulfill({ json: body });
       if (url.pathname.endsWith("/auth/v1/user")) return json(user);
       if (url.pathname.endsWith("/clubs")) {
+        if (list === "error") return route.fulfill({ status: 500, json: { message: "TEST list unavailable" } });
+        if (list === "empty" || (list === "bravo" && !url.searchParams.has("id"))) return json([]);
         return json(url.searchParams.has("id") ? [clubs[1]] : [clubs[0]]);
       }
-      if (url.pathname.endsWith("/club_accountants")) return json([{ club_id: clubs[1].id }]);
+      if (url.pathname.endsWith("/club_accountants")) return json(list === "empty" ? [] : [{ club_id: clubs[1].id }]);
       if (url.pathname.endsWith("/rpc/get_my_ops_capability_scope")) return json(clubs.map((club, index) => ({
         club_id: club.id, can_owner: index === 0, can_accountant: index === 1, can_floor: false,
         can_cashier: false, can_tracker: false, can_dealer_control: false, can_chip_master: false,
@@ -57,16 +60,32 @@ for (const width of [1440, 390]) {
     await page.goto("/accountant");
     for (const [selected, other] of [[clubs[0], clubs[1]], [clubs[1], clubs[0]], [clubs[0], clubs[1]]] as const) {
       const clubPicker = page.getByRole("main").getByRole("combobox").filter({ hasText: /TEST (Alpha|Bravo)/ });
+      await expect(clubPicker).toBeVisible();
       if (!(await clubPicker.textContent())?.includes(selected.name)) {
         await clubPicker.click();
         await page.getByRole("option", { name: selected.name, exact: true }).click();
       }
-      for (const [tab, label] of [["Bảng lương", "Lương"], ["Nhân viên & lương", "Nhân viên"], ["Sổ chi phí", "Chứng từ"]]) {
+      for (const [tab, label] of [["Bảng lương", "Lương"], ["Bảng lương", "Nhân viên"], ["Sổ chi phí", "Chứng từ"]]) {
         await page.getByRole("tab", { name: tab, exact: true }).click();
         const panel = page.getByRole("tabpanel", { name: tab });
+        if (label === "Nhân viên") await panel.getByText("Danh sách nhân viên và mức lương", { exact: true }).click();
         await expect(panel.getByText(`${label} ${selected.suffix}`, { exact: true })).toBeVisible();
         await expect(panel.getByText(`${label} ${other.suffix}`, { exact: true })).toHaveCount(0);
       }
     }
+
+    list = "bravo";
+    await expect(page.getByText("CLB đã chọn không còn trong danh sách. Vui lòng chọn CLB khác.")).toBeVisible();
+    await expect(page.getByText("Chứng từ Alpha", { exact: true })).toHaveCount(0);
+    await page.getByRole("main").getByRole("combobox").click();
+    await page.getByRole("option", { name: clubs[1].name }).click();
+    await expect(page.getByText("Lương Bravo", { exact: true })).toBeVisible();
+
+    list = "empty";
+    await expect(page.getByText("Chưa có CLB nào trong danh sách kế toán.")).toBeVisible();
+    await expect(page.getByText("Lương Bravo", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/lỗi mạng/)).toHaveCount(0);
+    list = "error";
+    await expect(page.getByText("Không tải được danh sách CLB. Vui lòng thử lại.")).toBeVisible();
   });
 }
