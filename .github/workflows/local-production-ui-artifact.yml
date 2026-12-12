@@ -1,0 +1,88 @@
+name: Local production UI artifact
+
+on:
+  push:
+    branches: [codex/v12-current-source-composition]
+    paths:
+      - .github/workflows/local-production-ui-artifact.yml
+      - VinPoker/src/pages/OwnerDailyDigest.tsx
+      - VinPoker/src/ops/digest/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-local-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      NODE_ENV: production
+      VITE_SUPABASE_URL: http://127.0.0.1:5682
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_local_vinpoker_ui_n29
+      VITE_SUPABASE_ANON_KEY: sb_publishable_local_vinpoker_ui_n29
+      VITE_FNB_SOURCE_ATTRIBUTION_V1: 'true'
+    defaults:
+      run:
+        working-directory: VinPoker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --include=dev
+      - name: Verify report retirement and remaining-club recovery
+        env:
+          NODE_ENV: test
+        run: npx vitest run src/ops/digest/OwnerDailyDigest.session.test.tsx --maxWorkers=1 --minWorkers=1
+      - name: Type-check the actual application configuration
+        run: npx tsc --noEmit -p tsconfig.app.json --pretty false
+      - name: Build normal production assets for the local TEST gateway
+        run: npm run build
+      - name: Bind the complete artifact to the exact source revision
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import crypto from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          assert.equal(sha, process.env.GITHUB_SHA);
+          for (const file of ['index.html', 'ops.html', 'version.json']) assert(fs.statSync('dist/' + file).isFile());
+          const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+          function files(dir) {
+            return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+              const file = path.join(dir, entry.name);
+              return entry.isDirectory() ? files(file) : [file];
+            });
+          }
+          const rows = files('dist').sort().map(file => ({
+            path: path.relative('dist', file).split(path.sep).join('/'),
+            bytes: fs.statSync(file).size,
+            sha256: hash(fs.readFileSync(file)),
+          }));
+          assert(rows.some(row => row.path.endsWith('.js') && fs.readFileSync('dist/' + row.path, 'utf8').includes(sha)));
+          const changed = execFileSync('git', ['diff', '--name-only'], { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+          assert(changed.every(file => file === 'VinPoker/public/version.json'), 'Unexpected build source mutation');
+          fs.writeFileSync('dist/local-ui-proof.json', JSON.stringify({
+            head: sha, node: process.version, mode: 'production',
+            localGatewayOnly: true, productionDeployment: false,
+            gateway: process.env.VITE_SUPABASE_URL,
+            packageLockSha256: hash(fs.readFileSync('package-lock.json')),
+            generatedVersion: JSON.parse(fs.readFileSync('dist/version.json', 'utf8')),
+            files: rows,
+          }, null, 2) + '\n');
+          console.log(JSON.stringify({ head: sha, files: rows.length, localGatewayOnly: true }));
+          NODE
+      - name: Upload the fresh source-bound production bundle only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: vinpoker-local-production-ui-${{ github.sha }}
+          path: VinPoker/dist/
+          if-no-files-found: error
+          retention-days: 7

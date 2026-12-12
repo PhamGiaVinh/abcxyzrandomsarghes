@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { useLayoutEffect } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -68,3 +68,25 @@ it.each(["primary-actor", "primary-session", "ops-session"] as const)(
     if (kind === "ops-session") await waitFor(() => expect(state.read.mock.calls.length).toBeGreaterThan(oldReads));
   },
 );
+
+it("keeps the remaining club selectable after the requested club is revoked", async () => {
+  const otherClub = fixtures.OWNER_DIGEST_TEST_CLUB_B;
+  state.clubs.mockResolvedValue([{ id: club, name: "TEST A" }, { id: otherClub, name: "TEST B" }]);
+  state.read.mockImplementation(input => fixtures.ownerDailyDigestFixtureSource.getLatest(input));
+  render(<MemoryRouter initialEntries={[`/daily-digest?club=${club}`]}><OwnerDailyDigest /></MemoryRouter>);
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+
+  state.clubs.mockResolvedValue([{ id: otherClub, name: "TEST B" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  await screen.findByText("Bạn không có quyền xem CLB này");
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+  expect(state.read).not.toHaveBeenCalledWith(expect.objectContaining({ clubId: otherClub }));
+
+  const picker = screen.getByLabelText("CLB đang xem");
+  expect(picker).toHaveValue("");
+  fireEvent.change(picker, { target: { value: otherClub } });
+  await waitFor(() => expect(state.read).toHaveBeenCalledWith(expect.objectContaining({ clubId: otherClub })));
+  const financeLink = await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  expect(financeLink.getAttribute("href")).toContain(otherClub);
+  expect(screen.queryByText("Bạn không có quyền xem CLB này")).toBeNull();
+});
