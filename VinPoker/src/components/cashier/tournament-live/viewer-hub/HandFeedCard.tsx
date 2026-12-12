@@ -185,7 +185,7 @@ export function HandFeedCard({ item, rpt = false, tableName, onViewHand, onShare
             </div>
           )}
 
-          <ViewerActionTimeline actions={item.actions ?? []} bigBlind={item.bigBlind} />
+          <ViewerActionTimeline board={item.board} actions={item.actions ?? []} bigBlind={item.bigBlind} />
 
           {item.handNumber > 0 && (onShare || onViewHand) && (
             <div className="flex gap-2 border-t border-border/40 pt-3">
@@ -195,7 +195,7 @@ export function HandFeedCard({ item, rpt = false, tableName, onViewHand, onShare
                 </button>
               )}
               {onViewHand && (
-                <button data-testid="viewer-view-hand-button" type="button" onClick={() => onViewHand(replayTarget)} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[hsl(var(--viewer-neon))] px-3 text-xs font-bold text-[hsl(var(--viewer-neon-ink))] shadow-[0_0_0_1px_hsl(var(--viewer-neon)_/_0.32),0_0_22px_hsl(var(--viewer-neon)_/_0.34)] transition-[background-color,box-shadow,transform] duration-200 hover:bg-[hsl(var(--viewer-neon-bright))] hover:shadow-[0_0_0_1px_hsl(var(--viewer-neon)_/_0.5),0_0_34px_hsl(var(--viewer-neon)_/_0.52)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none">
+                <button data-testid="viewer-view-hand-button" type="button" onClick={() => onViewHand(replayTarget)} className="lotus-view-hand inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold">
                   <Play className="h-4 w-4 drop-shadow-[0_0_5px_hsl(var(--viewer-neon-ink)_/_0.3)]" aria-hidden="true" /> {t("liveHub.handFeed.viewHand", "Xem ván")}
                 </button>
               )}
@@ -299,7 +299,7 @@ export function HandFeedCard({ item, rpt = false, tableName, onViewHand, onShare
             <button
               type="button"
               onClick={() => onViewHand(replayTarget)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary py-1.5 text-[11px] font-semibold text-primary-foreground transition active:scale-[0.99]"
+              className="lotus-view-hand inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold"
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" /> {t("liveHub.handFeed.viewHand", "Xem ván")}
             </button>

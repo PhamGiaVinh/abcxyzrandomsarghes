@@ -1,6 +1,6 @@
 import type { ViewerTab } from "./viewerTypes";
 
-const VIEWER_TABS = new Set<ViewerTab>(["updates", "hands", "prizes", "structure", "photos"]);
+const VIEWER_TABS = new Set<ViewerTab>(["updates", "hands", "ranking", "prizes", "structure", "photos"]);
 
 export function parseViewerTab(value: string | null, fallback: ViewerTab = "updates"): ViewerTab {
   return value && VIEWER_TABS.has(value as ViewerTab) ? (value as ViewerTab) : fallback;

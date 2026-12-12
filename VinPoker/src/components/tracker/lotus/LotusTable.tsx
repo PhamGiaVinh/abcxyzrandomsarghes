@@ -194,6 +194,11 @@ export function LotusTable({data, formatAmount, pot, potLayers, thumbnail=false,
      </div> : <>{showChips && <LotusChips side="left"/>}{pot}</>}
    </div>
    {data.seats.map(seat=>layout.seats[seat.seat_number]&&<LotusPlayerSeat key={seat.seat_number} seat={seat}
+     checkBadge={progress
+       ? progress.kind==='action' && data.latestAction?.action_type==='check' && progress.playerId===seat.player_id &&
+         (!progress.animateBoard || progress.elapsed<1200) &&
+         <span className="lotus-check" style={{opacity:progress.animateBoard?Math.min(1,(1200-progress.elapsed)/220):1}}>CHECK</span>
+       : data.checkCue?.seat===seat.seat_number && <span key={data.checkCue.key} className="lotus-check live">CHECK</span>}
      progress={progress}
      equity={equityInput?.eligibleIds.includes(seat.player_id)?<LotusEquity row={odds?.rows.find(r=>r.id===seat.player_id)} approximate={odds?.approximate} pending={!odds} street={equityStreet}/>:undefined}
      dealIndex={dealSeats?.indexOf(seat.seat_number) ?? -1} dealCount={dealSeats?.length ?? 0} speed={data.motionSpeed}

@@ -1,3 +1,4 @@
+import {StreetHistory} from "@/components/cashier/tournament-live/viewer-hub/ViewerActionTimeline";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, ChevronsRight } from 'lucide-react';
 import type { ReplayScrubberProps } from '@/components/cashier/tournament-live/ReplayScrubber';
@@ -118,7 +119,13 @@ export function LotusReplayScrubber(props: ReplayScrubberProps) {
   const amount=(value:number)=>formatViewerAmount(value,detectBigBlind(props.hand),props.viewerAmountUnit??'chips');
   const refund=props.hand.publicSettlement?.status==='verified'&&props.hand.publicSettlement.pots.length===0
     ? props.hand.publicSettlement.refunds : [];
-  return <section className="lotus-transport" data-testid="replay-action-rail" aria-label="Điều khiển replay">
+  const rows=steps.flatMap(s=>{
+    const a=s.frame.latestAction;
+    return s.kind==='action'&&a?[{actionId:s.id,seatNumber:a.seat_number,playerName:a.display_name,avatarUrl:null,
+      street:a.street,actionType:a.action_type,amount:a.action_amount}]:[];
+  });
+  const shown=frame.spectatorProgress.animateBoard&&!complete?step.before:step.frame;
+  return <><section className="lotus-transport" data-testid="replay-action-rail" aria-label="Điều khiển replay">
     <div className="flex items-center justify-between gap-2"><strong aria-live="polite">{step.label}</strong><span data-testid="lotus-step-count">{index}/{steps.length-1}</span></div>
     <div className="flex gap-2 flex-wrap">{steps.filter(s=>['flop','turn','river','result'].includes(s.kind)).map(s=><button key={s.id} onClick={()=>seek(steps.indexOf(s))}>{s.kind==='result'?s.label:s.kind.toUpperCase()}</button>)}</div>
     <Slider aria-label="Tua lại ván" value={[index]} min={0} max={steps.length-1} step={1} onValueChange={v=>seek(v[0])}/>
@@ -135,13 +142,11 @@ export function LotusReplayScrubber(props: ReplayScrubberProps) {
       {props.hand.publicHistoryResult?.status==='verified' && !step.frame.payoutVerified && <div data-testid="replay-history-verified-result">{props.hand.publicHistoryResult.recipients.map(r=><p key={r.playerId}>{r.name} · {r.netDelta>0?'+':''}{amount(r.netDelta)}</p>)}</div>}
       {refund.length>0&&<div data-testid="replay-full-refund">{refund.map(r=><p key={r.playerId}>Hoàn tiền · {props.hand.players.find(p=>p.player_id===r.playerId)?.display_name} · {amount(r.amount)}</p>)}</div>}
     </div>}
+  </section>
     <details className="lotus-actions">
-      <summary>Lịch sử hành động ({props.hand.actions.length})</summary>
-      <div className="grid gap-1 mt-2 max-h-80 overflow-auto">
-        {steps.filter(s=>s.kind==='action').map(action=><button key={action.id} type="button" className="justify-between text-left" onClick={()=>seek(steps.indexOf(action))}>
-          <span>{action.label}</span><span>{(action.frame.latestAction?.action_amount??0)>0?amount(action.frame.latestAction!.action_amount!):''}</span>
-        </button>)}
-      </div>
+      <summary>Lịch sử hành động ({rows.length})</summary>
+      <StreetHistory rows={rows} board={shown.displayCards} amount={amount} current={step.id}
+        seek={id=>seek(steps.findIndex(s=>s.id===id))}/>
     </details>
-  </section>;
+  </>;
 }

@@ -33,7 +33,7 @@ import { BoardEntryPanel } from "./BoardEntryPanel";
 import { RunoutBoardPanel } from "./RunoutBoardPanel";
 import { ShowdownInputPanel } from "./ShowdownInputPanel";
 import { ReviewHandPanel } from "./ReviewHandPanel";
-import { HandControlsStrip } from "./HandControlsStrip";
+import { HandRepairControls } from "./HandRepairControls";
 import { ViewerSyncStatus } from "./ViewerSyncStatus";
 import { WorkflowProgressRail } from "./WorkflowProgressRail";
 import { HandGuideDrawer } from "./HandGuideDrawer";
@@ -158,6 +158,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
           onStartHand={hook.handleStartHand}
           startDisabledReason={hook.startDisabledReason}
           submitting={disabled}
+          onHistory={()=>navigate('/tracker/history?'+new URLSearchParams({t:hook.tournamentId,table:hook.tournamentTableId??hook.tableId,hand:hook.lastHandId??''}))}
           lastHandId={hook.lastHandId}
           onVoid={hook.handleVoid}
           // A2 express: right after a recorded hand (number + button pre-seeded) the
@@ -468,16 +469,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
       <div className="space-y-2">
         {guidedRegion}
         {hook.handStarted && !hook.isSummary && (
-          <HandControlsStrip
-            onUndo={hook.handleUndo}
-            canUndo={hook.canUndo}
-            onReset={hook.resetHand}
-            onVoid={hook.handleVoid}
-            hasVoidTarget={!!(hook.lastHandId || hook.handStarted)}
-            disabled={disabled}
-            streetRollback={hook.streetRollbackUi}
-            onStreetRollback={hook.handleStreetRollback}
-          />
+          <HandRepairControls key={hook.handId} hook={hook} disabled={disabled} />
         )}
         {hook.handStarted && !hook.isSummary && hook.blindLevelChanged && (
           <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-[11px] text-blue-300">

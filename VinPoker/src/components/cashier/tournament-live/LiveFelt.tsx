@@ -242,6 +242,7 @@ export interface LiveFeltProps {
   multiTableUnresolved: boolean;
   handNumber: number | null;
   /** Latest action for the bottom rail (null = no actions yet). */
+  checkCue?: { key:string; seat:number };
   latestAction: ActionLog | null;
   formatBB: (n: number) => string | null;
   /** Spectator projection: every gameplay amount is rendered as BB only. */
