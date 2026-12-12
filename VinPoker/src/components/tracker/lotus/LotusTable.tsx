@@ -77,8 +77,11 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
  useLayoutEffect(()=>{
    const el=ref.current,marker=el?.querySelector('.lotus-dealer');
    if(!el||!marker||!button){setDealerPoint(null);return;}
+   let active=true;
+   const place=()=>{
+   if(!active)return;
    const scene=el.getBoundingClientRect(),size=marker.getBoundingClientRect();
-   const obstacles=[...el.querySelectorAll('[data-read-zone],.lotus-hand,.lotus-equity,.lotus-seat-state,.lotus-pot-select')].map(n=>n.getBoundingClientRect());
+   const obstacles=[...el.querySelectorAll('[data-read-zone],.lotus-hand,.lotus-hand-card,.lotus-equity,.lotus-seat-state,.lotus-pot-select')].map(n=>n.getBoundingClientRect());
    const candidates=[];
    for(let x=10;x<=90;x+=2)for(let y=26;y<=78;y+=2){
      if(((x-50)/42)**2+((y-51)/30)**2>.84)continue;
@@ -86,7 +89,15 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=
      if(obstacles.every(r=>cx+size.width/2+3<r.left||cx-size.width/2-3>r.right||cy+size.height/2+3<r.top||cy-size.height/2-3>r.bottom))candidates.push({x,y});
    }
    candidates.sort((a,b)=>(a.x-button.x)**2+(a.y-button.y)**2-((b.x-button.x)**2+(b.y-button.y)**2));
-   setDealerPoint(candidates[0]??button);
+   const next=candidates[0]??button;
+   setDealerPoint(previous=>previous?.x===next.x&&previous?.y===next.y?previous:next);
+   };
+   place();
+   el.addEventListener('load',place,true);
+   void document.fonts?.ready.then(place);
+   const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(place):null;
+   el.querySelectorAll('.lotus-hand-card,.lotus-equity,[data-read-zone]').forEach(node=>observer?.observe(node));
+   return ()=>{active=false;observer?.disconnect();el.removeEventListener('load',place,true);};
  },[data.buttonSeat,width,layout.h,selectedPot,odds,progress?.stepId]);
  const award=runout?.phase==='pot_award' && data.showdownPresentation?.enabled
    ? data.showdownPresentation.potLayers[runout.potAwardIndex??0] : null;

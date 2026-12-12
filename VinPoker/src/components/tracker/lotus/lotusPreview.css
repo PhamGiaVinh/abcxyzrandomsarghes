@@ -80,7 +80,7 @@
   pointer-events: none; z-index: 1;
 }
 .lotus-hand-card {
-  display: block; flex: none; width: var(--card-width); aspect-ratio: 5 / 7;
+  display: block; flex: none; width: var(--card-width); height:calc(var(--card-width)*1.4); aspect-ratio: 5 / 7;
   transform-origin: 50% 38%; transform: rotate(calc(-1 * var(--tilt))); filter: drop-shadow(0 1px 1px #170704ad);
 }
 .lotus-hand-card + .lotus-hand-card { margin-left: calc(var(--card-width) * -.45); transform: rotate(var(--tilt)); }
