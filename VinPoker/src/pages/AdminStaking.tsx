@@ -759,8 +759,8 @@ async function readHistory(scope: Set<string> | null): Promise<HistoryRow[]> {
   ]);
   if (b.error || t.error || c.error || !b.data || !t.data || !c.data) throw Error("HISTORY_LOOKUP");
   const names = new Map(b.data.map(p => [p.user_id, p.display_name]));
-  const events = new Map(t.data.map(p => [p.id, p.name]));
-  const venues = new Map(c.data.map(p => [p.id, p.name]));
+  const events = new Map<string, string>(t.data.map(p => [p.id, p.name] as const));
+  const venues = new Map<string, string>(c.data.map(p => [p.id, p.name] as const));
   return list.map(({ staking_deals: deal, ...p }) => ({
     ...p, club_id: deal.club_id,
     backer_name: names.get(p.backer_id) ?? null,
@@ -790,7 +790,7 @@ function exportHistory(filtered: HistoryRow[]) {
     ],
     "confirm-history",
     "ConfirmHistory",
-);
+  );
 }
 
 const ScopedHistoryTab = ({ actorId, cashier }: { actorId: string; cashier: boolean }) => {
