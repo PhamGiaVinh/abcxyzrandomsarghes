@@ -57,7 +57,7 @@ export function LiveHubHeader({ title, clubName, clubId, subtitle, liveTableCoun
 
   if (rpt) {
     return (
-      <section className="relative overflow-hidden rounded-[22px] border border-[hsl(var(--viewer-neon)_/_0.28)] bg-card/70 px-4 pb-4 pt-3.5 shadow-[0_24px_70px_hsl(var(--background)_/_0.42)] sm:px-5 sm:pb-5 sm:pt-4">
+      <section className="live-event-header relative overflow-hidden rounded-[22px] border border-[hsl(var(--viewer-neon)_/_0.28)] bg-card/70 px-4 pb-4 pt-3.5 shadow-[0_24px_70px_hsl(var(--background)_/_0.42)] sm:px-5 sm:pb-5 sm:pt-4">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_0%,hsl(var(--viewer-neon)_/_0.16),transparent_40%),radial-gradient(circle_at_92%_120%,hsl(var(--poker-felt)_/_0.12),transparent_45%)]" />
         <div className="relative grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <div className="min-w-0 space-y-3">

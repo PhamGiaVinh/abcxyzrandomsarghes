@@ -15,7 +15,9 @@ import { useTournamentTableAppearance } from "@/components/tracker/useTournament
 import { cloneElement, isValidElement, Suspense, useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { TrackerViewerCardProvider, TrackerCardStyleToggle } from "@/components/tracker/TrackerCardStyle";
 import { useTranslation } from "react-i18next";
-import { Activity, History, Trophy, Layers3, Image as ImageIcon, ArrowLeft, Share2, X, Radio, Crown } from "lucide-react";
+import { Link } from "react-router-dom";
+import { BackButton } from "@/components/BackButton";
+import { Activity, History, Trophy, Layers3, Image as ImageIcon, ArrowLeft, Share2, X, Radio, Crown, House } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LiveHubHeader } from "./LiveHubHeader";
 import { LiveStatsBar } from "./LiveStatsBar";
@@ -196,7 +198,7 @@ function LiveHubContent({
         <LiveTablesMap tables={displayedTables} activeTableId={featuredTableId} onSelect={setSelectedTableId} />
         <FeaturedTableCard
           badge={t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-          headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle />{!FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}</div>}
+          headerAction={!FEATURES.spectatorLotusTable && <div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
         >
           {viewer}
         </FeaturedTableCard>
@@ -255,7 +257,7 @@ function LiveHubContent({
           </button>
           <FeaturedTableCard
             badge={watch.kind === "replay" ? t("liveHub.watch.replay", "PHÁT LẠI VÁN") : t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-            headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle />{!FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}</div>}
+            headerAction={!FEATURES.spectatorLotusTable && <div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
           >
             {watchViewer}
           </FeaturedTableCard>
@@ -310,6 +312,12 @@ function LiveHubContent({
 
   return (
     <div data-lotus-viewer={FEATURES.spectatorLotusTable || undefined} data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
+      {FEATURES.spectatorLotusTable && <nav className="lotus-viewer-nav" aria-label={t("liveHub.watch.viewer", "Trình xem ván đấu")}>
+        <BackButton className="lotus-viewer-nav-link" />
+        <Link to="/" className="lotus-viewer-nav-link">
+          <House size={16} aria-hidden="true"/> {t("common.home", "Trang chủ")}
+        </Link>
+      </nav>}
       <LiveHubHeader
         title={title}
         clubName={clubName}
@@ -325,10 +333,10 @@ function LiveHubContent({
         onShare={onShare}
       />
       <LiveStatsBar prizePool={prizePool} playersRemaining={playersRemaining} chipLeader={rptChipLeader} rpt />
-      <div className="flex flex-wrap justify-end gap-2">
+      {!FEATURES.spectatorLotusTable && <div className="flex flex-wrap justify-end gap-2">
         <TrackerCardStyleToggle />
-        {watch && !FEATURES.spectatorLotusTable && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
-      </div>
+        {watch && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
+      </div>}
       {realtimeEnabled && networkError && publicSnapshot?.access !== "revoked" && (
         <div role="status" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
           Mất kết nối tạm thời — đang giữ dữ liệu đã xác nhận gần nhất.

@@ -59,16 +59,18 @@ export function LotusReplayScrubber(props: ReplayScrubberProps) {
     return () => cancelAnimationFrame(raf);
   },[playing,speed,step.id,step.duration,index,steps]);
 
+  const source=useRef<'playback'|'scrub'|'jump'>('jump');
   const reduced=typeof window!=='undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const visualElapsed=reduced?step.duration:elapsed;
   const complete=visualElapsed>=step.duration;
+  const animateBoard = !reduced && source.current === 'playback';
   const frame=useMemo(() => ({...step.frame,spectatorProgress:{
     stepId:step.id,kind:step.kind,elapsed:visualElapsed,duration:step.duration,playerId:step.playerId,
+    animateBoard,
     boardFrom:step.before.displayCards.filter(Boolean).length,
     dealSeats:step.frame.seats.filter(s=>s.is_active&&!s.is_folded).map(s=>s.seat_number).sort((a,b)=>a-b),
     complete,potIndex:step.potIndex,
-  }}),[step,visualElapsed,complete]);
-  const source=useRef<'playback'|'scrub'|'jump'>('jump');
+  }}),[step,visualElapsed,complete,animateBoard]);
   const frameCallback=useRef(props.onFrame); frameCallback.current=props.onFrame;
   useEffect(()=>{frameCallback.current(frame,source.current);},[frame]);
   useEffect(()=>{
@@ -81,9 +83,9 @@ export function LotusReplayScrubber(props: ReplayScrubberProps) {
     if(step.kind==='deal') frame.spectatorProgress.dealSeats.forEach((_,i,all)=>[0,1].forEach(round=>list.push({at:(round*all.length+i)*400,kind:'deal_one'})));
     const hasAward=(step.frame.potAwards?.length??0)>0 || props.hand.publicHistoryResult?.recipients.some(r=>r.potAward>0);
     const kind = step.kind==='flop'?'deal_flop':step.kind==='turn'?'deal_turn':step.kind==='river'?'deal_river'
-      :step.kind==='reveal'?'showdown':step.kind==='result'&&hasAward?'pot_award'
+      :step.kind==='reveal'?'showdown':step.kind==='result'&&hasAward?'lotus_pot_award'
       : step.kind==='action' ? step.frame.latestAction?.action_type : null;
-    if(kind && ['deal_flop','deal_turn','deal_river','showdown','pot_award','fold','check','call','bet','raise','all_in','post_sb','post_bb','post_ante'].includes(kind)) list.push({at:step.kind==='result'?840:0,kind:kind as PokerLiveSound});
+    if(kind && ['deal_flop','deal_turn','deal_river','showdown','lotus_pot_award','fold','check','call','bet','raise','all_in','post_sb','post_bb','post_ante'].includes(kind)) list.push({at:step.kind==='result'?840:0,kind:kind as PokerLiveSound});
     return list;
   },[step,frame.spectatorProgress.dealSeats.join(',')]);
   useEffect(()=>{

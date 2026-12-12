@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { Layers2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export type TrackerCardStyle = 'classic' | 'four-color';
@@ -40,10 +41,19 @@ export function TrackerViewerCardProvider({ children }: { children: ReactNode })
   return <Context.Provider value={inherited ?? { style, setStyle: saveStyle }}>{children}</Context.Provider>;
 }
 
-export function TrackerCardStyleToggle() {
+export function TrackerCardStyleToggle({ iconOnly = false }: { iconOnly?: boolean } = {}) {
   const context = useTrackerCardStyle();
   const { t } = useTranslation();
   if (!context?.setStyle) return null;
+  if (iconOnly) {
+    const fourColor = context.style === 'four-color';
+    const label = t('trackerCards.fourColor');
+    return <button type="button" className="lotus-deck-toggle" aria-label={label}
+      title={t('trackerCards.deck') + ' · ' + t(fourColor ? 'trackerCards.fourColor' : 'trackerCards.classic')}
+      aria-pressed={fourColor} onClick={() => context.setStyle?.(fourColor ? 'classic' : 'four-color')}>
+      <Layers2 size={18} aria-hidden="true"/>
+    </button>;
+  }
   return <div role="group" aria-label={t('trackerCards.deck')} className="inline-flex shrink-0 rounded-xl border border-border bg-card/70 p-0.5">
     {(['four-color', 'classic'] as const).map(style => <button key={style} type="button"
       aria-pressed={context.style === style} onClick={() => context.setStyle?.(style)}

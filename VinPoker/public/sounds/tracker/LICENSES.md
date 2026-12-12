@@ -47,4 +47,7 @@ Automated validation checks decoded content and browser playback. Listening qual
 absence of background speech, and actual iPhone speaker output require owner UAT;
 they are not established by these measurements.
 
+`lotus-pot-award.mp3` is an original procedural cue for the Variance spectator table.
+The sound is synthesized from decaying resonators and short noise bursts.
+
 Kenney Casino Audio (CC0), https://kenney.nl/assets/casino-audio. deal-one.mp3 is a trimmed card-slide-1.ogg. post-chip.mp3 is chip-lay-1.ogg.

@@ -25,7 +25,8 @@ export type PokerLiveSound =
   // hand end. Only ever fired by flag-gated callers.
   | "pot_collect"
   /** Ascending chip accent when one verified Main/Side Pot reaches its winner(s). */
-  | "pot_award";
+  | "pot_award"
+  | "lotus_pot_award";
 
 const MP3_BY_KIND: Partial<Record<PokerLiveSound, string>> = {
   deal: "/sounds/poker/deal-card.mp3",
@@ -55,6 +56,7 @@ const TRACKER_MP3_BY_KIND: Partial<Record<PokerLiveSound, string>> = {
   deal_river: "/sounds/tracker/deal-turn-river-2535.mp3",
   pot_collect: "/sounds/tracker/pot-collect.mp3",
   pot_award: "/sounds/tracker/pot-award-2531.mp3",
+  lotus_pot_award: "/sounds/tracker/lotus-pot-award.mp3",
   showdown: "/sounds/tracker/showdown-2533.mp3",
   hand_ranking: "/sounds/tracker/hand-ranking-2536.mp3",
 };
@@ -158,7 +160,8 @@ export function pokerSoundVolumeFor(kind: PokerLiveSound, profile: PokerLiveSoun
     case "deal_turn":
     case "deal_river": return 1;
     case "pot_collect": return 0.95;
-    case "pot_award": return 1;
+    case "pot_award":
+    case "lotus_pot_award": return 1;
     case "showdown":
     case "hand_ranking": return 1;
     default: return 0.4;
@@ -169,7 +172,7 @@ export function pokerSoundVolumeFor(kind: PokerLiveSound, profile: PokerLiveSoun
 // enriched kinds only reach playMp3 via the flag-gated tracker map, so flag-OFF
 // behavior is unchanged (fold/check keep their legacy fallback).
 const SYNTH_FALLBACK_KINDS = new Set<PokerLiveSound>([
-  "fold", "check", "deal_flop", "deal_turn", "deal_river", "showdown", "hand_ranking", "fold_muck", "chip", "pot_collect", "pot_award",
+  "fold", "check", "deal_flop", "deal_turn", "deal_river", "showdown", "hand_ranking", "fold_muck", "chip", "pot_collect", "pot_award", "lotus_pot_award",
 ]);
 
 const activeTrackerSounds = new Set<HTMLAudioElement>();
@@ -343,6 +346,7 @@ function playSynthOnContext(ctx: AudioContext, kind: PokerLiveSound, track = fal
       // A pot award rises rather than gathers. It is intentionally lower than
       // action audio so a Main/Side Pot sequence stays legible instead of noisy.
       case "pot_award":
+      case "lotus_pot_award":
       case "hand_ranking":
         noiseBurst(ctx, now, 0.012, 3100, 3, 0.1, 3900);
         noiseBurst(ctx, now + 0.055, 0.011, 3900, 3.2, 0.09, 4700);

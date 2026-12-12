@@ -33,6 +33,38 @@ test('called all-in exposes recorded hands before flop and updates equity on tur
   await expect(faces).toHaveCount(0);
   await expect(odds).toHaveCount(0);
 });
+test('keeps the previous odds through a street reveal and peels the river suit before rank', async ({page}) => {
+  await page.goto('/__dev/livefelt?design=production-lotus&fixture=verified-bba-jj&seats=9&play=1&autoplay=0');
+  const table = page.locator('[data-lotus-table]');
+  const odds = table.locator('.lotus-equity strong');
+  const turn = page.getByRole('button',{name:'TURN',exact:true});
+  const play = page.getByRole('button',{name:'Phát',exact:true});
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await expect(odds).toHaveCount(2);
+  const flopOdds = await odds.allTextContents();
+  await play.click();
+  await expect(table.locator('.lotus-board-slot')).toHaveCount(4);
+  await expect(odds).toHaveText(flopOdds);
+  await expect.poll(() => odds.allTextContents()).not.toEqual(flopOdds);
+
+  await turn.click();
+  const turnOdds = await odds.allTextContents();
+  expect(turnOdds).toHaveLength(2);
+  await play.click();
+  const river = table.locator('.lotus-board-slot').nth(4);
+  await expect(river).toHaveAttribute('data-peel','back');
+  await expect(odds).toHaveText(turnOdds);
+  await expect(river).toHaveAttribute('data-peel','suit');
+  await expect(river.locator('.lotus-board-face')).toBeHidden();
+  await expect(odds).toHaveText(turnOdds);
+  await expect(river).not.toHaveAttribute('data-peel', /.+/);
+  await expect(odds).toHaveText([/^(100|0)\.0%$/, /^(100|0)\.0%$/]);
+  await page.getByRole('button',{name:'Tạm dừng',exact:true}).click();
+  await page.getByRole('button',{name:'FLOP',exact:true}).click();
+  await expect(river).toHaveCount(0);
+  await expect(odds).toHaveText(flopOdds);
+});
+
 test('one cursor controls steps, board, pause, seek and speeds',async({page})=>{
   await page.setViewportSize({width:1088,height:900});
   await page.goto('/__dev/livefelt?design=production-lotus&fixture=showdown&seats=9&play=1&autoplay=0');

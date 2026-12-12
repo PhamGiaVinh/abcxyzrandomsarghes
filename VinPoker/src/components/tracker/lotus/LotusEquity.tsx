@@ -1,3 +1,4 @@
+import { Layers2 } from 'lucide-react';
 import type { EquityRow } from '@/lib/poker/spectatorEquity';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { PokerCard } from '@/components/cashier/tournament-live/PokerVisuals';
@@ -11,8 +12,7 @@ export function LotusEquity({row,approximate,pending,street}:{row?:EquityRow;app
     {status&&<small>{status}</small>}
     {(row.leadOuts.length>0||row.tieOuts.length>0)&&<Popover>
       <PopoverTrigger asChild><button type="button" aria-label="Xem các lá giúp vượt lên hoặc hòa">
-        <span className="lotus-outs-full">{row.leadOuts.length} lá vượt lên{row.tieOuts.length?' · '+row.tieOuts.length+' hòa':''}</span>
-        <span className="lotus-outs-short">{row.leadOuts.length + row.tieOuts.length} lá</span>
+        <Layers2 size={11} aria-hidden="true"/>
       </button></PopoverTrigger>
       <PopoverContent className="lotus-outs-panel" side="top">
         <p>{street===3?'Vượt lên ở turn':'Vượt lên ở river'} · {row.leadOuts.length} lá</p>

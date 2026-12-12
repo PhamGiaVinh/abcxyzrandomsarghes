@@ -1590,6 +1590,8 @@ function TournamentLiveViewContent({
   useTrackerRunoutSounds(
     livePayoutForHand, mode === "live" && spectator && FEATURES.liveTableFx, soundMuted,
     Boolean(liveShowdownPresentation?.winners.some(winner => winner.bestFive.length === 5)),
+    true,
+    FEATURES.spectatorLotusTable ? 'lotus_pot_award' : 'pot_award',
   );
   const liveVisibleShowdownPresentation = liveShowdownPresentation?.enabled
     ? selectVerifiedPotLayerPresentation(liveShowdownPresentation, livePayoutForHand?.potAwardIndex ?? 0) : null;
@@ -2185,6 +2187,7 @@ function TournamentLiveViewContent({
             className="min-h-11" aria-label="Chip / BB" aria-pressed={amountUnit === "bb"}>
             {amountUnit === "bb" ? "BB" : "Chip"}
           </Button>}
+          {spectator && FEATURES.spectatorLotusTable && <TrackerCardStyleToggle iconOnly />}
           {headerPotSize != null && (
             <span className="flex items-center gap-1">
               <Coins className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
