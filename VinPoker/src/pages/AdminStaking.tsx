@@ -116,23 +116,41 @@ type AuditLog = {
 
 const AdminStaking = () => {
   const { t } = useTranslation();
-  const { user, isAdmin, isCashier, isStaffOps, loading: authLoading } = useAuth();
+  const { user, isAdmin, isCashier, isStaffOps, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const nav = useNavigate();
+  const pending = authLoading || rolesLoading;
+  const accessError = authError || rolesError;
 
   useEffect(() => {
-    if (!authLoading) {
-      if (!user) nav("/auth");
-      else if (!isStaffOps) nav("/");
-    }
-  }, [authLoading, user, isStaffOps, nav]);
+    if (pending || accessError) return;
+    if (!user) nav("/auth");
+    else if (!isStaffOps) nav("/");
+  }, [pending, accessError, user, isStaffOps, nav]);
 
-  if (authLoading || !user) return <div className="text-muted-foreground">{t("stakingAdmin.loading")}</div>;
+  if (pending) return <div className="text-muted-foreground">{t("stakingAdmin.loading")}</div>;
+  if (accessError) return (
+    <div role="alert" className="space-y-3 p-6 text-center">
+      <p>{accessError}</p>
+      <Button variant="outline" onClick={() => window.location.reload()}>Thử lại</Button>
+    </div>
+  );
+  if (!user) return null;
   if (!isStaffOps) return (
     <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-6 text-center">
       <h2 className="text-lg font-bold text-destructive">{t("stakingAdmin.forbiddenTitle")}</h2>
       <p className="text-sm text-muted-foreground mt-1">{t("stakingAdmin.forbiddenDesc")}</p>
     </div>
   );
+
+  return <StakingWorkspace key={user.id} user={user} isAdmin={isAdmin} isCashier={isCashier} />;
+};
+
+const StakingWorkspace = ({ user, isAdmin, isCashier }: {
+  user: { id: string };
+  isAdmin: boolean;
+  isCashier: boolean;
+}) => {
+  const { t } = useTranslation();
 
   // Cashier: only sees ops group (counter / pending / release / dispute / history)
   const defaultGroup = isCashier && !isAdmin ? "ops" : "ops";
@@ -214,7 +232,7 @@ const AdminStaking = () => {
         {isAdmin && (
           <TabsContent value="config" className="mt-4">
             <Tabs value={configTab} onValueChange={setConfigTab}>
-              <TabsList className="flex flex-wrap gap-1">
+              <TabsList className="flex flex-wrap h-auto gap-1">
                 <TabsTrigger value="banks"><Landmark className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabBanks")}</TabsTrigger>
                 <TabsTrigger value="fees"><Wallet className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabFees")}</TabsTrigger>
                 <TabsTrigger value="revenue"><Wallet className="w-3.5 h-3.5 mr-1.5" /> Doanh thu phí</TabsTrigger>
