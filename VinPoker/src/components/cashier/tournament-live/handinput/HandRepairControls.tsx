@@ -22,7 +22,7 @@ export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;dis
           <Button className="mt-2 w-full" disabled={disabled||!hook.canUndo} onClick={undo}>Hoàn tác hành động cuối</Button>
           {!hook.canUndo&&<p className="text-sm">Không còn bước có thể hoàn tác trên máy. Nếu đã tải lại, hãy báo Floor để đối chiếu.</p>}
         </section>
-        <RepairDraft key={JSON.stringify([hook.actions,hook.communityCards,hook.buttonSeat])} hook={hook}/>
+        <RepairDraft key={JSON.stringify([hook.tournamentId,hook.tournamentTableId,hook.handId,hook.players.map(p=>[p.player_id,p.seat_number,p.starting_stack]),hook.actions,hook.communityCards,hook.buttonSeat])} hook={hook}/>
         <section><h3 className="font-bold">Sửa board</h3>
           {rollback?<><Button className="mt-2 w-full" variant="outline" disabled={disabled||rollback.busy||!!rollback.disabledReason} onClick={()=>{setOpen(false);hook.handleStreetRollback()}}>Hoàn tác vòng {rollback.label} {rollback.progress}</Button>
           <p>{rollback.disabledReason??'Các hành động của vòng này sẽ được gỡ trước khi nhập lại bài.'}</p></>:<p>Chưa có vòng đủ điều kiện hoàn tác.</p>}

@@ -1492,8 +1492,16 @@ export function ResettlePreview({
           onClick={onClose}
           className="text-[11px] text-muted-foreground border border-border rounded px-2 py-1 hover:text-foreground mt-1"
         >
-          {needsManual ? "Bổ sung dữ liệu & tính lại" : "Đóng xem trước"}
+          {needsManual ? "Bổ sung dữ liệu & tính lại" : "Sửa lại đề xuất"}
         </button>
+        <a className="inline-flex min-h-12 items-center px-3 underline" download="tracker-doi-soat.json"
+          href={"data:application/json;charset=utf-8,"+encodeURIComponent(JSON.stringify({
+            status:"blocked", tournamentId, originalHand:view.targetHandId,
+            blockedHand:blocked.hand_id, handNumber:blocked.hand_number, reason:blocked.reason,
+            action:blocked.conflict?.order, required:blocked.conflict?.required,
+            available:blocked.conflict?.available,
+          }, null, 2))}>Tải phiếu đối soát</a>
+        <p className="text-xs">Phiếu được lưu trên thiết bị. Chưa gửi cho quản lý.</p>
       </div>
     );
   }
