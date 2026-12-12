@@ -27,7 +27,11 @@ function PlateFrame() {
 
 type Seat = LiveFeltProps['seats'][number];
 
-export function LotusPlayerSeat({ seat, style, thumbnail, hideCards, hideUnrecorded, formatAmount = formatStack, onSelect, onAmountClick, reveal = false }: {
+export function LotusPlayerSeat({ seat, style, thumbnail, dealIndex=-1, dealCount=0, speed=1, result, hideCards, hideUnrecorded, formatAmount = formatStack, onSelect, onAmountClick, reveal = false }: {
+  dealCount?:number;
+  dealIndex?:number;
+  speed?:number;
+  result?: 'winner'|'loser';
   seat: Seat;
   style: CSSProperties;
   thumbnail: boolean;
@@ -45,14 +49,14 @@ export function LotusPlayerSeat({ seat, style, thumbnail, hideCards, hideUnrecor
   const faceCards = expanded ? seat.hole_cards : undefined;
   const state = seat.is_folded ? 'folded' : allIn ? 'all-in' : 'active';
   return <div className="tilted-seat lotus-seat" data-physical-seat={seat.seat_number}
-    data-seat-state={state} data-expanded={expanded} style={style}>
+    data-result={result} data-seat-state={state} data-expanded={expanded} style={style}>
     {onSelect && <button type="button" className="lotus-hud-target" onClick={onSelect} aria-label={'Thống kê '+seat.display_name}/>}
     <div className="lotus-seat-crest">
       <div className="lotus-portrait-window">
         <PlayerSeatPortrait name={seat.display_name} photo={seat.avatar_url} seat={seat.seat_number}/>
       </div>
       {dealt && <div className="lotus-hand" role="group" aria-label={faceCards?.some(Boolean) ? 'Bài công khai' : 'Hai lá úp'}>
-        {[0, 1].map(i => <span key={i} className="lotus-hand-card">
+        {[0, 1].map(i => <span key={i} className="lotus-hand-card" data-arriving={dealIndex >= 0 || undefined} style={dealIndex >= 0 ? {animationDelay: ((i * dealCount + dealIndex) * 200 / speed + Math.max(80,260 / speed)) + "ms"} : undefined}>
           {faceCards?.[i] ? <PokerCard card={faceCards[i]} style={{width:'100%', height:'100%'}}/>
             : <span className="lotus-card-back" aria-hidden="true"/>}
         </span>)}
@@ -63,6 +67,7 @@ export function LotusPlayerSeat({ seat, style, thumbnail, hideCards, hideUnrecor
       </span>}
     </div>
     <div className="lotus-seat-label" data-read-zone="seat">
+      {result==='winner' && (seat.net_won ?? 0)>0 && <strong className="lotus-gain">+{formatAmount(seat.net_won!)}</strong>}
       <PlateFrame/>
       <PlayerSeatPlate seat={seat.seat_number} name={seat.display_name} title={seat.display_name + ' · ' + formatAmount(seat.chip_count)} onClick={onAmountClick}>
         <strong className="tracker-seat-stack">{formatAmount(seat.chip_count)}</strong>

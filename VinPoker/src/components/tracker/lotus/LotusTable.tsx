@@ -1,9 +1,9 @@
-import {useEffect, useRef, useState, type ReactNode, type CSSProperties} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties} from 'react';
 import type {LiveFeltProps} from '@/components/cashier/tournament-live/LiveFelt';
 import {PokerCard} from '@/components/cashier/tournament-live/PokerVisuals';
 import {TableMotionLayer} from '@/components/cashier/tournament-live/TableMotionLayer';
 import {TableLogo} from '../TableIdentity';
-import {LotusSurface, LotusSeal, LotusBetChip} from './LotusArtwork';
+import {LotusSurface, LotusSeal, LotusBetChip, LotusChips} from './LotusArtwork';
 import {LotusPlayerSeat} from './LotusPlayerSeat';
 import {tiltedTableLayout, at, lotusIdentity} from './tiltedTableLayout';
 import type {TableMotionEvent} from '@/lib/tracker-poker/tableMotion';
@@ -11,8 +11,9 @@ import {POT_AWARD_TRAVEL_MS} from '@/lib/tracker-poker/replayRunoutTimeline';
 import './tiltedTablePreview.css';
 import './lotusPreview.css';
 
-export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeats=[], collectFrom=[]}: {
+export function LotusTable({data, formatAmount, pot, thumbnail=false, showChips=(data.potSize ?? 0)>0, winnerSeats=[], collectFrom=[]}: {
  data: LiveFeltProps; formatAmount:(amount:number)=>string; pot:ReactNode; thumbnail?:boolean;
+ showChips?:boolean;
  winnerSeats?:number[];
  collectFrom?:number[];
 }) {
@@ -44,6 +45,7 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
    observer.observe(el);setWidth(el.clientWidth);
    return ()=>observer.disconnect();
  },[]);
+ const [dealSeats,setDealSeats]=useState<readonly number[] | null>(null);
  const layout=tiltedTableLayout(width,thumbnail,'lotus');
  const cardWidth=thumbnail?15:layout.narrow?Math.min(32,width*.059):Math.min(60,width*.052);
  const seats=Object.fromEntries(Object.entries(layout.seats).map(([id,p])=>[id,{l:p.x,t:p.y}]));
@@ -52,6 +54,8 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
  const award=runout?.phase==='pot_award' && data.showdownPresentation?.enabled
    ? data.showdownPresentation.potLayers[runout.potAwardIndex??0] : null;
  const motionKey=data.motionHandKey??(award?runout!.key:null);
+ const orderedEvents=useMemo(() => (data.motionEvents ?? []).map(event => event.kind === "deal_hole"
+   ? {...event, seatNumbers: [...event.seatNumbers].sort((a,b) => a-b)} : event), [data.motionEvents]);
  const awards:TableMotionEvent[]=award&&motionKey?[{
    id:runout!.key+':award:'+(runout!.potAwardIndex??0),handId:motionKey,kind:'pot_award',
    awards:[{potIndex:runout!.potAwardIndex??0,amount:award.amount,
@@ -76,8 +80,10 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
    <div className="tilted-board" data-read-zone="board" style={at(layout.board)}>
      {data.displayCards.map((card,i)=>card?<PokerCard key={i} card={card} style={{width:cardWidth,height:cardWidth*1.4}}/>:null)}
    </div>
-   <div className="tilted-pot" data-read-zone="pot" style={at(layout.pot)}>{pot}</div>
+   <div className="tilted-pot" data-read-zone="pot" style={at(layout.pot)}>{showChips && <LotusChips side="left"/>}{pot}</div>
    {data.seats.map(seat=>layout.seats[seat.seat_number]&&<LotusPlayerSeat key={seat.seat_number} seat={seat}
+     dealIndex={dealSeats?.indexOf(seat.seat_number) ?? -1} dealCount={dealSeats?.length ?? 0} speed={data.motionSpeed}
+     result={winnerSeats.length ? winnerSeats.includes(seat.seat_number) ? 'winner' : 'loser' : undefined}
      style={at(layout.seats[seat.seat_number])} thumbnail={thumbnail} reveal
      hideCards={data.hideHoleCards || (thumbnail && seat.is_folded == null)} hideUnrecorded={data.hideUnrecordedHoleCards}
      formatAmount={formatAmount} onSelect={data.onSeatClick?()=>data.onSeatClick!(seat.seat_number):undefined}
@@ -91,8 +97,8 @@ export function LotusTable({data, formatAmount, pot, thumbnail=false, winnerSeat
        <LotusBetChip/><span>{formatAmount(bet)}</span>
      </div>:null;
    })}
-   {!thumbnail&&<TableMotionLayer key={award?awards[0]?.id:motionKey} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled} handKey={motionKey}
-     events={runout?awards:data.motionEvents??[]} seatPositions={seats} potPosition={{l:layout.pot.x,t:layout.pot.y}}
+   {!thumbnail&&<TableMotionLayer key={award?awards[0]?.id:motionKey} onDealSeats={setDealSeats} awardTravelMs={POT_AWARD_TRAVEL_MS} enabled={!!data.motionEnabled} handKey={motionKey}
+     events={runout?awards:orderedEvents} seatPositions={seats} potPosition={{l:layout.pot.x,t:layout.pot.y}}
      aspectRatio={width/layout.h} speed={award?1:data.motionSpeed} dealSound={data.dealSound}/>}
  </div>;
 }

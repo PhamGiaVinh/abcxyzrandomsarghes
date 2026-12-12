@@ -8,16 +8,8 @@ const compactLotusBets: Record<number, Point> = {
     4: { x: 30, y: 36.3 }, 5: { x: 50, y: 36.3 }, 6: { x: 70, y: 36.3 },
     7: { x: 72.5, y: 48 }, 8: { x: 69.5, y: 60.5 }, 9: { x: 59, y: 75 },
 };
-const compactDealerPoints: Record<number, Point> = {
-    1:{x:44.5,y:88}, 2:{x:2.3,y:59.5}, 3:{x:2.3,y:25},
-    4:{x:39,y:36}, 5:{x:60,y:36}, 6:{x:61,y:36},
-    7:{x:97.5,y:25}, 8:{x:97.5,y:58}, 9:{x:55.5,y:88},
-};
-const wideDealerPoints: Record<number, Point> = {
-    1:{x:41,y:87}, 2:{x:20,y:69}, 3:{x:20,y:31},
-    4:{x:39,y:26}, 5:{x:59,y:26}, 6:{x:61,y:26},
-    7:{x:80,y:31}, 8:{x:80,y:69}, 9:{x:59,y:87},
-};
+const compactDealerPoints: Record<number, Point> = {1:{x:50,y:78},2:{x:50,y:71},3:{x:39,y:36},4:{x:39,y:36},5:{x:59,y:36},6:{x:66,y:36},7:{x:76,y:36},8:{x:80,y:61},9:{x:66,y:78}};
+const wideDealerPoints: Record<number, Point> = {1:{x:38,y:78},2:{x:22,y:56},3:{x:19,y:40},4:{x:36,y:33},5:{x:54,y:28},6:{x:66,y:28},7:{x:80,y:36},8:{x:80,y:63},9:{x:68,y:78}};
 export function tiltedTableLayout(w: number, mini = false, skin: 'tilted' | 'lotus' = 'tilted') {
     const narrow = w < 640;
     const compactLotus = skin === 'lotus' && narrow;

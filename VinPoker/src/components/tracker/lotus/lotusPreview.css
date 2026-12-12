@@ -111,7 +111,7 @@
 @container (max-width: 639px) {
   [data-detail=full] .lotus-seat { --portrait: calc(var(--pod-width) * .57); }
   [data-skin=lotus] .tilted-board { gap: 2px; }
-  [data-skin=lotus] .tilted-pot:has(.tracker-pot-button) .lotus-chips { display: none; }
+  [data-skin=lotus] .tilted-pot:has(.tracker-pot-button) .lotus-chips { display: flex; }
   [data-skin=lotus]:has(.tilted-bet) .tilted-logo { visibility: hidden; }
   .lotus-seat .tracker-seat-plate { padding: 2px 6%; }
   .lotus-seat .tracker-seat-stack { margin: 0; padding: 0; }
@@ -129,8 +129,15 @@
 @keyframes lotus-reveal { from { transform: translate(-50%, 35%) scale(.82); } }
 .lotus-hud-target { position:absolute; inset:calc(var(--portrait) * -.3) 0 auto; height:calc(var(--portrait) * .86); z-index:5; border-radius:50%; }
 .lotus-hud-target:focus-visible { outline:2px solid #ffe2a0; outline-offset:2px; }
+.lotus-hand-card[data-arriving] {animation: lotus-card-arrives 1ms step-end backwards}
+@keyframes lotus-card-arrives { from {visibility:hidden} to {visibility:visible} }
+[data-skin=lotus] .tracker-motion-deal {background:url('./lotus/back.webp') center / cover}
+.lotus-seat[data-result=loser] {opacity:.54}
+.lotus-seat[data-result=winner] .lotus-seat-label {filter:drop-shadow(0 0 4px #e4bd57)}
+.lotus-gain {position:absolute; top:100%; left:50%; transform:translateX(-50%); color:#afff99; background:#152515; border-radius:4px; padding:0 3px; white-space:nowrap}
+.tilted-pot .lotus-chips img {width:clamp(10px,2.5cqi,28px)}
 .lotus-dealer { position:absolute; z-index:6; pointer-events:none; }
-.lotus-dealer .lotus-seal { width:clamp(12px,2.4cqi,28px); }
+.lotus-dealer .lotus-seal { width:clamp(14px,2.9cqi,34px); }
 .lotus-seat .lotus-hand { animation:none; }
 [data-skin=lotus] .tracker-pot-compact { position:relative; }
 [data-skin=lotus] .tracker-pot-compact > button:nth-child(2) { position:absolute; left:50%; top:100%; transform:translateX(-50%); width:24px; min-width:24px; height:20px; min-height:20px; font-size:0; padding:0; text-decoration:none; }

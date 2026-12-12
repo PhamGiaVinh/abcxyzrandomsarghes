@@ -6,6 +6,8 @@
 
 import { useTranslation } from "react-i18next";
 import { Crown, Share2, Play } from "lucide-react";
+import { FEATURES } from '@/lib/featureFlags';
+import lotusBack from '@/components/tracker/lotus/lotus/back.webp';
 import { PokerCard, CardBack } from "../PokerVisuals";
 import { fmtCompact } from "./hubDerive";
 import { useViewerAmountUnit } from "@/components/tracker/viewerAmountUnit";
@@ -14,6 +16,9 @@ import type { HandFeedItem, HandFeedTag } from "./handFeedDerive";
 import { ViewerActionTimeline } from "./ViewerActionTimeline";
 import type { ReplayTarget } from "./replayTarget";
 
+function FeedBack(props: React.ComponentProps<typeof CardBack>) {
+  return FEATURES.spectatorLotusTable ? <img alt="Bài úp" src={lotusBack} className={props.className ?? 'h-8 w-6 rounded'} /> : <CardBack {...props}/>;
+}
 const TAG_META: Record<HandFeedTag, { label: string; cls: string }> = {
   all_in: { label: "ALL-IN", cls: "border-[#991B1B] bg-[#991B1B]/25 text-[#ff9b9b]" },
   big_pot: { label: "BIG POT", cls: "border-success/40 bg-success/15 text-success" },
@@ -148,7 +153,7 @@ export function HandFeedCard({ item, rpt = false, tableName, onViewHand, onShare
                   <span data-testid="viewer-rpt-hole-cards" className="flex shrink-0 gap-1" aria-label={player.holeCards ? t("liveHub.handFeed.revealedCards", "Bài đã lộ") : t("liveHub.handFeed.hiddenCards", "Bài không được lộ")}>
                     {player.holeCards ? player.holeCards.map((card, index) => (
                       <PokerCard key={index} card={card} size="sm" className="h-12 w-9 text-sm min-[390px]:h-14 min-[390px]:w-10 ring-1 ring-white/10 shadow-[0_5px_14px_rgba(0,0,0,0.42)]" />
-                    )) : <><CardBack size="sm" className="h-12 w-9 min-[390px]:h-14 min-[390px]:w-10 shadow-[0_5px_14px_rgba(0,0,0,0.42)]" /><CardBack size="sm" className="h-12 w-9 min-[390px]:h-14 min-[390px]:w-10 shadow-[0_5px_14px_rgba(0,0,0,0.42)]" /></>}
+                    )) : <><FeedBack size="sm" className="h-12 w-9 min-[390px]:h-14 min-[390px]:w-10 shadow-[0_5px_14px_rgba(0,0,0,0.42)]" /><FeedBack size="sm" className="h-12 w-9 min-[390px]:h-14 min-[390px]:w-10 shadow-[0_5px_14px_rgba(0,0,0,0.42)]" /></>}
                   </span>
                   <span className={`tracker-num ml-auto min-w-[78px] text-right text-xs font-bold ${
                     player.deltaChips > 0 ? "text-success" : player.deltaChips < 0 ? "text-destructive" : "text-muted-foreground"
@@ -252,8 +257,8 @@ export function HandFeedCard({ item, rpt = false, tableName, onViewHand, onShare
                 p.holeCards.map((c, i) => <PokerCard key={i} card={c} size="xs" />)
               ) : (
                 <>
-                  <CardBack size="xs" />
-                  <CardBack size="xs" />
+                  <FeedBack size="xs" />
+                  <FeedBack size="xs" />
                 </>
               )}
             </span>
