@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      VERCEL_GIT_COMMIT_SHA: f567e5cfa209c1ed7ee31c06a31ac4f0a636031f
+      VERCEL_GIT_COMMIT_SHA: 61dd87e7ebc1f93c802bca7b3ce33ad652ed7370
       NODE_OPTIONS: --max-old-space-size=4096
       NODE_ENV: production
       VITE_SUPABASE_URL: http://127.0.0.1:5682
@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: f567e5cfa209c1ed7ee31c06a31ac4f0a636031f
+          ref: 61dd87e7ebc1f93c802bca7b3ce33ad652ed7370
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -59,7 +59,7 @@ jobs:
           import assert from 'node:assert/strict';
           import { execFileSync } from 'node:child_process';
           const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-          assert.equal(sha, 'f567e5cfa209c1ed7ee31c06a31ac4f0a636031f');
+          assert.equal(sha, '61dd87e7ebc1f93c802bca7b3ce33ad652ed7370');
           assert.equal(sha, process.env.VERCEL_GIT_COMMIT_SHA);
           for (const file of ['index.html', 'ops.html', 'version.json']) assert(fs.statSync('dist/' + file).isFile());
           const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
@@ -90,7 +90,7 @@ jobs:
       - name: Upload the fresh source-bound production bundle only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: vinpoker-local-production-ui-f567e5cfa209c1ed7ee31c06a31ac4f0a636031f
+          name: vinpoker-local-production-ui-61dd87e7ebc1f93c802bca7b3ce33ad652ed7370
           path: VinPoker/dist/
           if-no-files-found: error
           retention-days: 7
