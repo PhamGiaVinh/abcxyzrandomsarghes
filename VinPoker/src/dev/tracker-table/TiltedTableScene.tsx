@@ -31,7 +31,7 @@ export function TiltedTableScene({ data, detail = 'full', appearanceCase = 'defa
         {!empty && <><div className="tilted-logo" style={at(lotus ? lotusIdentity.wordmark : g.logo)}>{lotus ? 'VBacker' : <TableLogo url={a.logo}/>}</div>
         {lotus && <div className="lotus-mark" style={at(g.narrow ? lotusIdentity.narrowSeal : lotusIdentity.seal)}><LotusSeal/></div>}
         <div data-read-zone="board" className="tilted-board" style={at(g.board)}>{data.displayCards.filter(Boolean).map((c, i) => <PokerCard key={i} card={c} style={{ width: cw, height: cw * 1.4 }}/>)}</div>
-        <div data-read-zone="pot" className="tilted-pot" style={at(g.pot)}>{lotus && !mini && <LotusChips side="left"/>}<TablePot total={formatStack(data.potSize)} layers={mini ? undefined : data.potBreakdown?.pots} formatAmount={formatStack}/>{lotus && !mini && <LotusChips side="right"/>}</div>
+        <div data-read-zone="pot" className="tilted-pot" style={at(g.pot)}>{lotus && !mini && <LotusChips side="left"/>}<TablePot compactTotal={lotus} total={formatStack(data.potSize)} layers={mini ? undefined : data.potBreakdown?.pots} formatAmount={formatStack}/>{lotus && !mini && <LotusChips side="right"/>}</div>
             {data.seats.map(s => {
                 const point = g.seats[s.seat_number];
                 if (!point)
