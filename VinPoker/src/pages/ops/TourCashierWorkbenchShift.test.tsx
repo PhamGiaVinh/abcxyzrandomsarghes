@@ -707,7 +707,7 @@ describe("closed Cashier shift correction", () => {
     render(<TourCashierWorkbench />);
     fireEvent.click(await screen.findByRole("button", { name: "Cần xử lý · 1" }));
     fireEvent.click(await screen.findByRole("button", { name: /Người chơi cũ/ }));
-    await screen.findByText("Chỉ hoàn đúng khoản đã ghi trong sổ giao dịch. Khách ở hàng chờ, chưa có ghế/chip hoạt động, không cần Floor xác nhận.");
+    await screen.findByText("Chỉ hoàn đúng khoản đã ghi trong sổ giao dịch. Không thể hoàn tiền khi lượt chơi này còn ghế hoặc chip đang hoạt động.");
     expect(screen.getByText("Đăng ký đã xác nhận nhưng không tìm thấy phiếu hiện hành. Không thu thêm tiền; báo Floor và đối soát kiểm tra.")).toBeInTheDocument();
     expect(screen.getByText("Không thu thêm")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Ghi nhận tiền mặt" })).not.toBeInTheDocument();
