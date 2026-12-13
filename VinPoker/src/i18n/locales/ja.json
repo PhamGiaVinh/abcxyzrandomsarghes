@@ -2370,7 +2370,12 @@
     "watchLive": "ライブを見る",
     "freeServicePromo": "🎉 このトーナメントは先着{{n}}名までクラブ手数料無料。今すぐ登録！",
     "registeredCheckin": "登録済み · チェックインしてください",
-    "continuePayment": "登録の支払いを続ける",
+    "receiptUnknown": "支払いを確認できませんでした。",
+    "retryReceipt": "明細を再読み込み",
+    "waitingRequest": "登録待ち · 詳細を見る",
+    "waitingSeat": "登録済み · 座席割り当て待ち",
+    "refunded": "返金済み",
+    "verifying": "登録を確認中",
     "chatWithClub": "クラブとチャット",
     "registerTournament": "トーナメント登録"
   },
