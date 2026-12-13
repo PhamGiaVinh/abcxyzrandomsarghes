@@ -120,6 +120,7 @@ export async function commitTrackerVoiceBoard(
     body: {
       tournament_id: input.tournamentId,
       action: "commit_voice_board",
+      ...(input.autoFlopVersion ? { turn_assist: true, expected_state_version: input.autoFlopVersion } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
       voice_event_id: input.voiceEventId,
