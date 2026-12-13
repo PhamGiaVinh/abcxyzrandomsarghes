@@ -12,6 +12,24 @@ const result={ok:true,workflow:'v04_intent_worklist_v2',club_id:club,tournament_
  counts:{active:1,committed:0,cancelled:0,total:1},rows:[{player_name:'TEST customer',phone:null,member_card_id:'TEST_CARD',created_at:'2026-12-07T00:00:00Z',receipt}]};
 const response=(data:unknown)=>Object.assign(Promise.resolve({data,error:null}),{abortSignal:()=>response(data)});
 beforeEach(()=>{vi.clearAllMocks();mock.gate.state='open';mock.rpc.mockImplementation(()=>response(result));});
+it('stops on the last full page of the selected bucket and keeps other buckets reachable',async()=>{
+ const counts={active:100,committed:0,cancelled:1,total:101};
+ mock.rpc.mockImplementation((_,{p_page})=>response({...result,counts,page:p_page,
+  rows:Array.from({length:50},(_,i)=>({...result.rows[0],receipt:{...receipt,
+   intent_id:receipt.intent_id.slice(0,-3)+String(p_page*50+i).padStart(3,'0')}}))}));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));
+ const next=()=>screen.getByRole('button',{name:'Trang sau báo giá'});
+ await screen.findByText('Trang 1');
+ fireEvent.click(next());
+ await screen.findByText('Trang 2');
+ expect(next()).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'Tất cả · 101'}));
+ await screen.findByText('Trang 1');
+ fireEvent.click(next());
+ await screen.findByText('Trang 2');
+ expect(next()).toBeEnabled();
+});
 it.each(['closed','unavailable'] as const)('retains held money and return controls while blocking new funding when %s',async(state)=>{
  mock.gate.state=state;const receive=vi.fn(),giveBack=vi.fn();
  render(<CashierIntentWorkbench registrationState={mock.gate.state} onRegistrationRefresh={mock.gate.refresh} clubId={club} tournamentId={tour} cashEnabled returnEnabled onReceiveCash={receive} onReturnCash={giveBack}/>);
