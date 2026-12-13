@@ -10,6 +10,18 @@ import ClubFinanceDashboard from './ClubFinanceDashboard';
 beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubFinanceDashboard/></MemoryRouter>);
+it('explains provisional tournament fees beside the revenue total',()=>{
+ f.summary={
+  revenue:{total:70000,rake:50000,serviceFee:20000,stakingFees:0,payoutFees:0,fnb:0},
+  cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:70000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,
+  aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perPeriod:[],perClub:[]
+ };
+ mount();
+ const card=within(screen.getByText('Doanh thu ghi nhận').parentElement!);
+ expect(card.getByText('70.000 ₫')).toBeVisible();
+ expect(card.getByText('Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính.')).toBeVisible();
+ expect(screen.queryByText(/doanh thu thật|chưa gồm khoản tạm tính/i)).toBeNull();
+});
 it('states the cost-bar denominator, displayed clubs and exact report period without changing signed costs',()=>{
  f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0},net:-50000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perPeriod:[],perClub:[{clubId:'a',name:'CLB TEST A',cost:-50000,revenue:0,net:50000},{clubId:'b',name:'CLB TEST B',cost:100000,revenue:0,net:-100000}]};
  render(<MemoryRouter initialEntries={['/club/admin/finance?from=2026-10-01&to=2026-10-14']}><ClubFinanceDashboard/></MemoryRouter>);
