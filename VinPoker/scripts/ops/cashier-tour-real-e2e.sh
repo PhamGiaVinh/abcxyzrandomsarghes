@@ -970,6 +970,7 @@ STAFF_FIXTURE
 done
 printf '%s' "$staff_fixture" >"$test_root/staff-private.json"
 printf '[]' >"$test_root/dedicated-roles-private.json"
+printf '{}' >"$test_root/prize-cashier-private.json"
 checkin_fixture_enabled=''
 if [[ "$schema_mode" == current ]]; then
   other_owner_id="$(create_auth_user 'other-owner-latency@test.invalid' 'OtherOwnerLatencyFixture-2026!')"
@@ -1471,9 +1472,11 @@ docker run --rm "${container_args[@]}" --network "container:$app_container" \
   --volume "$repo_root:/app:ro" --workdir /app \
   --volume "$repo_root/output/operations-latency:/latency" \
   --volume "$test_root/staff-private.json:/fixtures/staff-private.json:ro" \
+  --volume "$test_root/prize-cashier-private.json:/fixtures/prize-cashier-private.json:ro" \
   --volume "$test_root/dedicated-roles-private.json:/fixtures/dedicated-roles-private.json:ro" \
   --volume "$test_root/dealer-fixture.json:/fixtures/dealer-fixture.json:ro" \
   --env LOCAL_OPERATIONS_STAFF_FILE=/fixtures/staff-private.json \
+  --env LOCAL_OPERATIONS_PRIZE_CASHIER_FILE=/fixtures/prize-cashier-private.json \
   --env LOCAL_OPERATIONS_DEDICATED_ROLES_FILE=/fixtures/dedicated-roles-private.json \
   --env LOCAL_OPERATIONS_CHECKIN_ENABLED="$checkin_fixture_enabled" \
   --env LOCAL_OPERATIONS_FLOOR_ROSTER_V6_ENABLED="$operations_candidate_probe" \
@@ -2880,6 +2883,20 @@ fi
 if [[ "$redraw_probe" == 1 ]]; then loaded_phase_checkpoint redraw-end; fi
 if [[ "$prize_close_probe" == 1 ]]; then
   loaded_phase_checkpoint prize-start
+  # All 20 load actors also hold Tracker by now. Give the prize receiver only Cashier.
+  prize_email='cashier-prize-only@test.invalid'
+  prize_cashier_id="$(create_auth_user "$prize_email" "$staff_password")"
+  [[ "$prize_cashier_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$ ]]
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -v cashier="$prize_cashier_id" -v owner="$owner_id" <<'PRIZE_CASHIER_FIXTURE'
+BEGIN;
+INSERT INTO public.profiles(user_id,display_name) VALUES(:'cashier'::uuid,'Prize Cashier TEST');
+INSERT INTO public.club_cashiers(club_id,user_id,granted_by)
+VALUES('a2000000-0000-4000-8000-000000000001',:'cashier'::uuid,:'owner'::uuid);
+COMMIT;
+PRIZE_CASHIER_FIXTURE
+  jq -n --arg userId "$prize_cashier_id" --arg email "$prize_email" --arg password "$staff_password" \
+    '{userId:$userId,email:$email,password:$password}' >"$test_root/prize-cashier-private.json"
   prize_history_before="$(docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c "SELECT coalesce((SELECT player_history_enabled::text FROM public.club_settings WHERE club_id='a2000000-0000-4000-8000-000000000001'),'missing');")"
   [[ "$prize_history_before" == true || "$prize_history_before" == false || "$prize_history_before" == missing ]]
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'PRIZE_CLOSE_FRESH_FIXTURE'
@@ -2950,6 +2967,7 @@ BEGIN
  OR NOT EXISTS(SELECT 1 FROM public.tournament_prize_payments p JOIN public.club_cashiers c
   ON c.club_id=p.club_id AND c.user_id=p.paid_by JOIN public.clubs club ON club.id=p.club_id
   WHERE p.tournament_id=tour AND p.paid_by<>receipt.actor_id AND p.paid_by<>club.owner_id
+   AND p.paid_by=(SELECT id FROM auth.users WHERE email='cashier-prize-only@test.invalid')
    AND NOT public.is_club_floor(p.paid_by,p.club_id) AND NOT public.is_club_tracker(p.paid_by,p.club_id))
  OR receipt.result->'ordered_entry_ids' IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
  OR official IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
