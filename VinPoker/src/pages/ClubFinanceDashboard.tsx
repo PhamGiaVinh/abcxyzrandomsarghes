@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -62,7 +62,13 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, clubs, summary, reload, readForExport } = useClubFinanceSummary({ from, to, clubFilter });
+  const [exportBusy,setExportBusy]=useState(false);
+  const exportWriting=useRef(false);
+  const exportContext=useMemo(()=>({from,to,clubFilter,readForExport,isClubAdmin,isClubOwner,authLoading,rolesLoading,authError,rolesError}),[from,to,clubFilter,readForExport,isClubAdmin,isClubOwner,authLoading,rolesLoading,authError,rolesError]);
+  const exportActive=useRef<typeof exportContext|null>(exportContext);
+  exportActive.current=exportContext;
+  useEffect(()=>()=>{if(exportActive.current===exportContext)exportActive.current=null;},[exportContext]);
   const expenseClubId=clubFilter!=='all'?clubFilter:clubs.length===1?clubs[0].id:null;
   const wholeWageMonth = useMemo(() => {
     if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])-01$/.test(from)) return false;
@@ -93,8 +99,14 @@ const ClubFinanceDashboard = () => {
     return <Navigate to="/" replace />;
   }
 
-  const exportXlsx = () => {
-    if (!summary || loading || error) return;
+  const exportXlsx = async () => {
+    if (!summary || loading || error || exportWriting.current) return;
+    const context=exportContext;
+    exportWriting.current=true;setExportBusy(true);
+    try {
+    const verified=await readForExport();
+    if(!verified||exportActive.current!==context)return;
+    const {summary,clubs}=verified;
     exportToExcel(
       summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
       [
@@ -145,6 +157,7 @@ const ClubFinanceDashboard = () => {
       'tai-chinh-clb-du-tinh-dealer-ft-hien-tai',
       'DEALER FT DỰ TÍNH',
     );
+    } finally {exportWriting.current=false;setExportBusy(false);}
   };
 
   const r = summary?.revenue;
@@ -178,7 +191,7 @@ const ClubFinanceDashboard = () => {
             <Button aria-label="Làm mới" size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={reload} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /><span className="ml-2 hidden sm:inline">Làm mới</span>
             </Button>
-            <Button aria-label="Xuất Excel" size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={loading || !summary || !!error}>
+            <Button aria-label="Xuất Excel" aria-busy={exportBusy} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={exportBusy || loading || !summary || !!error}>
               <Download className="h-4 w-4" /><span className="ml-2 hidden sm:inline">Xuất Excel</span>
             </Button>
           </div>

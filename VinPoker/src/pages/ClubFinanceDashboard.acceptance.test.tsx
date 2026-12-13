@@ -1,14 +1,14 @@
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),export:vi.fn(),allocation:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
+const f=vi.hoisted(()=>({read:vi.fn(),verifyExport:vi.fn(),export:vi.fn(),allocation:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
 vi.mock('@/components/accountant/AccountantWageAllocation',()=>({default:(props:any)=>{f.allocation(props);return <section aria-label="Phân bổ chi phí nhân sự">TEST saved allocation</section>;}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({isAdmin:f.admin,isClubAdmin:false,isClubOwner:true,rolesLoading:f.rolesLoading})}));
-vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn()};}}));
+vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn(),readForExport:f.verifyExport};}}));
 vi.mock('@/lib/exportExcel',()=>({exportToExcel:(...args:unknown[])=>f.export(...args)}));
 vi.mock('recharts',()=>({ResponsiveContainer:()=>null,AreaChart:()=>null,Area:()=>null,XAxis:()=>null,YAxis:()=>null,CartesianGrid:()=>null,Tooltip:()=>null,PieChart:()=>null,Pie:()=>null,Cell:()=>null,BarChart:()=>null,Bar:()=>null}));
 import ClubFinanceDashboard from './ClubFinanceDashboard';
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.allocation.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.verifyExport.mockReset();f.verifyExport.mockImplementation(async()=>f.summary?{summary:f.summary,clubs:[]}:null);f.export.mockReset();f.allocation.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubFinanceDashboard/></MemoryRouter>);
 it('opens the existing saved allocation for the same single club and whole calendar month without subtracting it again',()=>{
@@ -77,12 +77,12 @@ it('shows server unclassified rake separately from known source channels',()=>{
  mount();expect(screen.getByText('• Chưa phân loại')).toBeVisible();
  expect(screen.getAllByText('50.000 ₫').length).toBeGreaterThan(0);
 });
-it('exports recorded total costs and dealer net entitlement with accurate headers',()=>{
+it('exports recorded total costs and dealer net entitlement with accurate headers',async()=>{
  f.admin=true;
  f.summary={revenue:{total:200000,stakingFees:0,payoutFees:0,rake:200000,serviceFee:0,fnb:0},cost:{payrollNet:100000,fnbCogs:0,compCogs:0},net:50000,
  statusTotals:{},unpaidTotal:100000,reconciledTotal:0,aging:{d0_30:100000,d31_60:0,d61_90:0,d90p:0},trend:[],
  perClub:[{clubId:'club',name:'TEST',revenue:200000,cost:150000,net:50000}],perPeriod:[{id:'period',clubId:'club',clubName:'TEST',periodKey:'11/2026',gross:100000,net:100000,status:'locked'}]};
- const view=mount();fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));
+ const view=mount();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});
  expect(f.export).toHaveBeenCalledTimes(2);const [rows,columns]=f.export.mock.calls[0];
  expect(columns.map((c:any)=>c.header)).toContain('CHI PHÍ ĐÃ GHI NHẬN (₫)');
  expect(columns.map((c:any)=>c.header)).toContain('CÒN LẠI SAU CHI PHÍ (₫)');
@@ -117,23 +117,23 @@ it('keeps an explicitly selected historical range unchanged after Vietnam midnig
 });
 
 const dealerSummary=()=>({revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:100000,fnbCogs:0,compCogs:0},net:-100000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]});
-it('shows current dealer PT separately and exports a current balance file without adding it to booked costs',()=>{
+it('shows current dealer PT separately and exports a current balance file without adding it to booked costs',async()=>{
  f.summary={...dealerSummary(),dealerLive:{scope:'current_outstanding',asOf:'2026-11-01T01:40:00Z',ptActiveUnfinalizedBalance:1207,ptFinalizedUnpaidBalance:2500,ptTotalUnpaid:3707}};
  mount();fireEvent.change(screen.getByLabelText('Từ ngày'),{target:{value:'2026-09-01'}});fireEvent.change(screen.getByLabelText('Đến ngày'),{target:{value:'2026-09-30'}});
  expect(screen.getByRole('heading',{name:'Lương dealer PT chưa trả · hiện tại'})).toBeTruthy();expect(screen.getByText('Lương ghi nhận chưa trả')).toBeTruthy();expect(screen.getByText('các kỳ trong báo cáo')).toBeTruthy();expect(screen.getByText('3.707 ₫')).toBeTruthy();expect(screen.getByText(/chi phí PT được ghi nhận khi trả/)).toBeTruthy();
- fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));expect(f.export).toHaveBeenCalledTimes(3);
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(3);
  const [rows,columns,filename]=f.export.mock.calls[2];expect(filename).toBe('tai-chinh-clb-luong-dealer-pt-hien-tai');expect(columns.find((c:any)=>c.header==='TỔNG PT DEALER CHƯA TRẢ (₫)').get(rows[0])).toBe(3707);expect(columns.map((c:any)=>c.header)).not.toContain('CHI PHÍ ĐÃ GHI NHẬN (₫)');expect(f.summary.cost.payrollNet).toBe(100000);expect(f.summary.net).toBe(-100000);
 });
-it('marks missing dealer PT evidence unavailable and does not export a fabricated zero balance',()=>{
- f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu lương dealer PT đã xác minh.')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));expect(f.export).toHaveBeenCalledTimes(2);
+it('marks missing dealer PT evidence unavailable and does not export a fabricated zero balance',async()=>{
+ f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu lương dealer PT đã xác minh.')).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(2);
 });
 
-it('labels FT as a current policy estimate and exports it separately from PT and booked P&L',()=>{
+it('labels FT as a current policy estimate and exports it separately from PT and booked P&L',async()=>{
  f.summary={...dealerSummary(),dealerLive:{scope:'current_outstanding',asOf:'2026-11-01T01:40:00Z',ptActiveUnfinalizedBalance:1207,ptFinalizedUnpaidBalance:2500,ptTotalUnpaid:3707},dealerFtLive:{scope:'current_month_provisional',asOf:'2026-11-01T01:40:00Z',period:'2026-11',gross:461538,net:413077}};
- mount();expect(screen.getByRole('heading',{name:'Dealer FT dự tính · kỳ hiện tại chưa ghi nhận'})).toBeTruthy();expect(screen.getByText('413.077 ₫')).toBeTruthy();expect(screen.getByText(/Ca đang mở dự tính theo giờ chuẩn/)).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));expect(f.export).toHaveBeenCalledTimes(4);
+ mount();expect(screen.getByRole('heading',{name:'Dealer FT dự tính · kỳ hiện tại chưa ghi nhận'})).toBeTruthy();expect(screen.getByText('413.077 ₫')).toBeTruthy();expect(screen.getByText(/Ca đang mở dự tính theo giờ chuẩn/)).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(4);
  const [rows,columns,filename]=f.export.mock.calls[3];expect(screen.getByText(/chỉ gồm dealer chưa được ghi nhận trong kỳ/)).toBeTruthy();expect(columns.find((c:any)=>c.header==='CƠ SỞ DỰ TÍNH').get(rows[0])).toContain('chỉ dealer chưa được ghi nhận trong kỳ');expect(filename).toBe('tai-chinh-clb-du-tinh-dealer-ft-hien-tai');expect(columns.find((c:any)=>c.header==='DEALER FT NET DỰ TÍNH (₫)').get(rows[0])).toBe(413077);expect(columns.find((c:any)=>c.header==='KỲ DỰ TÍNH').get(rows[0])).toBe('2026-11');expect(f.summary.cost.payrollNet).toBe(100000);expect(f.summary.net).toBe(-100000);
 });
-it('marks missing FT policy estimates unavailable rather than exporting a zero',()=>{f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu dự tính dealer FT đã xác minh.')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));expect(f.export).toHaveBeenCalledTimes(2);});
+it('marks missing FT policy estimates unavailable rather than exporting a zero',async()=>{f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu dự tính dealer FT đã xác minh.')).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(2);});
 it('waits for delayed club roles before deciding report access',()=>{
  f.rolesLoading=true;mount();expect(screen.getByRole('status')).toHaveTextContent('Đang xác minh quyền CLB');
 });
