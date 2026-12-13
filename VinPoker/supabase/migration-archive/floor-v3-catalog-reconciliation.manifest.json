@@ -10253,6 +10253,12 @@
       "filename": "20270128000359_tracker_batch_repair.sql",
       "sha256": "566c18e27f4291f2ccf5d2c8c3e77b5d7e1c412fee31fa13334299f7083da02c",
       "domain": "tracker-batch-repair"
+    },
+    {
+      "version": "20270128000360",
+      "filename": "20270128000360_voice_single_session_floor.sql",
+      "sha256": "4587818615223b707974ad82e86bf8c255d9b568c8eb69aae45d2cb11061dfbc",
+      "domain": "tracker-voice-single-session"
     }
   ],
   "floorActiveAllowlist": [
