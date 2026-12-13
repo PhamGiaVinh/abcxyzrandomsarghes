@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 import { SeatReceiptDialog } from "@/components/tournament/seat/SeatReceiptDialog";
+import { isPendingRegistrationRequest } from "./tournament/seat/buyinReceiptCore";
 import { fetchBuyinReceipt, toSeatReceiptData, type BuyinReceiptSnapshot } from "@/components/tournament/seat/buyinReceipt";
 
 type Registration = {
@@ -133,9 +134,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
-  // A pending request can exist before the first movement. Keep payment unverified in the dialog.
-  const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
-    && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
+  const pendingRequest = isPendingRegistrationRequest(receipt);
   const registrationLabel = receiptLoading ? "Đang xác minh đăng ký"
     : pendingRequest ? "Hàng chờ đăng ký" : PAYMENT_STATUS_VI[paymentState];
 

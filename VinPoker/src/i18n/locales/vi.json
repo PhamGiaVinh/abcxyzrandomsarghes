@@ -2648,7 +2648,12 @@
     "watchLive": "Theo dõi Live",
     "freeServicePromo": "🎉 Giải này đang miễn phí DV CLB cho {{n}} suất đầu tiên. Đăng ký ngay để nhận ưu đãi!",
     "registeredCheckin": "Đã đăng ký · Vui lòng đến check-in",
-    "continuePayment": "Tiếp tục thanh toán đăng ký",
+    "receiptUnknown": "Chưa xác minh được thanh toán.",
+    "retryReceipt": "Thử tải lại phiếu",
+    "waitingRequest": "Hàng chờ đăng ký · Xem chi tiết",
+    "waitingSeat": "Đã đăng ký · Đang chờ xếp ghế",
+    "refunded": "Đã hoàn tiền",
+    "verifying": "Đang xác minh đăng ký",
     "chatWithClub": "Chat với CLB",
     "registerTournament": "Đăng ký giải"
   },
