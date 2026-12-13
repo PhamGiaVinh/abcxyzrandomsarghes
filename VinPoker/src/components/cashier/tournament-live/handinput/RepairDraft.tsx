@@ -227,19 +227,21 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
           </label>
         );
       })}
+      <div className="sticky bottom-0 z-10 grid gap-2 rounded-xl bg-[#300609] p-2 shadow-lg">
       <button
         type="button"
         className={inputClass}
         disabled={(!!conflict&&!plan) || !hook.handId || !hook.tournamentTableId}
         onClick={compare}
       >
-        Đối chiếu với máy chủ
+        {plan ? "Áp dụng · Kiểm tra trước khi lưu" : "Đối chiếu với máy chủ"}
       </button>
       {receipt?.edit === edit && <p role="status">{receipt.message}</p>}
       {receipt?.edit===edit && receipt.revision && plan && (!plan.setup || plan.setup.button===input.button) &&
         <button type="button" className={inputClass} disabled={hook.submitting||hook.isReadOnly||hook.actionSyncBlocked} onClick={save}>
-          Xác nhận sửa {plan.order?"#"+plan.order:"stack và BU"}{plan.dropped?" · Nhập lại "+plan.dropped+" bước":""}
+          Xác nhận áp dụng {"changes" in plan && plan.changes ? plan.changes.length+" hành động" : plan.order?"#"+plan.order:"stack và BU"}{plan.dropped?" · Nhập lại "+plan.dropped+" bước":""}
         </button>}
+      </div>
       <button className={inputClass} type="button" onClick={() => set({})}>Bỏ thay đổi trong bản nháp</button>
     </section>
   );

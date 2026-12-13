@@ -1152,6 +1152,17 @@ export function TrackerVoicePanel({
 
   const connectRef = useRef(connect);
   connectRef.current = connect;
+  // Compact confirm-only mode is mounted by the tablet's explicit Mic + tay gesture.
+  const startedForTablet = useRef(false);
+  useEffect(() => {
+    if (!compact || !confirmOnly || hook.isReadOnly || startedForTablet.current) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState !== "visible" || statusRef.current !== "idle") return;
+      startedForTablet.current = true;
+      void connectRef.current();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [compact, confirmOnly, hook.isReadOnly]);
   useEffect(() => {
     if (manualGeneration === previousManualGeneration.current) return;
     previousManualGeneration.current = manualGeneration;

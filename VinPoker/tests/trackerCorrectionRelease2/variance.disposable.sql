@@ -29,6 +29,7 @@ ALTER TABLE tournament_tables ADD COLUMN max_seats int DEFAULT 9;
 ALTER TABLE tournament_hands ADD COLUMN button_seat int DEFAULT 1, ADD COLUMN tracker_sb_position int, ADD COLUMN tracker_bb_position int;
 ALTER TABLE hand_players ADD COLUMN player_id uuid, ADD COLUMN starting_stack integer, ADD COLUMN entry_number int, ADD COLUMN seat_number int;
 \ir ../../supabase/migrations/20270128000357_tracker_open_edit.sql
+\ir ../../supabase/migrations/20270128000359_tracker_batch_repair.sql
 CREATE FUNCTION public.update_community_cards(uuid,jsonb,uuid) RETURNS jsonb LANGUAGE sql AS $f$
  UPDATE public.tournament_hands SET community_cards=$2 WHERE id=$1;SELECT '{"status":"success"}'::jsonb
 $f$;
@@ -114,6 +115,17 @@ BEGIN
  ASSERT variance_board(t,b,s,1,h,k,1,'["As","Kd","Qc"]','[]')=result;
  ASSERT (SELECT community_cards FROM tournament_hands)='[]'::jsonb;
  INSERT INTO hand_actions VALUES(h,'preflop',p,1,3,'raise',400),(h,'preflop',p,1,4,'call',400);
+ BEGIN
+   PERFORM variance_open_batch(tracker,k,h,b,s,1,1,'{"order":3,"board":[],"changes":[{"order":3,"type":"raise","amount":500},{"order":9,"type":"call","amount":500}]}');
+   RAISE EXCEPTION 'invalid second edit accepted';
+ EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='stale_batch'; END;
+ ASSERT (SELECT sum(action_amount) FROM hand_actions)=800;
+ BEGIN
+   result:=variance_open_batch(tracker,k,h,b,s,1,1,'{"order":3,"board":[],"changes":[{"order":3,"type":"raise","amount":500},{"order":4,"type":"call","amount":500}]}');
+   ASSERT (SELECT sum(action_amount) FROM hand_actions)=1000;
+   ASSERT result=variance_open_batch(tracker,k,h,b,s,1,1,'{"order":3,"board":[],"changes":[{"order":3,"type":"raise","amount":500},{"order":4,"type":"call","amount":500}]}');
+   RAISE EXCEPTION 'reset_fixture';
+ EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='reset_fixture'; END;
  result:=variance_open_edit(tracker,k,h,b,s,1,1,'{"order":3,"cut":4,"dropped":1,"type":"raise","amount":600,"board":[]}');
  ASSERT (SELECT count(*) FROM hand_actions)=1;
  ASSERT (SELECT action_amount FROM hand_actions)=600;

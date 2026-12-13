@@ -31,7 +31,7 @@ function reviewUndoHook(overrides:Record<string,unknown>={}){
  {player_id:'p2',seat_number:2,display_name:'TEST2',starting_stack:1100,current_stack:900}],actions:[],communityCards:[],
  positionsBySeat:new Map([[1,'BTN/SB'],[2,'BB']]),maxSeats:9,buttonSeat:1,endingStacks:{p1:58800,p2:1200},
  potSize:300,reviewPotBreakdown:{totalPot:200,uncalled:{player_id:'p2',amount:100}},potBreakdown:{mainPot:200,sidePots:[]},
- conservationOk:true,winnerDetermined:true,reviewValid:true,canUndo:true,handleUndo:vi.fn(),setEndingStacks:vi.fn(),...overrides} as unknown as StandaloneHandInput;
+ conservationOk:true,winnerDetermined:true,reviewValid:true,canUndo:true,enqueueUndo:vi.fn(),setEndingStacks:vi.fn(),...overrides} as unknown as StandaloneHandInput;
 }
 function status(actionOpen:boolean){
  const caller={player_id:'caller',display_name:'Caller TEST',seat_number:3,entry_number:1,
@@ -69,7 +69,7 @@ describe('standalone felt follows actionable workflow, not all-in seat-count hin
   const hook=reviewUndoHook();
   render(<MemoryRouter>{layout==='standalone'?<StandaloneHandInputConsole hook={hook}/>:<RacetrackHandInputConsole hook={hook}/>}</MemoryRouter>);
   fireEvent.click(screen.getByRole('button',{name:'Hoàn tác hành động cuối'}));
-  expect(hook.handleUndo).toHaveBeenCalledOnce();
+  expect(hook.enqueueUndo).toHaveBeenCalledOnce();
   expect(hook.setEndingStacks).not.toHaveBeenCalled();
  });
  it.each(['standalone','racetrack'])('disables Review Undo without a snapshot or while submitting in %s',layout=>{
@@ -80,7 +80,7 @@ describe('standalone felt follows actionable workflow, not all-in seat-count hin
   hook.canUndo=true;hook.submitting=true;view.rerender(tree());
   fireEvent.click(screen.getByRole('button',{name:'Hoàn tác hành động cuối'}));
   expect(screen.getByRole('button',{name:'Hoàn tác hành động cuối'})).toBeDisabled();
-  expect(hook.handleUndo).not.toHaveBeenCalled();
+  expect(hook.enqueueUndo).not.toHaveBeenCalled();
  });
  it.each(['standalone','racetrack'])('shows the canonical contested pot and separate return in %s Review',layout=>{
   const hook={tournamentId:'tour',tableId:'table',tableName:'TEST',handStarted:true,handNumber:18,isSummary:true,

@@ -48,33 +48,39 @@ export function planActionRepair(input:RepairInput,edit:RepairEdit) {
   }
   if(input.shown.length || Object.keys(edit).some(k=>!["amounts","types"].includes(k)))return null;
   const changes=new Set([...Object.keys(edit.amounts??{}),...Object.keys(edit.types??{})]);
-  if(changes.size!==1)return null;
-  const index=input.actions.findIndex(a=>changes.has(String(a.action_order)));
-  if(index<0)return null;
-  const before=input.actions[index];
-  if(before.action_type.startsWith("post_"))return null;
-  const type=edit.types?.[before.action_order]??before.action_type;
-  const amount=edit.amounts?.[before.action_order]??before.action_amount;
-  if(type===before.action_type&&amount===before.action_amount)return null;
+  const edited=input.actions.filter(a=>changes.has(String(a.action_order)));
+  if(edited.length!==changes.size||edited.some(a=>a.action_type.startsWith("post_")))return null;
+  const updates=edited.map(a=>({
+    order:a.action_order,
+    type:edit.types?.[a.action_order]??a.action_type,
+    amount:edit.amounts?.[a.action_order]??a.action_amount,
+  })).filter((row,i)=>row.type!==edited[i].action_type||row.amount!==edited[i].action_amount);
+  if(!updates.length)return null;
+  const {order,type,amount}=updates[0];
+  const before=input.actions.find(a=>a.action_order===order)!;
+  const last=input.actions.findIndex(a=>a.action_order===updates[updates.length-1].order);
   const result=previewRepair(input,edit);
-  if(result.accepted<=index)return null;
+  if(result.accepted<=last)return null;
   let count=result.accepted;
   const cap=[0,0,0,1,2,3][input.board.length];
   if(cap==null)return null;
   let boundary=cap;
-  const rows=input.actions.slice(0,count);
-  rows[index]={...before,action_type:type,action_amount:amount};
+  const rows=input.actions.slice(0,count).map(a=>({...a,
+    action_type:edit.types?.[a.action_order]??a.action_type,
+    action_amount:edit.amounts?.[a.action_order]??a.action_amount,
+  }));
   for(let i=STREET_ORDER.indexOf(before.street);i<cap;i++){
     const prefix=rows.filter(a=>STREET_ORDER.indexOf(a.street)<=i);
     const state=reduceHandAtStreet(input.seeds,prefix,input.button,STREET_ORDER[i]);
-    if(!isBettingRoundComplete(state)){
+    if(state.players.filter(player=>!player.is_folded).length<2 || !isBettingRoundComplete(state)){
       boundary=i;count=prefix.length;break;
     }
   }
   const board=input.board.slice(0,[0,3,4,5][boundary]);
+  if(count<=last)return null;
   const prefix={...input,board,actions:input.actions.slice(0,count)};
   const final=previewRepair(prefix,edit);
   if(!("pots" in final))return null;
-  return {order:before.action_order,type,amount,board,cut:input.actions[count]?.action_order??null,
+  return {order,type,amount,...(updates.length>1?{changes:updates}:{}),board,cut:input.actions[count]?.action_order??null,
     dropped:input.actions.length-count,next:final.next??null,total:final.pots.totalCommitted};
 }

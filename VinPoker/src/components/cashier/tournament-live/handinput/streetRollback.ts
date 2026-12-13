@@ -34,9 +34,8 @@ export interface StreetRollbackState {
 
 /** Board length that remains after rolling back the street. */
 export const ROLLBACK_KEEP_COUNT: Record<RollbackStreet, number> = { flop: 0, turn: 3, river: 4 };
-/** First card-slot index to CLEAR (D3: keep the undone street's slots filled for a
-    1-tap resend; clear HIGHER slots so a stacked rollback can't resend extra cards). */
-export const ROLLBACK_CLEAR_FROM: Record<RollbackStreet, number> = { flop: 3, turn: 4, river: 5 };
+// Local slots must match the confirmed board prefix, including an empty preflop.
+export const ROLLBACK_CLEAR_FROM = ROLLBACK_KEEP_COUNT;
 export const ROLLBACK_STREET_LABELS: Record<RollbackStreet, string> = {
   flop: "Flop",
   turn: "Turn",

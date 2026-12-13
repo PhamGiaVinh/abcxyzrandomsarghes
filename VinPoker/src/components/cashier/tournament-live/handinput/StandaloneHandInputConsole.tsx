@@ -156,7 +156,7 @@ export function StandaloneHandInputConsole({ hook }: { hook: StandaloneHandInput
           canSubmit={hook.reviewValid}
           showdownLayers={hook.showdownLayers}
           onSubmit={hook.handleSubmitHand}
-          onBack={hook.handleUndo}
+          onBack={hook.enqueueUndo}
           backLabel="Hoàn tác hành động cuối"
           backDisabled={!hook.canUndo}
           submitting={disabled}
@@ -452,14 +452,12 @@ export function StandaloneHandInputConsole({ hook }: { hook: StandaloneHandInput
           {actionRegion}
           {hook.handStarted && !hook.isSummary && (
             <HandControlsStrip
-              onUndo={hook.handleUndo}
+              onUndo={hook.enqueueUndo}
               canUndo={hook.canUndo}
               onReset={hook.resetHand}
               onVoid={hook.handleVoid}
               hasVoidTarget={!!(hook.lastHandId || hook.handStarted)}
               disabled={disabled}
-              streetRollback={hook.streetRollbackUi}
-              onStreetRollback={hook.handleStreetRollback}
             />
           )}
           {hook.handStarted && !hook.isSummary && hook.blindLevelChanged && (

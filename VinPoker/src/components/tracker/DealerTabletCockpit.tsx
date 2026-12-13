@@ -8,7 +8,6 @@ import { createFloorTableControlV3Client, type FloorTableControlV3Rpc } from "@/
 import type { StandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
 import { MultiDayBaggingPanel } from "@/ops/chip-ops/MultiDayBaggingPanel";
 import { DealerShotClock } from "./DealerShotClock";
-import { ActionShotClock } from "./ActionShotClock";
 import { DealerFloorAlertControls } from "./DealerFloorAlertControls";
 import "./dealerTablet.css";
 
@@ -76,9 +75,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
   const [input, setInput] = useState<"manual" | "voice" | "test">("manual");
   const tracker = trackerAllowed && !normal;
   const turnKey = `${hook.handId}:${hook.currentStreet}:${hook.engineActor?.player_id}:${hook.actions.length}`;
-  const clock = tracker && !hook.isReadOnly && hook.handStarted && hook.showActionStep && hook.engineActor && (
-    <ActionShotClock key={turnKey} playerLabel={hook.playerName(hook.engineActor.player_id)} />
-  );
+  const showActor = tracker && !hook.isReadOnly && hook.handStarted && hook.showActionStep && hook.engineActor;
   return <div className="dealer-cockpit variance-ops">
     <header className="dealer-cockpit-header">{header}</header>
     <nav className="dealer-modebar" aria-label="Chế độ bàn Dealer">
@@ -87,7 +84,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
       <span className="dealer-access">{trackerAllowed ? <ShieldCheck size={17} /> : <LockKeyhole size={17} />}{trackerAllowed ? "Floor đã cấp quyền Tracker" : "Tracker cần phiên bàn và quyền Floor hợp lệ"}</span>
       {tracker && <div role="group" className="dealer-segment ml-auto" aria-label="Cách nhập Tracker">
         <button type="button" aria-pressed={input === "manual"} onClick={() => setInput("manual")}>Chỉ nhập tay</button>
-        <button type="button" aria-pressed={input === "voice"} onClick={() => setInput("voice")}><Mic size={15} />Mic + tay</button>
+        <button type="button" aria-pressed={input === "voice"} title="Bật mic và kết nối nhận diện giọng nói" onClick={() => setInput("voice")}><Mic size={15} />Mic + tay</button>
       </div>}
       <button type="button" className="variance-probe" aria-pressed={input==="test"} onClick={()=>setInput(input==="test"?"manual":"test")}>Kiểm tra mic</button>
     </nav>
@@ -97,14 +94,13 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
     <div className="dealer-cockpit-grid">
       <div className="dealer-table-region">
         <div>{progress}</div>
-        <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(clock) : felt}</div>
+        <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(null) : felt}</div>
         {board}
         {tracker && hook.handStarted && <div className="dealer-recent">
           {hook.actions.slice(-3).map((a,i)=><span key={i}>G{a.seat_number} · {a.action_type} {a.amount>0?a.amount.toLocaleString('vi'):''}</span>)}
         </div>}
-        {typeof felt !== "function" && clock && <div className="text-center">
+        {typeof felt !== "function" && showActor && <div className="text-center">
           <p className="text-xs text-amber-100">Ghế {hook.engineActor!.seat_number} · {hook.playerName(hook.engineActor!.player_id)}</p>
-          {clock}
         </div>}
       </div>
       <aside className="dealer-control-region">
@@ -115,7 +111,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
             <span>Stack {hook.actorPlayer.current_stack.toLocaleString('vi')} · Call {(hook.actorViewData?.toCall??0).toLocaleString('vi')}</span>
           </div>}
           {guided}
-          {hook.handStarted && hook.actions.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Action trước khi tải lại không nằm trong Hoàn tác cục bộ. Dùng Báo Floor để yêu cầu sửa hand; không xóa action mù trên server.</p>}
+          {hook.handStarted && hook.actions.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Chưa có bước để hoàn tác. Dùng Sửa lỗi để kiểm tra lịch sử ván.</p>}
         </> : <><DealerShotClock turnKey={turnKey} active={false} playerLabel="Dealer điều khiển đồng hồ" />
           <div className="dealer-normal-note"><h2>Chế độ thường</h2><p>Sử dụng đồng hồ cho bàn. Chọn Tracker khi Floor đã cấp quyền để nhập diễn biến hand.</p></div></>}
         {tracker && <details className="dealer-log"><summary>Nhật ký thao tác</summary>{log}</details>}

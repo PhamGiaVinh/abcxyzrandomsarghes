@@ -22,7 +22,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { FEATURES } from "@/lib/featureFlags";
 import { displayCard, type Card } from "@/components/shared/CardSlotPicker";
 import { TrackerRacetrack } from "@/components/tracker/TrackerRacetrack";
-import { ActionShotClock } from "@/components/tracker/ActionShotClock";
 import { ActionDock } from "@/components/tracker/ActionDock";
 import type { ActionIntent, SeatVM } from "@/components/tracker/types";
 import { InputTableMap } from "./InputTableMap";
@@ -476,7 +475,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
         engineToActSeatNumber={rich ? hook.engineActor?.seat_number ?? null : undefined}
         showHoleCards={rich ? hook.showShowdownInput || hook.showRunoutReveal : undefined}
         waiting={rich ? !hook.handStarted : undefined}
-        betChips={FEATURES.liveBetChips}
+        betChips
         dealerFix={FEATURES.trackerFeltDealerFix}
         feltV2={FEATURES.trackerFeltV2}
       />
@@ -568,9 +567,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
       {headerBlock}
       {orphanBlock}
       {progressBlock}
-      {renderFelt(hook.showActionStep && hook.actorPlayer && !hook.isReadOnly && (
-        <ActionShotClock key={`${hook.handId}:${hook.currentStreet}:${hook.actorPlayer.seat_number}:${hook.actions.length}`} />
-      ))}
+      {renderFelt(null)}
       {voiceBlock}
       {guidedBlock}
       {boardBlock}
