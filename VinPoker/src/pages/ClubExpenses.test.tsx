@@ -1,5 +1,5 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {Link,MemoryRouter,Route,Routes} from 'react-router-dom';
+import {Link,MemoryRouter,Route,Routes,useLocation} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({rolesLoading:false,owner:true,requests:false,panel:vi.fn(),read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,rolesLoading:f.rolesLoading,isClubOwner:f.owner})}));
@@ -131,4 +131,35 @@ it.each(['1e5','10.00','1.5','9007199254740992'])('rejects ambiguous VND %s',asy
  verified();mount();draft();fireEvent.change(screen.getByLabelText('Số tiền'),{target:{value:input}});
  await act(async()=>fireEvent.submit(screen.getByLabelText('Số tiền').closest('form')!));
  expect(f.write).not.toHaveBeenCalled();
+});
+
+function LedgerLocation() {
+  return <output data-testid="ledger-location">{useLocation().search}</output>;
+}
+
+it('retains the selected club, Vietnam month and receipt across a standalone reload', async () => {
+  f.requests=true;
+  f.summary={...f.summary,isError:false,data:{rows:[{id:'receipt-test',category:'misc',amountVnd:10000,paymentStatus:'paid',paymentSource:'cash',description:'TEST',incurredAt:'2026-11-30T17:30:00Z'}],totalVnd:10000,paidVnd:10000,unpaidVnd:0}};
+  const open=(search:string)=>render(<MemoryRouter initialEntries={['/club/admin/expenses'+search]}><ClubExpenses/><LedgerLocation/></MemoryRouter>);
+  const view=open('?club=club-a&month=2026-11&source=test');
+  fireEvent.click(screen.getByRole('button',{name:'Đề nghị chi phí'}));
+  fireEvent.click(screen.getByRole('button',{name:'Mở chứng từ TEST'}));
+  const link=screen.getByTestId('ledger-location').textContent!;
+  expect(Object.fromEntries(new URLSearchParams(link))).toEqual({club:'club-a',month:'2026-12',source:'test',expense:'receipt-test'});
+  view.unmount();
+  open(link);
+  await waitFor(()=>expect(document.activeElement?.getAttribute('data-expense-id')).toBe('receipt-test'));
+  fireEvent.click(screen.getByRole('button',{name:'Tháng trước'}));
+  const previous=new URLSearchParams(screen.getByTestId('ledger-location').textContent!);
+  expect(previous.get('month')).toBe('2026-11');
+  expect(previous.has('expense')).toBe(false);
+});
+
+it('leaves the parent route intact when opening an embedded receipt',()=>{
+  f.requests=true;
+  render(<MemoryRouter initialEntries={['/accountant?tab=expenses']}><ClubExpenses embedded scopedClubId="club-a"/><LedgerLocation/></MemoryRouter>);
+  fireEvent.click(screen.getByRole('button',{name:'Đề nghị chi phí'}));
+  fireEvent.click(screen.getByRole('button',{name:'Mở chứng từ TEST'}));
+  expect(screen.getByTestId('ledger-location').textContent).toBe('?tab=expenses');
+  expect(f.read).toHaveBeenLastCalledWith('live','club-a','2026-11-30T17:00:00.000Z','2026-12-31T17:00:00.000Z');
 });

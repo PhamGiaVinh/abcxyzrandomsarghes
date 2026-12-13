@@ -41,7 +41,7 @@ function currentMonthKey(): string {
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
   const { loading: authLoading, rolesLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
   const access = useOperationalCapabilities();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const linkedMonth=searchParams.get('month'),linkedMonthValid=linkedMonth===null||/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(linkedMonth);
   const requestedClubId=scopedClubId??searchParams.get('club')??undefined;
   const source = clubExpensesSource();
@@ -55,10 +55,31 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   const [clubId, setClubId] = useState<string>("");
   const initialMonth=linkedMonthValid&&linkedMonth!==null?linkedMonth:currentMonthKey();
   const [monthSelection,setMonthSelection]=useState({link:linkedMonth,value:initialMonth});
-  const monthKey=monthSelection.link===linkedMonth?monthSelection.value:initialMonth;
-  const setMonthKey=(value:React.SetStateAction<string>)=>setMonthSelection(previous=>({link:linkedMonth,
-    value:typeof value==='function'?value(previous.link===linkedMonth?previous.value:initialMonth):value}));
-  const [requestsOpen,setRequestsOpen]=useState(false),[focusedExpense,setFocusedExpense]=useState<string|null>(null);
+  const linkReceipts = FEATURES.clubExpenseRequestsV1 && !preview && !embedded;
+  const monthKey = linkReceipts || monthSelection.link !== linkedMonth ? initialMonth : monthSelection.value;
+  const [requestsOpen,setRequestsOpen]=useState(false);
+  const [localFocus,setLocalFocus]=useState<string|null>(null);
+  const linkedExpense = linkedMonthValid && linkedMonth && requestedClubId ? searchParams.get('expense') : null;
+  const focusedExpense = linkReceipts
+    ? linkedExpense && /^[a-zA-Z0-9_-]{1,64}$/.test(linkedExpense) ? linkedExpense : null
+    : localFocus;
+  const setMonthKey = (value: React.SetStateAction<string>, receipt?: {clubId:string; id:string}) => {
+    const month = typeof value === 'function' ? value(monthKey) : value;
+    if (!linkReceipts) {
+      setMonthSelection({link:linkedMonth,value:month});
+      setLocalFocus(receipt?.id ?? null);
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.set('month', month);
+    if (receipt) {
+      next.set('club', receipt.clubId);
+      next.set('expense', receipt.id);
+    } else {
+      next.delete('expense');
+    }
+    setSearchParams(next, {replace: !receipt});
+  };
   const ledgerRoot=useRef<HTMLDivElement|null>(null);
   const requestMode=FEATURES.clubExpenseRequestsV1&&!preview&&requestsOpen;
   const { from, to } = useMemo(() => monthBounds(monthKey), [monthKey]);
@@ -73,7 +94,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   useEffect(() => {
     if (!clubId && clubs[0]?.id) setClubId(clubs[0].id);
   }, [clubId, clubs]);
-  useEffect(()=>{setFocusedExpense(null);},[activeClubId]);
+  useEffect(()=>{setLocalFocus(null);},[activeClubId]);
   useEffect(()=>{
     if(requestMode||!focusedExpense||expensesQuery.isError)return;
     const row=ledgerRoot.current?.querySelector<HTMLElement>(`[data-expense-id="${focusedExpense}"]`);
@@ -145,7 +166,8 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
             <SelectContent>{clubs.map(club=><SelectItem key={club.id} value={club.id}>{club.name}</SelectItem>)}</SelectContent>
           </Select>}
           <ExpenseRequestsPanel clubId={activeClubId} clubName={activeClub?.name??'CLB đang chọn'} onOpenLedger={({expenseId,incurredAt})=>{
-            setMonthKey(financeBusinessToday(new Date(incurredAt)).slice(0,7));setFocusedExpense(expenseId);setRequestsOpen(false);
+            setMonthKey(financeBusinessToday(new Date(incurredAt)).slice(0,7), {clubId:activeClubId,id:expenseId});
+            setRequestsOpen(false);
           }}/>
         </div>
       ) : (
