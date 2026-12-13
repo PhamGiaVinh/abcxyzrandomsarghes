@@ -48,6 +48,7 @@ function TrackerVoiceScopedGate({ hook, compact }: { hook: StandaloneHandInput; 
       ));
       if (requestId !== requestSequence.current) return;
       setRuntime(nextRuntime);
+      if (nextRuntime?.config?.enabled === false) setErrorCode("voice_config_disabled");
     } catch (error) {
       if (requestId !== requestSequence.current) return;
       setRuntime(null);
@@ -99,6 +100,7 @@ export function trackerVoiceUnavailableMessage(errorCode: string | null): string
     case "dealer_assignment_invalid":
       return "Phân công Dealer của bàn chưa hợp lệ hoặc tài khoản Dealer chưa hoạt động.";
     case "voice_config_disabled":
+      return "Mic + tay chưa bật cho phiên bàn này. Nhờ Floor kiểm tra cấu hình Voice rồi bấm Thử lại. Kiểm tra mic chỉ đo tín hiệu thiết bị.";
     case "voice_config_stale":
       return "Voice chưa được duyệt cho đúng phiên Tracker hiện tại.";
     case "voice_global_disabled":

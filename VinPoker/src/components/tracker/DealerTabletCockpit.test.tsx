@@ -31,6 +31,12 @@ beforeEach(() => { vi.mocked(supabase.rpc).mockReset(); vi.mocked(supabase.from)
 const hook = { actions: [], syncPhase: "idle", tableId: "table" } as unknown as StandaloneHandInput;
 const props = { hook, header: null, orphan: null, progress: null, felt: <p>Bàn</p>, board: null, voice: <p>Voice mounted</p>, guided: <p>Manual writer</p>, log: null };
 describe("Dealer tablet modes", () => {
+  it("omits forced posts from recent actions",()=>{
+    const actions = ["post_sb","post_ante","post_bb","call"].map((action_type,i)=>({action_type,seat_number:i+1,amount:200}));
+    render(<DealerTabletLayout {...props} trackerAllowed hook={{...hook,handStarted:true,actions} as unknown as StandaloneHandInput}/>);
+    expect(screen.queryByText(/post_/)).toBeNull();
+    expect(screen.getByText(/G4 · call/)).toBeVisible();
+  });
   it("does not mount any writer when Floor permission is absent", () => {
     render(<DealerTabletLayout {...props} trackerAllowed={false} />);
     expect(screen.getByRole("button", { name: "Tracker" }).hasAttribute("disabled")).toBe(true);

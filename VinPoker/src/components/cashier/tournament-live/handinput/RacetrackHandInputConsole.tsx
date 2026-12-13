@@ -33,6 +33,7 @@ import { BoardEntryPanel } from "./BoardEntryPanel";
 import { RunoutBoardPanel } from "./RunoutBoardPanel";
 import { ShowdownInputPanel } from "./ShowdownInputPanel";
 import { ReviewHandPanel } from "./ReviewHandPanel";
+import { TableArchive } from "./TableArchive";
 import { HandRepairControls } from "./HandRepairControls";
 import { ViewerSyncStatus } from "./ViewerSyncStatus";
 import { WorkflowProgressRail } from "./WorkflowProgressRail";
@@ -407,6 +408,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
         </div>
       </div>
       <div className="flex items-center gap-2">
+        {hook.tournamentTableId && <TableArchive key={hook.tournamentTableId} tournamentId={hook.tournamentId} tableId={hook.tournamentTableId} sessionId={hook.availableTables.find(t=>t.id===hook.tableId)?.tableSessionId ?? null} />}
         <TrackerSoundToggle />
         <HandGuideDrawer />
         <ViewerSyncStatus phase={hook.syncPhase} lastLabel={hook.syncLabel} onReload={hook.reloadAfterActionUncertainty} />
