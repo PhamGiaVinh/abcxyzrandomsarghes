@@ -1,5 +1,6 @@
+import {planActionRepair} from "../../../../../supabase/functions/_shared/trackerEngine/planActionRepair";
 import { supabase } from "@/integrations/supabase/client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   previewRepair,
   type RepairEdit,
@@ -11,7 +12,7 @@ import { displayCard, RANKS, SUITS } from "@/components/shared/CardSlotPicker";
 const moves = ["fold", "check", "call", "bet", "raise", "all_in"];
 const inputClass = "min-h-12 min-w-0 rounded-lg border bg-background px-2";
 export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
-  const [receipt, record] = useState<{ edit: RepairEdit; message: string } | null>(null);
+  const [receipt, record] = useState<{ edit: RepairEdit; message: string;revision?:number } | null>(null);
   const request = useRef(0);
   const firstConflict = useRef<HTMLButtonElement>(null);
   const [edit, set] = useState<RepairEdit>({});
@@ -20,6 +21,7 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
     button: hook.buttonSeat,
     sb: hook.deadSb ? null : hook.blindSbSeat,
     bb: hook.blindBbSeat,
+    smallBlind:hook.sbAmount,bigBlind:hook.bbAmount,
     bigBlindAnte: hook.blindLevelSnapshot?.big_blind_ante_only,
     seeds: hook.players.map(({ player_id, seat_number, starting_stack }) => ({
       player_id,
@@ -37,6 +39,30 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
   const result = previewRepair(input, edit);
   const conflict = result.conflict;
   const board = edit.board ?? input.board;
+  const plan=planActionRepair(input,edit);
+  const table=hook.availableTables.find(t=>t.id===hook.tableId);
+  const sending=useRef(false);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false}},[]);
+  async function save(){
+    if(!plan||!receipt?.revision||receipt.edit!==edit||sending.current||!table?.controlEpoch||!table.tableSessionId)return;
+    sending.current=true;
+    const key=JSON.stringify(["edit",hook.recountScope,hook.handId,receipt.revision]);
+    try{
+      const prior=sessionStorage.getItem(key);
+      const confirm=prior?JSON.parse(prior):{request:crypto.randomUUID(),epoch:table.controlEpoch,session:table.tableSessionId,revision:receipt.revision,plan};
+      if(JSON.stringify(confirm.plan)!==JSON.stringify(plan))throw new Error();
+      sessionStorage.setItem(key,JSON.stringify(confirm));
+      record({edit,message:"Đang xác nhận…"});
+      const {data,error}=await supabase.functions.invoke("tracker-repair-preview",{body:{
+        hand:hook.handId,table:hook.tournamentTableId,tournament:hook.tournamentId,edit,confirm}});
+      if(!mounted.current)return;
+      if(error||data?.receipt?.request!==confirm.request)throw new Error();
+      sessionStorage.removeItem(key);
+      await hook.handleTableChange(hook.tableId);
+    }catch{if(mounted.current)record({edit,message:"Chưa xác minh. Tải lại bàn để đối chiếu trước khi nhập tiếp."})}
+    finally{sending.current=false}
+  }
   async function compare() {
     const id = ++request.current;
     record({ edit, message: "Đang kiểm tra…" });
@@ -51,6 +77,12 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
         },
       });
       if (!error && data?.ok) {
+        if(plan && data.count===input.actions.length && JSON.stringify(plan)===JSON.stringify(data.plan) && id===request.current){
+          record({edit,revision:data.revision,message:"Đã đối chiếu · Tổng cược "+plan.total.toLocaleString("vi")+
+            (plan.cut?" · Nhập lại từ #"+plan.cut+" · Bỏ "+plan.dropped+" bước":" · Giữ các bước sau")+
+            (plan.next?" · Tới lượt "+hook.playerName(plan.next):"")});
+          return;
+        }
         message = data.count !== input.actions.length
           ? "Số hành động đã đổi. Tải lại ván."
           : data.conflict
@@ -67,9 +99,10 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
     <section className="space-y-3">
       <h3 className="font-bold">Xem trước bản sửa</h3>
       <p className="text-sm text-amber-200">
-        Chỉ đối chiếu tại máy. Bản nháp chưa thay đổi dữ liệu trên bàn.
+        Đối chiếu trên máy chủ trước khi xác nhận. Chỉ xác nhận khi thông tin khớp thực tế.
       </p>
       <div className="sticky top-0 z-10 rounded-lg border bg-card p-3 text-sm" role="status">
+        {plan?.setup ? <b>BU {plan.setup.button} · SB {plan.setup.sb ?? "—"} · BB {plan.setup.bb} · Giữ {input.actions.length-plan.dropped} bước</b> : <>
         <b>SB {result.sb ?? "—"} · BB {result.bb} · {result.accepted}/{input.actions.length} bước hợp lệ</b>
         {conflict
           ? (
@@ -84,7 +117,8 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
               {result.next ? hook.playerName(result.next) : "—"}
             </p>
           )}
-        {conflict?.order != null && (
+        </>}
+        {!plan?.setup && conflict?.order != null && (
           <button
             type="button"
             className="min-h-12 underline"
@@ -214,12 +248,16 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
       <button
         type="button"
         className={inputClass}
-        disabled={!!conflict || !hook.handId || !hook.tournamentTableId}
+        disabled={(!!conflict&&!plan) || !hook.handId || !hook.tournamentTableId}
         onClick={compare}
       >
         Đối chiếu với máy chủ
       </button>
       {receipt?.edit === edit && <p role="status">{receipt.message}</p>}
+      {receipt?.edit===edit && receipt.revision && plan &&
+        <button type="button" className={inputClass} disabled={hook.submitting||hook.isReadOnly||hook.actionSyncBlocked} onClick={save}>
+          Xác nhận sửa {plan.order?"#"+plan.order:"stack và BU"}{plan.dropped?" · Nhập lại "+plan.dropped+" bước":""}
+        </button>}
       <button className={inputClass} type="button" onClick={() => set({})}>Bỏ thay đổi trong bản nháp</button>
     </section>
   );

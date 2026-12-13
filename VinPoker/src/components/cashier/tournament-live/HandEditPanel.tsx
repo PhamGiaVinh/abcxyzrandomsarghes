@@ -124,6 +124,7 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
   const dirty = hasHandEdit(patch);
   const actionValidation = validateHandEditActions(players, rows, buttonSeat);
   const validationByOrder = new Map(actionValidation.assessments.map((item) => [item.action_order, item]));
+  const invalidIndex=rows.findIndex(row=>validationByOrder.get(row.action_order)?.legal===false);
   const expectedEndingStackRows: ExpectedHandEndStack[] = players.map((player) => ({
     player_id: player.player_id,
     entry_number: player.entry_number,
@@ -246,18 +247,28 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
               : "INVALID · có action cần kiểm tra"}
           </span>
         </div>
+        {invalidIndex>=0 && !rows[invalidIndex].action_type.startsWith("post_") && (
+          <button type="button" disabled={saving} className="mb-2 min-h-12 rounded-lg border border-amber-500 px-3 text-left text-amber-200"
+            onClick={()=>{
+              focusRow(null);
+              setRows(prev=>prev.slice(0,invalidIndex));
+            }}>
+            Nhập lại từ #{rows[invalidIndex].action_order} · {rows[invalidIndex].action_type}
+            <small className="block">Bỏ {rows.length-invalidIndex} bước khỏi nháp · Giữ bản gốc</small>
+          </button>
+        )}
         {actionValidation.status === "INCOMPLETE" && actionValidation.nextAction && nextActionPlayer && (
           <button
             type="button"
             className="mb-2 min-h-11 w-full rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 text-left text-sm font-semibold text-amber-100"
-            onClick={() => setRows((current) => [...current, {
+            onClick={() => {focusRow(actionValidation.nextAction!.action_order); setRows((current) => [...current, {
               player_id: actionValidation.nextAction!.player_id,
               entry_number: nextActionPlayer.entry_number,
               street: actionValidation.nextAction!.street,
               action_type: actionValidation.nextAction!.action_type,
               action_amount: actionValidation.nextAction!.action_amount,
               action_order: actionValidation.nextAction!.action_order,
-            }])}
+            }]);}}
           >
             + Nhập lượt Ghế {nextActionPlayer.seat_number} · {nextActionPlayer.display_name}
             <span className="ml-2 font-normal text-amber-200/80">

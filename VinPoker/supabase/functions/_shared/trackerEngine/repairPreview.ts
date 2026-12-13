@@ -13,6 +13,8 @@ export interface RepairInput {
   sb?: number | null;
   bb?: number;
   bigBlindAnte?: boolean;
+  smallBlind?:number;
+  bigBlind?:number;
 }
 export interface RepairEdit {
   stacks?: Record<string, number>;

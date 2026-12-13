@@ -24,7 +24,11 @@ CREATE TABLE tournament_seats(id uuid,entry_id uuid,tournament_table_id uuid,tou
 CREATE TABLE tournament_chip_counts(id uuid,tournament_id uuid,player_id uuid,entry_number int,chip_count int,updated_at timestamptz);
 CREATE TABLE tournament_entries(id uuid,tournament_id uuid,player_id uuid,entry_no int,current_stack int,status text,updated_at timestamptz);
 CREATE TABLE hand_players(hand_id uuid,hole_cards jsonb);
-CREATE TABLE hand_actions(hand_id uuid,street text);
+CREATE TABLE hand_actions(hand_id uuid,street text,player_id uuid,entry_number int,action_order int,action_type text,action_amount int,id uuid DEFAULT gen_random_uuid());
+ALTER TABLE tournament_tables ADD COLUMN max_seats int DEFAULT 9;
+ALTER TABLE tournament_hands ADD COLUMN button_seat int DEFAULT 1, ADD COLUMN tracker_sb_position int, ADD COLUMN tracker_bb_position int;
+ALTER TABLE hand_players ADD COLUMN player_id uuid, ADD COLUMN starting_stack integer, ADD COLUMN entry_number int, ADD COLUMN seat_number int;
+\ir ../../supabase/migrations/20270128000357_tracker_open_edit.sql
 CREATE FUNCTION public.update_community_cards(uuid,jsonb,uuid) RETURNS jsonb LANGUAGE sql AS $f$
  UPDATE public.tournament_hands SET community_cards=$2 WHERE id=$1;SELECT '{"status":"success"}'::jsonb
 $f$;
@@ -34,6 +38,34 @@ CREATE TABLE audit_logs(club_id uuid,actor_id uuid,action text,entity_type text,
 \ir ../../supabase/migrations/20270128000354_tracker_recount.sql
 \ir ../../supabase/migrations/20270128000355_tracker_handoff.sql
 \ir ../../supabase/migrations/20270128000356_tracker_board.sql
+-- Contract stubs only for inherited routines. Exercise catalog anchors, ACLs and session checks.
+ALTER TABLE tournament_hands ADD COLUMN hand_number int DEFAULT 1, ADD COLUMN created_at timestamptz DEFAULT now();
+CREATE TABLE tournament_payout_runs(tournament_id uuid);
+CREATE FUNCTION public.commit_tournament_settlement_outcome(p_hand_id uuid,p_actor_user_id uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE v_tournament public.tournaments;
+BEGIN
+ -- service_role_only tracker_blind_correction_requires_frozen_posts stale_entry_stack stale_source_revision
+ IF NOT (public.is_club_owner(p_actor_user_id, v_tournament.club_id)
+    OR public.is_club_admin(p_actor_user_id, v_tournament.club_id)) THEN RAISE EXCEPTION 'actor_not_authorized'; END IF;
+ RETURN '{}'::jsonb;
+END $$;
+CREATE FUNCTION public.commit_tracker_hand_correction_outcome(p_hand_id uuid,p_actor_user_id uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+ -- service_role_only
+ RETURN public.commit_tournament_settlement_outcome($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12);
+END $$;
+CREATE FUNCTION public.resolve_tracker_correction_intent_v1(p_hand_id uuid,uuid,p_actor_user_id uuid,text,bigint,text,text,text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER AS $$
+DECLARE club uuid;
+BEGIN
+ -- service_role_only
+ IF (public.is_club_owner(p_actor_user_id,club) OR public.is_club_admin(p_actor_user_id,club)) IS NOT TRUE THEN RAISE EXCEPTION 'actor_not_authorized'; END IF;
+ RETURN '{}'::jsonb;
+END $$;
+\ir ../../supabase/migrations/20270128000358_tracker_history.sql
+
 DO $$
 DECLARE
  t uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
@@ -49,6 +81,22 @@ BEGIN
  INSERT INTO dealer_assignments VALUES(d,d,d,g,s,'assigned',null);
  INSERT INTO dealer_attendance VALUES(d,'checked_in',null);
  PERFORM set_config('test.actor',tracker::text,true);
+ ASSERT NOT variance_history_access(t,h);
+ ASSERT NOT has_function_privilege('authenticated','public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text)','EXECUTE');
+ UPDATE tournament_hands SET status='completed';
+ ASSERT variance_history_access(t,h);
+ ASSERT NOT variance_history_access(gen_random_uuid(),h);
+ ASSERT NOT floor_private.variance_history_allowed(gen_random_uuid(),h);
+ INSERT INTO tournament_hands(id,tournament_id,tournament_table_id,table_session_id,status,is_voided,hand_number)
+ VALUES(gen_random_uuid(),t,b,s,'completed',false,2);
+ ASSERT variance_history_access(t,h);
+ UPDATE tournament_hands SET table_session_id=gen_random_uuid() WHERE hand_number=2;
+ ASSERT NOT variance_history_access(t,h);
+ DELETE FROM tournament_hands WHERE hand_number=2;
+ INSERT INTO tournament_payout_runs VALUES(t);
+ ASSERT NOT variance_history_access(t,h);
+ DELETE FROM tournament_payout_runs;
+ UPDATE tournament_hands SET status='in_progress';
  ASSERT (_tracker_correction_uat_context(t,b,h,'undo_open_hand')->>'ok')::boolean;
  UPDATE tournament_hands SET community_cards='["As","Kd","Qc"]';
  INSERT INTO hand_actions VALUES(h,'flop');
@@ -60,6 +108,11 @@ BEGIN
  result:=variance_board(t,b,s,1,h,k,1,'["As","Kd","Qc"]','[]');
  ASSERT variance_board(t,b,s,1,h,k,1,'["As","Kd","Qc"]','[]')=result;
  ASSERT (SELECT community_cards FROM tournament_hands)='[]'::jsonb;
+ INSERT INTO hand_actions VALUES(h,'preflop',p,1,3,'raise',400),(h,'preflop',p,1,4,'call',400);
+ result:=variance_open_edit(tracker,k,h,b,s,1,1,'{"order":3,"cut":4,"dropped":1,"type":"raise","amount":600,"board":[]}');
+ ASSERT (SELECT count(*) FROM hand_actions)=1;
+ ASSERT (SELECT action_amount FROM hand_actions)=600;
+ ASSERT result=variance_open_edit(tracker,k,h,b,s,1,1,'{"order":3,"cut":4,"dropped":1,"type":"raise","amount":600,"board":[]}');
  ASSERT NOT (_tracker_correction_uat_context(t,b,h,'report_wrong_action')->>'ok')::boolean;
  ASSERT NOT (_tracker_correction_uat_context(t,gen_random_uuid(),h,'undo_open_hand')->>'ok')::boolean;
  PERFORM set_config('test.actor',f::text,true);
@@ -95,11 +148,14 @@ BEGIN
  result:=variance_recount(t,b,s,1,k,counts,'break');
  ASSERT (result->>'delta')::integer=1000;
  ASSERT result=variance_recount(t,b,s,1,k,counts,'break');
- ASSERT (SELECT count(*) FROM audit_logs)=4;
+ ASSERT (SELECT count(*) FROM audit_logs)=5;
  ASSERT (SELECT current_stack FROM tournament_entries)=31000;
  ASSERT (SELECT chip_count FROM tournament_chip_counts)=31000;
 END $$;
+\ir ../../supabase/rollback_tracker_history.sql
 \ir ../../supabase/rollback_tracker_handoff.sql
 \ir ../../supabase/rollback_tracker_recount.sql
 \ir ../../supabase/rollback_tracker_session_undo.sql
 \ir ../../supabase/rollback_tracker_board.sql
+
+\ir ../../supabase/rollback_tracker_open_edit.sql

@@ -214,7 +214,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
           canSubmit={hook.reviewValid}
           showdownLayers={hook.showdownLayers}
           onSubmit={hook.handleSubmitHand}
-          onBack={hook.handleUndo}
+          onBack={hook.enqueueUndo}
           backLabel="Hoàn tác hành động cuối"
           backDisabled={!hook.canUndo}
           submitting={disabled}
@@ -354,7 +354,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
           view={hook.actorViewData}
           disabled={disabled || !hook.actorViewData}
           onIntent={onIntent}
-          onUndo={hook.handleUndo}
+          onUndo={hook.enqueueUndo}
         />
       );
     }

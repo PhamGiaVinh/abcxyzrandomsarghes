@@ -391,6 +391,13 @@ describe("actual roster hook intent", () => {
   expect(h.result.current.actionSyncBlocked).toBe(true);
   expect(sessionStorage.getItem('tracker-undo:tour:current-hand')).not.toBeNull();
  });
+ it('stops queued taps at the forced blinds after a confirmed undo',async()=>{
+  const h=await prepareUndo(body=>undoReceipt(body));
+  act(()=>{for(let i=0;i<3;i++)h.result.current.enqueueUndo()});
+  await waitFor(()=>expect(h.result.current.canUndo).toBe(false));
+  await waitFor(()=>expect(h.result.current.undoQueued).toBe(0));
+  expect(h.result.current.actions).toHaveLength(1);
+ });
  it.each([false,true])('restores the local snapshot only on exact confirmed undo receipt duplicate=%s',async(duplicate)=>{
   const h=await prepareUndo(body=>undoReceipt(body,duplicate));
   expect(h.result.current.actions).toHaveLength(2);

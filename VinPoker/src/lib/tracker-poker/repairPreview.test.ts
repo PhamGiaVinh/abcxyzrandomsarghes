@@ -41,3 +41,18 @@ it("rejects changes to mandatory posts and invalid physical seats", () => {
   expect(previewRepair(input, { amounts: { 1: 100 } }).conflict).toMatchObject({ order: 1 });
   expect(previewRepair(input, { button: 11 }).conflict).toBeTruthy();
 });
+
+import {planActionRepair} from "../../../supabase/functions/_shared/trackerEngine/planActionRepair";
+it("requires a valid single edit and stops at the first changed call",()=>{
+ expect(planActionRepair(input,{amounts:{3:600}})).toMatchObject({cut:4,dropped:1,total:750,next:"b"});
+ expect(planActionRepair(input,{amounts:{4:5}})).toBeNull();
+ expect(planActionRepair(input,{amounts:{2:1}})).toBeNull();
+ expect(planActionRepair({...input,shown:["Ks"]},{amounts:{3:600}})).toBeNull();
+});
+
+it("reassigns the forced posts and requires input at the first changed actor",()=>{
+ const h={...input,bigBlind:100,smallBlind:50};
+ expect(planActionRepair(h,{button:2})).toMatchObject({setup:{sb:3,bb:1},cut:3,next:"b"});
+ expect(planActionRepair(h,{stacks:{a:3100,b:2900}})).toMatchObject({cut:null,total:1100});
+ expect(planActionRepair(h,{stacks:{a:3100}})).toBeNull();
+});
