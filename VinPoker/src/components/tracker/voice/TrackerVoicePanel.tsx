@@ -103,6 +103,7 @@ interface PrivateHoleCardsAttempt {
 }
 
 interface VoiceFinishAttempt {
+  autoFinish: boolean;
   event: VoiceTranscriptEvent;
   proposal: VoiceFinishProposal;
   runtimeSnapshot: TrackerVoiceRuntimeContext;
@@ -336,7 +337,7 @@ export function TrackerVoicePanel({
   useEffect(() => {
     if (!finishAttempt) return;
     const stale = finishAttempt.proposal.expectedStateVersion !== runtime?.active_hand?.state_version
-      || hook.workflowState !== "submit_ready"
+      || hook.workflowState !== finishAttempt.proposal.expectedWorkflowState
       || runtime?.correction_pending === true
       || hook.isReadOnly
       || runtime?.active_hand?.hand_id !== hook.handId;
@@ -621,6 +622,11 @@ export function TrackerVoicePanel({
     }
     const finishCommand = route.ok && route.intentDomain === "finish_hand" ? route.command : null;
     if (finishCommand) {
+      if (finishCommand.normalizedTranscript === "ket thuc van" && (!useTurn || hook.endingStacksManuallyEdited)) {
+        setValidationState("error");
+        setValidationError("Chưa thể tự chốt. Hãy kiểm tra quyền mic và stack đã sửa thủ công.");
+        return;
+      }
       const finishProposal = resolveVoiceFinishProposal(finishCommand, {
         handId: hook.handId,
         workflowState: localContext.workflowState,
@@ -663,7 +669,10 @@ export function TrackerVoicePanel({
             expectedStateVersion: finishProposal.expectedStateVersion,
           });
           if (validationGenerationRef.current !== generation) return;
-          setFinishAttempt({ event: finalEvent, proposal: finishProposal, runtimeSnapshot: attemptRuntime, receipt });
+          setFinishAttempt({
+            event: finalEvent, proposal: finishProposal, runtimeSnapshot: attemptRuntime, receipt,
+            autoFinish: useTurn && finishCommand.normalizedTranscript === "ket thuc van",
+          });
           setValidationState("validated");
         } catch (error) {
           if (validationGenerationRef.current !== generation) return;
@@ -852,7 +861,7 @@ export function TrackerVoicePanel({
           : { providerConfidence: finalEvent.providerConfidence }),
         executionMode: attemptMode,
         turnAssist: useTurn && ("canonicalAction" in nextProposal ||
-          ("intentDomain" in nextProposal && nextProposal.intentDomain === "board" && nextProposal.expectedStreet === "flop")),
+          ("intentDomain" in nextProposal && nextProposal.intentDomain === "board")),
         expectedStateVersion: activeHand.state_version,
         ...identity,
         ...(canonicalRequest ? { canonicalRequest } : {}),
@@ -1474,7 +1483,7 @@ export function TrackerVoicePanel({
       });
       if (!isCurrent()) return false;
       const receipt = await commitBoardOverride({
-        ...(validatedReceipt.turn_assist ? { autoFlopVersion: validatedReceipt.state_version } : {}),
+        ...(validatedReceipt.turn_assist ? { autoBoardVersion: validatedReceipt.state_version } : {}),
         tournamentId: hook.tournamentId,
         tournamentTableId: hook.tournamentTableId!,
         handId: hook.handId!,
@@ -1528,9 +1537,10 @@ export function TrackerVoicePanel({
 
   const fastTurn = turnAssist && compact && confirmOnly && mode === "assist"
     && permitsTurnAssist(runtime, hook.handId, proposalContext.expectedStateVersion);
-  const fastFlop = fastTurn && validatedProposal?.ok && "intentDomain" in validatedProposal
-    && validatedProposal.intentDomain === "board" && validatedProposal.expectedStreet === "flop"
-    && validatedProposal.expectedWorkflowState === "enter_flop" && hook.workflowState === "enter_flop"
+  const fastBoard = fastTurn && validatedProposal?.ok && "intentDomain" in validatedProposal
+    && validatedProposal.intentDomain === "board"
+    && (validatedProposal.expectedWorkflowState === hook.workflowState
+      || (hook.allInRunout && validatedProposal.expectedWorkflowState === "runout_reveal"))
     && !proposalContext.readOnly && !proposalContext.syncBlocked
     && validatedReceipt?.turn_assist === true && validatedReceipt.execution_mode === "assist"
     && validatedReceipt.execution_result === "validated" && !validatedReceipt.duplicate && !validatedReceipt.correction_pending
@@ -1587,7 +1597,7 @@ export function TrackerVoicePanel({
   }, [handsFreeActionReady, actionDelay, validatedReceipt?.voice_event_id]);
 
   useEffect(() => {
-    const boardReady = (handsFreeAssistEnabled || fastFlop)
+    const boardReady = (handsFreeAssistEnabled || fastBoard)
       && validationState === "validated"
       && Boolean(validatedReceipt)
       && Boolean(validatedProposal?.ok
@@ -1601,7 +1611,7 @@ export function TrackerVoicePanel({
     }
     autoBoardCommitEventRef.current = validatedReceipt.voice_event_id;
     void confirmBoardAssistRef.current?.();
-  }, [fastFlop, handsFreeAssistEnabled, validationState, validatedProposal, validatedReceipt]);
+  }, [fastBoard, handsFreeAssistEnabled, validationState, validatedProposal, validatedReceipt]);
 
   const confirmHoleCardsAssist = async (): Promise<boolean> => {
     const validationGeneration = validationGenerationRef.current;
@@ -1746,6 +1756,7 @@ export function TrackerVoicePanel({
     if (
       !isCurrent()
       || !attempt
+      || hook.endingStacksManuallyEdited
       || !expectedStateVersion
       || !hook.tournamentTableId
       || mode !== "assist"
@@ -1810,6 +1821,20 @@ export function TrackerVoicePanel({
       if (assistCommitRef.current === guard) assistCommitRef.current = null;
     }
   };
+
+  const autoFinished = useRef<VoiceFinishAttempt | null>(null);
+  useEffect(() => {
+    if (!finishAttempt?.autoFinish || autoFinished.current === finishAttempt || validationState !== "validated") return;
+    autoFinished.current = finishAttempt;
+    if (!fastTurn || hook.endingStacksManuallyEdited || hook.workflowState !== finishAttempt.proposal.expectedWorkflowState || proposalContext.syncBlocked || proposalContext.readOnly
+      || finishAttempt.proposal.expectedStateVersion !== proposalContext.expectedStateVersion
+      || finishAttempt.receipt.state_version !== proposalContext.expectedStateVersion
+      || document.visibilityState !== "visible" || !navigator.onLine || statusRef.current !== "listening") {
+      setValidationError("Chưa tự chốt ván. Kiểm tra lại phiên bàn và kết nối mic.");
+      return;
+    }
+    void confirmFinishAssist();
+  });
 
   const cancelFinishAssist = () => {
     if (validationState === "committing") return;
@@ -1915,6 +1940,11 @@ export function TrackerVoicePanel({
         </div>
       </div>
 
+      {fastTurn && (hook.workflowState === "submit_ready" || hook.workflowState === "showdown_input") && (
+        <div className="px-3 py-2 text-sm text-[#91EF85]">
+          {hook.endingStacksManuallyEdited ? "Kiểm tra và lưu stack đã sửa bằng tay." : "Nói “kết thúc ván” để chốt khi đủ kết quả và chuyển BU."}
+        </div>
+      )}
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
         <div className="px-3 py-2 text-sm font-semibold text-[#91EF85]">
           Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · Tự ghi sau 0,1 giây
@@ -2099,7 +2129,7 @@ export function TrackerVoicePanel({
               <div>Board đã lưu: {proposal.persistedBoardCards.join(" ") || "chưa có"}</div>
               <div>Board đề xuất: {proposal.cumulativeCards.join(" ")}</div>
               <div className="font-semibold text-amber-100">
-                {handsFreeAssistEnabled || fastFlop ? "ĐANG GHI BOARD QUA SERVER" : "CẦN CHẠM XÁC NHẬN · CHƯA GHI BOARD"}
+                {handsFreeAssistEnabled || fastBoard ? "ĐANG GHI BOARD QUA SERVER" : "CẦN CHẠM XÁC NHẬN · CHƯA GHI BOARD"}
               </div>
             </div>
           )}
@@ -2118,7 +2148,7 @@ export function TrackerVoicePanel({
                 ? "Alert đã vào hàng đợi Floor."
                 : mode === "shadow"
                   ? "Shadow hợp lệ, không gọi server và chưa ghi action."
-                  : handsFreeAssistEnabled || fastFlop || fastAction
+                  : handsFreeAssistEnabled || fastBoard || fastAction
                     ? "Đã xác minh. Hands-free đang xử lý."
                     : "Đã xác minh, chờ Dealer xác nhận."}
             </div>
@@ -2216,9 +2246,9 @@ export function TrackerVoicePanel({
               <div>Ending stack: {finishAttempt.receipt.summary.ending_stacks.map((stack) => `Ghế ${stack.seat_number} ${stack.amount.toLocaleString("vi-VN")}`).join(" | ") || "—"}</div>
               <div>Conservation: {finishAttempt.receipt.summary.conservation_total.toLocaleString("vi-VN")} chip</div>
             </div>
-            <p className="mt-3 text-[11px] font-semibold text-amber-100">CHƯA LƯU HAND</p>
-            <p className="mt-1 text-[11px] font-semibold text-amber-100">CẦN CHẠM XÁC NHẬN</p>
-            {mode === "assist" ? (
+            <p className="mt-3 text-[11px] font-semibold text-amber-100">{validationState === "committing" ? "ĐANG LƯU HAND" : "CHƯA LƯU HAND"}</p>
+            {!finishAttempt.autoFinish && <p className="mt-1 text-[11px] font-semibold text-amber-100">CẦN CHẠM XÁC NHẬN</p>}
+            {finishAttempt.autoFinish && !validationError ? null : mode === "assist" ? (
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -2256,7 +2286,7 @@ export function TrackerVoicePanel({
             </button>
           )}
         {mode === "assist"
-          && (!(handsFreeAssistEnabled || fastFlop) || Boolean(validationError))
+          && (!(handsFreeAssistEnabled || fastBoard) || Boolean(validationError))
           && validationState === "validated"
           && validatedProposal?.ok
           && "intentDomain" in validatedProposal

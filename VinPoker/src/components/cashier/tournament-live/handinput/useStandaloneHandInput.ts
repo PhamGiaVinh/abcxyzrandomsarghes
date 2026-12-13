@@ -3467,7 +3467,10 @@ export function useStandaloneHandInput(tournamentId: string) {
       setHandId(null);
       setHandStarted(false);
       resetHand({ loadNextHandNumber: false });
-      await handleTableChange(tableId);
+      const reload = handleTableChange(tableId);
+      const reloadToken = tableLoadGuardRef.current.capture(tableId);
+      await reload;
+      if (!rosterMountedRef.current || !tableLoadGuardRef.current.isCurrent(reloadToken)) return true;
       setLastHandId(receipt.hand_id);
       markSync("sent", `Voice Assist đã lưu Hand #${Number(handNumber)}`);
       return true;
@@ -4451,6 +4454,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     conservationOk,
     winnerDetermined,
     reviewValid,
+    endingStacksManuallyEdited,
     rankShifts,
     // undo
     canUndo: canStepBack || queue.count>0,

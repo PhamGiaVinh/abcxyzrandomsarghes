@@ -63,7 +63,8 @@ export function routeTrackerVoiceIntent(
     return { ok: false, code: "showdown_hole_cards_deferred_muck_authority" };
   }
   const holeCardsAllowed = selected.intentDomain === "hole_cards" && workflowState === "runout_reveal";
-  const finishAllowed = selected.intentDomain === "finish_hand" && workflowState === "submit_ready";
+  const finishAllowed = selected.intentDomain === "finish_hand" && (workflowState === "submit_ready"
+    || (workflowState === "showdown_input" && selected.command.normalizedTranscript === "ket thuc van"));
   if (!(controls || (selected.intentDomain === "action" && actionAllowed) || boardAllowed || holeCardsAllowed || finishAllowed)) {
     return { ok: false, code: "wrong_workflow" };
   }
