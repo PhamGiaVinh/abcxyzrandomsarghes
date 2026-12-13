@@ -53,3 +53,19 @@ it.each(['role revalidation','unmount'])('does not download a late export after 
  if(reason==='unmount')view.unmount();else{f.auth={...f.auth,rolesLoading:true};view.rerender(tree());expect(screen.getByRole('status')).toHaveTextContent('Đang xác minh quyền CLB');}
  await act(async()=>{pending.resolve({data:packet(9000),error:null});});expect(f.download).not.toHaveBeenCalled();
 });
+it('groups each download by fresh safe club name and a unique batch even in the same minute',async()=>{
+ await open();
+ const fresh=packet();
+ fresh.clubs[0].name='../Đà Nẵng / A:*?';
+ f.rpc.mockResolvedValue({data:fresh,error:null});
+ for(let i=0;i<2;i++){
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});
+ }
+ const names=f.download.mock.calls.map(call=>call[2]);
+ expect(names).toHaveLength(4);
+ for(const i of [0,2]){
+  expect(names[i]).toMatch(/^tai-chinh-clb_2026-12-01_2026-12-12_da-nang-a_[a-f0-9]{12}$/);
+  expect(names[i+1]).toBe(names[i].replace('tai-chinh-clb_', 'tai-chinh-clb-ky-luong_'));
+ }
+ expect(names[0]).not.toBe(names[2]);
+});
