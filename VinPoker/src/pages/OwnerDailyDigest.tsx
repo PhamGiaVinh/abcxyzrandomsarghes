@@ -103,17 +103,18 @@ export default function OwnerDailyDigest() {
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-5 sm:px-5 lg:px-8 lg:py-8">
-      {clubs.length > 1 && selectedClub && (
+      {!clubsLoading && !clubsError && (clubs.length > 1 || (clubs.length === 1 && !selectedClub)) && (
         <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#07100c] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <label htmlFor="daily-digest-club" className="flex items-center gap-2 text-sm font-semibold text-[#d7e3dc]">
             <Building2 className="h-4 w-4 text-emerald-300" aria-hidden="true" /> CLB đang xem
           </label>
           <select
             id="daily-digest-club"
-            value={selectedClub.id}
+            value={selectedClub?.id ?? ""}
             onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set("club", event.target.value); return next; }, { replace: true })}
             className="min-h-11 min-w-64 rounded-xl border border-emerald-300/20 bg-[#0b1711] px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
           >
+            {!selectedClub && <option value="" disabled>Chọn CLB để xem báo cáo</option>}
             {clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}
           </select>
         </div>
@@ -126,7 +127,9 @@ export default function OwnerDailyDigest() {
       ) : requestedClubId !== null && !selectedClub ? (
         <PageMessage
           title="Bạn không có quyền xem CLB này"
-          body="Liên kết này không thuộc phạm vi được phân quyền của bạn. Hãy chọn một CLB trong danh sách."
+          body={clubs.length > 0
+            ? "Hãy chọn một CLB trong danh sách để xem báo cáo."
+            : "Tài khoản này chưa có quyền xem Báo cáo ngày của CLB nào."}
         />
       ) : !selectedClub ? (
         <PageMessage title="Chưa được gán CLB" body="Tài khoản này chưa có quyền xem Báo cáo ngày của CLB nào." />
