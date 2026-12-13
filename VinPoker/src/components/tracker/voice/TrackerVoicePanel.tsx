@@ -48,10 +48,12 @@ import {
   type VoiceTranscriptEvent,
 } from "@/lib/trackerVoice";
 import type { StandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
+import { permitsTurnAssist } from "@/lib/trackerVoice/turnAssist";
 import { DealerVoiceReadout } from "./DealerVoiceReadout";
 
 interface TrackerVoicePanelProps {
   confirmOnly?: boolean;
+  turnAssist?: boolean;
   hook: StandaloneHandInput;
   compact?: boolean;
   providerOverride?: RealtimeTranscriptionProvider;
@@ -86,6 +88,7 @@ export interface TrackerVoiceDiagnosticSnapshot {
 }
 
 interface VoiceEventAttempt {
+  liveTranscript?: boolean;
   attemptId: string;
   event: VoiceTranscriptEvent;
   runtimeSnapshot: TrackerVoiceRuntimeContext | null;
@@ -194,6 +197,7 @@ export function TrackerVoicePanel({
   hook,
   compact = false,
   confirmOnly = false,
+  turnAssist = false,
   providerOverride,
   runtimeOverride,
   loadRuntimeOverride = loadTrackerVoiceRuntimeContext,
@@ -589,6 +593,8 @@ export function TrackerVoicePanel({
         : null,
       correctionPending: attemptRuntime?.correction_pending ?? false,
     };
+    const useTurn = finalAttempt.liveTranscript === true && turnAssist && compact && confirmOnly && attemptMode === "assist"
+      && permitsTurnAssist(attemptRuntime, hook.handId, localContext.expectedStateVersion);
     const route = routeTrackerVoiceIntent(finalEvent.transcript, localContext.workflowState, {
       spokenAmountUnit: unit,
       amountUnitConfirmed: unitConfirmed,
@@ -754,7 +760,7 @@ export function TrackerVoicePanel({
             riskTier: route.command.riskTier,
             repairs: route.command.repairs,
             requiresConfirmation: route.command.requiresConfirmation,
-          }, localContext) : { ok: false, command: null, code: "command_not_supported", message: "Lệnh không thuộc bước action hiện tại." };
+          }, localContext, useTurn) : { ok: false, command: null, code: "command_not_supported", message: "Lệnh không thuộc bước action hiện tại." };
     const receivedAt = finalReceivedAtRef.current.get(finalEvent.providerEventId);
     setProposalLatencyMs(receivedAt === undefined ? null : Math.max(0, performance.now() - receivedAt));
     setFinalTranscript(finalEvent.transcript);
@@ -845,6 +851,7 @@ export function TrackerVoicePanel({
           ? {}
           : { providerConfidence: finalEvent.providerConfidence }),
         executionMode: attemptMode,
+        turnAssist: useTurn && "canonicalAction" in nextProposal,
         expectedStateVersion: activeHand.state_version,
         ...identity,
         ...(canonicalRequest ? { canonicalRequest } : {}),
@@ -1026,6 +1033,7 @@ export function TrackerVoicePanel({
           attemptId: `provider:${finalEvent.providerEventId}`,
           event: finalEvent,
           runtimeSnapshot: freshRuntime,
+          liveTranscript: true,
         });
       });
     };
@@ -1355,7 +1363,7 @@ export function TrackerVoicePanel({
   };
 
   const assistAllowed = runtime?.config.configured_mode === "assist" || runtime?.config.configured_mode === "auto";
-  // V2 requires a tap even on auto-enabled tables.
+  // Tablet turn assist is action-only. Card and settlement controls retain their own confirmation gates.
   const handsFreeAssistEnabled = !confirmOnly && mode === "assist" && runtime?.config.server_auto_allowed === true;
   const autoAllowed = !confirmOnly && Boolean(
     FEATURES.trackerVoiceAutoCommit
@@ -1389,6 +1397,7 @@ export function TrackerVoicePanel({
       source: "voice",
       tournamentTableId: hook.tournamentTableId,
       voiceEventId: validatedReceipt.voice_event_id,
+      ...(validatedReceipt.turn_assist === true ? { turnAssist: true } : {}),
       idempotencyKey: validatedReceipt.idempotency_key,
       traceId: validatedReceipt.trace_id,
       expectedStateVersion: validatedReceipt.state_version,
@@ -1515,7 +1524,19 @@ export function TrackerVoicePanel({
     setValidationState("idle");
   };
 
-  const handsFreeActionReady = handsFreeAssistEnabled
+  const fastTurn = turnAssist && compact && confirmOnly && mode === "assist"
+    && permitsTurnAssist(runtime, hook.handId, proposalContext.expectedStateVersion);
+  const fastAction = fastTurn && validatedProposal?.ok && "canonicalAction" in validatedProposal
+    && validatedProposal.command.riskTier === "EXACT" && validatedProposal.command.requiresConfirmation === false
+    && validatedReceipt?.execution_mode === "assist" && validatedReceipt.execution_result === "validated"
+    && validatedReceipt.turn_assist === true && !validatedReceipt.duplicate && !validatedReceipt.correction_pending
+    && validatedReceipt.state_version === proposalContext.expectedStateVersion
+    && validatedProposal.expectedStateVersion === validatedReceipt.state_version
+    && validatedProposal.actor.playerId === proposalContext.actor?.playerId
+    && validatedProposal.actor.seatNumber === proposalContext.actor.seatNumber
+    && !proposalContext.readOnly && !proposalContext.syncBlocked && proposalContext.actionStepActive;
+  const actionDelay = fastAction ? 550 : ACTION_AUTO_COMMIT_MS;
+  const handsFreeActionReady = (handsFreeAssistEnabled || fastAction)
     && validationState === "validated"
     && Boolean(validatedReceipt)
     && Boolean(validatedProposal?.ok && "canonicalAction" in validatedProposal);
@@ -1532,8 +1553,8 @@ export function TrackerVoicePanel({
       return;
     }
 
-    const deadline = performance.now() + ACTION_AUTO_COMMIT_MS;
-    setActionCountdownMs(ACTION_AUTO_COMMIT_MS);
+    const deadline = performance.now() + actionDelay;
+    setActionCountdownMs(actionDelay);
     const interval = window.setInterval(() => {
       setActionCountdownMs(Math.max(0, deadline - performance.now()));
     }, 100);
@@ -1548,12 +1569,12 @@ export function TrackerVoicePanel({
       const commit = handsFreeActionCommitRef.current;
       handsFreeActionCommitRef.current = null;
       void commit?.();
-    }, ACTION_AUTO_COMMIT_MS);
+    }, actionDelay);
     return () => {
       window.clearInterval(interval);
       window.clearTimeout(timeout);
     };
-  }, [handsFreeActionReady]);
+  }, [handsFreeActionReady, actionDelay, validatedReceipt?.voice_event_id]);
 
   useEffect(() => {
     const boardReady = handsFreeAssistEnabled
@@ -1884,6 +1905,11 @@ export function TrackerVoicePanel({
         </div>
       </div>
 
+      {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
+        <div className="px-3 py-2 text-sm font-semibold text-[#91EF85]">
+          Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · Tự ghi sau 0,55 giây
+        </div>
+      )}
       {compact && <DealerVoiceReadout statusLabel={statusMessage ?? microphoneStatusLabel} partial={partial} finalTranscript={finalTranscript} />}
       <div className="space-y-3 p-4">
         <details open={compact ? undefined : true} className="dealer-voice-settings">
@@ -2067,7 +2093,7 @@ export function TrackerVoicePanel({
               </div>
             </div>
           )}
-          {providerConfidence === null && finalTranscript && !handsFreeAssistEnabled && (
+          {providerConfidence === null && finalTranscript && !fastTurn && !handsFreeAssistEnabled && (
             <div className="mt-2 text-[10px] opacity-70">Provider không trả confidence tương thích: Auto bị khóa.</div>
           )}
           {validationState === "validating" && (
@@ -2082,22 +2108,22 @@ export function TrackerVoicePanel({
                 ? "Alert đã vào hàng đợi Floor."
                 : mode === "shadow"
                   ? "Shadow hợp lệ, không gọi server và chưa ghi action."
-                  : handsFreeAssistEnabled
+                  : handsFreeAssistEnabled || fastAction
                     ? "Đã xác minh. Hands-free đang xử lý."
                     : "Đã xác minh, chờ Dealer xác nhận."}
             </div>
           )}
-          {handsFreeAssistEnabled
+          {handsFreeActionReady
             && actionCountdownMs !== null
             && validatedProposal?.ok
             && "canonicalAction" in validatedProposal && (
               <div className="mt-3 flex items-center gap-3" role="timer" aria-label="Đếm ngược tự ghi action">
                 <div
                   className="grid h-12 w-12 shrink-0 place-items-center rounded-full p-[3px]"
-                  style={{ background: `conic-gradient(rgb(110 231 183) ${Math.max(0, actionCountdownMs / ACTION_AUTO_COMMIT_MS) * 360}deg, rgba(255,255,255,.1) 0deg)` }}
+                  style={{ background: `conic-gradient(rgb(110 231 183) ${Math.max(0, actionCountdownMs / actionDelay) * 360}deg, rgba(255,255,255,.1) 0deg)` }}
                 >
                   <span className="grid h-full w-full place-items-center rounded-full bg-[#07110e] text-base font-black tabular-nums text-emerald-200">
-                    {Math.max(1, Math.ceil(actionCountdownMs / 1000))}
+                    {fastAction ? (actionCountdownMs / 1000).toFixed(1) : Math.max(1, Math.ceil(actionCountdownMs / 1000))}
                   </span>
                 </div>
                 <div className="text-[11px] leading-relaxed text-emerald-100/80">
@@ -2216,7 +2242,7 @@ export function TrackerVoicePanel({
               onClick={() => void confirmAssist()}
               className="min-h-11 w-full rounded-xl bg-emerald-300 px-4 text-sm font-bold text-emerald-950 outline-none focus-visible:ring-2 focus-visible:ring-emerald-100"
             >
-              {handsFreeAssistEnabled ? "Chốt ngay" : "Xác nhận action"}
+              {handsFreeActionReady ? "Chốt ngay" : "Xác nhận action"}
             </button>
           )}
         {mode === "assist"

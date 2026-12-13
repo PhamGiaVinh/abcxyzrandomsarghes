@@ -97,6 +97,7 @@ export function buildRecordActionBody(p: {
           source: p.metadata.source,
           tournament_table_id: p.metadata.tournamentTableId,
           voice_event_id: p.metadata.voiceEventId,
+          ...(p.metadata.turnAssist ? { turn_assist: true } : {}),
           idempotency_key: p.metadata.idempotencyKey,
           trace_id: p.metadata.traceId,
           expected_state_version: p.metadata.expectedStateVersion,

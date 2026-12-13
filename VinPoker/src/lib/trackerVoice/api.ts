@@ -75,6 +75,7 @@ export async function validateTrackerVoiceEvent(
       provider_event_id: input.providerEventId,
       provider_confidence: input.providerConfidence ?? null,
       execution_mode: input.executionMode,
+      ...(input.turnAssist ? { turn_assist: true } : {}),
       expected_state_version: input.expectedStateVersion,
       idempotency_key: input.idempotencyKey,
       trace_id: input.traceId,

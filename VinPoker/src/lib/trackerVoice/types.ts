@@ -248,6 +248,7 @@ export interface VoiceRejectedProposal {
 export type VoiceProposal = VoiceActionProposal | VoiceControlProposal | VoiceBoardProposal | VoiceRejectedProposal;
 
 export interface VoiceActionMetadata {
+  turnAssist?: boolean;
   source: "voice";
   tournamentTableId: string;
   voiceEventId: string;
@@ -283,6 +284,7 @@ export interface TrackerVoiceRuntimeContext {
 }
 
 export interface ValidatedVoiceEventReceipt {
+  turn_assist?: boolean;
   ok: true;
   voice_event_id: string;
   idempotency_key: string;
@@ -296,6 +298,7 @@ export interface ValidatedVoiceEventReceipt {
 }
 
 export interface ValidateVoiceEventInput {
+  turnAssist?: boolean;
   tournamentId: string;
   tournamentTableId: string;
   handId: string;

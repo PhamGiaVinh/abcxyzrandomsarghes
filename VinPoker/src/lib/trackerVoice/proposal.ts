@@ -21,6 +21,7 @@ function formatChipAmount(amount: number): string {
 export function resolveVoiceProposal(
   command: ParsedVoiceCommand | null,
   context: VoiceProposalContext,
+  useCurrentTurn = false,
 ): VoiceProposal {
   if (!command) return reject(null, "command_not_supported", "Chưa nhận ra lệnh poker.");
   if (command.kind === "report_wrong_action" || command.kind === "call_floor") {
@@ -45,10 +46,11 @@ export function resolveVoiceProposal(
   if (!context.actor || !context.actorView) {
     return reject(command, "actor_missing", "Chưa xác định được người đang tới lượt.");
   }
-  if (command.spokenSeatNumber === null) {
+  if (command.spokenSeatNumber === null && (!useCurrentTurn || !context.expectedStateVersion
+    || command.riskTier !== "EXACT" || command.requiresConfirmation !== false)) {
     return reject(command, "VOICE_SEAT_REQUIRED", "Hãy đọc rõ Ghế đang tới lượt trước action.");
   }
-  if (command.spokenSeatNumber !== context.actor.seatNumber) {
+  if (command.spokenSeatNumber !== null && command.spokenSeatNumber !== context.actor.seatNumber) {
     return reject(
       command,
       "OUT_OF_TURN",

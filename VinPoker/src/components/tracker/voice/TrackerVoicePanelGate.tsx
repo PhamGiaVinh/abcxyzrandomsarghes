@@ -70,7 +70,7 @@ function TrackerVoiceScopedGate({ hook, compact }: { hook: StandaloneHandInput; 
   }, [refresh]);
 
   if (isTrackerVoiceUiEnabled(runtime)) {
-    return <TrackerVoicePanel confirmOnly hook={hook} compact={compact} />;
+    return <TrackerVoicePanel turnAssist={compact} confirmOnly hook={hook} compact={compact} />;
   }
 
   return (
