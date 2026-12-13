@@ -9,11 +9,11 @@ export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;dis
   const rollback=hook.streetRollbackUi;
   const undo=()=>{setOpen(false);void hook.handleUndo()};
   return <div className="dealer-repair">
-    <Button variant="outline" disabled={disabled||!hook.canUndo} onClick={undo}><Undo2 size={18}/>Hoàn tác</Button>
+    <Button variant="outline" disabled={disabled||!hook.canUndo} onClick={undo}><Undo2 size={18}/>Undo {hook.canUndo&&hook.actions.length>0&&<small>G{hook.actions.at(-1)?.seat_number} · {hook.actions.at(-1)?.action_type}</small>}</Button>
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild><Button variant="secondary"><Wrench size={18}/>Sửa lỗi</Button></SheetTrigger>
-      <SheetContent className="overflow-y-auto space-y-5">
-        <SheetHeader><SheetTitle>{hook.tableName} · Hand #{hook.handNumber}</SheetTitle>
+      <SheetContent className="variance-ops variance-repair overflow-y-auto space-y-5">
+        <SheetHeader><SheetTitle>Sửa lỗi · {hook.tableName} · Hand #{hook.handNumber}</SheetTitle>
           <SheetDescription>Kiểm tra thao tác trước khi sửa. {hook.syncLabel}</SheetDescription>
         </SheetHeader>
         <section><h3 className="font-bold mb-2">Hành động gần nhất</h3>
