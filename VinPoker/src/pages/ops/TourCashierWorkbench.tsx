@@ -939,7 +939,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
               <h3 className="font-semibold">Hoàn tiền lượt buy-in</h3>
               {!currentRefundRead || currentRefundRead.loading ? <p role="status" className="text-sm text-[#a9baae]">Đang kiểm tra trạng thái hoàn tiền…</p>
                 : currentRefundRead.error ? <p role="alert" className="text-sm text-rose-200">Không đọc được trạng thái hoàn tiền: {currentRefundRead.error}. Chưa thể thao tác; hãy tải lại.</p>
-                : !refund ? <><p className="text-xs text-[#a9baae]">Chỉ hoàn đúng khoản đã ghi trong sổ giao dịch. Khách ở hàng chờ, chưa có ghế/chip hoạt động, không cần Floor xác nhận.</p>
+                : !refund ? <><p className="text-xs text-[#a9baae]">Chỉ hoàn đúng khoản đã ghi trong sổ giao dịch. Không thể hoàn tiền khi lượt chơi này còn ghế hoặc chip đang hoạt động.</p>
                 <label className="block text-sm">Lý do
                   <input value={refundReason} onChange={(event) => setRefundReason(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#08120d] p-2" /></label>
                 <button type="button" disabled={busy || refundReason.trim().length < 8}
