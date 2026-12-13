@@ -2,6 +2,7 @@ import { act,fireEvent,render, screen,waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuyinReceiptSnapshot } from "@/components/tournament/seat/buyinReceipt";
 
+const readIntent=vi.hoisted(()=>vi.fn());
 const registration = vi.hoisted(() => ({
   bank_name: null as string | null,
   account_number: null as string | null,
@@ -19,7 +20,7 @@ vi.mock('sonner',()=>({toast:{success:cancel.success,error:cancel.error}}));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => auth }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: {storage:{from:()=>({upload:storage.upload,createSignedUrl:storage.signed})},from:()=>{const q={update:()=>q,eq:()=>q,select:()=>q,maybeSingle:()=>q,then:(resolve:(v:unknown)=>unknown,reject:(v:unknown)=>unknown)=>Promise.resolve(cancel.update()).then(resolve,reject)};return q;}, functions: { invoke: vi.fn(async () => ({
+  supabase: {rpc:readIntent,storage:{from:()=>({upload:storage.upload,createSignedUrl:storage.signed})},from:()=>{const q={update:()=>q,eq:()=>q,select:()=>q,maybeSingle:()=>q,then:(resolve:(v:unknown)=>unknown,reject:(v:unknown)=>unknown)=>Promise.resolve(cancel.update()).then(resolve,reject)};return q;}, functions: { invoke: vi.fn(async () => ({
     data: {
       registration_id: "registration-test", reference_code: "VINREGTEST", total_pay: 6_600_000,
       breakdown: { buy_in: 6_000_000, club_fee: 600_000 }, status: "pending",
@@ -85,6 +86,24 @@ describe("TournamentRegisterModal payment options", () => {
     expect(await screen.findByText('tournamentRegister.quoteTitle')).toBeInTheDocument();
     expect(screen.queryByText('tournamentRegister.totalPay')).toBeNull();expect(fetchBuyinReceipt).not.toHaveBeenCalled();
     expect(supabase.functions.invoke).toHaveBeenCalledWith('tournament-register',{body:{tournament_id:tour,registration_protocol:'v04',request_id:expect.any(String)}});
+  });
+  it.each([true,false])('reads an existing intent without invoking a registration writer (match %s)',async match=>{
+    auth.user={id:'11111111-1111-4111-8111-111111111111'};
+    const tour='22222222-2222-4222-8222-222222222222';
+    const intent={
+      ok:true,workflow:'v04_funding_v2',intent_id:'33333333-3333-4333-8333-333333333333',club_id:'44444444-4444-4444-8444-444444444444',
+      tournament_id:tour,player_id:auth.user.id,reference_code:'VINQ123456789ABC',quote_hash:'a'.repeat(32),
+      quote:{version:'v04-quote-v1',buy_in:500000,rake:50000,service_fee:10000,platform_fee:0,maximum_total:560000,discounted_total:510000},
+      status:'open',expires_at:'2099-01-01T00:00:00Z',accepted:false,received:0,applied:0,unallocated:0,returned_unallocated_amount:0,net_received:0,
+      registration_id:null,registration_status:null,free_rake_awarded:false,refund_status:null,refunded_amount:0,net_applied:0,admission_state:'not_committed',
+    };
+    readIntent.mockResolvedValue({data:intent,error:null});
+    const selected=match?intent.intent_id:'55555555-5555-4555-8555-555555555555';
+    render(<TournamentRegisterModal tournamentId={tour} tournamentName="TEST queue" open existingIntentId={selected} onClose={vi.fn()}/>);
+    if(match)await screen.findByText('tournamentRegister.quoteTitle');
+    else await screen.findByText(/Chưa xác minh được đăng ký/);
+    expect(supabase.rpc).toHaveBeenCalledWith('cashier_get_buyin_intent_v2',{p_intent_id:selected});
+    expect(supabase.functions.invoke).not.toHaveBeenCalled();
   });
   it('shows an unknown bootstrap result rather than spinning forever after a thrown transport',async()=>{
     vi.mocked(supabase.functions.invoke).mockRejectedValueOnce(new Error('network failed'));

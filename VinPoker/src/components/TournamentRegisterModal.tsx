@@ -50,6 +50,8 @@ type ErrorWithJsonContext = { context?: { json?: () => Promise<unknown> } };
 interface Props {
   tournamentId: string;
   tournamentName: string;
+  /** Resume via a read only. Never create a new request from this action. */
+  existingIntentId?: string;
   open: boolean;
   onClose: () => void;
   onCompleted?: () => void;
@@ -86,10 +88,10 @@ const useCountdown = (deadline: number) => {
 
 export const TournamentRegisterModal = (props: Props) => {
   const { user } = useAuth();
-  return <ScopedTournamentRegisterModal key={JSON.stringify([props.open, user?.id, props.tournamentId, props.mode ?? "register"])} {...props} />;
+  return <ScopedTournamentRegisterModal key={JSON.stringify([props.open, user?.id, props.tournamentId, props.mode ?? "register", props.existingIntentId])} {...props} />;
 };
 
-const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onClose, onCompleted, mode = "register" }: Props) => {
+const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, existingIntentId, open, onClose, onCompleted, mode = "register" }: Props) => {
   const { t } = useTranslation();
   const { user, session } = useAuth();
   const sessionEpoch = sessionReadEpoch(session);
@@ -148,6 +150,19 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
       setProofSubmitted(false);
       setLoading(true);
       try {
+      if (existingIntentId !== undefined) {
+        const {data,error}=await waitForManualPlayerResponse(supabase.rpc(
+          'cashier_get_buyin_intent_v2' as never,{p_intent_id:existingIntentId} as never));
+        if (!current()) return;
+        const parsed=buyinIntentReceipt.safeParse(data);
+        if (mode !== 'register' || error || !parsed.success || parsed.data.intent_id !== existingIntentId
+          || parsed.data.player_id !== userId || parsed.data.tournament_id !== tournamentId) {
+          setBootstrapError(registrationUnknown);
+          return;
+        }
+        setIntent(parsed.data);
+        return;
+      }
       if (mode === "register") registrationRequest.current ??= crypto.randomUUID();
       const { data, error } = await waitForManualPlayerResponse(supabase.functions.invoke(
         mode === "reentry" ? "tournament-reentry" : "tournament-register",
@@ -195,7 +210,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
       } finally { if (current()) setLoading(false); }
     })();
     return () => { mounted = false; };
-  }, [open, tournamentId, userId, mode]);
+  }, [open, tournamentId, userId, mode, existingIntentId]);
 
   // Polls only the read-only receipt endpoint while this payment dialog is open.
   // Do not call tournament-register again here: it can consume a free-rake slot.

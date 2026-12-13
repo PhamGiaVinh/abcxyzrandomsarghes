@@ -13,11 +13,14 @@ import { getTournamentPrice } from "@/lib/tournament";
 import { LiveStateBanner } from "@/components/LiveStateBanner";
 import { TournamentRegisterModal } from "@/components/TournamentRegisterModal";
 import { LivestreamPlayer } from "@/components/LivestreamPlayer";
+import {z} from "zod";
 import {fetchBuyinReceipt} from "@/components/tournament/seat/buyinReceipt";
 import {isPendingRegistrationRequest} from "@/components/tournament/seat/buyinReceiptCore";
 import { FEATURES } from "@/lib/featureFlags";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 
+
+const openRequest = z.object({player_id:z.string(),tournament_id:z.string(),intent_id:z.string().uuid().nullable()});
 
 function PendingRegistrationAction({registrationId,onOpen}:{registrationId:string;onOpen:()=>void}) {
   const {t:tr}=useTranslation();
@@ -78,6 +81,8 @@ const ScopedTournamentDetail = () => {
   const [loading, setLoading] = useState(true);
   const [submitting] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [openIntentId,setOpenIntentId]=useState<string|null>(null);
+  const [selectedIntentId,setSelectedIntentId]=useState<string|null>(null);
   const [myReg2, setMyReg2] = useState<any>(null);
   const [myReentry, setMyReentry] = useState<any>(null);   // pending re-entry reg (flag-gated)
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
@@ -116,6 +121,7 @@ const ScopedTournamentDetail = () => {
       ||typeof result.registration_count!=='number'||!Number.isSafeInteger(result.registration_count)||result.registration_count<0)throw new Error('registration_count_unavailable');
     setCount(result.registration_count);
     if (actorId) {
+      let hasRegistration=false;
       if (FEATURES.dynamicReentry) {
         // Re-entry ON: a player can hold a confirmed INITIAL reg AND a pending re-entry → scope each
         // (and only reference source_entry_id here, where STAGE B's column is guaranteed applied).
@@ -124,6 +130,7 @@ const ScopedTournamentDetail = () => {
           .eq("tournament_id", id!).eq("player_id", actorId)
           .is("source_entry_id", null)
           .in("status", ["pending", "confirmed"]).abortSignal(controller.signal).maybeSingle());
+        hasRegistration=!!r2;
         setMyReg2(r2);
         const { data: rr } = await read(supabase.from("tournament_registrations")
           .select("id, status").eq("tournament_id", id!).eq("player_id", actorId)
@@ -142,7 +149,17 @@ const ScopedTournamentDetail = () => {
           .eq("tournament_id", id!).eq("player_id", actorId)
           .in("status", ["pending", "confirmed"])
           .abortSignal(controller.signal).maybeSingle());
+        hasRegistration=!!r2;
         setMyReg2(r2);
+      }
+      if(hasRegistration){
+        setOpenIntentId(null);
+      }else{
+        const {data:request}=await read(supabase.rpc('get_my_open_buyin_intent_v1' as never,
+          {p_tournament_id:id} as never).abortSignal(controller.signal));
+        const verified=openRequest.parse(request);
+        if(verified.player_id!==actorId || verified.tournament_id!==id)throw new Error('intent_scope_mismatch');
+        setOpenIntentId(verified.intent_id);
       }
     }
     }catch{failed=true;if(current())setReadError(true);}
@@ -237,7 +254,7 @@ const ScopedTournamentDetail = () => {
         </div>
       )}
 
-      {!myReg2 && !myReentry && getTournamentPrice(t).hasDiscount && (
+      {!openIntentId && !myReg2 && !myReentry && getTournamentPrice(t).hasDiscount && (
         <Card className="p-4 border-success/30 bg-success/5">
           <p className="text-sm text-success font-semibold flex items-center gap-2">
             {tr("tournamentDetailPage.freeServicePromo", { n: getTournamentPrice(t).remainingSlots })}
@@ -284,6 +301,13 @@ const ScopedTournamentDetail = () => {
               </Button>
             ) : myReg2?.status === "pending" ? (
               <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} onOpen={openPending}/>
+            ) : openIntentId ? (
+              <Button size="lg" className="w-full" onClick={()=>{
+                setSelectedIntentId(openIntentId);
+                openPending();
+              }}>
+                {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
+              </Button>
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 <Button onClick={openChat} variant="outline" size="lg">
@@ -301,9 +325,10 @@ const ScopedTournamentDetail = () => {
       <TournamentRegisterModal
         tournamentId={t.id}
         tournamentName={t.name}
+        existingIntentId={selectedIntentId ?? undefined}
         open={registerOpen}
         mode={registerMode}
-        onClose={() => { setRegisterOpen(false); setRegisterMode("register"); load(); }}
+        onClose={() => { setRegisterOpen(false); setSelectedIntentId(null); setRegisterMode("register"); load(); }}
         onCompleted={() => load()}
       />
     </div>
