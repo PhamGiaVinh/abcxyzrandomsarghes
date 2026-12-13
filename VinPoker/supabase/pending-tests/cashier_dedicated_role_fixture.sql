@@ -8,10 +8,10 @@ BEGIN
  IF current_database()<>'postgres' OR current_user<>'postgres'
  OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
  OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='ad200000-0000-4000-8000-000000000002' AND name='Other tenant check-in TEST')
- OR jsonb_array_length(actors)<>3
- OR (SELECT count(DISTINCT a->>'userId') FROM jsonb_array_elements(actors) a)<>3
+ OR jsonb_array_length(actors)<>4
+ OR (SELECT count(DISTINCT a->>'userId') FROM jsonb_array_elements(actors) a)<>4
  OR (SELECT array_agg(a->>'role' ORDER BY a->>'role') FROM jsonb_array_elements(actors) a)
-    IS DISTINCT FROM ARRAY['floor','foreign_tracker','tracker']::text[]
+    IS DISTINCT FROM ARRAY['cashier','floor','foreign_tracker','tracker']::text[]
  THEN RAISE EXCEPTION 'dedicated_roles_owned_fixture_required'; END IF;
  FOR actor IN SELECT * FROM jsonb_to_recordset(actors) AS a(role text,"userId" uuid,"clubId" uuid,grantor uuid) LOOP
   IF actor."clubId" IS DISTINCT FROM (CASE WHEN actor.role='foreign_tracker'
@@ -26,19 +26,22 @@ BEGIN
    INSERT INTO public.profiles(user_id,display_name) VALUES(actor."userId",'Dedicated role TEST '||actor.role);
    IF actor.role='floor' THEN
     INSERT INTO public.club_floors(club_id,user_id,granted_by) VALUES(actor."clubId",actor."userId",actor.grantor);
+   ELSIF actor.role='cashier' THEN
+    INSERT INTO public.club_cashiers(club_id,user_id,granted_by) VALUES(actor."clubId",actor."userId",actor.grantor);
    ELSE
     INSERT INTO public.club_trackers(club_id,user_id,granted_by) VALUES(actor."clubId",actor."userId",actor.grantor);
    END IF;
   END IF;
   IF EXISTS(SELECT 1 FROM public.clubs WHERE owner_id=actor."userId")
   OR EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=actor."userId" AND role::text<>'player')
-  OR EXISTS(SELECT 1 FROM public.club_cashiers WHERE user_id=actor."userId")
+  OR (SELECT count(*) FROM public.club_cashiers WHERE user_id=actor."userId")<>(CASE WHEN actor.role='cashier' THEN 1 ELSE 0 END)
+  OR public.is_club_cashier(actor."userId",actor."clubId") IS DISTINCT FROM (actor.role='cashier')
   OR EXISTS(SELECT 1 FROM public.club_dealer_controls WHERE user_id=actor."userId")
   OR EXISTS(SELECT 1 FROM public.dealers WHERE user_id=actor."userId")
   OR (SELECT count(*) FROM public.club_floors WHERE user_id=actor."userId")<>(CASE WHEN actor.role='floor' THEN 1 ELSE 0 END)
-  OR (SELECT count(*) FROM public.club_trackers WHERE user_id=actor."userId")<>(CASE WHEN actor.role='floor' THEN 0 ELSE 1 END)
+  OR (SELECT count(*) FROM public.club_trackers WHERE user_id=actor."userId")<>(CASE WHEN actor.role IN ('tracker','foreign_tracker') THEN 1 ELSE 0 END)
   OR public.is_club_floor(actor."userId",actor."clubId") IS DISTINCT FROM (actor.role='floor')
-  OR public.is_club_tracker(actor."userId",actor."clubId") IS DISTINCT FROM (actor.role<>'floor')
+  OR public.is_club_tracker(actor."userId",actor."clubId") IS DISTINCT FROM (actor.role IN ('tracker','foreign_tracker'))
   THEN RAISE EXCEPTION 'dedicated_role_exclusivity_failed'; END IF;
  END LOOP;
 END $$;
