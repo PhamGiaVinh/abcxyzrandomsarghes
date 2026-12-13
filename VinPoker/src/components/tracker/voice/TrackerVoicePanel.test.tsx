@@ -1037,13 +1037,17 @@ describe("TrackerVoicePanel", () => {
 
   it("shows the live RMS meter and enables the bounded iPad mic test", async () => {
     const provider = new MockRealtimeTranscriptionProvider();
-    renderPanel(hookFixture(), provider);
+    const validate = vi.fn();
+    renderPanel(hookFixture(), provider,validate);
     expect(screen.getByRole("button", { name: "Kiểm tra mic 30 giây" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
     await screen.findByText("Microphone đã kết nối");
     act(() => provider.emitLevel(0.4));
     expect(screen.getByRole("meter", { name: "Mức tín hiệu microphone" })).toHaveAttribute("aria-valuenow", "40");
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra mic 30 giây" }));
+    act(()=>provider.emit("Ghế năm raise hai nghìn năm trăm",{final:true,id:"trial"}));
+    expect(await screen.findByText(/2.500 · Chỉ thử/)).toBeInTheDocument();
+    expect(validate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /Đang test 30s/ })).toBeDisabled();
     expect(screen.getByText("30s")).toBeInTheDocument();
   });

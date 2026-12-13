@@ -43,7 +43,11 @@ describe("HandEditPanel action amounts", () => {
     expect(screen.getByText(/Call phải thêm đúng 50/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Xem trước tính chip" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Xem lại & lưu" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button",{name:/Nhập lại từ #3/}));
+    expect(screen.getByText("Hành động · 2")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Undo bản sửa action/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Undo bản sửa action/ }));
+    fireEvent.click(screen.getByRole("button",{name:/#3.*call/i}));
     expect(screen.getByRole("spinbutton", { name: "Số chip action 3" })).toHaveValue(50);
   });
 

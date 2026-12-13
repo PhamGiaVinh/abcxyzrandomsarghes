@@ -288,9 +288,13 @@ function parseExplicitAmount(tokens: string[], start: number): number | null {
 
   let value = first.value * multiplier;
   if (!Number.isSafeInteger(value) || value <= 0) return null;
-  if (!MILLION_UNITS.has(unit)) return value;
-
   const tail = parseSmallNumber(tokens, first.next + 1);
+  if (!MILLION_UNITS.has(unit)) {
+    if (first.next + 1 === tokens.length) return value;
+    if (!tail.consumed || tail.next !== tokens.length || tail.value < 100 || tail.value > 999
+        || !Number.isSafeInteger(value + tail.value)) return NaN;
+    return value + tail.value;
+  }
   if (!tail.consumed) return value;
   const tailUnit = tokens[tail.next];
   if (multiplierForUnit(tailUnit) === 1_000) {
@@ -345,6 +349,7 @@ export function parseTrackerVoiceAmount(
   for (let start = 0; start < tokens.length; start += 1) {
     if (!isAmountStart(tokens[start])) continue;
     const explicit = parseExplicitAmount(tokens, start);
+    if (Number.isNaN(explicit)) return { value: null, raw, explicitUnit: true, ambiguous: true };
     if (explicit !== null) return { value: explicit, raw, explicitUnit: true, ambiguous: false };
 
     const numeric = numericTokenValue(tokens[start]);

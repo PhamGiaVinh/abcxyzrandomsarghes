@@ -31,6 +31,10 @@ describe("resettle manual-winner containment", () => {
     );
 
     expect(getByRole("button", { name: "Bổ sung dữ liệu & tính lại" })).toBeTruthy();
+    const ticket=getByRole("link",{name:"Tải phiếu đối soát"}).getAttribute("href")!;
+    const summary=JSON.parse(decodeURIComponent(ticket.split(",")[1]));
+    expect(summary).toMatchObject({blockedHand:"hand-8",status:"blocked",reason:"needs_manual_winner"});
+    expect(ticket).not.toContain("limitless");
     expect(container.textContent).toContain("không cho client tự chia pot");
     expect(container.textContent).not.toContain("Chọn người thắng");
     expect(container.textContent).not.toContain("Xác nhận đổi chip");

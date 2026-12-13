@@ -533,9 +533,14 @@ export async function computeAuthoritativeSettlement(
       const key = entryKey(player);
       const oldStart = chips(player.starting_stack, `${player.player_id}.starting_stack`);
       const oldEnd = chips(player.ending_stack ?? 0, `${player.player_id}.ending_stack`);
+      // An intervening chip count must be reconciled before carrying a correction forward.
+      if (oldDelta.has(key) && oldDelta.get(key) !== oldStart) {
+        throw new Error(`later_hand_state_divergence:${later.hand_number}`);
+      }
       const newStart = carry.get(key) ?? oldStart;
       const committed = laterContributions.get(player.player_id) ?? 0;
       if (committed > newStart) throw new Error(`later_hand_action_exceeds_stack:${later.hand_number}`);
+      if ((committed === oldStart) !== (committed === newStart)) throw new Error(`later_hand_state_divergence:${later.hand_number}`);
       const newEnd = newStart + (oldEnd - oldStart);
       if (newEnd < 0 || (oldEnd === 0) !== (newEnd === 0)) throw new Error(`later_hand_state_divergence:${later.hand_number}`);
       carry.set(key, newEnd);

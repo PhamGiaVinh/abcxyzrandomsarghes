@@ -1,3 +1,4 @@
+import {BreakCount} from "./BreakCount";
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
 // Racetrack variant of the standalone operator console (PR-B).
 //
@@ -86,11 +87,26 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
 
   // No table chosen → operator table picker (full screen).
   const appearance = useTournamentTableAppearance(hook.tournamentId);
+  if(hook.pendingEdit==="unavailable")return <section className="variance-ops p-5" role="alert">
+    <h2>Trình duyệt đang chặn lưu trữ phiên</h2>
+    <p>Cho phép lưu dữ liệu trang và tải lại trong chính tab này để kiểm tra yêu cầu sửa ván.</p>
+    <button className="min-h-12 rounded-lg border px-4" onClick={()=>window.location.reload()}>Tải lại</button>
+    <button className="min-h-12 px-4" onClick={hook.backToTableMap}>Về danh sách bàn</button>
+  </section>;
+  if(hook.pendingEdit)return <section className="variance-ops p-5" role="status">
+    <h2>{hook.tableName} · Hand #{hook.handNumber}</h2>
+    <p>{hook.editInFlight?"Đang xác minh bản sửa…":hook.editMessage||"Có bản sửa chưa xác minh."}</p>
+    <button className="min-h-12 rounded-lg border px-4" disabled={!!hook.editInFlight} onClick={()=>void hook.resolveEdit()}>
+      Kiểm tra kết quả và hủy yêu cầu chưa ghi
+    </button>
+  </section>;
   if(hook.tableId&&(hook.tableContextReadState==='loading'||hook.tableContextReadState==='error'))return <TableContextReadStatus
     state={hook.tableContextReadState} message={hook.tableSelectionNotice} onBack={hook.backToTableMap} onRetry={()=>{void hook.handleTableChange(hook.tableId);}}/>;
   if (!hook.tableId) {
     return (
       <div className="mx-auto max-w-3xl">
+        {hook.handoff&&hook.availableTables.filter(t=>t.lockedByOther&&t.lockHandId).map(t=>
+          <button className="min-h-12 rounded-lg bg-primary px-4 text-primary-foreground" key={t.id} onClick={()=>void hook.handoff?.(t.lockHandId!,t.id)}>Tiếp quản · {t.name} · {t.lockedByName}</button>)}
         <InputTableMap
           tables={hook.availableTables}
           activeTableId={null}
@@ -146,6 +162,8 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
   const guidedRegion = (() => {
     if (!hook.handStarted && !hook.orphanHand) {
       return (
+        <>
+        <BreakCount hook={hook} key={hook.recountScope}/>
         <SetupHandPanel
           handNumber={hook.handNumber}
           onHandNumberChange={hook.setHandNumber}
@@ -192,7 +210,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
               />
             ) : undefined
           }
-        />
+        /></>
       );
     }
     if (hook.isSummary) {
@@ -209,7 +227,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
           canSubmit={hook.reviewValid}
           showdownLayers={hook.showdownLayers}
           onSubmit={hook.handleSubmitHand}
-          onBack={hook.handleUndo}
+          onBack={hook.enqueueUndo}
           backLabel="Hoàn tác hành động cuối"
           backDisabled={!hook.canUndo}
           submitting={disabled}
@@ -349,7 +367,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
           view={hook.actorViewData}
           disabled={disabled || !hook.actorViewData}
           onIntent={onIntent}
-          onUndo={hook.handleUndo}
+          onUndo={hook.enqueueUndo}
         />
       );
     }
@@ -469,7 +487,11 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
       <div className="space-y-2">
         {guidedRegion}
         {hook.handStarted && !hook.isSummary && (
-          <HandRepairControls key={hook.handId} hook={hook} disabled={disabled} />
+          <>
+            {hook.transferred&&<p role="status">Floor đang giữ bàn · Chỉ xem</p>}
+            {hook.handoff&&<button className="min-h-12 rounded border px-4" disabled={disabled} onClick={()=>void hook.handoff?.(hook.handId!,hook.tableId!,true)}>Trả lại bàn</button>}
+            <HandRepairControls key={hook.handId} hook={hook} disabled={disabled} />
+          </>
         )}
         {hook.handStarted && !hook.isSummary && hook.blindLevelChanged && (
           <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-[11px] text-blue-300">
@@ -528,7 +550,10 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
 
   // LOG
   const logBlock = <OperatorActionLog actions={hook.actions} communityCards={hook.communityCards} />;
-  const voiceBlock = FEATURES.trackerVoiceInput ? <TrackerVoicePanelGate hook={hook} compact={FEATURES.trackerTabletLayout} /> : null;
+  const voiceGate = FEATURES.trackerVoiceInput ? <TrackerVoicePanelGate hook={hook} compact={FEATURES.trackerTabletLayout} /> : null;
+  const voiceBlock = hook.isReadOnly
+    ? <p>Chỉ xem · Mic nhập lệnh đã tắt.</p>
+    : voiceGate ?? <p>Voice chưa bật. Chọn Kiểm tra mic để thử thiết bị.</p>;
 
   // A4: flag ON → at ≥xl the felt sits in a LEFT column and the guided region + log in a
   // fixed RIGHT column (both visible without scrolling); below xl it's the single column.

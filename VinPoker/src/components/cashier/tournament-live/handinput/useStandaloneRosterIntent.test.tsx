@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 const mock = vi.hoisted(() => ({ rpc: vi.fn(), error: vi.fn(),info:vi.fn(), staleOrphan: false, currentOrphan: false,
  getUser:vi.fn(), invoke:vi.fn(), warning:vi.fn(),deadBlind:false,resumeDeadBlind:false,previousVoided:false,lineageMissing:false,
- resumeSb:6 as number|null,resumeBb:7 as number|null,undoReads:false,bbAnte:false,blindsWritten:false,
+ resumeSb:6 as number|null,resumeBb:7 as number|null,lastRow:{} as Record<string,unknown>,undoReads:false,bbAnte:false,blindsWritten:false,
  listeners: [] as Array<(event:string,session:{user:{id:string}}|null)=>void>,
  resumeReads: [] as Record<string, unknown>[] }));
 vi.mock("sonner", () => ({ toast: { error: mock.error, success: vi.fn(), info: mock.info,warning:mock.warning } }));
@@ -45,7 +45,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   const chain: any = { then: (resolve: any) => Promise.resolve(result).then(resolve),
    maybeSingle: async () => ({ data: table === "tournaments" ? { id: "tour", club_id:"club" }
     :table==='tournament_hands'&&mock.resumeDeadBlind?{id:'current-hand',hand_number:5,button_seat:5,status:'in_progress',is_voided:false,source_revision:7}
-    :table==='hand_actions'&&mock.undoReads?{id:'last-action'}
+    :table==='hand_actions'&&mock.undoReads?{id:'last-action',...mock.lastRow}
     :table==='tournament_hands'&&mock.deadBlind&&!filters.status?{id:'previous',button_seat:4,status:'completed',is_voided:mock.previousVoided}
     : table === "tournament_hands" && mock.staleOrphan && filters.status === "in_progress"
       && filters.table_session_id !== "session-a"
@@ -101,7 +101,9 @@ async function prepareUndo(reply:(body:Record<string,unknown>)=>unknown,record=t
   await act(async()=>h.result.current.handleTableChange('a'));
   await waitFor(()=>expect(h.result.current.handStarted).toBe(true));
   if(record){act(()=>h.result.current.handleDockAction('call'));
-    await waitFor(()=>expect(h.result.current.canUndo).toBe(true));}
+    await waitFor(()=>expect(h.result.current.canUndo).toBe(true));
+    const last=h.result.current.actions.at(-1)!;
+    mock.lastRow={...last,entry_number:1,action_amount:last.amount};}
   return h;
 }
 const undoReceipt=(body:Record<string,unknown>,duplicate=false)=>({status:'success',data:{ok:true,duplicate,operation:'undo_open_hand',
@@ -388,6 +390,13 @@ describe("actual roster hook intent", () => {
   expect(h.result.current.canUndo).toBe(true);
   expect(h.result.current.actionSyncBlocked).toBe(true);
   expect(sessionStorage.getItem('tracker-undo:tour:current-hand')).not.toBeNull();
+ });
+ it('stops queued taps at the forced blinds after a confirmed undo',async()=>{
+  const h=await prepareUndo(body=>undoReceipt(body));
+  act(()=>{for(let i=0;i<3;i++)h.result.current.enqueueUndo()});
+  await waitFor(()=>expect(h.result.current.canUndo).toBe(false));
+  await waitFor(()=>expect(h.result.current.undoQueued).toBe(0));
+  expect(h.result.current.actions).toHaveLength(1);
  });
  it.each([false,true])('restores the local snapshot only on exact confirmed undo receipt duplicate=%s',async(duplicate)=>{
   const h=await prepareUndo(body=>undoReceipt(body,duplicate));

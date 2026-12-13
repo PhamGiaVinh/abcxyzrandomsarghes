@@ -266,6 +266,12 @@ describe("authoritative settlement computation", () => {
       action("hand-9", "h9-a1", "limitless", "bet", 100, 1),
       action("hand-9", "h9-a2", "kayhan", "call", 100, 2),
     ];
+    const changed = structuredClone(input);
+    const breakCount = structuredClone(input);
+    breakCount.players[breakCount.players.length - 1].starting_stack += 1000;
+    await expect(computeAuthoritativeSettlement(breakCount)).rejects.toThrow("later_hand_state_divergence:9");
+    changed.actions[changed.actions.length - 2].action_amount = 8_700_000;
+    await expect(computeAuthoritativeSettlement(changed)).rejects.toThrow("later_hand_state_divergence:9");
     const result = await computeAuthoritativeSettlement(input);
     expect(result.handChanges).toEqual(expect.arrayContaining([
       expect.objectContaining({ hand_id: "hand-9", player_id: "limitless", starting_stack: 8_700_000, ending_stack: 8_600_000 }),

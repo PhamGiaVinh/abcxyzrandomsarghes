@@ -207,19 +207,28 @@ Deno.serve(async (req) => {
     if (body.expected_actor_id !== undefined && body.expected_actor_id !== authData.user.id) {
       return publicFailure(req, "actor_context_changed", 409);
     }
+    async function tableAccess() {
+      if (Deno.env.get("TRACKER_SESSION_CORRECTIONS") !== "true") return false;
+      const { data, error } = await user.rpc("variance_history_access", { p_tournament: tournamentId, p_hand: handId });
+      return !error && data === true;
+    }
     if (receiptMode) {
+      let sessionReceipt = false;
       if (body.expected_actor_id !== authData.user.id) return publicFailure(req, "actor_context_changed", 409);
       try {
         const { data, error } = await user.rpc("authorize_tournament_live_resettle", { p_tournament_id: tournamentId });
         if (error || typeof data !== "boolean") return publicFailure(req, "authorization_unavailable", 503);
-        if (!data) return publicFailure(req, "actor_not_authorized", 403);
+        if (!data) {
+          sessionReceipt = await tableAccess();
+          if (!sessionReceipt) return publicFailure(req, "actor_not_authorized", 403);
+        }
       } catch { return publicFailure(req, "authorization_unavailable", 503); }
       // A past receipt may outlive the latest-hand UAT scope. This read grants no
       // correction capability and does not claim that its proof is still current.
       const service = createClient(url, serviceKey);
       try {
         if (mode === "resolve") {
-          const { data: resolution, error } = await service.rpc("resolve_tracker_correction_intent_v1", {
+          const { data: resolution, error } = await service.rpc(sessionReceipt ? "variance_history_resolve" : "resolve_tracker_correction_intent_v1", {
             p_hand_id: handId, p_tournament_id: tournamentId, p_actor_user_id: authData.user.id, p_idempotency_key: idempotencyKey,
             p_expected_source_revision: body.expected_source_revision, p_expected_source_chain_hash: text(body.expected_source_chain_hash),
             p_expected_outcome_hash: text(body.expected_outcome_hash), p_expected_request_hash: text(body.expected_request_hash),
@@ -274,29 +283,44 @@ Deno.serve(async (req) => {
     if (!authorizationReceipt || typeof authorizationReceipt.ok !== "boolean") {
       return publicFailure(req, "authorization_unavailable", 503);
     }
+    const sessionCorrection = authorizationReceipt.ok !== true &&
+      ["actor_not_authorized", "uat_capability_disabled", "later_hand_scope_not_supported"].includes(text(authorizationReceipt.error)) &&
+      await tableAccess();
+    if (sessionCorrection) authorizationReceipt = {ok: true, scope: "variance_session"};
     if (authorizationReceipt.ok !== true) {
       return publicFailure(req, text(authorizationReceipt?.error) || "actor_not_authorized", 403);
     }
 
     if (!edit || !expectedEndingStacks) return publicFailure(req, "invalid_hand_correction_intent", 400);
     const service = createClient(url, serviceKey);
-    const { data: hands, error: handError } = await service.from("tournament_hands")
-      .select("*")
+    const { data: hands, error: handError, count: handCount } = await service.from("tournament_hands")
+      .select("*", {count:"exact"})
       .eq("tournament_id", tournamentId).eq("is_voided", false).order("hand_number").order("id");
     if (handError) throw handError;
+    if (sessionCorrection && handCount !== hands?.length) return publicFailure(req,"incomplete_chain",409);
     const allHands = (hands ?? []) as SettlementDbHand[];
     const targetIndex = allHands.findIndex((hand) => hand.id === handId);
     if (targetIndex < 0) return publicFailure(req, "target_hand_not_found", 404);
     const chain = allHands.slice(targetIndex);
+    let epoch: number | undefined;
+    if(sessionCorrection){
+      const {data,error}=await service.from("table_sessions").select("control_epoch")
+        .eq("id",hands![targetIndex].table_session_id).eq("tournament_id",tournamentId).single();
+      if(error || !Number.isSafeInteger(data?.control_epoch))return publicFailure(req,"authorization_unavailable",503);
+      epoch=data!.control_epoch;
+    }
     const ids = chain.map((hand) => hand.id);
-    const [{ data: players, error: playerError }, { data: actions, error: actionError }, { data: liveStacks, error: stackError }, { data: source, error: sourceError }, { data: priorOutcome, error: outcomeError }] = await Promise.all([
-      service.from("hand_players").select("hand_id,player_id,entry_number,seat_number,starting_stack,ending_stack,hole_cards,is_eliminated").in("hand_id", ids),
-      service.from("hand_actions").select("id,hand_id,player_id,entry_number,street,action_type,action_amount,action_order").in("hand_id", ids).order("action_order").order("id"),
-      service.from("tournament_chip_counts").select("player_id,entry_number,chip_count").eq("tournament_id", tournamentId),
+    const [{ data: players, error: playerError, count: playerCount }, { data: actions, error: actionError, count: actionCount }, { data: liveStacks, error: stackError, count: stackCount }, { data: source, error: sourceError }, { data: priorOutcome, error: outcomeError }] = await Promise.all([
+      service.from("hand_players").select("hand_id,player_id,entry_number,seat_number,starting_stack,ending_stack,hole_cards,is_eliminated", {count:"exact"}).in("hand_id", ids),
+      service.from("hand_actions").select("id,hand_id,player_id,entry_number,street,action_type,action_amount,action_order", {count:"exact"}).in("hand_id", ids).order("action_order").order("id"),
+      service.from("tournament_chip_counts").select("player_id,entry_number,chip_count", {count:"exact"}).eq("tournament_id", tournamentId),
       service.rpc("get_tournament_settlement_source_hash", { p_hand_id: handId }),
       service.from("tournament_settlement_outcomes").select("settlement_revision").eq("hand_id", handId).order("settlement_revision", { ascending: false }).limit(1),
     ]);
     if (playerError || actionError || stackError || sourceError || outcomeError) throw playerError || actionError || stackError || sourceError || outcomeError;
+    if (sessionCorrection && (players?.length !== playerCount || actions?.length !== actionCount || liveStacks?.length !== stackCount)) {
+      return publicFailure(req,"incomplete_chain",409);
+    }
     const settlementSource = normalizeSettlementSourceRpcResult(source);
     const priorRevision = Number((priorOutcome ?? [])[0]?.settlement_revision ?? 0);
     if (!Number.isSafeInteger(priorRevision) || priorRevision < 0) throw new Error("invalid_prior_settlement_revision");
@@ -311,7 +335,7 @@ Deno.serve(async (req) => {
         actions: (actions ?? []) as SettlementDbAction[],
         liveStacks: (liveStacks ?? []) as { player_id: string; entry_number: number; chip_count: number }[],
         edit,
-        actor: { userId: authData.user.id, role: "club_owner_or_admin" },
+        actor: { userId: authData.user.id, role: sessionCorrection ? "table_operator" : "club_owner_or_admin" },
         sourceRevisionOverride: settlementSource.sourceRevision,
         sourceChainHashOverride: settlementSource.sourceChainHash,
         settlementRevisionOverride: priorRevision + 1,
@@ -326,6 +350,7 @@ Deno.serve(async (req) => {
       assertExpectedTargetEndingStacks({ expected: expectedEndingStacks, targetPlayers, outcome: result.privateOutcome });
 
       const requestHash = await sha256Hex(canonicalJsonV1({
+        ...(sessionCorrection ? {epoch} : {}),
         contract: "tracker-hand-correction-commit-v1", tournamentId, handId, actorUserId: authData.user.id,
         sourceRevision: result.privateOutcome.sourceRevision, sourceChainHash: result.privateOutcome.sourceChainHash,
         outcomeHash: result.privateOutcome.outcomeHash, correctionReason, expectedEndingStacks, edit: result.persistedEdit,
@@ -344,13 +369,14 @@ Deno.serve(async (req) => {
         target_ending_stacks: redactedTargetEndingStacks({ targetPlayers, outcome: result.privateOutcome }),
       };
       if (mode === "preview") return jsonResp(req, preview);
-      if (body.expected_source_revision !== preview.source_revision
+      if ((sessionCorrection && body.expected_request_hash !== requestHash) || body.expected_source_revision !== preview.source_revision
         || body.expected_source_chain_hash !== preview.source_chain_hash
         || body.expected_outcome_hash !== preview.outcome_hash) {
         return publicFailure(req, "stale_correction_preview");
       }
 
-      const { data: receipt, error: commitError } = await service.rpc("commit_tracker_hand_correction_outcome", {
+      const { data: receipt, error: commitError } = await service.rpc(sessionCorrection ? "variance_history_commit" : "commit_tracker_hand_correction_outcome", {
+        ...(sessionCorrection ? {p_epoch: epoch} : {}),
         p_hand_id: handId,
         p_actor_user_id: authData.user.id,
         p_expected_source_revision: result.privateOutcome.sourceRevision,

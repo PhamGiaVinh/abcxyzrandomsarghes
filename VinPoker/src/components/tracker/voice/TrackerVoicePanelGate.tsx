@@ -32,10 +32,10 @@ function TrackerVoiceScopedGate({ hook, compact }: { hook: StandaloneHandInput; 
 
   const refresh = useCallback(async () => {
     const requestId = ++requestSequence.current;
-    setRuntime(null);
     setErrorCode(null);
 
     if (!hook.tournamentTableId) {
+      setRuntime(null);
       setLoading(false);
       return;
     }
@@ -50,6 +50,7 @@ function TrackerVoiceScopedGate({ hook, compact }: { hook: StandaloneHandInput; 
       setRuntime(nextRuntime);
     } catch (error) {
       if (requestId !== requestSequence.current) return;
+      setRuntime(null);
       setErrorCode(error instanceof Error ? error.message : "unknown");
     } finally {
       if (requestId === requestSequence.current) setLoading(false);
@@ -68,7 +69,7 @@ function TrackerVoiceScopedGate({ hook, compact }: { hook: StandaloneHandInput; 
   }, [refresh]);
 
   if (isTrackerVoiceUiEnabled(runtime)) {
-    return <TrackerVoicePanel hook={hook} compact={compact} />;
+    return <TrackerVoicePanel confirmOnly hook={hook} compact={compact} />;
   }
 
   return (
