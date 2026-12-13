@@ -76,3 +76,11 @@ describe("TrackerRacetrack liveBetChips + dealerFix gating", () => {
     expect(on).not.toContain("top:16%");
   });
 });
+
+it("renders only dealt community cards",()=>{
+  for(const cards of [["","","","",""],["8♠","3♦","9♥","",""]]){
+    const el=document.createElement("div");
+    el.innerHTML=renderToStaticMarkup(<TrackerRacetrack {...base} rich boardCards={cards}/>);
+    expect(el.querySelector('[data-testid="board-cards"]')?.children.length).toBe(cards.filter(Boolean).length);
+  }
+});

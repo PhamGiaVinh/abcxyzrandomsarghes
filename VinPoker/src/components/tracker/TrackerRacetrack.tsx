@@ -569,7 +569,7 @@ export function TrackerRacetrack({
         )}
         </>}
         <div data-testid="board-cards" className="mx-auto mt-2.5 flex w-fit justify-center gap-1.5">
-          {(unified ? Array.from({ length: 5 }, (_, i) => boardCards[i]) : boardCards).map((card, i) =>
+          {boardCards.filter(Boolean).map((card, i) =>
             rich || unified ? (
               <PokerCard key={i} card={card || null} size="md" style={unified ? sharedSizes.board : boardCardStyle} />
             ) : (

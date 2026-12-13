@@ -75,6 +75,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
   const [input, setInput] = useState<"manual" | "voice" | "test">("manual");
   const tracker = trackerAllowed && !normal;
   const turnKey = `${hook.handId}:${hook.currentStreet}:${hook.engineActor?.player_id}:${hook.actions.length}`;
+  const recent = hook.actions.filter(a => !a.action_type.startsWith("post_")).slice(-3);
   const showActor = tracker && !hook.isReadOnly && hook.handStarted && hook.showActionStep && hook.engineActor;
   return <div className="dealer-cockpit variance-ops">
     <header className="dealer-cockpit-header">{header}</header>
@@ -96,8 +97,8 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
         <div>{progress}</div>
         <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(null) : felt}</div>
         {board}
-        {tracker && hook.handStarted && <div className="dealer-recent">
-          {hook.actions.slice(-3).map((a,i)=><span key={i}>G{a.seat_number} · {a.action_type} {a.amount>0?a.amount.toLocaleString('vi'):''}</span>)}
+        {tracker && hook.handStarted && recent.length > 0 && <div className="dealer-recent">
+          {recent.map((a,i)=><span key={i}>G{a.seat_number} · {a.action_type} {a.amount>0?a.amount.toLocaleString('vi'):''}</span>)}
         </div>}
         {typeof felt !== "function" && showActor && <div className="text-center">
           <p className="text-xs text-amber-100">Ghế {hook.engineActor!.seat_number} · {hook.playerName(hook.engineActor!.player_id)}</p>
@@ -111,7 +112,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
             <span>Stack {hook.actorPlayer.current_stack.toLocaleString('vi')} · Call {(hook.actorViewData?.toCall??0).toLocaleString('vi')}</span>
           </div>}
           {guided}
-          {hook.handStarted && hook.actions.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Chưa có bước để hoàn tác. Dùng Sửa lỗi để kiểm tra lịch sử ván.</p>}
+          {hook.handStarted && recent.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Chưa có bước để hoàn tác. Dùng Sửa lỗi để kiểm tra lịch sử ván.</p>}
         </> : <><DealerShotClock turnKey={turnKey} active={false} playerLabel="Dealer điều khiển đồng hồ" />
           <div className="dealer-normal-note"><h2>Chế độ thường</h2><p>Sử dụng đồng hồ cho bàn. Chọn Tracker khi Floor đã cấp quyền để nhập diễn biến hand.</p></div></>}
         {tracker && <details className="dealer-log"><summary>Nhật ký thao tác</summary>{log}</details>}
