@@ -35,7 +35,7 @@ describe("HandEditPanel action amounts", () => {
     expect(screen.getByText(/Pot đã lưu:/)).toHaveTextContent("100");
   });
   it("shows the exact call requirement and prevents an invalid action correction", () => {
-    render(<HandEditPanel {...props} />);
+    render(<HandEditPanel {...props} initialActionOrder={3} />);
 
     expect(screen.getByText(/Call hợp lệ: thêm 50/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("spinbutton", { name: "Số chip action 3" }), { target: { value: "25" } });
@@ -43,6 +43,8 @@ describe("HandEditPanel action amounts", () => {
     expect(screen.getByText(/Call phải thêm đúng 50/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Xem trước tính chip" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Xem lại & lưu" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Undo bản sửa action/ }));
+    expect(screen.getByRole("spinbutton", { name: "Số chip action 3" })).toHaveValue(50);
   });
 
   it("labels a missing recorded pot without showing a verified zero", () => {

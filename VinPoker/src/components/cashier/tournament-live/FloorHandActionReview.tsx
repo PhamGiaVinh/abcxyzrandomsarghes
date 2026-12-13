@@ -63,7 +63,7 @@ export function FloorHandActionReview({ handNumber, tableName, potSize, buttonSe
   const recordedPot = potSize === null ? "Chưa có dữ liệu" : potSize.toLocaleString("vi-VN");
 
   return (
-    <section className="space-y-3 rounded-xl border border-emerald-500/30 bg-[#0e1715] p-3 text-zinc-100 sm:p-4" aria-label="Xem toàn bộ action của hand">
+    <section className="variance-review space-y-3 rounded-xl border border-emerald-500/30 bg-[#0e1715] p-3 text-zinc-100 sm:p-4" aria-label="Xem toàn bộ action của hand">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[11px] uppercase tracking-[0.2em] text-emerald-300">Floor · kiểm tra hand</p>
@@ -122,6 +122,7 @@ export function FloorHandActionReview({ handNumber, tableName, potSize, buttonSe
           return (
             <div key={action.action_order}>
               {streetChanged && <h4 className="pb-1 pt-2 text-xs font-semibold uppercase tracking-widest text-emerald-300">{streetNames[action.street] ?? action.street}</h4>}
+              <div className="flex items-center gap-1">
               <button
                 type="button"
                 aria-pressed={active}
@@ -133,6 +134,9 @@ export function FloorHandActionReview({ handNumber, tableName, potSize, buttonSe
                 <strong className="shrink-0 text-xs text-emerald-100">{actionText(action)}</strong>
                 <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" />
               </button>
+              {canEdit&&!isVoided&&<button type="button" aria-label={'Sửa bước '+action.action_order}
+                className="variance-edit" onClick={()=>onEditAction(action.action_order)}>Sửa</button>}
+              </div>
             </div>
           );
         })}

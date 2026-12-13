@@ -176,7 +176,7 @@ const AdminStaking = () => {
         {/* ============ NHÓM 1: VẬN HÀNH ============ */}
         <TabsContent value="ops" className="mt-4">
           <Tabs value={opsTab} onValueChange={setOpsTab}>
-            <TabsList className="flex flex-wrap w-full max-w-5xl gap-1">
+            <TabsList className="flex h-auto flex-wrap w-full max-w-5xl gap-1">
               <TabsTrigger value="counter"><ScanLine className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabCounter")}</TabsTrigger>
               <TabsTrigger value="pending"><CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabPending")}</TabsTrigger>
               <TabsTrigger value="tournament_regs"><CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> Đăng ký giải</TabsTrigger>
@@ -201,7 +201,7 @@ const AdminStaking = () => {
         {/* ============ NHÓM 3: LỊCH SỬ ============ */}
         <TabsContent value="history" className="mt-4">
           <Tabs value={historyTab} onValueChange={setHistoryTab}>
-            <TabsList className="flex flex-wrap gap-1">
+            <TabsList className="flex h-auto flex-wrap gap-1">
               <TabsTrigger value="confirm"><ScrollText className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabHistory")}</TabsTrigger>
               {isAdmin && <TabsTrigger value="audit"><ScrollText className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabAudit")}</TabsTrigger>}
             </TabsList>
@@ -214,7 +214,7 @@ const AdminStaking = () => {
         {isAdmin && (
           <TabsContent value="config" className="mt-4">
             <Tabs value={configTab} onValueChange={setConfigTab}>
-              <TabsList className="flex flex-wrap gap-1">
+              <TabsList className="flex h-auto flex-wrap gap-1">
                 <TabsTrigger value="banks"><Landmark className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabBanks")}</TabsTrigger>
                 <TabsTrigger value="fees"><Wallet className="w-3.5 h-3.5 mr-1.5" /> {t("stakingAdmin.tabFees")}</TabsTrigger>
                 <TabsTrigger value="revenue"><Wallet className="w-3.5 h-3.5 mr-1.5" /> Doanh thu phí</TabsTrigger>
@@ -1725,9 +1725,9 @@ const ReleaseTab = ({ currentUserId, isSuperAdmin, cashierOnlyUserId }: { curren
 
   return (
     <>
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
         <p className="text-sm text-muted-foreground">{t("stakingAdmin.release.summary", { n: rows.length })}</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={() => exportToExcel(
             rows,
             [

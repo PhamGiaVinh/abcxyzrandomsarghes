@@ -1,3 +1,4 @@
+import "@/components/tracker/varianceOps.css";
 // Standalone operator Hand Input console — route `/tracker/hand-input`.
 //
 // A full-screen floor-control surface (mockup) that REUSES the engine-mode write
@@ -26,7 +27,7 @@ import {
  * Shares the SAME embeddable console as the operator "Nhập hand" tab (no drift). */
 function ConsoleInner({ tournamentId }: { tournamentId: string }) {
   return (
-    <div className="container mx-auto p-3 md:p-6">
+    <div className="variance-ops container mx-auto p-3 md:p-6">
       <HandInputConsole tournamentId={tournamentId} />
     </div>
   );

@@ -8,6 +8,9 @@ import type { CapabilityState } from "@/hooks/accountant/useAccountantCapabiliti
  * a transient network problem (never inferred from empty data).
  */
 export function PendingDbNotice({ state }: { state: CapabilityState }) {
+  if (state === "loading") {
+    return <p role="status" className="p-5 text-[13px] text-muted-foreground">Đang kiểm tra quyền kế toán…</p>;
+  }
   if (state === "not_installed") {
     return (
       <Card className="p-5 border-warning/40 bg-warning/10 text-[13px] text-warning flex items-start gap-2.5">

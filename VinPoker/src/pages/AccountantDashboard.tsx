@@ -77,9 +77,9 @@ export default function AccountantDashboard() {
               <Calculator className="w-6 h-6" />
               Đối soát
             </h1>
-            <Badge variant="outline" className="text-[10px]">
+            {activeClub && <Badge variant="outline" className="text-[10px]">
               {activeClub?.role === "accountant" ? "KẾ TOÁN CLB" : activeClub?.role === "owner" ? "CHỦ CLB" : "ADMIN"}
-            </Badge>
+            </Badge>}
           </div>
           <p className="text-[12px] text-muted-foreground max-w-2xl">
             Chọn CLB, đối chiếu lương và chi phí, rồi gửi chủ CLB duyệt.
@@ -103,87 +103,98 @@ export default function AccountantDashboard() {
         )}
       </header>
 
-      {clubsQuery.isError && <PendingDbNotice state="network_error" />}
-      <Tabs key={JSON.stringify([user.id, activeClubId, activeClub?.role])} defaultValue="salary" className="space-y-4">
-        <TabsList className="flex flex-wrap h-auto">
-          <TabsTrigger value="salary" className="gap-1.5">
-            <Wallet className="w-4 h-4" />
-            Bảng lương
-          </TabsTrigger>
-          <TabsTrigger value="expenses" className="gap-1.5">
-            <ReceiptText className="w-4 h-4" />
-            Sổ chi phí
-          </TabsTrigger>
-          <TabsTrigger value="report" className="gap-1.5">
-            <BarChart3 className="w-4 h-4" />
-            Báo cáo
-          </TabsTrigger>
-        </TabsList>
+      {clubsQuery.isError ? (
+        <p role="alert">Không tải được danh sách CLB. Vui lòng thử lại.</p>
+      ) : clubsQuery.isPaused ? (
+        <p role="status">Đang chờ kết nối để tải danh sách CLB.</p>
+      ) : !clubsQuery.data ? (
+        <p role="status">Đang tải danh sách CLB…</p>
+      ) : !activeClub ? (
+        <p role="status">{clubs.length
+          ? "CLB đã chọn không còn trong danh sách. Vui lòng chọn CLB khác."
+          : "Chưa có CLB nào trong danh sách kế toán."}</p>
+      ) : (
+        <Tabs key={JSON.stringify([user.id, activeClubId, activeClub?.role])} defaultValue="salary" className="space-y-4">
+          <TabsList className="flex flex-wrap h-auto">
+            <TabsTrigger value="salary" className="gap-1.5">
+              <Wallet className="w-4 h-4" />
+              Bảng lương
+            </TabsTrigger>
+            <TabsTrigger value="expenses" className="gap-1.5">
+              <ReceiptText className="w-4 h-4" />
+              Sổ chi phí
+            </TabsTrigger>
+            <TabsTrigger value="report" className="gap-1.5">
+              <BarChart3 className="w-4 h-4" />
+              Báo cáo
+            </TabsTrigger>
+          </TabsList>
 
-        <TabsContent value="salary" className="space-y-3">
-          <details onToggle={event => setShowStaffSettings(event.currentTarget.open)} className="rounded-lg border border-border p-3">
-            <summary className="cursor-pointer text-sm font-medium">Danh sách nhân viên và mức lương</summary>
-            {showStaffSettings && (activeClub && staffAvailable
-              ? <StaffDirectoryManager key={activeClub.id} clubId={activeClub.id} />
-              : <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />)}
-          </details>
-          <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
-            {(["staff", "dealer"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => setSalaryView(v)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
-                  salaryView === v ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {v === "staff" ? <Wallet className="w-3.5 h-3.5" /> : <Table2 className="w-3.5 h-3.5" />}
-                {v === "staff" ? "Nhân viên" : "Dealer"}
-              </button>
-            ))}
-          </div>
+          <TabsContent value="salary" className="space-y-3">
+            <details onToggle={event => setShowStaffSettings(event.currentTarget.open)} className="rounded-lg border border-border p-3">
+              <summary className="cursor-pointer text-sm font-medium">Danh sách nhân viên và mức lương</summary>
+              {showStaffSettings && (activeClub && staffAvailable
+                ? <StaffDirectoryManager key={activeClub.id} clubId={activeClub.id} />
+                : <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />)}
+            </details>
+            <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
+              {(["staff", "dealer"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setSalaryView(v)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
+                    salaryView === v ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {v === "staff" ? <Wallet className="w-3.5 h-3.5" /> : <Table2 className="w-3.5 h-3.5" />}
+                  {v === "staff" ? "Nhân viên" : "Dealer"}
+                </button>
+              ))}
+            </div>
 
-          {salaryView === "staff" ? (
-            activeClub && staffAvailable ? (
-              <StaffSalaryChot embedded scopedClubId={activeClub.id} />
+            {salaryView === "staff" ? (
+              activeClub && staffAvailable ? (
+                <StaffSalaryChot embedded scopedClubId={activeClub.id} />
+              ) : (
+                <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
+              )
+            ) : activeClub && dealerAvailable ? (
+              <DealerPayrollTab
+                clubIds={[activeClub.id]}
+                clubs={[{ id: activeClub.id, name: activeClub.name }]}
+                showShiftReviews
+                hideApprovalActions={hideApprovalActions}
+              />
             ) : (
               <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
-            )
-          ) : activeClub && dealerAvailable ? (
-            <DealerPayrollTab
-              clubIds={[activeClub.id]}
-              clubs={[{ id: activeClub.id, name: activeClub.name }]}
-              showShiftReviews
-              hideApprovalActions={hideApprovalActions}
-            />
-          ) : (
-            <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
-          )}
-        </TabsContent>
+            )}
+          </TabsContent>
 
-        <TabsContent value="expenses">
-          {activeClub && expensesAvailable ? (
-            <ClubExpenses embedded scopedClubId={activeClub.id} />
-          ) : (
-            <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
-          )}
-        </TabsContent>
+          <TabsContent value="expenses">
+            {activeClub && expensesAvailable ? (
+              <ClubExpenses embedded scopedClubId={activeClub.id} />
+            ) : (
+              <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
+            )}
+          </TabsContent>
 
-        <TabsContent value="report" className="space-y-3">
-          {activeClub && financeAvailable ? (
-            <AccountantFinanceTab clubId={activeClubId} />
-          ) : (
-            <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
-          )}
-      {activeClub && fnbAvailable && (
-        <details key={activeClub.id} onToggle={event => setShowFnbDetails(event.currentTarget.open)} className="rounded-lg border border-border p-3">
-          <summary className="cursor-pointer text-sm font-medium">Chi tiết bán hàng F&amp;B</summary>
-          {showFnbDetails && <AccountantFnbTab clubId={activeClub.id} />}
-        </details>
+          <TabsContent value="report" className="space-y-3">
+            {activeClub && financeAvailable ? (
+              <AccountantFinanceTab clubId={activeClubId} />
+            ) : (
+              <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
+            )}
+        {activeClub && fnbAvailable && (
+          <details key={activeClub.id} onToggle={event => setShowFnbDetails(event.currentTarget.open)} className="rounded-lg border border-border p-3">
+            <summary className="cursor-pointer text-sm font-medium">Chi tiết bán hàng F&amp;B</summary>
+            {showFnbDetails && <AccountantFnbTab clubId={activeClub.id} />}
+          </details>
+        )}
+          </TabsContent>
+        </Tabs>
       )}
-        </TabsContent>
-      </Tabs>
 
     </div>
   );

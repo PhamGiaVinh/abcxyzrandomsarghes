@@ -133,7 +133,11 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
-  const registrationLabel = receiptLoading ? "Đang xác minh đăng ký" : PAYMENT_STATUS_VI[paymentState];
+  // A pending request can exist before the first movement. Keep payment unverified in the dialog.
+  const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
+    && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
+  const registrationLabel = receiptLoading ? "Đang xác minh đăng ký"
+    : pendingRequest ? "Hàng chờ đăng ký" : PAYMENT_STATUS_VI[paymentState];
 
   return (
     <>
