@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   user: { id: "user-a" } as { id: string } | null,
   read: vi.fn(),
+  tours: vi.fn(),
   write: vi.fn(),
   signals: [] as AbortSignal[],
   subscriptions: new Map<string, boolean>(),
@@ -16,7 +17,10 @@ vi.mock("@/lib/notifySound", () => ({
   playInfoSound: vi.fn(), playAlertSound: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {
-  from: () => {
+  from: (table: string) => {
+    if (table === "tournaments") return { select: () => ({
+      in: (_key: string, ids: string[]) => ({ abortSignal: () => state.tours(ids) }),
+    }) };
     let count = false;
     let mutation = false;
     let userId = "";
@@ -94,6 +98,7 @@ describe("notification read scope", () => {
   beforeEach(() => {
     state.user = { id: "user-a" };
     state.read.mockReset();
+    state.tours.mockReset();
     state.write.mockReset();
     state.write.mockResolvedValue({ error: null });
     state.listeners = [];
@@ -102,6 +107,57 @@ describe("notification read scope", () => {
     state.read.mockImplementation((userId: string, count: boolean) => count
       ? { count: 1, error: null }
       : { data: [{ id: `notification-${userId}`, user_id: userId, title: userId, is_read: false }], error: null });
+  });
+
+  const club = "d1a10000-0000-4000-8000-000000000002";
+  const tour = "d1a10000-0000-4000-8000-000000000003";
+  const other = "d1a10000-0000-4000-8000-000000000008";
+  const receipt = (id: string, tournament_id: string) => ({
+    id, user_id: "user-a", title: "Phiếu đăng ký giải đã được cấp", type: "system_announcement",
+    data: { kind: "registration_seat_receipt_ready_v1", club_id: club, tournament_id,
+      registration_id: "d1a10000-0000-4000-8000-000000000004", entry_id: "d1a10000-0000-4000-8000-000000000005",
+      receipt_id: "d1a10000-0000-4000-8000-000000000006", event_id: "d1a10000-0000-4000-8000-000000000007" },
+  });
+
+  it("labels validated receipts in one lookup only when visible and matches both tournament and club", async () => {
+    const rows = [receipt("1", tour), receipt("2", other), receipt("3", tour), receipt("4", "invalid")];
+    state.read.mockImplementation((_, count) => count ? { count: 4 } : { data: rows });
+    state.tours.mockResolvedValue({ data: [
+      { id: tour, club_id: club, name: "Sunday Open" },
+      { id: other, club_id: tour, name: "Wrong club" },
+    ] });
+    const view = renderHook((visible) => useNotifications(15, undefined, visible), { initialProps: false });
+    await waitFor(() => expect(view.result.current.items).toHaveLength(4));
+    expect(state.tours).not.toHaveBeenCalled();
+    view.rerender(true);
+    await waitFor(() => expect(view.result.current.items.map(n => n.tournamentName))
+      .toEqual(["Sunday Open", undefined, "Sunday Open", undefined]));
+    expect(state.tours).toHaveBeenCalledTimes(1);
+    expect(state.tours).toHaveBeenCalledWith([tour, other]);
+    expect(view.result.current.items[0].title).toBe(rows[0].title);
+  });
+
+  it("keeps the original receipt when the name lookup fails", async () => {
+    const row = receipt("1", tour);
+    state.read.mockImplementation((_, count) => count ? { count: 1 } : { data: [row] });
+    state.tours.mockRejectedValue(new Error("offline"));
+    const view = renderHook(() => useNotifications());
+    await waitFor(() => expect(state.tours).toHaveBeenCalledOnce());
+    expect(view.result.current.items).toEqual([row]);
+    expect(view.result.current.error).toBeFalsy();
+  });
+
+  it("discards a late tournament name after switching accounts", async () => {
+    const pending = deferred<unknown>();
+    state.read.mockImplementation((user, count) => count ? { count: 1 } : { data: [{ ...receipt("1", tour), user_id: user }] });
+    state.tours.mockReturnValueOnce(pending.promise).mockResolvedValue({ data: [] });
+    const view = renderHook(() => useNotifications());
+    await waitFor(() => expect(state.tours).toHaveBeenCalledOnce());
+    state.user = { id: "user-b" };
+    view.rerender();
+    await waitFor(() => expect(view.result.current.items[0]?.user_id).toBe("user-b"));
+    await act(async () => pending.resolve({ data: [{ id: tour, club_id: club, name: "Old" }] }));
+    expect(view.result.current.items[0].tournamentName).toBeUndefined();
   });
 
   it("rejects a late previous-account snapshot", async () => {
