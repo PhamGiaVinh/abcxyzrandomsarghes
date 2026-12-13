@@ -69,3 +69,31 @@ it('groups each download by fresh safe club name and a unique batch even in the 
  }
  expect(names[0]).not.toBe(names[2]);
 });
+it('retires the visible report and pending export when hidden, and rechecks access on return',async()=>{
+ vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
+ const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ try{
+  await open();
+  const pending=deferred();
+  f.rpc.mockReturnValueOnce(pending.promise);
+  const button=screen.getByRole('button',{name:'Xuất Excel'});
+  fireEvent.click(button);
+  expect(button).toHaveAttribute('aria-busy','true');
+  const before=f.rpc.mock.calls.length;
+  visibility.mockReturnValue('hidden');
+  fireEvent(document,new Event('visibilitychange'));
+  await act(async()=>{pending.resolve({data:packet(9000),error:null});});
+  expect(f.download).not.toHaveBeenCalled();
+  expect(f.rpc.mock.calls).toHaveLength(before);
+  expect(f.removeChannel).toHaveBeenCalled();
+  expect(button).toBeDisabled();
+  expect(screen.queryAllByText('TEST export')).toHaveLength(0);
+  f.rpc.mockResolvedValue({data:null,error:{code:'42501',message:'TEST forbidden'}});
+  visibility.mockReturnValue('visible');
+  fireEvent(document,new Event('visibilitychange'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Bạn chưa có quyền');
+  expect(f.rpc.mock.calls.length).toBeGreaterThan(before);
+  expect(button).toBeDisabled();
+  expect(f.download).not.toHaveBeenCalled();
+ }finally{visibility.mockRestore();}
+});

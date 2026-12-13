@@ -82,7 +82,7 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const [state,setState]=useState<{context:typeof context|null; loading:boolean; error:string|null; accessDenied?:boolean; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
     ({context:null,loading:true,error:null,clubs:[],summary:null});
   const load=useCallback(async()=>{
-    if(active.current!==context) return null;
+    if(active.current!==context || document.visibilityState==='hidden') return null;
     const request=++generation.current;
     const current=()=>active.current===context&&generation.current===request;
     setState(previous=>previous.context===context&&!previous.error
@@ -118,6 +118,13 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const receiptChannelName=`finance-receipts:${user?.id}:${financeSessionReadEpoch(session)}:${from}:${to}:${clubFilter}`;
   useEffect(()=>{
     active.current=context;
+    // A pre-hide reply can arrive before the next foreground permission check.
+    const retireHiddenReport=()=>{
+      if(document.visibilityState!=='hidden') return;
+      ++generation.current;
+      setState({context,loading:true,error:null,clubs:[],summary:null});
+    };
+    document.addEventListener('visibilitychange',retireHiddenReport);
     const stop=startLiveReportRefresh(reload,5000,receiptClubs?refresh=>{
       const channel=supabase.channel(receiptChannelName);
       for(const club of receiptClubs.split(','))channel.on('postgres_changes',{
@@ -126,7 +133,11 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
       channel.subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
       return()=>{void supabase.removeChannel(channel);};
     }:undefined);
-    return()=>{stop();if(active.current===context) active.current=null;};
+    return()=>{
+      document.removeEventListener('visibilitychange',retireHiddenReport);
+      stop();
+      if(active.current===context) active.current=null;
+    };
   },[context,reload,receiptClubs,receiptChannelName]);
   const visible=state.context===context?state:{loading:true,error:null,accessDenied:false,clubs:[],summary:null};
   return {loading:visible.loading,error:visible.error,accessDenied:visible.accessDenied,clubs:visible.clubs,summary:visible.summary,reload,readForExport:load};
