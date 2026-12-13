@@ -45,6 +45,7 @@ export function OwnerDailyDigestView({
 }) {
   const { t } = useTranslation();
   const report = state.kind === "ready" ? state.report : null;
+  const period = report && formatSourceWindow(report);
   useEffect(() => {
     const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
     window.addEventListener("focus", revalidate);
@@ -118,7 +119,14 @@ export function OwnerDailyDigestView({
         <>
           <OwnerDigestMetricGrid report={report} />
           {ai && <OwnerDigestAiPanel report={report} {...ai} />}
+          {period && (
+            <p id="owner-digest-finance-period" className="text-sm leading-6 text-[#a8bdb2]">
+              Kỳ báo cáo từ {period.start} đến trước {period.end} theo giờ CLB. Tài chính tính theo ngày lịch
+              và chỉ cộng doanh thu F&amp;B khi CLB bật tùy chọn này.
+            </p>
+          )}
           <a
+            aria-describedby={period ? "owner-digest-finance-period" : undefined}
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
             className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"
           >
@@ -196,6 +204,15 @@ function freshnessLabel(state: OwnerDailyDigestReport["freshnessState"]): string
   if (state === "FRESH") return "Dữ liệu mới";
   if (state === "PARTIAL") return "Dữ liệu chưa đủ";
   return "Dữ liệu đã cũ";
+}
+
+function formatSourceWindow({ windowStartUtc, windowEndUtc, effectiveTimezone }: OwnerDailyDigestReport) {
+  if (!windowStartUtc || !windowEndUtc || !effectiveTimezone) return null;
+  const formatter = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: effectiveTimezone, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+    day: "2-digit", month: "2-digit", year: "numeric",
+  });
+  return { start: formatter.format(new Date(windowStartUtc)), end: formatter.format(new Date(windowEndUtc)) };
 }
 
 function formatReportDate(value: string): string {

@@ -20,6 +20,8 @@ export type OwnerDailyDigestReport = {
   provisionalPayrollAmount: number | null;
   metricAvailability?: Record<string, { state: "AVAILABLE" | "UNAVAILABLE"; reasonCodes: string[] }>;
   sourceAsOf?: string;
+  windowStartUtc?: string;
+  windowEndUtc?: string;
   effectiveTimezone?: string;
   warningCodes: string[];
   actionCodes: string[];
@@ -135,7 +137,7 @@ function parseV3Artifact(artifact: Record<string, unknown>): OwnerDailyDigestRep
   return {
     digestId: uuid(artifact.artifact_id, "OWNER_DIGEST_ID_MALFORMED"), clubId,
     reportDate: dateOnly(payload.businessDate, "OWNER_DIGEST_DATE_MALFORMED"), generatedAt, sourceSha256,
-    sourceAsOf, effectiveTimezone: payload.effectiveTimezone,
+    sourceAsOf, effectiveTimezone: payload.effectiveTimezone, windowStartUtc: start, windowEndUtc: end,
     moneyState: enumValue(payload.moneyState, ["PROVISIONAL"] as const),
     freshnessState: enumValue(payload.freshnessState, ["FRESH", "PARTIAL"] as const),
     registrations: values.registrations, attendance: values.attendance, entries: values.entries,
