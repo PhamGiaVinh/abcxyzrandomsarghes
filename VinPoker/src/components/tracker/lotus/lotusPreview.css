@@ -38,7 +38,8 @@
 }
 [data-skin=lotus] .table-center-logo img { height: clamp(12px, 2.5cqi, 24px); width: auto; max-width: 80px; }
 [data-skin=lotus] .tracker-seat-medallion { border: 1.5px solid #debe7c; color: #fff5df; background: radial-gradient(at 33% 15%, #526453, #263d35 53%, #12281e); }
-[data-skin=lotus] .tracker-seat-stack { color: #91ef85; }
+/* The shared tilted styles may load after the replay chunk. */
+.lotus-seat .lotus-seat-label .tracker-seat-stack { color: #91ef85; }
 .lotus-card-back {
   display: block; width: 100%; height: 100%; border-radius: 11%; background: url('./lotus/back.webp') center / 100% 100% no-repeat;
   box-shadow: 0 1px 3px #1d0305dc;
@@ -102,7 +103,7 @@
 }
 .lotus-seat-label { position: relative; isolation: isolate; filter: drop-shadow(0 2px 2px #130304bb); }
 .lotus-plate-frame { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
-.lotus-seat .tracker-seat-plate {
+.lotus-seat .lotus-seat-label .tracker-seat-plate {
   display: grid; justify-items: stretch; border: 0; border-radius: 0; box-shadow: none; color: #f9f2e6;
   background: transparent; padding: clamp(2px,.45cqi,5px) 9%; line-height: 1.08;
 }
@@ -123,7 +124,7 @@
   [data-detail=full] .lotus-seat { --portrait: calc(var(--pod-width) * .57); }
   [data-skin=lotus] .tilted-board { gap: 2px; }
   [data-skin=lotus] .tilted-pot:has(.tracker-pot-button) .lotus-chips { display: flex; }
-  .lotus-seat .tracker-seat-plate { padding: 2px 6%; }
+  .lotus-seat .lotus-seat-label .tracker-seat-plate { padding: 2px 6%; }
   .lotus-seat .tracker-seat-stack { margin: 0; padding: 0; }
   .lotus-seat-state { left: 65%; padding: 1px 2px; }
   .lotus-seat:is([data-physical-seat="1"], [data-physical-seat="3"]) .lotus-seat-state { left: 9%; }
