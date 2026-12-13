@@ -10227,7 +10227,7 @@
     {
       "version": "20270128000355",
       "filename": "20270128000355_tracker_handoff.sql",
-      "sha256": "496eeff82fa30ca8e63b182f2f7c3eda6ca8ed9d99eb6418b78359ed0091b37d",
+      "sha256": "1a34496b77cbe97476d1b2b938440404994f60b4f386ce8e229bb977c0dbfa8b",
       "domain": "tracker-handoff"
     },
     {
@@ -10239,13 +10239,13 @@
     {
       "version": "20270128000357",
       "filename": "20270128000357_tracker_open_edit.sql",
-      "sha256": "726eb1e9dc441e901337528834a08e4c12be1394221f1c7138b0d445d6837ed5",
+      "sha256": "150e31e81028ef3372758e29b3203f156260f6e36dd55b35224aea0c9c129434",
       "domain": "tracker-open_edit"
     },
     {
       "version": "20270128000358",
       "filename": "20270128000358_tracker_history.sql",
-      "sha256": "6c42da1f9762464fab2ea75450422dffd4caa13aa2f8e026e4eebc52c228f8c5",
+      "sha256": "974c52ad2308093a45ef911e7842f27595f9270cdcaa97e4774753f34bf45136",
       "domain": "tracker-history"
     }
   ],

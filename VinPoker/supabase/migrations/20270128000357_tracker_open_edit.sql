@@ -7,6 +7,34 @@ CREATE TABLE floor_private.variance_edits(
  PRIMARY KEY(actor,request)
 );
 REVOKE ALL ON floor_private.variance_edits FROM public,anon,authenticated,service_role;
+-- Recovery and commit serialize on the same key. A late delivery cannot write
+-- once the original request has been resolved as cancelled.
+CREATE TABLE floor_private.variance_cancelled_edits(
+ actor uuid NOT NULL, request uuid NOT NULL, hand_id uuid NOT NULL,
+ recorded_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(actor,request)
+);
+REVOKE ALL ON floor_private.variance_cancelled_edits FROM PUBLIC,anon,authenticated,service_role;
+CREATE FUNCTION public.variance_resolve_edit(p_hand uuid,p_request uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' SET lock_timeout='3s' AS $resolve$
+DECLARE a uuid:=auth.uid(); saved record;
+BEGIN
+ IF a IS NULL OR p_request IS NULL OR p_hand IS NULL THEN RAISE EXCEPTION 'invalid_request'; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('edit:'||a::text||p_request::text,0));
+ SELECT * INTO saved FROM floor_private.variance_edits WHERE actor=a AND request=p_request;
+ IF FOUND THEN
+   IF saved.hand_id<>p_hand THEN RAISE EXCEPTION 'request_mismatch'; END IF;
+   RETURN saved.receipt||jsonb_build_object('status','committed');
+ END IF;
+ IF NOT EXISTS(SELECT FROM public.tournament_hands WHERE id=p_hand AND locked_by_user_id=a)
+ THEN RAISE EXCEPTION 'not_holder'; END IF;
+ INSERT INTO floor_private.variance_cancelled_edits(actor,request,hand_id)
+ VALUES(a,p_request,p_hand) ON CONFLICT DO NOTHING;
+ IF NOT EXISTS(SELECT FROM floor_private.variance_cancelled_edits WHERE actor=a AND request=p_request AND hand_id=p_hand)
+ THEN RAISE EXCEPTION 'request_mismatch'; END IF;
+ RETURN jsonb_build_object('request',p_request,'hand',p_hand,'status','cancelled');
+END $resolve$;
+REVOKE ALL ON FUNCTION public.variance_resolve_edit(uuid,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION public.variance_resolve_edit(uuid,uuid) TO authenticated;
 CREATE FUNCTION public.variance_open_edit(p_actor uuid,p_request uuid,p_hand uuid,p_table uuid,p_session uuid,
  p_epoch bigint,p_revision bigint,p_plan jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $body$
@@ -17,6 +45,8 @@ BEGIN
  IF a IS NULL OR p_request IS NULL OR p_revision IS NULL OR p_session IS NULL OR p_epoch IS NULL OR
    jsonb_typeof(p_plan) IS DISTINCT FROM 'object' THEN RAISE EXCEPTION 'invalid_request'; END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended('edit:'||a::text||p_request::text,0));
+ IF EXISTS(SELECT FROM floor_private.variance_cancelled_edits WHERE actor=a AND request=p_request)
+ THEN RAISE EXCEPTION 'edit_cancelled'; END IF;
  SELECT * INTO previous FROM floor_private.variance_edits WHERE actor=a AND request=p_request;
  IF FOUND THEN
    IF previous.hand_id IS DISTINCT FROM p_hand OR previous.revision<>p_revision OR previous.plan<>p_plan
@@ -89,15 +119,14 @@ BEGIN
         UPDATE public.hand_players SET starting_stack=rec.starting_stack WHERE hand_id=p_hand AND player_id=rec.player_id AND entry_number=target.entry_number;
       END IF;
    END LOOP;
-   FOR rec IN SELECT * FROM jsonb_to_recordset(p_plan#>'{setup,posts}') f(n int,player uuid) LOOP
-     SELECT * INTO STRICT target FROM public.hand_players WHERE hand_id=p_hand AND player_id=rec.player;
-     UPDATE public.hand_actions SET player_id=target.player_id,entry_number=target.entry_number
-       WHERE hand_id=p_hand AND action_order=rec.n AND action_type IN ('post_bb','post_sb','post_ante');
-     GET DIAGNOSTICS n=ROW_COUNT;
-     IF n<>1 THEN RAISE EXCEPTION 'invalid_post';END IF;
-   END LOOP;
-   UPDATE public.tournament_hands SET button_seat=(p_plan#>>'{setup,button}')::int,
-    tracker_sb_position=(p_plan#>>'{setup,sb}')::int,tracker_bb_position=(p_plan#>>'{setup,bb}')::int WHERE id=p_hand;
+   -- Blind receipts and the previous hand's dead-button lineage are frozen.
+   IF (p_plan#>>'{setup,button}')::int IS DISTINCT FROM c.button_seat
+      OR (p_plan#>>'{setup,sb}')::int IS DISTINCT FROM c.tracker_sb_position
+      OR (p_plan#>>'{setup,bb}')::int IS DISTINCT FROM c.tracker_bb_position
+      OR EXISTS(SELECT FROM jsonb_to_recordset(p_plan#>'{setup,posts}') f(n int,player uuid)
+          WHERE NOT EXISTS(SELECT FROM public.hand_actions a WHERE a.hand_id=p_hand
+           AND a.action_order=f.n AND a.player_id=f.player AND a.action_type IN ('post_bb','post_sb','post_ante')))
+   THEN RAISE EXCEPTION 'frozen_blind_positions';END IF;
  ELSE
    RAISE EXCEPTION 'missing_edit';
  END IF;

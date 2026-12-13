@@ -302,6 +302,13 @@ Deno.serve(async (req) => {
     const targetIndex = allHands.findIndex((hand) => hand.id === handId);
     if (targetIndex < 0) return publicFailure(req, "target_hand_not_found", 404);
     const chain = allHands.slice(targetIndex);
+    let epoch: number | undefined;
+    if(sessionCorrection){
+      const {data,error}=await service.from("table_sessions").select("control_epoch")
+        .eq("id",hands![targetIndex].table_session_id).eq("tournament_id",tournamentId).single();
+      if(error || !Number.isSafeInteger(data?.control_epoch))return publicFailure(req,"authorization_unavailable",503);
+      epoch=data!.control_epoch;
+    }
     const ids = chain.map((hand) => hand.id);
     const [{ data: players, error: playerError, count: playerCount }, { data: actions, error: actionError, count: actionCount }, { data: liveStacks, error: stackError, count: stackCount }, { data: source, error: sourceError }, { data: priorOutcome, error: outcomeError }] = await Promise.all([
       service.from("hand_players").select("hand_id,player_id,entry_number,seat_number,starting_stack,ending_stack,hole_cards,is_eliminated", {count:"exact"}).in("hand_id", ids),
@@ -343,6 +350,7 @@ Deno.serve(async (req) => {
       assertExpectedTargetEndingStacks({ expected: expectedEndingStacks, targetPlayers, outcome: result.privateOutcome });
 
       const requestHash = await sha256Hex(canonicalJsonV1({
+        ...(sessionCorrection ? {epoch} : {}),
         contract: "tracker-hand-correction-commit-v1", tournamentId, handId, actorUserId: authData.user.id,
         sourceRevision: result.privateOutcome.sourceRevision, sourceChainHash: result.privateOutcome.sourceChainHash,
         outcomeHash: result.privateOutcome.outcomeHash, correctionReason, expectedEndingStacks, edit: result.persistedEdit,
@@ -361,13 +369,14 @@ Deno.serve(async (req) => {
         target_ending_stacks: redactedTargetEndingStacks({ targetPlayers, outcome: result.privateOutcome }),
       };
       if (mode === "preview") return jsonResp(req, preview);
-      if (body.expected_source_revision !== preview.source_revision
+      if ((sessionCorrection && body.expected_request_hash !== requestHash) || body.expected_source_revision !== preview.source_revision
         || body.expected_source_chain_hash !== preview.source_chain_hash
         || body.expected_outcome_hash !== preview.outcome_hash) {
         return publicFailure(req, "stale_correction_preview");
       }
 
       const { data: receipt, error: commitError } = await service.rpc(sessionCorrection ? "variance_history_commit" : "commit_tracker_hand_correction_outcome", {
+        ...(sessionCorrection ? {p_epoch: epoch} : {}),
         p_hand_id: handId,
         p_actor_user_id: authData.user.id,
         p_expected_source_revision: result.privateOutcome.sourceRevision,

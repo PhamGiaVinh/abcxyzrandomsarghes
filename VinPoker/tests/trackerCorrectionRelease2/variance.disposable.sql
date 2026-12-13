@@ -6,7 +6,7 @@ CREATE ROLE anon;
 CREATE ROLE authenticated;
 CREATE ROLE service_role;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$select current_setting('test.actor')::uuid$$;
-CREATE FUNCTION public.is_club_tracker(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$select $1='00000000-0000-0000-0000-000000000001'::uuid$$;
+CREATE FUNCTION public.is_club_tracker(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$select $1='00000000-0000-0000-0000-000000000001'::uuid OR ($1='00000000-0000-0000-0000-000000000002'::uuid AND current_setting('test.dual',true)='yes')$$;
 CREATE FUNCTION public.is_club_floor(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$select $1='00000000-0000-0000-0000-000000000002'::uuid$$;
 CREATE FUNCTION public.is_club_admin(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$select false$$;
 CREATE FUNCTION public.is_club_owner(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$select false$$;
@@ -82,9 +82,14 @@ BEGIN
  INSERT INTO dealer_attendance VALUES(d,'checked_in',null);
  PERFORM set_config('test.actor',tracker::text,true);
  ASSERT NOT variance_history_access(t,h);
- ASSERT NOT has_function_privilege('authenticated','public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text)','EXECUTE');
+ ASSERT NOT has_function_privilege('authenticated','public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text,bigint)','EXECUTE');
  UPDATE tournament_hands SET status='completed';
  ASSERT variance_history_access(t,h);
+ BEGIN
+   PERFORM variance_history_commit(h,tracker,1,'a',1,'b','c','d','{}','{}','[]','[]','reason',2);
+   RAISE EXCEPTION 'stale_epoch_accepted';
+ EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='actor_not_authorized'; END;
+ ASSERT variance_history_commit(h,tracker,1,'a',1,'b','c','d','{}','{}','[]','[]','reason',1)='{}'::jsonb;
  ASSERT NOT variance_history_access(gen_random_uuid(),h);
  ASSERT NOT floor_private.variance_history_allowed(gen_random_uuid(),h);
  INSERT INTO tournament_hands(id,tournament_id,tournament_table_id,table_session_id,status,is_voided,hand_number)
@@ -113,10 +118,24 @@ BEGIN
  ASSERT (SELECT count(*) FROM hand_actions)=1;
  ASSERT (SELECT action_amount FROM hand_actions)=600;
  ASSERT result=variance_open_edit(tracker,k,h,b,s,1,1,'{"order":3,"cut":4,"dropped":1,"type":"raise","amount":600,"board":[]}');
+ UPDATE tournament_hands SET source_revision=2;
+ ASSERT variance_resolve_edit(h,k)->>'status'='committed';
+ ASSERT variance_resolve_edit(h,h)->>'status'='cancelled';
+ BEGIN
+   PERFORM variance_open_edit(tracker,h,h,b,s,1,2,'{"order":3,"type":"raise","amount":800,"board":[]}');
+   RAISE EXCEPTION 'late_write_accepted';
+ EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='edit_cancelled'; END;
+ ASSERT (SELECT action_amount FROM hand_actions)=600;
  ASSERT NOT (_tracker_correction_uat_context(t,b,h,'report_wrong_action')->>'ok')::boolean;
  ASSERT NOT (_tracker_correction_uat_context(t,gen_random_uuid(),h,'undo_open_hand')->>'ok')::boolean;
  PERFORM set_config('test.actor',f::text,true);
  ASSERT NOT (_tracker_correction_uat_context(t,b,h,'undo_open_hand')->>'ok')::boolean;
+ BEGIN
+   PERFORM variance_handoff(h,b,s,1,false,k);
+   RAISE EXCEPTION 'unexpected_takeover';
+ EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='floor_tracker_required'; END;
+ ASSERT (SELECT locked_by_user_id FROM tournament_hands)=tracker;
+ PERFORM set_config('test.dual','yes',true);
  PERFORM variance_handoff(h,b,s,1,false,k);
  ASSERT (variance_handoff(h,b,s,1,false,k)->>'duplicate')::boolean;
  PERFORM set_config('test.actor',tracker::text,true);

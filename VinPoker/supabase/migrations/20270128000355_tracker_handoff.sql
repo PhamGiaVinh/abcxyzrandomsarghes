@@ -34,6 +34,8 @@ BEGIN
    THEN RAISE EXCEPTION 'handoff_changed'; END IF;
    target:=last_event.prior_holder;
  ELSE
+   -- The existing heartbeat/delete paths require a Tracker grant even for Floor.
+   IF public.is_club_tracker(a,c.club_id) IS NOT TRUE THEN RAISE EXCEPTION 'floor_tracker_required'; END IF;
    IF c.locked_by_user_id IS NULL OR c.locked_by_user_id=a THEN RAISE EXCEPTION 'no_tracker'; END IF;
    target:=c.locked_by_user_id;
  END IF;

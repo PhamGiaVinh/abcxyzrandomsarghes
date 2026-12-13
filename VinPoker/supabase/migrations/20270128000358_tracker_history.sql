@@ -73,10 +73,11 @@ BEGIN
     OR public.is_club_admin(p_actor_user_id, v_tournament.club_id)) THEN$old$;
     replacement:='IF floor_private.variance_history_allowed(p_actor_user_id,p_hand_id) IS NOT TRUE THEN';
   ELSIF i=2 THEN
+    body:=overlay(body placing ', p_epoch bigint' from position(')' IN body) for 0);
     anchor:='public.commit_tournament_settlement_outcome(';
     replacement:='floor_private.variance_history_core(';
     IF position(E'\nBEGIN\n' IN body)=0 THEN RAISE EXCEPTION 'history_wrapper_drift'; END IF;
-    body:=replace(body,E'\nBEGIN\n',E'\nBEGIN\n IF floor_private.variance_history_allowed(p_actor_user_id,p_hand_id) IS NOT TRUE THEN RAISE EXCEPTION ''actor_not_authorized''; END IF;\n');
+    body:=replace(body,E'\nBEGIN\n',E'\nBEGIN\n IF floor_private.variance_history_allowed(p_actor_user_id,p_hand_id) IS NOT TRUE OR NOT EXISTS (SELECT FROM public.tournament_hands h JOIN public.table_sessions s ON s.id=h.table_session_id WHERE h.id=p_hand_id AND s.control_epoch=p_epoch) THEN RAISE EXCEPTION ''actor_not_authorized''; END IF;\n');
   ELSE
     anchor:='(public.is_club_owner(p_actor_user_id,club) OR public.is_club_admin(p_actor_user_id,club))';
     replacement:='floor_private.variance_history_allowed(p_actor_user_id,p_hand_id)';
@@ -86,6 +87,6 @@ BEGIN
  END LOOP;
 END $clone$;
 REVOKE ALL ON FUNCTION floor_private.variance_history_core(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text),public.variance_history_resolve(uuid,uuid,uuid,text,bigint,text,text,text) FROM PUBLIC,anon,authenticated;
-GRANT EXECUTE ON FUNCTION public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text),public.variance_history_resolve(uuid,uuid,uuid,text,bigint,text,text,text) TO service_role;
+REVOKE ALL ON FUNCTION public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text,bigint),public.variance_history_resolve(uuid,uuid,uuid,text,bigint,text,text,text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.variance_history_commit(uuid,uuid,bigint,text,bigint,text,text,text,jsonb,jsonb,jsonb,jsonb,text,bigint),public.variance_history_resolve(uuid,uuid,uuid,text,bigint,text,text,text) TO service_role;
 COMMIT;

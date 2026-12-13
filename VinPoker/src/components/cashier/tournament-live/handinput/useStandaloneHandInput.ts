@@ -232,7 +232,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   const [liveLevel, setLiveLevel] = useState<ClockLevel | null>(null);
   const [blindFetchedAt, setBlindFetchedAt] = useState<Date | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [actionSyncBlocked, setActionSyncBlocked] = useState(false);
+  const [syncBlocked, setActionSyncBlocked] = useState(false);
   const [syncPhase, setSyncPhase] = useState<SyncPhase>("idle");
   const [syncLabel, setSyncLabel] = useState<string | null>(null);
   const [handId, setHandId] = useState<string | null>(null);
@@ -249,6 +249,45 @@ export function useStandaloneHandInput(tournamentId: string) {
   holeCardsDraftSignatureRef.current = holeCardsDraftSignature;
   const [orphanHand, setOrphanHand] = useState<{ id: string; hand_number: number } | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const editKey = user?.id && handId ? JSON.stringify(["active-edit",user.id,tournamentId,handId]) : "";
+  const [editInFlight, setEditInFlight] = useState("");
+  const [editMessage, setEditMessage] = useState("");
+  let pendingEdit = "";
+  try { if(editKey) pendingEdit = sessionStorage.getItem(editKey) ?? ""; }
+  catch { pendingEdit="unavailable"; }
+  const actionSyncBlocked = syncBlocked || !!pendingEdit;
+  const resolveEdit = async () => {
+    if(!pendingEdit || editInFlight || !handId)return;
+    setEditInFlight(editKey);
+    try {
+      const {data,error}=await supabase.rpc("variance_resolve_edit" as never,{p_hand:handId,p_request:pendingEdit} as never);
+      const resolved=data as {request:string;hand:string;status:string}|null;
+      if(error||resolved?.request!==pendingEdit||resolved.hand!==handId||!["cancelled","committed"].includes(resolved.status))throw new Error();
+      if(sessionStorage.getItem(editKey)!==pendingEdit)return;
+      sessionStorage.removeItem(editKey);
+      window.location.reload();
+    } catch {
+      setEditMessage("Chưa xác minh được. Kiểm tra kết nối và quyền giữ bàn rồi thử lại.");
+      setEditInFlight("");
+    }
+  };
+  const submitEdit = async (edit:unknown,confirm:{request:string;epoch:number;session:string;revision:number;plan:unknown}) => {
+    if (!editKey||actionSyncBlocked||editInFlight||submitting||isReadOnly)return;
+    try {
+      if(sessionStorage.getItem(editKey))return;
+      sessionStorage.setItem(editKey,confirm.request);
+      setEditInFlight(editKey);
+      const {data,error}=await supabase.functions.invoke("tracker-repair-preview",{body:{
+        hand:handId,table:rosterContext?.tournamentTableId,tournament:tournamentId,edit,confirm}});
+      if(error||data?.receipt?.hand!==handId||data?.receipt?.request!==confirm.request)throw new Error();
+      if(sessionStorage.getItem(editKey)!==confirm.request)return;
+      sessionStorage.removeItem(editKey);
+      window.location.reload();
+    }catch{
+      setEditMessage("Chưa có biên nhận. Xác minh trước khi nhập tiếp.");
+      setEditInFlight("");
+    }
+  };
   const userAuthGeneration = useRef(0);
   const startScope = JSON.stringify([user?.id, tournamentId]);
   const [startAuthority, setStartAuthority] = useState<{ scope: string; state: "allowed" | "denied" | "loading" | "error" } | null>(null);
@@ -1526,6 +1565,11 @@ export function useStandaloneHandInput(tournamentId: string) {
       sessionStorage.setItem(key,request);
       const {error,data}=await supabase.rpc("variance_handoff" as never,{p_hand:id,p_table:table.tournamentTableId,p_session:table.tableSessionId,p_epoch:table.controlEpoch,p_return:giveBack,p_request:request} as never);
       if(scope!==rosterScopeRef.current)return;
+      if(error?.message==="floor_tracker_required"){
+        sessionStorage.removeItem(key);
+        toast.error("Floor cần thêm quyền Tracker để tiếp quản. Bàn vẫn do Tracker hiện tại giữ.");
+        return;
+      }
       if(error||!data||(data as {request:string}).request!==request)throw new Error();
       sessionStorage.removeItem(key);
       if(giveBack){setIsReadOnly(true);setHandId(null);setHandStarted(false);backToTableMap()}
@@ -4300,6 +4344,7 @@ export function useStandaloneHandInput(tournamentId: string) {
 
   const tableContextReadState=!tableId?'idle':tableContextRead?.scope===JSON.stringify([tournamentId,tableId,user?.id??null])?tableContextRead.state:'loading';
   return {
+    pendingEdit, editMessage, editInFlight, resolveEdit, submitEdit,
     recountScope: rosterScope,
     handoff:floorScope===startScope?handoff:undefined,
     transferred,

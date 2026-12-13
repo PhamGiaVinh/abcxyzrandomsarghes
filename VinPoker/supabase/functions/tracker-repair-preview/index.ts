@@ -52,7 +52,7 @@ export async function handlePreview(req: Request) {
     const result = previewRepair(input,edit);
     if(confirm){
       const plan=planActionRepair(input,edit);
-      if(!plan||h.source_revision!==confirm.revision||h.table_session_id!==confirm.session||
+      if(!plan||(plan.setup && plan.setup.button!==h.button_seat)||h.source_revision!==confirm.revision||h.table_session_id!==confirm.session||
         !Number.isSafeInteger(confirm.epoch)||typeof confirm.request!=="string"||
         JSON.stringify(plan)!==JSON.stringify(confirm.plan))return fail(409);
       const writer=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,

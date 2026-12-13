@@ -1,6 +1,6 @@
 import {planActionRepair} from "../../../../../supabase/functions/_shared/trackerEngine/planActionRepair";
 import { supabase } from "@/integrations/supabase/client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   previewRepair,
   type RepairEdit,
@@ -41,27 +41,9 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
   const board = edit.board ?? input.board;
   const plan=planActionRepair(input,edit);
   const table=hook.availableTables.find(t=>t.id===hook.tableId);
-  const sending=useRef(false);
-  const mounted=useRef(true);
-  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false}},[]);
   async function save(){
-    if(!plan||!receipt?.revision||receipt.edit!==edit||sending.current||!table?.controlEpoch||!table.tableSessionId)return;
-    sending.current=true;
-    const key=JSON.stringify(["edit",hook.recountScope,hook.handId,receipt.revision]);
-    try{
-      const prior=sessionStorage.getItem(key);
-      const confirm=prior?JSON.parse(prior):{request:crypto.randomUUID(),epoch:table.controlEpoch,session:table.tableSessionId,revision:receipt.revision,plan};
-      if(JSON.stringify(confirm.plan)!==JSON.stringify(plan))throw new Error();
-      sessionStorage.setItem(key,JSON.stringify(confirm));
-      record({edit,message:"Đang xác nhận…"});
-      const {data,error}=await supabase.functions.invoke("tracker-repair-preview",{body:{
-        hand:hook.handId,table:hook.tournamentTableId,tournament:hook.tournamentId,edit,confirm}});
-      if(!mounted.current)return;
-      if(error||data?.receipt?.request!==confirm.request)throw new Error();
-      sessionStorage.removeItem(key);
-      await hook.handleTableChange(hook.tableId);
-    }catch{if(mounted.current)record({edit,message:"Chưa xác minh. Tải lại bàn để đối chiếu trước khi nhập tiếp."})}
-    finally{sending.current=false}
+    if(!plan||!receipt?.revision||receipt.edit!==edit||!table?.controlEpoch||!table.tableSessionId)return;
+    await hook.submitEdit(edit,{request:crypto.randomUUID(),epoch:table.controlEpoch,session:table.tableSessionId,revision:receipt.revision,plan});
   }
   async function compare() {
     const id = ++request.current;
@@ -210,7 +192,7 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
           </select>
         ))}
       </div>
-      <h4>Chọn BU</h4>
+      <h4>Xem trước BU</h4><p>Blind đã ghi được giữ nguyên. Để đổi BU, hoàn ván rồi thiết lập lại vị trí.</p>
       <div className="grid grid-cols-5 gap-1">
         {Array.from({ length: hook.maxSeats }, (_, i) => i + 1).map((n) => (
           <button
@@ -254,7 +236,7 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
         Đối chiếu với máy chủ
       </button>
       {receipt?.edit === edit && <p role="status">{receipt.message}</p>}
-      {receipt?.edit===edit && receipt.revision && plan &&
+      {receipt?.edit===edit && receipt.revision && plan && (!plan.setup || plan.setup.button===input.button) &&
         <button type="button" className={inputClass} disabled={hook.submitting||hook.isReadOnly||hook.actionSyncBlocked} onClick={save}>
           Xác nhận sửa {plan.order?"#"+plan.order:"stack và BU"}{plan.dropped?" · Nhập lại "+plan.dropped+" bước":""}
         </button>}

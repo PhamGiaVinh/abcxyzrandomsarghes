@@ -87,6 +87,13 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
 
   // No table chosen → operator table picker (full screen).
   const appearance = useTournamentTableAppearance(hook.tournamentId);
+  if(hook.pendingEdit)return <section className="variance-ops p-5" role="status">
+    <h2>{hook.tableName} · Hand #{hook.handNumber}</h2>
+    <p>{hook.editInFlight?"Đang xác minh bản sửa…":hook.editMessage||"Có bản sửa chưa xác minh."}</p>
+    <button className="min-h-12 rounded-lg border px-4" disabled={!!hook.editInFlight} onClick={()=>void hook.resolveEdit()}>
+      Kiểm tra kết quả và hủy yêu cầu chưa ghi
+    </button>
+  </section>;
   if(hook.tableId&&(hook.tableContextReadState==='loading'||hook.tableContextReadState==='error'))return <TableContextReadStatus
     state={hook.tableContextReadState} message={hook.tableSelectionNotice} onBack={hook.backToTableMap} onRetry={()=>{void hook.handleTableChange(hook.tableId);}}/>;
   if (!hook.tableId) {

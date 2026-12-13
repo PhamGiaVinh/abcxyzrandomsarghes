@@ -924,6 +924,7 @@ export function HandHistoryWorkspace({
             expected_source_revision: rv.serverPreview.sourceRevision,
             expected_source_chain_hash: rv.serverPreview.sourceChainHash,
             expected_outcome_hash: rv.serverPreview.outcomeHash,
+            expected_request_hash: rv.serverPreview.requestHash,
           },
         }));
         if (!confirmed) {
