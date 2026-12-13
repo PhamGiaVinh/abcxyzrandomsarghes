@@ -316,6 +316,7 @@ export interface ValidateVoiceEventInput {
 }
 
 export interface CommitVoiceBoardInput {
+  autoFlopVersion?: string;
   tournamentId: string;
   tournamentTableId: string;
   handId: string;

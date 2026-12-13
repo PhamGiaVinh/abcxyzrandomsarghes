@@ -395,7 +395,7 @@ describe("TrackerVoicePanel", () => {
     expect(handleVoiceAction).not.toHaveBeenCalled();
   });
 
-  it("auto-commits a validated Board through the existing atomic writer", async () => {
+  it.each([false, true])("auto-commits a validated Board through the existing atomic writer (tablet %s)", async (tablet) => {
     const provider = new MockRealtimeTranscriptionProvider();
     const applyVoiceBoardReceipt = vi.fn(() => true);
     const commitBoardOverride = vi.fn(async (_input: Parameters<NonNullable<VoicePanelProps["commitBoardOverride"]>>[0]) => ({
@@ -421,23 +421,28 @@ describe("TrackerVoicePanel", () => {
     } as StandaloneHandInput;
     render(
       <TrackerVoicePanel
-        hook={hook}
+        compact={tablet} confirmOnly={tablet} turnAssist={tablet} hook={hook}
         providerOverride={provider}
-        runtimeOverride={handsFreeRuntimeFixture}
+        runtimeOverride={{...handsFreeRuntimeFixture, config:{...handsFreeRuntimeFixture.config, amount_unit_confirmed:true}}}
         validateEventOverride={vi.fn(async () => ({
-          ...validatedReceipt,
+          ...validatedReceipt, turn_assist: tablet,
           execution_mode: "assist" as const,
           voice_event_id: "voice-board-auto",
         }))}
         commitBoardOverride={commitBoardOverride}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "assist" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
-    await screen.findByText("Microphone đã kết nối");
+    if (!tablet) {
+      fireEvent.click(screen.getByRole("button", { name: "assist" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
+      await screen.findByText("Microphone đã kết nối");
+    } else {
+      await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
+    }
     act(() => provider.emit("flop át cơ năm bích hai rô", { final: true, id: "board-auto" }));
 
     await waitFor(() => expect(commitBoardOverride).toHaveBeenCalledOnce());
+    expect(commitBoardOverride.mock.calls[0][0].autoFlopVersion).toBe(tablet ? validatedReceipt.state_version : undefined);
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Xác nhận Flop" })).not.toBeInTheDocument();
   });

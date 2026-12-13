@@ -2,9 +2,11 @@ import { useTranslation } from 'react-i18next';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { PotLayer } from '@/lib/tracker-poker/potEngine';
 
+import { LotusChips } from './lotus/LotusArtwork';
 import { PotChips } from "../cashier/tournament-live/ChipStack";
 
-export function TablePot({ total, layers, formatAmount, onAmountClick, amountUnitLabel, compactTotal = false }: {
+export function TablePot({ lotus = false, total, layers, formatAmount, onAmountClick, amountUnitLabel, compactTotal = false }: {
+  lotus?: boolean;
   total: string;
   layers?: ReadonlyArray<Pick<PotLayer, "amount"> & Partial<Pick<PotLayer, "eligible_player_ids">>>;
   formatAmount: (amount: number) => string;
@@ -13,12 +15,13 @@ export function TablePot({ total, layers, formatAmount, onAmountClick, amountUni
   compactTotal?: boolean;
 }) {
   const { t } = useTranslation();
-  const amount = <><PotChips compact /><strong>{total}</strong></>;
+  const chips = lotus ? <LotusChips side="left" /> : <PotChips compact />;
+  const amount = <>{chips}<strong>{total}</strong></>;
   const sideAmount = layers?.slice(1).reduce((sum, layer) => sum + layer.amount, 0) ?? 0;
   const split = layers && sideAmount > 0;
   const groups = split && !compactTotal ? <>
-    <span className="inline-flex flex-col items-center gap-1"><PotChips compact /><strong>{formatAmount(layers[0].amount)}</strong></span>
-    <span className="ml-2 border-l pl-2 inline-flex flex-col items-center gap-1"><PotChips compact /><strong>{formatAmount(sideAmount)}</strong></span>
+    <span className="inline-flex flex-col items-center gap-1">{chips}<strong>{formatAmount(layers[0].amount)}</strong></span>
+    <span className="ml-2 border-l pl-2 inline-flex flex-col items-center gap-1">{chips}<strong>{formatAmount(sideAmount)}</strong></span>
   </> : amount;
   const detail = <Popover>
     <PopoverTrigger asChild>{onAmountClick

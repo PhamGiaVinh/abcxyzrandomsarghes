@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import { build } from "esbuild";
-import { buildVoiceActionCanonicalRequest } from "../../src/lib/trackerVoice/canonicalRequest.ts";
+import { buildVoiceActionCanonicalRequest, buildVoiceBoardCanonicalRequest } from "../../src/lib/trackerVoice/canonicalRequest.ts";
 
 const bundle = await build({
   entryPoints: ["supabase/functions/tournament-live-update/index.ts"],
@@ -30,6 +30,7 @@ const client = {
   async rpc(name, input) {
     if (name === "get_tracker_voice_validation_snapshot") return { data: snapshot };
     if (name === "get_tracker_voice_runtime_context") return { data: runtime };
+    if (name === "_tracker_voice_register_validated_board_event") return { data: { ok: true } };
     if (name === "_tracker_voice_register_validated_event") {
       registered.push(input.p_normalized_command);
       return { data: { ok: true } };
@@ -72,4 +73,36 @@ runtime.config.server_auto_allowed = false;
 assert.equal((await send("raise 400")).code, "VOICE_TURN_BLOCKED");
 assert.equal((await send("raise 400", { action: "record_action", source: "voice", voice_event_id: "event" })).code, "VOICE_TURN_BLOCKED");
 assert.equal(registered.length, 1);
+runtime.config.server_auto_allowed = true;
+snapshot.actions.push({ player_id: "p3", street: "preflop", action_order: 3, action_type: "fold", action_amount: 0 },
+  { player_id: "p1", street: "preflop", action_order: 4, action_type: "call", action_amount: 100 },
+  { player_id: "p2", street: "preflop", action_order: 5, action_type: "check", action_amount: 0 });
+// Physical seat 8 acts first after the flop, just clockwise from the button.
+snapshot.players[0].seat_number = 8;
+snapshot.players[1].seat_number = 9;
+const flop = ["Ks", "Qh", "2d"];
+const phrase = "flop K bích Q cơ 2 rô";
+const boardRequest = await buildVoiceBoardCanonicalRequest({
+  rawTranscript: phrase, expectedStateVersion: version, expectedWorkflowState: "enter_flop",
+  expectedStreet: "flop", payload: { street: "flop", newCards: flop, cumulativeCards: flop, expectedExistingBoardCount: 0 },
+});
+const board = await send(phrase, { voice_request: boardRequest });
+assert.equal(board.data?.turn_assist, true, JSON.stringify(board));
+runtime.config.server_auto_allowed = false;
+assert.equal((await send(phrase, { voice_request: boardRequest })).code, "VOICE_TURN_BLOCKED");
+assert.equal((await send(phrase, { action: "commit_voice_board", voice_event_id: "board" })).code, "VOICE_TURN_BLOCKED");
+runtime.config.server_auto_allowed = true;
+for (const [street, cards] of [["flop", ["Ks","Qh","2d"]], ["turn", ["4c"]], ["river", ["8s"]]]) {
+  snapshot.community_cards.push(...cards);
+  const text = "seat eight check";
+  const voice_request = await buildVoiceActionCanonicalRequest({
+    rawTranscript: text, expectedStateVersion: version, expectedWorkflowState: street + "_action",
+    expectedStreet: street, payload: { canonicalAction: "check", actorPlayerId: "p1",
+      entryNumber: 1, seatNumber: 8, street, actionAmount: 0, actionOrder: snapshot.actions.length + 1 },
+  });
+  const check = await send(text, { voice_request });
+  assert.equal(check.data?.turn_assist, true, JSON.stringify(check));
+  for (const player_id of ["p1","p2"]) snapshot.actions.push({ player_id, street,
+    action_order: snapshot.actions.length + 1, action_type: "check", action_amount: 0 });
+}
 console.log("Turn assist Edge checks passed");

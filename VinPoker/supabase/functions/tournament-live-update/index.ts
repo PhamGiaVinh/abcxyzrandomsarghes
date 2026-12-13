@@ -87,7 +87,11 @@ function workflowForVoiceSnapshot(snapshot: VoiceSnapshot):
     && isRunout(runtime)
     && bettingComplete
   ) return "runout_reveal";
-  if (!bettingComplete) {
+  // The reducer advances on the first action, whereas the board is stored separately.
+  const street = streetForBoard(snapshot.community_cards);
+  const freshStreet = street !== runtime.street && !snapshot.actions.some(row => row.street === street)
+    && livePlayers.filter(player => !player.is_all_in && player.stack > 0).length >= 2;
+  if (!bettingComplete || freshStreet) {
     const actionWorkflow = actionWorkflowForStreet(streetForBoard(snapshot.community_cards));
     return actionWorkflow === "preflop_action" || actionWorkflow === "flop_action"
       || actionWorkflow === "turn_action" || actionWorkflow === "river_action"
@@ -614,6 +618,16 @@ Deno.serve(async (req) => {
             return validationError("AUTO_CAPABILITY_MISSING", "Voice Board không hỗ trợ Auto.");
           }
           const command = route.command;
+          const fastFlop = body.turn_assist === true && execution_mode === "assist"
+            && command.street === "flop" && expectedWorkflowState === "enter_flop";
+          if (fastFlop) {
+            const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
+              p_tournament_id: tournament_id, p_tournament_table_id: tournament_table_id,
+            });
+            if (error || !permitsTurnAssist(runtime, hand_id, expected_state_version)) {
+              return validationError("VOICE_TURN_BLOCKED", "Quyền ghi flop đã thay đổi.");
+            }
+          }
           const expectedExistingBoardCount = snapshot.community_cards.length;
           if (
             (command.street === "flop" && expectedExistingBoardCount !== 0)
@@ -665,7 +679,8 @@ Deno.serve(async (req) => {
               normalized_transcript: command.normalizedTranscript,
               grammar_version: "dealer-board-v1",
               vocabulary_version: "poker-dealer-v2",
-              requires_confirmation: true,
+              requires_confirmation: !fastFlop,
+              ...(fastFlop ? { turn_assist: true } : {}),
               canonical_request: canonicalRequest,
             },
             p_expected_state_version: snapshot.state_version,
@@ -673,6 +688,9 @@ Deno.serve(async (req) => {
             p_idempotency_key: idempotency_key,
             p_trace_id: trace_id,
           });
+          if (fastFlop && result.data?.ok === true && !result.data.duplicate) {
+            result.data = { ...result.data, turn_assist: true };
+          }
           break;
         }
 
@@ -1266,8 +1284,18 @@ Deno.serve(async (req) => {
         ) {
           return validationError("VOICE_BOARD_METADATA_REQUIRED", "Voice Board thiếu receipt hoặc idempotency proof.");
         }
-        // The authenticated RPC owns the complete transaction. This Edge path
-        // deliberately performs no Board DML and makes no second RPC call.
+        if (body.turn_assist === true) {
+          if (typeof body.tournament_table_id !== "string" || typeof body.expected_state_version !== "string") {
+            return validationError("VOICE_BOARD_METADATA_REQUIRED", "Thiếu phiên bản bàn.");
+          }
+          const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
+            p_tournament_id: tournament_id, p_tournament_table_id: body.tournament_table_id,
+          });
+          if (error || !permitsTurnAssist(runtime, hand_id, body.expected_state_version)) {
+            return validationError("VOICE_TURN_BLOCKED", "Quyền ghi flop đã thay đổi.");
+          }
+        }
+        // The authenticated RPC still owns the entire board transaction.
         result = await supabase.rpc("commit_tracker_voice_board_v0", {
           p_voice_event_id: voice_event_id,
           p_idempotency_key: idempotency_key,

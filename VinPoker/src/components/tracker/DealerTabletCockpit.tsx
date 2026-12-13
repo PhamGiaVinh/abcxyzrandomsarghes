@@ -97,9 +97,6 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
         <div>{progress}</div>
         <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(null) : felt}</div>
         {board}
-        {tracker && hook.handStarted && recent.length > 0 && <div className="dealer-recent">
-          {recent.map((a,i)=><span key={i}>G{a.seat_number} · {a.action_type} {a.amount>0?a.amount.toLocaleString('vi'):''}</span>)}
-        </div>}
         {typeof felt !== "function" && showActor && <div className="text-center">
           <p className="text-xs text-amber-100">Ghế {hook.engineActor!.seat_number} · {hook.playerName(hook.engineActor!.player_id)}</p>
         </div>}

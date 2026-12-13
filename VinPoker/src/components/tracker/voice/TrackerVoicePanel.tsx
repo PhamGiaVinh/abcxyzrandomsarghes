@@ -851,7 +851,8 @@ export function TrackerVoicePanel({
           ? {}
           : { providerConfidence: finalEvent.providerConfidence }),
         executionMode: attemptMode,
-        turnAssist: useTurn && "canonicalAction" in nextProposal,
+        turnAssist: useTurn && ("canonicalAction" in nextProposal ||
+          ("intentDomain" in nextProposal && nextProposal.intentDomain === "board" && nextProposal.expectedStreet === "flop")),
         expectedStateVersion: activeHand.state_version,
         ...identity,
         ...(canonicalRequest ? { canonicalRequest } : {}),
@@ -1473,6 +1474,7 @@ export function TrackerVoicePanel({
       });
       if (!isCurrent()) return false;
       const receipt = await commitBoardOverride({
+        ...(validatedReceipt.turn_assist ? { autoFlopVersion: validatedReceipt.state_version } : {}),
         tournamentId: hook.tournamentId,
         tournamentTableId: hook.tournamentTableId!,
         handId: hook.handId!,
@@ -1526,6 +1528,14 @@ export function TrackerVoicePanel({
 
   const fastTurn = turnAssist && compact && confirmOnly && mode === "assist"
     && permitsTurnAssist(runtime, hook.handId, proposalContext.expectedStateVersion);
+  const fastFlop = fastTurn && validatedProposal?.ok && "intentDomain" in validatedProposal
+    && validatedProposal.intentDomain === "board" && validatedProposal.expectedStreet === "flop"
+    && validatedProposal.expectedWorkflowState === "enter_flop" && hook.workflowState === "enter_flop"
+    && !proposalContext.readOnly && !proposalContext.syncBlocked
+    && validatedReceipt?.turn_assist === true && validatedReceipt.execution_mode === "assist"
+    && validatedReceipt.execution_result === "validated" && !validatedReceipt.duplicate && !validatedReceipt.correction_pending
+    && validatedReceipt.state_version === proposalContext.expectedStateVersion
+    && validatedProposal.expectedStateVersion === validatedReceipt.state_version;
   const fastAction = fastTurn && validatedProposal?.ok && "canonicalAction" in validatedProposal
     && validatedProposal.command.riskTier === "EXACT" && validatedProposal.command.requiresConfirmation === false
     && validatedReceipt?.execution_mode === "assist" && validatedReceipt.execution_result === "validated"
@@ -1535,7 +1545,7 @@ export function TrackerVoicePanel({
     && validatedProposal.actor.playerId === proposalContext.actor?.playerId
     && validatedProposal.actor.seatNumber === proposalContext.actor.seatNumber
     && !proposalContext.readOnly && !proposalContext.syncBlocked && proposalContext.actionStepActive;
-  const actionDelay = fastAction ? 550 : ACTION_AUTO_COMMIT_MS;
+  const actionDelay = fastAction ? 100 : ACTION_AUTO_COMMIT_MS;
   const handsFreeActionReady = (handsFreeAssistEnabled || fastAction)
     && validationState === "validated"
     && Boolean(validatedReceipt)
@@ -1577,7 +1587,7 @@ export function TrackerVoicePanel({
   }, [handsFreeActionReady, actionDelay, validatedReceipt?.voice_event_id]);
 
   useEffect(() => {
-    const boardReady = handsFreeAssistEnabled
+    const boardReady = (handsFreeAssistEnabled || fastFlop)
       && validationState === "validated"
       && Boolean(validatedReceipt)
       && Boolean(validatedProposal?.ok
@@ -1591,7 +1601,7 @@ export function TrackerVoicePanel({
     }
     autoBoardCommitEventRef.current = validatedReceipt.voice_event_id;
     void confirmBoardAssistRef.current?.();
-  }, [handsFreeAssistEnabled, validationState, validatedProposal, validatedReceipt]);
+  }, [fastFlop, handsFreeAssistEnabled, validationState, validatedProposal, validatedReceipt]);
 
   const confirmHoleCardsAssist = async (): Promise<boolean> => {
     const validationGeneration = validationGenerationRef.current;
@@ -1907,7 +1917,7 @@ export function TrackerVoicePanel({
 
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
         <div className="px-3 py-2 text-sm font-semibold text-[#91EF85]">
-          Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · Tự ghi sau 0,55 giây
+          Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · Tự ghi sau 0,1 giây
         </div>
       )}
       {compact && <DealerVoiceReadout statusLabel={statusMessage ?? microphoneStatusLabel} partial={partial} finalTranscript={finalTranscript} />}
@@ -2089,7 +2099,7 @@ export function TrackerVoicePanel({
               <div>Board đã lưu: {proposal.persistedBoardCards.join(" ") || "chưa có"}</div>
               <div>Board đề xuất: {proposal.cumulativeCards.join(" ")}</div>
               <div className="font-semibold text-amber-100">
-                {handsFreeAssistEnabled ? "ĐANG GHI BOARD QUA SERVER" : "CẦN CHẠM XÁC NHẬN · CHƯA GHI BOARD"}
+                {handsFreeAssistEnabled || fastFlop ? "ĐANG GHI BOARD QUA SERVER" : "CẦN CHẠM XÁC NHẬN · CHƯA GHI BOARD"}
               </div>
             </div>
           )}
@@ -2108,7 +2118,7 @@ export function TrackerVoicePanel({
                 ? "Alert đã vào hàng đợi Floor."
                 : mode === "shadow"
                   ? "Shadow hợp lệ, không gọi server và chưa ghi action."
-                  : handsFreeAssistEnabled || fastAction
+                  : handsFreeAssistEnabled || fastFlop || fastAction
                     ? "Đã xác minh. Hands-free đang xử lý."
                     : "Đã xác minh, chờ Dealer xác nhận."}
             </div>
@@ -2246,7 +2256,7 @@ export function TrackerVoicePanel({
             </button>
           )}
         {mode === "assist"
-          && (!handsFreeAssistEnabled || Boolean(validationError))
+          && (!(handsFreeAssistEnabled || fastFlop) || Boolean(validationError))
           && validationState === "validated"
           && validatedProposal?.ok
           && "intentDomain" in validatedProposal
