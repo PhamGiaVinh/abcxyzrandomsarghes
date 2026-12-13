@@ -4,6 +4,10 @@
   "project": "orlesggcjamwuknxwcpk",
   "frontends": [
     {
+      "referenceSha": "4d406c7b0018532f827ef816ed9747bfd4864de8",
+      "fingerprint": "5fa9d34eb1949232657d94381897802abeb3670e786e31551a3976ba2ca60f08"
+    },
+    {
       "referenceSha": "576d7d7eb8590b1c3272f436a434110414fc345f",
       "fingerprint": "e09d978e2b70a043751ec8212a1c66a147394d5c44913615783f413ec1f7aabc"
     },
