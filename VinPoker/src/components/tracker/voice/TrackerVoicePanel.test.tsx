@@ -442,7 +442,7 @@ describe("TrackerVoicePanel", () => {
     act(() => provider.emit("flop át cơ năm bích hai rô", { final: true, id: "board-auto" }));
 
     await waitFor(() => expect(commitBoardOverride).toHaveBeenCalledOnce());
-    expect(commitBoardOverride.mock.calls[0][0].autoFlopVersion).toBe(tablet ? validatedReceipt.state_version : undefined);
+    expect(commitBoardOverride.mock.calls[0][0].autoBoardVersion).toBe(tablet ? validatedReceipt.state_version : undefined);
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Xác nhận Flop" })).not.toBeInTheDocument();
   });
@@ -706,10 +706,11 @@ describe("TrackerVoicePanel", () => {
     expect(screen.queryByTestId("voice-private-hole-cards-proposal")).not.toBeInTheDocument();
   });
 
-  it("keeps Finish as a server summary until one Dealer touch confirms it", async () => {
+  it.each([false, true])("commits Finish once with authorized spoken finish %s or existing manual confirmation", async (spoken) => {
     const provider = new MockRealtimeTranscriptionProvider();
     const runtime: TrackerVoiceRuntimeContext = {
       ...runtimeFixture,
+      config: {...runtimeFixture.config, amount_unit_confirmed: spoken, server_auto_allowed: spoken},
       active_hand: { ...runtimeFixture.active_hand },
     };
     const applyVoiceFinishReceipt = vi.fn(async () => true);
@@ -743,13 +744,13 @@ describe("TrackerVoicePanel", () => {
     const hook = {
       ...hookFixture(),
       currentStreet: "showdown",
-      workflowState: "submit_ready",
+      workflowState: spoken ? "showdown_input" : "submit_ready",
       showActionStep: false,
       applyVoiceFinishReceipt,
     } as StandaloneHandInput;
     render(
       <TrackerVoicePanel
-        hook={hook}
+        compact={spoken} turnAssist={spoken} confirmOnly={spoken} hook={hook}
         providerOverride={provider}
         runtimeOverride={runtime}
         prepareFinishOverride={prepareFinishOverride}
@@ -757,17 +758,22 @@ describe("TrackerVoicePanel", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "assist" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
-    await screen.findByText("Microphone đã kết nối");
-    act(() => provider.emit("kết thúc hand", { final: true, id: "finish-final" }));
+    if (spoken) {
+      await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
+      act(() => provider.emit("kết thúc ván", { final: true, id: "finish-spoken" }));
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "assist" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
+      await screen.findByText("Microphone đã kết nối");
+      act(() => provider.emit("kết thúc hand", { final: true, id: "finish-final" }));
 
-    expect(await screen.findByTestId("voice-finish-proposal")).toBeInTheDocument();
-    expect(screen.getByText("CHƯA LƯU HAND")).toBeInTheDocument();
-    expect(screen.getByText(/Ending stack: Ghế 3 20\.000/)).toBeInTheDocument();
-    expect(commitFinishOverride).not.toHaveBeenCalled();
+      expect(await screen.findByTestId("voice-finish-proposal")).toBeInTheDocument();
+      expect(screen.getByText("CHƯA LƯU HAND")).toBeInTheDocument();
+      expect(screen.getByText(/Ending stack: Ghế 3 20\.000/)).toBeInTheDocument();
+      expect(commitFinishOverride).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "XÁC NHẬN LƯU HAND" }));
+      fireEvent.click(screen.getByRole("button", { name: "XÁC NHẬN LƯU HAND" }));
+    }
     await waitFor(() => expect(commitFinishOverride).toHaveBeenCalledOnce());
     expect(commitFinishOverride.mock.calls[0][0].canonicalRequest).toMatchObject({
       intentDomain: "finish_hand",

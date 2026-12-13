@@ -227,7 +227,7 @@ export interface VoiceFinishProposal {
   intentDomain: "finish_hand";
   command: ParsedVoiceFinishCommand;
   expectedStateVersion: string | null;
-  expectedWorkflowState: "submit_ready";
+  expectedWorkflowState: "submit_ready" | "showdown_input";
   expectedStreet: "showdown";
 }
 
@@ -316,7 +316,7 @@ export interface ValidateVoiceEventInput {
 }
 
 export interface CommitVoiceBoardInput {
-  autoFlopVersion?: string;
+  autoBoardVersion?: string;
   tournamentId: string;
   tournamentTableId: string;
   handId: string;

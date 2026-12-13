@@ -618,14 +618,14 @@ Deno.serve(async (req) => {
             return validationError("AUTO_CAPABILITY_MISSING", "Voice Board không hỗ trợ Auto.");
           }
           const command = route.command;
-          const fastFlop = body.turn_assist === true && execution_mode === "assist"
-            && command.street === "flop" && expectedWorkflowState === "enter_flop";
-          if (fastFlop) {
+          const fastBoard = body.turn_assist === true && execution_mode === "assist"
+            && (expectedWorkflowState === "runout_reveal" || expectedWorkflowState === "enter_" + command.street);
+          if (fastBoard) {
             const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
               p_tournament_id: tournament_id, p_tournament_table_id: tournament_table_id,
             });
             if (error || !permitsTurnAssist(runtime, hand_id, expected_state_version)) {
-              return validationError("VOICE_TURN_BLOCKED", "Quyền ghi flop đã thay đổi.");
+              return validationError("VOICE_TURN_BLOCKED", "Quyền ghi board đã thay đổi.");
             }
           }
           const expectedExistingBoardCount = snapshot.community_cards.length;
@@ -679,8 +679,8 @@ Deno.serve(async (req) => {
               normalized_transcript: command.normalizedTranscript,
               grammar_version: "dealer-board-v1",
               vocabulary_version: "poker-dealer-v2",
-              requires_confirmation: !fastFlop,
-              ...(fastFlop ? { turn_assist: true } : {}),
+              requires_confirmation: !fastBoard,
+              ...(fastBoard ? { turn_assist: true } : {}),
               canonical_request: canonicalRequest,
             },
             p_expected_state_version: snapshot.state_version,
@@ -688,7 +688,7 @@ Deno.serve(async (req) => {
             p_idempotency_key: idempotency_key,
             p_trace_id: trace_id,
           });
-          if (fastFlop && result.data?.ok === true && !result.data.duplicate) {
+          if (fastBoard && result.data?.ok === true && !result.data.duplicate) {
             result.data = { ...result.data, turn_assist: true };
           }
           break;
@@ -1053,7 +1053,15 @@ Deno.serve(async (req) => {
           amountUnitConfirmed: snapshot.amount_unit_confirmed,
         });
         if (!route.ok || route.intentDomain !== "finish_hand") {
-          return validationError(route.ok ? "intent_mismatch" : route.code, "Cần đọc đúng duy nhất: kết thúc hand.");
+          return validationError(route.ok ? "intent_mismatch" : route.code, "Hãy nói “kết thúc ván” hoặc “kết thúc hand”.");
+        }
+        if (route.command.normalizedTranscript === "ket thuc van") {
+          const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
+            p_tournament_id: tournament_id, p_tournament_table_id: tournament_table_id,
+          });
+          if (error || !permitsTurnAssist(runtime, hand_id, expected_state_version)) {
+            return validationError("VOICE_TURN_BLOCKED", "Quyền tự chốt ván đã thay đổi.");
+          }
         }
         let finish: AuthoritativeVoiceFinish;
         try {
@@ -1178,7 +1186,15 @@ Deno.serve(async (req) => {
           amountUnitConfirmed: snapshot.amount_unit_confirmed,
         });
         if (!route.ok || route.intentDomain !== "finish_hand") {
-          return validationError(route.ok ? "intent_mismatch" : route.code, "Cần đọc đúng duy nhất: kết thúc hand.");
+          return validationError(route.ok ? "intent_mismatch" : route.code, "Hãy nói “kết thúc ván” hoặc “kết thúc hand”.");
+        }
+        if (route.command.normalizedTranscript === "ket thuc van") {
+          const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
+            p_tournament_id: tournament_id, p_tournament_table_id: tournament_table_id,
+          });
+          if (error || !permitsTurnAssist(runtime, hand_id, expected_state_version)) {
+            return validationError("VOICE_TURN_BLOCKED", "Quyền tự chốt ván đã thay đổi.");
+          }
         }
         let finish: AuthoritativeVoiceFinish;
         try {
@@ -1292,7 +1308,7 @@ Deno.serve(async (req) => {
             p_tournament_id: tournament_id, p_tournament_table_id: body.tournament_table_id,
           });
           if (error || !permitsTurnAssist(runtime, hand_id, body.expected_state_version)) {
-            return validationError("VOICE_TURN_BLOCKED", "Quyền ghi flop đã thay đổi.");
+            return validationError("VOICE_TURN_BLOCKED", "Quyền ghi board đã thay đổi.");
           }
         }
         // The authenticated RPC still owns the entire board transaction.
