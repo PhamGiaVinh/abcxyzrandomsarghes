@@ -292,6 +292,7 @@ test('real check-in HTTP commit, independent observation, exact retry and tenant
  });
  const samples:{concurrency:number;graded:number;firstAckMs:number[];independentReadAfterAckMs:number[];writeToObservedMs:number[];retryAckMs:number[];writeToRealtimeMs:number[]}[]=[];
  let failedHttp:unknown=null;
+ let inspectFailedWrite:(()=>Promise<string>)|undefined;
  const completedWrites:{ordinal:number;firstAckMs:number;writeToObservedMs:number;retryAckMs:number}[]=[];
  const lagSpikes:{at:number;lagMs:number}[]=[];let previousLagTick=Date.now();
  const lagTimer=setInterval(()=>{const at=Date.now(),lagMs=Math.max(0,at-previousLagTick-100);previousLagTick=at;if(lagMs>=250){lagSpikes.push({at,lagMs});if(lagSpikes.length>20)lagSpikes.shift();}},100);
@@ -333,12 +334,34 @@ test('real check-in HTTP commit, independent observation, exact retry and tenant
   observing=true;
  }
  const headers=(token:string)=>({apikey:anon,Authorization:`Bearer ${token}`,'Content-Type':'application/json'});
+ // Read only the original actor's exact receipt. Absence cannot rule out a later commit.
+ const inspectReceipt=async(token:string,args:Record<string,unknown>)=>{
+  try{
+   const response=await fetch(api+'/rest/v1/rpc/get_dealer_checkin_receipt_v1',{
+    method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000),
+   });
+   if(!response.ok)return 'unavailable';
+   const body=await response.json();
+   if(body?.ok===true&&body.status==='unknown')return 'unknown';
+   if(body?.ok===true&&body.status==='committed'&&body.result?.ok===true&&
+      body.result.outcome==='checked_in'&&typeof body.result.attendance_id==='string'&&body.result.attendance_id.length>0)return 'checked_in';
+   return 'unconfirmed';
+  }catch{return 'unavailable';}
+ };
  const requestJson=async(operation:string,path:string,token:string,args?:Record<string,unknown>,context?:{phase:string;ordinal:number})=>{
   const startedAt=Date.now(),started=performance.now(),signal=AbortSignal.timeout(5000);let stage='headers',status:number|undefined,headersMs:number|undefined,serverTiming:unknown;
   try{
    const response=await fetch(api+'/rest/v1/'+path,{method:args?'POST':'GET',headers:headers(token),...(args?{body:JSON.stringify(args)}:{}),signal});
    status=response.status;headersMs=performance.now()-started;serverTiming=audienceServerTiming(response.headers);stage='body';const body=await response.json();stage='assertion';expect(response.ok).toBe(true);return body;
-  }catch(cause){failedHttp??={operation,...context,stage,startedAt,failedAt:Date.now(),elapsedMs:performance.now()-started,responseStatus:status,headersMs,serverTiming,signalAborted:signal.aborted,...audienceFailure(cause,status)};throw cause;}
+  }catch(cause){
+   if(!failedHttp){
+    failedHttp={operation,...context,stage,startedAt,failedAt:Date.now(),elapsedMs:performance.now()-started,responseStatus:status,headersMs,serverTiming,signalAborted:signal.aborted,...audienceFailure(cause,status)};
+    if(operation==='operator_check_in_dealer_v1'&&context?.phase==='write_ack'&&args){
+     inspectFailedWrite=()=>inspectReceipt(token,args);
+    }
+   }
+   throw cause;
+  }
  };
  const rpc=async(token:string,name:string,args:Record<string,unknown>,context?:{phase:string;ordinal:number})=>{
   return requestJson(name,'rpc/'+name,token,args,context);
@@ -415,6 +438,7 @@ test('real check-in HTTP commit, independent observation, exact retry and tenant
     uiObservations.push({writeToVisibleMs,warmup:index<360+uiWarmup});
    }
   }
+  if(index===0)expect(await inspectReceipt(identity.token,args)).toBe('checked_in');
   completedWrites.push({ordinal:index,firstAckMs:ack-started,writeToObservedMs:observed-started,retryAckMs:retried-retryStarted});
   return {firstAckMs:ack-started,independentReadAfterAckMs:observed-ack,writeToObservedMs:observed-started,retryAckMs:retried-retryStarted,writeToRealtimeMs};
  };
@@ -442,11 +466,12 @@ test('real check-in HTTP commit, independent observation, exact retry and tenant
   scenarios:samples.map(row=>({...row,distributions:{firstAck:summarize(row.firstAckMs),independentReadAfterAck:summarize(row.independentReadAfterAckMs),writeToObserved:summarize(row.writeToObservedMs),retryAck:summarize(row.retryAckMs),writeToRealtime:realtimeEnabled?summarize(row.writeToRealtimeMs):null}})),crossTenantDenied:true,crossActorReceiptUnknown:true,exactRetryMatched:true,qualification:false,
   limitations:'360HTTP-phase synthetic dealers plus optional22serial UI-phase dealers;small fixture;one SDK WS observer with20writers and one actual UI screen,not20screens;no production capacity claim;native SQL postcheck verifies attendance/receipt cardinality.'},null,2));
  }catch(error){
+  const failedWriteReceipt=await inspectFailedWrite?.();
   let uiDiagnostics:unknown=null;
   if(realtimeEnabled){
    try{const path=new URL(page.url()).pathname;uiDiagnostics={path,fixtureBody:['/ops/dealer-swing','/dealer-swing'].includes(path)?(await page.locator('body').innerText()).slice(0,2000):null,failedReads:uiFailedReads};}catch{uiDiagnostics={status:'fixture_page_unavailable',failedReads:uiFailedReads};}
   }
-  if(realtimeEnabled)writeFileSync(process.env.LOCAL_OPERATIONS_CHECKIN_REPORT!,JSON.stringify({kind:'CHECKIN_REALTIME_FAILED_DIAGNOSTIC',failedHttp,completedWrites,lagSpikes,sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,qualification:false,realtimeStatuses,systemEvents,wireFrames:wireFrames.slice(0,10),wireFrameCount:wireFrames.length,bindingIdTypes:bindingIds.map(id=>typeof id),uniqueEvents:seen.size,duplicateEvents,errors:realtimeErrors,completedScenarios:samples,completedUiObservations:uiObservations,uiDiagnostics,reason:'Actual check-in/observer assertions failed;completed phase samples do not override the failure'},null,2));
+  if(realtimeEnabled)writeFileSync(process.env.LOCAL_OPERATIONS_CHECKIN_REPORT!,JSON.stringify({kind:'CHECKIN_REALTIME_FAILED_DIAGNOSTIC',failedHttp,failedWriteReceipt,completedWrites,lagSpikes,sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,qualification:false,realtimeStatuses,systemEvents,wireFrames:wireFrames.slice(0,10),wireFrameCount:wireFrames.length,bindingIdTypes:bindingIds.map(id=>typeof id),uniqueEvents:seen.size,duplicateEvents,errors:realtimeErrors,completedScenarios:samples,completedUiObservations:uiObservations,uiDiagnostics,reason:'Actual check-in/observer assertions failed;completed phase samples do not override the failure'},null,2));
   throw error;
  }finally{clearInterval(lagTimer);observing=false;if(observer){await observer.removeAllChannels();await observer.realtime.disconnect();}}
 });
