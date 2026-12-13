@@ -87,6 +87,12 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
 
   // No table chosen → operator table picker (full screen).
   const appearance = useTournamentTableAppearance(hook.tournamentId);
+  if(hook.pendingEdit==="unavailable")return <section className="variance-ops p-5" role="alert">
+    <h2>Trình duyệt đang chặn lưu trữ phiên</h2>
+    <p>Cho phép lưu dữ liệu trang và tải lại trong chính tab này để kiểm tra yêu cầu sửa ván.</p>
+    <button className="min-h-12 rounded-lg border px-4" onClick={()=>window.location.reload()}>Tải lại</button>
+    <button className="min-h-12 px-4" onClick={hook.backToTableMap}>Về danh sách bàn</button>
+  </section>;
   if(hook.pendingEdit)return <section className="variance-ops p-5" role="status">
     <h2>{hook.tableName} · Hand #{hook.handNumber}</h2>
     <p>{hook.editInFlight?"Đang xác minh bản sửa…":hook.editMessage||"Có bản sửa chưa xác minh."}</p>

@@ -257,7 +257,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   catch { pendingEdit="unavailable"; }
   const actionSyncBlocked = syncBlocked || !!pendingEdit;
   const resolveEdit = async () => {
-    if(!pendingEdit || editInFlight || !handId)return;
+    if(!pendingEdit || pendingEdit==="unavailable" || editInFlight || !handId)return;
     setEditInFlight(editKey);
     try {
       const {data,error}=await supabase.rpc("variance_resolve_edit" as never,{p_hand:handId,p_request:pendingEdit} as never);
