@@ -62,7 +62,7 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload, readForExport } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, accessDenied, clubs, summary, reload, readForExport } = useClubFinanceSummary({ from, to, clubFilter });
   const [exportBusy,setExportBusy]=useState(false);
   const exportWriting=useRef(false);
   const exportContext=useMemo(()=>({from,to,clubFilter,readForExport,isClubAdmin,isClubOwner,authLoading,rolesLoading,authError,rolesError}),[from,to,clubFilter,readForExport,isClubAdmin,isClubOwner,authLoading,rolesLoading,authError,rolesError]);
@@ -213,12 +213,14 @@ const ClubFinanceDashboard = () => {
         </details>
       </section>
       {error && (
-        <Card className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-destructive" /> {error === "finance_report_event_start_unavailable" ? t(financeReadErrorKey(new Error(error))) : error}
+        <Card role="alert" className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-destructive" />
+          {accessDenied ? t("financeRead.forbidden", "Bạn chưa có quyền xem báo cáo tài chính của CLB này.")
+            : error === "finance_report_event_start_unavailable" ? t(financeReadErrorKey(new Error(error))) : error}
         </Card>
       )}
 
-      {!summary ? (
+      {!summary && error ? null : !summary ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
         </div>

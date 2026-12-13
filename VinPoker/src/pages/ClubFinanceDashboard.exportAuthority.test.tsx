@@ -23,7 +23,11 @@ it('does not export cached data after the server revokes report access, and reti
  f.rpc.mockResolvedValue({data:null,error:{code:'42501',message:'TEST report access revoked'}});
  fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));
  await waitFor(()=>expect(f.rpc.mock.calls.length).toBeGreaterThan(1));expect(f.download).not.toHaveBeenCalled();
- await waitFor(()=>expect(screen.getByText('TEST report access revoked')).toBeVisible());expect(f.removeChannel).toHaveBeenCalled();
+ const alert=await screen.findByRole('alert');
+ expect(alert).toHaveTextContent('Bạn chưa có quyền xem báo cáo tài chính của CLB này.');
+ expect(screen.queryByText('TEST report access revoked')).toBeNull();
+ expect(screen.getByRole('button',{name:'Xuất Excel'})).toBeDisabled();
+ expect(f.removeChannel).toHaveBeenCalled();
 });
 it('exports newly verified server totals instead of the earlier cached report',async()=>{
  await open();f.rpc.mockResolvedValue({data:packet(2000),error:null});fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));

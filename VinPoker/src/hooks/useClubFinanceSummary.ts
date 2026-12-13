@@ -5,7 +5,7 @@ import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
 import { isFinanceReceiptRealtimeEnabled } from '@/lib/featureFlags';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { type PayrollStatusKey, type AgingBucketKey, PAYROLL_STATUS_META } from '@/lib/clubFinance';
-import { parseFinanceCore, financeRecord, financeNumber, financeRows, financeText, financeSessionReadEpoch, assertFinanceCalendarRange, assertFinanceCalendarScope } from '@/lib/financeSummaryRead';
+import { financeReadErrorKey, parseFinanceCore, financeRecord, financeNumber, financeRows, financeText, financeSessionReadEpoch, assertFinanceCalendarRange, assertFinanceCalendarScope } from '@/lib/financeSummaryRead';
 import {parseFinanceStaffLive,parseFinanceDealerLive,parseFinanceDealerFtLive,type FinanceDealerFtLive,type FinanceDealerLive,type FinanceStaffLive} from '@/lib/financeSummaryRead';
 
 export interface ClubFinanceSummary {
@@ -68,6 +68,7 @@ function parseSummary(value:unknown,query:FinanceQuery) {
 export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   loading: boolean;
   error: string | null;
+  accessDenied?: boolean;
   clubs: {id: string; name: string}[];
   summary: ClubFinanceSummary | null;
   reload: () => Promise<void>;
@@ -78,7 +79,7 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const scope=JSON.stringify([from,to,clubFilter,user?.id,isAdmin,financeSessionReadEpoch(session),authLoading]);
   const context=useMemo(()=>({scope}),[scope]);
   const active=useRef<typeof context|null>(null); const generation=useRef(0);
-  const [state,setState]=useState<{context:typeof context|null; loading:boolean; error:string|null; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
+  const [state,setState]=useState<{context:typeof context|null; loading:boolean; error:string|null; accessDenied?:boolean; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
     ({context:null,loading:true,error:null,clubs:[],summary:null});
   const load=useCallback(async()=>{
     if(active.current!==context) return null;
@@ -104,7 +105,7 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
     } catch(error) {
       const message=error instanceof Error?error.message:
         error&&typeof error==='object'&&'message' in error&&typeof error.message==='string'?error.message:'Lỗi tải dữ liệu tài chính';
-      if(current()) setState({context,loading:false,error:message,clubs:[],summary:null});
+      if(current()) setState({context,loading:false,error:message,accessDenied:financeReadErrorKey(error)==='financeRead.forbidden',clubs:[],summary:null});
     }
     return null;
   },[context,authLoading,user?.id,session?.access_token,from,to,clubFilter]);
@@ -127,6 +128,6 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
     }:undefined);
     return()=>{stop();if(active.current===context) active.current=null;};
   },[context,reload,receiptClubs,receiptChannelName]);
-  const visible=state.context===context?state:{loading:true,error:null,clubs:[],summary:null};
-  return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload,readForExport:load};
+  const visible=state.context===context?state:{loading:true,error:null,accessDenied:false,clubs:[],summary:null};
+  return {loading:visible.loading,error:visible.error,accessDenied:visible.accessDenied,clubs:visible.clubs,summary:visible.summary,reload,readForExport:load};
 }
