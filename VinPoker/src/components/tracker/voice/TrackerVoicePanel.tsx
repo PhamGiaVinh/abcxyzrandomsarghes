@@ -936,7 +936,7 @@ export function TrackerVoicePanel({
       setStatusMessage("Thiết bị mất mạng. Voice đã dừng ghi action.");
     };
     const handleDeviceChange = () => {
-      if (statusRef.current === "idle" || statusRef.current === "connecting") return;
+      if (statusRef.current === "idle") return;
       stopCapture();
       statusRef.current = "recovering";
       setStatus("recovering");

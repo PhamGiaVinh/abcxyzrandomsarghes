@@ -537,7 +537,10 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
 
   // LOG
   const logBlock = <OperatorActionLog actions={hook.actions} communityCards={hook.communityCards} />;
-  const voiceBlock = hook.isReadOnly ? <p>Chỉ xem · Mic nhập lệnh đã tắt.</p> : FEATURES.trackerVoiceInput ? <TrackerVoicePanelGate hook={hook} compact={FEATURES.trackerTabletLayout} /> : <p>Voice chưa bật. Chọn Kiểm tra mic để thử thiết bị.</p>;
+  const voiceGate = FEATURES.trackerVoiceInput ? <TrackerVoicePanelGate hook={hook} compact={FEATURES.trackerTabletLayout} /> : null;
+  const voiceBlock = hook.isReadOnly
+    ? <p>Chỉ xem · Mic nhập lệnh đã tắt.</p>
+    : voiceGate ?? <p>Voice chưa bật. Chọn Kiểm tra mic để thử thiết bị.</p>;
 
   // A4: flag ON → at ≥xl the felt sits in a LEFT column and the guided region + log in a
   // fixed RIGHT column (both visible without scrolling); below xl it's the single column.
