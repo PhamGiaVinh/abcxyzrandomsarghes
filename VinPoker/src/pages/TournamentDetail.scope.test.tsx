@@ -7,7 +7,7 @@ vi.mock('react-router-dom',()=>({useParams:()=>({id:h.id}),useNavigate:()=>vi.fn
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string,values?:{n:number}|string)=>typeof values==='string'?values:key==='tournamentDetail.registrationCount'?`Registrations ${values?.n}`:key})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.actor?{id:h.actor}:null})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{get dynamicReentry(){return h.dynamic;}}}));
-vi.mock('@/components/TournamentRegisterModal',()=>({TournamentRegisterModal:({open,mode}:{open:boolean;mode:string})=>open?<p data-testid="registration-modal" data-mode={mode}/>:null}));
+vi.mock('@/components/TournamentRegisterModal',()=>({TournamentRegisterModal:({open,mode,existingIntentId}:{open:boolean;mode:string;existingIntentId?:string})=>open?<p data-testid="registration-modal" data-mode={mode} data-intent={existingIntentId}/>:null}));
 vi.mock('@/components/LivestreamPlayer',()=>({LivestreamPlayer:()=>null}));
 vi.mock('@/components/BackButton',()=>({BackButton:()=>null}));
 vi.mock('@/components/FomoPrice',()=>({FomoPrice:()=>null}));
@@ -17,7 +17,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])
  abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},then:(resolve:(v:unknown)=>unknown,reject?:(v:unknown)=>unknown)=>Promise.resolve(h.read(table,filters)).then(resolve,reject)};return q;
 },channel:()=>{const channel={on:(_event:unknown,filter:{table:string},callback:()=>void)=>{h.tables.push(filter.table);h.events.push(callback);return channel;},subscribe:()=>channel};return channel;},removeChannel:vi.fn()}}));
 import TournamentDetail from './TournamentDetail';
-beforeEach(()=>{h.receipt.mockReset().mockResolvedValue(queued);h.id='a';h.actor='actor';h.dynamic=false;h.signals=[];h.events=[];h.tables=[];h.rpc.mockReset().mockImplementation(async()=>({data:{ok:true,tournament_id:h.id,registration_count:8,source:'canonical_registration_v1'},error:null}));h.read.mockReset().mockImplementation(async(table:string,filters:Record<string,unknown>)=>({data:table==='tournaments'?{id:filters.id,name:`Tour ${filters.id}`,status:'upcoming',buy_in:100000,starting_stack:20000,start_time:'2026-10-21T10:00:00+07:00'}:null,count:0,error:null}));});
+beforeEach(()=>{h.receipt.mockReset().mockResolvedValue(queued);h.id='a';h.actor='actor';h.dynamic=false;h.signals=[];h.events=[];h.tables=[];h.rpc.mockReset().mockImplementation(async(name:string)=>name==='get_my_open_buyin_intent_v1'?{data:{player_id:h.actor,tournament_id:h.id,intent_id:null},error:null}:({data:{ok:true,tournament_id:h.id,registration_count:8,source:'canonical_registration_v1'},error:null}));h.read.mockReset().mockImplementation(async(table:string,filters:Record<string,unknown>)=>({data:table==='tournaments'?{id:filters.id,name:`Tour ${filters.id}`,status:'upcoming',buy_in:100000,starting_stack:20000,start_time:'2026-10-21T10:00:00+07:00'}:null,count:0,error:null}));});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 it('does not replace the current tournament with a late prior tournament',async()=>{
  const normal=h.read.getMockImplementation()!;let resolve!:(v:unknown)=>void;
@@ -210,4 +210,23 @@ it.each([true,false])('only invites new players to claim a promotion (registered
  if(registered){pendingRegistration();h.receipt.mockResolvedValue(paid);}
  render(<TournamentDetail/>);await screen.findByRole('heading',{name:'Tour a'});
  expect(!!screen.queryByText('tournamentDetailPage.freeServicePromo')).toBe(!registered);
+});
+
+const requestId='33333333-3333-4333-8333-333333333333';
+function mockOpenRequest(data:unknown,error:unknown=null){
+ const prior=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation((name:string,...args:unknown[])=>name==='get_my_open_buyin_intent_v1'?Promise.resolve({data,error}):prior(name,...args));
+}
+it.each([true,false])('resumes only the caller’s open intent before a registration exists (reentry %s)',async(dynamic)=>{
+ h.dynamic=dynamic;
+ mockOpenRequest({player_id:h.actor,tournament_id:h.id,intent_id:requestId});
+ render(<TournamentDetail/>);
+ fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ expect(h.rpc).toHaveBeenCalledWith('get_my_open_buyin_intent_v1',{p_tournament_id:'a'});
+ expect(screen.getByTestId('registration-modal')).toHaveAttribute('data-intent',requestId);
+ expect(screen.queryByRole('button',{name:'tournamentDetailPage.registerTournament'})).toBeNull();
+});
+it.each([null,{player_id:'other',tournament_id:'a',intent_id:requestId},{player_id:'actor',tournament_id:'b',intent_id:requestId},{player_id:'actor',tournament_id:'a',intent_id:'bad'}])('fails closed on an unavailable or mismatched intent %j',async data=>{
+ mockOpenRequest(data);render(<TournamentDetail/>);await screen.findByRole('alert');
+ expect(screen.queryByRole('button',{name:'tournamentDetailPage.registerTournament'})).toBeNull();
 });
