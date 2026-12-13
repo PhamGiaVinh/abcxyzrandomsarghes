@@ -14,8 +14,8 @@ export const NotificationBell = () => {
   const notify = useCallback((notification: NotificationRow) => {
     if (!notification.is_read) toast(notification.title, { description: notification.body });
   }, []);
-  const { items, unreadCount, loading, error, markRead, markAllRead, refresh } = useNotifications(15, notify);
   const [open, setOpen] = useState(false);
+  const { items, unreadCount, loading, error, markRead, markAllRead, refresh } = useNotifications(15, notify, open);
   const nav = useNavigate();
 
   const handleClick = async (n: NotificationRow) => {
@@ -79,6 +79,7 @@ export const NotificationBell = () => {
                     <span className={cn("block text-sm leading-tight", !n.is_read && "font-semibold")}>
                       {n.title}
                     </span>
+                    {n.tournamentName && <span className="block text-sm font-medium break-words">{n.tournamentName}</span>}
                     <span className="block text-xs text-muted-foreground mt-0.5 line-clamp-2">{n.body}</span>
                     <span className="block text-[10px] text-muted-foreground mt-1">{timeAgo(n.created_at)}</span>
                   </span>
