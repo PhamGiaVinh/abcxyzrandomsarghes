@@ -7,7 +7,6 @@ import type { StandaloneHandInput } from "./useStandaloneHandInput";
 
 export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;disabled:boolean}){
   const [open,setOpen]=useState(false);
-  const rollback=hook.streetRollbackUi;
   const undo=()=>{setOpen(false);hook.enqueueUndo()};
   return <div className="dealer-repair">
     <Button variant="outline" disabled={hook.isReadOnly||(!hook.undoQueued&&disabled)||!hook.canUndo} onClick={undo}>
@@ -25,12 +24,8 @@ export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;dis
           {!hook.canUndo&&<p className="text-sm">Không còn bước hợp lệ để lùi. Chọn dòng cần sửa bên dưới.</p>}
         </section>
         <RepairDraft key={JSON.stringify([hook.tournamentId,hook.tournamentTableId,hook.handId,hook.players.map(p=>[p.player_id,p.seat_number,p.starting_stack]),hook.actions,hook.communityCards,hook.buttonSeat])} hook={hook}/>
-        <section><h3 className="font-bold">Sửa board</h3>
-          {rollback?<><Button className="mt-2 w-full" variant="outline" disabled={disabled||rollback.busy||!!rollback.disabledReason} onClick={()=>{setOpen(false);hook.handleStreetRollback()}}>Hoàn tác vòng {rollback.label} {rollback.progress}</Button>
-          <p>{rollback.disabledReason??'Các hành động của vòng này sẽ được gỡ trước khi nhập lại bài.'}</p></>:<p>Chưa có vòng đủ điều kiện hoàn tác.</p>}
-        </section>
         <section>
-          <Button className="mt-3 w-full" variant="destructive" disabled={disabled||!hook.handId||rollback?.busy} onClick={()=>{setOpen(false);void hook.handleVoid()}}>Hoàn ván #{hook.handNumber}…</Button>
+          <Button className="mt-3 w-full" variant="destructive" disabled={disabled||!hook.handId||hook.streetRollbackUi?.busy} onClick={()=>{setOpen(false);void hook.handleVoid()}}>Hoàn ván #{hook.handNumber}…</Button>
         </section>
       </SheetContent>
     </Sheet>

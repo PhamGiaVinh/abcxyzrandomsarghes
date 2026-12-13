@@ -2849,6 +2849,8 @@ export function useStandaloneHandInput(tournamentId: string) {
     setEndingStacksManuallyEdited(false);
     setPlayers(snap.players);
     setActions(snap.actions);
+    // A partial, unsent board belongs to the abandoned entry step.
+    setCommunityCards(cards => cards.map((card,i) => i < persistedBoardCount ? card : null));
     setCurrentStreet(snap.currentStreet);
     setNextActionOrder(snap.nextActionOrder);
     setUndoStack((prev) => prev.slice(0, -1));

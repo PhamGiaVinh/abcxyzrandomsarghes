@@ -57,7 +57,7 @@ export async function handlePreview(req: Request) {
         JSON.stringify(plan)!==JSON.stringify(confirm.plan))return fail(409);
       const writer=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
         {auth:{persistSession:false,autoRefreshToken:false}});
-      const {data,error}=await writer.rpc("variance_open_edit",{p_actor:user.id,p_request:confirm.request,
+      const {data,error}=await writer.rpc("changes" in plan && plan.changes ? "variance_open_batch" : "variance_open_edit",{p_actor:user.id,p_request:confirm.request,
         p_hand:hand,p_table:table,p_session:confirm.session,p_epoch:confirm.epoch,p_revision:h.source_revision,p_plan:plan});
       if(error||data?.request!==confirm.request)return fail(409);
       return jsonResp(req,{ok:true,receipt:data});

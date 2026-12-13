@@ -45,7 +45,7 @@ describe("rollbackTargetFrom (D1 — target derives from the PERSISTED board)", 
 describe("keep/clear constants (D3)", () => {
   it("keep = the board BELOW the street; clear = the street's own slots and above", () => {
     expect(ROLLBACK_KEEP_COUNT).toEqual({ flop: 0, turn: 3, river: 4 });
-    expect(ROLLBACK_CLEAR_FROM).toEqual({ flop: 3, turn: 4, river: 5 });
+    expect(ROLLBACK_CLEAR_FROM).toEqual({ flop: 0, turn: 3, river: 4 });
   });
 });
 
@@ -161,9 +161,9 @@ describe("nextRollbackStep machine (OWNER P0 #3 — no shrink before every delet
   it("shrink carries the street's keep/clear geometry (D3)", () => {
     expect(
       nextRollbackStep({ street: "turn", phase: "shrinking", deletesRemaining: 0, total: 2 }),
-    ).toEqual({ kind: "shrink", keepCount: 3, clearFrom: 4 });
+    ).toEqual({ kind: "shrink", keepCount: 3, clearFrom: 3 });
     expect(
       nextRollbackStep({ street: "flop", phase: "shrinking", deletesRemaining: 0, total: 0 }),
-    ).toEqual({ kind: "shrink", keepCount: 0, clearFrom: 3 });
+    ).toEqual({ kind: "shrink", keepCount: 0, clearFrom: 0 });
   });
 });

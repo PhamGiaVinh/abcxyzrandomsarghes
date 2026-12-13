@@ -56,3 +56,17 @@ it("reassigns the forced posts and requires input at the first changed actor",()
  expect(planActionRepair(h,{stacks:{a:3100,b:2900}})).toMatchObject({cut:null,total:1100});
  expect(planActionRepair(h,{stacks:{a:3100}})).toBeNull();
 });
+
+it("applies raise and adjusted SB call together or neither",()=>{
+ const plan=planActionRepair(input,{amounts:{3:600,4:550}});
+ expect(plan).toMatchObject({cut:null,total:1300,changes:[{order:3,amount:600},{order:4,amount:550}]});
+ expect(planActionRepair(input,{amounts:{3:600,4:600}})).toBeNull();
+ expect(planActionRepair(input,{amounts:{3:600,7:800}})).toBeNull();
+});
+
+it("removes a later flop when the correction ends betting by folds",()=>{
+ const withFlop:RepairInput={...input,board:["8s","3d","9h"],actions:[
+   ...input.actions,{...input.actions[3],action_order:5,player_id:"c",action_type:"fold",action_amount:0}
+ ]};
+ expect(planActionRepair(withFlop,{amounts:{3:600,4:0},types:{4:"fold"}})).toMatchObject({board:[],cut:null});
+});

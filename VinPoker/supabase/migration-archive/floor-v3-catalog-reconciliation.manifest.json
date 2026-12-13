@@ -10247,6 +10247,12 @@
       "filename": "20270128000358_tracker_history.sql",
       "sha256": "974c52ad2308093a45ef911e7842f27595f9270cdcaa97e4774753f34bf45136",
       "domain": "tracker-history"
+    },
+    {
+      "version": "20270128000359",
+      "filename": "20270128000359_tracker_batch_repair.sql",
+      "sha256": "566c18e27f4291f2ccf5d2c8c3e77b5d7e1c412fee31fa13334299f7083da02c",
+      "domain": "tracker-batch-repair"
     }
   ],
   "floorActiveAllowlist": [

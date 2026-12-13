@@ -799,6 +799,19 @@ describe("TrackerVoicePanel", () => {
     expect(await screen.findByText("Chưa xác định được người đang tới lượt.")).toBeInTheDocument();
   });
 
+  it("starts once on entering tablet mic mode and stops on exit", async () => {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const connect = vi.spyOn(provider, "connect");
+    const disconnect = vi.spyOn(provider, "disconnect");
+    const panel = <TrackerVoicePanel compact confirmOnly hook={hookFixture()} providerOverride={provider} runtimeOverride={runtimeFixture} />;
+    const view = render(panel);
+    await waitFor(() => expect(connect).toHaveBeenCalledOnce());
+    view.rerender(panel);
+    expect(connect).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+  });
+
   it("disconnects the provider on unmount", async () => {
     const provider = new MockRealtimeTranscriptionProvider();
     const disconnect = vi.spyOn(provider, "disconnect");
