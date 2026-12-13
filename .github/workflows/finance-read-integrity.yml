@@ -30,7 +30,7 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: VinPoker
       - run: git diff --check
-      - run: npx vitest run src/hooks/useClubFinanceSummary.readIntegrity.test.tsx src/hooks/accountant/useFinanceSummaryRpcOnly.test.tsx src/lib/financeSummaryRead.test.ts src/components/accountant/AccountantFinanceTab.readIntegrity.test.tsx src/components/Layout.unread.test.tsx src/pages/FinanceWorkspace.test.tsx src/pages/ClubFinanceDashboard.acceptance.test.tsx --maxWorkers=1 --minWorkers=1
+      - run: npx vitest run src/hooks/useClubFinanceSummary.readIntegrity.test.tsx src/hooks/accountant/useFinanceSummaryRpcOnly.test.tsx src/lib/financeSummaryRead.test.ts src/components/accountant/AccountantFinanceTab.readIntegrity.test.tsx src/components/Layout.unread.test.tsx src/pages/FinanceWorkspace.test.tsx src/pages/ClubFinanceDashboard.acceptance.test.tsx src/pages/ClubFinanceDashboard.exportAuthority.test.tsx --maxWorkers=1 --minWorkers=1
         working-directory: VinPoker
       - run: npx tsc --noEmit -p tsconfig.app.json --pretty false
         working-directory: VinPoker

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -62,7 +62,13 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, accessDenied, clubs, summary, reload, readForExport } = useClubFinanceSummary({ from, to, clubFilter });
+  const [exportBusy,setExportBusy]=useState(false);
+  const exportWriting=useRef(false);
+  const exportContext=useMemo(()=>({from,to,clubFilter,readForExport,isClubAdmin,isClubOwner,authLoading,rolesLoading,authError,rolesError}),[from,to,clubFilter,readForExport,isClubAdmin,isClubOwner,authLoading,rolesLoading,authError,rolesError]);
+  const exportActive=useRef<typeof exportContext|null>(exportContext);
+  exportActive.current=exportContext;
+  useEffect(()=>()=>{if(exportActive.current===exportContext)exportActive.current=null;},[exportContext]);
   const expenseClubId=clubFilter!=='all'?clubFilter:clubs.length===1?clubs[0].id:null;
   const wholeWageMonth = useMemo(() => {
     if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])-01$/.test(from)) return false;
@@ -93,8 +99,20 @@ const ClubFinanceDashboard = () => {
     return <Navigate to="/" replace />;
   }
 
-  const exportXlsx = () => {
-    if (!summary || loading || error) return;
+  const exportXlsx = async () => {
+    if (!summary || loading || error || exportWriting.current) return;
+    const context=exportContext;
+    exportWriting.current=true;setExportBusy(true);
+    try {
+    const verified=await readForExport();
+    if(!verified||exportActive.current!==context)return;
+    const {summary,clubs}=verified;
+    const clubScope = clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn';
+    const fileScope = clubFilter === 'all' ? 'tat-ca-clb' :
+      clubScope.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
+        .replace(/[^a-z0-9]+/g, '-').slice(0, 36).replace(/^-+|-+$/g, '') || 'clb';
+    const batch = crypto.randomUUID().slice(-12);
+    const suffix = `${fileScope}_${batch}`;
     exportToExcel(
       summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
       [
@@ -104,7 +122,7 @@ const ClubFinanceDashboard = () => {
         { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
         { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
       ],
-      `tai-chinh-clb_${from}_${to}`,
+      `tai-chinh-clb_${from}_${to}_${suffix}`,
       "TỔNG HỢP THEO CLB",
     );
     exportToExcel(
@@ -117,11 +135,11 @@ const ClubFinanceDashboard = () => {
         { header: "LƯƠNG NET (₫)", get: (r) => r.net },
         { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
       ],
-      `tai-chinh-clb-ky-luong_${from}_${to}`,
+      `tai-chinh-clb-ky-luong_${from}_${to}_${suffix}`,
       "THEO KỲ LƯƠNG DEALER",
     );
     if(summary.dealerLive) exportToExcel(
-      [{...summary.dealerLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
+      [{...summary.dealerLive,clubScope}],
       [
         {header:'PHẠM VI CLB',get:r=>r.clubScope},
         {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
@@ -129,11 +147,11 @@ const ClubFinanceDashboard = () => {
         {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
         {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
       ],
-      'tai-chinh-clb-luong-dealer-pt-hien-tai',
+      `tai-chinh-clb-luong-dealer-pt-hien-tai_${suffix}`,
       'PT DEALER HIỆN TẠI',
     );
     if(summary.dealerFtLive) exportToExcel(
-      [{...summary.dealerFtLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
+      [{...summary.dealerFtLive,clubScope}],
       [
         {header:'PHẠM VI CLB',get:r=>r.clubScope},
         {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
@@ -142,9 +160,10 @@ const ClubFinanceDashboard = () => {
         {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
         {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
       ],
-      'tai-chinh-clb-du-tinh-dealer-ft-hien-tai',
+      `tai-chinh-clb-du-tinh-dealer-ft-hien-tai_${suffix}`,
       'DEALER FT DỰ TÍNH',
     );
+    } finally {exportWriting.current=false;setExportBusy(false);}
   };
 
   const r = summary?.revenue;
@@ -178,7 +197,7 @@ const ClubFinanceDashboard = () => {
             <Button aria-label="Làm mới" size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={reload} disabled={loading}>
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /><span className="ml-2 hidden sm:inline">Làm mới</span>
             </Button>
-            <Button aria-label="Xuất Excel" size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={loading || !summary || !!error}>
+            <Button aria-label="Xuất Excel" aria-busy={exportBusy} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={exportBusy || loading || !summary || !!error}>
               <Download className="h-4 w-4" /><span className="ml-2 hidden sm:inline">Xuất Excel</span>
             </Button>
           </div>
@@ -200,12 +219,14 @@ const ClubFinanceDashboard = () => {
         </details>
       </section>
       {error && (
-        <Card className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-destructive" /> {error === "finance_report_event_start_unavailable" ? t(financeReadErrorKey(new Error(error))) : error}
+        <Card role="alert" className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-destructive" />
+          {accessDenied ? t("financeRead.forbidden", "Bạn chưa có quyền xem báo cáo tài chính của CLB này.")
+            : error === "finance_report_event_start_unavailable" ? t(financeReadErrorKey(new Error(error))) : error}
         </Card>
       )}
 
-      {!summary ? (
+      {!summary && error ? null : !summary ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
         </div>
