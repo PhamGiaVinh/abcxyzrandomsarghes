@@ -230,9 +230,10 @@ const ClubFinanceDashboard = () => {
                 :<p className="text-lg font-semibold tabular-nums">{formatVND(summary.cost.clubExpenses)}</p>}
               <p className="text-xs text-muted-foreground">Theo ngày phát sinh trong kỳ báo cáo. Đề nghị chưa ghi chi chưa cộng vào số này.</p>
             </div>
-            {expenseClubId&&<Button variant="outline" asChild><Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,month:from.slice(0,7)})}`}>
-              Sổ chi phí tháng {from.slice(0,7)}
-            </Link></Button>}
+            {expenseClubId && <ExpenseLedgerLink
+              key={[expenseClubId, from, to].join(':')}
+              clubId={expenseClubId} first={from.slice(0, 7)} last={to.slice(0, 7)}
+            />}
           </Card>
 
           {expenseClubId && wholeWageMonth && <AccountantWageAllocation clubId={expenseClubId} from={from} />}
@@ -531,6 +532,31 @@ const ClubFinanceDashboard = () => {
     </div>
   );
 };
+
+function ExpenseLedgerLink({ clubId, first, last }: { clubId: string; first: string; last: string }) {
+  const [month, setMonth] = useState(last);
+  const valid = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) && first <= month && month <= last;
+  return (
+    <div className="flex max-w-full flex-wrap items-end gap-2">
+      {first !== last && (
+        <label className="grid gap-1 text-xs">
+          Tháng mở sổ chi phí
+          <Input type="month" min={first} max={last} value={month} aria-invalid={!valid}
+            onChange={event => setMonth(event.target.value)} />
+        </label>
+      )}
+      {valid ? (
+        <Button variant="outline" asChild>
+          <Link to={`/club/admin/expenses?${new URLSearchParams({ club: clubId, month })}`}>
+            Sổ chi phí tháng {month}
+          </Link>
+        </Button>
+      ) : (
+        <p role="alert" className="text-sm text-destructive">Chọn tháng từ {first} đến {last}.</p>
+      )}
+    </div>
+  );
+}
 
 function Kpi({ icon, label, value, hint, accent, highlight }: {
   icon: React.ReactNode; label: string; value: string; hint?: string; accent?: string; highlight?: boolean;

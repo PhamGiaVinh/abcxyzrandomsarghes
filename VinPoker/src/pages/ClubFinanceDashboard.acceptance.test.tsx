@@ -143,3 +143,32 @@ it('opens the exact club and business date linked from the owner digest',()=>{
  fireEvent.click(screen.getByRole('button',{name:'7 ngày'}));
  expect(f.read).toHaveBeenLastCalledWith({from:'2026-10-26',to:'2026-11-01',clubFilter:'club-test'});
 });
+
+it('lets the owner open each ledger month in a report spanning a year boundary',()=>{
+ f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0,clubExpenses:50000},net:-50000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-test&from=2026-11-14&to=2027-01-13']}><ClubFinanceDashboard/></MemoryRouter>);
+ const section=within(screen.getByRole('region',{name:'Chi phí vận hành đã ghi nhận'}));
+ const month=section.getByLabelText('Tháng mở sổ chi phí');
+ expect(month).toHaveAttribute('min','2026-11');
+ expect(month).toHaveAttribute('max','2027-01');
+ for(const value of ['2027-01','2026-12','2026-11']){
+   fireEvent.change(month,{target:{value}});
+   expect(section.getByRole('link',{name:'Sổ chi phí tháng '+value})).toHaveAttribute('href','/club/admin/expenses?club=club-test&month='+value);
+ }
+ for(const value of ['2026-10','2027-02','']){
+   fireEvent.change(month,{target:{value}});
+   expect(section.queryByRole('link')).toBeNull();
+ }
+});
+
+it('opens the last month initially, and never guesses a club for an aggregate',()=>{
+ f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0,clubExpenses:50000},net:-50000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
+ const report=(club:string)=><MemoryRouter initialEntries={['/club/admin/finance?club='+club+'&from=2026-11-14&to=2026-12-13']}><ClubFinanceDashboard/></MemoryRouter>;
+ const view=render(report('club-test'));
+ expect(screen.getByRole('link',{name:'Sổ chi phí tháng 2026-12'})).toBeVisible();
+ view.unmount();
+ render(report('all'));
+ const section=within(screen.getByRole('region',{name:'Chi phí vận hành đã ghi nhận'}));
+ expect(section.queryByRole('link')).toBeNull();
+ expect(section.queryByLabelText('Tháng mở sổ chi phí')).toBeNull();
+});
