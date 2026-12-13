@@ -190,6 +190,9 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
           </button>
         ))}
       </div>
+      {edit.board && Object.keys(edit).length===1 && !conflict &&
+        <button type="button" className={inputClass} disabled={hook.submitting||hook.isReadOnly||hook.actionSyncBlocked}
+          onClick={()=>void hook.saveBoardDraft(board)}>Xác nhận sửa board</button>}
       <h4>Stack đầu ván</h4>
       {input.seeds.map((p) => {
         const after = "players" in result ? result.players.find((s) => s.player_id === p.player_id) : null;

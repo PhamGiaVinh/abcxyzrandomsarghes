@@ -51,6 +51,7 @@ import type { StandaloneHandInput } from "@/components/cashier/tournament-live/h
 import { DealerVoiceReadout } from "./DealerVoiceReadout";
 
 interface TrackerVoicePanelProps {
+  confirmOnly?: boolean;
   hook: StandaloneHandInput;
   compact?: boolean;
   providerOverride?: RealtimeTranscriptionProvider;
@@ -192,6 +193,7 @@ function formatPrivateCard(card: string): string {
 export function TrackerVoicePanel({
   hook,
   compact = false,
+  confirmOnly = false,
   providerOverride,
   runtimeOverride,
   loadRuntimeOverride = loadTrackerVoiceRuntimeContext,
@@ -902,7 +904,7 @@ export function TrackerVoicePanel({
       setMicTestElapsedMs(Math.min(MIC_TEST_DURATION_MS, elapsed));
       if (elapsed < MIC_TEST_DURATION_MS) return;
       window.clearInterval(timer);
-      micTestActiveRef.current = false;
+      void disconnect();
       setMicTestStartedAt(null);
       if (micTestMaxLevelRef.current < 0.015) {
         setMicTestResult("Không nhận được âm thanh. Kiểm tra quyền mic hoặc chọn lại thiết bị.");
@@ -934,7 +936,7 @@ export function TrackerVoicePanel({
       setStatusMessage("Thiết bị mất mạng. Voice đã dừng ghi action.");
     };
     const handleDeviceChange = () => {
-      if (statusRef.current === "idle") return;
+      if (statusRef.current === "idle" || statusRef.current === "connecting") return;
       stopCapture();
       statusRef.current = "recovering";
       setStatus("recovering");
@@ -996,7 +998,7 @@ export function TrackerVoicePanel({
       setLastFinalCapturedAt(finalEvent.capturedAt);
       finalReceivedAtRef.current.set(finalEvent.providerEventId, receivedAt);
       setProviderConfidence(finalEvent.providerConfidence ?? null);
-      if (micTestActiveRef.current) micTestFinalCountRef.current += 1;
+      if (micTestActiveRef.current) return;
       if (runtimeRef.current?.correction_pending) {
         setBufferedEvents((current) => {
           if (current.some((candidate) => candidate.providerEventId === finalEvent.providerEventId)) return current;
@@ -1040,11 +1042,29 @@ export function TrackerVoicePanel({
             }
             setPartial("");
           }
+          statusRef.current = next;
           setStatus(next);
           setStatusMessage(message ?? null);
         },
         onTranscript: (event) => {
           if (!isCurrent()) return;
+          if (micTestActiveRef.current) {
+            if (!event.isFinal) return;
+            micTestFinalCountRef.current++;
+            if (looksLikePrivateHoleCardsTranscript(event.transcript)) {
+              setMicTestResult("Bài riêng tư · Không ghi lệnh");
+              return;
+            }
+            const cmd = parseVoiceCommand(event.transcript, {
+              spokenAmountUnit: runtimeRef.current?.config.spoken_amount_unit ?? spokenAmountUnit,
+              amountUnitConfirmed: runtimeRef.current?.config.amount_unit_confirmed ?? amountUnitConfirmed,
+            });
+            const result = cmd && !cmd.amount?.ambiguous
+              ? [cmd.spokenSeatNumber && "G"+cmd.spokenSeatNumber,cmd.kind.toUpperCase(),cmd.amount?.value?.toLocaleString("vi")].filter(Boolean).join(" · ")
+              : "Chưa rõ, hãy nói lại";
+            setMicTestResult(event.transcript + " → " + result + " · Chỉ thử");
+            return;
+          }
           if (!event.isFinal) {
             partialTurnRef.current ??= turnRef.current;
             setPartial(looksLikePrivateHoleCardsTranscript(event.transcript)
@@ -1271,6 +1291,13 @@ export function TrackerVoicePanel({
 
   const startMicTest = () => {
     if (status !== "listening") return;
+    pendingAmountPrefixRef.current = null;
+    partialTurnRef.current = null;
+    setPartial("");
+    setFinalAttempt(null);
+    setProposal(null);
+    setValidatedProposal(null);
+    setValidatedReceipt(null);
     micTestMaxLevelRef.current = 0;
     micTestFinalCountRef.current = 0;
     micTestActiveRef.current = true;
@@ -1317,8 +1344,9 @@ export function TrackerVoicePanel({
   };
 
   const assistAllowed = runtime?.config.configured_mode === "assist" || runtime?.config.configured_mode === "auto";
-  const handsFreeAssistEnabled = mode === "assist" && runtime?.config.server_auto_allowed === true;
-  const autoAllowed = Boolean(
+  // V2 requires a tap even on auto-enabled tables.
+  const handsFreeAssistEnabled = !confirmOnly && mode === "assist" && runtime?.config.server_auto_allowed === true;
+  const autoAllowed = !confirmOnly && Boolean(
     FEATURES.trackerVoiceAutoCommit
     && runtime?.config.configured_mode === "auto"
     && runtime.config.server_auto_allowed

@@ -33,7 +33,10 @@ it("recovers only same street voluntary actions, even across order gaps", () => 
     nextActionOrder: 5,
     players: [{ current_bet: 0, current_stack: 90, is_folded: false }],
   });
-  expect(resumeUndo([seed], rows, 4)).toEqual([]);
+  expect(resumeUndo([seed], rows, 4)).toEqual(snaps);
+  expect(resumeUndo([seed], rows, 0)).toEqual([]);
+  const history = [...rows, {...fold,id:"z",action_type:"check",action_order:6,street:"turn"}];
+  expect(resumeUndo([seed], history, 4).map(s=>s.currentStreet)).toEqual(["flop","turn"]);
 });
 it("requires unambiguous player and event identity", () => {
   expect(resumeUndo([seed], [fold, fold], 3)).toEqual([]);

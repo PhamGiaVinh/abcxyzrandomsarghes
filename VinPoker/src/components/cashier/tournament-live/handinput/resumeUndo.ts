@@ -6,7 +6,11 @@ export function resumeUndo<T extends ResumePlayer>(
   rows: (ResumeActionRow & { id?: string })[],
   boardCount: number,
 ) {
-  const street = deriveResumeStreet([], boardCount);
+  if (![0,3,4,5].includes(boardCount)) return [];
+  const sequence = ["preflop","flop","turn","river"];
+  const ceiling = sequence.indexOf(deriveResumeStreet([], boardCount));
+  const streets = rows.map(row => sequence.indexOf(row.street ?? ""));
+  if (streets.some((s,i)=>s<0 || s>ceiling || (i>0 && s<streets[i-1]))) return [];
   const ids = new Set(base.map((p) => p.player_id));
   if (
     ids.size !== base.length || new Set(rows.map((a) => a.id)).size !== rows.length ||
@@ -18,6 +22,7 @@ export function resumeUndo<T extends ResumePlayer>(
   const snapshots = [];
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];
+    const street = deriveResumeStreet([row],0);
     if (
       row.street !== street || !["call", "raise", "bet", "fold", "check", "all_in"].includes(row.action_type)
     ) break;

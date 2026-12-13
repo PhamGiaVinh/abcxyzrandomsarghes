@@ -1,3 +1,4 @@
+import {BreakCount} from "./BreakCount";
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
 // Racetrack variant of the standalone operator console (PR-B).
 //
@@ -91,6 +92,8 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
   if (!hook.tableId) {
     return (
       <div className="mx-auto max-w-3xl">
+        {hook.handoff&&hook.availableTables.filter(t=>t.lockedByOther&&t.lockHandId).map(t=>
+          <button className="min-h-12 rounded-lg bg-primary px-4 text-primary-foreground" key={t.id} onClick={()=>void hook.handoff?.(t.lockHandId!,t.id)}>Tiếp quản · {t.name} · {t.lockedByName}</button>)}
         <InputTableMap
           tables={hook.availableTables}
           activeTableId={null}
@@ -146,6 +149,8 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
   const guidedRegion = (() => {
     if (!hook.handStarted && !hook.orphanHand) {
       return (
+        <>
+        <BreakCount hook={hook} key={hook.recountScope}/>
         <SetupHandPanel
           handNumber={hook.handNumber}
           onHandNumberChange={hook.setHandNumber}
@@ -192,7 +197,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
               />
             ) : undefined
           }
-        />
+        /></>
       );
     }
     if (hook.isSummary) {
@@ -469,7 +474,11 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
       <div className="space-y-2">
         {guidedRegion}
         {hook.handStarted && !hook.isSummary && (
-          <HandRepairControls key={hook.handId} hook={hook} disabled={disabled} />
+          <>
+            {hook.transferred&&<p role="status">Floor đang giữ bàn · Chỉ xem</p>}
+            {hook.handoff&&<button className="min-h-12 rounded border px-4" disabled={disabled} onClick={()=>void hook.handoff?.(hook.handId!,hook.tableId!,true)}>Trả lại bàn</button>}
+            <HandRepairControls key={hook.handId} hook={hook} disabled={disabled} />
+          </>
         )}
         {hook.handStarted && !hook.isSummary && hook.blindLevelChanged && (
           <div className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-[11px] text-blue-300">
@@ -528,7 +537,7 @@ export function RacetrackHandInputConsole({ hook }: { hook: StandaloneHandInput 
 
   // LOG
   const logBlock = <OperatorActionLog actions={hook.actions} communityCards={hook.communityCards} />;
-  const voiceBlock = FEATURES.trackerVoiceInput ? <TrackerVoicePanelGate hook={hook} compact={FEATURES.trackerTabletLayout} /> : null;
+  const voiceBlock = hook.isReadOnly ? <p>Chỉ xem · Mic nhập lệnh đã tắt.</p> : FEATURES.trackerVoiceInput ? <TrackerVoicePanelGate hook={hook} compact={FEATURES.trackerTabletLayout} /> : <p>Voice chưa bật. Chọn Kiểm tra mic để thử thiết bị.</p>;
 
   // A4: flag ON → at ≥xl the felt sits in a LEFT column and the guided region + log in a
   // fixed RIGHT column (both visible without scrolling); below xl it's the single column.

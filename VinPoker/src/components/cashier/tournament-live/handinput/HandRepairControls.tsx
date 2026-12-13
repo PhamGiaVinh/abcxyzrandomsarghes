@@ -8,9 +8,9 @@ import type { StandaloneHandInput } from "./useStandaloneHandInput";
 export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;disabled:boolean}){
   const [open,setOpen]=useState(false);
   const rollback=hook.streetRollbackUi;
-  const undo=()=>{setOpen(false);void hook.handleUndo()};
+  const undo=()=>{setOpen(false);hook.enqueueUndo()};
   return <div className="dealer-repair">
-    <Button variant="outline" disabled={disabled||!hook.canUndo} onClick={undo}><Undo2 size={18}/>Hoàn tác</Button>
+    <Button variant="outline" disabled={hook.isReadOnly||(!hook.undoQueued&&disabled)||!hook.canUndo} onClick={undo}><Undo2 size={18}/>Hoàn tác {hook.undoQueued? "×"+hook.undoQueued:hook.undoBoard??""}</Button>
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild><Button variant="secondary"><Wrench size={18}/>Sửa lỗi</Button></SheetTrigger>
       <SheetContent className="overflow-y-auto space-y-5">

@@ -10211,6 +10211,30 @@
       "filename": "20270128000352_tracker_live_portrait_v1.sql",
       "sha256": "574ce0afb56c1a079cf4bc3937aea8a2aa3cb98967cebbdda3f111eb2f90b7fc",
       "domain": "tracker-live-portrait"
+    },
+    {
+      "version": "20270128000353",
+      "filename": "20270128000353_tracker_session_undo.sql",
+      "sha256": "72d81619f14ca80f24321d437f8b58b641a8200f91d95acc7b21e3aca6829447",
+      "domain": "tracker-session-undo"
+    },
+    {
+      "version": "20270128000354",
+      "filename": "20270128000354_tracker_recount.sql",
+      "sha256": "f75523d8b945636264ec0f8cda70b20e928fa758810e863405c6e95c684259f6",
+      "domain": "tracker-recount"
+    },
+    {
+      "version": "20270128000355",
+      "filename": "20270128000355_tracker_handoff.sql",
+      "sha256": "496eeff82fa30ca8e63b182f2f7c3eda6ca8ed9d99eb6418b78359ed0091b37d",
+      "domain": "tracker-handoff"
+    },
+    {
+      "version": "20270128000356",
+      "filename": "20270128000356_tracker_board.sql",
+      "sha256": "4e7943208f8513e85fba980b51ac9c2605880243a26a929077cb4dc80a3ad3ed",
+      "domain": "tracker-board"
     }
   ],
   "floorActiveAllowlist": [
