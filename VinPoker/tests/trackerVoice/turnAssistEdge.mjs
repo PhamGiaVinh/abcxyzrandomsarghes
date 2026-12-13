@@ -1,0 +1,75 @@
+// Run from VinPoker with node tests/trackerVoice/turnAssistEdge.mjs.
+// Exercise the actual Edge handler and poker engine without network access.
+import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import { build } from "esbuild";
+import { buildVoiceActionCanonicalRequest } from "../../src/lib/trackerVoice/canonicalRequest.ts";
+
+const bundle = await build({
+  entryPoints: ["supabase/functions/tournament-live-update/index.ts"],
+  bundle: true, platform: "node", format: "cjs", write: false, external: ["https://*"],
+});
+const version = "a".repeat(64);
+const snapshot = {
+  ok: true, hand_id: "h", state_version: version, button_seat: 3, community_cards: [],
+  configured_mode: "assist", correction_pending: false, spoken_amount_unit: 1, amount_unit_confirmed: true,
+  players: [1, 2, 3].map(n => ({ player_id: "p" + n, seat_number: n, entry_number: 1, starting_stack: 30000 })),
+  actions: ["post_sb", "post_bb"].map((action_type, i) => ({
+    street: "preflop", player_id: "p" + (i + 1), action_order: i + 1, action_amount: 100 * (i + 1), action_type,
+  })),
+};
+const runtime = {
+  ok: true, can_mint_session: true, read_only: false, correction_pending: false,
+  active_hand: { hand_id: "h", state_version: version, status: "in_progress" },
+  config: { enabled: true, configured_mode: "assist", server_auto_allowed: true,
+    spoken_amount_unit: 1, amount_unit_confirmed: true, correction_state: "ready" },
+};
+const registered = [];
+const client = {
+  auth: { getUser: async () => ({ data: { user: { id: "tracker" } } }) },
+  async rpc(name, input) {
+    if (name === "get_tracker_voice_validation_snapshot") return { data: snapshot };
+    if (name === "get_tracker_voice_runtime_context") return { data: runtime };
+    if (name === "_tracker_voice_register_validated_event") {
+      registered.push(input.p_normalized_command);
+      return { data: { ok: true } };
+    }
+    throw Error("Unexpected RPC " + name);
+  },
+};
+let handler;
+runInNewContext(bundle.outputFiles[0].text, {
+  console, Request, Response, crypto, TextEncoder, URL,
+  require: name => {
+    assert.match(name, /^https:.*supabase-js/);
+    return { createClient: () => client };
+  },
+  Deno: { serve: fn => { handler = fn; }, env: { get: key => key.startsWith("SUPABASE_") ? "fixture" : undefined } },
+});
+async function send(text, overrides = {}) {
+  const voice_request = await buildVoiceActionCanonicalRequest({
+    rawTranscript: text, expectedStateVersion: version, expectedWorkflowState: "preflop_action",
+    expectedStreet: "preflop", payload: { canonicalAction: "raise", actorPlayerId: "p3",
+      entryNumber: 1, seatNumber: 3, street: "preflop", actionAmount: 400, actionOrder: 3 },
+  });
+  const response = await handler(new Request("https://fixture.invalid", {
+    method: "POST", headers: { Authorization: "Bearer fixture" },
+    body: JSON.stringify({ tournament_id: "t", tournament_table_id: "tt", hand_id: "h",
+      action: "validate_voice_event", expected_state_version: version, execution_mode: "assist",
+      final_transcript: text, idempotency_key: "request", trace_id: "trace", turn_assist: true, voice_request, ...overrides }),
+  }));
+  return response.json();
+}
+const result = await send("raise 400");
+assert.equal(result.data?.turn_assist, true, JSON.stringify(result));
+assert.equal(registered[0].current_actor_seat_number, 3);
+assert.equal(registered[0].spoken_seat_number, null);
+assert.equal(registered[0].seat_source, "turn");
+assert.equal((await send("seat four raise 400")).code, "OUT_OF_TURN");
+assert.equal((await send("raise 400", { turn_assist: false })).code, "VOICE_SEAT_REQUIRED");
+assert.equal((await send("raise 400", { voice_request: {} })).code, "intent_mismatch");
+runtime.config.server_auto_allowed = false;
+assert.equal((await send("raise 400")).code, "VOICE_TURN_BLOCKED");
+assert.equal((await send("raise 400", { action: "record_action", source: "voice", voice_event_id: "event" })).code, "VOICE_TURN_BLOCKED");
+assert.equal(registered.length, 1);
+console.log("Turn assist Edge checks passed");

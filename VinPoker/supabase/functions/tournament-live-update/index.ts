@@ -19,6 +19,7 @@ import {
   buildVoiceHoleCardsCanonicalRequest,
   voiceCanonicalRequestsMatch,
 } from "../../../src/lib/trackerVoice/canonicalRequest.ts";
+import { permitsTurnAssist } from "../../../src/lib/trackerVoice/turnAssist.ts";
 import { routeTrackerVoiceIntent } from "../../../src/lib/trackerVoice/intentRouter.ts";
 import { resolveNextVoiceHoleCardsSeatNumber } from "../../../src/lib/trackerVoice/holeCardsParser.ts";
 import { computeVoiceFinishSettlement } from "../_shared/trackerSettlement/finishAssist.ts";
@@ -469,6 +470,14 @@ Deno.serve(async (req) => {
             if (voiceSnapshot.state_version !== expected_state_version) {
               return validationError("STALE_STATE_VERSION", "Trạng thái bàn đã thay đổi. Hãy nói lại action.");
             }
+            if (body.turn_assist === true) {
+              const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
+                p_tournament_id: tournament_id, p_tournament_table_id: tournament_table_id,
+              });
+              if (error || !permitsTurnAssist(runtime, hand_id, expected_state_version)) {
+                return validationError("VOICE_TURN_BLOCKED", "Quyền tự ghi theo lượt đã thay đổi.");
+              }
+            }
             loaded = {
               seeds: voiceSnapshot.players,
               priorActions: voiceSnapshot.actions,
@@ -691,7 +700,20 @@ Deno.serve(async (req) => {
         };
 
         if (command.kind !== "call_floor") {
-          if (command.spokenSeatNumber === null) {
+          const turnAssist = body.turn_assist === true;
+          if (turnAssist) {
+            if (execution_mode !== "assist" || command.riskTier !== "EXACT" || command.requiresConfirmation !== false
+              || snapshot.spoken_amount_unit !== 1 || !snapshot.amount_unit_confirmed) {
+              return validationError("VOICE_TURN_BLOCKED", "Lệnh chưa đủ rõ để ghi theo lượt.");
+            }
+            const { data: runtime, error } = await supabase.rpc("get_tracker_voice_runtime_context", {
+              p_tournament_id: tournament_id, p_tournament_table_id: tournament_table_id,
+            });
+            if (error || !permitsTurnAssist(runtime, hand_id, expected_state_version)) {
+              return validationError("VOICE_TURN_BLOCKED", "Lượt hoặc quyền Mic đã thay đổi. Hãy đồng bộ lại.");
+            }
+          }
+          if (!turnAssist && command.spokenSeatNumber === null) {
             return validationError("VOICE_SEAT_REQUIRED", "Hãy đọc rõ Ghế đang tới lượt trước action.");
           }
           const actor = resolveVoiceActor(snapshot, street);
@@ -701,7 +723,7 @@ Deno.serve(async (req) => {
               "Không xác định được người đang tới lượt.",
             );
           }
-          if (command.spokenSeatNumber !== actor.seatNumber) {
+          if (command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
             return validationError(
               "OUT_OF_TURN",
               `Đang tới Ghế ${actor.seatNumber}. Hãy đọc lại action cho Ghế ${actor.seatNumber}.`,
@@ -786,6 +808,7 @@ Deno.serve(async (req) => {
             canonical_action: canonicalAction,
             actor_player_id: actor.playerId,
             spoken_seat_number: command.spokenSeatNumber,
+            ...(turnAssist ? { seat_source: command.spokenSeatNumber === null ? "turn" : "spoken" } : {}),
             current_actor_seat_number: actor.currentActorSeatNumber,
             turn_order_enforced: true,
             entry_number: actor.entryNumber,
@@ -840,6 +863,9 @@ Deno.serve(async (req) => {
           p_turn_order_enforced: true,
           p_capability_version: VOICE_CAPABILITY_VERSION,
         });
+        if (normalizedCommand.seat_source && result.data?.ok === true && !result.data.duplicate) {
+          result.data = { ...result.data, turn_assist: true };
+        }
         break;
       }
       case "commit_voice_hole_cards": {

@@ -269,6 +269,33 @@ describe("TrackerVoicePanel", () => {
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
   });
 
+  it.each(["raise 400", "seat three raise 400"])("uses the verified tablet turn once for %s", async (text) => {
+    const hook = hookFixture();
+    const provider = new MockRealtimeTranscriptionProvider();
+    const handleVoiceAction = vi.fn(async () => true);
+    const validate = vi.fn(async () => ({ ...validatedReceipt, turn_assist: true, execution_mode: "assist" as const }));
+    render(<TrackerVoicePanel compact confirmOnly turnAssist
+      hook={{ ...hook, handleVoiceAction,
+        actorPlayer: { ...hook.actorPlayer!, current_bet: 0 },
+        actorViewData: { ...hook.actorViewData!, toCall: 200, minRaiseTo: 400 } }}
+      providerOverride={provider}
+      runtimeOverride={{ ...handsFreeRuntimeFixture, config: { ...handsFreeRuntimeFixture.config, amount_unit_confirmed: true } }}
+      validateEventOverride={validate} />);
+    await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
+    act(() => provider.emit("seat four raise 400", { final: true, id: "wrong" }));
+    await screen.findByText(/Đang tới Ghế 3/);
+    expect(validate).not.toHaveBeenCalled();
+    act(() => provider.emit(text, { final: true, id: "valid" }));
+    await screen.findByRole("timer");
+    expect(validate).toHaveBeenCalledWith(expect.objectContaining({ turnAssist: true, finalTranscript: text }));
+    expect(handleVoiceAction).not.toHaveBeenCalled();
+    await waitFor(() => expect(handleVoiceAction).toHaveBeenCalledOnce());
+    expect(handleVoiceAction).toHaveBeenCalledWith(
+      expect.objectContaining({ canonicalAction: "raise", betToTotal: 400, currentActorSeatNumber: 3 }),
+      expect.objectContaining({ turnAssist: true }),
+    );
+  });
+
   it("auto-commits a validated Assist action after the visible 1.8-second countdown", async () => {
     expect(ACTION_AUTO_COMMIT_MS).toBe(1_800);
     const provider = new MockRealtimeTranscriptionProvider();
