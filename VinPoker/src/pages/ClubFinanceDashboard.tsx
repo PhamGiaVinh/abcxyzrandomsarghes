@@ -206,7 +206,7 @@ const ClubFinanceDashboard = () => {
         <>
           {/* KPI row */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            <Kpi icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu thật" value={formatVND(summary.revenue.total)} hint="các nguồn thu đã ghi nhận" accent="text-primary" />
+            <Kpi icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu ghi nhận" value={formatVND(summary.revenue.total)} hint="Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính." accent="text-primary" />
             <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-[#f0997b]" />
             <Kpi icon={<TrendingUp className="w-3.5 h-3.5" />} label="Còn lại sau chi phí" value={formatVND(summary.net)} hint={summary.revenue.total > 0
               ? `biên ${formatPct(margin(summary.net, summary.revenue.total))} · theo số đã ghi nhận`
@@ -219,7 +219,7 @@ const ClubFinanceDashboard = () => {
           <div className="text-[11px] text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
             <span className="text-foreground/80">Còn lại sau chi phí: tổng doanh thu trừ lương, giá vốn F&amp;B/COMP và chi phí CLB đã ghi nhận trên server.</span>
             <span>·</span>
-            <span className="text-warning/90">Chưa gồm khoản tạm tính và chi phí chưa ghi nhận; chưa phải lãi ròng cuối cùng.</span>
+            <span className="text-warning/90">Số còn lại chưa trừ lương tạm tính và chi phí chưa ghi nhận. Lãi ròng cuối cùng có thể thay đổi.</span>
             <span>·</span>
             {summary.fnbAvailable ? (
               <span>buy-in, vốn staking, tiền mặt cashier KHÔNG tính vào số này</span>
@@ -273,7 +273,7 @@ const ClubFinanceDashboard = () => {
           {/* Revenue breakdown — two SEPARATE streams: Giải đấu (rake) vs Staking (phí) */}
           <Card className="p-4 gradient-card border-primary/20 space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold"><PieChartIcon className="w-4 h-4 text-primary" /> Cơ cấu doanh thu thật</div>
+              <div className="flex items-center gap-2 text-sm font-semibold"><PieChartIcon className="w-4 h-4 text-primary" /> Cơ cấu doanh thu ghi nhận</div>
               <div className="text-sm font-bold text-primary">{formatVND(summary.revenue.total)}</div>
             </div>
             {/* top-level: tournament rake vs staking fees (kept separate) */}
