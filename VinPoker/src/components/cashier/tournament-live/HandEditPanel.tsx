@@ -72,7 +72,10 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
     players.forEach((p) => (m[`${p.player_id}:${p.entry_number}`] = toSlots(p.hole_cards, 2)));
     return m;
   });
-  const [rows, setRows] = useState<EditAction[]>(actions.map((a) => ({ ...a })));
+  const [history, setHistory] = useState<EditAction[][]>(()=>[actions.map(a=>({...a}))]);
+  const rows=history[history.length-1];
+  const setRows=(change:(prev:EditAction[])=>EditAction[])=>setHistory(prev=>[...prev.slice(-99),change(prev[prev.length-1])]);
+  const [focused,focusRow]=useState(initialActionOrder);
   const [expectedEndStacks, setExpectedEndStacks] = useState<Record<string, number>>(() =>
     Object.fromEntries(players.map((player) => [`${player.player_id}:${player.entry_number}`, player.ending_stack])),
   );
@@ -80,7 +83,7 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
   const selectedActionRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    selectedActionRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    selectedActionRef.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }, [initialActionOrder]);
 
   // Đợt G3: whenever the edited cards/actions change, tell the parent so it drops any stale
@@ -228,7 +231,11 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
 
       <div>
         <div className="text-[11px] font-semibold text-muted-foreground mb-1">
-          Hành động (sửa loại/số chip thêm vào, hoặc xoá dòng)
+          <div className="flex items-center justify-between text-sm">
+            <strong>Hành động · {rows.length}</strong>
+            <button className="min-h-12 rounded-lg border px-3 disabled:opacity-40" type="button" disabled={saving||history.length<2}
+              onClick={()=>setHistory(prev=>prev.length>1?prev.slice(0,-1):prev)}>↶ Undo bản sửa action</button>
+          </div>
         </div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 bg-background/40 px-2.5 py-2 text-xs">
           <span className="text-muted-foreground">Pot đã lưu: <strong className="font-mono text-foreground">{potSize === null ? "Chưa có dữ liệu" : potSize.toLocaleString("vi-VN")}</strong></span>
@@ -261,18 +268,26 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
         <p className="mb-2 text-[11px] text-muted-foreground">
           Call, bet và raise dùng số chip thêm vào ở action đó, không phải tổng mức raise-to. Engine hiển thị mức cần theo và mức raise tối thiểu cho từng dòng.
         </p>
-        <div className="space-y-1 pr-1 lg:max-h-[360px] lg:overflow-y-auto">
+        <div className="space-y-1">
           {rows.map((a, i) => {
             const check = validationByOrder.get(a.action_order);
+            const original=actions.find(row=>row.action_order===a.action_order);
+            const expanded=focused===a.action_order;
+            const changed=original&&(original.action_type!==a.action_type||original.action_amount!==a.action_amount);
             return (
               <div
                 key={a.action_order}
                 ref={a.action_order === initialActionOrder ? selectedActionRef : undefined}
-                className={`rounded-lg border p-2 ${a.action_order === initialActionOrder ? "border-amber-400 bg-amber-400/10" : check?.legal ? "border-emerald-500/20 bg-emerald-950/10" : "border-rose-500/35 bg-rose-950/10"}`}
+                className={`rounded-lg border p-2 ${expanded ? "border-amber-400 bg-amber-400/10" : check?.legal ? "border-emerald-500/20 bg-emerald-950/10" : "border-rose-500/35 bg-rose-950/10"}`}
               >
                 <div className="flex items-center gap-2 text-xs">
+                  <button type="button" aria-expanded={expanded} onClick={()=>focusRow(expanded?null:a.action_order)}
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-2 text-left text-sm">
                   <span className="text-muted-foreground tabular-nums">#{a.action_order}</span>
                   <span className="min-w-0 flex-1 truncate">{nameOf(a)} · {a.street}</span>
+                  <strong className="text-amber-300">{a.action_type} {a.action_amount>0?a.action_amount.toLocaleString('vi'):''}</strong>
+                  {changed&&<span className="line-through">{original.action_type} {original.action_amount.toLocaleString('vi')}</span>}
+                  </button>
                   <button
                     type="button"
                     aria-label={`Xoá action ${a.action_order}`}
@@ -282,7 +297,7 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
                     ✕
                   </button>
                 </div>
-                <div className="mt-2 grid grid-cols-2 gap-2">
+                <div hidden={!expanded} className={expanded?"mt-2 grid grid-cols-2 gap-2":"hidden"}>
                   <select
                     aria-label={`Loại action ${a.action_order}`}
                     className="h-11 min-w-0 rounded border border-border bg-background px-1 text-base sm:text-sm"
@@ -292,7 +307,7 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
                     {ACTION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                   <input
-                    type="number"
+                    type="number" inputMode="numeric" onFocus={e=>e.target.select()}
                     min={0}
                     aria-label={`Số chip action ${a.action_order}`}
                     className="h-11 min-w-0 rounded border border-border bg-background px-1 text-base sm:text-sm"
@@ -300,7 +315,7 @@ function HandEditPanelContent({ board, potSize = null, players, actions, initial
                     onChange={(e) => setRows((prev) => prev.map((r, ri) => (ri === i ? { ...r, action_amount: Math.max(0, parseInt(e.target.value) || 0) } : r)))}
                   />
                 </div>
-                <p className={`mt-1 text-[10px] leading-snug ${check?.legal ? "text-emerald-200" : "text-rose-200"}`}>
+                <p hidden={!expanded&&check?.legal} className={`mt-1 text-xs leading-snug ${check?.legal ? "text-emerald-200" : "text-rose-200"}`}>
                   {check?.message ?? "Đang kiểm tra action..."}
                   {check?.stackBefore != null && ` Stack trước: ${check.stackBefore.toLocaleString("vi-VN")}.`}
                   {check?.requiredAmount != null && ` Cần theo: ${check.requiredAmount.toLocaleString("vi-VN")}.`}

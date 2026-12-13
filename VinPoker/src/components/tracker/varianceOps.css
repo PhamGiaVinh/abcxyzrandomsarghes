@@ -1,0 +1,51 @@
+.variance-ops {
+ --background:352 76% 5%; --foreground:38 100% 93%; --card:355 72% 10%; --card-foreground:38 100% 93%;
+ --border:36 52% 33%; --input:35 47% 37%; --muted:351 46% 15%; --muted-foreground:28 33% 74%;
+ --secondary:355 55% 18%; --secondary-foreground:38 90% 91%; --accent:355 65% 22%; --accent-foreground:39 100% 92%;
+ --primary:41 85% 57%; --primary-foreground:15 92% 8%; --ring:41 85% 57%;
+ --metal:linear-gradient(162deg,#ffdf78,#e7ae39 44%,#b77914 78%,#f9cb58);
+ --wine:linear-gradient(154deg,#43090c,#210406 85%);
+ color:#ffefd8; background:radial-gradient(ellipse at 30% 0,#43090c,transparent 65%),#160305;
+ font-family:"Segoe UI",system-ui,sans-serif; color-scheme:dark;
+}
+.variance-ops.container {max-width:1600px;min-height:100svh}
+.variance-ops.container>header,.variance-ops.container>.mb-4:first-child,.variance-ops .dealer-cockpit-header {
+ background:linear-gradient(90deg,#430309 12%,#430309cc 53%,#27040530),url(./lotus/lotus/cloud-lotus.webp) right center/auto 120% no-repeat,#450508;
+ border:1px solid #aa7025;box-shadow:inset 0 1px #ffdc7844;border-radius:14px;padding:12px 16px;
+}
+.variance-ops :is(.dealer-table-region,.dealer-repair,.dealer-control-region .dealer-turn,.dealer-modebar,.dealer-recent span,.dealer-log,.variance-review,.dealer-voice-region,[role=tablist]),.variance-ops.variance-repair {
+ background:var(--wine);border:1px solid #925a2c;color:#ffe9c3;
+}
+.variance-ops.variance-repair {width:min(450px,100vw);max-width:100vw}
+.variance-ops .dealer-segment {background:#200407;flex-wrap:wrap}
+.variance-ops :is(.dealer-segment button,.dealer-access){color:#f3dbbc}
+.variance-ops :is(.dealer-segment button[aria-pressed=true],[role=tab][data-state=active],.dealer-repair button:last-child,.bg-primary,.variance-edit,.variance-meter button){
+ background:var(--metal);color:#230d02;border:1px solid #d69b32;box-shadow:inset 0 1px #fff3c2a8;font-weight:700;
+}
+.variance-ops :is(.variance-probe,.variance-edit,.variance-meter button){min-height:48px;padding:0 14px;border-radius:10px}
+.variance-ops .variance-probe {border:1px solid #b17a34;color:#ffde8f}
+.variance-meter{display:flex;gap:14px;padding:12px;background:#220507;border:1px solid #88522b;border-radius:12px;margin:8px 0;font-size:13px;align-items:center}
+.variance-meter button{white-space:nowrap}
+.variance-meter div{flex:1;min-width:0}
+.variance-ops .tracker-table-surface[data-shape=landscape][data-cat-khoi],.variance-ops .variance-review [aria-label="Sơ đồ ghế trong hand"] {
+ background:#230305 url(./lotus/lotus/table.webp) center/100% 100% no-repeat;border:0;box-shadow:none;border-radius:12px;
+}
+.variance-ops .tracker-unified:has([data-cat-khoi]) .tracker-seat-plate {
+ --smoke-cut:polygon(0 0,100% 0,94% 91%,90% 100%,10% 100%,6% 91%);
+ background:linear-gradient(#43302b,#141416 65%) padding-box,var(--metal) border-box;
+}
+.variance-ops .tracker-unified:has([data-cat-khoi]) .tracker-seat-plate .tracker-seat-stack,
+.variance-ops :is(.tracker-pot-total,.text-emerald-400,.dealer-turn span){color:#91ef85}
+.variance-ops [data-testid=card-back]::after {content:"";position:absolute;inset:0;z-index:2;background:#5f080e url(./lotus/lotus/back.webp) center/100% 100%;pointer-events:none}
+.variance-ops .dealer-repair button{flex-wrap:wrap;white-space:normal}
+.variance-ops .dealer-modebar{gap:6px;padding:6px 10px}
+.variance-ops .dealer-segment button{padding:0 12px;min-height:48px}
+.variance-ops .dealer-table-region{padding:8px}
+.variance-review button[aria-pressed]{min-width:0}
+.variance-ops :is(input,select,textarea){font-variant-numeric:tabular-nums}
+@media(max-width:1180px){.variance-ops .dealer-access{font-size:0;gap:0}.variance-ops.container{padding:8px}}
+
+.variance-ops .tracker-unified .table-center-blinds,
+.variance-ops .tracker-unified .table-center-blinds strong {color:#ffe0ad!important;opacity:1;text-shadow:0 1px 3px #160305}
+.variance-ops .tracker-unified .table-center-logo span {visibility:hidden;position:relative}
+.variance-ops .tracker-unified .table-center-logo span::after {content:"Variance";visibility:visible;position:absolute;inset:0;color:#fdc259;text-shadow:0 1px #200}

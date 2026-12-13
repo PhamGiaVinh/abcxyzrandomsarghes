@@ -1,3 +1,5 @@
+import "./varianceOps.css";
+import {DeviceMeter} from "./DeviceMeter";
 import { useEffect, useState, type ReactNode } from "react";
 import { LockKeyhole, Mic, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -71,13 +73,13 @@ export function DealerTabletCockpit(props: CockpitProps) {
 /** Presentation shared with the offline tablet preview; production authority is loaded above. */
 export function DealerTabletLayout({ hook, header, orphan, progress, felt, board, voice, guided, log, trackerAllowed, floorAlertsEnabled = FEATURES.trackerOperationalFloorAlerts }: CockpitProps & { trackerAllowed: boolean; floorAlertsEnabled?: boolean }) {
   const [normal, setNormal] = useState(false);
-  const [input, setInput] = useState<"manual" | "voice">("manual");
+  const [input, setInput] = useState<"manual" | "voice" | "test">("manual");
   const tracker = trackerAllowed && !normal;
   const turnKey = `${hook.handId}:${hook.currentStreet}:${hook.engineActor?.player_id}:${hook.actions.length}`;
   const clock = tracker && !hook.isReadOnly && hook.handStarted && hook.showActionStep && hook.engineActor && (
     <ActionShotClock key={turnKey} playerLabel={hook.playerName(hook.engineActor.player_id)} />
   );
-  return <div className="dealer-cockpit">
+  return <div className="dealer-cockpit variance-ops">
     <header className="dealer-cockpit-header">{header}</header>
     <nav className="dealer-modebar" aria-label="Chế độ bàn Dealer">
       <span className="text-xs text-zinc-400">Chế độ</span>
@@ -87,7 +89,9 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
         <button type="button" aria-pressed={input === "manual"} onClick={() => setInput("manual")}>Chỉ nhập tay</button>
         <button type="button" aria-pressed={input === "voice"} onClick={() => setInput("voice")}><Mic size={15} />Mic + tay</button>
       </div>}
+      <button type="button" className="variance-probe" aria-pressed={input==="test"} onClick={()=>setInput(input==="test"?"manual":"test")}>Kiểm tra mic</button>
     </nav>
+    {input==="test"&&<DeviceMeter key={hook.tournamentTableId}/>}
     {tracker && orphan}
     {tracker && floorAlertsEnabled && hook.tournamentTableId && <DealerFloorAlertControls key={`${hook.tournamentId}:${hook.tournamentTableId}`} tournamentId={hook.tournamentId} tournamentTableId={hook.tournamentTableId} handId={hook.handId ?? null} enabled />}
     <div className="dealer-cockpit-grid">
@@ -105,7 +109,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
       </div>
       <aside className="dealer-control-region">
         {tracker ? <>
-          {input === "voice" && <div className="dealer-voice-region">{voice}</div>}
+          {input === "voice" && <div className="dealer-voice-region">{voice??<p>Voice chưa bật trong bản này. Chọn Kiểm tra mic để thử thiết bị.</p>}</div>}
           {hook.showActionStep&&hook.actorPlayer&&<div className="dealer-turn">
             <strong>Ghế {hook.actorPlayer.seat_number} · {hook.playerName(hook.actorPlayer.player_id)}</strong>
             <span>Stack {hook.actorPlayer.current_stack.toLocaleString('vi')} · Call {(hook.actorViewData?.toCall??0).toLocaleString('vi')}</span>
