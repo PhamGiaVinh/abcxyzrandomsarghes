@@ -61,6 +61,9 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   system_announcement: (data) => {
     if (!data || typeof data !== "object" || Array.isArray(data)) return "/";
     const isUuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+    if (data.kind === "reception_shift_notice_v1") {
+      return isUuid(data.club_id) ? "/reception?club=" + data.club_id : "/";
+    }
     if (data.kind === "registration_seat_receipt_ready_v1") {
       return [data.club_id, data.tournament_id, data.registration_id, data.entry_id, data.receipt_id, data.event_id].every(isUuid)
         ? `/tournament/${data.tournament_id}` : "/";

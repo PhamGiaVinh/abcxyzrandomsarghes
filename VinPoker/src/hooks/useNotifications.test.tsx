@@ -372,3 +372,10 @@ describe("notification read scope", () => {
   expect(state.write).not.toHaveBeenCalled();
  });
 });
+
+it('routes reception reminders only to an explicit club',()=>{
+ const club_id='00000000-0000-4000-8000-000000000001';
+ const route=(id:string)=>routeForNotification({type:'system_announcement',data:{kind:'reception_shift_notice_v1',club_id:id}});
+ expect(route(club_id)).toBe('/reception?club='+club_id);
+ expect(route('https://bad.example')).toBe('/');
+});
