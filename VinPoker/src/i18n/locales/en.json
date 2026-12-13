@@ -2676,7 +2676,12 @@
     "watchLive": "Watch Live",
     "freeServicePromo": "🎉 Club service is free for the first {{n}} entries of this tournament. Register now to grab the deal!",
     "registeredCheckin": "Registered · Please check in",
-    "continuePayment": "Continue registration payment",
+    "receiptUnknown": "Payment could not be verified.",
+    "retryReceipt": "Reload receipt",
+    "waitingRequest": "Registration queue · View details",
+    "waitingSeat": "Registered · Awaiting seat",
+    "refunded": "Refunded",
+    "verifying": "Checking registration",
     "chatWithClub": "Chat with club",
     "registerTournament": "Register"
   },

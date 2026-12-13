@@ -29,6 +29,12 @@ export type BuyinReceiptSnapshot = {
   starting_stack: number | null;
 };
 
+// Before the first movement the server can confirm a request but not a payment.
+export function isPendingRegistrationRequest(receipt: BuyinReceiptSnapshot | null) {
+  return receipt?.status === "pending" && receipt.payment_state === "unverified"
+    && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
+}
+
 export type BuyinReceiptLookup =
   | { registrationId: string; receiptCode?: never }
   | { receiptCode: string; registrationId?: never };

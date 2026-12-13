@@ -2398,7 +2398,12 @@
     "watchLive": "观看直播",
     "freeServicePromo": "🎉 本场比赛前 {{n}} 个名额免俱乐部服务费。立即报名享优惠！",
     "registeredCheckin": "已报名 · 请前往签到",
-    "continuePayment": "继续支付报名费",
+    "receiptUnknown": "暂时无法核实付款状态。",
+    "retryReceipt": "重新加载凭证",
+    "waitingRequest": "报名排队中 · 查看详情",
+    "waitingSeat": "已报名 · 等待分配座位",
+    "refunded": "已退款",
+    "verifying": "正在核实报名状态",
     "chatWithClub": "与俱乐部聊天",
     "registerTournament": "报名比赛"
   },
