@@ -100,10 +100,77 @@ function Panel({clubId,actor,token}:{clubId:string;actor:string;token:string}){
    <Button variant="ghost" disabled={busy||reading} onClick={()=>{setError(null);void refresh();}}>Tải lại phân công</Button>
    {reading&&<p role="status">Đang xác minh phân công…</p>}
    {rows?.length===0&&<p>Chưa phân công nhân viên Lễ tân.</p>}
-   {rows&&<ul className="space-y-2">{rows.map(r=><li key={r.user_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"><div><p className="font-medium">{r.display_name||'Tài khoản chưa đặt tên'}</p><p className="text-xs text-muted-foreground">Tài khoản …{r.user_id.slice(-8)}</p><p className="text-sm text-muted-foreground">{r.enabled?'Đang có quyền':'Đã thu hồi'}</p></div><Button disabled={disabled} variant="outline" onClick={()=>assign(r.user_id,!r.enabled)}>{r.enabled?'Thu hồi quyền':'Cấp lại quyền'}</Button></li>)}</ul>}
+   {rows&&<ul className="space-y-2">{rows.map(r=><li key={r.user_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-3"><div><p className="font-medium">{r.display_name||'Tài khoản chưa đặt tên'}</p><p className="text-xs text-muted-foreground">Tài khoản …{r.user_id.slice(-8)}</p><p className="text-sm text-muted-foreground">{r.enabled?'Đang có quyền':'Đã thu hồi'}</p></div><Button disabled={disabled} variant="outline" onClick={()=>assign(r.user_id,!r.enabled)}>{r.enabled?'Thu hồi quyền':'Cấp lại quyền'}</Button>
+    {r.enabled&&<ShiftReminder key={r.revision} row={r} actor={actor} disabled={disabled} call={call}/>}
+   </li>)}</ul>}
    {candidateError&&<p role="status">Chưa tải được hồ sơ nhân viên để phân công mới.</p>}
    {capped&&<p role="status">Chỉ hiển thị 200 hồ sơ đầu tiên. Danh sách nhân viên chưa đầy đủ.</p>}
    {rows&&candidates.length>0&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();if(candidate)assign(candidate,true);}}><label className="block text-sm">Nhân viên đã liên kết tài khoản<select className="mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3" value={candidate} onChange={e=>setCandidate(e.target.value)} disabled={disabled}><option value="">Chọn nhân viên</option>{candidates.filter(c=>!rows.some(r=>r.user_id===c.user_id)).map(c=><option key={c.id} value={c.user_id}>{c.full_name} · …{c.user_id.slice(-8)}</option>)}</select></label><Button type="submit" disabled={disabled||!candidate}>Cấp quyền Lễ tân</Button></form>}
   </div>}
  </section>;
+}
+
+type Reminder={time:string;request:string};
+function ShiftReminder({actor,row,disabled,call}:{
+ actor:string;row:Row;disabled:boolean;call:(name:string,args:Record<string,unknown>)=>Promise<unknown>;
+}){
+ const key=JSON.stringify(['reception-shift-v1',actor,row.club_id,row.user_id,row.revision]);
+ const [open,setOpen]=useState(false),[time,setTime]=useState(''),[busy,setBusy]=useState(false);
+ const [pending,setPending]=useState<Reminder|null>(null),[message,setMessage]=useState(''),[error,setError]=useState('');
+ const working=useRef(false);
+ const clear=(request:string)=>{
+  const raw=sessionStorage.getItem(key);
+  if(raw&&JSON.parse(raw).request===request)sessionStorage.removeItem(key);
+ };
+ const validTime=(v:string)=>/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)&&Number.isFinite(Date.parse(v+':00+07:00'));
+ useEffect(()=>{
+  try{
+   const raw=sessionStorage.getItem(key);
+   if(!raw)return;
+   const saved=JSON.parse(raw);
+   if(!uuid(saved.request)||!validTime(saved.time))throw Error();
+   setTime(saved.time);setPending(saved);setOpen(true);
+  }catch{setError('Không đọc được yêu cầu cũ. Kiểm tra hộp thư trước khi gửi.');}
+ },[key]);
+ const send=async()=>{
+  if(disabled||working.current||!validTime(time))return;
+  working.current=true;setBusy(true);setMessage('');setError('');
+  let intent:Reminder|undefined;
+  try{
+   intent=pending??{time,request:crypto.randomUUID()};
+   sessionStorage.setItem(key,JSON.stringify(intent));setPending(intent);
+   const shift=intent.time+':00+07:00';
+   const result=await call('send_reception_shift_notice_v1',{
+    p_club_id:row.club_id,p_recipient_id:row.user_id,p_expected_revision:row.revision,
+    p_shift_start:shift,p_request_id:intent.request,
+   }) as Record<string,unknown>;
+   if(!result||result.actor_id!==actor||result.club_id!==row.club_id||result.recipient_id!==row.user_id
+     ||result.membership_revision!==row.revision||result.request_id!==intent.request||!uuid(result.notification_id)
+     ||typeof result.replayed!=='boolean'||typeof result.shift_start!=='string'||Date.parse(result.shift_start)!==Date.parse(shift))throw Error();
+   clear(intent.request);setPending(null);setOpen(false);setTime('');
+   setMessage('Đã lưu vào hộp thư lễ tân cho ca '+intent.time.replace('T',' ')+' (UTC+7).');
+  }catch(cause){
+   const code=(cause as {code?:string})?.code;
+   if(code==='PT409'||code==='42501'||code==='22023'){
+    setError(code==='PT409'?'Ca đã có thông báo hoặc phân công đã thay đổi. Kiểm tra lại danh sách.':
+     code==='42501'?'Chỉ chủ CLB được gửi. Kiểm tra lại phiên đăng nhập.':'Kiểm tra lại thời gian bắt đầu ca.');
+    if(intent)clear(intent.request);
+    setPending(null);
+   }else setError('Chưa xác minh được thông báo. Hãy dùng nút thử lại để tránh gửi trùng.');
+  }finally{working.current=false;setBusy(false);}
+ };
+ return <div className="w-full space-y-2">
+  {!pending&&<Button type="button" variant="outline" aria-expanded={open} disabled={disabled||busy}
+    onClick={()=>{setMessage('');setOpen(!open);}}>Nhắc ca</Button>}
+  {open&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void send();}}>
+   <p className="text-sm text-muted-foreground">Nhắc {row.display_name||'lễ tân'} kiểm tra hàng chờ đăng ký tại quầy.</p>
+   <label className="block text-sm">Bắt đầu ca (UTC+7)
+    <input className="mt-1 block min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3"
+     type="datetime-local" required value={time} disabled={disabled||busy||!!pending} onChange={e=>setTime(e.target.value)}/>
+   </label>
+   <Button type="submit" disabled={disabled||busy||!validTime(time)}>{busy?'Đang gửi…':pending?'Thử lại cùng yêu cầu':'Gửi nhắc ca'}</Button>
+  </form>}
+  {message&&<p role="status" className="text-sm">{message}</p>}
+  {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+ </div>;
 }

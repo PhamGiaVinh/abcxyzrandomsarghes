@@ -15,13 +15,13 @@ import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 type Club={club_id:string;club_name:string;can_manage_staff:boolean};
 type Member={id:string;club_id:string;full_name:string;member_card_id:string|null;phone:string|null;cccd:string|null;avatar_url:string|null};
 const rpc=supabase.rpc.bind(supabase) as unknown as (name:string,args?:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>;
-export default function ReceptionDesk(){
+export default function ReceptionDesk({requestedClub}:{requestedClub?:string}){
  const {user,session,loading}=useAuth();
  if(loading)return <p role="status">Đang xác minh phiên đăng nhập…</p>;
  if(!user?.id||!session?.access_token)return <p role="alert">Đăng nhập để mở bàn Lễ tân.</p>;
- return <Desk key={JSON.stringify([user.id,session.access_token])}/>;
+ return <Desk key={JSON.stringify([user.id,session.access_token,requestedClub])} requestedClub={requestedClub}/>;
 }
-function Desk(){
+function Desk({requestedClub}:{requestedClub?:string}){
  const [clubs,setClubs]=useState<Club[]|null>(null),[club,setClub]=useState(''),[scopeError,setScopeError]=useState(false),[reload,setReload]=useState(0);
  const [term,setTerm]=useState(''),[hits,setHits]=useState<Member[]|null>(null),[more,setMore]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [registrations,setRegistrations]=useState<ReceptionRegistration[]|null>(null),[registrationMore,setRegistrationMore]=useState(false);
@@ -32,10 +32,10 @@ function Desk(){
   void (async()=>{try{
    const {data,error}=await rpc('reception_club_scope_v1');
    if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean')||new Set(data.map(c=>c.club_id)).size!==data.length)throw Error();
-   if(active){setClubs(data);setClub(data[0]?.club_id??'');}
+   if(active){setClubs(data);setClub(requestedClub??data[0]?.club_id??'');}
   }catch{if(active)setScopeError(true);}})();
   return()=>{active=false;};
- },[reload]);
+ },[reload,requestedClub]);
  const search=async()=>{
   if(!club||term.trim().length<2||term.trim().length>128)return;
   const request=++sequence.current;setBusy(true);setError(false);setHits(null);setRegistrations(null);setMore(false);setRegistrationMore(false);
@@ -59,6 +59,7 @@ function Desk(){
  const unavailable=()=>{sequence.current++;setHits(null);setRegistrations(null);setError(true);setBusy(false);};
  if(scopeError)return <div role="alert">Chưa xác minh được quyền Lễ tân. <Button onClick={()=>setReload(x=>x+1)}>Thử lại</Button></div>;
  if(!clubs)return <p role="status">Đang tải CLB được phân công…</p>;
+ if(requestedClub!==undefined&&!clubs.some(c=>c.club_id===requestedClub))return <p role="alert">Bạn không còn quyền tại CLB trong thông báo này.</p>;
  if(!clubs.length)return <p>Bạn chưa được phân công Lễ tân tại CLB nào.</p>;
  return <section className="mx-auto max-w-4xl space-y-4 p-4">
   <header><h1 className="text-2xl font-semibold">Lễ tân</h1><p className="text-sm text-muted-foreground">Tra cứu khách và bàn giao công việc theo CLB.</p></header>

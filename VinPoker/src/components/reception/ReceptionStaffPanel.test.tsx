@@ -73,3 +73,42 @@ describe('owner reception staff request journal',()=>{
   expect(localStorage.getItem(journal)).toBeNull();expect(f.rpc.mock.calls.filter(c=>c[0]==='set_club_reception_staff_v1')).toHaveLength(1);
  });
 });
+
+it('reuses the exact shift after a lost reply and requires a matching receipt',async()=>{
+ sessionStorage.clear();
+ let attempts=0;
+ f.rpc.mockImplementation(async(name,args)=>{
+  if(name==='list_club_reception_staff_v1')return {data:[member],error:null};
+  expect(name).toBe('send_reception_shift_notice_v1');
+  attempts++;
+  return {data:{actor_id:f.actor,club_id:args.p_club_id,recipient_id:attempts===1?'other':target,
+   request_id:args.p_request_id,notification_id:target,shift_start:'2026-12-14T02:00:00Z',membership_revision:1,replayed:true},error:null};
+ });
+ const view=render(<ReceptionStaffPanel clubId="club-a"/>);await open();
+ fireEvent.click(screen.getByText('Nhắc ca'));
+ fireEvent.change(screen.getByLabelText('Bắt đầu ca (UTC+7)'),{target:{value:'2026-12-14T09:00'}});
+ const send=screen.getByText('Gửi nhắc ca');fireEvent.click(send);fireEvent.click(send);
+ await screen.findByText(/Chưa xác minh được thông báo/);expect(attempts).toBe(1);
+ view.unmount();render(<ReceptionStaffPanel clubId="club-a"/>);await open();
+ fireEvent.click(await screen.findByText('Thử lại cùng yêu cầu'));
+ await screen.findByText(/Đã lưu vào hộp thư/);
+ const calls=f.rpc.mock.calls.filter(c=>c[0]==='send_reception_shift_notice_v1');
+ expect(calls).toHaveLength(2);expect(calls[1][1]).toEqual(calls[0][1]);
+ expect(calls[0][1]).toMatchObject({p_club_id:'club-a',p_recipient_id:target,p_expected_revision:1,p_shift_start:'2026-12-14T09:00:00+07:00'});
+});
+
+it('does not offer a reminder for revoked staff',async()=>{
+ sessionStorage.clear();
+ f.rpc.mockResolvedValue({data:[{...member,enabled:false}],error:null});
+ render(<ReceptionStaffPanel clubId="club-a"/>);await open();
+ expect(screen.queryByText('Nhắc ca')).toBeNull();
+});
+it('releases a rejected shift without claiming success',async()=>{
+ sessionStorage.clear();
+ f.rpc.mockImplementation(async name=>name==='list_club_reception_staff_v1'?{data:[member]}:{error:{code:'PT409'}});
+ render(<ReceptionStaffPanel clubId="club-a"/>);await open();fireEvent.click(screen.getByText('Nhắc ca'));
+ fireEvent.change(screen.getByLabelText('Bắt đầu ca (UTC+7)'),{target:{value:'2026-12-14T09:00'}});
+ fireEvent.click(screen.getByText('Gửi nhắc ca'));
+ await screen.findByText(/Ca đã có thông báo/);
+ expect(screen.queryByText(/Đã lưu vào hộp thư/)).toBeNull();expect(sessionStorage.length).toBe(0);
+});

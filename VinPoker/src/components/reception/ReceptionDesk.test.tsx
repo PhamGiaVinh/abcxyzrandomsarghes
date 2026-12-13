@@ -122,3 +122,12 @@ describe('reception desk scoped reads',()=>{
   await screen.findByRole('alert');expect(screen.queryByText('VINQ-NIGHT-TEST')).toBeNull();
  });
 });
+
+it('selects only an authorized notice club and refuses a fallback when unavailable',async()=>{
+ f.rpc.mockResolvedValue({data:clubs,error:null});
+ const view=render(<ReceptionDesk requestedClub="b"/>);
+ expect((await screen.findByRole('combobox') as HTMLSelectElement).value).toBe('b');
+ view.rerender(<ReceptionDesk requestedClub="missing"/>);
+ await screen.findByText(/không còn quyền tại CLB/);
+ expect(screen.queryByLabelText('Tìm khách')).toBeNull();
+});
