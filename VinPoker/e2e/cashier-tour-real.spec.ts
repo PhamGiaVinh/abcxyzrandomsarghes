@@ -191,6 +191,13 @@ async function loginOwner(page: Page) {
   return session.access_token as string;
 }
 
+function dedicatedFixtureRoles(){
+ const roles=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_DEDICATED_ROLES_FILE!,'utf8')) as {role:string;userId:string;clubId:string;email:string;password:string}[];
+ expect(roles.map(a=>a.role)).toEqual(['floor','tracker','foreign_tracker','cashier']);
+ expect(new Set(roles.map(a=>a.userId)).size).toBe(4);
+ return {tableActors:roles.slice(0,3),cashier:roles[3]};
+}
+
 async function loginFixtureStaff(){
  const staff=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_STAFF_FILE!,'utf8')) as {email:string;password:string}[];
  expect(staff).toHaveLength(20);expect(new Set(staff.map(row=>row.email)).size).toBe(20);
@@ -2646,7 +2653,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
      rosterUnchanged:false,handsUnchanged:false,qualification:false,productionChanged:false,
      limits:'Dedicated real Auth TEST actors; read scope, UI receiving tuple and capability hints only. Empty table, no hand writer authorization, occupied hand, revocation, concurrency or hosted qualification.'};
     const roleReport=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-dedicated-role-ui-http.json'),JSON.stringify(roleReceipt,null,2));roleReport();
-    const roleActors=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_DEDICATED_ROLES_FILE!,'utf8')) as {role:string;userId:string;clubId:string;email:string;password:string}[];
+    const {tableActors:roleActors}=dedicatedFixtureRoles();
     expect(roleActors.map(a=>a.role)).toEqual(['floor','tracker','foreign_tracker']);expect(new Set(roleActors.map(a=>a.userId)).size).toBe(3);
     for(const actor of roleActors){
      roleReceipt.phase='actor:'+actor.role;roleReport();
@@ -2712,7 +2719,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
 
 test('final current Floor Cashier prizes close over real Auth HTTP',async({page,browser})=>{
  test.skip(process.env.LOCAL_OPERATIONS_PRIZE_CLOSE_ENABLED!=='1','Explicit isolated full34 prize-close stage only');test.setTimeout(180_000);
- const owner=await loginOwner(page),staff=(await loginFixtureStaff()).slice(0,3),api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!,tour='a3000000-0000-4000-8000-000000000005',club='a2000000-0000-4000-8000-000000000001';
+ const owner=await loginOwner(page),latencyUsers=await loginFixtureStaff(),staff=latencyUsers.slice(0,3),api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!,tour='a3000000-0000-4000-8000-000000000005',club='a2000000-0000-4000-8000-000000000001';
  const headers={apikey:anon,Authorization:'Bearer '+owner,'Content-Type':'application/json'};
  let phase='setup',failure:{operation:string;httpStatus:number;code:string|null;messageSha256:string|null;denialSha256:string|null}|null=null,paidRows=0,prizeTotal=0,reconcileDelta:number|null=null;
  const showdownHands:{number:number;pots:number[];endings:number[]}[]=[];
@@ -2755,7 +2762,7 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page,
  const identity=await fetch(api+'/auth/v1/user',{headers,signal:AbortSignal.timeout(5000)});expect(identity.ok).toBe(true);const ownerId=(await identity.json()).id as string;
  try{
   phase='dedicated-writer-auth';writerProof.phase=phase;writerReport();
-  const credentials=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_DEDICATED_ROLES_FILE!,'utf8')) as {role:string;userId:string;clubId:string;email:string;password:string}[];
+  const {tableActors:credentials,cashier:prizeCashier}=dedicatedFixtureRoles();
   expect(credentials.map(a=>a.role)).toEqual(['floor','tracker','foreign_tracker']);
   const actors=[] as {role:string;userId:string;clubId:string;token:string;session:Record<string,unknown>}[];
   for(const actor of credentials){
@@ -2873,8 +2880,8 @@ test('final current Floor Cashier prizes close over real Auth HTTP',async({page,
   expect((await read('tournament_prize_payments?select=id&tournament_id=eq.'+tour))).toHaveLength(0);expect((await read('tournament_close_report?select=id&tournament_id=eq.'+tour))).toHaveLength(0);
   writerProof.resultsHandoff={actorId:floorActor.userId,sourceHash:finalized.source_hash,reviewRequestId:reviewIntent.p_request_id,finalizationRequestId:finalized.request_id,orderedEntryIds:finalized.ordered_entry_ids,reviewUi:true,finalizationUi:true,officialRead:true,retryReceiptMatch:true,noPrematurePaymentOrClose:true};writerReport();
   const unpaid=await rpc('get_tournament_close_readiness_v1',{p_tournament_id:tour});expect(unpaid.prize_total).toBe(0);
-  const cashierCredentials=JSON.parse(readFileSync(process.env.LOCAL_OPERATIONS_STAFF_FILE!,'utf8')) as {email:string;password:string}[];
-  const cashierLogin=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify(cashierCredentials[0]),signal:AbortSignal.timeout(10000)});expect(cashierLogin.ok).toBe(true);const cashierSession=await cashierLogin.json(),cashierId=cashierSession.user.id as string;expect(cashierId).toBe(staff[0].userId);expect(cashierId).not.toBe(ownerId);expect(actors.map(a=>a.userId)).not.toContain(cashierId);
+  expect(prizeCashier.clubId).toBe(club);
+  const cashierLogin=await fetch(api+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({email:prizeCashier.email,password:prizeCashier.password}),signal:AbortSignal.timeout(10000)});expect(cashierLogin.ok).toBe(true);const cashierSession=await cashierLogin.json(),cashierId=cashierSession.user.id as string;expect(cashierId).toBe(prizeCashier.userId);expect(latencyUsers.map(a=>a.userId)).not.toContain(cashierId);expect(cashierId).not.toBe(ownerId);expect(actors.map(a=>a.userId)).not.toContain(cashierId);
   const cashierHeaders={...headers,Authorization:'Bearer '+cashierSession.access_token};expect(await rpc('is_club_cashier',{_user_id:cashierId,_club_id:club},cashierHeaders)).toBe(true);expect(await rpc('is_club_floor',{_user_id:cashierId,_club_id:club},cashierHeaders)).toBe(false);expect(await rpc('is_club_tracker',{_user_id:cashierId,_club_id:club},cashierHeaders)).toBe(false);
   writerProof.cashier={actorId:cashierId,ownerActorId:ownerId,realAuth:true,withoutFloorOrTracker:true};writerReport();
   cashierContext=await browser.newContext({baseURL:process.env.PLAYWRIGHT_BASE_URL,locale:'vi-VN'});payoutPage=await cashierContext.newPage();await payoutPage.addInitScript(({key,value})=>localStorage.setItem(key,JSON.stringify(value)),{key:process.env.LOCAL_SUPABASE_STORAGE_KEY!,value:cashierSession});

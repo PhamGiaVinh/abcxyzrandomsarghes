@@ -1077,7 +1077,8 @@ COMMIT;
 DEALER_FIXTURE
   if [[ "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
     dedicated_roles='[]'
-    for dedicated_role in floor tracker foreign_tracker; do
+    # The twenty latency users also drive Tracker. Keep prize payment on a separate Cashier-only account.
+    for dedicated_role in floor tracker foreign_tracker cashier; do
       dedicated_email="cashier-dedicated-$dedicated_role@test.invalid"
       dedicated_id="$(create_auth_user "$dedicated_email" "$staff_password")"
       [[ "$dedicated_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$ ]]
@@ -2950,6 +2951,7 @@ BEGIN
  OR NOT EXISTS(SELECT 1 FROM public.tournament_prize_payments p JOIN public.club_cashiers c
   ON c.club_id=p.club_id AND c.user_id=p.paid_by JOIN public.clubs club ON club.id=p.club_id
   WHERE p.tournament_id=tour AND p.paid_by<>receipt.actor_id AND p.paid_by<>club.owner_id
+   AND EXISTS(SELECT 1 FROM auth.users u WHERE u.id=p.paid_by AND u.email='cashier-dedicated-cashier@test.invalid')
    AND NOT public.is_club_floor(p.paid_by,p.club_id) AND NOT public.is_club_tracker(p.paid_by,p.club_id))
  OR receipt.result->'ordered_entry_ids' IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
  OR official IS DISTINCT FROM to_jsonb(review.ordered_entry_ids)
