@@ -31,6 +31,15 @@ it.each([
  await waitFor(()=>expect(badge).toHaveTextContent(snapshot.label));
  if(snapshot.payment_state==='partial')expect(badge).not.toHaveTextContent('Đã đăng ký');
 });
+it('shows a pending request in the queue when the server has no buy-in movements yet',async()=>{
+ h.receipt.mockResolvedValue({status:'pending',payment_state:'unverified',received_amount:null,remaining_amount:null,total_pay:150000,receipt_code:null});
+ render(<RegisteredBadge/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(badge).toHaveTextContent('Hàng chờ đăng ký'));
+ fireEvent.click(badge);
+ expect(await screen.findByText(/Chưa xác minh được thanh toán/)).toBeInTheDocument();
+ expect(screen.queryByText('Đã đăng ký')).not.toBeInTheDocument();
+});
 it('does not call an unavailable payment snapshot paid or unpaid',async()=>{
  render(<RegisteredBadge/>);
  const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
