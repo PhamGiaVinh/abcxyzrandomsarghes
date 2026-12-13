@@ -24,3 +24,19 @@ it("renders no warning section when the snapshot has no notices", async () => {
     state={{ kind: "ready", report: { ...report, warningCodes: [], actionCodes: [] } }} />);
   expect(screen.queryByRole("region", { name: "Lưu ý trong báo cáo" })).toBeNull();
 });
+
+it("shows the signed source window in the club timezone only while its report is visible", async () => {
+  const report = await loadOwnerDailyDigestReport(ownerDailyDigestFixtureSource, { clubId: OWNER_DIGEST_TEST_CLUB_A });
+  if (!report) throw new Error("missing fixture");
+  const props = { clubName: "TEST", refreshing: false, onRefresh: () => {} };
+  const { rerender } = render(<OwnerDailyDigestView {...props} state={{ kind: "ready", report: {
+    ...report, effectiveTimezone: "Asia/Ho_Chi_Minh",
+    windowStartUtc: "2026-12-11T23:00:00Z", windowEndUtc: "2026-12-12T23:00:00Z",
+  } }} />);
+  const link = screen.getByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  expect(link).toHaveAccessibleDescription(/06:00.*12\/12\/2026.*06:00.*13\/12\/2026.*ngày lịch.*F&B.*CLB/);
+  rerender(<OwnerDailyDigestView {...props} state={{ kind: "ready", report }} />);
+  expect(screen.queryByText(/ngày lịch/)).toBeNull();
+  rerender(<OwnerDailyDigestView {...props} state={{ kind: "empty" }} />);
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+});
