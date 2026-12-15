@@ -194,7 +194,7 @@
 .lotus-pot-group:focus-visible { outline: 2px solid #e3b95a; outline-offset: 2px; }
 @container (max-width: 639px) {
   .lotus-pot-groups { max-width: 42cqi; gap: 2px; scrollbar-width: thin; }
-  [data-skin=lotus] .tilted-bet:is([data-bet-seat="2"],[data-bet-seat="8"],[data-bet-seat="4"],[data-bet-seat="5"],[data-bet-seat="6"]) { display: flex; align-items: center; gap: 2px; }
+  [data-skin=lotus] .tilted-bet[data-bet-seat] { display: flex; align-items: center; gap: 2px; }
 }
 .lotus-transport { --primary:112 95% 73%; --background:358 77% 9%; --secondary:355 52% 21%; display:grid; gap:14px; padding:16px; background:radial-gradient(ellipse at top left,#691917,transparent 70%), linear-gradient(150deg,#390706,#230305); border:1px solid #a57a43; border-radius:14px; color:#f3dfb3; font-size:12px; }
 .lotus-transport button { min-width:40px; min-height:40px; display:inline-flex; align-items:center; justify-content:center; padding:5px 9px; border:1px solid #9c6d3b; border-radius:8px; background:linear-gradient(#63292a,#390f16); }
