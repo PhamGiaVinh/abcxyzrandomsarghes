@@ -1,3 +1,4 @@
+import {bookingCashierUrl} from '@/lib/bookingCashierTarget';
 import BankReturnReviewPanel from './BankReturnReviewPanel';
 import BankFundingPanel from './BankFundingPanel';
 import type {CashReturnDetails,BankReturnDetails,BankFundingDetails} from '@/lib/cashPaymentIntent';
@@ -93,6 +94,12 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
      <p className="text-xs">{r.refund_status==='paid'&&r.registration_status==='cancelled'&&r.refunded_amount>0
       ?`Đã ghi nhận hoàn ${formatVND(r.refunded_amount)}; đăng ký đã hủy.`
       :r.status==='cancelled'?'Báo giá đã hủy':r.status==='needs_review'?'Cần thu ngân kiểm tra':r.admission_state==='committed'?'Đã tạo đăng ký; trạng thái ghế theo phiếu của giải.':'Chưa tạo đăng ký hoặc giữ chỗ ngồi.'}</p>
+     {r.status==='committed' && r.admission_state==='committed' && r.registration_id &&
+       (r.registration_status==='pending'||r.registration_status==='confirmed') && (
+       <Button asChild variant="outline" className="min-h-11">
+        <a href={bookingCashierUrl(clubId,tournamentId,r.registration_id)+'&from=quote'}>Xem đăng ký và ghế</a>
+       </Button>
+     )}
      {data.enabled&&r.accepted&&['open','funding'].includes(r.status)&&r.admission_state==='not_committed'&&Date.parse(r.expires_at)>Date.now()&&onReceiveCash
       &&<FundingCashForm intentId={r.intent_id} remaining={Math.max(0,r.quote.maximum_total-r.net_received)} received={r.received}
         disabled={!cashEnabled||loading||registrationState!=='open'} receive={onReceiveCash}/>}

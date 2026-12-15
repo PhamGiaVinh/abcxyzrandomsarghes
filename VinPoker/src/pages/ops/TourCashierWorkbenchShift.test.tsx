@@ -269,6 +269,14 @@ describe("closed Cashier shift correction", () => {
     expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_tour_worklist_v1')[0][1]).toMatchObject({p_tournament_id:cashTour,p_query:cashRegistration,p_bucket:'all'});
     expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
   });
+  it('rejects an unrelated row for a committed quote without dispatching payment',async()=>{
+    prepareCash(()=>Promise.reject(new Error('must not dispatch')));
+    mock.search='?club='+cashClub+'&bookingTour='+cashTour+'&bookingRegistration=e1120000-0000-4000-8000-000000000098&from=quote';
+    render(<TourCashierWorkbench/>);
+    expect(await screen.findByText(/Không xác minh được đúng đăng ký từ báo giá/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
+  });
   it('does not substitute another registration returned for a booking handoff',async()=>{
     prepareCash(()=>Promise.reject(new Error('must not dispatch')));
     mock.search=`?club=${cashClub}&bookingTour=${cashTour}&bookingRegistration=e1120000-0000-4000-8000-000000000098`;

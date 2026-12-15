@@ -20,7 +20,20 @@ it.each(['closed','unavailable'] as const)('retains held money and return contro
  expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt cho báo giá'})).toBeDisabled();
  expect(screen.getByText(state==='closed'?'Đã đóng đăng ký. Không nhận thêm tiền; chỉ đối chiếu và xử lý các khoản đã có.':'Chưa xác minh cửa đăng ký. Không nhận thêm tiền; làm mới báo giá để kiểm tra.')).toBeInTheDocument();
  expect(screen.getByRole('button',{name:'Trả tiền mặt chưa phân bổ'})).toBeEnabled();
+ expect(screen.queryByRole('link',{name:'Xem đăng ký và ghế'})).toBeNull();
  expect(receive).not.toHaveBeenCalled();expect(giveBack).not.toHaveBeenCalled();
+});
+it.each(['pending','confirmed'])('links the committed %s admission to its exact tour and registration',async status=>{
+ const registration='99999999-9999-4999-8999-999999999999';
+ const paid={...receipt,status:'committed',received:560000,applied:560000,unallocated:0,net_received:560000,
+  registration_id:registration,registration_status:status,net_applied:560000,admission_state:'committed'};
+ mock.rpc.mockImplementation(()=>response({...result,counts:{active:0,committed:1,cancelled:0,total:1},rows:[{...result.rows[0],receipt:paid}]}));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));
+ fireEvent.click(screen.getByRole('button',{name:/Đã tạo buy-in/}));
+ const link=await screen.findByRole('link',{name:'Xem đăng ký và ghế'});
+ expect(link.getAttribute('href')).toBe('/ops/cashier/tour?club='+club+'&bookingTour='+tour+'&bookingRegistration='+registration+'&from=quote');
+ expect(mock.rpc.mock.calls.every(([name])=>name==='cashier_intent_worklist_v2')).toBe(true);
 });
 it('identifies a server-recorded full refund and cancelled registration in quote history',async()=>{
  const refunded={...receipt,status:'committed',received:560000,applied:560000,unallocated:0,
@@ -32,6 +45,7 @@ it('identifies a server-recorded full refund and cancelled registration in quote
  fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));
  fireEvent.click(screen.getByRole('button',{name:/Đã tạo buy-in/}));
  expect(await screen.findByText(/Đã ghi nhận hoàn 560\.000\s*₫; đăng ký đã hủy\./)).toBeTruthy();
+ expect(screen.queryByRole('link',{name:'Xem đăng ký và ghế'})).toBeNull();
  expect(screen.queryByText('Đã tạo đăng ký; trạng thái ghế theo phiếu của giải.')).toBeNull();
 });
 it.each([false,true])('separates new incoming-bank readiness from bank-return permission (%s)',async ready=>{
