@@ -17,7 +17,7 @@ const text=Buffer.from(source).subarray(declaration.span.start-tree.span.start,d
 assert.ok(!text.includes('await import('));
 return transformSync(text+'\n'+name+';',{jsc:{parser:{syntax:'typescript'},target:'es2022'}}).code;
 }
-const code=compileApi('loadTrackerVoiceRuntimeContext'),validationCode=compileApi('validateTrackerVoiceEvent'),boardCommitCode=compileApi('commitTrackerVoiceBoard'),holeCommitCode=compileApi('commitTrackerVoiceHoleCards');
+const code=compileApi('parseVoiceRuntime')+'\n'+compileApi('loadTrackerVoiceRuntimeContext'),validationCode=compileApi('validateTrackerVoiceEvent'),boardCommitCode=compileApi('commitTrackerVoiceBoard'),holeCommitCode=compileApi('commitTrackerVoiceHoleCards');
 const valid=()=>({ok:true,can_mint_session:true,read_only:false,correction_pending:false,tournament_table_id:'table',
  config:{enabled:true,configured_mode:'assist',provider_model:'existing-reviewed-model',spoken_amount_unit:1,amount_unit_confirmed:false,
   provider_confidence_threshold:null,server_auto_allowed:false,correction_state:'ready'},
