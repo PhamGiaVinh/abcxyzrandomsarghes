@@ -706,6 +706,33 @@ describe("TrackerVoicePanel", () => {
     expect(screen.queryByTestId("voice-private-hole-cards-proposal")).not.toBeInTheDocument();
   });
 
+  it("fills only an eligible showdown draft from final speech", async () => {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const runtime = {...runtimeFixture, config: {...runtimeFixture.config, amount_unit_confirmed: true, server_auto_allowed: true}};
+    const setPlayerHoleCards = vi.fn();
+    const hook = {...hookFixture(), currentStreet: "showdown", workflowState: "showdown_input",
+      showActionStep: false, setPlayerHoleCards, playerHoleCards: {}, muckedPlayerIds: new Set(["p4"]),
+      communityCards: ["2d","3d","4d","5d","6d"],
+      buttonSeat: 2, players: [3,4,5,6].map(n => ({player_id: "p"+n, seat_number: n, is_folded: n === 5})),
+    } as unknown as StandaloneHandInput;
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook} providerOverride={provider} runtimeOverride={runtime}/>);
+    await screen.findByText(/Microphone đã kết nối/, {selector:"summary"});
+    expect(screen.getByText(/Ghế 3 · Đọc hai lá/)).toBeInTheDocument();
+    for (const text of ["ghế 4 át bích K cơ", "ghế 5 át bích K cơ", "ghế 3 hai rô K cơ"]) {
+      await act(async () => { provider.emit(text, {final:true,id:text}); });
+      expect(setPlayerHoleCards).not.toHaveBeenCalled();
+    }
+    act(() => provider.emit("át bích K cơ", {final:true,id:"first-reveal"}));
+    await waitFor(() => expect(setPlayerHoleCards).toHaveBeenCalledTimes(1));
+    const update = setPlayerHoleCards.mock.calls[0][0];
+    expect(update({})).toEqual({p3:["As","Kh"]});
+    expect(update({p3:["Ac",null]})).toEqual({p3:["Ac",null]});
+    expect(update({p2:["As","Jh"]})).toEqual({p2:["As","Jh"]});
+    act(() => provider.emit("ghế 6 át tép K rô", {final:true,id:"explicit-seat"}));
+    await waitFor(() => expect(setPlayerHoleCards).toHaveBeenCalledTimes(2));
+    expect(setPlayerHoleCards.mock.calls[1][0]({})).toEqual({p6:["Ac","Kd"]});
+  });
+
   it.each([false, true])("commits Finish once with authorized spoken finish %s or existing manual confirmation", async (spoken) => {
     const provider = new MockRealtimeTranscriptionProvider();
     const runtime: TrackerVoiceRuntimeContext = {

@@ -351,7 +351,10 @@ export function TrackerVoicePanel({
     ? hook.players.find((player) => player.player_id === hook.engineActor?.player_id) ?? null
     : hook.actorPlayer;
   const turnKey = JSON.stringify([hook.handId, hook.currentStreet, hook.workflowState, voiceActorPlayer?.player_id,
-    hook.actions?.at(-1)?.action_order ?? 0]);
+    hook.actions?.at(-1)?.action_order ?? 0,
+    hook.workflowState === "showdown_input" ? hook.players?.map(p => [
+      p.player_id, p.is_folded, hook.muckedPlayerIds?.has(p.player_id), hook.playerHoleCards?.[p.player_id]?.filter(Boolean).length,
+    ]) : null]);
   const turnRef = useRef(turnKey);
   turnRef.current = turnKey;
   const partialTurnRef = useRef<string | null>(null);
@@ -462,7 +465,9 @@ export function TrackerVoicePanel({
       playerId: player.player_id,
       seatNumber: player.seat_number,
       isFolded: Boolean(player.is_folded),
-      hasCards: (hook.playerHoleCards?.[player.player_id] ?? []).filter(Boolean).length === 2
+      hasCards: hook.workflowState === "showdown_input"
+        ? Boolean(hook.muckedPlayerIds?.has(player.player_id) || hook.playerHoleCards?.[player.player_id]?.some(Boolean))
+        : (hook.playerHoleCards?.[player.player_id] ?? []).filter(Boolean).length === 2
         || privateHoleCardsAttempts.some((attempt) => attempt.proposal.player.playerId === player.player_id),
     })),
     actions: (hook.actions ?? []).map((action) => ({
@@ -472,7 +477,7 @@ export function TrackerVoicePanel({
       seatNumber: action.seat_number,
     })),
     buttonSeat: hook.buttonSeat ?? 0,
-  }), [hook.actions, hook.buttonSeat, hook.playerHoleCards, hook.players, privateHoleCardsAttempts]);
+  }), [hook.actions, hook.buttonSeat, hook.playerHoleCards, hook.players, hook.workflowState, hook.muckedPlayerIds, privateHoleCardsAttempts]);
 
   const refreshRuntime = useCallback(async () => {
     if (runtimeScopeRef.current !== runtimeScopeKey) return null;
@@ -687,6 +692,44 @@ export function TrackerVoicePanel({
       ? route.command
       : parseVoiceHoleCardsCommand(finalEvent.transcript, impliedHoleCardsSeatNumber);
     if (privateCommand || looksLikePrivateHoleCardsTranscript(finalEvent.transcript)) {
+      // Showdown fills the same private draft as the picker. Never send it to
+      // the runout reveal RPC or infer a muck from missing cards.
+      if (localContext.workflowState === "showdown_input") {
+        setFinalTranscript("");
+        setProposal(null);
+        setValidatedProposal(null);
+        setValidatedReceipt(null);
+        setFinishAttempt(null);
+        setValidationState("idle");
+        if (!useTurn || !hook.handStarted || localContext.readOnly || localContext.syncBlocked
+          || localContext.correctionPending || hook.endingStacksManuallyEdited
+          || statusRef.current !== "listening" || !navigator.onLine || document.visibilityState !== "visible") {
+          setValidationError("Chưa thể nhập bài showdown. Kiểm tra phiên bàn và quyền mic.");
+          return;
+        }
+        const eligible = hook.players.filter(p => !p.is_folded && !hook.muckedPlayerIds.has(p.player_id)
+          && !(hook.playerHoleCards[p.player_id] ?? []).some(Boolean));
+        const command = privateCommand;
+        const player = eligible.find(p => p.seat_number === command?.seatNumber);
+        if (!command || !player) {
+          setValidationError("Đọc ghế còn bài và hai lá, ví dụ “Ghế 3 át bích K cơ”.");
+          return;
+        }
+        const cards = command.cards;
+        const id = player.player_id;
+        const conflicts = (draft: typeof hook.playerHoleCards) =>
+          draft[id]?.some(Boolean) || Object.values(draft).some(pair => pair.some(c => c && cards.includes(c)));
+        const board = hook.communityCards.filter(Boolean);
+        if (board.length !== 5 || cards[0] === cards[1] || cards.some(c => board.includes(c))
+          || conflicts(hook.playerHoleCards)) {
+          setValidationError("Kiểm tra đủ board và hai lá không trùng bài đã nhập.");
+          return;
+        }
+        hook.setPlayerHoleCards(prev => conflicts(prev) ? prev : {...prev, [id]: [...cards]});
+        setValidationError(null);
+        setStatusMessage("Đã nhập nháp bài Ghế " + player.seat_number + ". Kiểm tra trước khi lật.");
+        return;
+      }
       const privateProposal = privateCommand
         ? resolveVoiceHoleCardsProposal(privateCommand, {
         ...holeCardsProposalContext,
@@ -1940,6 +1983,9 @@ export function TrackerVoicePanel({
         </div>
       </div>
 
+      {fastTurn && hook.workflowState === "showdown_input" && impliedHoleCardsSeatNumber != null && (
+        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá, ví dụ “át bích K cơ”. Nếu lật khác thứ tự, đọc số ghế trước.</p>
+      )}
       {fastTurn && (hook.workflowState === "submit_ready" || hook.workflowState === "showdown_input") && (
         <div className="px-3 py-2 text-sm text-[#91EF85]">
           {hook.endingStacksManuallyEdited ? "Kiểm tra và lưu stack đã sửa bằng tay." : "Nói “kết thúc ván” để chốt khi đủ kết quả và chuyển BU."}
