@@ -18,6 +18,12 @@ beforeEach(()=>{vi.clearAllMocks();h.auth={user:{id:'actor-a'},loading:false,aut
  h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:table==='tournament_registrations'?[registration]:[{id:'tour-a',name:'PRIVATE A TOUR',status:'active'}],error:null})));
 });
 afterEach(()=>{cleanup();vi.useRealTimers();});
+it('identifies the tournament for an inline receipt on a tournament detail page',async()=>{
+ h.receipt.mockResolvedValue({status:'confirmed',payment_state:'confirmed',receipt_code:null});
+ render(<RegisteredBadge placement="inline" showTournamentName/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(badge).toHaveTextContent('PRIVATE A TOUR'));
+});
 it.each([
  {payment_state:'partial',received_amount:0,remaining_amount:12000,label:'Hàng chờ đăng ký'},
  {payment_state:'partial',received_amount:6000,remaining_amount:6000,label:'Hàng chờ đăng ký'},

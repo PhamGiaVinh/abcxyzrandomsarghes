@@ -28,6 +28,9 @@ describe('Layout unread availability',()=>{
  it.each(['/tournament/test-tour','/tournament/test-tour/'])('keeps the install floater away from fixed tournament actions on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
+  const badge=screen.getByTestId('registration-placement');
+  expect(badge).toHaveTextContent('inline');
+  expect(badge.closest('main')).not.toHaveClass('animate-fade-in');
  });
  it.each(['/','/club/test-club'])('retains the install entry point on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
