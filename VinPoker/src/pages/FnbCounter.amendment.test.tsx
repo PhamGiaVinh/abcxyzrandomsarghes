@@ -1,6 +1,6 @@
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({rpc:vi.fn(),header:vi.fn(),success:vi.fn(),error:vi.fn(),invalidate:vi.fn(),source:'counter',method:'cash'}));
+const f=vi.hoisted(()=>({rpc:vi.fn(),header:vi.fn(),success:vi.fn(),error:vi.fn(),invalidate:vi.fn(),source:'counter',method:'cash',tableName:'',seat:null as number|null}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])=>{
  const promise=Promise.resolve().then(()=>f.rpc(...args));return Object.assign(promise,{setHeader:(...h:unknown[])=>{f.header(...h);return promise;}});
 }}}));
@@ -13,10 +13,10 @@ vi.mock('@/hooks/useOperationalCapabilities',()=>({useOperationalCapabilities:()
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({clubs:[{id:'00000000-0000-4000-8000-000000000002',name:'TEST CLB'}]})}));
 vi.mock('@/hooks/useFnbCreateIntent',()=>({useFnbCreateIntent:()=>({busy:false,pending:null,blocked:false})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:(_club:string,status:string[])=>({data:status[0]==='pending'?[{
- id:'00000000-0000-4000-8000-000000000001',source:f.source,payment_method:f.method,customer_name:'TEST khách',subtotal_vnd:100000,items:[],
+ id:'00000000-0000-4000-8000-000000000001',source:f.source,payment_method:f.method,table_ref:f.source==='table'?'table-a':null,guest_seat:f.seat,customer_name:'TEST khách',subtotal_vnd:100000,items:[],
 }]:[],isLoading:false})}));
 vi.mock('@/hooks/useFnbMenu',()=>({useFnbMenu:()=>({data:{items:[]}})}));
-vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
+vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:f.tableName?{tables:[{id:'table-a',table_name:f.tableName}],players:[]}:undefined})}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:()=>null}));
 vi.mock('@/components/fnb/FnbReceiptDialog',()=>({FnbReceiptDialog:()=>null}));
 vi.mock('@/components/fnb/ShiftReconciliationPanel',()=>({ShiftReconciliationPanel:()=>null}));
@@ -35,11 +35,25 @@ const receipt=(a:any)=>({status:'applied',actor_id:id(3),club_id:id(2),order_id:
 const args=()=>({p_order_id:id(1),p_request_id:id(9),p_quote_hash:original.quoteHash,p_expected_revision:0,p_lines:original.lines});
 const pay=()=>screen.getByRole('button',{name:'Thu tiền'});
 describe('counter same-order amendment handoff',()=>{
+ it.each([
+  ['Bàn 12',3,'Bàn 12 · Ghế 3 · TEST khách'],
+  ['',3,'Bàn chưa xác định · Ghế 3 · TEST khách'],
+  ['',null,'Bàn chưa xác định · TEST khách'],
+  ['Bàn 12',null,'Bàn 12 · TEST khách'],
+ ] as const)('identifies the table handoff with name "%s" and seat %s',async(name,seat,label)=>{
+  f.source='table';f.method='bank_transfer';f.seat=seat;f.tableName=name;render(<FnbCounter/>);
+  expect(await screen.findByText(label)).toBeVisible();
+  expect(screen.queryByText(/Khách lẻ/)).toBeNull();
+ });
+ it('keeps the walk-in label for a counter order',async()=>{
+  render(<FnbCounter/>);
+  expect(await screen.findByText('Khách lẻ · TEST khách')).toBeVisible();
+ });
  it('offers guest bank amendment without a cash-collection button',async()=>{
   f.source='table';f.method='bank_transfer';render(<FnbCounter/>);
   expect(await screen.findByRole('button',{name:'Sửa món'})).toBeEnabled();expect(screen.queryByRole('button',{name:'Thu tiền'})).toBeNull();expect(f.rpc).not.toHaveBeenCalled();
  });
- beforeEach(()=>{localStorage.clear();vi.clearAllMocks();vi.stubEnv('VITE_SUPABASE_URL',backend);f.source='counter';f.method='cash';f.invalidate.mockResolvedValue(undefined);
+ beforeEach(()=>{localStorage.clear();vi.clearAllMocks();vi.stubEnv('VITE_SUPABASE_URL',backend);f.source='counter';f.method='cash';f.tableName='';f.seat=null;f.invalidate.mockResolvedValue(undefined);
   Object.defineProperty(navigator,'locks',{configurable:true,value:{request:vi.fn(async(_key:string,work:()=>unknown)=>work())}});
   let saved:unknown=null;
   f.rpc.mockImplementation(async(name:string,a:any)=>{

@@ -377,7 +377,10 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
 function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined): string {
   const tableName = o.table_ref ? linkTargets?.tables.find((t) => t.id === o.table_ref)?.table_name : undefined;
   const playerName = o.player_ref ? linkTargets?.players.find((p) => p.player_id === o.player_ref)?.name : undefined;
-  const place = tableName ?? (o.table_label ? `Bàn ${o.table_label}` : "Khách lẻ");
+  const atTable = o.source === "table";
+  const table = tableName?.trim() || (o.table_label?.trim() ? `Bàn ${o.table_label.trim()}` : null);
+  const location = table ?? (atTable ? "Bàn chưa xác định" : "Khách lẻ");
+  const place = atTable && o.guest_seat ? `${location} · Ghế ${o.guest_seat}` : location;
   const who = playerName ?? o.customer_name;
   return who ? `${place} · ${who}` : place;
 }
