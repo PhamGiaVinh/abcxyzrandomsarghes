@@ -15,6 +15,11 @@ for (const startCapability of ['denied', 'loading', 'error', 'allowed']) {
     let calls = 0;
     const context = {
       startCapability, blindLineageUnavailable, LINEAGE_READ_UNAVAILABLE:'lineage unavailable TEST',
+      rosterMountedRef: { current: true }, userAuthGeneration: { current: 1 },
+      tableLoadGuardRef: { current: {
+        capture: tableId => ({ tableId, generation: 1 }),
+        isCurrent: token => token.tableId === 'physical' && token.generation === 1,
+      } },
       startingRef: { current: false }, tableId: 'physical', handNumber: 1,
       user: { id: 'floor-actor' }, tournamentId: 'tour', buttonConfirmed: true, buttonSeat: 1,
       pendingFinishError: null, rosterContext: null, localStorage: {}, sessionStorage: {},
