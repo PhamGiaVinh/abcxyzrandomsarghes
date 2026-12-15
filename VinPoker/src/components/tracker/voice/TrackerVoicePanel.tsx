@@ -256,6 +256,7 @@ export function TrackerVoicePanel({
   const validationGenerationRef = useRef(0);
   const validationPromisesRef = useRef(new Map<string, Promise<ValidatedVoiceEventReceipt>>());
   const requestIdentitiesRef = useRef(new Map<string, { idempotencyKey: string; traceId: string }>());
+  const revealFlight = useRef<Promise<boolean> | null>(null);
   const assistCommitRef = useRef<Promise<boolean> | null>(null);
   const privateHoleCardsAttemptsRef = useRef<PrivateHoleCardsAttempt[]>([]);
   const handsFreeActionCommitRef = useRef<(() => Promise<boolean>) | null>(null);
@@ -355,6 +356,9 @@ export function TrackerVoicePanel({
     hook.workflowState === "showdown_input" ? hook.players?.map(p => [
       p.player_id, p.is_folded, hook.muckedPlayerIds?.has(p.player_id), hook.playerHoleCards?.[p.player_id]?.filter(Boolean).length,
     ]) : null]);
+  const handStepRef = useRef("");
+  handStepRef.current = JSON.stringify([hook.handId, hook.currentStreet, hook.workflowState,
+    hook.actions?.at(-1)?.action_order, hook.communityCards, hook.manualActionGenerationRef?.current]);
   const turnRef = useRef(turnKey);
   turnRef.current = turnKey;
   const partialTurnRef = useRef<string | null>(null);
@@ -692,8 +696,7 @@ export function TrackerVoicePanel({
       ? route.command
       : parseVoiceHoleCardsCommand(finalEvent.transcript, impliedHoleCardsSeatNumber);
     if (privateCommand || looksLikePrivateHoleCardsTranscript(finalEvent.transcript)) {
-      // Showdown fills the same private draft as the picker. Never send it to
-      // the runout reveal RPC or infer a muck from missing cards.
+      // A final spoken pair reveals exactly one live seat. Never infer a muck.
       if (localContext.workflowState === "showdown_input") {
         setFinalTranscript("");
         setProposal(null);
@@ -725,9 +728,29 @@ export function TrackerVoicePanel({
           setValidationError("Kiểm tra đủ board và hai lá không trùng bài đã nhập.");
           return;
         }
-        hook.setPlayerHoleCards(prev => conflicts(prev) ? prev : {...prev, [id]: [...cards]});
+        if (revealFlight.current || hook.submitting) {
+          setValidationError("Đang lật bài ghế trước. Hãy đọc lại sau khi đã lưu.");
+          return;
+        }
+        const scope = runtimeScopeRef.current;
+        const generation = connectionGenerationRef.current;
         setValidationError(null);
-        setStatusMessage("Đã nhập nháp bài Ghế " + player.seat_number + ". Kiểm tra trước khi lật.");
+        setStatusMessage("Đang gửi bài Ghế " + player.seat_number + " lên Viewer…");
+        const flight = hook.revealVoiceShowdown(id, cards).catch(() => false).then(saved => {
+          if (scope !== runtimeScopeRef.current || generation !== connectionGenerationRef.current) return false;
+          if (!saved) {
+            setStatusMessage("Chưa xác minh được bài Ghế " + player.seat_number);
+            setValidationError("Kiểm tra đồng bộ và đọc lại đúng ghế, đúng hai lá trước khi chốt.");
+            return false;
+          }
+          hook.setPlayerHoleCards(prev => conflicts(prev) ? prev : {...prev, [id]: [...cards]});
+          setStatusMessage("Đã lật bài Ghế " + player.seat_number);
+          return true;
+        });
+        revealFlight.current = flight;
+        void flight.finally(() => {
+          if (revealFlight.current === flight) revealFlight.current = null;
+        });
         return;
       }
       const privateProposal = privateCommand
@@ -1049,6 +1072,7 @@ export function TrackerVoicePanel({
       if (!isCurrent()) return;
       const eventScope = runtimeScopeRef.current;
       const eventTurn = turnRef.current;
+      const eventStep = handStepRef.current;
       setPartial("");
       setProposal(null);
       setProposalProviderEventId(null);
@@ -1067,8 +1091,16 @@ export function TrackerVoicePanel({
         setBufferStatus("Transcript được giữ cục bộ. Voice sẽ không ghi action khi Floor chưa sửa xong.");
         return;
       }
-      void refreshRuntimeRef.current().then((freshRuntime) => {
-        if (!isCurrent() || runtimeScopeRef.current !== eventScope || eventTurn !== turnRef.current) return;
+      const pendingReveal = revealFlight.current;
+      // Read the new server version only after the last spoken reveal has a receipt.
+      const refresh = async () => {
+        if (pendingReveal && !(await pendingReveal)) return undefined;
+        if (!isCurrent() || runtimeScopeRef.current !== eventScope) return undefined;
+        return refreshRuntimeRef.current();
+      };
+      void refresh().then((freshRuntime) => {
+        if (freshRuntime === undefined || !isCurrent() || runtimeScopeRef.current !== eventScope
+          || eventStep !== handStepRef.current || (!pendingReveal && eventTurn !== turnRef.current)) return;
         if (!freshRuntime) {
           setValidationState("error");
           setValidationError("Không tải lại được trạng thái bàn. Hãy thử nói lại action.");
@@ -1984,7 +2016,7 @@ export function TrackerVoicePanel({
       </div>
 
       {fastTurn && hook.workflowState === "showdown_input" && impliedHoleCardsSeatNumber != null && (
-        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá, ví dụ “át bích K cơ”. Nếu lật khác thứ tự, đọc số ghế trước.</p>
+        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá để lật ngay trên Viewer, ví dụ “át bích K cơ”. Nếu lật khác thứ tự, đọc số ghế trước.</p>
       )}
       {fastTurn && (hook.workflowState === "submit_ready" || hook.workflowState === "showdown_input") && (
         <div className="px-3 py-2 text-sm text-[#91EF85]">

@@ -3609,7 +3609,17 @@ export function useStandaloneHandInput(tournamentId: string) {
     }
   };
 
-  const handleShowHoleCards = async () => {
+  const handleShowHoleCards = async () => { await publishHoleCards(playerHoleCards); };
+  const revealVoiceShowdown = async (playerId: string, cards: readonly string[]) => {
+    const seat = players.find(p => p.player_id === playerId);
+    if (!seat || seat.is_folded || muckedPlayerIds.has(playerId) || playerHoleCards[playerId]?.some(Boolean)
+      || workflowState !== "showdown_input" || submitting || actionSyncBlocked || queue.count
+      || cards.length !== 2 || cards[0] === cards[1] || cards.some(card => communityCards.includes(card)
+        || Object.values(playerHoleCards).some(pair => pair.includes(card)))) return false;
+    // Never publish other private picker drafts alongside a spoken reveal.
+    return (await publishHoleCards({ [playerId]: [...cards] })) === true;
+  };
+  const publishHoleCards = async (selected: typeof playerHoleCards) => {
     if (!handId || isReadOnly) return;
     if (tableLoadState !== "ready" || loadedTablesTournamentRef.current !== tournamentId || !rosterContext
       || (FEATURES.floorDeferredTrackerMoveV1
@@ -3624,7 +3634,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     const current = () => rosterMountedRef.current && generation === rosterGenerationRef.current
       && scope === actionScopeRef.current && tableLoadGuardRef.current.isCurrent(loadToken);
     const cardsPayload = [];
-    for (const [playerId, holeCards] of Object.entries(playerHoleCards)) {
+    for (const [playerId, holeCards] of Object.entries(selected)) {
       const filtered = holeCards.filter((c): c is Card => c !== null);
       if (filtered.length === 2) {
         const player = players.find((p) => p.player_id === playerId);
@@ -3736,6 +3746,7 @@ export function useStandaloneHandInput(tournamentId: string) {
           holeCardsBroadcastRef.current = true;
           toast.success("Hole cards revealed");
           markSync("sent", `Đã xác nhận ${normalized.length} tay bài`);
+          return true;
         };
         if (priorIntent) {
           const lookup = await supabase.functions.invoke("tournament-live-update", {
@@ -3746,8 +3757,7 @@ export function useStandaloneHandInput(tournamentId: string) {
             throw new Error(await readEdgeError(lookup.error, lookup.data));
           }
           if (isConfirmedManualCardProof(lookup.data.data, intent, normalized.length, "lookup")) {
-            await confirm(lookup.data.data);
-            return;
+            return await confirm(lookup.data.data);
           }
           if (lookup.data.data?.status !== "not_found") throw new Error("Chưa xác minh được receipt của intent gốc.");
           // An explicit user retry may re-send the SAME intent, never mint a new
@@ -3779,8 +3789,7 @@ export function useStandaloneHandInput(tournamentId: string) {
           }
           throw new Error(await readEdgeError(response.error, response.data));
         }
-        await confirm(response.data.data);
-        return;
+        return await confirm(response.data.data);
       }
       const { data, error } = await supabase.functions.invoke("tournament-live-update", {
         body: buildShowHoleCardsBody({ tournamentId, handId, playerHoleCards: cardsPayload }),
@@ -3795,6 +3804,7 @@ export function useStandaloneHandInput(tournamentId: string) {
       holeCardsBroadcastRef.current = true; // persisted server-side → undo keeps revealDone
       toast.success("Hole cards revealed");
       markSync("sent", `Đã lật ${cardsPayload.length} tay bài`);
+      return true;
     } catch (e: any) {
       if (!current()) return;
       toast.error(e.message);
@@ -4503,6 +4513,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleStreetRollback,
     persistedBoardCount,
     handleShowHoleCards,
+    revealVoiceShowdown,
     handleRevealRunout,
     handleSkipRevealRunout,
     handleToggleWinner,

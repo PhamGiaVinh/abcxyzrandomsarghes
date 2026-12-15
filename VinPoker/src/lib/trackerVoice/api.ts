@@ -237,7 +237,7 @@ export async function prepareTrackerVoiceFinish(
       expected_state_version: input.expectedStateVersion,
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) return throwEdgeFunctionError(error);
   const envelope = data as { data?: VoiceFinishProposalReceipt; error?: string } | null;
   if (envelope?.error) throw new Error(envelope.error);
   const receipt = envelope?.data;
@@ -291,7 +291,7 @@ export async function commitTrackerVoiceFinish(
       voice_request: input.canonicalRequest,
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) return throwEdgeFunctionError(error);
   const envelope = data as { data?: VoiceFinishCommitReceipt; error?: string } | null;
   if (envelope?.error) throw new Error(envelope.error);
   const receipt = envelope?.data;
