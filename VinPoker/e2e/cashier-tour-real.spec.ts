@@ -2102,10 +2102,23 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   await viewer.goto('/live/'+tour+'?handId='+hand.id+'&tableId='+hand.tournament_table_id+'&tab=hands');
   const actual=await publicResponse;expect(actual.ok()).toBe(true);verify(await actual.json());evidence.actualBrowserRpc=true;
   const rail=viewer.getByTestId('replay-action-rail');await expect(rail).toBeVisible();navigationToReadyMs=performance.now()-at;navigationSamplesMs.push(navigationToReadyMs);
-  const slider=rail.getByRole('slider',{name:'Tua lại ván'});await expect(slider).toHaveAttribute('aria-valuemax','5');
-  await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
-  await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');evidence.sliderAdvanced=true;
-  await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');evidence.sliderRewound=true;
+  const slider=rail.getByRole('slider',{name:'Tua lại ván'});
+  // Hand 9023 has five recorded actions. Lotus also shows the deal and the single-pot result.
+  const replaySteps=['Bắt đầu ván','đóng ante','đóng SB','đóng BB','Chia bài','fold','fold','Kết quả ván'];
+  const maxStep=String(replaySteps.length-1);
+  await expect(slider).toHaveAttribute('aria-valuemax',maxStep);
+  const verifyStep=async(index:number)=>{
+   await expect(slider).toHaveAttribute('aria-valuenow',String(index));
+   await expect(rail.getByTestId('lotus-step-count')).toHaveText(index+'/'+maxStep);
+   await expect(rail.locator('strong[aria-live="polite"]')).toContainText(replaySteps[index]);
+  };
+  await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);
+  await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await verifyStep(1);evidence.sliderAdvanced=true;
+  for(let index=2;index<replaySteps.length;index++){
+   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();
+   await verifyStep(index);
+  }
+  await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);evidence.sliderRewound=true;
   // Independent document loads under the same operational audience. No retry:
   // the first failed scoped response or missing rail fails the entire test.
   for(let iteration=1;iteration<5;iteration++){
@@ -2116,10 +2129,10 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
    },{timeout:10000});void response.catch(()=>{});
    const started=performance.now();await viewer.reload();
    const actual=await response;expect(actual.ok()).toBe(true);verify(await actual.json());
-   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax','5');
+   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax',maxStep);
    navigationSamplesMs.push(performance.now()-started);
-   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
-   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');
+   await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);
+   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await verifyStep(1);
   }
   expect(navigationSamplesMs).toHaveLength(5);
 
