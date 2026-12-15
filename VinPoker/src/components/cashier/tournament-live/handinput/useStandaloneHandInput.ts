@@ -376,6 +376,8 @@ export function useStandaloneHandInput(tournamentId: string) {
   // A final mic transcript can arrive after a local manual write, before React
   // has rendered the new actor. Mark the boundary when the writer acquires it.
   const manualActionGenerationRef = useRef(0);
+  const pendingSpeechUndo = useRef<null|(()=>boolean)>(null);
+  const [speechUndoAvailable,setSpeechUndoAvailable] = useState(false);
   const handSubmitGuardRef = useRef(createSingleFlightGuard());
   const blindPostFlightRef = useRef(createSingleFlightGuard());
   const finishOwnsSubmittingRef = useRef(false);
@@ -2619,6 +2621,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         return false;
       } else {
         if (!isConfirmedActionWrite(data)) return blockForAuthoritativeReload();
+        metadata?.onRuntime?.(dataRecord?.voice_runtime);
         if ((data as any)?.validation?.code) {
           toast.warning(
             `Cảnh báo luật: ${friendlyValidationError((data as any).validation.code, (data as any).validation.message)}`
@@ -3154,6 +3157,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   const shrink = streetRollbackPlan && "deletes" in streetRollbackPlan && streetRollbackPlan.deletes === 0 ? streetRollbackPlan.street : null;
   const canStepBack = !!shrink || (undoStack.length>0 && !(streetRollbackPlan && "blocked" in streetRollbackPlan) && !isSummary);
   const enqueueUndo = () => {
+    if (pendingSpeechUndo.current?.()) return;
     if (isReadOnly || (!queue.count && (actionSyncBlocked || submitting || !canStepBack))) return;
     setQueue(prev=>({scope:undoScope,count:(prev.scope===undoScope?prev.count:0)+1}));
   };
@@ -3253,6 +3257,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     setSubmitting(false);
     if(ok){setCommunityCards(prev=>prev.map((card,i)=>i<next.length?next[i] as Card:card));toast.success("Đã sửa board")}
     else toast.error("Chưa xác nhận sửa board. Tải lại bàn và kiểm tra các lá đã công khai.");
+    return ok;
   };
 
   // The executor: ONE async step per render — MANDATORY, because restoreLastSnapshot
@@ -4453,7 +4458,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     currentStreet,
     streetLabel: STREET_LABELS[currentStreet],
     actions,
-    manualActionGenerationRef,
+    manualActionGenerationRef, pendingSpeechUndo, setSpeechUndoAvailable,
     communityCards,
     setCommunityCards,
     usedCards,
@@ -4530,7 +4535,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     endingStacksManuallyEdited,
     rankShifts,
     // undo
-    canUndo: canStepBack || queue.count>0,
+    canUndo: speechUndoAvailable || canStepBack || queue.count>0,
     undoQueued:queue.count,
     undoBoard:shrink,
     saveBoardDraft,
@@ -4567,7 +4572,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleResetButton,
     handleSeatTap,
     handleSeatNumberTap,
-    handleUndo:async()=>{await handleUndo()},
+    handleUndo:async()=>{if(!pendingSpeechUndo.current?.())await handleUndo()},
     enqueueUndo,
     handleUpdateCommunityCards,
     applyVoiceBoardReceipt,

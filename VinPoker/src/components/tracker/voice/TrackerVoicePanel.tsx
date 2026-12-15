@@ -1,3 +1,6 @@
+import {parseVoiceRuntime} from "@/lib/trackerVoice/api";
+import {SpeechQueue} from "@/lib/trackerVoice/speechQueue";
+import {replacement} from "@/lib/trackerVoice/sequence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Headphones, Loader2, Mic, MicOff, PhoneCall, Radio, RotateCcw, ShieldCheck } from "lucide-react";
 import { useWakeLock } from "@/hooks/useWakeLock";
@@ -485,7 +488,7 @@ export function TrackerVoicePanel({
     buttonSeat: hook.buttonSeat ?? 0,
   }), [hook.actions, hook.buttonSeat, hook.playerHoleCards, hook.players, hook.workflowState, hook.muckedPlayerIds, privateHoleCardsAttempts]);
 
-  const refreshRuntime = useCallback(async () => {
+  const refreshRuntime = useCallback(async (included?:unknown) => {
     if (runtimeScopeRef.current !== runtimeScopeKey) return null;
     const generation = ++runtimeReadGenerationRef.current;
     const isCurrent = () => generation === runtimeReadGenerationRef.current
@@ -501,7 +504,7 @@ export function TrackerVoicePanel({
       return runtimeOverride;
     }
     try {
-      const next = await observeTrackerContextRead(loadRuntimeOverride(hook.tournamentId, hook.tournamentTableId));
+      const next = included ? parseVoiceRuntime(included,hook.tournamentTableId) : await observeTrackerContextRead(loadRuntimeOverride(hook.tournamentId, hook.tournamentTableId));
       if (!isCurrent()) return null;
       setRuntime(next);
       setRuntimeError(null);
@@ -1182,6 +1185,7 @@ export function TrackerVoicePanel({
             return;
           }
           if (!event.isFinal) {
+            previewSpeech.current(event.transcript);
             partialTurnRef.current ??= turnRef.current;
             setPartial(looksLikePrivateHoleCardsTranscript(event.transcript)
               ? "Đang nhận diện đề xuất bài tẩy riêng tư..."
@@ -1190,6 +1194,7 @@ export function TrackerVoicePanel({
           }
           const beganOnOldTurn = partialTurnRef.current !== null && partialTurnRef.current !== turnRef.current;
           partialTurnRef.current = null;
+          if (receiveSpeech.current(event)) return;
           if (beganOnOldTurn) {
             pendingAmountPrefixRef.current = null;
             setPartial("");
@@ -1501,7 +1506,9 @@ export function TrackerVoicePanel({
     setValidationState("committing");
     setValidationError(null);
     const actionProposal = validatedProposal as VoiceActionProposal;
+    let after:unknown;
     const commit = hook.handleVoiceAction(actionProposal, {
+      ...(streaming?{onRuntime:(value:unknown)=>{after=value}}:{}),
       source: "voice",
       tournamentTableId: hook.tournamentTableId,
       voiceEventId: validatedReceipt.voice_event_id,
@@ -1519,7 +1526,7 @@ export function TrackerVoicePanel({
         setValidationError("Action không được canonical writer xác nhận. Hãy tải lại trạng thái bàn.");
         return false;
       }
-      const readBack = await refreshRuntime();
+      const readBack = await refreshRuntime(after);
       if (!isCurrent()) return false;
       if (!readBack || readBack.active_hand?.hand_id !== hook.handId) {
         setValidationState("error");
@@ -1534,6 +1541,7 @@ export function TrackerVoicePanel({
       setProposal(null);
       setValidatedProposal(null);
       setValidatedReceipt(null);
+      receiptRef.current(readBack.active_hand.state_version,proposalProviderEventId??"");
       setValidationState("committed");
       return true;
     } catch (error) {
@@ -1580,7 +1588,9 @@ export function TrackerVoicePanel({
         },
       });
       if (!isCurrent()) return false;
+      let after:unknown;
       const receipt = await commitBoardOverride({
+        ...(streaming?{onRuntime:(value:unknown)=>{after=value}}:{}),
         ...(validatedReceipt.turn_assist ? { autoBoardVersion: validatedReceipt.state_version } : {}),
         tournamentId: hook.tournamentId,
         tournamentTableId: hook.tournamentTableId!,
@@ -1591,15 +1601,19 @@ export function TrackerVoicePanel({
         canonicalRequest,
       });
       if (!isCurrent()) return false;
+      // A committed board advances workflowState before the read-back may finish.
+      // Retire this draft so its stale-draft effect cannot invalidate its own receipt.
+      if(streaming)setProposal(null);
       if (!hook.applyVoiceBoardReceipt(receipt)) {
         throw new Error("Receipt Board không khớp hand đang mở. Hãy tải lại bàn.");
       }
-      const readBack = await refreshRuntime();
+      const readBack = await refreshRuntime(after);
       if (!isCurrent()) return false;
       if (!readBack || readBack.active_hand?.hand_id !== hook.handId
         || (!runtimeOverride && readBack.active_hand.state_version !== receipt.state_version_after)) {
         throw new Error("Board đã gửi nhưng không đọc lại được trạng thái server. Hãy tải lại trước khi tiếp tục.");
       }
+      receiptRef.current(readBack.active_hand.state_version,proposalProviderEventId??"");
       return true;
     })();
     assistCommitRef.current = commit;
@@ -1635,6 +1649,102 @@ export function TrackerVoicePanel({
 
   const fastTurn = turnAssist && compact && confirmOnly && mode === "assist"
     && permitsTurnAssist(runtime, hook.handId, proposalContext.expectedStateVersion);
+  const streaming = import.meta.env.VITE_TRACKER_VOICE_V3 === "true" && fastTurn;
+  const streamVersion = runtime?.active_hand?.state_version;
+  const [, renderQueue] = useState(0);
+  const updateQueue = () => renderQueue(i => i+1);
+  const speech = useMemo(()=>new SpeechQueue(), [runtimeScopeKey,manualGeneration,mode,status,hook.isReadOnly,runtime?.correction_pending]);
+  const previewSpeech = useRef<(text:string)=>void>(()=>{});
+  previewSpeech.current = text=>{if(streaming)speech.preview(text)};
+  const waitingCount = speech.items.length - Number(Boolean(speech.active));
+  useEffect(()=>{
+    const ref=hook.pendingSpeechUndo;
+    if(!streaming || !ref)return;
+    ref.current=()=>{
+      if(!speech.items.length&&!speech.uncertain)return false;
+      if(speech.uncertain || (speech.active && speech.items.length===1)){
+        speech.notice="Chờ xác minh lệnh đang ghi trước khi hoàn tác.";
+      } else speech.undo();
+      updateQueue();
+      return true;
+    };
+    hook.setSpeechUndoAvailable(waitingCount>0 && !speech.uncertain);
+    return ()=>{ref.current=null;hook.setSpeechUndoAvailable(false)};
+  },[streaming,speech,waitingCount,speech.uncertain,hook.pendingSpeechUndo,hook.setSpeechUndoAvailable]);
+  const receiveSpeech = useRef<(event:VoiceTranscriptEvent)=>boolean>(()=>false);
+  const receiptRef = useRef<(version:string,id:string)=>void>(()=>{});
+  receiptRef.current = (version,id) => {
+    if(speech.active?.event.providerEventId!==id)return;
+    speech.saved(id,version);
+    updateQueue();
+  };
+  receiveSpeech.current = event => {
+    if(!streaming)return false;
+    if(status!=="listening" || hook.isReadOnly || hook.actionSyncBlocked)return true;
+    const raw=event.transcript.trim();
+    const fix=/^sửa /iu.test(raw) ? replacement(raw,speech.items[0]?.text) : null;
+    if(fix && !fix.part) {
+      if(speech.active||speech.uncertain||hook.submitting||fix.index>=hook.persistedBoardCount){
+        setValidationError("Chờ lưu xong hoặc kiểm tra lại lá cần sửa.");return true;
+      }
+      const board=hook.communityCards.slice(0,hook.persistedBoardCount).map(String);
+      board[fix.index]=fix.card;
+      if(new Set(board).size!==board.length){setValidationError("Lá sửa trùng board.");return true;}
+      speech.paused=true;
+      speech.uncertain=true;
+      speech.notice="Đang xác minh sửa board";
+      updateQueue();
+      void hook.saveBoardDraft(board).then(async ok=>{
+        if(!ok)throw Error();
+        const fresh=await refreshRuntimeRef.current();
+        if(!fresh?.active_hand || fresh.active_hand.hand_id!==hook.handId)throw Error();
+        speech.version=fresh.active_hand.state_version;
+        speech.uncertain=false;
+        speech.notice="Đã sửa · Nói “tiếp tục”";
+      }).catch(()=>{speech.notice="Chưa xác minh sửa board. Tải lại bàn."}).finally(updateQueue);
+      return true;
+    }
+    if(!navigator.onLine||document.visibilityState!=="visible"){
+      setValidationError("Không thể ghi khi mất mạng hoặc tab bị ẩn.");return true;
+    }
+    if(!speech.items.length && !speech.paused && (hook.workflowState==="showdown_input" || hook.workflowState==="submit_ready" || looksLikePrivateHoleCardsTranscript(raw) && !/^(flop|turn|river)\b/i.test(raw)))return false;
+    if(!speech.items.length&&!speech.paused)speech.version=runtime?.active_hand?.state_version;
+    if(!speech.receive(event))return false;
+    if(speech.paused && speech.items.length)setValidationError(null);
+    setPartial("");
+    updateQueue();
+    return true;
+  };
+  useEffect(()=>{
+    if(!streaming || status!=="listening" || hook.isReadOnly || hook.actionSyncBlocked || hook.submitting)return;
+    if(speech.active){
+      const id=speech.active.event.providerEventId;
+      if(validationState==="error" && !proposalProviderEventId){speech.reject(id,"Tải lại bàn để xác minh",true);updateQueue();return;}
+      // Only bind the result produced for this queue item.
+      if(proposalProviderEventId!==id)return;
+      if(proposal?.ok===false || validationState==="error"){
+        speech.reject(id,proposal?.ok===false ? proposal.message : validationError??"Kiểm tra lại trạng thái bàn",validationState==="error");
+        updateQueue();
+      }
+      return;
+    }
+    if(speech.paused || !speech.items.length || validationState==="committing" || validationState==="validating")return;
+    if(!navigator.onLine||document.visibilityState!=="visible"||streamVersion!==speech.version){
+      speech.paused=true;speech.notice="Trạng thái bàn đã đổi. Kiểm tra lại lệnh.";updateQueue();return;
+    }
+    const step=speech.take();
+    if(!step){if(speech.paused)updateQueue();return;}
+    const {event}=step;
+    setValidationError(null);
+    setProposal(null);
+    setFinalTranscript("");
+    setLastFinalProviderEventId(event.providerEventId);
+    setLastFinalCapturedAt(event.capturedAt);
+    setProviderConfidence(event.providerConfidence??null);
+    finalReceivedAtRef.current.set(event.providerEventId,step.received);
+    setFinalAttempt({attemptId:"provider:"+event.providerEventId,event,runtimeSnapshot:runtime,liveTranscript:true});
+    updateQueue();
+  });
   const fastBoard = fastTurn && validatedProposal?.ok && "intentDomain" in validatedProposal
     && validatedProposal.intentDomain === "board"
     && (validatedProposal.expectedWorkflowState === hook.workflowState
@@ -1653,7 +1763,7 @@ export function TrackerVoicePanel({
     && validatedProposal.actor.playerId === proposalContext.actor?.playerId
     && validatedProposal.actor.seatNumber === proposalContext.actor.seatNumber
     && !proposalContext.readOnly && !proposalContext.syncBlocked && proposalContext.actionStepActive;
-  const actionDelay = fastAction ? 100 : ACTION_AUTO_COMMIT_MS;
+  const actionDelay = fastAction ? (streaming ? 0 : 100) : ACTION_AUTO_COMMIT_MS;
   const handsFreeActionReady = (handsFreeAssistEnabled || fastAction)
     && validationState === "validated"
     && Boolean(validatedReceipt)
@@ -2051,10 +2161,25 @@ export function TrackerVoicePanel({
       )}
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
         <div className="px-3 py-2 text-sm font-semibold text-[#91EF85]">
-          Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · Tự ghi sau 0,1 giây
+          Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · {streaming ? "Đọc liền từng hành động" : "Tự ghi sau 0,1 giây"}
         </div>
       )}
-      {compact && <DealerVoiceReadout statusLabel={statusMessage ?? microphoneStatusLabel} partial={partial} finalTranscript={finalTranscript} />}
+      {streaming && <section className="mx-3 mb-2 rounded-xl border border-amber-600/50 bg-[#250507] p-3 text-sm" aria-live="polite">
+        <div className="flex justify-between font-bold text-[#91ef85]"><span>{speech.last ? "✓ "+speech.last : "Mic liên tục"}</span><span>{speech.items.length} chờ</span></div>
+        {speech.items.slice(0,4).map(item=><div key={item.event.providerEventId} className={item.problem?"text-red-300":speech.active===item?"text-amber-300":"text-orange-50"}>
+          {item===speech.active?"● ":"○ "}{item.text} {item.problem!==speech.notice && item.problem}
+        </div>)}
+        {speech.notice && <p className="text-amber-200">{speech.notice}</p>}
+        <div className="mt-2 flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:rounded-lg [&>button]:border [&>button]:border-amber-500/50 [&>button]:px-3">
+          {speech.items.length>(speech.active?1:0) && <button type="button" disabled={speech.uncertain} onClick={()=>{speech.undo();updateQueue()}}>Undo lệnh</button>}
+          {speech.paused&&!speech.uncertain&&<>
+            {speech.items[0]?.problem && <button type="button" onClick={()=>{speech.editing=true;speech.notice="Đọc lệnh thay thế";updateQueue()}}>Sửa lệnh</button>}
+            {speech.items.length>0 && <button type="button" disabled={!!speech.active} onClick={()=>{speech.skip();updateQueue()}}>Bỏ lệnh</button>}
+            {!speech.items[0]?.problem && <button type="button" onClick={()=>{speech.resume();updateQueue()}}>Tiếp tục</button>}
+          </>}
+        </div>
+      </section>}
+      {compact && (!streaming || partial || statusMessage && !speech.items.length) && <DealerVoiceReadout statusLabel={statusMessage ?? microphoneStatusLabel} partial={partial} finalTranscript={finalTranscript} />}
       <div className="space-y-3 p-4">
         <details open={compact ? undefined : true} className="dealer-voice-settings">
         {compact && <summary className="cursor-pointer py-2 text-xs text-emerald-100/70">Microphone & chế độ · {microphoneStatusLabel}</summary>}
@@ -2218,7 +2343,7 @@ export function TrackerVoicePanel({
           </div>
         )}
 
-        <div className={`dealer-voice-proposal rounded-xl border p-3 ${proposalTone(proposal)}`} aria-live="polite" aria-atomic="true">
+        <div hidden={streaming && !validationError && !proposal?.ok && !finishAttempt} className={`dealer-voice-proposal rounded-xl border p-3 ${proposalTone(proposal)}`} aria-live="polite" aria-atomic="true">
           <div className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] opacity-75">
             {proposal?.ok ? <ShieldCheck className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
             Đề xuất từ mic

@@ -118,6 +118,7 @@ export function createTrackerVoicePreviewOpenAiProvider(): RealtimeTranscription
 }
 
 export interface GeminiLiveSessionCredential {
+  silence?:200|300;
   ephemeralToken: string;
   model: string;
   expiresAt: string;
@@ -372,7 +373,7 @@ export function createTrackerVoiceGeminiProvider(
     getSessionCredential: async () => {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data, error } = await supabase.functions.invoke("tracker-voice-session", {
-        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId },
+        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId, ...(import.meta.env.VITE_TRACKER_VOICE_V3==="true"?{continuous:true}:{}) },
       });
       if (
         error
@@ -387,7 +388,8 @@ export function createTrackerVoiceGeminiProvider(
         ephemeralToken: data.ephemeral_token,
         model: data.model,
         expiresAt: data.expires_at,
-        languageProfile: "auto",
+        languageProfile: data.silence===200||data.silence===300?"vi_en":"auto",
+        silence: data.silence===200||data.silence===300?data.silence:undefined,
       };
     },
     languageProfile: "auto",
@@ -454,7 +456,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     const credential = await this.options.getSessionCredential();
     if (!this.isCurrentGeneration(generation)) return;
     const languageProfile = credential.languageProfile ?? this.options.languageProfile ?? "auto";
-    const profile = buildGeminiVoiceProfile(credential.model, languageProfile);
+    const profile = buildGeminiVoiceProfile(credential.model, languageProfile, credential.silence);
     if (!profile || profile.model !== credential.model) {
       throw new Error("GEMINI_PROFILE_MISMATCH: phiên Voice không khớp profile server đã duyệt.");
     }

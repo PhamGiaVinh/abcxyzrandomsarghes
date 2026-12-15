@@ -248,6 +248,7 @@ export interface VoiceRejectedProposal {
 export type VoiceProposal = VoiceActionProposal | VoiceControlProposal | VoiceBoardProposal | VoiceRejectedProposal;
 
 export interface VoiceActionMetadata {
+  onRuntime?: (value:unknown)=>void;
   turnAssist?: boolean;
   source: "voice";
   tournamentTableId: string;
@@ -316,6 +317,7 @@ export interface ValidateVoiceEventInput {
 }
 
 export interface CommitVoiceBoardInput {
+  onRuntime?: (value:unknown)=>void;
   autoBoardVersion?: string;
   tournamentId: string;
   tournamentTableId: string;

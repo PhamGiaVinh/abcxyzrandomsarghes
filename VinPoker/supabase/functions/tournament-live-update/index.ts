@@ -1427,9 +1427,22 @@ Deno.serve(async (req) => {
         });
       }
     }
+    // Only the authenticated caller can request the same post-write snapshot
+    // the tablet would otherwise fetch in another round trip.
+    let voiceRuntime: unknown;
+    if (body.return_voice_runtime === true && body.turn_assist === true &&
+      (action === "commit_voice_board" || (action === "record_action" && body.source === "voice")) &&
+      result.data?.voice_event_id && result.data.voice_event_id === body.voice_event_id) {
+      try {
+        const after = await supabase.rpc("get_tracker_voice_runtime_context", {
+          p_tournament_id:tournament_id, p_tournament_table_id:body.tournament_table_id,
+        });
+        if (!after.error && after.data?.ok && after.data.active_hand?.hand_id===body.hand_id) voiceRuntime=after.data;
+      } catch { /* retain the canonical receipt, client falls back to normal read */ }
+    }
     // Echo the caller's trace_id (when present) for end-to-end correlation. The RPC
     // JSONB (in `data`) carries the authoritative verdict incl. duplicate/conflict/lock.
-    return new Response(JSON.stringify({ status: "success", data: result.data, ...(body.trace_id ? { trace_id: body.trace_id } : {}), ...(validationNote ? { validation: validationNote } : {}) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ status: "success", data: result.data, ...(voiceRuntime ? {voice_runtime:voiceRuntime}:{}), ...(body.trace_id ? { trace_id: body.trace_id } : {}), ...(validationNote ? { validation: validationNote } : {}) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (err: any) {
     return new Response(JSON.stringify({ error: err.message || "Internal error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }

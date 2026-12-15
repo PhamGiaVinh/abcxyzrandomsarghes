@@ -34,7 +34,11 @@ export async function loadTrackerVoiceRuntimeContext(
     p_tournament_table_id: tournamentTableId,
   } as never);
   if (error) throw new Error(error.message);
-  const result = data as unknown as TrackerVoiceRuntimeContext | null;
+  return parseVoiceRuntime(data,tournamentTableId);
+}
+
+export function parseVoiceRuntime(data:unknown,tournamentTableId:string){
+  const result = data as TrackerVoiceRuntimeContext | null;
   if (result?.ok !== true) throw new Error(typeof result?.error === "string" ? result.error : "Không tải được quyền Voice cho bàn này.");
   const config = result.config;
   const hand = result.active_hand;
@@ -120,6 +124,7 @@ export async function commitTrackerVoiceBoard(
     body: {
       tournament_id: input.tournamentId,
       action: "commit_voice_board",
+      ...(input.onRuntime ? {return_voice_runtime:true}:{}),
       ...(input.autoBoardVersion ? { turn_assist: true, expected_state_version: input.autoBoardVersion } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
@@ -160,6 +165,7 @@ export async function commitTrackerVoiceBoard(
     || receipt.previous_board.some((card, index) => card !== request.payload.cumulativeCards[index])) {
     throw new Error("Voice Board không trả canonical receipt hợp lệ.");
   }
+  input.onRuntime?.((data as {voice_runtime?:unknown}).voice_runtime);
   return receipt;
 }
 

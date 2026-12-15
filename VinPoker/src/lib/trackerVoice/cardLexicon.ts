@@ -1,6 +1,6 @@
 /** Shared exact card lexicon for every Voice card grammar. */
 const RANKS: Readonly<Record<string, string>> = {
-  a: "A", ace: "A", at: "A", k: "K", king: "K", vua: "K",
+  a: "A", ace: "A", at: "A", k: "K", king: "K", gia: "K", vua: "K",
   q: "Q", queen: "Q", dam: "Q", j: "J", jack: "J", boi: "J",
   "10": "T", ten: "T", muoi: "T", "9": "9", nine: "9", chin: "9",
   "8": "8", eight: "8", tam: "8", "7": "7", seven: "7", bay: "7",

@@ -34,28 +34,33 @@ export function parseGeminiTranscribeLanguageProfile(value: unknown): GeminiTran
   return value === "auto" || value === "vi_en" ? value : null;
 }
 
-function automaticVadConfig() {
+export type VoiceSilenceMs = 200 | 300 | 600;
+export function voiceSilence(value:unknown):VoiceSilenceMs {
+  return value===200 || value===300 ? value : 600;
+}
+function automaticVadConfig(silenceDurationMs:VoiceSilenceMs=600) {
   return {
     automaticActivityDetection: {
       disabled: false,
       prefixPaddingMs: 300,
-      silenceDurationMs: 600,
+      silenceDurationMs,
     },
   };
 }
 
 /** The only reviewed profile builder used by Preview and the authenticated Edge session. */
-export function buildGeminiTranscribeProfile(mode: GeminiTranscribeLanguageProfile): GeminiLiveConnectionProfile {
+export function buildGeminiTranscribeProfile(mode: GeminiTranscribeLanguageProfile, silence:VoiceSilenceMs=600): GeminiLiveConnectionProfile {
   return {
     model: TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL,
     config: {
       responseModalities: ["TEXT"],
       inputAudioTranscription: {
         languageCodes: mode === "auto" ? [] : ["vi-VN", "en-US"],
-        customVocabulary: [...TRACKER_VOICE_GEMINI_TRANSCRIBE_VOCABULARY],
+        customVocabulary: [...TRACKER_VOICE_GEMINI_TRANSCRIBE_VOCABULARY,
+          ...(silence===600?[]:["già bích","già tép","đầm cơ","đầm rô","bồi bích","bồi tép","mười chuồn","mười bích","hai bích","hai tép","át rô","át cơ","ba rô","ba cơ","lá một","lá hai","lá ba","tiếp tục"])],
         mode: "VERBATIM",
       },
-      realtimeInputConfig: automaticVadConfig(),
+      realtimeInputConfig: automaticVadConfig(silence),
     },
   };
 }
@@ -64,8 +69,9 @@ export function buildGeminiTranscribeProfile(mode: GeminiTranscribeLanguageProfi
 export function buildGeminiVoiceProfile(
   model: string,
   mode: GeminiTranscribeLanguageProfile,
+  silence:VoiceSilenceMs=600,
 ): GeminiLiveConnectionProfile | null {
-  if (model === TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL) return buildGeminiTranscribeProfile(mode);
+  if (model === TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL) return buildGeminiTranscribeProfile(mode,silence);
   if (model !== TRACKER_VOICE_GEMINI_LEGACY_MODEL) return null;
   return {
     model,
