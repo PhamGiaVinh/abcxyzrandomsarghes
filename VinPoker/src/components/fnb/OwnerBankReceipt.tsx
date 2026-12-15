@@ -6,14 +6,14 @@ import { assertFinanceCalendarRange, financeBusinessToday } from "@/lib/financeS
 import { readFnbReceipt, type FnbReceipt } from "@/lib/fnbReceipt";
 import { formatVND } from "@/lib/format";
 
-type Scope = { actorId: string; clubId: string; from: string; to: string; epoch: number };
+type Scope = { actorId: string; clubId: string; from: string; to: string; epoch: number; report: object };
 
 export function OwnerBankReceipt(props: Scope) {
   const { actorId, clubId, from, to, epoch } = props;
   return <ReceiptLookup key={JSON.stringify([actorId, clubId, from, to, epoch])} {...props} />;
 }
 
-async function lookup({ actorId, clubId, from, to }: Scope, code: string, signal: AbortSignal) {
+async function findPaidOrder({ actorId, clubId, from, to }: Scope, code: string, signal: AbortSignal) {
   assertFinanceCalendarRange(from, to);
   const { supabase } = await import("@/integrations/supabase/client");
   const endExclusive = new Date(Date.parse(to + "T00:00:00+07:00") + 86400000);
@@ -30,7 +30,14 @@ async function lookup({ actorId, clubId, from, to }: Scope, code: string, signal
   if (orders.error) throw orders.error;
   if (orders.data?.length !== 1 || signal.aborted) return null;
 
-  const orderId = orders.data[0].id;
+  return orders.data[0].id;
+}
+
+async function lookup(scope: Scope, code: string, signal: AbortSignal) {
+  const { clubId, from, to } = scope;
+  const orderId = await findPaidOrder(scope, code, signal);
+  if (!orderId || signal.aborted) return null;
+  const { supabase } = await import("@/integrations/supabase/client");
   const receipt = await readFnbReceipt(supabase, clubId, orderId);
   const day = financeBusinessToday(new Date(receipt.paidAt));
   if (receipt.clubId !== clubId || receipt.orderId !== orderId || receipt.reference !== code
@@ -44,16 +51,47 @@ function ReceiptLookup(scope: Scope) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const current = useRef<AbortController | null>(null);
+  const lastChecked = useRef(scope.report);
   useEffect(() => () => {
     current.current?.abort();
     current.current = null;
   }, []);
+
+  // A refund can be offset by another sale. Recheck the exact ID on a fresh
+  // report, without reloading the receipt lines or starting another timer loop.
+  useEffect(() => {
+    if (!receipt?.reference || lastChecked.current === scope.report) return;
+    const request = new AbortController();
+    let active = true;
+    function clear(text: string) {
+      if (!active) return;
+      setReceipt(null);
+      setMessage(text);
+    }
+    const unavailable = "Chưa xác minh được trạng thái hóa đơn. Vui lòng thử lại.";
+    const timeout = setTimeout(() => {
+      clear(unavailable);
+      request.abort();
+    }, 4000);
+    void findPaidOrder(scope, receipt.reference, request.signal).then(id => {
+      if (!active) return;
+      lastChecked.current = scope.report;
+      if (id !== receipt.orderId) clear("Hóa đơn không còn trong danh sách đã thu. Vui lòng tra cứu lại.");
+    }).catch(() => clear(unavailable))
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      request.abort();
+    };
+  }, [receipt, scope.report, scope.actorId, scope.clubId, scope.from, scope.to]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const code = input.trim().toUpperCase();
     if (!code || busy) return;
     const request = new AbortController();
+    lastChecked.current = scope.report;
     current.current = request;
     setBusy(true);
     setMessage("");

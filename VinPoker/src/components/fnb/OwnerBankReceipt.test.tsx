@@ -15,10 +15,10 @@ function setup(rows = [{ id: "id" }], owner = true) {
   const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
     abortSignal: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: owner ? {id:"club"} : null }),
     gte: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockReturnThis(), then: (ok: (value: unknown) => void) => ok({ data: rows }) };
+    limit: vi.fn().mockReturnThis(), then: vi.fn((ok: (value: unknown) => void) => ok({ data: rows })) };
   api.from.mockReturnValue(query);
   api.receipt.mockResolvedValue(receipt);
-  const view = render(<OwnerBankReceipt {...scope} />);
+  const view = render(<OwnerBankReceipt {...scope} report={{}} />);
   fireEvent.change(screen.getByLabelText("Mã chuyển khoản F&B"), {target:{value:" fnb-12345678 "}});
   fireEvent.click(screen.getByRole("button", { name: "Tra cứu" }));
   return { query, view };
@@ -55,6 +55,16 @@ it.each([{paidAt:"2026-12-31T17:00:00Z"}, {reference:"FNB-00000000"}, {clubId:"o
 it("discards details on session rotation", async () => {
   const {view} = setup();
   await screen.findByText(/Trà/);
-  view.rerender(<OwnerBankReceipt {...scope} epoch={2}/>);
+  view.rerender(<OwnerBankReceipt {...scope} epoch={2} report={{}} />);
   expect(screen.queryByText(/Trà/)).toBeNull();
+});
+
+it("retires a cancelled receipt on the next report even if net totals are unchanged", async () => {
+  const {view, query} = setup();
+  await screen.findByText(/Trà/);
+  query.then.mockImplementationOnce(ok => ok({data: []}));
+  view.rerender(<OwnerBankReceipt {...scope} report={{}} />);
+  await screen.findByText(/không còn/);
+  expect(screen.queryByText(/Trà/)).toBeNull();
+  expect(api.receipt).toHaveBeenCalledTimes(1);
 });

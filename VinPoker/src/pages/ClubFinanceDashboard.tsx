@@ -362,7 +362,7 @@ const ClubFinanceDashboard = () => {
                   <div className="h-px bg-border/50 my-1" />
                   <Line label="Doanh thu trừ COGS bán hàng" value={formatVND(summary.revenue.fnb - summary.cost.fnbCogs)} strong tone={REV_COLORS.fnb} />
                   {isClubOwner && user && session && expenseClubId && clubs.some(c => c.id === expenseClubId) && (
-                    <OwnerBankReceipt clubId={expenseClubId} actorId={user.id} epoch={sessionReadEpoch(session)} from={from} to={to} />
+                    <OwnerBankReceipt clubId={expenseClubId} actorId={user.id} epoch={sessionReadEpoch(session)} from={from} to={to} report={summary} />
                   )}
                 </div>
               )}
