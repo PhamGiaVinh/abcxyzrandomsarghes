@@ -39,11 +39,27 @@ function Desk({requestedClub}:{requestedClub?:string}){
  const search=async()=>{
   if(!club||term.trim().length<2||term.trim().length>128)return;
   const request=++sequence.current;setBusy(true);setError(false);setHits(null);setRegistrations(null);setMore(false);setRegistrationMore(false);
+  // Either lookup can revoke access while its sibling is still pending.
+  const checkAccess=(cause:unknown)=>{
+   if(!mounted.current||request!==sequence.current)return;
+   const code=(cause as {code?:unknown}|null)?.code;
+   if(code==='42501'||code==='PT403'||code==='PT401'||code==='PGRST301'){
+    sequence.current++;setBusy(false);setClubs(null);setClub('');setTerm('');setScopeError(true);
+   }
+  };
+  const lookup=async(name:string)=>{
+   try{
+    const response=await rpc(name,{p_club_id:club,p_term:term.trim()});
+    checkAccess(response.error);
+    return response;
+   }catch(cause){checkAccess(cause);throw cause;}
+  };
   try{
    const [{data,error},registered]=await waitForManualPlayerResponse(Promise.all([
-    rpc('lookup_reception_members_v1',{p_club_id:club,p_term:term.trim()}),
-    rpc('lookup_reception_registrations_v1',{p_club_id:club,p_term:term.trim()}),
+    lookup('lookup_reception_members_v1'),
+    lookup('lookup_reception_registrations_v1'),
    ]),10000);
+   if(!mounted.current||request!==sequence.current)return;
    const result=data as {club_id:string;hits:Member[];has_more:boolean};
    const bookings=registered.data as {club_id:string;rows:ReceptionRegistration[];has_more:boolean};
    if(error||!result||result.club_id!==club||!Array.isArray(result.hits)||result.hits.length>30||typeof result.has_more!=='boolean'
