@@ -16,6 +16,25 @@ const waiting={source_kind:'v04_intent',source_id:'00000000-0000-4000-8000-00000
  stage:'waiting',intent_id:'00000000-0000-4000-8000-000000000011',registration_id:null,accepted:true,member_card_id:null};
 async function search(){await screen.findByRole('combobox');await act(async()=>{fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'TEST'}});fireEvent.click(screen.getByRole('button',{name:'Tìm khách'}));});}
 describe('reception desk scoped reads',()=>{
+ it.each(['lookup_reception_members_v1','lookup_reception_registrations_v1'])('closes an open form immediately when %s denies while the other request is pending',async denied=>{
+  vi.stubEnv('VITE_SUPABASE_URL','http://127.0.0.1:54321');
+  try{
+   let finish!:(value:unknown)=>void;
+   const pending=new Promise(resolve=>{finish=resolve;});
+   f.rpc.mockImplementation(async(name:string)=>name==='reception_club_scope_v1'?{data:clubs,error:null}:
+    name===denied?{data:null,error:{code:'PT403'}}:pending);
+   render(<ReceptionDesk/>);
+   fireEvent.click(await screen.findByRole('button',{name:'Tạo hồ sơ khách mới'}));
+   expect(screen.getByLabelText('Họ tên khách')).toBeVisible();
+   await search();
+   await screen.findByText(/Chưa xác minh được quyền Lễ tân/);
+   expect(screen.queryByLabelText('Họ tên khách')).toBeNull();
+   await act(async()=>finish({data:{club_id:'a',rows:[waiting],hits:[hit],has_more:false},error:null}));
+   expect(screen.queryByLabelText('Tìm khách')).toBeNull();
+   expect(screen.queryByText('VINQ-NIGHT-TEST')).toBeNull();
+  }finally{vi.unstubAllEnvs();}
+ });
+
  it.each(['member','registration','identity'])('evicts both customer sources when %s handoff loses current authority',async(subject)=>{
   f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:
    name==='lookup_reception_registrations_v1'?{club_id:'a',rows:[waiting],has_more:false}:{club_id:'a',hits:[hit],has_more:false},error:null}));
@@ -57,6 +76,33 @@ describe('reception desk scoped reads',()=>{
  it('does not turn unavailable scope into an empty assignment',async()=>{
   f.rpc.mockResolvedValueOnce({data:null,error:{message:'unavailable'}});render(<ReceptionDesk/>);
   await screen.findByRole('alert');expect(screen.queryByText('Bạn chưa được phân công Lễ tân tại CLB nào.')).toBeNull();
+ });
+ it.each([
+  ['lookup_reception_members_v1','PT403'],
+  ['lookup_reception_registrations_v1','42501'],
+  ['lookup_reception_members_v1','PGRST301'],
+ ])('closes the desk on %s denial and verifies scope before reopening (%s)',async(source,code)=>{
+  render(<ReceptionDesk requestedClub="a"/>);await search();await screen.findByText('TEST Guest');
+  f.rpc.mockImplementation(async(name:string)=>name===source?{data:null,error:{code}}:
+   {data:name==='reception_club_scope_v1'?[]:name==='lookup_reception_members_v1'
+    ?{club_id:'a',hits:[hit],has_more:false}:{club_id:'a',rows:[waiting],has_more:false},error:null});
+  await search();
+  await screen.findByRole('alert');
+  expect(screen.queryByLabelText('Tìm khách')).toBeNull();
+  expect(screen.queryByText('TEST Guest')).toBeNull();
+  expect(screen.queryByText('VINQ-NIGHT-TEST')).toBeNull();
+  expect(screen.queryByText(/Tạo hồ sơ khách mới/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Thử lại'}));
+  await screen.findByText(/Bạn không còn quyền/);
+  expect(screen.queryByLabelText('Tìm khách')).toBeNull();
+  expect(f.rpc.mock.calls.filter(c=>c[0]==='reception_club_scope_v1')).toHaveLength(2);
+ });
+ it('keeps the desk available for retry on an ordinary lookup error',async()=>{
+  render(<ReceptionDesk/>);await screen.findByRole('combobox');
+  f.rpc.mockResolvedValueOnce({data:null,error:{code:'57014'}});
+  await search();await screen.findByRole('alert');
+  expect(screen.getByLabelText('Tìm khách')).toHaveValue('TEST');
+  await search();await screen.findByText('TEST Guest');
  });
  it('clears previously visible customer details when a later lookup is denied',async()=>{
   render(<ReceptionDesk/>);await search();await screen.findByText('TEST Guest');
