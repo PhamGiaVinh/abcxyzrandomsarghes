@@ -20,6 +20,9 @@ type QueryBuilder = {
 const auth = vi.hoisted(() => ({
   listener: null as ((event: string, session: { user: { id: string }; access_token?: string } | null) => void) | null,
   getSession: vi.fn(),
+  blocked: vi.fn(),
+  link: vi.fn(),
+  profileUpdate: vi.fn(),
   queryReads: [] as Array<{ table: string; userId: string }>,
   resolveQuery: null as ((table: string, userId: string) => Promise<QueryResponse>) | null,
   synchronousInitialSession: null as { user: { id: string } } | null,
@@ -65,12 +68,15 @@ vi.mock("@/integrations/supabase/client", () => ({
           });
         return result.then(onfulfilled, onrejected);
       };
-      return { select: () => query, update: () => query };
+      return { select: () => query, update: (values: unknown) => {
+        if (table === "profiles") auth.profileUpdate(values);
+        return query;
+      } };
     },
   },
 }));
 
-vi.mock("@/lib/onesignal", () => ({ linkUser: vi.fn(), logoutUser: vi.fn() }));
+vi.mock("@/lib/onesignal", () => ({ isOneSignalBlocked: auth.blocked, linkUser: auth.link, logoutUser: vi.fn() }));
 vi.mock("@/lib/chipMaster", () => ({ deriveIsChipMaster: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/marketer", () => ({ deriveIsMarketing: vi.fn().mockResolvedValue(false) }));
 vi.mock("@/lib/fnbStaff", () => ({ deriveIsFnb: vi.fn().mockResolvedValue(false) }));
@@ -112,6 +118,30 @@ describe("AuthProvider role loading", () => {
     auth.synchronousInitialSession = null;
     auth.getSession.mockReset();
     auth.signals=[];
+    auth.blocked.mockReset().mockReturnValue(false);
+    auth.profileUpdate.mockClear();
+    auth.link.mockClear();
+  });
+
+  it.each([true, false])("binds the profile mapping to the OneSignal host policy (blocked=%s)", async blocked => {
+    auth.blocked.mockReturnValue(blocked);
+    const session = { user: { id: "queue-cashier" }, access_token: "LOCAL_SESSION" };
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    const writes: string[] = [];
+    auth.resolveQuery = async (table, id) => {
+      if (table === "profiles") writes.push(id);
+      return { data: table === "user_roles" ? [{ role: "cashier" }] : [{ id: "row" }], error: null };
+    };
+    renderAuth();
+    await screen.findByText("queue-cashier|cashier");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(auth.link).toHaveBeenCalledTimes(blocked ? 0 : 1);
+    expect(auth.profileUpdate).toHaveBeenCalledTimes(blocked ? 0 : 1);
+    expect(writes).toEqual(blocked ? [] : [session.user.id]);
+    if (!blocked) {
+      expect(auth.link).toHaveBeenCalledWith(session.user.id);
+      expect(auth.profileUpdate).toHaveBeenCalledWith({ onesignal_external_user_id: session.user.id });
+    }
   });
 
   it('keeps an operator draft on a repeated SIGNED_IN for the exact same credential',async()=>{

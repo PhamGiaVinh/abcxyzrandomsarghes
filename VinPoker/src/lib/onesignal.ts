@@ -35,7 +35,7 @@ type OneSignalSDK = {
 
 let initPromise: Promise<OneSignalSDK | null> | null = null;
 
-const isBlockedEnv = () => {
+export const isOneSignalBlocked = () => {
   if (typeof window === "undefined") return true;
   let inIframe = false;
   try {
@@ -83,7 +83,7 @@ const loadScript = (src: string) =>
   });
 
 export const initOneSignal = async (): Promise<OneSignalSDK | null> => {
-  if (isBlockedEnv()) return null;
+  if (isOneSignalBlocked()) return null;
   if (!isOneSignalSupported()) return null;
   if (initPromise) return initPromise;
 
