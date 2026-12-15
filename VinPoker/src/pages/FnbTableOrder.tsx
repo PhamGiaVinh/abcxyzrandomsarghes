@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { onlineManager } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { FEATURES } from "@/lib/featureFlags";
@@ -309,13 +310,28 @@ const CatChip = ({ active, onClick, children }: { active: boolean; onClick: () =
 );
 
 // ── wait screen: cash → "server coming"; bank → VietQR + poll ──────────────────────────────────
+const subscribeOnline = (notify: () => void) => {
+  const unsubscribe = onlineManager.subscribe(notify);
+  // The browser can start offline while the query manager still defaults to online.
+  window.addEventListener("online", notify);
+  return () => { window.removeEventListener("online", notify); unsubscribe(); };
+};
+const isOnline = () => onlineManager.isOnline() && navigator.onLine !== false;
+
 function WaitScreen({ token, created, onReorder }: { token: string; created: FnbGuestCreateResult; onReorder: () => void }) {
-  const { data: status, error, isLoading, isFetching, refetch } = useFnbGuestOrderStatus(token, created.order_id);
+  const online = useSyncExternalStore(subscribeOnline, isOnline);
+  const offlineBank = created.payment_method === "bank_transfer" && !online;
+  const { data: status, error, isLoading, isFetching, isFetchedAfterMount, isPaused, failureCount, refetch } =
+    useFnbGuestOrderStatus(token, offlineBank ? null : created.order_id);
+  if (offlineBank || isPaused) return <div role="alert" className="py-10 text-center">
+    Mất kết nối. Vui lòng chờ xác minh lại đơn trước khi thanh toán. Không đặt lại đơn.
+  </div>;
   if(error)return <div role="alert" className="space-y-3 py-10 text-center">
     <p>Không tải được trạng thái đơn. Đơn đã ghi nhận trước đó; không đặt lại để tránh trùng.</p>
     <Button variant="outline" disabled={isFetching} onClick={()=>void refetch()}>Tải lại trạng thái</Button>
   </div>;
-  if(isLoading)return <div role="status" className="py-10 text-center text-muted-foreground">Đang kiểm tra trạng thái đơn…</div>;
+  // A cached bank instruction may predate a counter amendment.
+  if(isLoading || (created.payment_method === "bank_transfer" && (isFetchedAfterMount === false || failureCount > 0)))return <div role="status" className="py-10 text-center text-muted-foreground">Đang kiểm tra trạng thái đơn…</div>;
   const st = status?.order?.order_status ?? "pending";
   // Never replace invoice instructions with current club-bank configuration,
   // or resurrect cached instructions when the server cannot verify the proof.
