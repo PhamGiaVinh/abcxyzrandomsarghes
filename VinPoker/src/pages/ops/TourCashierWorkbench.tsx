@@ -189,6 +189,14 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const shiftId = shift?.id ?? null;
   const closedShift = closedShifts.find((item) => item.id === closedShiftId) ?? null;
   const selectedId = selected?.id ?? null;
+  // A paid registration leaves the worklist before its HTTP reply may arrive.
+  // Keep only a read target, never a stale actionable registration.
+  const [refundTarget, setRefundTarget] = useState<{
+    registrationId: string; tour: string; refundId: string; amount: number;
+  } | null>(null);
+  const recovery = refundTarget && refundTarget.tour === tourId
+    && (!selectedId || selectedId === refundTarget.registrationId) ? refundTarget : null;
+  const refundRegistrationId = selectedId ?? recovery?.registrationId ?? null;
   const currentRefundRead = refundRead?.registrationId === selectedId ? refundRead : null;
   const refund = currentRefundRead?.value ?? null;
   const issueCountLabel = !issues ? "—" : issues.shown >= 100 ? "≥100" : String(issues.shown);
@@ -280,6 +288,13 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         if (rpcError) throw rpcError;
         if (!isWorklist(data)) throw new Error("INVALID_WORKLIST");
         const result = data;
+        if (bookingFocus && result.rows.length === 0 && refundTarget?.registrationId === bookingFocus.registrationId
+          && refundTarget.tour === bookingFocus.tournamentId) {
+          setError(null);
+          setSelected(null);
+          setWorklist(result);
+          return;
+        }
         if(bookingFocus&&(result.rows.length!==1||result.rows[0].id!==bookingFocus.registrationId||result.rows[0].tournament_id!==bookingFocus.tournamentId))throw new Error('BOOKING_TARGET_NOT_CONFIRMED');
         setError(null);
         setWorklist(result);
@@ -290,6 +305,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
           scanPending.current = false;
           if (result.rows.length === 1) {
             const row = result.rows[0];
+            setRefundTarget(null);
             setSelected(row);
             setCashAmount(row.bucket === "counter" ? String(Math.max(0,row.total_pay-row.received)) : "");
             setRefundRead(null); setRefundReason(""); setRefundCash(""); setRefundBank("");
@@ -329,7 +345,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
     };
-  }, [client, clubId, tourId, query, bucket, page, revision,bookingFocus,fromQuote]);
+  }, [client, clubId, tourId, query, bucket, page, revision,bookingFocus,fromQuote,refundTarget]);
 
   useEffect(() => {
     if (!shiftId || !clubId) { setShiftSummary(null); setShiftSummaryError(null); return; }
@@ -451,13 +467,13 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   }, [client, clubId, query, tourId, revision]);
 
   useEffect(() => {
-    if (!selectedId) { setRefundRead(null); return; }
+    if (!refundRegistrationId) { setRefundRead(null); return; }
     let active = true;
     let inFlight = false;
     let failed = false;
     let timer: number | undefined;
     let controller: AbortController | undefined;
-    setRefundRead({ registrationId: selectedId, loading: true, value: null, error: null });
+    setRefundRead({ registrationId: refundRegistrationId, loading: true, value: null, error: null });
     const load = async () => {
       if (!active || failed || inFlight || document.visibilityState === "hidden" || navigator.onLine === false) return;
       inFlight = true;
@@ -465,18 +481,22 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       try {
         const { data, error: readError } = await observeTrackerContextRead(
           client.from("cashier_refund_requests" as never)
-            .select("id,amount,status,reason").eq("registration_id", selectedId)
+            .select("id,amount,status,reason").eq("registration_id", refundRegistrationId)
             .abortSignal(controller.signal).maybeSingle(),
         );
         if (!active) return;
         if (readError) throw readError;
-        if (data !== null && !isRefund(data)) throw new Error("INVALID_REFUND_READ");
-        setRefundRead({ registrationId: selectedId, loading: false, value: data as unknown as Refund | null, error: null });
+        const value = data as unknown as Refund | null;
+        if (value !== null && !isRefund(value)) throw new Error("INVALID_REFUND_READ");
+        if (recovery && (!value || value.id !== recovery.refundId || value.amount !== recovery.amount)) {
+          throw new Error("REFUND_PROOF_MISMATCH");
+        }
+        setRefundRead({ registrationId: refundRegistrationId, loading: false, value, error: null });
         timer = window.setTimeout(() => { void load(); }, 10_000);
       } catch {
         if (!active) return;
         failed = true;
-        setRefundRead({ registrationId: selectedId, loading: false, value: null,
+        setRefundRead({ registrationId: refundRegistrationId, loading: false, value: null,
           error: "Chưa xác minh được dữ liệu. Đóng chi tiết và chọn lại khách để thử lại" });
       } finally {
         inFlight = false;
@@ -496,12 +516,13 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
     };
-  }, [client, selectedId, revision]);
+  }, [client, refundRegistrationId, revision, recovery]);
 
   const changeTour = (next: string | null) => {
     if (mutationLock.current || bookingFocus || next === tourId) return;
     requestVersion.current++;
     lookupSelectionVersion.current++;
+    setRefundTarget(null);
     setTourId(next);
     if (clubId) {
       if (next) sessionStorage.setItem(`cashier-tour:${clubId}`, next);
@@ -520,6 +541,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const selectRow = (row: Row) => {
     if (mutationLock.current) return;
     lookupSelectionVersion.current++;
+    setRefundTarget(null);
     setSelected(row);
     setCashAmount(row.bucket === "counter" ? String(Math.max(0, row.total_pay-row.received)) : "");
     setRefundRead(null); setRefundReason(""); setRefundCash(""); setRefundBank("");
@@ -568,6 +590,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       refresh();
     } catch (cause) {
       if (name === 'cashier_complete_refund_v1' && selectedId && !definitiveRefundRejection) {
+        if (refund && tourId) setRefundTarget({ registrationId: selectedId, tour: tourId, refundId: refund.id, amount: refund.amount });
         setRefundRead({ registrationId: selectedId, loading: true, value: null, error: null });
         setError('Chưa xác minh kết quả ghi hoàn. Không chi thêm tiền; hệ thống đang đọc lại chứng từ.');
         refresh();
@@ -737,6 +760,13 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     {shiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{shiftSummaryError} Không dùng số cũ để chốt ca.</p>}
     {closedShiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{closedShiftSummaryError} Không ghi điều chỉnh khi chưa đọc được ca đã chốt.</p>}
     {issuesError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{issuesError} Mở Đối soát SePay để kiểm tra trước khi xử lý.</p>}
+    {recovery && !selectedId && <div className="rounded-xl border border-amber-300/30 p-3 text-sm">
+      {refundRead?.registrationId === recovery.registrationId && !refundRead.loading && !refundRead.error
+        && refundRead.value?.status === "paid" && refundRead.value.id === recovery.refundId && refundRead.value.amount === recovery.amount
+        ? <p role="status">Đã ghi nhận hoàn {formatMoney(refundRead.value.amount)}. Không chi thêm tiền.</p>
+        : <p role="alert">Chưa xác minh được khoản hoàn. Không chi thêm tiền. Hãy tải lại chứng từ.</p>}
+      <p className="break-all">Mã hoàn {recovery.refundId}</p>
+    </div>}
     {notice && <p role="status" className="rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100"><Check className="mr-2 inline h-4 w-4" />{notice}</p>}
     {tourId && worklist && !worklist.enabled && <p role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Cashier V1 chưa được owner bật tại CLB này. Không nhận buy-in mới; ca và yêu cầu hoàn cũ vẫn có thể xử lý an toàn.</p>}
     {issues?.sepay_unavailable && <p role="alert" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Kênh quét SePay đang lỗi. Không xác nhận chuyển khoản bằng ảnh; kiểm tra Đối soát SePay trước khi thu phần còn thiếu.</p>}
@@ -966,8 +996,12 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
                         }
                         if (!window.confirm(`Bạn xác nhận đã thực chi ${formatMoney(refund.amount)} cho lượt này?`)) return;
                         void mutate("cashier_complete_refund_v1", { p_refund_id: refund.id, p_cash_amount: cash,
-                          p_bank_amount: bank, p_bank_reference: refundBankRef, p_evidence: refundEvidence }, () => {
-                          setNotice("Đã ghi nhận chi hoàn; lịch sử ván không bị xóa."); setSelected(null);
+                          p_bank_amount: bank, p_bank_reference: refundBankRef, p_evidence: refundEvidence }, (result) => {
+                          if (selectedId && tourId) setRefundTarget({ registrationId: selectedId, tour: tourId, refundId: refund.id, amount: refund.amount });
+                          setNotice(result.already_paid === true
+                            ? "Khoản hoàn đã được ghi nhận trước đó. Không chi thêm tiền."
+                            : "Đã ghi nhận chi hoàn; lịch sử ván không bị xóa.");
+                          setSelected(null);
                         });
                       }} className="min-h-11 w-full rounded-lg border border-rose-300/50 px-4 text-sm text-rose-100 disabled:opacity-40">Ghi nhận đã chi hoàn</button>
                       <p className="text-xs text-[#a9baae]">Chỉ bấm sau khi thực sự đã chi tiền. Chuyển khoản hoàn là bằng chứng thu ngân khai báo, không phải xác minh SePay.</p>

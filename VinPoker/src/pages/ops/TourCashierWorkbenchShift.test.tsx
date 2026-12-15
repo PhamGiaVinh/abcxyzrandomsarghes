@@ -724,6 +724,43 @@ describe("closed Cashier shift correction", () => {
     expect(detail.getByRole("button", { name: "Yêu cầu hoàn tiền" })).toBeEnabled();
   });
 
+  it.each(['paid','wrong-id','wrong-amount','missing'])('checks a removed booking after refund ACK loss (%s)', async mode => {
+    prepareCash(async()=>({data:null,error:null}));
+    mock.search=`?club=${cashClub}&bookingTour=${cashTour}&bookingRegistration=${cashRegistration}`;
+    const normal=mock.rpc.getMockImplementation()!;
+    const original={id:'refund-ack',amount:100000,status:'floor_cleared',reason:'TEST refund'};
+    let dispatched=false;
+    mock.refundReadFn.mockImplementation(async()=>({error:null,data:!dispatched ? original : mode==='missing' ? null : {
+      ...original,status:'paid',id:mode==='wrong-id'?'other':original.id,amount:mode==='wrong-amount'?99999:original.amount,
+    }}));
+    mock.rpc.mockImplementation(async(name,args)=>{
+      if(name==='cashier_complete_refund_v1'){
+        dispatched=true;
+        throw new Error('TEST ACK loss');
+      }
+      const result=await normal(name,args);
+      if(name!=='cashier_tour_worklist_v1')return result;
+      const row={...result.data.rows[0],total_pay:100000,received:100000,bucket:'waiting_seat'};
+      return {...result,data:{...result.data,rows:dispatched?[]:[row]}};
+    });
+    vi.spyOn(window,'confirm').mockReturnValue(true);
+    render(<TourCashierWorkbench/>);
+    fireEvent.change(await screen.findByRole('textbox',{name:'Tiền mặt'}),{target:{value:'100000'}});
+    fireEvent.change(screen.getByRole('textbox',{name:'Bằng chứng chi hoàn'}),{target:{value:'TEST cash handed to customer'}});
+    fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã chi hoàn'}));
+    await screen.findByText('Mã hoàn refund-ack');
+    await waitFor(()=>expect(mock.refundReadFn.mock.calls.length).toBeGreaterThan(1));
+    if(mode==='paid')await screen.findByText(/Đã ghi nhận hoàn 100/);
+    else {
+      expect(screen.queryByText(/Đã ghi nhận hoàn/)).toBeNull();
+      expect(screen.getByText(/Chưa xác minh được khoản hoàn/)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/Không xác minh được đúng đăng ký từ chat/)).toBeNull();
+    expect(screen.queryByRole('button',{name:'Ghi nhận đã chi hoàn'})).toBeNull();
+    expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_complete_refund_v1')).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
   it('removes refund payment controls after a lost acknowledgement until a fresh receipt is verified',async()=>{
     prepareCash(async()=>({data:null,error:null}));
     const fallback=mock.rpc.getMockImplementation()!;
