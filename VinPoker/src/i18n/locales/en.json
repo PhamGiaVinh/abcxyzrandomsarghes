@@ -2860,6 +2860,8 @@
     "quoteRegistrationClosed": "Registration is closed. Do not pay more. Contact the cashier to review any transfer already made.",
     "quoteRegistrationUnverified": "The registration window could not be verified. Do not pay more; refresh the status to check.",
     "quoteCounterPayment": "Quote accepted. Show this code to the cashier to pay; this code is not a seat ticket.",
+    "quoteAdditionalLimit": "Maximum additional payment",
+    "quoteCheckCashier": "Show this code to the cashier to check the balance before paying more.",
     "quoteReceived": "Funds received",
     "fundedQuoteCashier": "Funds or a buy-in have been recorded. Contact the cashier for cancellation or refund.",
     "cancelQuote": "Cancel unfunded quote",

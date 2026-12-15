@@ -99,9 +99,12 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,registrationStat
   </div>}
   {registrationState==='open'&&!receipt.accepted&&!expired&&receipt.status==='open'&&<Button className="w-full" disabled={busy} onClick={()=>void command('accept')}>{t('tournamentRegister.acceptQuote')}</Button>}
   {canPay&&<div role="status" className="rounded-xl border border-primary/30 p-3 space-y-2 text-sm">
-   <p>{t('tournamentRegister.quoteCounterPayment')}</p>
+   <p>{t(receipt.received>0?'tournamentRegister.quoteCheckCashier':'tournamentRegister.quoteCounterPayment')}</p>
    <p className="font-mono font-semibold break-all">{receipt.reference_code}</p>
    {receipt.received>0&&<p>{t('tournamentRegister.quoteReceived')}: {formatVND(receipt.received)}</p>}
+   {receipt.received>0&&receipt.net_received<receipt.quote.maximum_total&&<p>
+    {t('tournamentRegister.quoteAdditionalLimit')}: <strong>{formatVND(receipt.quote.maximum_total-receipt.net_received)}</strong>
+   </p>}
   </div>}
   {funded&&<p className="text-xs text-muted-foreground">{t('tournamentRegister.fundedQuoteCashier')}</p>}
   <div className="flex flex-wrap gap-2">
