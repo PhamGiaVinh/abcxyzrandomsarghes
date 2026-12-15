@@ -18,6 +18,7 @@ import { fetchFloorSeatTicketWithClient } from "./floorSeatTicketCore";
 
 interface Props {
   open: boolean;
+  playerView?: boolean;
   onOpenChange: (open: boolean) => void;
   receipt: SeatReceiptData | null;
 }
@@ -30,7 +31,7 @@ const PX_TO_MM = 25.4 / 96;
  * src/lib/exportPayrollPdf.ts, but captures the on-screen receipt node directly.
  * Reusable for the initial draw and (later) for reprints.
  */
-export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
+export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = false }: Props) {
   const { t } = useTranslation();
   const supabase = useSupabaseClient();
   const ref = useRef<HTMLDivElement>(null);
@@ -45,7 +46,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
   const floorContext = receipt?.floorSeatContext;
   const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
   const requiresProof = Boolean(floorContext) || liveBuyin;
-  const scope = `${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const scope = `${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
@@ -84,8 +85,9 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
         const snapshot = await fetchBuyinReceiptWithClient(supabase, { receiptCode });
         if (!current || currentScope.current !== scope) return;
         if (liveBuyin && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
+        if (playerView && (snapshot?.status !== "confirmed" || snapshot.payment_state !== "confirmed")) throw new Error("receipt_unavailable");
         if (snapshot) {
-          setHydratedReceipt(toSeatReceiptData(snapshot, receiptRef.current));
+          setHydratedReceipt(toSeatReceiptData(snapshot, playerView ? null : receiptRef.current));
           setProofScope(scope); setProofError(null);
         }
       } catch {
@@ -99,7 +101,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     };
     void refresh();
     return dispose;
-  }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin]);
+  }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin, playerView]);
 
   const displayReceipt = useMemo(() => requiresProof
     ? proofScope === scope ? hydratedReceipt : null
@@ -112,7 +114,8 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     else {
       const snapshot = await fetchBuyinReceiptWithClient(supabase, { receiptCode: receipt.receiptCode });
       if (!snapshot || snapshot.registration_id !== receipt.registrationId) throw new Error("receipt_unavailable");
-      latest = toSeatReceiptData(snapshot, receipt);
+      if (playerView && (snapshot.status !== "confirmed" || snapshot.payment_state !== "confirmed")) throw new Error("receipt_unavailable");
+      latest = toSeatReceiptData(snapshot, playerView ? null : receipt);
     }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
     if (["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName", "status", "qrValue", "totalPay", "completedAt", "confirmationCode", "funding"].some((field) =>
@@ -209,13 +212,17 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     }
   };
 
+  const playerSeat = playerView && displayReceipt?.tableNumber != null && displayReceipt.seatNumber != null
+    ? t("seatReceipt.tableSeat", { table: displayReceipt.tableNumber, seat: displayReceipt.seatNumber })
+    : null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="mb-[env(safe-area-inset-bottom)] grid max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[420px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-4 sm:max-h-[90vh] sm:p-6">
         <DialogHeader>
           <DialogTitle>{floorContext ? "Phiếu chuyển ghế" : t("seatReceipt.title")}</DialogTitle>
-          <DialogDescription className="text-xs">
-            {floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
+          <DialogDescription className={playerSeat ? "text-lg font-semibold text-foreground" : "text-xs"}>
+            {playerView ? playerSeat ?? t("seatReceipt.title") : floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
           </DialogDescription>
         </DialogHeader>
 
