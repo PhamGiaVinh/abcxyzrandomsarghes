@@ -2675,6 +2675,8 @@
     "playersRemaining": "{{n}} người chơi",
     "watchLive": "Theo dõi Live",
     "freeServicePromo": "🎉 Giải này đang miễn phí DV CLB cho {{n}} suất đầu tiên. Đăng ký ngay để nhận ưu đãi!",
+    "viewSeatReceipt": "Xem phiếu ghế",
+    "seatReceiptUnavailable": "Chưa xác minh được phiếu ghế. Hãy thử lại hoặc liên hệ thu ngân.",
     "registeredCheckin": "Đã đăng ký · Vui lòng đến check-in",
     "receiptUnknown": "Chưa xác minh được thanh toán.",
     "retryReceipt": "Thử tải lại phiếu",

@@ -230,3 +230,33 @@ it.each([null,{player_id:'other',tournament_id:'a',intent_id:requestId},{player_
  mockOpenRequest(data);render(<TournamentDetail/>);await screen.findByRole('alert');
  expect(screen.queryByRole('button',{name:'tournamentDetailPage.registerTournament'})).toBeNull();
 });
+
+vi.mock('@/components/tournament/seat/SeatReceiptDialog',()=>({
+ SeatReceiptDialog:({open,receipt}:{open:boolean;receipt:{receiptCode:string}})=>open?<div role="dialog">{receipt.receiptCode}</div>:null
+}));
+function renderConfirmedRegistration(){
+ const normal=h.read.getMockImplementation()!;
+ h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'?Promise.resolve({data:{id:'reg',status:'confirmed'},error:null}):normal(table,filters));
+ return render(<TournamentDetail/>);
+}
+const confirmedSeat={registration_id:'reg',receipt_code:'TEST-ABC',status:'confirmed',payment_state:'confirmed',table_number:1,seat_number:3};
+it('reads only the current confirmed receipt on demand and closes it on logout',async()=>{
+ h.receipt.mockResolvedValue(confirmedSeat);
+ const view=renderConfirmedRegistration();
+ const button=await screen.findByRole('button',{name:/registeredCheckin/});
+ expect(h.receipt).not.toHaveBeenCalled();
+ fireEvent.click(button);
+ expect(await screen.findByRole('dialog')).toHaveTextContent('TEST-ABC');
+ expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg'});
+ h.actor='';view.rerender(<TournamentDetail/>);
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
+it.each([null,{...confirmedSeat,registration_id:'other'},{...confirmedSeat,payment_state:'refunded'},{...confirmedSeat,receipt_code:null}])('rejects unavailable or mismatched seat proof %# and allows a fresh read',async bad=>{
+ h.receipt.mockResolvedValueOnce(bad).mockResolvedValueOnce(confirmedSeat);
+ renderConfirmedRegistration();
+ fireEvent.click(await screen.findByRole('button',{name:/registeredCheckin/}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('tournamentDetailPage.seatReceiptUnavailable');
+ expect(screen.queryByRole('dialog')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/registeredCheckin/}));
+ expect(await screen.findByRole('dialog')).toHaveTextContent('TEST-ABC');
+});

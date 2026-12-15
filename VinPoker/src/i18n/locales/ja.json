@@ -2397,6 +2397,8 @@
     "playersRemaining": "{{n}}人",
     "watchLive": "ライブを見る",
     "freeServicePromo": "🎉 このトーナメントは先着{{n}}名までクラブ手数料無料。今すぐ登録！",
+    "viewSeatReceipt": "座席票を見る",
+    "seatReceiptUnavailable": "座席票を確認できません。再試行するか、会計担当者にお問い合わせください。",
     "registeredCheckin": "登録済み · チェックインしてください",
     "receiptUnknown": "支払いを確認できませんでした。",
     "retryReceipt": "明細を再読み込み",

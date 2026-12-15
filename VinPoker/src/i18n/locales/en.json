@@ -2675,6 +2675,8 @@
     "playersRemaining": "{{n}} players",
     "watchLive": "Watch Live",
     "freeServicePromo": "🎉 Club service is free for the first {{n}} entries of this tournament. Register now to grab the deal!",
+    "viewSeatReceipt": "View seat receipt",
+    "seatReceiptUnavailable": "Could not verify your seat receipt. Try again or ask the cashier.",
     "registeredCheckin": "Registered · Please check in",
     "receiptUnknown": "Payment could not be verified.",
     "retryReceipt": "Reload receipt",

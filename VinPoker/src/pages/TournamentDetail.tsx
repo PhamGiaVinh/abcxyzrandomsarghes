@@ -15,12 +15,39 @@ import { TournamentRegisterModal } from "@/components/TournamentRegisterModal";
 import { LivestreamPlayer } from "@/components/LivestreamPlayer";
 import {z} from "zod";
 import {fetchBuyinReceipt} from "@/components/tournament/seat/buyinReceipt";
-import {isPendingRegistrationRequest} from "@/components/tournament/seat/buyinReceiptCore";
+import {SeatReceiptDialog} from "@/components/tournament/seat/SeatReceiptDialog";
+import {isPendingRegistrationRequest,toSeatReceiptData} from "@/components/tournament/seat/buyinReceiptCore";
 import { FEATURES } from "@/lib/featureFlags";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 
 
 const openRequest = z.object({player_id:z.string(),tournament_id:z.string(),intent_id:z.string().uuid().nullable()});
+
+function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
+  const {t:tr}=useTranslation();
+  const [result,setResult]=useState<ReturnType<typeof toSeatReceiptData> | 'loading' | 'failed' | null>(null);
+  const openReceipt=async()=>{
+    setResult('loading');
+    const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
+    if(!receipt || receipt.registration_id!==registrationId || receipt.status!=='confirmed'
+      || receipt.payment_state!=='confirmed' || !receipt.receipt_code?.trim()){
+      setResult('failed');
+      return;
+    }
+    setResult(toSeatReceiptData(receipt));
+  };
+  return <>
+    {result==='failed'&&<p role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
+      {tr('tournamentDetailPage.seatReceiptUnavailable')}
+    </p>}
+    <Button size="lg" className="w-full flex-wrap gap-x-2 h-auto min-h-11 whitespace-normal" variant="secondary"
+      disabled={result==='loading'} aria-busy={result==='loading'} onClick={()=>void openReceipt()}>
+      <span>{tr('tournamentDetailPage.registeredCheckin')}</span>
+      <span className="underline">{tr('tournamentDetailPage.viewSeatReceipt')}</span>
+    </Button>
+    {result && typeof result==='object' && <SeatReceiptDialog open receipt={result} onOpenChange={open=>{if(!open)setResult(null);}}/>}
+  </>;
+}
 
 function PendingRegistrationAction({registrationId,onOpen}:{registrationId:string;onOpen:()=>void}) {
   const {t:tr}=useTranslation();
@@ -296,9 +323,7 @@ const ScopedTournamentDetail = () => {
                 </Button>
               </>
             )) : myReg2?.status === "confirmed" ? (
-              <Button disabled size="lg" className="w-full" variant="secondary">
-                ✅ {tr("tournamentDetailPage.registeredCheckin")}
-              </Button>
+              <ConfirmedRegistrationAction key={myReg2.id} registrationId={myReg2.id}/>
             ) : myReg2?.status === "pending" ? (
               <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} onOpen={openPending}/>
             ) : openIntentId ? (
