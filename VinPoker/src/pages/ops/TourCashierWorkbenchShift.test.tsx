@@ -724,19 +724,22 @@ describe("closed Cashier shift correction", () => {
     expect(detail.getByRole("button", { name: "Yêu cầu hoàn tiền" })).toBeEnabled();
   });
 
-  it.each(['paid','wrong-id','wrong-amount','missing'])('checks a removed booking after refund ACK loss (%s)', async mode => {
+  it.each(['lost','success','already-paid'].flatMap(ack =>
+    ['paid','wrong-id','wrong-amount','missing','read-error'].map(mode => ({ack, mode}))
+  ))('checks a removed booking after refund $ack ($mode)', async ({ack,mode}) => {
     prepareCash(async()=>({data:null,error:null}));
     mock.search=`?club=${cashClub}&bookingTour=${cashTour}&bookingRegistration=${cashRegistration}`;
     const normal=mock.rpc.getMockImplementation()!;
     const original={id:'refund-ack',amount:100000,status:'floor_cleared',reason:'TEST refund'};
     let dispatched=false;
-    mock.refundReadFn.mockImplementation(async()=>({error:null,data:!dispatched ? original : mode==='missing' ? null : {
+    mock.refundReadFn.mockImplementation(async()=>({error:dispatched && mode==='read-error'?{message:'TEST unavailable'}:null,data:!dispatched ? original : mode==='missing' ? null : {
       ...original,status:'paid',id:mode==='wrong-id'?'other':original.id,amount:mode==='wrong-amount'?99999:original.amount,
     }}));
     mock.rpc.mockImplementation(async(name,args)=>{
       if(name==='cashier_complete_refund_v1'){
         dispatched=true;
-        throw new Error('TEST ACK loss');
+        if (ack==='lost') throw new Error('TEST ACK loss');
+        return {data:{ok:true,already_paid:ack==='already-paid'},error:null};
       }
       const result=await normal(name,args);
       if(name!=='cashier_tour_worklist_v1')return result;
@@ -744,20 +747,27 @@ describe("closed Cashier shift correction", () => {
       return {...result,data:{...result.data,rows:dispatched?[]:[row]}};
     });
     vi.spyOn(window,'confirm').mockReturnValue(true);
-    render(<TourCashierWorkbench/>);
+    const view=render(<TourCashierWorkbench/>);
     fireEvent.change(await screen.findByRole('textbox',{name:'Tiền mặt'}),{target:{value:'100000'}});
     fireEvent.change(screen.getByRole('textbox',{name:'Bằng chứng chi hoàn'}),{target:{value:'TEST cash handed to customer'}});
     fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã chi hoàn'}));
     await screen.findByText('Mã hoàn refund-ack');
     await waitFor(()=>expect(mock.refundReadFn.mock.calls.length).toBeGreaterThan(1));
-    if(mode==='paid')await screen.findByText(/Đã ghi nhận hoàn 100/);
+    if(mode==='paid'){
+      await screen.findByText(/Đã ghi nhận hoàn 100/);
+      expect(!!screen.queryByText(/Khoản hoàn đã được ghi nhận trước đó/)).toBe(ack==='already-paid');
+    }
     else {
-      expect(screen.queryByText(/Đã ghi nhận hoàn/)).toBeNull();
+      expect(screen.queryByText(/Đã ghi nhận hoàn|Đã ghi nhận chi hoàn|Khoản hoàn đã được ghi nhận trước đó/)).toBeNull();
       expect(screen.getByText(/Chưa xác minh được khoản hoàn/)).toBeInTheDocument();
     }
     expect(screen.queryByText(/Không xác minh được đúng đăng ký từ chat/)).toBeNull();
     expect(screen.queryByRole('button',{name:'Ghi nhận đã chi hoàn'})).toBeNull();
     expect(mock.rpc.mock.calls.filter(([name])=>name==='cashier_complete_refund_v1')).toHaveLength(1);
+    mock.search=mock.search.replace(cashRegistration,'e1120000-0000-4000-8000-000000000098');
+    view.rerender(<TourCashierWorkbench/>);
+    await screen.findByText(/Không xác minh được đúng đăng ký từ chat/);
+    expect(screen.queryByText(/Mã hoàn refund-ack|Đã ghi nhận hoàn|Khoản hoàn đã được ghi nhận trước đó/)).toBeNull();
     vi.restoreAllMocks();
   });
 

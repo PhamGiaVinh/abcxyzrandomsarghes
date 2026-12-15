@@ -192,7 +192,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   // A paid registration leaves the worklist before its HTTP reply may arrive.
   // Keep only a read target, never a stale actionable registration.
   const [refundTarget, setRefundTarget] = useState<{
-    registrationId: string; tour: string; refundId: string; amount: number;
+    registrationId: string; tour: string; refundId: string; amount: number; alreadyPaid?: boolean;
   } | null>(null);
   const recovery = refundTarget && refundTarget.tour === tourId
     && (!selectedId || selectedId === refundTarget.registrationId) ? refundTarget : null;
@@ -763,7 +763,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     {recovery && !selectedId && <div className="rounded-xl border border-amber-300/30 p-3 text-sm">
       {refundRead?.registrationId === recovery.registrationId && !refundRead.loading && !refundRead.error
         && refundRead.value?.status === "paid" && refundRead.value.id === recovery.refundId && refundRead.value.amount === recovery.amount
-        ? <p role="status">Đã ghi nhận hoàn {formatMoney(refundRead.value.amount)}. Không chi thêm tiền.</p>
+        ? <p role="status">Đã ghi nhận hoàn {formatMoney(refundRead.value.amount)}. {recovery.alreadyPaid && "Khoản hoàn đã được ghi nhận trước đó. "}Không chi thêm tiền.</p>
         : <p role="alert">Chưa xác minh được khoản hoàn. Không chi thêm tiền. Hãy tải lại chứng từ.</p>}
       <p className="break-all">Mã hoàn {recovery.refundId}</p>
     </div>}
@@ -997,10 +997,10 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
                         if (!window.confirm(`Bạn xác nhận đã thực chi ${formatMoney(refund.amount)} cho lượt này?`)) return;
                         void mutate("cashier_complete_refund_v1", { p_refund_id: refund.id, p_cash_amount: cash,
                           p_bank_amount: bank, p_bank_reference: refundBankRef, p_evidence: refundEvidence }, (result) => {
-                          if (selectedId && tourId) setRefundTarget({ registrationId: selectedId, tour: tourId, refundId: refund.id, amount: refund.amount });
-                          setNotice(result.already_paid === true
-                            ? "Khoản hoàn đã được ghi nhận trước đó. Không chi thêm tiền."
-                            : "Đã ghi nhận chi hoàn; lịch sử ván không bị xóa.");
+                          if (selectedId && tourId) setRefundTarget({
+                            registrationId: selectedId, tour: tourId, refundId: refund.id, amount: refund.amount,
+                            alreadyPaid: result.already_paid === true,
+                          });
                           setSelected(null);
                         });
                       }} className="min-h-11 w-full rounded-lg border border-rose-300/50 px-4 text-sm text-rose-100 disabled:opacity-40">Ghi nhận đã chi hoàn</button>
