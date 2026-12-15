@@ -72,7 +72,11 @@ export function DealerTabletCockpit(props: CockpitProps) {
 /** Presentation shared with the offline tablet preview; production authority is loaded above. */
 export function DealerTabletLayout({ hook, header, orphan, progress, felt, board, voice, guided, log, trackerAllowed, floorAlertsEnabled = FEATURES.trackerOperationalFloorAlerts }: CockpitProps & { trackerAllowed: boolean; floorAlertsEnabled?: boolean }) {
   const [normal, setNormal] = useState(false);
-  const [input, setInput] = useState<"manual" | "voice" | "test">("manual");
+  const [input, setInput] = useState<"manual" | "voice" | "test">(() =>
+    hook.voiceSessionScope && hook.resumeVoiceScope?.current === hook.voiceSessionScope ? "voice" : "manual");
+  useEffect(() => {
+    if (hook.resumeVoiceScope) hook.resumeVoiceScope.current = null;
+  }, [hook.resumeVoiceScope, hook.voiceSessionScope]);
   const tracker = trackerAllowed && !normal;
   const turnKey = `${hook.handId}:${hook.currentStreet}:${hook.engineActor?.player_id}:${hook.actions.length}`;
   const recent = hook.actions.filter(a => !a.action_type.startsWith("post_")).slice(-3);
