@@ -3,6 +3,7 @@ import {z} from 'zod';
 import { AnimatePresence, motion } from "framer-motion";
 import { BadgeCheck, Hourglass, Loader2, Ticket } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
@@ -42,9 +43,20 @@ export function RegisteredBadge({placement='floating', showTournamentName=false}
 
 const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1)}));
 const tournamentsSchema=z.array(z.object({id:z.string().min(1),name:z.string().nullable(),status:z.string().min(1)}));
-function ActorRegisteredBadge({actorId,placement,showTournamentName}:{actorId:string;placement:'floating'|'inline';showTournamentName:boolean}){
-  const [registration, setRegistration] = useState<Registration | null>(null);
+type ActorBadgeProps = {actorId:string;placement:'floating'|'inline';showTournamentName:boolean};
+
+function ActorRegisteredBadge(props:ActorBadgeProps) {
+  const mobile = useIsMobile();
   const [open, setOpen] = useState(false);
+  // The md:hidden trigger has no desktop consumer. Keep its portal alive across rotation.
+  if (!mobile && !open) return null;
+  return <VisibleRegisteredBadge {...props} open={open} setOpen={setOpen} />;
+}
+
+function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOpen}:ActorBadgeProps & {
+  open:boolean;setOpen:(open:boolean)=>void;
+}) {
+  const [registration, setRegistration] = useState<Registration | null>(null);
   const [receipt, setReceipt] = useState<BuyinReceiptSnapshot | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [registrationError,setRegistrationError]=useState<string|null>(null);

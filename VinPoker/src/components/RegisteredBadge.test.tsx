@@ -14,10 +14,20 @@ function queryFor(table:string,result:(actor:string)=>Promise<unknown>){
  q.then=(resolve:(v:unknown)=>unknown,reject:(e:unknown)=>unknown)=>result(actor).then(resolve,reject);
  return q;
 }
-beforeEach(()=>{vi.clearAllMocks();h.auth={user:{id:'actor-a'},loading:false,authError:null};h.receipt.mockResolvedValue(null);
+let viewport:EventTarget;
+function resize(width:number){
+ vi.stubGlobal('innerWidth',width);
+ act(()=>{viewport.dispatchEvent(new Event('change'));});
+}
+beforeEach(()=>{
+ viewport=new EventTarget();
+ const matchMedia=window.matchMedia.bind(window);
+ vi.spyOn(window,'matchMedia').mockImplementation(query=>query==='(max-width: 767px)'?viewport as MediaQueryList:matchMedia(query));
+ vi.stubGlobal('innerWidth',390);
+ vi.clearAllMocks();h.auth={user:{id:'actor-a'},loading:false,authError:null};h.receipt.mockResolvedValue(null);
  h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:table==='tournament_registrations'?[registration]:[{id:'tour-a',name:'PRIVATE A TOUR',status:'active'}],error:null})));
 });
-afterEach(()=>{cleanup();vi.useRealTimers();});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
 it('identifies the tournament for an inline receipt on a tournament detail page',async()=>{
  h.receipt.mockResolvedValue({status:'confirmed',payment_state:'confirmed',receipt_code:null});
  render(<RegisteredBadge placement="inline" showTournamentName/>);
@@ -120,4 +130,41 @@ it('bounds a hung registration read and aborts the SDK transport',async()=>{
  h.from.mockImplementation((table:string)=>{const q=queryFor(table,()=>new Promise(()=>{}));q.abortSignal=(signal:AbortSignal)=>{signals.push(signal);return q;};return q;});
  render(<RegisteredBadge/>);await act(async()=>{await vi.advanceTimersByTimeAsync(10001);});
  expect(screen.getByRole('alert')).toHaveTextContent('Không tải được');expect(signals).toHaveLength(1);expect(signals[0].aborted).toBe(true);
+});
+
+it.each(['inline','floating'] as const)('skips hidden %s reads, refreshes at 767px and drops the previous actor',async placement=>{
+ resize(768);
+ const view=render(<RegisteredBadge placement={placement} showTournamentName/>);
+ await act(async()=>{window.dispatchEvent(new Event('vinpoker:registration-changed'));});
+ expect(h.from).not.toHaveBeenCalled();
+ expect(h.receipt).not.toHaveBeenCalled();
+ resize(767);
+ await screen.findByText(/PRIVATE A TOUR/);
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledTimes(1));
+ resize(1280);
+ expect(screen.queryByText(/PRIVATE A TOUR/)).toBeNull();
+ h.auth.user={id:'actor-b'};
+ view.rerender(<RegisteredBadge placement={placement} showTournamentName/>);
+ h.from.mockImplementation((table:string)=>queryFor(table,async actor=>{
+  expect(actor).toBe('actor-b');return {data:[],error:null};
+ }));
+ await act(async()=>{window.dispatchEvent(new Event('vinpoker:registration-changed'));});
+ expect(h.from).toHaveBeenCalledTimes(2);
+ resize(390);
+ await waitFor(()=>expect(h.from).toHaveBeenCalledTimes(3));
+ expect(screen.queryByText(/PRIVATE A TOUR/)).toBeNull();
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(h.receipt).toHaveBeenCalledTimes(1);
+});
+it('keeps an open receipt during rotation and clears it on account change',async()=>{
+ h.receipt.mockResolvedValue({status:'pending',payment_state:'partial',receipt_code:null});
+ const view=render(<RegisteredBadge/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ await screen.findByText(/Chưa thanh toán đủ/);
+ resize(768);
+ expect(screen.getByRole('dialog')).toBeVisible();
+ h.auth.user={id:'actor-b'};
+ view.rerender(<RegisteredBadge/>);
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.queryByText(/PRIVATE A TOUR/)).toBeNull();
 });
