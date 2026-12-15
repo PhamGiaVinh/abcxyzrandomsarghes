@@ -40,14 +40,14 @@ BEGIN
   SELECT item INTO STRICT report
   FROM jsonb_array_elements(floor_private.tour_revenue_live_source_v1(club)->'tours') item
   WHERE item->>'tournamentId' = target::text;
-  IF (report->>'unavailableBuys')::integer <> 0 THEN
+  IF (report->>'unavailableBuys')::integer IS DISTINCT FROM 0 THEN
     RAISE EXCEPTION 'satellite414_canonical_reversals_must_not_make_receipt_prices_unavailable: %', report;
   END IF;
-  IF (report->>'paidBuys')::integer <> 1 OR
-    (report->>'refundedBuys')::integer <> 0 OR
-    (report->>'rake')::bigint <> 0 OR
-    (report->>'serviceFee')::bigint <> 0 OR
-    (report->>'collected')::bigint <> 100000
+  IF (report->>'paidBuys')::integer IS DISTINCT FROM 1 OR
+    (report->>'refundedBuys')::integer IS DISTINCT FROM 0 OR
+    (report->>'rake')::bigint IS DISTINCT FROM 0 OR
+    (report->>'serviceFee')::bigint IS DISTINCT FROM 0 OR
+    (report->>'collected')::bigint IS DISTINCT FROM 100000
   THEN
     RAISE EXCEPTION 'satellite414_reversed_ticket_is_neither_cash_refund_nor_active_buy: %', report;
   END IF;

@@ -13,6 +13,17 @@ DECLARE
   ticket_key text;
   report jsonb;
 BEGIN
+  IF current_database() !~ '^vinpoker_v11_test_n[0-9]+$'
+     OR inet_server_addr() IS DISTINCT FROM inet '127.0.0.1'
+     OR (SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname=current_database())
+        IS DISTINCT FROM 'private-v11-load-' || split_part(current_database(), '_', 4) ||
+          '-bf527edd857a01506ea2f657060e3592f054ae523970502ad527dacb678d9df9'
+     OR (SELECT count(*) FROM public.satellite_redemption_reversals) <> 2 THEN
+    RAISE EXCEPTION 'finance_pair_requires_isolated_reversal_fixture';
+  END IF;
+  IF target IS DISTINCT FROM (SELECT DISTINCT target_tournament_id FROM public.satellite_redemption_reversals) THEN
+    RAISE EXCEPTION 'finance_pair_requires_reversal_target';
+  END IF;
   SELECT t.club_id, c.owner_id INTO STRICT club, owner_id
   FROM public.tournaments t JOIN public.clubs c ON c.id = t.club_id
   WHERE t.id = target;
@@ -41,8 +52,9 @@ BEGIN
       SELECT item INTO STRICT report
       FROM jsonb_array_elements(floor_private.tour_revenue_live_source_v1(club)->'tours') item
       WHERE item->>'tournamentId' = target::text;
-      IF (report->>'unavailableBuys')::integer <> 1 OR
-        report->>'rake' IS NOT NULL OR report->>'collected' IS NOT NULL THEN
+      IF (report->>'unavailableBuys')::integer IS DISTINCT FROM 1 OR
+        report->'rake' IS DISTINCT FROM 'null'::jsonb OR
+        report->'collected' IS DISTINCT FROM 'null'::jsonb THEN
         RAISE EXCEPTION 'satellite414_missing_proof_must_remain_unavailable: %', report;
       END IF;
       BEGIN
