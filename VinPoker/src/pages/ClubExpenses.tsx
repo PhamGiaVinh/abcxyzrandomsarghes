@@ -37,7 +37,7 @@ function currentMonthKey(): string {
 }
 
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
-  const { loading: authLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
+  const { loading: authLoading, rolesLoading, authError, rolesError, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
   const [searchParams] = useSearchParams();
   const source = clubExpensesSource();
   const preview = source === "mock";
@@ -49,9 +49,10 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
   const [clubId, setClubId] = useState<string>("");
   const [monthKey, setMonthKey] = useState(currentMonthKey);
   const { from, to } = useMemo(() => monthBounds(monthKey), [monthKey]);
-  const clubsQuery = useExpenseClubs(source, allowed);
+  const accessReady = !authLoading && !rolesLoading && !authError && !rolesError;
+  const clubsQuery = useExpenseClubs(source, accessReady && allowed);
   const clubs = clubsQuery.isError ? [] : clubsQuery.data ?? [];
-  const activeClubId = scopedClubId === undefined
+  const activeClubId = !accessReady || !allowed ? null : scopedClubId === undefined
     ? (clubs.some(c=>c.id===clubId) ? clubId : clubs[0]?.id ?? null)
     : clubs.find((club) => club.id === scopedClubId)?.id ?? null;
   const expensesQuery = useClubExpenses(source, activeClubId, from, to);
@@ -61,7 +62,9 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
     if (!clubId && clubs[0]?.id) setClubId(clubs[0].id);
   }, [clubId, clubs]);
 
-  if (authLoading || clubsQuery.isLoading) return <ExpensesSkeleton />;
+  if (authLoading || rolesLoading) return <ExpensesSkeleton />;
+  if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
+  if (clubsQuery.isLoading) return <ExpensesSkeleton />;
   // Embedded (accountant workspace): the parent already gates access — never redirect.
   if (!allowed && !embedded) return <Navigate to="/club/admin" replace />;
 
