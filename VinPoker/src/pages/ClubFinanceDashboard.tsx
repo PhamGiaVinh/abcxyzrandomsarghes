@@ -5,6 +5,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { formatVND } from "@/lib/format";
 import { exportToExcel } from "@/lib/exportExcel";
 import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
+import { OwnerBankReceipt } from "@/components/fnb/OwnerBankReceipt";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import {financeBusinessToday, financeReadErrorKey} from '@/lib/financeSummaryRead';
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
 import {wageMonthRange} from '@/lib/wageMinuteRange';
@@ -48,7 +50,7 @@ const tooltipStyle = {
 
 const ClubFinanceDashboard = () => {
   const { t } = useTranslation();
-  const { isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  const { user, session, isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const [searchParams] = useSearchParams();
   const [from, setFrom] = useState(() => searchParams.get("from") ?? rangeStartISO(30));
   const [to, setTo] = useState(() => searchParams.get("to") ?? todayISO());
@@ -359,6 +361,9 @@ const ClubFinanceDashboard = () => {
                   )}
                   <div className="h-px bg-border/50 my-1" />
                   <Line label="Doanh thu trừ COGS bán hàng" value={formatVND(summary.revenue.fnb - summary.cost.fnbCogs)} strong tone={REV_COLORS.fnb} />
+                  {isClubOwner && user && session && expenseClubId && clubs.some(c => c.id === expenseClubId) && (
+                    <OwnerBankReceipt clubId={expenseClubId} actorId={user.id} epoch={sessionReadEpoch(session)} from={from} to={to} />
+                  )}
                 </div>
               )}
             </div>
