@@ -85,15 +85,16 @@ export default function TourCashierWorkbench() {
   const { selectedClubId } = useOpsWorkspace();
   const [params]=useSearchParams();
   const bookingTarget=parseBookingCashierTarget(params,selectedClubId);
+  const fromQuote=bookingTarget.kind==='target' && params.get('from')==='quote';
   // Bind all private read/form state to one verified actor/session/club lifetime.
   // The opaque epoch never places a bearer token into a React key.
   return <ScopedTourCashierWorkbench key={JSON.stringify([
     user?.id ?? null, sessionReadEpoch(session), selectedClubId, loading,
-    params.getAll('bookingTour'),params.getAll('bookingRegistration'),params.getAll('club'),
-  ])} bookingTarget={bookingTarget}/>;
+    fromQuote,params.getAll('bookingTour'),params.getAll('bookingRegistration'),params.getAll('club'),
+  ])} bookingTarget={bookingTarget} fromQuote={fromQuote}/>;
 }
 
-function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashierTarget}) {
+function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:BookingCashierTarget;fromQuote:boolean}) {
   const client = useSupabaseClient();
   const { user,session,loading:authLoading } = useOpsAuth();
   const capabilities = useOpsCapabilities();
@@ -224,7 +225,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       if (closedShiftResult.error) throw closedShiftResult.error;
       if(!Array.isArray(tourResult.data)||!Array.isArray(closedShiftResult.data))throw new Error('Không tải được danh sách tour hoặc ca thu ngân. Bấm Làm mới để thử lại.');
       const nextTours = tourResult.data as Tour[];
-      if(bookingFocus&&!nextTours.some(tour=>tour.id===bookingFocus.tournamentId))throw new Error('Không xác minh được tour từ chat trong CLB này.');
+      if(bookingFocus&&!nextTours.some(tour=>tour.id===bookingFocus.tournamentId))throw new Error('Không xác minh được tour đã chọn trong CLB này.');
       setTours(nextTours);
       const stored = sessionStorage.getItem(`cashier-tour:${clubId}`);
       setTourId((current) => bookingFocus?bookingFocus.tournamentId:current && nextTours.some((tour) => tour.id === current) ? current
@@ -304,7 +305,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         setWorklist(null);
         setSelected(null);
         setCashAmount("");
-        setError(bookingFocus?"Không xác minh được đúng đăng ký từ chat. Chưa thể thu tiền; tải lại hoặc mở quầy không kèm ngữ cảnh chat.":"Không xác minh được danh sách tour. Bấm Làm mới để thử lại.");
+        setError(fromQuote?"Không xác minh được đúng đăng ký từ báo giá. Không thu lại tiền. Tải lại để kiểm tra."
+          :bookingFocus?"Không xác minh được đúng đăng ký từ chat. Chưa thể thu tiền; tải lại hoặc mở quầy không kèm ngữ cảnh chat.":"Không xác minh được danh sách tour. Bấm Làm mới để thử lại.");
       } finally {
         inFlight = false;
         window.clearTimeout(deadline);
@@ -326,7 +328,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", resume);
     };
-  }, [client, clubId, tourId, query, bucket, page, revision,bookingFocus]);
+  }, [client, clubId, tourId, query, bucket, page, revision,bookingFocus,fromQuote]);
 
   useEffect(() => {
     if (!shiftId || !clubId) { setShiftSummary(null); setShiftSummaryError(null); return; }
@@ -697,7 +699,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const plainCashierUrl='/ops/cashier/tour?'+new URLSearchParams({club:clubId}).toString();
   if(invalidBooking)return <section role="alert" className="space-y-3 p-6 text-amber-200"><p>Liên kết từ chat không hợp lệ. Chưa chọn tour hoặc đăng ký để thu tiền.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>;
   return <div className="min-w-0 space-y-4 pb-8 text-[#eef5ef]">
-    {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang đối chiếu đăng ký được chọn từ chat. Kiểm tra người chơi, tour, khoản đã thu và số tiền còn lại trước khi thao tác. Không thu lại khoản đã xác nhận.</p><a className="underline" href={plainCashierUrl}>Mở quầy không kèm ngữ cảnh chat</a></section>}
+    {bookingFocus&&<section role="status" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p>Đang đối chiếu đăng ký được chọn từ {fromQuote?'báo giá':'chat'}. Kiểm tra người chơi, tour, khoản đã thu và số tiền còn lại trước khi thao tác. Không thu lại khoản đã xác nhận.</p><a className="underline" href={plainCashierUrl}>{fromQuote?"Về danh sách tại quầy":"Mở quầy không kèm ngữ cảnh chat"}</a></section>}
     {currentCashJournal?.error&&<p role="alert" className="rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">{currentCashJournal.error}</p>}
     {currentCashJournal?.pending&&<section role="status" className="space-y-2 rounded-xl border border-amber-300/40 p-4 text-sm text-amber-200">
       <p>{currentCashJournal.pending.workflow?.startsWith('manual_bank_')?`Yêu cầu chuyển khoản ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không ghi thêm khoản thu.`:currentCashJournal.pending.workflow==='v04_bank_funding_v2'?`Lệnh ghép khoản ngân hàng ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu thêm hoặc tạo lệnh ghép khác.`:currentCashJournal.pending.workflow==='v04_bank_return_v2'?`Ghi nhận ngân hàng ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không chuyển tiền lần nữa.`:currentCashJournal.pending.workflow==='v04_cash_return_v2'?`Khoản chi ${formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không trả tiền lần nữa, kể cả khi đổi khách hoặc tải lại trang.`:<>Khoản thu {formatMoney(currentCashJournal.pending.amount)} đang chờ xác minh. Không thu lại, kể cả khi đổi khách hoặc tải lại trang.</>}</p>
