@@ -19,7 +19,7 @@ const definition=()=>sql(`SELECT pg_get_functiondef('${signature}'::regprocedure
 const hash=()=>sql(`SELECT md5(pg_get_functiondef('${signature}'::regprocedure))`);
 assert.equal(hash(),'8d7fe94cf3b58f1165e217f890128807');
 const read=p=>readFileSync(root+p,'utf8').replace(/\r\n?/g,'\n');
-const legacy=read('supabase/pending-migrations/20270128000354_finance_expense_scope_idempotency.sql');
+const legacy=read('supabase/pending-migrations/20270128000501_finance_expense_scope_idempotency.sql');
 const candidate=read('supabase/pending-migrations/20261210233040_captured_expense_scope_v1.sql');
 const hold=read('supabase/maintenance/captured_expense_scope_hold_v1.sql');
 const inside=s=>s.replace(/^BEGIN;$/m,'').replace(/^COMMIT;$/m,'');

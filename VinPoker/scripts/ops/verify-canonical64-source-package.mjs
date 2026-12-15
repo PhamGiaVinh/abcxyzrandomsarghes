@@ -30,7 +30,7 @@ for(const row of manifest.requiredCorrections){
     row.sha256,`required correction drift: ${row.path}`);
   if(row.equivalentCanonicalVersion){
     assert.equal(row.equivalentCanonicalVersion,'20270128000354');
-    const original=manifest.canonical64.find(x=>x.version===row.equivalentCanonicalVersion);
+    const original=manifest.canonical64.find(x=>x.qualifiedSource?.version===row.equivalentCanonicalVersion);
     assert(original,'equivalent canonical source missing');
     const definitions=[row.path,original.path].map(path=>{
       const sql=readFileSync(resolve(root,path),'utf8').replace(/\r\n?/g,'\n');
@@ -299,9 +299,27 @@ const current=readMigrationRows([
   resolve(root,'VinPoker/supabase/migrations'),
   resolve(root,'VinPoker/supabase/pending-migrations'),
 ]);
+// Canonical IDs refer to frozen qualification inputs. Only the pending IDs may
+// identify these files in the composed tree. This is not an apply order.
+const moved=manifest.canonical64.filter(row=>row.qualifiedSource);
+assert.equal(moved.length,7);
+for(const [index,row] of moved.entries()){
+  const {qualifiedSource:original,retainedMigration:tracker}=row;
+  assert.equal(original.head,'d61fa5825a11e330a0a1b818118b28b502202727');
+  assert.equal(original.version,String(20270128000354+index));
+  assert.equal(row.version,String(20270128000501+index));
+  assert.equal(original.path,'VinPoker/supabase/pending-migrations/'+original.version+'_'+row.name+'.sql');
+  assert.equal(row.path,original.path.replace(original.version,row.version));
+  assert.equal(row.normalizedSqlSha256,original.normalizedSqlSha256,'rekey changed qualified SQL');
+  const occupied=current.filter(candidate=>candidate.version===original.version);
+  assert.equal(occupied.length,1,'expected one retained Tracker migration at '+original.version);
+  assert.equal(occupied[0].path,resolve(root,'VinPoker/supabase/migrations',tracker.filename));
+  assert.equal(occupied[0].normalizedSqlSha256,tracker.normalizedSqlSha256,'retained Tracker SQL drift');
+}
 for(const row of manifest.canonical64){
   const matches=current.filter(x=>x.version===row.version);
   assert.equal(matches.length,1,`canonical version missing or duplicated: ${row.version}`);
+  assert.equal(matches[0].path,resolve(root,row.path));
   assert.equal(matches[0].normalizedSqlSha256,row.normalizedSqlSha256);
 }
 assert(!current.some(x=>x.normalizedSqlSha256===excluded.sha256), 'excluded old421 is executable');
