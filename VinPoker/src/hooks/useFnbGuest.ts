@@ -129,19 +129,22 @@ export async function fnbGuestAbandonIntent(intent:FnbGuestIntent):Promise<Retur
 
 /** Poll one order's status (pending → paid → shipped | expired | cancelled). 4s while waiting. */
 export function useFnbGuestOrderStatus(token: string | null, orderId: string | null) {
-  return useQuery({
+  return useQuery<FnbGuestOrderStatus>({
     queryKey: ["fnb", "guest", "status", token, orderId],
     enabled: !!token && !!orderId && FEATURES.fnbGuestOrder,
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchInterval: (q) => {
-      const st = (q.state.data as FnbGuestOrderStatus | undefined)?.order?.order_status;
+      const st = q.state.data?.order?.order_status;
       return st === "pending" || st === "paid" ? 4000 : false; // stop once terminal (shipped/expired/cancelled)
     },
-    queryFn: async (): Promise<FnbGuestOrderStatus> => {
+    queryFn: async ({ signal }): Promise<FnbGuestOrderStatus> => {
       if(!token||!orderId)throw Error('TOKEN_INVALID');
       const { data, error } = await waitForManualPlayerResponse(Promise.resolve(supabase.rpc("fnb_guest_order_status", {
         p_token: token, p_order_id: orderId,
       })));
       if (error) throw error;
+      if(signal.aborted)throw Error('FNB_GUEST_STATUS_CANCELLED');
       const parsed=guestStatusSchema.safeParse(data);
       if(!parsed.success||parsed.data.order.id!==orderId)throw Error('FNB_GUEST_STATUS_INVALID');
       const value = parsed.data, order = value.order, bank = value.bank;
