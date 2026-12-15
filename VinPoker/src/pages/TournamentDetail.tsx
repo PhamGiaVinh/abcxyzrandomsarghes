@@ -45,7 +45,7 @@ function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
       <span>{tr('tournamentDetailPage.registeredCheckin')}</span>
       <span className="underline">{tr('tournamentDetailPage.viewSeatReceipt')}</span>
     </Button>
-    {result && typeof result==='object' && <SeatReceiptDialog open receipt={result} onOpenChange={open=>{if(!open)setResult(null);}}/>}
+    {result && typeof result==='object' && <SeatReceiptDialog open playerView receipt={result} onOpenChange={open=>{if(!open)setResult(null);}}/>}
   </>;
 }
 
