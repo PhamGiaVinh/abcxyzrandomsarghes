@@ -2000,7 +2000,14 @@ export function useStandaloneHandInput(tournamentId: string) {
   // twice before React flushes state — the ref blocks the second call synchronously so a
   // duplicate/orphan hand can never be started.
   const startingRef = useRef(false);
-  const handleStartHand = async () => {
+  const resumeVoiceScope = useRef<string | null>(null);
+  const [voiceStart, setVoiceStart] = useState<{scope: string; number: number; table: string; previous?: string; until: number} | null>(null);
+  const [voiceBlinds, setVoiceBlinds] = useState<string | null>(null);
+  const requestVoiceStart = useCallback((number: number, previous?: string) => {
+    if (tournamentTableId) setVoiceStart({scope: rosterScope, number, previous, table:tournamentTableId, until:Date.now()+15000});
+  }, [tournamentTableId, rosterScope]);
+  const handleStartHand = async () => { await startWithBlinds(false); };
+  const startWithBlinds = async (voice: boolean) => {
     if (startingRef.current) return;
     if (blindLineageUnavailable) { toast.error(LINEAGE_READ_UNAVAILABLE); return; }
     if (startCapability !== "allowed") {
@@ -2045,6 +2052,10 @@ export function useStandaloneHandInput(tournamentId: string) {
     startingRef.current = true; // set AFTER every early-return guard (released in finally)
     setSubmitting(true);
     setActionSyncBlocked(true);
+    const startToken = tableLoadGuardRef.current.capture(tableId);
+    const authAtStart = userAuthGeneration.current;
+    const currentStart = () => rosterMountedRef.current && tableLoadGuardRef.current.isCurrent(startToken)
+      && userAuthGeneration.current === authAtStart;
     markSync("sending", `Bắt đầu Hand #${Number(handNumber)}`);
     try {
       const { data, error } = await supabase.functions.invoke("tournament-live-update", {
@@ -2063,6 +2074,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         }),
       });
       const handData = data?.data || data;
+      if (!currentStart()) return;
       // Defense in depth: even if a future Edge wrapper mistakenly returns a
       // JSONB policy refusal with HTTP 200, never enter local hand state unless
       // the server returned the canonical successful start envelope.
@@ -2073,6 +2085,7 @@ export function useStandaloneHandInput(tournamentId: string) {
       let frozenLevel: BlindLevelSnapshot | null;
       try {
         frozenLevel = await readHandBlindLevel(handData.hand_id);
+        if (!currentStart()) return;
       } catch (readError) {
         setOrphanHand({ id: handData.hand_id, hand_number: Number(handNumber) });
         throw readError;
@@ -2101,6 +2114,8 @@ export function useStandaloneHandInput(tournamentId: string) {
         markSync("uncertain");
         return;
       }
+      if (!currentStart()) return;
+      if (voice) setVoiceBlinds(handData.hand_id);
       setHandId(handData.hand_id);
       setHandStarted(true);
       setNextActionOrder(1);
@@ -3456,7 +3471,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   }, [handId, markSync, playerHoleCards, players]);
 
   /** Applies a completed canonical Finish receipt without sending a second record_hand request. */
-  const applyVoiceFinishReceipt = useCallback(async (receipt: VoiceFinishCommitReceipt) => {
+  const applyVoiceFinishReceipt = useCallback(async (receipt: VoiceFinishCommitReceipt, nextNumber?: number) => {
     if (!handId || receipt.hand_id !== handId) return false;
     const receiptLoad = tableLoadGuardRef.current.capture(tableId);
     const receiptGeneration = rosterGenerationRef.current;
@@ -3467,11 +3482,13 @@ export function useStandaloneHandInput(tournamentId: string) {
       setHandId(null);
       setHandStarted(false);
       resetHand({ loadNextHandNumber: false });
+      resumeVoiceScope.current = rosterScope;
       const reload = handleTableChange(tableId);
       const reloadToken = tableLoadGuardRef.current.capture(tableId);
       await reload;
       if (!rosterMountedRef.current || !tableLoadGuardRef.current.isCurrent(reloadToken)) return true;
       setLastHandId(receipt.hand_id);
+      if (nextNumber === Number(handNumber) + 1) requestVoiceStart(nextNumber, receipt.hand_id);
       markSync("sent", `Voice Assist đã lưu Hand #${Number(handNumber)}`);
       return true;
     }
@@ -3533,8 +3550,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     setHandId(null);
     setHandStarted(false);
     resetHand();
+    if (nextNumber === Number(handNumber) + 1) requestVoiceStart(nextNumber, receipt.hand_id);
     return true;
-  }, [availableTables, handId, handNumber, handleTableChange, markSync, maxSeats, resetHand, tableId, tournamentId]);
+  }, [rosterScope, requestVoiceStart, availableTables, handId, handNumber, handleTableChange, markSync, maxSeats, resetHand, tableId, tournamentId]);
 
   // B2 — all-in runout ONE-SCREEN: persist EVERY remaining board street in one
   // operator gesture. Sends the SAME cumulative update_community_cards payload as
@@ -4357,7 +4375,52 @@ export function useStandaloneHandInput(tournamentId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handStarted, isSummary, isReadOnly, currentStreet, players, actions, engineState, blindsConfirmed, sentCommunityStreets, streetRollback]);
 
+  // Only a spoken Start may chain the existing server-authorized blind flow.
+  useEffect(() => {
+    if (!voiceBlinds) return;
+    setVoiceBlinds(null);
+    if (voiceBlinds === handId && claimedHandLockRef.current === handId && handStarted
+      && !isReadOnly && !transferred && !submitting && !actionSyncBlocked && !queue.count
+      && blindLevelCanonical && !blindLevelMissing && !sbPosted && !bbPosted && !actions.length) {
+      void handlePostBothBlinds();
+    }
+  }, [voiceBlinds]);
+
   const tableContextReadState=!tableId?'idle':tableContextRead?.scope===JSON.stringify([tournamentId,tableId,user?.id??null])?tableContextRead.state:'loading';
+  useEffect(() => {
+    if (!voiceStart) return;
+    const stop = () => { setVoiceStart(null); toast.error("Chưa thể tự mở ván. Kiểm tra số hand, quyền mic và BU."); };
+    if (voiceStart.scope !== rosterScope || voiceStart.table !== tournamentTableId || handStarted || handId || orphanHand || isReadOnly
+      || transferred || actionSyncBlocked || pendingEdit || queue.count || Date.now() > voiceStart.until) return stop();
+    if (voiceStart.previous && Number(handNumber) === voiceStart.number - 1) {
+      const timer = window.setTimeout(stop, Math.max(0,voiceStart.until-Date.now()));
+      return () => window.clearTimeout(timer);
+    }
+    if (Number(handNumber) !== voiceStart.number || !buttonConfirmed || blindLineageUnavailable
+      || (voiceStart.previous && voiceStart.previous !== lastHandId) || submitting
+      || startCapability !== "allowed" || tableContextReadState !== "ready") return stop();
+    let cancelled = false;
+    const token = tableLoadGuardRef.current.capture(tableId);
+    const run = async () => {
+      const {loadTrackerVoiceRuntimeContext} = await import("@/lib/trackerVoice/api");
+      const [runtime, next] = await Promise.all([
+        loadTrackerVoiceRuntimeContext(tournamentId, voiceStart.table),
+        supabase.rpc("get_next_hand_number", buildNextHandNumberRequest(tournamentId, voiceStart.table)),
+      ]);
+      if (cancelled || !tableLoadGuardRef.current.isCurrent(token)) return;
+      const c = runtime.config;
+      if (runtime.active_hand !== null || !runtime.can_mint_session || runtime.read_only || runtime.correction_pending
+        || !c.enabled || !c.server_auto_allowed || c.configured_mode !== "assist" || c.correction_state !== "ready"
+        || !c.amount_unit_confirmed || c.spoken_amount_unit !== 1 || next.error || Number(next.data) !== voiceStart.number
+        || !navigator.onLine || document.visibilityState !== "visible" || Date.now() > voiceStart.until) return stop();
+      setVoiceStart(null);
+      await startWithBlinds(true);
+    };
+    void run().catch(() => { if (!cancelled) stop(); });
+    return () => { cancelled = true; };
+  }, [voiceStart, handNumber, handId, handStarted, tableId, tournamentTableId, tournamentId, lastHandId,
+    isReadOnly, transferred, orphanHand, actionSyncBlocked, submitting, startCapability, buttonConfirmed,
+    buttonSeat, blindLineageUnavailable, tableContextReadState, user?.id, queue.count, players, rosterContext, rosterScope]);
   return {
     pendingEdit, editMessage, editInFlight, resolveEdit, submitEdit,
     recountScope: rosterScope,
@@ -4478,6 +4541,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleTakeoverLock,
     backToTableMap,
     handleTableChange,
+    resumeVoiceScope,
+    voiceSessionScope: rosterScope,
+    requestVoiceStart,
     handleStartHand,
     startCapability,
     startDisabledReason: pendingFinishError ?? (pendingFinish

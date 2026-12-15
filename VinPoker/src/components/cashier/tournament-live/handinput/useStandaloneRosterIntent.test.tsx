@@ -839,12 +839,14 @@ describe("actual roster hook intent", () => {
   expect(h.result.current.positionsBySeat.get(7)).toBe('BB');
   expect(h.result.current.showBlindSetup).toBe(false);expect(mock.invoke).not.toHaveBeenCalled();
  });
- it.each(['derived','manual'])('accepts automatic dead SB after BB receipt (%s)',async(mode)=>{
+ it.each(['derived','manual','voice','voice-bba','wrong-number'])('uses the confirmed blind positions after start (%s)',async(mode)=>{
   mock.deadBlind=true;
   mock.rpc.mockImplementation(async(name:string,args:any)=>{
    if(name==='get_tracker_hand_input_tables_v4')return {data:{ok:true,tables},error:null};
    if(name==='get_tracker_roster_snapshot_v2')return snapshot(args);
    if(name==='heartbeat_lock')return {data:{status:'success',locked_by:'actor'},error:null};
+   if(name==='get_tracker_voice_runtime_context')return {data:{ok:true,active_hand:null,can_mint_session:true,read_only:false,correction_pending:false,
+    config:{enabled:true,configured_mode:'assist',server_auto_allowed:true,provider_model:'test',correction_state:'ready',amount_unit_confirmed:true,spoken_amount_unit:1,provider_confidence_threshold:null}},error:null};
    return {data:name==='is_club_tracker'?true:name==='get_next_hand_number'?5:{ok:true,locks:[]},error:null};
   });
   mock.invoke.mockResolvedValue({data:{status:'success',data:{status:'success',hand_id:'hand-new'}},error:null});
@@ -855,8 +857,39 @@ describe("actual roster hook intent", () => {
   expect(h.result.current.deadSb).toBe(true);expect(h.result.current.blindBbSeat).toBe(7);
   expect(h.result.current.positionsBySeat.get(8)).toBe('UTG');
   expect(h.result.current.positionsBySeat.get(7)).toBe('BB');
-  await act(async()=>h.result.current.handleStartHand());expect(h.result.current.handStarted).toBe(true);
-  act(()=>h.result.current.handlePostBlind('post_bb','player-7',100));
+  if(mode==='wrong-number'){
+    act(()=>h.result.current.requestVoiceStart(6));
+    await waitFor(()=>expect(mock.error).toHaveBeenCalled());
+    expect(mock.invoke).not.toHaveBeenCalled();
+    return;
+  }
+  if(mode==='voice-bba'){
+    mock.bbAnte=true;
+    mock.resumeSb=1;
+    mock.invoke.mockImplementation(async(_name,args)=>{
+      if(args.body.action==='start_hand'){
+        mock.resumeDeadBlind=true;
+        return {data:{status:'success',data:{status:'success',hand_id:'current-hand'}},error:null};
+      }
+      if(args.body.action!=='post_blinds_v1')throw Error('unexpected action');
+      mock.blindsWritten=true;
+      return {data:{status:'success',data:{status:'success',hand_id:'current-hand',big_blind_ante_only:true}},error:null};
+    });
+    act(()=>h.result.current.requestVoiceStart(5));
+    await waitFor(()=>expect(h.result.current.blindsConfirmed).toBe(true));
+    expect(mock.invoke.mock.calls.map(([,o])=>o.body.action)).toEqual(['start_hand','post_blinds_v1']);
+    expect(h.result.current.actions.map(a=>a.action_type)).toEqual(['post_sb','post_ante','post_bb']);
+    expect(h.result.current.engineActor?.player_id).toBe('player-8');
+    return;
+  }
+  if(mode==='voice'){
+    act(()=>{h.result.current.requestVoiceStart(5);h.result.current.requestVoiceStart(5);});
+    await waitFor(()=>expect(h.result.current.handStarted).toBe(true));
+    expect(mock.invoke.mock.calls.filter(([,o])=>o.body.action==='start_hand')).toHaveLength(1);
+  }else{
+    await act(async()=>h.result.current.handleStartHand());expect(h.result.current.handStarted).toBe(true);
+    act(()=>h.result.current.handlePostBlind('post_bb','player-7',100));
+  }
   await waitFor(()=>expect(h.result.current.bbPosted).toBe(true));expect(h.result.current.sbPosted).toBe(false);
   mock.error.mockClear();if(mode==='manual')act(()=>h.result.current.handleConfirmBlinds());
   expect(h.result.current.blindsConfirmed).toBe(true);expect(h.result.current.showBlindSetup).toBe(false);

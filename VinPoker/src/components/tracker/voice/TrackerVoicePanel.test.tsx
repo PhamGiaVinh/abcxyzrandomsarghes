@@ -736,7 +736,21 @@ describe("TrackerVoicePanel", () => {
     expect(setPlayerHoleCards.mock.calls[1][0]({})).toEqual({p6:["Ac","Kd"]});
   });
 
-  it.each([false, true])("commits Finish once with authorized spoken finish %s or existing manual confirmation", async (spoken) => {
+  it("rejects a wrong numbered hand and starts the displayed setup from live mic", async () => {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const requestVoiceStart = vi.fn();
+    const hook = {...hookFixture(),handId:null,handNumber:7,handStarted:false,requestVoiceStart};
+    const runtime = {...runtimeFixture,active_hand:null,config:{...runtimeFixture.config,amount_unit_confirmed:true,server_auto_allowed:true}};
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook} providerOverride={provider} runtimeOverride={runtime}/>);
+    await screen.findByText(/Microphone đã kết nối/, {selector:"summary"});
+    await act(async()=>{provider.emit("bắt đầu hand số 8",{final:true,id:"wrong"});});
+    expect(requestVoiceStart).not.toHaveBeenCalled();
+    act(()=>provider.emit("bắt đầu hand số 7",{final:true,id:"start"}));
+    await waitFor(()=>expect(requestVoiceStart).toHaveBeenCalledWith(7));
+  });
+
+  it.each(["manual", "spoken", "paired"])("commits Finish once with %s confirmation", async (variant) => {
+    const spoken = variant !== "manual";
     const provider = new MockRealtimeTranscriptionProvider();
     const runtime: TrackerVoiceRuntimeContext = {
       ...runtimeFixture,
@@ -780,6 +794,7 @@ describe("TrackerVoicePanel", () => {
       communityCards: ["2d","3d","4d","5d","6d"],
       revealVoiceShowdown, setPlayerHoleCards: vi.fn(),
       currentStreet: "showdown",
+      handNumber: 1,
       workflowState: spoken ? "showdown_input" : "submit_ready",
       showActionStep: false,
       applyVoiceFinishReceipt,
@@ -798,7 +813,7 @@ describe("TrackerVoicePanel", () => {
       await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
       act(() => provider.emit("ghế 3 J bích Q bích", {final:true, id:"last-reveal"}));
       await waitFor(() => expect(revealVoiceShowdown).toHaveBeenCalledWith("p3", ["Js","Qs"]));
-      await act(async () => { provider.emit("kết thúc ván", { final: true, id: "finish-spoken" }); });
+      await act(async () => { provider.emit(variant === "paired" ? "kết thúc ván số 1, bắt đầu hand số 2" : "kết thúc ván", { final: true, id: "finish-spoken" }); });
       expect(prepareFinishOverride).not.toHaveBeenCalled();
       await act(async () => { acknowledge(true); });
     } else {
@@ -819,7 +834,7 @@ describe("TrackerVoicePanel", () => {
       intentDomain: "finish_hand",
       payload: { settlementOrigin: "engine_showdown", settlementDigest: "b".repeat(64) },
     });
-    expect(applyVoiceFinishReceipt).toHaveBeenCalledWith(expect.objectContaining({ hand_id: "hand-1" }));
+    expect(applyVoiceFinishReceipt).toHaveBeenCalledWith(expect.objectContaining({ hand_id: "hand-1" }), ...(variant === "paired" ? [2] : []));
   });
 
   it("keys each diagnostic proposal to its own final transcript", async () => {

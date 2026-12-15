@@ -48,6 +48,7 @@ import {
   type VoiceTranscriptEvent,
 } from "@/lib/trackerVoice";
 import type { StandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
+import { numberedHandCommand } from "@/lib/trackerVoice/numberedHands";
 import { permitsTurnAssist } from "@/lib/trackerVoice/turnAssist";
 import { DealerVoiceReadout } from "./DealerVoiceReadout";
 
@@ -104,6 +105,7 @@ interface PrivateHoleCardsAttempt {
 
 interface VoiceFinishAttempt {
   autoFinish: boolean;
+  nextNumber?: number;
   event: VoiceTranscriptEvent;
   proposal: VoiceFinishProposal;
   runtimeSnapshot: TrackerVoiceRuntimeContext;
@@ -357,7 +359,7 @@ export function TrackerVoicePanel({
       p.player_id, p.is_folded, hook.muckedPlayerIds?.has(p.player_id), hook.playerHoleCards?.[p.player_id]?.filter(Boolean).length,
     ]) : null]);
   const handStepRef = useRef("");
-  handStepRef.current = JSON.stringify([hook.handId, hook.currentStreet, hook.workflowState,
+  handStepRef.current = JSON.stringify([hook.handId, hook.handNumber, hook.currentStreet, hook.workflowState,
     hook.actions?.at(-1)?.action_order, hook.communityCards, hook.manualActionGenerationRef?.current]);
   const turnRef = useRef(turnKey);
   turnRef.current = turnKey;
@@ -591,7 +593,7 @@ export function TrackerVoicePanel({
   useEffect(() => {
     if (!finalAttempt || processedAttemptIdsRef.current.has(finalAttempt.attemptId)) return;
     processedAttemptIdsRef.current.add(finalAttempt.attemptId);
-    const finalEvent = finalAttempt.event;
+    let finalEvent = finalAttempt.event;
     const attemptRuntime = finalAttempt.runtimeSnapshot ?? runtime;
     const attemptMode = finalAttempt.executionMode ?? mode;
     const unit = attemptRuntime?.config.spoken_amount_unit ?? spokenAmountUnit;
@@ -605,6 +607,26 @@ export function TrackerVoicePanel({
     };
     const useTurn = finalAttempt.liveTranscript === true && turnAssist && compact && confirmOnly && attemptMode === "assist"
       && permitsTurnAssist(attemptRuntime, hook.handId, localContext.expectedStateVersion);
+    const numbered = numberedHandCommand(finalEvent.transcript);
+    if (numbered) {
+      const listening = finalAttempt.liveTranscript && turnAssist && compact && confirmOnly && attemptMode === "assist"
+        && statusRef.current === "listening" && navigator.onLine && document.visibilityState === "visible"
+        && !hook.isReadOnly && !hook.submitting && !hook.actionSyncBlocked && !attemptRuntime?.correction_pending;
+      setFinalTranscript(finalEvent.transcript);
+      if (!listening || Number(hook.handNumber) !== (numbered.finish ?? numbered.start)
+        || (numbered.finish ? !useTurn || attemptRuntime?.active_hand?.hand_number !== numbered.finish
+          : hook.handStarted || hook.handId || attemptRuntime?.active_hand !== null)) {
+        setValidationError("Kiểm tra số ván và trạng thái bàn trước khi đọc lại.");
+        return;
+      }
+      if (!numbered.finish && numbered.start) {
+        setValidationError(null);
+        hook.requestVoiceStart(numbered.start);
+        return;
+      }
+      // Match both active hand numbers before using the canonical finish command.
+      finalEvent = {...finalEvent, transcript: "kết thúc ván"};
+    }
     const route = routeTrackerVoiceIntent(finalEvent.transcript, localContext.workflowState, {
       spokenAmountUnit: unit,
       amountUnitConfirmed: unitConfirmed,
@@ -680,6 +702,7 @@ export function TrackerVoicePanel({
           if (validationGenerationRef.current !== generation) return;
           setFinishAttempt({
             event: finalEvent, proposal: finishProposal, runtimeSnapshot: attemptRuntime, receipt,
+            nextNumber: numbered?.start,
             autoFinish: useTurn && finishCommand.normalizedTranscript === "ket thuc van",
           });
           setValidationState("validated");
@@ -1875,7 +1898,7 @@ export function TrackerVoicePanel({
       if (!readBack || readBack.active_hand?.hand_id === receipt.hand_id) {
         throw new Error("Hand đã gửi nhưng chưa đọc lại được trạng thái canonical. Hãy tải lại bàn.");
       }
-      if (!await hook.applyVoiceFinishReceipt(receipt)) {
+      if (!await (attempt.nextNumber ? hook.applyVoiceFinishReceipt(receipt, attempt.nextNumber) : hook.applyVoiceFinishReceipt(receipt))) {
         throw new Error("Receipt Finish không khớp hand đang mở. Hãy tải lại bàn.");
       }
       return receipt;
@@ -2015,12 +2038,15 @@ export function TrackerVoicePanel({
         </div>
       </div>
 
+      {turnAssist && !hook.handStarted && hook.handNumber && !hook.orphanHand && (
+        <p className="px-3 text-sm text-[#91EF85]">Nói “Bắt đầu hand số {hook.handNumber}” để tự đặt blind.</p>
+      )}
       {fastTurn && hook.workflowState === "showdown_input" && impliedHoleCardsSeatNumber != null && (
         <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá để lật ngay trên Viewer, ví dụ “át bích K cơ”. Nếu lật khác thứ tự, đọc số ghế trước.</p>
       )}
       {fastTurn && (hook.workflowState === "submit_ready" || hook.workflowState === "showdown_input") && (
         <div className="px-3 py-2 text-sm text-[#91EF85]">
-          {hook.endingStacksManuallyEdited ? "Kiểm tra và lưu stack đã sửa bằng tay." : "Nói “kết thúc ván” để chốt khi đủ kết quả và chuyển BU."}
+          {hook.endingStacksManuallyEdited ? "Kiểm tra và lưu stack đã sửa bằng tay." : "Nói “kết thúc ván” để chốt. Đọc thêm “bắt đầu hand số …” để vào ván tiếp."}
         </div>
       )}
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
