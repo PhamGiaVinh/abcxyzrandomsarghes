@@ -42,7 +42,9 @@ describe("D3A architecture boundary", () => {
   });
 
   it("keeps capture and native promotion behind existing boundaries", () => {
-    expect(component).toContain("hook.insertForecast");
+    expect(component).toContain("useRegisteredForecastCapture");
+    expect(component).toContain("registered.issue");
+    expect(component).not.toContain("hook.insertForecast");
     expect(component).toContain("promoteNativeEventActual");
     expect(component).toContain("getBuildGitSha");
     expect(component).toContain("useTrustedForecastHistory");
@@ -53,8 +55,8 @@ describe("D3A architecture boundary", () => {
     expect(component).not.toMatch(/\.from\s*\(/);
   });
 
-  it("ships with the prospective queue disabled", () => {
-    expect(flags).toMatch(/seriesProspectiveResearchCohortV1:\s*false/);
+  it("keeps the prospective queue behind the explicit environment gate", () => {
+    expect(flags).toMatch(/seriesProspectiveResearchCohortV1:\s*isSeriesProspectiveResearchEnabled\(\)/);
   });
 
   it("does not expose money-action or recommendation language", () => {

@@ -25,6 +25,15 @@ describe("parseVnNumber", () => {
   it("keeps zero distinct from missing", () => {
     expect(parseVnNumber("0")).toBe(0);
   });
+  it.each(["1e3", "1e+3", "12.5", "1,50", "abc1000", "100 VND", "1,000.000", "1-10", "--10", "9007199254740992"])("does not invent an integer from %s", value => {
+    expect(parseVnNumber(value)).toBeNull();
+  });
+  it("preserves safe integer boundaries and consistent space grouping", () => {
+    expect(parseVnNumber("9.007.199.254.740.991")).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseVnNumber("9.007.199.254.740.992")).toBeNull();
+    expect(parseVnNumber("1\u202f000\u202f000")).toBe(1_000_000);
+    expect(parseVnNumber("-1.000")).toBe(-1000);
+  });
 });
 
 describe("parseEventDate", () => {
@@ -146,5 +155,15 @@ describe("parseSeriesCsv — robustness", () => {
 
   it("is deterministic — same input ⇒ identical output", () => {
     expect(JSON.stringify(parseSeriesCsv(SAMPLE_CSV_TEXT))).toBe(JSON.stringify(parseSeriesCsv(SAMPLE_CSV_TEXT)));
+  });
+  it("marks malformed and negative Series amounts/counts as missing instead of changing them", () => {
+    const result = parseSeriesCsv([
+      CSV_REQUIRED_COLUMNS.join(","),
+      "Invalid numbers,2026-11-01,1e3,-100,0,1000,2.5,abc1,0",
+    ].join("\n"));
+    const row = result.events[0];
+    expect(row).toMatchObject({ buy_in: null, fee: null, gtd: 0, total_entries: null, unique_entries: null, reentries: 0 });
+    expect(row.missingFields).toEqual(expect.arrayContaining(["buy_in", "fee", "total_entries", "unique_entries"]));
+    expect(result.errors.map(error => error.column)).toEqual(["buy_in", "fee", "total_entries", "unique_entries"]);
   });
 });

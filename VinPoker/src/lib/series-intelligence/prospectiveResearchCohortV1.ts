@@ -2,6 +2,7 @@ import { buildForecastProvenance, type ForecastProvenance } from "./forecastProv
 import { toForecastProvenanceSnapshotColumns } from "./forecastProvenanceRow";
 import { forecastTurnout, type ForecastOptions } from "./turnoutForecast";
 import type { SeriesEvent } from "./nativeData";
+import { buildForecastInputPayloadV1 } from "./forecastInputV1";
 
 export const PROSPECTIVE_RESEARCH_HORIZON_POLICY_V1 = "series-research-horizon-policy-v1" as const;
 export const PROSPECTIVE_RESEARCH_COHORT_VERSION = "series-prospective-research-cohort-v1" as const;
@@ -116,6 +117,7 @@ export type ProspectiveSnapshotBuildResult = ProspectiveEngineSnapshot | Prospec
 
 /** Local write shape only. The UI passes this to the existing CAPTURE hook; no Supabase type enters the kernel. */
 export interface ProspectiveForecastSnapshotInsert {
+  readonly forecast_input_payload: ReturnType<typeof buildForecastInputPayloadV1>;
   readonly event_id: string;
   readonly horizon: ProspectiveResearchHorizon;
   readonly days_before: number;
@@ -393,6 +395,7 @@ export async function buildProspectiveEngineSnapshotV1(input: {
     return { ok: false, code: "provenance_failed", reason: "Prospective capture requires complete engine timing and non-derived provenance." };
   }
   const insert: ProspectiveForecastSnapshotInsert = freezeDeep({
+    forecast_input_payload: buildForecastInputPayloadV1(input.event, pointInTimeHistory, options),
     event_id: input.event.event_id,
     horizon: input.horizon,
     days_before: Math.max(0, Math.floor((target.ms - captured.ms) / MS_PER_DAY)),
