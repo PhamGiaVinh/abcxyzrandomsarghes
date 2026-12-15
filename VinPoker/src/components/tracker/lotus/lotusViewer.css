@@ -138,3 +138,9 @@
   [data-lotus-schedule] > div:first-child > .relative { max-width: 80%; }
   .lotus-viewer-nav::before { background-position: 40% center; mask-image: linear-gradient(90deg, transparent 22%, #000 53%, transparent 80%); }
 }
+
+@media (max-width: 560px) {
+  [data-lotus-viewer] .viewer-hand-bar { padding: 8px; gap: 5px; }
+  [data-lotus-viewer] .viewer-hand-bar > div { gap: 6px; font-size: 12px; }
+  [data-lotus-viewer] .viewer-hand-bar button { min-height: 40px; padding-inline: 9px; }
+}

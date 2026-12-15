@@ -88,6 +88,37 @@ export function LotusTable({data, formatAmount, pot, potLayers, thumbnail=false,
  const previousOdds = useSpectatorEquity(previousBoard);
  const odds = revealing ? previousOdds : nextOdds ?? previousOdds;
  const equityStreet = previousBoard?.board.length ?? count;
+ // Resolve the whole wager (including its formatted label) before placing BU.
+ const [betPoints,setBetPoints]=useState<Record<number,Point>>({});
+ useLayoutEffect(()=>{
+   const el=ref.current;
+   if(!el||!layout.narrow)return;
+   const scene=el.getBoundingClientRect();
+   if(!scene.width||!scene.height)return;
+   const blocked=[...el.querySelectorAll('[data-read-zone]:not(.tilted-bet),.lotus-hand,.lotus-equity,.lotus-seat-state,.tilted-logo')].map(n=>n.getBoundingClientRect());
+   const next:Record<number,Point>={};
+   for(const bet of el.querySelectorAll<HTMLElement>('[data-bet-seat]')){
+     const n=Number(bet.dataset.betSeat), base=layout.bets[n];
+     if(!base)continue;
+     const {width:w,height:h}=bet.getBoundingClientRect();
+     let best=Infinity, chosen=base;
+     for(let dx=-12;dx<=12;dx++)for(let dy=-14;dy<=14;dy++){
+       const score=dx*dx*2+dy*dy;
+       if(score>=best)continue;
+       const x=base.x+dx,y=base.y+dy;
+       // Inscribed rounded felt, inside the raised gold rail.
+       const edgeX=Math.max(0,Math.abs(x-50)+50*w/scene.width-19);
+       if((edgeX/24)**2+((Math.abs(y-50)+50*h/scene.height)/24)**2>1)continue;
+       const left=scene.left+x*scene.width/100-w/2,top=scene.top+y*scene.height/100-h/2;
+       if(blocked.some(b=>left+w+2>b.left&&left-2<b.right&&top+h+2>b.top&&top-2<b.bottom))continue;
+       best=score;chosen={x,y};
+     }
+     next[n]=chosen;
+     blocked.push(new DOMRect(scene.left+chosen.x*scene.width/100-w/2,scene.top+chosen.y*scene.height/100-h/2,w,h));
+   }
+   if(JSON.stringify(next)!==JSON.stringify(betPoints))setBetPoints(next);
+ });
+ const bets=layout.narrow?{...layout.bets,...betPoints}:layout.bets;
  const [dealerPoint,setDealerPoint]=useState<{x:number;y:number}|null>(null);
  useLayoutEffect(()=>{
    const el=ref.current,marker=el?.querySelector('.lotus-dealer');
@@ -142,7 +173,7 @@ export function LotusTable({data, formatAmount, pot, potLayers, thumbnail=false,
    <LotusSurface/>
    {progress?.kind==='action' && progress.elapsed<600 && data.latestAction && ['post_sb','post_bb','post_ante','call','bet','raise','all_in'].includes(data.latestAction.action_type) && (()=>{
      const n=data.latestAction.seat_number,from=layout.seats[n];
-     const target=data.latestAction.action_type==='post_ante'?layout.pot:layout.bets[n];
+     const target=data.latestAction.action_type==='post_ante'?layout.pot:bets[n];
      if(!from||!target)return null;
      const fraction=progress.elapsed/600;
      return <span className="lotus-award-flight" style={at({x:from.x+(target.x-from.x)*fraction,y:from.y+(target.y-from.y)*fraction})}><LotusBetChip/></span>;
@@ -160,15 +191,15 @@ export function LotusTable({data, formatAmount, pot, potLayers, thumbnail=false,
      const fraction=time/520;
      return <span key={round+'-'+n} aria-hidden="true" className="lotus-flying-card" style={{left:(50+(target.x-50)*fraction)+'%',top:(50+(target.y-50)*fraction)+'%'}}><span className="lotus-card-back"/></span>;
    }))}
-   {data.motionEnabled&&collectFrom.map(n=>layout.bets[n]&&<span key={n} className="lotus-chip-collect" aria-hidden="true" style={{
-     ...at(layout.bets[n]),
-     '--flight-x':(layout.pot.x-layout.bets[n].x)*width/100+'px',
-     '--flight-y':(layout.pot.y-layout.bets[n].y)*layout.h/100+'px',
+   {data.motionEnabled&&collectFrom.map(n=>bets[n]&&<span key={n} className="lotus-chip-collect" aria-hidden="true" style={{
+     ...at(bets[n]),
+     '--flight-x':(layout.pot.x-bets[n].x)*width/100+'px',
+     '--flight-y':(layout.pot.y-bets[n].y)*layout.h/100+'px',
    } as CSSProperties}><LotusBetChip/></span>)}
-   {flight!=null&&layout.seats[flight]&&layout.bets[flight]&&<span key={data.chipPush?.nonce} className="lotus-chip-flight" aria-hidden="true" style={{
+   {flight!=null&&layout.seats[flight]&&bets[flight]&&<span key={data.chipPush?.nonce} className="lotus-chip-flight" aria-hidden="true" style={{
      ...at(layout.seats[flight]),
-     '--flight-x':(layout.bets[flight].x-layout.seats[flight].x)*width/100+'px',
-     '--flight-y':(layout.bets[flight].y-layout.seats[flight].y)*layout.h/100+'px',
+     '--flight-x':(bets[flight].x-layout.seats[flight].x)*width/100+'px',
+     '--flight-y':(bets[flight].y-layout.seats[flight].y)*layout.h/100+'px',
    } as CSSProperties}><LotusBetChip/></span>}
    {winnerSeats.map(n=>layout.seats[n]&&<span key={n} className="lotus-winner-ring" aria-hidden="true" style={at(layout.seats[n])}/>)}
    {pulse!=null&&layout.seats[pulse]&&<span className="lotus-all-in-pulse" aria-hidden="true" style={at(layout.seats[pulse])}/>}
@@ -211,7 +242,7 @@ export function LotusTable({data, formatAmount, pot, potLayers, thumbnail=false,
      style={at(dealerPoint??button)}><LotusSeal/></div>}
    {!thumbnail&&data.seats.map(seat=>{
      const bet=seat.display_committed_bet??seat.current_bet??0;
-     const point=layout.bets[seat.seat_number];
+     const point=bets[seat.seat_number];
      return bet>0&&point?<div key={seat.seat_number} className="tilted-bet" data-bet-seat={seat.seat_number} data-read-zone="bet" style={at(point)}>
        <LotusBetChip/><span>{formatAmount(bet)}</span>
      </div>:null;

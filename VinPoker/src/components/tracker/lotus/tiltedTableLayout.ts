@@ -4,9 +4,9 @@ export type Point = {
 };
 // Between the plates and the board on a narrow panel, allow one labelled wager per seat.
 const compactLotusBets: Record<number, Point> = {
-    1: { x: 38, y: 79 }, 2: { x: 27.5, y: 65 }, 3: { x: 24.5, y: 53.5 },
+    1: { x: 35, y: 69 }, 2: { x: 26, y: 60 }, 3: { x: 24.5, y: 53.5 },
     4: { x: 30, y: 34.5 }, 5: { x: 52.5, y: 34.5 }, 6: { x: 70, y: 34.5 },
-    7: { x: 75.5, y: 53.5 }, 8: { x: 72.5, y: 65 }, 9: { x: 62, y: 79 },
+    7: { x: 75.5, y: 53.5 }, 8: { x: 74, y: 60 }, 9: { x: 65, y: 69 },
 };
 const compactDealerPoints: Record<number, Point> = {1:{x:39,y:78},2:{x:24,y:67},3:{x:24,y:38},4:{x:35,y:29},5:{x:54,y:30},6:{x:65,y:29},7:{x:76,y:38},8:{x:76,y:67},9:{x:66,y:78}};
 const wideDealerPoints: Record<number, Point> = {1:{x:39,y:78},2:{x:22,y:56},3:{x:19,y:40},4:{x:37,y:30},5:{x:54,y:31},6:{x:63,y:28},7:{x:80,y:36},8:{x:80,y:63},9:{x:68,y:78}};
@@ -37,7 +37,7 @@ export function tiltedTableLayout(w: number, mini = false, skin: 'tilted' | 'lot
     const bets = compactLotus ? compactLotusBets : Object.fromEntries(Object.entries(seats).map(([id, p]) =>
         [id, { x: 50 + (p.x - 50) * .66, y: 50 + (p.y - 50) * .64 }])) as Record<number, Point>;
     const spacedBets = compactLotus && potCount > 2
-        ? {...bets, 1: {x: 43.5, y: 81}, 9: {x: 56.5, y: 81}, 2: {x: 24.5, y: 59}, 8: {x: 75.5, y: 59}, 3: {x: 24.5, y: 50}, 7: {x: 75.5, y: 50}}
+        ? {...bets, 1: {x: 34, y: 70}, 9: {x: 66, y: 70}, 2: {x: 24.5, y: 59}, 8: {x: 75.5, y: 59}, 3: {x: 24.5, y: 50}, 7: {x: 75.5, y: 50}}
         : bets;
     return {
         h, narrow, seats, bets: spacedBets,
