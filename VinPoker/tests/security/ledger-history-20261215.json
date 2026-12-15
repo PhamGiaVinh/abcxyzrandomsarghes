@@ -1,0 +1,284 @@
+[
+  {
+    "version": "20260429060607",
+    "ledgerName": "237b4d96-a7ca-445d-bfc6-4593e118f887",
+    "catalogName": "preview_safe_profiles_clubs_storage_audit",
+    "evidence": "archive-only",
+    "source": "20260429060607_237b4d96-a7ca-445d-bfc6-4593e118f887.sql",
+    "blob": "9de0f811ec129339ea6be229b6692b0620002da7",
+    "part": [
+      [
+        251,
+        "fd141819fae4dcae2c40eb72a1c4e1bdf5fabb5afbf9a6b43bafc200aa05c3fe"
+      ],
+      [
+        652,
+        "d9272ce45447bde0c8c19dc34373ec59525cb91816e4b2432b2e4b76b13039eb"
+      ],
+      [
+        175,
+        "40dcc5b7c485c143a126a290205ea146b29fd084dc0954ba8c5697db60f539af"
+      ],
+      [
+        61,
+        "9337592e7d4e259af780d10bfa6222dcc6295a5924ffba3255fbf098d4634c7d"
+      ],
+      [
+        511,
+        "e799dab72252b49c63d533e7dd9904dbbffa213db4535f2329237c2e19276955"
+      ],
+      [
+        135,
+        "cf5a1a4f13f1f4e8e86b1f1166bfb2fdc21a8fc35747cb7354d289896bb0a44a"
+      ],
+      [
+        61,
+        "9337592e7d4e259af780d10bfa6222dcc6295a5924ffba3255fbf098d4634c7d"
+      ],
+      [
+        254,
+        "382b828e62bb07bf6e70b097e8b52d60ec03ebc242ca452c08189209eda98c28"
+      ],
+      [
+        303,
+        "d834e937c23ad86bc00e92d5b067558e344d06aa49287138f384f9804c8835b1"
+      ],
+      [
+        202,
+        "3f3189ad06c5a42bf0c0983f978e383fc03ccff3f6c5e0e972261800a977efae"
+      ],
+      [
+        58,
+        "5d5844e933113d906ac5fe6aef62489ef262a4fde77d0b119935c3e3940ebdc6"
+      ],
+      [
+        221,
+        "2219fa67d698955ad43df0bb570e17f4e2d08433c7b0579f28659ed834794dd3"
+      ],
+      [
+        90,
+        "69bb1932e798c1b991c2d66668d9eddf1be4140b8d3cca98f07fda240acb6486"
+      ],
+      [
+        286,
+        "a39083409709b564106f54a27c6bc4162d17c658f5de7eb9aa7844f458b4e90e"
+      ],
+      [
+        79,
+        "316edba5f2b7cb605a7e01337e95c33aa9eca3200509d8857e8b34f8dbe2b7d5"
+      ],
+      [
+        490,
+        "4e5f8fda1e97d7f84e7b6586878abc4a2244b03b5100839679983f4b6a526fe9"
+      ],
+      [
+        72,
+        "96c61a5283c548210eab7a741c9cc88dc9cbf016ccc919fa5d6fbeb64b237951"
+      ],
+      [
+        110,
+        "89dc7481a28b7dcb8422af04a355820e1cea672cf1790127cd98002597d0e4ec"
+      ],
+      [
+        241,
+        "ad309651f99535eeb49e815f8f78fc2a47b2412033d26bbbc86d72f07169bb42"
+      ],
+      [
+        68,
+        "9e2ee8b8b191f9a953016cca2706b71e70409e20d9d9867d20324df52df02ea5"
+      ],
+      [
+        68,
+        "4bb4585897703a9b98153e0d23442fd0c70aad44a40e82109425b70204c95fcd"
+      ],
+      [
+        381,
+        "9e44356895cbfc902e3c95bba87e48095016156e6763e256f45ea23865fde90e"
+      ],
+      [
+        376,
+        "f3771ab434c96e70f4252d0d364d4d5ab841b060ab263dd609f3b9c866878888"
+      ],
+      [
+        376,
+        "d225c84e05f25a4af0a1cbe5983a361eb0889002464e565e87cce7417c2b6567"
+      ],
+      [
+        379,
+        "8a9a24c1957b6c4cd1d1881191a3904b3c2da1d162f46864cb9c2aa2d5560e6d"
+      ],
+      [
+        124,
+        "e7e8c9889a33bd60b1a8cb5f709785f17c29105b527f96526e48c7326e09e463"
+      ]
+    ]
+  },
+  {
+    "version": "20260607191545",
+    "ledgerName": "fix_notify_dealer_ready_v2_auth_header",
+    "catalogName": "fix_notify_dealer_ready_v2_auth",
+    "evidence": "unmatched"
+  },
+  {
+    "version": "20260608000001",
+    "ledgerName": "soft_min_rest",
+    "catalogName": "tournament_live_tracker",
+    "evidence": "renumbered",
+    "source": "20260608000007_soft_min_rest.sql",
+    "part": [
+      [
+        1603,
+        "b32ac50cc9c55ef27a243de089cad89e7a143abd089ac85b526de7fe68ffba10"
+      ],
+      [
+        9284,
+        "3d1ec7e299db1c8950397bb3b173b4c979ee3ea1201d1013ec86d230abe567c0"
+      ],
+      [
+        313,
+        "7f52dec8fb632004be62787dfbfc17bdf56cee1059bb8fd2b425a5cde1d893c1"
+      ]
+    ]
+  },
+  {
+    "version": "20260608000002",
+    "ledgerName": "short_notice_ot_bonus",
+    "catalogName": "tournament_hand_tracking",
+    "evidence": "renumbered",
+    "source": "20260608000008_short_notice_ot_bonus.sql",
+    "part": [
+      [
+        1650,
+        "1111566dfe8b4957ac4017b7f9e1c16feb7e2a034638baa21432532fc1cffba7"
+      ],
+      [
+        949,
+        "857baa58f51fda8ceccad855aa0ebbb70c45145494f389e8d1610879e9ffa0ea"
+      ],
+      [
+        340,
+        "7eb7eb48d562cad148113f0ef3beda3f5bb35b8004ad2c1149b420645061b2e8"
+      ],
+      [
+        9138,
+        "f4790112216e52b7dd670d98ebab976286cb554bd0d2d068e0aee59120fb9ed0"
+      ],
+      [
+        375,
+        "6fc93597fbad00f6b9522346b695eb30e53ead77eea060e1aafa6446dbba87be"
+      ]
+    ]
+  },
+  {
+    "version": "20260609000000",
+    "ledgerName": "create_pit_function",
+    "catalogName": "meal_break_feature",
+    "evidence": "renumbered",
+    "source": "20260609000005_create_pit_function.sql",
+    "part": [
+      [
+        5,
+        "a8402858d4f1e1d27afee976520485ebb4b96a5387355b823f0d0b8079729032"
+      ],
+      [
+        2644,
+        "c09401225d219d9825cd6f74ffc4a880fe3098f98462d1bd62c88b8561a9131f"
+      ],
+      [
+        1193,
+        "89b70de10addcc3218f23409aa337b6514b6c2c421ed0d661864b275aaa39247"
+      ]
+    ]
+  },
+  {
+    "version": "20260612000000",
+    "ledgerName": "20260612000000_null_safe_attendance_index",
+    "catalogName": "null_safe_attendance_index",
+    "evidence": "index-fragments-only",
+    "part": [
+      [
+        89,
+        "08713e6741ca8a6ca6e7de66845e28b70a61999468e65afe2ca59d7ca1e99466"
+      ],
+      [
+        34,
+        "e9ea1807feb5d786d88a54973e8701584656fc12dcc8f016ae2ed4ac2957df01"
+      ]
+    ]
+  },
+  {
+    "version": "20260617000000",
+    "ledgerName": "batch_swing_duration",
+    "catalogName": "realtime_hand_tracking",
+    "evidence": "before-rename",
+    "source": "20260617000001_batch_swing_duration.sql",
+    "blob": "423959261415dd0a66974079e8cc370bff369d06",
+    "part": [
+      [
+        1824,
+        "541f227a7ad8e0f05ee631bdab02eefcb33281f4fd53de95da4ce9c6ad091475"
+      ],
+      [
+        2129,
+        "54acc3b39979e6d2866b67439719f1d82c2eef1a02d075e5d5e7b2a277184073"
+      ],
+      [
+        78,
+        "a6d544800c34e95025aaad7e8488cad58aa95a50404d4617e58bd7584d5bbf1d"
+      ],
+      [
+        891,
+        "816c20c53bf150a1163c8b3a28c5483ab2e3e50aa27a743fc6b94e6c319816cf"
+      ],
+      [
+        5648,
+        "1ef7ff2958e47d06682edd82cd8321b552e23df29bc19350b24c5a68a32e05e2"
+      ],
+      [
+        106,
+        "73ec0687f5a06ef2fe2952d862f367ef8f41c454b22bffee0559de8688947e70"
+      ]
+    ]
+  },
+  {
+    "version": "20260701000010",
+    "ledgerName": "test_helper_functions",
+    "catalogName": "end_expired_breaks",
+    "evidence": "renumbered",
+    "source": "20260701000014_test_helper_functions.sql",
+    "part": [
+      [
+        483,
+        "cd830bfdbd5095b835130f77be6a49dcf6cd0fc2d301fc4066866b512cd42f2a"
+      ],
+      [
+        241,
+        "bd662632b7bc82dc1ebc4d18f733d8c645c9e607d864f3c8dcea7a636dd6bea2"
+      ]
+    ]
+  },
+  {
+    "version": "20260922000000",
+    "ledgerName": null,
+    "catalogName": "dealer_assignment_canonical_teardown",
+    "evidence": "no-ledger-sql"
+  },
+  {
+    "version": "20260924000000",
+    "ledgerName": null,
+    "catalogName": "perform_swing_racelost_rollback_identity",
+    "evidence": "no-ledger-sql"
+  },
+  {
+    "version": "20260925000000",
+    "ledgerName": null,
+    "catalogName": "perform_swing_orphan_break_cleanup",
+    "evidence": "no-ledger-sql"
+  },
+  {
+    "version": "20260926000000",
+    "ledgerName": null,
+    "catalogName": "cleanup_stale_skip_active_dealer",
+    "evidence": "no-ledger-sql"
+  }
+]
