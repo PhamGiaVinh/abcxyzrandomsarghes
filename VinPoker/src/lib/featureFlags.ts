@@ -965,6 +965,7 @@ export const FEATURES = {
   // CRITICAL attendance writer: activate only with its reviewed DB release.
   playerCrmAttendanceV1: import.meta.env.VITE_PLAYER_CRM_ATTENDANCE_V1 === "true",
   floorEntryArrivalV1: import.meta.env.VITE_FLOOR_ENTRY_ARRIVAL_V1 === "true",
+  floorPaidSeatReviewV1: import.meta.env.VITE_FLOOR_PAID_SEAT_REVIEW_V1 === "true",
   // New RPC/roster contract; stays dark until the reviewed DB + frontend release.
   floorFastBustV1: isFloorFastBustV1Enabled(),
   // Server-reserved Tracker destination seats apply only after the active hand
