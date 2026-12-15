@@ -111,6 +111,7 @@ const ScopedTournamentDetail = () => {
   const [openIntentId,setOpenIntentId]=useState<string|null>(null);
   const [selectedIntentId,setSelectedIntentId]=useState<string|null>(null);
   const [myReg2, setMyReg2] = useState<any>(null);
+  const [ticketUnavailable, setTicketUnavailable] = useState(false);
   const [myReentry, setMyReentry] = useState<any>(null);   // pending re-entry reg (flag-gated)
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
   const [registerMode, setRegisterMode] = useState<"register" | "reentry">("register");
@@ -157,19 +158,36 @@ const ScopedTournamentDetail = () => {
           .eq("tournament_id", id!).eq("player_id", actorId)
           .is("source_entry_id", null)
           .in("status", ["pending", "confirmed"]).abortSignal(controller.signal).maybeSingle());
-        hasRegistration=!!r2;
-        setMyReg2(r2);
         const { data: rr } = await read(supabase.from("tournament_registrations")
           .select("id, status").eq("tournament_id", id!).eq("player_id", actorId)
           .not("source_entry_id", "is", null).eq("status", "pending")
           .order("committed_at", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         setMyReentry(rr);
         const { data: en } = await read(supabase.from("tournament_entries")
-          .select("status").eq("tournament_id", id!).eq("player_id", actorId)
+          .select("status, entry_no, registration_id, seat_id").eq("tournament_id", id!).eq("player_id", actorId)
           .order("entry_no", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         const { data: seat } = await read(supabase.from("tournament_seats")
-          .select("id").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
-        setMyEliminated(en?.status === "busted" && !seat);
+          .select("id, entry_number").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
+        // A paid re-entry has its own receipt. Never show the initial ticket for a later seat.
+        let currentRegistration = r2;
+        const laterSeat = en?.entry_no > 1 || seat?.entry_number > 1;
+        const eliminated = en?.status === "busted" && !seat;
+        const needsTicket = laterSeat && !rr && !eliminated;
+        if (needsTicket) {
+          currentRegistration = null;
+          if (seat && en?.registration_id && en.status !== "busted" && en.seat_id === seat.id) {
+            const { data: paid } = await read(supabase.from("tournament_registrations")
+              .select("id, status, reference_code, total_pay")
+              .eq("tournament_id", id!).eq("player_id", actorId).eq("id", en.registration_id)
+              .not("source_entry_id", "is", null).eq("status", "confirmed")
+              .abortSignal(controller.signal).maybeSingle());
+            currentRegistration = paid;
+          }
+        }
+        setTicketUnavailable(needsTicket && !currentRegistration);
+        hasRegistration = !!currentRegistration || !!rr || laterSeat;
+        setMyReg2(currentRegistration);
+        setMyEliminated(eliminated);
       } else {
         const { data: r2 } = await read(supabase.from("tournament_registrations")
           .select("id, status, reference_code, total_pay")
@@ -322,7 +340,12 @@ const ScopedTournamentDetail = () => {
                   {myReentry ? "⏳ Tiếp tục thanh toán (mua lại)" : "Mua lại"}
                 </Button>
               </>
-            )) : myReg2?.status === "confirmed" ? (
+            )) : ticketUnavailable ? (
+              <div role="alert">
+                <p>{tr('tournamentDetailPage.seatReceiptUnavailable')}</p>
+                <Button variant="outline" onClick={()=>void load()}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+              </div>
+            ) : myReg2?.status === "confirmed" ? (
               <ConfirmedRegistrationAction key={myReg2.id} registrationId={myReg2.id}/>
             ) : myReg2?.status === "pending" ? (
               <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} onOpen={openPending}/>
