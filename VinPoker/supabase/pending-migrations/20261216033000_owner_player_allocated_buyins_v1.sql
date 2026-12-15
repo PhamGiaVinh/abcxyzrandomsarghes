@@ -40,6 +40,8 @@ DECLARE
    RAISE EXCEPTION 'owner_player_allocation_mismatch' USING ERRCODE='23514';
   END IF;$after$;
 BEGIN
+ before_sql:=replace(before_sql,chr(13),'');
+ after_sql:=replace(after_sql,chr(13),'');
  IF current_user<>'postgres' OR md5(original)<>'1add86452a6f5bb0d95585a73ba75869'
     OR array_length(string_to_array(original,before_sql),1)<>2 THEN
   RAISE EXCEPTION 'owner_player_finance_catalog_drift';

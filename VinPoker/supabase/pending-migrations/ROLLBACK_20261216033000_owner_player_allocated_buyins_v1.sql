@@ -40,6 +40,8 @@ DECLARE
     ORDER BY m.created_at,m.id),'[]') INTO gross,refunds,movements
    FROM public.cashier_buyin_movements m WHERE m.registration_id=r.id AND m.club_id=p_club_id AND m.tournament_id=r.tournament_id;$after$;
 BEGIN
+ before_sql:=replace(before_sql,chr(13),'');
+ after_sql:=replace(after_sql,chr(13),'');
  IF current_user<>'postgres' OR md5(original)<>'a8809e85f645359f74ccecee48695a39'
     OR array_length(string_to_array(original,before_sql),1)<>2 THEN
   RAISE EXCEPTION 'owner_player_finance_catalog_drift';
