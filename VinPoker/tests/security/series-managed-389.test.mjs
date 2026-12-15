@@ -5,8 +5,9 @@ import test from "node:test";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const digest = text => createHash("sha256").update(text).digest("hex");
-const base = read("../../supabase/pending-migrations/20270128000389_series_registered_forecast_baseline_v1.sql");
 const folder = "../../scripts/production/review/series-389/";
+const base = read(folder + "reference.sql.review");
+const active = read("../../supabase/migrations/20270128000389_series_registered_forecast_baseline_v1.sql");
 const candidate = read(folder + "managed.sql.review");
 const probe = read(folder + "preflight.sql");
 const managed = ["auth", "auth.uid()", "extensions", "public"];
@@ -39,6 +40,7 @@ function checkDelta(sql) {
 
 test("managed 389 changes only the four reviewed dependencies in both checks", () => {
   assert.equal(digest(base), "ad2d001eab25326ece3f34df12e019f69c2b6806f7fad96aad9c0f852ce015b2");
+  assert.equal(digest(active), digest(candidate));
   const manifest = checkDelta(candidate);
   assert.equal(digest(candidate), "263fd43eae5d1a75d1f9aa5eac21397b561191b39293dfa2b9aebdf81d9d6774");
   assert.equal(digest(probe), "e221557c2009bb983896e9c333c2dafd8d1885c610f549be7ed78e1b6f236642");

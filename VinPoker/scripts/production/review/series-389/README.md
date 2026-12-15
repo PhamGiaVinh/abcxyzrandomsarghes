@@ -1,13 +1,15 @@
 # Series baseline 389 for the managed Supabase project
 
-This package is for review only. The candidate is outside the active catalog.
+This draft stages the managed candidate in the active catalog for review only.
+Production apply remains gated. The original TEST SQL is preserved byte for byte
+with LF normalization in reference.sql.review, outside both migration directories.
 It targets the VinPoker production project reviewed on 2026-12-15. Role OIDs
 affect ACL ordering. Never refresh expected hashes from a deployment target
 during release or change managed permissions to force a match.
 
 ## Review
 
-The pending reference at f5793a575 stays intact. Both 59-object manifests
+The reference from f5793a575 keeps its original digest. Both 59-object manifests
 pin four different dependency hashes for auth, auth.uid(), extensions and
 public. All 15 owned checks, business SQL, access checks, collision handling
 and rollback controls remain intact. The candidate SHA-256 with LF endings
