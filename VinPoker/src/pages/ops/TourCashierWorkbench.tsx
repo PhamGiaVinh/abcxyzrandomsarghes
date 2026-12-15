@@ -3,6 +3,7 @@ import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGa
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
+import {paidSeatReason} from '@/lib/paidSeatReason';
 import { AlertTriangle, ArrowLeft, Check, Clock3, Loader2, RefreshCw, Search, Wallet } from "lucide-react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
@@ -889,7 +890,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
               className={`flex min-h-20 w-full flex-col gap-1 border-b border-white/10 p-4 text-left last:border-0 hover:bg-white/5 ${selected?.id === row.id ? "bg-emerald-300/10" : ""}`}>
               <span className="flex w-full flex-wrap items-center justify-between gap-2"><strong className="min-w-0 truncate">{row.player_name}</strong><span className="font-mono text-sm">Còn {formatMoney(remaining)}</span></span>
               <span className="flex w-full flex-wrap justify-between gap-2 text-xs text-[#a9baae]"><span className="min-w-0 break-all">{row.reference_code}{(row.phone ?? row.member_card_id) && <span> · {row.phone ?? row.member_card_id}</span>}</span>
-                <span>{row.legacy_detail_missing ? "Lịch sử: thiếu chi tiết khoản thu" : `Đã xác minh ${formatMoney(row.received)}`} · {row.receipt_code ? `${row.receipt_is_historical ? 'Phiếu lịch sử' : 'Phiếu đã cấp'}: bàn ${row.table_number}, ghế ${row.seat_number}` : row.status === "confirmed" ? "Đã xác nhận · thiếu phiếu" : row.bucket === "needs_review" ? `Ghế lỗi: ${row.cashier_seating_error ?? "cần kiểm tra"}` : row.bucket === "waiting_seat" ? "Chờ ghế" : "Chờ thanh toán"}</span></span>
+                <span>{row.legacy_detail_missing ? "Lịch sử: thiếu chi tiết khoản thu" : `Đã xác minh ${formatMoney(row.received)}`} · {row.receipt_code ? `${row.receipt_is_historical ? 'Phiếu lịch sử' : 'Phiếu đã cấp'}: bàn ${row.table_number}, ghế ${row.seat_number}` : row.status === "confirmed" ? "Đã xác nhận · thiếu phiếu" : row.bucket === "needs_review" ? `Ghế lỗi: ${paidSeatReason(row.cashier_seating_error)}` : row.bucket === "waiting_seat" ? "Chờ ghế" : "Chờ thanh toán"}</span></span>
             </button>;
           })}
           <div className="flex justify-between p-3 text-sm"><button type="button" disabled={busy || page===0 || !worklist} onClick={() => { requestVersion.current++; setPage((value) => value-1); setSelected(null); setWorklist(null); }} className="min-h-11 rounded-lg border border-white/15 px-3 disabled:opacity-40">Trước</button>
@@ -921,7 +922,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             </div>
             : selected.bucket === "completed" ? <p className="mt-5 text-sm text-amber-200">Đăng ký cũ đã xác nhận nhưng không tìm thấy phiếu hiện hành. Chuyển Cần xử lý; không thu thêm tiền.</p>
             : selected.status === "confirmed" ? <p className="mt-5 text-sm text-amber-200">Đăng ký đã xác nhận nhưng không tìm thấy phiếu hiện hành. Không thu thêm tiền; báo Floor và đối soát kiểm tra.</p>
-            : selected.bucket === "needs_review" ? <p className="mt-5 text-sm text-amber-200">Đã nhận đủ tiền nhưng không xếp ghế được: {selected.cashier_seating_error ?? "cần kiểm tra"}. Không thu lại tiền; báo Floor kiểm tra.</p>
+            : selected.bucket === "needs_review" ? <p className="mt-5 text-sm text-amber-200">Đã nhận đủ tiền nhưng không xếp ghế được: {paidSeatReason(selected.cashier_seating_error)}. Không thu lại tiền; báo Floor kiểm tra.</p>
             : selected.bucket === "waiting_seat" ? <p className="mt-5 text-sm text-amber-200">Đã đủ tiền, chưa có ghế. Không thu lại tiền; hệ thống sẽ thử xếp khi có chỗ.</p>
               : <div className="mt-5 space-y-3">
                 {selectedRegistration.state!=='open'&&<p role="status" className="text-sm text-amber-200">{selectedRegistration.state==='closed'
