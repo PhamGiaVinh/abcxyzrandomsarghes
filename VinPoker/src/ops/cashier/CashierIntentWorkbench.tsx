@@ -111,7 +111,7 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
     </article>)}</div>
     <div className="grid grid-cols-2 gap-2"><span className="col-span-2 text-center text-sm">Trang {page+1}</span>
      <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||page===0} onClick={()=>{setData(null);setPage(v=>v-1);}}>Trang trước báo giá</Button>
-     <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||data.rows.length<50} onClick={()=>{setData(null);setPage(v=>v+1);}}>Trang sau báo giá</Button></div>
+     <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||data.rows.length<data.limit||(page+1)*data.limit>=data.counts[bucket==='all'?'total':bucket]} onClick={()=>{setData(null);setPage(v=>v+1);}}>Trang sau báo giá</Button></div>
    </>}
   </div>}
  </section>;
