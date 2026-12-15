@@ -95,7 +95,7 @@ function connectionFixture(){
  const provider={kind:'openai_realtime',connect:async handlers=>{connections++;callbacks=handlers;},disconnect:async()=>{disconnects++;}};
  const sandbox={Error,performance:{now:()=>1},runtime,runtimeError:null,refreshRuntime,refreshRuntimeRef:{current:refreshRuntime},
   providerOverride:provider,providerRef:{current:provider},hook:{tournamentId:'tour',tournamentTableId:'table',handId:'hand',manualActionGenerationRef:{current:0}},
-  manualGeneration:0,turnRef:{current:'turn-1'},partialTurnRef:{current:null},
+  manualGeneration:0,handStepRef:{current:'step-1'},revealFlight:{current:null},turnRef:{current:'turn-1'},partialTurnRef:{current:null},
   connectionGenerationRef:{current:0},connectionScopeKey:'scope',connectionScopeRef:{current:'scope'},runtimeScopeRef:{current:'hand-scope'},
   runtimeReadGenerationRef:{current:0},
   pendingAmountPrefixRef:{current:null},micTestActiveRef:{current:false},micTestFinalCountRef:{current:0},micTestMaxLevelRef:{current:0},
@@ -131,6 +131,14 @@ test('a turn change within the same hand discards the old transcript while runti
  const f=connectionFixture();await f.connect();f.wait();f.emit();const writes=f.writes.length;
  f.sandbox.turnRef.current='turn-2';f.pending.resolve(f.sandbox.runtime);
  await new Promise(resolve=>setImmediate(resolve));assert.equal(f.writes.length,writes);
+ assert.equal(f.writes.some(([name])=>name==='setFinalAttempt'),false);
+});
+test('a step change while waiting for a showdown reveal drops the pending transcript',async()=>{
+ const f=connectionFixture();await f.connect();
+ let acknowledge;
+ f.sandbox.revealFlight.current=new Promise(resolve=>{acknowledge=resolve;});
+ f.emit();f.sandbox.handStepRef.current='step-2';acknowledge(true);
+ await new Promise(resolve=>setImmediate(resolve));
  assert.equal(f.writes.some(([name])=>name==='setFinalAttempt'),false);
 });
 test('disconnect during initial runtime lookup never starts microphone provider',async()=>{

@@ -706,11 +706,12 @@ describe("TrackerVoicePanel", () => {
     expect(screen.queryByTestId("voice-private-hole-cards-proposal")).not.toBeInTheDocument();
   });
 
-  it("fills only an eligible showdown draft from final speech", async () => {
+  it("publishes each eligible showdown pair before finish and never includes another draft", async () => {
     const provider = new MockRealtimeTranscriptionProvider();
     const runtime = {...runtimeFixture, config: {...runtimeFixture.config, amount_unit_confirmed: true, server_auto_allowed: true}};
     const setPlayerHoleCards = vi.fn();
-    const hook = {...hookFixture(), currentStreet: "showdown", workflowState: "showdown_input",
+    const revealVoiceShowdown = vi.fn(async (_id: string, _cards: string[]) => true);
+    const hook = {...hookFixture(), revealVoiceShowdown, currentStreet: "showdown", workflowState: "showdown_input",
       showActionStep: false, setPlayerHoleCards, playerHoleCards: {}, muckedPlayerIds: new Set(["p4"]),
       communityCards: ["2d","3d","4d","5d","6d"],
       buttonSeat: 2, players: [3,4,5,6].map(n => ({player_id: "p"+n, seat_number: n, is_folded: n === 5})),
@@ -724,12 +725,14 @@ describe("TrackerVoicePanel", () => {
     }
     act(() => provider.emit("át bích K cơ", {final:true,id:"first-reveal"}));
     await waitFor(() => expect(setPlayerHoleCards).toHaveBeenCalledTimes(1));
+    expect(revealVoiceShowdown.mock.calls).toEqual([["p3", ["As","Kh"]]]);
     const update = setPlayerHoleCards.mock.calls[0][0];
     expect(update({})).toEqual({p3:["As","Kh"]});
     expect(update({p3:["Ac",null]})).toEqual({p3:["Ac",null]});
     expect(update({p2:["As","Jh"]})).toEqual({p2:["As","Jh"]});
     act(() => provider.emit("ghế 6 át tép K rô", {final:true,id:"explicit-seat"}));
     await waitFor(() => expect(setPlayerHoleCards).toHaveBeenCalledTimes(2));
+    expect(revealVoiceShowdown.mock.calls[1]).toEqual(["p6", ["Ac","Kd"]]);
     expect(setPlayerHoleCards.mock.calls[1][0]({})).toEqual({p6:["Ac","Kd"]});
   });
 
@@ -768,13 +771,19 @@ describe("TrackerVoicePanel", () => {
         hand_id: "hand-1",
       };
     });
+    let acknowledge!: (ok: boolean) => void;
+    const revealVoiceShowdown = vi.fn(() => new Promise<boolean>(resolve => { acknowledge = resolve; }));
     const hook = {
       ...hookFixture(),
+      players: [{player_id:"p3", seat_number:3, is_folded:false}],
+      playerHoleCards: {}, muckedPlayerIds: new Set<string>(),
+      communityCards: ["2d","3d","4d","5d","6d"],
+      revealVoiceShowdown, setPlayerHoleCards: vi.fn(),
       currentStreet: "showdown",
       workflowState: spoken ? "showdown_input" : "submit_ready",
       showActionStep: false,
       applyVoiceFinishReceipt,
-    } as StandaloneHandInput;
+    } as unknown as StandaloneHandInput;
     render(
       <TrackerVoicePanel
         compact={spoken} turnAssist={spoken} confirmOnly={spoken} hook={hook}
@@ -787,7 +796,11 @@ describe("TrackerVoicePanel", () => {
 
     if (spoken) {
       await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
-      act(() => provider.emit("kết thúc ván", { final: true, id: "finish-spoken" }));
+      act(() => provider.emit("ghế 3 J bích Q bích", {final:true, id:"last-reveal"}));
+      await waitFor(() => expect(revealVoiceShowdown).toHaveBeenCalledWith("p3", ["Js","Qs"]));
+      await act(async () => { provider.emit("kết thúc ván", { final: true, id: "finish-spoken" }); });
+      expect(prepareFinishOverride).not.toHaveBeenCalled();
+      await act(async () => { acknowledge(true); });
     } else {
       fireEvent.click(screen.getByRole("button", { name: "assist" }));
       fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
