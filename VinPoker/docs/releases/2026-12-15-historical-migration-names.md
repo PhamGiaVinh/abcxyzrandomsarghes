@@ -15,7 +15,7 @@ The December 15 read-only ledger contained 834 rows. The twelve recorded names m
 | 20260609000000 | All three statements match create_pit_function at 20260609000005. |
 | 20260612000000 | Two fragments match the single index statement after normalizing whitespace and splitting at its column comma. The remainder of the local migration is unproven. A live index with the expected name and properties was not found. No index change is proposed. |
 | 20260617000000 | All six statements match the original batch_swing_duration blob before 3e6c83daf. The file at 20260617000001 changed CREATE FUNCTION to CREATE OR REPLACE FUNCTION. |
-| 20260701000010 | All four statements match test_helper_functions at 20260701000014. |
+| 20260701000010 | Both stored statements match test_helper_functions at 20260701000014. |
 
 ## Four unnamed September receipts
 
