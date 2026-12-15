@@ -88,6 +88,29 @@ it("rechecks the primary club scope so a revoked source is not mislabeled as an 
   expect(screen.queryByText("Chưa có báo cáo cho ngày này")).toBeNull();
   expect(screen.queryByText("Rake giữ lại")).toBeNull();
 });
+it.each([1, 2])("requires an explicit choice after a denied link with %i available clubs", async count => {
+  const choices = [{ id: club, name: "TEST A" }, { id: original.OWNER_DIGEST_TEST_CLUB_B, name: "TEST B" }].slice(0, count);
+  state.clubs.mockResolvedValue(choices);
+  render(<MemoryRouter initialEntries={["/daily-digest?club=outside&date=2026-08-09"]}><OwnerDailyDigest /></MemoryRouter>);
+  await screen.findByText("Bạn không có quyền xem CLB này");
+  const select = screen.getByRole("combobox", { name: "CLB đang xem" });
+  expect(select).toHaveValue("");
+  expect(state.read).not.toHaveBeenCalled();
+  const clubId = choices[count - 1].id;
+  fireEvent.change(select, { target: { value: clubId } });
+  const link = await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  expect(state.read).toHaveBeenCalledTimes(1);
+  expect(state.read).toHaveBeenCalledWith({ clubId, reportDate: "2026-08-09" });
+  expect(link).toHaveAttribute("href", `/club/admin/finance?club=${clubId}&from=2026-08-09&to=2026-08-09`);
+});
+it("does not offer an unavailable club picker when no clubs are assigned", async () => {
+  state.clubs.mockResolvedValue([]);
+  render(<MemoryRouter initialEntries={["/daily-digest?club=outside"]}><OwnerDailyDigest /></MemoryRouter>);
+  await screen.findByText("Bạn không có quyền xem CLB này");
+  expect(screen.queryByText(/chọn một CLB/i)).toBeNull();
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(state.read).not.toHaveBeenCalled();
+});
 it("keeps the requested date when selecting another authorized club", async () => {
   mount("primary", "2026-08-09");
   fireEvent.change(await screen.findByLabelText("CLB đang xem"), { target: { value: original.OWNER_DIGEST_TEST_CLUB_B } });

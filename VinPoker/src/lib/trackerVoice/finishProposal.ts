@@ -13,13 +13,14 @@ export function resolveVoiceFinishProposal(
   if (context.readOnly) return reject("read_only", "Phiên này chỉ được xem.");
   if (context.syncBlocked) return reject("sync_blocked", "Trạng thái bàn chưa đồng bộ.");
   if (context.correctionPending) return reject("correction_pending", "Đang chờ Floor sửa action trước đó.");
-  if (context.workflowState !== "submit_ready") return reject("wrong_workflow", "Chưa đủ điều kiện kết thúc hand.");
+  if (context.workflowState !== "submit_ready"
+    && !(context.workflowState === "showdown_input" && command.normalizedTranscript === "ket thuc van")) return reject("wrong_workflow", "Chưa đủ điều kiện kết thúc hand.");
   return {
     ok: true,
     intentDomain: "finish_hand",
     command,
     expectedStateVersion: context.expectedStateVersion,
-    expectedWorkflowState: "submit_ready",
+    expectedWorkflowState: context.workflowState,
     expectedStreet: "showdown",
   };
 }

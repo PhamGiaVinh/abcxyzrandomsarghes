@@ -75,6 +75,7 @@ export async function validateTrackerVoiceEvent(
       provider_event_id: input.providerEventId,
       provider_confidence: input.providerConfidence ?? null,
       execution_mode: input.executionMode,
+      ...(input.turnAssist ? { turn_assist: true } : {}),
       expected_state_version: input.expectedStateVersion,
       idempotency_key: input.idempotencyKey,
       trace_id: input.traceId,
@@ -119,6 +120,7 @@ export async function commitTrackerVoiceBoard(
     body: {
       tournament_id: input.tournamentId,
       action: "commit_voice_board",
+      ...(input.autoBoardVersion ? { turn_assist: true, expected_state_version: input.autoBoardVersion } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
       voice_event_id: input.voiceEventId,
@@ -235,7 +237,7 @@ export async function prepareTrackerVoiceFinish(
       expected_state_version: input.expectedStateVersion,
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) return throwEdgeFunctionError(error);
   const envelope = data as { data?: VoiceFinishProposalReceipt; error?: string } | null;
   if (envelope?.error) throw new Error(envelope.error);
   const receipt = envelope?.data;
@@ -289,7 +291,7 @@ export async function commitTrackerVoiceFinish(
       voice_request: input.canonicalRequest,
     },
   });
-  if (error) throw new Error(error.message);
+  if (error) return throwEdgeFunctionError(error);
   const envelope = data as { data?: VoiceFinishCommitReceipt; error?: string } | null;
   if (envelope?.error) throw new Error(envelope.error);
   const receipt = envelope?.data;

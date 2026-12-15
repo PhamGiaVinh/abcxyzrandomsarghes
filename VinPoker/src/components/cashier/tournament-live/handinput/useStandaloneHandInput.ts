@@ -29,6 +29,7 @@ import {
   readResumeCards,
   type ResumeActionRow,
 } from "./resumeHand";
+import {resumeUndo} from "./resumeUndo";
 import { computePotBreakdown, contributionsFromActions, toSidePotsJson } from "@/lib/tracker-poker/potEngine";
 import { actorView } from "@/lib/tracker-poker/handFlow";
 import {
@@ -231,7 +232,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   const [liveLevel, setLiveLevel] = useState<ClockLevel | null>(null);
   const [blindFetchedAt, setBlindFetchedAt] = useState<Date | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [actionSyncBlocked, setActionSyncBlocked] = useState(false);
+  const [syncBlocked, setActionSyncBlocked] = useState(false);
   const [syncPhase, setSyncPhase] = useState<SyncPhase>("idle");
   const [syncLabel, setSyncLabel] = useState<string | null>(null);
   const [handId, setHandId] = useState<string | null>(null);
@@ -240,6 +241,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   const [lastHandId, setLastHandId] = useState<string | null>(null);
   const [endingStacks, setEndingStacks] = useState<Record<string, number>>({});
   const [endingStacksManuallyEdited, setEndingStacksManuallyEdited] = useState(false);
+  const [handoffLost,lose]=useState("");
   const [isReadOnly, setIsReadOnly] = useState(false);
   const [playerHoleCards, setPlayerHoleCards] = useState<Record<string, (Card | null)[]>>({});
   const holeCardsDraftSignature = JSON.stringify(Object.entries(playerHoleCards).sort(([a], [b]) => a.localeCompare(b)));
@@ -247,9 +249,49 @@ export function useStandaloneHandInput(tournamentId: string) {
   holeCardsDraftSignatureRef.current = holeCardsDraftSignature;
   const [orphanHand, setOrphanHand] = useState<{ id: string; hand_number: number } | null>(null);
   const [user, setUser] = useState<User | null>(null);
+  const editKey = user?.id && handId ? JSON.stringify(["active-edit",user.id,tournamentId,handId]) : "";
+  const [editInFlight, setEditInFlight] = useState("");
+  const [editMessage, setEditMessage] = useState("");
+  let pendingEdit = "";
+  try { if(editKey) pendingEdit = sessionStorage.getItem(editKey) ?? ""; }
+  catch { pendingEdit="unavailable"; }
+  const actionSyncBlocked = syncBlocked || !!pendingEdit;
+  const resolveEdit = async () => {
+    if(!pendingEdit || pendingEdit==="unavailable" || editInFlight || !handId)return;
+    setEditInFlight(editKey);
+    try {
+      const {data,error}=await supabase.rpc("variance_resolve_edit" as never,{p_hand:handId,p_request:pendingEdit} as never);
+      const resolved=data as {request:string;hand:string;status:string}|null;
+      if(error||resolved?.request!==pendingEdit||resolved.hand!==handId||!["cancelled","committed"].includes(resolved.status))throw new Error();
+      if(sessionStorage.getItem(editKey)!==pendingEdit)return;
+      sessionStorage.removeItem(editKey);
+      window.location.reload();
+    } catch {
+      setEditMessage("Chưa xác minh được. Kiểm tra kết nối và quyền giữ bàn rồi thử lại.");
+      setEditInFlight("");
+    }
+  };
+  const submitEdit = async (edit:unknown,confirm:{request:string;epoch:number;session:string;revision:number;plan:unknown}) => {
+    if (!editKey||actionSyncBlocked||editInFlight||submitting||isReadOnly)return;
+    try {
+      if(sessionStorage.getItem(editKey))return;
+      sessionStorage.setItem(editKey,confirm.request);
+      setEditInFlight(editKey);
+      const {data,error}=await supabase.functions.invoke("tracker-repair-preview",{body:{
+        hand:handId,table:rosterContext?.tournamentTableId,tournament:tournamentId,edit,confirm}});
+      if(error||data?.receipt?.hand!==handId||data?.receipt?.request!==confirm.request)throw new Error();
+      if(sessionStorage.getItem(editKey)!==confirm.request)return;
+      sessionStorage.removeItem(editKey);
+      window.location.reload();
+    }catch{
+      setEditMessage("Chưa có biên nhận. Xác minh trước khi nhập tiếp.");
+      setEditInFlight("");
+    }
+  };
   const userAuthGeneration = useRef(0);
   const startScope = JSON.stringify([user?.id, tournamentId]);
   const [startAuthority, setStartAuthority] = useState<{ scope: string; state: "allowed" | "denied" | "loading" | "error" } | null>(null);
+  const [floorScope,setFloorScope]=useState("");
   const startCapability = startAuthority?.scope === startScope ? startAuthority.state : "loading";
   useEffect(() => {
     let alive = true;
@@ -260,6 +302,7 @@ export function useStandaloneHandInput(tournamentId: string) {
       const publish = (state: "allowed" | "denied" | "loading" | "error") => {
         if (alive && generation === current) setStartAuthority({ scope: startScope, state });
       };
+      setFloorScope("");
       publish("loading");
       if (!user?.id || !tournamentId) return;
       try {
@@ -267,6 +310,9 @@ export function useStandaloneHandInput(tournamentId: string) {
         if (actor.error || actor.data.user?.id !== user.id) { publish("error"); return; }
         const tour = await observeTrackerContextRead(supabase.from("tournaments").select("club_id").eq("id", tournamentId).maybeSingle());
         if (tour.error || !tour.data?.club_id) { publish("error"); return; }
+        void Promise.resolve(supabase.rpc("is_club_floor",{_user_id:user.id,_club_id:tour.data.club_id}))
+          .then(result=>{if(alive && current===generation && !result.error && result.data===true)setFloorScope(startScope)})
+          .catch(()=>{});
         const permission = await observeTrackerContextRead(supabase.rpc("is_club_tracker", { _user_id: user.id, _club_id: tour.data.club_id }));
         publish(permission.error || typeof permission.data !== "boolean" ? "error" : permission.data ? "allowed" : "denied");
       } catch { publish("error"); }
@@ -292,7 +338,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   }, [startScope, user?.id, tournamentId, tableReloadAttempt]);
   const [selectedActorId, setSelectedActorId] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<
-    { players: PlayerState[]; actions: ActionRecord[]; currentStreet: Street; nextActionOrder: number }[]
+    { players: PlayerState[]; actions: ActionRecord[]; currentStreet: Street; nextActionOrder: number; expectedId?:string }[]
   >([]);
   const [sentCommunityStreets, setSentCommunityStreets] = useState<Set<Street>>(new Set());
   const [persistedBoardCount, setPersistedBoardCount] = useState(0);
@@ -723,7 +769,7 @@ export function useStandaloneHandInput(tournamentId: string) {
 
   // ----- Heartbeat lock ---------------------------------------------------
   useEffect(() => {
-    if (!handId || !handStarted || !user?.id) return;
+    if (!handId || !handStarted || !user?.id || handoffLost===handId) return;
     let failCount = 0;
     const MAX_FAILS = 2;
     const heartbeat = async () => {
@@ -787,7 +833,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     if (claimedHandLockRef.current !== handId) void heartbeat();
     const interval = setInterval(heartbeat, 120000);
     return () => clearInterval(interval);
-  }, [handId, handStarted, tournamentId, user?.id]);
+  }, [handId, handStarted, tournamentId, user?.id, handoffLost]);
 
   const markSync = useCallback((phase: SyncPhase, label?: string) => {
     setSyncPhase(phase);
@@ -1483,6 +1529,54 @@ export function useStandaloneHandInput(tournamentId: string) {
   // trackerMultiTable: claim a STALE lock, then open the table (its orphan hand
   // resumes as usual). Two-writer safety is on the server — takeover_hand_lock refuses
   // a still-fresh lock; the loser's next write is refused by tracker_lock_blocks.
+  const handoffBusy=useRef(false);
+  const transferred=!!handId && handoffLost===handId;
+  useEffect(()=>{
+    if(!user?.id||!handId||!handStarted||!tournamentId||!tableId)return;
+    let disposed=false,busy=false;
+    const check=async()=>{
+      if(busy||disposed)return;
+      busy=true;
+      try{
+        const {data,error}=await observeTrackerContextRead(supabase.rpc("get_tracker_table_locks" as any,{p_tournament_id:tournamentId,p_actor_user_id:user.id}));
+        if(disposed||error)return;
+        const result=data as {ok?:boolean;locks?:Array<{hand_id:string;is_self:boolean;locked_by_user_id:string|null}>};
+        const lock=result?.ok&&result.locks?.find(row=>row.hand_id===handId);
+        if(!lock)return;
+        if(lock.locked_by_user_id&&!lock.is_self){
+          lose(handId);setIsReadOnly(true);
+        }else if(transferred&&lock.is_self){
+          lose("");
+          await handleTableChange(tableId);
+        }
+      }catch{/* normal heartbeat handles connectivity failures */}finally{busy=false}
+    };
+    const timer=setInterval(check,5000);
+    return ()=>{disposed=true;clearInterval(timer)};
+  },[user?.id,tournamentId,handId,handStarted,tableId,transferred]);
+  const handoff=async(id:string,physical:string,giveBack=false)=>{
+    const table=availableTables.find(t=>t.id===physical);
+    if(floorScope!==startScope||!table?.tableSessionId||!table.controlEpoch||!table.tournamentTableId||handoffBusy.current||submitting||actionSyncBlocked)return;
+    const scope=rosterScopeRef.current;
+    handoffBusy.current=true;
+    const key=JSON.stringify(["floor-transfer",user?.id,id,table.tableSessionId,table.controlEpoch,giveBack]);
+    try{
+      const request=sessionStorage.getItem(key)??crypto.randomUUID();
+      sessionStorage.setItem(key,request);
+      const {error,data}=await supabase.rpc("variance_handoff" as never,{p_hand:id,p_table:table.tournamentTableId,p_session:table.tableSessionId,p_epoch:table.controlEpoch,p_return:giveBack,p_request:request} as never);
+      if(scope!==rosterScopeRef.current)return;
+      if(error?.message==="floor_tracker_required"){
+        sessionStorage.removeItem(key);
+        toast.error("Floor cần thêm quyền Tracker để tiếp quản. Bàn vẫn do Tracker hiện tại giữ.");
+        return;
+      }
+      if(error||!data||(data as {request:string}).request!==request)throw new Error();
+      sessionStorage.removeItem(key);
+      if(giveBack){setIsReadOnly(true);setHandId(null);setHandStarted(false);backToTableMap()}
+      else await handleTableChange(physical);
+    }catch{if(scope===rosterScopeRef.current)toast.error("Chưa xác minh chuyển quyền. Kiểm tra phân công và tải lại bàn.")}
+    finally{handoffBusy.current=false}
+  };
   const handleTakeoverLock = useCallback(
     async (handId: string, tableIdToOpen: string, force = false) => {
       if (!user?.id) return;
@@ -1906,7 +2000,14 @@ export function useStandaloneHandInput(tournamentId: string) {
   // twice before React flushes state — the ref blocks the second call synchronously so a
   // duplicate/orphan hand can never be started.
   const startingRef = useRef(false);
-  const handleStartHand = async () => {
+  const resumeVoiceScope = useRef<string | null>(null);
+  const [voiceStart, setVoiceStart] = useState<{scope: string; number: number; table: string; previous?: string; until: number} | null>(null);
+  const [voiceBlinds, setVoiceBlinds] = useState<string | null>(null);
+  const requestVoiceStart = useCallback((number: number, previous?: string) => {
+    if (tournamentTableId) setVoiceStart({scope: rosterScope, number, previous, table:tournamentTableId, until:Date.now()+15000});
+  }, [tournamentTableId, rosterScope]);
+  const handleStartHand = async () => { await startWithBlinds(false); };
+  const startWithBlinds = async (voice: boolean) => {
     if (startingRef.current) return;
     if (blindLineageUnavailable) { toast.error(LINEAGE_READ_UNAVAILABLE); return; }
     if (startCapability !== "allowed") {
@@ -1951,6 +2052,10 @@ export function useStandaloneHandInput(tournamentId: string) {
     startingRef.current = true; // set AFTER every early-return guard (released in finally)
     setSubmitting(true);
     setActionSyncBlocked(true);
+    const startToken = tableLoadGuardRef.current.capture(tableId);
+    const authAtStart = userAuthGeneration.current;
+    const currentStart = () => rosterMountedRef.current && tableLoadGuardRef.current.isCurrent(startToken)
+      && userAuthGeneration.current === authAtStart;
     markSync("sending", `Bắt đầu Hand #${Number(handNumber)}`);
     try {
       const { data, error } = await supabase.functions.invoke("tournament-live-update", {
@@ -1969,6 +2074,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         }),
       });
       const handData = data?.data || data;
+      if (!currentStart()) return;
       // Defense in depth: even if a future Edge wrapper mistakenly returns a
       // JSONB policy refusal with HTTP 200, never enter local hand state unless
       // the server returned the canonical successful start envelope.
@@ -1979,6 +2085,7 @@ export function useStandaloneHandInput(tournamentId: string) {
       let frozenLevel: BlindLevelSnapshot | null;
       try {
         frozenLevel = await readHandBlindLevel(handData.hand_id);
+        if (!currentStart()) return;
       } catch (readError) {
         setOrphanHand({ id: handData.hand_id, hand_number: Number(handNumber) });
         throw readError;
@@ -2007,6 +2114,8 @@ export function useStandaloneHandInput(tournamentId: string) {
         markSync("uncertain");
         return;
       }
+      if (!currentStart()) return;
+      if (voice) setVoiceBlinds(handData.hand_id);
       setHandId(handData.hand_id);
       setHandStarted(true);
       setNextActionOrder(1);
@@ -2054,10 +2163,10 @@ export function useStandaloneHandInput(tournamentId: string) {
           .single(),
         supabase
           .from("hand_actions")
-          .select("player_id, action_type, action_amount, action_order, street")
+          .select("id, player_id, action_type, action_amount, action_order, street")
           .eq("hand_id", targetOrphan.id)
           .order("action_order", { ascending: true }),
-        supabase.from("hand_players").select("player_id, entry_number, hole_cards")
+        supabase.from("hand_players").select("player_id, entry_number, hole_cards, starting_stack")
           .eq("hand_id", targetOrphan.id),
       ]));
       if (!isCurrent()) return false;
@@ -2127,10 +2236,16 @@ export function useStandaloneHandInput(tournamentId: string) {
       setNextActionOrder(nextActionOrderFrom(rows));
       setSentCommunityStreets(sent);
       setPersistedBoardCount(communityCount);
+      const seedsMatch=players.length===cardResult.data?.length && players.every(p=>
+        cardResult.data?.some(s=>s.player_id===p.player_id && s.entry_number===p.entry_number && s.starting_stack===p.starting_stack));
+      const checkpoints=seedsMatch && !Object.keys(resumedCards).length
+        ? resumeUndo(players,rows,communityCount).map(({index,...checkpoint})=>({...checkpoint,actions:rebuiltActions.slice(0,index)}))
+        : [];
       setUndoStack([]);
       setSelectedActorId(null);
       if (!await claimHandLock(hand.id)) return false;
       if (!isCurrent()) return false;
+      setUndoStack(checkpoints);
       setPlayerHoleCards(resumedCards);
       holeCardsBroadcastRef.current = Object.keys(resumedCards).length > 0;
       const contenders = rebuiltPlayers.filter(player => !player.is_folded);
@@ -2749,6 +2864,8 @@ export function useStandaloneHandInput(tournamentId: string) {
     setEndingStacksManuallyEdited(false);
     setPlayers(snap.players);
     setActions(snap.actions);
+    // A partial, unsent board belongs to the abandoned entry step.
+    setCommunityCards(cards => cards.map((card,i) => i < persistedBoardCount ? card : null));
     setCurrentStreet(snap.currentStreet);
     setNextActionOrder(snap.nextActionOrder);
     setUndoStack((prev) => prev.slice(0, -1));
@@ -2814,13 +2931,23 @@ export function useStandaloneHandInput(tournamentId: string) {
       } else {
         const [handResult, actionResult] = await observeTrackerContextRead(Promise.all([
           supabase.from("tournament_hands").select("source_revision").eq("id", handId).maybeSingle(),
-          supabase.from("hand_actions").select("id").eq("hand_id", handId)
+          supabase.from("hand_actions").select("id,player_id,entry_number,action_order,action_amount,street,action_type").eq("hand_id", handId)
             .order("action_order", { ascending: false }).order("created_at", { ascending: false })
             .order("id", { ascending: false }).limit(1).maybeSingle(),
         ]));
         if (!current()) return stale;
         const sourceRevision = (handResult.data as unknown as { source_revision?: unknown } | null)?.source_revision;
         const actionId = actionResult.data?.id;
+        const checkpoint=undoStack[undoStack.length-1];
+        const server=actionResult.data;
+        const local=actions.at(-1);
+        const seat=players.find(p=>p.player_id===local?.player_id);
+        if(!server || !checkpoint || !local || !seat ||
+          server.action_order!==local.action_order || server.street!==local.street ||
+          server.player_id!==local.player_id || server.entry_number!==seat.entry_number ||
+          server.action_type!==local.action_type || (server.action_amount??0)!==local.amount ||
+          (checkpoint.expectedId && checkpoint.expectedId!==actionId))
+          return {ok:false,error:"Hành động cuối đã đổi. Tải lại bàn trước khi hoàn tác."};
         if (handResult.error || actionResult.error || typeof sourceRevision !== "number"
           || !Number.isSafeInteger(sourceRevision) || sourceRevision < 1 || typeof actionId !== "string") {
           return { ok: false, error: "Không xác minh được action cuối và phiên bản máy chủ." };
@@ -2853,6 +2980,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         dealer_assignment_not_unique:'Undo yêu cầu tài khoản dealer được gán đúng phiên bàn. Máy chủ đã từ chối; hành động vẫn được giữ nguyên.',
         actor_not_allowed:'Tài khoản này không có quyền Undo. Máy chủ đã từ chối; hành động vẫn được giữ nguyên.',
         tracker_lock_not_owned:'Tài khoản này không giữ khóa Tracker của hand. Máy chủ đã từ chối Undo; hành động vẫn được giữ nguyên.',
+        undo_boundary_board:'Board đã thay đổi. Tải lại ván trước khi hoàn tác.',
         undo_boundary_blind:'Không thể Undo blind bằng thao tác này. Máy chủ đã từ chối; blind vẫn được giữ nguyên.',
       };
       const errorContext = (error as unknown as {context?:unknown}|null)?.context;
@@ -2975,7 +3103,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     }
     if (!handId) {
       restoreLastSnapshot();
-      return;
+      return true;
     }
     const undo = await requestDurableUndo();
     if (!undo.ok) {
@@ -2984,6 +3112,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     }
     restoreLastSnapshot();
     toast.success("Đã hoàn tác hành động cuối");
+    return true;
   };
 
   // ── C2 (trackerStreetRollback) — "Hoàn tác cả vòng" ────────────────────────────
@@ -3018,6 +3147,41 @@ export function useStandaloneHandInput(tournamentId: string) {
     ],
   );
 
+  // Each tap consumes exactly one *confirmed* decrement. Never loop over stale closures.
+  const undoScope = JSON.stringify([user?.id, tableId, handId, rosterContext?.controlEpoch, rosterContext?.tableSessionId]);
+  const [queue,setQueue] = useState({scope:undoScope,count:0});
+  const flight = useRef<{scope:string; size:number; board:boolean} | null>(null);
+  const shrink = streetRollbackPlan && "deletes" in streetRollbackPlan && streetRollbackPlan.deletes === 0 ? streetRollbackPlan.street : null;
+  const canStepBack = !!shrink || (undoStack.length>0 && !(streetRollbackPlan && "blocked" in streetRollbackPlan) && !isSummary);
+  const enqueueUndo = () => {
+    if (isReadOnly || (!queue.count && (actionSyncBlocked || submitting || !canStepBack))) return;
+    setQueue(prev=>({scope:undoScope,count:(prev.scope===undoScope?prev.count:0)+1}));
+  };
+  useEffect(()=>{
+    const reset=()=>{flight.current=null;setQueue({scope:undoScope,count:0})};
+    if (!queue.count) return;
+    if (queue.scope!==undoScope || isReadOnly || isSummary) return reset();
+    const size=actions.length+[0,3,4,5].indexOf(persistedBoardCount);
+    const active=flight.current;
+    if(active){
+      if(active.scope!==undoScope) return reset();
+      if(size===active.size-1){
+        flight.current=null;
+        setQueue(prev=>({...prev,count:Math.max(0,prev.count-1)}));
+      }else if(size!==active.size || (active.board && !streetRollback && !submitting)) reset();
+      return;
+    }
+    if (!canStepBack || submitting || actionSyncBlocked) return reset();
+    const token={scope:undoScope,size,board:!!shrink};
+    flight.current=token;
+    if(shrink){
+      setSubmitting(true);
+      markSync("sending","Thu bài "+ROLLBACK_STREET_LABELS[shrink]);
+      setStreetRollback({street:shrink,phase:"shrinking",deletesRemaining:0,total:0});
+    }else{
+      void handleUndo().then(ok=>{if(!ok && flight.current===token)reset()});
+    }
+  });
   const handleStreetRollback = () => {
     const plan = streetRollbackPlan;
     if (!plan) return;
@@ -3045,6 +3209,50 @@ export function useStandaloneHandInput(tournamentId: string) {
       deletesRemaining: plan.deletes,
       total: plan.deletes,
     });
+  };
+
+  const correctBoard = async (next:string[]) => {
+    if(!handId||!user?.id||!rosterContext?.controlEpoch||!rosterContext.tableSessionId||!tournamentTableId||isReadOnly) return false;
+    const key=JSON.stringify(["variance-board",rosterScope,handId]);
+    const scope=actionScopeRef.current;
+    const active=()=>rosterMountedRef.current&&scope===actionScopeRef.current&&rosterScopeRef.current===rosterScope;
+    try{
+      const old=communityCards.slice(0,persistedBoardCount);
+      const raw=sessionStorage.getItem(key);
+      let body;
+      if(raw){
+        body=JSON.parse(raw);
+        if(JSON.stringify(old)!==JSON.stringify(body.p_old)||JSON.stringify(next)!==JSON.stringify(body.p_new))throw new Error();
+      }else{
+        const source=await observeTrackerContextRead(supabase.from("tournament_hands").select("source_revision").eq("id",handId).single());
+        if(!active()||source.error||!source.data?.source_revision)return false;
+        body={p_tournament:tournamentId,p_table:tournamentTableId,p_session:rosterContext.tableSessionId,
+          p_epoch:rosterContext.controlEpoch,p_hand:handId,p_revision:source.data.source_revision,
+          p_old:old,p_new:next,p_request:crypto.randomUUID()};
+        sessionStorage.setItem(key,JSON.stringify(body));
+      }
+      const {data,error}=await waitForManualPlayerResponse(supabase.rpc("variance_board" as never,body as never));
+      if(!active())return false;
+      if(error?.code==="P0001"&&!raw){sessionStorage.removeItem(key);return false}
+      const receipt=data as {request:string;board:string[]}|null;
+      if(error||!receipt||receipt.request!==body.p_request||JSON.stringify(receipt.board)!==JSON.stringify(next))throw new Error();
+      sessionStorage.removeItem(key);
+      if(raw){await handleTableChange(tableId);return false}
+      return true;
+    }catch{
+      if(active()){setActionSyncBlocked(true);markSync("uncertain","Chưa xác minh board. Tải lại bàn để đối chiếu.")}
+      return false;
+    }
+  };
+  const saveBoardDraft=async(next:string[])=>{
+    if(next.length!==persistedBoardCount||!handStarted||submitting||actionSyncBlocked||isSummary||isReadOnly||streetRollback||queue.count)return;
+    const scope=actionScopeRef.current;
+    setSubmitting(true);
+    const ok=await correctBoard(next);
+    if(actionScopeRef.current!==scope)return;
+    setSubmitting(false);
+    if(ok){setCommunityCards(prev=>prev.map((card,i)=>i<next.length?next[i] as Card:card));toast.success("Đã sửa board")}
+    else toast.error("Chưa xác nhận sửa board. Tải lại bàn và kiểm tra các lá đã công khai.");
   };
 
   // The executor: ONE async step per render — MANDATORY, because restoreLastSnapshot
@@ -3093,19 +3301,11 @@ export function useStandaloneHandInput(tournamentId: string) {
     // handleUpdateCommunityCards must NOT be reused (its isBoardEntryState hard-gate
     // would reject — workflowState is still {street}_action at this moment).
     const slice = communityCards.slice(0, step.keepCount).filter((c): c is Card => c !== null);
-    supabase.functions
-      .invoke("tournament-live-update", {
-        body: buildUpdateCommunityCardsBody({ tournamentId, handId, communityCards: slice }),
-      })
-      .then(({ data, error }) => {
+    void correctBoard(slice)
+      .then((ok) => {
         if (cancelled) return;
-        if (error || (data as any)?.error) {
-          // All deletes already landed; board flags untouched → a coherent
-          // "{street} dealt, awaiting first action" state. Re-tap goes straight to
-          // shrinking (deletes recompute to 0) — the operation is resumable.
-          failChain(
-            `Đã xoá hành động nhưng chưa thu hồi được bài ${label} — bấm "Hoàn tác cả vòng" lần nữa để thử lại.`,
-          );
+        if (!ok) {
+          failChain("Chưa xác nhận thu board. Kiểm tra quyền, lá đã mở và tải lại ván.");
           return;
         }
         // Synchronous local rewind — ONE batched commit (D2/D3). currentStreet was
@@ -3271,7 +3471,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   }, [handId, markSync, playerHoleCards, players]);
 
   /** Applies a completed canonical Finish receipt without sending a second record_hand request. */
-  const applyVoiceFinishReceipt = useCallback(async (receipt: VoiceFinishCommitReceipt) => {
+  const applyVoiceFinishReceipt = useCallback(async (receipt: VoiceFinishCommitReceipt, nextNumber?: number) => {
     if (!handId || receipt.hand_id !== handId) return false;
     const receiptLoad = tableLoadGuardRef.current.capture(tableId);
     const receiptGeneration = rosterGenerationRef.current;
@@ -3282,8 +3482,13 @@ export function useStandaloneHandInput(tournamentId: string) {
       setHandId(null);
       setHandStarted(false);
       resetHand({ loadNextHandNumber: false });
-      await handleTableChange(tableId);
+      resumeVoiceScope.current = rosterScope;
+      const reload = handleTableChange(tableId);
+      const reloadToken = tableLoadGuardRef.current.capture(tableId);
+      await reload;
+      if (!rosterMountedRef.current || !tableLoadGuardRef.current.isCurrent(reloadToken)) return true;
       setLastHandId(receipt.hand_id);
+      if (nextNumber === Number(handNumber) + 1) requestVoiceStart(nextNumber, receipt.hand_id);
       markSync("sent", `Voice Assist đã lưu Hand #${Number(handNumber)}`);
       return true;
     }
@@ -3345,8 +3550,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     setHandId(null);
     setHandStarted(false);
     resetHand();
+    if (nextNumber === Number(handNumber) + 1) requestVoiceStart(nextNumber, receipt.hand_id);
     return true;
-  }, [availableTables, handId, handNumber, handleTableChange, markSync, maxSeats, resetHand, tableId, tournamentId]);
+  }, [rosterScope, requestVoiceStart, availableTables, handId, handNumber, handleTableChange, markSync, maxSeats, resetHand, tableId, tournamentId]);
 
   // B2 — all-in runout ONE-SCREEN: persist EVERY remaining board street in one
   // operator gesture. Sends the SAME cumulative update_community_cards payload as
@@ -3421,7 +3627,17 @@ export function useStandaloneHandInput(tournamentId: string) {
     }
   };
 
-  const handleShowHoleCards = async () => {
+  const handleShowHoleCards = async () => { await publishHoleCards(playerHoleCards); };
+  const revealVoiceShowdown = async (playerId: string, cards: readonly string[]) => {
+    const seat = players.find(p => p.player_id === playerId);
+    if (!seat || seat.is_folded || muckedPlayerIds.has(playerId) || playerHoleCards[playerId]?.some(Boolean)
+      || workflowState !== "showdown_input" || submitting || actionSyncBlocked || queue.count
+      || cards.length !== 2 || cards[0] === cards[1] || cards.some(card => communityCards.includes(card)
+        || Object.values(playerHoleCards).some(pair => pair.includes(card)))) return false;
+    // Never publish other private picker drafts alongside a spoken reveal.
+    return (await publishHoleCards({ [playerId]: [...cards] })) === true;
+  };
+  const publishHoleCards = async (selected: typeof playerHoleCards) => {
     if (!handId || isReadOnly) return;
     if (tableLoadState !== "ready" || loadedTablesTournamentRef.current !== tournamentId || !rosterContext
       || (FEATURES.floorDeferredTrackerMoveV1
@@ -3436,7 +3652,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     const current = () => rosterMountedRef.current && generation === rosterGenerationRef.current
       && scope === actionScopeRef.current && tableLoadGuardRef.current.isCurrent(loadToken);
     const cardsPayload = [];
-    for (const [playerId, holeCards] of Object.entries(playerHoleCards)) {
+    for (const [playerId, holeCards] of Object.entries(selected)) {
       const filtered = holeCards.filter((c): c is Card => c !== null);
       if (filtered.length === 2) {
         const player = players.find((p) => p.player_id === playerId);
@@ -3548,6 +3764,7 @@ export function useStandaloneHandInput(tournamentId: string) {
           holeCardsBroadcastRef.current = true;
           toast.success("Hole cards revealed");
           markSync("sent", `Đã xác nhận ${normalized.length} tay bài`);
+          return true;
         };
         if (priorIntent) {
           const lookup = await supabase.functions.invoke("tournament-live-update", {
@@ -3558,8 +3775,7 @@ export function useStandaloneHandInput(tournamentId: string) {
             throw new Error(await readEdgeError(lookup.error, lookup.data));
           }
           if (isConfirmedManualCardProof(lookup.data.data, intent, normalized.length, "lookup")) {
-            await confirm(lookup.data.data);
-            return;
+            return await confirm(lookup.data.data);
           }
           if (lookup.data.data?.status !== "not_found") throw new Error("Chưa xác minh được receipt của intent gốc.");
           // An explicit user retry may re-send the SAME intent, never mint a new
@@ -3591,8 +3807,7 @@ export function useStandaloneHandInput(tournamentId: string) {
           }
           throw new Error(await readEdgeError(response.error, response.data));
         }
-        await confirm(response.data.data);
-        return;
+        return await confirm(response.data.data);
       }
       const { data, error } = await supabase.functions.invoke("tournament-live-update", {
         body: buildShowHoleCardsBody({ tournamentId, handId, playerHoleCards: cardsPayload }),
@@ -3607,6 +3822,7 @@ export function useStandaloneHandInput(tournamentId: string) {
       holeCardsBroadcastRef.current = true; // persisted server-side → undo keeps revealDone
       toast.success("Hole cards revealed");
       markSync("sent", `Đã lật ${cardsPayload.length} tay bài`);
+      return true;
     } catch (e: any) {
       if (!current()) return;
       toast.error(e.message);
@@ -4159,8 +4375,57 @@ export function useStandaloneHandInput(tournamentId: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handStarted, isSummary, isReadOnly, currentStreet, players, actions, engineState, blindsConfirmed, sentCommunityStreets, streetRollback]);
 
+  // Only a spoken Start may chain the existing server-authorized blind flow.
+  useEffect(() => {
+    if (!voiceBlinds) return;
+    setVoiceBlinds(null);
+    if (voiceBlinds === handId && claimedHandLockRef.current === handId && handStarted
+      && !isReadOnly && !transferred && !submitting && !actionSyncBlocked && !queue.count
+      && blindLevelCanonical && !blindLevelMissing && !sbPosted && !bbPosted && !actions.length) {
+      void handlePostBothBlinds();
+    }
+  }, [voiceBlinds]);
+
   const tableContextReadState=!tableId?'idle':tableContextRead?.scope===JSON.stringify([tournamentId,tableId,user?.id??null])?tableContextRead.state:'loading';
+  useEffect(() => {
+    if (!voiceStart) return;
+    const stop = () => { setVoiceStart(null); toast.error("Chưa thể tự mở ván. Kiểm tra số hand, quyền mic và BU."); };
+    if (voiceStart.scope !== rosterScope || voiceStart.table !== tournamentTableId || handStarted || handId || orphanHand || isReadOnly
+      || transferred || actionSyncBlocked || pendingEdit || queue.count || Date.now() > voiceStart.until) return stop();
+    if (voiceStart.previous && Number(handNumber) === voiceStart.number - 1) {
+      const timer = window.setTimeout(stop, Math.max(0,voiceStart.until-Date.now()));
+      return () => window.clearTimeout(timer);
+    }
+    if (Number(handNumber) !== voiceStart.number || !buttonConfirmed || blindLineageUnavailable
+      || (voiceStart.previous && voiceStart.previous !== lastHandId) || submitting
+      || startCapability !== "allowed" || tableContextReadState !== "ready") return stop();
+    let cancelled = false;
+    const token = tableLoadGuardRef.current.capture(tableId);
+    const run = async () => {
+      const {loadTrackerVoiceRuntimeContext} = await import("@/lib/trackerVoice/api");
+      const [runtime, next] = await Promise.all([
+        loadTrackerVoiceRuntimeContext(tournamentId, voiceStart.table),
+        supabase.rpc("get_next_hand_number", buildNextHandNumberRequest(tournamentId, voiceStart.table)),
+      ]);
+      if (cancelled || !tableLoadGuardRef.current.isCurrent(token)) return;
+      const c = runtime.config;
+      if (runtime.active_hand !== null || !runtime.can_mint_session || runtime.read_only || runtime.correction_pending
+        || !c.enabled || !c.server_auto_allowed || c.configured_mode !== "assist" || c.correction_state !== "ready"
+        || !c.amount_unit_confirmed || c.spoken_amount_unit !== 1 || next.error || Number(next.data) !== voiceStart.number
+        || !navigator.onLine || document.visibilityState !== "visible" || Date.now() > voiceStart.until) return stop();
+      setVoiceStart(null);
+      await startWithBlinds(true);
+    };
+    void run().catch(() => { if (!cancelled) stop(); });
+    return () => { cancelled = true; };
+  }, [voiceStart, handNumber, handId, handStarted, tableId, tournamentTableId, tournamentId, lastHandId,
+    isReadOnly, transferred, orphanHand, actionSyncBlocked, submitting, startCapability, buttonConfirmed,
+    buttonSeat, blindLineageUnavailable, tableContextReadState, user?.id, queue.count, players, rosterContext, rosterScope]);
   return {
+    pendingEdit, editMessage, editInFlight, resolveEdit, submitEdit,
+    recountScope: rosterScope,
+    handoff:floorScope===startScope?handoff:undefined,
+    transferred,
     // identity / status
     tournamentId,
     tableId,
@@ -4180,7 +4445,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     activePlayers,
     showdownOrderIds,
     submitting,
-    isReadOnly,
+    isReadOnly:isReadOnly||transferred,
     handStarted,
     orphanHand,
     lastHandId,
@@ -4225,7 +4490,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     // sync
     syncPhase,
     syncLabel,
-    actionSyncBlocked,
+    actionSyncBlocked:actionSyncBlocked || queue.count>0,
     reloadAfterActionUncertainty,
     // blind setup
     blindSbSeat,
@@ -4262,9 +4527,13 @@ export function useStandaloneHandInput(tournamentId: string) {
     conservationOk,
     winnerDetermined,
     reviewValid,
+    endingStacksManuallyEdited,
     rankShifts,
     // undo
-    canUndo: undoStack.length > 0,
+    canUndo: canStepBack || queue.count>0,
+    undoQueued:queue.count,
+    undoBoard:shrink,
+    saveBoardDraft,
     // helpers
     playerName,
     // handlers
@@ -4272,6 +4541,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleTakeoverLock,
     backToTableMap,
     handleTableChange,
+    resumeVoiceScope,
+    voiceSessionScope: rosterScope,
+    requestVoiceStart,
     handleStartHand,
     startCapability,
     startDisabledReason: pendingFinishError ?? (pendingFinish
@@ -4295,7 +4567,8 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleResetButton,
     handleSeatTap,
     handleSeatNumberTap,
-    handleUndo,
+    handleUndo:async()=>{await handleUndo()},
+    enqueueUndo,
     handleUpdateCommunityCards,
     applyVoiceBoardReceipt,
     applyVoiceHoleCardsReceipt,
@@ -4306,6 +4579,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleStreetRollback,
     persistedBoardCount,
     handleShowHoleCards,
+    revealVoiceShowdown,
     handleRevealRunout,
     handleSkipRevealRunout,
     handleToggleWinner,

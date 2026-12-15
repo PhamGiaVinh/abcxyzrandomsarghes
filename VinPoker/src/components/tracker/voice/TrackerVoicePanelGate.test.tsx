@@ -158,6 +158,12 @@ describe("TrackerVoicePanelGate", () => {
     expect(loadRuntime).toHaveBeenNthCalledWith(2, "tournament-1", "table-2");
   });
 
+  it("explains why a working device cannot start recognition on an unconfigured table",async()=>{
+    const runtime=runtimeFixture();
+    loadRuntime.mockResolvedValueOnce({...runtime,read_only:true,can_mint_session:false,config:{...runtime.config,enabled:false}});
+    render(<TrackerVoicePanelGate hook={hookFixture()} />);
+    expect(await screen.findByText(/Mic \+ tay chưa bật/)).toBeVisible();
+  });
   it("refreshes on focus without polling", async () => {
     loadRuntime
       .mockRejectedValueOnce(new Error("voice_config_stale"))

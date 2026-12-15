@@ -288,9 +288,13 @@ function parseExplicitAmount(tokens: string[], start: number): number | null {
 
   let value = first.value * multiplier;
   if (!Number.isSafeInteger(value) || value <= 0) return null;
-  if (!MILLION_UNITS.has(unit)) return value;
-
   const tail = parseSmallNumber(tokens, first.next + 1);
+  if (!MILLION_UNITS.has(unit)) {
+    if (first.next + 1 === tokens.length) return value;
+    if (!tail.consumed || tail.next !== tokens.length || tail.value < 100 || tail.value > 999
+        || !Number.isSafeInteger(value + tail.value)) return NaN;
+    return value + tail.value;
+  }
   if (!tail.consumed) return value;
   const tailUnit = tokens[tail.next];
   if (multiplierForUnit(tailUnit) === 1_000) {
@@ -345,6 +349,7 @@ export function parseTrackerVoiceAmount(
   for (let start = 0; start < tokens.length; start += 1) {
     if (!isAmountStart(tokens[start])) continue;
     const explicit = parseExplicitAmount(tokens, start);
+    if (Number.isNaN(explicit)) return { value: null, raw, explicitUnit: true, ambiguous: true };
     if (explicit !== null) return { value: explicit, raw, explicitUnit: true, ambiguous: false };
 
     const numeric = numericTokenValue(tokens[start]);
@@ -391,9 +396,12 @@ export function parseTrackerVoiceCommandCore(
           : exact?.kind;
   if (!kind) return null;
   if (classifyTrackerVoiceRepairSafety(hardened, kind).disposition === "REJECT") return null;
-  const amountRaw = raiseMatch?.[1] ?? betMatch?.[1] ?? allInAmountMatch?.[1] ?? callAmountMatch?.[1] ?? null;
+  const amountText = raiseMatch?.[1] ?? betMatch?.[1] ?? allInAmountMatch?.[1] ?? callAmountMatch?.[1] ?? null;
+  // A spoken chip unit is a literal count, never a multiplier or shorthand.
+  const chipCount = amountText?.match(/^([0-9]+)\s+chips?$/);
+  const amountRaw = chipCount?.[1] ?? amountText;
   if (amountRaw !== null && !isStrictAmountExpression(amountRaw)) return null;
-  const parsedAmount = amountRaw === null ? null : parseTrackerVoiceAmount(amountRaw, options);
+  const parsedAmount = amountRaw === null ? null : parseTrackerVoiceAmount(amountRaw, chipCount ? { ...options, spokenAmountUnit: 1, amountUnitConfirmed: true } : options);
   const amount = parsedAmount === null
     ? null
     : applyNumericPunctuationSafety(parsedAmount, transcript, options);

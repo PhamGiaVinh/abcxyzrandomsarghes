@@ -26,6 +26,8 @@ export const TRACKER_VOICE_GEMINI_TRANSCRIBE_VOCABULARY = [
   "K bích K cơ", "9 bích 9 rô",
   "ghế 8 cầm K bích K cơ", "ghế 8 có K bích K cơ", "ghế 9 cầm Q rô Q tép",
   "flop K bích 9 cơ 5 rô", "flop năm bích bảy cơ hai tép", "turn hai rô", "river át tép",
+  "river át bích", "turn át bích", "turn át tép", "át bích", "át tép", "át chuồn",
+  "seat three bet 1000 chip", "kết thúc ván",
 ] as const;
 
 export function parseGeminiTranscribeLanguageProfile(value: unknown): GeminiTranscribeLanguageProfile | null {

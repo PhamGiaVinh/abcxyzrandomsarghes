@@ -10,7 +10,9 @@ describe("Voice Finish grammar", () => {
     });
     expect(parseVoiceFinishCommand("kết thúc hand ngay")).toBeNull();
     expect(parseVoiceFinishCommand("xin kết thúc hand")).toBeNull();
-    expect(parseVoiceFinishCommand("kết thúc ván")).toBeNull();
+    expect(parseVoiceFinishCommand("kết thúc ván")).toMatchObject({ normalizedTranscript: "ket thuc van" });
+    expect(parseVoiceFinishCommand("chưa kết thúc ván")).toBeNull();
+    expect(routeTrackerVoiceIntent("kết thúc ván", "river_action")).toEqual({ ok: false, code: "wrong_workflow" });
   });
 
   it("runs Finish beside every other grammar and only permits submit_ready", () => {

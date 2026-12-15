@@ -182,3 +182,9 @@ describe("Tracker Voice browser and Edge parser parity", () => {
     expect(resolveVoiceProposal(parseVoiceCommand(transcript),{...context,syncBlocked:true})).toMatchObject({ok:false,code:'sync_blocked'});
   });
 });
+
+it.each(["hai nghìn năm trăm", "2 nghìn 500"])("keeps the hundreds in %s on both paths", (amount) => {
+  const text = "Ghế năm raise " + amount + ".";
+  expect(browserShape(text, {})).toMatchObject({ amount: 2500, spokenSeatNumber: 5 });
+  expect(serverShape(text, {})).toEqual(browserShape(text, {}));
+});

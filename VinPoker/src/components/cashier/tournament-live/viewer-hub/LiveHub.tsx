@@ -1,3 +1,5 @@
+import "@/components/tracker/lotus/lotusViewer.css";
+import '@/components/tracker/lotus/lotusPreview.css';
 import { useTournamentTableAppearance } from "@/components/tracker/useTournamentTableAppearance";
 // Public "Live Poker Event Hub" shell (Viewer Event Hub).
 // Composes the hub header + stats bar around the spectator content. Presentational
@@ -152,7 +154,7 @@ function LiveHubContent({
   const isMobile = useIsMobile();
   const [orientation, setOrientation] = useState<Orientation | null>(null);
   const effectiveOrientation: Orientation = orientation ?? (isMobile ? "portrait" : "landscape");
-  const viewerOrientation = orientation ?? undefined;
+  const viewerOrientation = FEATURES.spectatorLotusTable ? "landscape" : orientation ?? undefined;
 
   // Event-tabs: which felt (if any) the viewer is actively watching. null → tabs.
   // Seeded synchronously from a deep-linked hand so it opens its replay
@@ -194,7 +196,7 @@ function LiveHubContent({
         <LiveTablesMap tables={displayedTables} activeTableId={featuredTableId} onSelect={setSelectedTableId} />
         <FeaturedTableCard
           badge={t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-          headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
+          headerAction={!FEATURES.spectatorLotusTable && <div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
         >
           {viewer}
         </FeaturedTableCard>
@@ -253,7 +255,7 @@ function LiveHubContent({
           </button>
           <FeaturedTableCard
             badge={watch.kind === "replay" ? t("liveHub.watch.replay", "PHÁT LẠI VÁN") : t("liveHub.featured.badge", "TRỰC TIẾP • BÀN ĐANG DIỄN RA")}
-            headerAction={<div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
+            headerAction={!FEATURES.spectatorLotusTable && <div className="flex flex-wrap gap-2"><TrackerCardStyleToggle /><OrientationToggle value={effectiveOrientation} onChange={setOrientation} /></div>}
           >
             {watchViewer}
           </FeaturedTableCard>
@@ -304,10 +306,10 @@ function LiveHubContent({
 
   const RPT_TAB_TRIGGER =
     "min-h-11 min-w-[7.5rem] flex-1 shrink-0 snap-start rounded-none border-b-2 border-transparent bg-transparent px-3 text-xs font-bold text-muted-foreground shadow-none transition data-[state=active]:border-[hsl(var(--viewer-neon))] data-[state=active]:bg-[hsl(var(--viewer-neon)_/_0.08)] data-[state=active]:text-[hsl(var(--viewer-neon))] data-[state=active]:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-w-0 sm:px-4 sm:text-sm";
-  const panelValue = realtimeEnabled && activeTab === "photos" ? "updates" : viewerTabToPanel(activeTab);
+  const panelValue = !realtimeEnabled && activeTab === "ranking" ? "prizes" : realtimeEnabled && activeTab === "photos" ? "updates" : viewerTabToPanel(activeTab);
 
   return (
-    <div data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
+    <div data-lotus-viewer={FEATURES.spectatorLotusTable || undefined} data-testid="viewer-rpt-shell" data-viewer-shell="rpt" className="min-w-0 space-y-3 animate-in fade-in-0 duration-500 motion-reduce:animate-none sm:space-y-4">
       <LiveHubHeader
         title={title}
         clubName={clubName}
@@ -323,10 +325,10 @@ function LiveHubContent({
         onShare={onShare}
       />
       <LiveStatsBar prizePool={prizePool} playersRemaining={playersRemaining} chipLeader={rptChipLeader} rpt />
-      <div className="flex flex-wrap justify-end gap-2">
+      {!FEATURES.spectatorLotusTable && <div className="flex flex-wrap justify-end gap-2">
         <TrackerCardStyleToggle />
         {watch && <OrientationToggle value={effectiveOrientation} onChange={setOrientation} />}
-      </div>
+      </div>}
       {realtimeEnabled && networkError && publicSnapshot?.access !== "revoked" && (
         <div role="status" className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
           Mất kết nối tạm thời — đang giữ dữ liệu đã xác nhận gần nhất.
@@ -398,11 +400,12 @@ function LiveHubContent({
           <div className="sticky top-[env(safe-area-inset-top)] z-30 -mx-3 border-y border-border/45 bg-background/88 px-3 backdrop-blur-xl sm:-mx-1 sm:rounded-2xl sm:border sm:px-1">
             <div className="relative after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-8 after:bg-gradient-to-l after:from-background after:to-transparent sm:after:hidden">
               <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                <TabsList className="inline-flex h-12 w-max min-w-full snap-x snap-mandatory justify-start gap-0 bg-transparent p-0 [&>[role=tab]]:flex-1">
+                <TabsList data-live-tabs={realtimeEnabled || undefined} className="inline-flex h-12 w-max min-w-full snap-x snap-mandatory justify-start gap-0 bg-transparent p-0 [&>[role=tab]]:flex-1">
                   {realtimeEnabled ? <>
                     <TabsTrigger value="updates" className={RPT_TAB_TRIGGER}><Activity className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.updates", "Cập nhật")}</TabsTrigger>
                     <TabsTrigger value="history" className={RPT_TAB_TRIGGER}><Radio className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.tablesLive", "Bàn LIVE")}</TabsTrigger>
-                    <TabsTrigger value="prizes" className={RPT_TAB_TRIGGER}><Crown className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.prizes", "Giải thưởng")}</TabsTrigger>
+                    <TabsTrigger value="ranking" className={RPT_TAB_TRIGGER}><Crown className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.ranking", "Xếp hạng")}</TabsTrigger>
+                    <TabsTrigger value="prizes" className={RPT_TAB_TRIGGER}><Trophy className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.prizes", "Giải thưởng")}</TabsTrigger>
                     <TabsTrigger value="structure" className={RPT_TAB_TRIGGER}><Layers3 className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.structure", "Cấu trúc")}</TabsTrigger>
                   </> : <>
                     <TabsTrigger value="updates" className={RPT_TAB_TRIGGER}><Activity className="mr-1.5 h-4 w-4" aria-hidden="true" />{t("liveHub.tabs.updates", "Cập nhật")}</TabsTrigger>
@@ -474,15 +477,17 @@ function LiveHubContent({
             </div>}
           </TabsContent>
 
-          <TabsContent value="prizes" className="mt-3 focus-visible:outline-none sm:mt-4">
-            {realtimeEnabled ? (
-              <div className="grid min-w-0 gap-4 xl:grid-cols-2 xl:items-start">
+          {realtimeEnabled && <TabsContent value="ranking" className="mt-3">
                 <RealtimeRankingPanel
                   rows={publicSnapshot?.sections.ranking?.items ?? []}
                   bigBlind={publicSnapshot?.sections.ranking?.bigBlind ?? null}
                   freshness={publicSnapshot?.sections.ranking?.freshness}
                   loading={publicSnapshotLoading}
                 />
+          </TabsContent>}
+          <TabsContent value="prizes" className="mt-3 focus-visible:outline-none sm:mt-4">
+            {realtimeEnabled ? (
+              <div>
                 <RealtimePayoutPanel
                   rows={publicSnapshot?.sections.payout?.items ?? []}
                   freshness={publicSnapshot?.sections.payout?.freshness}

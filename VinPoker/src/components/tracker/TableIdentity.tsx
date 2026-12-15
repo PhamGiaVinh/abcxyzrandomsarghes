@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatViewerChipCompact } from '@/lib/tracker-poker/viewerAmounts';
 
-export function TableLogo({ url }: { url?: string | null }) {
+export function TableLogo({ url, wordmark }: { url?: string | null; wordmark?: string }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return <div className="table-center-logo" aria-hidden="true">
-    {url && failedUrl !== url ? <img src={url} alt="" onError={() => setFailedUrl(url)} /> : <span>VBacker</span>}
+    {url && failedUrl !== url && <img src={url} alt="" onError={() => setFailedUrl(url)} />}
+    {(wordmark || !url || failedUrl === url) && <span>{wordmark ?? 'VBacker'}</span>}
   </div>;
 }
 

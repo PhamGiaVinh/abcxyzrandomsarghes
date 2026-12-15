@@ -31,6 +31,12 @@ beforeEach(() => { vi.mocked(supabase.rpc).mockReset(); vi.mocked(supabase.from)
 const hook = { actions: [], syncPhase: "idle", tableId: "table" } as unknown as StandaloneHandInput;
 const props = { hook, header: null, orphan: null, progress: null, felt: <p>Bàn</p>, board: null, voice: <p>Voice mounted</p>, guided: <p>Manual writer</p>, log: null };
 describe("Dealer tablet modes", () => {
+  it("keeps both posts and betting actions off the felt footer",()=>{
+    const actions = ["post_sb","post_ante","post_bb","call"].map((action_type,i)=>({action_type,seat_number:i+1,amount:200}));
+    render(<DealerTabletLayout {...props} trackerAllowed hook={{...hook,handStarted:true,actions} as unknown as StandaloneHandInput}/>);
+    expect(screen.queryByText(/post_/)).toBeNull();
+    expect(screen.queryByText(/G4 · call/)).toBeNull();
+  });
   it("does not mount any writer when Floor permission is absent", () => {
     render(<DealerTabletLayout {...props} trackerAllowed={false} />);
     expect(screen.getByRole("button", { name: "Tracker" }).hasAttribute("disabled")).toBe(true);
@@ -48,7 +54,7 @@ describe("Dealer tablet modes", () => {
     rerender(<DealerTabletLayout {...props} trackerAllowed={false} />);
     expect(screen.queryByText("Voice mounted")).toBeNull();
   });
-  it("switches recording modes without hiding manual actions or replacing the turn clock", () => {
+  it("switches recording modes without hiding manual actions or showing a clock", () => {
     const turn: StandaloneHandInput = {
       ...hook, handStarted: true, showActionStep: true,
       engineActor: {
@@ -58,16 +64,13 @@ describe("Dealer tablet modes", () => {
       playerName: () => "Test 4", handId: "hand", currentStreet: "flop",
     };
     render(<DealerTabletLayout {...props} hook={turn} trackerAllowed />);
-    fireEvent.click(screen.getByRole("button", { name: "Tạm dừng" }));
-    const paused = screen.getByRole("button", { name: "Tiếp tục" });
+    expect(screen.queryByText("Reset")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Mic + tay" }));
     expect(screen.getByText("Voice mounted")).toBeVisible();
     expect(screen.getByText("Manual writer")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Tiếp tục" })).toBe(paused);
     fireEvent.click(screen.getByRole("button", { name: "Chỉ nhập tay" }));
     expect(screen.queryByText("Voice mounted")).toBeNull();
-    expect(screen.getByRole("timer")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Tiếp tục" })).toBe(paused);
+    expect(screen.queryByRole("timer")).toBeNull();
   });
   it("keeps Floor reporting separate from Voice in manual mode and uses the roster name for the clock", () => {
     const activeHook = {
@@ -85,7 +88,7 @@ describe("Dealer tablet modes", () => {
     } as StandaloneHandInput;
     render(<DealerTabletLayout {...props} hook={activeHook} trackerAllowed floorAlertsEnabled />);
     expect(screen.getByText("Ghế 1 · Test 1")).toBeTruthy();
-    expect(screen.getByText(/Action trước khi tải lại không nằm trong Hoàn tác cục bộ/)).toBeTruthy();
+    expect(screen.getByText(/Chưa có bước để hoàn tác/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gọi Floor" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Vấn đề hiển thị" })).toBeTruthy();
     expect(screen.queryByText("Voice mounted")).toBeNull();

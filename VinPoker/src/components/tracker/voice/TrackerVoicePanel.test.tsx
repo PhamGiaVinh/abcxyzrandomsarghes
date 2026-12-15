@@ -269,6 +269,33 @@ describe("TrackerVoicePanel", () => {
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
   });
 
+  it.each(["raise 400", "seat three raise 400"])("uses the verified tablet turn once for %s", async (text) => {
+    const hook = hookFixture();
+    const provider = new MockRealtimeTranscriptionProvider();
+    const handleVoiceAction = vi.fn(async () => true);
+    const validate = vi.fn(async () => ({ ...validatedReceipt, turn_assist: true, execution_mode: "assist" as const }));
+    render(<TrackerVoicePanel compact confirmOnly turnAssist
+      hook={{ ...hook, handleVoiceAction,
+        actorPlayer: { ...hook.actorPlayer!, current_bet: 0 },
+        actorViewData: { ...hook.actorViewData!, toCall: 200, minRaiseTo: 400 } }}
+      providerOverride={provider}
+      runtimeOverride={{ ...handsFreeRuntimeFixture, config: { ...handsFreeRuntimeFixture.config, amount_unit_confirmed: true } }}
+      validateEventOverride={validate} />);
+    await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
+    act(() => provider.emit("seat four raise 400", { final: true, id: "wrong" }));
+    await screen.findByText(/Đang tới Ghế 3/);
+    expect(validate).not.toHaveBeenCalled();
+    act(() => provider.emit(text, { final: true, id: "valid" }));
+    await screen.findByRole("timer");
+    expect(validate).toHaveBeenCalledWith(expect.objectContaining({ turnAssist: true, finalTranscript: text }));
+    expect(handleVoiceAction).not.toHaveBeenCalled();
+    await waitFor(() => expect(handleVoiceAction).toHaveBeenCalledOnce());
+    expect(handleVoiceAction).toHaveBeenCalledWith(
+      expect.objectContaining({ canonicalAction: "raise", betToTotal: 400, currentActorSeatNumber: 3 }),
+      expect.objectContaining({ turnAssist: true }),
+    );
+  });
+
   it("auto-commits a validated Assist action after the visible 1.8-second countdown", async () => {
     expect(ACTION_AUTO_COMMIT_MS).toBe(1_800);
     const provider = new MockRealtimeTranscriptionProvider();
@@ -368,7 +395,7 @@ describe("TrackerVoicePanel", () => {
     expect(handleVoiceAction).not.toHaveBeenCalled();
   });
 
-  it("auto-commits a validated Board through the existing atomic writer", async () => {
+  it.each([false, true])("auto-commits a validated Board through the existing atomic writer (tablet %s)", async (tablet) => {
     const provider = new MockRealtimeTranscriptionProvider();
     const applyVoiceBoardReceipt = vi.fn(() => true);
     const commitBoardOverride = vi.fn(async (_input: Parameters<NonNullable<VoicePanelProps["commitBoardOverride"]>>[0]) => ({
@@ -394,23 +421,28 @@ describe("TrackerVoicePanel", () => {
     } as StandaloneHandInput;
     render(
       <TrackerVoicePanel
-        hook={hook}
+        compact={tablet} confirmOnly={tablet} turnAssist={tablet} hook={hook}
         providerOverride={provider}
-        runtimeOverride={handsFreeRuntimeFixture}
+        runtimeOverride={{...handsFreeRuntimeFixture, config:{...handsFreeRuntimeFixture.config, amount_unit_confirmed:true}}}
         validateEventOverride={vi.fn(async () => ({
-          ...validatedReceipt,
+          ...validatedReceipt, turn_assist: tablet,
           execution_mode: "assist" as const,
           voice_event_id: "voice-board-auto",
         }))}
         commitBoardOverride={commitBoardOverride}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "assist" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
-    await screen.findByText("Microphone đã kết nối");
+    if (!tablet) {
+      fireEvent.click(screen.getByRole("button", { name: "assist" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
+      await screen.findByText("Microphone đã kết nối");
+    } else {
+      await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
+    }
     act(() => provider.emit("flop át cơ năm bích hai rô", { final: true, id: "board-auto" }));
 
     await waitFor(() => expect(commitBoardOverride).toHaveBeenCalledOnce());
+    expect(commitBoardOverride.mock.calls[0][0].autoBoardVersion).toBe(tablet ? validatedReceipt.state_version : undefined);
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
     expect(screen.queryByRole("button", { name: "Xác nhận Flop" })).not.toBeInTheDocument();
   });
@@ -674,10 +706,55 @@ describe("TrackerVoicePanel", () => {
     expect(screen.queryByTestId("voice-private-hole-cards-proposal")).not.toBeInTheDocument();
   });
 
-  it("keeps Finish as a server summary until one Dealer touch confirms it", async () => {
+  it("publishes each eligible showdown pair before finish and never includes another draft", async () => {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const runtime = {...runtimeFixture, config: {...runtimeFixture.config, amount_unit_confirmed: true, server_auto_allowed: true}};
+    const setPlayerHoleCards = vi.fn();
+    const revealVoiceShowdown = vi.fn(async (_id: string, _cards: string[]) => true);
+    const hook = {...hookFixture(), revealVoiceShowdown, currentStreet: "showdown", workflowState: "showdown_input",
+      showActionStep: false, setPlayerHoleCards, playerHoleCards: {}, muckedPlayerIds: new Set(["p4"]),
+      communityCards: ["2d","3d","4d","5d","6d"],
+      buttonSeat: 2, players: [3,4,5,6].map(n => ({player_id: "p"+n, seat_number: n, is_folded: n === 5})),
+    } as unknown as StandaloneHandInput;
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook} providerOverride={provider} runtimeOverride={runtime}/>);
+    await screen.findByText(/Microphone đã kết nối/, {selector:"summary"});
+    expect(screen.getByText(/Ghế 3 · Đọc hai lá/)).toBeInTheDocument();
+    for (const text of ["ghế 4 át bích K cơ", "ghế 5 át bích K cơ", "ghế 3 hai rô K cơ"]) {
+      await act(async () => { provider.emit(text, {final:true,id:text}); });
+      expect(setPlayerHoleCards).not.toHaveBeenCalled();
+    }
+    act(() => provider.emit("át bích K cơ", {final:true,id:"first-reveal"}));
+    await waitFor(() => expect(setPlayerHoleCards).toHaveBeenCalledTimes(1));
+    expect(revealVoiceShowdown.mock.calls).toEqual([["p3", ["As","Kh"]]]);
+    const update = setPlayerHoleCards.mock.calls[0][0];
+    expect(update({})).toEqual({p3:["As","Kh"]});
+    expect(update({p3:["Ac",null]})).toEqual({p3:["Ac",null]});
+    expect(update({p2:["As","Jh"]})).toEqual({p2:["As","Jh"]});
+    act(() => provider.emit("ghế 6 át tép K rô", {final:true,id:"explicit-seat"}));
+    await waitFor(() => expect(setPlayerHoleCards).toHaveBeenCalledTimes(2));
+    expect(revealVoiceShowdown.mock.calls[1]).toEqual(["p6", ["Ac","Kd"]]);
+    expect(setPlayerHoleCards.mock.calls[1][0]({})).toEqual({p6:["Ac","Kd"]});
+  });
+
+  it("rejects a wrong numbered hand and starts the displayed setup from live mic", async () => {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const requestVoiceStart = vi.fn();
+    const hook = {...hookFixture(),handId:null,handNumber:7,handStarted:false,requestVoiceStart};
+    const runtime = {...runtimeFixture,active_hand:null,config:{...runtimeFixture.config,amount_unit_confirmed:true,server_auto_allowed:true}};
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook} providerOverride={provider} runtimeOverride={runtime}/>);
+    await screen.findByText(/Microphone đã kết nối/, {selector:"summary"});
+    await act(async()=>{provider.emit("bắt đầu hand số 8",{final:true,id:"wrong"});});
+    expect(requestVoiceStart).not.toHaveBeenCalled();
+    act(()=>provider.emit("bắt đầu hand số 7",{final:true,id:"start"}));
+    await waitFor(()=>expect(requestVoiceStart).toHaveBeenCalledWith(7));
+  });
+
+  it.each(["manual", "spoken", "paired"])("commits Finish once with %s confirmation", async (variant) => {
+    const spoken = variant !== "manual";
     const provider = new MockRealtimeTranscriptionProvider();
     const runtime: TrackerVoiceRuntimeContext = {
       ...runtimeFixture,
+      config: {...runtimeFixture.config, amount_unit_confirmed: spoken, server_auto_allowed: spoken},
       active_hand: { ...runtimeFixture.active_hand },
     };
     const applyVoiceFinishReceipt = vi.fn(async () => true);
@@ -708,16 +785,23 @@ describe("TrackerVoicePanel", () => {
         hand_id: "hand-1",
       };
     });
+    let acknowledge!: (ok: boolean) => void;
+    const revealVoiceShowdown = vi.fn(() => new Promise<boolean>(resolve => { acknowledge = resolve; }));
     const hook = {
       ...hookFixture(),
+      players: [{player_id:"p3", seat_number:3, is_folded:false}],
+      playerHoleCards: {}, muckedPlayerIds: new Set<string>(),
+      communityCards: ["2d","3d","4d","5d","6d"],
+      revealVoiceShowdown, setPlayerHoleCards: vi.fn(),
       currentStreet: "showdown",
-      workflowState: "submit_ready",
+      handNumber: 1,
+      workflowState: spoken ? "showdown_input" : "submit_ready",
       showActionStep: false,
       applyVoiceFinishReceipt,
-    } as StandaloneHandInput;
+    } as unknown as StandaloneHandInput;
     render(
       <TrackerVoicePanel
-        hook={hook}
+        compact={spoken} turnAssist={spoken} confirmOnly={spoken} hook={hook}
         providerOverride={provider}
         runtimeOverride={runtime}
         prepareFinishOverride={prepareFinishOverride}
@@ -725,23 +809,32 @@ describe("TrackerVoicePanel", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "assist" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
-    await screen.findByText("Microphone đã kết nối");
-    act(() => provider.emit("kết thúc hand", { final: true, id: "finish-final" }));
+    if (spoken) {
+      await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
+      act(() => provider.emit("ghế 3 J bích Q bích", {final:true, id:"last-reveal"}));
+      await waitFor(() => expect(revealVoiceShowdown).toHaveBeenCalledWith("p3", ["Js","Qs"]));
+      await act(async () => { provider.emit(variant === "paired" ? "kết thúc ván số 1, bắt đầu hand số 2" : "kết thúc ván", { final: true, id: "finish-spoken" }); });
+      expect(prepareFinishOverride).not.toHaveBeenCalled();
+      await act(async () => { acknowledge(true); });
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: "assist" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
+      await screen.findByText("Microphone đã kết nối");
+      act(() => provider.emit("kết thúc hand", { final: true, id: "finish-final" }));
 
-    expect(await screen.findByTestId("voice-finish-proposal")).toBeInTheDocument();
-    expect(screen.getByText("CHƯA LƯU HAND")).toBeInTheDocument();
-    expect(screen.getByText(/Ending stack: Ghế 3 20\.000/)).toBeInTheDocument();
-    expect(commitFinishOverride).not.toHaveBeenCalled();
+      expect(await screen.findByTestId("voice-finish-proposal")).toBeInTheDocument();
+      expect(screen.getByText("CHƯA LƯU HAND")).toBeInTheDocument();
+      expect(screen.getByText(/Ending stack: Ghế 3 20\.000/)).toBeInTheDocument();
+      expect(commitFinishOverride).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "XÁC NHẬN LƯU HAND" }));
+      fireEvent.click(screen.getByRole("button", { name: "XÁC NHẬN LƯU HAND" }));
+    }
     await waitFor(() => expect(commitFinishOverride).toHaveBeenCalledOnce());
     expect(commitFinishOverride.mock.calls[0][0].canonicalRequest).toMatchObject({
       intentDomain: "finish_hand",
       payload: { settlementOrigin: "engine_showdown", settlementDigest: "b".repeat(64) },
     });
-    expect(applyVoiceFinishReceipt).toHaveBeenCalledWith(expect.objectContaining({ hand_id: "hand-1" }));
+    expect(applyVoiceFinishReceipt).toHaveBeenCalledWith(expect.objectContaining({ hand_id: "hand-1" }), ...(variant === "paired" ? [2] : []));
   });
 
   it("keys each diagnostic proposal to its own final transcript", async () => {
@@ -797,6 +890,19 @@ describe("TrackerVoicePanel", () => {
     );
     act(() => provider.emit("call", { final: true }));
     expect(await screen.findByText("Chưa xác định được người đang tới lượt.")).toBeInTheDocument();
+  });
+
+  it("starts once on entering tablet mic mode and stops on exit", async () => {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const connect = vi.spyOn(provider, "connect");
+    const disconnect = vi.spyOn(provider, "disconnect");
+    const panel = <TrackerVoicePanel compact confirmOnly hook={hookFixture()} providerOverride={provider} runtimeOverride={runtimeFixture} />;
+    const view = render(panel);
+    await waitFor(() => expect(connect).toHaveBeenCalledOnce());
+    view.rerender(panel);
+    expect(connect).toHaveBeenCalledOnce();
+    view.unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
   });
 
   it("disconnects the provider on unmount", async () => {
@@ -1037,13 +1143,17 @@ describe("TrackerVoicePanel", () => {
 
   it("shows the live RMS meter and enables the bounded iPad mic test", async () => {
     const provider = new MockRealtimeTranscriptionProvider();
-    renderPanel(hookFixture(), provider);
+    const validate = vi.fn();
+    renderPanel(hookFixture(), provider,validate);
     expect(screen.getByRole("button", { name: "Kiểm tra mic 30 giây" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Cho phép microphone" }));
     await screen.findByText("Microphone đã kết nối");
     act(() => provider.emitLevel(0.4));
     expect(screen.getByRole("meter", { name: "Mức tín hiệu microphone" })).toHaveAttribute("aria-valuenow", "40");
     fireEvent.click(screen.getByRole("button", { name: "Kiểm tra mic 30 giây" }));
+    act(()=>provider.emit("Ghế năm raise hai nghìn năm trăm",{final:true,id:"trial"}));
+    expect(await screen.findByText(/2.500 · Chỉ thử/)).toBeInTheDocument();
+    expect(validate).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /Đang test 30s/ })).toBeDisabled();
     expect(screen.getByText("30s")).toBeInTheDocument();
   });

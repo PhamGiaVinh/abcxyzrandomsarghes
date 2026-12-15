@@ -69,8 +69,6 @@
 .tracker-unified[data-tracker-table='portrait'][data-has-clock] .tracker-felt-center { display: contents; }
 .tracker-unified[data-tracker-table='portrait'][data-has-clock] .tracker-center-readout { position: absolute; left: 50%; top: var(--center-top); width: var(--center-width); transform: translate(-50%,-50%); }
 .tracker-unified[data-tracker-table='portrait'] .tracker-board-clock { position: absolute; z-index: 11; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); margin: 0; }
-.tracker-unified .tracker-chip-column { transform: scale(1.22,.70); transform-origin: bottom center; }
-.tracker-chip-column > span::after { content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px dashed #fff1ba; box-shadow: inset 0 0 0 1px #6a4726; }
 .tracker-unified [data-testid='board-cards'] > * { filter: drop-shadow(0 2px 1px #04150d99); }
 .tracker-unified [data-testid='felt-v'] { display: none; }
 .tracker-action-dock { background: linear-gradient(165deg,#292d2e,#181d1e); border-color: #4b5050; }

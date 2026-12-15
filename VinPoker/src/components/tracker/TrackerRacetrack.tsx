@@ -26,6 +26,7 @@ import {
   isRedCard,
 } from './constants';
 import { PokerCard, CardBack } from '@/components/cashier/tournament-live/PokerVisuals';
+import { LotusBetChip, LotusSeal } from './lotus/LotusArtwork';
 import { ChipStack } from '@/components/cashier/tournament-live/ChipStack';
 import type { SeatVM, TrackerRacetrackProps } from './types';
 import { useTrackerCardStyle } from './TrackerCardStyle';
@@ -177,9 +178,9 @@ function Seat({
       {...(onTap ? { role: 'button', tabIndex: 0, 'aria-label': `${seatLabel} · ${seat.name || t('liveHub.felt.empty', 'trống')}`, 'aria-pressed': isActing,
         onClick: onTap, onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onTap(); } } } : {})}>
       <div className="tracker-seat" style={podStyle}>
-        {seat.isEmpty ? <div className="tracker-seat-plate flex min-h-11 items-center justify-center gap-1 border-dashed text-[10px]">{seatLabel}{isDealerButton && <b className="rounded-full bg-amber-300 px-1 text-black">D</b>}</div> : <>
+        {seat.isEmpty ? <div className="tracker-seat-plate flex min-h-11 items-center justify-center gap-1 border-dashed text-[10px]">{seatLabel}</div> : <>
           <PlayerSeatPortrait name={seat.name} photo={seat.avatarUrl} seat={seat.seatNumber} style={avatarStyle}>
-            <div className="tracker-seat-position"><PositionBadge position={isDealerButton ? undefined : seat.position} />{isDealerButton && <b aria-label="Dealer">D</b>}</div>
+            <div className="tracker-seat-position"><PositionBadge position={isDealerButton ? undefined : seat.position} /></div>
           </PlayerSeatPortrait>
           <div className="tracker-seat-cards" data-revealed={!!showHoleCards && !seat.isMucked && !!seat.holeCards?.some(Boolean)}><HoleCards seat={seat} showFaces={showHoleCards} cardStyle={holeCardStyle} /></div>
           <PlayerSeatPlate seat={seat.seatNumber} name={seat.name} title={`${seat.name} · ${formatChips(seat.stack)} · ${toBB(seat.stack, bigBlind)} BB`}>
@@ -530,7 +531,7 @@ export function TrackerRacetrack({
         <div className="tracker-center-readout">
         {unified ? <>
           <TableLogo url={appearance?.logoUrl} />
-          <TablePot total={formatChips(pot)} layers={potBreakdown?.pots} formatAmount={formatChips} />
+          <TablePot lotus total={formatChips(pot)} layers={potBreakdown?.pots} formatAmount={formatChips} />
         </> : <>
         <div
           className={`text-[10px] uppercase tracking-[0.16em] ${
@@ -569,7 +570,7 @@ export function TrackerRacetrack({
         )}
         </>}
         <div data-testid="board-cards" className="mx-auto mt-2.5 flex w-fit justify-center gap-1.5">
-          {(unified ? Array.from({ length: 5 }, (_, i) => boardCards[i]) : boardCards).map((card, i) =>
+          {boardCards.filter(Boolean).map((card, i) =>
             rich || unified ? (
               <PokerCard key={i} card={card || null} size="md" style={unified ? sharedSizes.board : boardCardStyle} />
             ) : (
@@ -598,11 +599,11 @@ export function TrackerRacetrack({
               className="absolute z-[4] -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${puck.left}%`, top: `${puck.top}%` }}
             >
-              <ChipStack
+              {unified ? <span className="input-lotus-bet"><LotusBetChip/>{formatStack(seat.committed)}</span> : <ChipStack
                 label={unified ? formatStack(seat.committed) : formatChips(seat.committed)}
                 allIn={!!seat.isAllIn}
                 sizeStyle={{ width: '15px', fontSize: '9px' }}
-              />
+              />}
             </div>
           );
         }
@@ -622,6 +623,17 @@ export function TrackerRacetrack({
         );
       })}
 
+      {unified && seats.map(seat => {
+        if (seat.seatNumber !== dealerSeatNumber) return null;
+        const anchor = seatAnchor(seat.seatNumber);
+        if (!anchor) return null;
+        const dx = anchor.left - 50;
+        const dy = anchor.top - 50;
+        const topRow = Math.abs(dy) > Math.abs(dx);
+        return <span key="dealer" className="input-lotus-button" role="img" aria-label={`Dealer · Ghế ${seat.seatNumber}`}
+          style={{ left: (anchor.left + (topRow ? 6 : -Math.sign(dx)*12))+'%',
+            top: (anchor.top + (topRow ? -Math.sign(dy)*19 : -6))+'%' }}><LotusSeal/></span>;
+      })}
       {/* Seats */}
       {seats.map((seat) => (
         <Seat

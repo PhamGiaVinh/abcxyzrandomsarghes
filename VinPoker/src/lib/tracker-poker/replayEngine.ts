@@ -76,6 +76,7 @@ export interface ReplayHand {
 }
 
 export interface ReplayFrame {
+  spectatorProgress?: import('./spectatorTimeline').SpectatorProgress;
   /** Playback-only cues supplied by the transport after blind setup. */
   dealHoleCards?: boolean;
   holeCardsDealt?: boolean;

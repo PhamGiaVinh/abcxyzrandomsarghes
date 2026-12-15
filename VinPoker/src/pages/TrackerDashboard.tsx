@@ -1,3 +1,4 @@
+import "@/components/tracker/varianceOps.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -179,7 +180,7 @@ export default function TrackerDashboard() {
   }
 
   return (
-    <div className="container mx-auto p-3 md:p-6">
+    <div className="variance-ops container mx-auto p-3 md:p-6">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500/15 text-emerald-400 rounded-md text-xs font-bold border border-emerald-500/30">

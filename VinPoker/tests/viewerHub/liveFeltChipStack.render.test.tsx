@@ -113,16 +113,16 @@ describe("LiveFelt committed-bet chip stack (viewerLayout)", () => {
     expect(stackCount(renderToStaticMarkup(<LiveFelt seats={s} {...baseProps} portrait viewerLayout />))).toBe(2);
   });
 
-  it("all-in stack is RED (#d33), a regular stack is GOLD (#f5b340)", () => {
+  it("uses Lotus chips for all-in and regular bets", () => {
     const allin = renderToStaticMarkup(
       <LiveFelt seats={[seat({ player_id: "a", seat_number: 1, is_all_in: true, current_bet: 5_000_000 })]} {...baseProps} portrait viewerLayout />
     ).toLowerCase();
-    expect(allin).toContain("#d33");
-    expect(allin).not.toContain("#f5b340");
+    expect(allin).toContain("chip-25k.webp");
+    expect(allin).not.toContain("chip-100.webp");
     const reg = renderToStaticMarkup(
       <LiveFelt seats={[seat({ player_id: "a", seat_number: 1, current_bet: 200000 })]} {...baseProps} portrait viewerLayout />
     ).toLowerCase();
-    expect(reg).toContain("#f5b340");
+    expect(reg).toContain("chip-100.webp");
   });
 
   it("the amount label is real text; the decorative discs are aria-hidden", () => {

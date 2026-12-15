@@ -1,3 +1,4 @@
+import {LotusTable} from '@/components/tracker/lotus/LotusTable';
 import { TableLogo, TableBlinds } from '@/components/tracker/TableIdentity';
 import { tableAppearanceStyle, type TableAppearance } from '@/components/tracker/tableAppearance';
 // Presentational poker felt for the Tournament Live tracker.
@@ -224,6 +225,9 @@ const GEO_COMPACT_PORTRAIT = {
 };
 
 export interface LiveFeltProps {
+  spectatorProgress?: import('@/lib/tracker-poker/spectatorTimeline').SpectatorProgress;
+  skin?: "classic" | "lotus";
+  onAmountClick?: () => void;
   /** Active seats already positioned for the table on view. */
   seats: SeatInfo[];
   /** The most recent actor — gets the gold spotlight ring. */
@@ -238,6 +242,7 @@ export interface LiveFeltProps {
   multiTableUnresolved: boolean;
   handNumber: number | null;
   /** Latest action for the bottom rail (null = no actions yet). */
+  checkCue?: { key:string; seat:number };
   latestAction: ActionLog | null;
   formatBB: (n: number) => string | null;
   /** Spectator projection: every gameplay amount is rendered as BB only. */
@@ -362,7 +367,8 @@ export interface LiveFeltProps {
   hideHoleCards?: boolean;
 }
 
-export function LiveFelt({
+export function LiveFelt(props: LiveFeltProps) {
+ const {
   seats,
   lastActorId,
   toActId = null,
@@ -405,7 +411,7 @@ export function LiveFelt({
   dealSound = false,
   hideUnrecordedHoleCards = false,
   hideHoleCards = false,
-}: LiveFeltProps) {
+} = props;
   const { t } = useTranslation();
   const unified = !!useTrackerCardStyle();
   const layout = useTrackerTableLayout(portraitProp);
@@ -435,7 +441,9 @@ export function LiveFelt({
   const displayedStack = (seat: SeatInfo): number => {
     if (!viewerLayout || !showdownPresentation?.enabled || seat.payout_starting_stack == null
       || !Number.isFinite(seat.payout_starting_stack) || seat.payout_starting_stack < 0) return seat.chip_count;
-    const completedCount = settlementPayoutPhase === "pot_award"
+    const completedCount = props.spectatorProgress?.kind === "result"
+      ? (props.spectatorProgress.potIndex ?? 0) + (props.spectatorProgress.elapsed >= 840 ? 1 : 0)
+      : settlementPayoutPhase === "pot_award"
       ? (replayRunoutPresentation?.potAwardIndex ?? 0) + (awardArrived ? 1 : 0)
       : settlementPayoutPhase === "static" || !replayRunoutPresentation
         ? showdownPresentation.potLayers.length : 0;
@@ -638,7 +646,8 @@ export function LiveFelt({
     ? (confirmedPots?.reduce((sum, pot) => sum + pot.amount, 0) === displayPot ? confirmedPots : undefined)
     : potBreakdown?.pots;
   const renderViewerPot = () => <TablePot total={potUnavailable ? "—" : formatGameplayAmount(displayPot)}
-    layers={potUnavailable ? undefined : visiblePotLayers} formatAmount={formatGameplayAmount}
+    compactTotal={props.skin === "lotus"}
+    layers={potUnavailable || props.skin === 'lotus' ? undefined : visiblePotLayers} formatAmount={formatGameplayAmount}
     onAmountClick={viewerAmountUnit ? toggleViewerAmountUnit : undefined}
     amountUnitLabel={viewerAmountUnit === "bb" ? "Chip" : "BB"} />;
   const visibleMainPot = visibleSettlementPotLayers.find(pot => pot.kind === "main");
@@ -720,6 +729,41 @@ export function LiveFelt({
     ro.observe(el);
     return () => ro.disconnect();
   }, [viewerLayout, portrait, unified, motionAspect, feltWrapRef, LANDSCAPE_DESIGN_W]);
+
+  if (props.skin === "lotus") {
+    // Blind posts and outstanding calls can create temporary contribution levels.
+    // Show separate pots only when a shorter all-in actually caps each layer.
+    const liveLayers = potBreakdown?.pots;
+    const cappedLayers = liveLayers && potBreakdown.totalPot === displayPot && liveLayers.every((pot, index) =>
+      index === 0 || liveLayers[index - 1].eligible_player_ids.some(id =>
+        !pot.eligible_player_ids.includes(id) && seats.some(seat => seat.player_id === id && seat.is_all_in)
+      )
+    ) ? liveLayers : undefined;
+    const lotusPotLayers = confirmedPots?.reduce((sum, pot) => sum + pot.amount, 0) === displayPot
+      ? confirmedPots : cappedLayers;
+    const lotusSeats = seats.map(seat => {
+      const index = revealOrder?.indexOf(seat.player_id) ?? -1;
+      return {
+        ...seat,
+        chip_count: displayedStack(seat),
+        hole_cards: index >= revealedCount && index >= 0 ? undefined : seat.hole_cards,
+        current_bet: settlementPayoutSequenceActive ? 0 : seat.current_bet,
+        display_committed_bet: settlementPayoutSequenceActive ? 0 : seat.display_committed_bet,
+      };
+    });
+    const winnerSeats = (!props.spectatorProgress || props.spectatorProgress.elapsed >= 840) && (settlementPayoutPhase === "static" || (settlementPayoutPhase === "pot_award" && awardArrived)) && showdownPresentation?.enabled
+      ? seats.filter(seat => showdownPresentation.potLayers[activePotLayerIndex]?.winnerPlayerIds.includes(seat.player_id)).map(seat => seat.seat_number)
+      : [];
+    return <LotusTable
+      data={{...props, onAmountClick: viewerAmountUnit ? toggleViewerAmountUnit : undefined, seats: lotusSeats}}
+      formatAmount={formatGameplayAmount}
+      pot={renderViewerPot()} showChips={!potUnavailable && displayPot > 0}
+      potLayers={potUnavailable ? undefined : lotusPotLayers}
+      winnerSeats={winnerSeats}
+      collectFrom={props.collectCommittedChips || settlementPayoutPhase === "pot_collect"
+        ? committedSeatStacks.map(({seat})=>seat.seat_number) : []}
+    />;
+  }
 
   return (
     <div

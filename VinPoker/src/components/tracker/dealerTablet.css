@@ -70,3 +70,15 @@
 }
 @media(max-width:600px) { .dealer-modebar { gap:8px; padding:8px; } .dealer-segment button { padding:0 12px; } .dealer-access { width:100%; order:3; } .dealer-shot-clock { padding:14px; } .dealer-table-region { padding:4px; } .dealer-floor-controls { grid-template-columns:1fr; } .dealer-floor-heading { flex-direction:column; } .dealer-floor-actions { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:340px) { .dealer-table-region .tracker-unified[data-tracker-table='portrait'] { aspect-ratio:13 / 25 !important; } }
+
+.dealer-repair,.dealer-recent,.dealer-turn{display:flex;gap:8px;flex-wrap:wrap}
+.dealer-recent span,.dealer-turn,.dealer-repair{border-radius:12px;padding:10px;background:#14241e;border:1px solid #355042;color:#e4f6e8}
+.dealer-recent span{font-size:13px}
+.dealer-turn{flex-direction:column;color:#ffda93;font-variant-numeric:tabular-nums}
+.dealer-repair{position:sticky;bottom:env(safe-area-inset-bottom,0);z-index:5}
+.dealer-repair button{flex:1;min-height:48px}
+.dealer-control-region button:not(.dealer-voice-region button){min-height:48px}
+@media(min-width:960px) and (orientation:landscape){
+ .dealer-cockpit-grid{grid-template-columns:minmax(0,1.55fr) minmax(350px,1fr);align-items:start}
+ .dealer-table-region{position:sticky;top:10px}
+}

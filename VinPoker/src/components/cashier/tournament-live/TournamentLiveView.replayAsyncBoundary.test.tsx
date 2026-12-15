@@ -23,7 +23,7 @@ vi.mock('@/components/tracker/useTournamentTableAppearance',()=>({useTournamentT
 vi.mock('@/components/td-ai/TdAiAssistantPanel',()=>({TdAiAssistantPanel:()=>null}));
 vi.mock('@/lib/tracker-poker/useTrackerRunoutSounds',()=>({useTrackerRunoutSounds:()=>{}}));
 vi.mock('@/lib/pokerLiveSound',async(importOriginal)=>({...await importOriginal<typeof import('@/lib/pokerLiveSound')>(),playPokerLiveSound:vi.fn(),markPokerSoundGesture:vi.fn()}));
-vi.mock('./LiveFelt',()=>({LiveFelt:({toActId,chipPush}:{toActId?:string|null;chipPush?:{seatNumber:number}|null})=> <div data-testid="rendered-felt" data-chip-seat={chipPush?.seatNumber??'none'} data-actor={toActId??'none'}>Hand blinds unavailable</div>,formatStack:String,formatActionLabel:String}));
+vi.mock('./LiveFelt',()=>({LiveFelt:({toActId,chipPush,spectatorProgress,latestAction}:{toActId?:string|null;chipPush?:{seatNumber:number}|null;spectatorProgress?:{kind:string};latestAction?:{seat_number:number}})=> <div data-testid="rendered-felt" data-chip-seat={(spectatorProgress?.kind==='action'?latestAction?.seat_number:chipPush?.seatNumber)??'none'} data-actor={toActId??'none'}>Hand blinds unavailable</div>,formatStack:String,formatActionLabel:String}));
 
 // Keep both HandSelector and ReplayScrubber real: the earlier parent tests
 // deliberately mock child completion and cannot cover this async boundary.
@@ -43,7 +43,7 @@ it.each(['waiting','closed','inactive','last_completed'])('opens an explicitly s
  // LiveHub supplies a replay target, with no independent live-table override.
  render(<TournamentLiveView tournamentId="tour" spectator initialReplayTarget={target}/>);
  const rail=await screen.findByTestId('replay-action-rail');expect(rail).toBeVisible();
- const slider=screen.getByRole('slider',{name:'Tua lại ván'});expect(slider).toHaveAttribute('aria-valuemax','3');
+ const slider=screen.getByRole('slider',{name:'Tua lại ván'});expect(slider).toHaveAttribute('aria-valuemax','5');
  fireEvent.click(screen.getByTitle('Tiến 1 bước',{exact:true}));await waitFor(()=>expect(slider).toHaveAttribute('aria-valuenow','1'));
  if(state==='last_completed'){
   fireEvent.click(screen.getByTitle('Phát',{exact:true}));
@@ -106,6 +106,6 @@ it.each(['hand-first','settlement-first'] as const)('finishes exact replay acros
  expect(screen.queryByTestId('replay-action-rail')).not.toBeInTheDocument();
  await act(async()=>{if(order==='hand-first')finishSettlement({error:null,data:null});else finishHand({error:null,data:payload});});
  const rail=await screen.findByTestId('replay-action-rail');expect(rail).toBeVisible();
- const slider=screen.getByRole('slider',{name:'Tua lại ván'});expect(slider).toHaveAttribute('aria-valuemax','3');
+ const slider=screen.getByRole('slider',{name:'Tua lại ván'});expect(slider).toHaveAttribute('aria-valuemax','5');
  fireEvent.click(screen.getByTitle('Tiến 1 bước',{exact:true}));await waitFor(()=>expect(slider).toHaveAttribute('aria-valuenow','1'));
 });

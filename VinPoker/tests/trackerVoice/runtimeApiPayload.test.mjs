@@ -441,9 +441,11 @@ if(process.env.VINPOKER_NATIVE_VOICE_RUNTIME==='1')test('paid active-hand Voice 
  // Recompute the actual Edge workflow using its actual shared engine, not a fixture label.
  const edgeSource=readFileSync(new URL('../../supabase/functions/tournament-live-update/index.ts',import.meta.url),'utf8');
  const edgeTree=parseSync(edgeSource,{syntax:'typescript'});
- const workflowNode=edgeTree.body.find(n=>n.type==='FunctionDeclaration'&&n.identifier.value==='workflowForVoiceSnapshot');
- assert.ok(workflowNode);
- const workflowSource=Buffer.from(edgeSource).subarray(workflowNode.span.start-edgeTree.span.start,workflowNode.span.end-edgeTree.span.start).toString();
+ const workflowSource=['streetForBoard','workflowForVoiceSnapshot'].map(name=>{
+  const node=edgeTree.body.find(n=>n.type==='FunctionDeclaration'&&n.identifier.value===name);
+  assert.ok(node,name);
+  return Buffer.from(edgeSource).subarray(node.span.start-edgeTree.span.start,node.span.end-edgeTree.span.start).toString();
+ }).join('\n');
  const engineSource=readFileSync(new URL('../../src/lib/tracker-poker/handStateCore.ts',import.meta.url),'utf8').replace(/^export /gm,'');
  const workflowCode=transformSync(engineSource+'\n'+workflowSource+'\nworkflowForVoiceSnapshot;',{jsc:{parser:{syntax:'typescript'},target:'es2022'}}).code;
  const workflow=runInNewContext(workflowCode,{actionWorkflowForStreet});

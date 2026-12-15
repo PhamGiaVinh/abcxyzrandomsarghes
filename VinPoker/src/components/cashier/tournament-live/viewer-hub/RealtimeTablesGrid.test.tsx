@@ -1,5 +1,9 @@
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+vi.mock('@/lib/featureFlags',async(importOriginal)=>{
+ const original=await importOriginal<typeof import('@/lib/featureFlags')>();
+ return {...original,FEATURES:{...original.FEATURES,spectatorLotusTable:false}};
+});
 import { RealtimeTablesGrid } from "./RealtimeTablesGrid";
 import type { PublicTableSnapshot } from "./publicSnapshotTypes";
 

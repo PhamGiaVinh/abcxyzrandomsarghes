@@ -1,12 +1,14 @@
 import { playPokerLiveSound } from "@/lib/pokerLiveSound";
 import { AwardChips } from "./ChipStack";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { motion } from "framer-motion";
 import type { TableMotionEvent } from "@/lib/tracker-poker/tableMotion";
 
 type Point = { l: number; t: number };
 
 interface TableMotionLayerProps {
+  onDealSeats?: (seats: readonly number[] | null) => void;
+  awardTravelMs?: number;
   enabled: boolean;
   handKey: string | null;
   events: TableMotionEvent[];
@@ -48,6 +50,7 @@ function itemTiming(baseMs: number, delayMs: number, speed: number): CSSProperti
 
 export function TableMotionVisual({
   event,
+  awardTravelMs,
   seatPositions,
   potPosition,
   aspectRatio,
@@ -152,7 +155,7 @@ export function TableMotionVisual({
                 left: `${potPosition.l}%`,
                 top: `${potPosition.t}%`,
                 ...deltaStyle(potPosition, target, aspectRatio),
-                ...itemTiming(280, awardIndex * 80 + winnerIndex * 35 + chip * 18, speed),
+                ...itemTiming(awardTravelMs != null ? awardTravelMs - winnerIndex * 35 - chip * 18 : 280, awardIndex * 80 + winnerIndex * 35 + chip * 18, speed),
               }}
             ><AwardChips column={chip} /></span>
           ));
@@ -163,6 +166,8 @@ export function TableMotionVisual({
 }
 
 export function TableMotionLayer({
+  onDealSeats,
+  awardTravelMs,
   enabled,
   handKey,
   events,
@@ -174,7 +179,21 @@ export function TableMotionLayer({
 }: TableMotionLayerProps) {
   const [queue, setQueue] = useState<TableMotionEvent[]>([]);
   const [active, setActive] = useState<TableMotionEvent | null>(null);
+  useLayoutEffect(() => {
+    onDealSeats?.(enabled && active?.kind === 'deal_hole' ? active.seatNumbers : null);
+    return () => onDealSeats?.(null);
+  }, [active, enabled, onDealSeats]);
   const seen = useRef(new Set<string>());
+  useEffect(() => {
+    if (!enabled) { setQueue([]); setActive(null); }
+  }, [enabled]);
+  useEffect(() => {
+    const stop = () => {
+      if (document.hidden) { setQueue([]); setActive(null); }
+    };
+    document.addEventListener("visibilitychange", stop);
+    return () => document.removeEventListener("visibilitychange", stop);
+  }, []);
 
   useEffect(() => {
     setQueue([]);
@@ -187,7 +206,7 @@ export function TableMotionLayer({
     const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const fresh = events.filter((event) => event.handId === handKey && !seen.current.has(event.id));
     fresh.forEach((event) => seen.current.add(event.id));
-    if (!reduced && fresh.length > 0) setQueue((current) => [...current, ...fresh]);
+    if (!reduced && !document.hidden && fresh.length > 0) setQueue((current) => [...current, ...fresh]);
   }, [enabled, events, handKey]);
 
   useEffect(() => {
@@ -210,6 +229,7 @@ export function TableMotionLayer({
       key={active.id}
       data-testid="table-motion-layer"
       data-motion-kind={active.kind}
+      data-motion-street={active.kind === "board_reveal" ? active.street : undefined}
       className="pointer-events-none absolute inset-0 z-[26] overflow-visible"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -217,6 +237,7 @@ export function TableMotionLayer({
       aria-hidden="true"
     >
       <TableMotionVisual
+        awardTravelMs={awardTravelMs}
         event={active}
         dealSound={dealSound}
         seatPositions={seatPositions}

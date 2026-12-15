@@ -35,7 +35,7 @@ export function ReplayLiveBanner({ hasNewActivity, newActionCount, onGoLive }: R
     return (
       <div
         role="status"
-        className="flex items-center gap-2 flex-wrap px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 text-xs text-amber-200"
+        className="viewer-replay-banner flex items-center gap-2 flex-wrap px-3 py-2 rounded-lg border border-amber-500/40 bg-amber-500/15 text-xs text-amber-200"
       >
         <Radio className="w-4 h-4 shrink-0 text-amber-400" />
         <span className="font-semibold">{message}</span>
@@ -53,7 +53,7 @@ export function ReplayLiveBanner({ hasNewActivity, newActionCount, onGoLive }: R
   return (
     <div
       role="status"
-      className="flex items-center gap-2 flex-wrap px-3 py-1.5 rounded-lg border border-border bg-card/60 text-[11px] text-muted-foreground"
+      className="viewer-replay-banner flex items-center gap-2 flex-wrap px-3 py-1.5 rounded-lg border border-border bg-card/60 text-[11px] text-muted-foreground"
     >
       <History className="w-3.5 h-3.5 shrink-0 text-amber-400/80" />
       <span>Chế độ replay – tạm dừng cập nhật. Để xem diễn biến mới, nhấn</span>

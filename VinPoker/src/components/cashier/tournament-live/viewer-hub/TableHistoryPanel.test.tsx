@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TableArchive } from "../handinput/TableArchive";
 import { TableHistoryPanel } from "./TableHistoryPanel";
 
 const { rpc,signals } = vi.hoisted(() => ({ rpc: vi.fn(),signals:[] as AbortSignal[] }));
@@ -326,4 +327,14 @@ describe("table-specific public history cards", () => {
       p_before_id: "hand-2",
     }));
   });
+});
+
+it("opens the exact archived hand without leaving the current input",async()=>{
+  rpc.mockResolvedValue({data:{access:"public",items:[{handId:"archived",handNumber:3,createdAt:"2026-10-29T01:00:00Z",pot:500,bigBlind:200}],nextCursor:null}});
+  render(<TableArchive tournamentId="tour" tableId="logical" sessionId="session"/>);
+  expect(rpc).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button",{name:"Lịch sử ván của bàn"}));
+  const link=await screen.findByRole("link",{name:/Sửa hành động/});
+  expect(link).toHaveAttribute("href","/tracker/history?t=tour&table=logical&hand=archived");
+  expect(link).toHaveAttribute("target","_blank");
 });

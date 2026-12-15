@@ -1,3 +1,4 @@
+import "@/components/tracker/varianceOps.css";
 import { startTransition, useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowLeft, CheckCircle2, History, Radio, Search, ShieldCheck, Trophy } from "lucide-react";
@@ -177,7 +178,7 @@ export default function TrackerHandHistory() {
 
   return (
     <div className="min-h-[calc(100vh-5rem)] bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.08),transparent_34%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--background)))]">
-      <div className="container mx-auto space-y-4 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6">
+      <div className="variance-ops container mx-auto space-y-4 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6">
         <header className="overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-950/35 via-card to-amber-950/20 p-4 md:p-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>

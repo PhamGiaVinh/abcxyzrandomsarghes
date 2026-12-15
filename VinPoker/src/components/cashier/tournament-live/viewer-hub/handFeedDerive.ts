@@ -127,6 +127,8 @@ export interface HandFeedItem {
   bigBlind: number;
   tags: HandFeedTag[];
   players: HandFeedPlayer[];
+  /** Complete rows for the Lotus showdown/final-fold summary. */
+  allPlayers?: HandFeedPlayer[];
   highHand: { playerId: string; category: HandCategory } | null;
   actions?: ViewerActionItem[];
   showdownResult?: "winner" | "chop" | "needs_resettle" | null;
@@ -346,6 +348,7 @@ export function buildHandFeedItems(
       bigBlind: bb,
       tags,
       players: shown,
+      allPlayers: players,
       highHand,
       actions: viewerPulseV2 ? viewerActions : undefined,
       showdownResult: viewerPulseV2 ? showdownResult : undefined,

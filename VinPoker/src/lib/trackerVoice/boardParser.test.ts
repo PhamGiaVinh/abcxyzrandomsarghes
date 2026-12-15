@@ -10,6 +10,9 @@ describe("Voice Board grammar", () => {
     ["flop K big 9 cơ 5 rô", "flop", ["Ks", "9h", "5d"]],
     ["flop năm bích 7 cơ 2 tép", "flop", ["5s", "7h", "2c"]],
     ["turn 2 dô", "turn", ["2d"]],
+    ["turn át bích", "turn", ["As"]],
+    ["turn át tép", "turn", ["Ac"]],
+    ["river át bích", "river", ["As"]],
     ["river át tép", "river", ["Ac"]],
   ])("parses the exact complete Board phrase %s", (raw, street, cards) => {
     expect(parseVoiceBoardCommand(raw)).toMatchObject({ street, newCards: cards });

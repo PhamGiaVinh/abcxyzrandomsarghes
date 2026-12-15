@@ -57,6 +57,7 @@ const wrap = (node: ReactNode) => renderToStaticMarkup(<QueryProvider><MemoryRou
 beforeEach(() => {
   cleanup();
   (FEATURES as Record<string, unknown>).liveEventTabs = true;
+  (FEATURES as Record<string, unknown>).spectatorLotusTable = false;
   (FEATURES as Record<string, unknown>).liveHandFeed = true;
   (FEATURES as Record<string, unknown>).liveViewerRPTShell = false;
   (FEATURES as Record<string, unknown>).liveSpotlightPosts = false;

@@ -239,3 +239,13 @@
   [data-tracker-table='portrait']:has(> [data-cat-khoi]) .tracker-seat-plate { margin-top: -5px; }
   [data-tracker-table='portrait']:has(> [data-cat-khoi]) .tracker-seat-cards[data-revealed='true'] { transform: translateX(-50%) scale(.68); }
 }
+
+.tracker-unified .input-lotus-button { position:absolute; transform:translate(-50%,-50%); pointer-events:none; z-index:6 }
+.input-lotus-button .lotus-seal {display:grid;place-items:center;width:clamp(17px,3.2cqi,33px);aspect-ratio:1;border:1px solid #cc9b55;border-radius:50%;background:#450b12;box-shadow:0 2px 4px #230407}
+.input-lotus-button .lotus-seal img {width:72%}
+.input-lotus-bet {display:grid;justify-items:center;color:#fff6dc;font:bold clamp(10px,1.45cqi,16px)/1.2 system-ui;text-shadow:0 1px 3px black}
+.input-lotus-bet .lotus-bet-chip {width:clamp(15px,2.2cqi,26px)}
+.tracker-unified .tracker-pot-total:has(.lotus-chips) {clip-path:none;background:none;border:0;box-shadow:none;padding:0}
+.tracker-unified .tracker-pot-total .lotus-chips {display:flex;gap:2px}
+.tracker-unified .tracker-pot-total .lotus-chips img {width:clamp(13px,2.5cqi,28px)}
+.tracker-unified .tracker-pot-total .lotus-chips + strong {background:linear-gradient(#233926,#09180e);border:1px solid #b88635;border-radius:999px;padding:2px 10px;color:#ffd266}

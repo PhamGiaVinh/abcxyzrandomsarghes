@@ -22,6 +22,7 @@ interface SetupHandPanelProps {
   onStartHand: () => void;
   submitting: boolean;
   startDisabledReason?: string | null;
+  onHistory?: () => void;
   lastHandId: string | null;
   onVoid: () => void;
   /**
@@ -51,7 +52,7 @@ export function SetupHandPanel({
   onStartHand,
   submitting,
   startDisabledReason,
-  lastHandId,
+  onHistory, lastHandId,
   onVoid,
   expressLabel,
   chipEditor,
@@ -107,9 +108,10 @@ export function SetupHandPanel({
       </LiquidButton>
       {startDisabledReason && <p role="status" className="text-sm text-muted-foreground">{startDisabledReason}</p>}
       {lastHandId && (
-        <div className="pt-2">
+        <div className="flex flex-wrap gap-2 pt-2">
+          {onHistory && <Button variant="outline" onClick={onHistory} disabled={submitting}>Sửa ván vừa xong</Button>}
           <Button size="sm" variant="destructive" onClick={onVoid} disabled={submitting}>
-            <Undo2 className="w-3.5 h-3.5 mr-1" /> Void Last Hand ({lastHandId.slice(0, 8)})
+            <Undo2 className="w-3.5 h-3.5 mr-1" /> Hoàn ván vừa xong
           </Button>
         </div>
       )}

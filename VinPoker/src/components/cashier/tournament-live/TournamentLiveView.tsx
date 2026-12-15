@@ -214,11 +214,13 @@ function TournamentLiveViewContent({
   const [handId, setHandId] = useState<string | null>(null);
   const [handTableId, setHandTableId] = useState<string | null>(null);
   const [buttonSeat, setButtonSeat] = useState(1);
+  const [publicButton, setPublicButton] = useState<{scope:string;hand:string;seat:number|null}|null>(null);
   const [actions, setActions] = useState<ActionLog[]>([]);
   const [waitingForLiveDeal, setWaitingForLiveDeal] = useState(false);
   const presentationQueueRef = useRef<ReturnType<typeof createLivePresentationQueue> | null>(null);
   if (!presentationQueueRef.current) presentationQueueRef.current = createLivePresentationQueue();
   useEffect(() => () => presentationQueueRef.current?.reset(), []);
+  const [checkCue,setCheckCue]=useState<{key:string;seat:number;scope:string}>();
   const [tableMotionEvents, setTableMotionEvents] = useState<TableMotionEvent[]>([]);
   const [replayMotionSpeed, setReplayMotionSpeed] = useState(1);
   const [replayPlaying, setReplayPlaying] = useState(false);
@@ -342,7 +344,12 @@ function TournamentLiveViewContent({
   const handleReplayFrame = useCallback((handKey: string, frame: ReplayFrame, source: ReplayFrameSource) => {
     setReplayFrameState({ handKey, frame });
     setReplayFrameSource(source);
-    if (source !== "playback") setReplayMotionEpoch((current) => current + 1);
+    if (source !== "playback") {
+      stopTrackerPokerSounds();
+      replayActionFxSchedulerRef.current?.cancel();
+      setTableMotionEvents([]);
+      setReplayMotionEpoch((current) => current + 1);
+    }
   }, []);
 
   const loadAllData = useCallback((tableOnly=false):Promise<void> => {
@@ -497,6 +504,7 @@ function TournamentLiveViewContent({
     let nextHandId: string | null = null;
     let nextHandTableId: string | null = null;
     let nextButtonSeat = 1;
+    let nextPublicButton: number | null = null;
     let sourceHandBigBlind = 0;
     let nextHandBlinds: typeof liveHandBlinds = null;
     let nextHandPotMissing = false;
@@ -521,6 +529,8 @@ function TournamentLiveViewContent({
       nextHandNumber = hand.handNumber ?? hand.hand_number;
       nextHandTableId = hand.tableId ?? hand.table_id ?? liveTableScope ?? null;
       nextButtonSeat = hand.buttonSeat ?? hand.button_seat ?? 1;
+      const suppliedButton = hand.buttonSeat ?? hand.button_seat;
+      nextPublicButton = Number.isInteger(suppliedButton) && suppliedButton >= 1 && suppliedButton <= 9 ? suppliedButton : null;
       nextCommunity = (hand.board ?? hand.community_cards as string[]) || [];
       nextPot = hand.pot ?? hand.pot_size ?? 0;
       nextHandPotMissing = hand.pot == null && hand.pot_size == null;
@@ -877,6 +887,7 @@ function TournamentLiveViewContent({
       setHandId(nextHandId);
       setHandTableId(nextHandTableId);
       setButtonSeat(nextButtonSeat);
+      setPublicButton(nextHandId ? {scope:readScope,hand:nextHandId,seat:nextPublicButton} : null);
       setCommunityCards(nextCommunity);
       setPotSize(nextPot);
       setHandPotMissing(nextHandPotMissing);
@@ -1095,7 +1106,18 @@ function TournamentLiveViewContent({
       let full=false;
       const coordinator=registerPublicTournamentRead(supabase,tournamentId,async()=>{if(initialReadFailedRef.current)return;const requestedFull=full;full=false;await loadAllData(!requestedFull);});
       const observation=observePublicTournament(supabase,tournamentId,event=>{
-        if(event.reason==='status'){setRealtimeStatus(event.online?'online':'offline');return;}
+        if(event.reason==='status'){
+          setRealtimeStatus(event.online?'online':'offline');
+          if (!event.online) {
+            presentationQueueRef.current?.reset();
+            observedLiveHandRef.current=null;
+            prevActionCountRef.current=null;
+            prevBoardCountRef.current=null;
+            stopTrackerPokerSounds();
+            setTableMotionEvents([]);
+          }
+          return;
+        }
         if(event.invalidatePending){requestSeqRef.current++;liveReadRef.current?.controller.abort();liveReadRef.current=null;}
         if(event.reason==='changed'&&event.components.some(c=>c==='visibility'||c==='hand_visibility')){
           presentationQueueRef.current?.reset();
@@ -1187,6 +1209,13 @@ function TournamentLiveViewContent({
     };
   }, [tournamentId, handId, mode, spectator, loadAllData]);
 
+  useEffect(()=>{
+    if(!checkCue)return;
+    if(mode!=='live'||checkCue.scope!==readScope+handId){setCheckCue(undefined);return;}
+    const timer=setTimeout(()=>setCheckCue(undefined),1200);
+    return ()=>clearTimeout(timer);
+  },[checkCue,readScope,handId,mode]);
+
   // Debounced refetch when the level clock hits 0 — once per zero crossing.
   const onClockZero=useCallback(() => {
     if (initialLoadedRef.current && !zeroRefetchDoneRef.current) {
@@ -1204,6 +1233,11 @@ function TournamentLiveViewContent({
     const prev = prevActionCountRef.current;
     prevActionCountRef.current = count;
     const last = actions[count - 1];
+
+    if (spectator && mode==='live' && handInProgress && prev!==null && count>prev &&
+        last?.action_type==='check' && document.visibilityState==='visible') {
+      setCheckCue({scope:readScope+handId,seat:last.seat_number,key:String(last.action_id??last.action_order)});
+    }
 
     // Sound — unchanged detection (new action by count, respects mute).
     if (mode === "live" && handInProgress && !soundMuted && prev !== null && count > prev && last && SOUND_KINDS.has(last.action_type)) {
@@ -1307,7 +1341,7 @@ function TournamentLiveViewContent({
   // Flag OFF → no-op (replay stays silent, exactly as today).
   useEffect(() => {
     const scheduler = replayActionFxSchedulerRef.current;
-    if (mode !== "replay" || !FEATURES.liveTableFx || !replayFrame) {
+    if (mode !== "replay" || !FEATURES.liveTableFx || !replayFrame || replayFrame.spectatorProgress) {
       scheduler?.cancel();
       replayFxRef.current = { index: null, board: 0, revealed: false };
       return;
@@ -1360,7 +1394,7 @@ function TournamentLiveViewContent({
   }, [replayFrame, replayFrameSource, mode]);
 
   useEffect(() => {
-    if (mode !== "replay" || !FEATURES.liveTableMotionV2 || !replayFrame || !replayHand) {
+    if (mode !== "replay" || !FEATURES.liveTableMotionV2 || !replayFrame || !replayHand || replayFrame.spectatorProgress) {
       replayMotionFrameRef.current = null;
       return;
     }
@@ -1550,8 +1584,7 @@ function TournamentLiveViewContent({
     }
     liveAwardedHandRef.current = livePayoutKey;
     const observed = observedLiveHandRef.current === liveShowdownPresentation.handId;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    setLivePayout(createReplayRunoutPresentation(livePayoutKey, observed && !reduced ? "pot_collect" : "static", observed && !reduced ? null : 0));
+    setLivePayout(createReplayRunoutPresentation(livePayoutKey, observed ? "pot_collect" : "static", observed ? null : 0));
   }, [handInProgress, livePayoutKey, liveShowdownPresentation, mode, spectator]);
   const livePayoutForHand = livePayoutKey && livePayout?.key === livePayoutKey ? livePayout : null;
   const liveRevealCount = revealOrder?.length ?? 0;
@@ -1570,6 +1603,8 @@ function TournamentLiveViewContent({
   useTrackerRunoutSounds(
     livePayoutForHand, mode === "live" && spectator && FEATURES.liveTableFx, soundMuted,
     Boolean(liveShowdownPresentation?.winners.some(winner => winner.bestFive.length === 5)),
+    true,
+    FEATURES.spectatorLotusTable ? 'lotus_pot_award' : 'pot_award',
   );
   const liveVisibleShowdownPresentation = liveShowdownPresentation?.enabled
     ? selectVerifiedPotLayerPresentation(liveShowdownPresentation, livePayoutForHand?.potAwardIndex ?? 0) : null;
@@ -1806,7 +1841,35 @@ function TournamentLiveViewContent({
     return null;
   }, [replayTargetState, requestedReplayTarget, selectedTableIdOverride, selectedTableId, handTableId, tableIds]);
 
-  useEffect(() => () => stopTrackerPokerSounds(), [mode, handId, selectedReplayHandKey, effectiveTableId]);
+  useEffect(() => {
+    setTableMotionEvents([]);
+    setChipPush(null);
+    return () => {
+      stopTrackerPokerSounds();
+      replayActionFxSchedulerRef.current?.cancel();
+    };
+  }, [mode, handId, selectedReplayHandKey, effectiveTableId]);
+  useEffect(() => {
+    if (mode === "replay" && !replayPlaying) {
+      stopTrackerPokerSounds();
+      replayActionFxSchedulerRef.current?.cancel();
+    }
+  }, [mode, replayPlaying]);
+  useEffect(() => {
+    const hidden = () => {
+      if (!document.hidden) return;
+      presentationQueueRef.current?.reset();
+      observedLiveHandRef.current=null;
+      prevActionCountRef.current=null;
+      prevBoardCountRef.current=null;
+      setTableMotionEvents([]);
+      setChipPush(null);
+      stopTrackerPokerSounds();
+      replayActionFxSchedulerRef.current?.cancel();
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, []);
 
   const multiTableUnresolved = tableIds.length > 1 && !effectiveTableId;
 
@@ -1923,6 +1986,7 @@ function TournamentLiveViewContent({
     ? selectedReplayFrame
       ? {
           seats: selectedReplayFrame.seats,
+          spectatorProgress: selectedReplayFrame.spectatorProgress,
           lastActorId: selectedReplayFrame.lastActorId,
           toActId: null,
           displayCards: replayDisplayCards ?? selectedReplayFrame.displayCards,
@@ -2062,7 +2126,7 @@ function TournamentLiveViewContent({
         </div>
       )}
 
-      <div className="flex items-center justify-between flex-wrap gap-2 p-3 bg-gradient-to-r from-card to-card/80 border border-emerald-500/20 rounded-lg border-l-4 border-l-emerald-500 shadow-sm">
+      <div className="viewer-hand-bar flex items-center justify-between flex-wrap gap-2 p-3 bg-gradient-to-r from-card to-card/80 border border-emerald-500/20 rounded-lg border-l-4 border-l-emerald-500 shadow-sm">
         <div className="flex items-center gap-3 flex-wrap">
           <div className="text-lg font-bold text-emerald-400 tracking-wide">
             {headerHandNumber
@@ -2136,6 +2200,7 @@ function TournamentLiveViewContent({
             className="min-h-11" aria-label="Chip / BB" aria-pressed={amountUnit === "bb"}>
             {amountUnit === "bb" ? "BB" : "Chip"}
           </Button>}
+          {spectator && FEATURES.spectatorLotusTable && <TrackerCardStyleToggle iconOnly />}
           {headerPotSize != null && (
             <span className="flex items-center gap-1">
               <Coins className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -2197,11 +2262,12 @@ function TournamentLiveViewContent({
 
       {/* Live / Replay mode toggle — available to spectators too, so the public
           viewer can replay past hands (watch what happened). */}
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="viewer-mode-bar flex items-center gap-3 flex-wrap">
         {!spectator && <TrackerCardStyleToggle />}
         <div className="inline-flex rounded-lg border border-border overflow-hidden text-xs font-bold">
           <button
             onClick={goLive}
+            aria-pressed={!isReplay && tableDisplayState === "live"}
             className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 transition-colors ${
               !isReplay && tableDisplayState === "live" ? "bg-emerald-500/20 text-emerald-300" : "text-muted-foreground hover:text-emerald-300"
             }`}
@@ -2210,6 +2276,7 @@ function TournamentLiveViewContent({
           </button>
           <button
             onClick={enterReplay}
+            aria-pressed={isReplay}
             className={`flex min-h-11 items-center gap-1.5 px-3 py-1.5 transition-colors border-l border-border ${
               isReplay ? "bg-amber-500/20 text-amber-300" : "text-muted-foreground hover:text-amber-300"
             }`}
@@ -2285,8 +2352,12 @@ function TournamentLiveViewContent({
             </div>
           ) : (
             <LiveFelt
+              skin={spectator && FEATURES.spectatorLotusTable ? "lotus" : "classic"}
               onSeatClick={spectator ? seatNumber => { const seat = viewerFeltProps.seats.find(s => s.seat_number === seatNumber); if (seat) setHudPlayerId(seat.player_id); } : undefined}
               {...viewerFeltProps}
+              buttonSeat={spectator && FEATURES.spectatorLotusTable && !isReplay
+                ? publicButton?.scope === readScope && publicButton.hand === handId ? publicButton.seat : null
+                : viewerFeltProps.buttonSeat}
               portrait={orientationOverride ? orientationOverride === "portrait" : undefined}
               viewerNeon={spectator && FEATURES.liveHandFeed}
               viewerLayout={spectator && FEATURES.liveViewerFeltV2}
@@ -2301,9 +2372,10 @@ function TournamentLiveViewContent({
               appearance={appearance.data}
               runout={!isReplay && tableDisplayState === "live" && liveRunout}
               collectCommittedChips={tableDisplayState !== "last_completed" && collectCommittedChips}
-              revealOrder={revealOrder}
+              revealOrder={isReplay && selectedReplayFrame?.spectatorProgress ? undefined : revealOrder}
               dealSound={!soundMuted}
-              motionEnabled={spectator && FEATURES.liveTableMotionV2 && (isReplay || tableDisplayState !== "last_completed")}
+              motionEnabled={spectator && FEATURES.liveTableMotionV2 && (isReplay ? replayPlaying : tableDisplayState !== "last_completed" || (FEATURES.spectatorLotusTable && Boolean(livePayoutForHand)))}
+              checkCue={!isReplay && handInProgress && checkCue?.scope===readScope+handId?checkCue:undefined}
               motionEvents={tableDisplayState === "last_completed" && !isReplay ? [] : tableMotionEvents}
               motionSpeed={isReplay ? (spectator && FEATURES.liveReplayHud ? replayMotionSpeed : 2) : 1}
               bestFiveFocus={spectator
@@ -2329,7 +2401,7 @@ function TournamentLiveViewContent({
           )}
           {spectator && hudPlayerId && <Suspense fallback={<p role="status">Đang mở hồ sơ người chơi…</p>}><PublicPlayerHud tournamentId={tournamentId} playerId={hudPlayerId} onClose={() => setHudPlayerId(null)} /></Suspense>}
           {isReplay && selectedReplayHand && !(spectator && FEATURES.liveReplayHud) && (
-            <ReplayScrubber
+            <ReplayScrubber soundMuted={soundMuted}
               key={selectedReplayHand.hand_id ?? `hand-${selectedReplayHand.hand_number}`}
               hand={selectedReplayHand}
               viewerAmountUnit={spectator ? amountUnit : undefined}
@@ -2371,8 +2443,8 @@ function TournamentLiveViewContent({
           )}
 
         {spectator && isReplay && selectedReplayHand && FEATURES.liveReplayHud && (
-          <aside className="min-w-0 min-[1200px]:sticky min-[1200px]:top-[calc(env(safe-area-inset-top)+3.75rem)]">
-            <ReplayScrubber
+          <aside className={FEATURES.spectatorLotusTable ? "contents" : "min-w-0 min-[1200px]:sticky min-[1200px]:top-[calc(env(safe-area-inset-top)+3.75rem)]"}>
+            <ReplayScrubber soundMuted={soundMuted}
               key={selectedReplayHand.hand_id ?? `hand-${selectedReplayHand.hand_number}`}
               hand={selectedReplayHand}
               viewerAmountUnit={spectator ? amountUnit : undefined}

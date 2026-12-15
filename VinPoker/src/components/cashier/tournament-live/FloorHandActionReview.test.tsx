@@ -95,3 +95,12 @@ describe("FloorHandActionReview", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Hãy chọn lại theo dữ liệu mới');
   });
 });
+
+it("opens the exact draft from one tap, with no write control on void hands",()=>{
+ const onEditAction=vi.fn()
+ const view=render(<FloorHandActionReview {...base} onEditAction={onEditAction}/>)
+ fireEvent.click(screen.getByRole("button",{name:"Sửa bước 3"}))
+ expect(onEditAction).toHaveBeenCalledWith(3)
+ view.rerender(<FloorHandActionReview {...base} isVoided canEdit={false} onEditAction={onEditAction}/>)
+ expect(screen.queryByRole("button",{name:"Sửa bước 3"})).toBeNull()
+})

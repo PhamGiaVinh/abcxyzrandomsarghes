@@ -46,6 +46,7 @@ function XCardImageFace({
   fallback: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
+  const [loaded,setLoaded]=useState(false);
   if (failed) return <>{fallback}</>;
   // object-CONTAIN (not cover): the xCards art already has its own rounded corners +
   // corner indices, and its aspect (0.716) is slightly narrower than the card box
@@ -65,12 +66,15 @@ function XCardImageFace({
       )}
       style={style}
     >
+      {!loaded && <div className="absolute inset-0">{fallback}</div>}
       <img
+        onLoad={() => setLoaded(true)}
         src={`/cards/${deck}/${file}`}
         alt=""
         aria-hidden="true"
         draggable={false}
-        className="h-full w-full object-fill drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)]"
+        className="absolute inset-0 h-full w-full object-fill drop-shadow-[0_3px_6px_rgba(0,0,0,0.45)]"
+        style={{opacity:loaded?1:0}}
         onError={() => setFailed(true)}
       />
     </div>

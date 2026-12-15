@@ -1,3 +1,5 @@
+import "./varianceOps.css";
+import {DeviceMeter} from "./DeviceMeter";
 import { useEffect, useState, type ReactNode } from "react";
 import { LockKeyhole, Mic, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +8,6 @@ import { createFloorTableControlV3Client, type FloorTableControlV3Rpc } from "@/
 import type { StandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
 import { MultiDayBaggingPanel } from "@/ops/chip-ops/MultiDayBaggingPanel";
 import { DealerShotClock } from "./DealerShotClock";
-import { ActionShotClock } from "./ActionShotClock";
 import { DealerFloorAlertControls } from "./DealerFloorAlertControls";
 import "./dealerTablet.css";
 
@@ -71,13 +72,16 @@ export function DealerTabletCockpit(props: CockpitProps) {
 /** Presentation shared with the offline tablet preview; production authority is loaded above. */
 export function DealerTabletLayout({ hook, header, orphan, progress, felt, board, voice, guided, log, trackerAllowed, floorAlertsEnabled = FEATURES.trackerOperationalFloorAlerts }: CockpitProps & { trackerAllowed: boolean; floorAlertsEnabled?: boolean }) {
   const [normal, setNormal] = useState(false);
-  const [input, setInput] = useState<"manual" | "voice">("manual");
+  const [input, setInput] = useState<"manual" | "voice" | "test">(() =>
+    hook.voiceSessionScope && hook.resumeVoiceScope?.current === hook.voiceSessionScope ? "voice" : "manual");
+  useEffect(() => {
+    if (hook.resumeVoiceScope) hook.resumeVoiceScope.current = null;
+  }, [hook.resumeVoiceScope, hook.voiceSessionScope]);
   const tracker = trackerAllowed && !normal;
   const turnKey = `${hook.handId}:${hook.currentStreet}:${hook.engineActor?.player_id}:${hook.actions.length}`;
-  const clock = tracker && !hook.isReadOnly && hook.handStarted && hook.showActionStep && hook.engineActor && (
-    <ActionShotClock key={turnKey} playerLabel={hook.playerName(hook.engineActor.player_id)} />
-  );
-  return <div className="dealer-cockpit">
+  const recent = hook.actions.filter(a => !a.action_type.startsWith("post_")).slice(-3);
+  const showActor = tracker && !hook.isReadOnly && hook.handStarted && hook.showActionStep && hook.engineActor;
+  return <div className="dealer-cockpit variance-ops">
     <header className="dealer-cockpit-header">{header}</header>
     <nav className="dealer-modebar" aria-label="Chế độ bàn Dealer">
       <span className="text-xs text-zinc-400">Chế độ</span>
@@ -85,26 +89,31 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
       <span className="dealer-access">{trackerAllowed ? <ShieldCheck size={17} /> : <LockKeyhole size={17} />}{trackerAllowed ? "Floor đã cấp quyền Tracker" : "Tracker cần phiên bàn và quyền Floor hợp lệ"}</span>
       {tracker && <div role="group" className="dealer-segment ml-auto" aria-label="Cách nhập Tracker">
         <button type="button" aria-pressed={input === "manual"} onClick={() => setInput("manual")}>Chỉ nhập tay</button>
-        <button type="button" aria-pressed={input === "voice"} onClick={() => setInput("voice")}><Mic size={15} />Mic + tay</button>
+        <button type="button" aria-pressed={input === "voice"} title="Bật mic và kết nối nhận diện giọng nói" onClick={() => setInput("voice")}><Mic size={15} />Mic + tay</button>
       </div>}
+      <button type="button" className="variance-probe" aria-pressed={input==="test"} onClick={()=>setInput(input==="test"?"manual":"test")}>Kiểm tra mic</button>
     </nav>
+    {input==="test"&&<DeviceMeter key={hook.tournamentTableId}/>}
     {tracker && orphan}
     {tracker && floorAlertsEnabled && hook.tournamentTableId && <DealerFloorAlertControls key={`${hook.tournamentId}:${hook.tournamentTableId}`} tournamentId={hook.tournamentId} tournamentTableId={hook.tournamentTableId} handId={hook.handId ?? null} enabled />}
     <div className="dealer-cockpit-grid">
       <div className="dealer-table-region">
         <div>{progress}</div>
-        <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(clock) : felt}</div>
+        <div {...(!tracker ? { inert: "" } : {})}>{typeof felt === "function" ? felt(null) : felt}</div>
         {board}
-        {typeof felt !== "function" && clock && <div className="text-center">
+        {typeof felt !== "function" && showActor && <div className="text-center">
           <p className="text-xs text-amber-100">Ghế {hook.engineActor!.seat_number} · {hook.playerName(hook.engineActor!.player_id)}</p>
-          {clock}
         </div>}
       </div>
       <aside className="dealer-control-region">
         {tracker ? <>
-          {input === "voice" && <div className="dealer-voice-region">{voice}</div>}
+          {input === "voice" && <div className="dealer-voice-region">{voice??<p>Voice chưa bật trong bản này. Chọn Kiểm tra mic để thử thiết bị.</p>}</div>}
+          {hook.showActionStep&&hook.actorPlayer&&<div className="dealer-turn">
+            <strong>Ghế {hook.actorPlayer.seat_number} · {hook.playerName(hook.actorPlayer.player_id)}</strong>
+            <span>Stack {hook.actorPlayer.current_stack.toLocaleString('vi')} · Call {(hook.actorViewData?.toCall??0).toLocaleString('vi')}</span>
+          </div>}
           {guided}
-          {hook.handStarted && hook.actions.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Action trước khi tải lại không nằm trong Hoàn tác cục bộ. Dùng Báo Floor để yêu cầu sửa hand; không xóa action mù trên server.</p>}
+          {hook.handStarted && recent.length > 0 && !hook.canUndo && <p className="dealer-undo-notice">Chưa có bước để hoàn tác. Dùng Sửa lỗi để kiểm tra lịch sử ván.</p>}
         </> : <><DealerShotClock turnKey={turnKey} active={false} playerLabel="Dealer điều khiển đồng hồ" />
           <div className="dealer-normal-note"><h2>Chế độ thường</h2><p>Sử dụng đồng hồ cho bàn. Chọn Tracker khi Floor đã cấp quyền để nhập diễn biến hand.</p></div></>}
         {tracker && <details className="dealer-log"><summary>Nhật ký thao tác</summary>{log}</details>}
