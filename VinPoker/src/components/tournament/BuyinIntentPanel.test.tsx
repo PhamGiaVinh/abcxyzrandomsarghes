@@ -94,3 +94,18 @@ it('invalidates an outstanding command when the actor changes',async()=>{
  await act(async()=>{finish({data:{...initial,accepted:true},error:null});});
  expect(screen.getByRole('alert')).toBeInTheDocument();expect(screen.queryByText(initial.reference_code)).toBeNull();
 });
+
+it.each([[510000,50000],[200000,360000]])('shows the maximum additional amount after receiving %i', (paid,limit)=>{
+ render(<BuyinIntentPanel {...props()} initial={{...initial,accepted:true,status:'funding',received:paid,net_received:paid,unallocated:paid}}/>);
+ const balance=screen.getByText(/tournamentRegister.quoteAdditionalLimit/);
+ expect(balance.textContent?.replace(/[^0-9]/g,'')).toBe(String(limit));
+ expect(screen.getByText('tournamentRegister.quoteCheckCashier')).toBeInTheDocument();
+ expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
+ expect(mocks.rpc).not.toHaveBeenCalled();
+});
+it('asks the cashier to check a fully funded pending receipt without requesting more money',()=>{
+ render(<BuyinIntentPanel {...props()} initial={{...initial,accepted:true,status:'funding',received:560000,net_received:560000,unallocated:560000}}/>);
+ expect(screen.getByText('tournamentRegister.quoteCheckCashier')).toBeInTheDocument();
+ expect(screen.queryByText(/tournamentRegister.quoteAdditionalLimit/)).toBeNull();
+ expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
+});

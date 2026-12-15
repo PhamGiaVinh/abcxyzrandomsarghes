@@ -2582,6 +2582,8 @@
     "quoteRegistrationClosed": "登録は締め切られました。追加で支払わないでください。送金済みの金額は会計担当に確認してください。",
     "quoteRegistrationUnverified": "登録受付状況を確認できません。追加で支払わず、状態を更新して確認してください。",
     "quoteCounterPayment": "見積もりに同意しました。このコードを会計担当に提示してお支払いください。座席券ではありません。",
+    "quoteAdditionalLimit": "追加支払いの上限",
+    "quoteCheckCashier": "追加で支払う前に、このコードを会計担当者に見せて残額を確認してください。",
     "quoteReceived": "受領済み入金",
     "fundedQuoteCashier": "入金またはバイインを記録済みです。取消・返金は会計担当へご連絡ください。",
     "cancelQuote": "未入金の見積もりを取り消す",
