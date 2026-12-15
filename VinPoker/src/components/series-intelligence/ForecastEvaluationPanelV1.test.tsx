@@ -27,6 +27,7 @@ it("shows exact native pair metrics and honest zero-denominator/small-sample wor
   expect(screen.getByTestId("evaluation-absolute")).toHaveTextContent("1 entry");
   expect(screen.getByTestId("evaluation-wape")).toHaveTextContent("Chưa tính vì số entry thực tế bằng 0");
   expect(screen.getByText(/Chỉ mô tả 1 cặp/)).toBeInTheDocument();
+  expect(screen.getByText(/Giả thuyết/)).toBeInTheDocument();
   expect(screen.getByText(/Đối chiếu baseline đang tắt/)).toBeInTheDocument();
 });
 

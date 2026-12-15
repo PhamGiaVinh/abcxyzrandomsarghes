@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Clock3, DatabaseZap, RefreshCw, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -53,6 +53,31 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
   const [running, setRunning] = useState(false);
   const [results, setResults] = useState<Record<string, string>>({});
   const registered = useRegisteredForecastCapture(hook.clubId, hook.reload);
+  const operation = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    setRunning(false);
+    setResults({});
+    return () => {
+      operation.current?.abort();
+      operation.current = null;
+    };
+  }, [hook.clubId, registered.scope]);
+
+  const execute = async (work: (signal: AbortSignal) => Promise<unknown>) => {
+    if (!registered.ready || operation.current || registered.busy) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setRunning(true);
+    try {
+      await work(controller.signal);
+    } finally {
+      if (operation.current === controller) {
+        operation.current = null;
+        setRunning(false);
+      }
+    }
+  };
+
   const trustedHistory = useTrustedForecastHistory({
     enabled: FEATURES.seriesProspectiveResearchCohortV1,
     clubId: hook.clubId,
@@ -101,7 +126,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
   if (!FEATURES.seriesProspectiveResearchCohortV1) return null;
   if (!hook.clubId) return null;
 
-  const captureOne = async (row: ProspectiveCohortRow) => {
+  const captureOne = async (row: ProspectiveCohortRow, signal: AbortSignal) => {
     const event = nativeById.get(row.eventId);
     if (!event) {
       setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: "Thiếu event native" }));
@@ -119,35 +144,39 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
       codeSha: getBuildGitSha() ?? undefined,
       options: { calendarFeatures: FEATURES.seriesCalendarFeatures, censoring: FEATURES.seriesCensoring },
     });
+    if (signal.aborted) return false;
     if (result.ok === false) {
       setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: result.reason }));
       return false;
     }
     const ok = await registered.issue(result.insert);
+    if (signal.aborted) return false;
     setResults((current) => ({ ...current, [`${row.eventId}:${row.horizon}`]: ok ? "Đã ghi dự báo và mốc so sánh" : "Chưa xác minh kết quả; xem yêu cầu đang chờ." }));
     return ok;
   };
 
-  const captureAll = async () => {
-    setRunning(true);
-    for (const row of dueRows) await captureOne(row);
-    setRunning(false);
+  const captureAll = async (signal: AbortSignal) => {
+    for (const row of dueRows) {
+      if (signal.aborted) return;
+      await captureOne(row, signal);
+    }
   };
 
-  const promoteNative = async () => {
+  const promoteNative = async (signal: AbortSignal) => {
     const operationId = createNativePromotionOperationId();
     if (!operationId) {
       setResults((current) => ({ ...current, native: "Thiếu bộ sinh mã thao tác an toàn" }));
       return;
     }
-    setRunning(true);
     for (const event of pastEvents) {
+      if (signal.aborted) return;
       const idempotencyKey = buildNativePromotionIdempotencyKey(operationId, event.eventId);
-      let result = await promoteNativeEventActual({ eventId: event.eventId, idempotencyKey });
-      if (result.ok === false && result.retryable) result = await promoteNativeEventActual({ eventId: event.eventId, idempotencyKey });
+      let result = await promoteNativeEventActual({ eventId: event.eventId, idempotencyKey }, signal);
+      if (signal.aborted) return;
+      if (result.ok === false && result.retryable) result = await promoteNativeEventActual({ eventId: event.eventId, idempotencyKey }, signal);
+      if (signal.aborted) return;
       setResults((current) => ({ ...current, [`native:${event.eventId}`]: result.ok === true ? "Đã yêu cầu đồng bộ" : `Bị chặn: ${result.error}` }));
     }
-    setRunning(false);
   };
 
   return (
@@ -158,7 +187,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
             <CardTitle className="flex items-center gap-2 text-base"><Sparkles className="h-4 w-4 text-primary" /> Hàng đợi thu thập nghiên cứu</CardTitle>
             <CardDescription className="mt-1">Ghi dự báo và mốc so sánh cùng lúc trước giải, theo các mốc đến hạn. Chủ CLB chủ động xác nhận từng lượt ghi.</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={() => setAsOfTs(new Date().toISOString())} disabled={running || registered.busy}>
+          <Button variant="outline" size="sm" onClick={() => setAsOfTs(new Date().toISOString())} disabled={!registered.ready || running || registered.busy}>
             <RefreshCw className="mr-2 h-4 w-4" /> Cập nhật mốc giờ
           </Button>
         </div>
@@ -170,13 +199,13 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
           <span className="inline-flex items-center gap-1 rounded-full border border-border/60 px-2 py-1">Tối đa 10 thao tác/lần</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void captureAll()} disabled={running || registered.busy || trustedHistory.status !== "ready" || dueRows.length === 0}>
+          <Button onClick={() => void execute(captureAll)} disabled={!registered.ready || running || registered.busy || trustedHistory.status !== "ready" || dueRows.length === 0}>
             <CheckCircle2 className="mr-2 h-4 w-4" /> Ghi các mốc đến hạn ({dueRows.length})
           </Button>
           <a className="inline-flex h-9 items-center rounded-md border border-border bg-background px-3 text-sm font-medium hover:bg-muted" href="/club/admin/series-decision-log">
             Mở Decision Room
           </a>
-          <Button variant="outline" onClick={() => void promoteNative()} disabled={running || registered.busy || pastEvents.length === 0}>
+          <Button variant="outline" onClick={() => void execute(promoteNative)} disabled={!registered.ready || running || registered.busy || pastEvents.length === 0}>
             <DatabaseZap className="mr-2 h-4 w-4" /> Đưa kết quả hệ thống vào ({pastEvents.length})
           </Button>
         </div>
@@ -189,9 +218,9 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
           {registered.pending.map(intent => <div key={intent.requestId} className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm">{hook.events.find(event => event.id === intent.snapshot.event_id)?.name ?? intent.snapshot.event_id} · {intent.snapshot.horizon}</span>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={running || registered.busy} onClick={() => void registered.resolve(intent, "read")}>Kiểm tra chứng từ</Button>
-              <Button size="sm" variant="outline" disabled={running || registered.busy} onClick={() => void registered.resolve(intent, "issue")}>Gửi lại yêu cầu gốc</Button>
-              <Button size="sm" variant="outline" disabled={running || registered.busy} onClick={() => void registered.resolve(intent, "cancel")}>Hủy nếu chưa ghi</Button>
+              <Button size="sm" variant="outline" disabled={!registered.ready || running || registered.busy} onClick={() => void registered.resolve(intent, "read")}>Kiểm tra chứng từ</Button>
+              <Button size="sm" variant="outline" disabled={!registered.ready || running || registered.busy} onClick={() => void registered.resolve(intent, "issue")}>Gửi lại yêu cầu gốc</Button>
+              <Button size="sm" variant="outline" disabled={!registered.ready || running || registered.busy} onClick={() => void registered.resolve(intent, "cancel")}>Hủy nếu chưa ghi</Button>
             </div>
           </div>)}
         </div>}
@@ -212,7 +241,7 @@ export function ProspectiveResearchQueue({ hook, nativeEvents }: { hook: UseSeri
                   <p className="mt-1 text-xs text-muted-foreground">Mốc: {formatShortDate(row.dueAt)} · {timingLabel[row.timingStatus]}</p>
                   {results[key] && row.forecastState !== "captured" && <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><TriangleAlert className="h-3 w-3" /> {results[key]}</p>}
                 </div>
-                {row.nextAction === "capture_forecast" && <Button variant="outline" size="sm" onClick={() => void captureOne(row)} disabled={running || registered.busy || trustedHistory.status !== "ready" || registered.pending.some(intent => intent.snapshot.event_id === row.eventId && intent.snapshot.horizon === row.horizon)}>Ghi ngay</Button>}
+                {row.nextAction === "capture_forecast" && <Button variant="outline" size="sm" onClick={() => void execute(signal => captureOne(row, signal))} disabled={!registered.ready || running || registered.busy || trustedHistory.status !== "ready" || registered.pending.some(intent => intent.snapshot.event_id === row.eventId && intent.snapshot.horizon === row.horizon)}>Ghi ngay</Button>}
                 {row.nextAction === "open_decision_room" && <a className="text-sm font-medium text-primary underline-offset-4 hover:underline" href="/club/admin/series-decision-log">Mở Decision Room</a>}
               </div>
             );

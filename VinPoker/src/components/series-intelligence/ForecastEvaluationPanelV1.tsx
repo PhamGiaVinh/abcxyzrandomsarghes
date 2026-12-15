@@ -52,7 +52,7 @@ export function ForecastEvaluationPanelV1({ state, snapshots }: { state: Decisio
                 <div><dt className="text-muted-foreground">Độ rộng dải</dt><dd>{value.evaluation.band.width ?? "Chưa có"} entry</dd></div>
                 <div><dt className="text-muted-foreground">Thực tế trong dải</dt><dd>{value.evaluation.band.actualInsideBand === null ? "Chưa có dữ liệu" : value.evaluation.band.actualInsideBand ? "Có" : "Không"}</dd></div>
               </dl>
-              <p className="text-xs text-muted-foreground">Chỉ mô tả 1 cặp đã xác minh; chưa kết luận chất lượng mô hình. Dải mô tả không phải xác suất đã hiệu chuẩn.</p>
+              <p className="text-xs text-muted-foreground">Giả thuyết · Chỉ mô tả 1 cặp đã xác minh; chưa kết luận chất lượng mô hình. Dải mô tả không phải xác suất đã hiệu chuẩn.</p>
               {value.comparison.status === "off" ? <p className="text-xs text-muted-foreground">Đối chiếu baseline đang tắt.</p>
                 : value.comparison.status === "unavailable" ? <p className="text-xs text-muted-foreground">Chưa có baseline được ghi trước cho cặp này; không bổ sung hồi tố.</p>
                   : value.comparison.status === "unqualified" ? <p className="text-xs text-muted-foreground">Baseline đã lưu chưa đủ điều kiện đối chiếu theo chính sách hiện tại; giữ nguyên bản ghi.</p>
@@ -63,7 +63,7 @@ export function ForecastEvaluationPanelV1({ state, snapshots }: { state: Decisio
                           <div><dt className="text-muted-foreground">Sai số tuyệt đối baseline</dt><dd>{value.comparison.absoluteError} entry</dd></div>
                           <div><dt className="text-muted-foreground">Lệch baseline</dt><dd>{value.comparison.signedError} entry</dd></div>
                         </dl>
-                        <p className="text-xs text-muted-foreground">Giả thuyết · theo dõi tham khảo. Chỉ mô tả cặp này, chưa đủ mẫu để kết luận mô hình tốt hơn baseline.</p>
+                        <p className="text-xs text-muted-foreground">Chưa đủ mẫu để kết luận mô hình tốt hơn baseline.</p>
                         {!value.comparison.primaryTimingEligible && <p className="text-xs text-muted-foreground">Đăng ký muộn trong khung cho phép; không đưa vào nhóm chấm chính.</p>}
                         <p className="text-xs text-muted-foreground">Chưa chấm cohort hoặc xác minh snapshot đầu tiên của nhóm. Tối thiểu 20 giải độc lập và 5 giải mỗi nhóm bảo vệ; không tự kích hoạt mô hình.</p>
                       </div>}

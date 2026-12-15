@@ -91,3 +91,21 @@ describe("registered capture boundary", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });
+
+it("aborts an in-flight issue on unmount without clearing its recovery intent", async () => {
+  let finish!: () => void, signal!: AbortSignal;
+  mocks.rpc.mockImplementation((_name, args) => ({ abortSignal: (s: AbortSignal) => {
+    signal = s;
+    return new Promise(resolve => { finish = () => resolve(proof(args)); });
+  } }));
+  const reload = vi.fn(), view = renderHook(() => useRegisteredForecastCapture(club, reload));
+  let task!: Promise<boolean>;
+  act(() => { task = view.result.current.issue(snapshot()); });
+  await waitFor(() => expect(mocks.rpc).toHaveBeenCalledOnce());
+  view.unmount();
+  finish();
+  expect(await task).toBe(false);
+  expect(signal.aborted).toBe(true);
+  expect(reload).not.toHaveBeenCalled();
+  expect(readRegisteredForecastIntents(actor, club)).toHaveLength(1);
+});
