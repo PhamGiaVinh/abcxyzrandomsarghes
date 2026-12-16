@@ -254,6 +254,35 @@ describe("Dealer production read scope", () => {
     expect(state.read).toHaveBeenCalledOnce();
   });
 
+  it("lets an explicit roster read cover earlier events but still reads after a later event", async () => {
+    const hook = renderHook(() => useCheckedInDealers(["club-a"]));
+    await waitFor(() => expect(hook.result.current.data).toHaveLength(1));
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        state.callbacks[0]();
+        await hook.result.current.refetch();
+        await vi.advanceTimersByTimeAsync(150);
+      });
+      expect(state.read).toHaveBeenCalledTimes(2);
+      const pending = deferred<unknown>();
+      state.read.mockImplementationOnce(() => pending.promise).mockImplementation(() => rows("later"));
+      act(() => {
+        state.callbacks[0]();
+        void hook.result.current.refetch();
+      });
+      await act(async () => {
+        state.callbacks[0]();
+        await vi.advanceTimersByTimeAsync(150);
+      });
+      await act(async () => { pending.resolve(rows("stale")); });
+      expect(state.read).toHaveBeenCalledTimes(4);
+      expect(hook.result.current.data[0]?.id).toBe("later");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("coalesces a burst of Realtime invalidations into one trailing authoritative read", async () => {
     const hook = renderHook(() => useCheckedInDealers(["club-a"]));
     await waitFor(() => expect(hook.result.current.data).toHaveLength(1));
