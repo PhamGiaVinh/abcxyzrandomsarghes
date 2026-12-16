@@ -3767,54 +3767,42 @@ if (tier2Count > 0) {
                   minInterSwingRestMinutes: clubCfg.min_inter_swing_rest_minutes,
                 });
 
-                if (fbDealer) {
-                  const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
-                    p_assignment_id: assignment.id,
-                    p_duration_minutes: swingDurResult.durationMinutes,
-                    p_send_to_break: fbBreakDecision.shouldBreak,
-                    p_break_duration_minutes: validatedBreakDuration,
-                    p_expected_version: freshRow.version,
-                    p_next_attendance_id: fbDealer.id,
-                  });
+                // A null candidate still lets the server pick a replacement. Preserve rest in either case.
+                const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
+                  p_assignment_id: assignment.id,
+                  p_duration_minutes: swingDurResult.durationMinutes,
+                  p_send_to_break: executionArgs.p_send_to_break || fbBreakDecision.shouldBreak,
+                  p_break_duration_minutes: validatedBreakDuration,
+                  p_expected_version: freshRow.version,
+                  p_next_attendance_id: fbDealer?.id ?? null,
+                });
 
-                  if (fbResult?.outcome === "swung") {
-                    metrics.success++;
-                    cycleExcludedIds.add(fbDealer.id);
-                    if (SWING_CONFIRM_TELEGRAM_ENABLED && botToken && pass2ChatId) {
-                      const swingMsg = `🔵 ${mention({ full_name: fbDealer.full_name, telegram_username: fbDealer.telegram_username ?? null })} vào ${tableName}${outgoingDealer.full_name !== "Unknown" ? ` - Thay ${mention({ full_name: outgoingDealer.full_name, telegram_username: (outgoingDealer as any).telegram_username ?? null })}` : ""}`;
-                      sendTelegramNotification(botToken, pass2ChatId, swingMsg).catch(err => console.error("[process-swing] Telegram error:", err));
-                    }
-                  } else if (fbResult?.outcome === "no_dealer") {
-                    metrics.no_dealer++;
-                    if (fbResult.is_new_overtime) {
-                      const chatId = await getClubTelegramChatId(admin, cid);
-                      if (botToken && chatId) {
-                        await sendTelegramNotification(botToken, chatId,
-                          `⏱ *${tableName}* — Dealer đang OT (fallback sau race_lost).`, {});
-                      }
-                    }
-                  } else {
-                    metrics.failed++;
-                    console.warn(`[process-swing] Fallback perform_swing outcome: ${fbResult?.outcome}`);
+                if (fbResult?.outcome === "swung") {
+                  metrics.success++;
+                  const refreshed = await fetchAssignmentSnapshot(assignment.id).catch(() => null);
+                  if (refreshed?.id === assignment.id && refreshed.swing_processed_at &&
+                      refreshed.swing_in_progress === true && assignment.last_swing_attempted_at &&
+                      refreshed.last_swing_attempted_at === assignment.last_swing_attempted_at &&
+                      refreshed.version === freshRow.version + 1) {
+                    (assignment as any).__lockedVersion = refreshed.version;
                   }
-                } else {
-                  // No fallback → OT path
-                  const { data: otResult } = await performSwingWithDispatchSafety(cid, {
-                    p_assignment_id: assignment.id,
-                    p_duration_minutes: swingDurResult.durationMinutes,
-                    p_send_to_break: false,
-                    p_break_duration_minutes: validatedBreakDuration,
-                    p_expected_version: freshRow.version,
-                    p_next_attendance_id: null,
-                  });
+                  if (fbDealer) cycleExcludedIds.add(fbDealer.id);
+                  if (fbDealer && SWING_CONFIRM_TELEGRAM_ENABLED && botToken && pass2ChatId) {
+                    const swingMsg = `🔵 ${mention({ full_name: fbDealer.full_name, telegram_username: fbDealer.telegram_username ?? null })} vào ${tableName}${outgoingDealer.full_name !== "Unknown" ? ` - Thay ${mention({ full_name: outgoingDealer.full_name, telegram_username: (outgoingDealer as any).telegram_username ?? null })}` : ""}`;
+                    sendTelegramNotification(botToken, pass2ChatId, swingMsg).catch(err => console.error("[process-swing] Telegram error:", err));
+                  }
+                } else if (fbResult?.outcome === "no_dealer") {
                   metrics.no_dealer++;
-                  if (otResult?.outcome === "no_dealer" && otResult?.is_new_overtime) {
+                  if (fbResult.is_new_overtime) {
                     const chatId = await getClubTelegramChatId(admin, cid);
                     if (botToken && chatId) {
                       await sendTelegramNotification(botToken, chatId,
-                        `⏱ *${tableName}* — Dealer OT (không người thay sau race_lost).`, {});
+                        `⏱ *${tableName}* — Dealer đang OT (fallback sau race_lost).`, {});
                     }
                   }
+                } else {
+                  metrics.failed++;
+                  console.warn(`[process-swing] Fallback perform_swing outcome: ${fbResult?.outcome}`);
                 }
                 break;
               }
