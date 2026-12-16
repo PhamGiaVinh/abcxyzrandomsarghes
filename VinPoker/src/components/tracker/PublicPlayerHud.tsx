@@ -132,8 +132,8 @@ export function PublicPlayerHud({ tournamentId, playerId, onClose }: {tournament
     }
   };
   const metrics = complete?.analytics.metrics ?? {};
-  return <Dialog open={playerId != null} onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="operations-typography max-h-[90svh] max-w-xl overflow-y-auto border-border bg-card p-5 text-foreground">
-    <DialogTitle className="flex items-center gap-4 pr-8"><Avatar className="h-16 w-16"><AvatarImage src={current?.avatarUrl ?? undefined} alt="" /><AvatarFallback>{current?.name.slice(0,2) ?? '?'}</AvatarFallback></Avatar><span>{current?.name ?? 'Thống kê người chơi'}</span></DialogTitle>
+  return <Dialog open={playerId != null} onOpenChange={open => { if (!open) onClose(); }}><DialogContent className="operations-typography max-h-[90svh] grid-cols-1 max-w-xl overflow-y-auto border-border bg-card p-5 text-foreground">
+    <DialogTitle className="flex items-center gap-4 pr-8"><Avatar className="h-16 w-16"><AvatarImage src={current?.avatarUrl ?? undefined} alt="" /><AvatarFallback>{current?.name.slice(0,2) ?? '?'}</AvatarFallback></Avatar><span className="min-w-0 break-words">{current?.name ?? 'Thống kê người chơi'}</span></DialogTitle>
     <DialogDescription>Chỉ số cộng dồn toàn bộ hand hoàn tất được công khai qua tất cả tour. Lịch sử stack và replay chỉ thuộc tour đang xem.</DialogDescription>
     {error && <p role="alert">{preparing?'Thống kê đang được chuẩn bị. Hãy đóng và mở lại sau.':'Không tải đủ thống kê công khai. Hãy đóng và mở lại để thử.'}</p>}
     {!current ? !error && <p role="status">Đang tải thống kê người chơi…</p> : <>
