@@ -3,7 +3,7 @@ import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({canPay:true,rpc:vi.fn(),success:vi.fn(),error:vi.fn(),changed:vi.fn(),session:{access_token:'TEST_CREDENTIAL_A'},actor:'10000000-0000-4000-8000-000000000001',club:'20000000-0000-4000-8000-000000000001'}));
+const h=vi.hoisted(()=>({partial:false,canPay:true,rpc:vi.fn(),success:vi.fn(),error:vi.fn(),changed:vi.fn(),session:{access_token:'TEST_CREDENTIAL_A'},actor:'10000000-0000-4000-8000-000000000001',club:'20000000-0000-4000-8000-000000000001'}));
 const order={id:'50000000-0000-4000-8000-000000000001',club_id:'20000000-0000-4000-8000-000000000001',status:'paid' as const,source:'table',table_label:'TEST',customer_name:null,note:null,
  subtotal_vnd:50000,cogs_vnd:0,created_at:'2026-10-18T00:00:00Z',paid_at:null,table_ref:null,guest_seat:null,payment_method:'cash',
  items:[{id:'line-test',order_id:'order-test',menu_item_id:'menu-test',name_snapshot:'TEST coffee',qty:1,unit_price_snapshot:50000,line_status:'paid' as const}]};
@@ -15,7 +15,7 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:h.actor},session:h.sessio
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h.club,name:'TEST'}],error:null,reload:vi.fn()})}));
 vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[{...order,status:'pending'}],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
-vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({data:[order],isLoading:false,isError:false,refetch:vi.fn()})}));
+vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({data:[h.partial ? {...order,subtotal_vnd:100000,items:[...order.items,{...order.items[0],id:'line-two',name_snapshot:'TEST tea',line_status:'shipped'}]} : order],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:({resetKey,onSubmit,onSubmitComp,submitting}:{resetKey:number;onSubmit:(o:unknown)=>void;onSubmitComp:(o:unknown)=>void;submitting:boolean})=>{
  const cart={table_label:'TEST',customer_name:null,note:null,client_request_id:'30000000-0000-4000-8000-000000000001',items:[{menu_item_id:'40000000-0000-4000-8000-000000000001',qty:1,name_snapshot:'TEST coffee',unit_price_snapshot:50000}],subtotal_vnd:50000};
  return <><button disabled={submitting} onClick={()=>onSubmit(cart)}>Create cart {resetKey}</button><button onClick={()=>onSubmitComp(cart)}>Comp cart {resetKey}</button></>;
@@ -82,11 +82,21 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
   await waitFor(()=>expect(h.rpc).toHaveBeenCalledWith('fnb_get_create_receipt_v1',expect.any(Object)));
   expect(h.rpc).toHaveBeenCalledTimes(1);
  });
+ it('distinguishes shipped items from open items and identifies whole-order cancellation',async()=>{
+  h.partial=true;
+  try {
+   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+   fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+   expect(await screen.findByText('1× TEST tea · Đã bưng')).toBeVisible();
+   expect(screen.getByText('1× TEST coffee · Chưa bưng')).toBeVisible();
+   expect(screen.getByRole('button',{name:'Huỷ toàn bộ đơn'})).toBeEnabled();
+  } finally { h.partial=false; }
+ });
  it('explains a legacy partial-return refusal without claiming the order was cancelled',async()=>{
  h.rpc.mockResolvedValue({data:{error:'PARTIAL_RETURN_SNAPSHOT_UNAVAILABLE'},error:null});
  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
  fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
- fireEvent.click(await screen.findByRole('button',{name:'Huỷ / Hoàn'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Huỷ toàn bộ đơn'}));
  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('Đơn cũ đã giao một phần nhưng thiếu dữ liệu nguyên liệu lúc thu tiền. Cần đối soát hàng trả trước khi huỷ; đơn chưa bị thay đổi.'));
  expect(h.success).not.toHaveBeenCalled();
 });
@@ -186,11 +196,11 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
      fireEvent.click(await screen.findByRole('button',{name:'Thu tiền'}));
      const pay=within(screen.getByRole('dialog')).getByRole('button',{name:'Thu tiền'});
      await waitFor(()=>expect(pay).toBeEnabled());fireEvent.click(pay);
-    }else fireEvent.click(await screen.findByRole('button',{name:'Huỷ'}));
+    }else fireEvent.click(await screen.findByRole('button',{name:'Huỷ cả đơn'}));
     if(action==='pay'&&outcome!=='confirmed')await within(screen.getByRole('dialog')).findByRole('alert');
     else await waitFor(()=>expect(outcome==='confirmed'?h.success:h.error).toHaveBeenCalledTimes(1));
     if(outcome!=='confirmed')expect(h.success).not.toHaveBeenCalled();
-    if(action==='cancel')expect(screen.getByRole('button',{name:'Huỷ'}).hasAttribute('disabled')).toBe(false);
+    if(action==='cancel')expect(screen.getByRole('button',{name:'Huỷ cả đơn'}).hasAttribute('disabled')).toBe(false);
     else if(outcome!=='confirmed'){
      expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Thu tiền'})).toBeDisabled();
      expect(within(screen.getByRole('dialog')).getByRole('button',{name:'Tải lại báo giá'})).toBeEnabled();
