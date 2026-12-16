@@ -178,3 +178,21 @@ it("discards a delayed CSV snapshot when the live permission check fails", async
   expect(click).not.toHaveBeenCalled();
   view.unmount();
 });
+it("retires stale figures on disconnect and ignores an earlier response after reconnect", async () => {
+  render(<TourRevenuePanel clubId="club-a" />);
+  await screen.findByText("90.000 đ");
+  let finish!: (value: ReturnType<typeof payload>) => void;
+  mock.live.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  await act(async () => { mock.notify[0](); });
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  expect(screen.queryByText("90.000 đ")).toBeNull();
+  expect(screen.getByRole("status")).toHaveTextContent("Mất kết nối");
+  await act(async () => { mock.notify[0](); window.dispatchEvent(new Event("focus")); });
+  expect(mock.live).toHaveBeenCalledTimes(2);
+  let fresh!: (value: ReturnType<typeof payload>) => void;
+  mock.live.mockReturnValueOnce(new Promise(resolve => { fresh = resolve; }));
+  await act(async () => { window.dispatchEvent(new Event("online")); finish(payload("club-a", 180000)); });
+  expect(screen.queryByText("180.000 đ")).toBeNull();
+  await act(async () => { fresh(payload("club-a", 120000)); });
+  expect(screen.getByText("120.000 đ")).toBeTruthy();
+});

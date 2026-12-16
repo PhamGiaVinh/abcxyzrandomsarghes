@@ -8,6 +8,7 @@ const money = (n: number | null) => n === null ? "Chưa đủ dữ liệu" : `${
 export default function TourRevenuePanel({ clubId }: { clubId: string }) {
   const client = useSupabaseClient();
   const selectId = useId();
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
   const [live, setLive] = useState<LiveTourRevenue | null>(null);
   const [error, setError] = useState(false);
   const [selectedId, setSelectedId] = useState("");
@@ -28,14 +29,16 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
 
   useEffect(() => {
     let active = true, busy = false, reconnectPending = false;
-    setLive(null); setError(false);
+    let disconnected = navigator.onLine === false, generation = 0;
+    setOffline(disconnected); setLive(null); setError(false);
     const load = async () => {
-      if (busy || !active) return;
+      if (busy || !active || disconnected) return;
+      const started = generation;
       busy = true;
       try {
         const result = await loadLiveTourRevenue(client, clubId);
-        if (active) { setLive(result); setError(false); }
-      } catch { if (active) { exportRequest.current += 1; setExporting(false); setLive(null); setError(true); } }
+        if (active && generation === started) { setLive(result); setError(false); }
+      } catch { if (active && generation === started) { exportRequest.current += 1; setExporting(false); setLive(null); setError(true); } }
       finally {
         busy = false;
         if (active && reconnectPending) {
@@ -50,19 +53,31 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "tournaments", filter: `club_id=eq.${clubId}` }, () => { void load(); })
       .subscribe();
     const refresh = () => { if (document.visibilityState !== "hidden") void load(); };
+    const onDisconnect = () => {
+      disconnected = true;
+      generation += 1;
+      exportRequest.current += 1;
+      setOffline(true);
+      setLive(null);
+      setExporting(false);
+    };
     const onReconnect = () => {
+      disconnected = false;
+      setOffline(false);
       if (busy) reconnectPending = true;
       else refresh();
     };
     const timer = window.setInterval(refresh, 5_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("offline", onDisconnect);
     window.addEventListener("online", onReconnect);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("offline", onDisconnect);
       window.removeEventListener("online", onReconnect);
       void client.removeChannel(channel);
     };
@@ -106,7 +121,8 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
         <p className="mt-1 text-pretty text-sm text-[#9fb1a6]">Tạm thu theo buy đã thanh toán, gồm buy đang chờ xếp chỗ. Chốt báo cáo khi đóng buy; tổng hợp ngày theo ngày giải diễn ra.</p></div>
       <Button variant="outline" className="min-h-11" onClick={() => setRevision(v => v + 1)}>Làm mới rake</Button>
     </div>
-    {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Không tải được rake. Hãy làm mới để kiểm tra lại.</p>
+    {offline ? <p role="status" className="mt-3 text-sm text-amber-200">Mất kết nối. Báo cáo sẽ tự cập nhật khi có mạng.</p>
+      : error ? <p role="alert" className="mt-3 text-sm text-amber-200">Không tải được rake. Hãy làm mới để kiểm tra lại.</p>
       : !current ? <p role="status" className="mt-3 text-sm text-[#9fb1a6]">Đang tải rake…</p>
         : !tour ? <p className="mt-3 text-sm text-[#9fb1a6]">CLB chưa có giải. Làm mới sau khi tạo giải.</p> : <>
           <label htmlFor={selectId} className="mt-4 block text-sm text-[#9fb1a6]">Giải cần xem</label>
