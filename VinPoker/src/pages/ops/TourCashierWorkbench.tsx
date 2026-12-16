@@ -307,6 +307,15 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         if(bookingFocus&&(result.rows.length!==1||result.rows[0].id!==bookingFocus.registrationId||result.rows[0].tournament_id!==bookingFocus.tournamentId))throw new Error('BOOKING_TARGET_NOT_CONFIRMED');
         setError(null);
         setWorklist(result);
+        // A move can supersede the seat without changing the payment receipt.
+        setBankProof(current=>{
+          const placement=current?.receipt.placement;
+          if(!current||!placement)return current;
+          const row=result.rows.find(r=>r.id===current.receipt.registrationId&&r.tournament_id===current.receipt.tournamentId);
+          if(!row || (!row.receipt_is_historical && row.receipt_code===placement.receiptCode
+            && row.table_number===placement.tableNumber && row.seat_number===placement.seatNumber))return current;
+          return {...current,receipt:{...current.receipt,placement:null}};
+        });
         if(bookingFocus&&!bookingOpened.current){bookingOpened.current=true;setSelected(result.rows[0]);}
         setSelected((current) => current ? current.tournament_id !== tourId ? current
           : result.rows.find((row) => row.id === current.id) ?? null : null);
@@ -784,7 +793,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       className="space-y-1 rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100">
       <p className="font-semibold">Đã ghi chuyển khoản · {visibleBankConfirmation.placement?.playerName??visibleBankConfirmation.bankReference}</p>
       <p>Phiếu thu {formatMoney(visibleBankConfirmation.amount)} · tổng đã nhận {formatMoney(visibleBankConfirmation.received)} · còn phải thu {formatMoney(visibleBankConfirmation.remaining)}</p>
-      {visibleBankConfirmation.placement && <p>Phiếu {visibleBankConfirmation.placement.receiptCode} · Bàn {visibleBankConfirmation.placement.tableNumber} · Ghế {visibleBankConfirmation.placement.seatNumber}</p>}
+      {visibleBankConfirmation.placement && <p>Phiếu lúc thu {visibleBankConfirmation.placement.receiptCode} · Bàn {visibleBankConfirmation.placement.tableNumber} · Ghế {visibleBankConfirmation.placement.seatNumber}</p>}
     </section>}
     {notice && <p role="status" className="rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100"><Check className="mr-2 inline h-4 w-4" />{notice}</p>}
     {tourId && worklist && !worklist.enabled && <p role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Cashier V1 chưa được owner bật tại CLB này. Không nhận buy-in mới; ca và yêu cầu hoàn cũ vẫn có thể xử lý an toàn.</p>}

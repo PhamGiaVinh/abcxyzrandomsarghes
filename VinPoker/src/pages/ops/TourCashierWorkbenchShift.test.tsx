@@ -132,10 +132,17 @@ describe("closed Cashier shift correction", () => {
 
   it.each([true,false])('shows only a registration-bound seat on the recorded receipt (matching %s)',async(matching)=>{
     prepareCash(async()=>({data:null,error:null}));mock.manualBank=true;
+    let issued=false,moved=false;
     const fallback=mock.rpc.getMockImplementation()!,manual='e1120000-0000-4000-8000-000000000021',movement='e1120000-0000-4000-8000-000000000022';
     mock.rpc.mockImplementation((name:string,args:any)=>{
       if(name==='get_cashier_manual_bank_workspace_v1')return Promise.resolve({error:null,data:{version:1,club_id:cashClub,registration_id:cashRegistration,as_of:'2026-12-11T12:00:00Z',pending_count:0,pending_amount:0,can_record:true,can_reconcile:true,accounts:[{id:'e1120000-0000-4000-8000-000000000020',club_id:cashClub,label:'TEST BANK',account_number:'TEST'}],receipts:[],bank:null,matches:[]}});
+      if(name==='cashier_tour_worklist_v1'&&issued)return Promise.resolve(fallback(name,args)).then(reply=>{
+        const row=reply.data.rows[0];
+        Object.assign(row,{status:'confirmed',received:100000,receipt_code:moved?'UPDATED-SEAT':'TEST-RECEIPT',table_number:moved?4:3,seat_number:6});
+        return reply;
+      });
       if(name==='resolve_cashier_manual_bank_intent_v1'){
+        issued=true;
         const saved=JSON.parse(localStorage.getItem(`vp:cash-payment:v1:${mock.auth.user.id}:${cashClub}`)!);expect(saved.state).toBe('pending');expect(saved.intent.bank_reference).toBe('TEST-MANUAL-100000');
         return Promise.resolve({error:null,data:{ok:true,intent:args.p_intent,status:'recorded',result:{ok:true,manual_receipt_id:manual,movement_id:movement,amount:100000,payment_state:'paid',seating:{ok:true,entry_id:movement,registration_id:matching?cashRegistration:movement,display_name:'TEST-CASH-PLAYER',receipt_code:'TEST-RECEIPT',table_number:3,seat_number:6},received:100000,remaining:0,reconciliation_state:'pending'}}});
       }return fallback(name,args);
@@ -149,6 +156,11 @@ describe("closed Cashier shift correction", () => {
     if(matching){
       expect(card).toHaveAttribute('data-entry-id',movement);
       expect(card).toHaveTextContent('TEST-RECEIPT');
+      moved=true;
+      await waitFor(()=>expect(card).not.toHaveTextContent('TEST-RECEIPT'),{timeout:4500});
+      expect(card).not.toHaveAttribute('data-entry-id');
+      expect(card).toHaveAttribute('data-manual-receipt-id',manual);
+      expect(card).toHaveTextContent('100.000');
     }else{
       expect(card).not.toHaveAttribute('data-entry-id');
       expect(card).not.toHaveTextContent('TEST-RECEIPT');
