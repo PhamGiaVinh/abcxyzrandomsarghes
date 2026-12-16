@@ -183,6 +183,8 @@ describe("closed Cashier shift correction", () => {
       await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
       const calls=mock.rpc.mock.calls.filter(([name])=>name==='op_tournament_get_result_controls_v1');
       expect(calls.length>0).toBe(expected);
+      // A ticket can target a regular tournament, even when the source was a Satellite.
+      expect(!!screen.queryByRole('region',{name:'Đổi vé Satellite'})).toBe(enabled);
       if(expected)expect(calls[0][1]).toEqual({
         p_expected_actor_id:mock.auth.user.id,p_expected_club_id:cashClub,p_tournament_id:cashTour,
       });
