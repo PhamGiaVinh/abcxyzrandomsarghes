@@ -385,7 +385,7 @@ test("operation ACL requires authenticated access, anon denial, service helper a
   );
 });
 
-test("Tracker record_hand validates the reviewed ten-argument overload while preserving the legacy overload", () => {
+test("Tracker rejects direct ten-argument Finish grants while preserving legacy overload resolution", () => {
   const { contracts } = contractsForTargets({
     manifest,
     rawTargets: "tournament-live-update",
@@ -412,7 +412,7 @@ test("Tracker record_hand validates the reviewed ten-argument overload while pre
         schema: "public",
         name: "record_hand",
         arguments: reviewedArguments,
-        executeAcl: { public: false, anon: false, authenticated: true, service_role: false },
+        executeAcl: { public: false, anon: false, authenticated: false, service_role: false },
       },
       {
         schema: "public",
@@ -424,6 +424,34 @@ test("Tracker record_hand validates the reviewed ten-argument overload while pre
   };
 
   assert.deepEqual(findMissingContracts(catalog, [recordHand]), []);
+  for (const role of ["authenticated", "anon", "service_role", "public"]) {
+    const unsafe = structuredClone(catalog);
+    unsafe.functions[0].executeAcl[role] = true;
+    const missing = findMissingContracts(unsafe, [recordHand]);
+    assert.ok(missing.some((item) => item.startsWith("acl:public.record_hand(") && item.endsWith(":expected_deny")), role);
+  }
+});
+
+test("Tracker requires scoped manual Finish, receipt and cancellation for authenticated actors only", () => {
+  const { contracts } = contractsForTargets({ manifest, rawTargets: "tournament-live-update", targetRoot: repositoryRoot });
+  for (const name of ["record_tracker_manual_hand_v1", "get_tracker_manual_finish_receipt_v1", "cancel_tracker_manual_finish_v1"]) {
+    const contract = contracts.find((item) => item.name === "public." + name);
+    assert.ok(contract, name);
+    assert.equal(contract.allowOtherOverloads, false);
+    const fn = {
+      schema: "public", name,
+      arguments: [{ ordinal: 1, name: "p_intent", type: "jsonb" }],
+      executeAcl: { public: false, anon: false, authenticated: true, service_role: false },
+    };
+    const probe = (...functions) => findMissingContracts({ schemaVersion: 1, relations: [], functions }, [contract]);
+    assert.deepEqual(probe(fn), []);
+    assert.ok(probe().length);
+    assert.ok(probe({ ...fn, arguments: [{ ordinal: 1, name: "p_intent", type: "text" }] }).length);
+    for (const role of Object.keys(fn.executeAcl)) {
+      const changed = { ...fn, executeAcl: { ...fn.executeAcl, [role]: !fn.executeAcl[role] } };
+      assert.ok(probe(changed).some((item) => item.startsWith("acl:public." + name + "(")), role);
+    }
+  }
 });
 
 test("ACL probe accepts pg_dump signatures that include argument names", () => {
