@@ -145,8 +145,36 @@ it("rechecks the snapshot at export click and never exports the live figure", as
   await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
   expect(mock.final).toHaveBeenCalledTimes(3);
   expect(create).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("link", { name: "Tải lại file CSV đã chuẩn bị" }).getAttribute("href")).toBe("blob:report");
-  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+  expect(screen.queryByRole("link", { name: /Tải lại/ })).toBeNull();
+  mock.final.mockRejectedValueOnce(new Error("forbidden"));
+  fireEvent.click(screen.getByRole("button", { name: /Tải lại/ }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Chưa xuất được");
+  expect(mock.final).toHaveBeenCalledTimes(4);
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(create).toHaveBeenCalledTimes(1);
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:report");
+});
+
+it("discards a delayed CSV snapshot when the live permission check fails", async () => {
+  const closed = "2026-10-29T09:28:00Z";
+  mock.live.mockResolvedValue({ ...payload(), tours: [{ ...tour, buyState: "closed", rake: 100000, registrationClosedAt: closed }] });
+  const report = { status: "final", canExport: true, capturedAt: closed, snapshot: { ...tour, buyState: "closed", provisional: false, registrationClosedAt: closed } };
+  mock.final.mockResolvedValue(report);
+  const create = vi.fn(() => "blob:report"); Object.defineProperty(URL, "createObjectURL", { configurable: true, value: create });
+  Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const view = render(<TourRevenuePanel clubId="club-a" />);
+  const button = await screen.findByRole("button", { name: "Xuất báo cáo rake đã chốt" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  let finish!: (value: typeof report) => void;
+  mock.final.mockReturnValueOnce(new Promise<typeof report>(resolve => { finish = resolve; }));
+  fireEvent.click(button);
+  mock.live.mockRejectedValueOnce(new Error("forbidden"));
+  await act(async () => { mock.notify[0](); });
+  expect(await screen.findByRole("alert")).toHaveTextContent("Không tải được rake");
+  await act(async () => { finish(report); });
+  expect(create).not.toHaveBeenCalled();
+  expect(click).not.toHaveBeenCalled();
+  view.unmount();
 });

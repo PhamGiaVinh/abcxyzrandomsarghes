@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { Button } from "@/components/ui/button";
 import { finalTourRevenueCsv, loadFinalTourRevenue, loadLiveTourRevenue, type FinalTourRevenue, type LiveTourRevenue } from "./tourRevenueRead";
@@ -15,14 +15,16 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [download, setDownload] = useState<{ tourId: string; url: string } | null>(null);
+  const [downloadedId, setDownloadedId] = useState<string | null>(null);
   const exportRequest = useRef(0);
   const current = live?.clubId === clubId ? live : null;
   const tour = current?.tours.find(t => t.tournamentId === selectedId)
     ?? current?.tours.find(t => t.paidBuys > 0) ?? current?.tours[0];
   const tourId = tour?.tournamentId;
-  useEffect(() => () => { exportRequest.current += 1; }, [clubId]);
-  useEffect(() => () => { if (download) URL.revokeObjectURL(download.url); }, [download]);
+  useLayoutEffect(() => {
+    setExporting(false);
+    return () => { exportRequest.current += 1; };
+  }, [client, clubId, tourId, tour?.registrationClosedAt, revision]);
 
   useEffect(() => {
     let active = true, busy = false, reconnectPending = false;
@@ -33,7 +35,7 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
       try {
         const result = await loadLiveTourRevenue(client, clubId);
         if (active) { setLive(result); setError(false); }
-      } catch { if (active) { setLive(null); setError(true); } }
+      } catch { if (active) { exportRequest.current += 1; setExporting(false); setLive(null); setError(true); } }
       finally {
         busy = false;
         if (active && reconnectPending) {
@@ -68,7 +70,7 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
 
   useEffect(() => {
     let active = true;
-    setFinal(null); setExportError(false); setDownload(null);
+    setFinal(null); setExportError(false); setDownloadedId(null);
     if (tourId) void loadFinalTourRevenue(client, tourId).then(report => {
       if (active) setFinal({ id: tourId, report, error: false });
     }).catch(() => { if (active) setFinal({ id: tourId, report: null, error: true }); });
@@ -79,16 +81,21 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
   const exportReport = async () => {
     if (!tourId || exporting) return;
     const request = ++exportRequest.current;
-    setExporting(true); setExportError(false); setDownload(null);
+    setExporting(true); setExportError(false); setDownloadedId(null);
     try {
       // Always re-read the immutable server snapshot at click time.
       const report = await loadFinalTourRevenue(client, tourId);
       if (request !== exportRequest.current) return;
       const csv = finalTourRevenueCsv(report);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      setDownload({ tourId, url });
+      setDownloadedId(tourId);
       const link = document.createElement("a"); link.href = url; link.download = `rake-${tourId}.csv`;
-      document.body.append(link); link.click(); link.remove();
+      try {
+        document.body.append(link); link.click();
+      } finally {
+        link.remove();
+        URL.revokeObjectURL(url);
+      }
     } catch { if (request === exportRequest.current) setExportError(true); }
     finally { if (request === exportRequest.current) setExporting(false); }
   };
@@ -126,8 +133,8 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
             <Button variant="outline" className="mt-3 min-h-11 max-w-full whitespace-normal" disabled={tour.buyState !== "closed" || !official?.report?.canExport || exporting} onClick={() => { void exportReport(); }}>
               {exporting ? "Đang tải báo cáo…" : "Xuất báo cáo rake đã chốt"}
             </Button>
-            {download?.tourId === tourId && <a className="mt-3 block w-fit max-w-full break-words text-sm text-emerald-200 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-              href={download.url} download={`rake-${tourId}.csv`}>Tải lại file CSV đã chuẩn bị</a>}
+            {downloadedId === tourId && <button type="button" className="mt-3 block w-fit max-w-full break-words text-sm text-emerald-200 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              disabled={exporting || !official?.report?.canExport} onClick={() => { void exportReport(); }}>Tải lại file CSV đã chốt</button>}
             {exportError && <p role="alert" className="mt-2 text-sm text-amber-200">Chưa xuất được báo cáo đã chốt. Hãy làm mới và thử lại.</p>}
           </div>
         </>}
