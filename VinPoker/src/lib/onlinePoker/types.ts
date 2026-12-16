@@ -87,6 +87,7 @@ export interface PublicHandView {
 }
 
 export interface LobbyTableSummary {
+  isMine?: boolean;
   id: string;
   name: string;
   /** chip strings */

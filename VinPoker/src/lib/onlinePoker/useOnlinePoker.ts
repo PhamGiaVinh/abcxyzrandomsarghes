@@ -46,7 +46,7 @@ export interface LobbyState {
   refresh: () => void;
 }
 
-export function useLobby(): LobbyState {
+export function useLobby(actorId?: string): LobbyState {
   const [tables, setTables] = useState<LobbyTableSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,41 +61,70 @@ export function useLobby(): LobbyState {
       setError(null);
       return;
     }
+    let offline = Boolean(actorId) && !navigator.onLine;
     const load=async()=>{
-      if(cancelled)return;
+      if(cancelled || offline)return;
       if(inflight){queued=true;return;}
       inflight=true;setLoading(true);controller=new AbortController();
       try {
-        const t=await observeTrackerContextRead(listTablesLive(controller.signal));
+        const t=await observeTrackerContextRead(listTablesLive(controller.signal, actorId));
       // Hide EMPTY tables from the lobby: an open table with 0 seated players is either a
       // stale leftover (created before the auto-close trigger) or one whose last player
       // just left — never something to join. A freshly created table keeps its host
       // seated (seatedCount >= 1), so this never hides a real table. (No DB write.)
-        if(!cancelled){setTables(filterLobbyTables(t));setError(null);}
+        if(!cancelled && !controller.signal.aborted){setTables(filterLobbyTables(t));setError(null);}
       }catch(e){
-        if(!cancelled)setError(e instanceof Error?(e.message==='tracker_context_read_timeout'?'lobby_read_timeout':e.message):'load_failed');
+        if(!cancelled && !controller.signal.aborted)setError(e instanceof Error?(e.message==='tracker_context_read_timeout'?'lobby_read_timeout':e.message):'load_failed');
       }finally{
         controller.abort();inflight=false;
         if(!cancelled){setLoading(false);if(queued){queued=false;void load();}}
       }
     };
     requestRead.current=()=>{void load();};
-    void load();
-    return () => { cancelled = true;controller?.abort();requestRead.current=()=>{}; };
-  }, []);
+    const disconnect = () => {
+      offline = true;
+      queued = false;
+      controller?.abort();
+      setLoading(false);
+      setTables(rows => rows.map(row => row.isMine ? { ...row, isMine: false } : row));
+    };
+    const reconnect = () => {
+      offline = false;
+      void load();
+    };
+    if (actorId) {
+      window.addEventListener('offline', disconnect);
+      window.addEventListener('online', reconnect);
+    }
+    if (offline) disconnect();
+    else void load();
+    return () => {
+      cancelled = true;
+      controller?.abort();
+      requestRead.current = () => {};
+      window.removeEventListener('offline', disconnect);
+      window.removeEventListener('online', reconnect);
+    };
+  }, [actorId]);
 
   // Live: a new/closed table or seat change refreshes the lobby grid.
   useEffect(() => {
     if (!RUNTIME_LIVE) return;
+    let joined = false;
     const channel = supabase
       .channel('op-lobby')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .on('postgres_changes' as any, { event: '*', schema: 'public', table: 'online_poker_tables' }, () => requestRead.current())
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .on('postgres_changes' as any, { event: '*', schema: 'public', table: 'online_poker_seats' }, () => requestRead.current())
-      .subscribe();
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') return;
+        // Postgres Changes does not replay seat moves missed during a disconnect.
+        if (joined && actorId) requestRead.current();
+        joined = true;
+      });
     return () => { supabase.removeChannel(channel); };
-  }, []);
+  }, [actorId]);
 
   const refresh = useCallback(() => requestRead.current(), []);
 
