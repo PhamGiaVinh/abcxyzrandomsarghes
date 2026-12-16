@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeatReceiptDialog } from "./SeatReceiptDialog";
-const mocks = vi.hoisted(() => ({ worklist: vi.fn(), floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {rpc:vi.fn()}, receipt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ worklist: vi.fn(), floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {rpc:vi.fn(),from:vi.fn()}, receipt: vi.fn() }));
 vi.mock("./floorSeatTicketCore", () => ({ fetchFloorSeatTicketWithClient: mocks.floor }));
 vi.mock("html2canvas", () => ({ default: mocks.canvas }));
 vi.mock("jspdf", () => ({ jsPDF: class { addImage() {} save = mocks.save; } }));
@@ -166,6 +166,11 @@ describe("live buy-in receipt freshness", () => {
   const cashier = { ...receipt, cashierScope:{clubId:'club',tournamentId:'tour'}, payment_state:'confirmed',
     receipt_code:'LIVE',qr_value:'LIVE',table_number:1,seat_number:2 };
   beforeEach(() => {
+    mocks.client.from.mockReset().mockImplementation(()=>{
+      const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),abortSignal:vi.fn().mockReturnThis(),
+        maybeSingle:vi.fn().mockResolvedValue({data:{seat_id:'current-seat'},error:null})};
+      return query;
+    });
     mocks.worklist.mockReset();
     mocks.receipt.mockReset();
     mocks.client.rpc.mockReset().mockImplementation(() => ({abortSignal: mocks.worklist}));
@@ -272,6 +277,20 @@ describe("live buy-in receipt freshness", () => {
     }finally{view.unmount();}
   });
 
+  it('hides a confirmed QR when the player no longer has a seated entry',async()=>{
+    const {cashierScope,...player}=cashier;
+    mocks.receipt.mockResolvedValue(player);
+    const query={select:vi.fn().mockReturnThis(),eq:vi.fn().mockReturnThis(),abortSignal:vi.fn().mockReturnThis(),
+      maybeSingle:vi.fn().mockResolvedValue({data:null,error:null})};
+    mocks.client.from.mockReturnValue(query);
+    render(<SeatReceiptDialog open playerView receipt={player} onOpenChange={vi.fn()}/>);
+    await screen.findByRole('alert');
+    expect(mocks.client.from).toHaveBeenCalledWith('tournament_entries');
+    expect(query.eq).toHaveBeenCalledWith('registration_id','reg');
+    expect(query.eq).toHaveBeenCalledWith('status','seated');
+    expect(query.eq).toHaveBeenCalledWith('seat_number',2);
+    expect(document.querySelector('svg[width="150"]')).toBeNull();
+  });
   it("refreshes the open player dialog after a move and drops a superseded ticket", async () => {
     vi.useFakeTimers();
     const original = {registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};

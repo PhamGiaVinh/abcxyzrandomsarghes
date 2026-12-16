@@ -38,11 +38,20 @@ async function readBuyinTicket(
   if (ticket.status !== "confirmed" || ticket.payment_state !== "confirmed"
     || !ticket.receipt_code?.trim() || ticket.qr_value !== ticket.receipt_code) return null;
   const verified = toSeatReceiptData(ticket, null);
-  if (!cashierScope) return verified;
+  if (!registrationId || !verified.seatNumber || !verified.tableNumber) return null;
 
   // A bust can retire the seat without changing the confirmed payment or QR.
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
+  if (!cashierScope) {
+    // Registration payment stays confirmed after elimination, even when realtime is offline.
+    try {
+      const { data, error } = await client.from("tournament_entries").select("seat_id")
+        .eq("registration_id", registrationId).eq("status", "seated")
+        .eq("seat_number", verified.seatNumber).abortSignal(controller.signal).maybeSingle();
+      return !error && data?.seat_id ? verified : null;
+    } finally { clearTimeout(timeout); }
+  }
   const { data, error } = await Promise.resolve(client.rpc("cashier_tour_worklist_v1" as never, {
     p_club_id: cashierScope.clubId, p_tournament_id: cashierScope.tournamentId,
     p_query: registrationId, p_bucket: "all", p_page: 0, p_limit: 2,
@@ -225,7 +234,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
 
       const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
       if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
-      if (receipt?.cashierScope) {
+      if (verifyCurrentSeat) {
         try { await verifyForExport(lifetime); }
         catch (cause) { failProof(cause, lifetime); return; }
         if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
