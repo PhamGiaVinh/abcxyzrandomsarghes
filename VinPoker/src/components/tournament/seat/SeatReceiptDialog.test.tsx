@@ -254,6 +254,24 @@ describe("live buy-in receipt freshness", () => {
     expect(screen.queryByText("Bàn 3 · Ghế 7")).toBeNull();
   });
 
+  it("resolves a cashier reprint by registration and blocks printing after a further move", async () => {
+    const original = {registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+    const moved = {...original,registration_id:"reg2",status:"confirmed",payment_state:"confirmed",
+      receiptCode:"NEW",qrValue:"NEW",receipt_code:"NEW",qr_value:"NEW",tableNumber:3,seatNumber:7};
+    mocks.receipt.mockResolvedValueOnce(moved).mockResolvedValue({...moved,
+      receiptCode:"NEXT",qrValue:"NEXT",receipt_code:"NEXT",qr_value:"NEXT",seatNumber:8});
+    const popup={document:{write:vi.fn(),close:vi.fn(),title:''},focus:vi.fn(),print:vi.fn(),close:vi.fn()};
+    vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window);
+    render(<SeatReceiptDialog open currentSeat receipt={original} onOpenChange={vi.fn()} />);
+    await waitFor(()=>expect(mocks.receipt).toHaveBeenCalled());
+    expect(mocks.receipt).toHaveBeenNthCalledWith(1,mocks.client,{registrationId:"reg2"});
+    fireEvent.click(screen.getByRole("button",{name:/^In$/i}));
+    await waitFor(()=>expect(popup.close).toHaveBeenCalled());
+    expect(mocks.receipt).toHaveBeenNthCalledWith(2,mocks.client,{registrationId:"reg2"});
+    expect(popup.document.write).not.toHaveBeenCalled();
+    expect(screen.queryByText("Bàn 3 · Ghế 7")).toBeNull();
+  });
+
   it.each([null,"","OTHER"])("hides the old player ticket if the active code cannot verify QR %s",async qr=>{
     const receipt={registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
     mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg2",status:"confirmed",payment_state:"confirmed",receipt_code:"NEW",qr_value:qr});

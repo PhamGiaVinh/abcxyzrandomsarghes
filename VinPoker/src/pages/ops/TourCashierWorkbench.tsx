@@ -1010,6 +1010,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
           {selected.receipt_code ? <div className="mt-5 space-y-2 text-sm text-emerald-200">
               <p>{selected.receipt_is_historical ? 'Phiếu lịch sử' : 'Đã cấp phiếu'} · bàn {selected.table_number}, ghế {selected.seat_number}. {selected.receipt_is_historical ? 'Chỉ dùng đối chiếu, không xác nhận ghế đang hoạt động.' : 'Người chơi xem phiếu trên app.'}</p>
               <button type="button" onClick={() => setReceiptPreview({
+                registrationId: selected.receipt_is_historical ? null : selected.id,
                 tournamentName: selectedTourName, playerName: selected.player_name,
                 tableNumber: selected.table_number, seatNumber: selected.seat_number,
                 receiptCode: selected.receipt_code!, qrValue: selected.receipt_code!,
@@ -1076,6 +1077,6 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         </aside>}
       </div>}
     </>}
-    <SeatReceiptDialog open={receiptPreview !== null} onOpenChange={(open) => { if (!open) setReceiptPreview(null); }} receipt={receiptPreview} />
+    <SeatReceiptDialog open={receiptPreview !== null} onOpenChange={(open) => { if (!open) setReceiptPreview(null); }} receipt={receiptPreview} currentSeat={Boolean(receiptPreview?.registrationId)} />
   </div>;
 }

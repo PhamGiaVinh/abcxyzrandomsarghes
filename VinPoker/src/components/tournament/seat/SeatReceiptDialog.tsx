@@ -19,6 +19,7 @@ import { fetchFloorSeatTicketWithClient } from "./floorSeatTicketCore";
 interface Props {
   open: boolean;
   playerView?: boolean;
+  currentSeat?: boolean;
   onOpenChange: (open: boolean) => void;
   receipt: SeatReceiptData | null;
 }
@@ -28,9 +29,9 @@ async function readBuyinTicket(
   client: Parameters<typeof fetchBuyinReceiptWithClient>[0],
   receiptCode: string,
   registrationId: string | null | undefined,
-  playerView: boolean,
+  currentSeat: boolean,
 ) {
-  if (!playerView) return fetchBuyinReceiptWithClient(client, { receiptCode });
+  if (!currentSeat) return fetchBuyinReceiptWithClient(client, { receiptCode });
   if (!registrationId) return null;
   const ticket = await fetchBuyinReceiptWithClient(client, { registrationId });
   if (ticket?.registration_id !== registrationId || ticket.status !== "confirmed"
@@ -47,7 +48,8 @@ const PX_TO_MM = 25.4 / 96;
  * src/lib/exportPayrollPdf.ts, but captures the on-screen receipt node directly.
  * Reusable for the initial draw and (later) for reprints.
  */
-export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = false }: Props) {
+export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = false, currentSeat = false }: Props) {
+  const verifyCurrentSeat = playerView || currentSeat;
   const { t } = useTranslation();
   const supabase = useSupabaseClient();
   const ref = useRef<HTMLDivElement>(null);
@@ -61,8 +63,8 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
   const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
-  const requiresProof = Boolean(floorContext) || liveBuyin || playerView;
-  const scope = `${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const requiresProof = Boolean(floorContext) || liveBuyin || verifyCurrentSeat;
+  const scope = `${verifyCurrentSeat}:${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
@@ -98,15 +100,15 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     }
     const refresh = async () => {
       try {
-        const snapshot = await readBuyinTicket(supabase, receiptCode, receiptRef.current?.registrationId, playerView);
+        const snapshot = await readBuyinTicket(supabase, receiptCode, receiptRef.current?.registrationId, verifyCurrentSeat);
         if (!current || currentScope.current !== scope) return;
-        if ((playerView || liveBuyin) && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
+        if ((verifyCurrentSeat || liveBuyin) && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
         if (snapshot) {
-          setHydratedReceipt(toSeatReceiptData(snapshot, playerView ? null : receiptRef.current));
+          setHydratedReceipt(toSeatReceiptData(snapshot, verifyCurrentSeat ? null : receiptRef.current));
           setProofScope(scope); setProofError(null);
         }
       } catch {
-        if (current && (playerView || liveBuyin) && currentScope.current === scope) {
+        if (current && (verifyCurrentSeat || liveBuyin) && currentScope.current === scope) {
           setProofScope(null);
           setProofError({ scope, message: "Chưa xác minh được trạng thái phiếu. Hãy tải lại trước khi sử dụng hoặc xuất phiếu." });
         }
@@ -116,7 +118,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     };
     void refresh();
     return dispose;
-  }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin, playerView]);
+  }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin, verifyCurrentSeat]);
 
   const displayReceipt = useMemo(() => requiresProof
     ? proofScope === scope ? hydratedReceipt : null
@@ -127,9 +129,9 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     let latest: SeatReceiptData;
     if (floorContext) latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
     else {
-      const snapshot = await readBuyinTicket(supabase, receipt.receiptCode, receipt.registrationId, playerView);
+      const snapshot = await readBuyinTicket(supabase, receipt.receiptCode, receipt.registrationId, verifyCurrentSeat);
       if (!snapshot || snapshot.registration_id !== receipt.registrationId) throw new Error("receipt_unavailable");
-      latest = toSeatReceiptData(snapshot, playerView ? null : receipt);
+      latest = toSeatReceiptData(snapshot, verifyCurrentSeat ? null : receipt);
     }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
     if (["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName", "status", "qrValue", "totalPay", "completedAt", "confirmationCode", "funding"].some((field) =>
