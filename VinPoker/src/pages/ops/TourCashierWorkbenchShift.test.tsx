@@ -318,6 +318,22 @@ describe("closed Cashier shift correction", () => {
     expect(within(second).getByText(/Phiếu đã cấp: bàn 30, ghế 2/)).toBeInTheDocument();
     expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
   });
+  it('guides an unmatched scan to a fresh QR or registration without inferring payment',async()=>{
+    prepareCash(()=>Promise.reject(new Error('read only')));
+    const fallback=mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name:string,args:{p_query?:string})=>name==='cashier_tour_worklist_v1' && args.p_query==='TEST-OLD-QR'
+      ?Promise.resolve({error:null,data:{ok:true,enabled:true,updated_at:'2026-10-20T00:00:00Z',counts:{counter:0,completed:0,waiting_seat:0,needs_review:0,total:0},rows:[]}})
+      :fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    const input=await screen.findByPlaceholderText(/Quét QR/);
+    fireEvent.change(input,{target:{value:'{"receipt_code":"TEST-OLD-QR"}'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    expect(await screen.findByText(/quét QR mới nhất.*mã đăng ký.*chưa xác minh.*không thu lại/i)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog',{name:/Chi tiết buy-in/})).toBeNull();
+    fireEvent.change(input,{target:{value:''}});
+    expect(screen.queryByText(/quét QR mới nhất/i)).toBeNull();
+    expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
+  });
   it('explicitly labels server-projected archived receipt seats as history',async()=>{
     prepareCash(()=>Promise.reject(new Error('read only')));
     const fallback=mock.rpc.getMockImplementation()!;
