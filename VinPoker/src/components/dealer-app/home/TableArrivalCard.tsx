@@ -28,7 +28,9 @@ export function TableArrivalCard({ dealerId }: { dealerId?: string }) {
         <Card key={`${arrival.assignment_id}:${arrival.attendance_id}:${arrival.dispatch_at}`} className="p-4 space-y-2">
           <h2 className="text-sm font-bold">{arrival.table_name}</h2>
           {arrival.incoming && <p className="text-xs text-primary">{t("dealer.arrival.upcoming", "Phân công tiếp theo")}</p>}
-          <p className="text-xs text-muted-foreground">{t("dealer.arrival.hint", "Bấm khi bạn đã đến bàn. Bàn giao vẫn theo lịch xoay.")}</p>
+          <p className="text-xs text-muted-foreground">{arrival.acknowledged_at
+            ? t("dealer.arrival.handoff", "Bàn giao vẫn theo lịch xoay.")
+            : t("dealer.arrival.hint", "Bấm khi bạn đã đến bàn. Bàn giao vẫn theo lịch xoay.")}</p>
           {arrival.acknowledged_at ? (
             <p role="status" className="text-sm text-primary">{t("dealer.arrival.confirmed", "Đã xác nhận đến bàn")}</p>
           ) : (

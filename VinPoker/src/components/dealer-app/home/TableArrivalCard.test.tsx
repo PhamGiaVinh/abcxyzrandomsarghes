@@ -36,8 +36,11 @@ describe("dealer arrival acknowledgement", () => {
       return { data: [{ ...row, acknowledged_at: acknowledged ? "2026-10-30T05:00:00Z" : null }], error: null };
     });
     mount();
+    expect(await screen.findByText(/Bấm khi bạn đã đến bàn/)).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: /Sẵn sàng/ }));
     expect(await screen.findByText("Đã xác nhận đến bàn")).toBeInTheDocument();
+    expect(screen.queryByText(/Bấm khi bạn đã đến bàn/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Sẵn sàng/ })).not.toBeInTheDocument();
     expect(state.rpc.mock.calls.every(([name]) => ["dealer_get_table_arrivals_v1", "dealer_ack_table_arrival_v1"].includes(name))).toBe(true);
   });
   it("disables the action while acknowledgement is in flight", async () => {
