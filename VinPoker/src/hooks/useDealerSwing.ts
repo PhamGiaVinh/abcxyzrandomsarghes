@@ -262,10 +262,16 @@ function useRealtimeQuery<T>(
     let active = true;
     const canRefresh = () => document.visibilityState !== "hidden" && navigator.onLine !== false;
     let invalidationTimer: number | undefined;
+    let lastEventGeneration = generationRef.current;
     const invalidate = () => {
-      if (!active || invalidationTimer !== undefined) return;
+      if (!active) return;
+      // A roster read started after the latest event already covers it.
+      // Track events during that read even if a timer is already pending.
+      lastEventGeneration = generationRef.current;
+      if (invalidationTimer !== undefined) return;
       invalidationTimer = window.setTimeout(() => {
         invalidationTimer = undefined;
+        if (separateTableChannels && generationRef.current !== lastEventGeneration) return;
         if (active && canRefresh()) void refetch();
       }, 100);
     };
