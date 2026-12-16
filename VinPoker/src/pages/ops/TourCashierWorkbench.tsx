@@ -980,7 +980,11 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       </section> : <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#101c17]">
           {!worklist ? <p role="status" className="p-5 text-sm text-[#a9baae]">{loading ? "Đang tải danh sách tour…" : "Chưa đọc được danh sách; bấm Làm mới để thử lại."}</p>
-            : !worklist.rows.length ? <p className="p-5 text-sm text-[#a9baae]">Không có khách trong nhóm này.</p> : worklist.rows.map((row) => {
+            : !worklist.rows.length ? <p role="status" className="p-5 text-sm text-[#a9baae]">
+              {bucket === "all" && page === 0 && query.trim() && !bookingFocus
+                ? "Không tìm thấy khách trong giải này. Kiểm tra lại giải, quét QR mới nhất trên app hoặc nhập mã đăng ký. Chưa xác minh được thanh toán, không thu lại tiền."
+                : "Không có khách trong nhóm này."}
+            </p> : worklist.rows.map((row) => {
             const remaining = row.status === "confirmed" ? 0 : Math.max(0,row.total_pay-row.received);
             return <button type="button" key={row.id} disabled={busy} onClick={() => selectRow(row)}
               className={`flex min-h-20 w-full flex-col gap-1 border-b border-white/10 p-4 text-left last:border-0 hover:bg-white/5 ${selected?.id === row.id ? "bg-emerald-300/10" : ""}`}>
@@ -1010,6 +1014,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
           {selected.receipt_code ? <div className="mt-5 space-y-2 text-sm text-emerald-200">
               <p>{selected.receipt_is_historical ? 'Phiếu lịch sử' : 'Đã cấp phiếu'} · bàn {selected.table_number}, ghế {selected.seat_number}. {selected.receipt_is_historical ? 'Chỉ dùng đối chiếu, không xác nhận ghế đang hoạt động.' : 'Người chơi xem phiếu trên app.'}</p>
               <button type="button" onClick={() => setReceiptPreview({
+                registrationId: selected.receipt_is_historical ? null : selected.id,
                 tournamentName: selectedTourName, playerName: selected.player_name,
                 tableNumber: selected.table_number, seatNumber: selected.seat_number,
                 receiptCode: selected.receipt_code!, qrValue: selected.receipt_code!,
@@ -1076,6 +1081,6 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         </aside>}
       </div>}
     </>}
-    <SeatReceiptDialog open={receiptPreview !== null} onOpenChange={(open) => { if (!open) setReceiptPreview(null); }} receipt={receiptPreview} />
+    <SeatReceiptDialog open={receiptPreview !== null} onOpenChange={(open) => { if (!open) setReceiptPreview(null); }} receipt={receiptPreview} currentSeat={Boolean(receiptPreview?.registrationId)} />
   </div>;
 }
