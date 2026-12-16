@@ -182,12 +182,20 @@ function ScopedFloorTableMapPanelV3({
   const selectedSessionScope = JSON.stringify([readScope, sessionEpoch ?? null, selectedTable?.tournamentTableId,
     selectedTable?.tableSessionId, selectedTable?.controlEpoch]);
   const selectedWriteScope = JSON.stringify([selectedSessionScope, selectedTable?.sessionRevision]);
-  const selectedWriteScopeRef = useRef(selectedWriteScope);
-  selectedWriteScopeRef.current = selectedWriteScope;
+  // A break plan depends on the destination seats as well as the source session.
+  const breakScope = useMemo(() => JSON.stringify([selectedWriteScope, tables.map(table => [
+    table.tournamentTableId, table.tableSessionId, table.sessionRevision, table.controlEpoch, table.maxSeats,
+    table.activeDealerAssignmentId, table.seats.map(seat => [seat.seatNumber, seat.entryId]),
+    table.seatLocks.map(lock => lock.seatNumber),
+  ])]), [selectedWriteScope, tables]);
+  const breakScopeRef = useRef(breakScope);
+  breakScopeRef.current = breakScope;
   const closeRosterReady = !v3.fastBustEnabled || (!loadError && (!loading || rosterReady));
   const actionIsCurrent = pendingActionScope === selectedWriteScope && !loadError
     && (!loading || (v3.fastBustEnabled && rosterReady && pendingTableAction === "close"));
-  const tableActionIsCurrent = v3.fastBustEnabled && pendingTableAction === "close"
+  const tableActionIsCurrent = pendingTableAction === "break"
+    ? pendingActionScope === breakScope && !loadError && !loading
+    : v3.fastBustEnabled && pendingTableAction === "close"
     ? pendingActionScope === selectedSessionScope && selectedTable?.seats.length === 0
     : actionIsCurrent;
   const bustActionIsCurrent = pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
@@ -395,10 +403,15 @@ function ScopedFloorTableMapPanelV3({
   }, [selectedSeatNumber, selectedTableId, selectedWriteScope, v3.fastBustEnabled]);
 
   useEffect(() => {
+    if (pendingTableAction === "break" && pendingActionScope !== breakScope) {
+      setPendingTableAction(null);
+      setBreakPlan(null);
+      setBreakPlanLoading(false);
+    }
     if (v3.fastBustEnabled && pendingTableAction === "close" && !tableActionIsCurrent) {
       setPendingTableAction(null);
     }
-  }, [pendingTableAction, tableActionIsCurrent, v3.fastBustEnabled]);
+  }, [pendingTableAction, pendingActionScope, breakScope, tableActionIsCurrent, v3.fastBustEnabled]);
 
   // Other people's operations may change the table revision while Floor confirms
   // this exact seat. Only a different seat/session/actor retires that intent.
@@ -837,7 +850,7 @@ function ScopedFloorTableMapPanelV3({
                     className="min-h-12"
                     disabled={busy || breakPlanLoading || selectedTable.seats.length === 0}
                     onClick={async () => {
-                      const planScope = selectedWriteScope;
+                      const planScope = breakScope;
                       setPendingActionScope(planScope);
                       setPendingTableAction("break");
                       setBreakPlan(null);
@@ -850,13 +863,13 @@ function ScopedFloorTableMapPanelV3({
                           expectedRevision: selectedTable.sessionRevision,
                           drawMode: "fill_lowest_table",
                         });
-                        if (selectedWriteScopeRef.current !== planScope) return;
+                        if (breakScopeRef.current !== planScope) return;
                         if (plan.ok === true) setBreakPlan(plan.data);
                         else setBreakPlanError(v3ErrorMessage(plan.error));
                       } catch {
-                        if (selectedWriteScopeRef.current === planScope) setBreakPlanError("Mất kết nối khi lập phương án chuyển. Chưa có thay đổi nào được ghi.");
+                        if (breakScopeRef.current === planScope) setBreakPlanError("Mất kết nối khi lập phương án chuyển. Chưa có thay đổi nào được ghi.");
                       } finally {
-                        if (selectedWriteScopeRef.current === planScope) setBreakPlanLoading(false);
+                        if (breakScopeRef.current === planScope) setBreakPlanLoading(false);
                       }
                     }}
                   >Đóng & chuyển người</Button>
@@ -998,6 +1011,17 @@ function ScopedFloorTableMapPanelV3({
               {v3.redrawSeatLockEnabled ? (
                 <>
                   {breakPlanLoading && <p className="text-sm text-muted-foreground">Đang lập phương án chuyển…</p>}
+                  {breakPlan && (
+                    <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+                      <p className="font-medium">{tables.length} bàn đang mở · {tables.reduce((count, table) => count + table.seats.length, 0)} người đã có ghế</p>
+                      {breakPlan.complete && tables.length > 1 && (
+                        <p>Dự kiến còn {tables.length - 1} bàn sau khi chuyển hết người và đóng bàn {selectedTable?.tableNumber}.</p>
+                      )}
+                      {selectedTable?.activeDealerAssignmentId && (
+                        <p className="text-muted-foreground">Dealer vẫn ở bàn cho đến khi hệ thống xác nhận bàn đã đóng.</p>
+                      )}
+                    </div>
+                  )}
                   {breakPlan?.moves.map((move) => (
                     <div key={move.entryId} className="grid min-w-0 grid-cols-[1fr_auto] gap-3 rounded-lg border border-border p-3 text-sm">
                       <span className="min-w-0 truncate">{move.playerName} · Ghế {move.sourceSeatNumber}</span>
@@ -1026,7 +1050,7 @@ function ScopedFloorTableMapPanelV3({
                 disabled={busy || !selectedTable || (v3.redrawSeatLockEnabled && !breakPlan?.complete)}
                  onClick={async (event) => {
                    event.preventDefault();
-                   if (!actionIsCurrent || !selectedTable) return;
+                   if (!tableActionIsCurrent || !selectedTable) return;
                    const ok = await run((data) => data.break_pending === true
                      ? "Đã lưu yêu cầu chuyển người. Bàn còn mở đến khi các lượt chuyển hoàn tất."
                      : "Đã đóng và chuyển người chơi.", async () => {
