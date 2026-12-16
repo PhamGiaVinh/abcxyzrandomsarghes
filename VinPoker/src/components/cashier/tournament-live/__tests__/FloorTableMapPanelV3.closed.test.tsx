@@ -250,14 +250,14 @@ it("keeps an exact bust confirmation during refresh and guards repeated clicks",
 it("observes the scoped source tables and coalesces changes into a fresh roster", async () => {
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
   await screen.findByText(/Chưa có bàn đang hoạt động/);
-  expect(live.channels).toHaveLength(2);
-  const [seats, related] = live.channels;
-  expect(seats.changes.map(change => change.table)).toEqual(["tournament_seats"]);
-  expect(related.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_chip_counts", "tournament_entries"]);
+  expect(live.channels.map(channel => channel.changes.map(change => change.table))).toEqual([
+    ["tournament_seats"], ["table_sessions"], ["tournament_tables"], ["tournament_chip_counts"], ["tournament_entries"],
+  ]);
+  const [seats, sessions, , chips] = live.channels;
   const changes = live.channels.flatMap(channel => channel.changes);
   expect(changes.every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
   state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
-  act(() => { related.status?.("CHANNEL_ERROR"); seats.changes[0].read(); related.changes[0].read(); });
+  act(() => { sessions.status?.("CHANNEL_ERROR"); seats.changes[0].read(); chips.changes[0].read(); });
   expect(screen.getByText("Đang tải danh sách bàn…")).toBeInTheDocument();
   expect(state.roster).toHaveBeenCalledTimes(1);
   await screen.findByRole("button", { name: /Bàn 2, 0\/9 ghế/ });
@@ -279,14 +279,15 @@ it("publishes same-scope snapshots while keeping newer hints fenced", async () =
 });
 it("retires old actor/session callbacks and removes the old channel", async () => {
   const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
-  await screen.findByText(/Chưa có bàn đang hoạt động/);const [old, oldRelated] = live.channels;
+  await screen.findByText(/Chưa có bàn đang hoạt động/);
+  const previous = [...live.channels];
   view.rerender(<FloorTableMapPanelV3 tournament={{ ...tour("live"), id: "other-tour" }} actorId="other-floor" sessionEpoch={2} refreshTrigger={0} />);
   await waitFor(() => expect(state.roster).toHaveBeenLastCalledWith("other-tour"));
   const calls = state.roster.mock.calls.length;
-  act(() => { old.changes[0].read(); old.status?.("SUBSCRIBED"); });
+  act(() => { for (const old of previous) { old.changes[0].read(); old.status?.("SUBSCRIBED"); } });
   await act(async () => { await new Promise(resolve => setTimeout(resolve,250)); });
-  expect(state.roster).toHaveBeenCalledTimes(calls);expect(client.removeChannel).toHaveBeenCalledWith(old);
-  expect(client.removeChannel).toHaveBeenCalledWith(oldRelated);
+  expect(state.roster).toHaveBeenCalledTimes(calls);
+  for (const old of previous) expect(client.removeChannel).toHaveBeenCalledWith(old);
 });
 it("does not request hidden-tab changes until the tab becomes visible", async () => {
   const visibility = vi.spyOn(document, "visibilityState", "get");

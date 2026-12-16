@@ -350,12 +350,10 @@ function ScopedFloorTableMapPanelV3({
         component === "tables" || component === "visibility" || component === "hand_visibility")) invalidate();
     });
     // Realtime rejects an entire join if one table filter is unavailable.
-    // Keep seat hints independent while both channels share the same scoped refresh.
-    const subscribe = (topic: string, tables: string[]) => {
-      let channel = supabase.channel(`${topic}:${tournament.id}:${liveReadId}`);
-      for (const table of tables) {
-        channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
-      }
+    // Isolate each filter while sharing the same debounced, scoped roster read.
+    const subscribe = (table: string) => {
+      const channel = supabase.channel(`floor-map-v3-${table}:${tournament.id}:${liveReadId}`)
+        .on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
       channel.on("system", {}, payload => {
         if (!active || payload.extension !== "postgres_changes" || payload.status !== "ok") return;
         invalidate(); poll();
@@ -367,8 +365,9 @@ function ScopedFloorTableMapPanelV3({
       });
       return channel;
     };
-    const seats = subscribe("floor-map-v3-seats", ["tournament_seats"]);
-    const related = subscribe("floor-map-v3", ["table_sessions", "tournament_tables", "tournament_chip_counts", "tournament_entries"]);
+    const channels = [
+      "tournament_seats", "table_sessions", "tournament_tables", "tournament_chip_counts", "tournament_entries",
+    ].map(subscribe);
     const resume = () => { if (visible()) { invalidate(); poll(); } };
     const offline = () => { invalidate(); poll(); };
     window.addEventListener("online", resume);
@@ -382,8 +381,7 @@ function ScopedFloorTableMapPanelV3({
       window.removeEventListener("online", resume);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", resume);
-      void supabase.removeChannel(seats);
-      void supabase.removeChannel(related);
+      for (const channel of channels) void supabase.removeChannel(channel);
     };
   }, [actorId, sessionEpoch, tournament.id, tournamentEnded, v3.enabled, load, liveReadId, supabase]);
 
