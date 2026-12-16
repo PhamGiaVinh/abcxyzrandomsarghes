@@ -385,6 +385,13 @@ function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined)
   return who ? `${place} · ${who}` : place;
 }
 
+function deliveryLabel(item: FnbOrder["items"][number]) {
+  // Cancellation uses shipped_at. Never imply a return when the line fields disagree.
+  if (item.line_status === "paid" && item.shipped_at === null) return "Chưa bưng";
+  if (item.line_status === "shipped" && item.shipped_at && Number.isFinite(Date.parse(item.shipped_at))) return "Đã bưng";
+  return "Cần đối chiếu";
+}
+
 function OrdersTab({ clubId, status, emptyText, children }: {
   clubId: string; status: "pending" | "paid"; emptyText: string;
   children: (o: FnbOrder) => React.ReactNode;
@@ -413,7 +420,7 @@ function OrdersTab({ clubId, status, emptyText, children }: {
               <ul className="space-y-1">
                 {o.items.map((it) => (
                   <li key={it.id}>
-                    {it.qty}× {it.name_snapshot} · {it.line_status === "shipped" ? "Đã bưng" : it.line_status === "paid" ? "Chưa bưng" : "Cần đối chiếu"}
+                    {it.qty}× {it.name_snapshot} · {deliveryLabel(it)}
                   </li>
                 ))}
               </ul>

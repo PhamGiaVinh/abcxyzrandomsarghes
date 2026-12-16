@@ -7,7 +7,7 @@ export type FnbOrderStatus = "pending" | "paid" | "shipped" | "cancelled" | "exp
 
 export type FnbOrderItem = {
   id: string; order_id: string; menu_item_id: string; name_snapshot: string;
-  qty: number; unit_price_snapshot: number; line_status: FnbOrderStatus;
+  qty: number; unit_price_snapshot: number; line_status: FnbOrderStatus; shipped_at?: string | null;
 };
 export type FnbOrder = {
   id: string; club_id: string; status: FnbOrderStatus; source: string;
