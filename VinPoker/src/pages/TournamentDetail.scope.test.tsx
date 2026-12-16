@@ -176,7 +176,33 @@ it.each([{registration_closed_at:'2026-10-21T12:00:00+07:00'},{live_status:'fini
  expect(screen.queryByRole('button',{name:'Mua lại'})).toBeNull();
  expect(screen.queryByRole('button',{name:/registeredCheckin/})).toBeNull();
 });
+const queuedReentry = {...queued,registration_id:'pending-reentry'};
+const paidReentry = {...paid,registration_id:'pending-reentry'};
+it.each([2,6,7])('never asks a paid reentry waiting for a seat to pay again at level %s',async(current_level)=>{
+ h.receipt.mockResolvedValue(paidReentry);
+ reentryState({current_level,late_reg_close_level:6},true);
+ render(<TournamentDetail/>);
+ expect(await screen.findByText(/Đã đăng ký.*chờ xếp ghế/)).toBeTruthy();
+ expect(screen.queryByText(/thanh toán ngay/i)).toBeNull();
+ expect(h.receipt).toHaveBeenCalledWith({registrationId:'pending-reentry'});
+ expect(screen.queryByRole('button',{name:/thanh toán|Mua lại/})).toBeNull();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('checks for a cashier payment before resuming a reentry',async()=>{
+ h.receipt.mockResolvedValueOnce(queuedReentry).mockResolvedValue(paidReentry);
+ reentryState({current_level:2},true);render(<TournamentDetail/>);
+ fireEvent.click(await screen.findByRole('button',{name:/Tiếp tục thanh toán/}));
+ expect(await screen.findByText(/Đã đăng ký.*chờ xếp ghế/)).toBeTruthy();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('refuses the initial receipt while verifying a reentry',async()=>{
+ h.receipt.mockResolvedValue(queued);
+ reentryState({current_level:2},true);render(<TournamentDetail/>);
+ expect(await screen.findByRole('alert')).toHaveTextContent('Chưa xác minh');
+ expect(screen.queryByRole('button',{name:/Tiếp tục thanh toán/})).toBeNull();
+});
 it('keeps an existing pending reentry visible but blocks payment bootstrap after closure',async()=>{
+ h.receipt.mockResolvedValue(queuedReentry);
  reentryState({registration_closed_at:'2026-10-21T12:00:00+07:00'},true);render(<TournamentDetail/>);
  expect(await screen.findByRole('status')).toHaveTextContent('Yêu cầu mua lại đang chờ');
  expect(screen.queryByRole('button',{name:/Tiếp tục thanh toán/})).toBeNull();
@@ -187,10 +213,12 @@ it('preserves open-window reentry and opens the existing modal in reentry mode',
  fireEvent.click(await screen.findByRole('button',{name:'Mua lại'}));
  expect(screen.getByTestId('registration-modal')).toHaveAttribute('data-mode','reentry');
 });
-it('preserves the existing pending reentry payment bootstrap while the window is open',async()=>{
+it.each([queuedReentry,{...queuedReentry,payment_state:'partial',received_amount:510000,remaining_amount:50000}])(
+ 'resumes the existing reentry after verifying its $payment_state receipt while open',async receipt=>{
+ h.receipt.mockResolvedValue(receipt);
  reentryState({current_level:2,late_reg_close_level:6},true);render(<TournamentDetail/>);
  fireEvent.click(await screen.findByRole('button',{name:/Tiếp tục thanh toán \(mua lại\)/}));
- expect(screen.getByTestId('registration-modal')).toHaveAttribute('data-mode','reentry');
+ expect(await screen.findByTestId('registration-modal')).toHaveAttribute('data-mode','reentry');
 });
 
 it('refreshes the receipt when payment arrives without changing the pending registration id or status',async()=>{

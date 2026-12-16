@@ -49,7 +49,15 @@ function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
   </>;
 }
 
-function PendingRegistrationAction({registrationId,onOpen}:{registrationId:string;onOpen:()=>void}) {
+function ReentryDeadline() {
+  return <div className="text-[11px] text-warning text-center">Cửa đăng ký sắp đóng — thanh toán ngay.</div>;
+}
+
+function PendingRegistrationAction({registrationId,onOpen,reentry}:{
+  registrationId:string;
+  onOpen:()=>void;
+  reentry?:'open'|'lastLevel'|'closed';
+}) {
   const {t:tr}=useTranslation();
   const [state,setState]=useState<'loading'|'queue'|'paid'|'confirmed'|'refunded'|'unknown'>('loading');
   const generation=useRef(0);
@@ -65,8 +73,8 @@ function PendingRegistrationAction({registrationId,onOpen}:{registrationId:strin
     if(receipt.payment_state==='paid_waiting_seat')return setState('paid');
     if(receipt.payment_state!=='partial'&&!isPendingRegistrationRequest(receipt))return setState('unknown');
     setState('queue');
-    if(openIfWaiting)onOpen();
-  },[registrationId,onOpen]);
+    if(openIfWaiting && reentry!=='closed')onOpen();
+  },[registrationId,onOpen,reentry]);
 
   useEffect(()=>{
     void verify(false);
@@ -77,9 +85,17 @@ function PendingRegistrationAction({registrationId,onOpen}:{registrationId:strin
     <p>{tr('tournamentDetailPage.receiptUnknown','Chưa xác minh được thanh toán.')}</p>
     <Button variant="outline" onClick={()=>void verify(false)}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
   </div>;
-  if(state==='queue')return <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
-    {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
-  </Button>;
+  if(state==='queue' && reentry==='closed')return (
+    <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
+      {tr('tournamentDetail.pendingReentryClosed','Yêu cầu mua lại đang chờ nhưng cửa mua lại đã đóng. Liên hệ thu ngân để kiểm tra, không chuyển khoản thêm.')}
+    </p>
+  );
+  if(state==='queue')return <>
+    {reentry==='lastLevel' && <ReentryDeadline/>}
+    <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
+      {reentry ? "⏳ Tiếp tục thanh toán (mua lại)" : tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
+    </Button>
+  </>;
   const label=state==='paid'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
     :state==='confirmed'?tr('tournamentDetailPage.registeredCheckin')
     :state==='refunded'?tr('tournamentDetailPage.refunded','Đã hoàn tiền')
@@ -116,6 +132,7 @@ const ScopedTournamentDetail = () => {
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
   const [registerMode, setRegisterMode] = useState<"register" | "reentry">("register");
 
+  const openReentry=useCallback(()=>{setRegisterMode("reentry");setRegisterOpen(true);},[]);
   const openPending=useCallback(()=>{setRegisterMode("register");setRegisterOpen(true);},[]);
 
   const load = useCallback(async ():Promise<void> => {
@@ -250,6 +267,7 @@ const ScopedTournamentDetail = () => {
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if(readError)return <div role="alert" className="p-6 space-y-2"><p>Không tải được thông tin giải hoặc trạng thái đăng ký. Chưa thể xác minh thao tác.</p><Button onClick={()=>void load()}>Thử lại</Button></div>;
   if (!t) return <p className="text-center py-20 text-muted-foreground">{tr("tournamentDetail.notFound")}</p>;
+  const lastReentryLevel=t.current_level!=null && Number(t.current_level)===Number(t.late_reg_close_level??6);
   const reentryClosed=t.registration_closed_at!=null||t.live_status==='finished'
     ||['completed','cancelled'].includes(t.status)
     ||!(t.current_level==null||Number(t.current_level)<=Number(t.late_reg_close_level??6));
@@ -325,19 +343,18 @@ const ScopedTournamentDetail = () => {
       {!livestreamMode && (
         <div className="fixed inset-x-0 z-30 px-4 pb-3 pt-2 bg-gradient-to-t from-background via-background/95 to-transparent bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-4">
           <div className="mx-auto max-w-3xl space-y-2">
-            {FEATURES.dynamicReentry && (myReentry || myEliminated) ? (reentryClosed ? (
+            {FEATURES.dynamicReentry && myReentry ? (
+              <PendingRegistrationAction key={myReentry.id} registrationId={myReentry.id}
+                reentry={reentryClosed ? 'closed' : lastReentryLevel ? 'lastLevel' : 'open'} onOpen={openReentry}/>
+            ) : FEATURES.dynamicReentry && myEliminated ? (reentryClosed ? (
               <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
-                {myReentry
-                  ? tr('tournamentDetail.pendingReentryClosed','Yêu cầu mua lại đang chờ nhưng cửa mua lại đã đóng. Liên hệ Cashier để kiểm tra; không chuyển khoản thêm.')
-                  : tr('tournamentDetail.reentryClosed','Cửa mua lại đã đóng.')}
+                {tr('tournamentDetail.reentryClosed','Cửa mua lại đã đóng.')}
               </p>
             ) : (
               <>
-                {t.current_level != null && Number(t.current_level) === Number(t.late_reg_close_level ?? 6) && (
-                  <div className="text-[11px] text-warning text-center">Cửa đăng ký sắp đóng — thanh toán ngay.</div>
-                )}
-                <Button onClick={() => { setRegisterMode("reentry"); setRegisterOpen(true); }} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
-                  {myReentry ? "⏳ Tiếp tục thanh toán (mua lại)" : "Mua lại"}
+                {lastReentryLevel && <ReentryDeadline/>}
+                <Button onClick={openReentry} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
+                  Mua lại
                 </Button>
               </>
             )) : ticketUnavailable ? (
