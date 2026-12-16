@@ -1,6 +1,6 @@
 import {
   buildGeminiEphemeralTokenRequest,
-  buildGeminiVoiceProfile,
+  buildGeminiVoiceProfile, voiceSilence,
   TRACKER_VOICE_GEMINI_LEGACY_MODEL,
   TRACKER_VOICE_GEMINI_TRANSCRIBE_MODEL,
 } from "../../../src/lib/trackerVoice/geminiTranscribeProfile.ts";
@@ -31,8 +31,9 @@ export function isTrackerVoiceGeminiLiveModel(model: string): boolean {
 export function buildTrackerVoiceGeminiAuthTokenRequest(
   now: number,
   model = TRACKER_VOICE_GEMINI_LIVE_MODEL,
+  silence?:number,
 ): Record<string, unknown> {
-  const profile = buildGeminiVoiceProfile(model, "auto");
+  const profile = buildGeminiVoiceProfile(model, silence ? "vi_en":"auto",voiceSilence(silence));
   if (!profile) throw new Error("tracker_voice_gemini_model_not_allowlisted");
   return buildGeminiEphemeralTokenRequest(now, profile);
 }

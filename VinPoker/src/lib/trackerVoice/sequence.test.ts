@@ -1,0 +1,126 @@
+import {parseVoiceBoardCommand} from "./boardParser";
+import { buildGeminiTranscribeProfile, voiceSilence } from "./geminiTranscribeProfile";
+import {describe,it,expect} from "vitest";
+import {splitSpeech,replacement} from "./sequence";
+import {SpeechQueue} from "./speechQueue";
+
+const say=(transcript:string,providerEventId="1")=>({transcript,providerEventId,isFinal:true,capturedAt:new Date().toISOString()});
+describe("Continuous speech",()=>{
+  it.each([
+    ["fold fold raise 500 call",4],
+    ["call flop K cơ Q rô 2 bích check check turn át tép",5],
+    ["ghế ba bet hai nghìn năm trăm ghế 4 call",2],
+    ["seat 3 bet 1000 chip call river 9 rô check bet 2000 fold",6],
+    ["raise to 400 call all in",2],
+  ] as const)("segments %s",(raw,count)=>{
+    const parts=splitSpeech(raw)!;
+    expect(parts).toHaveLength(count);
+    expect(parts.filter(p=>p.problem)).toEqual([]);
+  });
+  it("keeps repeat words and blocks unknown amounts",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("check check bet ??? call"));
+    q.receive(say("check check bet ??? call"));
+    expect(q.items).toHaveLength(4);
+    for(let i=0;i<2;i++){
+      const next=q.take()!;
+      expect(next.text).toBe("check");
+      expect(q.take()).toBeUndefined();
+      q.saved(next.event.providerEventId,"v"+i);
+    }
+    expect(q.take()).toBeUndefined();
+    q.receive(say("bet 2500","2"));
+    expect(q.take()).toBeUndefined();
+    q.receive(say("tiếp tục","3"));
+    expect(q.take()?.text).toBe("bet 2500");
+    expect(q.items[1].text).toBe("call");
+  });
+  it("cancels pending speech before attempting to undo a persisted action",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("fold call fold"));
+    const current=q.take()!;
+    q.undo();q.undo();q.undo();
+    expect(q.items).toEqual([current]);
+    q.saved(current.event.providerEventId,"after");
+    expect(q.items).toHaveLength(0);
+  });
+  it("keeps ten actions in order through a correction and a delayed receipt",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("fold fold check fold fold fold call check check fold"));
+    for(let n=0;n<10;n++){
+      let step=q.take()!;
+      if(n===2){
+        q.reject(step.event.providerEventId,"Sai lượt");
+        q.receive(say("sửa lệnh","edit"));
+        q.receive(say("call","fix"));
+        expect(q.take()).toBeUndefined();
+        q.receive(say("tiếp tục","go"));
+        step=q.take()!;
+        expect(step.text).toBe("call");
+      }
+      q.saved("old","old");
+      expect(q.items.length).toBe(10-n);
+      q.saved(step.event.providerEventId,"v"+n);
+    }
+    expect(q.items).toHaveLength(0);
+  });
+  it("maps 100 Vietnamese flop transcripts to the exact ordered ranks and suits",()=>{
+    const names=["hai","ba","bốn","năm","sáu","bảy","tám","chín","mười","bồi","đầm","già","át"];
+    const suits=["bích","cơ","rô","tép"];
+    for(let i=0;i<100;i++){
+      const cards=[i%52,(i+1)%52,(i+2+Math.floor(i/52))%52];
+      const spoken=cards.map(c=>names[Math.floor(c/4)]+" "+suits[c%4]).join(", ");
+      const expected=cards.map(c=>"23456789TJQKA"[Math.floor(c/4)]+"shdc"[c%4]);
+      const [board,action]=splitSpeech("flop "+spoken+", check")!;
+      expect(parseVoiceBoardCommand(board.text)?.newCards,spoken).toEqual(expected);
+      expect(action.text).toBe("check");
+    }
+  });
+  it("uses the configured silence trial only for approved durations",()=>{
+    for(const n of [200,300,600,1,undefined]){
+      const ms=voiceSilence(n);
+      expect(buildGeminiTranscribeProfile("vi_en",ms).config.realtimeInputConfig)
+        .toMatchObject({automaticActivityDetection:{silenceDurationMs:n===200||n===300?n:600}});
+    }
+  });
+  it("holds conflicting complete hypotheses even if both boards are legal",()=>{
+    const q=new SpeechQueue();
+    q.preview("flop K cơ Q rô át bích");
+    q.receive(say("flop K cơ Q rô át tép check"));
+    expect(q.take()).toBeUndefined();
+    expect(q.notice).toContain("lá 3");
+    q.receive(say("lá ba át bích","fix"));
+    q.resume();
+    expect(q.take()?.text).toBe("flop K cơ Q rô at bich");
+  });
+  it("assembles board fragments and preserves the following check",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("flop K cơ"));
+    expect(q.take()).toBeUndefined();
+    q.receive(say("Q rô","2"));
+    q.receive(say("2 tép check","3"));
+    expect(q.take()?.text).toBe("flop K cơ Q rô 2 tép");
+    expect(q.items[1].text).toBe("check");
+  });
+  it("holds ambiguous card for a single replacement",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("flop K cơ Q rô Q rô check"));
+    expect(q.take()).toBeUndefined();
+    q.receive(say("lá ba át bích","2"));
+    expect(q.take()).toBeUndefined();
+    q.resume();
+    expect(q.take()?.text).toBe("flop K cơ Q rô at bich");
+    expect(replacement("sửa turn thành át tép")?.card).toBe("Ac");
+  });
+  it("doesn't repeat an uncertain write or consume a new hand",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("fold fold"));
+    q.reject(q.take()!.event.providerEventId,"network",true);
+    q.resume();q.skip();q.undo();
+    expect(q.take()).toBeUndefined();
+    expect(q.items).toHaveLength(2);
+    expect(splitSpeech("kết thúc ván số 6 bắt đầu hand số 7")).toBeNull();
+    expect(splitSpeech("fold đến button")?.[0].problem).toBeTruthy();
+    expect(splitSpeech("ghế 5 cầm K cơ Q rô")).toBeNull();
+  });
+});

@@ -269,6 +269,73 @@ describe("TrackerVoicePanel", () => {
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
   });
 
+  it("V3 waits for a persisted flop before the first check",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const base=hookFixture();
+      const write=vi.fn(async()=>true);
+      const applied=vi.fn(()=>{
+        view.rerender(panel(true));
+        return true;
+      });
+      const validate=vi.fn(async ({providerEventId}:{providerEventId:string})=>({
+        ...validatedReceipt,voice_event_id:providerEventId,turn_assist:true,execution_mode:"assist" as const,
+      }));
+      const panel=(open:boolean)=><TrackerVoicePanel compact turnAssist confirmOnly hook={{...base,
+        workflowState:open?"flop_action":"enter_flop", showActionStep:open,
+        persistedBoardCount:open?3:0, communityCards:open?["Ah","5s","2d",null,null]:[null,null,null,null,null],
+        actorViewData:{...base.actorViewData!,toCall:0,legal:{...base.actorViewData!.legal,call:false,check:true}},
+        applyVoiceBoardReceipt:applied,handleVoiceAction:write,
+      } as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}
+        commitBoardOverride={async input=>({ok:true,voice_event_id:input.voiceEventId,canonical_receipt_event_id:"board",
+          idempotency_key:input.idempotencyKey,trace_id:input.traceId,street:"flop",previous_board:[],
+          community_cards:["Ah","5s","2d"],state_version_before:"a".repeat(64),state_version_after:"b".repeat(64)})}/>;
+      const view=render(panel(false));
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("flop át cơ năm bích hai rô check",{id:"street",final:true}));
+      await waitFor(()=>expect(applied).toHaveBeenCalledOnce());
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(validate).toHaveBeenCalledTimes(2);
+    } finally {vi.unstubAllEnvs()}
+  });
+
+  it("V3 processes repeated folds only after each confirmed turn", async () => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const hook=hookFixture();
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const validate=vi.fn(async ({providerEventId}:{providerEventId:string})=>({
+        ...validatedReceipt,voice_event_id:providerEventId,turn_assist:true,execution_mode:"assist" as const,
+      }));
+      let release!:()=>void;
+      const waiting=new Promise<void>(resolve=>{release=resolve});
+      let count=0;
+      const write=vi.fn(async (p:Parameters<StandaloneHandInput["handleVoiceAction"]>[0])=>{
+        if(!count)await waiting;
+        count++;
+        view.rerender(panel());
+        return true;
+      });
+      const panel=()=> <TrackerVoicePanel compact confirmOnly turnAssist hook={{...hook,
+        actions:Array.from({length:count},(_,i)=>({action_order:i+1})) as StandaloneHandInput["actions"],
+        actorPlayer:{...hook.actorPlayer!,seat_number:3+count,player_id:"p"+count},
+        handleVoiceAction:write,
+      }} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>;
+      const view=render(panel());
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("fold fold",{id:"two",final:true}));
+      await waitFor(()=>expect(write).toHaveBeenCalledTimes(1));
+      act(()=>provider.emit("fold",{id:"three",final:true}));
+      expect(validate).toHaveBeenCalledTimes(1);
+      release();
+      await waitFor(()=>expect(write.mock.calls.map(([p])=>p.actor.seatNumber)).toEqual([3,4,5]));
+      expect(new Set(validate.mock.calls.map(([p])=>p.providerEventId)).size).toBe(3);
+    } finally {vi.unstubAllEnvs()}
+  });
+
   it.each(["raise 400", "seat three raise 400"])("uses the verified tablet turn once for %s", async (text) => {
     const hook = hookFixture();
     const provider = new MockRealtimeTranscriptionProvider();
