@@ -247,17 +247,17 @@ it("keeps an exact bust confirmation during refresh and guards repeated clicks",
   expect(state.bust).toHaveBeenCalledTimes(1);
   await act(async () => { finish({ ok: false, error: "seat_identity_changed" }); });
 });
-it("observes the scoped source tables and coalesces changes into a fresh roster", async () => {
+it("isolates readable hints, skips private table_sessions and coalesces roster refreshes", async () => {
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
   await screen.findByText(/Chưa có bàn đang hoạt động/);
   expect(live.channels.map(channel => channel.changes.map(change => change.table))).toEqual([
-    ["tournament_seats"], ["table_sessions"], ["tournament_tables"], ["tournament_chip_counts"], ["tournament_entries"],
+    ["tournament_seats"], ["tournament_tables"], ["tournament_chip_counts"], ["tournament_entries"],
   ]);
-  const [seats, sessions, , chips] = live.channels;
+  const [seats, tables, chips] = live.channels;
   const changes = live.channels.flatMap(channel => channel.changes);
   expect(changes.every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
   state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
-  act(() => { sessions.status?.("CHANNEL_ERROR"); seats.changes[0].read(); chips.changes[0].read(); });
+  act(() => { tables.status?.("CHANNEL_ERROR"); seats.changes[0].read(); chips.changes[0].read(); });
   expect(screen.getByText("Đang tải danh sách bàn…")).toBeInTheDocument();
   expect(state.roster).toHaveBeenCalledTimes(1);
   await screen.findByRole("button", { name: /Bàn 2, 0\/9 ghế/ });

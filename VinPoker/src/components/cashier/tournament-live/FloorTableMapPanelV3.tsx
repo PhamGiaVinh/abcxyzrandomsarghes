@@ -365,8 +365,10 @@ function ScopedFloorTableMapPanelV3({
       });
       return channel;
     };
+    // table_sessions is private to the server. The authorized roster read
+    // reconciles session changes even when no table hint arrives.
     const channels = [
-      "tournament_seats", "table_sessions", "tournament_tables", "tournament_chip_counts", "tournament_entries",
+      "tournament_seats", "tournament_tables", "tournament_chip_counts", "tournament_entries",
     ].map(subscribe);
     const resume = () => { if (visible()) { invalidate(); poll(); } };
     const offline = () => { invalidate(); poll(); };
