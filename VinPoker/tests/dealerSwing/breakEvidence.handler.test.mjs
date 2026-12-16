@@ -10,7 +10,7 @@ const code = buildSync({
   external: ["https://esm.sh/@supabase/supabase-js@2"],
 }).outputFiles[0].text;
 
-async function dispatch(t, readable) {
+async function dispatch(t, readable, snapshot = {}) {
   const id = () => crypto.randomUUID();
   const club = id(), table = id(), session = id(), outgoing = id(), incoming = id();
   const assignment = id(), token = id(), tour = id(), key = id();
@@ -46,9 +46,13 @@ async function dispatch(t, readable) {
     if (path === "dealer_assignments") {
       if (q.select === "table_id,table_session_id") data = [row];
       if (q.pre_assigned_attendance_id === "not.is.null" && q.swing_in_progress === "eq.false") data = [row];
-      if (init.method === "PATCH") data = body.swing_in_progress ? row : { id: assignment };
+      if (init.method === "PATCH") {
+        if (body.swing_in_progress) row.last_swing_attempted_at = body.last_swing_attempted_at;
+        data = body.swing_in_progress ? row : { id: assignment };
+      }
       if (init.method === "GET" && q.id === "eq." + assignment && q.select.includes("swing_processed_at")) {
-        data = { ...row, status: "completed", swing_processed_at: ago(0) };
+        data = { ...row, status: "on_break", version: 2, swing_processed_at: ago(0),
+          swing_in_progress: true, ...snapshot };
       }
     }
     if (path === "dealer_attendance" && q.id === "eq." + incoming) {
@@ -104,4 +108,21 @@ test("Pass 3 sends a mandatory break when the evidence is readable", async t => 
   const writes = calls("worker_execute_pre_assigned_swing");
   assert.equal(writes.length, 1);
   assert.equal(writes[0].body.p_send_to_break, true);
+  const patches = calls("dealer_assignments").filter(r => r.body);
+  assert.equal(patches.at(-1).q.version, "eq.2");
+  assert.equal(patches.at(-1).q.last_swing_attempted_at, "eq." + patches[0].body.last_swing_attempted_at);
+  assert.deepEqual(patches.at(-1).body, { swing_in_progress: false });
 });
+
+for (const [reason, snapshot] of [
+  ["another attempt", { last_swing_attempted_at: "2025-01-01T00:00:00Z" }],
+  ["missing attempt", { last_swing_attempted_at: null }],
+  ["later version", { version: 3 }],
+  ["another assignment", { id: "other" }],
+]) {
+  test("Pass 3 never adopts a refreshed lock from " + reason, async t => {
+    const { calls } = await dispatch(t, true, snapshot);
+    const unlock = calls("dealer_assignments").find(r => r.body?.swing_in_progress === false);
+    assert.equal(unlock?.q.version, "eq.1");
+  });
+}
