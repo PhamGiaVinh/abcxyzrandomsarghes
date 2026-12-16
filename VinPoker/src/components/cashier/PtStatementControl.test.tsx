@@ -14,12 +14,27 @@ const key = () => `vinpoker:pt-statement:v1:${state.actor}:${club}:${dealer}`;
 beforeEach(() => { sessionStorage.clear(); state.actor = '11111111-1111-4111-8111-111111111111'; state.rpc.mockReset(); });
 
 describe('cashier pays the finalized PT statement', () => {
+  it.each([
+    ['bank', 'Chuyển khoản'],
+    ['cash', 'Tiền mặt'],
+    [undefined, 'Chưa xác minh phương thức chi'],
+    [null, 'Chưa xác minh phương thức chi'],
+  ])('uses the committed method on a paid statement (%s)', async (method, label) => {
+    state.rpc.mockResolvedValue({ data: {
+      ...receipt('55555555-5555-4555-8555-555555555555'),
+      payment_id: '77777777-7777-4777-8777-777777777777', payment_method: method,
+    }, error: null });
+    render(<PtStatementControl {...props()} canFinalize={false} />);
+    expect(await screen.findByRole('status')).toHaveTextContent(label!);
+    expect(screen.queryByRole('button', { name: 'Phát lương và tất toán' })).not.toBeInTheDocument();
+  });
+
   it('lets the cashier pay a frozen statement and reconciles a lost response without calling the legacy balance API', async () => {
     const frozen = receipt('55555555-5555-4555-8555-555555555555');
     let paid: string | null = null;
     state.rpc.mockImplementation(async (name) => {
       if (name === 'pay_finalized_part_time_payroll_statement') { paid = '77777777-7777-4777-8777-777777777777'; throw Error('lost'); }
-      return { data: { ...frozen, payment_id: paid }, error: null };
+      return { data: { ...frozen, payment_id: paid, payment_method: paid ? 'bank' : null }, error: null };
     });
     render(<PtStatementControl {...props()} canFinalize={false} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Phát lương và tất toán' }));
@@ -27,6 +42,7 @@ describe('cashier pays the finalized PT statement', () => {
     fireEvent.click(confirmPay); fireEvent.click(confirmPay);
     expect(await screen.findByText(/Phiếu đã chốt:/)).toHaveTextContent('Đã ghi nhận chi');
     expect(state.rpc.mock.calls.filter(([name]) => name === 'pay_finalized_part_time_payroll_statement')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Chuyển khoản');
     expect(screen.getByRole('status')).toHaveTextContent(/Còn phải trả: 0/);
     expect(screen.getByRole('status')).toHaveTextContent('77777777-7777-4777-8777-777777777777');
     expect(state.rpc.mock.calls.some(([name]) => name === 'pay_part_time_balance')).toBe(false);
