@@ -21,14 +21,20 @@ export default function ReceptionDesk({requestedClub}:{requestedClub?:string}){
  if(!user?.id||!session?.access_token)return <p role="alert">Đăng nhập để mở bàn Lễ tân.</p>;
  return <Desk key={JSON.stringify([user.id,session.access_token,requestedClub])} requestedClub={requestedClub}/>;
 }
+async function readScope():Promise<Club[]>{
+   const {data,error}=await waitForManualPlayerResponse(rpc('reception_club_scope_v1'));
+   if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean')||new Set(data.map(c=>c.club_id)).size!==data.length)throw Error();
+   return data;
+}
 function Desk({requestedClub}:{requestedClub?:string}){
  const [clubs,setClubs]=useState<Club[]|null>(null),[club,setClub]=useState(''),[scopeError,setScopeError]=useState(false),[reload,setReload]=useState(0);
  const [term,setTerm]=useState(''),[hits,setHits]=useState<Member[]|null>(null),[more,setMore]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [registrations,setRegistrations]=useState<ReceptionRegistration[]|null>(null),[registrationMore,setRegistrationMore]=useState(false);
+ const [checking,setChecking]=useState(false);
  const sequence=useRef(0),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;sequence.current++;};},[]);
  useEffect(()=>{
-  let active=true;setClubs(null);setScopeError(false);setClub('');setHits(null);setRegistrations(null);sequence.current++;
+  let active=true;setChecking(false);setClubs(null);setScopeError(false);setClub('');setHits(null);setRegistrations(null);sequence.current++;
   void (async()=>{try{
    const {data,error}=await rpc('reception_club_scope_v1');
    if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean')||new Set(data.map(c=>c.club_id)).size!==data.length)throw Error();
@@ -36,6 +42,35 @@ function Desk({requestedClub}:{requestedClub?:string}){
   }catch{if(active)setScopeError(true);}})();
   return()=>{active=false;};
  },[reload,requestedClub]);
+ // Keep unsaved work mounted but concealed until the server confirms the selected club.
+ useEffect(()=>{
+  if(!club||scopeError)return;
+  let generation=0;
+  const recheck=async()=>{
+   const current=++generation;
+   setChecking(true);
+   if(document.hidden)return;
+   try{
+    const allowed=await readScope();
+    if(current!==generation)return;
+    if(!allowed.some(c=>c.club_id===club))throw Error();
+    setClubs(allowed);
+    setChecking(false);
+   }catch{
+    if(current!==generation)return;
+    sequence.current++;
+    setBusy(false);setTerm('');setHits(null);setRegistrations(null);
+    setClub('');setClubs(null);setScopeError(true);
+   }
+  };
+  window.addEventListener('focus',recheck);
+  document.addEventListener('visibilitychange',recheck);
+  return ()=>{
+   generation++;
+   window.removeEventListener('focus',recheck);
+   document.removeEventListener('visibilitychange',recheck);
+  };
+ },[club,scopeError]);
  // Changing the query invalidates results but a pending access denial must still close the desk.
  const queryVersion=useRef(0);
  const changeQuery=(value:string)=>{
@@ -86,7 +121,7 @@ function Desk({requestedClub}:{requestedClub?:string}){
  if(!clubs)return <p role="status">Đang tải CLB được phân công…</p>;
  if(requestedClub!==undefined&&!clubs.some(c=>c.club_id===requestedClub))return <p role="alert">Bạn không còn quyền tại CLB trong thông báo này.</p>;
  if(!clubs.length)return <p>Bạn chưa được phân công Lễ tân tại CLB nào.</p>;
- return <section className="mx-auto max-w-4xl space-y-4 p-4">
+ return <>{checking&&<p role="status">Đang xác minh quyền Lễ tân…</p>}<section hidden={checking} className="mx-auto max-w-4xl space-y-4 p-4">
   <header><h1 className="text-2xl font-semibold">Lễ tân</h1><p className="text-sm text-muted-foreground">Tra cứu khách và bàn giao công việc theo CLB.</p></header>
   <label className="block text-sm font-medium">CLB<select className="mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3" value={club} onChange={e=>{sequence.current++;setClub(e.target.value);setHits(null);setRegistrations(null);setTerm('');setError(false);setBusy(false);setMore(false);}}>{clubs.map(c=><option key={c.club_id} value={c.club_id}>{c.club_name}</option>)}</select></label>
   {clubs.find(c=>c.club_id===club)?.can_manage_staff&&<ReceptionStaffPanel clubId={club}/>}
@@ -109,5 +144,5 @@ function Desk({requestedClub}:{requestedClub?:string}){
    <MemberHandoffPanel clubId={club} memberId={m.id} onUnavailable={unavailable}/>
    <ReceptionMemberCardPanel clubId={club} memberId={m.id} onUnavailable={unavailable} onCurrent={p=>setHits(rows=>rows?.map(hit=>hit.id===p.member_id&&hit.club_id===p.club_id?{...hit,full_name:p.full_name??'',member_card_id:p.member_card_id,phone:p.phone,cccd:p.cccd}:hit)??null)}/>
   </article>)}
- </section>;
+ </section></>;
 }
