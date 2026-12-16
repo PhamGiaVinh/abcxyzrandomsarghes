@@ -69,7 +69,7 @@ export function parseCorrectionQueue(value:unknown,actorId:string,clubId:string,
  for(const r of q.items)validateSubject({ticketId:r.ticketId,targetTournamentId:r.targetTournamentId,entryId:r.entryId,recipientPlayerId:r.recipientPlayerId,recipientName:r.recipientName,targetName:r.targetName,entryPriceVnd:r.entryPriceVnd,buyInVnd:r.buyInVnd,feeVnd:r.feeVnd});return q;
 }
 async function call(client:Client,name:string,args:Record<string,unknown>,signal:AbortSignal):Promise<unknown>{
- if(signal.aborted)throw new DOMException('Aborted','AbortError');const{data,error}=await client.rpc(name as never,args as never).abortSignal(signal);if(signal.aborted)throw new DOMException('Aborted','AbortError');if(error)throw Object.assign(Error('CORRECTION_UNCONFIRMED'),{reason:error.code==='42501'?'not_allowed':'unconfirmed'});return data;
+ if(signal.aborted)throw new DOMException('Aborted','AbortError');const{data,error}=await client.rpc(name as never,args as never).abortSignal(signal);if(signal.aborted)throw new DOMException('Aborted','AbortError');if(error)throw Object.assign(Error('CORRECTION_UNCONFIRMED'),{code:error.code,reason:error.code==='42501'?'not_allowed':'unconfirmed'});return data;
 }
 export async function resolveCorrection(client:Client,intent:CorrectionIntent,action:'apply'|'read',signal:AbortSignal){
  const i=parseIntent(JSON.stringify(intent),intent.actorId,intent.backend,intent.clubId);

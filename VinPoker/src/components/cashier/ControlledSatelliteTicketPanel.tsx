@@ -14,9 +14,15 @@ export function ControlledSatelliteTicketPanel(props:Props){
  const backend=useSupabaseBackendScope();
  try{if(!backend)throw Error('TICKET_BACKEND_MISSING');ticketIntentKey(props.actorId,backend,props.clubId);}
  catch{return <p role="alert" className="p-3 text-sm">Chưa xác minh được kết nối của quầy đổi vé. Hãy tải lại trang.</p>;}
- return <TicketScope key={JSON.stringify([props.scope,backend,props.actorId,props.clubId])} {...props} backend={backend}/>;
+ return <TicketAccess key={JSON.stringify([props.scope,backend,props.actorId,props.clubId])} {...props} backend={backend}/>;
 }
-function TicketScope({actorId,clubId,activeTournamentId,onSelectTournament,onSettled,backend}:Props&{backend:string}){
+function TicketAccess(props:Props&{backend:string}){
+ const [denied,setDenied]=useState(false);
+ const revoke=useCallback(()=>setDenied(true),[]);
+ if(denied)return <p role="alert" className="p-3 text-sm">Không còn quyền xử lý vé. Hãy tải lại trang sau khi được cấp lại quyền.</p>;
+ return <TicketScope {...props} onAccessDenied={revoke}/>;
+}
+function TicketScope({onAccessDenied,actorId,clubId,activeTournamentId,onSelectTournament,onSettled,backend}:Props&{backend:string;onAccessDenied:()=>void}){
  const client=useSupabaseClient(),field=useId(),[code,setCode]=useState(''),[view,setView]=useState<TicketView|null>(null),[choices,setChoices]=useState<BearerChoices|null>(null);
  const[selected,setSelected]=useState<string|null>(null),[query,setQuery]=useState(''),[readBusy,setReadBusy]=useState(false),[readIssue,setReadIssue]=useState('');
  const alive=useRef(false),generation=useRef(0),flight=useRef<AbortController|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -73,7 +79,7 @@ function TicketScope({actorId,clubId,activeTournamentId,onSelectTournament,onSet
    {shownView.effectiveReceipt&&<TicketReceiptView receipt={shownView.effectiveReceipt} targetName={shownView.targetTournamentName}/>}
   </>}
   {control.outcome&&(control.outcome.proof.kind==='confirmed'?<TicketReceiptView receipt={control.outcome.proof.effectiveReceipt} targetName={control.outcome.intent.expected.targetName}/>:<p role="status" className="rounded-xl border border-amber-300/30 p-3 text-sm">Yêu cầu chưa được áp dụng. Kiểm tra trạng thái vé và giải đích rồi xác nhận lại theo dữ liệu mới.</p>)}
-  <SatelliteCorrectionPanel backend={backend} actorId={actorId} clubId={clubId} activeTournamentId={activeTournamentId} subject={correctionSubject} onSelectTournament={onSelectTournament} onSettled={onSettled}/>
+  <SatelliteCorrectionPanel onAccessDenied={onAccessDenied} backend={backend} actorId={actorId} clubId={clubId} activeTournamentId={activeTournamentId} subject={correctionSubject} onSelectTournament={onSelectTournament} onSettled={onSettled}/>
  </section>;
 }
 function TicketReceiptView({receipt,targetName}:{receipt:TicketReceipt;targetName:string}){

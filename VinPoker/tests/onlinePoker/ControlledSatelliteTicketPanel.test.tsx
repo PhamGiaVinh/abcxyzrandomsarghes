@@ -1,18 +1,28 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {ControlledSatelliteTicketPanel} from '@/components/cashier/ControlledSatelliteTicketPanel';
-const h=vi.hoisted(()=>({client:{},verify:vi.fn(),choices:vi.fn(),apply:vi.fn()}));
-vi.mock('@/components/cashier/SatelliteCorrectionPanel',()=>({SatelliteCorrectionPanel:()=>null}));
+const h=vi.hoisted(()=>({client:{rpc:vi.fn()},verify:vi.fn(),choices:vi.fn(),apply:vi.fn()}));
+const queueResponse=(code?:string)=>({abortSignal:async()=>code?{error:{code}}:{data:{version:1,clubId:id,actorId:id,canApprove:false,total:'0',offset:0,items:[]}}});
 vi.mock('@/integrations/supabase/SupabaseClientContext',()=>({useSupabaseClient:()=>h.client,useSupabaseBackendScope:()=> 'https://test.example'}));
 vi.mock('@/lib/onlinePoker/tournamentTicket',async original=>({...await original<typeof import('@/lib/onlinePoker/tournamentTicket')>(),verifyTicket:(...args:unknown[])=>h.verify(...args),readBearerChoices:(...args:unknown[])=>h.choices(...args),applyTicketIntent:(...args:unknown[])=>h.apply(...args)}));
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',code='33333333-3333-4333-8333-333333333333';
 const view={version:1,actorId:id,clubId:id,ticketId:id,codeHash:'a'.repeat(64),status:'issued',serial:1,winnerPlayerId:id,winnerName:'Winner',targetTournamentId:id,targetTournamentName:'Target',targetEntryPriceVnd:'100000',targetBuyInVnd:'100000',targetFeeVnd:'0',redeemedForPlayerId:null,effectiveReceipt:null};
 const options={version:1,actorId:id,clubId:id,ticketId:id,targetTournamentId:id,query:'',choices:[{playerId:id,displayName:'Winner',entryMode:'fresh',sourceEntryId:null,latestEntryNumber:null,latestEntryStatus:null}]};
-beforeEach(()=>{h.verify.mockReset().mockResolvedValue(view);h.choices.mockReset().mockResolvedValue(options);h.apply.mockReset();localStorage.clear();Object.defineProperty(document,'hidden',{configurable:true,value:false});Object.defineProperty(navigator,'onLine',{configurable:true,value:true});});
+beforeEach(()=>{h.client.rpc.mockReset().mockReturnValue(queueResponse());h.verify.mockReset().mockResolvedValue(view);h.choices.mockReset().mockResolvedValue(options);h.apply.mockReset();localStorage.clear();Object.defineProperty(document,'hidden',{configurable:true,value:false});Object.defineProperty(navigator,'onLine',{configurable:true,value:true});});
 afterEach(cleanup);
 const mount=(tour=id,select=vi.fn())=>render(<ControlledSatelliteTicketPanel scope="test" actorId={id} clubId={id} activeTournamentId={tour} onSelectTournament={select} onSettled={vi.fn()}/>);
-const scan=()=>{fireEvent.change(screen.getByLabelText('Mã vé riêng'),{target:{value:code}});fireEvent.click(screen.getByRole('button',{name:'Kiểm tra vé',exact:true}));};
+const scan=()=>{fireEvent.change(screen.getByLabelText('Mã vé riêng'),{target:{value:code}});fireEvent.click(screen.getByRole('button',{name:'Kiểm tra vé',}));};
 describe('Controlled Cashier named ticket selection',()=>{
+ it('clears a scanned ticket after a denied queue read but keeps it on transient errors',async()=>{
+  mount();scan();await screen.findByRole('radio');
+  const refresh=()=>fireEvent.click(screen.getByRole('button',{name:'Kiểm tra yêu cầu điều chỉnh'}));
+  h.client.rpc.mockReturnValue(queueResponse('57014'));refresh();
+  await screen.findByText(/Chưa xác minh được hàng chờ/);expect(screen.getByRole('radio')).toBeTruthy();
+  h.client.rpc.mockReturnValue(queueResponse('42501'));refresh();
+  await screen.findByText(/Không còn quyền xử lý vé/);
+  expect(screen.queryByRole('radio')).toBeNull();expect(screen.queryByLabelText('Mã vé riêng')).toBeNull();
+  expect(h.apply).not.toHaveBeenCalled();
+ });
  it('hides an old verified receipt when the current server read loses authority',async()=>{
   const receipt={status:'redeemed',receiptCode:'R-TEST',entryId:id,buyInVnd:'100000',feeVnd:'0'};h.verify.mockResolvedValueOnce({...view,status:'redeemed',effectiveReceipt:receipt}).mockRejectedValue(Object.assign(Error('role revoked'),{reason:'not_allowed'}));mount();scan();await screen.findByText('Chưa cập nhật được chứng từ hiện tại. Kiểm tra lại kết nối và quyền.');expect(screen.queryByRole('region',{name:'Chứng từ đổi vé'})).toBeNull();expect(h.apply).not.toHaveBeenCalled();
  });

@@ -6,14 +6,15 @@ import {readCorrectionQueue,type CorrectionSubject,type CorrectionSelection,type
 import {useTournamentCorrection} from '@/lib/onlinePoker/useTournamentCorrection';
 import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
 
-type Props={backend:string;actorId:string;clubId:string;activeTournamentId:string|null;subject:CorrectionSubject|null;onSelectTournament:(id:string)=>void;onSettled:()=>void};
+type Props={onAccessDenied?:()=>void;backend:string;actorId:string;clubId:string;activeTournamentId:string|null;subject:CorrectionSubject|null;onSelectTournament:(id:string)=>void;onSettled:()=>void};
 const amount=(v:string)=>BigInt(v).toLocaleString('vi-VN')+'đ';
 function queueSubject(r:CorrectionQueueItem):CorrectionSubject{return{ticketId:r.ticketId,targetTournamentId:r.targetTournamentId,entryId:r.entryId,recipientPlayerId:r.recipientPlayerId,recipientName:r.recipientName,targetName:r.targetName,entryPriceVnd:r.entryPriceVnd,buyInVnd:r.buyInVnd,feeVnd:r.feeVnd};}
-export function SatelliteCorrectionPanel({backend,actorId,clubId,activeTournamentId,subject,onSelectTournament,onSettled}:Props){
+export function SatelliteCorrectionPanel({onAccessDenied,backend,actorId,clubId,activeTournamentId,subject,onSelectTournament,onSettled}:Props){
  const client=useSupabaseClient(),field=useId(),[offset,setOffset]=useState(0),[mode,setMode]=useState<'request'|'approve'|null>(null),[selectedId,setSelectedId]=useState<string|null>(null),[reason,setReason]=useState(''),[checked,setChecked]=useState(false);
  const lastSelection=useRef<string|null>(null),clearForm=useCallback(()=>{lastSelection.current=null;setMode(null);setSelectedId(null);setReason('');setChecked(false);},[]);
  const load=useCallback((signal:AbortSignal)=>readCorrectionQueue(client,actorId,clubId,offset,signal),[client,actorId,clubId,offset]);
  const read=useTournamentRead('ticket-correction:'+JSON.stringify([backend,actorId,clubId,offset]),load),q=read.status==='ready'?read.data:null;
+ useEffect(()=>{if(read.status==='error'&&read.code==='42501')onAccessDenied?.();},[read.status,read.code,onAccessDenied]);
  const refreshQueue=read.refresh,settled=useCallback(()=>{refreshQueue();onSettled();},[refreshQueue,onSettled]);
  const control=useTournamentCorrection(client,backend,{actorId,clubId,activeTournamentId,canApprove:q?.canApprove??false,denied:read.status==='error'},settled,clearForm);
  const pending=control.journal.intent,locked=control.busy||control.journal.failed||!!pending||!q;
