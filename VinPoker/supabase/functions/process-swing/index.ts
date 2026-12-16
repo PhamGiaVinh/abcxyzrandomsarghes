@@ -3702,7 +3702,7 @@ if (tier2Count > 0) {
                       break;
                     }
                     const after = await fetchAssignmentSnapshot(assignment.id);
-                    if (after?.id === assignment.id && after.swing_in_progress &&
+                    if (after && after.id === assignment.id && after.swing_in_progress &&
                         after.last_swing_attempted_at === assignment.last_swing_attempted_at &&
                         after.version === released.version + 1 &&
                         (result.outcome === "swung" ? after.swing_processed_at : after.overtime_started_at)) {
