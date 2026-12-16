@@ -1,3 +1,4 @@
+import { cashierWorklistDelay } from "@/lib/cashierWorklistDelay";
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGate';
 import { useEffect, useRef, useState } from "react";
@@ -281,6 +282,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     const load = async () => {
       if (!active || inFlight || failed || document.visibilityState === "hidden" || navigator.onLine === false) return;
       inFlight = true;
+      const startedAt = performance.now();
       const version = ++requestVersion.current;
       setLoading(true);
       controller = new AbortController();
@@ -337,7 +339,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             window.setTimeout(() => cashInput.current?.focus(), 0);
           }
         }
-        pollTimer = window.setTimeout(() => { void load(); }, isCashierManualBankEnabled() ? 2_000 : 10_000);
+        pollTimer = window.setTimeout(() => { void load(); }, cashierWorklistDelay(isCashierManualBankEnabled(), performance.now() - startedAt));
       } catch {
         if (!active || version !== requestVersion.current) return;
         failed = true;
