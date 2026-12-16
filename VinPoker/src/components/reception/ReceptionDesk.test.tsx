@@ -16,6 +16,25 @@ const waiting={source_kind:'v04_intent',source_id:'00000000-0000-4000-8000-00000
  stage:'waiting',intent_id:'00000000-0000-4000-8000-000000000011',registration_id:null,accepted:true,member_card_id:null};
 async function search(){await screen.findByRole('combobox');await act(async()=>{fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'TEST'}});fireEvent.click(screen.getByRole('button',{name:'Tìm khách'}));});}
 describe('reception desk scoped reads',()=>{
+ it.each(['visible','late','denied'])('retires old results when the search changes (%s)',async mode=>{
+  let finish!:()=>void;
+  const wait=new Promise<void>(resolve=>{finish=resolve;});
+  f.rpc.mockImplementation(async(name:string)=>{
+   if(name==='reception_club_scope_v1')return {data:clubs,error:null};
+   if(mode!=='visible')await wait;
+   if(mode==='denied'&&name==='lookup_reception_members_v1')return {data:null,error:{code:'PT403'}};
+   return {data:name==='lookup_reception_registrations_v1'?{club_id:'a',rows:[waiting],has_more:true}:{club_id:'a',hits:[hit],has_more:true},error:null};
+  });
+  render(<ReceptionDesk/>);await search();
+  if(mode==='visible'){await screen.findByText('VINQ-NIGHT-TEST');await screen.findByText('CCCD-TEST');}
+  fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'Another guest'}});
+  await act(async()=>finish());
+  if(mode==='denied')await screen.findByText(/Chưa xác minh được quyền Lễ tân/);
+  else expect(screen.getByRole('button',{name:'Tìm khách'})).toBeEnabled();
+  expect(screen.queryByText('VINQ-NIGHT-TEST')).toBeNull();
+  expect(screen.queryByText('CCCD-TEST')).toBeNull();
+  expect(screen.queryByText(/Đang hiển thị 30 khách/)).toBeNull();
+ });
  it.each(['lookup_reception_members_v1','lookup_reception_registrations_v1'])('closes an open form immediately when %s denies while the other request is pending',async denied=>{
   vi.stubEnv('VITE_SUPABASE_URL','http://127.0.0.1:54321');
   try{

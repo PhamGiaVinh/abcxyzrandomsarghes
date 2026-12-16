@@ -36,8 +36,16 @@ function Desk({requestedClub}:{requestedClub?:string}){
   }catch{if(active)setScopeError(true);}})();
   return()=>{active=false;};
  },[reload,requestedClub]);
+ // Changing the query invalidates results but a pending access denial must still close the desk.
+ const queryVersion=useRef(0);
+ const changeQuery=(value:string)=>{
+  queryVersion.current++;
+  setTerm(value);setHits(null);setRegistrations(null);
+  setMore(false);setRegistrationMore(false);setError(false);
+ };
  const search=async()=>{
   if(!club||term.trim().length<2||term.trim().length>128)return;
+  const version=queryVersion.current;
   const request=++sequence.current;setBusy(true);setError(false);setHits(null);setRegistrations(null);setMore(false);setRegistrationMore(false);
   // Either lookup can revoke access while its sibling is still pending.
   const checkAccess=(cause:unknown)=>{
@@ -60,6 +68,7 @@ function Desk({requestedClub}:{requestedClub?:string}){
     lookup('lookup_reception_registrations_v1'),
    ]),10000);
    if(!mounted.current||request!==sequence.current)return;
+   if(version!==queryVersion.current)return;
    const result=data as {club_id:string;hits:Member[];has_more:boolean};
    const bookings=registered.data as {club_id:string;rows:ReceptionRegistration[];has_more:boolean};
    if(error||!result||result.club_id!==club||!Array.isArray(result.hits)||result.hits.length>30||typeof result.has_more!=='boolean'
@@ -69,7 +78,7 @@ function Desk({requestedClub}:{requestedClub?:string}){
     ||typeof bookings.has_more!=='boolean'||!bookings.rows.every(row=>isReceptionRegistration(row,club))
     ||new Set(bookings.rows.map(row=>row.source_kind+':'+row.source_id)).size!==bookings.rows.length)throw Error();
    if(mounted.current&&request===sequence.current){setHits(result.hits);setMore(result.has_more);setRegistrations(bookings.rows);setRegistrationMore(bookings.has_more);}
-  }catch{if(mounted.current&&request===sequence.current)setError(true);}
+  }catch{if(mounted.current&&request===sequence.current&&version===queryVersion.current)setError(true);}
   finally{if(mounted.current&&request===sequence.current)setBusy(false);}
  };
  const unavailable=()=>{sequence.current++;setHits(null);setRegistrations(null);setError(true);setBusy(false);};
@@ -81,9 +90,9 @@ function Desk({requestedClub}:{requestedClub?:string}){
   <header><h1 className="text-2xl font-semibold">Lễ tân</h1><p className="text-sm text-muted-foreground">Tra cứu khách và bàn giao công việc theo CLB.</p></header>
   <label className="block text-sm font-medium">CLB<select className="mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3" value={club} onChange={e=>{sequence.current++;setClub(e.target.value);setHits(null);setRegistrations(null);setTerm('');setError(false);setBusy(false);setMore(false);}}>{clubs.map(c=><option key={c.club_id} value={c.club_id}>{c.club_name}</option>)}</select></label>
   {clubs.find(c=>c.club_id===club)?.can_manage_staff&&<ReceptionStaffPanel clubId={club}/>}
-  <ReceptionMemberCreatePanel clubId={club} onUnavailable={()=>{unavailable();setReload(v=>v+1);}} onCreated={p=>{setRegistrations(null);setHits([{id:p.member_id,club_id:p.club_id,full_name:p.full_name??'',phone:p.phone,cccd:p.cccd,member_card_id:p.member_card_id,avatar_url:null}]);setTerm(p.member_card_id);setError(false);setMore(false);}}/>
+  <ReceptionMemberCreatePanel clubId={club} onUnavailable={()=>{unavailable();setReload(v=>v+1);}} onCreated={p=>{changeQuery(p.member_card_id);setHits([{id:p.member_id,club_id:p.club_id,full_name:p.full_name??'',phone:p.phone,cccd:p.cccd,member_card_id:p.member_card_id,avatar_url:null}]);}}/>
   <form className="flex gap-2" onSubmit={e=>{e.preventDefault();void search();}}>
-   <Input aria-label="Tìm khách" placeholder="Tên / Mã yêu cầu / SĐT / Mã thẻ / CCCD" maxLength={128} value={term} onChange={e=>setTerm(e.target.value)}/>
+   <Input aria-label="Tìm khách" placeholder="Tên / Mã yêu cầu / SĐT / Mã thẻ / CCCD" maxLength={128} value={term} onChange={e=>changeQuery(e.target.value)}/>
    <Button disabled={busy||term.trim().length<2} type="submit">{busy?'Đang tìm…':'Tìm khách'}</Button>
   </form>
   {error&&<p role="alert">Chưa tra cứu được khách hoặc quyền truy cập đã thay đổi. Hãy thử lại.</p>}
