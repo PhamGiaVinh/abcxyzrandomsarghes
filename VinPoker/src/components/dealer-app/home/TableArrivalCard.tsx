@@ -15,6 +15,13 @@ export function TableArrivalCard({ dealerId }: { dealerId?: string }) {
     </Card>
   );
   if (!query.data?.length) return null;
+  // A committed arrival can be visible on refetch even if the write response was lost.
+  const attempted = acknowledge.variables;
+  const showFailure = acknowledge.isError && query.data.some((arrival) =>
+    arrival.table_session_id === attempted?.table_session_id &&
+    arrival.attendance_id === attempted?.attendance_id &&
+    !arrival.acknowledged_at
+  );
   return (
     <div className="my-3 space-y-2">
       {query.data.map((arrival) => (
@@ -32,7 +39,7 @@ export function TableArrivalCard({ dealerId }: { dealerId?: string }) {
           )}
         </Card>
       ))}
-      {acknowledge.isError && <p role="alert" className="text-sm text-destructive">{t("dealer.arrival.failed", "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại.")}</p>}
+      {showFailure && <p role="alert" className="text-sm text-destructive">{t("dealer.arrival.failed", "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại.")}</p>}
     </div>
   );
 }
