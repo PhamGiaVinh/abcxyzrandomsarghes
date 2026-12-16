@@ -412,7 +412,7 @@ test("Tracker record_hand validates the reviewed ten-argument overload while pre
         schema: "public",
         name: "record_hand",
         arguments: reviewedArguments,
-        executeAcl: { public: false, anon: false, authenticated: true, service_role: false },
+        executeAcl: { public: false, anon: false, authenticated: false, service_role: false },
       },
       {
         schema: "public",
@@ -423,7 +423,15 @@ test("Tracker record_hand validates the reviewed ten-argument overload while pre
     ],
   };
 
+  const manual = contracts.find(contract => contract.name === "public.record_tracker_manual_hand_v1");
+  assert.deepEqual(manual?.arguments, ["p_intent"]);
+  assert.deepEqual(manual?.acl, { authenticated: true, anon: false, service_role: false });
   assert.deepEqual(findMissingContracts(catalog, [recordHand]), []);
+  for (const role of ["authenticated", "anon", "service_role"]) {
+    catalog.functions[0].executeAcl[role] = true;
+    assert.ok(findMissingContracts(catalog, [recordHand]).some(issue => issue.includes(role)));
+    catalog.functions[0].executeAcl[role] = false;
+  }
 });
 
 test("ACL probe accepts pg_dump signatures that include argument names", () => {
