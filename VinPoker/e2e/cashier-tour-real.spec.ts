@@ -531,7 +531,11 @@ test('canonical Floor open and close propagate into one continuously open screen
    const signal=clockBroadcastSignal(decoded,tourId);if(signal?.components.includes('tables'))publicTableBroadcastHints++;
    // The installed SDK defaults to Phoenix V2 [join_ref,ref,topic,event,payload].
    const message=Array.isArray(decoded)?{topic:decoded[2],event:decoded[3],payload:decoded[4]}:decoded;
-   if(typeof message.topic!=='string'||!message.topic.startsWith('realtime:floor-map-v3:'))return;
+   // Floor isolates each table subscription. Match only this tournament's map channels.
+   if(typeof message.topic!=='string')return;
+   const [prefix,feed,tournament,...instance]=message.topic.split(':');
+   if(prefix!=='realtime'||tournament!==tourId||!instance.join(':')||
+      !['tournament_seats','tournament_tables','tournament_chip_counts','tournament_entries'].some(table=>feed==='floor-map-v3-'+table))return;
    const payload=message.payload;
    if(message.event==='phx_reply'&&payload?.status==='ok')channelJoined=true;
    if(message.event==='system'&&payload?.status==='ok'&&payload?.extension==='postgres_changes')postgresReady=true;

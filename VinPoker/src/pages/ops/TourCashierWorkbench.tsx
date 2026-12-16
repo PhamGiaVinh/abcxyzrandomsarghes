@@ -121,6 +121,8 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const [lookup, setLookup] = useState<Lookup[]>([]);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
+  const selectedBuyIn = useRef<Row | null>(null);
+  useEffect(() => { selectedBuyIn.current = selected; }, [selected]);
   const [receiptPreview, setReceiptPreview] = useState<SeatReceiptData | null>(null);
   const [cashAmount, setCashAmount] = useState("");
   const [openingCash, setOpeningCash] = useState("");
@@ -339,7 +341,12 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             window.setTimeout(() => cashInput.current?.focus(), 0);
           }
         }
-        pollTimer = window.setTimeout(() => { void load(); }, cashierWorklistDelay(isCashierManualBankEnabled(), performance.now() - startedAt));
+        const focus = selectedBuyIn.current;
+        const focusedRow = focus?.tournament_id === tourId
+          ? result.rows.find(row => row.id === focus?.id && row.tournament_id === tourId)
+          : undefined;
+        const delay = cashierWorklistDelay(isCashierManualBankEnabled(), performance.now() - startedAt, focusedRow);
+        pollTimer = window.setTimeout(() => { void load(); }, delay);
       } catch {
         if (!active || version !== requestVersion.current) return;
         failed = true;
