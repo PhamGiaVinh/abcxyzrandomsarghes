@@ -17,6 +17,7 @@ import { useOpsAuth } from '@/ops/auth/OpsAuthProvider';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { TOURNAMENT_PLAY_UI_ENABLED } from '@/lib/onlinePoker/tournamentReads';
 import { TournamentResultControls } from '@/components/poker/TournamentResultControls';
+import { ControlledSatelliteTicketPanel } from '@/components/cashier/ControlledSatelliteTicketPanel';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,settleCashPaymentIntent,
   manualBankConfirmation,type ManualBankConfirmation,resolveCashPaymentIntent,type CashPaymentIntent,type CashReturnDetails,type BankReturnDetails,type BankFundingDetails,type ManualBankDetails } from '@/lib/cashPaymentIntent';
@@ -779,6 +780,10 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         </button>)}
       </div>
     </header>
+    {TOURNAMENT_PLAY_UI_ENABLED && cashReady && user && !bookingFocus && (
+      <ControlledSatelliteTicketPanel scope={cashScope} actorId={user.id} clubId={clubId}
+        activeTournamentId={activeTour?.id ?? null} onSelectTournament={changeTour} onSettled={refresh} />
+    )}
     {TOURNAMENT_PLAY_UI_ENABLED && cashReady && bootstrapReady && user && activeTour?.operations_mode === 'satellite' && (
       <TournamentResultControls scope={JSON.stringify([cashScope,activeTour.id])}
         actorId={user.id} clubId={clubId} tournamentId={activeTour.id} />
