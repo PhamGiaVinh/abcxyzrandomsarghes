@@ -383,8 +383,15 @@ const dealerFunctionAllowlist = "assign-dealer|checkout-dealer|mass-assign|proce
 if (!workflow.includes(dealerFunctionInput) || !workflow.includes(dealerFunctionAllowlist)) {
   throw new Error("workflow is missing the manual dealer function allowlist");
 }
+const satelliteFunctions = new Set(["online-poker-action", "online-poker-table-runner", "online-poker-timeout-sweep"]);
+const satelliteCase = [...satelliteFunctions].join("|") + ") ;;";
+if (!workflow.includes(satelliteCase) || !workflow.includes('selected+=("$function_name")')
+    || !workflow.includes('requested_dealer_functions <<< "$DEPLOY_DEALER_FUNCTIONS"')
+    || !workflow.includes("DEPLOY_DEALER_FUNCTIONS: ${{ inputs.deploy_dealer_functions || '' }}")) {
+  throw new Error("Satellite must use the explicit manual Edge function allowlist");
+}
 for (const [name] of Object.entries(manifest.functions).filter(([, item]) => item.critical)) {
-  if (dealerFunctions.has(name)) {
+  if (dealerFunctions.has(name) || satelliteFunctions.has(name)) {
     continue;
   }
   const inputName = `deploy_${name.replaceAll("-", "_")}:`;

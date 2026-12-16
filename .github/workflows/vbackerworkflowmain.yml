@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       deploy_dealer_functions:
-        description: "Comma-separated: assign-dealer,checkout-dealer,mass-assign,process-swing"
+        description: "Comma-separated: assign-dealer,checkout-dealer,mass-assign,process-swing,online-poker-action,online-poker-table-runner,online-poker-timeout-sweep"
         required: false
         default: ""
         type: string
@@ -22,21 +22,6 @@ on:
         type: boolean
       deploy_tournament_live_update:
         description: "Deploy only critical Edge function tournament-live-update"
-        required: true
-        default: false
-        type: boolean
-      deploy_online_poker_action:
-        description: "Deploy only critical Edge function online-poker-action"
-        required: true
-        default: false
-        type: boolean
-      deploy_online_poker_table_runner:
-        description: "Deploy only critical Edge function online-poker-table-runner"
-        required: true
-        default: false
-        type: boolean
-      deploy_online_poker_timeout_sweep:
-        description: "Deploy only critical Edge function online-poker-timeout-sweep"
         required: true
         default: false
         type: boolean
@@ -152,9 +137,6 @@ jobs:
           DEPLOY_DEALER_FUNCTIONS: ${{ inputs.deploy_dealer_functions || '' }}
           DEPLOY_TOURNAMENT_LIVE_CLOCK: ${{ inputs.deploy_tournament_live_clock || false }}
           DEPLOY_TOURNAMENT_LIVE_UPDATE: ${{ inputs.deploy_tournament_live_update || false }}
-          DEPLOY_ONLINE_POKER_ACTION: ${{ inputs.deploy_online_poker_action || false }}
-          DEPLOY_ONLINE_POKER_TABLE_RUNNER: ${{ inputs.deploy_online_poker_table_runner || false }}
-          DEPLOY_ONLINE_POKER_TIMEOUT_SWEEP: ${{ inputs.deploy_online_poker_timeout_sweep || false }}
           DEPLOY_OPS_CLUB_ACCOUNTS: ${{ inputs.deploy_ops_club_accounts || false }}
           DEPLOY_CASHIER_LOOKUP_PLAYER: ${{ inputs.deploy_cashier_lookup_player || false }}
           DEPLOY_RENDER_PAYROLL_STATEMENT: ${{ inputs.deploy_render_payroll_statement || false }}
@@ -170,10 +152,11 @@ jobs:
             [[ -z "$function_name" ]] && continue
             case "$function_name" in
               assign-dealer|checkout-dealer|mass-assign|process-swing) ;;
-              *) echo "Unsupported dealer Edge function: $function_name" >&2; exit 64 ;;
+              online-poker-action|online-poker-table-runner|online-poker-timeout-sweep) ;;
+              *) echo "Unsupported dealer Edge function or Satellite function: $function_name" >&2; exit 64 ;;
             esac
             if [[ -n "${selected_dealer_functions[$function_name]:-}" ]]; then
-              echo "Duplicate dealer Edge function: $function_name" >&2
+              echo "Duplicate dealer Edge function or Satellite function: $function_name" >&2
               exit 64
             fi
             selected_dealer_functions[$function_name]=true
@@ -181,9 +164,6 @@ jobs:
           done
           [[ "$DEPLOY_TOURNAMENT_LIVE_CLOCK" == "true" ]] && selected+=("tournament-live-clock")
           [[ "$DEPLOY_TOURNAMENT_LIVE_UPDATE" == "true" ]] && selected+=("tournament-live-update")
-          [[ "$DEPLOY_ONLINE_POKER_ACTION" == "true" ]] && selected+=("online-poker-action")
-          [[ "$DEPLOY_ONLINE_POKER_TABLE_RUNNER" == "true" ]] && selected+=("online-poker-table-runner")
-          [[ "$DEPLOY_ONLINE_POKER_TIMEOUT_SWEEP" == "true" ]] && selected+=("online-poker-timeout-sweep")
           [[ "$DEPLOY_OPS_CLUB_ACCOUNTS" == "true" ]] && selected+=("ops-club-accounts")
           [[ "$DEPLOY_CASHIER_LOOKUP_PLAYER" == "true" ]] && selected+=("cashier-lookup-player")
           [[ "$DEPLOY_RENDER_PAYROLL_STATEMENT" == "true" ]] && selected+=("render-payroll-statement")
