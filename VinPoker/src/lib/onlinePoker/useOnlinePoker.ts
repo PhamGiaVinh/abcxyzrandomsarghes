@@ -46,7 +46,7 @@ export interface LobbyState {
   refresh: () => void;
 }
 
-export function useLobby(): LobbyState {
+export function useLobby(actorId?: string): LobbyState {
   const [tables, setTables] = useState<LobbyTableSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +66,7 @@ export function useLobby(): LobbyState {
       if(inflight){queued=true;return;}
       inflight=true;setLoading(true);controller=new AbortController();
       try {
-        const t=await observeTrackerContextRead(listTablesLive(controller.signal));
+        const t=await observeTrackerContextRead(listTablesLive(controller.signal, actorId));
       // Hide EMPTY tables from the lobby: an open table with 0 seated players is either a
       // stale leftover (created before the auto-close trigger) or one whose last player
       // just left — never something to join. A freshly created table keeps its host
@@ -82,7 +82,7 @@ export function useLobby(): LobbyState {
     requestRead.current=()=>{void load();};
     void load();
     return () => { cancelled = true;controller?.abort();requestRead.current=()=>{}; };
-  }, []);
+  }, [actorId]);
 
   // Live: a new/closed table or seat change refreshes the lobby grid.
   useEffect(() => {
