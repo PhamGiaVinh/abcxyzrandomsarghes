@@ -140,6 +140,9 @@ export function useActiveTournaments(clubId: string | undefined, actorId: string
     },
     enabled: !!clubId && !!actorId && !!epoch,
     staleTime: 2 * 60 * 1000,
+    // Swing needs clock changes from other screens even without Realtime.
+    refetchInterval: 10_000,
+    refetchIntervalInBackground: false,
   });
 }
 

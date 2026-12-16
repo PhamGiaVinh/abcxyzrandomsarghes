@@ -173,3 +173,18 @@ it('projects canonical Floor table identity and session without replacing the le
   expect(fields).toContain('tournament_tables_table_id_fkey');
  }
 });
+
+it('refreshes the active Swing level after a break and stops polling on unmount',async()=>{
+ vi.useFakeTimers();
+ calls.rows=[{id:'tour',current_level:902}];
+ const active=renderHook(()=>useActiveTournaments('club-a','actor-a',verifiedSession),{wrapper:wrapper()});
+ await act(async()=>{await vi.advanceTimersByTimeAsync(5);});
+ expect(active.result.current.data).toEqual([{id:'tour',current_level:902}]);
+ calls.rows=[{id:'tour',current_level:903}];
+ await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+ expect(active.result.current.data).toEqual([{id:'tour',current_level:903}]);
+ active.unmount();
+ const count=calls.from.mock.calls.length;
+ await act(async()=>{await vi.advanceTimersByTimeAsync(20000);});
+ expect(calls.from).toHaveBeenCalledTimes(count);
+});
