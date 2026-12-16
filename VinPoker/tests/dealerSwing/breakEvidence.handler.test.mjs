@@ -10,7 +10,7 @@ const code = buildSync({
   external: ["https://esm.sh/@supabase/supabase-js@2"],
 }).outputFiles[0].text;
 
-async function dispatch(t, readable, snapshot = {}, raceLost = false) {
+async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSwung = false) {
   const id = () => crypto.randomUUID();
   const club = id(), table = id(), session = id(), outgoing = id(), incoming = id();
   const assignment = id(), token = id(), tour = id(), key = id();
@@ -57,6 +57,9 @@ async function dispatch(t, readable, snapshot = {}, raceLost = false) {
           swing_in_progress: true, ...snapshot };
       }
     }
+    if (fallbackSwung && path === "dealer_assignments" && q.select === "id,version,overtime_started_at,status,swing_processed_at") {
+      data = { ...row, status: "assigned", swing_processed_at: null, version: 2 };
+    }
     if (path === "dealer_attendance" && q.id === "eq." + incoming) {
       data = [{ current_state: "pre_assigned", status: "checked_in", last_released_at: ago(45) }];
     }
@@ -69,7 +72,7 @@ async function dispatch(t, readable, snapshot = {}, raceLost = false) {
       data = [{ minutes_since_rest: 135, total_break_minutes: 0, total_worked_minutes: 135 }];
     }
     if (path === "worker_execute_pre_assigned_swing") data = { status: raceLost ? "race_lost" : "success" };
-    if (path === "worker_perform_swing") data = { outcome: "no_dealer" };
+    if (path === "worker_perform_swing") data = fallbackSwung ? { outcome: "swung", next_attendance_id: incoming } : { outcome: "no_dealer" };
     if (path === "advance_dealer_shortage_alert_incident") data = { outcome: "recorded", notification: null };
     return Response.json(data, { status, headers: { "content-range": "*/0" } });
   });
@@ -138,3 +141,16 @@ test("Pass 3 race fallback uses the tournament break duration without obsolete c
   for (const request of fallback) assert.equal(request.body.p_break_duration_minutes, 24);
   assert.equal(calls("club_settings").some(r => r.q.select?.includes("break_duration_minutes")), false);
 });
+
+for (const [version, unlockVersion] of [[3, 3], [4, 1]]) {
+  test("Race fallback preserves mandatory rest and fences unlock at version " + version, async t => {
+    const { calls, metrics } = await dispatch(t, true, { version }, true, true);
+    const [fallback] = calls("worker_perform_swing");
+    assert.equal(fallback.body.p_next_attendance_id, null);
+    assert.equal(fallback.body.p_send_to_break, true);
+    assert.equal(metrics.success, 1);
+    assert.equal(metrics.no_dealer, 0);
+    const unlock = calls("dealer_assignments").find(r => r.body?.swing_in_progress === false);
+    assert.equal(unlock.q.version, "eq." + unlockVersion);
+  });
+}
