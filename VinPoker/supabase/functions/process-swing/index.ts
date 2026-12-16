@@ -3638,26 +3638,14 @@ if (tier2Count > 0) {
                   }
 
                   if (replacementDealer) {
-                    // 4a. Emergency Re-assign with delay
-                    const notifyMinutes = clubCfg.pre_announce_minutes ?? 3;
-                    const newSwingDueAt = new Date(Date.now() + notifyMinutes * 60_000);
-
-                    const { error: emErr } = await admin
-                      .from("dealer_assignments")
-                      .update({
-                        pre_assigned_attendance_id: replacementDealer.id,
-                        pre_assigned_at: new Date().toISOString(),
-                        swing_due_at: newSwingDueAt.toISOString(),
-                        is_emergency_pre_assign: true,
-                      })
-                      .eq("id", assignment.id)
-                      .is("pre_assigned_attendance_id", null);
-
-                    if (!emErr) {
-                      await admin.from("dealer_attendance")
-                        .update({ current_state: "pre_assigned" })
-                        .eq("id", replacementDealer.id);
-
+                    const { data: reservation, error: emErr } = await admin.rpc("worker_reserve_emergency_relief_v1", {
+                      p_club_id: cid, p_table_id: assignment.table_id, p_session_id: assignment.table_session_id,
+                      p_assignment_id: assignment.id, p_version: released.version,
+                      p_attempt: released.last_swing_attempted_at, p_incoming: replacementDealer.id,
+                    });
+                    if (!emErr && reservation?.outcome === "reserved" && reservation.version === released.version + 1) {
+                      (assignment as any).__lockedVersion = reservation.version;
+                      const notifyMinutes = reservation.delay_minutes;
                       // Log success (no Telegram)
                       await admin.from("diagnostic_logs").insert({
                         club_id: cid,
@@ -3667,7 +3655,7 @@ if (tier2Count > 0) {
                           level: "INFO",
                           new_attendance_id: replacementDealer.id,
                           delay_minutes: notifyMinutes,
-                          swing_at: newSwingDueAt.toISOString(),
+                          swing_at: reservation.swing_at,
                         },
                         metadata: { no_show_dealer_id: incomingId },
                       }).then((result: any) => {
@@ -3679,29 +3667,19 @@ if (tier2Count > 0) {
                       cycleExcludedIds.add(replacementDealer.id);
                       console.log(`[Pass 3] 🔄 No-show re-assign: ${replacementDealer.full_name} → ${tableName} in ${notifyMinutes} min`);
                     } else {
-                      console.error(`[Pass 3] Failed to re-assign after no-show for ${tableName}:`, emErr);
-                      // Fallback to OT
-                      await performSwingWithDispatchSafety(cid, {
-                        p_assignment_id: assignment.id,
-                        p_duration_minutes: swingDurResult.durationMinutes,
-                        p_send_to_break: false,
-                        p_break_duration_minutes: validatedBreakDuration,
-                        p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
-                        p_next_attendance_id: null,
-                      });
-                      metrics.no_dealer++;
-                      await admin.from("diagnostic_logs").insert({
-                        club_id: cid,
-                        diagnostic_type: "swing_ot_fallback",
-                        result: {
-                          message: `No replacement after no-show for ${tableName}. ${outgoingDealer.full_name} continues OT.`,
-                          level: "ERROR",
-                        },
-                        metadata: { table_id: assignment.table_id, outgoing_dealer_id: assignment.attendance_id },
-                      }).then((result: any) => {
-                        const { error } = result ?? {};
-                        if (error) console.warn("[diagnostic_logs] ot_fallback insert failed:", error.message);
-                      });
+                      // A lost response might already have committed. Never dispatch a second dealer.
+                      const confirmed = await fetchAssignmentSnapshot(assignment.id).catch(() => null);
+                      if (confirmed && confirmed.id === assignment.id && confirmed.status === "assigned" &&
+                          confirmed.pre_assigned_attendance_id === replacementDealer.id &&
+                          confirmed.swing_in_progress && confirmed.last_swing_attempted_at === released.last_swing_attempted_at &&
+                          confirmed.version === released.version + 1) {
+                        (assignment as any).__lockedVersion = confirmed.version;
+                        cycleExcludedIds.add(replacementDealer.id);
+                      }
+                      recordDispatchSafetyOutcome(cid, assessCoreQueryFailure("emergency_reservation", emErr ?? { code: "RESERVATION_UNCONFIRMED" }));
+                      clubHadPass3Error = true;
+                      metrics.failed++;
+                      console.warn("[Pass 3] Emergency reservation unconfirmed", emErr?.code ?? reservation?.outcome);
                     }
                   } else {
                     // 4b. The server may still pick a replacement from the live pool.
