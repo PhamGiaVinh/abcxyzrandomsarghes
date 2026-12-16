@@ -45,6 +45,7 @@ interface PtWage {
   hourly_rate_vnd?: number;
   accrued_minutes?: number;
   balance_vnd?: number;
+  reserved_through?: string | null;
   current_shift_open?: boolean;
   current_shift_start?: string | null;
   accrual_mode?: string | null;
@@ -90,6 +91,7 @@ function partTimeEvidence(row: Record<string, unknown>): PtWage {
   if (!amountEvidence(row.hourly_rate_vnd) || row.hourly_rate_vnd < 0
     || !amountEvidence(row.balance_vnd) || row.balance_vnd < 0
     || !amountEvidence(row.accrued_minutes) || row.accrued_minutes < 0
+    || (row.reserved_through != null && !dateEvidence(row.reserved_through))
     || typeof row.current_shift_open !== 'boolean'
     || (row.current_shift_open && !dateEvidence(row.current_shift_start))
     || !Array.isArray(row.recent_payments) || !row.recent_payments.every(value => {
@@ -246,7 +248,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
             <span className="text-[12px] text-muted-foreground">Part-time · {Math.round(rate / 1000)}K/h</span>
           </div>
           <div className="text-center my-4">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("dealer.salary.unpaidBalance", "Số dư chưa thanh toán")}</div>
+            <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("dealer.salary.unfinalizedBalance", "Tạm tính chưa chốt")}</div>
             <div
               className="font-mono font-bold mt-1"
               style={{ color: GOLD, fontSize: 34 }}
@@ -264,7 +266,9 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
           </div>
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground mt-3">
             <Info className="w-3.5 h-3.5 shrink-0" />
-            <span>{accrual.note}</span>
+            <span>{pt.reserved_through
+              ? t("dealer.salary.reservedNote", "Số tiền này chưa bao gồm phiếu đã chốt đang chờ chi.")
+              : accrual.note}</span>
           </div>
           <div className="text-center text-[11px] font-medium text-muted-foreground mt-1">
             {accrual.label}
