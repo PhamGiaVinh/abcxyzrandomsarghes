@@ -59,6 +59,18 @@ describe("DealerSalaryScreen live PT balance", () => {
     vi.useRealTimers();
   });
 
+  it("separates unfinalized accrual from a reserved PT statement", async () => {
+    testState.rpc.mockResolvedValueOnce({ data: {
+      ...closedPt, balance_vnd: 18, reserved_through: "2026-08-10T07:59:58Z",
+    }, error: null });
+    render(<DealerSalaryScreen />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByText("Tạm tính chưa chốt")).toBeInTheDocument();
+    expect(screen.getByTestId("dealer-live-wage-balance")).toHaveTextContent("18");
+    expect(screen.getByText(/chưa bao gồm phiếu đã chốt đang chờ chi/i)).toBeInTheDocument();
+    expect(screen.queryByText("Số dư chưa thanh toán")).not.toBeInTheDocument();
+  });
+
   it("re-renders the server-backed wage after one second", async () => {
     render(<DealerSalaryScreen />);
 
@@ -101,7 +113,7 @@ describe("DealerSalaryScreen live PT balance", () => {
     expect(testState.rpc).toHaveBeenCalledTimes(1);
   });
   it.each([{dealer_id:'other'},{club_id:'other'},{balance_vnd:'0'},{balance_vnd:NaN},
-    {current_shift_open:'false'},{recent_payments:[{amount_vnd:null,paid_at:'2026-08-10T07:00:00Z'}]}])('rejects wrong-scope or malformed PT financial fields',async(overrides)=>{
+    {reserved_through:'invalid'},{current_shift_open:'false'},{recent_payments:[{amount_vnd:null,paid_at:'2026-08-10T07:00:00Z'}]}])('rejects wrong-scope or malformed PT financial fields',async(overrides)=>{
     testState.rpc.mockResolvedValueOnce({data:{...closedPt,...overrides},error:null});render(<DealerSalaryScreen/>);
     await act(async()=>{await Promise.resolve();await Promise.resolve();});
     expect(screen.getByRole('alert')).toHaveTextContent('Chưa xác minh');expect(testState.rpc).toHaveBeenCalledTimes(1);
