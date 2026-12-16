@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
 
 const mock = vi.hoisted(() => ({
+  satelliteEnabled: false,
   rpc: vi.fn(),
   refundReadFn: vi.fn(),
   bootstrapFailure:'' as ''|'toursNull'|'closedNull'|'hangTours',
@@ -56,8 +57,12 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
       return query;
     },
   };
-  return { useSupabaseClient: () => client };
+  return { useSupabaseClient: () => client, useSupabaseBackendScope: () => 'http://localhost' };
 });
+vi.mock('@/lib/onlinePoker/tournamentReads',async original=>({
+  ...await original<typeof import('@/lib/onlinePoker/tournamentReads')>(),
+  get TOURNAMENT_PLAY_UI_ENABLED(){return mock.satelliteEnabled;},
+}));
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({
   useOpsCapabilities: () => ({
     loading: false, scopeError: mock.scopeError, isSuperAdmin: false, refresh:mock.refreshScope,
@@ -105,6 +110,7 @@ describe("closed Cashier shift correction", () => {
     mock.manualBank=false;
     mock.bootstrapFailure='';mock.bootstrapSignals=[];
     mock.tours = [];
+    mock.satelliteEnabled = false;
     mock.refund = null;
     mock.refundReadFn.mockReset().mockImplementation(()=>Promise.resolve({data:mock.refund,error:null}));
     mock.openShift = null;
@@ -168,6 +174,20 @@ describe("closed Cashier shift correction", () => {
     fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
     expect(screen.queryByTestId('cashier-manual-bank-confirmation')).toBeNull();
   });
+  it.each([[true,'satellite',true],[true,'regular',false],[false,'satellite',false]] as const)(
+    'gates Satellite result reads by flag %s and active tournament mode %s',async(enabled,mode,expected)=>{
+      prepareCash(async()=>({data:null,error:null}));
+      mock.satelliteEnabled=enabled;
+      Object.assign(mock.tours[0],{operations_mode:mode});
+      render(<TourCashierWorkbench/>);
+      await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+      const calls=mock.rpc.mock.calls.filter(([name])=>name==='op_tournament_get_result_controls_v1');
+      expect(calls.length>0).toBe(expected);
+      if(expected)expect(calls[0][1]).toEqual({
+        p_expected_actor_id:mock.auth.user.id,p_expected_club_id:cashClub,p_tournament_id:cashTour,
+      });
+    });
+
   it('persists the manual-bank command before dispatch, fences cash on lost ACK and recovers by read only',async()=>{
     prepareCash(async()=>({data:null,error:null}));mock.manualBank=true;
     const fallback=mock.rpc.getMockImplementation()!,manual='e1120000-0000-4000-8000-000000000021',movement='e1120000-0000-4000-8000-000000000022';
