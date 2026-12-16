@@ -1,4 +1,5 @@
 // Read-only source qualification. This never authorizes or executes migrations.
+import {verifyQualificationOrder} from './canonical64-source-order.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve, dirname} from 'node:path';
@@ -291,6 +292,7 @@ for(const row of manifest.requiredCorrections){
       row.recoverySha256,`required recovery drift: ${row.recoveryPath}`);
   }
 }
+const orderedQualificationSha256=verifyQualificationOrder(manifest);
 const excluded=manifest.originalPrepared421Excluded;
 assert.equal(excluded.neverApply,true);
 assert.equal(createHash('sha256').update(readFileSync(resolve(root,excluded.path))).digest('hex'),excluded.sha256);
@@ -339,7 +341,7 @@ for(const row of manifest.v04Finance67.files)for(const name of names(row.path)){
 }
 console.log(JSON.stringify({
   status:'SOURCE_BINDINGS_VERIFIED_RUNTIME_COMPOSITION_PENDING',
-  canonicalSources:64,v04FinanceSources:67,requiredCorrections:manifest.requiredCorrections.length,
+  orderedQualificationSha256,canonicalSources:64,v04FinanceSources:67,requiredCorrections:manifest.requiredCorrections.length,
   excludedPrepared421:true,currentCanonicalVersionCollisions:0,
   originalCommittedSources:manifest.originalQualification.committedSources,
   originalQualifiedUncommittedSources:manifest.originalQualification.qualifiedUncommittedFreezeSources,
