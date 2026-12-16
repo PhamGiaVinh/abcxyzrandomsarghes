@@ -1,4 +1,5 @@
 ﻿import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { BreakEvidenceUnavailable } from "../_shared/evaluateBreakNeed.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   pickNextDealer,
@@ -4363,6 +4364,13 @@ if (tier2Count > 0) {
             }
           }
           } catch (swingErr: any) {
+            if (swingErr instanceof BreakEvidenceUnavailable) {
+              // A failed read does not authorize cancelling the next dealer's reservation.
+              metrics.failed++;
+              recordDispatchSafetyOutcome(cid, assessSwingExecutionFailure(swingErr.message));
+              console.warn("[Pass 3] Break evidence unavailable, retaining assignment for retry");
+              continue;
+            }
             if (isCandidateSnapshotFailure(swingErr)) throw swingErr;
             metrics.failed++;
             console.error(
