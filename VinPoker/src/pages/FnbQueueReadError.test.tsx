@@ -63,6 +63,6 @@ it('opens the paid or shipped order receipt from the normal counter entry withou
  expect(h.orders).toHaveBeenCalledWith('20000000-0000-4000-8000-000000000001',['paid','shipped']);
  fireEvent.click(screen.getByRole('button',{name:'Hóa đơn'}));
  expect(screen.getByRole('dialog')).toHaveTextContent('Phiếu 20000000-0000-4000-8000-000000000001 order-a');
- expect(screen.queryByRole('button',{name:'Huỷ / Hoàn'})).toBeNull();
+ expect(screen.queryByRole('button',{name:/Huỷ \/ Hoàn|Huỷ toàn bộ đơn/})).toBeNull();
  expect(h.rpc).not.toHaveBeenCalled();
 });

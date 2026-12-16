@@ -296,7 +296,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
             {(o) => (
               <>
                 <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id || amendmentBlocks(o.id)} onClick={() => cancel(o.id, "Huỷ tại quầy")}>
-                  <X className="w-3.5 h-3.5 mr-1" /> Huỷ
+                  <X className="w-3.5 h-3.5 mr-1" /> Huỷ cả đơn
                 </Button>
                 {((o.source==='counter'&&o.payment_method==='cash')||(o.source==='table'&&o.payment_method==='bank_transfer'))&&<Button size="sm" variant="outline" disabled={!canPay||busyId===o.id||amendment.busy||amendment.blocked||!!amendment.pending||paying}
                   onClick={()=>{if(canPay&&!amendment.busy&&!amendment.blocked&&!amendment.pending&&!paymentWriting.current){closePayment(false);setAmendOrderId(o.id);}}}>Sửa món</Button>}
@@ -315,7 +315,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
               <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
               {o.status === "paid" &&
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
-                {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn
+                {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ toàn bộ đơn
               </Button>}
               </>
             )}
@@ -385,6 +385,13 @@ function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined)
   return who ? `${place} · ${who}` : place;
 }
 
+function deliveryLabel(item: FnbOrder["items"][number]) {
+  // Cancellation uses shipped_at. Never imply a return when the line fields disagree.
+  if (item.line_status === "paid" && item.shipped_at === null) return "Chưa bưng";
+  if (item.line_status === "shipped" && item.shipped_at && Number.isFinite(Date.parse(item.shipped_at))) return "Đã bưng";
+  return "Cần đối chiếu";
+}
+
 function OrdersTab({ clubId, status, emptyText, children }: {
   clubId: string; status: "pending" | "paid"; emptyText: string;
   children: (o: FnbOrder) => React.ReactNode;
@@ -409,7 +416,15 @@ function OrdersTab({ clubId, status, emptyText, children }: {
             <div className="font-mono font-semibold shrink-0">{formatVND(o.subtotal_vnd)}</div>
           </div>
           <div className="break-words text-xs text-muted-foreground">
-            {o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
+            {status === "paid" && o.items.length > 0 ? (
+              <ul className="space-y-1">
+                {o.items.map((it) => (
+                  <li key={it.id}>
+                    {it.qty}× {it.name_snapshot} · {deliveryLabel(it)}
+                  </li>
+                ))}
+              </ul>
+            ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
           <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o)}</div>
         </Card>
