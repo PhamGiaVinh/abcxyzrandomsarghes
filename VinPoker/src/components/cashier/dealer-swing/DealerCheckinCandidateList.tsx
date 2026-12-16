@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import type { CheckinCandidate, CheckinCandidateStatus } from "@/lib/dealerCheckinCandidates";
 
 const groups: { status: CheckinCandidateStatus; title: string; selectable: boolean }[] = [
@@ -36,11 +35,11 @@ export function DealerCheckinCandidateList({ candidates, selectedIds, onSelectio
         return <section key={group.status} aria-label={group.title}>
           <h3 className="text-xs font-semibold text-muted-foreground">{group.title} · {rows.length}</h3>
           {rows.map((d) => <label key={d.id} className="flex items-center gap-2 rounded border border-border p-2 text-xs">
-            <Checkbox aria-label={d.full_name} disabled={blocked || !group.selectable}
+            <input type="checkbox" className="size-4 shrink-0 accent-primary disabled:opacity-50" aria-label={d.full_name} disabled={blocked || !group.selectable}
               checked={group.selectable && selectedIds.includes(d.id)}
-              onCheckedChange={(checked) => {
+              onChange={(event) => {
                 if (blocked || !group.selectable) return;
-                onSelection(checked ? [...new Set([...selectedIds, d.id])] : selectedIds.filter((id) => id !== d.id));
+                onSelection(event.currentTarget.checked ? [...new Set([...selectedIds, d.id])] : selectedIds.filter((id) => id !== d.id));
               }} />
             <span className="font-semibold">{d.full_name}</span><span className="text-muted-foreground">{d.tier}</span>
           </label>)}

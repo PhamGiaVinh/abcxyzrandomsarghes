@@ -13,6 +13,17 @@ function Harness() {
     loading={false} error={null} busy={false} onRetry={() => {}} />;
 }
 describe("check-in candidate interaction", () => {
+  it("toggles a single dealer through the native label without selecting other rows", () => {
+    render(<Harness />);
+    const checkbox = screen.getByRole("checkbox", { name: "TEST new" });
+    expect(checkbox).toBeInstanceOf(HTMLInputElement);
+    fireEvent.click(screen.getByText("TEST new"));
+    expect(checkbox).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "TEST previously_checked_out" })).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+  });
+
   it("selects only new/previously closed dealers, never current or ambiguous attendance", () => {
     render(<Harness />);
     expect(screen.getByRole("checkbox", { name: "TEST already_checked_in" })).toBeDisabled();
