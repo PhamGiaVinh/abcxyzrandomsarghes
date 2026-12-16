@@ -15,6 +15,8 @@ import type { SeatReceiptData } from "@/components/tournament/seat/SeatReceipt";
 import { normalizeCashierScan } from "./cashierScan";
 import { useOpsAuth } from '@/ops/auth/OpsAuthProvider';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
+import { TOURNAMENT_PLAY_UI_ENABLED } from '@/lib/onlinePoker/tournamentReads';
+import { TournamentResultControls } from '@/components/poker/TournamentResultControls';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,settleCashPaymentIntent,
   manualBankConfirmation,type ManualBankConfirmation,resolveCashPaymentIntent,type CashPaymentIntent,type CashReturnDetails,type BankReturnDetails,type BankFundingDetails,type ManualBankDetails } from '@/lib/cashPaymentIntent';
@@ -24,7 +26,7 @@ import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
 import CashierCashExpenseForm from '@/components/cashier/CashierCashExpenseForm';
 import CashierManualBankPanel from '@/components/cashier/CashierManualBankPanel';
 
-type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
+type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null; operations_mode?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
 type Row = {
   id: string; tournament_id: string; tournament_name?: string; status: "pending" | "confirmed"; player_name: string; phone: string | null; member_card_id: string | null;
@@ -225,7 +227,10 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     let active = true;
     const controller=new AbortController();
     setBootstrapReady(false);
-    let tourRead=client.from("tournaments").select("id,name,start_time,status,registration_closed_at")
+    const tournaments=client.from("tournaments");
+    let tourRead=(TOURNAMENT_PLAY_UI_ENABLED
+      ? tournaments.select("id,name,start_time,status,registration_closed_at,operations_mode")
+      : tournaments.select("id,name,start_time,status,registration_closed_at"))
       .eq("club_id",clubId).is("deleted_at",null);
     if(bookingFocus)tourRead=tourRead.eq('id',bookingFocus.tournamentId);
     void observeTrackerContextRead(Promise.all([
@@ -774,6 +779,10 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         </button>)}
       </div>
     </header>
+    {TOURNAMENT_PLAY_UI_ENABLED && cashReady && bootstrapReady && user && activeTour?.operations_mode === 'satellite' && (
+      <TournamentResultControls scope={JSON.stringify([cashScope,activeTour.id])}
+        actorId={user.id} clubId={clubId} tournamentId={activeTour.id} />
+    )}
 
     {bootstrapError&&<p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{bootstrapError}</p>}
     {error && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100"><AlertTriangle className="mr-2 inline h-4 w-4" />{error}</p>}
