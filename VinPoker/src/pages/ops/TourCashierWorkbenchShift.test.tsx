@@ -136,6 +136,28 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it('keeps a duplicate bank reference rejection visible after a successful worklist reload',async()=>{
+    prepareCash(async()=>({data:null,error:null}));mock.manualBank=true;
+    let rejected=false, refreshed=false;
+    const fallback=mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name:string,args:any)=>{
+      if(name==='get_cashier_manual_bank_workspace_v1')return Promise.resolve({error:null,data:{version:1,club_id:cashClub,registration_id:cashRegistration,as_of:'2026-12-11T12:00:00Z',pending_count:0,pending_amount:0,can_record:true,can_reconcile:true,accounts:[{id:'e1120000-0000-4000-8000-000000000020',club_id:cashClub,label:'TEST BANK',account_number:'TEST'}],receipts:[],bank:null,matches:[]}});
+      if(name==='resolve_cashier_manual_bank_intent_v1'){
+        rejected=true;
+        return Promise.resolve({error:null,data:{ok:true,intent:args.p_intent,status:'rejected',result:{ok:false,error:'bank_reference_already_recorded'}}});
+      }
+      if(name==='cashier_tour_worklist_v1'&&rejected)refreshed=true;
+      return fallback(name,args);
+    });
+    render(<TourCashierWorkbench/>);fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));await screen.findByLabelText('Tài khoản đã nhận');
+    fireEvent.change(screen.getByLabelText('Mã giao dịch chuyển khoản'),{target:{value:'TEST-MANUAL-100000'}});fireEvent.click(screen.getByLabelText('Tôi đã kiểm tra khoản chuyển và xác nhận đã nhận tiền'));fireEvent.click(screen.getByRole('button',{name:'Ghi nhận đã nhận chuyển khoản'}));
+    await waitFor(()=>expect(refreshed).toBe(true));
+    const player=await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(screen.getByText(/Mã chuyển khoản này đã được ghi nhận/)).toBeVisible();
+    expect(screen.queryByTestId('cashier-manual-bank-confirmation')).toBeNull();
+    fireEvent.click(player);
+    await waitFor(()=>expect(screen.queryByText(/Mã chuyển khoản này đã được ghi nhận/)).toBeNull());
+  });
   it.each([true,false])('shows only a registration-bound seat on the recorded receipt (matching %s)',async(matching)=>{
     prepareCash(async()=>({data:null,error:null}));mock.manualBank=true;
     let issued=false,moved=false;

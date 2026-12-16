@@ -167,6 +167,11 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const [cashJournal,setCashJournal]=useState<{scope:string;pending:CashPaymentIntent|null;error:string|null}|null>(null);
   const currentCashJournal=cashJournal?.scope===cashScope?cashJournal:null;
   const cashReady=!!user?.id&&!!session?.access_token&&!authLoading&&!capabilities.loading&&!!clubId;
+  // Worklist refreshes clear read errors but must not erase a rejected bank command.
+  const [bankRejection,setBankRejection]=useState<{scope:string;tour:string|null;message:string}|null>(null);
+  useEffect(()=>{
+    if(selected || bankRejection?.scope!==cashScope || bankRejection.tour!==tourId)setBankRejection(null);
+  },[selected,cashScope,tourId,bankRejection]);
   const [bankProof,setBankProof]=useState<{scope:string;receipt:ManualBankConfirmation}|null>(null);
   const receipt=bankProof?.scope===cashScope?bankProof.receipt:null;
   const visibleBankConfirmation=receipt && !selected && !error && cashReady && isCashierManualBankEnabled()
@@ -612,7 +617,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
 
   const mutate = async (name: string, args: Record<string, unknown>, onSuccess: (result: Record<string, unknown>) => void) => {
     if (!OPS_TOUR_CASHIER_ENABLED || !bootstrapReady || mutationLock.current) return;
-    mutationLock.current = true; setBusy(true); setError(null); setNotice(null);setBankProof(null);
+    mutationLock.current = true; setBusy(true); setError(null); setNotice(null);setBankProof(null);setBankRejection(null);
     let definitiveRefundRejection = false;
     try {
       const { data, error: rpcError } = await client.rpc(name as never, args as never);
@@ -669,7 +674,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     }
     if(!navigator.locks){setError('Trình duyệt chưa hỗ trợ khóa journal giữa các tab; chưa thể ghi nhận khoản thu.');return;}
     const scope=cashScope,actor=user.id,club=clubId,key=cashPaymentJournalKey(actor,club);
-    mutationLock.current=true;setBusy(true);setError(null);setNotice(null);setBankProof(null);
+    mutationLock.current=true;setBusy(true);setError(null);setNotice(null);setBankProof(null);setBankRejection(null);
     try{
       const intent=await navigator.locks.request(key,()=>{
         if(activeCashScope.current!==scope)throw new Error('CASH_SCOPE_CHANGED');
@@ -720,7 +725,15 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       if(intent.workflow==='manual_bank_record_v1'||intent.workflow==='manual_bank_reconcile_v1'){
         const confirmation=manualBankConfirmation(actor,club,intent,result);
         if(confirmation)setBankProof({scope,receipt:confirmation});
-        if(result.status==='rejected')setError(`Chuyển khoản bị từ chối: ${String(result.result.error)}`);
+        if(result.status==='rejected'){
+          const reason=result.result.error;
+          const message=reason==='bank_reference_already_recorded'
+            ? 'Mã chuyển khoản này đã được ghi nhận. Kiểm tra phiếu thu trước khi xử lý tiếp.'
+            : reason==='registration_not_pending'
+              ? 'Đăng ký không còn chờ thanh toán. Kiểm tra phiếu thu trước khi xử lý tiếp.'
+              : 'Chuyển khoản bị từ chối: '+String(reason);
+          setBankRejection({scope,tour:tourId,message});
+        }
         else setNotice(result.status==='cancelled'?'Đã đóng yêu cầu chuyển khoản chưa ghi nhận. Không xóa hoặc hoàn khoản đã thu.'
           :intent.workflow==='manual_bank_reconcile_v1'?'Đã liên kết đối soát. Không ghi thêm khoản thu.'
           :'Đã xác minh phiếu chuyển khoản. Trạng thái đối soát được tải lại từ máy chủ.');
@@ -799,6 +812,8 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     )}
 
     {bootstrapError&&<p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{bootstrapError}</p>}
+    {bankRejection?.scope===cashScope && bankRejection.tour===tourId && !selected &&
+      <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100"><AlertTriangle className="mr-2 inline h-4 w-4" />{bankRejection.message}</p>}
     {error && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100"><AlertTriangle className="mr-2 inline h-4 w-4" />{error}</p>}
     {shiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{shiftSummaryError} Không dùng số cũ để chốt ca.</p>}
     {closedShiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{closedShiftSummaryError} Không ghi điều chỉnh khi chưa đọc được ca đã chốt.</p>}
