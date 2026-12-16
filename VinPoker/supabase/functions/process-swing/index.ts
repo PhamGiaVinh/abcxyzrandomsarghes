@@ -2651,6 +2651,18 @@ if (tier2Count > 0) {
           } | null;
         };
 
+        const refreshClearedSlotLock = async (locked: any, expectedVersion: number, requireOvertime: boolean) => {
+          const current = await fetchAssignmentSnapshot(locked.id).catch(() => null);
+          if (current && current.id === locked.id && current.status === "assigned" &&
+              current.swing_processed_at === null && current.pre_assigned_attendance_id === null &&
+              (!requireOvertime || current.overtime_started_at) &&
+              current.swing_in_progress === true && locked.last_swing_attempted_at &&
+              current.last_swing_attempted_at === locked.last_swing_attempted_at &&
+              current.version === expectedVersion + 1) {
+            locked.__lockedVersion = current.version;
+          }
+        };
+
         const releasePass3Lock = async (locked: any, reason: string) => {
           if (dryRun || !(locked as any).__locked) return true;
 
@@ -3330,6 +3342,11 @@ if (tier2Count > 0) {
             );
 
             if (rpcErr) {
+              // Concurrent checkout can clear the reservation and advance the row once.
+              // Keep this tick failed. Only release our attempt for a fresh decision next tick.
+              if (!executionSlot && rpcErr.code === "P0001" && rpcErr.message === "SWING_VERSION_CONFLICT") {
+                await refreshClearedSlotLock(assignment, executionArgs.p_expected_version, false);
+              }
               const failure = assessCoreQueryFailure("swing_execution_rpc", rpcErr);
               recordDispatchSafetyOutcome(cid, failure);
               clubHadPass3Error = true;
@@ -4282,6 +4299,9 @@ if (tier2Count > 0) {
                 } satisfies BreakStartEvent);
               }
             } else if (outcome === "no_dealer") {
+              if (swingResult.is_new_overtime) {
+                await refreshClearedSlotLock(assignment, (assignment as any).__lockedVersion ?? assignment.version, true);
+              }
               metrics.no_dealer++;
               // Patch 5b clean-shortage alert: no_dealer on a feature/final table = no eligible pool
               // relief (NOT a generic shortage). The seat is kept (OT) by this no_dealer path — the
