@@ -17,7 +17,7 @@ import { useOpsAuth } from '@/ops/auth/OpsAuthProvider';
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
 import { observeTrackerContextRead } from '@/lib/tournament/observeTrackerContextRead';
 import { cashPaymentJournalKey,readCashPaymentJournal,persistCashPaymentIntent,settleCashPaymentIntent,
-  resolveCashPaymentIntent,type CashPaymentIntent,type CashReturnDetails,type BankReturnDetails,type BankFundingDetails,type ManualBankDetails } from '@/lib/cashPaymentIntent';
+  manualBankConfirmation,type ManualBankConfirmation,resolveCashPaymentIntent,type CashPaymentIntent,type CashReturnDetails,type BankReturnDetails,type BankFundingDetails,type ManualBankDetails } from '@/lib/cashPaymentIntent';
 import CashierFundingSummary from '@/ops/finance/CashierFundingSummary';
 import { cashierFundingSummary, type CashierFundingSummaryData } from '@/ops/finance/cashierFundingContract';
 import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
@@ -161,6 +161,15 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const [cashJournal,setCashJournal]=useState<{scope:string;pending:CashPaymentIntent|null;error:string|null}|null>(null);
   const currentCashJournal=cashJournal?.scope===cashScope?cashJournal:null;
   const cashReady=!!user?.id&&!!session?.access_token&&!authLoading&&!capabilities.loading&&!!clubId;
+  const [bankProof,setBankProof]=useState<{scope:string;receipt:ManualBankConfirmation}|null>(null);
+  const receipt=bankProof?.scope===cashScope?bankProof.receipt:null;
+  const visibleBankConfirmation=receipt && !selected && !error && cashReady && isCashierManualBankEnabled()
+    && !currentCashJournal?.pending && !currentCashJournal?.error && receipt.actorId===user?.id
+    && receipt.clubId===clubId && receipt.tournamentId===tourId
+    && (!bookingFocus || receipt.registrationId===bookingFocus.registrationId) ? receipt : null;
+  useEffect(()=>{
+    if(selected || error || bankProof?.scope!==cashScope || bankProof.receipt.tournamentId!==tourId) setBankProof(null);
+  },[selected,error,cashScope,tourId,bankProof]);
   const registration=useTournamentRegistrationGate(client,tourId??'',cashReady&&bootstrapReady&&!!tourId,cashScope);
   const selectedRegistration=useTournamentRegistrationGate(client,selected?.tournament_id??'',cashReady&&bootstrapReady&&!!selected,cashScope);
   useEffect(()=>{
@@ -313,7 +322,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             window.setTimeout(() => cashInput.current?.focus(), 0);
           }
         }
-        pollTimer = window.setTimeout(() => { void load(); }, 10_000);
+        pollTimer = window.setTimeout(() => { void load(); }, isCashierManualBankEnabled() ? 2_000 : 10_000);
       } catch {
         if (!active || version !== requestVersion.current) return;
         failed = true;
@@ -579,7 +588,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
 
   const mutate = async (name: string, args: Record<string, unknown>, onSuccess: (result: Record<string, unknown>) => void) => {
     if (!OPS_TOUR_CASHIER_ENABLED || !bootstrapReady || mutationLock.current) return;
-    mutationLock.current = true; setBusy(true); setError(null); setNotice(null);
+    mutationLock.current = true; setBusy(true); setError(null); setNotice(null);setBankProof(null);
     let definitiveRefundRejection = false;
     try {
       const { data, error: rpcError } = await client.rpc(name as never, args as never);
@@ -636,7 +645,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     }
     if(!navigator.locks){setError('Trình duyệt chưa hỗ trợ khóa journal giữa các tab; chưa thể ghi nhận khoản thu.');return;}
     const scope=cashScope,actor=user.id,club=clubId,key=cashPaymentJournalKey(actor,club);
-    mutationLock.current=true;setBusy(true);setError(null);setNotice(null);
+    mutationLock.current=true;setBusy(true);setError(null);setNotice(null);setBankProof(null);
     try{
       const intent=await navigator.locks.request(key,()=>{
         if(activeCashScope.current!==scope)throw new Error('CASH_SCOPE_CHANGED');
@@ -685,6 +694,8 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       if(activeCashScope.current!==scope)return;
       setCashJournal({scope,pending:null,error:null});
       if(intent.workflow==='manual_bank_record_v1'||intent.workflow==='manual_bank_reconcile_v1'){
+        const confirmation=manualBankConfirmation(actor,club,intent,result);
+        if(confirmation)setBankProof({scope,receipt:confirmation});
         if(result.status==='rejected')setError(`Chuyển khoản bị từ chối: ${String(result.result.error)}`);
         else setNotice(result.status==='cancelled'?'Đã đóng yêu cầu chuyển khoản chưa ghi nhận. Không xóa hoặc hoàn khoản đã thu.'
           :intent.workflow==='manual_bank_reconcile_v1'?'Đã liên kết đối soát. Không ghi thêm khoản thu.'
@@ -767,6 +778,14 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         : <p role="alert">Chưa xác minh được khoản hoàn. Không chi thêm tiền. Hãy tải lại chứng từ.</p>}
       <p className="break-all">Mã hoàn {recovery.refundId}</p>
     </div>}
+    {visibleBankConfirmation && <section role="status" data-testid="cashier-manual-bank-confirmation"
+      data-registration-id={visibleBankConfirmation.registrationId} data-manual-receipt-id={visibleBankConfirmation.manualReceiptId}
+      data-entry-id={visibleBankConfirmation.placement?.entryId}
+      className="space-y-1 rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100">
+      <p className="font-semibold">Đã ghi chuyển khoản · {visibleBankConfirmation.placement?.playerName??visibleBankConfirmation.bankReference}</p>
+      <p>Phiếu thu {formatMoney(visibleBankConfirmation.amount)} · tổng đã nhận {formatMoney(visibleBankConfirmation.received)} · còn phải thu {formatMoney(visibleBankConfirmation.remaining)}</p>
+      {visibleBankConfirmation.placement && <p>Phiếu {visibleBankConfirmation.placement.receiptCode} · Bàn {visibleBankConfirmation.placement.tableNumber} · Ghế {visibleBankConfirmation.placement.seatNumber}</p>}
+    </section>}
     {notice && <p role="status" className="rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100"><Check className="mr-2 inline h-4 w-4" />{notice}</p>}
     {tourId && worklist && !worklist.enabled && <p role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Cashier V1 chưa được owner bật tại CLB này. Không nhận buy-in mới; ca và yêu cầu hoàn cũ vẫn có thể xử lý an toàn.</p>}
     {issues?.sepay_unavailable && <p role="alert" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Kênh quét SePay đang lỗi. Không xác nhận chuyển khoản bằng ảnh; kiểm tra Đối soát SePay trước khi thu phần còn thiếu.</p>}
