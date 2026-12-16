@@ -10,7 +10,7 @@ const code = buildSync({
   external: ["https://esm.sh/@supabase/supabase-js@2"],
 }).outputFiles[0].text;
 
-async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSwung = false) {
+async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSwung = false, noShow = false) {
   const id = () => crypto.randomUUID();
   const club = id(), table = id(), session = id(), outgoing = id(), incoming = id();
   const assignment = id(), token = id(), tour = id(), key = id();
@@ -63,7 +63,9 @@ async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSw
     if (path === "dealer_attendance" && q.id === "eq." + incoming) {
       data = [{ current_state: "pre_assigned", status: "checked_in", last_released_at: ago(45) }];
     }
-    if (path === "dealer_attendance" && q.id === "eq." + incoming && q.select === "current_state,status,dealers(full_name)") data = data[0];
+    if (path === "dealer_attendance" && q.id === "eq." + incoming && q.select === "current_state,status,dealers(full_name)") {
+      data = noShow ? { current_state: "checked_out", status: "checked_out" } : data[0];
+    }
     if (path === "dealer_attendance" && q.id === "eq." + outgoing && q.select.includes("priority_break_flag")) {
       status = readable ? 200 : 406;
       data = readable ? { dealer_id: outgoing, priority_break_flag: false } : { code: "PGRST116" };
@@ -154,3 +156,22 @@ for (const [version, unlockVersion] of [[3, 3], [4, 1]]) {
     assert.equal(unlock.q.version, "eq." + unlockVersion);
   });
 }
+
+const released = { status: "assigned", swing_processed_at: null, pre_assigned_attendance_id: null, version: 2 };
+
+test("Checked-out no-show keeps the outgoing dealer seated and dispatches against the released slot version", async t => {
+  const { calls, metrics } = await dispatch(t, true, released, true, false, true);
+  assert.equal(calls("transition_dealer_state").length, 0);
+  const [fallback] = calls("worker_perform_swing");
+  assert.equal(fallback.body.p_expected_version, 2);
+  assert.equal(fallback.body.p_send_to_break, true);
+  assert.equal(metrics.no_dealer, 1);
+  assert.equal(metrics.failed, 0);
+});
+
+test("No-show must not erase a new reservation or send its dealer back to available", async t => {
+  const { calls } = await dispatch(t, true, { ...released, pre_assigned_attendance_id: "replacement" }, true, false, true);
+  assert.equal(calls("worker_perform_swing").length, 0);
+  assert.equal(calls("transition_dealer_state").length, 0);
+  assert.equal(calls("dealer_assignments").some(r => r.body?.pre_assigned_attendance_id === null), false);
+});

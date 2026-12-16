@@ -3559,12 +3559,18 @@ if (tier2Count > 0) {
                     break; // End of no-show handling (scheduler path)
                   }
 
-                  // 2. Clear pre-assign
-                  await admin.from("dealer_assignments").update({
-                    pre_assigned_attendance_id: null,
-                    is_emergency_pre_assign: false,
-                    pre_assigned_at: null,
-                  }).eq("id", assignment.id);
+                  // The executor clears the lost slot. Never clear a newer reservation by id.
+                  const released = await fetchAssignmentSnapshot(assignment.id);
+                  if (!released || released.id !== assignment.id || released.status !== "assigned" ||
+                      released.swing_processed_at || released.pre_assigned_attendance_id ||
+                      !released.swing_in_progress || !assignment.last_swing_attempted_at ||
+                      released.last_swing_attempted_at !== assignment.last_swing_attempted_at ||
+                      released.version !== executionArgs.p_expected_version + 1) {
+                    clubHadPass3Error = true;
+                    metrics.failed++;
+                    break;
+                  }
+                  (assignment as any).__lockedVersion = released.version;
 
                   // 3. Find replacement (exclude the no-show dealer to prevent ping-pong)
                   const noShowExcludes = new Set([...cycleExcludedIds, incomingId]);
@@ -3584,8 +3590,7 @@ if (tier2Count > 0) {
                   const minutesOverdue = Math.max(0, -Math.round((new Date(assignment.swing_due_at).getTime() - Date.now()) / 60000));
                   const { data: escalationConfig } = await admin
                     .rpc("get_escalation_config", { p_club_id: cid })
-                    .single()
-                    .catch(() => ({ data: null }));
+                    .single();
                   const esc = escalationConfig ?? {
                     tier_1_min_overdue_min: 5, tier_1_min_rest_min: 5,
                     tier_2_min_overdue_min: 15, tier_2_min_rest_min: 3, tier_2_skip_priority_break: true,
@@ -3682,15 +3687,31 @@ if (tier2Count > 0) {
                       });
                     }
                   } else {
-                    // 4b. No replacement → OT mode
-                    await performSwingWithDispatchSafety(cid, {
+                    // 4b. The server may still pick a replacement from the live pool.
+                    const { data: result } = await performSwingWithDispatchSafety(cid, {
                       p_assignment_id: assignment.id,
                       p_duration_minutes: swingDurResult.durationMinutes,
-                      p_send_to_break: false,
+                      p_send_to_break: executionArgs.p_send_to_break,
                       p_break_duration_minutes: validatedBreakDuration,
-                      p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
+                      p_expected_version: released.version,
                       p_next_attendance_id: null,
                     });
+                    if (result?.outcome !== "no_dealer" && result?.outcome !== "swung") {
+                      clubHadPass3Error = true;
+                      metrics.failed++;
+                      break;
+                    }
+                    const after = await fetchAssignmentSnapshot(assignment.id);
+                    if (after && after.id === assignment.id && after.swing_in_progress &&
+                        after.last_swing_attempted_at === assignment.last_swing_attempted_at &&
+                        after.version === released.version + 1 &&
+                        (result.outcome === "swung" ? after.swing_processed_at : after.overtime_started_at)) {
+                      (assignment as any).__lockedVersion = after.version;
+                    }
+                    if (result.outcome === "swung") {
+                      metrics.success++;
+                      break;
+                    }
                     metrics.no_dealer++;
                     await admin.from("diagnostic_logs").insert({
                       club_id: cid,
