@@ -19,25 +19,52 @@ import { fetchFloorSeatTicketWithClient } from "./floorSeatTicketCore";
 interface Props {
   open: boolean;
   playerView?: boolean;
-  currentSeat?: boolean;
   onOpenChange: (open: boolean) => void;
   receipt: SeatReceiptData | null;
 }
 
 // A seat move supersedes the QR without changing the paid registration.
 async function readBuyinTicket(
-  client: Parameters<typeof fetchBuyinReceiptWithClient>[0],
-  receiptCode: string,
-  registrationId: string | null | undefined,
-  currentSeat: boolean,
-) {
-  if (!currentSeat) return fetchBuyinReceiptWithClient(client, { receiptCode });
-  if (!registrationId) return null;
-  const ticket = await fetchBuyinReceiptWithClient(client, { registrationId });
-  if (ticket?.registration_id !== registrationId || ticket.status !== "confirmed"
-    || ticket.payment_state !== "confirmed" || !ticket.receipt_code?.trim()
-    || ticket.qr_value !== ticket.receipt_code) return null;
-  return ticket;
+  client: ReturnType<typeof useSupabaseClient>,
+  receipt: SeatReceiptData,
+  verifyCurrentSeat: boolean,
+): Promise<SeatReceiptData | null> {
+  const { registrationId, receiptCode, cashierScope, seatHistory } = receipt;
+  if (verifyCurrentSeat && !registrationId) return null;
+  const ticket = await fetchBuyinReceiptWithClient(client,
+    verifyCurrentSeat && registrationId && !seatHistory ? { registrationId } : { receiptCode });
+  if (!ticket || (registrationId && ticket.registration_id !== registrationId)) return null;
+  if (!verifyCurrentSeat) return toSeatReceiptData(ticket, receipt);
+  if (ticket.status !== "confirmed" || ticket.payment_state !== "confirmed"
+    || !ticket.receipt_code?.trim() || ticket.qr_value !== ticket.receipt_code) return null;
+  const verified = toSeatReceiptData(ticket, null);
+  if (!registrationId || !verified.seatNumber || !verified.tableNumber) return null;
+
+  // A bust can retire the seat without changing the confirmed payment or QR.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  if (!cashierScope) {
+    // Registration payment stays confirmed after elimination, even when realtime is offline.
+    try {
+      const { data, error } = await client.from("tournament_entries").select("seat_id")
+        .eq("registration_id", registrationId).eq("status", "seated")
+        .eq("seat_number", verified.seatNumber).abortSignal(controller.signal).maybeSingle();
+      return !error && data?.seat_id ? verified : null;
+    } finally { clearTimeout(timeout); }
+  }
+  const { data, error } = await Promise.resolve(client.rpc("cashier_tour_worklist_v1" as never, {
+    p_club_id: cashierScope.clubId, p_tournament_id: cashierScope.tournamentId,
+    p_query: registrationId, p_bucket: "all", p_page: 0, p_limit: 2,
+  } as never).abortSignal(controller.signal)).finally(() => clearTimeout(timeout));
+  const list = data as { ok?: boolean; rows?: Record<string, unknown>[] } | null;
+  if (error || list?.ok !== true || !Array.isArray(list.rows) || list.rows.length !== 1) return null;
+  const row = list.rows[0];
+  if (row?.id !== registrationId || row.tournament_id !== cashierScope.tournamentId
+    || row.status !== "confirmed" || row.receipt_code !== ticket.receipt_code
+    || row.table_number !== ticket.table_number || row.seat_number !== ticket.seat_number
+    || typeof row.receipt_is_historical !== "boolean"
+    || (seatHistory && (!row.receipt_is_historical || ticket.receipt_code !== receiptCode))) return null;
+  return { ...verified, seatHistory: row.receipt_is_historical };
 }
 
 const PX_TO_MM = 25.4 / 96;
@@ -48,8 +75,8 @@ const PX_TO_MM = 25.4 / 96;
  * src/lib/exportPayrollPdf.ts, but captures the on-screen receipt node directly.
  * Reusable for the initial draw and (later) for reprints.
  */
-export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = false, currentSeat = false }: Props) {
-  const verifyCurrentSeat = playerView || currentSeat;
+export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = false }: Props) {
+  const verifyCurrentSeat = playerView || Boolean(receipt?.cashierScope);
   const { t } = useTranslation();
   const supabase = useSupabaseClient();
   const ref = useRef<HTMLDivElement>(null);
@@ -64,7 +91,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
   const floorContext = receipt?.floorSeatContext;
   const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
   const requiresProof = Boolean(floorContext) || liveBuyin || verifyCurrentSeat;
-  const scope = `${verifyCurrentSeat}:${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const scope = `${receipt?.cashierScope?.clubId ?? ""}:${receipt?.cashierScope?.tournamentId ?? ""}:${!!receipt?.seatHistory}:${verifyCurrentSeat}:${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
@@ -100,11 +127,12 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     }
     const refresh = async () => {
       try {
-        const snapshot = await readBuyinTicket(supabase, receiptCode, receiptRef.current?.registrationId, verifyCurrentSeat);
+        if (!receiptRef.current) return;
+        const snapshot = await readBuyinTicket(supabase, receiptRef.current, verifyCurrentSeat);
         if (!current || currentScope.current !== scope) return;
-        if ((verifyCurrentSeat || liveBuyin) && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
+        if ((verifyCurrentSeat || liveBuyin) && !snapshot) throw new Error("receipt_unavailable");
         if (snapshot) {
-          setHydratedReceipt(toSeatReceiptData(snapshot, verifyCurrentSeat ? null : receiptRef.current));
+          setHydratedReceipt(snapshot);
           setProofScope(scope); setProofError(null);
         }
       } catch {
@@ -129,12 +157,12 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     let latest: SeatReceiptData;
     if (floorContext) latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
     else {
-      const snapshot = await readBuyinTicket(supabase, receipt.receiptCode, receipt.registrationId, verifyCurrentSeat);
-      if (!snapshot || snapshot.registration_id !== receipt.registrationId) throw new Error("receipt_unavailable");
-      latest = toSeatReceiptData(snapshot, verifyCurrentSeat ? null : receipt);
+      const snapshot = await readBuyinTicket(supabase, receipt, verifyCurrentSeat);
+      if (!snapshot) throw new Error("receipt_unavailable");
+      latest = snapshot;
     }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
-    if (["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName", "status", "qrValue", "totalPay", "completedAt", "confirmationCode", "funding"].some((field) =>
+    if (["seatHistory", "receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName", "status", "qrValue", "totalPay", "completedAt", "confirmationCode", "funding"].some((field) =>
       JSON.stringify(latest[field as keyof SeatReceiptData]) !== JSON.stringify(displayReceipt[field as keyof SeatReceiptData]))) {
       throw new Error("Nội dung phiếu đã thay đổi. Hãy xác minh lại trước khi in.");
     }
@@ -206,6 +234,11 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
 
       const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
       if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
+      if (verifyCurrentSeat) {
+        try { await verifyForExport(lifetime); }
+        catch (cause) { failProof(cause, lifetime); return; }
+        if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
+      }
       const imgData = canvas.toDataURL("image/png");
 
       // Captured at scale 2 → divide back to CSS px, then convert to mm.
