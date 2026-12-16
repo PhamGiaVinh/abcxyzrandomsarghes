@@ -3801,7 +3801,7 @@ if (tier2Count > 0) {
                 if (fbResult?.outcome === "swung") {
                   metrics.success++;
                   const refreshed = await fetchAssignmentSnapshot(assignment.id).catch(() => null);
-                  if (refreshed?.id === assignment.id && refreshed.swing_processed_at &&
+                  if (refreshed && refreshed.id === assignment.id && refreshed.swing_processed_at &&
                       refreshed.swing_in_progress === true && assignment.last_swing_attempted_at &&
                       refreshed.last_swing_attempted_at === assignment.last_swing_attempted_at &&
                       refreshed.version === freshRow.version + 1) {
