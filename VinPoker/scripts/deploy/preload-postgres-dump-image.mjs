@@ -27,9 +27,16 @@ export function preload(version, execute = spawnSync, environment = process.env)
     }
     return value.id;
   };
-  run(['pull', SOURCE]);
-  const imageId = inspect(SOURCE);
-  run(['tag', SOURCE, TARGET]);
+  let source = SOURCE;
+  try {
+    run(['pull', source]);
+  } catch {
+    // Retry only a failed pull. Both registries must supply the pinned digest.
+    source = 'public.ecr.aws/supabase/postgres@' + DIGEST;
+    run(['pull', source]);
+  }
+  const imageId = inspect(source);
+  run(['tag', source, TARGET]);
   if (inspect(TARGET) !== imageId) throw new Error('Dump image alias differs from reviewed image');
   return { version: VERSION, digest: DIGEST };
 }

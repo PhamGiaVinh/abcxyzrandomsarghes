@@ -33,3 +33,16 @@ test('alias mismatch and failed retag cannot report success', () => {
     })), failTag ? /preparation failed/u : /alias differs/u);
   }
 });
+test('mirror outage retries the identical upstream digest and verifies both references', () => {
+  const upstream = `public.ecr.aws/supabase/postgres@${DIGEST}`;
+  const calls = [];
+  preload(VERSION, (_, args) => {
+    calls.push(args.slice(0, 3));
+    if (args[0] === 'pull' && args[1] === SOURCE) return { status: 1 };
+    return { status: 0, stdout: args[0] === 'image' ? image() : '' };
+  });
+  assert.deepEqual(calls, [
+    ['pull', SOURCE], ['pull', upstream], ['image', 'inspect', upstream],
+    ['tag', upstream, TARGET], ['image', 'inspect', TARGET],
+  ]);
+});
