@@ -123,3 +123,26 @@ export async function resolveCashPaymentIntent(rpc:(name:string,args:Record<stri
     return response.error?{status:'unknown'}:validateCashPaymentOutcome(intent,response.data);
   }catch{return {status:'unknown'};}
 }
+
+export type ManualBankConfirmation={actorId:string;clubId:string;tournamentId:string;registrationId:string;
+ manualReceiptId:string;bankReference:string;amount:number;received:number;remaining:number;
+ placement:null|{entryId:string;playerName:string;receiptCode:string;tableNumber:number;seatNumber:number}};
+
+/** Read-only acknowledgement of an intent-validated outcome, independent of the next worklist refresh. */
+export function manualBankConfirmation(actorId:string,clubId:string,intent:CashPaymentIntent,outcome:CashPaymentOutcome):ManualBankConfirmation|null{
+ if(intent.workflow!=='manual_bank_record_v1'||intent.actor_id!==actorId||intent.club_id!==clubId||outcome.status!=='recorded')return null;
+ const result=outcome.result;
+ if(result.ok!==true||!uuid(result.manual_receipt_id)||!uuid(result.movement_id)||result.amount!==intent.amount
+  ||typeof result.received!=='number'||(!Number.isSafeInteger(result.received)||result.received<intent.amount)
+  ||typeof result.remaining!=='number'||(!Number.isSafeInteger(result.remaining)||result.remaining<0))return null;
+ const seat=result.seating;
+ const text=(s:unknown):s is string=>typeof s==='string'&&s.trim().length>0;
+ const placement=result.payment_state==='paid'&&result.remaining===0&&object(seat)&&seat.ok===true&&seat.registration_id===intent.registration_id&&uuid(seat.entry_id)
+  &&text(seat.display_name)&&text(seat.receipt_code)
+  &&typeof seat.table_number==='number'&&Number.isSafeInteger(seat.table_number)&&seat.table_number>0
+  &&typeof seat.seat_number==='number'&&Number.isSafeInteger(seat.seat_number)&&seat.seat_number>0
+  ?{entryId:seat.entry_id,playerName:seat.display_name,receiptCode:seat.receipt_code,tableNumber:seat.table_number,seatNumber:seat.seat_number}:null;
+ return{actorId,clubId,tournamentId:intent.tournament_id,registrationId:intent.registration_id,
+  manualReceiptId:result.manual_receipt_id,bankReference:intent.bank_reference,amount:intent.amount,
+  received:result.received,remaining:result.remaining,placement};
+}
