@@ -512,6 +512,14 @@
           "arguments": ["p_tournament_id", "p_table_id", "p_hand_number", "p_hand_time", "p_players", "p_actions", "p_side_pots", "p_community_cards", "p_pot_size", "p_created_by"],
           "argumentTypes": ["uuid", "uuid", "integer", "timestamp with time zone", "jsonb", "jsonb", "jsonb", "jsonb", "integer", "uuid"],
           "allowOtherOverloads": true,
+          "acl": { "authenticated": false, "anon": false, "service_role": false }
+        },
+        {
+          "type": "function",
+          "name": "public.record_tracker_manual_hand_v1",
+          "arguments": ["p_intent"],
+          "argumentTypes": ["jsonb"],
+          "allowOtherOverloads": false,
           "acl": { "authenticated": true, "anon": false, "service_role": false }
         }
       ]
