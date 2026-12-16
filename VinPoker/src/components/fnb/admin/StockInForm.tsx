@@ -17,7 +17,7 @@ import { Loader2, PackagePlus } from "lucide-react";
 import { readStockOrder } from "./readStockOrder";
 
 const REASON_VI: Record<string, string> = {
-  stock_in: "Nhập kho", sale: "Bán", cancel_return: "Hoàn (huỷ)", stocktake_adjust: "Kiểm kho", manual: "Thủ công",
+  stock_in: "Nhập kho", sale: "Xuất món", cancel_return: "Hoàn (huỷ)", stocktake_adjust: "Kiểm kho", manual: "Thủ công",
 };
 
 type Movement = {
@@ -45,7 +45,7 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
   const [movements, setMovements] = useState<Movement[] | null>(null);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
-  const [match, setMatch] = useState<{id: string; reference: string | null} | null>(null);
+  const [match, setMatch] = useState<{id: string; reference: string | null; isComp: boolean} | null>(null);
 
   const [historyClub,setHistoryClub]=useState<string|null>(null),[historyErrorClub,setHistoryErrorClub]=useState<string|null>(null),[historyAttempt,setHistoryAttempt]=useState(0);
   const loadMovements=()=>{setHistoryClub(null);setHistoryAttempt(value=>value+1);};
@@ -69,7 +69,7 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
             ||typeof row.delta!=='number'||!Number.isFinite(row.delta)||row.balance_after!==null&&(typeof row.balance_after!=='number'||!Number.isFinite(row.balance_after)))throw new Error('stock_history_row_invalid');
           ids.add(row.id);
         }
-        setMatch(order ? {id: order.id, reference: order.reference} : null);
+        setMatch(order ? {id: order.id, reference: order.reference, isComp: order.isComp} : null);
         setMovements(rows as Movement[]);setHistoryClub(clubId);
       }catch{controller.abort();if(active)setHistoryErrorClub(clubId);}
       finally{controller.abort();}
@@ -211,7 +211,11 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
                         </button>
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">{REASON_VI[m.reason] ?? m.reason}</TableCell>
+                    <TableCell className="text-muted-foreground text-xs">
+                      {m.reason === "sale" && match
+                        ? (match.isComp ? "Tặng (COMP)" : "Bán")
+                        : REASON_VI[m.reason] ?? m.reason}
+                    </TableCell>
                     <TableCell className={`text-right font-mono ${m.delta >= 0 ? "text-success" : "text-destructive"}`}>
                       {m.delta >= 0 ? "+" : ""}{m.delta}
                     </TableCell>

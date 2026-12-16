@@ -4,7 +4,7 @@ import { readStockOrder } from "./readStockOrder";
 const from = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from } }));
 const id = "20000000-0000-4000-8000-000000000001";
-const order = { id, club_id: "a", reference_code: "FNB-12345678" };
+const order = { id, club_id: "a", reference_code: "FNB-12345678", is_comp: false };
 const row = { ref_id: id, ref_type: "order", club_id: "a" };
 const signal = new AbortController().signal;
 function query(data: unknown, count = 1) {
@@ -28,6 +28,19 @@ it("looks up the exact reference across the club's full history", async () => {
   expect(stock.eq).toHaveBeenCalledWith("ref_id", id);
   expect(stock.eq).toHaveBeenCalledWith("ref_type", "order");
   expect(result?.rows).toHaveLength(15);
+  expect(result?.isComp).toBe(false);
+});
+
+it("uses the server COMP marker even when a gift and a sale share the same stock reason", async () => {
+  query([{ ...order, is_comp: true, reference_code: null }]);
+  query([{ ...row, reason: "sale" }]);
+  expect((await readStockOrder("a", id, signal))?.isComp).toBe(true);
+});
+
+it("does not classify an order without an explicit COMP marker", async () => {
+  query([{ ...order, is_comp: null }]);
+  query([row]);
+  await expect(readStockOrder("a", id, signal)).rejects.toThrow();
 });
 
 it("accepts an exact order ID without a bank reference", async () => {
