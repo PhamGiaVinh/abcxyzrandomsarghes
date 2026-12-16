@@ -1,0 +1,107 @@
+// Full handler with simulated PostgREST responses. No network or hosted writes.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildSync } from "esbuild";
+import * as supabase from "@supabase/supabase-js";
+
+const code = buildSync({
+  entryPoints: ["supabase/functions/process-swing/index.ts"],
+  platform: "node", format: "cjs", bundle: true, write: false,
+  external: ["https://esm.sh/@supabase/supabase-js@2"],
+}).outputFiles[0].text;
+
+async function dispatch(t, readable) {
+  const id = () => crypto.randomUUID();
+  const club = id(), table = id(), session = id(), outgoing = id(), incoming = id();
+  const assignment = id(), token = id(), tour = id(), key = id();
+  const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+  const settings = { club_id: club, auto_swing_enabled: true, table_type: "tournament" };
+  const row = {
+    id: assignment, table_id: table, table_session_id: session, club_id: club, status: "assigned",
+    attendance_id: outgoing, pre_assigned_attendance_id: incoming, pre_assigned_at: ago(1),
+    swing_due_at: ago(0.1), assigned_at: ago(31), updated_at: ago(1), version: 1,
+    swing_in_progress: false, dealer_attendance: { dealers: { full_name: "Outgoing" } },
+    game_tables: { table_name: "Table", table_type: "tournament" },
+  };
+  const requests = [], logs = [];
+  const log = (...args) => logs.push(args.join(" "));
+  const origin = "http://127.0.0.1:5999";
+  t.mock.method(globalThis, "fetch", async (input, init) => {
+    const url = new URL(input);
+    assert.equal(url.origin, origin);
+    const path = url.pathname.split("/").pop();
+    const q = Object.fromEntries(url.searchParams);
+    const body = init.body ? JSON.parse(init.body) : null;
+    requests.push({ path, body, q });
+    let data = [], status = 200;
+    if (["swing_config", "club_settings"].includes(path)) data = [settings];
+    if (path === "clubs") data = [{ id: club, name: "TEST" }];
+    if (path === "try_acquire_club_lock_fenced") data = { acquired: true, lock_token: token };
+    if (["extend_club_lock_lease", "release_club_lock_if_owner"].includes(path)) data = true;
+    if (path === "get_dealer_operational_tables_v1") data = [{
+      id: table, table_session_id: session, table_name: "Table", table_type: "tournament", tournament_id: tour,
+    }];
+    if (path === "game_tables") data = [{ id: table, table_name: "Table", game_type: "NLH", tour_tier: null }];
+    if (path === "dealers") data = [{ id: outgoing }, { id: incoming }];
+    if (path === "dealer_assignments") {
+      if (q.select === "table_id,table_session_id") data = [row];
+      if (q.pre_assigned_attendance_id === "not.is.null" && q.swing_in_progress === "eq.false") data = [row];
+      if (init.method === "PATCH") data = body.swing_in_progress ? row : { id: assignment };
+      if (init.method === "GET" && q.id === "eq." + assignment && q.select.includes("swing_processed_at")) {
+        data = { ...row, status: "completed", swing_processed_at: ago(0) };
+      }
+    }
+    if (path === "dealer_attendance" && q.id === "eq." + incoming) {
+      data = [{ current_state: "pre_assigned", status: "checked_in", last_released_at: ago(45) }];
+    }
+    if (path === "dealer_attendance" && q.id === "eq." + outgoing && q.select.includes("priority_break_flag")) {
+      status = readable ? 200 : 406;
+      data = readable ? { dealer_id: outgoing, priority_break_flag: false } : { code: "PGRST116" };
+    }
+    if (path === "dealer_shift_metrics" && q.attendance_id === "eq." + outgoing) {
+      data = [{ minutes_since_rest: 135, total_break_minutes: 0, total_worked_minutes: 135 }];
+    }
+    if (path === "worker_execute_pre_assigned_swing") data = { status: "success" };
+    if (path === "advance_dealer_shortage_alert_incident") data = { outcome: "recorded", notification: null };
+    return Response.json(data, { status, headers: { "content-range": "*/0" } });
+  });
+
+  let handler;
+  const env = { SUPABASE_URL: origin, SUPABASE_SERVICE_ROLE_KEY: key };
+  const runtime = { env: { get: k => env[k] }, serve: fn => { handler = fn; } };
+  Function("require", "console", "Deno", code)(name => {
+    assert.equal(name, "https://esm.sh/@supabase/supabase-js@2");
+    return supabase;
+  }, { log, warn: log, error: log, info: log, debug: log }, runtime);
+  const response = await handler(new Request(origin + "/functions/v1/process-swing", {
+    method: "POST", headers: { Authorization: "Bearer " + key }, body: JSON.stringify({ club_id: club }),
+  }));
+  const result = await response.json();
+  const calls = name => requests.filter(r => r.path === name);
+  assert.equal(calls("release_club_lock_if_owner").length, 1);
+  return { calls, logs, result, metrics: result.metrics[club], assignment };
+}
+
+test("Pass 3 retains the reservation and releases locks when attendance is unreadable", async t => {
+  const { calls, logs, result, metrics, assignment } = await dispatch(t, false);
+  assert.equal(result.status, "partial");
+  assert.equal(metrics.failed, 1);
+  assert.ok(logs.some(line => line.includes("Execution summary") && line.includes('"skipped_error":1')));
+  assert.equal(calls("worker_execute_pre_assigned_swing").length, 0);
+  assert.equal(calls("transition_dealer_state").length, 0);
+  const writes = calls("dealer_assignments").filter(r => r.body);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].body.swing_in_progress, true);
+  assert.deepEqual(writes[1].body, { swing_in_progress: false });
+  assert.equal(writes[1].q.id, "eq." + assignment);
+  assert.equal(writes[1].q.last_swing_attempted_at, "eq." + writes[0].body.last_swing_attempted_at);
+});
+
+test("Pass 3 sends a mandatory break when the evidence is readable", async t => {
+  const { calls, result, metrics } = await dispatch(t, true);
+  assert.equal(result.status, "completed");
+  assert.equal(metrics.success, 1);
+  const writes = calls("worker_execute_pre_assigned_swing");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.p_send_to_break, true);
+});

@@ -4367,6 +4367,7 @@ if (tier2Count > 0) {
             if (swingErr instanceof BreakEvidenceUnavailable) {
               // A failed read does not authorize cancelling the next dealer's reservation.
               metrics.failed++;
+              clubHadPass3Error = true;
               recordDispatchSafetyOutcome(cid, assessSwingExecutionFailure(swingErr.message));
               console.warn("[Pass 3] Break evidence unavailable, retaining assignment for retry");
               continue;
