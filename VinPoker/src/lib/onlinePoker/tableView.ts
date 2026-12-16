@@ -45,3 +45,21 @@ export function buildRingView(meta: Pick<LiveTableMeta,'id'|'maxSeats'>, hand: P
     mySeat: hand?.mySeat ?? mySeatNo ?? undefined,
   };
 }
+
+// Completed hands remain available for the result panel. Their seat identities
+// stop describing the current table once a player moves or is eliminated.
+export function buildTournamentRingView(
+  meta: Pick<LiveTableMeta,'id'|'maxSeats'>,
+  hand: PublicHandView | null,
+  seats: LiveSeat[],
+  mySeatNo: number | null,
+): PublicHandView {
+  if (hand?.status === 'complete') {
+    const occupied = hand.seats.filter(s => s.playerId != null);
+    const changed = occupied.length !== seats.length || occupied.some(
+      prior => !seats.some(now => now.seatNo === prior.seat && now.userId === prior.playerId),
+    );
+    if (changed) return buildRingView(meta, null, seats, mySeatNo);
+  }
+  return buildRingView(meta, hand, seats, mySeatNo);
+}
