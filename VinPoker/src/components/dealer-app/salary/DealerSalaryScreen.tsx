@@ -52,7 +52,7 @@ interface PtWage {
   standby_accrual_enabled?: boolean;
   current_shift_cap_reached?: boolean;
   live_accrual_active?: boolean;
-  recent_payments?: Array<{ amount_vnd: number; paid_at: string; payment_method?: string | null }>;
+  recent_payments?: Array<{ id?: string; amount_vnd: number; paid_at: string; payment_method?: string | null }>;
 }
 interface FtPayslip {
   has_data?: boolean;
@@ -295,14 +295,26 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
           </div>
           {history.length === 0 ? (
             <div className="px-4 py-3 text-[12px] text-muted-foreground">{t("dealer.salary.noHistory", "Chưa có lịch sử thanh toán")}</div>
-          ) : history.map((h, i) => (
-            <div key={i} className="flex items-center justify-between px-4 py-3">
-              <span className="text-[13px] text-muted-foreground">
-                {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank" || h.payment_method === "bank_transfer" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : h.payment_method}` : ""}
-              </span>
-              <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
-            </div>
-          ))}
+          ) : (
+            <ul className="divide-y divide-border">
+              {history.map((h, i) => (
+                <li key={i} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] text-muted-foreground">
+                      {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank" || h.payment_method === "bank_transfer" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : h.payment_method}` : ""}
+                    </span>
+                    <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
+                  </div>
+                  {typeof h.id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(h.id) && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {t("dealer.salary.receiptId", "Mã chứng từ")}
+                      <span className="block select-all break-all font-mono text-foreground">{h.id}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     );
