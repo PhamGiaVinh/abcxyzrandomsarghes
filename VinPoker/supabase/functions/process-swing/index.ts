@@ -3409,6 +3409,14 @@ if (tier2Count > 0) {
                     );
                     break;
                   }
+                  // A committed handoff advances the outgoing assignment once. Only
+                  // release that exact generation when our original attempt still owns it.
+                  if (refreshed.id === assignment.id && refreshed.swing_processed_at &&
+                      refreshed.swing_in_progress === true && assignment.last_swing_attempted_at &&
+                      refreshed.last_swing_attempted_at === assignment.last_swing_attempted_at &&
+                      refreshed.version === executionArgs.p_expected_version + 1) {
+                    (assignment as any).__lockedVersion = refreshed.version;
+                  }
                 }
 
                 // Scheduled execution already committed its completion and
