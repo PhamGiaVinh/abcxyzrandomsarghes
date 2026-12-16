@@ -3,6 +3,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import FloorSatelliteTables from './FloorSatelliteTables';
 const m=vi.hoisted(()=>({rpc:vi.fn(),actor:'11111111-1111-4111-8111-111111111111',tour:'33333333-3333-4333-8333-333333333333',club:'44444444-4444-4444-8444-444444444444',session:{access_token:'local-test'}}));
+vi.mock('./FloorSatelliteSetup',()=>({default:()=>null}));
 vi.mock('@/integrations/supabase/SupabaseClientContext',()=>{const client={rpc:(...args:unknown[])=>({abortSignal:()=>m.rpc(...args)})};return{useSupabaseClient:()=>client,useSupabaseBackendScope:()=> 'isolated-test'};});
 vi.mock('@/ops/auth/OpsAuthProvider',()=>({useOpsAuth:()=>({user:{id:m.actor},session:m.session,loading:false})}));
 vi.mock('@/lib/onlinePoker/tournamentReads',async original=>({...await original<typeof import('@/lib/onlinePoker/tournamentReads')>(),TOURNAMENT_PLAY_UI_ENABLED:true}));
