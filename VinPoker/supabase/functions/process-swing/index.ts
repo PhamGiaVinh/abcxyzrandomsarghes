@@ -233,33 +233,6 @@ async function transitionDealerState(
   }
 }
 
-// ─── Break settings cache ─────────────────────────────────────────────────────
-const breakSettingsCache = new Map<string, { breakDuration: number; maxBreak: number; cachedAt: number }>();
-
-async function getBreakSettings(
-  admin: any,
-  clubId: string
-): Promise<{ breakDuration: number; maxBreak: number }> {
-  const CACHE_TTL = 5 * 60 * 1000;
-  const now = Date.now();
-  const cached = breakSettingsCache.get(clubId);
-  if (cached && now - cached.cachedAt < CACHE_TTL) {
-    return { breakDuration: cached.breakDuration, maxBreak: cached.maxBreak };
-  }
-
-  const { data: clubCfg } = await admin
-    .from("club_settings")
-    .select("break_duration_minutes, max_break_duration_minutes")
-    .eq("club_id", clubId)
-    .maybeSingle();
-
-  const breakDuration = Math.max(5, Math.min(60, clubCfg?.break_duration_minutes ?? 15));
-  const maxBreak = Math.max(breakDuration, Math.min(120, clubCfg?.max_break_duration_minutes ?? 60));
-
-  breakSettingsCache.set(clubId, { breakDuration, maxBreak, cachedAt: now });
-  return { breakDuration, maxBreak };
-}
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface ClubSwingConfig {
@@ -2743,12 +2716,11 @@ if (tier2Count > 0) {
           });
 
           if (fbDealer) {
-            const { breakDuration: fbBreakDuration } = await getBreakSettings(admin, cid);
             const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
               p_assignment_id: fallbackAssignment.id,
               p_duration_minutes: swingDurResult.durationMinutes,
               p_send_to_break: fbBreakDecision.shouldBreak,
-              p_break_duration_minutes: fbBreakDuration,
+              p_break_duration_minutes: validatedBreakDuration,
               p_expected_version: activeVersion,
               p_next_attendance_id: fbDealer.id,
             });
@@ -2795,12 +2767,11 @@ if (tier2Count > 0) {
             return;
           }
 
-          const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
           const { data: otResult } = await performSwingWithDispatchSafety(cid, {
             p_assignment_id: fallbackAssignment.id,
             p_duration_minutes: swingDurResult.durationMinutes,
             p_send_to_break: false,
-            p_break_duration_minutes: otBreakDur,
+            p_break_duration_minutes: validatedBreakDuration,
             p_expected_version: activeVersion,
             p_next_attendance_id: null,
           });
@@ -3688,12 +3659,11 @@ if (tier2Count > 0) {
                     } else {
                       console.error(`[Pass 3] Failed to re-assign after no-show for ${tableName}:`, emErr);
                       // Fallback to OT
-                      const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
                       await performSwingWithDispatchSafety(cid, {
                         p_assignment_id: assignment.id,
                         p_duration_minutes: swingDurResult.durationMinutes,
                         p_send_to_break: false,
-                        p_break_duration_minutes: otBreakDur,
+                        p_break_duration_minutes: validatedBreakDuration,
                         p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
                         p_next_attendance_id: null,
                       });
@@ -3713,12 +3683,11 @@ if (tier2Count > 0) {
                     }
                   } else {
                     // 4b. No replacement → OT mode
-                    const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
                     await performSwingWithDispatchSafety(cid, {
                       p_assignment_id: assignment.id,
                       p_duration_minutes: swingDurResult.durationMinutes,
                       p_send_to_break: false,
-                      p_break_duration_minutes: otBreakDur,
+                      p_break_duration_minutes: validatedBreakDuration,
                       p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
                       p_next_attendance_id: null,
                     });
@@ -3799,12 +3768,11 @@ if (tier2Count > 0) {
                 });
 
                 if (fbDealer) {
-                  const { breakDuration: fbBreakDuration } = await getBreakSettings(admin, cid);
                   const { data: fbResult } = await performSwingWithDispatchSafety(cid, {
                     p_assignment_id: assignment.id,
                     p_duration_minutes: swingDurResult.durationMinutes,
                     p_send_to_break: fbBreakDecision.shouldBreak,
-                    p_break_duration_minutes: fbBreakDuration,
+                    p_break_duration_minutes: validatedBreakDuration,
                     p_expected_version: freshRow.version,
                     p_next_attendance_id: fbDealer.id,
                   });
@@ -3831,12 +3799,11 @@ if (tier2Count > 0) {
                   }
                 } else {
                   // No fallback → OT path
-                  const { breakDuration: otBreakDur } = await getBreakSettings(admin, cid);
                   const { data: otResult } = await performSwingWithDispatchSafety(cid, {
                     p_assignment_id: assignment.id,
                     p_duration_minutes: swingDurResult.durationMinutes,
                     p_send_to_break: false,
-                    p_break_duration_minutes: otBreakDur,
+                    p_break_duration_minutes: validatedBreakDuration,
                     p_expected_version: freshRow.version,
                     p_next_attendance_id: null,
                   });
@@ -4091,12 +4058,11 @@ if (tier2Count > 0) {
               if (emErr || !emUpdated) {
                 console.error(`[Pass 3] ❌ Emergency pre-assign DB race for ${tableName}:`, emErr?.message);
                 // Fallback: swing ngay lập tức nếu không thể pre-assign
-                const { breakDuration: fbBreakDur } = await getBreakSettings(admin, cid);
                 const { data: fbSwingResult } = await performSwingWithDispatchSafety(cid, {
                   p_assignment_id: assignment.id,
                   p_duration_minutes: swingDurResult.durationMinutes,
                   p_send_to_break: breakDecision.shouldBreak,
-                  p_break_duration_minutes: fbBreakDur,
+                  p_break_duration_minutes: validatedBreakDuration,
                   p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
                   p_next_attendance_id: nextDealer.id,
                 });
@@ -4196,12 +4162,11 @@ if (tier2Count > 0) {
               if (emErr || !emUpdated) {
                 console.error(`[Pass 3] ❌ Emergency pre-assign DB race for ${tableName}:`, emErr?.message);
                 // Fallback: swing ngay lập tức nếu không thể pre-assign
-                const { breakDuration: fbBreakDur } = await getBreakSettings(admin, cid);
                 const { data: fbSwingResult } = await performSwingWithDispatchSafety(cid, {
                   p_assignment_id: assignment.id,
                   p_duration_minutes: swingDurResult.durationMinutes,
                   p_send_to_break: breakDecision.shouldBreak,
-                  p_break_duration_minutes: fbBreakDur,
+                  p_break_duration_minutes: validatedBreakDuration,
                   p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
                   p_next_attendance_id: nextDealer.id,
                 });
@@ -4246,12 +4211,11 @@ if (tier2Count > 0) {
             }
 
             // ── Thật sự không có dealer → OT path ──────────────────────────────
-            const { breakDuration: pBreakDuration } = await getBreakSettings(admin, cid);
             const { data: swingResult } = await performSwingWithDispatchSafety(cid, {
               p_assignment_id: assignment.id,
               p_duration_minutes: swingDurResult.durationMinutes,
               p_send_to_break: breakDecision.shouldBreak,
-              p_break_duration_minutes: pBreakDuration,
+              p_break_duration_minutes: validatedBreakDuration,
               p_expected_version: (assignment as any).__lockedVersion ?? assignment.version,
               p_next_attendance_id: null,
             });

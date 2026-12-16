@@ -10,7 +10,7 @@ const code = buildSync({
   external: ["https://esm.sh/@supabase/supabase-js@2"],
 }).outputFiles[0].text;
 
-async function dispatch(t, readable, snapshot = {}) {
+async function dispatch(t, readable, snapshot = {}, raceLost = false) {
   const id = () => crypto.randomUUID();
   const club = id(), table = id(), session = id(), outgoing = id(), incoming = id();
   const assignment = id(), token = id(), tour = id(), key = id();
@@ -35,6 +35,7 @@ async function dispatch(t, readable, snapshot = {}) {
     requests.push({ path, body, q });
     let data = [], status = 200;
     if (["swing_config", "club_settings"].includes(path)) data = [settings];
+    if (path === "swing_config") data = [{ ...settings, break_duration_minutes: 24 }];
     if (path === "clubs") data = [{ id: club, name: "TEST" }];
     if (path === "try_acquire_club_lock_fenced") data = { acquired: true, lock_token: token };
     if (["extend_club_lock_lease", "release_club_lock_if_owner"].includes(path)) data = true;
@@ -44,6 +45,7 @@ async function dispatch(t, readable, snapshot = {}) {
     if (path === "game_tables") data = [{ id: table, table_name: "Table", game_type: "NLH", tour_tier: null }];
     if (path === "dealers") data = [{ id: outgoing }, { id: incoming }];
     if (path === "dealer_assignments") {
+      if (q.select === "id,club_id,table_id,table_session_id") data = [row];
       if (q.select === "table_id,table_session_id") data = [row];
       if (q.pre_assigned_attendance_id === "not.is.null" && q.swing_in_progress === "eq.false") data = [row];
       if (init.method === "PATCH") {
@@ -58,6 +60,7 @@ async function dispatch(t, readable, snapshot = {}) {
     if (path === "dealer_attendance" && q.id === "eq." + incoming) {
       data = [{ current_state: "pre_assigned", status: "checked_in", last_released_at: ago(45) }];
     }
+    if (path === "dealer_attendance" && q.id === "eq." + incoming && q.select === "current_state,status,dealers(full_name)") data = data[0];
     if (path === "dealer_attendance" && q.id === "eq." + outgoing && q.select.includes("priority_break_flag")) {
       status = readable ? 200 : 406;
       data = readable ? { dealer_id: outgoing, priority_break_flag: false } : { code: "PGRST116" };
@@ -65,7 +68,8 @@ async function dispatch(t, readable, snapshot = {}) {
     if (path === "dealer_shift_metrics" && q.attendance_id === "eq." + outgoing) {
       data = [{ minutes_since_rest: 135, total_break_minutes: 0, total_worked_minutes: 135 }];
     }
-    if (path === "worker_execute_pre_assigned_swing") data = { status: "success" };
+    if (path === "worker_execute_pre_assigned_swing") data = { status: raceLost ? "race_lost" : "success" };
+    if (path === "worker_perform_swing") data = { outcome: "no_dealer" };
     if (path === "advance_dealer_shortage_alert_incident") data = { outcome: "recorded", notification: null };
     return Response.json(data, { status, headers: { "content-range": "*/0" } });
   });
@@ -126,3 +130,11 @@ for (const [reason, snapshot] of [
     assert.equal(unlock?.q.version, "eq.1");
   });
 }
+
+test("Pass 3 race fallback uses the tournament break duration without obsolete club settings", async t => {
+  const { calls } = await dispatch(t, true, { status: "assigned", swing_processed_at: null }, true);
+  const fallback = calls("worker_perform_swing");
+  assert.ok(fallback.length > 0);
+  for (const request of fallback) assert.equal(request.body.p_break_duration_minutes, 24);
+  assert.equal(calls("club_settings").some(r => r.q.select?.includes("break_duration_minutes")), false);
+});
