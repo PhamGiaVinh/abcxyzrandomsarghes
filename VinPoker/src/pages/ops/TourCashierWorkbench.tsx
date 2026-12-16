@@ -783,7 +783,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       </div>
     </header>
     {TOURNAMENT_PLAY_UI_ENABLED && cashReady && user && !bookingFocus && (
-      <ControlledSatelliteTicketPanel scope={cashScope} actorId={user.id} clubId={clubId}
+      <ControlledSatelliteTicketPanel onPermissionDenied={capabilities.refresh} scope={cashScope} actorId={user.id} clubId={clubId}
         activeTournamentId={activeTour?.id ?? null} onSelectTournament={changeTour} onSettled={refresh} />
     )}
     {TOURNAMENT_PLAY_UI_ENABLED && cashReady && bootstrapReady && user && activeTour?.operations_mode === 'satellite' && (

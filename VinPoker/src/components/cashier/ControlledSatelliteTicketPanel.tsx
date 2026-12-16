@@ -8,7 +8,7 @@ import {useTournamentTicket} from '@/lib/onlinePoker/useTournamentTicket';
 import {SatelliteCorrectionPanel} from './SatelliteCorrectionPanel';
 import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
 
-type Props={scope:string;actorId:string;clubId:string;activeTournamentId:string|null;onSelectTournament:(id:string)=>void;onSettled:()=>void};
+type Props={scope:string;onPermissionDenied?:()=>void;actorId:string;clubId:string;activeTournamentId:string|null;onSelectTournament:(id:string)=>void;onSettled:()=>void};
 const amount=(value:string)=>BigInt(value).toLocaleString('vi-VN')+'đ';
 export function ControlledSatelliteTicketPanel(props:Props){
  const backend=useSupabaseBackendScope();
@@ -18,7 +18,8 @@ export function ControlledSatelliteTicketPanel(props:Props){
 }
 function TicketAccess(props:Props&{backend:string}){
  const [denied,setDenied]=useState(false);
- const revoke=useCallback(()=>setDenied(true),[]);
+ const {onPermissionDenied}=props;
+ const revoke=useCallback(()=>{setDenied(true);onPermissionDenied?.();},[onPermissionDenied]);
  if(denied)return <p role="alert" className="p-3 text-sm">Không còn quyền xử lý vé. Hãy tải lại trang sau khi được cấp lại quyền.</p>;
  return <TicketScope {...props} onAccessDenied={revoke}/>;
 }

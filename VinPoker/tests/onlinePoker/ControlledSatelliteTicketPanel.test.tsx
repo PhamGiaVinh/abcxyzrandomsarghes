@@ -10,16 +10,18 @@ const view={version:1,actorId:id,clubId:id,ticketId:id,codeHash:'a'.repeat(64),s
 const options={version:1,actorId:id,clubId:id,ticketId:id,targetTournamentId:id,query:'',choices:[{playerId:id,displayName:'Winner',entryMode:'fresh',sourceEntryId:null,latestEntryNumber:null,latestEntryStatus:null}]};
 beforeEach(()=>{h.client.rpc.mockReset().mockReturnValue(queueResponse());h.verify.mockReset().mockResolvedValue(view);h.choices.mockReset().mockResolvedValue(options);h.apply.mockReset();localStorage.clear();Object.defineProperty(document,'hidden',{configurable:true,value:false});Object.defineProperty(navigator,'onLine',{configurable:true,value:true});});
 afterEach(cleanup);
-const mount=(tour=id,select=vi.fn())=>render(<ControlledSatelliteTicketPanel scope="test" actorId={id} clubId={id} activeTournamentId={tour} onSelectTournament={select} onSettled={vi.fn()}/>);
+const mount=(tour=id,select=vi.fn(),onPermissionDenied=vi.fn())=>render(<ControlledSatelliteTicketPanel scope="test" onPermissionDenied={onPermissionDenied} actorId={id} clubId={id} activeTournamentId={tour} onSelectTournament={select} onSettled={vi.fn()}/>);
 const scan=()=>{fireEvent.change(screen.getByLabelText('Mã vé riêng'),{target:{value:code}});fireEvent.click(screen.getByRole('button',{name:'Kiểm tra vé',}));};
 describe('Controlled Cashier named ticket selection',()=>{
  it('clears a scanned ticket after a denied queue read but keeps it on transient errors',async()=>{
-  mount();scan();await screen.findByRole('radio');
+  const recheck=vi.fn();mount(id,vi.fn(),recheck);scan();await screen.findByRole('radio');
   const refresh=()=>fireEvent.click(screen.getByRole('button',{name:'Kiểm tra yêu cầu điều chỉnh'}));
   h.client.rpc.mockReturnValue(queueResponse('57014'));refresh();
   await screen.findByText(/Chưa xác minh được hàng chờ/);expect(screen.getByRole('radio')).toBeTruthy();
+  expect(recheck).not.toHaveBeenCalled();
   h.client.rpc.mockReturnValue(queueResponse('42501'));refresh();
   await screen.findByText(/Không còn quyền xử lý vé/);
+  expect(recheck).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('radio')).toBeNull();expect(screen.queryByLabelText('Mã vé riêng')).toBeNull();
   expect(h.apply).not.toHaveBeenCalled();
  });
