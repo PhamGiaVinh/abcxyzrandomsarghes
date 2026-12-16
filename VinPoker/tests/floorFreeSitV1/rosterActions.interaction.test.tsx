@@ -710,6 +710,35 @@ describe("Floor roster mobile actions", () => {
     expect(screen.getByRole("button", { name: "Mở Ghế 1" })).toBeTruthy();
   });
 
+  it("previews 12 to 11 without releasing a dealer and invalidates when seat 100 arrives", async () => {
+    const view = setup();
+    try {
+      const { data: [source, destination] } = await fixture.client.getTournamentTableRoster.mock.results[0].value;
+      const seat = (n: number, seatNumber: number) => ({
+        ...source.seats[0], seatNumber, entryId: "entry-" + n + "-" + seatNumber, playerId: "player-" + n + "-" + seatNumber,
+      });
+      const others = Array.from({ length: 11 }, (_, i) => ({
+        ...destination, tableNumber: i + 5, tableName: "Bàn " + (i + 5),
+        tournamentTableId: "table-" + (i + 2), gameTableId: "physical-" + (i + 2), tableSessionId: "session-" + (i + 2),
+        seats: Array.from({ length: 9 }, (_, j) => seat(i, j + 1)).filter(row => i !== 0 || row.seatNumber !== 2),
+      }));
+      const data = [{ ...source, activeDealerAssignmentId: "serving" }, ...others];
+      fixture.client.getTournamentTableRoster.mockResolvedValue({ ok: true, data });
+      await openTableSheet();
+      fireEvent.click(screen.getByRole("button", { name: "Đóng & chuyển người" }));
+      expect(await screen.findByText("12 bàn đang mở · 99 người đã có ghế")).toBeVisible();
+      expect(screen.getByText(/Dự kiến còn 11 bàn/)).toBeVisible();
+      expect(screen.getByText(/Dealer vẫn ở bàn/)).toBeVisible();
+      expect(fixture.client.breakTournamentTable).not.toHaveBeenCalled();
+      fixture.client.getTournamentTableRoster.mockResolvedValue({ ok: true, data: data.map(row =>
+        row.tableNumber === 5 ? { ...row, seats: [...row.seats, seat(0, 2)], sessionRevision: 5 } : row) });
+      view.rerender(<FloorTableMapPanelV3 actorId="owner-a" tournament={{ id: "tour-1" } as Tournament} refreshTrigger={1} />);
+      await waitFor(() => expect(screen.queryByText(/Dự kiến còn 11 bàn/)).toBeNull());
+      expect(screen.queryByRole("button", { name: "Xác nhận đóng & chuyển" })).toBeNull();
+      expect(fixture.client.breakTournamentTable).not.toHaveBeenCalled();
+    } finally { view.unmount(); }
+  });
+
   it("shows the server break plan before allowing a close", async () => {
     setup();
     await openTableSheet();
