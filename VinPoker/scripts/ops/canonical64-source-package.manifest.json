@@ -2196,5 +2196,35 @@
     "Original cap/reservation and319 parents now qualify exact balance catalog required by364. ExactLF364 preserves the original installer; scoped native PT reader cases do not qualify nonzero accrual/payment, genuine Auth/browser, or final64/420/421/V04 composition. Ordered continuation remains to verify.",
     "Exact LF366 preserves original coverage installer. Native finalizer-to-reader50000 and trusted malformed legacy contexts demonstrate scoped read/coverage denial under rollback, not genuine Auth/browser/payment UI or full final mixed-source64/420/421/V04 qualification. Ordered continuation remains to verify.",
     "LF280 predecessor and unchanged372 require scoped native session/seat/entry and actor validation; source binding alone does not qualify final64/420/421/V04 or genuineAuth/browser receiver screens."
-  ]
+  ],
+  "v01PtSources": {
+    "attendance": {
+      "path": "VinPoker/supabase/migrations/20270128000014_dealer_checkin_club_shift_receipt_v1.sql",
+      "sha256": "e42980cb86ce1234e3a69cf399ae042b548eabc040e3b14d9b6eeff0064fa054"
+    },
+    "checkout": {
+      "path": "VinPoker/supabase/migrations/20270128000289_dealer_checkout_atomic_v1.sql",
+      "sha256": "55fa863469c72b6ff7059609d3dc3476a47b7f53a5e922b561494af2c41fafc5"
+    },
+    "finalize": {
+      "path": "VinPoker/supabase/migrations/20270128000314_dealer_pt_finalize_wait_authority_v1.sql",
+      "sha256": "489bacefdb6b54fe1dcc5095ed78bc5c3062f51d489f40b2453884cfcf06d50e"
+    },
+    "coverage": {
+      "path": "VinPoker/supabase/pending-migrations/20261211011747_captured_pt_statement_covered_context_v1.sql",
+      "sha256": "707424b568057b9c3b49dfd87305e1d0bda9cf4c6ed06871159245cd319b457c"
+    },
+    "authority": {
+      "path": "VinPoker/supabase/pending-migrations/20261211060449_captured_pt_authority_and_key_scope_v1.sql",
+      "sha256": "af4301ffb55afc6a7dfa6e0c14504df6453e658f8aa3d686b4789e44b56346a2"
+    },
+    "method": {
+      "path": "VinPoker/supabase/pending-migrations/20261216055450_pt_statement_paid_method_v1.sql",
+      "sha256": "f162e38a2911156c41ec7a1843622f69841acffb389185406486f677d973ed1e"
+    },
+    "rollback": {
+      "path": "VinPoker/supabase/maintenance/pt_statement_paid_method_v1.rollback.sql",
+      "sha256": "1695758f27d5c8d4c74d8b6cca9f405b826cd333d90c6a8fe4a9adf61239d40b"
+    }
+  }
 }
