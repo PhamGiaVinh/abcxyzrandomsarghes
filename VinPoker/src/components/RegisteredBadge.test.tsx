@@ -168,3 +168,25 @@ it('keeps an open receipt during rotation and clears it on account change',async
  expect(screen.queryByRole('dialog')).toBeNull();
  expect(screen.queryByText(/PRIVATE A TOUR/)).toBeNull();
 });
+
+it.each([
+ {waived:true,amount:510000,display:'510.000'},
+ {waived:false,amount:560000,display:'560.000'},
+])('shows personal payment while waiting for a seat (waiver $waived)',async({waived,amount,display})=>{
+ h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:table==='tournament_registrations'?[{...registration,used_free_rake:waived}]:[{id:'tour-a',name:'TEST',status:'active'}],error:null})));
+ h.receipt.mockResolvedValue({registration_id:registration.id,status:'pending',payment_state:'paid_waiting_seat',receipt_code:null,total_pay:amount,received_amount:amount,remaining_amount:0});
+ render(<RegisteredBadge/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ const dialog=await screen.findByRole('dialog');
+ await waitFor(()=>expect(dialog).toHaveTextContent('Đã thanh toán cho lượt này'));
+ expect(dialog).toHaveTextContent(display);
+ expect(dialog.textContent?.includes('Đã miễn rake')).toBe(waived);
+});
+it('does not present an amount or waiver for a partial payment',async()=>{
+ h.receipt.mockResolvedValue({registration_id:registration.id,status:'pending',payment_state:'partial',receipt_code:null,total_pay:560000,received_amount:510000,remaining_amount:50000});
+ render(<RegisteredBadge/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ const dialog=await screen.findByRole('dialog');
+ await waitFor(()=>expect(dialog).toHaveTextContent('Hàng chờ đăng ký'));
+ expect(dialog).not.toHaveTextContent(/Đã thanh toán cho lượt này|Đã miễn rake/);
+});
