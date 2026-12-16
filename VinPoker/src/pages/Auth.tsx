@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import TosAgreementModal from "@/components/TosAgreementModal";
 import { BackButton } from "@/components/BackButton";
 import { playSuccess, playError } from "@/lib/sound";
+import { receptionReturnPath } from "@/lib/receptionNavigation";
 import { DocumentRedirect } from "@/components/DocumentRedirect";
 import { safeOpsDocumentTarget } from "@/ops/auth/opsSharedSessionNavigation";
 
@@ -35,10 +36,13 @@ const Auth = () => {
     displayName: z.string().trim().min(1).max(60).optional(),
   });
 
+  const receptionTarget = import.meta.env.VITE_RECEPTION_DESK_V1 === "true"
+    ? receptionReturnPath(searchParams.get("next")) : null;
   const opsReturnTarget = safeOpsDocumentTarget(searchParams.get("next"));
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
+    if (receptionTarget) return <Navigate to={receptionTarget} replace />;
     return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} /> : <Navigate to="/account" replace />;
   }
 
@@ -59,6 +63,7 @@ const Auth = () => {
       window.location.assign(opsReturnTarget);
       return;
     }
+    if (receptionTarget) { nav(receptionTarget, { replace: true }); return; }
     nav("/");
   };
 
