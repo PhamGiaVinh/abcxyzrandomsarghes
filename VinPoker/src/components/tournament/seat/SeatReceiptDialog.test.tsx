@@ -215,15 +215,62 @@ describe("live buy-in receipt freshness", () => {
     }finally{view.unmount();}
   });
 
+  it("refreshes the open player dialog after a move and drops a superseded ticket", async () => {
+    vi.useFakeTimers();
+    const original = {registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+    const initial = {...original,registration_id:"reg2",status:"confirmed",payment_state:"confirmed",receipt_code:"OLD",qr_value:"OLD"};
+    mocks.receipt.mockReset().mockResolvedValueOnce(initial).mockResolvedValueOnce({...initial,
+      receiptCode:"NEW",qrValue:"NEW",receipt_code:"NEW",qr_value:"NEW",tableNumber:3,seatNumber:7})
+      .mockResolvedValue({...initial, registration_id:"initial"});
+    const view=render(<SeatReceiptDialog open playerView receipt={original} onOpenChange={vi.fn()} />);
+    try {
+      await act(async()=>{});
+      expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Bàn 1 · Ghế 2");
+      await act(async()=>{await vi.advanceTimersByTimeAsync(5000);});
+      expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Bàn 3 · Ghế 7");
+      expect(mocks.receipt).toHaveBeenLastCalledWith(mocks.client,{registrationId:"reg2"});
+      await act(async()=>{await vi.advanceTimersByTimeAsync(5000);});
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      expect(screen.getByRole("button",{name:/PDF/})).toBeDisabled();
+      expect(screen.queryByText("Bàn 3 · Ghế 7")).toBeNull();
+    } finally { view.unmount(); }
+  });
+
+  it("resolves a moved player by registration and blocks printing after a further move", async () => {
+    const original = {registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+    const moved = {...original,registration_id:"reg2",status:"confirmed",payment_state:"confirmed",
+      receiptCode:"NEW",qrValue:"NEW",receipt_code:"NEW",qr_value:"NEW",tableNumber:3,seatNumber:7};
+    mocks.receipt.mockResolvedValueOnce(moved).mockResolvedValue({...moved,
+      receiptCode:"NEXT",qrValue:"NEXT",receipt_code:"NEXT",qr_value:"NEXT",seatNumber:8});
+    const popup={document:{write:vi.fn(),close:vi.fn(),title:''},focus:vi.fn(),print:vi.fn(),close:vi.fn()};
+    vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window);
+    render(<SeatReceiptDialog open playerView receipt={original} onOpenChange={vi.fn()} />);
+    await waitFor(()=>expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Bàn 3 · Ghế 7"));
+    expect(mocks.receipt).toHaveBeenNthCalledWith(1,mocks.client,{registrationId:"reg2"});
+    fireEvent.click(screen.getByRole("button",{name:/^In$/i}));
+    await waitFor(()=>expect(popup.close).toHaveBeenCalled());
+    expect(mocks.receipt).toHaveBeenNthCalledWith(2,mocks.client,{registrationId:"reg2"});
+    expect(popup.document.write).not.toHaveBeenCalled();
+    expect(screen.queryByText("Bàn 3 · Ghế 7")).toBeNull();
+  });
+
+  it.each([null,"","OTHER"])("hides the old player ticket if the active code cannot verify QR %s",async qr=>{
+    const receipt={registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg2",status:"confirmed",payment_state:"confirmed",receipt_code:"NEW",qr_value:qr});
+    render(<SeatReceiptDialog open playerView receipt={receipt} onOpenChange={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Bàn 1 · Ghế 2")).toBeNull();
+  });
+
   it("places only the newly verified seat in the player dialog description", async () => {
     const receipt={registrationId:"reg",receiptCode:"CODE",qrValue:"CODE",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
-    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg",status:"confirmed",payment_state:"confirmed",tableNumber:3,seatNumber:7});
+    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg",receipt_code:"CODE",qr_value:"CODE",status:"confirmed",payment_state:"confirmed",tableNumber:3,seatNumber:7});
     render(<SeatReceiptDialog open playerView receipt={receipt} onOpenChange={vi.fn()} />);
     await waitFor(()=>expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Bàn 3 · Ghế 7"));
   });
   it("hides the player ticket when the second read reports a refund", async () => {
     const receipt={registrationId:"reg",receiptCode:"CODE",qrValue:"CODE",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
-    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg",status:"confirmed",payment_state:"refunded"});
+    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg",receipt_code:"CODE",qr_value:"CODE",status:"confirmed",payment_state:"refunded"});
     render(<SeatReceiptDialog open playerView receipt={receipt} onOpenChange={vi.fn()} />);
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.queryByText("Bàn 1 · Ghế 2")).toBeNull();

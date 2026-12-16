@@ -23,6 +23,22 @@ interface Props {
   receipt: SeatReceiptData | null;
 }
 
+// A seat move supersedes the QR without changing the paid registration.
+async function readBuyinTicket(
+  client: Parameters<typeof fetchBuyinReceiptWithClient>[0],
+  receiptCode: string,
+  registrationId: string | null | undefined,
+  playerView: boolean,
+) {
+  if (!playerView) return fetchBuyinReceiptWithClient(client, { receiptCode });
+  if (!registrationId) return null;
+  const ticket = await fetchBuyinReceiptWithClient(client, { registrationId });
+  if (ticket?.registration_id !== registrationId || ticket.status !== "confirmed"
+    || ticket.payment_state !== "confirmed" || !ticket.receipt_code?.trim()
+    || ticket.qr_value !== ticket.receipt_code) return null;
+  return ticket;
+}
+
 const PX_TO_MM = 25.4 / 96;
 
 /**
@@ -45,7 +61,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
   const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
-  const requiresProof = Boolean(floorContext) || liveBuyin;
+  const requiresProof = Boolean(floorContext) || liveBuyin || playerView;
   const scope = `${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
@@ -82,16 +98,15 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     }
     const refresh = async () => {
       try {
-        const snapshot = await fetchBuyinReceiptWithClient(supabase, { receiptCode });
+        const snapshot = await readBuyinTicket(supabase, receiptCode, receiptRef.current?.registrationId, playerView);
         if (!current || currentScope.current !== scope) return;
-        if (liveBuyin && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
-        if (playerView && (snapshot?.status !== "confirmed" || snapshot.payment_state !== "confirmed")) throw new Error("receipt_unavailable");
+        if ((playerView || liveBuyin) && (!snapshot || snapshot.registration_id !== receiptRef.current?.registrationId)) throw new Error("receipt_unavailable");
         if (snapshot) {
           setHydratedReceipt(toSeatReceiptData(snapshot, playerView ? null : receiptRef.current));
           setProofScope(scope); setProofError(null);
         }
       } catch {
-        if (current && liveBuyin && currentScope.current === scope) {
+        if (current && (playerView || liveBuyin) && currentScope.current === scope) {
           setProofScope(null);
           setProofError({ scope, message: "Chưa xác minh được trạng thái phiếu. Hãy tải lại trước khi sử dụng hoặc xuất phiếu." });
         }
@@ -112,9 +127,8 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     let latest: SeatReceiptData;
     if (floorContext) latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
     else {
-      const snapshot = await fetchBuyinReceiptWithClient(supabase, { receiptCode: receipt.receiptCode });
+      const snapshot = await readBuyinTicket(supabase, receipt.receiptCode, receipt.registrationId, playerView);
       if (!snapshot || snapshot.registration_id !== receipt.registrationId) throw new Error("receipt_unavailable");
-      if (playerView && (snapshot.status !== "confirmed" || snapshot.payment_state !== "confirmed")) throw new Error("receipt_unavailable");
       latest = toSeatReceiptData(snapshot, playerView ? null : receipt);
     }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
