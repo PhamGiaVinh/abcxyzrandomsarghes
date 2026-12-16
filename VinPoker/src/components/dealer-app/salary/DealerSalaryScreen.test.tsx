@@ -111,6 +111,35 @@ describe("DealerSalaryScreen live PT balance", () => {
     await act(async()=>{await Promise.resolve();await Promise.resolve();});
     expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('0 ₫');expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+  it('shows only server receipt IDs on the corresponding PT payment', async () => {
+    const id = 'dce1beba-07b7-4653-be91-a510129f3473';
+    const payment = { amount_vnd: 50000, paid_at: '2026-08-10T07:00:00Z' };
+    testState.rpc.mockResolvedValueOnce({ data: { ...closedPt, recent_payments: [
+      { ...payment, payment_method: 'cash', id },
+      { ...payment, payment_method: 'bank', id: 'invalid' },
+      { ...payment, payment_method: 'bank_transfer' },
+    ] }, error: null });
+    render(<DealerSalaryScreen />);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const receipt = screen.getByText(id);
+    expect(receipt.closest('li')).toHaveTextContent('Tiền mặt');
+    expect(screen.getAllByText(/Mã chứng từ/)).toHaveLength(1);
+    expect(screen.queryByText('invalid')).not.toBeInTheDocument();
+  });
+  it.each([
+    ['bank', 'Chuyển khoản'],
+    ['bank_transfer', 'Chuyển khoản'],
+    ['cash', 'Tiền mặt'],
+    ['LOCAL_TEST', 'LOCAL_TEST'],
+  ])('shows the server payment method %s without inferring cash',async(payment_method,label)=>{
+    testState.rpc.mockResolvedValueOnce({data:{...closedPt,recent_payments:[{
+      amount_vnd:300000,paid_at:'2026-08-10T07:00:00Z',payment_method,
+    }]},error:null});
+    render(<DealerSalaryScreen/>);
+    await act(async()=>{await Promise.resolve();await Promise.resolve();});
+    expect(screen.getByText(new RegExp(`· ${label}$`))).toBeInTheDocument();
+    if(payment_method!=='cash') expect(screen.queryByText(/· Tiền mặt$/)).not.toBeInTheDocument();
+  });
   it.each([{net_pay_vnd:null},{dealer_id:'other'},{has_data:undefined}])('does not invent a saved FT amount or identity',async(overrides)=>{
     testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
       .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,...overrides},error:null});
