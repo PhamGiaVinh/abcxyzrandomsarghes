@@ -198,7 +198,14 @@ function ScopedFloorTableMapPanelV3({
     : v3.fastBustEnabled && pendingTableAction === "close"
     ? pendingActionScope === selectedSessionScope && selectedTable?.seats.length === 0
     : actionIsCurrent;
-  const bustActionIsCurrent = pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
+  // A revision alone may be unrelated. Retire the intent when its seat identity changes.
+  const bustSeatChanged = v3.fastBustEnabled && pendingBustSeat !== null && (
+    !selectedSeat || pendingBustSeat.seatId !== selectedSeat.seatId
+    || pendingBustSeat.playerId !== selectedSeat.playerId
+    || pendingBustSeat.seatNumber !== selectedSeat.seatNumber
+    || pendingBustSeat.seatEntryId !== selectedSeat.seatEntryId
+  );
+  const bustActionIsCurrent = !bustSeatChanged && pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
     && !loadError && (v3.fastBustEnabled || !loading);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
@@ -423,6 +430,7 @@ function ScopedFloorTableMapPanelV3({
 
   // Other people's operations may change the table revision while Floor confirms
   // this exact seat. Only a different seat/session/actor retires that intent.
+  useEffect(() => { if (bustSeatChanged) setPendingBustSeat(null); }, [bustSeatChanged]);
   useEffect(() => { setPendingBustSeat(null); }, [selectedSeatNumber, selectedTableId, selectedSessionScope]);
 
   useEffect(() => {
