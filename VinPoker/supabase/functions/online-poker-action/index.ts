@@ -77,6 +77,8 @@ const Body = z.discriminatedUnion("op", [
   z.object({ op: z.literal("transfer_host"), tableId: z.string().uuid(), toUserId: z.string().uuid() }),
   z.object({ op: z.literal("leave_open_table"), tableId: z.string().uuid() }),
   z.object({ op: z.literal("rebuy_open"), tableId: z.string().uuid(), amount: z.string().regex(/^[1-9][0-9]*$/), idempotencyKey: IdemKey }),
+  z.object({ op: z.literal("tournament_start_hand"), expectedActorId: z.string().uuid(), tableId: z.string().uuid(),
+    sessionId: z.string().uuid(), runtimeEpoch: Epoch, tableEpoch: Epoch, leaseEpoch: Epoch, requestId: z.string().uuid(), expectedHandNo: Epoch }).strict(),
   z.object({ op: z.literal("tournament_submit_action"), ...TournamentActionFields,
     idempotencyKey: IdemKey.max(128), tournament: TournamentExpectation }).strict(),
   z.object({ op: z.literal("get_tournament_action_receipt"), ...TournamentActionFields,
@@ -161,6 +163,7 @@ Deno.serve(async (req) => {
     if (!(await isEnabled(admin))) { logDone("disabled", { http: 403 }); return json({ error: "online poker is disabled" }, 403); }
 
     switch (body.op) {
+      case "tournament_start_hand":
       case "tournament_submit_action":
       case "tournament_legal_actions":
         return await handleTournamentAction(admin, userClient, uid, body, json, logDone);
