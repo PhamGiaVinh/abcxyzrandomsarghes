@@ -572,3 +572,16 @@ test("readiness ACL repair apply is manual, protected, source-pinned, and cannot
   assert.match(gate,/SUPABASE_ACCESS_TOKEN/);
   assert.doesNotMatch(gate,/continue-on-error|recordSuccessfulReceipt|deployment-receipts\.mjs record|VERCEL_TOKEN/);
  });
+
+test("Satellite selections are explicit, unique and fit the workflow input budget", () => {
+  const inputs = workflow.slice(workflow.indexOf("    inputs:"), workflow.indexOf("permissions:"));
+  assert.ok([...inputs.matchAll(/^      [a-z_]+:$/gm)].length <= 10);
+  const allow = "online-poker-action|online-poker-table-runner|online-poker-timeout-sweep";
+  const selection = workflow.slice(workflow.indexOf('case "$function_name" in'), workflow.indexOf('selected+=("$function_name")'));
+  assert.ok(selection.includes(allow + ") ;;"));
+  assert.ok(selection.includes("*) echo") && selection.includes("exit 64"));
+  assert.ok(selection.includes('selected_dealer_functions[$function_name]'));
+  for (const name of allow.split("|")) {
+    assert.ok(!workflow.includes('selected+=("' + name + '")'));
+  }
+});

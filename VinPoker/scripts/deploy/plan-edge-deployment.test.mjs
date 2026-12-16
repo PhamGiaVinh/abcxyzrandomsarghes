@@ -714,3 +714,34 @@ test("pre-922 rollback target can be planned with current control-plane", () => 
   }), /cashier-lookup-player/);
   assert.equal(result.contractProfile, "dealer_swing_legacy");
 });
+
+test("Satellite release holds dependent frontends and allows only reviewed manual Edge selections", () => {
+  const names = ["online-poker-action", "online-poker-table-runner", "online-poker-timeout-sweep"];
+  const componentDiffs = diff({ frontend: true, missing: names });
+  const contractSelection = { ...MASS_OPEN_SELECTION, requirements: { satellitePlayV1: true } };
+  const push = plan({ event: "push", componentDiffs, contractSelection });
+  assert.deepEqual(push.criticalFunctions, []);
+  assert.equal(push.frontend, false);
+  assert.throws(() => plan({ componentDiffs, contractSelection, deployFrontend: true, selected: names.slice(1) }), /online-poker-action/);
+  assert.deepEqual(plan({ componentDiffs, contractSelection, selected: names }).criticalFunctions, names);
+  assert.equal(plan({ componentDiffs, contractSelection, selected: names, deployFrontend: true }).frontend, true);
+  const historical = { ...MASS_OPEN_SELECTION, requirements: { satellitePlayV1: false } };
+  assert.equal(plan({ componentDiffs, contractSelection: historical, deployFrontend: true }).frontend, true);
+  for (const name of names) {
+    const fn = manifest.functions[name];
+    assert.equal(fn.verifyJwt, false);
+    assert.equal(fn.autoDeployOnPush, false);
+    assert.equal(fn.frontendRequirement, "satellitePlayV1");
+    assert.ok(fn.quality.denoTests.includes("VinPoker/supabase/tests/satellite_edge_release.test.ts"));
+    assert.ok(fn.contracts.some(c => c.name.startsWith("public.op_tournament_")));
+    for (const c of fn.contracts.filter(c => c.name.startsWith("public.op_tournament_"))) {
+      assert.equal(c.allowOtherOverloads, false);
+      assert.equal(c.arguments.length, c.argumentTypes.length);
+      const player = c.name === "public.op_tournament_get_action_receipt_v1";
+      assert.deepEqual(c.acl, { anon: false, authenticated: player, service_role: !player });
+    }
+    const copy = structuredClone(manifest);
+    copy.functions[name].critical = false;
+    assert.throws(() => validateDeploymentManifest(copy), /critical/);
+  }
+});

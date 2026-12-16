@@ -210,3 +210,17 @@ test("partial or unknown source markers fail closed", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("Satellite source binds Edge requirements even with a runtime flag", () => {
+  const root = makeLegacyTarget();
+  try {
+    const before = selectTargetContractProfile({ targetRoot: root });
+    assert.equal(before.requirements.satellitePlayV1, false);
+    put(root, "VinPoker/src/lib/onlinePoker/tournamentGame.ts", "export const play = true;");
+    const after = selectTargetContractProfile({ targetRoot: root });
+    assert.equal(after.requirements.satellitePlayV1, true);
+    assert.notEqual(after.sourceFingerprint, before.sourceFingerprint);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

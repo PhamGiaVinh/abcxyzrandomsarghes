@@ -13,7 +13,14 @@ const EDGE_EVIDENCE_ROOTS = [
   "VinPoker/supabase/functions/checkout-dealer/index.ts",
 ];
 
+const SATELLITE_FILES = [
+  "VinPoker/src/lib/onlinePoker/tournamentGame.ts",
+  "VinPoker/src/lib/onlinePoker/tournamentReads.ts",
+  "VinPoker/src/components/poker/TournamentPokerTable.tsx",
+];
+
 const FRONTEND_EVIDENCE_FILES = [
+  ...SATELLITE_FILES,
   "VinPoker/src/components/cashier/DealerSwingTab.tsx",
   "VinPoker/src/lib/dealerMassOpen.ts",
   "VinPoker/src/components/cashier/dealer-swing/PhysicalTableDeclaration.tsx",
@@ -66,6 +73,7 @@ export function selectTargetContractProfile({ targetRoot }) {
   const orderedFiles = [...files].sort();
   const sources = new Map(orderedFiles.map((file) => [file, readFileSync(resolve(targetRoot, file), "utf8")]));
   const evidence = {
+    satellitePlay: orderedFiles.filter((file) => SATELLITE_FILES.includes(file)),
     fillEmptyTablesImport: marker(orderedFiles, sources, (file) => file.endsWith("/_shared/fillEmptyTables.ts")),
     fillOpenOperationImport: marker(orderedFiles, sources, (file) => file.endsWith("/_shared/fillOpenOperation.ts")),
     operationRelations: marker(orderedFiles, sources, (_file, source) =>
@@ -181,6 +189,7 @@ export function selectTargetContractProfile({ targetRoot }) {
     sourceFingerprint: `sha256:${hash.digest("hex")}`,
     evidence,
     requirements: {
+      satellitePlayV1: has("satellitePlay"),
       floorClockRevisionV1: floorClockRevisionComplete,
       floorDeferredTrackerMoveV1: has("floorTrackerFlag"),
       dealerShortageAlertV1: shortageAlertComplete,

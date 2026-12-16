@@ -15,6 +15,9 @@ const REQUIRED_CRITICAL_POSTURE = new Map([
   ["process-swing", false],
   ["mass-assign", true],
   ["checkout-dealer", true],
+  ["online-poker-action", false],
+  ["online-poker-table-runner", false],
+  ["online-poker-timeout-sweep", false],
   ["assign-dealer", false],
   ["tournament-live-clock", true],
   ["tournament-live-update", true],
@@ -23,7 +26,7 @@ const REQUIRED_CRITICAL_POSTURE = new Map([
   ["render-payroll-statement", true],
   ["send-payroll-statement", true],
 ]);
-const TARGET_REQUIREMENTS = new Set(["floorClockRevisionV1", "floorDeferredTrackerMoveV1"]);
+const TARGET_REQUIREMENTS = new Set(["floorClockRevisionV1", "floorDeferredTrackerMoveV1", "satellitePlayV1"]);
 
 export function loadDeploymentManifest(path = DEFAULT_MANIFEST_PATH) {
   const manifest = JSON.parse(readFileSync(path, "utf8"));
