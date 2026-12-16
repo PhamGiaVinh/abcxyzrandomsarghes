@@ -1,5 +1,6 @@
 // Read-only source qualification. This never authorizes or executes migrations.
 import {verifyQualificationOrder} from './canonical64-source-order.mjs';
+import {verifyPtSources} from './verify-v01-pt-sources.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolve, dirname} from 'node:path';
@@ -301,6 +302,7 @@ const current=readMigrationRows([
   resolve(root,'VinPoker/supabase/migrations'),
   resolve(root,'VinPoker/supabase/pending-migrations'),
 ]);
+verifyPtSources(manifest,current,root,path=>normalizedSqlSha256(readFileSync(path,'utf8')));
 // Canonical IDs refer to frozen qualification inputs. Only the pending IDs may
 // identify these files in the composed tree. This is not an apply order.
 const moved=manifest.canonical64.filter(row=>row.qualifiedSource);
@@ -341,6 +343,7 @@ for(const row of manifest.v04Finance67.files)for(const name of names(row.path)){
 }
 console.log(JSON.stringify({
   status:'SOURCE_BINDINGS_VERIFIED_RUNTIME_COMPOSITION_PENDING',
+  ptSourceBindings:Object.keys(manifest.v01PtSources).length,
   orderedQualificationSha256,canonicalSources:64,v04FinanceSources:67,requiredCorrections:manifest.requiredCorrections.length,
   excludedPrepared421:true,currentCanonicalVersionCollisions:0,
   originalCommittedSources:manifest.originalQualification.committedSources,
