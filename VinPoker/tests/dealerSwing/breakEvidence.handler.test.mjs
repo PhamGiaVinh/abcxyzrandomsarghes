@@ -10,7 +10,7 @@ const code = buildSync({
   external: ["https://esm.sh/@supabase/supabase-js@2"],
 }).outputFiles[0].text;
 
-async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSwung = false, noShow = false) {
+async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSwung = false, noShow = false, rpcError = null) {
   const id = () => crypto.randomUUID();
   const club = id(), table = id(), session = id(), outgoing = id(), incoming = id();
   const assignment = id(), token = id(), tour = id(), key = id();
@@ -74,6 +74,10 @@ async function dispatch(t, readable, snapshot = {}, raceLost = false, fallbackSw
       data = [{ minutes_since_rest: 135, total_break_minutes: 0, total_worked_minutes: 135 }];
     }
     if (path === "worker_execute_pre_assigned_swing") data = { status: raceLost ? "race_lost" : "success" };
+    if (path === "worker_execute_pre_assigned_swing" && rpcError) {
+      status = 400;
+      data = { code: "P0001", message: rpcError };
+    }
     if (path === "worker_perform_swing") data = fallbackSwung ? { outcome: "swung", next_attendance_id: incoming } : { outcome: "no_dealer" };
     if (path === "advance_dealer_shortage_alert_incident") data = { outcome: "recorded", notification: null };
     return Response.json(data, { status, headers: { "content-range": "*/0" } });
@@ -175,3 +179,21 @@ test("No-show must not erase a new reservation or send its dealer back to availa
   assert.equal(calls("transition_dealer_state").length, 0);
   assert.equal(calls("dealer_assignments").some(r => r.body?.pre_assigned_attendance_id === null), false);
 });
+
+for (const [reason, snapshot, expected, error = "SWING_VERSION_CONFLICT"] of [
+  ["operator checkout", released, 2],
+  ["new reservation", { ...released, pre_assigned_attendance_id: "new" }, 1],
+  ["another attempt", { ...released, last_swing_attempted_at: "2025-01-01T00:00:00Z" }, 1],
+  ["later version", { ...released, version: 3 }, 1],
+  ["unrelated rejection", released, 1, "SWING_INCOMING_ATTENDANCE_INVALID"],
+]) {
+  test("Checkout race only unlocks its own cleared slot after " + reason, async t => {
+    const { calls, result } = await dispatch(t, true, snapshot, false, false, false, error);
+    assert.equal(result.status, "partial");
+    assert.equal(calls("worker_perform_swing").length, 0);
+    assert.equal(calls("transition_dealer_state").length, 0);
+    const patches = calls("dealer_assignments").filter(r => r.body);
+    assert.equal(patches.at(-1).q.version, "eq." + expected);
+    assert.equal(patches.at(-1).q.last_swing_attempted_at, "eq." + patches[0].body.last_swing_attempted_at);
+  });
+}
