@@ -3719,7 +3719,7 @@ if (tier2Count > 0) {
                       break;
                     }
                     const after = await fetchAssignmentSnapshot(assignment.id);
-                    if (after?.id === assignment.id && after.swing_in_progress &&
+                    if (after && after.id === assignment.id && after.swing_in_progress &&
                         after.last_swing_attempted_at === assignment.last_swing_attempted_at &&
                         after.version === released.version + 1 &&
                         (result.outcome === "swung" ? after.swing_processed_at : after.overtime_started_at)) {
@@ -3818,7 +3818,7 @@ if (tier2Count > 0) {
                 if (fbResult?.outcome === "swung") {
                   metrics.success++;
                   const refreshed = await fetchAssignmentSnapshot(assignment.id).catch(() => null);
-                  if (refreshed?.id === assignment.id && refreshed.swing_processed_at &&
+                  if (refreshed && refreshed.id === assignment.id && refreshed.swing_processed_at &&
                       refreshed.swing_in_progress === true && assignment.last_swing_attempted_at &&
                       refreshed.last_swing_attempted_at === assignment.last_swing_attempted_at &&
                       refreshed.version === freshRow.version + 1) {
