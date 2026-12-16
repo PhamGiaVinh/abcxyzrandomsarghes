@@ -56,6 +56,8 @@ export function DealerHomeScreen() {
         </p>
       </div>
 
+      <TableArrivalCard key={dealer?.dealerId} dealerId={dealer?.dealerId} />
+
       {todayLoading ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
       ) : todayShift ? (
@@ -82,7 +84,7 @@ export function DealerHomeScreen() {
         ))}
       </div>
 
-      <TableArrivalCard key={dealer?.dealerId} dealerId={dealer?.dealerId} />
+
       <QuickActionGrid />
       <UpcomingShiftList shifts={weekShifts ?? []} today={today} />
     </div>
@@ -94,7 +96,7 @@ function NoShiftCard() {
   return (
     <Card className="p-6 flex flex-col items-center text-center gap-2 border-border">
       <CalendarX2 className="w-8 h-8 text-muted-foreground" />
-      <div className="text-sm font-bold text-foreground">{t("dealer.home.noShiftToday", "Hôm nay bạn không có ca")}</div>
+      <div className="text-sm font-bold text-foreground">{t("dealer.home.noShiftToday", "Lịch hôm nay chưa có ca")}</div>
       <p className="text-xs text-muted-foreground">
         {t("dealer.home.noShiftHint", "Kiểm tra lịch tuần để xem các ca sắp tới.")}
       </p>
