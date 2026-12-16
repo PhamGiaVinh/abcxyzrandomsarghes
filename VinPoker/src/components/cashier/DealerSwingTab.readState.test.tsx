@@ -8,14 +8,15 @@ vi.mock("@/lib/featureFlags", async (importOriginal) => {
   return { ...original, FEATURES: { ...original.FEATURES, floorTableControlV3: true } };
 });
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: state.actorId },session:state.session, isClubAdmin: state.privileged, isAdmin: false, isClubOwner: state.privileged, isFloor: false }) }));
-vi.mock("@/hooks/useDealerSwing", () => {
+vi.mock("@/hooks/useDealerSwing", async (importOriginal) => {
+  const { usePreAssignedDealers } = await importOriginal<typeof import("@/hooks/useDealerSwing")>();
   const query = () => ({ data: [], loading: false, error: null, refetch: vi.fn() });
   return {
     useCheckedInDealers: query, useTodayCheckedOutDealers: query,
     useDealerOperationalTables: () => ({ ...query(), data:tableState.rows,error: state.error, loading: state.loading }),
     useActiveAssignmentsWithTimeline: () => ({ ...query(),data:tableState.assignments, activeRawData:tableState.assignments }),
     useSwingConfigs: () => ({ ...query(), error: state.configError, loading: state.configLoading, refetch: state.configRefetch }), useSwingMetrics: query, useSpecialDates: query, useBreakPool: query,
-    useAuditLogs: () => [], useBreakPolicies: () => [], usePreAssignedDealers: () => ({}),
+    useAuditLogs: () => [], useBreakPolicies: () => [], usePreAssignedDealers,
     useOptimisticDealerCount: () => ({ optimistic: 0, onCheckout: vi.fn() }),
     useNextDealerPredictions: () => ({ data: {} }),
   };
@@ -65,6 +66,17 @@ describe("desktop Swing authoritative read state", () => {
     state.error=null;state.tournamentLoading=true;
     await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
     expect(screen.getByRole('status')).toHaveTextContent('Đang xác minh dữ liệu Dealer Swing');
+  });
+  it('shows the emergency reservation for a replacement without an active table',async()=>{
+    state.error=null;
+    tableState.rows=[{id:'table',club_id:'club',table_name:'TEST assigned table',table_number:30,table_type:'tournament',status:'active',availability_status:'in_use',table_session_id:'session',tournament_id:null,opened_at:null}];
+    tableState.assignments=[{id:'assignment',table_id:'table',table_session_id:'session',club_id:'club',attendance_id:'serving',status:'assigned',released_at:null,version:0,assigned_at:'2026-10-24T01:00:00Z',swing_due_at:'2026-10-24T02:00:00Z',overtime_started_at:new Date(Date.now()-90000).toISOString(),pre_assign_status:'valid',pre_assigned_attendance_id:'spare',pre_assigned:{dealers:{full_name:'Spare TEST'}},dealer_attendance:{current_state:'assigned',dealers:{full_name:'TEST serving'}}}];
+    await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
+    fireEvent.click(screen.getByRole('button',{name:/Ch\u1ed1t kh\u1ea9n c\u1ea5p/}));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('TEST assigned table');
+    expect(dialog).toHaveTextContent('TEST serving');
+    expect(dialog).toHaveTextContent('Spare TEST');
   });
   it('refreshes the authoritative rotation schedule after accepting a next-dealer receipt without waiting for Realtime',async()=>{
     state.error=null;

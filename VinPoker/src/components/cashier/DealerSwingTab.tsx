@@ -2298,8 +2298,9 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
               if (!a?.id) { toast.warning("Bàn này không có assignment hiệu lực hoặc dữ liệu đã cũ. Vui lòng tải lại."); return; }
               const t = (tables ?? []).find((x) => x.id === tableId);
               const currentDealer = a.dealer_attendance?.dealers?.full_name ?? "Dealer hiện tại";
-              const nextDealer = a.pre_assigned_attendance_id
-                ? (assignments ?? []).find((x) => x.attendance_id === a.pre_assigned_attendance_id)?.dealer_attendance?.dealers?.full_name ?? null
+              const reserved = preAssignedMap[tableId];
+              const nextDealer = a.pre_assigned_attendance_id && reserved?.attendance_id === a.pre_assigned_attendance_id
+                ? reserved.full_name
                 : null;
               setLaneConfirmSwing({
                 assignmentId: a.id,
