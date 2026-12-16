@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeatReceiptDialog } from "./SeatReceiptDialog";
-const mocks = vi.hoisted(() => ({ floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {}, receipt: vi.fn() }));
+const mocks = vi.hoisted(() => ({ worklist: vi.fn(), floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {rpc:vi.fn()}, receipt: vi.fn() }));
 vi.mock("./floorSeatTicketCore", () => ({ fetchFloorSeatTicketWithClient: mocks.floor }));
 vi.mock("html2canvas", () => ({ default: mocks.canvas }));
 vi.mock("jspdf", () => ({ jsPDF: class { addImage() {} save = mocks.save; } }));
@@ -162,6 +162,63 @@ describe("live buy-in receipt freshness", () => {
   const receipt = { registration_id: "reg", registrationId: "reg", tournamentName: "TEST", playerName: "TEST", tableNumber: 1, seatNumber: 2,
     receiptCode: "LIVE", qrValue: "LIVE", totalPay: 510000, status: "confirmed" };
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  const cashier = { ...receipt, cashierScope:{clubId:'club',tournamentId:'tour'}, payment_state:'confirmed',
+    receipt_code:'LIVE',qr_value:'LIVE',table_number:1,seat_number:2 };
+  beforeEach(() => {
+    mocks.worklist.mockReset();
+    mocks.receipt.mockReset();
+    mocks.client.rpc.mockReset().mockImplementation(() => ({abortSignal: mocks.worklist}));
+  });
+  const list = (history:boolean,id='reg')=>({error:null,data:{ok:true,rows:[{id,tournament_id:'tour',status:'confirmed',
+    receipt_code:'LIVE',table_number:1,seat_number:2,receipt_is_historical:history}]}});
+  it('blocks a print when Floor busts the entry after opening the ticket',async()=>{
+    mocks.receipt.mockResolvedValue(cashier);
+    mocks.worklist.mockResolvedValueOnce(list(false)).mockResolvedValue(list(true));
+    const popup={document:{write:vi.fn()},close:vi.fn()};
+    vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window);
+    render(<SeatReceiptDialog open receipt={cashier} onOpenChange={vi.fn()}/>);
+    await waitFor(()=>expect(document.querySelector('svg[width="150"]')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button',{name:/^In$/i}));
+    await waitFor(()=>expect(popup.close).toHaveBeenCalled());
+    expect(popup.document.write).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+  it('rechecks the seat after PDF capture and discards a stale image',async()=>{
+    mocks.receipt.mockResolvedValue(cashier);
+    mocks.worklist.mockResolvedValueOnce(list(false)).mockResolvedValueOnce(list(false)).mockResolvedValue(list(true));
+    mocks.canvas.mockReset().mockResolvedValue({width:100,height:100,toDataURL:()=>'data:image/png;base64,TEST'});
+    mocks.save.mockReset();
+    render(<SeatReceiptDialog open receipt={cashier} onOpenChange={vi.fn()}/>);
+    await waitFor(()=>expect(screen.getByRole('button',{name:/PDF/})).toBeEnabled());
+    fireEvent.click(screen.getByRole('button',{name:/PDF/}));
+    await screen.findByRole('alert');
+    expect(mocks.canvas).toHaveBeenCalledTimes(1);
+    expect(mocks.worklist).toHaveBeenCalledTimes(3);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it('prints a retired seat only as history with a readable code and no seating QR',async()=>{
+    mocks.receipt.mockResolvedValue(cashier);
+    mocks.worklist.mockResolvedValue(list(true));
+    const popup={document:{write:vi.fn(),close:vi.fn(),title:''},focus:vi.fn(),print:vi.fn(),close:vi.fn()};
+    vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window);
+    render(<SeatReceiptDialog open receipt={{...cashier,seatHistory:true}} onOpenChange={vi.fn()}/>);
+    await screen.findByText(/Phiếu lịch sử/i);
+    expect(mocks.receipt).toHaveBeenCalledWith(mocks.client,{receiptCode:'LIVE'});
+    fireEvent.click(screen.getByRole('button',{name:/^In$/i}));
+    await waitFor(()=>expect(popup.document.write).toHaveBeenCalled());
+    const html=popup.document.write.mock.calls[0][0];
+    expect(html).toContain('Phiếu lịch sử');
+    expect(html).toContain('LIVE');
+    expect(html).not.toContain('<svg');
+  });
+  it('hides the seating QR when the cashier list returns another entry',async()=>{
+    mocks.receipt.mockResolvedValue(cashier);
+    mocks.worklist.mockResolvedValue(list(false,'other'));
+    render(<SeatReceiptDialog open receipt={cashier} onOpenChange={vi.fn()}/>);
+    await screen.findByRole('alert');
+    expect(document.querySelector('svg[width="150"]')).toBeNull();
+  });
   it("refreshes a server-backed confirmed receipt after the cashier refunds it", async () => {
     vi.useFakeTimers(); mocks.receipt.mockReset().mockResolvedValueOnce(receipt).mockResolvedValue({ ...receipt, status: "refunded" });
     const view = render(<SeatReceiptDialog open onOpenChange={vi.fn()} receipt={receipt} />);
@@ -257,13 +314,15 @@ describe("live buy-in receipt freshness", () => {
   it("resolves a cashier reprint by registration and blocks printing after a further move", async () => {
     const original = {registrationId:"reg2",receiptCode:"OLD",qrValue:"OLD",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
     const moved = {...original,registration_id:"reg2",status:"confirmed",payment_state:"confirmed",
-      receiptCode:"NEW",qrValue:"NEW",receipt_code:"NEW",qr_value:"NEW",tableNumber:3,seatNumber:7};
+      table_number:3,seat_number:7,receiptCode:"NEW",qrValue:"NEW",receipt_code:"NEW",qr_value:"NEW",tableNumber:3,seatNumber:7};
     mocks.receipt.mockResolvedValueOnce(moved).mockResolvedValue({...moved,
       receiptCode:"NEXT",qrValue:"NEXT",receipt_code:"NEXT",qr_value:"NEXT",seatNumber:8});
     const popup={document:{write:vi.fn(),close:vi.fn(),title:''},focus:vi.fn(),print:vi.fn(),close:vi.fn()};
     vi.spyOn(window,'open').mockReturnValue(popup as unknown as Window);
-    render(<SeatReceiptDialog open currentSeat receipt={original} onOpenChange={vi.fn()} />);
-    await waitFor(()=>expect(mocks.receipt).toHaveBeenCalled());
+    mocks.worklist.mockResolvedValue({error:null,data:{ok:true,rows:[{id:'reg2',tournament_id:'tour',
+      receipt_code:'NEW',status:'confirmed',receipt_is_historical:false,table_number:3,seat_number:7}]}});
+    render(<SeatReceiptDialog open receipt={{...original,cashierScope:{clubId:'club',tournamentId:'tour'}}} onOpenChange={vi.fn()} />);
+    await waitFor(()=>expect(screen.getByRole("button",{name:/^In$/i})).toBeEnabled());
     expect(mocks.receipt).toHaveBeenNthCalledWith(1,mocks.client,{registrationId:"reg2"});
     fireEvent.click(screen.getByRole("button",{name:/^In$/i}));
     await waitFor(()=>expect(popup.close).toHaveBeenCalled());
