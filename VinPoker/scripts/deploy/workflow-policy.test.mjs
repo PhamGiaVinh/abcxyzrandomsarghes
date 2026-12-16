@@ -572,3 +572,17 @@ test("readiness ACL repair apply is manual, protected, source-pinned, and cannot
   assert.match(gate,/SUPABASE_ACCESS_TOKEN/);
   assert.doesNotMatch(gate,/continue-on-error|recordSuccessfulReceipt|deployment-receipts\.mjs record|VERCEL_TOKEN/);
  });
+
+test("Satellite Edge functions each require their own manual selection", () => {
+  for (const name of ["online-poker-action", "online-poker-table-runner", "online-poker-timeout-sweep"]) {
+    const input = "deploy_" + name.replaceAll("-", "_");
+    const env = input.toUpperCase();
+    const section = workflow.split("      " + input + ":")[1].split("\n      deploy_")[0];
+    assert.match(section, /default: false/);
+    assert.match(section, /type: boolean/);
+    assert.ok(workflow.includes(env + ": ${{ inputs." + input + " || false }}"));
+    const selection = 'selected+=("' + name + '")';
+    assert.equal(workflow.split(selection).length, 2);
+    assert.ok(workflow.includes('[[ "$' + env + '" == "true" ]] && ' + selection));
+  }
+});

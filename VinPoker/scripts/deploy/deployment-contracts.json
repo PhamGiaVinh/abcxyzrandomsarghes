@@ -781,33 +781,269 @@
     },
     "online-poker-action": {
       "path": "VinPoker/supabase/functions/online-poker-action",
-      "critical": false,
+      "critical": true,
       "autoDeployOnPush": false,
       "verifyJwt": false,
+      "frontendRequirement": "satellitePlayV1",
+      "receiptEnvironment": "receipt-vinpoker-edge-online-poker-action",
+      "quality": { "denoTests": ["VinPoker/supabase/tests/satellite_edge_release.test.ts", "VinPoker/supabase/tests/satellite_dispatch_contract.test.ts"] },
       "contracts": [
-        { "type": "relation", "name": "public.online_poker_tables" },
-        { "type": "relation", "name": "public.online_poker_seats" },
-        { "type": "function", "name": "public.op_submit_action" }
+        {"type":"relation","name":"public.online_poker_tables"},
+        {"type":"relation","name":"public.online_poker_seats"},
+        {
+          "type": "function", "name": "public.op_is_enabled",
+          "arguments": [],
+          "argumentTypes": [],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_claim_daily_chips",
+          "arguments": [],
+          "argumentTypes": [],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_get_create_receipt_v1",
+          "arguments": ["p_request_id"],
+          "argumentTypes": ["uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": false }
+        },
+        {
+          "type": "function", "name": "public.op_get_my_hole_cards",
+          "arguments": ["p_hand_id"],
+          "argumentTypes": ["uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_sit_down",
+          "arguments": ["p_table_id","p_seat_no","p_buyin","p_idempotency_key"],
+          "argumentTypes": ["uuid","integer","bigint","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_stand_up",
+          "arguments": ["p_table_id","p_idempotency_key"],
+          "argumentTypes": ["uuid","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_create_open_table_v2",
+          "arguments": ["p_name","p_sb","p_bb","p_buyin","p_max_seats","p_request_id"],
+          "argumentTypes": ["text","bigint","bigint","bigint","integer","uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": false }
+        },
+        {
+          "type": "function", "name": "public.op_sit_open",
+          "arguments": ["p_table_id","p_seat_no","p_buyin","p_idempotency_key"],
+          "argumentTypes": ["uuid","integer","bigint","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_transfer_host",
+          "arguments": ["p_table_id","p_to_user_id"],
+          "argumentTypes": ["uuid","uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_rebuy_open",
+          "arguments": ["p_table_id","p_amount","p_idempotency_key"],
+          "argumentTypes": ["uuid","bigint","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_leave_open_table",
+          "arguments": ["p_table_id"],
+          "argumentTypes": ["uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_start_hand",
+          "arguments": ["p_state","p_deck","p_board_future","p_holes","p_events","p_engine_version","p_act_deadline","p_actor_user_id"],
+          "argumentTypes": ["jsonb","jsonb","jsonb","jsonb","jsonb","text","timestamp with time zone","uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_load_action_context",
+          "arguments": ["p_hand_id"],
+          "argumentTypes": ["uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_submit_action",
+          "arguments": ["p_hand_id","p_actor_user_id","p_action","p_new_state","p_board_future","p_events","p_expected_state_version","p_act_deadline","p_idempotency_key"],
+          "argumentTypes": ["uuid","uuid","jsonb","jsonb","jsonb","jsonb","integer","timestamp with time zone","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_get_action_receipt_v1",
+          "arguments": ["p_hand_id","p_expectation","p_action","p_expected_state_version","p_request_key"],
+          "argumentTypes": ["uuid","jsonb","jsonb","integer","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": false }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_action_context_v1",
+          "arguments": ["p_player_id","p_hand_id","p_expectation"],
+          "argumentTypes": ["uuid","uuid","jsonb"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_submit_action_v1",
+          "arguments": ["p_authority","p_hand_id","p_actor_user_id","p_action","p_new_state","p_board_future","p_events","p_expected_state_version","p_idempotency_key"],
+          "argumentTypes": ["jsonb","uuid","uuid","jsonb","jsonb","jsonb","jsonb","integer","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_prepare_tick_v2",
+          "arguments": ["p_authority","p_request_id","p_expected_hand_no"],
+          "argumentTypes": ["jsonb","uuid","bigint"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_start_hand_v1",
+          "arguments": ["p_authority","p_request_id","p_state","p_deck","p_board_future","p_holes","p_events"],
+          "argumentTypes": ["jsonb","uuid","jsonb","jsonb","jsonb","jsonb","jsonb"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        }
       ]
     },
     "online-poker-table-runner": {
       "path": "VinPoker/supabase/functions/online-poker-table-runner",
-      "critical": false,
+      "critical": true,
       "autoDeployOnPush": false,
       "verifyJwt": false,
+      "frontendRequirement": "satellitePlayV1",
+      "receiptEnvironment": "receipt-vinpoker-edge-online-poker-table-runner",
+      "quality": { "denoTests": ["VinPoker/supabase/tests/satellite_edge_release.test.ts", "VinPoker/supabase/tests/satellite_dispatch_contract.test.ts"] },
       "contracts": [
-        { "type": "relation", "name": "public.online_poker_config" },
-        { "type": "function", "name": "public.op_start_hand" }
+        {"type":"relation","name":"public.online_poker_config"},
+        {
+          "type": "function", "name": "public.op_is_enabled",
+          "arguments": [],
+          "argumentTypes": [],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_table_runner_diag",
+          "arguments": ["p_limit"],
+          "argumentTypes": ["integer"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_run_due_table_ticks",
+          "arguments": ["p_limit"],
+          "argumentTypes": ["integer"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_start_hand",
+          "arguments": ["p_state","p_deck","p_board_future","p_holes","p_events","p_engine_version","p_act_deadline","p_actor_user_id"],
+          "argumentTypes": ["jsonb","jsonb","jsonb","jsonb","jsonb","text","timestamp with time zone","uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_runner_jobs_v1",
+          "arguments": ["p_limit"],
+          "argumentTypes": ["integer"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_prepare_tick_v1",
+          "arguments": ["p_authority","p_request_id"],
+          "argumentTypes": ["jsonb","uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_start_hand_v1",
+          "arguments": ["p_authority","p_request_id","p_state","p_deck","p_board_future","p_holes","p_events"],
+          "argumentTypes": ["jsonb","uuid","jsonb","jsonb","jsonb","jsonb","jsonb"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        }
       ]
     },
     "online-poker-timeout-sweep": {
       "path": "VinPoker/supabase/functions/online-poker-timeout-sweep",
-      "critical": false,
+      "critical": true,
       "autoDeployOnPush": false,
       "verifyJwt": false,
+      "frontendRequirement": "satellitePlayV1",
+      "receiptEnvironment": "receipt-vinpoker-edge-online-poker-timeout-sweep",
+      "quality": { "denoTests": ["VinPoker/supabase/tests/satellite_edge_release.test.ts", "VinPoker/supabase/tests/satellite_dispatch_contract.test.ts"] },
       "contracts": [
-        { "type": "function", "name": "public.op_timeout_sweep" },
-        { "type": "function", "name": "public.op_submit_action" }
+        {
+          "type": "function", "name": "public.op_is_enabled",
+          "arguments": [],
+          "argumentTypes": [],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": true, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_timeout_sweep",
+          "arguments": [],
+          "argumentTypes": [],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_load_action_context",
+          "arguments": ["p_hand_id"],
+          "argumentTypes": ["uuid"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_submit_action",
+          "arguments": ["p_hand_id","p_actor_user_id","p_action","p_new_state","p_board_future","p_events","p_expected_state_version","p_act_deadline","p_idempotency_key"],
+          "argumentTypes": ["uuid","uuid","jsonb","jsonb","jsonb","jsonb","integer","timestamp with time zone","text"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_timeout_jobs_v1",
+          "arguments": ["p_limit"],
+          "argumentTypes": ["integer"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_timeout_context_v1",
+          "arguments": ["p_hand_id","p_expected_state_version"],
+          "argumentTypes": ["uuid","integer"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        },
+        {
+          "type": "function", "name": "public.op_tournament_timeout_commit_v1",
+          "arguments": ["p_authority","p_hand_id","p_actor_user_id","p_action","p_new_state","p_board_future","p_events","p_expected_state_version"],
+          "argumentTypes": ["jsonb","uuid","uuid","jsonb","jsonb","jsonb","jsonb","integer"],
+          "allowOtherOverloads": false,
+          "acl": { "anon": false, "authenticated": false, "service_role": true }
+        }
       ]
     },
     "manage-break": {
