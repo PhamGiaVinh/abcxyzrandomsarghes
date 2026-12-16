@@ -78,3 +78,14 @@ it('preserves API chronology when hand numbering restarts on another table',()=>
   expect(dots[1]).toHaveAttribute('aria-label','Replay hand #1, stack 90');
   expect(dots[1].querySelector('span')).toHaveClass('text-red-400');
 });
+
+it('leaves room for six-digit hand labels and keeps each point inside the chart',()=>{
+  render(<PlayerHandHistory tournamentId={T} hands={[880003,880002,880001].map(n=>({...hand(String(n),'table',100),handNumber:n}))}/>);
+  const chart=screen.getByRole('img');
+  const labels=[...chart.querySelectorAll('text')].filter(label=>label.textContent?.startsWith('#'));
+  const centers=labels.map(label=>Number(label.getAttribute('x')));
+  expect(centers).toHaveLength(3);
+  expect(centers[1]-centers[0]).toBeGreaterThanOrEqual(64);
+  expect(centers[2]-centers[1]).toBeGreaterThanOrEqual(64);
+  expect(Number(chart.getAttribute('width'))-centers[2]).toBeGreaterThanOrEqual(32);
+});
