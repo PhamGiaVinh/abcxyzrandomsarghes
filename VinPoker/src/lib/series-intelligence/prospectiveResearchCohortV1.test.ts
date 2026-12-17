@@ -181,6 +181,16 @@ describe("engine-origin snapshot builder", () => {
     expect(result.insert.notes).not.toContain("actual");
   });
 
+  it("keeps a microsecond source schedule within the millisecond snapshot contract", async () => {
+    const serverTimestamp = "2026-09-01T19:00:00.123456+07:00";
+    const result = await buildProspectiveEngineSnapshotV1({ event: { ...EVENT, event_date: serverTimestamp }, history: HISTORY, horizon: "T-7", capturedAt: "2026-08-25T11:59:00.000Z", codeSha: "a".repeat(40) });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.insert.target_event_ts).toBe("2026-09-01T12:00:00.123Z");
+    // Predictor/hash timing retains its existing millisecond canonicalization.
+    expect(result.provenance.timing.targetEventTs).toBe("2026-09-01T12:00:00.123Z");
+  });
+
   it("keeps unknown code SHA auditable but ineligible", async () => {
     const result = await buildProspectiveEngineSnapshotV1({ event: EVENT, history: HISTORY, horizon: "T-7", capturedAt: "2026-08-25T11:59:00.000Z" });
     expect(result.ok).toBe(true);
