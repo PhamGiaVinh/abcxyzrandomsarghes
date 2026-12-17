@@ -38,11 +38,12 @@ const Auth = () => {
 
   const receptionTarget = import.meta.env.VITE_RECEPTION_DESK_V1 === "true"
     ? receptionReturnPath(searchParams.get("next")) : null;
+  const returnTarget = searchParams.get("next") === "/club/admin/finance" ? "/club/admin/finance" : receptionTarget;
   const opsReturnTarget = safeOpsDocumentTarget(searchParams.get("next"));
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
-    if (receptionTarget) return <Navigate to={receptionTarget} replace />;
+    if (returnTarget) return <Navigate to={returnTarget} replace />;
     return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} /> : <Navigate to="/account" replace />;
   }
 
@@ -63,7 +64,7 @@ const Auth = () => {
       window.location.assign(opsReturnTarget);
       return;
     }
-    if (receptionTarget) { nav(receptionTarget, { replace: true }); return; }
+    if (returnTarget) { nav(returnTarget, { replace: true }); return; }
     nav("/");
   };
 

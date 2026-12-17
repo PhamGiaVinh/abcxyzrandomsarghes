@@ -98,6 +98,7 @@ const ClubFinanceDashboard = () => {
   if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
   if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
   if (!(isClubAdmin || isClubOwner)) {
+    if (!user && !session) return <Navigate to="/auth?next=%2Fclub%2Fadmin%2Ffinance" replace />;
     return <Navigate to="/" replace />;
   }
 
