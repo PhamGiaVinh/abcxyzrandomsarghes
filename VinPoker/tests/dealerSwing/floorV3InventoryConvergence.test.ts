@@ -10,9 +10,17 @@ const stopSql = readFileSync(resolve(root, "supabase/migrations/20270128000064_d
 
 describe("Dealer Swing Floor V3 inventory convergence", () => {
   it("reads the authoritative club table inventory while Floor V3 is enabled", () => {
-    expect(hookSource).toContain("getClubTableInventory");
-    expect(hookSource).toContain("projectDealerOperationalTable");
-    expect(hookSource).toContain('"table_sessions", "tournament_tables", "dealer_assignments"');
+    const inventory = hookSource.slice(
+      hookSource.indexOf("export function useDealerOperationalTables("),
+      hookSource.indexOf("export function usePoolTables("),
+    );
+    expect(inventory).toContain("client.getClubTableInventory(clubId)");
+    expect(inventory).toContain("projectDealerOperationalTable(response.clubId, item)");
+    const channel = inventory.slice(inventory.indexOf("realtimeTables:"), inventory.indexOf("pollFallbackMs:"));
+    expect(channel).toMatch(/realtimeTables:\s*FEATURES\.floorTableControlV3\s*\?\s*\["game_tables", "tournament_tables", "dealer_assignments"\]\s*:\s*\["game_tables"\]/);
+    expect(channel).not.toContain('"table_sessions"');
+    expect(inventory).toContain("pollFallbackMs: fastReconciliation ? 2000 : undefined");
+    expect(inventory).toContain("backoffPolling: fastReconciliation");
   });
 
   it("opens and closes cash or VIP sessions through the fixed Floor V3 adapter", () => {
