@@ -1,0 +1,8 @@
+-- REMOTE HISTORY RECEIPT (source-only catalog reconciliation).
+-- Remote ledger version: 20261121055644
+-- Remote ledger name: multiday_prize_cash_drawer_v1
+-- Read-only evidence: orlesggcjamwuknxwcpk ledger inspected 2026-12-13.
+-- Normalized live SQL SHA256: 886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f
+-- Already applied remotely; never replay this receipt on a fresh database.
+-- Not executable source and not proof of current database object parity.
+-- Preserved non-active source: supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql
