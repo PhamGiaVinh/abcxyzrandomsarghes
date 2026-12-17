@@ -91,6 +91,13 @@ export function BuyinIntentPanel({initial,playerId,tournamentId,registrationStat
    <p className="font-mono break-all">{receipt.reference_code}</p>
   </div>}
   {(expired||receipt.status==='needs_review')&&<p role="status" className="text-sm">{t('tournamentRegister.quoteNeedsReview')}</p>}
+  {verified&&registrationState==='open'&&receipt.accepted&&receipt.admission_state==='not_committed'
+   &&((expired&&['open','funding'].includes(receipt.status))||receipt.status==='needs_review')&&(
+    <div className="rounded-xl border border-border p-3 text-sm">
+     <p>{t('tournamentRegister.quoteReviewReference')}</p>
+     <p className="font-mono break-all">{receipt.reference_code}</p>
+    </div>
+  )}
   {receipt.status==='cancelled'&&<p role="status">{t('tournamentRegister.cancelled')}</p>}
   {receipt.admission_state==='committed'&&<div role="status" className="rounded-xl border border-success/40 p-3 space-y-2 text-sm">
    <p>{t(receipt.refunded_amount>0?'tournamentRegister.quoteRefunded':'tournamentRegister.paidWaitingSeat')}</p>

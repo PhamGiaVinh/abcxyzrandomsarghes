@@ -109,3 +109,11 @@ it('asks the cashier to check a fully funded pending receipt without requesting 
  expect(screen.queryByText(/tournamentRegister.quoteAdditionalLimit/)).toBeNull();
  expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
 });
+
+it('keeps an expired accepted reference for review only',()=>{
+ render(<BuyinIntentPanel {...props()} initial={{...initial,accepted:true,expires_at:'2000-01-01T00:00:00Z'}}/>);
+ expect(screen.getByText(initial.reference_code)).toBeVisible();
+ expect(screen.getByText('tournamentRegister.quoteReviewReference')).toBeVisible();
+ expect(screen.queryByText('tournamentRegister.quoteCounterPayment')).toBeNull();
+ expect(screen.queryByRole('button',{name:'tournamentRegister.acceptQuote'})).toBeNull();
+});

@@ -100,6 +100,8 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
         <a href={bookingCashierUrl(clubId,tournamentId,r.registration_id)+'&from=quote'}>Xem đăng ký và ghế</a>
        </Button>
      )}
+     {r.accepted&&['open','funding'].includes(r.status)&&r.admission_state==='not_committed'&&Date.parse(r.expires_at)<=Date.now()&&
+      <p className="text-sm font-medium text-warning">Báo giá đã hết hạn. Nếu khách đã chuyển tiền, đối soát theo mã báo giá trước khi thu thêm.</p>}
      {data.enabled&&r.accepted&&['open','funding'].includes(r.status)&&r.admission_state==='not_committed'&&Date.parse(r.expires_at)>Date.now()&&onReceiveCash
       &&<FundingCashForm intentId={r.intent_id} remaining={Math.max(0,r.quote.maximum_total-r.net_received)} received={r.received}
         disabled={!cashEnabled||loading||registrationState!=='open'} receive={onReceiveCash}/>}

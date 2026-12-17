@@ -177,3 +177,12 @@ it('fails closed for a cross-club bank request even when the parent worklist is 
  await screen.findByText('Chưa xác minh được yêu cầu ngân hàng. Đọc lại trước khi thao tác.');
  expect(screen.queryByRole('button',{name:'Tạo yêu cầu đối soát ngân hàng'})).toBeNull();expect(record).not.toHaveBeenCalled();
 });
+
+it('marks an expired accepted reference for review only',async()=>{
+ mock.rpc.mockImplementation(()=>response({...result,rows:[{...result.rows[0],receipt:{...receipt,expires_at:'2000-01-01T00:00:00Z'}}]}));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));
+ const row=(await screen.findByText(receipt.reference_code)).closest('article');
+ expect(row).toHaveTextContent('Báo giá đã hết hạn');
+ expect(row).toHaveTextContent('đối soát');
+});
