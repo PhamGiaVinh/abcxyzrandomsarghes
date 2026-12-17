@@ -365,7 +365,7 @@ export default function SeriesIntelligence() {
           id="step-capture"
           n={6}
           title="Ghi quyết định & Kết quả"
-          subtitle="Ghi quyết định vận hành + kết quả sau giải cho từng giải (chủ CLB). Tầng ghi dữ liệu — không model, không dự đoán."
+          subtitle="Ghi lại dự báo và quyết định trước giải, kết quả sau giải; dữ liệu gắn với từng giải của CLB."
           icon={<ClipboardList className="h-4 w-4 text-primary" />}
         >
           <SeriesCaptureConsole />

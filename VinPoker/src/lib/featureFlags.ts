@@ -81,6 +81,16 @@ export function isPublicSpectatorLastHandHistoryEnabled(
     || (flagValue === "production" && environmentValue === "production");
 }
 
+// Owner-operated research capture; server CAPTURE/RPC authorization still applies.
+// Absent, partial, or mixed build environments remain OFF. Production needs UAT approval.
+export function isSeriesProspectiveResearchEnabled(
+  flagValue: unknown = import.meta.env.VITE_SERIES_PROSPECTIVE_RESEARCH_COHORT_V1,
+  environmentValue: unknown = import.meta.env.VITE_SERIES_RESEARCH_ENV,
+): boolean {
+  return (flagValue === "preview" && environmentValue === "preview")
+    || (flagValue === "production" && environmentValue === "production");
+}
+
 export const FEATURES = {
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
@@ -1120,9 +1130,9 @@ export const FEATURES = {
   seriesDecisionPacketV1: true,
   /**
    * D3A prospective research capture queue. Read-only queue plus explicit owner actions through the existing
-   * CAPTURE hook and D2B native-actual RPC. Default OFF until owner Preview UAT; no migration or new RPC.
+   * CAPTURE hook and D2B native-actual RPC. Registered baselines require migration 389 and the approved research build. Default OFF.
    */
-  seriesProspectiveResearchCohortV1: false,
+  seriesProspectiveResearchCohortV1: isSeriesProspectiveResearchEnabled(),
   /**
    * Series Intelligence — turnout forecast (transparent ridge log-linear, RESEARCH tier). When ON, step ④
    * of the SI page shows the TurnoutForecastPanel: predicts entries for an upcoming event from the club's
