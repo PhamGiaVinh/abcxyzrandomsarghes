@@ -295,6 +295,13 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
     error: scheduleError,
     refetch: refetchSchedule,
   } = useRotationSchedule(filteredClubIds);
+  // Only an invalidation key. Forecast inputs and eligibility are read again by the server.
+  const forecastInputKey = useMemo(() => JSON.stringify([
+    (dealers ?? []).map(d => [d.id, d.current_state, d.check_in_time, d.check_out_time, d.last_released_at, d.priority_break_flag]).sort(),
+    (tables ?? []).map(t => [t.id, t.table_session_id, t.status, t.table_priority]).sort(),
+    (assignments ?? []).map(a => [a.id, a.version, a.table_session_id, a.status]).sort(),
+    (scheduleRows ?? []).map(r => [r.id, r.version, r.status, r.planned_relief_at]).sort(),
+  ]), [dealers, tables, assignments, scheduleRows]);
   const { data: swingConfigs, loading: configsLoading, error: configsError, refetch: refetchSwingConfigs } = useSwingConfigs(filteredClubIds);
   const { data: tournaments, isLoading: tournamentsLoading, isError: tournamentsError, refetch: refetchTournaments } = useActiveTournaments(clubFilter ?? filteredClubIds[0], user?.id, authLoading ? null : session);
   const staleCleanupCandidateIds = useMemo(
@@ -2487,7 +2494,7 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
               <FeatureTablePoolBox clubId={activeClubId} tables={tables ?? []} dealers={operatingDayPool} />
             )}
             {/* Assigned dealer controllers need no global admin role; the read API verifies their club authority. */}
-            <ScheduledRotationForecastCard clubId={filteredClubIds.length === 1 ? filteredClubIds[0] : null} nowMs={nowMs} />
+            <ScheduledRotationForecastCard inputKey={forecastInputKey} clubId={filteredClubIds.length === 1 ? filteredClubIds[0] : null} nowMs={nowMs} />
             <Collapsible>
               <CollapsibleTrigger className="flex w-full items-center justify-between rounded-xl border border-border/60 bg-card/70 px-3 py-2.5 text-left text-sm font-medium text-foreground hover:bg-muted/60 [&[data-state=open]>svg]:rotate-180">
                 <span className="font-display tracking-wider">ĐỘI HÌNH / CHECK-IN</span>

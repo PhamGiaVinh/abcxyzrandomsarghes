@@ -51,6 +51,40 @@ describe("desktop Swing authoritative read state", () => {
     await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
     expect(screen.getByRole('button',{name:'Tải dự báo theo lịch'})).toBeEnabled();
   });
+  it("refreshes the open forecast after Floor removes a table, ignoring roster order", async () => {
+    state.error = null;
+    state.actorId = "a1940000-0000-4000-8000-000000000001";
+    const club = "a1940000-0000-4000-8000-000000000002";
+    const panel = () => <SwingPanel clubIds={[club]} clubs={[{id:club,name:"TEST"}]} />;
+    tableState.rows = Array.from({length:12}, (_, i) => ({
+      id: "table-"+i, club_id: club, table_name: "TEST "+i, table_number: i+1,
+      table_type: "tournament", status: "active", availability_status: "in_use", table_session_id: "session-"+i,
+    }));
+    const reads: number[] = [];
+    const invoke = vi.mocked(supabase.functions.invoke);
+    const forecast = async (_name: string, options?: {body?: unknown}) => {
+      const body = options?.body as {request_id:string};
+      reads.push(tableState.rows.length);
+      return { data: {
+        kind:"scheduled_rotation_forecast_v1", actorId:state.actorId, clubId:club, requestId:body.request_id,
+        forecast:{kind:"conditional_scheduled_arrivals",executable:false,snapshotAtMs:100,horizonAtMs:900100,
+          baselineRows:[],ifArrivalsOnTimeRows:[],retainedLockedTableIds:["target"],excluded:[],partial:false},
+        tableNames:{target:"Dự báo TEST "+tableState.rows.length},attendanceNames:{},scheduledArrivals:[],unassignedTables:[],completedAtMs:101,
+      }, error:null };
+    };
+    invoke.mockImplementationOnce(forecast as never).mockImplementationOnce(forecast as never);
+    const view = render(panel());
+    fireEvent.click(await screen.findByRole("button",{name:"Tải dự báo theo lịch"}));
+    expect(await screen.findByText("Dự báo TEST 12")).toBeVisible();
+    tableState.rows = [...tableState.rows].reverse();
+    view.rerender(panel());
+    expect(screen.getByText("Dự báo TEST 12")).toBeVisible();
+    tableState.rows = tableState.rows.slice(1);
+    view.rerender(panel());
+    expect(screen.queryByText("Dự báo TEST 12")).toBeNull();
+    expect(await screen.findByText("Dự báo TEST 11", {}, {timeout:3000})).toBeVisible();
+    expect(reads).toEqual([12,11]);
+  });
   it('does not present unverified tournament timing as usable Swing data and explicitly retries its read',async()=>{
     state.error=null;state.tournamentError=true;
     let view!:ReturnType<typeof render>;
