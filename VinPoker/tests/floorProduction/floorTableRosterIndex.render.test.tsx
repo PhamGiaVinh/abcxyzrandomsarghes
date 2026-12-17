@@ -41,4 +41,26 @@ describe("FloorTableRosterIndex", () => {
     fireEvent.click(screen.getByRole("button", { name: /Bàn 30/i }));
     expect(onOpen).toHaveBeenCalledWith("table-30");
   });
+
+  it("updates the occupied positions even at the same count and uses the current opener", () => {
+    const table = { id: "a", tableName: "East", tableNumber: 4, occupiedSeatNumbers: [1], maxSeats: 9,
+      status: "running" as const, controlMode: "manual" as const };
+    const previous = vi.fn(), current = vi.fn();
+    const view = render(<FloorTableRosterIndex tables={[table]} onOpen={previous} />);
+    const seats = () => screen.getByTestId("floor-table-roster-card").querySelectorAll('[aria-hidden="true"] > span');
+    expect(seats()[0]).toHaveClass("bg-primary");
+    const moved = { ...table, occupiedSeatNumbers: [3] };
+    view.rerender(<FloorTableRosterIndex tables={[moved]} onOpen={previous} />);
+    expect(seats()[0]).not.toHaveClass("bg-primary");
+    expect(seats()[2]).toHaveClass("bg-primary");
+    view.rerender(<FloorTableRosterIndex tables={[moved]} onOpen={current} />);
+    fireEvent.click(screen.getByTestId("floor-table-roster-card"));
+    expect(previous).not.toHaveBeenCalled();
+    expect(current).toHaveBeenCalledWith("a");
+    const paused = { ...moved, tableNumber: 5, tableName: "West", controlMode: "tracker" as const,
+      maxSeats: 6, status: "paused" as const };
+    view.rerender(<FloorTableRosterIndex tables={[paused]} onOpen={current} />);
+    expect(screen.getByRole("button", { name: /Bàn 5, 1\/6 ghế, Live Tracker, Tạm dừng/ })).toHaveTextContent("West");
+    expect(seats()).toHaveLength(6);
+  });
 });
