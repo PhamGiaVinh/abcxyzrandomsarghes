@@ -97,3 +97,26 @@ it("conceals a cohort on cached page restoration and resumes only after verifica
   expect(screen.getByTestId("cohort-paired")).toHaveTextContent("1");
   expect(mocks.read).toHaveBeenCalledTimes(1);
 });
+
+it("distinguishes forecast groups by predictor and feature schema even with the same engine and horizon", async () => {
+  const first = report.groups[0];
+  const identities = [
+    ["d".repeat(64), "features-v1"],
+    ["e".repeat(64), "features-v1"],
+    ["d".repeat(64), "features-v2"],
+  ];
+  const groups = identities.map(([predictorId, featureSchemaVersion], i) => ({
+    ...first, key: String(i), config: { ...first.config, predictorId, featureSchemaVersion },
+  }));
+  mocks.read.mockResolvedValue({ ...value(), report: { ...report, groups } });
+  render(<RegisteredForecastCohortPanelV1 clubId="club-a" />);
+  fireEvent.click(screen.getByRole("button", { name: "Đối chiếu nhóm đã đăng ký" }));
+  const cards = await screen.findAllByTestId("registered-cohort-group");
+  expect(cards).toHaveLength(3);
+  cards.forEach((card, i) => {
+    const group = within(card);
+    fireEvent.click(group.getByText("Phiên bản và nguồn"));
+    expect(group.getByText("Mã bộ dự báo").nextElementSibling?.textContent).toBe(identities[i][0]);
+    expect(group.getByText("Phiên bản dữ liệu đầu vào").nextElementSibling?.textContent).toBe(identities[i][1]);
+  });
+});

@@ -138,6 +138,8 @@ export function RegisteredForecastCohortPanelV1({ clubId }: { clubId: string | n
         <p className="text-xs text-muted-foreground">Cần ít nhất 20 giải trong nhóm chấm và 5 giải mỗi nhóm bảo vệ, cùng điều kiện không hồi quy. Không suy rộng kết quả ra ngoài các cặp đã quan sát.</p>
         <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Phiên bản và nguồn</summary><dl className="mt-2 space-y-1 break-all">
           <div><dt>CLB</dt><dd>{group.config.clubId}</dd></div><div><dt>Mô hình</dt><dd>{group.config.engineVersion}</dd></div>
+          <div><dt>Mã bộ dự báo</dt><dd>{group.config.predictorId}</dd></div>
+          <div><dt>Phiên bản dữ liệu đầu vào</dt><dd>{group.config.featureSchemaVersion}</dd></div>
           <div><dt>Phiên bản source</dt><dd>{group.config.codeSha}</dd></div><div><dt>Cấu hình</dt><dd>{group.config.modelConfigHash}</dd></div>
           <div><dt>Snapshot đầu tiên</dt><dd>{group.snapshotIds.join(", ")}</dd></div>
         </dl></details>
