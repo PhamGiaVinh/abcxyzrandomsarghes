@@ -2551,7 +2551,30 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
    expect(receiving.seats.find(s=>s.entry_id===seat.entry_id)).toMatchObject({player_id:player.userId,entry_no:entryNo,chip_count:20000,seat_number:row.seat});
    const receivingSheet=await openRoster(receiving),receivedSeat=receivingSheet.getByTestId('floor-seat-row-'+row.seat);await expect(receivedSeat).toContainText(seat.display_name);await expect(receivedSeat).toContainText('Lần tham gia '+entryNo);await expect(receivedSeat).toContainText(/20[.,]000/);row.receivingSeated=true;
    phase='bust-button-entry-'+entryNo;report();await receivedSeat.click();await receivingSheet.locator('[data-ops-action="floor.player.open_bust"]').click();const confirm=page.getByRole('alertdialog');await expect(confirm.getByRole('heading',{name:'Loại người chơi khỏi giải?',exact:true})).toBeVisible();
-   const bustedResponse=page.waitForResponse(r=>/\/rpc\/(floor_bust_player_v3|floor_operator_bust_seat_v1)$/.test(new URL(r.url()).pathname));await confirm.locator('[data-ops-action="floor.player.bust"]').click();const busted=await bustedResponse;expect(busted.ok()).toBe(true);expect((await busted.json()).ok).toBe(true);row.actualBustButton=true;row.bustRpc=new URL(busted.url()).pathname.split('/').at(-1)!;
+   await expect(confirm).toContainText(seat.display_name);
+   const bustButton=confirm.locator('[data-ops-action="floor.player.bust"]');
+   await expect(bustButton).toBeEnabled();
+   phase='bust-click-entry-'+entryNo;report();
+   const [request]=await Promise.all([
+     page.waitForRequest(r=>r.method()==='POST'&&/\/rpc\/(floor_bust_player_v3|floor_operator_bust_seat_v1)$/.test(new URL(r.url()).pathname)),
+     bustButton.click().then(()=>{phase='bust-click-complete-entry-'+entryNo;report();}),
+   ]);
+   row.bustRpc=new URL(request.url()).pathname.split('/').at(-1)!;
+   phase='bust-request-entry-'+entryNo;report();
+   const intent=request.postDataJSON();
+   if(row.bustRpc==='floor_bust_player_v3'){
+     expect(intent).toMatchObject({p_entry_id:row.entryId,p_expected_revision:receiving.session_revision,p_expected_control_epoch:receiving.control_epoch,p_expected_chip_count:20000});
+   }else{
+     const occupied=receiving.seats.find(s=>s.entry_id===seat.entry_id)!;
+     expect(intent).toMatchObject({p_tournament_id:tour,p_tournament_table_id:row.destinationTable,p_table_session_id:row.destinationSession,p_seat_id:occupied.seat_id,p_expected_player_id:player.userId,p_expected_seat_number:row.seat,p_expected_control_epoch:receiving.control_epoch});
+   }
+   phase='bust-response-pending-entry-'+entryNo;report();
+   const busted=await request.response();
+   expect(busted).not.toBeNull();
+   expect(busted!.ok()).toBe(true);
+   expect((await busted!.json()).ok).toBe(true);
+   row.actualBustButton=true;
+   phase='bust-committed-read-entry-'+entryNo;report();
    const entries=await read('tournament_entries?select=id,player_id,entry_no,status,current_stack&tournament_id=eq.'+tour+'&order=entry_no');expect(entries).toHaveLength(entryNo);expect(entries.every((e:{status:string;current_stack:number})=>e.status==='busted'&&e.current_stack===0)).toBe(true);expect((await roster()).flatMap(t=>t.seats)).toHaveLength(0);
    const emptyTable=(await roster()).find(t=>t.tournament_table_id===destination.tournament_table_id)!;
    expect(emptyTable.table_session_id).toBe(row.destinationSession);
