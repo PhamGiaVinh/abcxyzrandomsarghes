@@ -1,4 +1,5 @@
 import { useReceptionNavigation } from '@/components/reception/useReceptionNavigation';
+import { useClubMediaNavigation } from '@/components/club-media/useClubMediaNavigation';
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -78,6 +79,7 @@ export const Layout = () => {
   const { t } = useTranslation();
   const { user, session, isAdmin, isClubAdmin, isClubOwner, isAccountant, isCashier, isStaffOps, isMedia, isFloor, isTracker, isDealer, isChipMaster, isMarketing, isFnb, isFnbCashier, isFnbKitchen, isFnbServer, signOut } = useAuth();
   const hasReceptionNavigation = useReceptionNavigation(user?.id ?? null, session);
+  const hasClubMediaNavigation=useClubMediaNavigation(user?.id??null,session);
   const userMetadata = user?.user_metadata as Record<string, unknown> | undefined;
   const userDisplayName =
     typeof userMetadata?.display_name === "string"
@@ -95,6 +97,7 @@ export const Layout = () => {
     || /^\/clock\/[^/]+\/?$/.test(location.pathname);
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
   const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|reception|club\/admin\/finance)\/?$/.test(location.pathname);
+  const isMediaFocusRoute = /^\/media\/?$/.test(location.pathname);
   const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
   const tournamentId = /^\/tournament\/([^/]+)\/?$/i.exec(location.pathname)?.[1]?.toLowerCase();
   const isTournamentDetailRoute = !!tournamentId;
@@ -142,7 +145,7 @@ export const Layout = () => {
                     </DropdownMenuItem>
                   );
                 })}
-                {(isMedia || isFloor || isAdmin) && (
+                {(isMedia || isFloor || isAdmin || hasClubMediaNavigation) && (
                   <DropdownMenuItem
                     onClick={() => nav("/media")}
                     className={cn("gap-2.5 cursor-pointer", location.pathname === "/media" && "text-primary")}
@@ -384,7 +387,7 @@ export const Layout = () => {
                   Still reachable via Super Admin / direct URL. */}
               {/* Floor sees the MEDIA nav only to reach the photo-upload tab; CMS tabs stay
                   media/admin-only (gated inside MediaCenter), and writes are RLS-gated server-side. */}
-              {(isMedia || isFloor || isAdmin) && (
+              {(isMedia || isFloor || isAdmin || hasClubMediaNavigation) && (
                 <NavLink to="/media" className="px-2.5 py-1.5 rounded-lg border border-[hsl(var(--ds-preassign)_/_0.4)] text-[hsl(var(--ds-preassign))] text-[11px] font-bold tracking-wider hover:bg-[hsl(var(--ds-preassign)_/_0.15)]">
                   MEDIA
                 </NavLink>
@@ -449,9 +452,9 @@ export const Layout = () => {
         </ErrorBoundary>
       </main>
       <DuplicateNameGuard />
-      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && <InstallPWAButton />}
+      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isMediaFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && <InstallPWAButton />}
 
-      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
+      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isMediaFocusRoute && (
       <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {!isInlineRegistrationRoute && <RegisteredBadge />}
         <div className="mx-auto grid h-[68px] max-w-3xl grid-cols-5 items-stretch">
