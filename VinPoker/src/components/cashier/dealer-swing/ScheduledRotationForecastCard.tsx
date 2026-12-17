@@ -27,9 +27,9 @@ const timeFormat = new Intl.DateTimeFormat("vi-VN", {
 });
 const clock = (ms: number) => timeFormat.format(new Date(ms));
 export function ScheduledRotationForecastCard(
-  { clubId, nowMs }: { clubId: string | null; nowMs: number },
+  { clubId, nowMs, inputKey }: { clubId: string | null; nowMs: number; inputKey?: string },
 ) {
-  const read = useScheduledRotationForecast(clubId), data = read.data;
+  const read = useScheduledRotationForecast(clubId, inputKey), data = read.data;
   const tables = useMemo(() => {
     if (!data) return [];
     const group = (rows: ForecastRow[]) => {

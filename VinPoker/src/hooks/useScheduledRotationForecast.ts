@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -100,13 +100,14 @@ const packet = z.object({
 });
 export type ScheduledForecastPacket = z.infer<typeof packet>;
 interface ReadState {
+  revision: number;
   generation: number;
   loading: boolean;
   error: string | null;
   data: ScheduledForecastPacket | null;
 }
 const UNAVAILABLE = "Chưa tải được dự báo. Vui lòng thử lại.";
-export function useScheduledRotationForecast(clubId: string | null) {
+export function useScheduledRotationForecast(clubId: string | null, inputKey = "") {
   const { user, session, loading: authLoading } = useAuth();
   const actorId = user?.id, token = session?.access_token;
   const key = JSON.stringify([
@@ -114,17 +115,19 @@ export function useScheduledRotationForecast(clubId: string | null) {
     sessionReadEpoch(session),
     clubId,
   ]);
-  const scope = useRef({ key, generation: 0 });
+  const scope = useRef({ key, generation: 0, inputKey, revision: 0 });
   if (scope.current.key !== key) {
-    scope.current = { key, generation: scope.current.generation + 1 };
+    scope.current = { key, generation: scope.current.generation + 1, inputKey, revision: 0 };
+  } else if (scope.current.inputKey !== inputKey) {
+    scope.current = { ...scope.current, inputKey, revision: scope.current.revision + 1 };
   }
-  const generation = scope.current.generation;
+  const { generation, revision } = scope.current;
   const pending = useRef<
     | { generation: number; requestId: string; controller: AbortController }
     | null
   >(null);
   const [state, setState] = useState<ReadState>({
-    generation: -1,
+    generation: -1, revision: -1,
     loading: false,
     error: null,
     data: null,
@@ -133,17 +136,17 @@ export function useScheduledRotationForecast(clubId: string | null) {
     if (pending.current?.generation === generation) {
       pending.current.controller.abort();
     }
-  }, [generation]);
+  }, [generation, revision]);
   const available = !!actorId && !!token && !!clubId && !authLoading;
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!available) return;
     pending.current?.controller.abort();
     const requestId = crypto.randomUUID(), controller = new AbortController();
     pending.current = { generation, requestId, controller };
     const current = () =>
-      scope.current.generation === generation &&
+      scope.current.generation === generation && scope.current.revision === revision &&
       pending.current?.requestId === requestId && !controller.signal.aborted;
-    setState({ generation, loading: true, error: null, data: null });
+    setState({ generation, revision, loading: true, error: null, data: null });
     try {
       const { data, error } = await supabase.functions.invoke(
         "scheduled-rotation-forecast",
@@ -165,7 +168,7 @@ export function useScheduledRotationForecast(clubId: string | null) {
         !parsed.success || parsed.data.actorId !== actorId ||
         parsed.data.clubId !== clubId || parsed.data.requestId !== requestId
       ) throw new Error("forecast_scope_invalid");
-      setState({ generation, loading: false, error: null, data: parsed.data });
+      setState({ generation, revision, loading: false, error: null, data: parsed.data });
     } catch (error) {
       if (!current()) return;
       const status = error && typeof error === "object" && "context" in error &&
@@ -173,7 +176,7 @@ export function useScheduledRotationForecast(clubId: string | null) {
         ? error.context.status
         : null;
       setState({
-        generation,
+        generation, revision,
         loading: false,
         data: null,
         error: status === 401 || status === 403
@@ -181,13 +184,21 @@ export function useScheduledRotationForecast(clubId: string | null) {
           : UNAVAILABLE,
       });
     }
-  };
-  const visible = state.generation === generation && available;
+  }, [available, generation, revision, actorId, clubId, token]);
+  const opened = state.generation === generation && available;
+  const visible = opened && state.revision === revision;
+  // Coalesce roster, session and schedule updates. A new auth/club scope needs its own first request.
+  const refreshing = opened && !visible && !state.error;
+  useEffect(() => {
+    if (!refreshing) return;
+    const timer = window.setTimeout(() => void load(), 400);
+    return () => window.clearTimeout(timer);
+  }, [refreshing, load]);
   return {
     available,
     load,
     data: visible ? state.data : null,
-    loading: visible && state.loading,
-    error: visible ? state.error : null,
+    loading: refreshing || (visible && state.loading),
+    error: opened ? state.error : null,
   };
 }

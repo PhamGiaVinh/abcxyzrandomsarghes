@@ -141,4 +141,47 @@ describe("conditional rotation read scope", () => {
     expect(h.result.current.data).toBe(latest);
     expect(latest).not.toBeNull();
   });
+
+  it("refreshes an opened projection once after a burst of floor changes, never across clubs", async () => {
+    vi.useFakeTimers();
+    try {
+      f.invoke.mockImplementation(async (_name, { body }) => ({data: packet(body), error: null}));
+      const h = renderHook(({id, inputs}) => useScheduledRotationForecast(id, inputs),
+        {initialProps: {id: club, inputs: "12 tables"}});
+      h.rerender({id: club, inputs: "late dealer"});
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(f.invoke).not.toHaveBeenCalled();
+      await act(async () => h.result.current.load());
+      const previous = h.result.current.data;
+      expect(previous).not.toBeNull();
+      h.rerender({id: club, inputs: "11 tables"});
+      expect(h.result.current.data).toBeNull();
+      expect(h.result.current.loading).toBe(true);
+      h.rerender({id: club, inputs: "new assignment"});
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(f.invoke).toHaveBeenCalledTimes(2);
+      expect(h.result.current.data?.requestId).not.toBe(previous?.requestId);
+      expect(h.result.current.data?.clubId).toBe(club);
+      h.rerender({id: club, inputs: "another arrival"});
+      h.rerender({id: "other", inputs: "other tables"});
+      h.rerender({id: club, inputs: "another arrival"});
+      await act(async () => vi.advanceTimersByTimeAsync(1000));
+      expect(f.invoke).toHaveBeenCalledTimes(2);
+      expect(h.result.current.data).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+  it("ignores an in-flight response even if the same table list returns", async () => {
+    let finish!: () => void;
+    f.invoke.mockImplementationOnce((_name, {body}) => new Promise(resolve => {
+      finish = () => resolve({data: packet(body), error: null});
+    })).mockImplementation(async (_name, {body}) => ({data: packet(body), error: null}));
+    const h = renderHook((inputs) => useScheduledRotationForecast(club, inputs), {initialProps: "A"});
+    act(() => { void h.result.current.load(); });
+    h.rerender("B");
+    h.rerender("A");
+    await act(async () => finish());
+    expect(h.result.current.data).toBeNull();
+    await waitFor(() => expect(h.result.current.data?.clubId).toBe(club));
+    expect(f.invoke).toHaveBeenCalledTimes(2);
+  });
 });
