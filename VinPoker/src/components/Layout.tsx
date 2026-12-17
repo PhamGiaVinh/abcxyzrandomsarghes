@@ -96,7 +96,8 @@ export const Layout = () => {
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
   const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|reception|club\/admin\/finance)\/?$/.test(location.pathname);
   const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
-  const isTournamentDetailRoute = /^\/tournament\/[^/]+\/?$/.test(location.pathname);
+  const tournamentId = /^\/tournament\/([^/]+)\/?$/i.exec(location.pathname)?.[1]?.toLowerCase();
+  const isTournamentDetailRoute = !!tournamentId;
   const isInlineRegistrationRoute = isTournamentDetailRoute || isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
 
   if (!showShell) return <Outlet />;
@@ -442,7 +443,7 @@ export const Layout = () => {
               : /* A transformed main traps fixed tournament controls behind the mobile nav. */
                 "flex-1 mx-auto w-full max-w-[1400px] px-4 md:px-6 py-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8" + (isTournamentDetailRoute ? "" : " animate-fade-in")}
       >
-        {isInlineRegistrationRoute && <RegisteredBadge placement="inline" showTournamentName={isTournamentDetailRoute} />}
+        {isInlineRegistrationRoute && <RegisteredBadge tournamentId={tournamentId} placement="inline" showTournamentName={isTournamentDetailRoute} />}
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>

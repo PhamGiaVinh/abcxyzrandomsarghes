@@ -168,3 +168,46 @@ it('keeps an open receipt during rotation and clears it on account change',async
  expect(screen.queryByRole('dialog')).toBeNull();
  expect(screen.queryByText(/PRIVATE A TOUR/)).toBeNull();
 });
+
+it.each([
+ {waived:true,amount:510000,display:'510.000'},
+ {waived:false,amount:560000,display:'560.000'},
+])('shows personal payment while waiting for a seat (waiver $waived)',async({waived,amount,display})=>{
+ h.from.mockImplementation((table:string)=>queryFor(table,async()=>({data:table==='tournament_registrations'?[{...registration,used_free_rake:waived}]:[{id:'tour-a',name:'TEST',status:'active'}],error:null})));
+ h.receipt.mockResolvedValue({registration_id:registration.id,status:'pending',payment_state:'paid_waiting_seat',receipt_code:null,total_pay:amount,received_amount:amount,remaining_amount:0});
+ render(<RegisteredBadge/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ const dialog=await screen.findByRole('dialog');
+ await waitFor(()=>expect(dialog).toHaveTextContent('Đã thanh toán cho lượt này'));
+ expect(dialog).toHaveTextContent(display);
+ expect(dialog.textContent?.includes('Đã miễn rake')).toBe(waived);
+});
+it('does not present an amount or waiver for a partial payment',async()=>{
+ h.receipt.mockResolvedValue({registration_id:registration.id,status:'pending',payment_state:'partial',receipt_code:null,total_pay:560000,received_amount:510000,remaining_amount:50000});
+ render(<RegisteredBadge/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ const dialog=await screen.findByRole('dialog');
+ await waitFor(()=>expect(dialog).toHaveTextContent('Hàng chờ đăng ký'));
+ expect(dialog).not.toHaveTextContent(/Đã thanh toán cho lượt này|Đã miễn rake/);
+});
+
+it('scopes the receipt to the open tournament before limiting results and clears it on navigation',async()=>{
+ const filter=vi.fn();
+ h.from.mockImplementation((table:string)=>{
+  const q=queryFor(table,async()=>({data:table==='tournament_registrations'?
+   [{...registration,id:'newer',tournament_id:'tour-b'},registration]:
+   [{id:'tour-a',name:'TEST A',status:'active'},{id:'tour-b',name:'TEST B',status:'active'}],error:null}));
+  const eq=q.eq as (key:string,value:string)=>unknown;
+  q.eq=(key:string,value:string)=>{filter(key,value);return eq(key,value);};
+  return q;
+ });
+ h.receipt.mockResolvedValue({registration_id:'reg-a',status:'pending',payment_state:'paid_waiting_seat',receipt_code:null});
+ const view=render(<RegisteredBadge placement="inline" tournamentId="tour-a" showTournamentName/>);
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg-a'}));
+ expect(filter).toHaveBeenCalledWith('tournament_id','tour-a');
+ expect(h.receipt).not.toHaveBeenCalledWith({registrationId:'newer'});
+ view.rerender(<RegisteredBadge placement="inline" tournamentId="tour-c" showTournamentName/>);
+ await waitFor(()=>expect(filter).toHaveBeenCalledWith('tournament_id','tour-c'));
+ expect(screen.queryByRole('button',{name:'Xem phiếu đăng ký'})).toBeNull();
+ expect(h.receipt).toHaveBeenCalledTimes(1);
+});

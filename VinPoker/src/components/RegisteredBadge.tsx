@@ -1,3 +1,4 @@
+import { formatVND } from '@/lib/format';
 import { useCallback, useEffect, useRef, useState } from "react";
 import {z} from 'zod';
 import { AnimatePresence, motion } from "framer-motion";
@@ -15,6 +16,7 @@ type Registration = {
   id: string;
   status: string;
   tournamentName: string;
+  usedFreeRake: boolean;
 };
 
 const PAYMENT_STATUS_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state']>, string> = {
@@ -36,14 +38,14 @@ const PAYMENT_NOTICE_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state'
  * Mobile entry point for the same server-backed buy-in receipt used by staff.
  * The badge never generates a code or calculates payment/seat state locally.
  */
-export function RegisteredBadge({placement='floating', showTournamentName=false}:{placement?:'floating'|'inline'; showTournamentName?:boolean}) {
+export function RegisteredBadge({placement='floating', showTournamentName=false,tournamentId}:{tournamentId?:string;placement?:'floating'|'inline'; showTournamentName?:boolean}) {
   const { user,loading,authError } = useAuth();
-  return user&&!loading&&!authError?<ActorRegisteredBadge key={user.id} actorId={user.id} placement={placement} showTournamentName={showTournamentName}/>:null;
+  return user&&!loading&&!authError?<ActorRegisteredBadge key={JSON.stringify([user.id,tournamentId])} tournamentId={tournamentId} actorId={user.id} placement={placement} showTournamentName={showTournamentName}/>:null;
 }
 
-const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1)}));
+const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1),used_free_rake:z.boolean().nullish()}));
 const tournamentsSchema=z.array(z.object({id:z.string().min(1),name:z.string().nullable(),status:z.string().min(1)}));
-type ActorBadgeProps = {actorId:string;placement:'floating'|'inline';showTournamentName:boolean};
+type ActorBadgeProps = {tournamentId?:string;actorId:string;placement:'floating'|'inline';showTournamentName:boolean};
 
 function ActorRegisteredBadge(props:ActorBadgeProps) {
   const mobile = useIsMobile();
@@ -53,7 +55,7 @@ function ActorRegisteredBadge(props:ActorBadgeProps) {
   return <VisibleRegisteredBadge {...props} open={open} setOpen={setOpen} />;
 }
 
-function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOpen}:ActorBadgeProps & {
+function VisibleRegisteredBadge({tournamentId,actorId,placement,showTournamentName,open,setOpen}:ActorBadgeProps & {
   open:boolean;setOpen:(open:boolean)=>void;
 }) {
   const [registration, setRegistration] = useState<Registration | null>(null);
@@ -70,16 +72,17 @@ function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOp
     transport.current?.abort();const controller=new AbortController();transport.current=controller;
     try {
     const result=await observeTrackerContextRead((async()=>{
-    const { data,error } = await supabase
+    const query = supabase
       .from("tournament_registrations")
-      .select("id, status, tournament_id")
-      .eq("player_id", actorId)
-      .in("status", ["pending", "confirmed"])
+      .select("id, status, tournament_id, used_free_rake")
+      .eq("player_id", actorId);
+    if (tournamentId) query.eq("tournament_id", tournamentId);
+    const { data,error } = await query.in("status", ["pending", "confirmed"])
       .order("created_at", { ascending: false })
       .limit(8).abortSignal(controller.signal);
     if(error)throw error;
     if(generation!==request.current)throw Error('stale_read');
-    const registrations = registrationsSchema.parse(data);
+    const registrations = registrationsSchema.parse(data).filter(row => !tournamentId || row.tournament_id === tournamentId);
     if (!registrations.length) {
       return null;
     }
@@ -100,13 +103,14 @@ function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOp
     return {
       id: active.id,
       status: active.status,
+      usedFreeRake: active.used_free_rake === true,
       tournamentName: tournamentById.get(active.tournament_id)?.name ?? "Giải đấu",
     };
     })());
     if(generation===request.current){setReceipt(null);setReceiptError(null);setRegistration(result);setRegistrationError(null);}
     }catch{if(generation===request.current)setRegistrationError('Không tải được đăng ký. Chưa xác minh được trạng thái giải.');}
     finally{controller.abort();if(transport.current===controller)transport.current=null;}
-  }, [actorId]);
+  }, [actorId,tournamentId]);
 
   useEffect(() => {
     void fetchRegistration();
@@ -145,6 +149,10 @@ function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOp
     ? toSeatReceiptData(receipt)
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
+  const paidAmount = paymentState === "paid_waiting_seat" && receipt?.registration_id === registration.id
+    && receipt.remaining_amount === 0 && receipt.received_amount === receipt.total_pay
+    && Number.isSafeInteger(receipt.received_amount) && (receipt.received_amount ?? 0) > 0
+    ? receipt.received_amount : null;
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
   const pendingRequest = isPendingRegistrationRequest(receipt);
   const registrationLabel = receiptLoading ? "Đang xác minh đăng ký"
@@ -185,6 +193,13 @@ function VisibleRegisteredBadge({actorId,placement,showTournamentName,open,setOp
               <span className="inline-flex rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                 {registrationLabel}
               </span>
+              {paidAmount != null && !receiptLoading && !receiptError && (
+                <div className="space-y-1 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">Đã thanh toán cho lượt này</p>
+                  <p className="text-lg font-semibold tabular-nums">{formatVND(paidAmount)}</p>
+                  {registration.usedFreeRake && <p className="text-primary">Đã miễn rake</p>}
+                </div>
+              )}
               {receiptLoading ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Đang tải phiếu...</div>
               ) : receiptError ? <div role="alert" className="rounded-lg border border-warning/40 p-3 text-sm text-warning">
