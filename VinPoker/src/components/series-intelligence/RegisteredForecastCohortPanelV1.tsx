@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/hooks/useAuth";
@@ -47,22 +47,57 @@ export function RegisteredForecastCohortPanelV1({ clubId }: { clubId: string | n
     }).finally(() => clearTimeout(timer));
     return () => { active = false; controller.abort(); clearTimeout(timer); };
   }, [scope, enabled, request, clubId, user?.id]);
-  useEffect(() => {
+  const [concealed, setConcealed] = useState(false);
+  useLayoutEffect(() => {
     if (!enabled || visible?.phase !== "ready" || !visible.value) return;
-    const value = visible.value, controller = new AbortController(); let active = true;
-    const stop = startLiveReportRefresh(async () => {
-      try {
-        const current = await isRegisteredCohortStillCurrentV1(value, clubId, user.id, controller.signal);
-        if (!current && active && !controller.signal.aborted) setState(s => ({ ...s, phase: "error", value: null }));
-      } catch {
-        if (active && !controller.signal.aborted) setState(s => ({ ...s, phase: "error", value: null }));
-      }
-    }, 4_000);
-    return () => { active = false; controller.abort(); stop(); };
+    const value = visible.value;
+    let stop: (() => void) | undefined;
+    let controller: AbortController | undefined;
+    const monitor = (verifyFirst: boolean) => {
+      controller?.abort();
+      stop?.();
+      setConcealed(verifyFirst);
+      if (document.visibilityState === "hidden") return;
+      const current = new AbortController();
+      controller = current;
+      const invalidate = () => {
+        if (!current.signal.aborted) {
+          current.abort();
+          setState(s => s.value === value ? { ...s, phase: "error", value: null } : s);
+        }
+      };
+      stop = startLiveReportRefresh(async () => {
+        if (current.signal.aborted) return;
+        const timer = window.setTimeout(invalidate, 30_000);
+        const clear = () => window.clearTimeout(timer);
+        current.signal.addEventListener("abort", clear, { once: true });
+        try {
+          const valid = await isRegisteredCohortStillCurrentV1(value, clubId, user.id, current.signal);
+          if (!valid) invalidate();
+          else if (!current.signal.aborted) setConcealed(false);
+        } catch {
+          invalidate();
+        } finally {
+          current.signal.removeEventListener("abort", clear);
+          clear();
+        }
+      }, 4_000);
+    };
+    const recheck = () => monitor(true);
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) recheck(); };
+    document.addEventListener("visibilitychange", recheck);
+    window.addEventListener("pageshow", restore);
+    monitor(document.visibilityState === "hidden");
+    return () => {
+      controller?.abort();
+      stop?.();
+      document.removeEventListener("visibilitychange", recheck);
+      window.removeEventListener("pageshow", restore);
+    };
   }, [scope, enabled, visible?.phase, visible?.value, clubId, user?.id]);
   if (!enabled) return null;
   const report = visible?.value?.report;
-  return <section className="space-y-3 rounded-md border border-border p-3" aria-label="Đối chiếu theo nhóm đã đăng ký" data-testid="registered-cohort-v1" data-policy-hash={report?.policyHash}>
+  return <section className="space-y-3 rounded-md border border-border p-3" aria-label="Đối chiếu theo nhóm đã đăng ký" data-testid="registered-cohort-v1" data-policy-hash={concealed ? undefined : report?.policyHash}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="text-sm font-medium">Đối chiếu theo nhóm</h3>
       <Button size="sm" variant="outline" disabled={busy} onClick={() => setRequest(old => ({ scope, sequence: old.sequence + 1 }))}>Đối chiếu nhóm đã đăng ký</Button>
@@ -70,7 +105,8 @@ export function RegisteredForecastCohortPanelV1({ clubId }: { clubId: string | n
     <p className="text-xs text-muted-foreground">Chọn dự báo đăng ký đầu tiên trước khi đọc kết quả, theo CLB, thể thức, mốc và phiên bản mô hình. Chỉ tham khảo; không tự nâng mô hình hoặc quyết định tiền.</p>
     {busy && <p role="status" className="text-sm text-muted-foreground">Đang xác minh toàn bộ nguồn{visible?.total ? ` · ${visible.checked}/${visible.total} snapshot` : ""}…</p>}
     {visible?.phase === "error" && <p role="status" className="text-sm text-destructive">Quyền hoặc nguồn dữ liệu chưa được xác minh, hoặc đã thay đổi. Chưa có kết luận; hãy đối chiếu lại.</p>}
-    {report && <>
+    {concealed && report && <p role="status">Đang xác minh lại quyền và nguồn dữ liệu…</p>}
+    {!concealed && report && <>
       <p className="text-xs text-muted-foreground">Đối chiếu lúc {new Date(visible.value.checkedAt).toLocaleString("vi-VN")}. Khi nguồn hoặc quyền thay đổi, kết quả này sẽ được ẩn để kiểm tra lại.</p>
       <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
         <div><dt className="text-muted-foreground">Snapshot đã kiểm</dt><dd>{report.snapshotRows}</dd></div>
@@ -102,6 +138,8 @@ export function RegisteredForecastCohortPanelV1({ clubId }: { clubId: string | n
         <p className="text-xs text-muted-foreground">Cần ít nhất 20 giải trong nhóm chấm và 5 giải mỗi nhóm bảo vệ, cùng điều kiện không hồi quy. Không suy rộng kết quả ra ngoài các cặp đã quan sát.</p>
         <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">Phiên bản và nguồn</summary><dl className="mt-2 space-y-1 break-all">
           <div><dt>CLB</dt><dd>{group.config.clubId}</dd></div><div><dt>Mô hình</dt><dd>{group.config.engineVersion}</dd></div>
+          <div><dt>Mã bộ dự báo</dt><dd>{group.config.predictorId}</dd></div>
+          <div><dt>Phiên bản dữ liệu đầu vào</dt><dd>{group.config.featureSchemaVersion}</dd></div>
           <div><dt>Phiên bản source</dt><dd>{group.config.codeSha}</dd></div><div><dt>Cấu hình</dt><dd>{group.config.modelConfigHash}</dd></div>
           <div><dt>Snapshot đầu tiên</dt><dd>{group.snapshotIds.join(", ")}</dd></div>
         </dl></details>
