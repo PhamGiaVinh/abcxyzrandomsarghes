@@ -189,6 +189,7 @@ function SettlementSession({actorId}:{actorId:string}) {
                     {r.bt_status === "matched" && <Badge variant="outline" className="text-success border-success/40">đã khớp</Badge>}
                     {r.bt_status === "ignored" && <Badge variant="outline" className="text-muted-foreground">đã bỏ qua</Badge>}
                   </div>
+                  <div className="text-xs text-muted-foreground">Mã khoản ngân hàng: <code className="select-all break-all">{r.bank_transaction_id}</code></div>
                   <div className="text-xs text-muted-foreground truncate">{r.content ?? "—"}</div>
                   <div className="text-xs text-muted-foreground">{r.club_name ?? "—"} · {formatDateTime(r.occurred_at ?? r.created_at)}</div>
 

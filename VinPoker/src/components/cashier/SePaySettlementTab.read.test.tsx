@@ -306,3 +306,16 @@ it.each([{content:{invalid:true}},{occurred_at:'not-a-date'},{settlement_created
  expect(screen.queryByRole('button',{name:'Xác nhận'})).not.toBeInTheDocument();
  expect(rpc.mock.calls.every(call=>call[0]==='sepay_cashier_settlement_worklist')).toBe(true);
 });
+it('distinguishes equal unmatched transfers by the bank IDs shown in tour issues',async()=>{
+ const row={club_id:'club-a',created_at:'2026-10-21T00:00:00Z',bt_status:'unmatched',reg_match_count:0,registration_id:null,amount:510000,reg_total_pay:null,amount_delta:null};
+ const transfers=['00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000022'];
+ rpc.mockReturnValue(query(Promise.resolve({data:transfers.map((bank_transaction_id,i)=>({...row,bank_transaction_id,content:'TEST memo '+i})),error:null})));
+ render(<SePaySettlementTab clubIds={['club-a']}/>);
+ for(const [i,id] of transfers.entries()){
+  const code=await screen.findByText(id);
+  expect(code).toBeVisible();
+  expect(code.parentElement).toHaveTextContent('Mã khoản ngân hàng');
+  expect(code.parentElement?.parentElement).toHaveTextContent('TEST memo '+i);
+ }
+ expect(rpc.mock.calls.every(([name])=>name==='sepay_cashier_settlement_worklist')).toBe(true);
+});
