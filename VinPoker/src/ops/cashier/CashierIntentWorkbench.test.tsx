@@ -186,3 +186,13 @@ it('marks an expired accepted reference for review only',async()=>{
  expect(row).toHaveTextContent('Báo giá đã hết hạn');
  expect(row).toHaveTextContent('đối soát');
 });
+it('flags an expired unaccepted quote in the waiting list without offering cash collection',async()=>{
+ const quote={...receipt,status:'open',accepted:false,received:0,net_received:0,unallocated:0,expires_at:'2000-01-01T00:00:00Z'};
+ mock.rpc.mockImplementation(()=>response({...result,rows:[{...result.rows[0],receipt:quote}]}));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour} cashEnabled onReceiveCash={vi.fn()}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Báo giá và tiền nhận trước'}));
+ const row=(await screen.findByText(receipt.reference_code)).closest('article');
+ expect(row).toHaveTextContent('Khách chưa đồng ý báo giá');
+ expect(row).toHaveTextContent('Báo giá đã hết hạn');
+ expect(row?.querySelector('input[inputmode="numeric"]')).toBeNull();
+});
