@@ -34,14 +34,14 @@ const PAYMENT_NOTICE_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state'
  * Mobile entry point for the same server-backed buy-in receipt used by staff.
  * The badge never generates a code or calculates payment/seat state locally.
  */
-export function RegisteredBadge({placement='floating'}:{placement?:'floating'|'inline'}) {
+export function RegisteredBadge({placement='floating',tournamentId}:{tournamentId?:string;placement?:'floating'|'inline'}) {
   const { user,loading,authError } = useAuth();
-  return user&&!loading&&!authError?<ActorRegisteredBadge key={user.id} actorId={user.id} placement={placement}/>:null;
+  return user&&!loading&&!authError?<ActorRegisteredBadge key={JSON.stringify([user.id,tournamentId])} actorId={user.id} tournamentId={tournamentId} placement={placement}/>:null;
 }
 
 const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1)}));
 const tournamentsSchema=z.array(z.object({id:z.string().min(1),name:z.string().nullable(),status:z.string().min(1)}));
-function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'floating'|'inline'}){
+function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;tournamentId?:string;placement:'floating'|'inline'}){
   const [registration, setRegistration] = useState<Registration | null>(null);
   const [open, setOpen] = useState(false);
   const [receipt, setReceipt] = useState<BuyinReceiptSnapshot | null>(null);
@@ -57,16 +57,17 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     transport.current?.abort();const controller=new AbortController();transport.current=controller;
     try {
     const result=await observeTrackerContextRead((async()=>{
-    const { data,error } = await supabase
+    const query = supabase
       .from("tournament_registrations")
       .select("id, status, tournament_id")
-      .eq("player_id", actorId)
-      .in("status", ["pending", "confirmed"])
+      .eq("player_id", actorId);
+    if (tournamentId) query.eq("tournament_id", tournamentId);
+    const { data,error } = await query.in("status", ["pending", "confirmed"])
       .order("created_at", { ascending: false })
       .limit(8).abortSignal(controller.signal);
     if(error)throw error;
     if(generation!==request.current)throw Error('stale_read');
-    const registrations = registrationsSchema.parse(data);
+    const registrations = registrationsSchema.parse(data).filter(row => !tournamentId || row.tournament_id === tournamentId);
     if (!registrations.length) {
       return null;
     }
@@ -93,7 +94,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     if(generation===request.current){setReceipt(null);setReceiptError(null);setRegistration(result);setRegistrationError(null);}
     }catch{if(generation===request.current)setRegistrationError('Không tải được đăng ký. Chưa xác minh được trạng thái giải.');}
     finally{controller.abort();if(transport.current===controller)transport.current=null;}
-  }, [actorId]);
+  }, [actorId,tournamentId]);
 
   useEffect(() => {
     const refresh = () => {

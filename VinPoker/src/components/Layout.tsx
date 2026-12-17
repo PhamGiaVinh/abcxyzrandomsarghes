@@ -95,7 +95,8 @@ export const Layout = () => {
   const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|club\/admin\/finance)\/?$/.test(location.pathname);
   const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
   const isInlineRegistrationRoute = isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
-  const isTournamentDetailRoute = /^\/tournament\/[^/]+\/?$/.test(location.pathname);
+  const tournamentId = /^\/tournament\/([^/]+)\/?$/i.exec(location.pathname)?.[1]?.toLowerCase();
+  const isTournamentDetailRoute = !!tournamentId;
 
   if (!showShell) return <Outlet />;
 
@@ -444,7 +445,7 @@ export const Layout = () => {
 
       {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
       <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        {!isInlineRegistrationRoute && <RegisteredBadge />}
+        {!isInlineRegistrationRoute && <RegisteredBadge tournamentId={tournamentId} />}
         <div className="mx-auto grid h-[68px] max-w-3xl grid-cols-5 items-stretch">
           {mobileTabsData.slice(0, 2).map((tab) => (
             <NavLink

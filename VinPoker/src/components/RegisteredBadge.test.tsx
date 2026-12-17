@@ -147,3 +147,27 @@ it('drops a late cashier handoff receipt on cached page restore',async()=>{
  expect(screen.queryByText('Đã đăng ký')).toBeNull();
  expect(h.receipt).toHaveBeenCalledTimes(2);
 });
+
+it('rejects delayed paid receipts after a tournament switch and scopes before the limit',async()=>{
+ const calls:string[]=[];
+ const newer={...registration,id:'reg-b',tournament_id:'tour-b'};
+ h.from.mockImplementation((table:string)=>{
+  const q=queryFor(table,async()=>({data:table==='tournament_registrations'?[newer,registration]:[
+   {id:'tour-a',name:'A',status:'active'},{id:'tour-b',name:'B',status:'active'}
+  ],error:null}));
+  const eq=q.eq as (key:string,value:string)=>unknown;
+  q.eq=(key:string,value:string)=>{if(key==='tournament_id')calls.push(value);return eq(key,value);};
+  q.limit=()=>{calls.push('limit');return q;};
+  return q;
+ });
+ let finish!:(v:unknown)=>void;
+ h.receipt.mockReturnValueOnce(new Promise(r=>{finish=r;})).mockResolvedValue({registration_id:'reg-b',status:'pending',payment_state:'partial',receipt_code:null});
+ const view=render(<RegisteredBadge tournamentId="tour-a"/>);
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg-a'}));
+ view.rerender(<RegisteredBadge tournamentId="tour-b"/>);
+ await screen.findByText('Hàng chờ đăng ký');
+ await act(async()=>finish({registration_id:'reg-a',status:'pending',payment_state:'paid_waiting_seat',receipt_code:null}));
+ expect(calls).toEqual(['tour-a','limit','tour-b','limit']);
+ expect(h.receipt).toHaveBeenLastCalledWith({registrationId:'reg-b'});
+ expect(screen.queryByText('Đã đăng ký')).toBeNull();
+});
