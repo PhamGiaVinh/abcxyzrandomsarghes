@@ -1,3 +1,4 @@
+import { formatVND } from '@/lib/format';
 import { useCallback, useEffect, useRef, useState } from "react";
 import {z} from 'zod';
 import { AnimatePresence, motion } from "framer-motion";
@@ -13,6 +14,7 @@ type Registration = {
   id: string;
   status: string;
   tournamentName: string;
+  usedFreeRake: boolean;
 };
 
 const PAYMENT_STATUS_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state']>, string> = {
@@ -34,14 +36,14 @@ const PAYMENT_NOTICE_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state'
  * Mobile entry point for the same server-backed buy-in receipt used by staff.
  * The badge never generates a code or calculates payment/seat state locally.
  */
-export function RegisteredBadge({placement='floating'}:{placement?:'floating'|'inline'}) {
+export function RegisteredBadge({placement='floating',tournamentId}:{tournamentId?:string;placement?:'floating'|'inline'}) {
   const { user,loading,authError } = useAuth();
-  return user&&!loading&&!authError?<ActorRegisteredBadge key={user.id} actorId={user.id} placement={placement}/>:null;
+  return user&&!loading&&!authError?<ActorRegisteredBadge key={JSON.stringify([user.id,tournamentId])} actorId={user.id} tournamentId={tournamentId} placement={placement}/>:null;
 }
 
-const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1)}));
+const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1),used_free_rake:z.boolean().nullish()}));
 const tournamentsSchema=z.array(z.object({id:z.string().min(1),name:z.string().nullable(),status:z.string().min(1)}));
-function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'floating'|'inline'}){
+function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;tournamentId?:string;placement:'floating'|'inline'}){
   const [registration, setRegistration] = useState<Registration | null>(null);
   const [open, setOpen] = useState(false);
   const [receipt, setReceipt] = useState<BuyinReceiptSnapshot | null>(null);
@@ -57,16 +59,17 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     transport.current?.abort();const controller=new AbortController();transport.current=controller;
     try {
     const result=await observeTrackerContextRead((async()=>{
-    const { data,error } = await supabase
+    const query = supabase
       .from("tournament_registrations")
-      .select("id, status, tournament_id")
-      .eq("player_id", actorId)
-      .in("status", ["pending", "confirmed"])
+      .select("id, status, tournament_id, used_free_rake")
+      .eq("player_id", actorId);
+    if (tournamentId) query.eq("tournament_id", tournamentId);
+    const { data,error } = await query.in("status", ["pending", "confirmed"])
       .order("created_at", { ascending: false })
       .limit(8).abortSignal(controller.signal);
     if(error)throw error;
     if(generation!==request.current)throw Error('stale_read');
-    const registrations = registrationsSchema.parse(data);
+    const registrations = registrationsSchema.parse(data).filter(row => !tournamentId || row.tournament_id === tournamentId);
     if (!registrations.length) {
       return null;
     }
@@ -87,19 +90,43 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     return {
       id: active.id,
       status: active.status,
+      usedFreeRake: active.used_free_rake === true,
       tournamentName: tournamentById.get(active.tournament_id)?.name ?? "Giải đấu",
     };
     })());
     if(generation===request.current){setReceipt(null);setReceiptError(null);setRegistration(result);setRegistrationError(null);}
     }catch{if(generation===request.current)setRegistrationError('Không tải được đăng ký. Chưa xác minh được trạng thái giải.');}
     finally{controller.abort();if(transport.current===controller)transport.current=null;}
-  }, [actorId]);
+  }, [actorId,tournamentId]);
 
   useEffect(() => {
-    void fetchRegistration();
-    const onRegistrationChange = () => { void fetchRegistration(); };
-    window.addEventListener("vinpoker:registration-changed", onRegistrationChange);
-    return () => {invalidateRegistrationRead();window.removeEventListener("vinpoker:registration-changed", onRegistrationChange);};
+    const refresh = () => {
+      if (document.visibilityState !== "hidden") void fetchRegistration();
+    };
+    const retire = () => {
+      invalidateRegistrationRead();
+      setRegistration(null);
+      setRegistrationError(null);
+      setReceipt(null);
+      setOpen(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") retire();
+      else refresh();
+    };
+    const onRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) { retire(); refresh(); }
+    };
+    refresh();
+    window.addEventListener("vinpoker:registration-changed", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onRestore);
+    return () => {
+      invalidateRegistrationRead();
+      window.removeEventListener("vinpoker:registration-changed", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onRestore);
+    };
   }, [fetchRegistration,invalidateRegistrationRead]);
 
   useEffect(() => {
@@ -115,14 +142,26 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     setReceipt(null);setReceiptError(null);
     void fetchBuyinReceipt({ registrationId }).then((snapshot) => {
       if (!current) return;
-      setReceipt(snapshot);
-      setReceiptError(snapshot?null:'Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');
+      const matched = snapshot?.registration_id && snapshot.registration_id !== registrationId ? null : snapshot;
+      setReceipt(matched);
+      setReceiptError(matched?null:'Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');
       setReceiptLoading(false);
     }).catch(()=>{if(current){setReceiptLoading(false);setReceiptError('Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');}});
     return () => { current = false; };
   }, [registration,receiptRetry]);
 
-  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
+  // Cashier payments happen in a separate session. Re-read the registration too
+  // so a newly committed waiver and its receipt stay in the same refresh cycle.
+  useEffect(() => {
+    if (!open || registrationError || receiptLoading || receiptError || receipt?.status !== "pending"
+      || (receipt.payment_state !== "partial" && receipt.payment_state !== "unverified")) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible") void fetchRegistration();
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [open, registrationError, receiptLoading, receiptError, receipt, fetchRegistration]);
+
+  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
     <p>{registrationError}</p><button type="button" className="mt-2 underline" onClick={()=>void fetchRegistration()}>Thử tải lại đăng ký</button>
   </div>;
 
@@ -132,6 +171,16 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     ? toSeatReceiptData(receipt)
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
+  const paidAmount = paymentState === "paid_waiting_seat" && receipt?.registration_id === registration.id
+    && receipt.remaining_amount === 0 && receipt.received_amount === receipt.total_pay
+    && Number.isSafeInteger(receipt.received_amount) && (receipt.received_amount ?? 0) > 0
+    ? receipt.received_amount : null;
+  const partial = receipt?.payment_state === "partial" && receipt.status === "pending"
+    && receipt.registration_id === registration.id && receipt.receipt_code === null
+    && receipt.received_amount != null && receipt.received_amount > 0 && Number.isSafeInteger(receipt.received_amount)
+    && receipt.remaining_amount != null && receipt.remaining_amount > 0 && Number.isSafeInteger(receipt.remaining_amount)
+    && Number.isSafeInteger(receipt.total_pay) && receipt.received_amount + receipt.remaining_amount === receipt.total_pay
+    ? { received: receipt.received_amount, remaining: receipt.remaining_amount } : null;
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
   // A pending request can exist before the first movement. Keep payment unverified in the dialog.
   const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
@@ -145,12 +194,18 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
         <motion.button
           key="reg-pill"
           type="button"
-          onClick={() => { setOpen(true);setReceiptRetry(value=>value+1); }}
+          onClick={() => {
+            setReceipt(null);
+            setReceiptLoading(true);
+            setReceiptError(null);
+            setOpen(true);
+            setReceiptRetry(value=>value+1);
+          }}
           initial={{ opacity: 0, y: 8, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.9 }}
           transition={{ type: "spring", stiffness: 420, damping: 26 }}
-          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
+          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit min-h-11 z-50 flex'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
           aria-label="Xem phiếu đăng ký"
         >
           {paid ? <BadgeCheck className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />} {registrationLabel}
@@ -181,6 +236,29 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
                 <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-warning">
                   <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
                   <p className="text-sm">{PAYMENT_NOTICE_VI[paymentState]}</p>
+                </div>
+              )}
+              {(pendingRequest || partial) && !receiptLoading && !receiptError && receipt?.registration_id === registration.id
+                && receipt.total_pay != null && Number.isSafeInteger(receipt.total_pay) && (
+                <div className="space-y-1 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">Tổng phí đã chốt khi đăng ký</p>
+                  <p className="text-lg font-semibold tabular-nums">{formatVND(receipt.total_pay)}</p>
+                  {partial && (
+                    <dl className="space-y-1 tabular-nums">
+                      <div className="flex flex-wrap justify-between gap-x-2"><dt>Đã nhận</dt><dd>{formatVND(partial.received)}</dd></div>
+                      <div className="flex flex-wrap justify-between gap-x-2 font-semibold"><dt>Còn thiếu</dt><dd>{formatVND(partial.remaining)}</dd></div>
+                    </dl>
+                  )}
+                  {receipt.reference_code && (
+                    <p>Mã tra cứu tại quầy <code className="select-all break-all">{receipt.reference_code}</code></p>
+                  )}
+                </div>
+              )}
+              {paidAmount != null && !receiptLoading && !receiptError && (
+                <div className="space-y-1 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">Đã thanh toán cho lượt này</p>
+                  <p className="text-lg font-semibold tabular-nums">{formatVND(paidAmount)}</p>
+                  {registration.usedFreeRake && <p className="text-primary">Đã miễn rake</p>}
                 </div>
               )}
             </div>
