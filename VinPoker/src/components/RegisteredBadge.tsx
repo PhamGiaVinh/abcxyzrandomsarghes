@@ -96,10 +96,33 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
   }, [actorId]);
 
   useEffect(() => {
-    void fetchRegistration();
-    const onRegistrationChange = () => { void fetchRegistration(); };
-    window.addEventListener("vinpoker:registration-changed", onRegistrationChange);
-    return () => {invalidateRegistrationRead();window.removeEventListener("vinpoker:registration-changed", onRegistrationChange);};
+    const refresh = () => {
+      if (document.visibilityState !== "hidden") void fetchRegistration();
+    };
+    const retire = () => {
+      invalidateRegistrationRead();
+      setRegistration(null);
+      setRegistrationError(null);
+      setReceipt(null);
+      setOpen(false);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") retire();
+      else refresh();
+    };
+    const onRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) { retire(); refresh(); }
+    };
+    refresh();
+    window.addEventListener("vinpoker:registration-changed", refresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pageshow", onRestore);
+    return () => {
+      invalidateRegistrationRead();
+      window.removeEventListener("vinpoker:registration-changed", refresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pageshow", onRestore);
+    };
   }, [fetchRegistration,invalidateRegistrationRead]);
 
   useEffect(() => {
@@ -122,7 +145,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     return () => { current = false; };
   }, [registration,receiptRetry]);
 
-  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
+  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
     <p>{registrationError}</p><button type="button" className="mt-2 underline" onClick={()=>void fetchRegistration()}>Thử tải lại đăng ký</button>
   </div>;
 
@@ -145,12 +168,18 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
         <motion.button
           key="reg-pill"
           type="button"
-          onClick={() => { setOpen(true);setReceiptRetry(value=>value+1); }}
+          onClick={() => {
+            setReceipt(null);
+            setReceiptLoading(true);
+            setReceiptError(null);
+            setOpen(true);
+            setReceiptRetry(value=>value+1);
+          }}
           initial={{ opacity: 0, y: 8, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.9 }}
           transition={{ type: "spring", stiffness: 420, damping: 26 }}
-          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(72px+env(safe-area-inset-bottom))] left-1/2 z-50 flex -translate-x-1/2'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
+          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit min-h-11 z-50 flex'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
           aria-label="Xem phiếu đăng ký"
         >
           {paid ? <BadgeCheck className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />} {registrationLabel}

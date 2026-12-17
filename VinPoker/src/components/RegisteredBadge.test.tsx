@@ -115,3 +115,35 @@ it('bounds a hung registration read and aborts the SDK transport',async()=>{
  render(<RegisteredBadge/>);await act(async()=>{await vi.advanceTimersByTimeAsync(10001);});
  expect(screen.getByRole('alert')).toHaveTextContent('Không tải được');expect(signals).toHaveLength(1);expect(signals[0].aborted).toBe(true);
 });
+
+it('refreshes a cashier handoff when the player returns without reopening the receipt', async () => {
+ const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ const receipt={registration_id:'reg-a',status:'pending',receipt_code:null,total_pay:12000};
+ try {
+  h.receipt.mockResolvedValueOnce({...receipt,payment_state:'partial',received_amount:4000,remaining_amount:8000})
+    .mockResolvedValue({...receipt,payment_state:'paid_waiting_seat',received_amount:12000,remaining_amount:0});
+  render(<RegisteredBadge/>);
+  await screen.findByText('Hàng chờ đăng ký');
+  visibility.mockReturnValue('hidden');
+  fireEvent(document,new Event('visibilitychange'));
+  fireEvent(window,new Event('vinpoker:registration-changed'));
+  expect(screen.queryByRole('button',{name:'Xem phiếu đăng ký'})).toBeNull();
+  expect(h.receipt).toHaveBeenCalledTimes(1);
+  visibility.mockReturnValue('visible');
+  fireEvent(document,new Event('visibilitychange'));
+  await screen.findByText('Đã đăng ký');
+  expect(h.receipt).toHaveBeenCalledTimes(2);
+  expect(h.receipt).toHaveBeenLastCalledWith({registrationId:'reg-a'});
+ } finally {visibility.mockRestore();}
+});
+it('drops a late cashier handoff receipt on cached page restore',async()=>{
+ let old!:(v:unknown)=>void;
+ h.receipt.mockReturnValueOnce(new Promise(r=>{old=r;})).mockResolvedValue({registration_id:'reg-a',status:'pending',payment_state:'partial',receipt_code:null});
+ render(<RegisteredBadge/>);
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledTimes(1));
+ fireEvent(window,new PageTransitionEvent('pageshow',{persisted:true}));
+ await screen.findByText('Hàng chờ đăng ký');
+ await act(async()=>old({registration_id:'reg-a',status:'pending',payment_state:'paid_waiting_seat',receipt_code:null}));
+ expect(screen.queryByText('Đã đăng ký')).toBeNull();
+ expect(h.receipt).toHaveBeenCalledTimes(2);
+});
