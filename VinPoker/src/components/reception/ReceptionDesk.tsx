@@ -46,10 +46,11 @@ function Desk({requestedClub}:{requestedClub?:string}){
  useEffect(()=>{
   if(!club||scopeError)return;
   let generation=0;
+  const conceal=()=>{generation++;setChecking(true);};
   const recheck=async()=>{
    const current=++generation;
    setChecking(true);
-   if(document.hidden)return;
+   if(document.hidden||!navigator.onLine)return;
    try{
     const allowed=await readScope();
     if(current!==generation)return;
@@ -63,10 +64,15 @@ function Desk({requestedClub}:{requestedClub?:string}){
     setClub('');setClubs(null);setScopeError(true);
    }
   };
+  if(!navigator.onLine||document.hidden)conceal();
+  window.addEventListener('offline',conceal);
+  window.addEventListener('online',recheck);
   window.addEventListener('focus',recheck);
   document.addEventListener('visibilitychange',recheck);
   return ()=>{
    generation++;
+   window.removeEventListener('offline',conceal);
+   window.removeEventListener('online',recheck);
    window.removeEventListener('focus',recheck);
    document.removeEventListener('visibilitychange',recheck);
   };
