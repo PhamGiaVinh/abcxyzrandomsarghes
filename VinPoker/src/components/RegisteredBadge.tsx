@@ -193,6 +193,16 @@ function VisibleRegisteredBadge({tournamentId,actorId,placement,showTournamentNa
               <span className="inline-flex rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                 {registrationLabel}
               </span>
+              {pendingRequest && !receiptLoading && !receiptError && receipt?.registration_id === registration.id
+                && receipt.total_pay != null && Number.isSafeInteger(receipt.total_pay) && (
+                <div className="space-y-1 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">Tổng phí đã chốt khi đăng ký</p>
+                  <p className="text-lg font-semibold tabular-nums">{formatVND(receipt.total_pay)}</p>
+                  {receipt.reference_code && (
+                    <p>Mã tra cứu tại quầy <code className="select-all break-all">{receipt.reference_code}</code></p>
+                  )}
+                </div>
+              )}
               {paidAmount != null && !receiptLoading && !receiptError && (
                 <div className="space-y-1 rounded-lg border p-3 text-sm">
                   <p className="text-muted-foreground">Đã thanh toán cho lượt này</p>
