@@ -295,6 +295,24 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
     error: scheduleError,
     refetch: refetchSchedule,
   } = useRotationSchedule(filteredClubIds);
+  // Floor may close a session without a published attendance event. Reconcile
+  // related reads only when the verified session set changes within this club.
+  const previousSessions = useRef<{ club: string; key: string } | null>(null);
+  useEffect(() => {
+    if (!activeClubId || authLoading) {
+      previousSessions.current = null;
+      return;
+    }
+    if (tablesLoading || tablesError || !tables) return;
+    const key = JSON.stringify(tables.map(t => [t.id, t.table_session_id, t.status]).sort());
+    const previous = previousSessions.current;
+    previousSessions.current = { club: activeClubId, key };
+    if (previous?.club !== activeClubId || previous.key === key) return;
+    void refetchDealers();
+    void refetchAssignments();
+    void refetchSchedule();
+  }, [activeClubId, authLoading, tables, tablesLoading, tablesError, refetchDealers, refetchAssignments, refetchSchedule]);
+
   // Only an invalidation key. Forecast inputs and eligibility are read again by the server.
   const forecastInputKey = useMemo(() => JSON.stringify([
     (dealers ?? []).map(d => [d.id, d.current_state, d.check_in_time, d.check_out_time, d.last_released_at, d.priority_break_flag]).sort(),
