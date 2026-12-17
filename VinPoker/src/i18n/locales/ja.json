@@ -2576,6 +2576,7 @@
     "quoteDiscounted": "レーキ免除適用時",
     "quoteDiscountRule": "レーキ免除はバイインの全額入金時に決定します。この見積もりは免除枠や座席を確保しません。",
     "quoteUnverified": "状態を確認できません。古い情報で送金せず、更新するか同じ操作を再試行してください。",
+    "quoteReviewReference": "照合専用の番号です。この番号で送金しないでください。",
     "quoteNeedsReview": "見積もりが期限切れか確認が必要です。支払い前に会計担当へご連絡ください。",
     "quoteRefunded": "返金を記録しました。適用残額は以下のとおりです。",
     "quoteApplied": "バイインへの適用残額",

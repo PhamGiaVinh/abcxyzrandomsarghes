@@ -2854,6 +2854,7 @@
     "quoteDiscounted": "Nếu được miễn rake",
     "quoteDiscountRule": "Suất miễn rake được xét khi buy-in đủ tiền. Báo giá chưa giữ suất miễn rake hoặc chỗ ngồi.",
     "quoteUnverified": "Chưa xác minh được trạng thái. Không chuyển tiền theo thông tin cũ. Làm mới hoặc thử lại đúng thao tác.",
+    "quoteReviewReference": "Mã chỉ dùng để đối soát. Không chuyển tiền theo mã này.",
     "quoteNeedsReview": "Báo giá hết hạn hoặc cần kiểm tra. Liên hệ thu ngân trước khi thanh toán.",
     "quoteRefunded": "Đã ghi nhận hoàn tiền. Số còn áp dụng được hiển thị bên dưới.",
     "quoteApplied": "Còn áp dụng cho buy-in",

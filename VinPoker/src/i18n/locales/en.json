@@ -2854,6 +2854,7 @@
     "quoteDiscounted": "If rake waiver is awarded",
     "quoteDiscountRule": "The waiver is decided when the buy-in is fully funded. This quote reserves neither a waiver nor a seat.",
     "quoteUnverified": "Status could not be verified. Do not transfer using old details. Refresh or retry the same action.",
+    "quoteReviewReference": "For payment review only. Do not send money using this reference.",
     "quoteNeedsReview": "This quote expired or requires review. Contact the cashier before paying.",
     "quoteRefunded": "A refund has been recorded. The remaining applied amount appears below.",
     "quoteApplied": "Net applied to buy-in",
