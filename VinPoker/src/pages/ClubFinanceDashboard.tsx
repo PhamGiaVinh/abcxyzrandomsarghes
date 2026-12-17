@@ -45,8 +45,19 @@ const tooltipStyle = {
 } as const;
 
 const ClubFinanceDashboard = () => {
+  const { user, session, isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
+  if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
+  if (!(isClubAdmin || isClubOwner)) {
+    if (!user && !session) return <Navigate to="/auth?next=%2Fclub%2Fadmin%2Ffinance" replace />;
+    return <Navigate to="/" replace />;
+  }
+
+  return <AuthorizedFinanceDashboard isAdmin={isAdmin} isClubOwner={isClubOwner} />;
+};
+
+const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean; isClubOwner: boolean }) => {
   const { t } = useTranslation();
-  const { isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const [searchParams] = useSearchParams();
   const [from, setFrom] = useState(() => searchParams.get("from") ?? rangeStartISO(30));
   const [to, setTo] = useState(() => searchParams.get("to") ?? todayISO());
@@ -78,13 +89,6 @@ const ClubFinanceDashboard = () => {
     [summary],
   );
   const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
-
-  // Visible to club_admin, super_admin, OR club owner (clubs.owner_id). After all hooks (rules-of-hooks).
-  if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
-  if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
-  if (!(isClubAdmin || isClubOwner)) {
-    return <Navigate to="/" replace />;
-  }
 
   const exportXlsx = () => {
     if (!summary || loading || error) return;
