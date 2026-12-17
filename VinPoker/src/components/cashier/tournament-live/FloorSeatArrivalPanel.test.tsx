@@ -18,6 +18,46 @@ beforeEach(()=>{localStorage.clear();Object.defineProperty(document,'hidden',{co
 afterEach(()=>{cleanup();vi.restoreAllMocks();localStorage.clear();Reflect.deleteProperty(document,'hidden');
  if(originalLocks)Object.defineProperty(navigator,'locks',originalLocks);else Reflect.deleteProperty(navigator,'locks');});
 describe('Floor confirms actual received seat',()=>{
+ it('suspends background arrival reads during a move and revalidates before enabling confirmation',async()=>{
+  vi.useFakeTimers();
+  try{
+   const api=client();
+   const panel=(moveOpen:boolean)=><FloorSeatArrivalPanel actorId={actor} clubId={club} payload={payload} client={api} moveOpen={moveOpen}/>;
+   const view=render(panel(false));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+   const confirm=()=>screen.getByRole('button',{name:'Xác nhận đã nhận ghế'});
+   expect(confirm()).toBeEnabled();
+   view.rerender(panel(true));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(6000);});
+   expect(api.getEntryArrival).toHaveBeenCalledTimes(1);
+   let release!:()=>void;
+   api.getEntryArrival.mockImplementationOnce(()=>new Promise(resolve=>{release=()=>resolve(missing());}));
+   view.rerender(panel(false));
+   expect(confirm()).toBeDisabled();
+   expect(api.getEntryArrival).toHaveBeenCalledTimes(2);
+   await act(async()=>release());
+   expect(confirm()).toBeEnabled();
+   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+   expect(api.getEntryArrival).toHaveBeenCalledTimes(3);
+   expect(api.resolveEntryArrival).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
+ });
+ it('does not carry arrival permission across a move when the refreshed read is denied',async()=>{
+  const api=client(),props={actorId:actor,clubId:club,payload,client:api};
+  const view=render(<FloorSeatArrivalPanel {...props}/>);
+  const confirm=()=>screen.getByRole('button',{name:'Xác nhận đã nhận ghế'});
+  await waitFor(()=>expect(confirm()).toBeEnabled());
+  view.rerender(<FloorSeatArrivalPanel {...props} moveOpen/>);
+  expect(confirm()).toBeDisabled();
+  act(()=>{window.dispatchEvent(new Event('focus'));});
+  expect(api.getEntryArrival).toHaveBeenCalledTimes(1);
+  api.getEntryArrival.mockResolvedValueOnce({ok:false,error:'actor_not_allowed'} as never);
+  view.rerender(<FloorSeatArrivalPanel {...props}/>);
+  await screen.findByRole('alert');
+  expect(confirm()).toBeDisabled();
+  fireEvent.click(confirm());
+  expect(api.resolveEntryArrival).not.toHaveBeenCalled();
+ });
  it('does not infer arrival from auto-seating and records only on the explicit action',async()=>{
   const api=client();render(<FloorSeatArrivalPanel actorId={actor} clubId={club} payload={payload} client={api}/>);
   const button=await screen.findByRole('button',{name:'Xác nhận đã nhận ghế'});await waitFor(()=>expect(button).toBeEnabled());
@@ -60,6 +100,8 @@ describe('Floor confirms actual received seat',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Xác nhận đã nhận ghế'}));await waitFor(()=>expect(api.resolveEntryArrival).toHaveBeenCalledOnce());
   const signal=api.resolveEntryArrival.mock.calls[0][2];
   view.rerender(<FloorSeatArrivalPanel actorId={actor} clubId={club} payload={{...payload}} client={api}/>);
+  expect(signal?.aborted).toBe(false);
+  view.rerender(<FloorSeatArrivalPanel actorId={actor} clubId={club} payload={payload} client={api} moveOpen/>);
   expect(signal?.aborted).toBe(false);await act(async()=>release());
   await screen.findByTestId('floor-entry-arrival-confirmed');
  });

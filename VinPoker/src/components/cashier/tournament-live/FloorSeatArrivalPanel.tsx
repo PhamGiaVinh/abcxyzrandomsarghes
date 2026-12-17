@@ -1,16 +1,16 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 import type {createFloorTableControlV3Client} from '@/lib/floorTableControlV3';
 import {arrivalJournalKey,parseEntryArrival,parseArrivalResolution,readArrivalJournal,saveArrivalJournal,
  type EntryArrival,type EntryArrivalIntent,type EntryArrivalPayload} from '@/lib/floorEntryArrivalIntent';
 
-type Props={actorId:string;clubId:string;payload:EntryArrivalPayload;
+type Props={moveOpen?:boolean;actorId:string;clubId:string;payload:EntryArrivalPayload;
  client:Pick<ReturnType<typeof createFloorTableControlV3Client>,'getEntryArrival'|'resolveEntryArrival'>};
 export function FloorSeatArrivalPanel(p:Props){
  return <ArrivalSession key={JSON.stringify([p.actorId,p.clubId,p.payload])} {...p}/>;
 }
-function ArrivalSession({actorId,clubId,payload,client}:Props){
+function ArrivalSession({moveOpen=false,actorId,clubId,payload,client}:Props){
  const {tournament_id:tour,entry_id:entry,player_id:player}=payload;
  const key=arrivalJournalKey(actorId,payload.tournament_id,payload.entry_id);
  const loadJournal=useCallback(()=>{try{return{row:readArrivalJournal(localStorage,actorId,{tournament_id:tour,entry_id:entry,player_id:player}),error:false};}
@@ -19,11 +19,18 @@ function ArrivalSession({actorId,clubId,payload,client}:Props){
  const [readError,setReadError]=useState(false),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const alive=useRef(false),authorized=useRef(false),generation=useRef(0),flight=useRef<AbortController|null>(null);
  const readController=useRef<AbortController|null>(null),reload=useRef<(()=>void)|null>(null);
+ const moveActive=useRef(moveOpen);
+ // Keep the arrival journal and any in-flight write alive while the move dialog owns the seat.
+ useLayoutEffect(()=>{
+  const wasOpen=moveActive.current;
+  moveActive.current=moveOpen;
+  if(wasOpen&&!moveOpen&&!flight.current)reload.current?.();
+ },[moveOpen]);
  useEffect(()=>{
   alive.current=true;
   const stopRead=()=>{generation.current++;readController.current?.abort();readController.current=null;};
   const load=async()=>{
-   if(!alive.current||document.hidden||flight.current||readController.current)return;
+   if(moveActive.current||!alive.current||document.hidden||flight.current||readController.current)return;
    const controller=new AbortController(),revision=++generation.current;readController.current=controller;
    try{
     const response=await observeTrackerContextRead(client.getEntryArrival(tour,entry,controller.signal));
@@ -44,7 +51,7 @@ function ArrivalSession({actorId,clubId,payload,client}:Props){
    window.removeEventListener('focus',refresh);window.removeEventListener('storage',storage);};
  },[client,clubId,key,tour,entry,player,loadJournal]);
  const run=async(action:'confirm'|'read'|'cancel')=>{
-  if(flight.current||!authorized.current||journal.error)return;
+  if(moveActive.current||flight.current||!authorized.current||journal.error)return;
   if(!navigator.locks){setNotice('Trình duyệt chưa hỗ trợ giữ yêu cầu giữa các tab. Chưa thể xác nhận.');return;}
   const controller=new AbortController();flight.current=controller;setBusy(true);setNotice('');
   generation.current++;readController.current?.abort();readController.current=null;
@@ -74,7 +81,7 @@ function ArrivalSession({actorId,clubId,payload,client}:Props){
    'Chưa gửi xác nhận. Kiểm tra quyền và yêu cầu đã lưu rồi thử lại.');}
   finally{clearTimeout(deadline);if(flight.current===controller)flight.current=null;if(alive.current){setJournal(loadJournal());setBusy(false);}}
  };
- const pending=journal.row?.state==='pending',locked=busy||!ready||journal.error;
+ const pending=journal.row?.state==='pending',locked=moveOpen||busy||!ready||journal.error;
  return <section className="space-y-2 rounded-lg border border-border p-3 text-sm" aria-label="Xác nhận nhận ghế">
   {proof&&ready&&<p role="status" data-testid="floor-entry-arrival-confirmed" data-entry-id={proof.entry_id} data-arrival-id={proof.id}>
    Đã xác nhận nhận ghế · {new Date(proof.confirmed_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})}. Đã ghi nhận tham dự.</p>}

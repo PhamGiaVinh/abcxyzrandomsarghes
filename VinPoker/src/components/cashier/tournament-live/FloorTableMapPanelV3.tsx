@@ -528,7 +528,8 @@ function ScopedFloorTableMapPanelV3({
           <p className="text-xs text-muted-foreground">Ghế {seat.seatNumber} · Entry {seat.entryNo} · {formatStack(seat.chipCount)} chip</p>
         </div>
         {FEATURES.floorEntryArrivalV1 && actorId && seat.seatId && tournament.club_id &&
-          <FloorSeatArrivalPanel actorId={actorId} clubId={tournament.club_id} client={v3} payload={{
+          <FloorSeatArrivalPanel moveOpen={moveOpen && moveTarget?.scope === selectedSessionScope && moveTarget.entryId === seat.entryId}
+            actorId={actorId} clubId={tournament.club_id} client={v3} payload={{
             tournament_id:tournament.id,entry_id:seat.entryId,player_id:seat.playerId,tournament_table_id:selectedTable.tournamentTableId,
             table_session_id:selectedTable.tableSessionId,seat_id:seat.seatId,seat_number:seat.seatNumber,control_epoch:selectedTable.controlEpoch,
           }}/>}
