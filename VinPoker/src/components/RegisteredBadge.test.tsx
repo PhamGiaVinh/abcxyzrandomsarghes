@@ -211,3 +211,14 @@ it('scopes the receipt to the open tournament before limiting results and clears
  expect(screen.queryByRole('button',{name:'Xem phiếu đăng ký'})).toBeNull();
  expect(h.receipt).toHaveBeenCalledTimes(1);
 });
+it.each([['reg-a',100000,true],['reg-other',100000,false],['reg-a',100000.5,false]] as const)(
+ 'shows only a matching whole-VND pending promise (%s, %s)',async(id,total,visible)=>{
+ h.receipt.mockResolvedValue({registration_id:id,reference_code:'TEST-PRICE',status:'pending',payment_state:'unverified',received_amount:null,remaining_amount:null,total_pay:total,receipt_code:null});
+ render(<RegisteredBadge/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ const dialog=await screen.findByRole('dialog');
+ await waitFor(()=>expect(dialog).toHaveTextContent('Chưa xác minh được thanh toán'));
+ expect(dialog.textContent?.includes('100.000')).toBe(visible);
+ expect(dialog.textContent?.includes('TEST-PRICE')).toBe(visible);
+ expect(dialog).not.toHaveTextContent(/Đã đăng ký|Đã thanh toán cho lượt này/);
+});
