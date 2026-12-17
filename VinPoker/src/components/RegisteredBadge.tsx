@@ -1,3 +1,4 @@
+import { formatVND } from '@/lib/format';
 import { useCallback, useEffect, useRef, useState } from "react";
 import {z} from 'zod';
 import { AnimatePresence, motion } from "framer-motion";
@@ -13,6 +14,7 @@ type Registration = {
   id: string;
   status: string;
   tournamentName: string;
+  usedFreeRake: boolean;
 };
 
 const PAYMENT_STATUS_VI: Record<NonNullable<BuyinReceiptSnapshot['payment_state']>, string> = {
@@ -39,7 +41,7 @@ export function RegisteredBadge({placement='floating',tournamentId}:{tournamentI
   return user&&!loading&&!authError?<ActorRegisteredBadge key={JSON.stringify([user.id,tournamentId])} actorId={user.id} tournamentId={tournamentId} placement={placement}/>:null;
 }
 
-const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1)}));
+const registrationsSchema=z.array(z.object({id:z.string().min(1),status:z.enum(['pending','confirmed']),tournament_id:z.string().min(1),used_free_rake:z.boolean().nullish()}));
 const tournamentsSchema=z.array(z.object({id:z.string().min(1),name:z.string().nullable(),status:z.string().min(1)}));
 function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;tournamentId?:string;placement:'floating'|'inline'}){
   const [registration, setRegistration] = useState<Registration | null>(null);
@@ -59,7 +61,7 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     const result=await observeTrackerContextRead((async()=>{
     const query = supabase
       .from("tournament_registrations")
-      .select("id, status, tournament_id")
+      .select("id, status, tournament_id, used_free_rake")
       .eq("player_id", actorId);
     if (tournamentId) query.eq("tournament_id", tournamentId);
     const { data,error } = await query.in("status", ["pending", "confirmed"])
@@ -88,6 +90,7 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     return {
       id: active.id,
       status: active.status,
+      usedFreeRake: active.used_free_rake === true,
       tournamentName: tournamentById.get(active.tournament_id)?.name ?? "Giải đấu",
     };
     })());
@@ -139,8 +142,9 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     setReceipt(null);setReceiptError(null);
     void fetchBuyinReceipt({ registrationId }).then((snapshot) => {
       if (!current) return;
-      setReceipt(snapshot);
-      setReceiptError(snapshot?null:'Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');
+      const matched = snapshot?.registration_id && snapshot.registration_id !== registrationId ? null : snapshot;
+      setReceipt(matched);
+      setReceiptError(matched?null:'Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');
       setReceiptLoading(false);
     }).catch(()=>{if(current){setReceiptLoading(false);setReceiptError('Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');}});
     return () => { current = false; };
@@ -156,6 +160,10 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     ? toSeatReceiptData(receipt)
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
+  const paidAmount = paymentState === "paid_waiting_seat" && receipt?.registration_id === registration.id
+    && receipt.remaining_amount === 0 && receipt.received_amount === receipt.total_pay
+    && Number.isSafeInteger(receipt.received_amount) && (receipt.received_amount ?? 0) > 0
+    ? receipt.received_amount : null;
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
   // A pending request can exist before the first movement. Keep payment unverified in the dialog.
   const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
@@ -211,6 +219,13 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
                 <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-warning">
                   <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
                   <p className="text-sm">{PAYMENT_NOTICE_VI[paymentState]}</p>
+                </div>
+              )}
+              {paidAmount != null && !receiptLoading && !receiptError && (
+                <div className="space-y-1 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">Đã thanh toán cho lượt này</p>
+                  <p className="text-lg font-semibold tabular-nums">{formatVND(paidAmount)}</p>
+                  {registration.usedFreeRake && <p className="text-primary">Đã miễn rake</p>}
                 </div>
               )}
             </div>

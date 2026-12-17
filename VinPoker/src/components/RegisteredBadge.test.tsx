@@ -171,3 +171,20 @@ it('rejects delayed paid receipts after a tournament switch and scopes before th
  expect(h.receipt).toHaveBeenLastCalledWith({registrationId:'reg-b'});
  expect(screen.queryByText('Đã đăng ký')).toBeNull();
 });
+
+it('shows the waiver on return only for the matching settled registration',async()=>{
+ h.from.mockImplementation((table:string)=>queryFor(table,async()=>({
+   data:table==='tournament_registrations'?[{...registration,used_free_rake:true}]:[{id:'tour-a',name:'Tour A',status:'active'}],error:null
+ })));
+ const settled={status:'pending',registration_id:'reg-a',payment_state:'paid_waiting_seat',total_pay:12000,received_amount:12000,remaining_amount:0,receipt_code:null};
+ h.receipt.mockResolvedValue(settled);
+ render(<RegisteredBadge tournamentId="tour-a"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ expect(await screen.findByText('Đã miễn rake')).toBeVisible();
+ expect(screen.getByRole('dialog')).toHaveTextContent('12.000');
+ h.receipt.mockResolvedValue({...settled,registration_id:'reg-b',total_pay:34000,received_amount:34000});
+ fireEvent(document,new Event('visibilitychange'));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Chưa xác minh được phiếu');
+ expect(screen.queryByText('Đã miễn rake')).toBeNull();
+ expect(screen.queryByText('Đã thanh toán cho lượt này')).toBeNull();
+});
