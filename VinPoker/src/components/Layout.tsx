@@ -115,7 +115,7 @@ export const Layout = () => {
     >
       {!isViewerFocusRoute && (
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/85 border-b border-border/60 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        <div className="mx-auto max-w-[1400px] flex flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-4 px-3 md:px-6 min-h-16 py-2 md:h-16 md:py-0">
+        <div className="mx-auto max-w-[1400px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 xl:gap-4 px-3 md:px-6 min-h-16 py-2">
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Mobile "☰" secondary-nav menu — holds routes without a bottom-nav slot.
                 On the left so the right action cluster never overflows at 360px. */}
@@ -186,7 +186,7 @@ export const Layout = () => {
             </NavLink>
           </div>
 
-          <nav className="hidden md:flex items-center gap-0.5">
+          <nav className="hidden md:flex order-last basis-full flex-wrap items-center justify-center gap-0.5 xl:order-none xl:min-w-0 xl:flex-1">
             {desktopTabsData.map((m) => (
               <NavLink
                 key={m.to}
@@ -225,7 +225,7 @@ export const Layout = () => {
             )}
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-2 md:max-w-[72%] xl:max-w-[55%]">
             <LanguageSwitcher />
             {user && <NotificationBell />}
             {user && (
@@ -264,7 +264,7 @@ export const Layout = () => {
                     <span className="hidden min-[400px]:inline">{t("layout.operationsShort")}</span>
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto overscroll-contain">
                   <DropdownMenuLabel>{t("layout.operations")}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {hasReceptionNavigation && (
@@ -365,7 +365,7 @@ export const Layout = () => {
               </DropdownMenu>
             )}
 
-            <div className="hidden md:flex items-center gap-1.5">
+            <div className="hidden md:flex flex-wrap items-center justify-end gap-1.5">
               {isClubAdmin && !isAdmin && (
                 <NavLink to="/club/admin" className="px-2.5 py-1.5 rounded-lg border border-primary/30 text-primary text-[11px] font-semibold tracking-wider hover:bg-primary/10">
                   {t("layout.clubAdmin")}
