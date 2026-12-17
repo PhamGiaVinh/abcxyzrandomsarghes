@@ -18,7 +18,7 @@ const sourceTable = () => ({ tournamentId: "tour-1", tournamentTableId: "table-1
 const destinationTable = () => ({ ...sourceTable(), tournamentTableId: "table-2", gameTableId: "physical-2",
   tableSessionId: "session-2", sessionRevision: 8, controlEpoch: 5, tableName: "Canonical B2", tableNumber: 2, seats: [] });
 const dialogProps = () => ({ actorId: fixture.actor, open: true, onOpenChange: vi.fn(), tournamentId: "tour-1", entryId: "entry-1",
-  playerName: "TEST Player", currentTournamentTableId: "table-1", currentSeatNumber: 1, onMoved: vi.fn() });
+  playerName: "TEST Player", currentTournamentTableId: "table-1", currentSeatNumber: 1, onSeatVacated: vi.fn(), onMoved: vi.fn() });
 const moveAck = (requestId: string) => ({ ok: true, entry_id: "entry-1", from_tournament_table_id: "table-1",
   from_table_session_id: "session-1", from_seat_number: 1, to_tournament_table_id: "table-2", to_table_session_id: "session-2",
   to_seat_number: 1, to_table_number: 2, from_table_number: 1, receipt_code: "SERVER-TICKET", current_stack: 20000,
@@ -142,6 +142,7 @@ describe("move dialog exact-session read model", () => {
       expect(screen.queryByText("SERVER-TICKET")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Xem phiếu mới" })).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(props.onSeatVacated).not.toHaveBeenCalled();
       expect(props.onMoved).toHaveBeenCalledTimes(1);
       expect(fixture.move).toHaveBeenCalledTimes(1);
       expect(sessionStorage.length).toBe(0);
@@ -189,6 +190,7 @@ describe("move dialog exact-session read model", () => {
         expectedSourceRevision: 7, expectedDestinationRevision: 8, expectedSourceEpoch: 4, expectedDestinationEpoch: 5,
         reason: "Cân bàn", requestId: expect.any(String) });
       expect(await screen.findByText("SERVER-TICKET")).toBeInTheDocument();
+      expect(props.onSeatVacated).toHaveBeenCalledTimes(1);
       expect(props.onMoved).toHaveBeenCalledTimes(1);
       expect(fixture.client.rpc).not.toHaveBeenCalled();
     } finally { view.unmount(); }

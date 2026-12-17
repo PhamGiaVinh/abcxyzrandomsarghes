@@ -73,7 +73,7 @@ function mapError(res: MoveResult | null, rawMessage?: string): string {
  */
 export function MovePlayerDialog({
   actorId, open, onOpenChange, tournamentId,
-  entryId, playerName, onMoved,
+  entryId, playerName, onMoved, onSeatVacated,
 }: {
   actorId: string | null;
   open: boolean;
@@ -85,6 +85,7 @@ export function MovePlayerDialog({
   currentTournamentTableId: string | null;
   currentSeatNumber: number | null;
   onMoved: () => void;
+  onSeatVacated?: () => void;
 }) {
   const supabase = useSupabaseClient();
   const readController = useRef<AbortController | null>(null);
@@ -370,6 +371,7 @@ export function MovePlayerDialog({
         ? "Người chơi đã ở đúng ghế này."
         : `Đã chuyển ${res.player_name ?? playerName} → Bàn ${res.to_table_number ?? "?"} · Ghế ${res.to_seat_number}`,
     );
+    if (!unchanged) onSeatVacated?.();
     onMoved();
     } catch (cause) {
       if (!isCurrent()) return;

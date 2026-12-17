@@ -55,10 +55,11 @@ vi.mock("@/components/ops/shared/FloorSeatRoster", () => ({
 vi.mock("@/components/cashier/tournament-live/OpenTableDialog", () => ({ OpenTableDialog: () => null }));
 vi.mock("@/components/cashier/tournament-live/FloorRedrawWorkspaceV1", () => ({ FloorRedrawWorkspaceV1: () => null }));
 vi.mock("@/components/cashier/tournament-live/MovePlayerDialog", () => ({ MovePlayerDialog: (props: {
-  open: boolean; entryId: string; actorId: string | null; onMoved: () => void;
+  open: boolean; entryId: string; actorId: string | null; onMoved: () => void; onSeatVacated?: () => void;
 }) => {
   fixture.moveDialog(props);
   return props.open ? <div data-testid="canonical-move-host">{props.actorId}:{props.entryId}
+    <button onClick={props.onSeatVacated}>Đã chuyển ghế</button>
     <button onClick={props.onMoved}>Đặt chờ canonical</button></div> : null;
 } }));
 
@@ -687,6 +688,19 @@ describe("Floor roster mobile actions", () => {
       await waitFor(() => expect(fixture.client.getTournamentTableRoster).toHaveBeenCalledTimes(3));
       await waitFor(() => expect(screen.queryByLabelText("Thao tác người chơi")).toBeNull());
       expect(screen.getByTestId("canonical-move-host")).toHaveTextContent("owner-a:entry-1");
+    } finally { view.unmount(); }
+  });
+  it("drops the source selection on a verified move before the next roster arrives", async () => {
+    const view = setup();
+    try {
+      await openTableSheet();
+      fireEvent.click(screen.getByRole("button", { name: "Mở Ghế 1" }));
+      fireEvent.click(screen.getByRole("button", { name: "Chuyển người" }));
+      const host = screen.getByTestId("canonical-move-host");
+      expect(screen.getByLabelText("Thao tác người chơi")).toBeInTheDocument();
+      fireEvent.click(within(host).getByRole("button", { name: "Đã chuyển ghế", hidden: true }));
+      expect(screen.queryByLabelText("Thao tác người chơi")).toBeNull();
+      expect(host).toHaveTextContent("owner-a:entry-1");
     } finally { view.unmount(); }
   });
   it("does not carry an open move dialog across an actor change", async () => {

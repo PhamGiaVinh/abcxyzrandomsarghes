@@ -658,7 +658,13 @@ function ScopedFloorTableMapPanelV3({
         <MovePlayerDialog actorId={actorId} open={moveOpen}
           onOpenChange={setMoveOpen} tournamentId={tournament.id} entryId={moveTarget.entryId}
           playerName={moveTarget.playerName} currentTournamentTableId={moveTarget.tableId}
-          currentSeatNumber={moveTarget.seatNumber} onMoved={() => void load(true)} />
+          currentSeatNumber={moveTarget.seatNumber}
+          onSeatVacated={() => {
+            if (selectedSeat?.entryId === moveTarget.entryId && selectedSeat.seatNumber === moveTarget.seatNumber) {
+              setSelectedSeatNumber(null);
+            }
+          }}
+          onMoved={() => void load(true)} />
       )}
       {!tournamentEnded && <OpenTableDialog open={openTable} onOpenChange={setOpenTable} tournamentId={tournament.id} onDone={() => { onParticipationChanged?.(); void load(); }} />}
       {manualPlayerTarget && <AddPlayerDialog open={true} onOpenChange={(open) => { if (!open) setManualPlayerTarget(null); }}
