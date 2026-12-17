@@ -487,6 +487,16 @@ function ScopedFloorTableMapPanelV3({
     playerId: seat.playerId,
   })) ?? [], [selectedTable]);
 
+  const openRoster = useCallback((tableId: string) => {
+    // The sheet may have been closed across a server-only mode transition.
+    // Read once at entry; never require a failed write to discover new fences.
+    if (currentReadScope.current !== readScope) return;
+    // A background read can supersede this request; its verified snapshot
+    // must still honor the current actor's latest table selection.
+    pendingRosterOpen.current = { scope: readScope, tableId };
+    void load(true);
+  }, [load, readScope]);
+
   const tableIndex = useMemo(() => tables.map((table) => ({
     id: table.tournamentTableId,
     tableNumber: table.tableNumber,
@@ -528,7 +538,8 @@ function ScopedFloorTableMapPanelV3({
           <p className="text-xs text-muted-foreground">Ghế {seat.seatNumber} · Entry {seat.entryNo} · {formatStack(seat.chipCount)} chip</p>
         </div>
         {FEATURES.floorEntryArrivalV1 && actorId && seat.seatId && tournament.club_id &&
-          <FloorSeatArrivalPanel actorId={actorId} clubId={tournament.club_id} client={v3} payload={{
+          <FloorSeatArrivalPanel moveOpen={moveOpen && moveTarget?.scope === selectedSessionScope && moveTarget.entryId === seat.entryId}
+            actorId={actorId} clubId={tournament.club_id} client={v3} payload={{
             tournament_id:tournament.id,entry_id:seat.entryId,player_id:seat.playerId,tournament_table_id:selectedTable.tournamentTableId,
             table_session_id:selectedTable.tableSessionId,seat_id:seat.seatId,seat_number:seat.seatNumber,control_epoch:selectedTable.controlEpoch,
           }}/>}
@@ -637,15 +648,7 @@ function ScopedFloorTableMapPanelV3({
       ) : tables.length === 0 ? (
         !loadError && <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{tournamentEnded ? "Không còn bàn đang hoạt động trong giải này." : "Chưa có bàn đang hoạt động. Chọn “Mở bàn” để lấy một bàn vật lý còn trống."}</div>
       ) : (
-        <FloorTableRosterIndex tables={tableIndex} onOpen={(tableId) => {
-          // The sheet may have been closed across a server-only mode transition.
-          // Read once at entry; never require a failed write to discover new fences.
-          if (currentReadScope.current !== readScope) return;
-          // A background read can supersede this request; its verified snapshot
-          // must still honor the current actor's latest table selection.
-          pendingRosterOpen.current = { scope: readScope, tableId };
-          void load(true);
-        }} />
+        <FloorTableRosterIndex tables={tableIndex} onOpen={openRoster} />
       )}
 
       <p className="flex items-start gap-2 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100/90">
@@ -657,7 +660,13 @@ function ScopedFloorTableMapPanelV3({
         <MovePlayerDialog actorId={actorId} open={moveOpen}
           onOpenChange={setMoveOpen} tournamentId={tournament.id} entryId={moveTarget.entryId}
           playerName={moveTarget.playerName} currentTournamentTableId={moveTarget.tableId}
-          currentSeatNumber={moveTarget.seatNumber} onMoved={() => void load(true)} />
+          currentSeatNumber={moveTarget.seatNumber}
+          onSeatVacated={() => {
+            if (selectedSeat?.entryId === moveTarget.entryId && selectedSeat.seatNumber === moveTarget.seatNumber) {
+              setSelectedSeatNumber(null);
+            }
+          }}
+          onMoved={() => void load(true)} />
       )}
       {!tournamentEnded && <OpenTableDialog open={openTable} onOpenChange={setOpenTable} tournamentId={tournament.id} onDone={() => { onParticipationChanged?.(); void load(); }} />}
       {manualPlayerTarget && <AddPlayerDialog open={true} onOpenChange={(open) => { if (!open) setManualPlayerTarget(null); }}
