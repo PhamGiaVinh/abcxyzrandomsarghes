@@ -59,3 +59,41 @@ it("hides the whole report and makes no reads when OFF", () => {
   mocks.enabled = false; const view = render(<RegisteredForecastCohortPanelV1 clubId="club-a" />);
   expect(view.container).toBeEmptyDOMElement(); expect(mocks.read).not.toHaveBeenCalled(); expect(mocks.current).not.toHaveBeenCalled();
 });
+
+it("conceals a cohort until fresh authority is confirmed and ignores a late pre-hide response", async () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  let old!: (ok: boolean) => void, fresh!: (ok: boolean) => void;
+  try {
+    mocks.read.mockResolvedValue(value());
+    mocks.current.mockImplementationOnce(() => new Promise(r => { old = r; }))
+      .mockImplementationOnce(() => new Promise(r => { fresh = r; }));
+    render(<RegisteredForecastCohortPanelV1 clubId="club-a" />);
+    fireEvent.click(screen.getByRole("button", { name: "Đối chiếu nhóm đã đăng ký" }));
+    await screen.findByTestId("cohort-paired");
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByTestId("cohort-paired")).toBeNull();
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => old(true));
+    expect(screen.queryByTestId("cohort-paired")).toBeNull();
+    await act(async () => fresh(false));
+    expect(screen.queryByTestId("cohort-paired")).toBeNull();
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+  } finally { visibility.mockRestore(); }
+});
+
+it("conceals a cohort on cached page restoration and resumes only after verification", async () => {
+  mocks.read.mockResolvedValue(value());
+  render(<RegisteredForecastCohortPanelV1 clubId="club-a" />);
+  fireEvent.click(screen.getByRole("button", { name: "Đối chiếu nhóm đã đăng ký" }));
+  await screen.findByTestId("cohort-paired");
+  let confirm!: (ok: boolean) => void;
+  mocks.current.mockImplementationOnce(() => new Promise(r => { confirm = r; }));
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  expect(screen.queryByTestId("cohort-paired")).toBeNull();
+  expect(screen.getByTestId("registered-cohort-v1")).not.toHaveAttribute("data-policy-hash");
+  await act(async () => confirm(true));
+  expect(screen.getByTestId("cohort-paired")).toHaveTextContent("1");
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+});
