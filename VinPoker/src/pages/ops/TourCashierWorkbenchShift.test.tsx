@@ -136,6 +136,15 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it('preserves focus in the private ticket field when the scanner mounts', async () => {
+    prepareCash(async () => ({data:null,error:null}));
+    mock.satelliteEnabled = true;
+    render(<TourCashierWorkbench/>);
+    const ticket = screen.getByLabelText('Mã vé riêng');
+    ticket.focus();
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(document.activeElement).toBe(ticket);
+  });
   it('keeps a duplicate bank reference rejection visible after a successful worklist reload',async()=>{
     prepareCash(async()=>({data:null,error:null}));mock.manualBank=true;
     let rejected=false, refreshed=false;

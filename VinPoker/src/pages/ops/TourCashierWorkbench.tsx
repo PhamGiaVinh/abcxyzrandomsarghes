@@ -1,7 +1,7 @@
 import { cashierWorklistDelay } from "@/lib/cashierWorklistDelay";
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGate';
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
 import {paidSeatReason} from '@/lib/paidSeatReason';
@@ -200,7 +200,12 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     };
   },[cashScope,cashReady,user?.id,clubId]);
   const scanPending = useRef(false);
-  const scanner = useRef<HTMLInputElement>(null);
+  const scanner = useRef<HTMLInputElement | null>(null);
+  const attachScanner = useCallback((input: HTMLInputElement | null) => {
+    scanner.current = input;
+    // Restoring a saved tournament can mount this input mid-scan in the private ticket field.
+    if (input && input.ownerDocument.activeElement === input.ownerDocument.body) input.focus();
+  }, []);
   const cashInput = useRef<HTMLInputElement>(null);
   const closeDetail = useRef<HTMLButtonElement>(null);
   const activeTour = tours.find((tour) => tour.id === tourId) ?? null;
@@ -935,7 +940,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay</a></p>
     </section> : <>
       <label className="relative block"><Search className="absolute left-4 top-3.5 h-5 w-5 text-[#9caf9f]" />
-        <input ref={scanner} autoFocus disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
+        <input ref={attachScanner} disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
           requestVersion.current++; lookupSelectionVersion.current++;
           setQuery(event.target.value); setPage(0); setWorklist(null); setSelected(null);
           setCashAmount(""); scanPending.current = false;
