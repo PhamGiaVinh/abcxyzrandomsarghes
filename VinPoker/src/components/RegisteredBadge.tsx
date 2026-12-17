@@ -164,6 +164,12 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     && receipt.remaining_amount === 0 && receipt.received_amount === receipt.total_pay
     && Number.isSafeInteger(receipt.received_amount) && (receipt.received_amount ?? 0) > 0
     ? receipt.received_amount : null;
+  const partial = receipt?.payment_state === "partial" && receipt.status === "pending"
+    && receipt.registration_id === registration.id && receipt.receipt_code === null
+    && receipt.received_amount != null && receipt.received_amount > 0 && Number.isSafeInteger(receipt.received_amount)
+    && receipt.remaining_amount != null && receipt.remaining_amount > 0 && Number.isSafeInteger(receipt.remaining_amount)
+    && Number.isSafeInteger(receipt.total_pay) && receipt.received_amount + receipt.remaining_amount === receipt.total_pay
+    ? { received: receipt.received_amount, remaining: receipt.remaining_amount } : null;
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
   // A pending request can exist before the first movement. Keep payment unverified in the dialog.
   const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
@@ -221,11 +227,17 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
                   <p className="text-sm">{PAYMENT_NOTICE_VI[paymentState]}</p>
                 </div>
               )}
-              {pendingRequest && !receiptLoading && !receiptError && receipt?.registration_id === registration.id
+              {(pendingRequest || partial) && !receiptLoading && !receiptError && receipt?.registration_id === registration.id
                 && receipt.total_pay != null && Number.isSafeInteger(receipt.total_pay) && (
                 <div className="space-y-1 rounded-lg border p-3 text-sm">
                   <p className="text-muted-foreground">Tổng phí đã chốt khi đăng ký</p>
                   <p className="text-lg font-semibold tabular-nums">{formatVND(receipt.total_pay)}</p>
+                  {partial && (
+                    <dl className="space-y-1 tabular-nums">
+                      <div className="flex flex-wrap justify-between gap-x-2"><dt>Đã nhận</dt><dd>{formatVND(partial.received)}</dd></div>
+                      <div className="flex flex-wrap justify-between gap-x-2 font-semibold"><dt>Còn thiếu</dt><dd>{formatVND(partial.remaining)}</dd></div>
+                    </dl>
+                  )}
                   {receipt.reference_code && (
                     <p>Mã tra cứu tại quầy <code className="select-all break-all">{receipt.reference_code}</code></p>
                   )}

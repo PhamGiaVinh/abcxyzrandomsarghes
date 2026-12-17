@@ -204,3 +204,21 @@ it('keeps the pending reference on return separate from proof of payment',async(
  expect(await screen.findByRole('alert')).toBeVisible();
  expect(screen.queryByText(/QUAY-TEST|OTHER|870.000/)).toBeNull();
 });
+
+it('shows a partial handoff with server amounts and hides inconsistent balances',async()=>{
+ const snapshot={registration_id:'reg-a',status:'pending',payment_state:'partial',total_pay:100000,
+   received_amount:40000,remaining_amount:60000,receipt_code:null,reference_code:'PARTIAL-TEST'};
+ h.receipt.mockResolvedValue(snapshot);
+ render(<RegisteredBadge tournamentId="tour-a"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ expect(await screen.findByText('PARTIAL-TEST')).toBeVisible();
+ const dialog=screen.getByRole('dialog');
+ expect(dialog).toHaveTextContent(/Đã nhận\s*40\.000/);
+ expect(dialog).toHaveTextContent(/Còn thiếu\s*60\.000/);
+ expect(dialog).toHaveTextContent('Hàng chờ đăng ký');
+ expect(dialog).not.toHaveTextContent('Đã đăng ký');
+ h.receipt.mockResolvedValue({...snapshot,remaining_amount:10000});
+ fireEvent(document,new Event('visibilitychange'));
+ await screen.findByText(/Chưa thanh toán đủ/);
+ expect(screen.queryByText(/40\.000|60\.000|10\.000/)).toBeNull();
+});
