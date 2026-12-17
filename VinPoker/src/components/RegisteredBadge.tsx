@@ -150,6 +150,17 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     return () => { current = false; };
   }, [registration,receiptRetry]);
 
+  // Cashier payments happen in a separate session. Re-read the registration too
+  // so a newly committed waiver and its receipt stay in the same refresh cycle.
+  useEffect(() => {
+    if (!open || registrationError || receiptLoading || receiptError || receipt?.status !== "pending"
+      || (receipt.payment_state !== "partial" && receipt.payment_state !== "unverified")) return;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "visible") void fetchRegistration();
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [open, registrationError, receiptLoading, receiptError, receipt, fetchRegistration]);
+
   if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
     <p>{registrationError}</p><button type="button" className="mt-2 underline" onClick={()=>void fetchRegistration()}>Thử tải lại đăng ký</button>
   </div>;

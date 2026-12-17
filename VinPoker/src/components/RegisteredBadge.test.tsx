@@ -222,3 +222,24 @@ it('shows a partial handoff with server amounts and hides inconsistent balances'
  await screen.findByText(/Chưa thanh toán đủ/);
  expect(screen.queryByText(/40\.000|60\.000|10\.000/)).toBeNull();
 });
+
+it('refreshes a foreground payment only while the queue dialog is open and stops after settlement',async()=>{
+ const pending={registration_id:'reg-a',status:'pending',payment_state:'partial',total_pay:100000,
+   received_amount:40000,remaining_amount:60000,receipt_code:null};
+ h.receipt.mockResolvedValue(pending);
+ render(<RegisteredBadge tournamentId="tour-a"/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(badge).toHaveTextContent('Hàng chờ đăng ký'));
+ vi.useFakeTimers();
+ const tick=async(ms:number)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+ await tick(30000);
+ expect(h.receipt).toHaveBeenCalledTimes(1);
+ await act(async()=>{fireEvent.click(badge);});
+ expect(h.receipt).toHaveBeenCalledTimes(2);
+ h.receipt.mockResolvedValue({...pending,payment_state:'paid_waiting_seat',received_amount:100000,remaining_amount:0});
+ await tick(15000);
+ expect(screen.getByRole('dialog')).toHaveTextContent('Đã nhận đủ thanh toán');
+ expect(screen.getByRole('dialog')).not.toHaveTextContent('Còn thiếu');
+ await tick(45000);
+ expect(h.receipt).toHaveBeenCalledTimes(3);
+});
