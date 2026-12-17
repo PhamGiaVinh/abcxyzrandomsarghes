@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ privileged:true,session:{access_token:'synthetic-a'},candidateSignals:[] as AbortSignal[],candidateResolves:[] as Array<(value:unknown)=>void>,candidateHang:false, shifts:[] as Record<string, unknown>[], actorId: "actor", error: "503 TEST" as string | null, loading: false, dealerError:null as string|null, dealerLoading:false, configError: null as string | null, configLoading: false, tournamentError:false,tournamentLoading:false,tournamentRefetch:vi.fn(), configRefetch: vi.fn() }));
-const tableState=vi.hoisted(()=>({rows:[] as Record<string,unknown>[],assignments:[] as Record<string,unknown>[],scheduleRefetch:vi.fn()}));
+const tableState=vi.hoisted(()=>({rows:[] as Record<string,unknown>[],assignments:[] as Record<string,unknown>[],attendanceRead:vi.fn(),assignmentRead:vi.fn(),scheduleRefetch:vi.fn()}));
 vi.mock("@/lib/featureFlags", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/featureFlags")>();
   return { ...original, FEATURES: { ...original.FEATURES, floorTableControlV3: true } };
@@ -12,9 +12,9 @@ vi.mock("@/hooks/useDealerSwing", async (importOriginal) => {
   const { usePreAssignedDealers } = await importOriginal<typeof import("@/hooks/useDealerSwing")>();
   const query = () => ({ data: [], loading: false, error: null, refetch: vi.fn() });
   return {
-    useCheckedInDealers: query, useTodayCheckedOutDealers: query,
+    useCheckedInDealers: () => ({ ...query(), refetch:tableState.attendanceRead }), useTodayCheckedOutDealers: query,
     useDealerOperationalTables: () => ({ ...query(), data:tableState.rows,error: state.error, loading: state.loading }),
-    useActiveAssignmentsWithTimeline: () => ({ ...query(),data:tableState.assignments, activeRawData:tableState.assignments }),
+    useActiveAssignmentsWithTimeline: () => ({ ...query(),data:tableState.assignments, refetch:tableState.assignmentRead,activeRawData:tableState.assignments }),
     useSwingConfigs: () => ({ ...query(), error: state.configError, loading: state.configLoading, refetch: state.configRefetch }), useSwingMetrics: query, useSpecialDates: query, useBreakPool: query,
     useAuditLogs: () => [], useBreakPolicies: () => [], usePreAssignedDealers,
     useOptimisticDealerCount: () => ({ optimistic: 0, onCheckout: vi.fn() }),
@@ -45,11 +45,41 @@ import SwingPanel from "./DealerSwingTab";
 import { supabase } from "@/integrations/supabase/client";
 
 describe("desktop Swing authoritative read state", () => {
-  beforeEach(() => { state.privileged=true;tableState.rows=[];tableState.assignments=[];tableState.scheduleRefetch.mockClear();state.candidateSignals=[];state.candidateResolves=[];state.candidateHang=false;state.actorId = "actor"; state.error = "503 TEST"; state.loading = false; state.dealerError=null;state.dealerLoading=false; state.configError = null; state.configLoading = false; state.configRefetch.mockClear();state.tournamentError=false;state.tournamentLoading=false;state.tournamentRefetch.mockClear(); });
+  beforeEach(() => { state.privileged=true;tableState.rows=[];tableState.assignments=[];tableState.scheduleRefetch.mockClear();tableState.attendanceRead.mockClear();tableState.assignmentRead.mockClear();state.candidateSignals=[];state.candidateResolves=[];state.candidateHang=false;state.actorId = "actor"; state.error = "503 TEST"; state.loading = false; state.dealerError=null;state.dealerLoading=false; state.configError = null; state.configLoading = false; state.configRefetch.mockClear();state.tournamentError=false;state.tournamentLoading=false;state.tournamentRefetch.mockClear(); });
   it('offers forecast read to an assigned dealer controller without global admin roles',async()=>{
     state.privileged=false;state.error=null;
     await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
     expect(screen.getByRole('button',{name:'Tải dự báo theo lịch'})).toBeEnabled();
+  });
+  it("reconciles dealer state when a Floor session closes or reopens without Realtime", () => {
+    state.error = null;
+    const panel = () => <SwingPanel clubIds={["club"]} clubs={[{id:"club",name:"TEST"}]} />;
+    const first = { id:"one", club_id:"club", table_name:"TEST 1", table_number:1, status:"active", table_session_id:"session-1" };
+    const second = { ...first, id:"two", table_name:"TEST 2", table_number:2, table_session_id:"session-2" };
+    tableState.rows = [first, second];
+    const view = render(panel());
+    const check = (count: number) => {
+      expect(tableState.attendanceRead).toHaveBeenCalledTimes(count);
+      expect(tableState.assignmentRead).toHaveBeenCalledTimes(count);
+      expect(tableState.scheduleRefetch).toHaveBeenCalledTimes(count);
+    };
+    tableState.rows = [second, first];
+    view.rerender(panel());
+    check(0);
+    state.error = "inventory unavailable";
+    tableState.rows = [];
+    view.rerender(panel());
+    check(0);
+    state.error = null;
+    tableState.rows = [first];
+    view.rerender(panel());
+    check(1);
+    tableState.rows = [{...first, table_session_id:"replacement"}];
+    view.rerender(panel());
+    check(2);
+    tableState.rows = [];
+    view.rerender(panel());
+    check(3);
   });
   it("refreshes the open forecast after Floor removes a table, ignoring roster order", async () => {
     state.error = null;
