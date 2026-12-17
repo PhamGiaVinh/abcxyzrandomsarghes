@@ -26,15 +26,15 @@ type MediaAccess = { actorKey: string; workspaceKey: string; canCms: boolean; ha
 function useMediaCenterAccess(actorId: string | null, epoch: number, disabled: boolean) {
   const actorKey = JSON.stringify([actorId, epoch]);
   const [snapshot, setSnapshot] = useState<MediaAccess | null>(null);
+  const [concealed, setConcealed] = useState(false);
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!actorId || disabled) return;
-    let alive = true, inFlight = false;
+    let alive = true;
     let controller: AbortController | undefined;
     const check = async () => {
-      if (inFlight) return;
-      inFlight = true;
+      if (controller || document.visibilityState === 'hidden') return;
       const current = new AbortController(); controller = current;
       const client: OpsRpcClient = { rpc: async (name, args) => await supabase.rpc(name as never, args as never).abortSignal(current.signal) };
       try {
@@ -43,7 +43,7 @@ function useMediaCenterAccess(actorId: string | null, epoch: number, disabled: b
           supabase.from('user_roles').select('role').eq('user_id', actorId).eq('role', 'media').abortSignal(current.signal),
           isClubMediaPublicationEnabled() ? supabase.rpc('get_my_club_media_scope_v1' as never).abortSignal(current.signal) : Promise.resolve({data:null,error:null}),
         ]));
-        if (!alive) return;
+        if (!alive || current.signal.aborted) return;
         const roles: unknown = media.data;
         if (media.error || !Array.isArray(roles) || roles.length > 1 || roles.some(row => !row || typeof row !== 'object' || row.role !== 'media')) throw new Error('media_authority_unverified');
         const isGlobalMedia = roles.length === 1, isAdmin = ops.global.is_super_admin;
@@ -54,16 +54,38 @@ function useMediaCenterAccess(actorId: string | null, epoch: number, disabled: b
         setSnapshot(previous => previous?.workspaceKey === next.workspaceKey ? previous : next);
         setError(false);
       } catch {
-        if (alive) { setSnapshot(null); setError(true); }
+        if (alive && !current.signal.aborted) { setSnapshot(null); setError(true); }
       } finally {
-        current.abort(); inFlight = false;
+        if (controller === current) {
+          controller = undefined;
+          if (alive) setConcealed(false);
+        }
+        current.abort();
       }
     };
+    // Ignore grants requested before the tab was hidden.
+    const revalidate = () => {
+      controller?.abort();
+      controller = undefined;
+      setConcealed(true);
+      void check();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) revalidate();
+    };
+    document.addEventListener('visibilitychange', revalidate);
+    window.addEventListener('pageshow', restore);
     void check();
     const timer = setInterval(() => { void check(); }, 5000);
-    return () => { alive = false; clearInterval(timer); controller?.abort(); };
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', revalidate);
+      window.removeEventListener('pageshow', restore);
+      clearInterval(timer);
+      controller?.abort();
+    };
   }, [actorId, actorKey, disabled, revision]);
-  return { snapshot: !disabled && snapshot?.actorKey === actorKey ? snapshot : null, error: !disabled && error, retry: () => setRevision(value => value + 1) };
+  return { concealed, snapshot: !disabled && snapshot?.actorKey === actorKey ? snapshot : null, error: !disabled && error, retry: () => setRevision(value => value + 1) };
 }
 
 const MediaCenter = () => {
@@ -89,7 +111,7 @@ const MediaCenter = () => {
   const canPublish = access.snapshot.clubs.some(c=>c.can_publish);
 
   return (
-    <div className="space-y-4">
+    <div hidden={access.concealed} className="space-y-4">
       <div className="flex items-center gap-2">
         <Sparkles className="w-6 h-6 text-[hsl(var(--ds-preassign))]" />
         <div>

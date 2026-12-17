@@ -112,4 +112,40 @@ describe('Media entry uses current server authority', () => {
     await act(async () => resolve({ scope: [], global: { is_super_admin: true }, source: 'unified' }));
     expect(screen.queryByTestId('news-cms')).toBeNull(); vi.useRealTimers();
   });
+  it('conceals a background workspace until a fresh scope arrives and ignores the pre-hide poll', async () => {
+    open();
+    const workspace = await screen.findByTestId('photo-workspace');
+    let stale!: (value: unknown) => void;
+    let fresh!: (value: unknown) => void;
+    mocks.load.mockReturnValueOnce(new Promise(done => { stale = done; }))
+      .mockReturnValueOnce(new Promise(done => { fresh = done; }));
+    await poll();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    visibility.mockReturnValue('hidden');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(workspace).not.toBeVisible();
+    await poll();
+    expect(mocks.load).toHaveBeenCalledTimes(2);
+    visibility.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(mocks.load).toHaveBeenCalledTimes(3);
+    await act(async () => stale({ scope: [], global: { is_super_admin: true }, source: 'unified' }));
+    expect(screen.queryByTestId('news-cms')).toBeNull();
+    expect(workspace).not.toBeVisible();
+    await act(async () => fresh({ scope: [], global: { is_super_admin: false }, source: 'unified' }));
+    expect(screen.queryByTestId('photo-workspace')).toBeNull();
+  });
+
+  it('preserves a mounted workspace when the same scope returns', async () => {
+    open();
+    const workspace = await screen.findByTestId('photo-workspace');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    visibility.mockReturnValue('hidden');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(workspace).not.toBeVisible();
+    visibility.mockReturnValue('visible');
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(screen.getByTestId('photo-workspace')).toBe(workspace);
+    expect(workspace).toBeVisible();
+  });
 });
