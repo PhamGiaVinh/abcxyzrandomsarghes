@@ -188,3 +188,19 @@ it('shows the waiver on return only for the matching settled registration',async
  expect(screen.queryByText('Đã miễn rake')).toBeNull();
  expect(screen.queryByText('Đã thanh toán cho lượt này')).toBeNull();
 });
+
+it('keeps the pending reference on return separate from proof of payment',async()=>{
+ const quote={registration_id:'reg-a',status:'pending',payment_state:'unverified',received_amount:null,remaining_amount:null,total_pay:870000,receipt_code:null,reference_code:'QUAY-TEST'};
+ h.receipt.mockResolvedValue(quote);
+ render(<RegisteredBadge tournamentId="tour-a"/>);
+ const badge=await screen.findByRole('button',{name:'Xem phiếu đăng ký'});
+ await waitFor(()=>expect(badge).toHaveTextContent('Hàng chờ đăng ký'));
+ fireEvent.click(badge);
+ expect(await screen.findByText('QUAY-TEST')).toBeVisible();
+ expect(screen.getByRole('dialog')).toHaveTextContent('870.000');
+ expect(screen.queryByText('Đã đăng ký')).toBeNull();
+ h.receipt.mockResolvedValue({...quote,registration_id:'reg-b',reference_code:'OTHER'});
+ fireEvent(document,new Event('visibilitychange'));
+ expect(await screen.findByRole('alert')).toBeVisible();
+ expect(screen.queryByText(/QUAY-TEST|OTHER|870.000/)).toBeNull();
+});

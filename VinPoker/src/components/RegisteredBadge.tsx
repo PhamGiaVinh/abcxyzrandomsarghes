@@ -221,6 +221,16 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
                   <p className="text-sm">{PAYMENT_NOTICE_VI[paymentState]}</p>
                 </div>
               )}
+              {pendingRequest && !receiptLoading && !receiptError && receipt?.registration_id === registration.id
+                && receipt.total_pay != null && Number.isSafeInteger(receipt.total_pay) && (
+                <div className="space-y-1 rounded-lg border p-3 text-sm">
+                  <p className="text-muted-foreground">Tổng phí đã chốt khi đăng ký</p>
+                  <p className="text-lg font-semibold tabular-nums">{formatVND(receipt.total_pay)}</p>
+                  {receipt.reference_code && (
+                    <p>Mã tra cứu tại quầy <code className="select-all break-all">{receipt.reference_code}</code></p>
+                  )}
+                </div>
+              )}
               {paidAmount != null && !receiptLoading && !receiptError && (
                 <div className="space-y-1 rounded-lg border p-3 text-sm">
                   <p className="text-muted-foreground">Đã thanh toán cho lượt này</p>
