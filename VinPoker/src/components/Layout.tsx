@@ -264,7 +264,7 @@ export const Layout = () => {
                     <span className="hidden min-[400px]:inline">{t("layout.operationsShort")}</span>
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto overscroll-contain">
                   <DropdownMenuLabel>{t("layout.operations")}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {hasReceptionNavigation && (
