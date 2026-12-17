@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), callbacks: [] as Array<() => void> }));
+const state = vi.hoisted(() => ({ user: { id: "actor-a" } as { id: string } | null, read: vi.fn(), inventoryRead: vi.fn(), tables: [] as string[], callbacks: [] as Array<() => void> }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock("@/lib/featureFlags", async importOriginal => ({
   FEATURES: { ...(await importOriginal<typeof import("@/lib/featureFlags")>()).FEATURES, floorTableControlV3: true },
@@ -27,7 +27,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: {
   },
   channel: () => {
     const channel = {
-      on: (_kind: string, _filter: unknown, callback: () => void) => { state.callbacks.push(callback); return channel; },
+      on: (_kind: string, filter: { table: string }, callback: () => void) => { state.tables.push(filter.table); state.callbacks.push(callback); return channel; },
       subscribe: () => channel,
     };
     return channel;
@@ -51,6 +51,7 @@ describe("Dealer production read scope", () => {
   beforeEach(() => {
     state.user = { id: "actor-a" };
     state.read.mockReset();
+    state.tables = [];
     state.callbacks = [];
     state.read.mockImplementation((ids: string[]) => rows(ids[0]));
   });
@@ -88,6 +89,7 @@ describe("Dealer production read scope", () => {
       }))
       .mockResolvedValue({ data: [], error: null });
     const hook = renderHook(() => useDealerOperationalTables(["club-a"], true));
+    expect([...state.tables].sort()).toEqual(["dealer_assignments", "game_tables", "tournament_tables"]);
     await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
     expect(state.inventoryRead).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
