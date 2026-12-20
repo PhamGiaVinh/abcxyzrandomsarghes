@@ -201,7 +201,7 @@ function rails() {
 }
 
 /** Live lobby: open/paused tables with real seat counts. Gated by RUNTIME_LIVE. */
-export async function listTablesLive(signal?:AbortSignal): Promise<LobbyTableSummary[]> {
+export async function listTablesLive(signal?:AbortSignal, actorId?: string): Promise<LobbyTableSummary[]> {
   if (!RUNTIME_LIVE) throw new RuntimeNotLiveError();
   let tablesRead=rails()
       .from('online_poker_tables')
@@ -213,7 +213,18 @@ export async function listTablesLive(signal?:AbortSignal): Promise<LobbyTableSum
       .select('table_id')
       .eq('status', 'sitting');
   if(signal){tablesRead=tablesRead.abortSignal(signal);seatsRead=seatsRead.abortSignal(signal);}
-  const [tablesRes, seatsRes] = await Promise.all([tablesRead,seatsRead]);
+  // Keep the aggregate read anonymous. A failed personal read must clear the hint.
+  const mine = actorId ? rails().from('online_poker_seats')
+    .select('table_id, user_id').eq('user_id', actorId).eq('status', 'sitting') : null;
+  const [tablesRes, seatsRes, mineRes] = await Promise.all([
+    tablesRead, seatsRead, signal && mine ? mine.abortSignal(signal) : mine,
+  ]);
+  const myTables = new Set<string>();
+  if (actorId && mineRes && !mineRes.error) {
+    for (const row of mineRes.data ?? []) {
+      if (row.user_id === actorId) myTables.add(String(row.table_id));
+    }
+  }
   if (tablesRes.error) throw new OnlinePokerError('tables_load_failed', tablesRes.error.message);
   if (seatsRes.error) throw new OnlinePokerError('seats_load_failed', seatsRes.error.message);
   const counts: Record<string, number> = {};
@@ -228,6 +239,7 @@ export async function listTablesLive(signal?:AbortSignal): Promise<LobbyTableSum
       bb: String(t.bb),
       maxSeats: Number(t.max_seats),
       seatedCount: counts[String(t.id)] ?? 0,
+      ...(myTables.has(String(t.id)) ? { isMine: true } : {}),
       status: t.status as LobbyTableSummary['status'],
     }),
   );
