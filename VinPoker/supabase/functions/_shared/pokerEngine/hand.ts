@@ -33,7 +33,7 @@ function cloneSeat(s: SeatState): SeatState {
 
 export function cloneState(state: HandState): HandState {
   return {
-    config: { ...state.config },
+    config: { ...state.config, ...(state.config.bigBlindAnte ? { bigBlindAnte: { ...state.config.bigBlindAnte } } : {}) },
     street: state.street,
     board: [...state.board],
     seats: state.seats.map(cloneSeat),
@@ -74,6 +74,12 @@ export function createHand(
   seatInputs: SeatInput[],
 ): ApplyResult {
   assertNoDuplicates(deck);
+  const ante = config.bigBlindAnte;
+  if (ante && (typeof ante.amount !== 'bigint' || ante.amount <= 0n ||
+    !['blinds_first', 'ante_first'].includes(ante.priority) ||
+    (config.schemaVersion !== undefined && config.schemaVersion !== 2))) {
+    throw new Error('invalid big-blind ante policy or schema');
+  }
 
   const seats: SeatState[] = seatInputs.map((si) => ({
     seat: si.seat,
@@ -104,7 +110,8 @@ export function createHand(
     buttonSeat: blindPlacement ? blindPlacement.buttonSeat : config.buttonSeat,
     sb: config.sb,
     bb: config.bb,
-    schemaVersion: config.schemaVersion ?? SCHEMA_VERSION,
+    schemaVersion: config.schemaVersion ?? (ante ? 2 : SCHEMA_VERSION),
+    ...(ante ? { bigBlindAnte: { ...ante } } : {}),
     ...(blindPlacement ? { blindPlacement } : {}),
   };
 
@@ -152,8 +159,22 @@ export function createHand(
     bbSeat = findActiveAfter(sbSeat.seat);
   }
 
+  if (ante?.seat !== undefined && ante.seat !== bbSeat.seat) throw new Error('ante payer is not the resolved big blind');
+  const postAnte = () => {
+    if (!cfg.bigBlindAnte) return;
+    cfg.bigBlindAnte.seat = bbSeat.seat;
+    const paid = bbSeat.stack < cfg.bigBlindAnte.amount ? bbSeat.stack : cfg.bigBlindAnte.amount;
+    // Dead money goes straight to the gross pot; it never satisfies a live bet.
+    bbSeat.anteCommitted = paid;
+    bbSeat.totalCommitted += paid;
+    bbSeat.stack -= paid;
+    state.pot += paid;
+    if (bbSeat.stack === 0n) bbSeat.status = 'allin';
+  };
+  if (ante?.priority === 'ante_first') postAnte();
   if (sbSeat) commit(state, sbSeat, sbSeat.stack < cfg.sb ? sbSeat.stack : cfg.sb);
   commit(state, bbSeat, bbSeat.stack < cfg.bb ? bbSeat.stack : cfg.bb);
+  if (ante?.priority === 'blinds_first') postAnte();
   state.currentBet = cfg.bb;
   state.lastFullRaiseSize = cfg.bb;
   state.aggressor = bbSeat.seat;
@@ -179,14 +200,19 @@ export function createHand(
   const firstToAct = firstClockwiseFrom(seats, bbSeat.seat, false, isActive);
   state.toAct = firstToAct ? firstToAct.seat : null;
 
+  const anteEvents: HandEvent[] = ante ? [{ type: 'ante_posted', payload: {
+    seat: bbSeat.seat, amount: bbSeat.anteCommitted!.toString(), priority: ante.priority,
+  } }] : [];
   const events: HandEvent[] = [
     handStarted(cfg.handId, cfg.buttonSeat, active.map((s) => s.seat)),
+    ...(ante?.priority === 'ante_first' ? anteEvents : []),
     blindsPosted(
       sbSeat ? sbSeat.seat : null,
       bbSeat.seat,
       sbSeat ? cfg.sb.toString() : '0',
       cfg.bb.toString(),
     ),
+    ...(ante?.priority === 'blinds_first' ? anteEvents : []),
     holeCardsDealt(active.map((s) => s.seat)),
   ];
 
