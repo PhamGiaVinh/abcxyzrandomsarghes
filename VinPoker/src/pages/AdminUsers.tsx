@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from 'react-i18next';
 import { Navigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -8,10 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Loader2, Shield, Search, UserCog } from "lucide-react";
+import { isClubMediaPublicationEnabled } from '@/lib/featureFlags';
 
 type Role = "player" | "club_admin" | "super_admin" | "cashier" | "media" | "dealer_control" | "tracker" | "floor";
 
 const AdminUsers = () => {
+  const {t}=useTranslation();
+  const mediaAssignmentInFlight=useRef(new Set<string>());
   const { user, loading, isAdmin } = useAuth();
   const [busy, setBusy] = useState(true);
   const [users, setUsers] = useState<any[]>([]);
@@ -180,14 +184,17 @@ const AdminUsers = () => {
   };
 
   const toggleMediaClub = async (uid: string, clubId: string, currentlyAssigned: boolean) => {
-    if (currentlyAssigned) {
-      const { error } = await supabase.from("club_media" as any).delete().eq("user_id", uid).eq("club_id", clubId);
-      if (error) toast.error(error.message); else { toast.success("Đã bỏ gán CLB"); load(); }
-    } else {
-      const { error } = await supabase.from("club_media" as any).insert({ user_id: uid, club_id: clubId, granted_by: user?.id });
-      if (error && !error.message.includes("duplicate")) toast.error(error.message);
-      else { toast.success("Đã gán media cho CLB"); load(); }
-    }
+    const key=JSON.stringify([uid,clubId]);if(mediaAssignmentInFlight.current.has(key))return;
+    mediaAssignmentInFlight.current.add(key);
+    try{
+      const response=currentlyAssigned
+       ?await supabase.from('club_media' as never).delete().eq('user_id',uid).eq('club_id',clubId).select('user_id,club_id')
+       :await supabase.from('club_media' as never).insert({user_id:uid,club_id:clubId,granted_by:user?.id} as never).select('user_id,club_id');
+      const rows=response.data as unknown;
+      if(response.error||!Array.isArray(rows)||rows.length!==1||rows[0]?.user_id!==uid||rows[0]?.club_id!==clubId)throw new Error('unverified_membership_receipt');
+      toast.success(t('clubMedia.assignmentSaved'));void load();
+    }catch{toast.error(t('clubMedia.assignmentUnknown'));void load();}
+    finally{mediaAssignmentInFlight.current.delete(key);}
   };
 
   const revokeFloor = async (uid: string) => {
@@ -315,11 +322,11 @@ const AdminUsers = () => {
                 )}
                 {roles.includes("media") ? (
                   <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" onClick={() => revokeMedia(u.user_id)}>
-                    Revoke Media
+                    {t('clubMedia.globalMediaRevoke')}
                   </Button>
                 ) : (
                   <Button size="sm" variant="outline" className="border-[hsl(var(--ds-preassign)_/_0.4)] text-[hsl(var(--ds-preassign))]" onClick={() => grant(u.user_id, "media")}>
-                    Grant Media
+                    {t('clubMedia.globalMediaGrant')}
                   </Button>
                 )}
                 {roles.includes("floor") ? (
@@ -426,9 +433,9 @@ const AdminUsers = () => {
                   )}
                 </div>
               )}
-              {roles.includes("media") && clubs.length > 0 && (
+              {(isClubMediaPublicationEnabled() || roles.includes("media")) && clubs.length > 0 && (
                 <div className="pt-2 border-t border-border/50">
-                  <div className="text-xs font-medium text-[hsl(var(--ds-preassign))] mb-1.5">Media cho CLB:</div>
+                  <div className="text-xs font-medium text-[hsl(var(--ds-preassign))] mb-1.5">{t('clubMedia.clubAssignment')}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {clubs.map(c => {
                       const assigned = (mediaClubsByUser[u.user_id] ?? []).includes(c.id);
