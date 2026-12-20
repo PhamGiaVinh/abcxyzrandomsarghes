@@ -2490,6 +2490,12 @@
     "register": "立即报名"
   },
   "tournamentRegister": {
+    "fundingReceived": "累计收款",
+    "fundingApplied": "已用于买入",
+    "fundingSurplus": "待退余额",
+    "fundingReturned": "已退余额",
+    "fundingRefunded": "已退买入款",
+    "fundingHeld": "仍持有款项",
 "cancelUnverified": "尚未确认取消结果。重试前请重新加载报名状态，请勿认定已取消。",
     "proofUnverified": "尚未确认凭证提交结果。重试前请重新加载报名状态。",
     "title": "报名培训赛",

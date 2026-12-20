@@ -1,8 +1,10 @@
+vi.mock('@/lib/onlinePoker/tournamentReads',()=>({get TOURNAMENT_PLAY_UI_ENABLED(){return mock.satelliteEnabled;}}));
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
 
 const mock = vi.hoisted(() => ({
+  satelliteEnabled: false,
   rpc: vi.fn(),
   refundReadFn: vi.fn(),
   bootstrapFailure:'' as ''|'toursNull'|'closedNull'|'hangTours',
@@ -52,7 +54,7 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
       return query;
     },
   };
-  return { useSupabaseClient: () => client };
+  return { useSupabaseClient: () => client, useSupabaseBackendScope: () => 'http://localhost' };
 });
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({
   useOpsCapabilities: () => ({
@@ -97,6 +99,7 @@ function prepareCash(reply:(args:Record<string,unknown>)=>Promise<{data:unknown;
 
 describe("closed Cashier shift correction", () => {
   beforeEach(() => {
+    mock.satelliteEnabled = false;
     mock.bootstrapFailure='';mock.bootstrapSignals=[];
     mock.tours = [];
     mock.refund = null;
@@ -811,4 +814,20 @@ describe("closed Cashier shift correction", () => {
     }finally{cleanup();visibility.mockRestore();network.mockRestore();vi.useRealTimers();}
   });
 
+  it('preserves focus in the private ticket field when the scanner mounts', async () => {
+    prepareCash(async () => ({data:null,error:null}));
+    mock.satelliteEnabled = true;
+    render(<TourCashierWorkbench/>);
+    const ticket = screen.getByLabelText('Mã vé riêng');
+    ticket.focus();
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(document.activeElement).toBe(ticket);
+  });
+  it('keeps ticket controls and reads off when the pilot is disabled',async()=>{
+    prepareCash(async()=>({data:null,error:null}));
+    render(<TourCashierWorkbench/>);
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(screen.queryByLabelText('Mã vé riêng')).toBeNull();
+    expect(mock.rpc.mock.calls.some(([name])=>String(name).startsWith('op_satellite_'))).toBe(false);
+  });
 });

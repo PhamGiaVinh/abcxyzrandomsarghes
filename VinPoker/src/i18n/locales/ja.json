@@ -2490,6 +2490,12 @@
     "register": "登録する"
   },
   "tournamentRegister": {
+    "fundingReceived": "受領金額の累計",
+    "fundingApplied": "バイイン充当額",
+    "fundingSurplus": "未返金の余剰金",
+    "fundingReturned": "返金済みの余剰金",
+    "fundingRefunded": "バイイン返金額",
+    "fundingHeld": "保管中の金額",
 "cancelUnverified": "キャンセル結果を確認できません。再試行する前に登録状況を再読み込みしてください。キャンセル済みとは限りません。",
     "proofUnverified": "証明書の送信を確認できません。再試行前に登録状況を再読み込みしてください。",
     "title": "トレーニングトーナメントに登録",

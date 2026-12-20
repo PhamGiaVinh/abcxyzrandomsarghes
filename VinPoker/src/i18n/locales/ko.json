@@ -2486,6 +2486,12 @@
     "register": "등록하기"
   },
   "tournamentRegister": {
+    "fundingReceived": "총 수령 금액",
+    "fundingApplied": "바이인 적용 금액",
+    "fundingSurplus": "반환 대기 잔액",
+    "fundingReturned": "반환한 잔액",
+    "fundingRefunded": "바이인 환불 금액",
+    "fundingHeld": "현재 보관 금액",
 "cancelUnverified": "취소 결과를 확인하지 못했습니다. 다시 시도하기 전에 등록 상태를 새로 확인하세요. 취소되었다고 가정하지 마세요.",
     "proofUnverified": "증빙 제출을 확인하지 못했습니다. 다시 시도하기 전에 등록 상태를 새로 확인하세요.",
     "title": "트레이닝 토너먼트 등록",
