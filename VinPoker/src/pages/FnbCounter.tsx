@@ -87,6 +87,9 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   const [paying, setPaying] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canPay) setReceiptOrderId(null);
+  }, [canPay]);
   const [compOpen, setCompOpen] = useState(false);
   const [compOrder, setCompOrder] = useState<NewOrder | null>(null);
   const [compReason, setCompReason] = useState("");
@@ -272,7 +275,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
       </Tabs>
 
       <FnbConfirmPaymentDialog order={payOrder} open={payOpen} onOpenChange={setPayOpen} confirming={paying} onConfirm={doPay} />
-      {receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
+      {canPay && receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
 
       {FEATURES.fnbComp && (
         <Dialog open={compOpen} onOpenChange={setCompOpen}>
