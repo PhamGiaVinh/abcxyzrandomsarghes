@@ -222,6 +222,17 @@ describe("DealerSalaryScreen live PT balance", () => {
     expect(screen.queryByText('Full-time · đã chốt')).not.toBeInTheDocument();
     expect(screen.getByText('Full-time · chưa chốt')).toBeInTheDocument();
   });
+  it.each([
+    [undefined,'Chưa xác minh'], [null,'Chưa xác minh'], ['unknown','Chưa xác minh'],
+    ['paid','Đã trả'], ['reconciled','Đã trả'], ['unpaid','Chưa trả'],
+  ])('FT payment evidence %s shows only the supported status',async(payment_status,label)=>{
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'}})
+      .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,payment_status}});
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByText(label as string)).toBeInTheDocument();
+    expect(screen.queryByText(/Số liệu do CLB chốt/)).not.toBeInTheDocument();
+  });
   it('keeps missing FT salary and hours distinct from verified zero',async()=>{
     testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
       .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:400000,monthly_salary_vnd:null,total_hours:null},error:null});

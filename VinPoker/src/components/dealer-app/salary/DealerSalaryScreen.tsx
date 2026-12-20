@@ -339,6 +339,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       </div>
     );
   }
+  const unpaid = ft.payment_status === "unpaid";
   const paid = ft.payment_status === "paid" || ft.payment_status === "reconciled";
   const closed = ["locked", "payment_prepared", "paid", "reconciled"].includes(ft.period_status ?? "");
   const draft = ["draft", "rejected", "submitted", "approved"].includes(ft.period_status ?? "");
@@ -357,8 +358,8 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
               : draft ? t("dealer.salary.ftNotClosed", "Full-time · chưa chốt")
                 : t("dealer.salary.ftUnverified", "Full-time · chưa xác minh trạng thái chốt")}</div>
           </div>
-          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${paid ? "text-primary border-primary/40 bg-primary/10" : "text-amber-400 border-amber-500/40 bg-amber-500/10"}`}>
-            {paid ? t("dealer.salary.paid", "Đã trả") : t("dealer.salary.unpaid", "Chưa trả")}
+          <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${paid ? "text-primary border-primary/40 bg-primary/10" : unpaid ? "text-amber-400 border-amber-500/40 bg-amber-500/10" : "text-muted-foreground border-border"}`}>
+            {paid ? t("dealer.salary.paid", "Đã trả") : unpaid ? t("dealer.salary.unpaid", "Chưa trả") : t("dealer.salary.paymentUnknown", "Chưa xác minh")}
           </span>
         </div>
         <div className="text-center my-3">
@@ -380,7 +381,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
       </div>
 
       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Info className="w-3.5 h-3.5" />{t("dealer.salary.ftSavedNote", "Số liệu do CLB chốt — giá trị đã lưu, không tự tính lại.")}
+        <Info className="w-3.5 h-3.5" />{t("dealer.salary.ftSavedNote", "Số liệu từ bảng lương đã lưu của CLB.")}
       </div>
     </div>
   );
