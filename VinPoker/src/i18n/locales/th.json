@@ -2362,6 +2362,9 @@
     "openChatButton": "เปิดแชทสนับสนุน"
   },
   "tournamentDetailPage": {
+    "seatReceiptUnavailable": "ตรวจสอบใบระบุที่นั่งไม่ได้ โปรดลองอีกครั้งหรือติดต่อแคชเชียร์",
+    "viewSeatReceipt": "ดูใบระบุที่นั่ง",
+    "retryReceipt": "โหลดใบเสร็จอีกครั้ง",
     "statusRegistering": "กำลังลงทะเบียน",
     "statusBreak": "พักเบรก",
     "statusFinalTable": "โต๊ะสุดท้าย",

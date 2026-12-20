@@ -2362,6 +2362,9 @@
     "openChatButton": "打开客服聊天"
   },
   "tournamentDetailPage": {
+    "seatReceiptUnavailable": "暂时无法验证座位凭证。请重试或联系收银员。",
+    "viewSeatReceipt": "查看座位凭证",
+    "retryReceipt": "重新加载凭证",
     "statusRegistering": "报名中",
     "statusBreak": "休息中",
     "statusFinalTable": "决赛桌",

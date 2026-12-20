@@ -2640,6 +2640,9 @@
     "openChatButton": "Open support chat"
   },
   "tournamentDetailPage": {
+    "seatReceiptUnavailable": "Could not verify your seat receipt. Try again or ask the cashier.",
+    "viewSeatReceipt": "View seat receipt",
+    "retryReceipt": "Reload receipt",
     "statusRegistering": "Registering",
     "statusBreak": "On break",
     "statusFinalTable": "Final table",
