@@ -295,7 +295,7 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
     refetch: refetchSchedule,
   } = useRotationSchedule(filteredClubIds);
   const { data: swingConfigs, loading: configsLoading, error: configsError, refetch: refetchSwingConfigs } = useSwingConfigs(filteredClubIds);
-  const { data: tournaments, isLoading: tournamentsLoading, isError: tournamentsError, refetch: refetchTournaments } = useActiveTournaments(clubFilter ?? filteredClubIds[0], user?.id, authLoading ? null : session);
+  const { data: tournaments, isLoading: tournamentsLoading, isError: tournamentsError, refetch: refetchTournaments } = useActiveTournaments(clubFilter ?? filteredClubIds[0], user?.id, authLoading ? null : session, {watchStructure:true});
   const staleCleanupCandidateIds = useMemo(
     () => staleCleanupCandidateAttendanceIds(dealers ?? [], nowMs),
     [dealers, nowMs],

@@ -22,7 +22,7 @@ import { dealerStatusStyle, type DealerTableStatus } from "./dealerStatusStyle";
 import { FeatureTableBadge, useFeatureTableBorder } from "./FeatureTableBadge";
 import { getPreAssignStatusLabel } from "@/lib/dealerSwingState";
 import { getOpenTableWarmupRemainingSeconds } from "@/lib/breakPoolState";
-import { isTournamentStructureBreak } from "@/lib/dealerTableInventory";
+import { findDealerTableTournament, isTournamentStructureBreak } from "@/lib/dealerTableInventory";
 import type {
   DealerAssignment, DealerAttendance, PreAssignedInfo, NextDealerPrediction, SwingConfig,
 } from "@/hooks/useDealerSwing";
@@ -106,7 +106,7 @@ export default function SwingTableCard({
   const dealer = a ? (a as any).dealer_attendance?.dealers : null;
   const s = dealerStatusStyle[dealerStatus];
   const featureBorder = useFeatureTableBorder(t.id);
-  const tableTournament = tournaments?.find((tournament) => tournament.id === t.tournament_id);
+  const tableTournament = findDealerTableTournament(t, a?.table_session_id, tournaments);
   const tournamentOnBreak = isTournamentStructureBreak(tableTournament);
 
   // ── Shared timing view (single source of truth — see swingTableView) ──
