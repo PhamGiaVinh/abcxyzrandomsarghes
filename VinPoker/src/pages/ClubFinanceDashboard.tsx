@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -71,7 +71,7 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, clubs, summary, reload, readForExport } = useClubFinanceSummary({ from, to, clubFilter });
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -90,58 +90,67 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
   );
   const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
 
-  const exportXlsx = () => {
-    if (!summary || loading || error) return;
-    exportToExcel(
-      summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
-      [
-        { header: "STT", get: (r) => r._stt },
-        { header: "CÂU LẠC BỘ", get: (r) => r.name },
-        { header: "DOANH THU (₫)", get: (r) => r.revenue },
-        { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
-        { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
-      ],
-      `tai-chinh-clb_${from}_${to}`,
-      "TỔNG HỢP THEO CLB",
-    );
-    exportToExcel(
-      summary.perPeriod.map((p, i) => ({ ...p, _stt: i + 1 })),
-      [
-        { header: "STT", get: (r) => r._stt },
-        { header: "CLB", get: (r) => r.clubName },
-        { header: "KỲ", get: (r) => r.periodKey },
-        { header: "TỔNG LƯƠNG (₫)", get: (r) => r.gross },
-        { header: "LƯƠNG NET (₫)", get: (r) => r.net },
-        { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
-      ],
-      `tai-chinh-clb-ky-luong_${from}_${to}`,
-      "THEO KỲ LƯƠNG DEALER",
-    );
-    if(summary.dealerLive) exportToExcel(
-      [{...summary.dealerLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
-      [
-        {header:'PHẠM VI CLB',get:r=>r.clubScope},
-        {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
-        {header:'PT CHƯA CHỐT · DEALER ĐANG HOẠT ĐỘNG (₫)',get:r=>r.ptActiveUnfinalizedBalance},
-        {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
-        {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
-      ],
-      'tai-chinh-clb-luong-dealer-pt-hien-tai',
-      'PT DEALER HIỆN TẠI',
-    );
-    if(summary.dealerFtLive) exportToExcel(
-      [{...summary.dealerFtLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
-      [
-        {header:'PHẠM VI CLB',get:r=>r.clubScope},
-        {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
-        {header:'KỲ DỰ TÍNH',get:r=>r.period},
-        {header:'DEALER FT GROSS DỰ TÍNH (₫)',get:r=>r.gross},
-        {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
-        {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
-      ],
-      'tai-chinh-clb-du-tinh-dealer-ft-hien-tai',
-      'DEALER FT DỰ TÍNH',
-    );
+  const exporting = useRef(false);
+  const exportXlsx = async () => {
+    if (!summary || loading || error || exporting.current) return;
+    exporting.current = true;
+    try {
+      const verified = await readForExport();
+      if (!verified || document.visibilityState === "hidden") return;
+      const { summary } = verified;
+      exportToExcel(
+        summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
+        [
+          { header: "STT", get: (r) => r._stt },
+          { header: "CÂU LẠC BỘ", get: (r) => r.name },
+          { header: "DOANH THU (₫)", get: (r) => r.revenue },
+          { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
+          { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
+        ],
+        `tai-chinh-clb_${from}_${to}`,
+        "TỔNG HỢP THEO CLB",
+      );
+      exportToExcel(
+        summary.perPeriod.map((p, i) => ({ ...p, _stt: i + 1 })),
+        [
+          { header: "STT", get: (r) => r._stt },
+          { header: "CLB", get: (r) => r.clubName },
+          { header: "KỲ", get: (r) => r.periodKey },
+          { header: "TỔNG LƯƠNG (₫)", get: (r) => r.gross },
+          { header: "LƯƠNG NET (₫)", get: (r) => r.net },
+          { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
+        ],
+        `tai-chinh-clb-ky-luong_${from}_${to}`,
+        "THEO KỲ LƯƠNG DEALER",
+      );
+      if(summary.dealerLive) exportToExcel(
+        [{...summary.dealerLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
+        [
+          {header:'PHẠM VI CLB',get:r=>r.clubScope},
+          {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
+          {header:'PT CHƯA CHỐT · DEALER ĐANG HOẠT ĐỘNG (₫)',get:r=>r.ptActiveUnfinalizedBalance},
+          {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
+          {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
+        ],
+        'tai-chinh-clb-luong-dealer-pt-hien-tai',
+        'PT DEALER HIỆN TẠI',
+      );
+      if(summary.dealerFtLive) exportToExcel(
+        [{...summary.dealerFtLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
+        [
+          {header:'PHẠM VI CLB',get:r=>r.clubScope},
+          {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
+          {header:'KỲ DỰ TÍNH',get:r=>r.period},
+          {header:'DEALER FT GROSS DỰ TÍNH (₫)',get:r=>r.gross},
+          {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
+          {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
+        ],
+        'tai-chinh-clb-du-tinh-dealer-ft-hien-tai',
+        'DEALER FT DỰ TÍNH',
+      );
+    } finally {
+      exporting.current = false;
+    }
   };
 
   const r = summary?.revenue;

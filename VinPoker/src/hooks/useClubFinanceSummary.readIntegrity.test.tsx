@@ -21,6 +21,18 @@ function packet(net=0,q=scope) {
 function deferred(){let resolve!:(value:unknown)=>void;const promise=new Promise(resolvePromise=>{resolve=resolvePromise;});return {promise,resolve};}
 const scope={from:'2026-10-01',to:'2026-10-14',clubFilter:'all'};
 describe('finance read integrity',()=>{
+ it('returns only a fresh authorized summary for export and clears it on denial',async()=>{
+  fixture.rpc.mockResolvedValueOnce({data:packet(7),error:null})
+   .mockResolvedValueOnce({data:packet(19),error:null})
+   .mockResolvedValueOnce({data:null,error:{code:'42501',message:'denied'}});
+  const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));
+  await waitFor(()=>expect(result.current.summary?.net).toBe(7));
+  await act(async()=>expect((await result.current.readForExport())?.summary.net).toBe(19));
+  await act(async()=>expect(await result.current.readForExport()).toBeNull());
+  expect(result.current.summary).toBeNull();
+  expect(result.current.error).toBe('denied');
+  unmount();
+ });
  it('retires pending reads on a cached finance page and requires fresh permission on restore',async()=>{
   const late=deferred();
   fixture.rpc.mockResolvedValueOnce({data:packet(7),error:null}).mockReturnValueOnce(late.promise)
