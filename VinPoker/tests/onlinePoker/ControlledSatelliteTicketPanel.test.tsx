@@ -64,3 +64,15 @@ describe('ticket lookup authority',()=>{
   expect(refresh).not.toHaveBeenCalled();
  });
 });
+describe('original redemption proof',()=>{
+ it.each(['redeemed','reversed'])('labels the original code separately from current seating for %s',async status=>{
+  const receipt={status,receiptCode:'R-ORIGINAL',entryId:id,buyInVnd:'100000',feeVnd:'0'};
+  h.verify.mockResolvedValue({...view,status,effectiveReceipt:receipt});
+  mount();scan();
+  const proof=await screen.findByRole('region',{name:'Chứng từ đổi vé'});
+  expect(proof).toHaveTextContent('Chứng từ gốc khi đổi vé');
+  expect(proof).toHaveTextContent('R-ORIGINAL');
+  expect(proof).toHaveTextContent('Mã này không xác nhận ghế hiện tại.');
+  expect(h.apply).not.toHaveBeenCalled();
+ });
+});

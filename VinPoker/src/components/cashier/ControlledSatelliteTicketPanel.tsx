@@ -91,5 +91,8 @@ function TicketScope({onAccessDenied,onPermissionDenied,actorId,clubId,activeTou
  </section>;
 }
 function TicketReceiptView({receipt,targetName}:{receipt:TicketReceipt;targetName:string}){
- return <section aria-label="Chứng từ đổi vé" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p role="status" className="font-semibold">{receipt.status==='redeemed'?'Đã xác minh đổi vé và entry tại giải đích.':'Lượt đổi vé đã được đảo; chứng từ gốc được giữ trong lịch sử.'}</p><p className="break-words">{targetName}</p><p>Chứng từ: <strong>{receipt.receiptCode}</strong></p><p className="break-all">Entry: {receipt.entryId}</p><p>Buy-in {amount(receipt.buyInVnd)} · Phí {amount(receipt.feeVnd)}</p></section>;
+ return <section aria-label="Chứng từ đổi vé" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p role="status" className="font-semibold">{receipt.status==='redeemed'?'Đã xác minh đổi vé và entry tại giải đích.':'Lượt đổi vé đã được đảo; chứng từ gốc được giữ trong lịch sử.'}</p><p className="break-words">{targetName}</p><div className="space-y-1">
+   <p className="break-all">Chứng từ gốc khi đổi vé · <strong>{receipt.receiptCode}</strong></p>
+   <p className="text-xs">Mã này không xác nhận ghế hiện tại.</p>
+  </div><p className="break-all">Entry: {receipt.entryId}</p><p>Buy-in {amount(receipt.buyInVnd)} · Phí {amount(receipt.feeVnd)}</p></section>;
 }
