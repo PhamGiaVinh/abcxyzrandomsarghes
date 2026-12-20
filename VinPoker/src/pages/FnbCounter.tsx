@@ -247,7 +247,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         </TabsContent>
 
         <TabsContent value="paid" className="mt-4">
-          <OrdersTab clubId={activeClub} status="paid" emptyText="Chưa có đơn đã thu.">
+          <OrdersTab clubId={activeClub} status="paid" canPay={canPay} emptyText="Chưa có đơn đã thu.">
             {(o) => (
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn
@@ -310,8 +310,8 @@ function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined)
   return who ? `${place} · ${who}` : place;
 }
 
-function OrdersTab({ clubId, status, emptyText, children }: {
-  clubId: string; status: "pending" | "paid"; emptyText: string;
+function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
+  clubId: string; status: "pending" | "paid"; emptyText: string; canPay?: boolean;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
   const { data, isLoading, isError, refetch } = useFnbOrders(clubId, [status]);
@@ -336,6 +336,13 @@ function OrdersTab({ clubId, status, emptyText, children }: {
           <div className="text-xs text-muted-foreground">
             {o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
+          {canPay && status === "paid" && o.status === "paid" && o.club_id === clubId &&
+            o.paid_at && o.payment_method === "bank_transfer" && o.is_comp === false && o.reference_code && (
+              <div className="text-sm text-muted-foreground">
+                Mã chuyển khoản F&B{" "}
+                <span className="select-all break-all font-mono text-foreground">{o.reference_code}</span>
+              </div>
+            )}
           <div className="flex gap-2 justify-end pt-1">{children(o)}</div>
         </Card>
       ))}
