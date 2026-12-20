@@ -67,6 +67,9 @@ export default function CashierIntentWorkbench({clubId,tournamentId,refreshToken
     <div className="space-y-3">{data.rows.map(({receipt:r,...row})=><article key={r.intent_id} className="rounded-xl border border-border p-3 text-sm space-y-2">
      <div className="flex flex-wrap justify-between gap-2"><strong>{row.player_name}</strong><span className="font-mono break-all">{r.reference_code}</span></div>
      <p className="text-xs text-muted-foreground">{[row.member_card_id,row.phone,r.accepted?'Khách đã đồng ý báo giá':'Khách chưa đồng ý báo giá'].filter(Boolean).join(' · ')}</p>
+     {r.admission_state==='not_committed' && (r.status==='open'||r.status==='funding')
+       && Date.parse(r.expires_at)<=Date.parse(data.updated_at) &&
+       <p className="text-sm font-medium text-warning">Báo giá đã hết hạn. Nếu khách đã chuyển tiền, đối soát theo mã báo giá trước khi thu thêm.</p>}
      <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <div><dt className="text-xs text-muted-foreground">Báo giá tối đa</dt><dd className="font-mono">{formatVND(r.quote.maximum_total)}</dd></div>
       <div><dt className="text-xs text-muted-foreground">Tiền còn giữ sau hoàn</dt><dd className="font-mono">{formatVND(r.net_received)}</dd></div>
@@ -79,7 +82,7 @@ export default function CashierIntentWorkbench({clubId,tournamentId,refreshToken
     </article>)}</div>
     <div className="grid grid-cols-2 gap-2"><span className="col-span-2 text-center text-sm">Trang {page+1}</span>
      <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||page===0} onClick={()=>{setData(null);setPage(v=>v-1);}}>Trang trước báo giá</Button>
-     <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||data.rows.length<50} onClick={()=>{setData(null);setPage(v=>v+1);}}>Trang sau báo giá</Button></div>
+     <Button className="h-auto min-h-11 whitespace-normal px-2 text-xs" variant="outline" disabled={loading||(page+1)*data.limit>=data.counts[bucket==='all'?'total':bucket]} onClick={()=>{setData(null);setPage(v=>v+1);}}>Trang sau báo giá</Button></div>
    </>}
   </div>}
  </section>;
