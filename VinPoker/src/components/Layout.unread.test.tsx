@@ -27,6 +27,7 @@ describe('Layout unread availability',()=>{
  it.each(['/tournament/test-tour','/tournament/test-tour/'])('keeps the install floater away from fixed tournament actions on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
+  expect(screen.getByTestId('registration-placement').closest('main')).not.toBeNull();
  });
  it.each(['/','/club/test-club'])('retains the install entry point on %s',(route)=>{
   render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);

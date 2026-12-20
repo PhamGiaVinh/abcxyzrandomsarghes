@@ -161,7 +161,7 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     return () => window.clearTimeout(timer);
   }, [open, registrationError, receiptLoading, receiptError, receipt, fetchRegistration]);
 
-  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm md:hidden`}>
+  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm ${tournamentId ? "md:static md:mb-3" : "md:hidden"}`}>
     <p>{registrationError}</p><button type="button" className="mt-2 underline" onClick={()=>void fetchRegistration()}>Thử tải lại đăng ký</button>
   </div>;
 
@@ -205,7 +205,7 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.9 }}
           transition={{ type: "spring", stiffness: 420, damping: 26 }}
-          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit min-h-11 z-50 flex'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 md:hidden`}
+          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit min-h-11 z-50 flex'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 ${tournamentId ? "md:static md:mb-3 md:mx-0 md:text-sm" : "md:hidden"}`}
           aria-label="Xem phiếu đăng ký"
         >
           {paid ? <BadgeCheck className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />} {registrationLabel}

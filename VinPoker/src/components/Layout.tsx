@@ -436,6 +436,7 @@ export const Layout = () => {
               : "flex-1 mx-auto w-full max-w-[1400px] px-4 md:px-6 py-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in"}
       >
         {isInlineRegistrationRoute && <RegisteredBadge placement="inline" />}
+        {isTournamentDetailRoute && <RegisteredBadge tournamentId={tournamentId} />}
         <ErrorBoundary>
           <Outlet />
         </ErrorBoundary>
@@ -445,7 +446,7 @@ export const Layout = () => {
 
       {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
       <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-        {!isInlineRegistrationRoute && <RegisteredBadge tournamentId={tournamentId} />}
+        {!isInlineRegistrationRoute && !isTournamentDetailRoute && <RegisteredBadge />}
         <div className="mx-auto grid h-[68px] max-w-3xl grid-cols-5 items-stretch">
           {mobileTabsData.slice(0, 2).map((tab) => (
             <NavLink
