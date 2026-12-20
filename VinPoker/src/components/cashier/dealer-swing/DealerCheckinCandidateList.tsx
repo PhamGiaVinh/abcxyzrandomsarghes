@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Check } from "lucide-react";
 import type { CheckinCandidate, CheckinCandidateStatus } from "@/lib/dealerCheckinCandidates";
 
 const groups: { status: CheckinCandidateStatus; title: string; selectable: boolean }[] = [
@@ -19,6 +19,7 @@ export function DealerCheckinCandidateList({ candidates, selectedIds, onSelectio
   onRetry: () => void;
 }) {
   const selectableIds = candidates.filter((d) => d.checkinStatus === "new" || d.checkinStatus === "previously_checked_out").map((d) => d.id);
+  const selected = new Set(selectedIds);
   const blocked = loading || !!error || busy;
   return <>
     {error && <div role="alert" className="text-sm text-warning">
@@ -36,12 +37,19 @@ export function DealerCheckinCandidateList({ candidates, selectedIds, onSelectio
         return <section key={group.status} aria-label={group.title}>
           <h3 className="text-xs font-semibold text-muted-foreground">{group.title} · {rows.length}</h3>
           {rows.map((d) => <label key={d.id} className="flex items-center gap-2 rounded border border-border p-2 text-xs">
-            <Checkbox aria-label={d.full_name} disabled={blocked || !group.selectable}
-              checked={group.selectable && selectedIds.includes(d.id)}
-              onCheckedChange={(checked) => {
-                if (blocked || !group.selectable) return;
-                onSelection(checked ? [...new Set([...selectedIds, d.id])] : selectedIds.filter((id) => id !== d.id));
-              }} />
+            <span className="relative h-4 w-4 shrink-0">
+              <input type="checkbox" role="checkbox" aria-label={d.full_name}
+                className="block h-4 w-4 appearance-none rounded-sm border border-primary checked:bg-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 forced-colors:appearance-auto"
+                disabled={blocked || !group.selectable}
+                checked={group.selectable && selected.has(d.id)}
+                onChange={(event) => {
+                  if (blocked || !group.selectable) return;
+                  onSelection(event.target.checked ? [...new Set([...selectedIds, d.id])] : selectedIds.filter((id) => id !== d.id));
+                }} />
+              {group.selectable && selected.has(d.id) && (
+                <Check aria-hidden="true" className="pointer-events-none absolute inset-0 h-4 w-4 text-primary-foreground forced-colors:hidden" />
+              )}
+            </span>
             <span className="font-semibold">{d.full_name}</span><span className="text-muted-foreground">{d.tier}</span>
           </label>)}
         </section>;
