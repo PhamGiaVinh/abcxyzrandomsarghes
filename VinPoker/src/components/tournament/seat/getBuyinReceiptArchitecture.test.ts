@@ -8,6 +8,16 @@ const handler = readFileSync(
 );
 
 describe("get-buyin-receipt boundary", () => {
+  it("filters retired seats before selecting the latest registration receipt", () => {
+    const start = handler.indexOf("if (!receipt && registration?.id)");
+    const end = handler.indexOf(".limit(1)", start);
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    const lookup = handler.slice(start, end);
+    expect(lookup).toContain('.is("cancelled_at", null)');
+    expect(lookup).toContain('.in("status", ["issued", "printed"])');
+  });
+
   it("accepts exactly one receipt lookup and preserves the server-issued QR code", () => {
     expect(handler).toContain("Provide exactly one lookup key");
     expect(handler).toContain("registration_id");
