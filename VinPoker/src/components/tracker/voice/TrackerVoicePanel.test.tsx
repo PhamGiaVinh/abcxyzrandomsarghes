@@ -301,6 +301,68 @@ describe("TrackerVoicePanel", () => {
     } finally {vi.unstubAllEnvs()}
   });
 
+  it("V3 retries only rejected validation and drains the four folds after blinds", async () => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const base=hookFixture();
+      const provider=new MockRealtimeTranscriptionProvider();
+      let count=0, stale=true;
+      const version=()=> (stale?"a":String(count+1)).repeat(64);
+      const load=async()=>({...handsFreeRuntimeFixture,
+        active_hand:{...handsFreeRuntimeFixture.active_hand!,state_version:version()},
+        config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}});
+      const validate=vi.fn(async ({providerEventId,expectedStateVersion}:{providerEventId:string;expectedStateVersion:string})=>{
+        if(stale){
+          stale=false;
+          throw Object.assign(new Error("stale"),{code:"STALE_STATE_VERSION",status:422});
+        }
+        expect(expectedStateVersion).toBe(version());
+        return {...validatedReceipt,state_version:version(),voice_event_id:providerEventId,turn_assist:true,execution_mode:"assist" as const};
+      });
+      const write=vi.fn(async (p:Parameters<StandaloneHandInput["handleVoiceAction"]>[0])=>{
+        count++;
+        view.rerender(panel());
+        return true;
+      });
+      const panel=()=> <TrackerVoicePanel compact confirmOnly turnAssist hook={{...base,
+        actions:Array.from({length:count},(_,i)=>({action_order:i+1})) as StandaloneHandInput["actions"],
+        actorPlayer:{...base.actorPlayer!,seat_number:[4,5,7,8,1][count],player_id:"p"+count},
+        handleVoiceAction:write,
+      }} providerOverride={provider} loadRuntimeOverride={load} validateEventOverride={validate}/>;
+      const view=render(panel());
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("seat four fold seat five fold seat seven fold seat eight fold",{id:"four",final:true}));
+      await waitFor(()=>expect(write.mock.calls.map(([p])=>p.actor.seatNumber)).toEqual([4,5,7,8]));
+      expect(validate).toHaveBeenCalledTimes(5);
+      expect(validate.mock.calls[0][0].providerEventId).toBe(validate.mock.calls[1][0].providerEventId);
+    } finally {vi.unstubAllEnvs()}
+  });
+
+  it.each(["stale twice","timeout","different hand"])("V3 stops without writing on %s", async scenario => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const base=hookFixture();
+      const provider=new MockRealtimeTranscriptionProvider();
+      const write=vi.fn();
+      const validate=vi.fn(async ()=>{
+        if(scenario==="timeout") throw new Error("timeout");
+        throw Object.assign(new Error("stale"),{code:"STALE_STATE_VERSION",status:422});
+      });
+      const load=async()=>({...handsFreeRuntimeFixture,
+        active_hand:{...handsFreeRuntimeFixture.active_hand!,
+          hand_id:scenario==="different hand" && validate.mock.calls.length ? "hand-2" : "hand-1",
+          state_version:(validate.mock.calls.length?"b":"a").repeat(64)},
+        config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}});
+      render(<TrackerVoicePanel compact confirmOnly turnAssist hook={{...base,handleVoiceAction:write}}
+        providerOverride={provider} loadRuntimeOverride={load} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("fold fold",{id:"bad",final:true}));
+      await waitFor(()=>expect(validate).toHaveBeenCalledTimes(scenario==="stale twice"?2:1));
+      if(scenario==="stale twice") await screen.findByText(/Chưa đồng bộ được lượt/);
+      expect(write).not.toHaveBeenCalled();
+    } finally {vi.unstubAllEnvs()}
+  });
+
   it("V3 processes repeated folds only after each confirmed turn", async () => {
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {

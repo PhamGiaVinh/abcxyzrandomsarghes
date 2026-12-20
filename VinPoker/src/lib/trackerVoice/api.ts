@@ -21,7 +21,9 @@ async function throwEdgeFunctionError(error: { message: string; context?: Respon
   } catch {
     // Supabase may provide a non-JSON proxy response; preserve its own message.
   }
-  throw new Error(payload?.error ?? payload?.code ?? error.message);
+  throw Object.assign(new Error(payload?.error ?? payload?.code ?? error.message), {
+    code: payload?.code, status: error.context?.status,
+  });
 }
 
 export async function loadTrackerVoiceRuntimeContext(

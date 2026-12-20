@@ -248,7 +248,7 @@ export function reduceGeminiTranscriptMessage(
   const content = serverContent as { turnComplete?: unknown };
   const { partial, confirmed } = collectGeminiTranscriptionTexts(serverContent);
   let workingTranscript = partial
-    ? joinTranscript(state.workingTranscript, partial)
+    ? joinInterim(state.workingTranscript, partial)
     : state.workingTranscript;
   const confirmedTranscript = confirmed
     ? joinTranscript(state.confirmedTranscript, confirmed)
@@ -813,6 +813,14 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   private isCurrentGeneration(generation: number): boolean {
     return isGeminiLiveConnectionCurrent(generation, this.activeGeneration, this.active);
   }
+}
+
+// Interim hypotheses may repeat the entire prefix with revised case or punctuation.
+function joinInterim(current: string, next: string): string {
+  const words = (text: string) => text.toLowerCase().replace(/[.,!?]/g, " ").trim().replace(/\s+/g, " ");
+  const prefix = words(current);
+  if (prefix && (words(next) + " ").startsWith(prefix + " ")) return next;
+  return joinTranscript(current, next);
 }
 
 function joinTranscript(current: string, next: string): string {
