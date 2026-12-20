@@ -215,12 +215,14 @@ function ScopedFloorTableMapPanelV3({
   const readSequence = useRef(0);
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
+  const clearCoveredHint = useRef<(() => void) | null>(null);
   const liveReadId = useId();
   const load = useCallback(async (silent = false) => {
     const sequence = ++readSequence.current;
     const hintAtStart = liveHintEpoch.current;
     const isCurrent = () => currentReadScope.current === readScope && readSequence.current === sequence;
     if (pendingRosterOpen.current?.scope !== readScope) pendingRosterOpen.current = null;
+    const openingTable = pendingRosterOpen.current !== null;
     const openVerifiedRoster = (roster: FloorTournamentTableRoster[]) => {
       const intent = pendingRosterOpen.current;
       pendingRosterOpen.current = null;
@@ -280,6 +282,11 @@ function ScopedFloorTableMapPanelV3({
       setSecondaryLoadError(secondaryFailures.length > 0
         ? "Danh sách bàn vẫn hiển thị, nhưng một số thao tác phụ chưa tải được. Hãy thử lại."
         : null);
+      // A successful open already includes every read scheduled by the prior hint.
+      // Keep the original deadline for slower reads, failures and newer hints.
+      if (openingTable && roster.ok && !secondaryFailures.length && hintAtStart === liveHintEpoch.current) {
+        clearCoveredHint.current?.();
+      }
       return roster.ok;
     } catch {
       if (!isCurrent()) return false;
@@ -324,6 +331,12 @@ function ScopedFloorTableMapPanelV3({
       finally { reading = false; if (active && queued) schedule(); }
     };
     refreshInBackground.current = refresh;
+    clearCoveredHint.current = () => {
+      if (reading || debounce === undefined) return;
+      clearTimeout(debounce);
+      debounce = undefined;
+      queued = false;
+    };
     const invalidate = () => {
       if (!active) return;
       // Keep writes fenced until a read covers the latest hint; allow same-scope display progress.
@@ -379,6 +392,7 @@ function ScopedFloorTableMapPanelV3({
     document.addEventListener("visibilitychange", resume);
     poll();
     return () => {
+      clearCoveredHint.current = null;
       refreshInBackground.current = null;
       active = false; clearTimeout(debounce); clearTimeout(fallback);
       publication.unsubscribe();

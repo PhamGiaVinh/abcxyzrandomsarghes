@@ -766,3 +766,38 @@ describe("Floor roster mobile actions", () => {
     })));
   });
 });
+
+describe("roster refresh on open", () => {
+  it.each(["covered", "later", "failed", "partial", "slow"])("handles a %s live hint", async (scenario) => {
+    const view = setup();
+    const open = await screen.findByRole("button", { name: "Mở Bàn 4" });
+    const listeners = fixture.supabase.channel.mock.results.flatMap(({ value }) => value.on.mock.calls);
+    const change = listeners.find(([kind]: unknown[]) => kind === "postgres_changes")?.[2];
+    expect(change).toBeTypeOf("function");
+    const read = fixture.client.getTournamentTableRoster;
+    const initial = read.mock.calls.length;
+    vi.useFakeTimers();
+    try {
+      let finish: () => void = () => {};
+      if (scenario === "slow") {
+        const first = await read.mock.results[0].value;
+        read.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(first); }));
+      }
+      if (scenario === "partial") fixture.client.getPendingTrackerMoves.mockResolvedValueOnce({ ok: false, error: "offline" });
+      if (scenario === "failed") read.mockResolvedValueOnce({ ok: false, error: "offline" });
+      act(() => change());
+      await act(async () => {
+        fireEvent.click(open);
+        if (scenario === "later") change();
+      });
+      expect(read).toHaveBeenCalledTimes(initial + 1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+      expect(read).toHaveBeenCalledTimes(initial + (scenario === "covered" ? 1 : 2));
+      await act(async () => { finish(); });
+      if (scenario !== "failed") expect(screen.getByRole("button", { name: "Đóng danh sách bàn" })).toBeVisible();
+    } finally {
+      view.unmount();
+      vi.useRealTimers();
+    }
+  });
+});
