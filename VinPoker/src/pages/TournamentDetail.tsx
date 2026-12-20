@@ -13,9 +13,49 @@ import { getTournamentPrice } from "@/lib/tournament";
 import { LiveStateBanner } from "@/components/LiveStateBanner";
 import { TournamentRegisterModal } from "@/components/TournamentRegisterModal";
 import { LivestreamPlayer } from "@/components/LivestreamPlayer";
+import {fetchBuyinReceipt} from "@/components/tournament/seat/buyinReceipt";
+import {isPendingRegistrationRequest, partialRegistrationAmounts} from "@/components/tournament/seat/buyinReceiptCore";
 import { FEATURES } from "@/lib/featureFlags";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 
+
+function PendingRegistrationAction({registrationId,onOpen}:{registrationId:string;onOpen:()=>void}) {
+  const {t:tr}=useTranslation();
+  const [state,setState]=useState<'loading'|'queue'|'paid'|'confirmed'|'refunded'|'unknown'>('loading');
+  const generation=useRef(0);
+  const verify=useCallback(async (openIfWaiting:boolean)=>{
+    const request=++generation.current;
+    setState('loading');
+    const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
+    if(request!==generation.current)return;
+    if(!receipt || receipt.registration_id!==registrationId)return setState('unknown');
+    if(receipt.payment_state==='refunded'||receipt.status==='refunded')return setState('refunded');
+    if(receipt.status==='confirmed'&&receipt.payment_state==='confirmed')return setState('confirmed');
+    if(receipt.status!=='pending')return setState('unknown');
+    if(receipt.payment_state==='paid_waiting_seat')return setState('paid');
+    if(!partialRegistrationAmounts(receipt,registrationId)&&!isPendingRegistrationRequest(receipt))return setState('unknown');
+    setState('queue');
+    if(openIfWaiting)onOpen();
+  },[registrationId,onOpen]);
+
+  useEffect(()=>{
+    void verify(false);
+    return ()=>{generation.current++;};
+  },[verify]);
+
+  if(state==='unknown')return <div role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
+    <p>{tr('tournamentDetailPage.receiptUnknown','Chưa xác minh được thanh toán.')}</p>
+    <Button variant="outline" onClick={()=>void verify(false)}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+  </div>;
+  if(state==='queue')return <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
+    {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
+  </Button>;
+  const label=state==='paid'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
+    :state==='confirmed'?tr('tournamentDetailPage.registeredCheckin')
+    :state==='refunded'?tr('tournamentDetailPage.refunded','Đã hoàn tiền')
+    :tr('tournamentDetailPage.verifying','Đang xác minh đăng ký');
+  return <Button disabled size="lg" className="w-full" variant="secondary">{label}</Button>;
+}
 
 const TournamentDetail = () => {
   const {id}=useParams();
@@ -42,6 +82,8 @@ const ScopedTournamentDetail = () => {
   const [myReentry, setMyReentry] = useState<any>(null);   // pending re-entry reg (flag-gated)
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
   const [registerMode, setRegisterMode] = useState<"register" | "reentry">("register");
+
+  const openPending=useCallback(()=>{setRegisterMode("register");setRegisterOpen(true);},[]);
 
   const load = useCallback(async ():Promise<void> => {
     if(readFlight.current){refreshQueued.current=true;return;}
@@ -195,7 +237,7 @@ const ScopedTournamentDetail = () => {
         </div>
       )}
 
-      {getTournamentPrice(t).hasDiscount && (
+      {!myReg2 && !myReentry && getTournamentPrice(t).hasDiscount && (
         <Card className="p-4 border-success/30 bg-success/5">
           <p className="text-sm text-success font-semibold flex items-center gap-2">
             {tr("tournamentDetailPage.freeServicePromo", { n: getTournamentPrice(t).remainingSlots })}
@@ -219,7 +261,7 @@ const ScopedTournamentDetail = () => {
       </Card>
 
       {!livestreamMode && (
-        <div className="fixed inset-x-0 z-30 px-4 pb-3 pt-2 bg-gradient-to-t from-background via-background/95 to-transparent bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-4">
+        <div className="fixed inset-x-0 z-30 px-4 pb-3 pt-2 bg-gradient-to-t from-background via-background/95 to-transparent bottom-[calc(96px+env(safe-area-inset-bottom))] md:bottom-4">
           <div className="mx-auto max-w-3xl space-y-2">
             {FEATURES.dynamicReentry && (myReentry || myEliminated) ? (reentryClosed ? (
               <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
@@ -241,9 +283,7 @@ const ScopedTournamentDetail = () => {
                 ✅ {tr("tournamentDetailPage.registeredCheckin")}
               </Button>
             ) : myReg2?.status === "pending" ? (
-              <Button onClick={() => { setRegisterMode("register"); setRegisterOpen(true); }} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
-                ⏳ {tr("tournamentDetailPage.continuePayment")}
-              </Button>
+              <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} onOpen={openPending}/>
             ) : (
               <div className="grid grid-cols-2 gap-2">
                 <Button onClick={openChat} variant="outline" size="lg">

@@ -1,3 +1,4 @@
+import {isPendingRegistrationRequest, partialRegistrationAmounts} from "@/components/tournament/seat/buyinReceiptCore";
 import { formatVND } from '@/lib/format';
 import { useCallback, useEffect, useRef, useState } from "react";
 import {z} from 'zod';
@@ -161,7 +162,8 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     return () => window.clearTimeout(timer);
   }, [open, registrationError, receiptLoading, receiptError, receipt, fetchRegistration]);
 
-  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] left-3 right-3 z-50'} rounded-lg border border-warning/40 bg-background p-3 text-sm ${tournamentId ? "md:static md:mb-3" : "md:hidden"}`}>
+  const floatingBottom = tournamentId ? "bottom-[calc(160px+env(safe-area-inset-bottom))]" : "bottom-[calc(140px+env(safe-area-inset-bottom))]";
+  if(registrationError)return <div role="alert" className={`${placement==='inline'?'mb-3':'fixed left-3 right-3 z-50 '+floatingBottom} rounded-lg border border-warning/40 bg-background p-3 text-sm ${tournamentId ? "md:static md:mb-3" : "md:hidden"}`}>
     <p>{registrationError}</p><button type="button" className="mt-2 underline" onClick={()=>void fetchRegistration()}>Thử tải lại đăng ký</button>
   </div>;
 
@@ -175,16 +177,10 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
     && receipt.remaining_amount === 0 && receipt.received_amount === receipt.total_pay
     && Number.isSafeInteger(receipt.received_amount) && (receipt.received_amount ?? 0) > 0
     ? receipt.received_amount : null;
-  const partial = receipt?.payment_state === "partial" && receipt.status === "pending"
-    && receipt.registration_id === registration.id && receipt.receipt_code === null
-    && receipt.received_amount != null && receipt.received_amount > 0 && Number.isSafeInteger(receipt.received_amount)
-    && receipt.remaining_amount != null && receipt.remaining_amount > 0 && Number.isSafeInteger(receipt.remaining_amount)
-    && Number.isSafeInteger(receipt.total_pay) && receipt.received_amount + receipt.remaining_amount === receipt.total_pay
-    ? { received: receipt.received_amount, remaining: receipt.remaining_amount } : null;
+  const partial = partialRegistrationAmounts(receipt, registration.id);
   const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
   // A pending request can exist before the first movement. Keep payment unverified in the dialog.
-  const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
-    && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
+  const pendingRequest = isPendingRegistrationRequest(receipt);
   const registrationLabel = receiptLoading ? "Đang xác minh đăng ký"
     : pendingRequest ? "Hàng chờ đăng ký" : PAYMENT_STATUS_VI[paymentState];
 
@@ -205,7 +201,7 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 8, scale: 0.9 }}
           transition={{ type: "spring", stiffness: 420, damping: 26 }}
-          className={`${placement==='inline'?'mb-3 inline-flex':'fixed bottom-[calc(140px+env(safe-area-inset-bottom))] inset-x-0 mx-auto w-fit min-h-11 z-50 flex'} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 ${tournamentId ? "md:static md:mb-3 md:mx-0 md:text-sm" : "md:hidden"}`}
+          className={`${placement==='inline'?'mb-3 inline-flex':'fixed inset-x-0 mx-auto w-fit min-h-11 z-50 flex '+floatingBottom} items-center gap-1 rounded-full border border-primary/40 bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-lg shadow-primary/30 ${tournamentId ? "md:static md:mb-3 md:mx-0 md:text-sm" : "md:hidden"}`}
           aria-label="Xem phiếu đăng ký"
         >
           {paid ? <BadgeCheck className="h-3.5 w-3.5" /> : <Hourglass className="h-3.5 w-3.5" />} {registrationLabel}
