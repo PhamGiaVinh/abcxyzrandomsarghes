@@ -9,7 +9,7 @@ async function run({intentRoute={handled:false,legacy_routing_allowed:true} as u
  const sensitive='SYNTHETIC_BANK_TOKEN_DO_NOT_LOG';const errors=vi.fn();
  const updates:unknown[]=[];let providerCalls=0;const providerUrls:string[]=[];
  const rpc=vi.fn(async(name:string,args?:Record<string,unknown>)=>{
-  if(name==='cashier_route_verified_intent_bank_v2')return intentRouteError?{data:null,error:{message:sensitive}}:{data:intentRoute,error:null};
+  if(name==='sepay_route_verified_bank_v1')return intentRouteError?{data:null,error:{message:sensitive}}:{data:intentRoute,error:null};
   if(name==='sepay_get_active_payment_clubs'&&throwClubs)throw new Error(sensitive);
   if(name==='sepay_claim_pull_v2')return {data:claimBusy?{status:'busy'}:{status:'claimed',lease_token:'51100000-0000-4000-8000-000000000002',window_from:'2026-10-19T00:00:00Z',window_to:'2026-10-20T00:00:00Z',next_page:startPage},error:null};
   if(name==='sepay_checkpoint_pull_v2')return checkpointError?{data:null,error:{message:sensitive}}:{data:{ok:true,next_page:args?.p_next_page,complete:args?.p_complete},error:null};
@@ -290,7 +290,7 @@ describe('paid-seat summary',()=>{
 
 it('routes verified VINQ before legacy even when the old cashier gate is off',async()=>{
  const r=await run({gateData:{enabled:false},intentRoute:{handled:true,legacy_routing_allowed:false,outcome:'partial_received'}});
- expect(r.rpc.mock.calls.filter(([name])=>name==='cashier_route_verified_intent_bank_v2')).toHaveLength(2);
+ expect(r.rpc.mock.calls.filter(([name])=>name==='sepay_route_verified_bank_v1')).toHaveLength(2);
  expect(r.rpc.mock.calls.some(([name])=>name==='cashier_record_verified_bank_v1'||name==='settle_bank_transaction')).toBe(false);
 });
 it.each([null,{handled:false},{handled:true,legacy_routing_allowed:false,outcome:'surprise'}])('never falls through an unverified VINQ route outcome (%j)',async intentRoute=>{
@@ -298,7 +298,7 @@ it.each([null,{handled:false},{handled:true,legacy_routing_allowed:false,outcome
 });
 it('passes the OFF auto-confirm switch and holds routed VINQ without a legacy fallback',async()=>{
  const r=await run({autoConfirm:false,intentRoute:{handled:true,legacy_routing_allowed:false,outcome:'pending_auto_disabled'}});
- expect(r.rpc).toHaveBeenCalledWith('cashier_route_verified_intent_bank_v2',{p_bank_transaction_id:'first',p_auto_confirm:false});
+ expect(r.rpc).toHaveBeenCalledWith('sepay_route_verified_bank_v1',{p_bank_transaction_id:'first',p_auto_confirm:false});
  expect(r.rpc.mock.calls.some(([name])=>name==='cashier_record_verified_bank_v1'||name==='settle_bank_transaction')).toBe(false);
 });
 
