@@ -59,6 +59,36 @@ describe("DealerSalaryScreen live PT balance", () => {
     vi.useRealTimers();
   });
 
+  it('stops projecting PT pay after checkout on the next visible five-second read',async()=>{
+    const view=render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(testState.rpc).toHaveBeenCalledTimes(1);
+    testState.rpc.mockResolvedValue({data:{
+      dealer_id:'dealer-1',club_id:'club',employment_type:'part_time',hourly_rate_vnd:100000,
+      accrued_minutes:60,balance_vnd:100055,current_shift_open:false,current_shift_start:null,
+      accrual_mode:'capped_24h',standby_accrual_enabled:false,live_accrual_active:false,recent_payments:[],
+    },error:null});
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('100.055');
+    await act(()=>vi.advanceTimersByTimeAsync(12000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('100.055');
+    view.unmount();
+    await act(()=>vi.advanceTimersByTimeAsync(60000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+  });
+  it('hides stale PT pay after a failed background read and recovers on focus',async()=>{
+    render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    testState.rpc.mockRejectedValueOnce(new Error('offline'));
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(screen.queryByTestId('dealer-live-wage-balance')).toBeNull();
+    expect(screen.getByText(/offline/)).toBeVisible();
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(testState.rpc).toHaveBeenCalledTimes(2);
+    await act(async()=>{window.dispatchEvent(new Event('focus'));});
+    expect(screen.getByTestId('dealer-live-wage-balance')).toHaveTextContent('100.000');
+  });
   it("re-renders the server-backed wage after one second", async () => {
     render(<DealerSalaryScreen />);
 
