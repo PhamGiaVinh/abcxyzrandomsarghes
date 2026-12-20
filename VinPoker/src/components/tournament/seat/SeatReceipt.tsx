@@ -153,17 +153,19 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
 
         {!floorSeatContext && funding ? <BuyinFundingSummary funding={funding}/> : null}
 
-        <div style={{ marginTop: 14, padding: "12px 10px", border: "1px solid #d8d1c7", textAlign: "center" }}>
-          {seatHistory && <div style={{ fontWeight: 900, fontSize: 14, color: "#813c17" }}>Phiếu lịch sử · Chỉ dùng đối chiếu</div>}
-          {hasSeat ? (
-            <>
-              <div style={{ color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 0.8 }}>{seatHistory ? "Ghế cũ" : t("seatReceipt.seatAssignment")}</div>
-              <div style={{ marginTop: 5, fontSize: 20, fontWeight: 900, lineHeight: 1.1 }}>{t("seatReceipt.tableSeat", { table: tableNumber, seat: seatNumber })}</div>
-            </>
-          ) : (
-            <div style={{ color: "#625d57", fontSize: 13, fontWeight: 700 }}>{t("seatReceipt.unassigned")}</div>
-          )}
-        </div>
+        {(!isRefunded || hasSeat) && (
+          <div style={{ marginTop: 14, padding: "12px 10px", border: "1px solid #d8d1c7", textAlign: "center" }}>
+            {seatHistory && <div style={{ fontWeight: 900, fontSize: 14, color: "#813c17" }}>Phiếu lịch sử · Chỉ dùng đối chiếu</div>}
+            {hasSeat ? (
+              <>
+                <div style={{ color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 0.8 }}>{seatHistory ? "Ghế cũ" : t(isRefunded ? "seatReceipt.historicalSeat" : "seatReceipt.seatAssignment")}</div>
+                <div style={{ marginTop: 5, fontSize: 20, fontWeight: 900, lineHeight: 1.1 }}>{t("seatReceipt.tableSeat", { table: tableNumber, seat: seatNumber })}</div>
+              </>
+            ) : (
+              <div style={{ color: "#625d57", fontSize: 13, fontWeight: 700 }}>{t("seatReceipt.unassigned")}</div>
+            )}
+          </div>
+        )}
 
         {seatHistory ? (
           <div style={{ marginTop: 12, textAlign: "center", fontSize: 12, overflowWrap: "anywhere" }}>
@@ -189,8 +191,8 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
 
         <footer style={{ marginTop: 17, paddingTop: 12, borderTop: "1px solid #e7e3dc", textAlign: "center" }}>
           <p style={{ margin: 0, color: "#4f4943", fontSize: 10, lineHeight: 1.45 }}>{floorSeatContext ? "Phiếu xếp ghế, không phải chứng từ thu tiền." : t("seatReceipt.legalNotice")}</p>
-          <p style={{ margin: "8px 0 0", color: "#625d57", fontSize: 10, lineHeight: 1.45 }}>{seatHistory ? "Không dùng phiếu này để nhận ghế." : floorSeatContext ? "Hiệu lực theo phiên bàn tại thời điểm xác minh." : t("seatReceipt.footerNote")}</p>
-          <p style={{ margin: "9px 0 0", color: "#161310", fontSize: 10, fontWeight: 900, letterSpacing: 0.7 }}>{t("seatReceipt.goodLuck")}</p>
+          <p style={{ margin: "8px 0 0", color: "#625d57", fontSize: 10, lineHeight: 1.45 }}>{seatHistory ? "Không dùng phiếu này để nhận ghế." : floorSeatContext ? "Hiệu lực theo phiên bàn tại thời điểm xác minh." : t(isRefunded ? "seatReceipt.refundNote" : "seatReceipt.footerNote")}</p>
+          {!isRefunded && !seatHistory && <p style={{ margin: "9px 0 0", color: "#161310", fontSize: 10, fontWeight: 900, letterSpacing: 0.7 }}>{t("seatReceipt.goodLuck")}</p>}
         </footer>
       </section>
     );

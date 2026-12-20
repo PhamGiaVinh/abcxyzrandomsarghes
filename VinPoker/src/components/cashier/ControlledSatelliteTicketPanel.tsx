@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useId,useRef,useState} from 'react';
 import {z} from 'zod';
+import {SeatReceiptDialog} from '@/components/tournament/seat/SeatReceiptDialog';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {useSupabaseClient,useSupabaseBackendScope} from '@/integrations/supabase/SupabaseClientContext';
@@ -84,15 +85,31 @@ function TicketScope({onAccessDenied,onPermissionDenied,actorId,clubId,activeTou
     {choices&&<fieldset className="space-y-2"><legend className="text-sm font-medium">Xác nhận người nhận và lượt chơi</legend>{choices.choices.length===0&&<p className="text-sm text-muted-foreground">Chưa tìm thấy người nhận phù hợp.</p>}{choices.choices.map(c=><label key={c.playerId} className="flex min-h-11 items-start gap-3 rounded-xl border border-white/15 p-3"><input type="radio" name={field+'-recipient'} className="mt-1" checked={selected===c.playerId} disabled={locked||c.entryMode==='unavailable'} onChange={()=>setSelected(c.playerId)}/><span className="min-w-0 break-words text-sm">{c.displayName||c.playerId.slice(0,8)}{c.playerId===shownView.winnerPlayerId?' · Chủ vé':''}<span className="mt-1 block text-xs text-muted-foreground">{c.entryMode==='fresh'?'Entry đầu tiên tại giải đích':c.entryMode==='reentry'?'Mua lại từ entry '+c.latestEntryNumber:'Đang có lượt chơi; chưa thể dùng vé để tạo entry mới'}</span></span></label>)}</fieldset>}
     <Button type="button" disabled={locked||targetMismatch||!chosen||chosen.entryMode==='unavailable'} onClick={()=>void control.begin()}>Xác nhận đổi vé và nhận ghế</Button>
    </>}
-   {shownView.effectiveReceipt&&<TicketReceiptView receipt={shownView.effectiveReceipt} targetName={shownView.targetTournamentName}/>}
+   {shownView.effectiveReceipt&&<TicketReceiptView clubId={clubId} receipt={shownView.effectiveReceipt} targetName={shownView.targetTournamentName}/>}
   </>}
-  {control.outcome&&(control.outcome.proof.kind==='confirmed'?<TicketReceiptView receipt={control.outcome.proof.effectiveReceipt} targetName={control.outcome.intent.expected.targetName}/>:<p role="status" className="rounded-xl border border-amber-300/30 p-3 text-sm">Yêu cầu chưa được áp dụng. Kiểm tra trạng thái vé và giải đích rồi xác nhận lại theo dữ liệu mới.</p>)}
+  {control.outcome&&(control.outcome.proof.kind==='confirmed'?<TicketReceiptView clubId={clubId} receipt={control.outcome.proof.effectiveReceipt} targetName={control.outcome.intent.expected.targetName}/>:<p role="status" className="rounded-xl border border-amber-300/30 p-3 text-sm">Yêu cầu chưa được áp dụng. Kiểm tra trạng thái vé và giải đích rồi xác nhận lại theo dữ liệu mới.</p>)}
   <SatelliteCorrectionPanel onAccessDenied={onAccessDenied} backend={backend} actorId={actorId} clubId={clubId} activeTournamentId={activeTournamentId} subject={correctionSubject} onSelectTournament={onSelectTournament} onSettled={onSettled}/>
  </section>;
 }
-function TicketReceiptView({receipt,targetName}:{receipt:TicketReceipt;targetName:string}){
+function TicketReceiptView({receipt,targetName,clubId}:{receipt:TicketReceipt;targetName:string;clubId:string}){
  return <section aria-label="Chứng từ đổi vé" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p role="status" className="font-semibold">{receipt.status==='redeemed'?'Đã xác minh đổi vé và entry tại giải đích.':'Lượt đổi vé đã được đảo; chứng từ gốc được giữ trong lịch sử.'}</p><p className="break-words">{targetName}</p><div className="space-y-1">
    <p className="break-all">Chứng từ gốc khi đổi vé · <strong>{receipt.receiptCode}</strong></p>
    <p className="text-xs">Mã này không xác nhận ghế hiện tại.</p>
-  </div><p className="break-all">Entry: {receipt.entryId}</p><p>Buy-in {amount(receipt.buyInVnd)} · Phí {amount(receipt.feeVnd)}</p></section>;
+  </div><p className="break-all">Entry: {receipt.entryId}</p><p>Buy-in {amount(receipt.buyInVnd)} · Phí {amount(receipt.feeVnd)}</p>
+  {receipt.status==='redeemed'&&<DestinationReceipt key={receipt.registrationId} receipt={receipt} targetName={targetName} clubId={clubId}/>}
+ </section>;
+}
+
+function DestinationReceipt({receipt,targetName,clubId}:{receipt:TicketReceipt;targetName:string;clubId:string}){
+ const [open,setOpen]=useState(false);
+ return <>
+  <Button type="button" variant="outline" className="min-h-11" onClick={()=>setOpen(true)}>Xem phiếu tại giải đích</Button>
+  {open&&<SeatReceiptDialog open onOpenChange={setOpen} receipt={{
+   registrationId:receipt.registrationId,
+   cashierScope:{clubId,tournamentId:receipt.targetTournamentId},
+   tournamentName:targetName,playerName:'',tableNumber:null,seatNumber:null,
+   // The original code may have been retired. The dialog resolves the current seat by registration.
+   receiptCode:receipt.receiptCode,qrValue:'',
+  }}/>}
+ </>;
 }
