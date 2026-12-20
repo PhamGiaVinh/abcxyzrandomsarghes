@@ -168,12 +168,15 @@ interface UseRealtimeQueryOptions<T> {
   pollFallbackMs?: number;
   backoffPolling?: boolean;
   separateTableChannels?: boolean;
+  skipCoveredHint?: boolean;
 }
 
 function useRealtimeQuery<T>(
   options: UseRealtimeQueryOptions<T>
 ): { data: T[]; loading: boolean; error: string | null; refetch: () => void } {
   const { queryFn, realtimeTables, clubIds, pollFallbackMs = 60_000, backoffPolling = false } = options;
+  const skipCoveredHint = options.skipCoveredHint ?? false;
+  const lastSuccessfulRead = useRef(0);
   const separateTableChannels = options.separateTableChannels ?? false;
   const { user } = useAuth();
   const actorId = user?.id ?? null;
@@ -231,6 +234,7 @@ function useRealtimeQuery<T>(
         setError(msg);
       } else {
         setError(null);
+        if (Array.isArray(rows)) lastSuccessfulRead.current = gen;
         setData((rows ?? []) as T[]);
       }
       setSnapshotScope(capturedScope);
@@ -272,6 +276,10 @@ function useRealtimeQuery<T>(
       invalidationTimer = window.setTimeout(() => {
         invalidationTimer = undefined;
         if (separateTableChannels && generationRef.current !== lastEventGeneration) return;
+        // Only a complete, current read started after the last hint can cover it.
+        // Failed, slow and superseded reads still need the scheduled refresh.
+        if (skipCoveredHint && lastSuccessfulRead.current === generationRef.current
+          && lastSuccessfulRead.current > lastEventGeneration) return;
         if (active && canRefresh()) void refetch();
       }, 100);
     };
@@ -336,7 +344,7 @@ function useRealtimeQuery<T>(
       window.removeEventListener("online", onResume);
       if (invalidationTimer !== undefined) window.clearTimeout(invalidationTimer);
     };
-  }, [actorId, clubsKey, tablesKey, instanceId, pollFallbackMs, backoffPolling, separateTableChannels, refetch]);
+  }, [actorId, clubsKey, tablesKey, instanceId, pollFallbackMs, backoffPolling, separateTableChannels, skipCoveredHint, refetch]);
 
   const currentSnapshot = snapshotScope === scope;
   return {
@@ -624,6 +632,7 @@ export function useTodayCheckedOutDealers(clubIds: string[]) {
       }
       return query.order("check_out_time", { ascending: false });
     },
+    skipCoveredHint: true,
     realtimeTables: ["dealer_attendance"],
     clubIds,
   });
