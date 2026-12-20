@@ -23,7 +23,7 @@ function TicketAccess(props:Props&{backend:string}){
  if(denied)return <p role="alert" className="p-3 text-sm">Không còn quyền xử lý vé. Hãy tải lại trang sau khi được cấp lại quyền.</p>;
  return <TicketScope {...props} onAccessDenied={revoke}/>;
 }
-function TicketScope({onAccessDenied,actorId,clubId,activeTournamentId,onSelectTournament,onSettled,backend}:Props&{backend:string;onAccessDenied:()=>void}){
+function TicketScope({onAccessDenied,onPermissionDenied,actorId,clubId,activeTournamentId,onSelectTournament,onSettled,backend}:Props&{backend:string;onAccessDenied:()=>void}){
  const client=useSupabaseClient(),field=useId(),[code,setCode]=useState(''),[view,setView]=useState<TicketView|null>(null),[choices,setChoices]=useState<BearerChoices|null>(null);
  const[selected,setSelected]=useState<string|null>(null),[query,setQuery]=useState(''),[readBusy,setReadBusy]=useState(false),[readIssue,setReadIssue]=useState('');
  const alive=useRef(false),generation=useRef(0),flight=useRef<AbortController|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -45,8 +45,15 @@ function TicketScope({onAccessDenied,actorId,clubId,activeTournamentId,onSelectT
    const next=verify?await verifyTicket(client,scanned,actorId,clubId,controller.signal):currentView;if(!current()||!next)return;
    const options=next.status==='issued'?await readBearerChoices(client,next,verify?'':search,controller.signal):null;if(!current())return;
    setView(next);setChoices(options);if(verify)setQuery('');
-  }catch{
-   if(alive.current&&generation.current===epoch){setView(null);setChoices(null);setSelected(null);setReadIssue('Chưa xác minh được vé hoặc người nhận trong CLB hiện tại. Kiểm tra mã vé, kết nối và quyền Cashier rồi thử lại.');}
+  }catch(error){
+   if(!alive.current||generation.current!==epoch)return;
+   if(error instanceof Error&&'reason' in error&&error.reason==='not_allowed'){
+    control.retire();
+    setReadIssue('Chưa xác minh được vé hoặc người nhận. Đã xóa mã vé riêng. Kiểm tra quyền Cashier và CLB trước khi quét lại.');
+    onPermissionDenied?.();
+    return;
+   }
+   setView(null);setChoices(null);setSelected(null);setReadIssue('Chưa xác minh được vé hoặc người nhận trong CLB hiện tại. Kiểm tra mã vé, kết nối và quyền Cashier rồi thử lại.');
   }finally{clearTimeout(deadline);if(timer.current===deadline)timer.current=null;controller.abort();if(flight.current===controller)flight.current=null;if(alive.current&&generation.current===epoch)setReadBusy(false);}
  };
  const pending=control.journal.intent,locked=control.busy||readBusy||control.journal.failed||!!pending,chosen=choices?.choices.find(c=>c.playerId===selected),targetMismatch=!!view&&activeTournamentId!==view.targetTournamentId;
@@ -84,5 +91,8 @@ function TicketScope({onAccessDenied,actorId,clubId,activeTournamentId,onSelectT
  </section>;
 }
 function TicketReceiptView({receipt,targetName}:{receipt:TicketReceipt;targetName:string}){
- return <section aria-label="Chứng từ đổi vé" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p role="status" className="font-semibold">{receipt.status==='redeemed'?'Đã xác minh đổi vé và entry tại giải đích.':'Lượt đổi vé đã được đảo; chứng từ gốc được giữ trong lịch sử.'}</p><p className="break-words">{targetName}</p><p>Chứng từ: <strong>{receipt.receiptCode}</strong></p><p className="break-all">Entry: {receipt.entryId}</p><p>Buy-in {amount(receipt.buyInVnd)} · Phí {amount(receipt.feeVnd)}</p></section>;
+ return <section aria-label="Chứng từ đổi vé" className="space-y-2 rounded-xl border border-emerald-300/30 p-3 text-sm"><p role="status" className="font-semibold">{receipt.status==='redeemed'?'Đã xác minh đổi vé và entry tại giải đích.':'Lượt đổi vé đã được đảo; chứng từ gốc được giữ trong lịch sử.'}</p><p className="break-words">{targetName}</p><div className="space-y-1">
+   <p className="break-all">Chứng từ gốc khi đổi vé · <strong>{receipt.receiptCode}</strong></p>
+   <p className="text-xs">Mã này không xác nhận ghế hiện tại.</p>
+  </div><p className="break-all">Entry: {receipt.entryId}</p><p>Buy-in {amount(receipt.buyInVnd)} · Phí {amount(receipt.feeVnd)}</p></section>;
 }

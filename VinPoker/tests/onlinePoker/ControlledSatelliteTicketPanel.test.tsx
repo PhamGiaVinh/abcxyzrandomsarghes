@@ -45,3 +45,34 @@ describe('Controlled Cashier named ticket selection',()=>{
   let finish:(value:unknown)=>void;h.verify.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));mount();scan();await waitFor(()=>expect(h.verify).toHaveBeenCalledTimes(1));act(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});await act(async()=>finish(view));expect(screen.getByLabelText('Mã vé riêng')).toHaveValue('');expect(screen.queryByRole('radio')).toBeNull();expect(h.apply).not.toHaveBeenCalled();
  });
 });
+describe('ticket lookup authority',()=>{
+ it.each(['verify','choices'] as const)('retires private code and requests permission refresh on %s denial',async stage=>{
+  const refresh=vi.fn();
+  h[stage].mockRejectedValueOnce(Object.assign(Error('TICKET_RESULT_UNCONFIRMED'),{reason:'not_allowed'}));
+  mount(id,vi.fn(),refresh);scan();
+  await screen.findByText(/Chưa xác minh được vé hoặc người nhận/);
+  expect((screen.getByLabelText('Mã vé riêng') as HTMLInputElement).value).toBe('');
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+ });
+ it('keeps the code on transient lookup failure',async()=>{
+  const refresh=vi.fn();
+  h.verify.mockRejectedValueOnce(Object.assign(Error('TICKET_RESULT_UNCONFIRMED'),{reason:'unconfirmed'}));
+  mount(id,vi.fn(),refresh);scan();
+  await screen.findByText(/Chưa xác minh được vé hoặc người nhận/);
+  expect((screen.getByLabelText('Mã vé riêng') as HTMLInputElement).value).toBe(code);
+  expect(refresh).not.toHaveBeenCalled();
+ });
+});
+describe('original redemption proof',()=>{
+ it.each(['redeemed','reversed'])('labels the original code separately from current seating for %s',async status=>{
+  const receipt={status,receiptCode:'R-ORIGINAL',entryId:id,buyInVnd:'100000',feeVnd:'0'};
+  h.verify.mockResolvedValue({...view,status,effectiveReceipt:receipt});
+  mount();scan();
+  const proof=await screen.findByRole('region',{name:'Chứng từ đổi vé'});
+  expect(proof).toHaveTextContent('Chứng từ gốc khi đổi vé');
+  expect(proof).toHaveTextContent('R-ORIGINAL');
+  expect(proof).toHaveTextContent('Mã này không xác nhận ghế hiện tại.');
+  expect(h.apply).not.toHaveBeenCalled();
+ });
+});
