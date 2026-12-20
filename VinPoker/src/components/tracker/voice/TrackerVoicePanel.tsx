@@ -526,7 +526,7 @@ export function TrackerVoicePanel({
     const reads = runtimeReadGenerationRef;
     void refreshRuntime();
     return () => { ++reads.current; };
-  }, [hook.handId, refreshRuntime]);
+  }, [hook.handId, hook.blindsConfirmed, refreshRuntime]);
 
   useEffect(() => {
     validationGenerationRef.current += 1;
@@ -977,6 +977,35 @@ export function TrackerVoicePanel({
         }
       } catch (error) {
         if (validationGenerationRef.current !== generation) return;
+        // A 422 at validation is a definitive rejection before any action write.
+        // Never replay a timeout, a commit, or a proposal for another turn.
+        const failure = error as { code?: string; status?: number } | null;
+        const id = finalEvent.providerEventId;
+        if (failure?.status === 422 && failure.code === "STALE_STATE_VERSION"
+          && useTurn && "canonicalAction" in nextProposal && speech.active?.event.providerEventId === id) {
+          const sameTurn = () => currentQueue.current.speech === speech && turnRef.current === turnKey
+            && runtimeScopeRef.current === runtimeScopeKey && validationGenerationRef.current === generation
+            && (hook.manualActionGenerationRef?.current ?? 0) === manualGeneration
+            && speech.active?.event.providerEventId === id;
+          if (!sameTurn()) return;
+          if (finalAttempt.attemptId === "provider:" + id) {
+            const fresh = await refreshRuntimeRef.current();
+            if (!sameTurn()) return;
+            const version = fresh?.active_hand?.state_version;
+            if (currentQueue.current.retryContext === retryContext && version && version !== activeHand.state_version
+              && permitsTurnAssist(fresh, hook.handId, version)
+              && navigator.onLine && document.visibilityState === "visible") {
+              validationPromisesRef.current.delete(id);
+              speech.version = version;
+              setFinalAttempt({ ...finalAttempt, attemptId: "revalidate:" + id, runtimeSnapshot: fresh });
+              return;
+            }
+          }
+          speech.reject(id, "Chưa đồng bộ được lượt. Kiểm tra bàn rồi sửa hoặc bỏ lệnh.");
+          setValidationState("idle");
+          updateQueue();
+          return;
+        }
         setValidationState("error");
         setValidationError(error instanceof Error ? error.message : "Voice validation thất bại.");
       }
@@ -1654,6 +1683,10 @@ export function TrackerVoicePanel({
   const [, renderQueue] = useState(0);
   const updateQueue = () => renderQueue(i => i+1);
   const speech = useMemo(()=>new SpeechQueue(), [runtimeScopeKey,manualGeneration,mode,status,hook.isReadOnly,runtime?.correction_pending]);
+  const retryContext = JSON.stringify([turnKey, proposalContext.actor, proposalContext.actorView,
+    proposalContext.persistedBoardCards, proposalContext.actionStepActive, hook.actionSyncBlocked, hook.submitting]);
+  const currentQueue = useRef({ speech, retryContext });
+  currentQueue.current = { speech, retryContext };
   const previewSpeech = useRef<(text:string)=>void>(()=>{});
   previewSpeech.current = text=>{if(streaming)speech.preview(text)};
   const waitingCount = speech.items.length - Number(Boolean(speech.active));
