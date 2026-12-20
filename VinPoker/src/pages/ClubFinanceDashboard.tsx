@@ -98,6 +98,12 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
       const verified = await readForExport();
       if (!verified || document.visibilityState === "hidden") return;
       const { summary, clubs } = verified;
+      const clubScope = clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn';
+      const fileScope = clubFilter === 'all' ? 'tat-ca-clb' :
+        clubScope.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/đ/g, 'd')
+          .replace(/[^a-z0-9]+/g, '-').slice(0, 36).replace(/^-+|-+$/g, '') || 'clb';
+      const batch = crypto.randomUUID().slice(-12);
+      const suffix = `${fileScope}_${batch}`;
       exportToExcel(
         summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
         [
@@ -107,7 +113,7 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
           { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
         ],
-        `tai-chinh-clb_${from}_${to}`,
+        `tai-chinh-clb_${from}_${to}_${suffix}`,
         "TỔNG HỢP THEO CLB",
       );
       exportToExcel(
@@ -120,11 +126,11 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           { header: "LƯƠNG NET (₫)", get: (r) => r.net },
           { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
         ],
-        `tai-chinh-clb-ky-luong_${from}_${to}`,
+        `tai-chinh-clb-ky-luong_${from}_${to}_${suffix}`,
         "THEO KỲ LƯƠNG DEALER",
       );
       if(summary.dealerLive) exportToExcel(
-        [{...summary.dealerLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
+        [{...summary.dealerLive,clubScope}],
         [
           {header:'PHẠM VI CLB',get:r=>r.clubScope},
           {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
@@ -132,11 +138,11 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
           {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
         ],
-        'tai-chinh-clb-luong-dealer-pt-hien-tai',
+        `tai-chinh-clb-luong-dealer-pt-hien-tai_${suffix}`,
         'PT DEALER HIỆN TẠI',
       );
       if(summary.dealerFtLive) exportToExcel(
-        [{...summary.dealerFtLive,clubScope:clubFilter==='all'?'Tất cả CLB được quyền xem':clubs.find(c=>c.id===clubFilter)?.name??'CLB đã chọn'}],
+        [{...summary.dealerFtLive,clubScope}],
         [
           {header:'PHẠM VI CLB',get:r=>r.clubScope},
           {header:'CẬP NHẬT (UTC+7)',get:r=>new Date(r.asOf).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})},
@@ -145,7 +151,7 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
           {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
         ],
-        'tai-chinh-clb-du-tinh-dealer-ft-hien-tai',
+        `tai-chinh-clb-du-tinh-dealer-ft-hien-tai_${suffix}`,
         'DEALER FT DỰ TÍNH',
       );
     } finally {
