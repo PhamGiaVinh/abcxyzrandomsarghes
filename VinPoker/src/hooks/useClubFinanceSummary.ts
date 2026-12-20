@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -103,8 +104,31 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   },[context,authLoading,user?.id,session?.access_token,from,to,clubFilter]);
   useEffect(()=>{
     active.current=context;
-    const stop=startLiveReportRefresh(load);
-    return()=>{stop();if(active.current===context) active.current=null;};
+    let stop=startLiveReportRefresh(load);
+    const suspend=(event:PageTransitionEvent)=>{
+      if(!event.persisted) return;
+      stop();
+      active.current=null;
+      generation.current++;
+      // Clear the report before the browser freezes the page for history navigation.
+      flushSync(()=>setState({context,loading:true,error:null,clubs:[],summary:null}));
+    };
+    const restore=(event:PageTransitionEvent)=>{
+      if(!event.persisted) return;
+      stop();
+      active.current=context;
+      generation.current++;
+      setState({context,loading:true,error:null,clubs:[],summary:null});
+      stop=startLiveReportRefresh(load);
+    };
+    window.addEventListener('pagehide',suspend);
+    window.addEventListener('pageshow',restore);
+    return()=>{
+      window.removeEventListener('pagehide',suspend);
+      window.removeEventListener('pageshow',restore);
+      stop();
+      if(active.current===context) active.current=null;
+    };
   },[context,load]);
   const visible=state.context===context?state:{loading:true,error:null,clubs:[],summary:null};
   return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload:load};
