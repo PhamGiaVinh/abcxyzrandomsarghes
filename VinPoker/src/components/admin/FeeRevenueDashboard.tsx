@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
@@ -14,6 +14,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Coins, Download, RefreshCw, TrendingUp, Archive, Wallet, Building2, Filter, X, Percent } from "lucide-react";
 import { formatVND, formatDateTime } from "@/lib/format";
 import { exportToExcel, formatExcelDate } from "@/lib/exportExcel";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+import { parseOpsGlobalCapability } from "@/ops/auth/opsCapabilityContract";
+import type { OpsRpcClient } from "@/ops/auth/opsCapabilityLoader";
 
 type FeeDeal = {
   id: string;
@@ -52,28 +55,51 @@ const maskPhone = (p?: string | null) => {
 const ARCHIVE_DEFAULT = 199000;
 
 const FeeRevenueDashboard = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user, session, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const [loading, setLoading] = useState(true);
   const [deals, setDeals] = useState<FeeDeal[]>([]);
   const [allClubs, setAllClubs] = useState<{ id: string; name: string }[]>([]);
   const [from, setFrom] = useState(daysAgoISO(30));
   const [to, setTo] = useState(todayISO());
   const [clubFilter, setClubFilter] = useState<string>("all");
+  const [readError, setReadError] = useState<string | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const exportWriting = useRef(false);
+  const readGeneration = useRef(0);
+  const sessionEpoch = sessionReadEpoch(session);
+  const context = useMemo(() => ({ userId: user?.id, sessionEpoch, from, to, clubFilter, isAdmin, authLoading, rolesLoading, authError, rolesError }),
+    [user?.id, sessionEpoch, from, to, clubFilter, isAdmin, authLoading, rolesLoading, authError, rolesError]);
+  const active = useRef<typeof context | null>(context);
+  active.current = context;
+  useEffect(() => {
+    active.current = context;
+    return () => { if (active.current === context) active.current = null; };
+  }, [context]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    const { from, to, isAdmin, authLoading, rolesLoading, authError, rolesError, userId } = context;
+    const generation = ++readGeneration.current;
+    const current = () => active.current === context && readGeneration.current === generation;
+    if (!current() || authLoading || rolesLoading) return null;
     setLoading(true);
+    setReadError(null);
+    try {
+    if (!userId || !context.sessionEpoch || authError || rolesError) throw new Error("AUTH_REQUIRED");
     const fromTs = new Date(from + "T00:00:00").toISOString();
     const toTs = new Date(to + "T23:59:59").toISOString();
 
     // For non-admin (cashier / club owner): scope to clubs they own
     let ownedClubIds: string[] | null = null;
     if (!isAdmin) {
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user }, error: identityError } = await supabase.auth.getUser();
+      if (identityError || !user || user.id !== userId) throw new Error("AUTH_REQUIRED");
       if (user) {
-        const { data: ownClubs } = await supabase.from("clubs").select("id").eq("owner_id", user.id);
+        const { data: ownClubs, error: scopeError } = await supabase.from("clubs").select("id").eq("owner_id", user.id);
+        if (scopeError || !Array.isArray(ownClubs)) throw new Error("SCOPE_UNAVAILABLE");
         ownedClubIds = (ownClubs ?? []).map((c: any) => c.id);
         if (ownedClubIds.length === 0) {
-          setDeals([]); setAllClubs([]); setLoading(false); return;
+          if (current()) { setDeals([]); setAllClubs([]); }
+          return current() ? [] : null;
         }
       }
     }
@@ -95,41 +121,44 @@ const FeeRevenueDashboard = () => {
 
     const { data, error } = await q;
 
-    if (error) {
-      console.error(error);
-      setLoading(false);
-      return;
-    }
+    if (error || !Array.isArray(data)) throw new Error("REPORT_UNAVAILABLE");
 
     const playerIds = Array.from(new Set((data ?? []).map((d) => d.player_id)));
     const clubIds = Array.from(new Set((data ?? []).map((d) => d.club_id).filter(Boolean) as string[]));
 
-    const [{ data: profs }, { data: clubs }] = await Promise.all([
+    const [profileRead, clubRead] = await Promise.all([
       playerIds.length
         ? supabase.from("profiles").select("user_id, display_name, phone").in("user_id", playerIds)
-        : Promise.resolve({ data: [] as any[] }),
+        : Promise.resolve({ data: [] as any[], error: null }),
       clubIds.length
         ? supabase.from("clubs").select("id, name").in("id", clubIds)
-        : Promise.resolve({ data: [] as any[] }),
+        : Promise.resolve({ data: [] as any[], error: null }),
     ]);
+    if (profileRead.error || clubRead.error) throw new Error("REPORT_LOOKUP_UNAVAILABLE");
+    const profs = profileRead.data, clubs = clubRead.data;
+    if (!Array.isArray(profs) || !Array.isArray(clubs)) throw new Error("REPORT_LOOKUP_UNAVAILABLE");
+    if (!current()) return null;
 
     const profMap = new Map((profs ?? []).map((p: any) => [p.user_id, p]));
     const clubMap = new Map((clubs ?? []).map((c: any) => [c.id, c.name as string]));
 
     setAllClubs(Array.from(clubMap.entries()).map(([id, name]) => ({ id, name })));
-    setDeals(
-      (data ?? []).map((d: any) => ({
+    const verified: FeeDeal[] = data.map((d: any) => ({
         ...d,
         player: profMap.get(d.player_id)
           ? { display_name: profMap.get(d.player_id).display_name, phone: profMap.get(d.player_id).phone }
           : null,
         club: { name: d.club_id ? clubMap.get(d.club_id) ?? null : null },
-      })),
-    );
-    setLoading(false);
-  };
+      }));
+    setDeals(verified);
+    return verified;
+    } catch {
+      if (current()) { setDeals([]); setAllClubs([]); setReadError("Không xác minh được dữ liệu báo cáo. Hãy tải lại."); }
+      return null;
+    } finally { if (current()) setLoading(false); }
+  }, [context]);
 
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, [from, to]);
+  useEffect(() => { void load(); }, [load]);
 
   // Per-row computed
   type Row = ReturnType<typeof computeRow>;
@@ -157,14 +186,14 @@ const FeeRevenueDashboard = () => {
   const rows: Row[] = useMemo(() => filtered.map(computeRow), [filtered]);
 
   // Per-club summary (built from full date range, ignores clubFilter so the table stays useful)
-  const clubSummary = useMemo(() => {
+  function summarize(source: FeeDeal[]) {
     const map = new Map<string, {
       club_id: string; club_name: string;
       checked_in_count: number; total_entry_fee: number; total_percent_fee: number;
       completed_with_prize_count: number; total_archive_fee: number;
       total_revenue: number;
     }>();
-    deals.forEach((d) => {
+    source.forEach((d) => {
       const id = d.club_id ?? "__none__";
       const name = d.club?.name ?? "Không xác định";
       if (!map.has(id)) {
@@ -178,7 +207,8 @@ const FeeRevenueDashboard = () => {
       s.total_revenue = s.total_entry_fee + s.total_percent_fee + s.total_archive_fee;
     });
     return Array.from(map.values()).sort((a, b) => b.total_revenue - a.total_revenue);
-  }, [deals]);
+  }
+  const clubSummary = useMemo(() => summarize(deals), [deals]);
 
   const totals = useMemo(() => {
     let entry = 0, percent = 0, archive = 0, ci = 0, comp = 0;
@@ -191,7 +221,26 @@ const FeeRevenueDashboard = () => {
   }, [rows]);
 
   const exportXlsx = async () => {
-    const summaryRows = (clubFilter === "all" ? clubSummary : clubSummary.filter((c) => c.club_id === clubFilter))
+    if (loading || exportWriting.current || authLoading || rolesLoading || authError || rolesError || !context.userId) return;
+    exportWriting.current = true;
+    setExportBusy(true);
+    try {
+    const identity = await supabase.auth.getUser();
+    if (active.current !== context) return;
+    if (identity.error || identity.data.user?.id !== context.userId) throw new Error("AUTH_REQUIRED");
+    // This consumer is mounted only in AdminStaking's admin-only configuration tab.
+    const authority = await (supabase as unknown as OpsRpcClient).rpc("get_my_ops_global_capability");
+    if (active.current !== context) return;
+    if (authority.error || !parseOpsGlobalCapability(authority.data).is_super_admin) throw new Error("EXPORT_FORBIDDEN");
+    const verified = await load();
+    if (!verified || !verified.length || active.current !== context) return;
+    const generation = readGeneration.current;
+    const finalAuthority = await (supabase as unknown as OpsRpcClient).rpc("get_my_ops_global_capability");
+    if (active.current !== context || readGeneration.current !== generation) return;
+    if (finalAuthority.error || !parseOpsGlobalCapability(finalAuthority.data).is_super_admin) throw new Error("EXPORT_FORBIDDEN");
+    const freshSummary = summarize(verified);
+    const freshRows = (clubFilter === "all" ? verified : verified.filter(d => d.club_id === clubFilter)).map(computeRow);
+    const summaryRows = (clubFilter === "all" ? freshSummary : freshSummary.filter((c) => c.club_id === clubFilter))
       .map((c, i) => ({ ...c, _stt: i + 1 }));
     exportToExcel(
       summaryRows,
@@ -208,7 +257,7 @@ const FeeRevenueDashboard = () => {
       `bao-cao-phi-tong-quan_${from}_${to}`,
       "TỔNG QUAN THEO CLB",
     );
-    const detailRows = rows.map((r, i) => ({ ...r, _stt: i + 1 }));
+    const detailRows = freshRows.map((r, i) => ({ ...r, _stt: i + 1 }));
     exportToExcel(
       detailRows,
       [
@@ -231,6 +280,12 @@ const FeeRevenueDashboard = () => {
       `bao-cao-phi-chi-tiet_${from}_${to}`,
       "CHI TIẾT PHIẾU",
     );
+    } catch {
+      if (active.current === context) {
+        setDeals([]); setAllClubs([]);
+        setReadError("Không còn quyền xuất báo cáo quản trị hoặc chưa xác minh được quyền. Vui lòng tải lại.");
+      }
+    } finally { exportWriting.current = false; if (active.current) setExportBusy(false); }
   };
 
   return (
@@ -267,7 +322,7 @@ const FeeRevenueDashboard = () => {
             <Button size="sm" variant="outline" onClick={load} disabled={loading} className="w-full">
               <RefreshCw className={`w-3.5 h-3.5 mr-1 ${loading ? "animate-spin" : ""}`} /> Làm mới
             </Button>
-            <Button size="sm" variant="outline" onClick={exportXlsx} disabled={!rows.length} className="w-full">
+            <Button size="sm" variant="outline" onClick={exportXlsx} disabled={loading || exportBusy || authLoading || rolesLoading || Boolean(authError || rolesError) || !rows.length} className="w-full">
               <Download className="w-3.5 h-3.5 mr-1" /> Xuất Excel
             </Button>
             {clubFilter !== "all" && (
@@ -276,6 +331,7 @@ const FeeRevenueDashboard = () => {
               </Button>
             )}
           </div>
+          {readError && <p role="alert" className="text-sm text-destructive">{readError}</p>}
         </div>
       </Card>
 
