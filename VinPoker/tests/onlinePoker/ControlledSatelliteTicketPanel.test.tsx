@@ -45,3 +45,22 @@ describe('Controlled Cashier named ticket selection',()=>{
   let finish:(value:unknown)=>void;h.verify.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));mount();scan();await waitFor(()=>expect(h.verify).toHaveBeenCalledTimes(1));act(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});await act(async()=>finish(view));expect(screen.getByLabelText('Mã vé riêng')).toHaveValue('');expect(screen.queryByRole('radio')).toBeNull();expect(h.apply).not.toHaveBeenCalled();
  });
 });
+describe('ticket lookup authority',()=>{
+ it.each(['verify','choices'] as const)('retires private code and requests permission refresh on %s denial',async stage=>{
+  const refresh=vi.fn();
+  h[stage].mockRejectedValueOnce(Object.assign(Error('TICKET_RESULT_UNCONFIRMED'),{reason:'not_allowed'}));
+  mount(id,vi.fn(),refresh);scan();
+  await screen.findByText(/Chưa xác minh được vé hoặc người nhận/);
+  expect((screen.getByLabelText('Mã vé riêng') as HTMLInputElement).value).toBe('');
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+ });
+ it('keeps the code on transient lookup failure',async()=>{
+  const refresh=vi.fn();
+  h.verify.mockRejectedValueOnce(Object.assign(Error('TICKET_RESULT_UNCONFIRMED'),{reason:'unconfirmed'}));
+  mount(id,vi.fn(),refresh);scan();
+  await screen.findByText(/Chưa xác minh được vé hoặc người nhận/);
+  expect((screen.getByLabelText('Mã vé riêng') as HTMLInputElement).value).toBe(code);
+  expect(refresh).not.toHaveBeenCalled();
+ });
+});
