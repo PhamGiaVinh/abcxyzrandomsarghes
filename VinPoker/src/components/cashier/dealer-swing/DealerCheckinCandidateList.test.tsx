@@ -41,3 +41,21 @@ describe("check-in candidate interaction", () => {
     expect(screen.queryByText(/Không có dealer phù hợp/)).not.toBeInTheDocument();
   });
 });
+
+it("keeps selected dealers visible and blocks changes during submission", () => {
+  const change = vi.fn();
+  const list = (busy: boolean) => <DealerCheckinCandidateList candidates={rows} selectedIds={["new"]}
+    onSelection={change} loading={false} error={null} busy={busy} onRetry={vi.fn()} />;
+  const view = render(list(true));
+  const current = screen.getByRole("checkbox", { name: "TEST new" });
+  expect(current).toBeChecked();
+  for (const box of screen.getAllByRole("checkbox")) expect(box).toBeDisabled();
+  fireEvent.click(screen.getByText("TEST previously_checked_out"));
+  fireEvent.click(screen.getByRole("button", { name: "Bỏ chọn" }));
+  expect(change).not.toHaveBeenCalled();
+  view.rerender(list(false));
+  fireEvent.click(screen.getByText("TEST previously_checked_out"));
+  expect(change).toHaveBeenCalledExactlyOnceWith(["new", "previously_checked_out"]);
+  fireEvent.click(current);
+  expect(change).toHaveBeenLastCalledWith([]);
+});
