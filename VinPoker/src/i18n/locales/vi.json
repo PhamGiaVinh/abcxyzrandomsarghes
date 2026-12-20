@@ -2909,6 +2909,8 @@
     "totalPay": "TỔNG THANH TOÁN",
     "completedAt": "HOÀN TẤT BUY-IN",
     "issuedAt": "THỜI ĐIỂM CẤP PHIẾU",
+    "historicalSeat": "BÀN / GHẾ KHI CẤP PHIẾU",
+    "refundNote": "Phiếu chỉ dùng để đối soát. Không dùng để nhận ghế.",
     "seatAssignment": "BÀN / GHẾ",
     "tableSeat": "Bàn {{table}} · Ghế {{seat}}",
     "unassigned": "Chưa xếp bàn",
@@ -2918,7 +2920,7 @@
     "footerNote": "Vui lòng xuất trình mã QR này cho bộ phận vận hành khi được yêu cầu.",
     "goodLuck": "THANK YOU & GOOD LUCK!",
     "printError": "Không mở được cửa sổ in. Vui lòng cho phép pop-up.",
-    "dialogDesc": "Thông tin buy-in đã xác nhận. In hoặc tải phiếu cho người chơi.",
+    "dialogDesc": "Kiểm tra trạng thái phiếu trước khi in hoặc tải PDF.",
     "downloadPdf": "Tải PDF",
     "close": "Đóng",
     "print": "In"

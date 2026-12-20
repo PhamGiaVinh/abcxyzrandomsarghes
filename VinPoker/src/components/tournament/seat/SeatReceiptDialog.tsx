@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Dialog,
@@ -34,7 +34,7 @@ async function readBuyinTicket(
   const ticket = await fetchBuyinReceiptWithClient(client,
     verifyCurrentSeat && registrationId && !seatHistory ? { registrationId } : { receiptCode });
   if (!ticket || (registrationId && ticket.registration_id !== registrationId)) return null;
-  if (!verifyCurrentSeat) return toSeatReceiptData(ticket, receipt);
+  if (!verifyCurrentSeat) return toSeatReceiptData(ticket, null);
   if (ticket.status !== "confirmed" || ticket.payment_state !== "confirmed"
     || !ticket.receipt_code?.trim() || ticket.qr_value !== ticket.receipt_code) return null;
   const verified = toSeatReceiptData(ticket, null);
@@ -90,7 +90,6 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
   const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
-  const requiresProof = Boolean(floorContext) || liveBuyin || verifyCurrentSeat;
   const scope = `${receipt?.cashierScope?.clubId ?? ""}:${receipt?.cashierScope?.tournamentId ?? ""}:${!!receipt?.seatHistory}:${verifyCurrentSeat}:${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
@@ -111,8 +110,12 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     setHydratedReceipt(null);
     setProofScope(null);
     setProofError(null);
-    const receiptCode = receiptRef.current?.receiptCode;
-    if (!open || !receiptCode) return dispose;
+    const { receiptCode, floorSeatContext: floorContext } = receiptRef.current ?? {};
+    if (!open) return dispose;
+    if (!receiptCode) {
+      setProofError({ scope, message: "Thiếu mã phiếu để xác minh." });
+      return dispose;
+    }
 
     if (floorContext) {
       void fetchFloorSeatTicketWithClient(supabase, floorContext, receiptCode).then((snapshot) => {
@@ -130,13 +133,11 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
         if (!receiptRef.current) return;
         const snapshot = await readBuyinTicket(supabase, receiptRef.current, verifyCurrentSeat);
         if (!current || currentScope.current !== scope) return;
-        if ((verifyCurrentSeat || liveBuyin) && !snapshot) throw new Error("receipt_unavailable");
-        if (snapshot) {
-          setHydratedReceipt(snapshot);
-          setProofScope(scope); setProofError(null);
-        }
+        if (!snapshot) throw new Error("receipt_unavailable");
+        setHydratedReceipt(snapshot);
+        setProofScope(scope); setProofError(null);
       } catch {
-        if (current && (verifyCurrentSeat || liveBuyin) && currentScope.current === scope) {
+        if (current && currentScope.current === scope) {
           setProofScope(null);
           setProofError({ scope, message: "Chưa xác minh được trạng thái phiếu. Hãy tải lại trước khi sử dụng hoặc xuất phiếu." });
         }
@@ -148,12 +149,10 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     return dispose;
   }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin, verifyCurrentSeat]);
 
-  const displayReceipt = useMemo(() => requiresProof
-    ? proofScope === scope ? hydratedReceipt : null
-    : hydratedReceipt ?? receipt, [hydratedReceipt, receipt, proofScope, scope, requiresProof]);
+  const displayReceipt = open && proofScope === scope ? hydratedReceipt : null;
 
   const verifyForExport = async (lifetime: object | null) => {
-    if (!requiresProof || !receipt || !displayReceipt) return;
+    if (!receipt || !displayReceipt) throw new Error("Chưa xác minh được phiếu.");
     let latest: SeatReceiptData;
     if (floorContext) latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
     else {
@@ -162,7 +161,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
       latest = snapshot;
     }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
-    if (["seatHistory", "receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName", "status", "qrValue", "totalPay", "completedAt", "confirmationCode", "funding"].some((field) =>
+    if (Object.keys({ ...latest, ...displayReceipt }).some((field) =>
       JSON.stringify(latest[field as keyof SeatReceiptData]) !== JSON.stringify(displayReceipt[field as keyof SeatReceiptData]))) {
       throw new Error("Nội dung phiếu đã thay đổi. Hãy xác minh lại trước khi in.");
     }
@@ -181,30 +180,33 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
       toast.error(t("seatReceipt.printError"));
       return;
     }
-    if (requiresProof) {
-      const operation = {};
-      exportRun.current = operation;
-      setBusy(true);
-      try {
-        await verifyForExport(lifetime);
-        if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) { win.close(); return; }
-      } catch (cause) {
-        win.close(); failProof(cause, lifetime); return;
-      } finally {
-        if (exportRun.current === operation) { exportRun.current = null; setBusy(false); }
-      }
+    const operation = {};
+    exportRun.current = operation;
+    setBusy(true);
+    try {
+      await verifyForExport(lifetime);
+      if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) { win.close(); return; }
       if (!ref.current) { win.close(); return; }
+      win.document.write(
+        `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${floorContext ? "Seat Transfer Receipt" : "Buy-in Receipt"}</title>` +
+          `<style>@page{size:80mm auto;margin:0}html,body{width:80mm;margin:0;padding:0;background:#fff}body{display:block}section{margin:0!important;border:0!important;border-radius:0!important;max-width:80mm!important;break-inside:avoid}</style>` +
+          `</head><body>${ref.current.outerHTML}</body></html>`,
+      );
+      win.document.close();
+      win.document.title = displayReceipt?.confirmationCode ?? displayReceipt?.receiptCode ?? "Receipt";
+      win.focus();
+      // Let the browser lay out the inline SVG before printing.
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) {
+        win.close();
+        return;
+      }
+      win.print();
+    } catch (cause) {
+      win.close(); failProof(cause, lifetime); return;
+    } finally {
+      if (exportRun.current === operation) { exportRun.current = null; setBusy(false); }
     }
-    win.document.write(
-      `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${floorContext ? "Seat Transfer Receipt" : "Buy-in Receipt"}</title>` +
-        `<style>@page{size:80mm auto;margin:0}html,body{width:80mm;margin:0;padding:0;background:#fff}body{display:block}section{margin:0!important;border:0!important;border-radius:0!important;max-width:80mm!important;break-inside:avoid}</style>` +
-        `</head><body>${ref.current.outerHTML}</body></html>`,
-    );
-    win.document.close();
-    win.document.title = displayReceipt?.confirmationCode ?? displayReceipt?.receiptCode ?? "Receipt";
-    win.focus();
-    // Let the browser lay out the inline SVG before printing.
-    setTimeout(() => currentScope.current === scope && dialogLifetime.current === lifetime ? win.print() : win.close(), 250);
   };
 
   const downloadPdf = async () => {
@@ -213,15 +215,13 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
     const operation = {};
     exportRun.current = operation;
     setBusy(true);
-    if (requiresProof) {
-      try { await verifyForExport(lifetime); }
-      catch (cause) {
-        failProof(cause, lifetime);
-        if (exportRun.current === operation) { exportRun.current = null; setBusy(false); }
-        return;
-      }
-      if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
+    try { await verifyForExport(lifetime); }
+    catch (cause) {
+      failProof(cause, lifetime);
+      if (exportRun.current === operation) { exportRun.current = null; setBusy(false); }
+      return;
     }
+    if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
     try {
       const html2canvasMod = await import("html2canvas").catch(() => null);
       const jspdfMod = await import("jspdf").catch(() => null);
@@ -234,11 +234,6 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
 
       const canvas = await html2canvas(ref.current, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
       if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
-      if (verifyCurrentSeat) {
-        try { await verifyForExport(lifetime); }
-        catch (cause) { failProof(cause, lifetime); return; }
-        if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
-      }
       const imgData = canvas.toDataURL("image/png");
 
       // Captured at scale 2 → divide back to CSS px, then convert to mm.
@@ -248,6 +243,10 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
       pdf.addImage(imgData, "PNG", 0, 0, wMm, hMm);
       const filenameCode = (displayReceipt.confirmationCode ?? displayReceipt.receiptCode ?? "buyin")
         .replace(/[^A-Za-z0-9_-]/g, "_");
+      // The seat may have changed while the libraries loaded or the image rendered.
+      try { await verifyForExport(lifetime); }
+      catch (cause) { failProof(cause, lifetime); return; }
+      if (currentScope.current !== scope || dialogLifetime.current !== lifetime || exportRun.current !== operation) return;
       pdf.save(`receipt-${filenameCode}.pdf`);
     } catch {
       // Fall back to the print window if the PDF libs are unavailable.
@@ -275,9 +274,9 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
           </DialogDescription>
         </DialogHeader>
 
-        {requiresProof && proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
+        {proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
           <Button variant="outline" onClick={() => setReadRetry((value) => value + 1)}>Xác minh lại</Button></div>
-          : requiresProof && !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu…</div> : null}
+          : !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu…</div> : null}
         {displayReceipt ? (
           <div className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain py-2">
             <div className="flex justify-center">
@@ -286,7 +285,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = fa
           </div>
         ) : null}
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="min-w-0 gap-2 sm:flex-wrap sm:space-x-0">
           <Button variant="outline" onClick={printReceipt} disabled={!displayReceipt || busy}>
             <Printer className="w-4 h-4 mr-1" /> {t("seatReceipt.print")}
           </Button>
