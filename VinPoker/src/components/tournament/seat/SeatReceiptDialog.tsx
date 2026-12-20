@@ -232,7 +232,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
           </div>
         ) : null}
 
-        <DialogFooter className="gap-2">
+        <DialogFooter className="min-w-0 gap-2 sm:flex-wrap sm:space-x-0">
           <Button variant="outline" onClick={printReceipt} disabled={!displayReceipt || busy}>
             <Printer className="w-4 h-4 mr-1" /> {t("seatReceipt.print")}
           </Button>

@@ -50,11 +50,21 @@ describe("SeatReceipt", () => {
     expect(screen.queryByText(/Bàn .*Ghế/)).not.toBeInTheDocument();
   });
 
+  it("keeps the original QR and labels refunded seats as historical", () => {
+    const { container } = render(<SeatReceipt tournamentName="TEST" playerName="Người chơi" status="refunded"
+      tableNumber={1} seatNumber={3} receiptCode="PAST" qrValue="PAST" />);
+    expect(screen.getByText("BÀN / GHẾ KHI CẤP PHIẾU")).toBeVisible();
+    expect(screen.getByText(/Bàn 1.*Ghế 3/)).toBeVisible();
+    expect(screen.getByText("Phiếu chỉ dùng để đối soát. Không dùng để nhận ghế.")).toBeVisible();
+    expect(screen.queryByText(/Vui lòng xuất trình|GOOD LUCK/i)).toBeNull();
+    expect(container.querySelector("svg")).toBeInTheDocument();
+  });
   it("marks a paid refund without presenting the receipt as confirmed", () => {
     render(<SeatReceipt tournamentName="TEST" playerName="Người chơi" status="refunded"
       tableNumber={null} seatNumber={null} receiptCode="SEAT-RECEIPT-QR"
       qrValue="SEAT-RECEIPT-QR" totalPay={6_600_000} />);
 
+    expect(screen.queryByText("Chưa xếp bàn")).toBeNull();
     expect(screen.getByText("Đã hoàn tiền")).toBeInTheDocument();
     expect(screen.queryByText("Đã xác nhận")).not.toBeInTheDocument();
     expect(screen.getByText("6.600.000 VND")).toBeInTheDocument();
