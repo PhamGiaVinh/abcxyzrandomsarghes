@@ -18,6 +18,7 @@ export type FnbOrder = {
   table_ref?: string | null; player_ref?: string | null;
   // GQR — guest QR ordering; undefined until 20261111000017 applied.
   guest_seat?: number | null; payment_method?: string | null;
+  reference_code?: string | null; is_comp?: boolean;
   items: FnbOrderItem[];
 };
 
