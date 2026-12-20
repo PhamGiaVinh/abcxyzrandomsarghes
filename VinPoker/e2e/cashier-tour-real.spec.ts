@@ -2066,9 +2066,18 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   await viewer.goto('/live/'+tour+'?handId='+hand.id+'&tableId='+hand.tournament_table_id+'&tab=hands');
   const actual=await publicResponse;expect(actual.ok()).toBe(true);verify(await actual.json());evidence.actualBrowserRpc=true;
   const rail=viewer.getByTestId('replay-action-rail');await expect(rail).toBeVisible();navigationToReadyMs=performance.now()-at;navigationSamplesMs.push(navigationToReadyMs);
-  const slider=rail.getByRole('slider',{name:'Tua lại ván'});await expect(slider).toHaveAttribute('aria-valuemax','5');
+  // Hand 9023 has five recorded actions. Lotus also shows the deal and the final pot.
+  const slider=rail.getByRole('slider',{name:'Tua lại ván'});
+  const steps=[/đóng ante$/, /đóng SB$/, /đóng BB$/, /^Chia bài$/, / fold$/, / fold$/, /^Kết quả ván$/];
+  const lastStep=String(steps.length);
+  await expect(slider).toHaveAttribute('aria-valuemax',lastStep);
   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
-  await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');evidence.sliderAdvanced=true;
+  for(const [index,label] of steps.entries()){
+   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();
+   await expect(slider).toHaveAttribute('aria-valuenow',String(index+1));
+   await expect(rail.locator('strong[aria-live="polite"]')).toHaveText(label);
+  }
+  evidence.sliderAdvanced=true;
   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');evidence.sliderRewound=true;
   // Independent document loads under the same operational audience. No retry:
   // the first failed scoped response or missing rail fails the entire test.
@@ -2080,7 +2089,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
    },{timeout:10000});void response.catch(()=>{});
    const started=performance.now();await viewer.reload();
    const actual=await response;expect(actual.ok()).toBe(true);verify(await actual.json());
-   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax','5');
+   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax',lastStep);
    navigationSamplesMs.push(performance.now()-started);
    await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
    await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');
