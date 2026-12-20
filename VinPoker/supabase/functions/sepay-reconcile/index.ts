@@ -291,6 +291,27 @@ Deno.serve(async (req) => {
       for (const bt of (worklist ?? []) as Array<{ id: string }>) {
         attempted++;
         try {
+        // Only the server can release a verified transfer to the legacy writers.
+        const { data: route, error: routeError } = await admin.rpc("cashier_route_verified_intent_bank_v2", {
+          p_bank_transaction_id: bt.id, p_auto_confirm: AUTO_CONFIRM,
+        });
+        if (routeError) { failed++; continue; }
+        if (route?.handled === true && route.legacy_routing_allowed === false) {
+          switch (route.outcome) {
+            case "already_recorded": succeeded++; break;
+            case "partial_received": partial++; businessPending++; break;
+            case "paid_waiting_seat": waitingSeat++; businessPending++; break;
+            case "surplus_received": surplus++; businessPending++; break;
+            case "pending_review":
+            case "pending_auto_disabled": businessPending++; break;
+            default: failed++;
+          }
+          continue;
+        }
+        if (route?.handled !== false || route.legacy_routing_allowed !== true || "outcome" in route) {
+          failed++;
+          continue;
+        }
         if (cashierEnabled) {
           const { data: buyinResult, error: buyinErr } = await admin.rpc("cashier_record_verified_bank_v1", {
             p_bank_transaction_id: bt.id,
