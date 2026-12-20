@@ -8,6 +8,8 @@ DECLARE
     'manual_bank_receipt_id',k,'registration_id',k,'tournament_id',k,'amount',100,'applied_amount',100);
   prize jsonb := jsonb_build_object('purpose','prize_payout','method','cash','direction','out',
     'prize_payment_id',k,'shift_id',k,'tournament_id',k,'amount',100,'applied_amount',100);
+  deposit jsonb := jsonb_build_object('purpose','buyin_deposit_v2','method','cash','direction','in',
+    'v04_intent_id',k,'shift_id',k,'tournament_id',k,'amount',100,'applied_amount',0);
   sample record;
   ok boolean;
 BEGIN
@@ -19,6 +21,13 @@ BEGIN
   SELECT pg_get_expr(conbin,conrelid) INTO STRICT shape FROM pg_constraint
     WHERE conrelid='public.cashier_buyin_movements'::regclass AND conname='cashier_movement_shape' AND convalidated;
   FOR sample IN SELECT * FROM (VALUES
+    ('cash deposit',deposit,true),
+    ('bank deposit',(deposit-'shift_id')||jsonb_build_object('method','bank','bank_transaction_id',k),true),
+    ('cash return',deposit||jsonb_build_object('purpose','buyin_deposit_return_v2','direction','out'),true),
+    ('deposit with prize',deposit||jsonb_build_object('prize_payment_id',k),false),
+    ('deposit with manual receipt',deposit||jsonb_build_object('manual_bank_receipt_id',k),false),
+    ('deposit without intent',deposit-'v04_intent_id',false),
+    ('deposit applied early',deposit||jsonb_build_object('applied_amount',100),false),
     ('bank',bank,true), ('prize',prize,true),
     ('mixed bank',bank||jsonb_build_object('prize_payment_id',k),false),
     ('mixed prize',prize||jsonb_build_object('manual_bank_receipt_id',k),false),

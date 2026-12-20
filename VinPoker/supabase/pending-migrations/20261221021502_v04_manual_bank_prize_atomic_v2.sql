@@ -1,3 +1,5 @@
+-- Supersedes unshipped 20261221014459. Select this file alone, never both.
+-- Keep the validated parent CHECK for deposits, returns and every legacy purpose.
 -- CRITICAL pending alternative for the V04 allocation parent only.
 -- Do not combine with 502 or the standalone prize drawer migration.
 -- Requires the multiday consumer contract and neither movement extension.
@@ -433,7 +435,7 @@ BEGIN
   EXECUTE format($ddl$
     ALTER TABLE public.cashier_buyin_movements ADD CONSTRAINT cashier_movement_shape
     CHECK (
-      (purpose IN ('buyin','refund','drawer_adjustment') AND prize_payment_id IS NULL AND (%s))
+      (purpose <> 'prize_payout' AND prize_payment_id IS NULL AND (%s))
       OR (purpose='prize_payout' AND prize_payment_id IS NOT NULL AND manual_bank_receipt_id IS NULL AND v04_intent_id IS NULL AND tournament_id IS NOT NULL
         AND method='cash' AND direction='out' AND shift_id IS NOT NULL AND registration_id IS NULL
         AND refund_id IS NULL AND bank_transaction_id IS NULL AND applied_amount=amount)
