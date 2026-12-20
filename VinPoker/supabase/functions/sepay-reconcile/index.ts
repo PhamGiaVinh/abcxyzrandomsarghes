@@ -383,20 +383,21 @@ Deno.serve(async (req) => {
 
   // Paid registrations must keep retrying after Floor opens a table, including
   // when SePay API is unavailable or a cash-only club has no SePay config.
+  const retryLimit = 500;
   const { data: retryResult, error: retryErr } = await Promise.resolve(admin.rpc("cashier_retry_paid_seating_v1", {
-    p_auto_confirm: AUTO_CONFIRM, p_limit: 500,
+    p_auto_confirm: AUTO_CONFIRM, p_limit: retryLimit,
   })).catch(() => ({ data: null, error: { message: "paid_seating_retry_transport_failed" } }));
   if (retryErr) console.error("sepay-reconcile: paid seating retry failed");
-  const retry = retryResult as { attempted?: number; seated?: number } | null;
-
-  const retryCountsValid = retryResult && typeof retryResult === "object" && (retryResult as { ok?: boolean }).ok === true
-    && ["attempted", "seated", "needs_review"].every((key) => {
-      const value = (retryResult as Record<string, unknown>)[key];
-      return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-    });
-  const retryValid = retryCountsValid && (retryResult as { seated: number }).seated + (retryResult as { needs_review: number }).needs_review
-    <= (retryResult as { attempted: number }).attempted;
-  const processingOk = !retryErr && retryValid && summary.every((row) => row.status !== "error" && row.status !== "partial" && row.pull_status !== 'pending' && row.pull_status !== 'busy');
+  // Only expose the counters defined by the RPC, never extra diagnostic fields.
+  const counts = retryResult as Record<string, unknown> | null;
+  const validCount = (value: unknown): value is number =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= retryLimit;
+  const retry = !retryErr && counts?.ok === true
+    && validCount(counts.attempted) && validCount(counts.seated) && validCount(counts.needs_review)
+    && counts.seated + counts.needs_review <= counts.attempted
+    ? { ok: true, attempted: counts.attempted, seated: counts.seated, needs_review: counts.needs_review }
+    : null;
+  const processingOk = retry !== null && summary.every((row) => row.status !== "error" && row.status !== "partial" && row.pull_status !== 'pending' && row.pull_status !== 'busy');
   return jsonResponse(200, { ok: !!processingOk, clubs: summary.length, settled: totalSettled,
-    auto_confirm: AUTO_CONFIRM, paid_seating_retry: retryErr || !retryValid ? "error" : retry, results: summary });
+    auto_confirm: AUTO_CONFIRM, paid_seating_retry: retry ?? "error", results: summary });
 });
