@@ -42,6 +42,39 @@ function driveChecked(start: HandState, max = 40): HandState {
 const through = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 
 describe('adapter — lossless round-trip to completion (result + reveals)', () => {
+  it.each([
+    { label: 'dead SB', seats: [1, 4, 6, 8], placement: { buttonSeat: 4, sbSeat: null, bbSeat: 6, deadButton: false, deadSb: true } },
+    { label: 'dead button', seats: [1, 4, 8, 9], placement: { buttonSeat: 6, sbSeat: 8, bbSeat: 9, deadButton: true, deadSb: false } },
+    { label: 'heads-up', seats: [1, 7], placement: { buttonSeat: 7, sbSeat: 7, bbSeat: 1, deadButton: false, deadSb: false } },
+  ])('retains $label placement through public JSON and authoritative resume', ({ seats, placement }) => {
+    const built = createHand({ handId: 'placement', tableId: 'table', handNo: 2, buttonSeat: placement.buttonSeat,
+      sb: 25n, bb: 50n, blindPlacement: placement }, makeDeck(), seats.map(seat => ({ seat, playerId: `p${seat}`, stack: 1000n })));
+    if (built.error) throw new Error(built.error);
+    const split = serializeAuthoritative(built.state);
+    expect(split.stateJson.config).toHaveProperty('blindPlacement', placement);
+    const restored = deserializeAuthoritative(through(split.stateJson), split.liveDeck, split.holes);
+    expect(restored).toEqual(built.state);
+    expect(restored.config.blindPlacement).not.toBe(built.state.config.blindPlacement);
+    const action = pick(legalActions(restored, restored.toAct!), restored.toAct!);
+    expect(applyAction(restored, action)).toEqual(applyAction(built.state, action));
+  });
+
+  it('copies only public placement fields and does not share mutable placement objects', () => {
+    const placement = { buttonSeat: 6, sbSeat: 8, bbSeat: 9, deadButton: true, deadSb: false };
+    const built = createHand({ handId: 'placement', tableId: 'table', handNo: 2, buttonSeat: 6,
+      sb: 25n, bb: 50n, blindPlacement: { ...placement } }, makeDeck(), [1, 4, 8, 9].map(seat => ({ seat, playerId: `p${seat}`, stack: 1000n })));
+    if (built.error) throw new Error(built.error);
+    Object.assign(built.state.config.blindPlacement!, { deck: ['As', 'Ks'], holeCards: ['Qh', 'Jh'] });
+    const split = serializeAuthoritative(built.state);
+    expect(split.stateJson.config).toHaveProperty('blindPlacement', placement);
+    expect(JSON.stringify(split.stateJson)).not.toContain('deck');
+    expect(JSON.stringify(split.stateJson)).not.toContain('holeCards');
+    const restored = deserializeAuthoritative(through(split.stateJson), split.liveDeck, split.holes);
+    restored.config.blindPlacement!.buttonSeat = 1;
+    expect(built.state.config.blindPlacement!.buttonSeat).toBe(6);
+    expect(split.stateJson.config).toHaveProperty('blindPlacement.buttonSeat', 6);
+  });
+
   it('serializes/deserializes a COMPLETED hand identically (covers result + revealedCards)', () => {
     const base = freshHand([1000n, 1000n, 1000n], { button: 1, sb: 25n, bb: 50n });
     const done = driveChecked(base);
