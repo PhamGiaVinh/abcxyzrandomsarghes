@@ -12,7 +12,7 @@ import {
 import { corsHeaders, handleOptions, jsonResp } from "../_shared/cors.ts";
 import { retryFetch } from "../_shared/retry.ts";
 import { parseBody, z } from "../_shared/validate.ts";
-import { canReadBuyinReceipt } from "./access.ts";
+import { canReadBuyinReceipt, isRetiredSeatForLiveBuyin } from "./access.ts";
 
 const LookupSchema = z.object({
   registration_id: z.string().uuid().optional(),
@@ -271,6 +271,9 @@ Deno.serve(async (req) => {
         throw new Error("Payment summary unavailable");
       }
       payment = parsedPayment.data;
+    }
+    if (isRetiredSeatForLiveBuyin(receipt, registration?.status, payment?.refund_status)) {
+      return jsonResp(req, { error: "RECEIPT_NOT_FOUND" }, 404);
     }
     const receivedAmount = payment?.received_amount ?? null;
     const totalPay = payment?.total_pay ?? null;
