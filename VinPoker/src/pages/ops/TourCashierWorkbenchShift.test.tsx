@@ -182,6 +182,28 @@ describe("closed Cashier shift correction", () => {
     expect(within(second).getByText(/Phiếu đã cấp: bàn 30, ghế 2/)).toBeInTheDocument();
     expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
   });
+  it('opens the funding queue for the selected tournament and discards a mismatched refresh',async()=>{
+    prepareCash(()=>Promise.reject(new Error('read only')));
+    const fallback=mock.rpc.getMockImplementation()!;
+    let scope=cashTour;
+    mock.rpc.mockImplementation((name,args)=>name==='cashier_intent_worklist_v2'
+      ?{error:null,data:{ok:true,workflow:'v04_intent_worklist_v2',club_id:cashClub,tournament_id:scope,
+        updated_at:'2026-12-20T12:00:00Z',enabled:true,page:0,limit:50,counts:{active:0,committed:0,cancelled:0,total:0},rows:[]}}
+      :fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    const open=await screen.findByRole('button',{name:'Hàng chờ đăng ký'});
+    expect(mock.rpc.mock.calls.some(([name])=>name==='cashier_intent_worklist_v2')).toBe(false);
+    fireEvent.click(open);
+    const queue=within(screen.getByRole('region',{name:'Hàng chờ đăng ký'}));
+    expect(await queue.findByText('Đang chờ · 0')).toBeVisible();
+    expect(mock.rpc).toHaveBeenCalledWith('cashier_intent_worklist_v2',expect.objectContaining({
+      p_club_id:cashClub,p_tournament_id:cashTour,p_bucket:'active',
+    }));
+    scope=cashRegistration;
+    fireEvent.click(queue.getByRole('button',{name:'Làm mới báo giá'}));
+    expect(await queue.findByRole('alert')).toHaveTextContent('Chưa xác minh');
+    expect(queue.queryByText('Đang chờ · 0')).toBeNull();
+  });
   it('explicitly labels server-projected archived receipt seats as history',async()=>{
     prepareCash(()=>Promise.reject(new Error('read only')));
     const fallback=mock.rpc.getMockImplementation()!;
