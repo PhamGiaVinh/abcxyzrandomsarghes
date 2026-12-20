@@ -2171,6 +2171,7 @@ test('anonymous prepared HUD reads canonical operational history and replay',asy
    ?lotusSeat.getByRole('button',{name:'Thống kê '+hudName,exact:true})
    :viewer.getByRole('button',{name:hudName,exact:true});
   await expect(seat).toBeVisible({timeout:15000});
+  const responseFor=(name:string)=>viewer.waitForResponse(response=>{if(!new URL(response.url()).pathname.endsWith('/rest/v1/rpc/'+name))return false;const args=response.request().postDataJSON();return args?.p_tournament_id===tour&&args?.p_player_id===player;},{timeout:10000});
   const summaryResponse=responseFor('get_public_player_hud_summary_v1'),historyResponse=responseFor('get_public_player_hud_history_v1');void summaryResponse.catch(()=>{});void historyResponse.catch(()=>{});
   const firstHudOpen={iteration:0,kind:'first-open' as const,warmup:false,summaryVisibleMs:null as number|null,historyVisibleMs:null as number|null,status:'pending' as 'pending'|'passed'};hudOpenSamples.push(firstHudOpen);
   const firstHudOpenAt=performance.now();await seat.click();checks.actualSeatClick=true;phase='hud';
