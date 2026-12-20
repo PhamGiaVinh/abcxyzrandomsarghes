@@ -1414,7 +1414,15 @@ test('current Cashier partial-cash intent HTTP, duplicate recovery and real brow
  const owner=await loginOwner(page),staff=await loginFixtureStaff(),api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!;
  const club='a2000000-0000-4000-8000-000000000001',tour='a3000000-0000-4000-8000-000000000001';
  const headers=(token:string)=>({apikey:anon,Authorization:`Bearer ${token}`,'Content-Type':'application/json'});
- const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{const started=performance.now(),response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});const data=await response.json();expect(response.ok,name).toBe(true);return {data,ms:performance.now()-started};};
+ const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{
+  const started=performance.now(),response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});
+  const data=await response.json().catch(()=>{
+   throw new Error(name+' HTTP '+response.status+' (invalid JSON)');
+  });
+  const code=typeof data?.code==='string' && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(data.code) ? data.code : 'unknown';
+  expect(response.ok,name+' HTTP '+response.status+' code='+code).toBe(true);
+  return {data,ms:performance.now()-started};
+ };
  const registrations:string[]=[],rows:{warmup:boolean;actor:number;ackMs:number;retryMs:number;independentReadMs:number}[]=[];
  const totals=Array(20).fill(0) as number[];let phase='register',uiMs:number|null=null,race:unknown=null;
  const browserDiagnostic:{enteredAtMs:number|null;worklists:(ReturnType<typeof cashierWorklistDiagnostic>&{observedMs:number})[];ui:null|{targetButtons:number;alerts:number;observedMs:number};captureErrors:number}={enteredAtMs:null,worklists:[],ui:null,captureErrors:0};
