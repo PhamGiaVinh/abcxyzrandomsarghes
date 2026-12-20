@@ -65,7 +65,7 @@ const RosterCard = memo(function RosterCard({ table, onOpen }: {
       data-testid="floor-table-roster-card"
       data-floor-table-number={table.tableNumber ?? undefined}
       onClick={() => onOpen(table.id)}
-      className="group min-h-[132px] rounded-2xl border border-border bg-card/60 p-3 text-left transition hover:border-primary/55 hover:bg-accent/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+      className="group min-h-[132px] [content-visibility:auto] [contain-intrinsic-block-size:auto_0px] rounded-2xl border border-border bg-card/60 p-3 text-left transition hover:border-primary/55 hover:bg-accent/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
       aria-label={`${tableLabel}, ${occupiedCount}/${maxSeats} ghế, ${modeLabel}, ${status.label}. Mở danh sách ghế.`}
     >
       <div className="flex items-start justify-between gap-3">
