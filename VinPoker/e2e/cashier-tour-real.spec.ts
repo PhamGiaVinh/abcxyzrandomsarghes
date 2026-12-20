@@ -1414,7 +1414,15 @@ test('current Cashier partial-cash intent HTTP, duplicate recovery and real brow
  const owner=await loginOwner(page),staff=await loginFixtureStaff(),api=process.env.LOCAL_SUPABASE_URL!.replace(/\/$/,''),anon=process.env.LOCAL_SUPABASE_ANON_KEY!;
  const club='a2000000-0000-4000-8000-000000000001',tour='a3000000-0000-4000-8000-000000000001';
  const headers=(token:string)=>({apikey:anon,Authorization:`Bearer ${token}`,'Content-Type':'application/json'});
- const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{const started=performance.now(),response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});const data=await response.json();expect(response.ok,name).toBe(true);return {data,ms:performance.now()-started};};
+ const rpc=async(token:string,name:string,args:Record<string,unknown>)=>{
+  const started=performance.now(),response=await fetch(api+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(token),body:JSON.stringify(args),signal:AbortSignal.timeout(5000)});
+  const data=await response.json().catch(()=>{
+   throw new Error(name+' HTTP '+response.status+' (invalid JSON)');
+  });
+  const code=typeof data?.code==='string' && /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(data.code) ? data.code : 'unknown';
+  expect(response.ok,name+' HTTP '+response.status+' code='+code).toBe(true);
+  return {data,ms:performance.now()-started};
+ };
  const registrations:string[]=[],rows:{warmup:boolean;actor:number;ackMs:number;retryMs:number;independentReadMs:number}[]=[];
  const totals=Array(20).fill(0) as number[];let phase='register',uiMs:number|null=null,race:unknown=null;
  const browserDiagnostic:{enteredAtMs:number|null;worklists:(ReturnType<typeof cashierWorklistDiagnostic>&{observedMs:number})[];ui:null|{targetButtons:number;alerts:number;observedMs:number};captureErrors:number}={enteredAtMs:null,worklists:[],ui:null,captureErrors:0};
@@ -2066,9 +2074,18 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   await viewer.goto('/live/'+tour+'?handId='+hand.id+'&tableId='+hand.tournament_table_id+'&tab=hands');
   const actual=await publicResponse;expect(actual.ok()).toBe(true);verify(await actual.json());evidence.actualBrowserRpc=true;
   const rail=viewer.getByTestId('replay-action-rail');await expect(rail).toBeVisible();navigationToReadyMs=performance.now()-at;navigationSamplesMs.push(navigationToReadyMs);
-  const slider=rail.getByRole('slider',{name:'Tua lại ván'});await expect(slider).toHaveAttribute('aria-valuemax','5');
+  // Hand 9023 has five recorded actions. Lotus also shows the deal and the final pot.
+  const slider=rail.getByRole('slider',{name:'Tua lại ván'});
+  const steps=[/đóng ante$/, /đóng SB$/, /đóng BB$/, /^Chia bài$/, / fold$/, / fold$/, /^Kết quả ván$/];
+  const lastStep=String(steps.length);
+  await expect(slider).toHaveAttribute('aria-valuemax',lastStep);
   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
-  await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');evidence.sliderAdvanced=true;
+  for(const [index,label] of steps.entries()){
+   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();
+   await expect(slider).toHaveAttribute('aria-valuenow',String(index+1));
+   await expect(rail.locator('strong[aria-live="polite"]')).toHaveText(label);
+  }
+  evidence.sliderAdvanced=true;
   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');evidence.sliderRewound=true;
   // Independent document loads under the same operational audience. No retry:
   // the first failed scoped response or missing rail fails the entire test.
@@ -2080,7 +2097,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
    },{timeout:10000});void response.catch(()=>{});
    const started=performance.now();await viewer.reload();
    const actual=await response;expect(actual.ok()).toBe(true);verify(await actual.json());
-   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax','5');
+   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax',lastStep);
    navigationSamplesMs.push(performance.now()-started);
    await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
    await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');
@@ -2140,14 +2157,20 @@ test('anonymous prepared HUD reads canonical operational history and replay',asy
   };
   phase='felt';await viewer.goto('/live/'+tour+'?tableId='+hand.tournament_table_id+'&tab=hands');
   await openTable();checks.actualTableOpen=true;
-  // The nameplate changes Chip/BB; the separate avatar opens the player HUD.
-  // Resolve its accessible name from the actual player's rendered plate rather
-  // than clicking a different control and waiting for an RPC it never sends.
-  const unitPlate=viewer.getByRole('button').filter({has:viewer.getByTestId('felt-stack-'+player)});await expect(unitPlate).toBeVisible({timeout:15000});
+  // The nameplate changes Chip/BB. Lotus groups the HUD target and plate by
+  // physical seat, while Classic identifies the stack by player ID.
+  const lotusSeat=viewer.locator('.lotus-seat[data-physical-seat="'+players[0].seat_number+'"]');
+  const lotusPlate=lotusSeat.getByRole('button',{name:/ · Chip \/ BB$/});
+  const classicPlate=viewer.getByRole('button').filter({has:viewer.getByTestId('felt-stack-'+player)});
+  const unitPlate=lotusPlate.or(classicPlate);
+  await expect(unitPlate).toBeVisible({timeout:15000});
   const plateLabel=await unitPlate.getAttribute('aria-label'),unitSuffix=' · Chip / BB';
   expect(plateLabel?.endsWith(unitSuffix)).toBe(true);
   const hudName=plateLabel!.slice(0,-unitSuffix.length);expect(hudName.length).toBeGreaterThan(0);
-  const seat=viewer.getByRole('button',{name:hudName,exact:true});await expect(seat).toBeVisible({timeout:15000});
+  const seat=await lotusPlate.isVisible()
+   ?lotusSeat.getByRole('button',{name:'Thống kê '+hudName,exact:true})
+   :viewer.getByRole('button',{name:hudName,exact:true});
+  await expect(seat).toBeVisible({timeout:15000});
   const responseFor=(name:string)=>viewer.waitForResponse(response=>{if(!new URL(response.url()).pathname.endsWith('/rest/v1/rpc/'+name))return false;const args=response.request().postDataJSON();return args?.p_tournament_id===tour&&args?.p_player_id===player;},{timeout:10000});
   const summaryResponse=responseFor('get_public_player_hud_summary_v1'),historyResponse=responseFor('get_public_player_hud_history_v1');void summaryResponse.catch(()=>{});void historyResponse.catch(()=>{});
   const firstHudOpen={iteration:0,kind:'first-open' as const,warmup:false,summaryVisibleMs:null as number|null,historyVisibleMs:null as number|null,status:'pending' as 'pending'|'passed'};hudOpenSamples.push(firstHudOpen);

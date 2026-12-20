@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import ts from 'typescript';
 import {describe,expect,it,vi} from 'vitest';
 
-async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
+async function run({retryData=undefined as unknown,gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
  let handler!:(req:Request)=>Promise<Response>;
  const sensitive='SYNTHETIC_BANK_TOKEN_DO_NOT_LOG';const errors=vi.fn();
  const updates:unknown[]=[];let providerCalls=0;const providerUrls:string[]=[];
@@ -26,6 +26,7 @@ async function run({gateData=undefined as unknown,throwClubs=false,clubsData=[{c
   }
   if(name==='cashier_retry_paid_seating_v1') {
    if(privacyFault==='retry')return {data:null,error:{message:sensitive}};
+   if(retryData!==undefined)return {data:retryData,error:null};
    if(throwRetry)throw new Error('TEST retry unavailable');
    return badRetry?{data:null,error:{message:'TEST retry failure'}}:{data:{ok:true,attempted:pending?1:0,seated:0,needs_review:pending?1:0},error:null};
   }
@@ -270,4 +271,18 @@ describe('actual SePay reconcile handler outcomes (mock I/O)',()=>{
   expect(rpc.mock.calls.filter(([name])=>name==='cashier_retry_paid_seating_v1')).toHaveLength(1);
  });
  it('reports observability write failure',async()=>{expect((await run({badUpdate:true})).body.ok).toBe(false);});
+});
+
+describe('paid-seat summary',()=>{
+ it('rejects counts above the requested batch size',async()=>{
+  const {body}=await run({clubsData:[],retryData:{ok:true,attempted:501,seated:1,needs_review:0}});
+  expect(body).toMatchObject({ok:false,paid_seating_retry:'error'});
+ });
+ it('reports only public counters at the batch limit, including unresolved seats',async()=>{
+  const summary={ok:true,attempted:500,seated:400,needs_review:25};
+  const {body,logs}=await run({clubsData:[],retryData:{...summary,diagnostic:'PRIVATE_TEST_DETAIL'}});
+  expect(body.ok).toBe(true);
+  expect(body.paid_seating_retry).toEqual(summary);
+  expect(JSON.stringify({body,logs})).not.toContain('PRIVATE_TEST_DETAIL');
+ });
 });
