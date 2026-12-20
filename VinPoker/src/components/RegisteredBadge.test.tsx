@@ -257,3 +257,12 @@ it('checks a paid seat on demand without fetching a different registration',asyn
  expect(h.receipt).toHaveBeenLastCalledWith({registrationId:'reg-a'});
  await waitFor(()=>expect(screen.queryByText(/Đã nhận đủ thanh toán/)).toBeNull());
 });
+it('keeps the cashier lookup reference after settlement while waiting for a seat',async()=>{
+ h.receipt.mockResolvedValue({registration_id:'reg-a',status:'pending',payment_state:'paid_waiting_seat',
+  reference_code:'LOOKUP-TEST',receipt_code:null,received_amount:510000,total_pay:510000,remaining_amount:0});
+ render(<RegisteredBadge tournamentId="tour-a"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ expect(await screen.findByText('LOOKUP-TEST')).toBeVisible();
+ expect(screen.getByRole('dialog')).toHaveTextContent('510.000');
+ expect(screen.getByRole('dialog')).not.toHaveTextContent('Còn thiếu');
+});

@@ -272,6 +272,9 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
                 <div className="space-y-1 rounded-lg border p-3 text-sm">
                   <p className="text-muted-foreground">Đã thanh toán cho lượt này</p>
                   <p className="text-lg font-semibold tabular-nums">{formatVND(paidAmount)}</p>
+                  {receipt?.status === "pending" && receipt.reference_code && (
+                    <p>Mã tra cứu tại quầy <code className="select-all break-all">{receipt.reference_code}</code></p>
+                  )}
                   {registration.usedFreeRake && <p className="text-primary">Đã miễn rake</p>}
                 </div>
               )}
