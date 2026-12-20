@@ -13,6 +13,9 @@ import { getTournamentPrice } from "@/lib/tournament";
 import { LiveStateBanner } from "@/components/LiveStateBanner";
 import { TournamentRegisterModal } from "@/components/TournamentRegisterModal";
 import { LivestreamPlayer } from "@/components/LivestreamPlayer";
+import {fetchBuyinReceipt} from "@/components/tournament/seat/buyinReceipt";
+import {SeatReceiptDialog} from "@/components/tournament/seat/SeatReceiptDialog";
+import {toSeatReceiptData} from "@/components/tournament/seat/buyinReceiptCore";
 import { FEATURES } from "@/lib/featureFlags";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 
@@ -22,6 +25,32 @@ const TournamentDetail = () => {
   const {user}=useAuth();
   return <ScopedTournamentDetail key={JSON.stringify([id,user?.id])}/>;
 };
+function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
+  const {t:tr}=useTranslation();
+  const [result,setResult]=useState<ReturnType<typeof toSeatReceiptData> | 'loading' | 'failed' | null>(null);
+  const openReceipt=async()=>{
+    setResult('loading');
+    const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
+    if(!receipt || receipt.registration_id!==registrationId || receipt.status!=='confirmed'
+      || receipt.payment_state!=='confirmed' || !receipt.receipt_code?.trim()){
+      setResult('failed');
+      return;
+    }
+    setResult(toSeatReceiptData(receipt));
+  };
+  return <>
+    {result==='failed'&&<p role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
+      {tr('tournamentDetailPage.seatReceiptUnavailable')}
+    </p>}
+    <Button size="lg" className="w-full flex-wrap gap-x-2 h-auto min-h-11 whitespace-normal" variant="secondary"
+      disabled={result==='loading'} aria-busy={result==='loading'} onClick={()=>void openReceipt()}>
+      <span>{tr('tournamentDetailPage.registeredCheckin')}</span>
+      <span className="underline">{tr('tournamentDetailPage.viewSeatReceipt')}</span>
+    </Button>
+    {result && typeof result==='object' && <SeatReceiptDialog open playerView receipt={result} onOpenChange={open=>{if(!open)setResult(null);}}/>}
+  </>;
+}
+
 const ScopedTournamentDetail = () => {
   const { t: tr } = useTranslation();
   const { id } = useParams();
@@ -38,6 +67,7 @@ const ScopedTournamentDetail = () => {
   const [loading, setLoading] = useState(true);
   const [submitting] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [ticketUnavailable, setTicketUnavailable] = useState(false);
   const [myReg2, setMyReg2] = useState<any>(null);
   const [myReentry, setMyReentry] = useState<any>(null);   // pending re-entry reg (flag-gated)
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
@@ -82,18 +112,35 @@ const ScopedTournamentDetail = () => {
           .eq("tournament_id", id!).eq("player_id", actorId)
           .is("source_entry_id", null)
           .in("status", ["pending", "confirmed"]).abortSignal(controller.signal).maybeSingle());
-        setMyReg2(r2);
         const { data: rr } = await read(supabase.from("tournament_registrations")
           .select("id, status").eq("tournament_id", id!).eq("player_id", actorId)
           .not("source_entry_id", "is", null).eq("status", "pending")
           .order("committed_at", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         setMyReentry(rr);
         const { data: en } = await read(supabase.from("tournament_entries")
-          .select("status").eq("tournament_id", id!).eq("player_id", actorId)
+          .select("status, entry_no, registration_id, seat_id").eq("tournament_id", id!).eq("player_id", actorId)
           .order("entry_no", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         const { data: seat } = await read(supabase.from("tournament_seats")
-          .select("id").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
-        setMyEliminated(en?.status === "busted" && !seat);
+          .select("id, entry_number").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
+        // A paid re-entry has its own receipt. Never show the initial ticket for a later seat.
+        let currentRegistration = r2;
+        const laterSeat = en?.entry_no > 1 || seat?.entry_number > 1;
+        const eliminated = en?.status === "busted" && !seat;
+        const needsTicket = laterSeat && !rr && !eliminated;
+        if (needsTicket) {
+          currentRegistration = null;
+          if (seat && en?.registration_id && en.status !== "busted" && en.seat_id === seat.id) {
+            const { data: paid } = await read(supabase.from("tournament_registrations")
+              .select("id, status, reference_code, total_pay")
+              .eq("tournament_id", id!).eq("player_id", actorId).eq("id", en.registration_id)
+              .not("source_entry_id", "is", null).eq("status", "confirmed")
+              .abortSignal(controller.signal).maybeSingle());
+            currentRegistration = paid;
+          }
+        }
+        setTicketUnavailable(needsTicket && !currentRegistration);
+        setMyReg2(currentRegistration);
+        setMyEliminated(eliminated);
       } else {
         const { data: r2 } = await read(supabase.from("tournament_registrations")
           .select("id, status, reference_code, total_pay")
@@ -236,10 +283,13 @@ const ScopedTournamentDetail = () => {
                   {myReentry ? "⏳ Tiếp tục thanh toán (mua lại)" : "Mua lại"}
                 </Button>
               </>
-            )) : myReg2?.status === "confirmed" ? (
-              <Button disabled size="lg" className="w-full" variant="secondary">
-                ✅ {tr("tournamentDetailPage.registeredCheckin")}
-              </Button>
+            )) : ticketUnavailable ? (
+              <div role="alert">
+                <p>{tr('tournamentDetailPage.seatReceiptUnavailable')}</p>
+                <Button variant="outline" onClick={()=>void load()}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+              </div>
+            ) : myReg2?.status === "confirmed" ? (
+              <ConfirmedRegistrationAction key={myReg2.id} registrationId={myReg2.id}/>
             ) : myReg2?.status === "pending" ? (
               <Button onClick={() => { setRegisterMode("register"); setRegisterOpen(true); }} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
                 ⏳ {tr("tournamentDetailPage.continuePayment")}

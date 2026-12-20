@@ -2358,6 +2358,9 @@
     "openChatButton": "고객지원 채팅 열기"
   },
   "tournamentDetailPage": {
+    "seatReceiptUnavailable": "좌석표를 확인할 수 없습니다. 다시 시도하거나 계산원에게 문의하세요.",
+    "viewSeatReceipt": "좌석표 보기",
+    "retryReceipt": "영수증 다시 불러오기",
     "statusRegistering": "등록 중",
     "statusBreak": "휴식 중",
     "statusFinalTable": "파이널 테이블",

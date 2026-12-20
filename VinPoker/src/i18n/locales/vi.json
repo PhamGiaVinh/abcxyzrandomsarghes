@@ -2640,6 +2640,9 @@
     "openChatButton": "Mở chat hỗ trợ"
   },
   "tournamentDetailPage": {
+    "seatReceiptUnavailable": "Chưa xác minh được phiếu ghế. Hãy thử lại hoặc liên hệ thu ngân.",
+    "viewSeatReceipt": "Xem phiếu ghế",
+    "retryReceipt": "Thử tải lại phiếu",
     "statusRegistering": "Đang đăng ký",
     "statusBreak": "Nghỉ giải lao",
     "statusFinalTable": "Bàn cuối",

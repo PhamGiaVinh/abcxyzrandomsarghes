@@ -2362,6 +2362,9 @@
     "openChatButton": "サポートチャットを開く"
   },
   "tournamentDetailPage": {
+    "seatReceiptUnavailable": "座席票を確認できません。再試行するか、会計担当者にお問い合わせください。",
+    "viewSeatReceipt": "座席票を見る",
+    "retryReceipt": "明細を再読み込み",
     "statusRegistering": "登録受付中",
     "statusBreak": "休憩中",
     "statusFinalTable": "ファイナルテーブル",
