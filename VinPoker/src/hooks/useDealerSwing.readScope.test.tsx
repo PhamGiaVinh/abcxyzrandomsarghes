@@ -56,6 +56,39 @@ describe("Dealer production read scope", () => {
     state.read.mockImplementation((ids: string[]) => rows(ids[0]));
   });
 
+  it.each(["covered", "later", "failed", "pending", "scope change"])(
+    "reconciles checkout history after a %s attendance hint",
+    async (scenario) => {
+      vi.useFakeTimers();
+      const hook = renderHook((club) => useTodayCheckedOutDealers([club]), { initialProps: "club-a" });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(state.read).toHaveBeenCalledTimes(2);
+      const invalidate = state.callbacks[0];
+      const pending = deferred<ReturnType<typeof rows>>();
+      if (scenario === "failed") {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        state.read.mockReturnValueOnce(rows("active")).mockReturnValueOnce({ data: null, error: { message: "offline" } });
+      }
+      if (scenario === "pending") state.read.mockReturnValueOnce(pending.promise);
+      await act(async () => {
+        invalidate();
+        hook.result.current.refetch();
+        if (scenario === "later") invalidate();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      if (scenario === "scope change") hook.rerender("club-b");
+      await act(async () => { await vi.advanceTimersByTimeAsync(101); });
+      if (scenario === "pending") {
+        expect(state.read).toHaveBeenCalledTimes(5);
+        await act(async () => { pending.resolve(rows("late")); });
+      }
+      expect(state.read).toHaveBeenCalledTimes(scenario === "covered" ? 4 : 6);
+      expect(hook.result.current.data[0]?.id).toBe(scenario === "scope change" ? "club-b" : "club-a");
+      expect(hook.result.current.error).toBeNull();
+      hook.unmount();
+    },
+  );
+
   it("excludes actively checked-in dealers from checkout history using a valid club-scoped embedded read", async () => {
     state.read.mockImplementation((_ids, query) => {
       const active = query.filters.some(([column, operator, value]: [string, string, unknown]) =>
