@@ -3,7 +3,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const f=vi.hoisted(()=>({read:vi.fn(),export:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({isAdmin:f.admin,isClubAdmin:false,isClubOwner:true,rolesLoading:f.rolesLoading})}));
-vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn(),readForExport:async()=>({summary:f.summary,clubs:[]})};}}));
+vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn(),readForExport:async()=>({summary:f.summary,clubs:[{id:'club-a',name:'Verified club'}]})};}}));
 vi.mock('@/lib/exportExcel',()=>({exportToExcel:(...args:unknown[])=>f.export(...args)}));
 vi.mock('recharts',()=>({ResponsiveContainer:()=>null,AreaChart:()=>null,Area:()=>null,XAxis:()=>null,YAxis:()=>null,CartesianGrid:()=>null,Tooltip:()=>null,PieChart:()=>null,Pie:()=>null,Cell:()=>null,BarChart:()=>null,Bar:()=>null}));
 import ClubFinanceDashboard from './ClubFinanceDashboard';
@@ -110,6 +110,13 @@ it('marks missing dealer PT evidence unavailable and does not export a fabricate
  f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu lương dealer PT đã xác minh.')).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(2);
 });
 
+it('labels both dealer exports with the club name from the verified read',async()=>{
+ f.summary={...dealerSummary(),dealerLive:{scope:'current_outstanding',asOf:'2026-11-01T01:40:00Z',ptActiveUnfinalizedBalance:1207,ptFinalizedUnpaidBalance:2500,ptTotalUnpaid:3707},dealerFtLive:{scope:'current_month_provisional',asOf:'2026-11-01T01:40:00Z',period:'2026-11',gross:461538,net:413077}};
+ render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-a']}><ClubFinanceDashboard/></MemoryRouter>);
+ await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});
+ expect(f.export).toHaveBeenCalledTimes(4);
+ for(const [rows] of f.export.mock.calls.slice(2))expect(rows[0].clubScope).toBe('Verified club');
+});
 it('labels FT as a current policy estimate and exports it separately from PT and booked P&L',async()=>{
  f.summary={...dealerSummary(),dealerLive:{scope:'current_outstanding',asOf:'2026-11-01T01:40:00Z',ptActiveUnfinalizedBalance:1207,ptFinalizedUnpaidBalance:2500,ptTotalUnpaid:3707},dealerFtLive:{scope:'current_month_provisional',asOf:'2026-11-01T01:40:00Z',period:'2026-11',gross:461538,net:413077}};
  mount();expect(screen.getByRole('heading',{name:'Dealer FT dự tính · kỳ hiện tại chưa ghi nhận'})).toBeTruthy();expect(screen.getByText('413.077 ₫')).toBeTruthy();expect(screen.getByText(/Ca đang mở dự tính theo giờ chuẩn/)).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(4);

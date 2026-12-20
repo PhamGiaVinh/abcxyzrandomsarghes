@@ -97,7 +97,7 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
     try {
       const verified = await readForExport();
       if (!verified || document.visibilityState === "hidden") return;
-      const { summary } = verified;
+      const { summary, clubs } = verified;
       exportToExcel(
         summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
         [
