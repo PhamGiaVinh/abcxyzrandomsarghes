@@ -138,10 +138,14 @@ function ScopedShiftPanel({clubId,canClose,actorId}:{clubId:string;canClose:bool
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <Stat label="Tiền quỹ đầu ca" value={formatVND(openShift.opening_float_vnd)} />
-            <Stat label="Doanh thu (đã thu)" value={formatVND(report?.sales_vnd ?? 0)} />
-            <Stat label="Hoàn tiền" value={report?.refunds_vnd ? `- ${formatVND(report.refunds_vnd)}` : formatVND(0)} tone="#f0997b" />
+            <Stat label="Tiền mặt đã thu" value={formatVND(report?.sales_vnd ?? 0)} />
+            <Stat label="Hoàn tiền mặt" value={report?.refunds_vnd ? `- ${formatVND(report.refunds_vnd)}` : formatVND(0)} tone="#f0997b" />
             <Stat label="Dự kiến trong két" value={formatVND(report?.expected_drawer_vnd ?? openShift.opening_float_vnd)} strong />
           </div>
+          <Stat label="Chuyển khoản đã thu (trước hoàn)" value={
+            typeof report?.bank_paid_vnd === "number" && Number.isSafeInteger(report.bank_paid_vnd) && report.bank_paid_vnd >= 0
+              ? formatVND(report.bank_paid_vnd) : "Chưa có dữ liệu"
+          } />
           {!!report?.comp_count && (
             <div className="text-xs text-muted-foreground">Có {report.comp_count} đơn comp (miễn phí) — không tính vào tiền mặt.</div>
           )}
