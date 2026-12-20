@@ -141,16 +141,18 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
           {startingStack != null ? <ReceiptRow label={floorSeatContext ? "Stack lúc chuyển" : t("seatReceipt.startingStack")} value={formatStack(startingStack)} /> : null}
         </div>
 
-        <div style={{ marginTop: 14, padding: "12px 10px", border: "1px solid #d8d1c7", textAlign: "center" }}>
-          {hasSeat ? (
-            <>
-              <div style={{ color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 0.8 }}>{t("seatReceipt.seatAssignment")}</div>
-              <div style={{ marginTop: 5, fontSize: 20, fontWeight: 900, lineHeight: 1.1 }}>{t("seatReceipt.tableSeat", { table: tableNumber, seat: seatNumber })}</div>
-            </>
-          ) : (
-            <div style={{ color: "#625d57", fontSize: 13, fontWeight: 700 }}>{t("seatReceipt.unassigned")}</div>
-          )}
-        </div>
+        {(!isRefunded || hasSeat) && (
+          <div style={{ marginTop: 14, padding: "12px 10px", border: "1px solid #d8d1c7", textAlign: "center" }}>
+            {hasSeat ? (
+              <>
+                <div style={{ color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 0.8 }}>{t(isRefunded ? "seatReceipt.historicalSeat" : "seatReceipt.seatAssignment")}</div>
+                <div style={{ marginTop: 5, fontSize: 20, fontWeight: 900, lineHeight: 1.1 }}>{t("seatReceipt.tableSeat", { table: tableNumber, seat: seatNumber })}</div>
+              </>
+            ) : (
+              <div style={{ color: "#625d57", fontSize: 13, fontWeight: 700 }}>{t("seatReceipt.unassigned")}</div>
+            )}
+          </div>
+        )}
 
         {qrValue ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 17 }}>
@@ -171,8 +173,8 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
 
         <footer style={{ marginTop: 17, paddingTop: 12, borderTop: "1px solid #e7e3dc", textAlign: "center" }}>
           <p style={{ margin: 0, color: "#4f4943", fontSize: 10, lineHeight: 1.45 }}>{floorSeatContext ? "Phiếu xếp ghế, không phải chứng từ thu tiền." : t("seatReceipt.legalNotice")}</p>
-          <p style={{ margin: "8px 0 0", color: "#625d57", fontSize: 10, lineHeight: 1.45 }}>{floorSeatContext ? "Hiệu lực theo phiên bàn tại thời điểm xác minh." : t("seatReceipt.footerNote")}</p>
-          <p style={{ margin: "9px 0 0", color: "#161310", fontSize: 10, fontWeight: 900, letterSpacing: 0.7 }}>{t("seatReceipt.goodLuck")}</p>
+          <p style={{ margin: "8px 0 0", color: "#625d57", fontSize: 10, lineHeight: 1.45 }}>{floorSeatContext ? "Hiệu lực theo phiên bàn tại thời điểm xác minh." : t(isRefunded ? "seatReceipt.refundNote" : "seatReceipt.footerNote")}</p>
+          {!isRefunded && <p style={{ margin: "9px 0 0", color: "#161310", fontSize: 10, fontWeight: 900, letterSpacing: 0.7 }}>{t("seatReceipt.goodLuck")}</p>}
         </footer>
       </section>
     );

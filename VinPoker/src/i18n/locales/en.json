@@ -2845,6 +2845,8 @@
     "totalPay": "TOTAL PAYMENT",
     "completedAt": "BUY-IN COMPLETED",
     "issuedAt": "RECEIPT ISSUED AT",
+    "historicalSeat": "TABLE / SEAT AT ISSUE",
+    "refundNote": "For records only. This receipt cannot be used to claim a seat.",
     "seatAssignment": "TABLE / SEAT",
     "tableSeat": "Table {{table}} · Seat {{seat}}",
     "unassigned": "Table assignment pending",
@@ -2854,7 +2856,7 @@
     "footerNote": "Please present this QR code to the operations team when requested.",
     "goodLuck": "THANK YOU & GOOD LUCK!",
     "printError": "Couldn't open the print window. Please allow pop-ups.",
-    "dialogDesc": "Buy-in information has been confirmed. Print or download the receipt for the player.",
+    "dialogDesc": "Check the receipt status before printing or downloading the PDF.",
     "downloadPdf": "Download PDF",
     "close": "Close",
     "print": "Print"

@@ -2567,6 +2567,8 @@
     "totalPay": "支付总额",
     "completedAt": "BUY-IN 完成时间",
     "issuedAt": "收据签发时间",
+    "historicalSeat": "出票时的桌号 / 座位",
+    "refundNote": "仅供核对记录，不能凭此单据入座。",
     "seatAssignment": "桌号 / 座位",
     "tableSeat": "第 {{table}} 桌 · 第 {{seat}} 座",
     "unassigned": "尚未安排座位",
@@ -2576,7 +2578,7 @@
     "footerNote": "工作人员要求时，请出示此二维码。",
     "goodLuck": "谢谢参与，祝您好运！",
     "printError": "无法打开打印窗口。请允许弹出窗口。",
-    "dialogDesc": "Buy-in 信息已确认。可为玩家打印或下载收据。",
+    "dialogDesc": "打印或下载 PDF 前，请核对收据状态。",
     "downloadPdf": "下载 PDF",
     "close": "关闭",
     "print": "打印"
