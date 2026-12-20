@@ -1,3 +1,5 @@
+import { OwnerBankReceipt } from "@/components/fnb/OwnerBankReceipt";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -90,6 +92,10 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
   );
   const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
 
+  const { user, session } = useAuth();
+  const receiptClub = clubFilter === "all"
+    ? (clubs.length === 1 ? clubs[0] : undefined)
+    : clubs.find(club => club.id === clubFilter);
   const exporting = useRef(false);
   const exportXlsx = async () => {
     if (!summary || loading || error || exporting.current) return;
@@ -356,6 +362,10 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
                   )}
                   <div className="h-px bg-border/50 my-1" />
                   <Line label="Doanh thu trừ COGS bán hàng" value={formatVND(summary.revenue.fnb - summary.cost.fnbCogs)} strong tone={REV_COLORS.fnb} />
+                  {isClubOwner && user && session && receiptClub && (
+                    <OwnerBankReceipt clubId={receiptClub.id} actorId={user.id}
+                      epoch={sessionReadEpoch(session)} from={from} to={to} report={summary} />
+                  )}
                 </div>
               )}
             </div>
