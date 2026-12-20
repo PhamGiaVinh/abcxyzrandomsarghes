@@ -2066,7 +2066,27 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   await viewer.goto('/live/'+tour+'?handId='+hand.id+'&tableId='+hand.tournament_table_id+'&tab=hands');
   const actual=await publicResponse;expect(actual.ok()).toBe(true);verify(await actual.json());evidence.actualBrowserRpc=true;
   const rail=viewer.getByTestId('replay-action-rail');await expect(rail).toBeVisible();navigationToReadyMs=performance.now()-at;navigationSamplesMs.push(navigationToReadyMs);
-  const slider=rail.getByRole('slider',{name:'Tua lại ván'});await expect(slider).toHaveAttribute('aria-valuemax','5');
+  const slider=rail.getByRole('slider',{name:'Tua lại ván'});
+  // The fixture records ante, SB, BB and two folds. Lotus also shows the deal and result.
+  const lotus=process.env.VITE_SPECTATOR_LOTUS_TABLE!=='false';
+  const verifyReplayRange=async()=>{
+   await expect(slider).toHaveAttribute('aria-valuemax',lotus?'7':'5');
+   await expect(rail.getByTestId('lotus-step-count')).toHaveCount(lotus?1:0);
+  };
+  await verifyReplayRange();
+  if(lotus){
+   const label=rail.locator('strong[aria-live="polite"]');
+   await rail.getByTitle('Về đầu',{exact:true}).click();
+   await expect(label).toHaveText('Bắt đầu ván');
+   for(let step=1;step<=7;step++){
+    await rail.getByTitle('Tiến 1 bước',{exact:true}).click();
+    await expect(slider).toHaveAttribute('aria-valuenow',String(step));
+    if(step<=3)await expect(label).toHaveText([/ đóng ante$/,/ đóng SB$/,/ đóng BB$/][step-1]);
+    if(step===4)await expect(label).toHaveText('Chia bài');
+    if(step===5||step===6)await expect(label).toHaveText(/ fold$/);
+    if(step===7)await expect(label).toHaveText('Kết quả ván');
+   }
+  }
   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
   await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');evidence.sliderAdvanced=true;
   await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');evidence.sliderRewound=true;
@@ -2080,7 +2100,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
    },{timeout:10000});void response.catch(()=>{});
    const started=performance.now();await viewer.reload();
    const actual=await response;expect(actual.ok()).toBe(true);verify(await actual.json());
-   await expect(rail).toBeVisible();await expect(slider).toHaveAttribute('aria-valuemax','5');
+   await expect(rail).toBeVisible();await verifyReplayRange();
    navigationSamplesMs.push(performance.now()-started);
    await rail.getByTitle('Về đầu',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','0');
    await rail.getByTitle('Tiến 1 bước',{exact:true}).click();await expect(slider).toHaveAttribute('aria-valuenow','1');
