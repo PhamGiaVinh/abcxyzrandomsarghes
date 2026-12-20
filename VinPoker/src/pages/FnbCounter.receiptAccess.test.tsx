@@ -1,12 +1,15 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it, vi } from "vitest";
 import FnbCounter from "./FnbCounter";
 
-const access = vi.hoisted(() => ({ cashier: true }));
-vi.mock("@/hooks/useOperationalCapabilities", () => ({
-  useOperationalCapabilities: () => ({ allows: () => true, hasFacet: () => access.cashier }),
-}));
+const load = vi.hoisted(() => vi.fn());
+vi.mock("@/ops/auth/opsCapabilityLoader", () => ({ loadOpsCapabilities: load }));
+const scope = (cashier: boolean) => ({
+  scope: [{ club_id: "club", can_fnb_cashier: cashier, can_fnb_server: true }],
+  global: { is_super_admin: false },
+  source: "unified",
+});
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: "operator" }, session: null }) }));
 vi.mock("@/hooks/useFnbClubs", () => ({ useFnbClubs: () => ({ clubs: [{ id: "club" }] }) }));
 vi.mock("@/hooks/useFnbOrders", () => ({
@@ -24,21 +27,36 @@ vi.mock("@/components/fnb/FnbReceiptDialog", () => ({
   FnbReceiptDialog: ({ orderId }: { orderId: string }) => <div role="dialog">{orderId}</div>,
 }));
 
-it("closes the receipt on cashier revocation and requires a fresh selection after restoration", () => {
+it("drops a receipt on resume and ignores a late cashier grant from an earlier focus", async () => {
   const client = new QueryClient();
-  const counter = () => <QueryClientProvider client={client}><FnbCounter /></QueryClientProvider>;
-  const { rerender } = render(counter());
-  fireEvent.mouseDown(screen.getByRole("tab", { name: "Đã thu" }), { button: 0 });
+  load.mockResolvedValueOnce(scope(true));
+  const { unmount } = render(<QueryClientProvider client={client}><FnbCounter /></QueryClientProvider>);
+  fireEvent.mouseDown(await screen.findByRole("tab", { name: "Đã thu" }), { button: 0 });
   const open = () => screen.getByRole("button", { name: "fnbReceipt.open" });
   fireEvent.click(open());
   expect(screen.getByRole("dialog")).toHaveTextContent("paid-order");
-  access.cashier = false;
-  rerender(counter());
-  expect(open()).toBeDisabled();
+
+  let finish!: (value: ReturnType<typeof scope>) => void;
+  load.mockReturnValueOnce(new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(scope(false));
+  fireEvent.focus(window);
+  fireEvent(document, new Event("visibilitychange"));
+  await waitFor(() => expect(open()).toBeDisabled());
   expect(screen.queryByRole("dialog")).toBeNull();
-  access.cashier = true;
-  rerender(counter());
+  await act(async () => { finish(scope(true)); });
+  expect(open()).toBeDisabled();
+
+  load.mockResolvedValueOnce(scope(true));
+  fireEvent.focus(window);
+  await waitFor(() => expect(open()).toBeEnabled());
   expect(screen.queryByRole("dialog")).toBeNull();
   fireEvent.click(open());
   expect(screen.getByRole("dialog")).toHaveTextContent("paid-order");
+
+  load.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.focus(window);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: "fnbReceipt.open" })).toBeNull();
+  unmount();
+  fireEvent.focus(window);
+  expect(load).toHaveBeenCalledTimes(5);
 });

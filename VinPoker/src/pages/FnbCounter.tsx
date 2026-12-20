@@ -47,7 +47,7 @@ function FnbCounterInner() {
   const { user, session, loading: authLoading, isClubOwner, isAdmin, isFnb, isFnbCashier } = useAuth();
   const { clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
   const [clubId, setClubId] = useState("");
-  const access = useOperationalCapabilities();
+  const access = useOperationalCapabilities({ refreshOnResume: true });
   const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
 
   const isOperator = access.allows("fnb");
