@@ -139,7 +139,7 @@ export function useActiveTournaments(clubId: string | undefined, actorId: string
       }finally{signal.removeEventListener('abort',abort);controller.abort();}
     },
     enabled: !!clubId && !!actorId && !!epoch,
-    refetchInterval: options?.watchStructure ? 30_000 : false,
+    refetchInterval: options?.watchStructure ? 10_000 : false,
     refetchIntervalInBackground: false,
     staleTime: 2 * 60 * 1000,
   });

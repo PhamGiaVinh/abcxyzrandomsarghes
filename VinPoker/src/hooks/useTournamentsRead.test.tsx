@@ -186,13 +186,17 @@ it('tracks a ten-minute structure break on the open Swing screen without refresh
   await act(()=>vi.advanceTimersByTimeAsync(10));
   expect(swing.result.current.data).toEqual(level(1));
   calls.rows=level(2);
-  await act(()=>vi.advanceTimersByTimeAsync(30000));
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
   expect(swing.result.current.data).toEqual(level(2));
   expect(ordinary.result.current.data).toEqual(level(1));
-  await act(()=>vi.advanceTimersByTimeAsync(570000));
+  await act(()=>vi.advanceTimersByTimeAsync(590000));
   calls.rows=level(3);
-  await act(()=>vi.advanceTimersByTimeAsync(30000));
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
   expect(swing.result.current.data).toEqual(level(3));
   expect(ordinary.result.current.data).toEqual(level(1));
+  swing.unmount();
+  const reads=calls.from.mock.calls.length;
+  await act(()=>vi.advanceTimersByTimeAsync(20000));
+  expect(calls.from).toHaveBeenCalledTimes(reads);
  }finally{ordinary.unmount();swing.unmount();vi.useRealTimers();}
 });
