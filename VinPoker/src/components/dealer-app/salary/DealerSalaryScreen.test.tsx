@@ -59,6 +59,21 @@ describe("DealerSalaryScreen live PT balance", () => {
     vi.useRealTimers();
   });
 
+  it('waits for payroll evidence when a background read changes PT to FT',async()=>{
+    let finish!:(value:unknown)=>void;
+    const view=render(<DealerSalaryScreen/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByTestId('dealer-live-wage-balance')).toBeInTheDocument();
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'}})
+      .mockImplementationOnce(()=>new Promise(done=>{finish=done;}));
+    await act(()=>vi.advanceTimersByTimeAsync(5000));
+    expect(testState.rpc).toHaveBeenLastCalledWith('get_my_dealer_payroll',{p_dealer_id:'dealer-1'});
+    expect(screen.queryByTestId('dealer-live-wage-balance')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa chốt bảng lương/)).not.toBeInTheDocument();
+    await act(async()=>finish({data:{dealer_id:'dealer-1',has_data:false}}));
+    expect(screen.getByText(/Chưa chốt bảng lương/)).toBeInTheDocument();
+    view.unmount();
+  });
   it('stops projecting PT pay after checkout on the next visible five-second read',async()=>{
     const view=render(<DealerSalaryScreen/>);
     await act(()=>vi.advanceTimersByTimeAsync(1));

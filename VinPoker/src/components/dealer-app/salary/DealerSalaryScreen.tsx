@@ -147,6 +147,8 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
         ptFetchedAt.current = Date.now();
         setFt(null);
       } else {
+        // A background PT refresh can discover a new FT contract before payroll arrives.
+        if (background) setLoading(true);
         const { data: ftp, error: e2 } = await observeTrackerContextRead(db.rpc("get_my_dealer_payroll", { p_dealer_id: dealerId }));
         if (generation !== readGeneration.current) return;
         if (e2) throw e2;
