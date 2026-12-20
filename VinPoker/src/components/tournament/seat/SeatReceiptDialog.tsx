@@ -18,16 +18,53 @@ import { fetchFloorSeatTicketWithClient } from "./floorSeatTicketCore";
 
 interface Props {
   open: boolean;
+  playerView?: boolean;
   onOpenChange: (open: boolean) => void;
   receipt: SeatReceiptData | null;
 }
 
-async function readBuyinProof(client: Parameters<typeof fetchBuyinReceiptWithClient>[0], receiptCode: string) {
-  const snapshot = await fetchBuyinReceiptWithClient(client, { receiptCode });
-  if (!snapshot || !receiptCode || snapshot.receipt_code !== receiptCode || snapshot.qr_value !== receiptCode) {
-    throw new Error("Không xác minh được phiếu. Hãy kiểm tra kết nối và mã phiếu hiện tại.");
+// A seat move supersedes the QR without changing the paid registration.
+async function readBuyinTicket(
+  client: ReturnType<typeof useSupabaseClient>,
+  receipt: SeatReceiptData,
+  verifyCurrentSeat: boolean,
+): Promise<SeatReceiptData | null> {
+  const { registrationId, receiptCode, cashierScope, seatHistory } = receipt;
+  if (verifyCurrentSeat && !registrationId) return null;
+  const ticket = await fetchBuyinReceiptWithClient(client,
+    verifyCurrentSeat && registrationId && !seatHistory ? { registrationId } : { receiptCode });
+  if (!ticket || (registrationId && ticket.registration_id !== registrationId)) return null;
+  if (!verifyCurrentSeat) return toSeatReceiptData(ticket, null);
+  if (ticket.status !== "confirmed" || ticket.payment_state !== "confirmed"
+    || !ticket.receipt_code?.trim() || ticket.qr_value !== ticket.receipt_code) return null;
+  const verified = toSeatReceiptData(ticket, null);
+  if (!registrationId || !verified.seatNumber || !verified.tableNumber) return null;
+
+  // A bust can retire the seat without changing the confirmed payment or QR.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  if (!cashierScope) {
+    // Registration payment stays confirmed after elimination, even when realtime is offline.
+    try {
+      const { data, error } = await client.from("tournament_entries").select("seat_id")
+        .eq("registration_id", registrationId).eq("status", "seated")
+        .eq("seat_number", verified.seatNumber).abortSignal(controller.signal).maybeSingle();
+      return !error && data?.seat_id ? verified : null;
+    } finally { clearTimeout(timeout); }
   }
-  return toSeatReceiptData(snapshot);
+  const { data, error } = await Promise.resolve(client.rpc("cashier_tour_worklist_v1" as never, {
+    p_club_id: cashierScope.clubId, p_tournament_id: cashierScope.tournamentId,
+    p_query: registrationId, p_bucket: "all", p_page: 0, p_limit: 2,
+  } as never).abortSignal(controller.signal)).finally(() => clearTimeout(timeout));
+  const list = data as { ok?: boolean; rows?: Record<string, unknown>[] } | null;
+  if (error || list?.ok !== true || !Array.isArray(list.rows) || list.rows.length !== 1) return null;
+  const row = list.rows[0];
+  if (row?.id !== registrationId || row.tournament_id !== cashierScope.tournamentId
+    || row.status !== "confirmed" || row.receipt_code !== ticket.receipt_code
+    || row.table_number !== ticket.table_number || row.seat_number !== ticket.seat_number
+    || typeof row.receipt_is_historical !== "boolean"
+    || (seatHistory && (!row.receipt_is_historical || ticket.receipt_code !== receiptCode))) return null;
+  return { ...verified, seatHistory: row.receipt_is_historical };
 }
 
 const PX_TO_MM = 25.4 / 96;
@@ -38,7 +75,8 @@ const PX_TO_MM = 25.4 / 96;
  * src/lib/exportPayrollPdf.ts, but captures the on-screen receipt node directly.
  * Reusable for the initial draw and (later) for reprints.
  */
-export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
+export function SeatReceiptDialog({ open, onOpenChange, receipt, playerView = false }: Props) {
+  const verifyCurrentSeat = playerView || Boolean(receipt?.cashierScope);
   const { t } = useTranslation();
   const supabase = useSupabaseClient();
   const ref = useRef<HTMLDivElement>(null);
@@ -51,17 +89,20 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
   const exportRun = useRef<object | null>(null);
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
-  const scope = `${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const liveBuyin = !floorContext && Boolean(receipt?.registrationId);
+  const scope = `${receipt?.cashierScope?.clubId ?? ""}:${receipt?.cashierScope?.tournamentId ?? ""}:${!!receipt?.seatHistory}:${verifyCurrentSeat}:${playerView}:${receipt?.registrationId ?? ""}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
 
   useEffect(() => {
     let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const lifetime = {};
     dialogLifetime.current = lifetime;
     const dispose = () => {
       current = false;
+      clearTimeout(timer);
       if (dialogLifetime.current === lifetime) dialogLifetime.current = null;
     };
     exportRun.current = null;
@@ -87,33 +128,41 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
       });
       return dispose;
     }
-    void readBuyinProof(supabase, receiptCode).then((snapshot) => {
-      if (current && currentScope.current === scope) {
+    const refresh = async () => {
+      try {
+        if (!receiptRef.current) return;
+        const snapshot = await readBuyinTicket(supabase, receiptRef.current, verifyCurrentSeat);
+        if (!current || currentScope.current !== scope) return;
+        if (!snapshot) throw new Error("receipt_unavailable");
         setHydratedReceipt(snapshot);
-        setProofScope(scope);
+        setProofScope(scope); setProofError(null);
+      } catch {
+        if (current && currentScope.current === scope) {
+          setProofScope(null);
+          setProofError({ scope, message: "Chưa xác minh được trạng thái phiếu. Hãy tải lại trước khi sử dụng hoặc xuất phiếu." });
+        }
+      } finally {
+        if (current && liveBuyin) timer = setTimeout(() => void refresh(), 5000);
       }
-    }).catch(() => {
-      if (current && currentScope.current === scope) {
-        setProofError({ scope, message: "Chưa xác minh được phiếu. Hãy kiểm tra kết nối và mã phiếu hiện tại." });
-      }
-    });
+    };
+    void refresh();
     return dispose;
-  }, [open, receipt?.receiptCode, supabase, scope, readRetry]);
+  }, [open, receipt?.receiptCode, supabase, scope, readRetry, liveBuyin, verifyCurrentSeat]);
 
   const displayReceipt = open && proofScope === scope ? hydratedReceipt : null;
 
   const verifyForExport = async (lifetime: object | null) => {
     if (!receipt || !displayReceipt) throw new Error("Chưa xác minh được phiếu.");
-    const latest = floorContext
-      ? await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode)
-      : await readBuyinProof(supabase, receipt.receiptCode);
-    if (!floorContext && Object.keys(latest).some((key) =>
-      latest[key as keyof SeatReceiptData] !== displayReceipt[key as keyof SeatReceiptData])) {
-      throw new Error("Nội dung phiếu đã thay đổi. Hãy xác minh lại trước khi in.");
+    let latest: SeatReceiptData;
+    if (floorContext) latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
+    else {
+      const snapshot = await readBuyinTicket(supabase, receipt, verifyCurrentSeat);
+      if (!snapshot) throw new Error("receipt_unavailable");
+      latest = snapshot;
     }
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
-    if (floorContext && ["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName"].some((field) =>
-      latest[field as keyof SeatReceiptData] !== displayReceipt[field as keyof SeatReceiptData])) {
+    if (Object.keys({ ...latest, ...displayReceipt }).some((field) =>
+      JSON.stringify(latest[field as keyof SeatReceiptData]) !== JSON.stringify(displayReceipt[field as keyof SeatReceiptData]))) {
       throw new Error("Nội dung phiếu đã thay đổi. Hãy xác minh lại trước khi in.");
     }
   };
@@ -211,19 +260,23 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     }
   };
 
+  const playerSeat = playerView && displayReceipt?.tableNumber != null && displayReceipt.seatNumber != null
+    ? t("seatReceipt.tableSeat", { table: displayReceipt.tableNumber, seat: displayReceipt.seatNumber })
+    : null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="mb-[env(safe-area-inset-bottom)] grid max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[420px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-4 sm:max-h-[90vh] sm:p-6">
         <DialogHeader>
           <DialogTitle>{floorContext ? "Phiếu chuyển ghế" : t("seatReceipt.title")}</DialogTitle>
-          <DialogDescription className="text-xs">
-            {floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
+          <DialogDescription className={playerSeat ? "text-lg font-semibold text-foreground" : "text-xs"}>
+            {playerView ? playerSeat ?? t("seatReceipt.title") : floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
           </DialogDescription>
         </DialogHeader>
 
         {proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
           <Button variant="outline" onClick={() => setReadRetry((value) => value + 1)}>Xác minh lại</Button></div>
-          : !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">{floorContext ? "Đang xác minh phiếu chuyển ghế…" : "Đang xác minh phiếu…"}</div> : null}
+          : !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu…</div> : null}
         {displayReceipt ? (
           <div className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain py-2">
             <div className="flex justify-center">

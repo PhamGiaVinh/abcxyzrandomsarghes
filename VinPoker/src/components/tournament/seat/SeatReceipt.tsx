@@ -4,7 +4,15 @@ import { QRCodeSVG } from "qrcode.react";
 import { formatDateTime, formatStack } from "@/lib/format";
 import type { FloorSeatTicketContext } from "./floorSeatTicketCore";
 
+import { BuyinFundingSummary } from '../BuyinFundingSummary';
+import type { BuyinFundingSnapshot } from '../buyinIntentContract';
+
 export interface SeatReceiptData {
+  funding?: BuyinFundingSnapshot | null;
+  /** Server-backed registration; requires a current read before display/export. */
+  registrationId?: string | null;
+  cashierScope?: { clubId: string; tournamentId: string };
+  seatHistory?: boolean;
   /** A seat-transfer ticket is verified separately from the financial buy-in receipt. */
   floorSeatContext?: FloorSeatTicketContext;
   tournamentName: string;
@@ -56,6 +64,7 @@ function ReceiptRow({ label, value, strong = false }: RowProps) {
 export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
   (
     {
+      funding,
       tournamentName,
       playerName,
       tableNumber,
@@ -72,6 +81,7 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
       completedAtSource,
       confirmationCode,
       floorSeatContext,
+      seatHistory,
     },
     ref,
   ) => {
@@ -121,7 +131,7 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
         <div style={{ textAlign: "center", padding: "17px 0 15px" }}>
           <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: 0.7 }}>{floorSeatContext ? "PHIẾU CHUYỂN GHẾ" : t("seatReceipt.titleVi")}</div>
           <div style={{ marginTop: 2, color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 1.15 }}>{floorSeatContext ? "SEAT TRANSFER" : t("seatReceipt.titleEn")}</div>
-          {isConfirmed ? (
+          {isConfirmed && !seatHistory ? (
             <div style={{ display: "inline-block", marginTop: 9, border: "1px solid #1f6f43", color: "#1f6f43", padding: "3px 7px", fontSize: 10, fontWeight: 800, letterSpacing: 0.45, textTransform: "uppercase" }}>
               {t("seatReceipt.confirmed")}
             </div>
@@ -141,11 +151,14 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
           {startingStack != null ? <ReceiptRow label={floorSeatContext ? "Stack lúc chuyển" : t("seatReceipt.startingStack")} value={formatStack(startingStack)} /> : null}
         </div>
 
+        {!floorSeatContext && funding ? <BuyinFundingSummary funding={funding}/> : null}
+
         {(!isRefunded || hasSeat) && (
           <div style={{ marginTop: 14, padding: "12px 10px", border: "1px solid #d8d1c7", textAlign: "center" }}>
+            {seatHistory && <div style={{ fontWeight: 900, fontSize: 14, color: "#813c17" }}>Phiếu lịch sử · Chỉ dùng đối chiếu</div>}
             {hasSeat ? (
               <>
-                <div style={{ color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 0.8 }}>{t(isRefunded ? "seatReceipt.historicalSeat" : "seatReceipt.seatAssignment")}</div>
+                <div style={{ color: "#625d57", fontSize: 10, fontWeight: 700, letterSpacing: 0.8 }}>{seatHistory ? "Ghế cũ" : t(isRefunded ? "seatReceipt.historicalSeat" : "seatReceipt.seatAssignment")}</div>
                 <div style={{ marginTop: 5, fontSize: 20, fontWeight: 900, lineHeight: 1.1 }}>{t("seatReceipt.tableSeat", { table: tableNumber, seat: seatNumber })}</div>
               </>
             ) : (
@@ -154,7 +167,12 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
           </div>
         )}
 
-        {qrValue ? (
+        {seatHistory ? (
+          <div style={{ marginTop: 12, textAlign: "center", fontSize: 12, overflowWrap: "anywhere" }}>
+            {confirmationCode && <div>{t("seatReceipt.confirmationCode")} · {confirmationCode}</div>}
+            <div>Mã phiếu · {receiptCode}</div>
+          </div>
+        ) : qrValue ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 17 }}>
             <div style={{ display: "grid", placeItems: "center", width: 170, height: 170, boxSizing: "border-box", border: "1px solid #d8d1c7", background: "#ffffff" }}>
               <QRCodeSVG value={qrValue} size={150} level="M" includeMargin />
@@ -173,8 +191,8 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
 
         <footer style={{ marginTop: 17, paddingTop: 12, borderTop: "1px solid #e7e3dc", textAlign: "center" }}>
           <p style={{ margin: 0, color: "#4f4943", fontSize: 10, lineHeight: 1.45 }}>{floorSeatContext ? "Phiếu xếp ghế, không phải chứng từ thu tiền." : t("seatReceipt.legalNotice")}</p>
-          <p style={{ margin: "8px 0 0", color: "#625d57", fontSize: 10, lineHeight: 1.45 }}>{floorSeatContext ? "Hiệu lực theo phiên bàn tại thời điểm xác minh." : t(isRefunded ? "seatReceipt.refundNote" : "seatReceipt.footerNote")}</p>
-          {!isRefunded && <p style={{ margin: "9px 0 0", color: "#161310", fontSize: 10, fontWeight: 900, letterSpacing: 0.7 }}>{t("seatReceipt.goodLuck")}</p>}
+          <p style={{ margin: "8px 0 0", color: "#625d57", fontSize: 10, lineHeight: 1.45 }}>{seatHistory ? "Không dùng phiếu này để nhận ghế." : floorSeatContext ? "Hiệu lực theo phiên bàn tại thời điểm xác minh." : t(isRefunded ? "seatReceipt.refundNote" : "seatReceipt.footerNote")}</p>
+          {!isRefunded && !seatHistory && <p style={{ margin: "9px 0 0", color: "#161310", fontSize: 10, fontWeight: 900, letterSpacing: 0.7 }}>{t("seatReceipt.goodLuck")}</p>}
         </footer>
       </section>
     );

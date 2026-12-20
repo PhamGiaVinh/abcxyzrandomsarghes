@@ -2768,6 +2768,12 @@
     "register": "Register"
   },
   "tournamentRegister": {
+    "fundingReceived": "Total funds received",
+    "fundingApplied": "Applied to buy-in",
+    "fundingSurplus": "Surplus awaiting return",
+    "fundingReturned": "Surplus returned",
+    "fundingRefunded": "Buy-in refunded",
+    "fundingHeld": "Funds still held",
 "cancelUnverified": "Cancellation is not verified. Reload the registration status before retrying; do not assume it was cancelled.",
     "proofUnverified": "Proof submission is not verified. Reload the registration status before retrying.",
     "title": "Register for training tournament",

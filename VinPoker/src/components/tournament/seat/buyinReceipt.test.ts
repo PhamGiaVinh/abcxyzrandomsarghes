@@ -115,3 +115,15 @@ describe("fetchBuyinReceiptWithClient", () => {
     expect(result).toEqual(snapshot);
   });
 });
+
+it('retains funding history and refuses a nonconserving surplus snapshot',async()=>{
+ const funding={intent_id:'55555555-5555-4555-8555-555555555555',received:560000,applied:510000,unallocated:50000,
+ returned_unallocated_amount:0,refunded_amount:0,net_received:560000,net_applied:510000};
+ const packet={...snapshot,total_pay:510000,received_amount:510000,funding};
+ const invoke=vi.fn().mockResolvedValue({data:{receipt:packet},error:null});
+ const result=await fetchBuyinReceiptWithClient({functions:{invoke}} as never,{receiptCode:snapshot.receipt_code!});
+ expect((result as unknown as {funding:unknown})?.funding).toEqual(funding);
+ expect((toSeatReceiptData(result!) as unknown as {funding:unknown}).funding).toEqual(funding);
+ invoke.mockResolvedValue({data:{receipt:{...packet,funding:{...funding,unallocated:0}}},error:null});
+ expect(await fetchBuyinReceiptWithClient({functions:{invoke}} as never,{receiptCode:snapshot.receipt_code!})).toBeNull();
+});

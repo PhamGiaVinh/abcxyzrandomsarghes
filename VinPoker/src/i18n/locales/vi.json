@@ -2768,6 +2768,12 @@
     "register": "Đăng ký"
   },
   "tournamentRegister": {
+    "fundingReceived": "Tổng tiền đã nhận",
+    "fundingApplied": "Đã áp dụng cho buy-in",
+    "fundingSurplus": "Tiền dư chưa trả",
+    "fundingReturned": "Tiền dư đã trả",
+    "fundingRefunded": "Buy-in đã hoàn",
+    "fundingHeld": "Tiền còn giữ",
 "cancelUnverified": "Chưa xác minh được kết quả hủy. Hãy tải lại trạng thái đăng ký trước khi thử lại; chưa kết luận đã hủy.",
     "proofUnverified": "Chưa xác minh được việc gửi chứng từ. Hãy tải lại trạng thái đăng ký trước khi thử lại.",
     "title": "Đăng ký giải tập huấn",
