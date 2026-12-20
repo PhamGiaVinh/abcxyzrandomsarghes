@@ -51,6 +51,7 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [registrationError,setRegistrationError]=useState<string|null>(null);
   const [receiptError,setReceiptError]=useState<string|null>(null);
+  const lastVerified = useRef<{id:string;state:BuyinReceiptSnapshot["payment_state"]} | null>(null);
   const [receiptRetry,setReceiptRetry]=useState(0);
   const request=useRef(0),transport=useRef<AbortController|null>(null);
   const invalidateRegistrationRead=useCallback(()=>{request.current++;transport.current?.abort();},[]);
@@ -145,11 +146,20 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
       if (!current) return;
       const matched = snapshot?.registration_id && snapshot.registration_id !== registrationId ? null : snapshot;
       setReceipt(matched);
+      if (tournamentId && matched?.registration_id === registrationId && matched.payment_state) {
+        const prior = lastVerified.current;
+        lastVerified.current = {id:registrationId,state:matched.payment_state};
+        if (prior?.id === registrationId && prior.state !== matched.payment_state) {
+          window.dispatchEvent(new CustomEvent("vinpoker:receipt-changed", {
+            detail:{actorId,tournamentId,registrationId},
+          }));
+        }
+      }
       setReceiptError(matched?null:'Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');
       setReceiptLoading(false);
     }).catch(()=>{if(current){setReceiptLoading(false);setReceiptError('Chưa xác minh được phiếu. Hãy thử tải lại; chưa kết luận trạng thái thanh toán.');}});
     return () => { current = false; };
-  }, [registration,receiptRetry]);
+  }, [registration,receiptRetry,actorId,tournamentId]);
 
   // Cashier payments happen in a separate session. Re-read the registration too
   // so a newly committed waiver and its receipt stay in the same refresh cycle.

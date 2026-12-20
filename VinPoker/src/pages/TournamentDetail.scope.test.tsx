@@ -219,3 +219,15 @@ it('does not reopen payment when partial amounts fail reconciliation',async()=>{
  expect(await screen.findByRole('button',{name:/Thử tải lại phiếu/})).toBeVisible();
  expect(screen.queryByTestId('registration-modal')).toBeNull();
 });
+it('refreshes only the matching receipt when the open badge sees a payment without realtime',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValueOnce(queued).mockResolvedValue(paid);
+ render(<TournamentDetail/>);await screen.findByRole('button',{name:/Hàng chờ đăng ký/});
+ const notify=(registrationId:string)=>window.dispatchEvent(new CustomEvent('vinpoker:receipt-changed',{
+  detail:{actorId:h.actor,tournamentId:'a',registrationId}
+ }));
+ await act(async()=>{notify('another')});
+ expect(h.receipt).toHaveBeenCalledTimes(1);
+ await act(async()=>{notify('reg')});
+ expect(await screen.findByRole('button',{name:/Đã đăng ký.*chờ xếp ghế/})).toBeDisabled();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});

@@ -180,6 +180,21 @@ const ScopedTournamentDetail = () => {
     return () => { supabase.removeChannel(channel); };
   }, [id,load]);
 
+  // A cashier may settle a pending request without changing its registration ID.
+  // The badge signals a change only. Re-read the count and action from the server.
+  const pendingId = myReg2?.status === "pending" ? myReg2.id : null;
+  useEffect(() => {
+    if (!actorId || !id || !pendingId) return;
+    const refresh = (event: Event) => {
+      const scope = (event as CustomEvent).detail;
+      if (scope?.actorId === actorId && scope.tournamentId === id && scope.registrationId === pendingId) {
+        void load();
+      }
+    };
+    window.addEventListener("vinpoker:receipt-changed", refresh);
+    return () => window.removeEventListener("vinpoker:receipt-changed", refresh);
+  }, [actorId,id,pendingId,load]);
+
   const openChat = () => {
     if (!user) { nav("/auth"); return; }
     nav(`/chat/${id}`);
