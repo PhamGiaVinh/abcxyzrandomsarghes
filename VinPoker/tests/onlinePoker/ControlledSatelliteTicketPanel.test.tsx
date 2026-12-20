@@ -1,7 +1,7 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {ControlledSatelliteTicketPanel} from '@/components/cashier/ControlledSatelliteTicketPanel';
-const h=vi.hoisted(()=>({client:{rpc:vi.fn()},verify:vi.fn(),choices:vi.fn(),apply:vi.fn()}));
+const h=vi.hoisted(()=>({client:{rpc:vi.fn(),functions:{invoke:vi.fn()}},verify:vi.fn(),choices:vi.fn(),apply:vi.fn()}));
 const queueResponse=(code?:string)=>({abortSignal:async()=>code?{error:{code}}:{data:{version:1,clubId:id,actorId:id,canApprove:false,total:'0',offset:0,items:[]}}});
 vi.mock('@/integrations/supabase/SupabaseClientContext',()=>({useSupabaseClient:()=>h.client,useSupabaseBackendScope:()=> 'https://test.example'}));
 vi.mock('@/lib/onlinePoker/tournamentTicket',async original=>({...await original<typeof import('@/lib/onlinePoker/tournamentTicket')>(),verifyTicket:(...args:unknown[])=>h.verify(...args),readBearerChoices:(...args:unknown[])=>h.choices(...args),applyTicketIntent:(...args:unknown[])=>h.apply(...args)}));
@@ -66,13 +66,23 @@ describe('ticket lookup authority',()=>{
 });
 describe('original redemption proof',()=>{
  it.each(['redeemed','reversed'])('labels the original code separately from current seating for %s',async status=>{
-  const receipt={status,receiptCode:'R-ORIGINAL',entryId:id,buyInVnd:'100000',feeVnd:'0'};
+  const receipt={status,registrationId:other,targetTournamentId:id,receiptCode:'R-ORIGINAL',entryId:id,buyInVnd:'100000',feeVnd:'0'};
   h.verify.mockResolvedValue({...view,status,effectiveReceipt:receipt});
   mount();scan();
   const proof=await screen.findByRole('region',{name:'Chứng từ đổi vé'});
   expect(proof).toHaveTextContent('Chứng từ gốc khi đổi vé');
   expect(proof).toHaveTextContent('R-ORIGINAL');
   expect(proof).toHaveTextContent('Mã này không xác nhận ghế hiện tại.');
+  const action=screen.queryByRole('button',{name:'Xem phiếu tại giải đích'});
+  if(status==='reversed')expect(action).toBeNull();
+  else {
+   h.client.functions.invoke.mockReset().mockResolvedValue({data:null,error:new Error('denied')});
+   fireEvent.click(screen.getByRole('button',{name:'Xem phiếu tại giải đích'}));
+   await waitFor(()=>expect(h.client.functions.invoke).toHaveBeenCalledWith('get-buyin-receipt',expect.objectContaining({body:{registration_id:other}})));
+   await screen.findByText(/Chưa xác minh được trạng thái phiếu/);
+   expect(screen.getByRole('button',{name:/PDF/i})).toBeDisabled();
+   expect(screen.getByRole('dialog')).not.toHaveTextContent('R-ORIGINAL');
+  }
   expect(h.apply).not.toHaveBeenCalled();
  });
 });
