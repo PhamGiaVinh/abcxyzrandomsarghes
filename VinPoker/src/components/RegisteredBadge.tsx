@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {isPendingRegistrationRequest, partialRegistrationAmounts} from "@/components/tournament/seat/buyinReceiptCore";
 import { formatVND } from '@/lib/format';
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -259,6 +260,13 @@ function ActorRegisteredBadge({actorId,placement,tournamentId}:{actorId:string;t
                     <p>Mã tra cứu tại quầy <code className="select-all break-all">{receipt.reference_code}</code></p>
                   )}
                 </div>
+              )}
+              {paymentState === "paid_waiting_seat" && receipt?.status === "pending"
+                && receipt.registration_id === registration.id && !receiptLoading && !receiptError && (
+                <Button type="button" variant="outline" className="w-full min-h-11"
+                  onClick={() => setReceiptRetry(value => value + 1)}>
+                  Kiểm tra ghế
+                </Button>
               )}
               {paidAmount != null && !receiptLoading && !receiptError && (
                 <div className="space-y-1 rounded-lg border p-3 text-sm">

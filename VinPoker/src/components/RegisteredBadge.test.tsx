@@ -243,3 +243,17 @@ it('refreshes a foreground payment only while the queue dialog is open and stops
  await tick(45000);
  expect(h.receipt).toHaveBeenCalledTimes(3);
 });
+it('checks a paid seat on demand without fetching a different registration',async()=>{
+ const waiting={registration_id:'reg-a',status:'pending',payment_state:'paid_waiting_seat',
+   received_amount:100000,total_pay:100000,remaining_amount:0,receipt_code:null};
+ h.receipt.mockResolvedValue(waiting);
+ render(<RegisteredBadge tournamentId="tour-a"/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Xem phiếu đăng ký'}));
+ const check=await screen.findByRole('button',{name:'Kiểm tra ghế'});
+ const calls=h.receipt.mock.calls.length;
+ h.receipt.mockResolvedValue({...waiting,status:'confirmed',payment_state:'confirmed',receipt_code:'TEST-ONLY'});
+ fireEvent.click(check);
+ await waitFor(()=>expect(h.receipt).toHaveBeenCalledTimes(calls+1));
+ expect(h.receipt).toHaveBeenLastCalledWith({registrationId:'reg-a'});
+ await waitFor(()=>expect(screen.queryByText(/Đã nhận đủ thanh toán/)).toBeNull());
+});
