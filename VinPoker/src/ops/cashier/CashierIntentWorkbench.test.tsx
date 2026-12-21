@@ -41,3 +41,21 @@ it.each([true,false])('warns at server expiry before or after acceptance (%s)',a
  expect(row).toHaveTextContent('Báo giá đã hết hạn');
  expect(row).toHaveTextContent('đối soát');
 });
+it.each([true,false])('shows the server waiver only for a committed registration (%s)',async awarded=>{
+ const paid=awarded?510000:560000;
+ const committed={...receipt,status:'committed',admission_state:'committed',registration_id:tour,
+  registration_status:'paid_waiting_seat',free_rake_awarded:awarded,received:paid,applied:paid,net_received:paid,net_applied:paid,unallocated:0};
+ const refunded={...committed,registration_status:'cancelled',refund_status:'paid',refunded_amount:paid,net_applied:0,net_received:0};
+ mock.rpc.mockImplementation((_,{p_bucket})=>response(p_bucket==='active'?result:{...result,
+  counts:{active:0,committed:2,cancelled:0,total:2},rows:[{...result.rows[0],receipt:committed},
+   {...result.rows[0],receipt:{...refunded,intent_id:club,reference_code:'VINQ123456789ABD'}}]}));
+ render(<CashierIntentWorkbench clubId={club} tournamentId={tour}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Hàng chờ đăng ký'}));
+ await screen.findByText(receipt.reference_code);
+ expect(screen.queryByText('Miễn rake')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/Đã tạo buy-in/}));
+ const label=await screen.findByText('Miễn rake');
+ expect(label.closest('article')).toHaveTextContent(receipt.reference_code);
+ expect(label.nextElementSibling).toHaveTextContent(awarded?'Đã áp dụng':'Không áp dụng');
+ expect(screen.getByText('VINQ123456789ABD').closest('article')).not.toHaveTextContent('Miễn rake');
+});
