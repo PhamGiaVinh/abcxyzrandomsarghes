@@ -52,7 +52,15 @@ export function useFnbKitchen(clubId: string | undefined) {
       channel.on(
         "postgres_changes",
         { event: "*", schema: "public", table, filter: `club_id=eq.${clubId}` },
-        () => { qc.invalidateQueries({ queryKey: ["fnb", "kitchen", clubId] }); },
+        () => {
+          const current = { queryKey: ["fnb", "kitchen", clubId, actor, epoch], exact: true };
+          // Invalidation alone reuses an in-flight first read until it has cached data.
+          const state = qc.getQueryState(current.queryKey);
+          if (state?.fetchStatus === "fetching" && state.data === undefined) {
+            void qc.cancelQueries(current);
+          }
+          void qc.invalidateQueries(current);
+        },
       );
     }
     channel.subscribe();
