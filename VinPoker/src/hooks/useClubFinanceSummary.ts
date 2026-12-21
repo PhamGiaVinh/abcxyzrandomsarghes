@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -71,6 +72,7 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   clubs: {id: string; name: string}[];
   summary: ClubFinanceSummary | null;
   reload: () => Promise<void>;
+  readForExport: () => Promise<{summary:ClubFinanceSummary;clubs:{id:string;name:string}[]}|null>;
 } {
   const {user,session,isAdmin,loading:authLoading}=useAuth();
   // Local identity fences A -> B -> A and session refresh without persisting tokens.
@@ -80,14 +82,14 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const [state,setState]=useState<{context:typeof context|null; loading:boolean; error:string|null; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
     ({context:null,loading:true,error:null,clubs:[],summary:null});
   const load=useCallback(async()=>{
-    if(active.current!==context) return;
+    if(active.current!==context) return null;
     const request=++generation.current;
     const current=()=>active.current===context&&generation.current===request;
     setState(previous=>previous.context===context&&!previous.error
       ? {...previous,loading:true,error:null}
       : {context,loading:true,error:null,clubs:[],summary:null});
-    if(authLoading) return;
-    if(!user?.id || !session?.access_token) {setState({context,loading:false,error:'AUTH_REQUIRED',clubs:[],summary:null});return;}
+    if(authLoading) return null;
+    if(!user?.id || !session?.access_token) {setState({context,loading:false,error:'AUTH_REQUIRED',clubs:[],summary:null});return null;}
     try {
       assertFinanceCalendarRange(from,to);
       const {data,error}=await observeTrackerContextRead(supabase.rpc('get_club_finance_summary_v2' as never,{
@@ -96,21 +98,28 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
       if(error && ['PGRST202','42883'].includes(error.code)) throw new Error('Chưa có contract báo cáo UTC+7. Cần cập nhật backend trước khi tải báo cáo.');
       if(error) throw error;
       const parsed=parseSummary(data,{from,to,clubFilter});
-      if(current()) setState({context,loading:false,error:null,...parsed});
+      if(current()) {
+        setState({context,loading:false,error:null,...parsed});
+        return parsed;
+      }
     } catch(error) {
       const message=error instanceof Error?error.message:
         error&&typeof error==='object'&&'message' in error&&typeof error.message==='string'?error.message:'Lỗi tải dữ liệu tài chính';
       if(current()) setState({context,loading:false,error:message,clubs:[],summary:null});
     }
+    return null;
   },[context,authLoading,user?.id,session?.access_token,from,to,clubFilter]);
   // The report's verified scope supplies filters; change packets only invalidate
   // the read. Money and authorization still come from the calendar RPC and RLS.
   const receiptClubs=isFinanceReceiptRealtimeEnabled()&&state.context===context&&!state.error&&state.summary
     ? [...new Set(state.clubs.filter(c=>clubFilter==='all'||c.id===clubFilter).map(c=>c.id)
       .filter(id=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)))].sort().join(',') : '';
+  const suspended=useRef(false);
+  const reload=useCallback(async()=>{await load();},[load]);
   useEffect(()=>{
-    active.current=context;
-    const stop=startLiveReportRefresh(load,5000,receiptClubs?refresh=>{
+    active.current=suspended.current?null:context;
+
+    const start=()=>startLiveReportRefresh(reload,5000,receiptClubs?refresh=>{
       const channel=supabase.channel(`finance-receipts:${user?.id}:${financeSessionReadEpoch(session)}:${from}:${to}:${clubFilter}`);
       for(const club of receiptClubs.split(','))channel.on('postgres_changes',{
         event:'INSERT',schema:'public',table:'finance_receipt_changes_v1',filter:`club_id=eq.${club}`,
@@ -118,8 +127,34 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
       channel.subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
       return()=>{void supabase.removeChannel(channel);};
     }:undefined);
-    return()=>{stop();if(active.current===context) active.current=null;};
-  },[context,load,receiptClubs]);
+    let stop=suspended.current?()=>{}:start();
+    const suspend=(event:PageTransitionEvent)=>{
+      if(!event.persisted) return;
+      suspended.current=true;
+      stop();
+      active.current=null;
+      generation.current++;
+      // Clear the report before the browser freezes the page for history navigation.
+      flushSync(()=>setState({context,loading:true,error:null,clubs:[],summary:null}));
+    };
+    const restore=(event:PageTransitionEvent)=>{
+      if(!event.persisted) return;
+      suspended.current=false;
+      stop();
+      active.current=context;
+      generation.current++;
+      setState({context,loading:true,error:null,clubs:[],summary:null});
+      stop=start();
+    };
+    window.addEventListener('pagehide',suspend);
+    window.addEventListener('pageshow',restore);
+    return()=>{
+      window.removeEventListener('pagehide',suspend);
+      window.removeEventListener('pageshow',restore);
+      stop();
+      if(active.current===context) active.current=null;
+    };
+  },[context,reload,receiptClubs]);
   const visible=state.context===context?state:{loading:true,error:null,clubs:[],summary:null};
-  return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload:load};
+  return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload,readForExport:load};
 }
