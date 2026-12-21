@@ -11,7 +11,7 @@ import {
 import { OwnerDigestMetricGrid } from "@/ops/digest/OwnerDigestMetricGrid";
 import { isOwnerDigestReportDate, type OwnerDailyDigestReport } from "@/ops/digest/ownerDailyDigestReadAdapter";
 import { useTranslation } from "react-i18next";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { OwnerDigestAiPanel } from "./OwnerDigestAiPanel";
 import type { OwnerDigestAiSource } from "./ownerDigestAiSource";
 
@@ -44,7 +44,11 @@ export function OwnerDailyDigestView({
   ai?: { authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
 }) {
   const { t } = useTranslation();
-  const report = state.kind === "ready" ? state.report : null;
+  const current = state.kind === "ready" ? state.report : null;
+  const [denied, setDenied] = useState<OwnerDailyDigestReport | null>(null);
+  const onAccessLost = useCallback(() => setDenied(current), [current]);
+  const accessLost = current !== null && current === denied;
+  const report = accessLost ? null : current;
   useEffect(() => {
     const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
     window.addEventListener("focus", revalidate);
@@ -111,13 +115,14 @@ export function OwnerDailyDigestView({
       )}
 
       {state.kind === "loading" && <LoadingState />}
+      {accessLost && <MessageState icon={ShieldCheck} title="Quyền xem báo cáo đã thay đổi" body="Tải lại để kiểm tra quyền truy cập." />}
       {state.kind === "empty" && <MessageState icon={CalendarDays} title="Chưa có báo cáo cho ngày này" body="Digest chưa tạo snapshot. Hệ thống không hiển thị số 0 thay cho dữ liệu chưa có." />}
       {state.kind === "unavailable" && <MessageState icon={ShieldCheck} title="Báo cáo chưa được mở" body="Đường đọc server production chưa được kích hoạt. Dữ liệu vận hành vẫn được bảo vệ." code={state.code} />}
       {state.kind === "error" && <MessageState icon={AlertTriangle} title="Không đọc được báo cáo" body="Snapshot trả về không đúng contract hoặc không thuộc CLB đang chọn. Không dùng dữ liệu fallback." code={state.code} danger />}
       {report && (
         <>
           <OwnerDigestMetricGrid report={report} />
-          {ai && <OwnerDigestAiPanel report={report} {...ai} />}
+          {ai && <OwnerDigestAiPanel report={report} {...ai} onAccessLost={onAccessLost} />}
           <a
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
             className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"
