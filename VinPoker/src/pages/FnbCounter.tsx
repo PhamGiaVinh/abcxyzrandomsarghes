@@ -1,3 +1,4 @@
+import { PreparedLineRefund } from "@/components/fnb/PreparedLineRefund";
 import { useTranslation } from "react-i18next";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useEffect, useRef, useState } from "react";
@@ -309,11 +310,11 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
         </TabsContent>
 
         <TabsContent value="paid" className="mt-4">
-          <OrdersTab clubId={activeClub} status="paid" emptyText="Chưa có đơn đã thu.">
+          <OrdersTab clubId={activeClub} status="paid" canRefund={canPay} emptyText="Chưa có đơn đã thu.">
             {(o) => (
               <>
               <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
-              {o.status === "paid" &&
+              {o.status === "paid" && !o.items.some(it => it.line_status === "cancelled") &&
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ toàn bộ đơn
               </Button>}
@@ -386,13 +387,15 @@ function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined)
 }
 
 function deliveryLabel(item: FnbOrder["items"][number]) {
+  if (item.line_status === "cancelled") return "Đã hủy";
   // Cancellation uses shipped_at. Never imply a return when the line fields disagree.
   if (item.line_status === "paid" && item.shipped_at === null) return "Chưa bưng";
   if (item.line_status === "shipped" && item.shipped_at && Number.isFinite(Date.parse(item.shipped_at))) return "Đã bưng";
   return "Cần đối chiếu";
 }
 
-function OrdersTab({ clubId, status, emptyText, children }: {
+function OrdersTab({ clubId, status, emptyText, children, canRefund = false }: {
+  canRefund?: boolean;
   clubId: string; status: "pending" | "paid"; emptyText: string;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
@@ -431,6 +434,13 @@ function OrdersTab({ clubId, status, emptyText, children }: {
                     <span>{it.qty}× {it.name_snapshot} · {deliveryLabel(it)}</span>
                     {Number.isSafeInteger(it.unit_price_snapshot) && it.unit_price_snapshot >= 0 && (
                       <span className="block tabular-nums">Đơn giá {formatVND(it.unit_price_snapshot)}</span>
+                    )}
+                    {canRefund && (it.line_status === "cancelled" ||
+                      (o.status === "paid" && o.is_comp === false && it.line_status === "paid" &&
+                        it.shipped_at === null && it.unit_price_snapshot > 0 &&
+                        o.items.some(other => other.id !== it.id && ["paid", "shipped"].includes(other.line_status)))) && (
+                      <PreparedLineRefund orderId={o.id} lineId={it.id} cancelled={it.line_status === "cancelled"}
+                        label={it.qty + "× " + it.name_snapshot} onChanged={() => { void refetch(); }} />
                     )}
                   </li>
                 ))}
