@@ -2895,6 +2895,8 @@
     "close": "Close"
   },
   "seatReceipt": {
+    "refundNote": "For records only. This receipt cannot be used to claim a seat.",
+    "historicalSeat": "TABLE / SEAT AT ISSUE",
     "title": "Buy-in receipt",
     "titleVi": "PHIẾU BUY-IN",
     "titleEn": "BUY-IN RECEIPT",
@@ -2917,7 +2919,7 @@
     "footerNote": "Please present this QR code to the operations team when requested.",
     "goodLuck": "THANK YOU & GOOD LUCK!",
     "printError": "Couldn't open the print window. Please allow pop-ups.",
-    "dialogDesc": "Buy-in information has been confirmed. Print or download the receipt for the player.",
+    "dialogDesc": "Check the receipt status before printing or downloading the PDF.",
     "downloadPdf": "Download PDF",
     "close": "Close",
     "print": "Print"

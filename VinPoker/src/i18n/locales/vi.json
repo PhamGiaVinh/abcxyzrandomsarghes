@@ -2895,6 +2895,8 @@
     "close": "Đóng"
   },
   "seatReceipt": {
+    "refundNote": "Phiếu chỉ dùng để đối soát. Không dùng để nhận ghế.",
+    "historicalSeat": "BÀN / GHẾ KHI CẤP PHIẾU",
     "title": "Phiếu Buy-in",
     "titleVi": "PHIẾU BUY-IN",
     "titleEn": "BUY-IN RECEIPT",
@@ -2917,7 +2919,7 @@
     "footerNote": "Vui lòng xuất trình mã QR này cho bộ phận vận hành khi được yêu cầu.",
     "goodLuck": "THANK YOU & GOOD LUCK!",
     "printError": "Không mở được cửa sổ in. Vui lòng cho phép pop-up.",
-    "dialogDesc": "Thông tin buy-in đã xác nhận. In hoặc tải phiếu cho người chơi.",
+    "dialogDesc": "Kiểm tra trạng thái phiếu trước khi in hoặc tải PDF.",
     "downloadPdf": "Tải PDF",
     "close": "Đóng",
     "print": "In"
