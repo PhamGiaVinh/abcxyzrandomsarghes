@@ -1,3 +1,4 @@
+import { OrderWaste } from "./OrderWaste";
 import {observeTrackerContextRead} from "@/lib/tournament/observeTrackerContextRead";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -179,6 +180,12 @@ function ScopedStockInForm({actorId,clubId}:{actorId:string;clubId:string}) {
         </div>
         {filter && historyClub===clubId && match && (
           <p className="break-all font-mono text-xs">{match.reference && match.reference + " · "}{match.id}</p>
+        )}
+        {filter && historyClub===clubId && match && !match.isComp && (
+          <OrderWaste key={match.id} clubId={clubId} orderId={match.id} ingredientName={id => {
+            const ingredient = data?.ingredients.find(i => i.id === id);
+            return ingredient ? ingredient.name + " (" + ingredient.stock_unit + ")" : id;
+          }} />
         )}
         {historyErrorClub===clubId ? (
           <div role="alert" className="space-y-3"><p>Không tải được lịch sử kho. Dữ liệu chưa được xác minh.</p><Button variant="outline" onClick={loadMovements}>Thử tải lại lịch sử kho</Button></div>
