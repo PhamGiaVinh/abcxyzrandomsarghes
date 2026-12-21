@@ -419,6 +419,26 @@ describe("closed Cashier shift correction", () => {
     expect(b.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
   });
 
+  it("keeps a rejected cash warning through the list refresh and clears it on the next selection", async () => {
+    prepareCash(async ({ p_intent }) => ({
+      data: { ok: true, status: "rejected", intent: p_intent, result: { ok: false, error: "registration_not_pending" } },
+      error: null,
+    }));
+    render(<TourCashierWorkbench />);
+    const row = () => screen.findByRole("button", { name: /TEST-CASH-PLAYER/ });
+    fireEvent.click(await row());
+    fireEvent.click(screen.getByRole("button", { name: "Ghi nhận tiền mặt" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const next = await row();
+    const warning = screen.getByText(/Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
+    expect(warning).toBeVisible();
+    expect(warning).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(/registration_not_pending|Đã xác minh khoản thu/)).not.toBeInTheDocument();
+    expect(mock.rpc.mock.calls.filter(([name]) => name === "resolve_cashier_cash_buyin_intent_v1")).toHaveLength(1);
+    fireEvent.click(next);
+    expect(warning).not.toBeInTheDocument();
+  });
+
   it('ignores late payment success from the previous authenticated actor',async()=>{
     let finish!:(value:{data:unknown;error:unknown})=>void;
     prepareCash(()=>new Promise(resolve=>{finish=resolve;}));
