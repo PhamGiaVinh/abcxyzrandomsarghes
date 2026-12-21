@@ -45,5 +45,24 @@ BEGIN
  NOT EXISTS(SELECT FROM public.fnb_ingredients WHERE id=ing AND on_hand=7)
  OR (SELECT count(*) FROM public.fnb_stock_movements WHERE ref_id=oid1)<>1
  THEN RAISE EXCEPTION 'shipping or inventory mismatch'; END IF;
+ -- Report revision 373 plus line waste recognition. Refund is due, no cash event.
+ DECLARE
+  sale_at timestamptz:=(SELECT paid_at FROM public.fnb_orders WHERE id=oid1);
+  end_at timestamptz:=clock_timestamp();
+  summary jsonb:=public.fnb_get_report(sale_at,end_at,c);
+  attribution jsonb:=public.fnb_get_source_attribution_v1(c,sale_at,end_at);
+ BEGIN
+  IF summary->>'revenue' IS DISTINCT FROM '30001'
+   OR (summary->>'cogs')::numeric IS DISTINCT FROM 15000
+   OR (summary->>'grossProfit')::numeric IS DISTINCT FROM 15001
+   OR jsonb_array_length(summary->'topItems') IS DISTINCT FROM 1
+   OR summary#>>'{topItems,0,name}' IS DISTINCT FROM 'TEST waste 1'
+   OR summary#>>'{byTable,0,revenue}' IS DISTINCT FROM '30001'
+   OR summary#>>'{byPlayer,0,revenue}' IS DISTINCT FROM '30001'
+   OR (attribution#>>'{totals,contribution}')::numeric IS DISTINCT FROM 15001
+   OR public.fnb_get_report(sale_at,sale_at,c)->>'revenue' IS DISTINCT FROM '90005'
+   OR public.fnb_get_report(sale_at+interval '1 microsecond',end_at,c)->>'revenue' IS DISTINCT FROM '-60004'
+  THEN RAISE EXCEPTION 'line waste reporting mismatch'; END IF;
+ END;
 END $test$;
 ROLLBACK;
