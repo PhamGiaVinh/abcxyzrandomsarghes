@@ -2578,6 +2578,8 @@
     "quoteUnverified": "状態を確認できません。古い情報で送金せず、更新するか同じ操作を再試行してください。",
     "quoteNeedsReview": "見積もりが期限切れか確認が必要です。支払い前に会計担当へご連絡ください。",
     "quoteRefunded": "返金を記録しました。適用残額は以下のとおりです。",
+    "quoteRakeWaived": "レーキ免除が適用されました",
+    "quoteRakeNotWaived": "レーキ免除は適用されていません",
     "quoteApplied": "バイインへの適用残額",
     "quoteUnallocated": "未配分の入金",
     "acceptQuote": "この見積もりに同意する",

@@ -90,6 +90,9 @@ function ScopedIntentWorkbench({clubId,tournamentId,refreshToken=0,cashEnabled=f
       <div><dt className="text-xs text-muted-foreground">Tiền còn giữ sau hoàn</dt><dd className="font-mono">{formatVND(r.net_received)}</dd></div>
       <div><dt className="text-xs text-muted-foreground">Chưa phân bổ</dt><dd className="font-mono">{formatVND(r.unallocated)}</dd></div>
       <div><dt className="text-xs text-muted-foreground">Còn áp dụng cho buy-in</dt><dd className="font-mono">{formatVND(r.net_applied)}</dd></div>
+      {r.status==='committed' && r.admission_state==='committed' && r.registration_id && r.registration_status!=='cancelled' && r.refund_status!=='paid' && (
+       <div><dt className="text-xs text-muted-foreground">Miễn rake</dt><dd>{r.free_rake_awarded?'Đã áp dụng':'Không áp dụng'}</dd></div>
+      )}
      </dl>
      <p className="text-xs">{r.refund_status==='paid'&&r.registration_status==='cancelled'&&r.refunded_amount>0
       ?`Đã ghi nhận hoàn ${formatVND(r.refunded_amount)}; đăng ký đã hủy.`
