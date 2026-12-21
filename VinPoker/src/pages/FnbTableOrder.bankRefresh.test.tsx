@@ -27,12 +27,14 @@ it('hides cached transfer instructions until a post-mount order read confirms th
  rpc.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
  const view=mount();
  expect(screen.queryByText('TESTOLD')).toBeNull();
- expect(view.container.querySelector('svg[width="216"]')).toBeNull();
+ expect(view.container.querySelector('svg[aria-label="Mã QR chuyển khoản"]')).toBeNull();
  await waitFor(()=>expect(rpc).toHaveBeenCalledWith('fnb_guest_order_status',{p_order_id:id,p_token:token}));
  await act(async()=>finish({data:fresh,error:null}));
  expect(await screen.findByText('TESTNEW')).toBeVisible();
  expect(screen.getByText(/80.000/)).toBeVisible();
- expect(view.container.querySelector('svg[width="216"]')).not.toBeNull();
+ const qr=view.container.querySelector('svg[aria-label="Mã QR chuyển khoản"]');
+ expect(qr).toHaveAttribute('width','212');
+ expect(qr).toHaveAttribute('height','212');
  expect(screen.queryByText('TESTOLD')).toBeNull();
  expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).toBe(journal);
  expect(rpc).toHaveBeenCalledTimes(1);
@@ -66,7 +68,7 @@ it('discards a pending read that resolves after reconnect has confirmed payment'
  expect(await screen.findByText('Đã nhận đơn!')).toBeVisible();
  await act(async()=>late({data:old,error:null}));
  expect(screen.getByText('Đã nhận đơn!')).toBeVisible();
- expect(view.container.querySelector('svg[width="216"]')).toBeNull();
+ expect(view.container.querySelector('svg[aria-label="Mã QR chuyển khoản"]')).toBeNull();
  expect(screen.queryByText('TESTOLD')).toBeNull();
  expect(localStorage.getItem('fnb.guest.intent.v1.TEST-A')).toBe(journal);
  expect(rpc).toHaveBeenCalledTimes(2);
