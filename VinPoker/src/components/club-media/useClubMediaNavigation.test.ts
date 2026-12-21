@@ -8,6 +8,25 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:()=>{const q={abort
 const clubs=[{club_id:'59cf0000-0000-4000-8000-000000000011',name:'CLB A',can_publish:true,can_photos:true,can_manage_members:false}],session={access_token:'local-fixture'};
 afterEach(()=>cleanup());beforeEach(()=>{m.enabled=false;m.rpc.mockReset();m.rpc.mockResolvedValue({data:{version:1,clubs},error:null});});
 describe('club Media navigation',()=>{
+ it('expires an idle grant while the next check is pending and stops after denial',async()=>{
+  m.enabled=true;
+  vi.useFakeTimers();
+  try{
+   const hook=renderHook(()=>useClubMediaNavigation('actor',session));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+   expect(hook.result.current).toBe(true);
+   let finish!:(value:unknown)=>void;
+   m.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+   expect(hook.result.current).toBe(false);
+   expect(m.rpc).toHaveBeenCalledTimes(2);
+   await act(async()=>finish({data:{version:1,clubs:[]},error:null}));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(30000);});
+   expect(m.rpc).toHaveBeenCalledTimes(2);
+   expect(hook.result.current).toBe(false);
+  }finally{vi.useRealTimers();}
+ });
+
  it('retires an older navigation read only for the checked session',async()=>{
   m.enabled=true;
   const hook=renderHook(()=>useClubMediaNavigation('actor',session));
