@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import ts from 'typescript';
 import {describe,expect,it,vi} from 'vitest';
 
-async function run({intentRoute={handled:false,legacy_routing_allowed:true} as unknown,intentRouteError=false,autoConfirm=true,gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
+async function run({firstFnb=undefined as 'error'|'replay'|undefined,intentRoute={handled:false,legacy_routing_allowed:true} as unknown,intentRouteError=false,autoConfirm=true,gateData=undefined as unknown,throwClubs=false,clubsData=[{club_id:'TEST_CLUB',master_account_number:'TEST_ACCOUNT'}] as unknown,privacyFault='',providerStatus=200,badBuyin=false,badRetry=false,badUpdate=false,throwUpdate=false,unknown=false,throwBuyin=false,pending=false,throwRetry=false,badWorklist=false,missingWorklist=false,startPage=1,claimBusy=false,checkpointError=false,providerBody='{"data":[],"meta":{"pagination":{"total":0,"has_more":false}}}',providerPages=[] as string[],accountRows=[{id:'51100000-0000-4000-8000-000000000001',account_number:'TEST_ACCOUNT',active:true}]}={}) {
  let handler!:(req:Request)=>Promise<Response>;
  const sensitive='SYNTHETIC_BANK_TOKEN_DO_NOT_LOG';const errors=vi.fn();
  const updates:unknown[]=[];let providerCalls=0;const providerUrls:string[]=[];
@@ -15,6 +15,12 @@ async function run({intentRoute={handled:false,legacy_routing_allowed:true} as u
   if(name==='sepay_get_active_payment_clubs')return privacyFault==='clubs'?{data:null,error:{message:sensitive}}:{data:clubsData,error:null};
   if(name==='sepay_get_club_api_token')return {data:'LOCAL_TEST_TOKEN',error:null};
   if(name==='sepay_ingest_verified_transactions')return {data:null,error:privacyFault==='ingest'?{message:sensitive}:null};
+  if(firstFnb && args?.p_bank_transaction_id==='first'){
+   if(name==='cashier_record_verified_bank_v1')return {data:{handled:false,legacy_auto_confirm_allowed:true},error:null};
+   if(name==='settle_bank_transaction' && firstFnb==='replay'){
+    return {data:{ok:true,outcome:'auto_confirmed',already_settled:true},error:null};
+   }
+  }
   if(name==='settle_bank_transaction')return {data:null,error:{message:sensitive}};
   if(name==='sepay_take_settlement_batch_v1')return privacyFault==='worklist'?{data:null,error:{message:sensitive}}:missingWorklist?{data:null,error:{message:'missing RPC'}}
    :{data:badWorklist?[{id:'first'},{id:'first'}]:[{id:'first'},{id:'second'}],error:null};
@@ -250,6 +256,24 @@ describe('actual SePay reconcile handler outcomes (mock I/O)',()=>{
  });
  it('reports rejected paid-seat retry as an explicit error response',async()=>{
   expect((await run({throwRetry:true})).body.paid_seating_retry).toBe('error');
+ });
+ it.each(['error','replay'] as const)('keeps the next buy-in separate from an F&B %s',async(firstFnb)=>{
+  const {body,rpc,updates,logs}=await run({firstFnb});
+  const failed=firstFnb==='error';
+  expect(rpc.mock.calls.filter(([name])=>name==='settle_bank_transaction')).toEqual([
+   ['settle_bank_transaction',{p_bank_transaction_id:'first',p_auto_confirm:true}],
+  ]);
+  expect(rpc.mock.calls.filter(([name])=>name==='cashier_record_verified_bank_v1')
+   .map(([,args])=>args?.p_bank_transaction_id)).toEqual(['first','second']);
+  expect(body).toMatchObject({ok:!failed,settled:1});
+  expect(body.results[0]).toMatchObject({
+   attempted:2,settled:1,succeeded:failed?1:2,failed:failed?1:0,business_pending:0,
+   pull_status:'ok',status:failed?'partial':'ok',
+  });
+  expect(updates).toEqual([{
+   last_pull_status:failed?'error':'ok',last_pull_error:failed?'settlement_failed:1':null,
+  }]);
+  expect(JSON.stringify({body,updates,logs})).not.toContain('SYNTHETIC_BANK_TOKEN_DO_NOT_LOG');
  });
  it('continues good rows but reports settlement failure instead of pull ok',async()=>{
   const {body,updates}=await run({badBuyin:true});
