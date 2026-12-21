@@ -408,7 +408,7 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
       <div className="text-sm text-muted-foreground">{hasQr?'Mở app ngân hàng, quét mã dưới đây. Số tiền và nội dung đã điền sẵn.':'Giữ mã đơn và nhờ nhân viên kiểm tra thông tin thanh toán.'}</div>
       <div className="flex justify-center">
         {payload
-          ? <div className="bg-white p-3 rounded-xl"><QRCodeSVG value={payload} size={216} level="M" marginSize={2} /></div>
+          ? <div className="bg-white p-3 rounded-xl"><QRCodeSVG aria-label="Mã QR chuyển khoản" value={payload} size={212} level="Q" marginSize={4} /></div>
           : imageQr
             ? <img src={imageQr} alt="QR" className="w-56 h-56 rounded-xl object-contain bg-white p-2" />
             : <div className="text-sm text-destructive py-8">Không tạo được mã QR. Vui lòng nhờ nhân viên kiểm tra đơn đang chờ; không đặt lại đơn.</div>}
