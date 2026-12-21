@@ -33,6 +33,27 @@ export function splitSpeech(raw:string):Part[]|null {
   const words=raw.trim().replace(/[!?;:]/g," ").replace(/,(?!\d)/g," ").trim().split(/\s+/);
   const tokens=words.map(w=>normalize(w));
   if(tokens.length>120)return [{text:raw,problem:"Câu quá dài. Đọc lại thành nhóm ngắn."}];
+  // Expand shorthand only at action boundaries. Never split a spoken amount.
+  const seats: Record<string,number> = {
+    mot:1,hai:2,ba:3,bon:4,tu:4,nam:5,sau:6,bay:7,tam:8,chin:9,muoi:10,
+    one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,
+  };
+  let numbered=false;
+  for(let i=0;i+1<tokens.length;i++){
+    const seat=/^(?:[1-9]|10)$/.test(tokens[i]) ? Number(tokens[i]) : seats[tokens[i]];
+    if(!Number.isInteger(seat) || !/^(fold|bo|up|check|kiem|xem|qua|call|theo|bet|cuoc|raise|to|all|allin|tat)$/.test(tokens[i+1]))continue;
+    const prev=tokens[i-1];
+    if(i && /^(seat|ghe|so|number)$/.test(prev)){
+      numbered=true;
+      continue;
+    }
+    if(i && !/^(fold|check|call|theo|qua|bai|in|allin|chip|chips|bich|co|ro|tep|chuon|\d{2,})$/.test(prev)
+      && !(numbered && /^(bet|raise|cuoc|to)$/.test(prev)))continue;
+    words.splice(i,1,"seat",String(seat));
+    tokens.splice(i,1,"seat",String(seat));
+    numbered=true;
+    i++;
+  }
   if(!boundary.test(tokens[0]))return null;
   const parts:Part[]=[];
   let start=0;

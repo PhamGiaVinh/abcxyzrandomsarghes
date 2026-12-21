@@ -1,9 +1,10 @@
+import {parseVoiceCommand} from "./parser";
 import {parseVoiceBoardCommand} from "./boardParser";
 import {classify, replacement, splitSpeech, type Part} from "./sequence";
 import {normalizeTrackerVoiceTranscript as normalize} from "./transcriptHardener";
 import type {VoiceTranscriptEvent} from "./types";
 
-export type Step = Part & {event:VoiceTranscriptEvent; received:number};
+export type Step = Part & {event:VoiceTranscriptEvent; received:number; correctionSeat?:number};
 export class SpeechQueue {
   items:Step[]=[];
   active?:Step;
@@ -68,6 +69,26 @@ export class SpeechQueue {
       const different=board.newCards.map((card,i)=>card===earlier[i]?0:i+1).filter(Boolean);
       if(different.length)part.problem=different.length===1?"Kiểm tra lại lá "+different[0]:"Đọc lại "+board.street;
     }
+    // A spoken correction belongs to the rejected turn, never to the tail.
+    // Preserve the original suffix and require an explicit resume.
+    if (this.paused && !this.active && first?.correctionSeat != null && !prefix) {
+      const part = parts[0];
+      const command = parts.length === 1 && part && !part.problem
+        ? parseVoiceCommand(part.text, {spokenAmountUnit:1, amountUnitConfirmed:true})
+        : null;
+      if (command?.spokenSeatNumber === first.correctionSeat && command.riskTier === "EXACT"
+        && !command.requiresConfirmation) {
+        if (!first.problem && parseVoiceCommand(first.text)?.normalizedTranscript === command.normalizedTranscript) return true;
+        this.items[0] = {...step(part), correctionSeat:first.correctionSeat};
+        this.editing = false;
+        this.notice = "Đã sửa Ghế " + first.correctionSeat + " · Nói “tiếp tục”";
+        return true;
+      }
+      if (this.editing) {
+        this.notice = "Đọc riêng hành động cho Ghế " + first.correctionSeat;
+        return true;
+      }
+    }
     if(prefix)this.items.pop();
     if(this.paused && first?.problem && !this.active && !prefix &&
       (this.editing || first.incomplete || /^(flop|river|turn)\b/.test(normalize(first.text)) && normalize(first.text).split(" ")[0]===normalize(raw).split(" ")[0])){
@@ -89,13 +110,15 @@ export class SpeechQueue {
       return;
     }
     this.notice="";
+    delete head.correctionSeat;
     this.active=head;
     return head;
   }
 
-  reject(id:string,reason:string,uncertain=false){
+  reject(id:string,reason:string,uncertain=false,correctionSeat?:number){
     if(this.active?.event.providerEventId!==id)return;
     this.active.problem=reason;
+    if (!uncertain) this.active.correctionSeat=correctionSeat;
     this.active=undefined;
     this.paused=true;
     this.uncertain=uncertain;

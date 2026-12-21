@@ -124,3 +124,36 @@ describe("Continuous speech",()=>{
     expect(splitSpeech("ghế 5 cầm K cơ Q rô")).toBeNull();
   });
 });
+
+describe("Wrong-seat recovery",()=>{
+  it("replaces the rejected head once and preserves later commands until resume",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("seat 4 fold seat 1 raise 200"));
+    q.reject(q.take()!.event.providerEventId,"wrong seat",false,5);
+    q.receive(say("ghế số năm fold.","fix"));
+    q.receive(say("seat five fold","repeat"));
+    expect(q.items.map(i=>i.text)).toEqual(["ghế số năm fold.","seat 1 raise 200"]);
+    expect(q.take()).toBeUndefined();
+    q.receive(say("tiếp tục","go"));
+    expect(q.take()?.event.providerEventId).toBe("fix:s0");
+  });
+  it("does not substitute another seat or infer a seat while blocked",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("seat 4 fold"));
+    q.reject(q.take()!.event.providerEventId,"wrong seat",false,5);
+    q.receive(say("seat 7 fold","wrong"));
+    q.receive(say("fold","implicit"));
+    q.resume();
+    expect(q.take()).toBeUndefined();
+    expect(q.items[0].problem).toBe("wrong seat");
+  });
+});
+it("binds bare seats without taking a raise amount or board rank",()=>{
+  for(const raw of ["4 fold 5 fold 6 raise 500 7 call","bốn fold năm fold sáu raise 500 bảy call"]){
+    expect(splitSpeech(raw)).toEqual(["seat 4 fold","seat 5 fold","seat 6 raise 500","seat 7 call"].map(text=>({text})));
+  }
+  expect(splitSpeech("seat 4 fold 5 fold")).toEqual([{text:"seat 4 fold"},{text:"seat 5 fold"}]);
+  expect(splitSpeech("raise 500 call")).toEqual([{text:"raise 500"},{text:"call"}]);
+  expect(splitSpeech("turn 7 bích 5 check")).toEqual([{text:"turn 7 bích"},{text:"seat 5 check"}]);
+  expect(splitSpeech("6 raise 7 call")?.[0].problem).toBeTruthy();
+});
