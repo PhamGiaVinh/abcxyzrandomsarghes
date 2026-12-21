@@ -2856,6 +2856,8 @@
     "quoteUnverified": "Chưa xác minh được trạng thái. Không chuyển tiền theo thông tin cũ. Làm mới hoặc thử lại đúng thao tác.",
     "quoteNeedsReview": "Báo giá hết hạn hoặc cần kiểm tra. Liên hệ thu ngân trước khi thanh toán.",
     "quoteRefunded": "Đã ghi nhận hoàn tiền. Số còn áp dụng được hiển thị bên dưới.",
+    "quoteRakeWaived": "Đã áp dụng miễn rake",
+    "quoteRakeNotWaived": "Không áp dụng miễn rake",
     "quoteApplied": "Còn áp dụng cho buy-in",
     "quoteUnallocated": "Tiền chưa phân bổ",
     "acceptQuote": "Tôi đồng ý báo giá này",
