@@ -27,3 +27,12 @@ it('accepts exact receipt status and does not mutate',async()=>{
  await waitFor(()=>expect(result.current.isSuccess).toBe(true));expect(result.current.data).toMatchObject({order:valid.order,bank:null});
  expect(rpc).toHaveBeenCalledWith('fnb_guest_order_status',{p_token:'LOCAL-TEST343',p_order_id:orderId});
 });
+it.each([10000,9000])('only reads the full cancelled line amount %i from a paid order',async amount=>{
+ const order={...amended.order,order_status:'shipped',paid_at:valid.order.created_at,
+  items:[{...amended.order.items[0],refund_due_vnd:amount}]};
+ rpc.mockResolvedValue({data:{...valid,order},error:null});
+ const {result}=mount();
+ await waitFor(()=>expect(result.current.isFetching).toBe(false));
+ if(amount===10000)expect(result.current.data?.order.items).toEqual(order.items);
+ else expect(result.current.isError).toBe(true);
+});

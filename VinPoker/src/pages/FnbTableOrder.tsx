@@ -337,17 +337,20 @@ function WaitScreen({ token, created, onReorder }: { token: string; created: Fnb
   // or resurrect cached instructions when the server cannot verify the proof.
   const bank: FnbGuestBank | null = status?.bank_source==='snapshot' ? status.bank : null;
   const currentOrder=status?.order;
-  const changes=(currentOrder?.amendment_revision??0)>0&&<div role="status" className="rounded-lg border border-border p-3 text-left text-sm space-y-1">
-    <p className="font-medium">Đơn đã được cập nhật</p><p className="text-muted-foreground">{st==='paid'||st==='shipped'?'Đã xác nhận thanh toán cho các món dưới đây.':'Kiểm tra món và số tiền hiện tại trước khi chuyển khoản. Nếu đã chuyển, báo nhân viên để đối chiếu.'}</p>
-    {currentOrder?.items?.map(l=><p key={l.id} className="break-words">{l.name_snapshot} × {l.qty} · {formatVND(l.unit_price_snapshot)}</p>)}
+  const partial=currentOrder?.items?.some(l=>l.refund_due_vnd!==undefined);
+  const changes=(partial || (currentOrder?.amendment_revision??0)>0)&&<div role="status" className="rounded-lg border border-border p-3 text-left text-sm space-y-1">
+    <p className="font-medium">Đơn đã được cập nhật</p><p className="text-muted-foreground">{partial?'Khoản phải hoàn được ghi riêng. Vui lòng đối chiếu với nhân viên.':st==='paid'||st==='shipped'?'Đã xác nhận thanh toán cho các món dưới đây.':'Kiểm tra món và số tiền hiện tại trước khi chuyển khoản. Nếu đã chuyển, báo nhân viên để đối chiếu.'}</p>
+    {currentOrder?.items?.map(l=><p key={l.id} className="break-words">{l.name_snapshot} × {l.qty} · {formatVND(l.unit_price_snapshot)}
+      {l.refund_due_vnd!==undefined&&<strong className="block text-warning">Đã hủy · Phải hoàn {formatVND(l.refund_due_vnd)}</strong>}
+    </p>)}
   </div>;
 
   if (st === "paid" || st === "shipped") {
     return (
       <div className="text-center space-y-3 py-10">
         <CheckCircle2 className="w-16 h-16 text-success mx-auto" />
-        <div className="text-xl font-bold">{st==='shipped'?'Đã giao món!':'Đã nhận đơn!'}</div>
-        <div className="text-sm text-muted-foreground">{st==='shipped'?'Đơn đã được giao. Cảm ơn bạn!':'Món của bạn đang được chuẩn bị. Cảm ơn bạn!'}</div>
+        <div className="text-xl font-bold">{st==='shipped'?(partial?'Đã giao các món còn lại':'Đã giao món!'):'Đã nhận đơn!'}</div>
+        <div className="text-sm text-muted-foreground">{partial?'Một phần đơn đã hủy.':st==='shipped'?'Đơn đã được giao. Cảm ơn bạn!':'Món của bạn đang được chuẩn bị. Cảm ơn bạn!'}</div>
         {changes}
         <Button variant="outline" className="mt-2" onClick={onReorder}>Gọi thêm món</Button>
       </div>
