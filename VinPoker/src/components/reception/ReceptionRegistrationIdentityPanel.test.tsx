@@ -40,6 +40,33 @@ describe('registration private identity UI',()=>{
   });
   f.upload.mockResolvedValue({data:null,error:{code:'NETWORK'}});
  });
+ it.each([true,false])('rechecks a revision conflict without replaying the change (newer=%s)',async newer=>{
+  const original=f.rpc.getMockImplementation()!;
+  f.rpc.mockImplementation((name,args)=>{
+   if(name==='save_reception_registration_identity_v1'){
+    if(newer)current={...current,revision:1,cccd:'000000000088',updated_by:id(8),updated_at:'2026-12-09T00:02:00Z'};
+    return response(null,{code:'PT409',message:'registration_identity_revision_changed'});
+   }
+   return original(name,args);
+  });
+  const view=render(<Panel {...props()}/>);await open();await details();
+  fireEvent.click(screen.getByRole('button',{name:'Lưu nhận diện'}));
+  await waitFor(()=>expect(f.rpc.mock.calls.some(c=>c[0]==='get_reception_registration_identity_request_v1')).toBe(true));
+  if(newer){
+   await screen.findByText(/Hồ sơ đã thay đổi/);
+   expect(screen.getByLabelText('CCCD của yêu cầu')).toHaveValue('000000000088');
+   expect(screen.getByLabelText('Lý do cập nhật nhận diện')).toHaveValue('');
+   expect(readIdentityJournal(localStorage,scope)?.state).toBe('superseded');
+   expect(localStorage.getItem(identityKey(scope))).not.toContain('000000000077');
+  }else{
+   expect(readIdentityJournal(localStorage,scope)?.state).toBe('pending');
+   expect(screen.queryByLabelText('CCCD của yêu cầu')).not.toBeInTheDocument();
+   view.unmount();current={...current,revision:1,cccd:'000000000088',updated_by:id(8),updated_at:'2026-12-09T00:02:00Z'};
+   render(<Panel {...props()}/>);await open();
+   expect(screen.getByLabelText('CCCD của yêu cầu')).toHaveValue('000000000088');
+  }
+  expect(f.rpc.mock.calls.filter(c=>c[0]==='save_reception_registration_identity_v1')).toHaveLength(1);
+ });
  it('is lazy and submits exact original-intent details once with a durable command before transport',async()=>{
   const original=f.rpc.getMockImplementation()!;f.rpc.mockImplementation((name,args)=>{if(name==='save_reception_registration_identity_v1'){const j=readIdentityJournal(localStorage,scope);expect(j?.state).toBe('pending');expect(j?.intent.id).toBe(args.p_request_id);}return original(name,args);});
   render(<Panel {...props()}/>);expect(f.rpc).not.toHaveBeenCalled();await open();await details();

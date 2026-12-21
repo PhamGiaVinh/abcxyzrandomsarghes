@@ -8,7 +8,7 @@ export type IdentityIntent=IdentityReference&{revision:number;cccd:string|null;n
 export type IdentityProfile={club_id:string;intent_id:string;player_id:string;revision:number;cccd:string|null;note:string;portrait_id:string|null;updated_by:string|null;updated_at:string|null};
 export type IdentityReceipt={state:'saved'|'prepared'|'cancelled';actor_id:string;request_id:string;club_id:string;intent_id:string;player_id:string;payload:Record<string,unknown>;id?:string;before?:IdentityProfile;after?:IdentityProfile;created_at?:string;portrait_id?:string;expires_at?:string;cancelled_at?:string|null;can_retry?:boolean};
 export type IdentityPacket={club_id:string;intent_id:string;player_id:string;profile:IdentityProfile;events:IdentityReceipt[];has_more:boolean;next_cursor:{club_id:string;intent_id:string;created_at:string;id:string}|null};
-export type IdentityJournal={state:'pending';intent:IdentityIntent}|{state:'saved'|'cancelled';intent:IdentityReference};
+export type IdentityJournal={state:'pending';intent:IdentityIntent}|{state:'saved'|'cancelled'|'superseded';intent:IdentityReference};
 type Store=Pick<Storage,'getItem'|'setItem'>;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const date=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -72,7 +72,7 @@ export function readIdentityJournal(store:Store,s:IdentityScope):IdentityJournal
  const raw=store.getItem(identityKey(s));if(raw===null)return null;const r:unknown=JSON.parse(raw);check(object(r));
  const row=r as IdentityJournal;check(Object.keys(row).length===2);
  if(row.state==='pending'){check(json(row.intent)===json(intent(row.intent,s)));return row;}
- check(row.state==='saved'||row.state==='cancelled');const ref=reference(row.intent,s);check(json(row.intent)===json(ref));return {state:row.state,intent:ref};
+ check(row.state==='saved'||row.state==='cancelled'||row.state==='superseded');const ref=reference(row.intent,s);check(json(row.intent)===json(ref));return {state:row.state,intent:ref};
 }
 function write(store:Store,s:IdentityScope,row:IdentityJournal){const key=identityKey(s),raw=json(row);store.setItem(key,raw);check(store.getItem(key)===raw);}
 /** Caller holds the exact identityKey Web Lock through write and receipt recovery. */
@@ -86,4 +86,11 @@ export function settleIdentityIntent(store:Store,value:IdentityIntent,packet:unk
  const receipt=validateIdentityReceipt(value,packet),prior=readIdentityJournal(store,value);
  check(receipt&&receipt.state!=='prepared'&&prior?.state==='pending'&&json(prior.intent)===json(value));
  write(store,value,{state:receipt!.state as 'saved'|'cancelled',intent:reference(value,value)});
+}
+
+/** Under the identity lock, after reading the current profile and then the exact request. */
+export function supersedeIdentityIntent(store:Store,value:IdentityIntent,packet:IdentityPacket,receipt:IdentityReceipt|null):void{
+ const current=validateIdentityPacket(value,packet),prior=readIdentityJournal(store,value);
+ check(receipt===null&&current.profile.revision>value.revision&&prior?.state==='pending'&&json(prior.intent)===json(value));
+ write(store,value,{state:'superseded',intent:reference(value,value)});
 }

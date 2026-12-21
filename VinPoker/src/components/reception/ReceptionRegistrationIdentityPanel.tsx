@@ -8,7 +8,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {preparePortrait} from '@/components/players/ClubPlayerPortrait';
 import {portraitBackend,portraitBase64,portraitBlob} from './receptionPortraitIntent';
-import {identityKey,identityPayload,readIdentityJournal,persistIdentityIntent,settleIdentityIntent,validateIdentityReceipt,validateIdentityPacket,type IdentityScope,type IdentityIntent,type IdentityPacket,type IdentityJournal,type IdentityReceipt} from './registrationIdentityIntent';
+import {identityKey,identityPayload,readIdentityJournal,persistIdentityIntent,settleIdentityIntent,supersedeIdentityIntent,validateIdentityReceipt,validateIdentityPacket,type IdentityScope,type IdentityIntent,type IdentityPacket,type IdentityJournal,type IdentityReceipt} from './registrationIdentityIntent';
 
 type Props={clubId:string;intentId:string;playerId:string;name:string;onUnavailable?:()=>void};
 type Request=PromiseLike<{data:unknown;error:unknown}>&{setHeader:(name:string,value:string)=>Request};
@@ -73,7 +73,7 @@ function Editor({clubId,intentId,playerId,name,actor,token,onUnavailable}:Props&
    if(!alive.current||seq!==sequence.current)return;
    imageUrl.current=URL.createObjectURL(portraitBlob(bytes));setImage(imageUrl.current);
   }
-  if(alive.current&&seq===sequence.current)setReady(true);
+  if(alive.current&&seq===sequence.current){setReady(true);return next;}
  };
  const recovered=async(i:IdentityIntent)=>{
   const raw=await call('get_reception_registration_identity_request_v1',{...args,p_request_id:i.id});
@@ -85,12 +85,29 @@ function Editor({clubId,intentId,playerId,name,actor,token,onUnavailable}:Props&
   settleIdentityIntent(localStorage,i,r);setJournal(readIdentityJournal(localStorage,scope!));setReceipt(r);setJpeg(null);setConsent(false);setReason('');release(previewUrl);setPreview(null);
   setMessage(r.state==='saved'?'Đã xác nhận hồ sơ được lưu.':'Đã xác nhận hủy ảnh đang chờ.');await current();return true;
  };
+ const reconcile=async(i:IdentityIntent)=>{
+  const latest=await current();if(!alive.current||!latest)return;
+  const r=await recovered(i);if(!alive.current)return;
+  if(r===null&&latest.profile.revision>i.revision){
+   supersedeIdentityIntent(localStorage,i,latest,r);
+   setJournal(readIdentityJournal(localStorage,scope!));setJpeg(null);setConsent(false);setReason('');release(previewUrl);setPreview(null);
+   setMessage('Hồ sơ đã thay đổi. Hãy kiểm tra thông tin mới trước khi sửa lại.');return;
+  }
+  await terminal(i,r);
+ };
  const saveRequest=async(i:IdentityIntent)=>{
   const payload=identityPayload(i),raw=await call('save_reception_registration_identity_v1',{...args,p_request_id:i.id,p_expected_revision:i.revision,p_cccd:payload.cccd,p_note:payload.note,p_reason:payload.reason,p_portrait:payload.portrait});
   const r=validateIdentityReceipt(i,raw);if(!r)throw Error('REGISTRATION_IDENTITY_RECEIPT');if(alive.current)setReceipt(r);return r;
  };
  const send=async(i:IdentityIntent)=>{
-  const r=await saveRequest(i);if(!alive.current)return;
+  let r:IdentityReceipt;
+  try{r=await saveRequest(i);}
+  catch(cause){
+   const conflict=cause as {code?:string;message?:string}|null;
+   if(conflict?.code!=='PT409'||conflict.message!=='registration_identity_revision_changed')throw cause;
+   await reconcile(i);return;
+  }
+  if(!alive.current)return;
   if(await terminal(i,r))return;
   if(i.jpeg===null||!r.can_retry)throw Error('REGISTRATION_IDENTITY_CAPTURE_CHANGED');
   const uploaded=await wait(supabase.storage.from('reception-registration-identities').upload(i.id+'.jpg',portraitBlob(i.jpeg),{contentType:'image/jpeg',upsert:false,headers:{Authorization:'Bearer '+token}}));
@@ -107,8 +124,7 @@ function Editor({clubId,intentId,playerId,name,actor,token,onUnavailable}:Props&
     if(!lock||!alive.current)throw Error('REGISTRATION_IDENTITY_LOCKED');
     const stored=readIdentityJournal(localStorage,scope!);setJournal(stored);
     if(mode==='read'){
-     await current();if(!alive.current)return;
-     if(stored?.state==='pending')await terminal(stored.intent,await recovered(stored.intent));
+     if(stored?.state==='pending')await reconcile(stored.intent);else await current();
      return;
     }
     if(mode==='save'){
