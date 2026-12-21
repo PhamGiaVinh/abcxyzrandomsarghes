@@ -1,0 +1,155 @@
+[
+  {
+    "path": "migrations/20270128000228_fnb_guest_intent_receipt_v1.sql",
+    "input": "6692efee8b44848013ef57aa9ec68c8e2c3be81bef9084b93635fb434dde89a7",
+    "output": "7adae04c04f15b27a491ab94f9f23b27d70febedd76c9bc1ad7d90b1fe6bbc30",
+    "updates": {
+      "3b18941a8cee95dc16bedc8c8c603a77": "1fb1095d4f36e00539eef055e0d1f875"
+    }
+  },
+  {
+    "path": "migrations/20270128000229_fnb_guest_order_receipt_read_v1.sql",
+    "input": "eb10429e399561376a93d32b913311aa46271dd2896b85cdccafa82717623f2d",
+    "output": "eb10429e399561376a93d32b913311aa46271dd2896b85cdccafa82717623f2d",
+    "updates": {}
+  },
+  {
+    "path": "migrations/20270128000230_fnb_guest_abandon_intent_v1.sql",
+    "input": "5e4a0e86c42c9103605c360047a278c45655c9a9f7d0b04889f01b98531f2c56",
+    "output": "5e4a0e86c42c9103605c360047a278c45655c9a9f7d0b04889f01b98531f2c56",
+    "updates": {}
+  },
+  {
+    "path": "migrations/20270128000231_fnb_guest_status_bank_snapshot_v1.sql",
+    "input": "1e9174911c0d0b50fabb55987d2ef665da3a3e223804f618d08c776c902ecec2",
+    "output": "41d3ee62838a7bca685fbb657e8656293b67c8c2c865353c8864989a1e93fb75",
+    "updates": {
+      "40bcb1f1fff465964785b74779f04d58": "35fd61b3e297e703a39163f7d3c5af7b"
+    }
+  },
+  {
+    "path": "pending-migrations/20261211162254_captured_fnb_cash_shift_namespace_v1.sql",
+    "input": "67dab0b9852b2bde8b47304343445bf4bf6c2857266782d9c0710d2942387eb2",
+    "output": "67dab0b9852b2bde8b47304343445bf4bf6c2857266782d9c0710d2942387eb2",
+    "updates": {}
+  },
+  {
+    "path": "migrations/20270128000282_fnb_create_receipt_read_v1.sql",
+    "input": "0447b42d619b4ff234ea765c0ec83b20396a9f533deed60d45d2428ac0c5ec38",
+    "output": "0447b42d619b4ff234ea765c0ec83b20396a9f533deed60d45d2428ac0c5ec38",
+    "updates": {}
+  },
+  {
+    "path": "migrations/20270128000283_fnb_create_cancel_fence_v1.sql",
+    "input": "71bac8c90ae43aa0324f3441c9b6d08406a2fafe22da12d6e51e86cdc428c45a",
+    "output": "71bac8c90ae43aa0324f3441c9b6d08406a2fafe22da12d6e51e86cdc428c45a",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261206011500_member_card_issuance_v1.sql",
+    "input": "8afd922c1f19cd0524ad8d25fdf999e728b2e9299b58285948ea2da16035704a",
+    "output": "8afd922c1f19cd0524ad8d25fdf999e728b2e9299b58285948ea2da16035704a",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261206050000_reception_staff_v1.sql",
+    "input": "6a02a913dc32605570182ea54f3481c1e5b45c06fef43385e2319db9baa71e24",
+    "output": "6a02a913dc32605570182ea54f3481c1e5b45c06fef43385e2319db9baa71e24",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261209010107_fnb_payment_quote_v1.sql",
+    "input": "0c7fc96064a6541f07fc028a76d5ce639e4cfb97ffb5432cc1ae27fa91007a71",
+    "output": "25d99a964f2fa7a033e7e2cdff0c7815059f3c70fcd911f3c883b3a1a0209869",
+    "updates": {
+      "7bb454b561e336044a38442c55b96f90": "982692eaeba96cbb142a4ada98aad5fa",
+      "ad2e7f118d59472ffe7dd52869903eb6": "931a0ce5f83644326a77bbe724aef3a4",
+      "082ae384ac8f0a1bc631b5acfcab3551": "a413dbc53e9988404750d31fc7ccc4a1",
+      "63db4e0aaf143e4aa2f2095eb4ceec8c": "d4e6b9cbc408be8dd04ffca40b582b9e"
+    }
+  },
+  {
+    "path": "pending-migrations/20261209023805_fnb_pending_line_amendment_v1.sql",
+    "input": "bb3cae440401b6dff8f8a8c6b610bb3e780f2e6365abbee9a1ec0074ebb6f294",
+    "output": "5a78e5a69fb997f3ea1bb981635a68cee3873150fe0452e795f97e2b533cd6c3",
+    "updates": {
+      "7bb454b561e336044a38442c55b96f90": "982692eaeba96cbb142a4ada98aad5fa",
+      "ad2e7f118d59472ffe7dd52869903eb6": "931a0ce5f83644326a77bbe724aef3a4",
+      "5479c87a2257f9fef3f57140ec08ca19": "1ac063be9194cd835cdafacb7af8f11f",
+      "4b03c3050f53ebc040b4c3330f998564": "e20111c84f735ba2c5b730240b93eafc",
+      "082ae384ac8f0a1bc631b5acfcab3551": "a413dbc53e9988404750d31fc7ccc4a1",
+      "63db4e0aaf143e4aa2f2095eb4ceec8c": "d4e6b9cbc408be8dd04ffca40b582b9e"
+    }
+  },
+  {
+    "path": "maintenance/fnb_pending_line_amendment_api_hold_v1.sql",
+    "input": "4d8a0cb0213e642f9b6dc4a364edc5abdb8b8a929201577f00565068c6550b91",
+    "output": "4bca2ef20af39cb249a22cac89cf3f3070a8e444d0b2ca6c2c5e27a6653f024c",
+    "updates": {
+      "7bb454b561e336044a38442c55b96f90": "982692eaeba96cbb142a4ada98aad5fa",
+      "ad2e7f118d59472ffe7dd52869903eb6": "931a0ce5f83644326a77bbe724aef3a4",
+      "5479c87a2257f9fef3f57140ec08ca19": "1ac063be9194cd835cdafacb7af8f11f",
+      "4b03c3050f53ebc040b4c3330f998564": "e20111c84f735ba2c5b730240b93eafc",
+      "082ae384ac8f0a1bc631b5acfcab3551": "a413dbc53e9988404750d31fc7ccc4a1",
+      "63db4e0aaf143e4aa2f2095eb4ceec8c": "d4e6b9cbc408be8dd04ffca40b582b9e"
+    }
+  },
+  {
+    "path": "ee-bank284-source-order.sql",
+    "externalTEST": "b1672ec57c8bebd58075687542e5b6b43948fecd04a6531aac88cd999e0e29fa"
+  },
+  {
+    "path": "pending-migrations/20261212064500_captured_fnb_pending_bank_amendment_v3.sql",
+    "input": "160c7081c9fbef728269091fd49970a3affb0d32d14a86165bb4af8c2603d8ce",
+    "output": "6d09ae7b110bb986a45adf90ef7e4e0e7b606fd95e54523a6f6f92d60141f7b7",
+    "updates": {
+      "082ae384ac8f0a1bc631b5acfcab3551": "a413dbc53e9988404750d31fc7ccc4a1",
+      "63db4e0aaf143e4aa2f2095eb4ceec8c": "d4e6b9cbc408be8dd04ffca40b582b9e",
+      "4c391cdb4d9b3fc334e6470bbbbf1208": "13687859df262c0e65a300047e1b0814",
+      "8a8aa83f327ac423ae043327f2e1394d": "bf5bb013d9ba4a101cc18ef2a041db69"
+    },
+    "snapshot": true
+  },
+  {
+    "path": "pending-migrations/20261221142007_fnb_line_waste_refund_v1.sql",
+    "input": "16dc6c4771911ba33a85778e93c8103f02efaa94d43a605f6e97adbb9c451039",
+    "output": "16dc6c4771911ba33a85778e93c8103f02efaa94d43a605f6e97adbb9c451039",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261221142515_fnb_get_line_refund_due.sql",
+    "input": "da91f9ace39f84aa6d3b47e3f5d8e4d4c0587fb85a015c04885655f58ba89b31",
+    "output": "da91f9ace39f84aa6d3b47e3f5d8e4d4c0587fb85a015c04885655f58ba89b31",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261221143500_fnb_waste_recognition_v1.sql",
+    "input": "0b344fba43069c237af15f159599687b05e8cce1e0b03aeb2bf514c8595fbab2",
+    "output": "0b344fba43069c237af15f159599687b05e8cce1e0b03aeb2bf514c8595fbab2",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261221144020_fnb_owner_waste_v1.sql",
+    "input": "69cc9b17d01188372e1f4414cabe0766e6a1a73fabfec2f75a6512905c15c090",
+    "output": "69cc9b17d01188372e1f4414cabe0766e6a1a73fabfec2f75a6512905c15c090",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261221144438_fnb_order_waste_v1.sql",
+    "input": "535821ecd84dd6ee54632cf28cd61a4d197c87eef5164d6b75e60a172fb8a245",
+    "output": "535821ecd84dd6ee54632cf28cd61a4d197c87eef5164d6b75e60a172fb8a245",
+    "updates": {}
+  },
+  {
+    "path": "pending-migrations/20261221145425_fnb_guest_line_credit_v1.sql",
+    "input": "4025f70a47756d9b5060aebb8d02bc544caa80caeaead284f5af2fbdaa2752b7",
+    "output": "4025f70a47756d9b5060aebb8d02bc544caa80caeaead284f5af2fbdaa2752b7",
+    "updates": {}
+  },
+  {
+    "path": "maintenance/captured_fnb_pending_bank_amendment_api_hold_after_guest_credit_v1.sql",
+    "input": "83293741235d91cff2601dcd165c6678d580bfebeaac07ccd28a446efd193e42",
+    "output": "83293741235d91cff2601dcd165c6678d580bfebeaac07ccd28a446efd193e42",
+    "updates": {}
+  }
+]
