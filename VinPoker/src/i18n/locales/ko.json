@@ -2613,6 +2613,8 @@
     "close": "닫기"
   },
   "seatReceipt": {
+    "refundNote": "기록 확인용입니다. 이 영수증으로 좌석을 배정받을 수 없습니다.",
+    "historicalSeat": "발급 당시 테이블 / 좌석",
     "title": "바이인 영수증",
     "titleVi": "PHIẾU BUY-IN",
     "titleEn": "BUY-IN RECEIPT",
@@ -2635,7 +2637,7 @@
     "footerNote": "운영팀이 요청하면 이 QR 코드를 제시하세요.",
     "goodLuck": "감사합니다. 행운을 빕니다!",
     "printError": "인쇄 창을 열 수 없습니다. 팝업을 허용해 주세요.",
-    "dialogDesc": "바이인 정보가 확인되었습니다. 플레이어용 영수증을 인쇄하거나 다운로드하세요.",
+    "dialogDesc": "인쇄하거나 PDF를 다운로드하기 전에 영수증 상태를 확인하세요.",
     "downloadPdf": "PDF 다운로드",
     "close": "닫기",
     "print": "인쇄"

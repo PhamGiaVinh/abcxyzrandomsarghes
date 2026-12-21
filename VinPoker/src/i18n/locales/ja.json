@@ -2617,6 +2617,8 @@
     "close": "閉じる"
   },
   "seatReceipt": {
+    "refundNote": "照合用の控えです。この控えで着席することはできません。",
+    "historicalSeat": "発行時のテーブル / 座席",
     "title": "バイイン領収書",
     "titleVi": "PHIẾU BUY-IN",
     "titleEn": "BUY-IN RECEIPT",
@@ -2639,7 +2641,7 @@
     "footerNote": "運営スタッフの求めに応じて、この QR コードを提示してください。",
     "goodLuck": "ご参加ありがとうございます。幸運を！",
     "printError": "印刷ウィンドウを開けませんでした。ポップアップを許可してください。",
-    "dialogDesc": "バイイン情報を確認しました。プレイヤー用領収書を印刷またはダウンロードできます。",
+    "dialogDesc": "印刷またはPDFのダウンロード前に、領収書の状態をご確認ください。",
     "downloadPdf": "PDF をダウンロード",
     "close": "閉じる",
     "print": "印刷"
