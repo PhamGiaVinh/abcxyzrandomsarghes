@@ -1756,7 +1756,10 @@ export function TrackerVoicePanel({
       // Only bind the result produced for this queue item.
       if(proposalProviderEventId!==id)return;
       if(proposal?.ok===false || validationState==="error"){
-        speech.reject(id,proposal?.ok===false ? proposal.message : validationError??"Kiểm tra lại trạng thái bàn",validationState==="error");
+        const correctionSeat = proposal?.ok === false && proposal.code === "OUT_OF_TURN"
+          ? proposalContext.actor?.seatNumber : undefined;
+        speech.reject(id, proposal?.ok === false ? proposal.message : validationError ?? "Kiểm tra lại trạng thái bàn",
+          validationState === "error", correctionSeat);
         updateQueue();
       }
       return;

@@ -124,3 +124,27 @@ describe("Continuous speech",()=>{
     expect(splitSpeech("ghế 5 cầm K cơ Q rô")).toBeNull();
   });
 });
+
+describe("Wrong-seat recovery",()=>{
+  it("replaces the rejected head once and preserves later commands until resume",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("seat 4 fold seat 1 raise 200"));
+    q.reject(q.take()!.event.providerEventId,"wrong seat",false,5);
+    q.receive(say("ghế số năm fold.","fix"));
+    q.receive(say("seat five fold","repeat"));
+    expect(q.items.map(i=>i.text)).toEqual(["ghế số năm fold.","seat 1 raise 200"]);
+    expect(q.take()).toBeUndefined();
+    q.receive(say("tiếp tục","go"));
+    expect(q.take()?.event.providerEventId).toBe("fix:s0");
+  });
+  it("does not substitute another seat or infer a seat while blocked",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("seat 4 fold"));
+    q.reject(q.take()!.event.providerEventId,"wrong seat",false,5);
+    q.receive(say("seat 7 fold","wrong"));
+    q.receive(say("fold","implicit"));
+    q.resume();
+    expect(q.take()).toBeUndefined();
+    expect(q.items[0].problem).toBe("wrong seat");
+  });
+});
