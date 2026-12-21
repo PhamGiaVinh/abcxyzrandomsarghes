@@ -954,6 +954,7 @@ export const FEATURES = {
   floorFreeSitV1: true,
   // New RPC/roster contract; stays dark until the reviewed DB + frontend release.
   floorFastBustV1: isFloorFastBustV1Enabled(),
+  floorEntryArrivalV1: import.meta.env.VITE_FLOOR_ENTRY_ARRIVAL_V1 === "true",
   // Server-reserved Tracker destination seats apply only after the active hand
   // ends. Deploy this bundle only after the Floor DB, Edge and queue ACL gates.
   floorDeferredTrackerMoveV1: true,
