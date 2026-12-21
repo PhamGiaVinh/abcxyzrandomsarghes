@@ -64,5 +64,27 @@ BEGIN
    OR public.fnb_get_report(sale_at+interval '1 microsecond',end_at,c)->>'revenue' IS DISTINCT FROM '-60004'
   THEN RAISE EXCEPTION 'line waste reporting mismatch'; END IF;
  END;
+ -- Owner finance includes both sale and refund only when F&B is in club net.
+ DECLARE
+  sale_at timestamptz:=(SELECT paid_at FROM public.fnb_orders WHERE id=oid1);
+  end_at timestamptz:=clock_timestamp();
+  owner_report jsonb;
+ BEGIN
+  INSERT INTO public.fnb_settings(club_id,fnb_in_club_net) VALUES(c,true)
+   ON CONFLICT(club_id) DO UPDATE SET fnb_in_club_net=true;
+  owner_report:=public.get_club_finance_summary(sale_at,end_at,c);
+  IF (owner_report#>>'{revenue,fnb}')::numeric IS DISTINCT FROM 30001
+   OR (owner_report#>>'{cost,fnbCogs}')::numeric IS DISTINCT FROM 15000
+   OR (owner_report#>>'{perClub,0,net}')::numeric IS DISTINCT FROM 15001
+   OR (owner_report#>>'{trend,0,revenue}')::numeric IS DISTINCT FROM 30001
+   OR (public.get_club_finance_summary(sale_at+interval '1 microsecond',end_at,c)#>>'{revenue,fnb}')::numeric IS DISTINCT FROM -60004
+  THEN RAISE EXCEPTION 'owner line waste recognition mismatch'; END IF;
+  UPDATE public.fnb_settings SET fnb_in_club_net=false WHERE club_id=c;
+  owner_report:=public.get_club_finance_summary(sale_at,end_at,c);
+  IF (owner_report#>>'{revenue,fnb}')::numeric IS DISTINCT FROM 0
+   OR (owner_report#>>'{cost,fnbCogs}')::numeric IS DISTINCT FROM 0
+   OR (owner_report->>'net')::numeric IS DISTINCT FROM 0
+  THEN RAISE EXCEPTION 'owner F&B disabled mismatch'; END IF;
+ END;
 END $test$;
 ROLLBACK;
