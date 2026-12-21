@@ -255,6 +255,9 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
                 :<p className="text-lg font-semibold tabular-nums">{formatVND(summary.cost.clubExpenses)}</p>}
               <p className="text-xs text-muted-foreground">Theo ngày phát sinh trong kỳ báo cáo. Đề nghị chưa ghi chi chưa cộng vào số này.</p>
             </div>
+            {expenseClubId&&!wholeWageMonth&&<Button variant="outline" asChild>
+              <Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,reportFrom:from,reportTo:to})}`}>Xem đúng kỳ báo cáo</Link>
+            </Button>}
             {expenseClubId&&<Button variant="outline" asChild><Link to={`/club/admin/expenses?${new URLSearchParams({club:expenseClubId,month:from.slice(0,7)})}`}>
               Sổ chi phí tháng {from.slice(0,7)}
             </Link></Button>}

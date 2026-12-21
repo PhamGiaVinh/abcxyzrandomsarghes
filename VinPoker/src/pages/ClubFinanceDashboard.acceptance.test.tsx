@@ -25,6 +25,7 @@ it('shows server operating expenses and opens the same club and stated ledger mo
  f.summary={revenue:{total:0,stakingFees:0,payoutFees:0,rake:0,serviceFee:0,fnb:0},cost:{payrollNet:0,fnbCogs:0,compCogs:0,clubExpenses:50000},net:-50000,statusTotals:{},unpaidTotal:0,reconciledTotal:0,aging:{d0_30:0,d31_60:0,d61_90:0,d90p:0},trend:[],perClub:[],perPeriod:[]};
  render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-test&from=2026-10-12&to=2026-10-12']}><ClubFinanceDashboard/></MemoryRouter>);
  const section=screen.getByRole('region',{name:'Chi phí vận hành đã ghi nhận'});expect(within(section).getByText(/50[.,]000/)).toBeTruthy();
+ expect(within(section).getByRole('link',{name:'Xem đúng kỳ báo cáo'}).getAttribute('href')).toBe('/club/admin/expenses?club=club-test&reportFrom=2026-10-12&reportTo=2026-10-12');
  expect(within(section).getByRole('link',{name:'Sổ chi phí tháng 2026-10'}).getAttribute('href')).toBe('/club/admin/expenses?club=club-test&month=2026-10');
  expect(within(section).getByText(/Đề nghị chưa ghi chi chưa cộng vào số này/)).toBeTruthy();
 });
