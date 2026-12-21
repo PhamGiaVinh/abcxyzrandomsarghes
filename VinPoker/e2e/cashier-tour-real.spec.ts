@@ -2126,13 +2126,13 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   phase='browser-history';
   const history=viewer.locator('details.lotus-actions:visible');
   await history.locator('summary').click();
-  const rows=history.locator('.street-grid button');
-  await expect(rows).toHaveCount(5);
+  const historyRows=history.locator('.street-grid button');
+  await expect(historyRows).toHaveCount(5);
   const seats=new Map<string,number>(payload.players.map((p:{playerId:string;seatNumber:number})=>[p.playerId,p.seatNumber]));
   const actions=[...payload.actions].sort((a,b)=>a.order-b.order);
   // Jump across the deal in both directions and distinguish the two folds by seat.
   for(const position of [4,0,3,1,2]){
-   const row=rows.nth(position),action=actions[position];
+   const row=historyRows.nth(position),action=actions[position];
    expect(seats.has(action.playerId)).toBe(true);
    await expect(row.locator('.street-person b')).toHaveText(String(seats.get(action.playerId)));
    await expect(row.locator('[data-move]')).toHaveAttribute('data-move',action.actionType);
@@ -2147,7 +2147,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   await slider.press('End');await verifyStep(7);
   await slider.press('Home');await verifyStep(0);evidence.keyboardSeek=true;
   await history.locator('summary').click();
-  await expect(rows.first()).toBeHidden();
+  await expect(historyRows.first()).toBeHidden();
   // Independent document loads under the same operational audience. No retry:
   // the first failed scoped response or missing rail fails the entire test.
   for(let iteration=1;iteration<5;iteration++){
