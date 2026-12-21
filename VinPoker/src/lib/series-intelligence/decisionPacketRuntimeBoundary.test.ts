@@ -37,9 +37,15 @@ describe("D2B private runtime boundary", () => {
       if (relative.endsWith(".test.ts") || relative.endsWith(".test.tsx")) continue;
       const source = readFileSync(join(ROOT, relative), "utf8");
       const normalized = relative.split("\\").join("/");
-      if (!normalized.endsWith("components/series-intelligence/DecisionRoomV1.tsx") && !normalized.endsWith("components/series-intelligence/ProspectiveResearchQueue.tsx") && !normalized.endsWith("lib/series-intelligence/decisionPacketRpc.ts") && !normalized.endsWith("lib/series-intelligence/useTrustedForecastHistory.ts")) {
+      if (!normalized.endsWith("components/series-intelligence/DecisionRoomV1.tsx") && !normalized.endsWith("components/series-intelligence/ProspectiveResearchQueue.tsx") && !normalized.endsWith("lib/series-intelligence/decisionPacketRpc.ts") && !normalized.endsWith("lib/series-intelligence/useTrustedForecastHistory.ts") && !normalized.endsWith("lib/series-intelligence/forecastEvaluationReadV1.ts")) {
         expect(source).not.toContain("decisionPacketRpc");
       }
     }
+  });
+  it("limits the evaluation reader to the existing named getter and table reads", () => {
+    const source = readFileSync(join(SI, "forecastEvaluationReadV1.ts"), "utf8");
+    expect(source).toContain('import { getDecisionEventState } from "./decisionPacketRpc"');
+    expect(source).not.toMatch(/createDecisionPacket|freezeDecisionPacket|recordEventActual|promoteNativeEventActual|reconcileEventActual/);
+    expect(source).not.toMatch(/\.(?:insert|update|delete|upsert|rpc)\s*\(/);
   });
 });
