@@ -112,6 +112,11 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const [openingCash, setOpeningCash] = useState("");
   const [countedCash, setCountedCash] = useState("");
   const [shift, setShift] = useState<Shift | null>(null);
+  useEffect(() => {
+    setOpeningCash("");
+    setCountedCash("");
+  }, [clubId, shift?.id]);
+
   const [closedShifts, setClosedShifts] = useState<Shift[]>([]);
   const [closedShiftId, setClosedShiftId] = useState<string | null>(null);
   const [closedShiftSummary, setClosedShiftSummary] = useState<ShiftSummary | null>(null);

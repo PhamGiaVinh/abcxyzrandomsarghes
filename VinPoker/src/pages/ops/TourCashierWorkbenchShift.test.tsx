@@ -124,6 +124,27 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it("keeps counted cash only while the same shift is open", async () => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    render(<TourCashierWorkbench />);
+    const input = () => screen.getByLabelText("Thực đếm khi chốt");
+    await screen.findByLabelText("Thực đếm khi chốt");
+    fireEvent.change(input(), { target: { value: "560000" } });
+    const refresh = async () => {
+      const before = mock.bootstrapSignals.length;
+      fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+      await waitFor(() => {
+        expect(mock.bootstrapSignals.length).toBeGreaterThan(before);
+        expect(mock.bootstrapSignals.at(-1)?.aborted).toBe(true);
+      });
+    };
+    await refresh();
+    expect(input()).toHaveValue("560000");
+    mock.openShift = { ...mock.openShift!, id: "shift-next" };
+    await refresh();
+    expect(input()).toHaveValue("");
+  });
+
   it.each([
     { action: "Mở ca", rpc: "cashier_open_shift_v1", field: "p_opening_cash", error: "Nhập tiền đầu ca hợp lệ." },
     { action: "Chốt ca", rpc: "cashier_close_shift_v1", field: "p_counted_cash", error: "Nhập số tiền thực đếm hợp lệ." },
