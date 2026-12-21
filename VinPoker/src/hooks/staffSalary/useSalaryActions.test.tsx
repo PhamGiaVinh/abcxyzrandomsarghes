@@ -72,6 +72,18 @@ it.skipIf(!process.env.VINPOKER_STAFF_NATIVE_ACTION_REPORT)('consumes the exact 
  const cases:[Action,string,unknown][]=[['chot','chot',undefined],['submit','submit',undefined],['reject','reject','LOCAL TEST reject'],['approve','approve',undefined],['markPaid','paid',{runId:s.paid.run_id,method:'cash'}],['approve','approveAgain',undefined],['submit','submitApproved',undefined],['markPaid','paidAgain',{runId:s.paid.run_id,method:'cash'}],['chot','chotAgain',undefined]];
  for(const [action,stage,arg] of cases){f.rpc.mockReset();f.success.mockClear();f.auth={...f.auth,user:{id:native.fixture.owner}};f.rpc.mockImplementation(fn=>Promise.resolve({data:fn==='get_staff_salary_report'?(stage==='paidAgain'?s.paidReport:s.beforePaid):s[stage],error:null}));const v=mount(native.fixture.club,s.saved.period_year,s.saved.period_month);await act(async()=>{await (v.result.current[action].mutateAsync as any)(arg);});expect(f.success).toHaveBeenCalledTimes(1);v.unmount();}
 });
+it('directs accounting to the stored receipt after a lost payment reply without retrying', async () => {
+  f.rpc.mockResolvedValueOnce({ data: saved, error: null })
+    .mockResolvedValueOnce({ data: null, error: { message: 'Bad Gateway' } });
+  const view = mount();
+  await act(async () => {
+    await expect(view.result.current.markPaid.mutateAsync({runId,method:'cash'})).rejects.toThrow();
+  });
+  expect(f.error).toHaveBeenCalledWith('Không nhận được xác nhận ghi chi. Kiểm tra phiếu trên bảng lương trước khi chi lại.');
+  expect(f.success).not.toHaveBeenCalled();
+  expect(f.rpc.mock.calls.map(([name]) => name)).toEqual(['get_staff_salary_report', 'mark_staff_salary_paid']);
+});
+
 it('re-reads an already paid FT run after an unknown payment outcome and a remount',async()=>{
  vi.useFakeTimers();let committed=false;let writes=0;
  f.rpc.mockImplementation(fn=>{
