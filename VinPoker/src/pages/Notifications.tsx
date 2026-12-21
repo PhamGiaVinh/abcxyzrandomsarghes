@@ -55,6 +55,7 @@ export default function Notifications() {
                   <span aria-hidden="true" className="text-2xl leading-none shrink-0">{ICON_FOR[n.type]}</span>
                   <span className="flex-1 min-w-0">
                     <span className={cn("block text-sm", !n.is_read && "font-semibold")}>{n.title}</span>
+                    {n.tournamentName && <span className="block text-sm font-medium break-words">{n.tournamentName}</span>}
                     <span className="block text-xs text-muted-foreground mt-0.5">{n.body}</span>
                     <span className="block text-[10px] text-muted-foreground mt-1">{timeAgo(n.created_at)}</span>
                   </span>
