@@ -458,3 +458,23 @@ it("reads the selected ticket entry on Floor without confirming it automatically
     Reflect.deleteProperty(v3, "resolveEntryArrival");
   }
 });
+
+it.each(["empty","seat","entry","player"])("retires stale fast bust after a roster refresh (%s)", async change => {
+  v3.fastBustEnabled = true;
+  const seat = { seatId: "seat-1", seatEntryId: "entry", seatNumber: 1, entryId: "entry", playerId: "player",
+    displayName: "Player", entryNo: 1, chipCount: 1000, integrityStatus: "valid", isActive: true };
+  const current = { ...table(1), controlMode: "tracker", seats: [seat] };
+  state.roster.mockResolvedValue({ ok: true, data: [current] });
+  const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+  fireEvent.click(await screen.findByTestId("floor-seat-row-1"));
+  fireEvent.click(screen.getByRole("button", { name: "Loại khỏi giải" }));
+  expect(await screen.findByRole("button", { name: "Xác nhận loại" })).toBeEnabled();
+  const replacement = { ...seat, seatId: change === "seat" ? "replacement" : seat.seatId,
+    seatEntryId: change === "entry" ? "new-entry" : seat.seatEntryId,
+    playerId: change === "player" ? "new-player" : seat.playerId };
+  state.roster.mockResolvedValue({ ok: true, data: [{ ...current, sessionRevision: 2, seats: change === "empty" ? [] : [replacement] }] });
+  view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={1} />);
+  await waitFor(() => expect(document.querySelector('[data-ops-action="floor.player.bust"]')).toBeNull());
+  expect(state.bust).not.toHaveBeenCalled();
+});
