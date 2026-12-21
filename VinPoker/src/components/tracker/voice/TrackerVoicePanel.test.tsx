@@ -363,7 +363,7 @@ describe("TrackerVoicePanel", () => {
     } finally {vi.unstubAllEnvs()}
   });
 
-  it("V3 fixes a blocked seat 4 fold by reading ghế số năm without tapping Edit", async()=>{
+  it.each(["ghế số năm fold.","5 fold","năm fold"])("V3 fixes a blocked seat 4 fold by reading %s without tapping Edit", async correction=>{
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
       const base=hookFixture();
@@ -377,7 +377,7 @@ describe("TrackerVoicePanel", () => {
       await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
       act(()=>provider.emit("seat 4 fold",{id:"wrong",final:true}));
       await screen.findByRole("button",{name:"Sửa lệnh"});
-      act(()=>provider.emit("ghế số năm fold.",{id:"fix",final:true}));
+      act(()=>provider.emit(correction,{id:"fix",final:true}));
       await screen.findByRole("button",{name:"Tiếp tục"});
       expect(validate).not.toHaveBeenCalled();
       act(()=>provider.emit("tiếp tục",{id:"go",final:true}));

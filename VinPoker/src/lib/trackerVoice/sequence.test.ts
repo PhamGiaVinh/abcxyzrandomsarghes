@@ -148,3 +148,12 @@ describe("Wrong-seat recovery",()=>{
     expect(q.items[0].problem).toBe("wrong seat");
   });
 });
+it("binds bare seats without taking a raise amount or board rank",()=>{
+  for(const raw of ["4 fold 5 fold 6 raise 500 7 call","bốn fold năm fold sáu raise 500 bảy call"]){
+    expect(splitSpeech(raw)).toEqual(["seat 4 fold","seat 5 fold","seat 6 raise 500","seat 7 call"].map(text=>({text})));
+  }
+  expect(splitSpeech("seat 4 fold 5 fold")).toEqual([{text:"seat 4 fold"},{text:"seat 5 fold"}]);
+  expect(splitSpeech("raise 500 call")).toEqual([{text:"raise 500"},{text:"call"}]);
+  expect(splitSpeech("turn 7 bích 5 check")).toEqual([{text:"turn 7 bích"},{text:"seat 5 check"}]);
+  expect(splitSpeech("6 raise 7 call")?.[0].problem).toBeTruthy();
+});
