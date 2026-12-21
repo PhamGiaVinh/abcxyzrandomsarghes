@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
 
 const mock = vi.hoisted(() => ({
+  receipt: vi.fn(),
   satelliteEnabled: false,
   rpc: vi.fn(),
   refundReadFn: vi.fn(),
@@ -79,7 +80,7 @@ vi.mock("@/lib/featureFlags", async (importOriginal) => ({
   OPS_TOUR_CASHIER_ENABLED: true,
   isCashierManualBankEnabled:()=>mock.manualBank,
 }));
-vi.mock("@/components/tournament/seat/SeatReceiptDialog", () => ({ SeatReceiptDialog: () => null }));
+vi.mock("@/components/tournament/seat/SeatReceiptDialog", () => ({ SeatReceiptDialog: ({ receipt }: { receipt: unknown }) => { mock.receipt(receipt); return null; } }));
 
 import TourCashierWorkbench from "./TourCashierWorkbench";
 const cashClub='e1120000-0000-4000-8000-000000000002',cashTour='e1120000-0000-4000-8000-000000000003',cashRegistration='e1120000-0000-4000-8000-000000000004';
@@ -229,7 +230,7 @@ describe("closed Cashier shift correction", () => {
       ?Promise.resolve({error:null,data:{ok:true,enabled:true,updated_at:'2026-10-20T00:00:00Z',counts:{counter:0,completed:2,waiting_seat:0,needs_review:0,total:2},rows:args.p_bucket==='all'
         ?['TEST-ENTRY-A','TEST-REENTRY-B'].map((reference,index)=>({id:`registration-${index}`,tournament_id:cashTour,status:'confirmed',player_name:'Same TEST player',
           phone:'TEST-contact',member_card_id:'TEST-card',reference_code:reference,total_pay:100000,received:100000,bucket:'completed',legacy_detail_missing:false,
-          receipt_code:`TEST-receipt-${index}`,table_number:30,seat_number:index+1})):[]}})
+          receipt_is_historical:false,receipt_code:`TEST-receipt-${index}`,table_number:30,seat_number:index+1})):[]}})
       :fallback(name,args));
     render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:'Tất cả · 2'}));
@@ -237,6 +238,11 @@ describe("closed Cashier shift correction", () => {
     const second=screen.getByRole('button',{name:/TEST-REENTRY-B/});
     expect(within(first).getByText(/Phiếu đã cấp: bàn 30, ghế 1/)).toBeInTheDocument();
     expect(within(second).getByText(/Phiếu đã cấp: bàn 30, ghế 2/)).toBeInTheDocument();
+    fireEvent.click(second);
+    fireEvent.click(await screen.findByRole('button',{name:'Xem / in lại phiếu'}));
+    expect(mock.receipt).toHaveBeenLastCalledWith(expect.objectContaining({
+      registrationId: 'registration-1', cashierScope: {clubId:cashClub,tournamentId:cashTour}, seatHistory: false,
+    }));
     expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
   });
   it('explicitly labels server-projected archived receipt seats as history',async()=>{
@@ -250,6 +256,11 @@ describe("closed Cashier shift correction", () => {
     render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:'Tất cả · 1'}));
     expect(await screen.findByText(/Phiếu lịch sử: bàn 31, ghế 9/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:/TEST-ARCHIVED/}));
+    fireEvent.click(await screen.findByRole('button',{name:'Xem / in lại phiếu'}));
+    expect(mock.receipt).toHaveBeenLastCalledWith(expect.objectContaining({
+      registrationId: cashRegistration, cashierScope: {clubId:cashClub,tournamentId:cashTour}, seatHistory: true,
+    }));
   });
 
   it('retains genuine permission denial after a successful scope read confirms no Cashier role',()=>{
@@ -415,6 +426,27 @@ describe("closed Cashier shift correction", () => {
     await act(async()=>{finish({data:{ok:true,status:'unknown',intent:calls[0][1].p_intent},error:null});});
     expect(a.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
     expect(b.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
+  });
+
+  it("keeps a rejected cash warning through the list refresh and clears it on the next selection", async () => {
+    prepareCash(async ({ p_intent }) => ({
+      data: { ok: true, status: "rejected", intent: p_intent, result: { ok: false, error: "registration_not_pending" } },
+      error: null,
+    }));
+    render(<TourCashierWorkbench />);
+    const row = () => screen.findByRole("button", { name: /TEST-CASH-PLAYER/ });
+    fireEvent.click(await row());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Ghi nhận tiền mặt" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Ghi nhận tiền mặt" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const next = await row();
+    const warning = screen.getByText(/Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
+    expect(warning).toBeVisible();
+    expect(warning).toHaveAttribute("role", "alert");
+    expect(screen.queryByText(/registration_not_pending|Đã xác minh khoản thu/)).not.toBeInTheDocument();
+    expect(mock.rpc.mock.calls.filter(([name]) => name === "resolve_cashier_cash_buyin_intent_v1")).toHaveLength(1);
+    fireEvent.click(next);
+    expect(warning).not.toBeInTheDocument();
   });
 
   it('ignores late payment success from the previous authenticated actor',async()=>{
