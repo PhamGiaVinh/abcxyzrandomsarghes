@@ -45,13 +45,14 @@ interface PtWage {
   hourly_rate_vnd?: number;
   accrued_minutes?: number;
   balance_vnd?: number;
+  reserved_through?: string | null;
   current_shift_open?: boolean;
   current_shift_start?: string | null;
   accrual_mode?: string | null;
   standby_accrual_enabled?: boolean;
   current_shift_cap_reached?: boolean;
   live_accrual_active?: boolean;
-  recent_payments?: Array<{ amount_vnd: number; paid_at: string; payment_method?: string | null }>;
+  recent_payments?: Array<{ id?: string; amount_vnd: number; paid_at: string; payment_method?: string | null }>;
 }
 interface FtPayslip {
   has_data?: boolean;
@@ -90,6 +91,7 @@ function partTimeEvidence(row: Record<string, unknown>): PtWage {
   if (!amountEvidence(row.hourly_rate_vnd) || row.hourly_rate_vnd < 0
     || !amountEvidence(row.balance_vnd) || row.balance_vnd < 0
     || !amountEvidence(row.accrued_minutes) || row.accrued_minutes < 0
+    || (row.reserved_through != null && !dateEvidence(row.reserved_through))
     || typeof row.current_shift_open !== 'boolean'
     || (row.current_shift_open && !dateEvidence(row.current_shift_start))
     || !Array.isArray(row.recent_payments) || !row.recent_payments.every(value => {
@@ -246,7 +248,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
             <span className="text-[12px] text-muted-foreground">Part-time · {Math.round(rate / 1000)}K/h</span>
           </div>
           <div className="text-center my-4">
-            <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("dealer.salary.unpaidBalance", "Số dư chưa thanh toán")}</div>
+            <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{t("dealer.salary.unfinalizedBalance", "Tạm tính chưa chốt")}</div>
             <div
               className="font-mono font-bold mt-1"
               style={{ color: GOLD, fontSize: 34 }}
@@ -264,7 +266,9 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
           </div>
           <div className="flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground mt-3">
             <Info className="w-3.5 h-3.5 shrink-0" />
-            <span>{accrual.note}</span>
+            <span>{pt.reserved_through
+              ? t("dealer.salary.reservedNote", "Số tiền này chưa bao gồm phiếu đã chốt đang chờ chi.")
+              : accrual.note}</span>
           </div>
           <div className="text-center text-[11px] font-medium text-muted-foreground mt-1">
             {accrual.label}
@@ -291,14 +295,26 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
           </div>
           {history.length === 0 ? (
             <div className="px-4 py-3 text-[12px] text-muted-foreground">{t("dealer.salary.noHistory", "Chưa có lịch sử thanh toán")}</div>
-          ) : history.map((h, i) => (
-            <div key={i} className="flex items-center justify-between px-4 py-3">
-              <span className="text-[13px] text-muted-foreground">
-                {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank" || h.payment_method === "bank_transfer" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : h.payment_method}` : ""}
-              </span>
-              <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
-            </div>
-          ))}
+          ) : (
+            <ul className="divide-y divide-border">
+              {history.map((h, i) => (
+                <li key={i} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] text-muted-foreground">
+                      {new Date(h.paid_at).toLocaleDateString("vi-VN")}{h.payment_method ? ` · ${h.payment_method === "bank" || h.payment_method === "bank_transfer" ? "Chuyển khoản" : h.payment_method === "cash" ? "Tiền mặt" : h.payment_method}` : ""}
+                    </span>
+                    <span className="font-mono text-[13px] font-bold text-foreground">{formatVND(h.amount_vnd)}</span>
+                  </div>
+                  {typeof h.id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(h.id) && (
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {t("dealer.salary.receiptId", "Mã chứng từ")}
+                      <span className="block select-all break-all font-mono text-foreground">{h.id}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
     );
