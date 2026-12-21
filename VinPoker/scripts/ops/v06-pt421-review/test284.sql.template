@@ -1,0 +1,7 @@
+BEGIN;SET LOCAL lock_timeout='3s';SET LOCAL statement_timeout='30s';
+DO $restore$DECLARE d text:=$canonical${{pre304}}
+$canonical$;BEGIN d:=replace(replace(d,chr(10),chr(13)||chr(10)),'PERFORM floor_private.fnb_cash_event_gate_v1((SELECT o.club_id FROM public.fnb_orders o WHERE o.id=p_order_id));'||chr(13)||chr(10),'PERFORM floor_private.fnb_cash_event_gate_v1((SELECT o.club_id FROM public.fnb_orders o WHERE o.id=p_order_id));'||chr(10));EXECUTE d;END $restore$;
+DO $$BEGIN IF md5(pg_get_functiondef('public.fnb_settle_bank_paid(uuid,uuid)'::regprocedure))<>'e882cbe4a609fb435b5f75d1e7ab0982' THEN RAISE EXCEPTION 'canonical_pre304_bank_core_mismatch';END IF;END $$;
+{{patch284}}
+{{post304}}
+DO $$BEGIN IF md5(pg_get_functiondef('public.settle_bank_transaction(uuid,boolean)'::regprocedure))<>'a168fe83773001f1f448e25ff2aab3ab'OR md5(pg_get_functiondef('public.fnb_settle_bank_paid(uuid,uuid)'::regprocedure))<>'4a91a85ea7f49e05d47a6b5e2ba20241'THEN RAISE EXCEPTION 'canonical284_post304_bank_postimage_mismatch';END IF;END $$;COMMIT;
