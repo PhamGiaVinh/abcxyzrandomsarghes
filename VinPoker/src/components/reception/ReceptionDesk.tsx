@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {redactRevokedIdentityDrafts} from './registrationIdentityIntent';
 import {useAuth} from '@/hooks/useAuth';
 import {supabase} from '@/integrations/supabase/client';
 import {Button} from '@/components/ui/button';
@@ -19,14 +20,14 @@ export default function ReceptionDesk({requestedClub}:{requestedClub?:string}){
  const {user,session,loading}=useAuth();
  if(loading)return <p role="status">Đang xác minh phiên đăng nhập…</p>;
  if(!user?.id||!session?.access_token)return <p role="alert">Đăng nhập để mở bàn Lễ tân.</p>;
- return <Desk key={JSON.stringify([user.id,session.access_token,requestedClub])} requestedClub={requestedClub}/>;
+ return <Desk key={JSON.stringify([user.id,session.access_token,requestedClub])} requestedClub={requestedClub} actor={user.id}/>;
 }
 async function readScope():Promise<Club[]>{
    const {data,error}=await waitForManualPlayerResponse(rpc('reception_club_scope_v1'));
    if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean')||new Set(data.map(c=>c.club_id)).size!==data.length)throw Error();
    return data;
 }
-function Desk({requestedClub}:{requestedClub?:string}){
+function Desk({requestedClub,actor}:{requestedClub?:string;actor:string}){
  const [clubs,setClubs]=useState<Club[]|null>(null),[club,setClub]=useState(''),[scopeError,setScopeError]=useState(false),[reload,setReload]=useState(0);
  const [term,setTerm]=useState(''),[hits,setHits]=useState<Member[]|null>(null),[more,setMore]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [registrations,setRegistrations]=useState<ReceptionRegistration[]|null>(null),[registrationMore,setRegistrationMore]=useState(false);
@@ -38,10 +39,11 @@ function Desk({requestedClub}:{requestedClub?:string}){
   void (async()=>{try{
    const {data,error}=await rpc('reception_club_scope_v1');
    if(error||!Array.isArray(data)||!data.every(c=>c&&typeof c.club_id==='string'&&typeof c.club_name==='string'&&typeof c.can_manage_staff==='boolean')||new Set(data.map(c=>c.club_id)).size!==data.length)throw Error();
+   if(active)await redactRevokedIdentityDrafts(actor,data.map(c=>c.club_id),()=>active);
    if(active){setClubs(data);setClub(requestedClub??data[0]?.club_id??'');}
   }catch{if(active)setScopeError(true);}})();
   return()=>{active=false;};
- },[reload,requestedClub]);
+ },[reload,requestedClub,actor]);
  // Keep unsaved work mounted but concealed until the server confirms the selected club.
  useEffect(()=>{
   if(!club||scopeError)return;
@@ -53,6 +55,8 @@ function Desk({requestedClub}:{requestedClub?:string}){
    if(document.hidden||!navigator.onLine)return;
    try{
     const allowed=await readScope();
+    if(current!==generation)return;
+    await redactRevokedIdentityDrafts(actor,allowed.map(c=>c.club_id),()=>current===generation);
     if(current!==generation)return;
     if(!allowed.some(c=>c.club_id===club))throw Error();
     setClubs(allowed);
@@ -76,7 +80,7 @@ function Desk({requestedClub}:{requestedClub?:string}){
    window.removeEventListener('focus',recheck);
    document.removeEventListener('visibilitychange',recheck);
   };
- },[club,scopeError]);
+ },[club,scopeError,actor]);
  // Changing the query invalidates results but a pending access denial must still close the desk.
  const queryVersion=useRef(0);
  const changeQuery=(value:string)=>{
