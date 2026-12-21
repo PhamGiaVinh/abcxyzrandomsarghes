@@ -2069,7 +2069,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
  const replayStarted=performance.now();
  const navigationSamplesMs:number[]=[];
  let replayPage:Page|undefined,uiState:Record<string,boolean|number>|null=null;
- const evidence={sourceHandVerified:false,anonymousHandVerified:false,crossTourDenied:false,actualBrowserRpc:false,sliderAdvanced:false,sliderRewound:false,anonymousStorage:true};
+ const evidence={sourceHandVerified:false,anonymousHandVerified:false,crossTourDenied:false,actualBrowserRpc:false,sliderAdvanced:false,sliderRewound:false,historySeeks:0,keyboardSeek:false,anonymousStorage:true};
  const report=()=>writeFileSync(process.env.LOCAL_OPERATIONS_LATENCY_REPORT!.replace(/\.json$/,'-public-replay-ui-http.json'),JSON.stringify({kind:'REAL_ANONYMOUS_PUBLIC_REPLAY_CANONICAL_RECORDED_HAND',sha:process.env.LOCAL_OPERATIONS_SOURCE_SHA,phase,evidence,anonymousHttpReads,pageErrorCount,navigationToReadyMs,navigationSamplesMs,replayHttp,replayResponseShapes,uiState,samples:navigationSamplesMs.length,requiredNavigations:5,qualification:false,limitations:'Five sequential real anonymous Chromium navigations through public HTTP for the preceding canonical five-action fold hand. No route interception/dev fixtures/derived-HUD activation. Verifies source identity,table/tour scoping and action scrubbing. Five navigations are a bounded repeatability probe,not p95 or1000DOM capacity. Does not qualify showdown,sidepots,HUD freeze or history-dot navigation. Diagnostics retain only known RPC names,HTTP status/SQLSTATE counters,fixed response-shape flags/counts and UI booleans/counts;no DOM text,payloads,URLs or credentials.'},null,2));
  let context:Awaited<ReturnType<typeof browser.newContext>>|undefined;
  try{
@@ -2104,7 +2104,7 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
   void publicResponse.catch(()=>{});
   phase='browser';const at=performance.now();
   await viewer.goto('/live/'+tour+'?handId='+hand.id+'&tableId='+hand.tournament_table_id+'&tab=hands');
-  const actual=await publicResponse;expect(actual.ok()).toBe(true);verify(await actual.json());evidence.actualBrowserRpc=true;
+  const actual=await publicResponse;expect(actual.ok()).toBe(true);const payload=await actual.json();verify(payload);evidence.actualBrowserRpc=true;
   const rail=viewer.getByTestId('replay-action-rail');await expect(rail).toBeVisible();navigationToReadyMs=performance.now()-at;navigationSamplesMs.push(navigationToReadyMs);
   const slider=rail.getByRole('slider',{name:'Tua lại ván'});
   // Hand 9023 has five recorded actions. Lotus also shows the deal and the single-pot result.
@@ -2123,6 +2123,31 @@ test('anonymous public replay reads the recorded hand through actual HTTP',async
    await verifyStep(index);
   }
   await rail.getByTitle('Về đầu',{exact:true}).click();await verifyStep(0);evidence.sliderRewound=true;
+  phase='browser-history';
+  const history=viewer.locator('details.lotus-actions:visible');
+  await history.locator('summary').click();
+  const rows=history.locator('.street-grid button');
+  await expect(rows).toHaveCount(5);
+  const seats=new Map<string,number>(payload.players.map((p:{playerId:string;seatNumber:number})=>[p.playerId,p.seatNumber]));
+  const actions=[...payload.actions].sort((a,b)=>a.order-b.order);
+  // Jump across the deal in both directions and distinguish the two folds by seat.
+  for(const position of [4,0,3,1,2]){
+   const row=rows.nth(position),action=actions[position];
+   expect(seats.has(action.playerId)).toBe(true);
+   await expect(row.locator('.street-person b')).toHaveText(String(seats.get(action.playerId)));
+   await expect(row.locator('[data-move]')).toHaveAttribute('data-move',action.actionType);
+   await row.click();
+   await verifyStep([1,2,3,5,6][position]);
+   await expect(row).toHaveAttribute('aria-current','step');
+   await expect(history.locator('[aria-current="step"]')).toHaveCount(1);
+   evidence.historySeeks++;
+  }
+  await slider.press('ArrowRight');await verifyStep(4);
+  await expect(history.locator('[aria-current="step"]')).toHaveCount(0);
+  await slider.press('End');await verifyStep(7);
+  await slider.press('Home');await verifyStep(0);evidence.keyboardSeek=true;
+  await history.locator('summary').click();
+  await expect(rows.first()).toBeHidden();
   // Independent document loads under the same operational audience. No retry:
   // the first failed scoped response or missing rail fails the entire test.
   for(let iteration=1;iteration<5;iteration++){
