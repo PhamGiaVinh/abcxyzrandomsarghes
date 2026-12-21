@@ -1,5 +1,5 @@
 import {beforeEach,describe,expect,it} from 'vitest';
-import {identityKey,readIdentityJournal,persistIdentityIntent,settleIdentityIntent,validateIdentityReceipt,validateIdentityPacket,type IdentityIntent} from './registrationIdentityIntent';
+import {redactIdentityJournal,resolveRedactedIdentity,identityKey,readIdentityJournal,persistIdentityIntent,settleIdentityIntent,validateIdentityReceipt,validateIdentityPacket,type IdentityIntent} from './registrationIdentityIntent';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const scope={actor:id(1),club:id(2),intent:id(3),player:id(4),backend:'https://identity.example.test'};
 const draft=():IdentityIntent=>({...scope,id:id(5),revision:0,cccd:'000000000001',note:'TEST note',reason:'TEST check',jpeg:null});
@@ -8,6 +8,25 @@ const receipt=()=>({state:'saved',id:id(6),actor_id:scope.actor,request_id:id(5)
  payload:{club_id:scope.club,intent_id:scope.intent,player_id:scope.player,request_id:id(5),expected_revision:0,cccd:'000000000001',note:'TEST note',reason:'TEST check',portrait:false},before:profile(),after:profile(1),created_at:'2026-12-09T00:00:00Z'});
 describe('private registration identity durable command',()=>{
  beforeEach(()=>localStorage.clear());
+ it('requires an exact authorized receipt before settling a redacted reference',()=>{
+  persistIdentityIntent(localStorage,draft());redactIdentityJournal(localStorage,scope);
+  const ref={...scope,id:id(5)};
+  expect(()=>persistIdentityIntent(localStorage,{...draft(),id:id(7)})).toThrow();
+  for(const key of ['actor_id','request_id','club_id','intent_id','player_id']){
+   expect(()=>resolveRedactedIdentity(localStorage,ref,{...receipt(),[key]:id(8)})).toThrow();
+   expect(readIdentityJournal(localStorage,scope)).toEqual({state:'redacted',intent:ref});
+  }
+  expect(resolveRedactedIdentity(localStorage,ref,receipt())?.state).toBe('saved');
+  expect(readIdentityJournal(localStorage,scope)).toEqual({state:'saved',intent:ref});
+ });
+ it('allows a new command only after the exact redacted request was checked and not found',()=>{
+  persistIdentityIntent(localStorage,draft());redactIdentityJournal(localStorage,scope);
+  expect(()=>resolveRedactedIdentity(localStorage,{...scope,id:id(9)},null)).toThrow();
+  expect(resolveRedactedIdentity(localStorage,{...scope,id:id(5)},null)).toBeNull();
+  expect(()=>persistIdentityIntent(localStorage,draft())).toThrow();
+  persistIdentityIntent(localStorage,{...draft(),id:id(9)});
+  expect(readIdentityJournal(localStorage,scope)?.intent.id).toBe(id(9));
+ });
  it('separates backend actor club original intent and player without a member or payment stage',()=>{
   const key=identityKey(scope);expect(key).not.toContain('access_token');
   for(const [field,value]of [['actor',id(11)],['club',id(12)],['intent',id(13)],['player',id(14)],['backend','https://other.example.test']])expect(identityKey({...scope,[field]:value})).not.toBe(key);
