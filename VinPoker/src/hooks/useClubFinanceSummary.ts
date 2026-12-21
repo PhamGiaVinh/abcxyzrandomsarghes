@@ -114,10 +114,12 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const receiptClubs=isFinanceReceiptRealtimeEnabled()&&state.context===context&&!state.error&&state.summary
     ? [...new Set(state.clubs.filter(c=>clubFilter==='all'||c.id===clubFilter).map(c=>c.id)
       .filter(id=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)))].sort().join(',') : '';
-  const suspended=useRef(false);
+  const cached=useRef(false);
   const reload=useCallback(async()=>{await load();},[load]);
   useEffect(()=>{
-    active.current=suspended.current?null:context;
+    const shouldPause=()=>cached.current||document.visibilityState==='hidden';
+    let paused=shouldPause();
+    active.current=paused?null:context;
 
     const start=()=>startLiveReportRefresh(reload,5000,receiptClubs?refresh=>{
       const channel=supabase.channel(`finance-receipts:${user?.id}:${financeSessionReadEpoch(session)}:${from}:${to}:${clubFilter}`);
@@ -127,28 +129,32 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
       channel.subscribe(status=>{if(status==='SUBSCRIBED')refresh();});
       return()=>{void supabase.removeChannel(channel);};
     }:undefined);
-    let stop=suspended.current?()=>{}:start();
-    const suspend=(event:PageTransitionEvent)=>{
-      if(!event.persisted) return;
-      suspended.current=true;
+    let stop=paused?()=>{}:start();
+    const syncVisibility=()=>{
+      if(paused===shouldPause())return;
+      paused=!paused;
       stop();
-      active.current=null;
+      stop=()=>{};
+      active.current=paused?null:context;
       generation.current++;
-      // Clear the report before the browser freezes the page for history navigation.
-      flushSync(()=>setState({context,loading:true,error:null,clubs:[],summary:null}));
+      if(paused){
+        // Retire the report before freezing or returning to a now-revoked session.
+        flushSync(()=>setState({context,loading:true,error:null,clubs:[],summary:null}));
+      }else{
+        stop=start();
+      }
+    };
+    const suspend=(event:PageTransitionEvent)=>{
+      if(event.persisted){cached.current=true;syncVisibility();}
     };
     const restore=(event:PageTransitionEvent)=>{
-      if(!event.persisted) return;
-      suspended.current=false;
-      stop();
-      active.current=context;
-      generation.current++;
-      setState({context,loading:true,error:null,clubs:[],summary:null});
-      stop=start();
+      if(event.persisted){cached.current=false;syncVisibility();}
     };
+    document.addEventListener('visibilitychange',syncVisibility);
     window.addEventListener('pagehide',suspend);
     window.addEventListener('pageshow',restore);
     return()=>{
+      document.removeEventListener('visibilitychange',syncVisibility);
       window.removeEventListener('pagehide',suspend);
       window.removeEventListener('pageshow',restore);
       stop();
