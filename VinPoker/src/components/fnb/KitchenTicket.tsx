@@ -15,7 +15,7 @@ const ageMins = (paidAt: string | null): number =>
  * xong" ships the whole order via `fnb_mark_shipped` (live, mig …0003). Realtime refetch is the source
  * of truth — when every line ships the order flips to `shipped` and drops off the board.
  */
-export function KitchenTicket({ order, onChanged, label }: { order: FnbOrder; onChanged: () => void; label?: string | null }) {
+export function KitchenTicket({ order, onChanged, onCancelled, label }: { order: FnbOrder; onChanged: () => void; onCancelled?: () => void; label?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 30000); return () => clearInterval(t); }, []);
@@ -27,6 +27,10 @@ export function KitchenTicket({ order, onChanged, label }: { order: FnbOrder; on
       const outcome = fnbOrderMutationOutcome(data, order.id);
       if (error || outcome.kind !== "confirmed") {
         toast.error(mapFnbError(error ?? (outcome.kind === "rejected" ? outcome.code : "FNB_MUTATION_UNKNOWN")));
+        if (!error && outcome.kind === "rejected" && outcome.code === "BAD_STATE" &&
+            data && typeof data === "object" && "status" in data && data.status === "cancelled") {
+          onCancelled?.();
+        }
         return;
       }
       onChanged();
