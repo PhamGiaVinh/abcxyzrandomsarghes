@@ -4,6 +4,11 @@ import {sessionReadEpoch} from '@/lib/sessionReadEpoch';
 import {isClubMediaPublicationEnabled} from '@/lib/featureFlags';
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 import {parseClubMediaScope} from './contract';
+const scopeReaders = new Set<(key:string, allowed:boolean)=>void>();
+// Share the active workspace check only with navigation for the same session.
+export function reportMediaNavigationScope(key:string, allowed:boolean) {
+ for(const receive of scopeReaders) receive(key,allowed);
+}
 /** Navigation affordance only. MediaCenter and every write recheck server authority. */
 export function useClubMediaNavigation(actorId:string|null,session:{access_token?:string}|null|undefined):boolean{
  const epoch=sessionReadEpoch(session),key=JSON.stringify([actorId,epoch]);
@@ -29,6 +34,13 @@ export function useClubMediaNavigation(actorId:string|null,session:{access_token
     if(pending===current)pending=undefined;
    }
   };
+  const receive=(actorKey:string,allowed:boolean)=>{
+   if(actorKey!==key || document.visibilityState==='hidden')return;
+   pending?.abort();
+   pending=undefined;
+   setSnapshot(previous=>previous?.key===key && previous.allowed===allowed ? previous : {key,allowed});
+  };
+  scopeReaders.add(receive);
   const revalidate=()=>{
    pending?.abort();
    pending=undefined;
@@ -41,6 +53,7 @@ export function useClubMediaNavigation(actorId:string|null,session:{access_token
   window.addEventListener('pageshow',restore);
   document.addEventListener('visibilitychange',revalidate);
   return()=>{
+   scopeReaders.delete(receive);
    pending?.abort();
    window.removeEventListener('focus',refresh);
    window.removeEventListener('pageshow',restore);
