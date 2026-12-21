@@ -1,6 +1,9 @@
 -- V06 mixed settlement. Run as a read-only catalog query before reviewing a target.
--- Any false value requires investigation. Even all true cannot prove delivery,
--- authorize a rollout or replace the runtime seat/receipt checks.
+-- Match checks to the deployed handler before classifying a release blocker.
+-- intent_route_service_only is required for the VINQ routing candidate. The
+-- verified sepay-reconcile v44 does not call that RPC. Recheck after any change
+-- to Edge source. Do not deploy routing v2 solely to satisfy the v44 check.
+-- Even all true cannot prove delivery, authorize a rollout or replace runtime tests.
 WITH floor_checks AS (
   SELECT EXISTS (
     SELECT FROM supabase_migrations.schema_migrations WHERE version = '20270128000013'
