@@ -557,6 +557,10 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       refresh();
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "";
+      if (name === "cashier_close_shift_v1" && code === "shift_already_closed") {
+        setError("Ca này đã được chốt. Bấm Làm mới để kiểm tra ca hiện tại trước khi nhập lại số tiền.");
+        return;
+      }
       setError(code === "verified_payment_history_required"
         ? "Chưa đối chiếu đủ khoản thu trong sổ giao dịch; không thể hoàn tự động. Cần đối soát riêng."
         : code === "active_seat_or_chips"

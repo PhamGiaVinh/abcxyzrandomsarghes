@@ -65,9 +65,6 @@ vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({
 }));
 vi.mock('react-router-dom',()=>({useSearchParams:()=>[new URLSearchParams(mock.search)]}));
 vi.mock('@/ops/auth/OpsAuthProvider',()=>({useOpsAuth:()=>mock.auth}));
-vi.mock("@/ops/opsMutations", () => ({
-  assertMutationOk: (data: unknown) => data,
-}));
 vi.mock("@/lib/featureFlags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/featureFlags")>(),
   OPS_TOUR_CASHIER_ENABLED: true,
@@ -122,6 +119,27 @@ describe("closed Cashier shift correction", () => {
       }, error: null });
       return Promise.resolve({ data: { ok: true }, error: null });
     });
+  });
+
+  it("guides a second cashier to refresh after the shift was closed", async () => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    const fallback = mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name: string, args: unknown) => name === "cashier_close_shift_v1"
+      ? Promise.resolve({ data: { ok: false, error: "shift_already_closed" }, error: null })
+      : fallback(name, args));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<TourCashierWorkbench />);
+      const close = await screen.findByRole("button", { name: "Chốt ca" });
+      await waitFor(() => expect(close).toBeEnabled());
+      fireEvent.change(screen.getByLabelText("Thực đếm khi chốt"), { target: { value: "123456" } });
+      fireEvent.click(close);
+      expect(await screen.findByText(/Ca này đã được chốt. Bấm Làm mới/)).toBeVisible();
+      expect(screen.queryByText("shift_already_closed")).not.toBeInTheDocument();
+      expect(mock.rpc.mock.calls.filter(([name]) => name === "cashier_close_shift_v1")).toHaveLength(1);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it("keeps counted cash only while the same shift is open", async () => {
