@@ -1,0 +1,15 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const read = action => fs.readFileSync(__dirname + '/../../../supabase/maintenance/fnb_payment_quote_managed_auth_api_' + action + '_v1.sql', 'utf8').replaceAll('\r\n', '\n')
+
+test('resume pins the managed HOLD catalog and changes only authenticated quote access', () => {
+  const hold = read('hold')
+  const resume = read('resume')
+  const guard = hold.split('\n').find(line => line.startsWith('DO $guard$'))
+  const body = resume.split('\n').filter(line => line && !line.startsWith('--'))
+  assert.deepEqual(body.slice(0, 3), ['BEGIN;', guard, 'GRANT EXECUTE ON FUNCTION public.fnb_get_payment_quote_v1(uuid),public.fnb_mark_quote_paid_v1(uuid,text) TO authenticated;'])
+  assert.equal(body.at(-1), 'COMMIT;')
+  assert.match(resume, /IS DISTINCT FROM \(role_name = 'authenticated'\)/)
+  assert.doesNotMatch(resume, /\b(UPDATE|DELETE|INSERT|ALTER|DROP|CREATE|REVOKE)\b/i)
+})
