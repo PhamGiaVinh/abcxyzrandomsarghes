@@ -281,10 +281,13 @@ export function useSalaryActions(
           ||matches.length!==1||!['locked','paid'].includes(matches[0].status??''))throw Error('Không xác minh được dòng lương đã duyệt trong CLB và kỳ đang chọn.');
         if(matches[0].employment_type==='part_time')throw Error('Bảng tháng PT chỉ tổng hợp khoản đã trả theo ngày, không chi trả lại từ đây.');
       }
+      const missingReply = fn === 'mark_staff_salary_paid'
+        ? 'Không nhận được xác nhận ghi chi. Kiểm tra phiếu trên bảng lương trước khi chi lại.'
+        : unknown;
       const {data,error}=await Promise.race([Promise.resolve(rpc(fn,args)),new Promise<never>((_,reject)=>{
-        timer=setTimeout(()=>reject(Error(unknown)),20_000);
+        timer=setTimeout(()=>reject(Error(missingReply)),20_000);
       })]);
-      assertContext();if(error)throw error;
+      assertContext();if(error)throw error instanceof Error ? error : Error(missingReply);
       if(data&&typeof data==='object'&&!Array.isArray(data)&&typeof data.error==='string'&&data.error.trim()){
         if(fn==='mark_staff_salary_paid'&&data.error==='STALE_SALARY_RUN')throw Error('Bản lương đã thay đổi. Bảng lương đang được tải lại; hãy đối chiếu trước khi ghi chi.');
         throw Error(data.detail??data.error);
