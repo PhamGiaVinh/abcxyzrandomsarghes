@@ -6,6 +6,7 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:{id:f.actor},session:{access_
 vi.mock('@/components/cashier/MemberHandoffPanel',()=>({default:({clubId,memberId,buyinIntentId,onUnavailable}:{clubId:string;memberId?:string;buyinIntentId?:string;onUnavailable?:()=>void})=><div><p>{buyinIntentId?`registration-handoff:${clubId}:${buyinIntentId}`:`handoff:${clubId}:${memberId}`}</p><button onClick={onUnavailable}>{buyinIntentId?'TEST registration handoff denied':'TEST member handoff denied'}</button></div>}));
 vi.mock('./ReceptionProfilePanel',()=>({default:({onUnavailable}:{onUnavailable:()=>void})=><button onClick={onUnavailable}>TEST profile denied</button>}));
 vi.mock('./ReceptionRegistrationIdentityPanel',()=>({default:({clubId,intentId,playerId,onUnavailable}:{clubId:string;intentId:string;playerId:string;onUnavailable?:()=>void})=><div><p>{`identity:${clubId}:${intentId}:${playerId}`}</p><button onClick={onUnavailable}>TEST identity handoff denied</button></div>}));
+import {persistIdentityIntent,readIdentityJournal} from './registrationIdentityIntent';
 import ReceptionDesk from './ReceptionDesk';
 const clubs=[{club_id:'a',club_name:'CLB A',can_manage_staff:false},{club_id:'b',club_name:'CLB B',can_manage_staff:false}];
 const hit={id:'m1',club_id:'a',full_name:'TEST Guest',member_card_id:'CARD-1',phone:'090TEST',cccd:'CCCD-TEST',avatar_url:'/linked.jpg'};
@@ -16,6 +17,33 @@ const waiting={source_kind:'v04_intent',source_id:'00000000-0000-4000-8000-00000
  stage:'waiting',intent_id:'00000000-0000-4000-8000-000000000011',registration_id:null,accepted:true,member_card_id:null};
 async function search(){await screen.findByRole('combobox');await act(async()=>{fireEvent.change(screen.getByLabelText('Tìm khách'),{target:{value:'TEST'}});fireEvent.click(screen.getByRole('button',{name:'Tìm khách'}));});}
 describe('reception desk scoped reads',()=>{
+ it.each(['revoked','retained','failed','reload'])('reconciles only this actor’s denied identity drafts on scope check (%s)',async mode=>{
+  const uuid=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+  const backend='https://reception.example.test',a=uuid(1),b=uuid(2);
+  const row={backend,actor:uuid(3),club:a,intent:uuid(4),player:uuid(5),id:uuid(6),cccd:'000000000077',note:'TEST',reason:'TEST',jpeg:null,revision:0};
+  const others=[{...row,club:b},{...row,actor:uuid(7)},{...row,backend:'https://other.example.test'}];
+  const prior=f.actor;f.actor=row.actor;vi.stubEnv('VITE_SUPABASE_URL',backend);
+  const locks=Object.getOwnPropertyDescriptor(navigator,'locks');
+  Object.defineProperty(navigator,'locks',{configurable:true,value:{request:async(_key:string,fn:()=>unknown)=>fn()}});
+  try{
+   localStorage.clear();localStorage.setItem('vinpoker:registration-identity:v1:broken','{}');
+   for(const item of [row,...others])persistIdentityIntent(localStorage,item);
+   const allowed=clubs.map((c,i)=>({...c,club_id:i?b:a}));
+   f.rpc.mockResolvedValueOnce({data:mode==='reload'?allowed.slice(1):allowed,error:null})
+    .mockResolvedValue(mode==='failed'?{error:Error()}:{data:mode==='retained'?allowed:allowed.slice(1),error:null});
+   render(<ReceptionDesk/>);await screen.findByRole('combobox');
+   if(mode!=='reload'){
+    fireEvent(window,new Event('offline'));
+    expect(readIdentityJournal(localStorage,row)?.state).toBe('pending');
+    await act(async()=>{fireEvent(window,new Event('online'));});
+   }
+   await waitFor(()=>expect(readIdentityJournal(localStorage,row)?.state).toBe(mode==='revoked'||mode==='reload'?'redacted':'pending'));
+   for(const item of others)expect(readIdentityJournal(localStorage,item)?.state).toBe('pending');
+  }finally{
+   localStorage.clear();f.actor=prior;vi.unstubAllEnvs();
+   if(locks)Object.defineProperty(navigator,'locks',locks);else Reflect.deleteProperty(navigator,'locks');
+  }
+ });
  it.each(['retained','revoked'])('keeps the desk private across offline and reconnect (%s)',async mode=>{
   let resolve!:(value:unknown)=>void;
   const stale=new Promise(done=>{resolve=done;});

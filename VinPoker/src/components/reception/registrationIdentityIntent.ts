@@ -16,9 +16,10 @@ const count=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0;
 const cccd=(v:unknown):v is string|null=>v===null||typeof v==='string'&&/^(\d{9}|\d{12})$/.test(v);
 const text=(v:unknown,max:number):v is string=>typeof v==='string'&&v===v.trim()&&v.length<=max;
 const check=(v:unknown)=>{if(!v)throw Error('REGISTRATION_IDENTITY_CONTRACT');};
+const identityPrefix='vinpoker:registration-identity:v1:';
 export function identityKey(s:IdentityScope):string{
  check([s.actor,s.club,s.intent,s.player].every(uuid));
- return 'vinpoker:registration-identity:v1:'+json([portraitBackend(s.backend),s.actor,s.club,s.intent,s.player]);
+ return identityPrefix+json([portraitBackend(s.backend),s.actor,s.club,s.intent,s.player]);
 }
 function reference(v:unknown,s:IdentityScope):IdentityReference{
  check(object(v));const r=v as IdentityReference;identityKey(s);
@@ -116,4 +117,25 @@ export function resolveRedactedIdentity(store:Store,ref:IdentityReference,raw:un
   check(date(r.cancelled_at)&&!r.can_retry);
  }
  write(store,ref,{state:r.state,intent:reference(ref,ref)});return r;
+}
+
+/** Only a successful full club-scope read can establish that access was withdrawn. */
+export async function redactRevokedIdentityDrafts(actor:string,clubs:string[],active:()=>boolean):Promise<void>{
+ if(!navigator.locks?.request||!uuid(actor)||!clubs.every(uuid))return;
+ const allowed=new Set(clubs);
+ const keys=Array.from({length:localStorage.length},(_,i)=>localStorage.key(i));
+ for(const key of keys){
+  if(!key?.startsWith(identityPrefix))continue;
+  let parts:unknown;
+  try{parts=JSON.parse(key.slice(identityPrefix.length));}catch{continue;}
+  if(!Array.isArray(parts)||parts.length!==5)continue;
+  const [backend,user,club,intent,player]=parts;
+  if(user!==actor||allowed.has(club)||![club,intent,player].every(uuid))continue;
+  if(backend!==portraitBackend(import.meta.env.VITE_SUPABASE_URL))continue;
+  const scope={backend,actor,club,intent,player};
+  if(identityKey(scope)!==key)continue;
+  await navigator.locks.request(key,()=>{
+   if(active())redactIdentityJournal(localStorage,scope);
+  });
+ }
 }
