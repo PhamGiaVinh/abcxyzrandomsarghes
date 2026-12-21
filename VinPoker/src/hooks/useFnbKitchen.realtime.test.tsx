@@ -11,8 +11,8 @@ vi.mock("./useAuth", () => ({ useAuth: () => ({ user: { id: "cook" }, session: n
 
 it.each(["whole order", "prepared line"])("refreshes a pending first read on cancellation of a %s", async kind => {
   const paid = { id: "old", status: "paid" };
-  const kept = { id: "kept", order_id: "old", status: "paid" };
-  const removed = { id: "removed", order_id: "old", status: "cancelled" };
+  const kept = { id: "kept", order_id: "old", line_status: "paid" };
+  const removed = { id: "removed", order_id: "old", line_status: "cancelled" };
   const partial = kind === "prepared line";
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const events = new Map<string, () => void>();
@@ -27,7 +27,7 @@ it.each(["whole order", "prepared line"])("refreshes a pending first read on can
   db.channel.mockReturnValue(channel);
   let finish!: () => void;
   const staleItems = new Promise(resolve => {
-    finish = () => resolve({ data: [{ order_id: "old", status: "paid" }] });
+    finish = () => resolve({ data: [{ order_id: "old", line_status: "paid" }] });
   });
   const orders = {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(),
