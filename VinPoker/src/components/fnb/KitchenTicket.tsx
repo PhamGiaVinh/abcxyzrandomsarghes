@@ -39,7 +39,7 @@ export function KitchenTicket({ order, onChanged, label }: { order: FnbOrder; on
 
   const mins = ageMins(order.paid_at);
   const ageColor = mins >= 15 ? "text-destructive" : mins >= 8 ? "text-warning" : "text-muted-foreground";
-  const hasUnshipped = order.items.some((i) => i.line_status !== "shipped");
+  const hasUnshipped = order.items.some((i) => i.line_status === "paid");
 
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:gap-[1vmin] sm:rounded-[1.4vmin] sm:p-[1.6vmin]">
@@ -56,12 +56,17 @@ export function KitchenTicket({ order, onChanged, label }: { order: FnbOrder; on
       <div className="flex flex-col gap-2 sm:gap-[0.7vmin]">
         {order.items.map((it) => {
           const shipped = it.line_status === "shipped";
+          const cancelled = it.line_status === "cancelled";
           return (
             <div key={it.id} className="flex items-center justify-between gap-3 sm:gap-[1vmin]">
-              <div className={`min-w-0 flex-1 break-words text-sm sm:text-[max(0.875rem,2vmin)] ${shipped ? "text-muted-foreground/50 line-through" : "text-foreground"}`}>
+              <div className={`min-w-0 flex-1 break-words text-sm sm:text-[max(0.875rem,2vmin)] ${shipped || cancelled ? "text-muted-foreground/50 line-through" : "text-foreground"}`}>
                 <span className="font-bold tabular-nums">{it.qty}×</span> {it.name_snapshot}
               </div>
-              {shipped ? (
+              {it.line_status !== "paid" && !shipped ? (
+                <span className="shrink-0 text-sm font-semibold text-destructive">
+                  {cancelled ? "Đã hủy" : "Cần đối chiếu"}
+                </span>
+              ) : shipped ? (
                 <Check className="h-5 w-5 shrink-0 text-success/60 sm:h-[2vmin] sm:w-[2vmin]" />
               ) : (
                 <button
