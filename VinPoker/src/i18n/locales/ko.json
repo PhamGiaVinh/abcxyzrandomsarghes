@@ -2393,6 +2393,8 @@
     "playersRemaining": "{{n}}명",
     "watchLive": "라이브 보기",
     "freeServicePromo": "🎉 이 토너먼트의 첫 {{n}}자리는 클럽 서비스 무료입니다. 지금 등록하세요!",
+    "viewSeatReceipt": "좌석표 보기",
+    "seatReceiptUnavailable": "좌석표를 확인할 수 없습니다. 다시 시도하거나 계산원에게 문의하세요.",
     "registeredCheckin": "등록 완료 · 체크인해 주세요",
     "receiptUnknown": "결제를 확인할 수 없습니다.",
     "retryReceipt": "영수증 다시 불러오기",

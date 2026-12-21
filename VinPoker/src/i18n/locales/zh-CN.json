@@ -2397,6 +2397,8 @@
     "playersRemaining": "{{n}} 名玩家",
     "watchLive": "观看直播",
     "freeServicePromo": "🎉 本场比赛前 {{n}} 个名额免俱乐部服务费。立即报名享优惠！",
+    "viewSeatReceipt": "查看座位凭证",
+    "seatReceiptUnavailable": "暂时无法验证座位凭证。请重试或联系收银员。",
     "registeredCheckin": "已报名 · 请前往签到",
     "receiptUnknown": "暂时无法核实付款状态。",
     "retryReceipt": "重新加载凭证",

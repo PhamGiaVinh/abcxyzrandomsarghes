@@ -215,4 +215,17 @@ describe("live buy-in receipt freshness", () => {
     }finally{view.unmount();}
   });
 
+  it("places only the newly verified seat in the player dialog description", async () => {
+    const receipt={registrationId:"reg",receiptCode:"CODE",qrValue:"CODE",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg",status:"confirmed",payment_state:"confirmed",tableNumber:3,seatNumber:7});
+    render(<SeatReceiptDialog open playerView receipt={receipt} onOpenChange={vi.fn()} />);
+    await waitFor(()=>expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Bàn 3 · Ghế 7"));
+  });
+  it("hides the player ticket when the second read reports a refund", async () => {
+    const receipt={registrationId:"reg",receiptCode:"CODE",qrValue:"CODE",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+    mocks.receipt.mockResolvedValue({...receipt,registration_id:"reg",status:"confirmed",payment_state:"refunded"});
+    render(<SeatReceiptDialog open playerView receipt={receipt} onOpenChange={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Bàn 1 · Ghế 2")).toBeNull();
+  });
 });
