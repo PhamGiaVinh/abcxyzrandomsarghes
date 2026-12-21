@@ -310,7 +310,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
         </TabsContent>
 
         <TabsContent value="paid" className="mt-4">
-          <OrdersTab clubId={activeClub} status="paid" canRefund={canPay} emptyText="Chưa có đơn đã thu.">
+          <OrdersTab clubId={activeClub} status="paid" canPay={canPay} emptyText="Chưa có đơn đã thu.">
             {(o) => (
               <>
               <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
@@ -394,8 +394,8 @@ function deliveryLabel(item: FnbOrder["items"][number]) {
   return "Cần đối chiếu";
 }
 
-function OrdersTab({ clubId, status, emptyText, children, canRefund = false }: {
-  canRefund?: boolean;
+function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
+  canPay?: boolean;
   clubId: string; status: "pending" | "paid"; emptyText: string;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
@@ -421,7 +421,8 @@ function OrdersTab({ clubId, status, emptyText, children, canRefund = false }: {
           {status === "paid" && (
             <dl className="space-y-1 text-xs text-muted-foreground">
               <div><dt>Mã đơn tra kho</dt><dd className="select-all break-all font-mono text-foreground">{o.id}</dd></div>
-              {o.payment_method === "bank_transfer" && o.reference_code?.trim() && (
+              {canPay && o.club_id === clubId && (o.status === "paid" || o.status === "shipped") &&
+                o.paid_at && o.is_comp === false && o.payment_method === "bank_transfer" && o.reference_code?.trim() && (
                 <div><dt>Mã chuyển khoản</dt><dd className="select-all break-all font-mono text-foreground">{o.reference_code}</dd></div>
               )}
             </dl>
@@ -435,7 +436,7 @@ function OrdersTab({ clubId, status, emptyText, children, canRefund = false }: {
                     {Number.isSafeInteger(it.unit_price_snapshot) && it.unit_price_snapshot >= 0 && (
                       <span className="block tabular-nums">Đơn giá {formatVND(it.unit_price_snapshot)}</span>
                     )}
-                    {canRefund && (it.line_status === "cancelled" ||
+                    {canPay && (it.line_status === "cancelled" ||
                       (o.status === "paid" && o.is_comp === false && it.line_status === "paid" &&
                         it.shipped_at === null && it.unit_price_snapshot > 0 &&
                         o.items.some(other => other.id !== it.id && ["paid", "shipped"].includes(other.line_status)))) && (
