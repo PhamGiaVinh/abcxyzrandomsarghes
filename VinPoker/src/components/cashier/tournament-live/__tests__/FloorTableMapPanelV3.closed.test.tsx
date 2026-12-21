@@ -432,3 +432,29 @@ it("distinguishes a failed seatable list from a verified empty list and retries"
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Mọi entry hợp lệ đã có ghế.")).toBeInTheDocument();
 });
+
+it("reads the selected ticket entry on Floor without confirming it automatically", async () => {
+  const { FEATURES } = await import("@/lib/featureFlags");
+  const arrival = vi.fn().mockResolvedValue({ ok: true, data: {
+    ok: true, tournament_id: "tour", entry_id: "ticket-entry", status: "not_found", attendance: null,
+  } });
+  const confirm = vi.fn();
+  const seat = { seatId: "seat-1", seatEntryId: "ticket-entry", seatNumber: 1, entryId: "ticket-entry",
+    playerId: "player", displayName: "Ticket", entryNo: 1, chipCount: 1000, integrityStatus: "valid", isActive: true };
+  state.roster.mockResolvedValue({ ok: true, data: [{ ...table(1), seats: [seat] }] });
+  Object.assign(v3, { getEntryArrival: arrival, resolveEntryArrival: confirm });
+  Object.assign(FEATURES, { floorEntryArrivalV1: true });
+  try {
+    render(<FloorTableMapPanelV3 tournament={{ ...tour("live"), club_id: "club" }} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+    fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+    fireEvent.click(await screen.findByTestId("floor-seat-row-1"));
+    await waitFor(() => expect(arrival).toHaveBeenCalledWith("tour", "ticket-entry", expect.any(AbortSignal)));
+    expect(await screen.findByRole("button", { name: "Xác nhận đã nhận ghế" })).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    Reflect.deleteProperty(FEATURES, "floorEntryArrivalV1");
+    Reflect.deleteProperty(v3, "getEntryArrival");
+    Reflect.deleteProperty(v3, "resolveEntryArrival");
+  }
+});
