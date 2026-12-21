@@ -8,7 +8,7 @@ export type IdentityIntent=IdentityReference&{revision:number;cccd:string|null;n
 export type IdentityProfile={club_id:string;intent_id:string;player_id:string;revision:number;cccd:string|null;note:string;portrait_id:string|null;updated_by:string|null;updated_at:string|null};
 export type IdentityReceipt={state:'saved'|'prepared'|'cancelled';actor_id:string;request_id:string;club_id:string;intent_id:string;player_id:string;payload:Record<string,unknown>;id?:string;before?:IdentityProfile;after?:IdentityProfile;created_at?:string;portrait_id?:string;expires_at?:string;cancelled_at?:string|null;can_retry?:boolean};
 export type IdentityPacket={club_id:string;intent_id:string;player_id:string;profile:IdentityProfile;events:IdentityReceipt[];has_more:boolean;next_cursor:{club_id:string;intent_id:string;created_at:string;id:string}|null};
-export type IdentityJournal={state:'pending';intent:IdentityIntent}|{state:'saved'|'cancelled'|'superseded';intent:IdentityReference};
+export type IdentityJournal={state:'pending';intent:IdentityIntent}|{state:'saved'|'cancelled'|'superseded'|'redacted'|'unrecorded';intent:IdentityReference};
 type Store=Pick<Storage,'getItem'|'setItem'>;
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const date=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v));
@@ -72,14 +72,14 @@ export function readIdentityJournal(store:Store,s:IdentityScope):IdentityJournal
  const raw=store.getItem(identityKey(s));if(raw===null)return null;const r:unknown=JSON.parse(raw);check(object(r));
  const row=r as IdentityJournal;check(Object.keys(row).length===2);
  if(row.state==='pending'){check(json(row.intent)===json(intent(row.intent,s)));return row;}
- check(row.state==='saved'||row.state==='cancelled'||row.state==='superseded');const ref=reference(row.intent,s);check(json(row.intent)===json(ref));return {state:row.state,intent:ref};
+ check(row.state==='saved'||row.state==='cancelled'||row.state==='superseded'||row.state==='redacted'||row.state==='unrecorded');const ref=reference(row.intent,s);check(json(row.intent)===json(ref));return {state:row.state,intent:ref};
 }
 function write(store:Store,s:IdentityScope,row:IdentityJournal){const key=identityKey(s),raw=json(row);store.setItem(key,raw);check(store.getItem(key)===raw);}
 /** Caller holds the exact identityKey Web Lock through write and receipt recovery. */
 export function persistIdentityIntent(store:Store,value:IdentityIntent):void{
  const clean=intent(value,value),prior=readIdentityJournal(store,value);check(json(clean)===json(value));
  if(prior?.state==='pending')check(json(prior.intent)===json(value));
- else if(prior)check(prior.intent.id!==value.id);
+ else if(prior)check(prior.state!=='redacted'&&prior.intent.id!==value.id);
  write(store,value,{state:'pending',intent:clean});
 }
 export function settleIdentityIntent(store:Store,value:IdentityIntent,packet:unknown):void{
@@ -93,4 +93,27 @@ export function supersedeIdentityIntent(store:Store,value:IdentityIntent,packet:
  const current=validateIdentityPacket(value,packet),prior=readIdentityJournal(store,value);
  check(receipt===null&&current.profile.revision>value.revision&&prior?.state==='pending'&&json(prior.intent)===json(value));
  write(store,value,{state:'superseded',intent:reference(value,value)});
+}
+
+/** Run with the scope lock held. A denied reader must not retain the identity capture. */
+export function redactIdentityJournal(store:Store,scope:IdentityScope):void{
+ const row=readIdentityJournal(store,scope);
+ if(row?.state==='pending')write(store,scope,{state:'redacted',intent:reference(row.intent,scope)});
+}
+
+/** No payload replay after redaction. Only the same authorized request can resolve the reference. */
+export function resolveRedactedIdentity(store:Store,ref:IdentityReference,raw:unknown):IdentityReceipt|null{
+ const row=readIdentityJournal(store,ref);
+ check(row?.state==='redacted'&&json(row.intent)===json(ref));
+ if(raw===null){write(store,ref,{state:'unrecorded',intent:reference(ref,ref)});return null;}
+ check(object(raw));const r=raw as IdentityReceipt;
+ check(r.actor_id===ref.actor&&r.request_id===ref.id&&r.club_id===ref.club&&r.intent_id===ref.intent&&r.player_id===ref.player);
+ if(r.state==='saved')saved(ref,r);
+ else{
+  check((r.state==='prepared'||r.state==='cancelled')&&r.portrait_id===ref.id&&date(r.expires_at)&&typeof r.can_retry==='boolean');
+  check(r.payload?.request_id===ref.id&&r.payload.club_id===ref.club&&r.payload.intent_id===ref.intent&&r.payload.player_id===ref.player&&r.payload.portrait===true);
+  if(r.state==='prepared'){check(r.cancelled_at===null);return r;}
+  check(date(r.cancelled_at)&&!r.can_retry);
+ }
+ write(store,ref,{state:r.state,intent:reference(ref,ref)});return r;
 }

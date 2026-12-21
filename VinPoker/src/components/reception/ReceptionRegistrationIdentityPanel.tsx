@@ -8,7 +8,7 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {preparePortrait} from '@/components/players/ClubPlayerPortrait';
 import {portraitBackend,portraitBase64,portraitBlob} from './receptionPortraitIntent';
-import {identityKey,identityPayload,readIdentityJournal,persistIdentityIntent,settleIdentityIntent,supersedeIdentityIntent,validateIdentityReceipt,validateIdentityPacket,type IdentityScope,type IdentityIntent,type IdentityPacket,type IdentityJournal,type IdentityReceipt} from './registrationIdentityIntent';
+import {redactIdentityJournal,resolveRedactedIdentity,identityKey,identityPayload,readIdentityJournal,persistIdentityIntent,settleIdentityIntent,supersedeIdentityIntent,validateIdentityReceipt,validateIdentityPacket,type IdentityScope,type IdentityIntent,type IdentityPacket,type IdentityJournal,type IdentityReceipt} from './registrationIdentityIntent';
 
 type Props={clubId:string;intentId:string;playerId:string;name:string;onUnavailable?:()=>void};
 type Request=PromiseLike<{data:unknown;error:unknown}>&{setHeader:(name:string,value:string)=>Request};
@@ -122,13 +122,34 @@ function Editor({clubId,intentId,playerId,name,actor,token,onUnavailable}:Props&
    if(!canLock){if(mode!=='read')throw Error('REGISTRATION_IDENTITY_LOCKS');await current();return;}
    await navigator.locks.request(key,{ifAvailable:true},async lock=>{
     if(!lock||!alive.current)throw Error('REGISTRATION_IDENTITY_LOCKED');
+    try{
     const stored=readIdentityJournal(localStorage,scope!);setJournal(stored);
+    if(stored?.state==='redacted'&&mode!=='save'){
+     if(mode==='retry')throw Error('REGISTRATION_IDENTITY_REDACTED');
+     await current();if(!alive.current)return;
+     const ref=stored.intent,params={...args,p_request_id:ref.id};
+     const raw=await call('get_reception_registration_identity_request_v1',params);
+     if(!alive.current)return;
+     let result=resolveRedactedIdentity(localStorage,ref,raw);
+     if(mode==='cancel'&&result?.state==='prepared'){
+      const reply=await call('cancel_reception_registration_identity_v1',params);
+      if(!alive.current)return;
+      if(reply===null)throw Error('REGISTRATION_IDENTITY_CANCEL_UNKNOWN');
+      result=resolveRedactedIdentity(localStorage,ref,reply);
+      if(!result||result.state==='prepared')throw Error('REGISTRATION_IDENTITY_CANCEL_UNKNOWN');
+     }
+     setReceipt(result);setJournal(readIdentityJournal(localStorage,scope!));
+     setMessage(result?.state==='prepared'?'Ảnh nháp đã được xóa khỏi thiết bị. Hủy yêu cầu đang chờ trước khi chọn ảnh mới.':
+      result?.state==='cancelled'?'Đã xác nhận hủy ảnh đang chờ.':result?.state==='saved'?'Đã xác nhận hồ sơ được lưu.':
+      'Máy chủ chưa ghi nhận yêu cầu cũ. Kiểm tra hồ sơ trước khi nhập lại.');
+     return;
+    }
     if(mode==='read'){
      if(stored?.state==='pending')await reconcile(stored.intent);else await current();
      return;
     }
     if(mode==='save'){
-     if(stored?.state==='pending'||!ready||!packet||jpeg!==null&&!consent)throw Error('REGISTRATION_IDENTITY_UNRESOLVED');
+     if(stored?.state==='pending'||stored?.state==='redacted'||!ready||!packet||jpeg!==null&&!consent)throw Error('REGISTRATION_IDENTITY_UNRESOLVED');
      const i:IdentityIntent={...scope!,id:crypto.randomUUID(),revision:packet.profile.revision,cccd:cccd.replace(/\s/g,'')||null,note:note.trim(),reason:reason.trim(),jpeg};
      persistIdentityIntent(localStorage,i);setJournal(readIdentityJournal(localStorage,scope!));setReceipt(null);await send(i);return;
     }
@@ -143,6 +164,13 @@ function Editor({clubId,intentId,playerId,name,actor,token,onUnavailable}:Props&
      if(!await terminal(i,cancelled))throw Error('REGISTRATION_IDENTITY_CANCEL_UNKNOWN');
     }else{
      if(r?.state==='prepared'&&!r.can_retry)throw Error('REGISTRATION_IDENTITY_CAPTURE_CHANGED');await send(i);
+    }
+    }catch(cause){
+     if(permissionDenied(cause)){
+      if(alive.current)setJournal(null);
+      try{redactIdentityJournal(localStorage,scope!);}catch{throw cause;}
+     }
+     throw cause;
     }
    });
   }catch(cause){
@@ -186,7 +214,9 @@ function Editor({clubId,intentId,playerId,name,actor,token,onUnavailable}:Props&
   {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
   {!canLock&&<p role="alert">Trình duyệt chưa hỗ trợ khóa lần lưu. Có thể xem hồ sơ; hãy dùng trình duyệt hỗ trợ để cập nhật.</p>}
   <Button type="button" variant="outline" disabled={busy} onClick={()=>void execute('read')}>Tải lại hồ sơ nhận diện</Button>
-  {pending?<div className="space-y-2 rounded-lg border border-border p-3">
+  {journal?.state==='redacted'&&receipt?.state==='prepared'?
+   <Button type="button" variant="outline" disabled={busy||!canLock} onClick={()=>void execute('cancel')}>Hủy ảnh đang chờ</Button>
+   :pending?<div className="space-y-2 rounded-lg border border-border p-3">
    <p role="status">Có lần lưu chưa rõ kết quả. Xác nhận trước khi sửa tiếp.</p>
    <div className="flex flex-wrap gap-2">
     <Button type="button" variant="outline" disabled={busy||!canLock} onClick={()=>void execute('read')}>Xác nhận lần lưu</Button>

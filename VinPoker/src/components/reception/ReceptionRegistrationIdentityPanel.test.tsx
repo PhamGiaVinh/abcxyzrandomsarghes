@@ -85,6 +85,27 @@ describe('registration private identity UI',()=>{
   const j=readIdentityJournal(localStorage,scope)!;expect(j.state).toBe('pending');expect(f.from).toHaveBeenCalledWith('reception-registration-identities');expect(f.upload.mock.calls[0][0]).toBe(j.intent.id+'.jpg');expect(f.upload.mock.calls[0][2].headers.Authorization).toBe('Bearer test-token-a');
   fireEvent.click(screen.getByRole('button',{name:'Hủy ảnh đang chờ'}));await screen.findByText('Đã xác nhận hủy ảnh đang chờ.');expect(readIdentityJournal(localStorage,scope)?.state).toBe('cancelled');expect(localStorage.getItem(identityKey(scope))).not.toContain('/9j/');expect(current.revision).toBe(0);
  });
+ it('drops a pending capture on denied retry and allows only exact cancellation after reauthorization',async()=>{
+  const view=render(<Panel {...props()}/>);await open();await details();
+  fireEvent.change(screen.getByLabelText('Chọn ảnh nhận diện'),{target:{files:[new File(['x'],'p.png',{type:'image/png'})]}});
+  await screen.findByAltText('Ảnh nhận diện xem trước');fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button',{name:'Lưu nhận diện'}));
+  const retry=await screen.findByRole('button',{name:'Gửi lại đúng yêu cầu'});
+  await waitFor(()=>expect(retry).toBeEnabled());
+  const key=identityKey(scope),requestId=readIdentityJournal(localStorage,scope)!.intent.id;
+  deny=true;fireEvent.click(retry);await screen.findByRole('alert');
+  expect(readIdentityJournal(localStorage,scope)).toEqual({state:'redacted',intent:{...scope,id:requestId}});
+  expect(localStorage.getItem(key)).not.toContain('000000000077');
+  expect(screen.queryByRole('img')).toBeNull();
+  view.unmount();deny=false;render(<Panel {...props()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Hồ sơ nhận diện'}));
+  const cancel=await screen.findByRole('button',{name:'Hủy ảnh đang chờ'});
+  await waitFor(()=>expect(cancel).toBeEnabled());
+  expect(screen.queryByRole('button',{name:'Gửi lại đúng yêu cầu'})).toBeNull();
+  fireEvent.click(cancel);await screen.findByText('Đã xác nhận hủy ảnh đang chờ.');
+  expect(readIdentityJournal(localStorage,scope)?.state).toBe('cancelled');
+  expect(f.upload).toHaveBeenCalledTimes(1);
+ });
  it('revokes authenticated blob URLs and clears private fields immediately after authority denial',async()=>{
   current={...current,revision:1,cccd:'000000000077',note:'TEST private',portrait_id:id(9),updated_by:id(1),updated_at:'2026-12-09T00:00:00Z'};const p=props();render(<Panel {...p}/>);await open();await screen.findByAltText('Ảnh nhận diện TEST Guest');expect(f.download.mock.calls[0][0]).toBe(backend+'/storage/v1/object/authenticated/reception-registration-identities/'+id(9)+'.jpg');expect(f.download.mock.calls[0][1]).toMatchObject({headers:{Authorization:'Bearer test-token-a'},cache:'no-store'});
   deny=true;fireEvent.click(screen.getByRole('button',{name:'Tải lại hồ sơ nhận diện'}));await screen.findByRole('alert');expect(screen.queryByRole('img')).toBeNull();expect(screen.queryByDisplayValue('000000000077')).toBeNull();expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test-private');expect(p.onUnavailable).toHaveBeenCalledTimes(1);
