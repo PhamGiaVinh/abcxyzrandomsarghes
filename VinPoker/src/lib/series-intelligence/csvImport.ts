@@ -49,17 +49,18 @@ export const SAMPLE_CSV_TEXT = [
 ].join("\n");
 
 /**
- * Parse a VND-style integer. '.' / ',' / spaces are treated as thousands separators (VND has no
- * cents in this domain), so "1.000.000" and "1,000,000" → 1000000. Empty → null. Unreadable → null.
+ * Parse a safe integer with optional sign and consistent thousands grouping.
+ * "1.000.000" and "1,000,000" →1000000. Never remove arbitrary characters
+ * or reinterpret a decimal/exponent as another integer. Empty/unreadable →null.
  */
 export function parseVnNumber(raw: string | undefined | null): number | null {
   if (raw == null) return null;
-  const cleaned = String(raw).trim();
+  const cleaned = String(raw).trim().replace(/[\u00a0\u202f]/g, " ");
   if (cleaned === "") return null;
-  const digits = cleaned.replace(/[^\d-]/g, ""); // keep only digits + leading minus
-  if (digits === "" || digits === "-") return null;
+  if (!/^-?\d+$/.test(cleaned) && !/^-?\d{1,3}([., ])\d{3}(?:\1\d{3})*$/.test(cleaned)) return null;
+  const digits = cleaned.replace(/[., ]/g, "");
   const n = Number(digits);
-  return Number.isFinite(n) ? n : null;
+  return Number.isSafeInteger(n) ? (n === 0 ? 0 : n) : null;
 }
 
 /**
@@ -188,7 +189,9 @@ export function parseSeriesCsv(text: string): CsvParseResult {
   const num = (cells: string[], col: string, rowNo: number): number | null => {
     const raw = cellAt(cells, col);
     if (raw === undefined) return null; // column not in file → missing (not an error)
-    const parsed = parseVnNumber(raw);
+    const value = parseVnNumber(raw);
+    // Every numeric Series column is a nonnegative amount or count.
+    const parsed = value !== null && value >= 0 ? value : null;
     if (raw.trim() !== "" && parsed === null) {
       errors.push({ row: rowNo, column: col, message: `Không đọc được số: "${raw.trim()}"` });
     }
