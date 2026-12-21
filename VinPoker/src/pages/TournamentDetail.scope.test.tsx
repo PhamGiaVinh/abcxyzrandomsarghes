@@ -108,6 +108,16 @@ function pendingRegistration(){
  h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'
   ?Promise.resolve({data:{id:'reg',status:'pending'},error:null}):normal(table,filters));
 }
+it.each([50000,0])('shows only outstanding server surplus while waiting for a seat (%s)',async unallocated=>{
+ pendingRegistration();
+ h.receipt.mockResolvedValue({...paid,funding:{intent_id:'intent',received:560000,applied:510000,unallocated,
+  returned_unallocated_amount:50000-unallocated,refunded_amount:0,net_received:510000+unallocated,net_applied:510000}});
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ const line=screen.queryByText(/tournamentRegister.fundingSurplus/);
+ if(unallocated)expect(line).toHaveTextContent(/50\.000\s*₫/);
+ else expect(line).toBeNull();
+});
 it('shows the server-paid waiting seat instead of offering a second payment for a pending row',async()=>{
  pendingRegistration();h.receipt.mockResolvedValue(paid);
  render(<TournamentDetail/>);

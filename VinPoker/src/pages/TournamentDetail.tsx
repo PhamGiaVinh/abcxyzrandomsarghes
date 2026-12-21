@@ -51,7 +51,7 @@ function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
 
 function PendingRegistrationAction({registrationId,onOpen}:{registrationId:string;onOpen:()=>void}) {
   const {t:tr}=useTranslation();
-  const [state,setState]=useState<'loading'|'queue'|'paid'|'confirmed'|'refunded'|'unknown'>('loading');
+  const [state,setState]=useState<'loading'|'queue'|{paid:true;unallocated:number}|'confirmed'|'refunded'|'unknown'>('loading');
   const generation=useRef(0);
   const verify=useCallback(async (openIfWaiting:boolean)=>{
     const request=++generation.current;
@@ -62,7 +62,7 @@ function PendingRegistrationAction({registrationId,onOpen}:{registrationId:strin
     if(receipt.payment_state==='refunded'||receipt.status==='refunded')return setState('refunded');
     if(receipt.status==='confirmed'&&receipt.payment_state==='confirmed')return setState('confirmed');
     if(receipt.status!=='pending')return setState('unknown');
-    if(receipt.payment_state==='paid_waiting_seat')return setState('paid');
+    if(receipt.payment_state==='paid_waiting_seat')return setState({paid:true,unallocated:receipt.funding?.unallocated??0});
     if(receipt.payment_state!=='partial'&&!isPendingRegistrationRequest(receipt))return setState('unknown');
     setState('queue');
     if(openIfWaiting)onOpen();
@@ -80,11 +80,18 @@ function PendingRegistrationAction({registrationId,onOpen}:{registrationId:strin
   if(state==='queue')return <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
     {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
   </Button>;
-  const label=state==='paid'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
+  const label=typeof state==='object'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
     :state==='confirmed'?tr('tournamentDetailPage.registeredCheckin')
     :state==='refunded'?tr('tournamentDetailPage.refunded','Đã hoàn tiền')
     :tr('tournamentDetailPage.verifying','Đang xác minh đăng ký');
-  return <Button disabled size="lg" className="w-full" variant="secondary">{label}</Button>;
+  return <>
+    {typeof state==='object'&&state.unallocated>0&&(
+      <p className="rounded-lg bg-card p-2 text-center text-sm font-medium">
+        {tr('tournamentRegister.fundingSurplus')}: {formatVND(state.unallocated)}
+      </p>
+    )}
+    <Button disabled size="lg" className="w-full" variant="secondary">{label}</Button>
+  </>;
 }
 
 const TournamentDetail = () => {
