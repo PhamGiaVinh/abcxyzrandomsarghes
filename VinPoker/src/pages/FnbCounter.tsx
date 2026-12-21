@@ -415,12 +415,23 @@ function OrdersTab({ clubId, status, emptyText, children }: {
             <div className="min-w-0 flex-1 text-sm font-semibold truncate" title={orderDisplayLabel(o, linkTargets)}>{orderDisplayLabel(o, linkTargets)}</div>
             <div className="font-mono font-semibold shrink-0">{formatVND(o.subtotal_vnd)}</div>
           </div>
+          {status === "paid" && (
+            <dl className="space-y-1 text-xs text-muted-foreground">
+              <div><dt>Mã đơn tra kho</dt><dd className="select-all break-all font-mono text-foreground">{o.id}</dd></div>
+              {o.payment_method === "bank_transfer" && o.reference_code?.trim() && (
+                <div><dt>Mã chuyển khoản</dt><dd className="select-all break-all font-mono text-foreground">{o.reference_code}</dd></div>
+              )}
+            </dl>
+          )}
           <div className="break-words text-xs text-muted-foreground">
             {status === "paid" && o.items.length > 0 ? (
               <ul className="space-y-1">
                 {o.items.map((it) => (
                   <li key={it.id}>
-                    {it.qty}× {it.name_snapshot} · {deliveryLabel(it)}
+                    <span>{it.qty}× {it.name_snapshot} · {deliveryLabel(it)}</span>
+                    {Number.isSafeInteger(it.unit_price_snapshot) && it.unit_price_snapshot >= 0 && (
+                      <span className="block tabular-nums">Đơn giá {formatVND(it.unit_price_snapshot)}</span>
+                    )}
                   </li>
                 ))}
               </ul>

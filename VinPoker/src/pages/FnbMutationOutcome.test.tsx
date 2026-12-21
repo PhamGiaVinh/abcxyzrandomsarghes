@@ -16,7 +16,7 @@ vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h
 vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[{...order,status:'pending'}],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({
- data:[h.partial ? {...order,subtotal_vnd:200000,items:[
+ data:[h.partial ? {...order,payment_method:"bank_transfer",reference_code:"FNB-TEST2618",subtotal_vnd:200000,items:[
    ...order.items,
    {...order.items[0],id:'line-two',name_snapshot:'TEST tea',line_status:'shipped',shipped_at:'2026-10-18T01:00:00Z'},
    {...order.items[0],id:'line-three',name_snapshot:'TEST mismatch',line_status:'paid',shipped_at:'2026-10-18T01:00:00Z'},
@@ -98,6 +98,9 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
    expect(screen.getByText('1× TEST coffee · Chưa bưng')).toBeVisible();
    expect(screen.getByText('1× TEST mismatch · Cần đối chiếu')).toBeVisible();
    expect(screen.getByText('1× TEST missing · Cần đối chiếu')).toBeVisible();
+   expect(screen.getByText(order.id)).toBeVisible();
+   expect(screen.getByText('FNB-TEST2618')).toBeVisible();
+   expect(screen.getAllByText(/Đơn giá.*50[., ]000/)).toHaveLength(4);
    expect(screen.getByRole('button',{name:'Huỷ toàn bộ đơn'})).toBeEnabled();
   } finally { h.partial=false; }
  });
@@ -105,6 +108,7 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
  h.rpc.mockResolvedValue({data:{error:'PARTIAL_RETURN_SNAPSHOT_UNAVAILABLE'},error:null});
  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
  fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+ expect(screen.queryByText('Mã chuyển khoản')).toBeNull();
  fireEvent.click(await screen.findByRole('button',{name:'Huỷ toàn bộ đơn'}));
  await waitFor(()=>expect(h.error).toHaveBeenCalledWith('Đơn cũ đã giao một phần nhưng thiếu dữ liệu nguyên liệu lúc thu tiền. Cần đối soát hàng trả trước khi huỷ; đơn chưa bị thay đổi.'));
  expect(h.success).not.toHaveBeenCalled();
