@@ -2854,6 +2854,8 @@
     "quoteUnverified": "Status could not be verified. Do not transfer using old details. Refresh or retry the same action.",
     "quoteNeedsReview": "This quote expired or requires review. Contact the cashier before paying.",
     "quoteRefunded": "A refund has been recorded. The remaining applied amount appears below.",
+    "quoteRakeWaived": "Rake waived",
+    "quoteRakeNotWaived": "Rake waiver not applied",
     "quoteApplied": "Net applied to buy-in",
     "quoteUnallocated": "Unallocated funds",
     "acceptQuote": "I accept this quote",

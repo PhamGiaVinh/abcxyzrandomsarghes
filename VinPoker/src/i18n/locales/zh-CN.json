@@ -2576,6 +2576,8 @@
     "quoteUnverified": "暂时无法确认状态。请勿按旧信息转账，请刷新或重试同一操作。",
     "quoteNeedsReview": "报价已过期或需要审核。付款前请联系收银员。",
     "quoteRefunded": "退款已记录。剩余已应用金额如下。",
+    "quoteRakeWaived": "已免除抽水",
+    "quoteRakeNotWaived": "未免除抽水",
     "quoteApplied": "买入净应用金额",
     "quoteUnallocated": "未分配款项",
     "acceptQuote": "我同意此报价",
