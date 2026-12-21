@@ -1,11 +1,18 @@
 # V06 PT421 C offline review
 
-From this directory run `node --test review.test.cjs` to verify the 20 Git inputs at HEAD.
-Run `node review.cjs <path-to-ee-bank284-source-order.sql> [new-local-review.json]`
-to include the isolated TEST fixture. Keep the optional output outside Git.
-The fixture is a composite used by the TEST harness. Obtain it from the local
-N2754 evidence owner and verify its SHA-256 against bundle.json. Never substitute
-migration 284 or use the fixture on a hosted database.
+From this directory run `node --test review.test.cjs` and
+`node review.cjs --from-git [new-local-review.json]`. All 21 artifacts can be
+verified from a checkout at HEAD. Keep optional output outside Git.
+To compare an archived original, replace `--from-git` with the path to
+`ee-bank284-source-order.sql`. Its archived digest remains in `externalTEST`.
+
+The TEST transaction takes the bank function from the 304 rollback source,
+wraps the 284 patch and restores the forward 304 function. The template
+preserves the original mixed line endings in the reconstructed function via
+SQL and retains the original catalog checks. The three inputs and final bytes
+are pinned. This reproduces a disposable database fixture only. The archived
+harness checked its database and parent before running it. Those checks are
+outside the fixture. Never execute this transaction on a hosted database.
 
 The manifest covers the F&B segment starting at 228 on the prepared N2752
 baseline. It excludes earlier PT421 C setup, synthetic orders and browser data.
