@@ -478,3 +478,70 @@ it.each(["empty","seat","entry","player"])("retires stale fast bust after a rost
   await waitFor(() => expect(document.querySelector('[data-ops-action="floor.player.bust"]')).toBeNull());
   expect(state.bust).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("keeps the requested roster when a newer authorized background read supersedes the entry read (fast bust %s)", async (fastBust) => {
+  v3.fastBustEnabled = fastBust;
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  const card = await screen.findByTestId("floor-table-roster-card");
+  let finishEntry!: (value: unknown) => void;
+  state.roster.mockImplementationOnce(() => new Promise(resolve => { finishEntry = resolve; }));
+  fireEvent.click(card);
+  await waitFor(() => expect(state.roster).toHaveBeenCalledTimes(2));
+  act(() => live.channels[0].status?.("SUBSCRIBED"));
+  await waitFor(() => expect(state.roster).toHaveBeenCalledTimes(3));
+  await act(async () => { finishEntry({ ok: true, data: [table(2)] }); });
+  expect(await screen.findByTestId("floor-seat-row-1")).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Bàn 2,/ })).not.toBeInTheDocument();
+  expect(state.bust).not.toHaveBeenCalled();
+  expect(state.close).not.toHaveBeenCalled();
+});
+
+it.each(["actor", "session"])("retires a pending roster opening when the %s changes", async (changed) => {
+  v3.fastBustEnabled = true;
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  let finishEntry!: (value: unknown) => void;
+  const card = await screen.findByTestId("floor-table-roster-card");
+  state.roster.mockImplementationOnce(() => new Promise(resolve => { finishEntry = resolve; }));
+  fireEvent.click(card);
+  await waitFor(() => expect(state.roster).toHaveBeenCalledTimes(2));
+  view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId={changed === "actor" ? "other" : "floor"} sessionEpoch={changed === "session" ? 2 : 1} refreshTrigger={0} />);
+  await waitFor(() => expect(state.roster).toHaveBeenCalledTimes(3));
+  await act(async () => { finishEntry({ ok: true, data: [table(1)] }); });
+  expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
+  expect(state.bust).not.toHaveBeenCalled();
+});
+
+it("discards a pending roster opening when its table disappears from the verified snapshot", async () => {
+  v3.fastBustEnabled = true;
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  let finishEntry!: (value: unknown) => void;
+  const card = await screen.findByTestId("floor-table-roster-card");
+  state.roster.mockImplementationOnce(() => new Promise(resolve => { finishEntry = resolve; }));
+  fireEvent.click(card);
+  state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
+  act(() => live.channels[0].status?.("SUBSCRIBED"));
+  await screen.findByRole("button", { name: /Bàn 2, 0\/9 ghế/ });
+  await act(async () => { finishEntry({ ok: true, data: [table(1)] }); });
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={1} />);
+  await screen.findByRole("button", { name: /Bàn 1, 0\/9 ghế/ });
+  expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
+});
+
+it("does not reopen a denied table selection on a later successful refresh", async () => {
+  v3.fastBustEnabled = true;
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  const view = render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  const card = await screen.findByTestId("floor-table-roster-card");
+  state.roster.mockResolvedValueOnce({ ok: false, error: "actor_not_allowed" });
+  await act(async () => { fireEvent.click(card); });
+  expect(state.roster).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    view.rerender(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={1} />);
+  });
+  expect(state.roster).toHaveBeenCalledTimes(3);
+  expect(screen.queryByTestId("floor-seat-row-1")).not.toBeInTheDocument();
+});
