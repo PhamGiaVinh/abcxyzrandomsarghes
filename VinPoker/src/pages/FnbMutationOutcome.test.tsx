@@ -3,7 +3,9 @@ import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({partial:false,canPay:true,rpc:vi.fn(),success:vi.fn(),error:vi.fn(),changed:vi.fn(),session:{access_token:'TEST_CREDENTIAL_A'},actor:'10000000-0000-4000-8000-000000000001',club:'20000000-0000-4000-8000-000000000001'}));
+const h=vi.hoisted(()=>({canPay:true,rpc:vi.fn(),success:vi.fn(),error:vi.fn(),changed:vi.fn(),session:{access_token:'TEST_CREDENTIAL_A'},actor:'10000000-0000-4000-8000-000000000001',club:'20000000-0000-4000-8000-000000000001'}));
+const paidAt='2026-10-18T00:30:00Z';
+let partialPayment:{paid_at:string|null;is_comp:boolean|undefined}|null=null;
 const order={id:'50000000-0000-4000-8000-000000000001',club_id:'20000000-0000-4000-8000-000000000001',status:'paid' as const,source:'table',table_label:'TEST',customer_name:null,note:null,
  subtotal_vnd:50000,cogs_vnd:0,created_at:'2026-10-18T00:00:00Z',paid_at:null,table_ref:null,guest_seat:null,payment_method:'cash',
  items:[{id:'line-test',order_id:'order-test',menu_item_id:'menu-test',name_snapshot:'TEST coffee',qty:1,unit_price_snapshot:50000,shipped_at:null,line_status:'paid' as const}]};
@@ -16,7 +18,7 @@ vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({loading:false,clubs:[{id:h
 vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:[{...order,status:'pending'}],isLoading:false,isError:false,refetch:vi.fn()})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:()=>({
- data:[h.partial ? {...order,payment_method:"bank_transfer",reference_code:"FNB-TEST2618",subtotal_vnd:200000,items:[
+ data:[partialPayment ? {...order,...partialPayment,payment_method:"bank_transfer",reference_code:"FNB-TEST2618",subtotal_vnd:200000,items:[
    ...order.items,
    {...order.items[0],id:'line-two',name_snapshot:'TEST tea',line_status:'shipped',shipped_at:'2026-10-18T01:00:00Z'},
    {...order.items[0],id:'line-three',name_snapshot:'TEST mismatch',line_status:'paid',shipped_at:'2026-10-18T01:00:00Z'},
@@ -89,8 +91,22 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
   await waitFor(()=>expect(h.rpc).toHaveBeenCalledWith('fnb_get_create_receipt_v1',expect.any(Object)));
   expect(h.rpc).toHaveBeenCalledTimes(1);
  });
+ it.each([
+  {paid_at:null,is_comp:false},
+  {paid_at:paidAt,is_comp:true},
+  {paid_at:paidAt,is_comp:undefined},
+ ])('hides the transfer reference without a verified non-comp payment %j',async payment=>{
+  partialPayment=payment;
+  try {
+   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+   fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+   expect(await screen.findByText(order.id)).toBeVisible();
+   expect(screen.queryByText('Mã chuyển khoản')).toBeNull();
+   expect(screen.queryByText('FNB-TEST2618')).toBeNull();
+  } finally { partialPayment=null; }
+ });
  it('distinguishes shipped items from open items and identifies whole-order cancellation',async()=>{
-  h.partial=true;
+  partialPayment={paid_at:paidAt,is_comp:false};
   try {
    render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
    fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
@@ -102,7 +118,7 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
    expect(screen.getByText('FNB-TEST2618')).toBeVisible();
    expect(screen.getAllByText(/Đơn giá.*50[., ]000/)).toHaveLength(4);
    expect(screen.getByRole('button',{name:'Huỷ toàn bộ đơn'})).toBeEnabled();
-  } finally { h.partial=false; }
+  } finally { partialPayment=null; }
  });
  it('explains a legacy partial-return refusal without claiming the order was cancelled',async()=>{
  h.rpc.mockResolvedValue({data:{error:'PARTIAL_RETURN_SNAPSHOT_UNAVAILABLE'},error:null});
