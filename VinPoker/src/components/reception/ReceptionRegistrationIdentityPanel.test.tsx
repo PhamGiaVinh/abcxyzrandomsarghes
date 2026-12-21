@@ -40,6 +40,33 @@ describe('registration private identity UI',()=>{
   });
   f.upload.mockResolvedValue({data:null,error:{code:'NETWORK'}});
  });
+ it.each([true,false])('rechecks a revision conflict without replaying the change (newer=%s)',async newer=>{
+  const original=f.rpc.getMockImplementation()!;
+  f.rpc.mockImplementation((name,args)=>{
+   if(name==='save_reception_registration_identity_v1'){
+    if(newer)current={...current,revision:1,cccd:'000000000088',updated_by:id(8),updated_at:'2026-12-09T00:02:00Z'};
+    return response(null,{code:'PT409',message:'registration_identity_revision_changed'});
+   }
+   return original(name,args);
+  });
+  const view=render(<Panel {...props()}/>);await open();await details();
+  fireEvent.click(screen.getByRole('button',{name:'Lưu nhận diện'}));
+  await waitFor(()=>expect(f.rpc.mock.calls.some(c=>c[0]==='get_reception_registration_identity_request_v1')).toBe(true));
+  if(newer){
+   await screen.findByText(/Hồ sơ đã thay đổi/);
+   expect(screen.getByLabelText('CCCD của yêu cầu')).toHaveValue('000000000088');
+   expect(screen.getByLabelText('Lý do cập nhật nhận diện')).toHaveValue('');
+   expect(readIdentityJournal(localStorage,scope)?.state).toBe('superseded');
+   expect(localStorage.getItem(identityKey(scope))).not.toContain('000000000077');
+  }else{
+   expect(readIdentityJournal(localStorage,scope)?.state).toBe('pending');
+   expect(screen.queryByLabelText('CCCD của yêu cầu')).not.toBeInTheDocument();
+   view.unmount();current={...current,revision:1,cccd:'000000000088',updated_by:id(8),updated_at:'2026-12-09T00:02:00Z'};
+   render(<Panel {...props()}/>);await open();
+   expect(screen.getByLabelText('CCCD của yêu cầu')).toHaveValue('000000000088');
+  }
+  expect(f.rpc.mock.calls.filter(c=>c[0]==='save_reception_registration_identity_v1')).toHaveLength(1);
+ });
  it('is lazy and submits exact original-intent details once with a durable command before transport',async()=>{
   const original=f.rpc.getMockImplementation()!;f.rpc.mockImplementation((name,args)=>{if(name==='save_reception_registration_identity_v1'){const j=readIdentityJournal(localStorage,scope);expect(j?.state).toBe('pending');expect(j?.intent.id).toBe(args.p_request_id);}return original(name,args);});
   render(<Panel {...props()}/>);expect(f.rpc).not.toHaveBeenCalled();await open();await details();
@@ -57,6 +84,27 @@ describe('registration private identity UI',()=>{
   render(<Panel {...props()}/>);await open();await details();fireEvent.change(screen.getByLabelText('Chọn ảnh nhận diện'),{target:{files:[new File(['x'],'p.png',{type:'image/png'})]}});await screen.findByAltText('Ảnh nhận diện xem trước');fireEvent.click(screen.getByRole('checkbox'));fireEvent.click(screen.getByRole('button',{name:'Lưu nhận diện'}));await screen.findByRole('button',{name:'Hủy ảnh đang chờ'});
   const j=readIdentityJournal(localStorage,scope)!;expect(j.state).toBe('pending');expect(f.from).toHaveBeenCalledWith('reception-registration-identities');expect(f.upload.mock.calls[0][0]).toBe(j.intent.id+'.jpg');expect(f.upload.mock.calls[0][2].headers.Authorization).toBe('Bearer test-token-a');
   fireEvent.click(screen.getByRole('button',{name:'Hủy ảnh đang chờ'}));await screen.findByText('Đã xác nhận hủy ảnh đang chờ.');expect(readIdentityJournal(localStorage,scope)?.state).toBe('cancelled');expect(localStorage.getItem(identityKey(scope))).not.toContain('/9j/');expect(current.revision).toBe(0);
+ });
+ it('drops a pending capture on denied retry and allows only exact cancellation after reauthorization',async()=>{
+  const view=render(<Panel {...props()}/>);await open();await details();
+  fireEvent.change(screen.getByLabelText('Chọn ảnh nhận diện'),{target:{files:[new File(['x'],'p.png',{type:'image/png'})]}});
+  await screen.findByAltText('Ảnh nhận diện xem trước');fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button',{name:'Lưu nhận diện'}));
+  const retry=await screen.findByRole('button',{name:'Gửi lại đúng yêu cầu'});
+  await waitFor(()=>expect(retry).toBeEnabled());
+  const key=identityKey(scope),requestId=readIdentityJournal(localStorage,scope)!.intent.id;
+  deny=true;fireEvent.click(retry);await screen.findByRole('alert');
+  expect(readIdentityJournal(localStorage,scope)).toEqual({state:'redacted',intent:{...scope,id:requestId}});
+  expect(localStorage.getItem(key)).not.toContain('000000000077');
+  expect(screen.queryByRole('img')).toBeNull();
+  view.unmount();deny=false;render(<Panel {...props()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Hồ sơ nhận diện'}));
+  const cancel=await screen.findByRole('button',{name:'Hủy ảnh đang chờ'});
+  await waitFor(()=>expect(cancel).toBeEnabled());
+  expect(screen.queryByRole('button',{name:'Gửi lại đúng yêu cầu'})).toBeNull();
+  fireEvent.click(cancel);await screen.findByText('Đã xác nhận hủy ảnh đang chờ.');
+  expect(readIdentityJournal(localStorage,scope)?.state).toBe('cancelled');
+  expect(f.upload).toHaveBeenCalledTimes(1);
  });
  it('revokes authenticated blob URLs and clears private fields immediately after authority denial',async()=>{
   current={...current,revision:1,cccd:'000000000077',note:'TEST private',portrait_id:id(9),updated_by:id(1),updated_at:'2026-12-09T00:00:00Z'};const p=props();render(<Panel {...p}/>);await open();await screen.findByAltText('Ảnh nhận diện TEST Guest');expect(f.download.mock.calls[0][0]).toBe(backend+'/storage/v1/object/authenticated/reception-registration-identities/'+id(9)+'.jpg');expect(f.download.mock.calls[0][1]).toMatchObject({headers:{Authorization:'Bearer test-token-a'},cache:'no-store'});
