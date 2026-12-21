@@ -33,3 +33,15 @@ it('per-copy confirmation and audit recovery do not open any popup',()=>{
 it('unmount closes an empty popup and a retired callback cannot print',async()=>{
  const {win}=popup();let done!:(value:unknown)=>void;h.value!.start=vi.fn((_draft,native)=>new Promise<boolean>(resolve=>{done=()=>{void native(job).catch(()=>{});resolve(false)}}));const view=mount();fireEvent.click(screen.getByRole('button',{name:'Tạo lượt in & in 4 liên'}));view.unmount();await act(async()=>done(null));expect(win.close).toHaveBeenCalled();expect(win.print).not.toHaveBeenCalled();
 });
+it('describes each reprint choice from the original job after the outlet changes its printers',()=>{
+ h.value!.current={job:{...job,id:'child',originalJobId:job.id,copyNumbers:[3]},events:[]};
+ h.value!.history=[h.value!.current,{job,events:[]}];
+ const copies=job.copies.slice(0,3).map(c=>({...c,name:'Mới',destination:'Quầy mới',printer_label:'NEW'}));
+ render(<FnbAuditedPrintPanel scope={scope} config={{revision:2,copies}}/>);
+ expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+ for(const n of [1,2,3,4]){
+  const input=screen.getByRole('checkbox',{name:'In lại liên '+n});
+  expect(input).toHaveAccessibleDescription('FROZEN '+n+' · Nơi nhận: Bếp '+n+' · Máy in dự kiến: P'+n);
+ }
+ expect(h.value!.start).not.toHaveBeenCalled();
+});

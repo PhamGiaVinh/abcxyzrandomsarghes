@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {flushSync} from 'react-dom';
 import {useTranslation} from 'react-i18next';
 import {Button} from '@/components/ui/button';
@@ -10,6 +10,7 @@ import {FnbReceiptSheet,RECEIPT_CSS} from './FnbReceiptSheet';
 export function FnbAuditedPrintPanel({scope,config}:{scope:PrintScope;config:{revision:number;copies:FnbPrintCopy[]}|null}){
  const {t,i18n}=useTranslation(),jobs=useFnbPrintJobs(scope);
  const [selected,setSelected]=useState<number[]>([]),[reason,setReason]=useState(''),[snapshot,setSnapshot]=useState<PrintJob|null>(null),[notice,setNotice]=useState(''),[printing,setPrinting]=useState(false);
+ const copyId=useId();
  const root=jobs.history.find(r=>r.job?.originalJobId===null)?.job??null,current=jobs.current,job=current?.job;
  const portal=useRef<HTMLDivElement>(null),popup=useRef<Window|null>(null),alive=useRef(true),busy=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;popup.current?.close();};},[]);
@@ -40,7 +41,21 @@ export function FnbAuditedPrintPanel({scope,config}:{scope:PrintScope;config:{re
   {notice&&<p role="status" className="text-sm">{t(notice)}</p>}
   {!jobs.accessDenied&&<>
    {pending?<div className="flex flex-wrap gap-2"><Button disabled={locked||!canContinue} onClick={()=>void print(true)}>{t('fnbPrintJob.continue')}</Button><Button variant="outline" disabled={locked||!!jobs.observation} onClick={()=>void jobs.reviewed()}>{t('fnbPrintJob.reviewedButton')}</Button></div>:!jobs.observation&&<>
-    {root?<fieldset disabled={locked} className="space-y-2"><legend className="text-sm">{t('fnbPrintJob.selectionHint')}</legend>{root.copyNumbers.map(n=><label key={n} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={selected.includes(n)} onChange={e=>setSelected(old=>e.target.checked?[...old,n]:old.filter(v=>v!==n))}/>{t('fnbPrintJob.chooseCopy',{number:n})}</label>)}<Button disabled={locked||!selected.length||jobs.blocked||!jobs.verified} onClick={()=>void print()}>{t('fnbPrintJob.reprint')}</Button></fieldset>
+    {root?<fieldset disabled={locked} className="space-y-2"><legend className="text-sm">{t('fnbPrintJob.selectionHint')}</legend>
+     {root.copyNumbers.map(n=>{
+      const copy=root.copies[n-1],description=copyId+'-'+n;
+      return <label key={n} className="flex min-h-11 items-center gap-2">
+       <input type="checkbox" aria-label={t('fnbPrintJob.chooseCopy',{number:n})} aria-describedby={description}
+        checked={selected.includes(n)} onChange={e=>setSelected(old=>e.target.checked?[...old,n]:old.filter(v=>v!==n))}/>
+       <span className="min-w-0 break-words">{t('fnbPrintJob.chooseCopy',{number:n})}
+        <span id={description} className="block text-xs text-muted-foreground">
+         {copy.name} · {t('fnbPrintConfig.receiptDestination',{destination:copy.destination})}
+         {copy.printer_label&&<> · {t('fnbPrintConfig.receiptPrinter',{printer:copy.printer_label})}</>}
+        </span>
+       </span>
+      </label>;
+     })}
+     <Button disabled={locked||!selected.length||jobs.blocked||!jobs.verified} onClick={()=>void print()}>{t('fnbPrintJob.reprint')}</Button></fieldset>
      :<><Button disabled={locked||jobs.loading||jobs.blocked||!jobs.verified||!config||jobs.history.length>0} onClick={()=>void print()}>{t('fnbPrintJob.create',{count:config?.copies.length??0})}</Button>{!config&&<p className="text-sm text-muted-foreground">{t('fnbPrintJob.configNeeded')}</p>}{jobs.history.length>0&&<p role="alert">{t('fnbPrintJob.rootMissing')}</p>}</>}
    </>}
    {job&&<>
