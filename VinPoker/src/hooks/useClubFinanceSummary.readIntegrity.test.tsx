@@ -54,6 +54,39 @@ describe('finance read integrity',()=>{
   unmount();transition('pageshow');
   expect(fixture.rpc).toHaveBeenCalledTimes(3);
  });
+ it('retires a hidden receipt channel and denies a late export until visible access is verified',async()=>{
+  vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
+  const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+  const club='24a485e1-b3e8-45c1-be7b-9324494e1bdb',q={...scope,clubFilter:club};
+  const data={...packet(7,q),clubs:[{id:club,name:'TEST verified club'}]};
+  fixture.rpc.mockResolvedValue({data,error:null});
+  const {result,unmount}=renderHook(()=>useClubFinanceSummary(q));
+  try{
+   await waitFor(()=>expect(result.current.summary?.net).toBe(7));
+   const channel=fixture.subscriptions.at(-1),late=deferred(),next=deferred();
+   fixture.rpc.mockReturnValueOnce(late.promise).mockReturnValueOnce(next.promise);
+   let pending!:ReturnType<typeof result.current.readForExport>;
+   act(()=>{pending=result.current.readForExport();});
+   const count=fixture.rpc.mock.calls.length;
+   const show=(state:DocumentVisibilityState)=>act(()=>{
+    visibility.mockReturnValue(state);
+    document.dispatchEvent(new Event('visibilitychange'));
+   });
+   show('hidden');
+   expect(result.current.summary).toBeNull();
+   expect(result.current.clubs).toEqual([]);
+   expect(fixture.removeChannel).toHaveBeenCalledWith(channel);
+   await act(async()=>{channel.handlers[0].callback({});channel.status('SUBSCRIBED');await result.current.reload();});
+   expect(fixture.rpc).toHaveBeenCalledTimes(count);
+   show('visible');
+   expect(result.current.summary).toBeNull();
+   await act(async()=>{late.resolve({data,error:null});expect(await pending).toBeNull();});
+   await act(async()=>next.resolve({data:null,error:{message:'revoked'}}));
+   expect(result.current.error).toBe('revoked');
+   expect(result.current.summary).toBeNull();
+   expect(fixture.subscriptions.at(-1)).toBe(channel);
+  }finally{unmount();visibility.mockRestore();}
+ });
  it('keeps a verified receipt feed suspended until history restore',async()=>{
   vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
   const club='24a485e1-b3e8-45c1-be7b-9324494e1bdb',q={...scope,clubFilter:club};
