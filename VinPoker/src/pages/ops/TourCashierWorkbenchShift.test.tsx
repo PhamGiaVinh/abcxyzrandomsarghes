@@ -124,6 +124,35 @@ describe("closed Cashier shift correction", () => {
     });
   });
 
+  it.each([
+    { action: "Mở ca", rpc: "cashier_open_shift_v1", field: "p_opening_cash", error: "Nhập tiền đầu ca hợp lệ." },
+    { action: "Chốt ca", rpc: "cashier_close_shift_v1", field: "p_counted_cash", error: "Nhập số tiền thực đếm hợp lệ." },
+  ])("$action requires an explicit amount and accepts zero", async ({ action, rpc, field, error }) => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    const opening = action === "Mở ca";
+    if (opening) mock.openShift = null;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<TourCashierWorkbench />);
+      const button = await screen.findByRole("button", { name: action });
+      await waitFor(() => expect(button).toBeEnabled());
+      const input = opening ? screen.getByPlaceholderText("Tiền đầu ca (VND)") : screen.getByLabelText("Thực đếm khi chốt");
+      for (const value of ["", "   "]) {
+        fireEvent.change(input, { target: { value } });
+        fireEvent.click(button);
+        expect(screen.getByText(error)).toBeVisible();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(mock.rpc.mock.calls.some(([name]) => name === rpc)).toBe(false);
+      }
+      fireEvent.change(input, { target: { value: "0" } });
+      fireEvent.click(button);
+      await waitFor(() => expect(mock.rpc).toHaveBeenCalledWith(rpc, expect.objectContaining({ [field]: 0 })));
+      expect(confirm).toHaveBeenCalledTimes(opening ? 0 : 1);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
   it.each(['toursNull','closedNull'] as const)('rejects unverified bootstrap list %s and retries explicitly',async(mode)=>{
     mock.bootstrapFailure=mode;render(<TourCashierWorkbench/>);
     expect(await screen.findByText('Không tải được danh sách tour hoặc ca thu ngân. Bấm Làm mới để thử lại.')).toBeInTheDocument();
