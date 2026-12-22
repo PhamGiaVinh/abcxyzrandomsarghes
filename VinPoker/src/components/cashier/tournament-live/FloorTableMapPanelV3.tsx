@@ -335,19 +335,26 @@ function ScopedFloorTableMapPanelV3({
       if (event.reason === "changed" && event.components.some(component =>
         component === "tables" || component === "visibility" || component === "hand_visibility")) invalidate();
     });
-    let channel = supabase.channel(`floor-map-v3:${tournament.id}:${liveReadId}`);
-    for (const table of ["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]) {
-      channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
-    }
-    channel.on("system", {}, payload => {
-      if (!active || payload.extension !== "postgres_changes" || payload.status !== "ok") return;
-      invalidate(); poll();
-    });
-    channel.subscribe(status => {
-      if (!active) return;
-      // Re-read after joining/rejoining to close the initial read/subscribe gap.
-      invalidate(); poll();
-    });
+    // One unpublished table can reject every filter on its channel.
+    // Isolate seat updates while retaining lifecycle hints where available.
+    const subscribe = (group: string, sources: string[]) => {
+      const channel = supabase.channel(`floor-map-v3:${tournament.id}:${liveReadId}:${group}`);
+      for (const table of sources) {
+        channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
+      }
+      channel.on("system", {}, payload => {
+        if (!active || payload.extension !== "postgres_changes" || payload.status !== "ok") return;
+        invalidate(); poll();
+      });
+      channel.subscribe(() => {
+        if (!active) return;
+        // Re-read after joining/rejoining to close the initial read/subscribe gap.
+        invalidate(); poll();
+      });
+      return channel;
+    };
+    const seats = subscribe("seats", ["tournament_seats", "tournament_chip_counts"]);
+    const lifecycle = subscribe("lifecycle", ["table_sessions", "tournament_tables", "tournament_entries"]);
     const resume = () => { if (visible()) { invalidate(); poll(); } };
     const offline = () => { invalidate(); poll(); };
     window.addEventListener("online", resume);
@@ -361,7 +368,8 @@ function ScopedFloorTableMapPanelV3({
       window.removeEventListener("online", resume);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", resume);
-      void supabase.removeChannel(channel);
+      void supabase.removeChannel(seats);
+      void supabase.removeChannel(lifecycle);
     };
   }, [actorId, sessionEpoch, tournament.id, tournamentEnded, v3.enabled, load, liveReadId, supabase]);
 

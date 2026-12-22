@@ -178,12 +178,13 @@ it("keeps an exact bust confirmation during refresh and guards repeated clicks",
 it("observes the scoped source tables and coalesces changes into a fresh roster", async () => {
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
   await screen.findByText(/Chưa có bàn đang hoạt động/);
-  expect(live.channels).toHaveLength(1);
-  const channel = live.channels[0];
-  expect(channel.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]);
-  expect(channel.changes.every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
+  expect(live.channels).toHaveLength(2);
+  const [seats, lifecycle] = live.channels;
+  expect(seats.changes.map(change => change.table)).toEqual(["tournament_seats", "tournament_chip_counts"]);
+  expect(lifecycle.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_entries"]);
+  expect([...seats.changes, ...lifecycle.changes].every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
   state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
-  act(() => { channel.changes[0].read(); channel.changes[1].read(); channel.changes[2].read(); });
+  act(() => { seats.changes[0].read(); seats.changes[1].read(); lifecycle.changes[2].read(); });
   expect(screen.getByText("Đang tải danh sách bàn…")).toBeInTheDocument();
   expect(state.roster).toHaveBeenCalledTimes(1);
   await screen.findByRole("button", { name: /Bàn 2, 0\/9 ghế/ });
@@ -211,7 +212,7 @@ it("retires old actor/session callbacks and removes the old channel", async () =
   const calls = state.roster.mock.calls.length;
   act(() => { old.changes[0].read(); old.status?.("SUBSCRIBED"); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve,250)); });
-  expect(state.roster).toHaveBeenCalledTimes(calls);expect(client.removeChannel).toHaveBeenCalledWith(old);
+  expect(state.roster).toHaveBeenCalledTimes(calls);expect(client.removeChannel).toHaveBeenCalledWith(old);expect(client.removeChannel).toHaveBeenCalledWith(live.channels[1]);
 });
 it("does not request hidden-tab changes until the tab becomes visible", async () => {
   const visibility = vi.spyOn(document, "visibilityState", "get");
