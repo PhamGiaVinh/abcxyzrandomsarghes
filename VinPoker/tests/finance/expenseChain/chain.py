@@ -108,37 +108,42 @@ def pay421():
         end; end $$;""")
     print('PASS legacy NULL statement rejected', flush=True)
 
-    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as lock:
-        lock.stdin.write('begin; lock table payroll_audit_log in share mode; select 1;\n')
-        lock.stdin.flush()
-        assert lock.stdout.readline().strip() == '1'
-        attempt = role + 'do $$ begin begin perform ' + call + """;
-          raise exception 'revoked payment succeeded';
-          exception when insufficient_privilege then assert sqlerrm='PAYROLL_STATEMENT_FORBIDDEN';
-          end; end $$;"""
-        with subprocess.Popen(cmd + ['-c',attempt], env=dict(os.environ, PGAPPNAME='wait421')) as payer:
-            try:
-                for _ in range(80):
-                    if query("""select count(*) from pg_locks l join pg_stat_activity s using(pid)
-                      where s.application_name='wait421' and not l.granted and l.mode='RowExclusiveLock'
-                      and l.relation='payroll_audit_log'::regclass""") == '1':
-                        break
-                    time.sleep(.1)
-                else:
-                    raise AssertionError('payment never reached audit lock')
-                assert query('delete from club_cashiers where user_id=auth.uid() returning 1') == '1'
-            finally:
-                lock.communicate('commit;\n', timeout=10)
-            assert payer.wait(timeout=10) == lock.returncode == 0
-    sql("""do $$ begin
-      assert not exists(select from payroll_audit_log);
-      assert not exists(select from dealer_pt_wage_payments where statement_id is not null);
-      assert not exists(select from dealer_payroll_statements where pt_wage_payment_id is not null);
-      assert (select status='finalized' and payment_id is null from dealer_pt_wage_settlements);
-      assert (select count(*)=2 from cashier_buyin_movements);
-    end $$;
-    insert into club_cashiers select club_id,auth.uid() from cashier_tour_settings;""")
-    print('PASS 421 revoked at audit wait, rollback of payment and movement', flush=True)
+    def revoke_during(barrier, condition):
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as lock:
+            lock.stdin.write('begin; ' + barrier + '; select 1;\n')
+            lock.stdin.flush()
+            assert lock.stdout.readline().strip() == '1'
+            attempt = role + 'do $$ begin begin perform ' + call + """;
+              raise exception 'revoked payment succeeded';
+              exception when insufficient_privilege then assert sqlerrm='PAYROLL_STATEMENT_FORBIDDEN';
+              end; end $$;"""
+            with subprocess.Popen(cmd + ['-c',attempt], env=dict(os.environ, PGAPPNAME='wait421')) as payer:
+                try:
+                    for _ in range(80):
+                        if query(f"""select count(*) from pg_locks l join pg_stat_activity s using(pid)
+                          where s.application_name='wait421' and not l.granted and {condition}""") == '1':
+                            break
+                        time.sleep(.1)
+                    else:
+                        raise AssertionError('payment never reached expected lock')
+                    assert query('delete from club_cashiers where user_id=auth.uid() returning 1') == '1'
+                finally:
+                    lock.communicate('commit;\n', timeout=10)
+                assert payer.wait(timeout=10) == lock.returncode == 0
+
+    for table in ('cashier_buyin_movements','payroll_audit_log'):
+        revoke_during(f'lock table {table} in share mode',
+                      f"l.mode='RowExclusiveLock' and l.relation='{table}'::regclass")
+        sql("""do $$ begin
+          assert not exists(select from payroll_audit_log);
+          assert not exists(select from dealer_pt_wage_payments where statement_id is not null);
+          assert not exists(select from dealer_payroll_statements where pt_wage_payment_id is not null);
+          assert (select status='finalized' and payment_id is null from dealer_pt_wage_settlements);
+          assert (select count(*)=2 from cashier_buyin_movements);
+        end $$;
+        insert into club_cashiers select club_id,auth.uid() from cashier_tour_settings;""")
+        print('PASS 421 revoked while waiting on', table, flush=True)
+
     # Hold the first successful payment uncommitted until a duplicate waits on this dealer.
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as writer:
         writer.stdin.write(role + 'begin; select ' + call + ';\n')
@@ -165,6 +170,10 @@ def pay421():
     again = json.loads(query(role + 'select ' + call))
     assert first['idempotent'] is False and first['amount_vnd'] == 9998
     assert again == dict(first, idempotent=True)
+    revoke_during("do $ begin perform id from dealer_pt_wage_settlements where status='paid' for update; assert found; end $",
+                  "l.locktype='transactionid'")
+    sql('insert into club_cashiers select club_id,auth.uid() from cashier_tour_settings;')
+    print('PASS 421 revoked during paid replay, no receipt disclosed', flush=True)
     sql((here / 'verify421.sql').read_text())
     print('PASS 421 retry same receipt', flush=True)
 
