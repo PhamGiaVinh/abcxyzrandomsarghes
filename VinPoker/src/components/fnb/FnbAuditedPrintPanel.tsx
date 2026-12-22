@@ -14,7 +14,7 @@ export function FnbAuditedPrintPanel({scope,config}:{scope:PrintScope;config:{re
  const root=jobs.history.find(r=>r.job?.originalJobId===null)?.job??null,current=jobs.current,job=current?.job;
  const portal=useRef<HTMLDivElement>(null),popup=useRef<Window|null>(null),alive=useRef(true),busy=useRef(false);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;popup.current?.close();};},[]);
- useEffect(()=>{setSelected(root?.copyNumbers??[]);},[root?.id]);
+ useEffect(()=>{setSelected([]);},[root?.id,job?.id]);
  const print=async(continuation=false)=>{
   if(busy.current||jobs.busy||jobs.blocked||jobs.accessDenied)return;
   busy.current=true;setPrinting(true);setNotice('');const win=window.open('','_blank','width=440,height=720');
