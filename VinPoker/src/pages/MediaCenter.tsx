@@ -1,3 +1,4 @@
+import { reportMediaNavigationScope } from '@/components/club-media/useClubMediaNavigation';
 import { Navigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,11 +51,12 @@ function useMediaCenterAccess(actorId: string | null, epoch: number, disabled: b
         const floorIds = ops.scope.filter(row => row.can_floor).map(row => row.club_id).sort();
         if (clubMedia.error) throw clubMedia.error;
         const clubs = isClubMediaPublicationEnabled() ? parseClubMediaScope(clubMedia.data) : [];
+        if (isClubMediaPublicationEnabled()) reportMediaNavigationScope(actorKey, clubs.some(c=>c.can_publish || c.can_photos));
         const next = { actorKey, workspaceKey: JSON.stringify([actorKey, isAdmin, isGlobalMedia, floorIds, clubs]), canCms: isAdmin || isGlobalMedia, hasPhotos: isClubMediaPublicationEnabled() ? clubs.some(c=>c.can_photos) : floorIds.length > 0, clubs };
         setSnapshot(previous => previous?.workspaceKey === next.workspaceKey ? previous : next);
         setError(false);
       } catch {
-        if (alive && !current.signal.aborted) { setSnapshot(null); setError(true); }
+        if (alive && !current.signal.aborted) { reportMediaNavigationScope(actorKey, false); setSnapshot(null); setError(true); }
       } finally {
         if (controller === current) {
           controller = undefined;
