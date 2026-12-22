@@ -166,6 +166,7 @@ interface UseRealtimeQueryOptions<T> {
   realtimeTables: string[];
   clubIds: string[];
   pollFallbackMs?: number;
+  pollDisconnectedMs?: number;
   backoffPolling?: boolean;
   separateTableChannels?: boolean;
 }
@@ -173,7 +174,7 @@ interface UseRealtimeQueryOptions<T> {
 function useRealtimeQuery<T>(
   options: UseRealtimeQueryOptions<T>
 ): { data: T[]; loading: boolean; error: string | null; refetch: () => void } {
-  const { queryFn, realtimeTables, clubIds, pollFallbackMs = 60_000, backoffPolling = false } = options;
+  const { queryFn, realtimeTables, clubIds, pollFallbackMs = 60_000, pollDisconnectedMs, backoffPolling = false } = options;
   const separateTableChannels = options.separateTableChannels ?? false;
   const { user } = useAuth();
   const actorId = user?.id ?? null;
@@ -250,13 +251,13 @@ function useRealtimeQuery<T>(
           const failures = failed ? pollingState.current.failures + 1 : 0;
           pollingState.current = {
             failures,
-            retryAt: failed ? Date.now() + Math.min(30_000, pollFallbackMs * 2 ** failures) : 0,
+            retryAt: failed ? Date.now() + Math.min(30_000, (pollDisconnectedMs ?? pollFallbackMs) * 2 ** failures) : 0,
           };
         }
         setLoading(false);
       }
     }
-  }, [actorId, backoffPolling, pollFallbackMs]);
+  }, [actorId, backoffPolling, pollFallbackMs, pollDisconnectedMs]);
 
   useEffect(() => {
     let active = true;
@@ -296,16 +297,24 @@ function useRealtimeQuery<T>(
     const ids = selectedClubs.join("+");
     // An unavailable metadata binding must not interrupt the attendance feed.
     const groups = separateTableChannels ? selectedTables.map(table => [table]) : [selectedTables];
+    // Assignment changes can originate on another device before the feed joins.
+    let connected = false;
+    const disconnectedTimer = pollDisconnectedMs === undefined ? undefined : window.setInterval(() => {
+      if (active && !connected && canRefresh() && pendingRead.current === null &&
+          Date.now() >= pollingState.current.retryAt) void refetch();
+    }, pollDisconnectedMs);
     const channels = groups.map(group => {
       const channel = supabase.channel(`swing:${group.join("+")}:${ids}:${instanceId}:${++subscriptionGeneration.current}`);
       for (const table of group) {
         channel.on("postgres_changes", { event: "*", schema: "public", table }, invalidate);
       }
       channel.subscribe(status => {
-        if (status === "SUBSCRIBED") {
+        if (!active) return;
+        connected = status === "SUBSCRIBED";
+        if (connected) {
           console.debug("[useRealtimeQuery] Realtime connected:", group);
           // Catch writes between the initial read and joining the roster feed.
-          if (separateTableChannels) invalidate();
+          if (separateTableChannels || pollDisconnectedMs !== undefined) invalidate();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           console.warn("[useRealtimeQuery] Realtime error, falling back to poll", group);
         }
@@ -326,11 +335,12 @@ function useRealtimeQuery<T>(
       generationRef.current += 1;
       for (const channel of channels) supabase.removeChannel(channel);
       clearInterval(timer);
+      if (disconnectedTimer !== undefined) clearInterval(disconnectedTimer);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("online", onResume);
       if (invalidationTimer !== undefined) window.clearTimeout(invalidationTimer);
     };
-  }, [actorId, clubsKey, tablesKey, instanceId, pollFallbackMs, backoffPolling, separateTableChannels, refetch]);
+  }, [actorId, clubsKey, tablesKey, instanceId, pollFallbackMs, pollDisconnectedMs, backoffPolling, separateTableChannels, refetch]);
 
   const currentSnapshot = snapshotScope === scope;
   return {
@@ -650,6 +660,8 @@ function useActiveAssignments(clubIds: string[], shiftId?: string) {
       return q.order("assigned_at", { ascending: true });
     },
     realtimeTables: ["dealer_assignments", "dealer_attendance"],
+    pollDisconnectedMs: 2000,
+    backoffPolling: true,
     clubIds,
   });
 }
