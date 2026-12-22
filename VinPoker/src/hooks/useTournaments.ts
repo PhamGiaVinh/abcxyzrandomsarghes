@@ -89,7 +89,7 @@ export function useTournaments(clubId: string | undefined, actorId: string | und
 
 // ─── Fetch active tournaments only ──────────────────────────────────────────
 
-export function useActiveTournaments(clubId: string | undefined, actorId: string | undefined, session: {access_token?: string} | null | undefined) {
+export function useActiveTournaments(clubId: string | undefined, actorId: string | undefined, session: {access_token?: string} | null | undefined, options?: { watchStructure?: boolean }) {
   const supabase = useSupabaseClient();
   const epoch = session?.access_token ? sessionReadEpoch(session) : 0;
   return useQuery({
@@ -139,6 +139,8 @@ export function useActiveTournaments(clubId: string | undefined, actorId: string
       }finally{signal.removeEventListener('abort',abort);controller.abort();}
     },
     enabled: !!clubId && !!actorId && !!epoch,
+    refetchInterval: options?.watchStructure ? 10_000 : false,
+    refetchIntervalInBackground: false,
     staleTime: 2 * 60 * 1000,
   });
 }

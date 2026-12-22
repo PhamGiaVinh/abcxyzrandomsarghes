@@ -61,6 +61,12 @@ describe("desktop Swing authoritative read state", () => {
     await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
     expect(screen.getByRole('status')).toHaveTextContent('Đang xác minh dữ liệu Dealer Swing');
   });
+  it('includes tournament structure in a manual Swing refresh',async()=>{
+    state.error=null;
+    await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
+    fireEvent.click(screen.getByRole('button',{name:'Làm mới'}));
+    expect(state.tournamentRefetch).toHaveBeenCalledOnce();
+  });
   it('refreshes the authoritative rotation schedule after accepting a next-dealer receipt without waiting for Realtime',async()=>{
     state.error=null;
     tableState.rows=[{id:'table',club_id:'club',table_name:'TEST assigned table',table_number:30,table_type:'tournament',status:'active',availability_status:'in_use',table_session_id:'session',tournament_id:null,opened_at:null}];
