@@ -78,3 +78,9 @@ describe("operational module document entry", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 });
+it("keeps the kitchen destination after login without a club query", () => {
+  render(<MemoryRouter initialEntries={["/ops/fnb/kitchen"]}>
+    <OpsModuleGate capability="fnb" />
+  </MemoryRouter>);
+  expect(replace).toHaveBeenCalledWith("https://vinpoker.vercel.app/fnb/kitchen");
+});
