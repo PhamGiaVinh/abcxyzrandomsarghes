@@ -54,8 +54,9 @@ export function OpsWorkspaceProvider({ children }: { children: ReactNode }) {
       await queryClient.cancelQueries({ queryKey: ["ops", previousClubId] });
       queryClient.removeQueries({ queryKey: ["ops", previousClubId] });
     }
-    navigate(`${module.route}?club=${encodeURIComponent(clubId)}`);
-  }, [location.search, navigate, queryClient]);
+    const route = module.id === "fnb" && location.pathname === "/ops/fnb/kitchen" ? location.pathname : module.route;
+    navigate(`${route}?club=${encodeURIComponent(clubId)}`);
+  }, [location.pathname, location.search, navigate, queryClient]);
 
   const value = useMemo<OpsWorkspaceContextValue>(() => ({
     selectedClubId,

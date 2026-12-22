@@ -80,7 +80,7 @@ export function OpsModuleGate({
     ? ({
         "/ops/fnb/counter": "/fnb",
         "/ops/fnb/serve": "/fnb/serve",
-        "/ops/fnb/kitchen": "/fnb/kitchen",
+        "/ops/fnb/kitchen": clubId ? `/fnb/kitchen?club=${encodeURIComponent(clubId)}` : "/fnb/kitchen",
         "/ops/fnb/admin": "/fnb/admin",
       } as Record<string, string>)[location.pathname] ?? module.operationalRoute
     : location.pathname === module.route ? module.operationalRoute : undefined;
