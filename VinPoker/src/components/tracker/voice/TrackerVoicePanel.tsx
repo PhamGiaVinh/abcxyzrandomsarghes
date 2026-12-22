@@ -1683,6 +1683,17 @@ export function TrackerVoicePanel({
   const [, renderQueue] = useState(0);
   const updateQueue = () => renderQueue(i => i+1);
   const speech = useMemo(()=>new SpeechQueue(), [runtimeScopeKey,manualGeneration,mode,status,hook.isReadOnly,runtime?.correction_pending]);
+  const [blocked,following]=speech.items;
+  const savedBoard=proposalContext.persistedBoardCards ?? [];
+  const streetLabel=({3:"Flop",4:"Turn",5:"River"} as Record<number,string>)[savedBoard.length];
+  const repeatedStreet=streetLabel && blocked?.problem && speech.paused && !speech.active && !speech.uncertain
+    && !speech.editing && blocked.text.trim().split(/\s+/)[0].toLowerCase()===streetLabel.toLowerCase();
+  const nextCommand=repeatedStreet && following && !following.problem ? parseVoiceCommand(following.text) : null;
+  const canContinueCheck=nextCommand?.kind==="check" && nextCommand.riskTier==="EXACT" && !nextCommand.requiresConfirmation && proposalContext.actor
+    && nextCommand.spokenSeatNumber===proposalContext.actor.seatNumber && proposalContext.actionStepActive
+    && streamVersion===speech.version && !hook.actionSyncBlocked && !hook.submitting && !hook.isReadOnly;
+  const savedLabel=repeatedStreet ? savedBoard.slice(savedBoard.length===3?0:-1).map(card=>
+    card.replace(/[hdcs]$/i,suit=>({h:"♥",d:"♦",c:"♣",s:"♠"}[suit.toLowerCase()] ?? suit))).join(" ") : "";
   const retryContext = JSON.stringify([turnKey, proposalContext.actor, proposalContext.actorView,
     proposalContext.persistedBoardCards, proposalContext.actionStepActive, hook.actionSyncBlocked, hook.submitting]);
   const currentQueue = useRef({ speech, retryContext });
@@ -2205,7 +2216,16 @@ export function TrackerVoicePanel({
         {speech.items.slice(0,4).map(item=><div key={item.event.providerEventId} className={item.problem?"text-red-300":speech.active===item?"text-amber-300":"text-orange-50"}>
           {item===speech.active?"● ":"○ "}{item.text} {item.problem!==speech.notice && item.problem}
         </div>)}
-        {speech.notice && <p className="text-amber-200">{speech.notice}</p>}
+        {repeatedStreet ? <div className="text-amber-200">
+          <p>{streetLabel} đã lưu {savedLabel}. Lệnh {streetLabel} thứ hai đang chặn hàng đợi. Nếu bài sai, dùng Sửa board.</p>
+          {canContinueCheck && <button type="button" className="min-h-12 rounded-lg bg-amber-400 px-3 font-bold text-black"
+            onClick={()=>{
+              if(speech.items[0]!==blocked || speech.items[1]!==following || speech.active || speech.uncertain || currentQueue.current.speech!==speech)return;
+              speech.skip();
+              speech.resume();
+              updateQueue();
+            }}>Giữ {savedLabel} · Bỏ lệnh {streetLabel} và tiếp tục từ Ghế {nextCommand?.spokenSeatNumber} check</button>}
+        </div> : speech.notice && <p className="text-amber-200">{speech.notice}</p>}
         <div className="mt-2 flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:rounded-lg [&>button]:border [&>button]:border-amber-500/50 [&>button]:px-3">
           {speech.items.length>(speech.active?1:0) && <button type="button" disabled={speech.uncertain} onClick={()=>{speech.undo();updateQueue()}}>Undo lệnh</button>}
           {speech.paused&&!speech.uncertain&&<>
