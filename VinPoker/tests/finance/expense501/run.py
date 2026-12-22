@@ -65,3 +65,38 @@ assert sql("""select count(*),sum(amount_vnd),min(id::text) from club_expenses
  where club_id=md5('club')::uuid and entered_by=md5('owner')::uuid and idempotency_key='same-key'""") == '1|10001|' + receipt['expense_id']
 assert sql('select count(*) from club_expenses') == '2'
 print('PASS 501 to 418 expense guard, roles, scope, lock wait, retry, conflict and committed receipt')
+
+# Independently verify the 420 authority migration after 501. No 418 installation implied.
+start = source.index('CREATE OR REPLACE FUNCTION public.get_club_expenses(')
+reader = source[start:source.index('$$;', start) + 3]
+print(sql((here / 'before420.sql').read_text().replace('-- previous reader', reader)))
+sql(next(pending.glob('20270128000420_*.sql')).read_text())
+sql((here / 'after420.sql').read_text())
+print('PASS 420 post-commit operator and accountant RLS, RPC receipt and foreign admin denial')
+
+# Revoke the cashier while their new expense is waiting on a tournament row.
+with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as locker:
+    locker.stdin.write("begin; select 1 from tournaments where id=md5('tour')::uuid for update;\n")
+    locker.stdin.flush()
+    assert locker.stdout.readline().strip() == '1'
+    attempt = cashier + """do $$ begin
+      begin
+        perform record_club_expense(md5('club')::uuid,'other',20002,now(),
+          p_tournament_id=>md5('tour')::uuid,p_idempotency_key=>'revoked');
+        raise exception 'revoked cashier wrote';
+      exception when insufficient_privilege then assert sqlerrm='forbidden'; end;
+    end $$;"""
+    with subprocess.Popen(cmd + ['-c', attempt], env=dict(os.environ, PGAPPNAME='revoked420')) as waiter:
+        try:
+            for _ in range(60):
+                if sql("select count(*) from pg_stat_activity where application_name='revoked420' and wait_event='transactionid'") == '1':
+                    break
+                time.sleep(.1)
+            else:
+                raise AssertionError('cashier did not wait')
+            assert sql("delete from club_cashiers where user_id=md5('cashier')::uuid returning 1") == '1'
+        finally:
+            locker.communicate("commit;\n", timeout=10)
+        assert locker.returncode == waiter.wait(timeout=10) == 0
+assert sql("select count(*),sum(amount_vnd) from club_expenses where club_id=md5('club')::uuid") == '1|10001'
+print('PASS 420 cashier revoked during lock wait, no new expense committed')
