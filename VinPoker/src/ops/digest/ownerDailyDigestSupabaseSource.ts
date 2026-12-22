@@ -27,6 +27,9 @@ export function createOwnerDailyDigestSupabaseSource(
         if (!envelope || envelope.version !== "owner-digest-read-v3" || !("artifact" in envelope)) {
           throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_FAILED");
         }
+        // V3 selects the last snapshot and the latest generation attempt independently.
+        const latestRun = envelope.latestRun as { status?: unknown } | null;
+        if (latestRun?.status === "FAILED") throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_FAILED");
         if (envelope.artifact !== null) return envelope.artifact;
         // A failed current publication must not silently show an older legacy result.
         if (envelope.latestRun !== null) throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_FAILED");
