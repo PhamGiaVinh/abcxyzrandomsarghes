@@ -1,0 +1,41 @@
+name: PT drawer constraint chain
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pt-drawer-shape.yml'
+      - 'VinPoker/tests/finance/ptDrawerShape.mjs'
+      - 'VinPoker/supabase/migrations/20270115000003_*.sql'
+      - 'VinPoker/supabase/pending-migrations/20261121055644_*.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000502_*.sql'
+      - 'VinPoker/supabase/pending-migrations/2027012800041[78]_*.sql'
+permissions:
+  contents: read
+jobs:
+  pt-shape:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pt_drawer_shape_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check drawer constraints only in disposable PG17
+        working-directory: VinPoker
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: pt_drawer_shape_ci
+        run: |
+          node tests/finance/ptDrawerShape.mjs > "$RUNNER_TEMP/shape.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shape.sql"
