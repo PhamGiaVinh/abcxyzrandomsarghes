@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ session:{access_token:'synthetic-a'},candidateSignals:[] as AbortSignal[],candidateResolves:[] as Array<(value:unknown)=>void>,candidateHang:false, shifts:[] as Record<string, unknown>[], actorId: "actor", error: "503 TEST" as string | null, loading: false, dealerError:null as string|null, dealerLoading:false, configError: null as string | null, configLoading: false, tournamentError:false,tournamentLoading:false,tournamentRefetch:vi.fn(), configRefetch: vi.fn() }));
@@ -66,6 +66,31 @@ describe("desktop Swing authoritative read state", () => {
     await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
     fireEvent.click(screen.getByRole('button',{name:'Làm mới'}));
     expect(state.tournamentRefetch).toHaveBeenCalledOnce();
+  });
+  it('drops old overdue warnings on table reuse and keeps the current assignment timing', async () => {
+    state.error = null;
+    const table = { id: 'table', club_id: 'club', table_name: 'TEST 30', table_number: 30,
+      table_type: 'tournament', status: 'active', availability_status: 'in_use', table_session_id: 'old' };
+    const old = { id: 'past', table_id: table.id, table_session_id: 'old', club_id: 'club', attendance_id: 'serving',
+      status: 'assigned', released_at: null, version: 0, assigned_at: new Date(-3600000).toISOString(),
+      swing_due_at: new Date(-60000).toISOString(), pre_assign_status: 'none',
+      dealer_attendance: { current_state: 'assigned', dealers: { full_name: 'TEST serving' } } };
+    tableState.rows = [table];
+    tableState.assignments = [old];
+    const panel = () => <SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>;
+    const view = render(panel());
+    const overdue = () => within(screen.getByRole('group', {name:'Chỉ số sàn'})).getByText('Quá hạn').previousElementSibling?.textContent;
+    expect(overdue()).toBe('1');
+    tableState.rows = [{ ...table, table_session_id: 'new' }];
+    await act(async () => view.rerender(panel()));
+    expect(overdue()).toBe('0');
+    const current = { ...old, id: 'current', table_session_id: 'new', swing_due_at: new Date(600000).toISOString() };
+    tableState.assignments = [current, old];
+    await act(async () => view.rerender(panel()));
+    expect(overdue()).toBe('0');
+    tableState.assignments = [{ ...current, swing_due_at: old.swing_due_at }];
+    await act(async () => view.rerender(panel()));
+    expect(overdue()).toBe('1');
   });
   it('refreshes the authoritative rotation schedule after accepting a next-dealer receipt without waiting for Realtime',async()=>{
     state.error=null;
