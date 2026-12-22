@@ -1,0 +1,36 @@
+name: Floor arrival 383 PG17
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/floor-arrival-383-db.yml'
+      - 'VinPoker/supabase/pending-tests/entryArrival383*.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000383_floor_entry_arrival_v1.sql'
+permissions:
+  contents: read
+jobs:
+  arrival-383:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vinpoker_e08_arrival383_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pending Floor receipt in disposable PG17
+        working-directory: VinPoker
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: vinpoker_e08_arrival383_ci
+        run: psql -X -v ON_ERROR_STOP=1 -f supabase/pending-tests/entryArrival383.disposable.sql
