@@ -32,11 +32,3 @@ $src$,chr(10),chr(13)||chr(10));
 end $install$;
 revoke all on function _assert_dealer_payroll_statement_actor(uuid) from public;
 grant execute on function _assert_dealer_payroll_statement_actor(uuid) to service_role;
--- reader
-revoke all on function get_part_time_payroll_statement_status_v1(uuid,uuid,uuid) from public;
-grant execute on function get_part_time_payroll_statement_status_v1(uuid,uuid,uuid) to authenticated;
-create function receipt() returns jsonb language sql as $$
- select get_part_time_payroll_statement_status_v1(md5('club')::uuid,md5('dealer')::uuid,md5('req')::uuid)
-$$;
-create table baseline as select receipt() original;
-grant select on baseline to authenticated;
