@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useOpsCapabilities } from "@/ops/auth/OpsCapabilityProvider";
+import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { OwnerDailyDigestView, type OwnerDigestViewState } from "@/ops/digest/OwnerDailyDigestView";
 import {
   loadOwnerDailyDigestReport,
@@ -10,6 +12,11 @@ import {
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
+  const { session } = useOpsAuth();
+  return <OpsOwnerDailyDigestSession key={sessionReadEpoch(session)} />;
+}
+
+function OpsOwnerDailyDigestSession() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const capabilities = useOpsCapabilities();
@@ -67,7 +74,7 @@ export default function OpsOwnerDailyDigest() {
       onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
       refreshing={refreshing}
       environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
-      onRefresh={() => setRevision((value) => value + 1)}
+      onRefresh={() => { capabilities.refresh(); setRevision((value) => value + 1); }}
       onChangeClub={() => navigate("/ops/daily-digest")}
     />
   );
