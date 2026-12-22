@@ -13,6 +13,11 @@ on:
       - 'VinPoker/supabase/pending-migrations/20270128000419_finance_expense_source_status_v2.sql'
       - 'VinPoker/supabase/pending-migrations/20270128000420_finance_expense_authority_after_wait_v2.sql'
       - 'VinPoker/supabase/pending-migrations/20270128000501_finance_expense_scope_idempotency.sql'
+      - 'VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql'
+      - 'VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql'
+      - 'VinPoker/supabase/migrations/20270128000317_*.sql'
+      - 'VinPoker/supabase/migrations/20261030090337_*.sql'
+      - 'VinPoker/supabase/migration-archive/historical-never-replay/20270112000000_dealer_payroll_statements_v1.sql'
 permissions:
   contents: read
 jobs:

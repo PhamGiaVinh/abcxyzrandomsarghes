@@ -79,3 +79,72 @@ for number in (418,419,420):
     sql(migration(number))
     print('PASS intact installer', number, flush=True)
 sql((here / 'handoff.sql').read_text())
+
+# Finalized payroll payment after the same committed 418-420 handoff.
+def pay421():
+    import time
+    actor = db / 'migration-archive/historical-never-replay/20270112000000_dealer_payroll_statements_v1.sql'
+    overlap = next((db / 'migrations').glob('20261030090337_*.sql'))
+    parent = next((db / 'migrations').glob('20270128000317_*.sql'))
+    setup = (here / 'pt421.sql').read_text()
+    setup = setup.replace('-- actor421', definition(actor.read_text(), '_assert_dealer_payroll_statement_actor'))
+    setup = setup.replace('-- overlap421', definition(overlap.read_text(), 'assert_pt_no_monthly_overlap_v1'))
+    setup = setup.replace('-- payment317', definition(parent.read_text(), 'pay_finalized_part_time_payroll_statement'))
+    sql(setup)
+    for version in ('20261208122113', '20261208130444'):
+        sql(next(pending.glob(version + '_*.sql')).read_text())
+        print('PASS intact PT installer', version, flush=True)
+
+    cmd = ['psql','-XqAt','-v','ON_ERROR_STOP=1']
+    def query(text):
+        return subprocess.check_output(cmd, input=text, text=True).strip()
+
+    role = 'set role authenticated; '
+    call = "pay_finalized_part_time_payroll_statement(md5('statement')::uuid,'cash',null,'wage421')"
+    sql(role + "do $$ begin begin perform " + call.replace('wage421','legacy') + """;
+        raise exception 'legacy null statement accepted';
+        exception when sqlstate 'P0001' then
+          assert sqlerrm='PT_FINALIZED_STATEMENT_IDEMPOTENCY_CONFLICT';
+        end; end $$;""")
+    print('PASS legacy NULL statement rejected', flush=True)
+
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as lock:
+        lock.stdin.write('begin; lock table payroll_audit_log in share mode; select 1;\n')
+        lock.stdin.flush()
+        assert lock.stdout.readline().strip() == '1'
+        attempt = role + 'do $$ begin begin perform ' + call + """;
+          raise exception 'revoked payment succeeded';
+          exception when insufficient_privilege then assert sqlerrm='PAYROLL_STATEMENT_FORBIDDEN';
+          end; end $$;"""
+        with subprocess.Popen(cmd + ['-c',attempt], env=dict(os.environ, PGAPPNAME='wait421')) as payer:
+            try:
+                for _ in range(80):
+                    if query("""select count(*) from pg_locks l join pg_stat_activity s using(pid)
+                      where s.application_name='wait421' and not l.granted and l.mode='RowExclusiveLock'
+                      and l.relation='payroll_audit_log'::regclass""") == '1':
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError('payment never reached audit lock')
+                assert query('delete from club_cashiers where user_id=auth.uid() returning 1') == '1'
+            finally:
+                lock.communicate('commit;\n', timeout=10)
+            assert payer.wait(timeout=10) == lock.returncode == 0
+    sql("""do $$ begin
+      assert not exists(select from payroll_audit_log);
+      assert not exists(select from dealer_pt_wage_payments where statement_id is not null);
+      assert not exists(select from dealer_payroll_statements where pt_wage_payment_id is not null);
+      assert (select status='finalized' and payment_id is null from dealer_pt_wage_settlements);
+      assert (select count(*)=2 from cashier_buyin_movements);
+    end $$;
+    insert into club_cashiers select club_id,auth.uid() from cashier_tour_settings;""")
+    print('PASS 421 revoked at audit wait, rollback of payment and movement', flush=True)
+    first = json.loads(query(role + 'select ' + call))
+    again = json.loads(query(role + 'select ' + call))
+    assert first['idempotent'] is False and first['amount_vnd'] == 9998
+    assert again == dict(first, idempotent=True)
+    sql((here / 'verify421.sql').read_text())
+    print('PASS 421 retry same receipt', flush=True)
+
+
+pay421()
