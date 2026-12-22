@@ -36,3 +36,11 @@ create function intent(amount bigint default 10001, tour text default 'tour', se
  p_tournament_id=>md5(tour)::uuid,p_series_id=>md5(series)::uuid,p_adjusts_id=>md5(adjustment)::uuid,
  p_idempotency_key=>' same-key ')
 $$;
+create table club_accountants(club_id uuid,user_id uuid);
+insert into club_accountants values(md5('foreign')::uuid,md5('staff')::uuid);
+create or replace function public.is_club_accountant(p_uid uuid, p_club_id uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.club_accountants ca where ca.club_id = p_club_id and ca.user_id = p_uid
+  );
+$$;
