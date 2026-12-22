@@ -3,6 +3,7 @@ do $$ begin
  assert current_setting('plpgsql.check_asserts')='on';
 end $$;
 create role authenticated;
+create role service_role;
 create schema auth;
 create type app_role as enum ('super_admin','club_admin');
 create type expense_category as enum ('other');
@@ -28,7 +29,7 @@ do $install$ begin
 $src$,chr(10),chr(13)||chr(10));
 end $install$;
 revoke all on function record_club_expense from public;
-grant execute on function record_club_expense to authenticated;
+grant execute on function record_club_expense to authenticated,service_role;
 create table original as select proowner,proacl from pg_proc where oid='record_club_expense'::regproc;
 create function intent(amount bigint default 10001, tour text default 'tour', series text default 'tour',
  adjustment text default null) returns jsonb language sql as $$

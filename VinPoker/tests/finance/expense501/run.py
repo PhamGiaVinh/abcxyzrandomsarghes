@@ -25,6 +25,15 @@ sql(next(pending.glob('20270128000501_*.sql')).read_text())
 guard = next(pending.glob('20270128000418_*.sql')).read_text()
 start = guard.rindex(' IF md5(', 0, guard.index('finance_expense_cash_requires_expense354'))
 sql('do $$ begin ' + guard[start:guard.index('END IF;', start)+7] + ' end $$;')
+# Match every metadata field of the 418 expense prerequisite after 501 commits.
+expected = [row for row in json.loads(guard.split('$pinned_pt$')[1])['functions']
+            if row['name'] == 'record_club_expense']
+assert len(expected) == 1
+start = guard.index("'functions',(SELECT jsonb_agg(") + len("'functions',")
+end = guard.index(",\n 'source_columns'", start)
+actual = json.loads(sql('select ' + guard[start:end] + ';'))
+assert actual == expected, '418 expense metadata differs'
+print('PASS 418 expense metadata including config and ACL')
 sql((here / 'scope.sql').read_text())
 owner = "set role authenticated; set test.actor='owner';"
 cashier = "set role authenticated; set test.actor='cashier';"
