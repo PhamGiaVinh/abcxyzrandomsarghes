@@ -22,9 +22,9 @@ export function calculateLiveWorkedMinutes(
       const elapsedMin = (nowMs - new Date(assignment.assigned_at).getTime()) / 60000;
       map[d.id] = Math.max(0, Math.floor(elapsedMin));
     } else {
-      const stored = d.worked_minutes_since_last_break ?? 0;
-      const STALE_DATA_CAP = 180;
-      map[d.id] = stored > STALE_DATA_CAP ? 0 : stored;
+      // A high recorded value is not evidence of rest. Only the server's
+      // explicit work/rest markers may reset it; keep the recorded minutes.
+      map[d.id] = d.worked_minutes_since_last_break ?? 0;
     }
   }
   return map;
