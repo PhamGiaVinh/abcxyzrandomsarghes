@@ -1,0 +1,42 @@
+{
+  "reject_dealer_pt_wage_payment_mutation": [
+    "migration-archive/historical-never-replay/20270112000000_dealer_payroll_statements_v1.sql",
+    true
+  ],
+  "is_club_cashier": [
+    "migrations/20260512184948_5e5b9bcb-7545-4dbd-a047-5fe6e2d2b698.sql",
+    false
+  ],
+  "cashier_tour_active_v1": [
+    "migrations/20270115000003_cashier_tour_money_v1.sql",
+    true
+  ],
+  "cashier_movement_immutable_v1": [
+    "migrations/20270115000003_cashier_tour_money_v1.sql",
+    true
+  ],
+  "cashier_close_shift_v1": [
+    "migrations/20270115000003_cashier_tour_money_v1.sql",
+    true
+  ],
+  "satellite_cashier_movement_phase_v1": [
+    "pending-migrations/20270119000005_satellite_source_cutoff_v1.sql",
+    false
+  ],
+  "satellite_reject_orphan_movement_v1": [
+    "pending-migrations/20270119000012_satellite_unmatched_funding_guard_v1.sql",
+    false
+  ],
+  "satellite_no_cash_on_voucher_v1": [
+    "pending-migrations/20270119000013_satellite_atomic_redeem_v1.sql",
+    false
+  ],
+  "multi_day_movement_identity_v1": [
+    "pending-migrations/20270120000007_multiday_payout_source_proof_v1.sql",
+    false
+  ],
+  "multi_day_payout_source_fence_v1": [
+    "pending-migrations/20270120000006_multiday_payout_snapshot_v1.sql",
+    false
+  ]
+}

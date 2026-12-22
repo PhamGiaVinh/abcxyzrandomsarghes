@@ -1,0 +1,83 @@
+name: PT drawer constraint chain
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/pt-drawer-shape.yml'
+      - 'VinPoker/tests/finance/ptDrawerShape.mjs'
+      - 'VinPoker/supabase/migrations/20270115000003_*.sql'
+      - 'VinPoker/supabase/pending-migrations/20261121055644_*.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000502_*.sql'
+      - 'VinPoker/supabase/pending-migrations/2027012800041[78]_*.sql'
+      - 'VinPoker/tests/finance/expenseChain/**'
+      - 'VinPoker/tests/finance/expense501/*.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000419_finance_expense_source_status_v2.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000420_finance_expense_authority_after_wait_v2.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000501_finance_expense_scope_idempotency.sql'
+      - 'VinPoker/supabase/pending-migrations/20261208122113_finance_pt_authority_after_wait_v2.sql'
+      - 'VinPoker/supabase/pending-migrations/20261208130444_finance_pt_statement_key_scope_v1.sql'
+      - 'VinPoker/supabase/migrations/20270128000317_*.sql'
+      - 'VinPoker/supabase/migrations/20261030090337_*.sql'
+      - 'VinPoker/supabase/migration-archive/historical-never-replay/20270112000000_dealer_payroll_statements_v1.sql'
+      - 'VinPoker/src/components/cashier/PtStatementControl.tsx'
+      - 'VinPoker/src/components/dealer-app/salary/DealerSalaryScreen.tsx'
+      - 'VinPoker/src/lib/ptStatementPayment.ts'
+      - 'VinPoker/supabase/pending-migrations/20270128000366_payroll_pt_statement_covered_context_v1.sql'
+      - 'VinPoker/supabase/migrations/20261030091334_*.sql'
+      - 'VinPoker/supabase/migrations/20270105000001_*.sql'
+permissions:
+  contents: read
+jobs:
+  pt-shape:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pt_drawer_shape_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 260322d57f0a3b8d838c2ec6b428ad3fb0170ea9
+          path: pt-candidate
+          persist-credentials: false
+      - name: Check PT handoff in disposable PG17 and Chromium
+        working-directory: VinPoker
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: pt_drawer_shape_ci
+        run: |
+          node tests/finance/ptDrawerShape.mjs > "$RUNNER_TEMP/shape.sql"
+          psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shape.sql"
+          python3 tests/finance/expenseChain/chain.py
+          cp tests/finance/expenseChain/browser.mjs ../pt-candidate/VinPoker/pt-handoff.mjs
+          cd ../pt-candidate/VinPoker
+          git rev-parse HEAD
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install chromium --only-shell
+          npx --no-install tailwindcss -i src/index.css -o pt-test.css
+          node pt-handoff.mjs
+      - name: PT component tests
+        working-directory: pt-candidate/VinPoker
+        run: npx --no-install vitest run src/components/cashier/PtStatementControl.test.tsx src/lib/ptStatementPayment.test.ts src/components/dealer-app/salary/DealerSalaryScreen.test.tsx
+      - name: Application typecheck
+        if: success() || failure()
+        working-directory: pt-candidate/VinPoker
+        run: npx --no-install tsc -p tsconfig.app.json --noEmit
+      - name: Candidate build
+        if: success() || failure()
+        working-directory: pt-candidate/VinPoker
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+        run: npm run build
