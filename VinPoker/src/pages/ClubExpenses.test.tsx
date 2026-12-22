@@ -1,14 +1,16 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
-vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,isClubOwner:true})}));
+const f=vi.hoisted(()=>({auth:{loading:false,rolesLoading:false,rolesError:false,authError:false,isClubOwner:true},read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>f.auth}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubExpenses:true}}));
 vi.mock('@/lib/clubExpenses/dataSource',()=>({clubExpensesSource:()=> 'live'}));
 vi.mock('@/hooks/clubExpenses/useExpenseClubs',()=>({useExpenseClubs:()=>({data:f.clubs,isLoading:false,isError:f.clubError,refetch:vi.fn()})}));
 vi.mock('@/hooks/clubExpenses/useClubExpenses',()=>({useClubExpenses:(...args:unknown[])=>{f.read(...args);return f.summary;},useRecordClubExpense:()=>({isPending:false,mutateAsync:f.write,pendingInput:f.pendingInput,contextKey:'LOCAL_TEST'})}));
 import ClubExpenses from './ClubExpenses';
-beforeEach(()=>{f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
+beforeEach(()=>{
+ f.auth={loading:false,rolesLoading:false,rolesError:false,authError:false,isClubOwner:true};
+ f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubExpenses/></MemoryRouter>);
 it('does not render a failed expense read as verified zero or empty history',()=>{
@@ -55,4 +57,40 @@ it.each(['1e5','10.00','1.5','9007199254740992'])('rejects ambiguous VND %s',asy
  verified();mount();draft();fireEvent.change(screen.getByLabelText('Số tiền'),{target:{value:input}});
  await act(async()=>fireEvent.submit(screen.getByLabelText('Số tiền').closest('form')!));
  expect(f.write).not.toHaveBeenCalled();
+});
+
+const directLedger = () => (
+  <MemoryRouter initialEntries={['/club/admin/expenses']}>
+    <Routes>
+      <Route path="/club/admin/expenses" element={<ClubExpenses />} />
+      <Route path="/club/admin" element={<p>Club admin destination</p>} />
+    </Routes>
+  </MemoryRouter>
+);
+
+it('keeps the direct ledger URL while roles load, then renders for the owner', () => {
+  f.auth = {...f.auth, rolesLoading:true, isClubOwner:false};
+  const view = render(directLedger());
+  expect(f.read.mock.calls.every((args) => args[1] === null)).toBe(true);
+  expect(screen.queryByText('Club admin destination')).toBeNull();
+  expect(screen.queryByText('Sổ chi phí')).toBeNull();
+  f.auth = {...f.auth, rolesLoading:false, isClubOwner:true};
+  view.rerender(directLedger());
+  expect(screen.getByRole('heading',{name:'Sổ chi phí'})).toBeInTheDocument();
+});
+
+it.each(['authError','rolesError'] as const)('hides stale owner content on %s', (key) => {
+  f.auth = {...f.auth, [key]:true};
+  render(directLedger());
+  expect(f.read.mock.calls.every((args) => args[1] === null)).toBe(true);
+  expect(screen.getByRole('alert')).toHaveTextContent('Chưa xác minh được quyền CLB');
+  expect(screen.queryByText('Sổ chi phí')).toBeNull();
+  expect(screen.queryByText('Ghi chi phí')).toBeNull();
+});
+
+it('still redirects a verified non-member away from the standalone ledger', () => {
+  f.auth = {...f.auth, isClubOwner:false};
+  render(directLedger());
+  expect(screen.getByText('Club admin destination')).toBeInTheDocument();
+  expect(screen.queryByText('Sổ chi phí')).toBeNull();
 });
