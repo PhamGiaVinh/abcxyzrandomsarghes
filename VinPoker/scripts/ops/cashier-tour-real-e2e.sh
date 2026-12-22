@@ -1529,10 +1529,6 @@ CLOCK_CANDIDATE_PREFLIGHT
     { printf "SET vinpoker.isolated_tv_reader='current-summary31-220';\n"; cat "$test_root/floor-tv-summary-reader.sql"; } | \
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
     echo 'TV_READ_SCHEMA_PROOF: canonical31 summary,210 nullable event GTD with both integrity guards,and220 shared pool; private participation unchanged before299'
-    node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-mode-boundary.sql" --restore-mode-boundary
-    { printf "SET vinpoker.isolated_mode_restore='canonical13-49';\n"; cat "$test_root/floor-mode-boundary.sql"; } | \
-      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
-    echo 'FLOOR_MODE_SCHEMA_PROOF: exact canonical13 safe boundary plus49 tombstone and all predecessor guards; no cron scheduled'
   fi
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
     <"$repo_root/supabase/migrations/20270128000299_participation_bagged_read_classification_v1.sql"
@@ -1671,6 +1667,13 @@ AUDIENCE_OWNED_PREFLIGHT
     # Install the complete current contracts before continuous viewer admission.
     # Fixture rows and all monetary/conservation assertions stay in their stages.
     install_current_paid_schema
+    # The paid fixture creates the exact private queue. Validate it before restoring mode readers and writers.
+    if [[ "$operations_candidate_probe" == 1 ]]; then
+      node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-mode-boundary.sql" --restore-mode-boundary
+      { printf "SET vinpoker.isolated_mode_restore='canonical13-49';\n"; cat "$test_root/floor-mode-boundary.sql"; } | \
+        docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+      echo 'FLOOR_MODE_SCHEMA_PROOF: exact canonical13 safe boundary plus49 tombstone and all predecessor guards; no cron scheduled'
+    fi
     install_current_revenue_schema
     install_current_replacement_schema
     install_current_salary_schema
