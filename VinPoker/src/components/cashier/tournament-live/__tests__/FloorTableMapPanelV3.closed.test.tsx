@@ -16,7 +16,7 @@ const client = { rpc: vi.fn(), removeChannel: vi.fn(async () => "ok"), channel: 
     subscribe(status) { channel.status = status; return channel; } };
   live.channels.push(channel); return channel;
 }) };
-const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
+const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, bustSeatExact: state.bust, bustPlayer: state.bust, getTournamentTableRoster: state.roster,
   getSeatableEntries: state.entries, getRestorableEntries: state.restorable, getPendingTrackerMoves: state.moves, closeTournamentTable: state.close };
 vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({ useSupabaseClient: () => client }));
 vi.mock("@/lib/floorTableControlV3", () => ({ createFloorTableControlV3Client: () => v3 }));
@@ -431,4 +431,36 @@ it("distinguishes a failed seatable list from a verified empty list and retries"
   state.entries.mockResolvedValue({ ok: true, data: [] });
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Mọi entry hợp lệ đã có ghế.")).toBeInTheDocument();
+});
+
+it.each([false, true])("keeps the revision-bound bust dialog mounted but locked during refresh (revision changed %s)", async changed => {
+  const seat = { seatId: "seat-1", seatEntryId: "entry", seatNumber: 1, entryId: "entry", playerId: "player",
+    displayName: "Player", entryNo: 2, chipCount: 1000, integrityStatus: "valid", isActive: true };
+  const current = { ...table(1), seats: [seat] };
+  state.roster.mockResolvedValue({ ok: true, data: [current] });
+  const panel = (refreshTrigger: number) => <FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={refreshTrigger} />;
+  const view = render(panel(0));
+  fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+  fireEvent.click(await screen.findByTestId("floor-seat-row-1"));
+  fireEvent.click(screen.getByRole("button", { name: "Loại khỏi giải" }));
+  const confirm = await screen.findByRole("button", { name: "Xác nhận loại" });
+  expect(confirm).toBeEnabled();
+  let finish!: (value: unknown) => void;
+  state.roster.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  view.rerender(panel(1));
+  await waitFor(() => expect(finish).toBeDefined());
+  expect(confirm).toBeInTheDocument();
+  expect(confirm).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(state.bust).not.toHaveBeenCalled();
+  await act(async () => finish({ ok: true, data: [changed ? { ...current, sessionRevision: current.sessionRevision + 1 } : current] }));
+  if (changed) {
+    await waitFor(() => expect(confirm).not.toBeInTheDocument());
+  } else {
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Xác nhận loại" })).toBe(confirm);
+    fireEvent.click(confirm);
+    expect(state.bust).toHaveBeenCalledTimes(1);
+    expect(state.bust).toHaveBeenCalledWith(expect.objectContaining({ entryId: seat.entryId, expectedRevision: current.sessionRevision }));
+  }
 });
