@@ -11,7 +11,7 @@ vi.mock('@/hooks/useFnbKitchen',()=>({useFnbKitchen:()=>({data:h.data,isLoading:
 vi.mock('@/hooks/useFnbServe',()=>({useFnbServeQueue:()=>({data:h.data,isLoading:false,isError:h.error,refetch:h.refetch})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:(...args:unknown[])=>{h.orders(...args);return {data:h.data,isLoading:false,isError:h.error,refetch:h.refetch}}}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:()=>null}));
-vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:undefined})}));
+vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:{tables:[{id:'table-a',table_name:'Bàn 12'}],players:[]}})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{fnbModule:true,fnbCounter:true,fnbKitchen:true,fnbGuestOrder:true}}));
 import FnbServe from './FnbServe';
 import FnbKitchenDisplay from './FnbKitchenDisplay';
@@ -93,5 +93,19 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   expect(screen.queryByText('Huỷ / Hoàn')).toBeNull();
   expect(h.rpc).toHaveBeenCalledTimes(2);
   for(const call of h.rpc.mock.calls) expect(call).toEqual(['fnb_get_line_refund_due',{p_order_id:order.id,p_line_id:'a'}]);
+ });
+ it.each([
+  ['table','table-a',null,3,'Bàn 12 · Ghế 3'],
+  ['table','missing',null,3,'Bàn chưa xác định · Ghế 3'],
+  ['table',null,'7',4,'Bàn 7 · Ghế 4'],
+  ['table',null,null,null,'Bàn chưa xác định'],
+  ['counter',null,null,null,'Khách lẻ'],
+ ] as const)('identifies %s order by server table and seat %s %s %s',(source,table_ref,table_label,guest_seat,label)=>{
+  h.error=false;
+  h.data=[{...staleOrder,club_id:'20000000-0000-4000-8000-000000000001',source,table_ref,table_label,guest_seat,customer_name:'TEST customer'}];
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+  fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+  expect(screen.getByText(label+' · TEST customer')).toBeVisible();
+  expect(h.rpc).not.toHaveBeenCalled();
  });
 });
