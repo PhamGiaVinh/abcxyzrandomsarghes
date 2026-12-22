@@ -43,7 +43,7 @@ describe("operational module document entry", () => {
     expect(screen.queryByText("child workspace")).not.toBeInTheDocument();
   });
   it.each([
-    ["counter", "/fnb"], ["serve", "/fnb/serve"], ["kitchen", "/fnb/kitchen"], ["admin", "/fnb/admin"],
+    ["counter", "/fnb"], ["serve", "/fnb/serve"], ["kitchen", "/fnb/kitchen?club=club-a"], ["admin", "/fnb/admin"],
   ])("retains the F&B %s destination without granting its facet", (facet, target) => {
     mount("fnb", "/ops/fnb/" + facet);
     expect(replace).toHaveBeenCalledWith("https://vinpoker.vercel.app" + target);
@@ -82,5 +82,5 @@ it("keeps the kitchen destination after login without a club query", () => {
   render(<MemoryRouter initialEntries={["/ops/fnb/kitchen"]}>
     <OpsModuleGate capability="fnb" />
   </MemoryRouter>);
-  expect(replace).toHaveBeenCalledWith("https://vinpoker.vercel.app/fnb/kitchen");
+  expect(replace).toHaveBeenCalledWith("https://vinpoker.vercel.app/fnb/kitchen?club=club-a");
 });

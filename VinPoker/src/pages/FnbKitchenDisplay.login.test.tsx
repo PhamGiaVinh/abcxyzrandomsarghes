@@ -4,12 +4,14 @@ import { expect, it, vi } from "vitest";
 import { safeOpsDocumentTarget } from "@/ops/auth/opsSharedSessionNavigation";
 import FnbKitchenDisplay from "./FnbKitchenDisplay";
 
-const scope = vi.hoisted(() => ({ loading: true, user: null as null | { id: string }, clubs: [] }));
+const scope = vi.hoisted(() => ({ loading: true, user: null as null | { id: string }, clubs: [] as { id: string; name: string }[] }));
 vi.mock("@/hooks/useFnbClubs", () => ({ useFnbClubs: () => scope }));
-vi.mock("@/hooks/useFnbKitchen", () => ({ useFnbKitchen: () => ({}) }));
+const kitchen = vi.hoisted(() => vi.fn(() => ({})));
+vi.mock("@/hooks/useFnbKitchen", () => ({ useFnbKitchen: kitchen }));
 vi.mock("@/hooks/useFnbLinkTargets", () => ({ useFnbLinkTargets: () => ({}) }));
 
 it("offers the kitchen login only after session resolution and keeps unassigned staff distinct", () => {
+  Object.assign(scope, { loading: true, user: null, clubs: [] });
   const page = () => <MemoryRouter><FnbKitchenDisplay /></MemoryRouter>;
   const { rerender } = render(page());
   const login = () => screen.queryByRole("link", { name: /Đăng nhập/ });
@@ -27,3 +29,11 @@ it("offers the kitchen login only after session resolution and keeps unassigned 
   expect(screen.getByText(/chưa được gán/)).toBeTruthy();
 });
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+
+it("does not load another club when the kitchen link names an unavailable club", () => {
+  Object.assign(scope, { loading: false, user: { id: "cook" }, clubs: [{ id: "a", name: "TEST A" }] });
+  kitchen.mockClear();
+  render(<MemoryRouter initialEntries={["/fnb/kitchen?club=b"]}><FnbKitchenDisplay /></MemoryRouter>);
+  expect(kitchen).toHaveBeenCalledWith(undefined);
+  expect(screen.getByText(/CLB đã chọn không khả dụng/)).toBeTruthy();
+});
