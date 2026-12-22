@@ -744,30 +744,31 @@ export function useStandaloneHandInput(tournamentId: string) {
     // the base table queries don't double-fire when auth resolves async (byte-identical).
   }, [tournamentId, FEATURES.trackerMultiTable ? user?.id ?? null : null, tableReloadAttempt]);
 
-  // trackerMultiTable review fix: while the picker is open (no table selected), refresh
-  // JUST the lock info every ~45s — so a lock that goes stale becomes takeover-able
-  // without a page reload, and the shown age isn't frozen. The base table list is NOT
-  // re-fetched. Flag OFF (or a table selected) → no interval, no RPC.
+  // Session-bound Floor handoff needs lock ownership even when the separate
+  // stale-lock takeover control is disabled.
+  const floorPicker = FEATURES.floorDeferredTrackerMoveV1 && floorScope === startScope
+    && startCapability === "allowed" && tableLoadState === "ready";
   useEffect(() => {
-    if (!FEATURES.trackerMultiTable || tableId || !tournamentId || !user?.id) return;
+    if ((!FEATURES.trackerMultiTable && !floorPicker) || tableId || !tournamentId || !user?.id) return;
     let cancelled = false;
     const refreshLocks = async () => {
-      const { data, error } = await supabase.rpc("get_tracker_table_locks" as any, {
+      const reply = await observeTrackerContextRead(supabase.rpc("get_tracker_table_locks" as any, {
         p_tournament_id: tournamentId,
         p_actor_user_id: user.id,
-      });
-      if (cancelled || error) return;
-      const res = data as { ok?: boolean; locks?: any[] } | null;
-      if (!res?.ok || !Array.isArray(res.locks)) return;
-      const lockByTable = new Map<string, any>(res.locks.map((l: any) => [l.table_id, l]));
-      setAvailableTables((prev) => prev.map((t) => ({ ...t, ...lockFieldsFrom(lockByTable.get(t.id)) })));
+      })).catch(() => null);
+      if (cancelled) return;
+      const res = reply?.data as { ok?: boolean; locks?: any[] } | null;
+      const locks = !reply?.error && res?.ok && Array.isArray(res.locks) ? res.locks : [];
+      const lockByTable = new Map<string, unknown>(locks.map(l => [l.table_id, l]));
+      setAvailableTables(prev => prev.map(t => ({ ...t, ...lockFieldsFrom(lockByTable.get(t.id)) })));
     };
+    if (floorPicker && !FEATURES.trackerMultiTable) void refreshLocks();
     const id = setInterval(refreshLocks, 45000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
-  }, [tournamentId, tableId, user?.id]);
+  }, [floorPicker, tournamentId, tableId, user?.id]);
 
   // ----- Heartbeat lock ---------------------------------------------------
   useEffect(() => {
