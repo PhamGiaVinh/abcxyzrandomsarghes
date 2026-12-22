@@ -345,6 +345,7 @@ printf '%s\n' \
   'verify_jwt = true' >>supabase/config.toml
 if [[ "$operations_candidate_probe" == 1 ]]; then
   printf '%s\n' '[functions.tournament-historical-settlement]' 'verify_jwt = true' >>supabase/config.toml
+  printf '%s\n' '[functions.tournament-live-clock]' 'verify_jwt = true' >>supabase/config.toml
 fi
 if [[ "$prize_close_probe" == 1 ]]; then
   printf '%s\n' '[functions.compute-payouts]' 'verify_jwt = true' >>supabase/config.toml
@@ -804,6 +805,9 @@ if [[ "$schema_mode" == current ]]; then
   cp -R "$repo_root/supabase/functions/checkout-dealer" supabase/functions/checkout-dealer
   cp -R "$repo_root/supabase/functions/tournament-reentry" supabase/functions/tournament-reentry
   if [[ "$operations_candidate_probe" == 1 ]]; then
+    cp -R "$repo_root/supabase/functions/tournament-live-clock" supabase/functions/tournament-live-clock
+    cmp "$repo_root/supabase/functions/tournament-live-clock/index.ts" supabase/functions/tournament-live-clock/index.ts
+    cmp "$repo_root/supabase/functions/tournament-live-clock/controlPolicy.ts" supabase/functions/tournament-live-clock/controlPolicy.ts
     if [[ "$prize_close_probe" == 1 ]]; then
       cp -R "$repo_root/supabase/functions/compute-payouts" supabase/functions/compute-payouts
     fi
@@ -1520,6 +1524,16 @@ CLOCK_CANDIDATE_PREFLIGHT
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
       <"$repo_root/supabase/migrations/20270128000062_floor_roster_participation_integrity_v6.sql"
   fi
+  if [[ "$operations_candidate_probe" == 1 ]]; then
+    node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-tv-summary-reader.sql" --restore-tv-summary-reader
+    { printf "SET vinpoker.isolated_tv_reader='current-summary31-220';\n"; cat "$test_root/floor-tv-summary-reader.sql"; } | \
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    echo 'TV_READ_SCHEMA_PROOF: canonical31 summary,210 nullable event GTD with both integrity guards,and220 shared pool; private participation unchanged before299'
+    node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/floor-mode-boundary.sql" --restore-mode-boundary
+    { printf "SET vinpoker.isolated_mode_restore='canonical13-49';\n"; cat "$test_root/floor-mode-boundary.sql"; } | \
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    echo 'FLOOR_MODE_SCHEMA_PROOF: exact canonical13 safe boundary plus49 tombstone and all predecessor guards; no cron scheduled'
+  fi
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres \
     <"$repo_root/supabase/migrations/20270128000299_participation_bagged_read_classification_v1.sql"
   candidate_count=0
@@ -1632,6 +1646,12 @@ CLOSE_PRIZE_CANDIDATE_PATH
     { printf '%s\n' "SET vinpoker.isolated_manual_cards='current-http-showdown-only';"; cat "$test_root/manual-cards-dependencies.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
     docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$(cat "$test_root/close-prize-candidate-path")"
+    if [[ "$operations_candidate_probe" == 1 ]]; then
+      node "$repo_root/scripts/ops/prepare-cashier-runtime-dependencies.mjs" "$test_root/tracker-readers.sql" --restore-tracker-readers
+      { printf '%s\n' "SET vinpoker.isolated_tracker_readers='canonical76-77';"; cat "$test_root/tracker-readers.sql"; } |
+        docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+      echo 'TRACKER_READ_SCHEMA_PROOF: exact canonical76/77 scoped readers with original predecessor/collision/ACL guards; no roster or card writer changes'
+    fi
   fi
   node --input-type=module - "$repo_root/output/operations-latency/operations-candidate-package-http.json" "$source_sha" "$reentry_transport_probe" "$reentry_fault_mode" "$correction_undo_probe" <<'OPERATIONS_PACKAGE_APPLIED'
 import {writeFileSync} from 'node:fs';
