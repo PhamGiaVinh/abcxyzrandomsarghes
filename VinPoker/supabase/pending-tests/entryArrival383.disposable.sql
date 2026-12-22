@@ -48,3 +48,70 @@ SELECT public.floor_table_v3_assert(
  NOT EXISTS(SELECT FROM floor_private.entry_arrivals_v1)
  AND (SELECT count(*) FROM public.table_operation_receipts)=:original_count,
  'arrival test must roll back both attendance and operation receipts');
+
+-- The previous suite deliberately rolls back. Exercise a real commit and a
+-- separate read transaction as the browser role on the same disposable server.
+BEGIN;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE f jsonb:=current_setting('vinpoker.test.arrival_fixture')::jsonb;
+ p jsonb:=f->'payload'; actor uuid:=(f->>'actor')::uuid; req uuid:=gen_random_uuid(); result jsonb;
+BEGIN
+ PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ -- A real session from a different table must not stand in for this seat.
+ result:=public.resolve_floor_entry_arrival_v1(actor,gen_random_uuid(),
+   p||jsonb_build_object('table_session_id',f#>>'{otherPayload,table_session_id}'),'confirm');
+ IF result->>'status' IS DISTINCT FROM 'rejected' OR result->>'error' IS DISTINCT FROM 'seat_context_changed'
+ THEN RAISE EXCEPTION 'wrong existing session was not rejected'; END IF;
+ result:=public.resolve_floor_entry_arrival_v1(actor,req,p,'confirm');
+ IF result->>'status' IS DISTINCT FROM 'confirmed' OR result->'already_confirmed' IS DISTINCT FROM 'false'::jsonb
+ THEN RAISE EXCEPTION 'first confirmation not accepted'; END IF;
+ PERFORM set_config('vinpoker.test.arrival_result',result::text,false);
+END $$;
+COMMIT;
+
+DO $$
+DECLARE r jsonb:=current_setting('vinpoker.test.arrival_result')::jsonb;
+BEGIN
+ IF (SELECT count(*) FROM floor_private.entry_arrivals_v1)<>1
+ OR (SELECT to_jsonb(a) FROM floor_private.entry_arrivals_v1 a LIMIT 1) IS DISTINCT FROM r->'attendance'
+ THEN RAISE EXCEPTION 'stored attendance mismatch'; END IF;
+END $$;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE f jsonb:=current_setting('vinpoker.test.arrival_fixture')::jsonb;
+ r jsonb:=current_setting('vinpoker.test.arrival_result')::jsonb; result jsonb;
+BEGIN
+ PERFORM set_config('request.jwt.claim.sub',f->>'peer',true);
+ result:=public.get_floor_entry_arrival_v1((f->>'tour')::uuid,(f#>>'{payload,entry_id}')::uuid);
+ IF result->>'status' IS DISTINCT FROM 'confirmed' OR result->'attendance' IS DISTINCT FROM r->'attendance'
+ THEN RAISE EXCEPTION 'second Floor did not see the committed receipt'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+ result:=public.resolve_floor_entry_arrival_v1((f->>'actor')::uuid,(r->>'request_id')::uuid,f->'payload','read');
+ IF result IS DISTINCT FROM r THEN RAISE EXCEPTION 'lost ACK read after commit changed'; END IF;
+END $$;
+COMMIT;
+
+DELETE FROM public.club_floors WHERE user_id=(current_setting('vinpoker.test.arrival_fixture')::jsonb->>'actor')::uuid;
+BEGIN;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE f jsonb:=current_setting('vinpoker.test.arrival_fixture')::jsonb;
+ r jsonb:=current_setting('vinpoker.test.arrival_result')::jsonb; result jsonb;
+BEGIN
+ PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+ result:=public.resolve_floor_entry_arrival_v1((f->>'actor')::uuid,(r->>'request_id')::uuid,f->'payload','read');
+ IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' OR result ? 'attendance'
+ THEN RAISE EXCEPTION 'replay disclosed receipt after revocation'; END IF;
+ result:=public.get_floor_entry_arrival_v1((f->>'tour')::uuid,(f#>>'{payload,entry_id}')::uuid);
+ IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' OR result ? 'attendance'
+ THEN RAISE EXCEPTION 'reader disclosed receipt after revocation'; END IF;
+END $$;
+COMMIT;
+SELECT public.floor_table_v3_assert(
+ (SELECT count(*) FROM floor_private.entry_arrivals_v1)=1
+ AND (SELECT count(*) FROM public.table_operation_receipts)=:original_count+2,
+ 'one attendance, one confirmation receipt, one rejected session receipt');
+\echo PASS authenticated commit, exact peer read, foreign session rejection, recovery and revocation
