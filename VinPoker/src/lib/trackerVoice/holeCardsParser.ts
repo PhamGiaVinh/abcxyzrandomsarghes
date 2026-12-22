@@ -15,6 +15,12 @@ const SEAT_NUMBERS: Readonly<Record<string, number>> = {
   "10": 10, ten: 10, muoi: 10,
 };
 
+export function explicitMuckSeat(raw: string): number | null {
+  const text = normalizeTrackerVoiceTranscript(raw);
+  const match = /^(?:(?:ghe|seat) (?:(?:so|number) )?)?([a-z0-9]+) (?:up bai|muck)$/.exec(text);
+  return match && Object.prototype.hasOwnProperty.call(SEAT_NUMBERS, match[1]) ? SEAT_NUMBERS[match[1]] : null;
+}
+
 const HOLE_CARD_OWNERSHIP_WORDS = new Set(["cam", "co"]);
 
 /** Exact runout-only voice acknowledgement; callers still own workflow authority. */

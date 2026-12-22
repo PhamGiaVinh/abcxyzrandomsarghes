@@ -22,6 +22,7 @@ export type VoiceFinishAction = {
 };
 
 export type VoiceFinishInput = {
+  muckedSeats?: readonly number[];
   handId: string;
   stateVersion: string;
   buttonSeat: number;
@@ -113,8 +114,20 @@ export async function computeVoiceFinishSettlement(input: VoiceFinishInput): Pro
   if (live.length === 0) throw new Error("finish_no_live_player");
 
   const settlementOrigin = live.length === 1 ? "engine_fold_win" as const : "engine_showdown" as const;
+  const mucked = new Set<string>();
+  if (input.muckedSeats !== undefined) {
+    if (!Array.isArray(input.muckedSeats) || input.muckedSeats.length >= live.length) throw new Error("finish_invalid_muck");
+    let previous = 0;
+    for (const seat of input.muckedSeats) {
+      const player = live.find(p => p.seat_number === seat);
+      if (!Number.isSafeInteger(seat) || seat <= previous || !player || player.hole_cards?.length
+        || !contributionByPlayer.has(player.player_id)) throw new Error("finish_invalid_muck");
+      previous = seat;
+      mucked.add(player.player_id);
+    }
+  }
   if (settlementOrigin === "engine_showdown") {
-    if (!input.bettingComplete || input.communityCards.length !== 5 || live.some((player) => (player.hole_cards ?? []).length !== 2)) {
+    if (!input.bettingComplete || input.communityCards.length !== 5 || live.some((player) => !mucked.has(player.player_id) && (player.hole_cards ?? []).length !== 2)) {
       throw new Error("finish_requires_manual_showdown");
     }
   }
@@ -125,7 +138,7 @@ export async function computeVoiceFinishSettlement(input: VoiceFinishInput): Pro
   const potAwards = new Map<string, number>();
   const pots: VoiceFinishSettlement["summary"]["pots"] = [];
   for (const [index, pot] of breakdown.pots.entries()) {
-    const eligible = players.filter((player) => pot.eligible_player_ids.includes(player.player_id) && !folded.has(player.player_id));
+    const eligible = players.filter((player) => pot.eligible_player_ids.includes(player.player_id) && !folded.has(player.player_id) && !mucked.has(player.player_id));
     if (eligible.length === 0) throw new Error("finish_pot_without_eligible_player");
     let winners = eligible;
     if (settlementOrigin === "engine_showdown" && eligible.length > 1) {
@@ -186,8 +199,10 @@ export async function computeVoiceFinishSettlement(input: VoiceFinishInput): Pro
     hole_cards: player.hole_cards ?? [],
   })));
   const sidePots = toSidePotsJson(breakdown);
+  // record_hand verifies contribution layers independently. Exclude mucked seats only from awards.
   const sidePotsDigest = await sha256(sidePots);
   const snapshot = {
+    ...(mucked.size ? { mucked_seats: input.muckedSeats } : {}),
     hand_id: input.handId,
     state_version: input.stateVersion,
     settlement_origin: settlementOrigin,

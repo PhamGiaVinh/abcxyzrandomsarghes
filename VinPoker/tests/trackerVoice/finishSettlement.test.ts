@@ -118,3 +118,17 @@ describe("Voice Finish settlement", () => {
     })).rejects.toThrow("finish_duplicate_card");
   });
 });
+
+it("keeps mucked contributions in both pots and requires explicit hidden seats", async()=>{
+  const input={...base,communityCards:["Kh","Js","Qh","2h","8d"],bettingComplete:true,
+    players:[[3,100,["9s","Ts"]],[5,10000,["Ah","Jh"]],[8,10000,[]],[2,10000,[]]].map(([seat,stack,cards])=>({
+      player_id:"p"+seat,entry_number:1,seat_number:Number(seat),starting_stack:Number(stack),hole_cards:cards as string[]})),
+    actions:[["p2","post_sb",100],["p3","post_bb",100],["p5","raise",1700],["p8","call",1700],["p2","fold",0]].map(([id,type,n],i)=>({
+      player_id:String(id),entry_number:1,street:"preflop",action_type:String(type),action_amount:Number(n),action_order:i+1}))};
+  for(const muckedSeats of [[],[5],[3],[8,8],[2,8],[9]])await expect(computeVoiceFinishSettlement({...input,muckedSeats})).rejects.toThrow();
+  const result=await computeVoiceFinishSettlement({...input,muckedSeats:[8]});
+  expect(result.summary.pots).toEqual([{kind:"main",amount:400,winner_ids:["p5"]},{kind:"side",amount:3200,winner_ids:["p5"]}]);
+  const split=await computeVoiceFinishSettlement({...input,muckedSeats:[8],communityCards:["Kh","Js","Qh","2c","8d"]});
+  expect(split.summary.pots).toEqual([{kind:"main",amount:400,winner_ids:["p3"]},{kind:"side",amount:3200,winner_ids:["p5"]}]);
+  expect(result.recordPlayers.find(p=>p.player_id==="p8")?.ending_stack).toBe(8300);
+});

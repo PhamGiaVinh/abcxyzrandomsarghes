@@ -358,6 +358,7 @@ export interface CommitVoiceHoleCardsInput {
 }
 
 export interface PrepareVoiceFinishInput {
+  muckedSeats?: number[];
   tournamentId: string;
   tournamentTableId: string;
   handId: string;

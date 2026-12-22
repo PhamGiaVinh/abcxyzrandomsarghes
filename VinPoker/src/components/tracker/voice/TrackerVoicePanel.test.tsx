@@ -915,6 +915,24 @@ describe("TrackerVoicePanel", () => {
     expect(setPlayerHoleCards.mock.calls[1][0]({})).toEqual({p6:["Ac","Kd"]});
   });
 
+  it("mucks only an explicit hidden showdown seat once",async()=>{
+    const provider=new MockRealtimeTranscriptionProvider();
+    const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+    const muck=vi.fn();
+    const hook={...hookFixture(),workflowState:"showdown_input",showActionStep:false,
+      currentStreet:"showdown",communityCards:["Kh","Js","Qh","2h","8d"],
+      players:[{player_id:"p8",seat_number:8,is_folded:false},{player_id:"p5",seat_number:5,is_folded:false}],
+      playerHoleCards:{p5:["Ah","Jh"]},muckedPlayerIds:new Set<string>(),handleVoiceMuck:muck,
+    } as unknown as StandaloneHandInput;
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook} providerOverride={provider} runtimeOverride={runtime}/>);
+    await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+    act(()=>provider.emit("ghế 5 úp bài",{id:"shown",final:true}));
+    expect(muck).not.toHaveBeenCalled();
+    act(()=>provider.emit("Ghế 8 úp bài.",{id:"muck",final:true}));
+    await waitFor(()=>expect(muck).toHaveBeenCalledWith("p8"));
+    expect(muck).toHaveBeenCalledOnce();
+  });
+
   it("rejects a wrong numbered hand and starts the displayed setup from live mic", async () => {
     const provider = new MockRealtimeTranscriptionProvider();
     const requestVoiceStart = vi.fn();
@@ -928,7 +946,7 @@ describe("TrackerVoicePanel", () => {
     await waitFor(()=>expect(requestVoiceStart).toHaveBeenCalledWith(7));
   });
 
-  it.each(["manual", "spoken", "paired"])("commits Finish once with %s confirmation", async (variant) => {
+  it.each(["manual", "spoken", "paired", "next"])("commits Finish once with %s confirmation", async (variant) => {
     const spoken = variant !== "manual";
     const provider = new MockRealtimeTranscriptionProvider();
     const runtime: TrackerVoiceRuntimeContext = {
@@ -968,8 +986,8 @@ describe("TrackerVoicePanel", () => {
     const revealVoiceShowdown = vi.fn(() => new Promise<boolean>(resolve => { acknowledge = resolve; }));
     const hook = {
       ...hookFixture(),
-      players: [{player_id:"p3", seat_number:3, is_folded:false}],
-      playerHoleCards: {}, muckedPlayerIds: new Set<string>(),
+      players: [{player_id:"p3", seat_number:3, is_folded:false}, ...(variant==="next" ? [{player_id:"p8",seat_number:8,is_folded:false}] : [])],
+      playerHoleCards: {}, muckedPlayerIds: new Set<string>(variant==="next" ? ["p8"] : []),
       communityCards: ["2d","3d","4d","5d","6d"],
       revealVoiceShowdown, setPlayerHoleCards: vi.fn(),
       currentStreet: "showdown",
@@ -992,7 +1010,7 @@ describe("TrackerVoicePanel", () => {
       await screen.findByText(/Microphone đã kết nối/, { selector: "summary" });
       act(() => provider.emit("ghế 3 J bích Q bích", {final:true, id:"last-reveal"}));
       await waitFor(() => expect(revealVoiceShowdown).toHaveBeenCalledWith("p3", ["Js","Qs"]));
-      await act(async () => { provider.emit(variant === "paired" ? "kết thúc ván số 1, bắt đầu hand số 2" : "kết thúc ván", { final: true, id: "finish-spoken" }); });
+      await act(async () => { provider.emit(variant === "next" ? "kết thúc ván, bắt đầu hand tiếp theo" : variant === "paired" ? "kết thúc ván số 1, bắt đầu hand số 2" : "kết thúc ván", { final: true, id: "finish-spoken" }); });
       expect(prepareFinishOverride).not.toHaveBeenCalled();
       await act(async () => { acknowledge(true); });
     } else {
@@ -1013,7 +1031,11 @@ describe("TrackerVoicePanel", () => {
       intentDomain: "finish_hand",
       payload: { settlementOrigin: "engine_showdown", settlementDigest: "b".repeat(64) },
     });
-    expect(applyVoiceFinishReceipt).toHaveBeenCalledWith(expect.objectContaining({ hand_id: "hand-1" }), ...(variant === "paired" ? [2] : []));
+    if (variant==="next") {
+      expect(prepareFinishOverride.mock.calls[0][0].muckedSeats).toEqual([8]);
+      expect(commitFinishOverride.mock.calls[0][0].muckedSeats).toEqual([8]);
+    }
+    expect(applyVoiceFinishReceipt).toHaveBeenCalledWith(expect.objectContaining({ hand_id: "hand-1" }), ...(variant === "paired" || variant === "next" ? [2] : []));
   });
 
   it("keys each diagnostic proposal to its own final transcript", async () => {

@@ -51,6 +51,7 @@ import {
   type VoiceTranscriptEvent,
 } from "@/lib/trackerVoice";
 import type { StandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
+import { explicitMuckSeat } from "@/lib/trackerVoice/holeCardsParser";
 import { numberedHandCommand } from "@/lib/trackerVoice/numberedHands";
 import { permitsTurnAssist } from "@/lib/trackerVoice/turnAssist";
 import { DealerVoiceReadout } from "./DealerVoiceReadout";
@@ -107,6 +108,7 @@ interface PrivateHoleCardsAttempt {
 }
 
 interface VoiceFinishAttempt {
+  muckedSeats: number[];
   autoFinish: boolean;
   nextNumber?: number;
   event: VoiceTranscriptEvent;
@@ -340,9 +342,13 @@ export function TrackerVoicePanel({
     setValidationError("Đề xuất bài tẩy đã hết hiệu lực vì trạng thái bàn thay đổi.");
   }, [hook.handId, hook.isReadOnly, hook.workflowState, privateHoleCardsAttempts, runtime?.active_hand?.hand_id, runtime?.active_hand?.state_version, runtime?.correction_pending, validationState]);
 
+  const showdownMucks = (hook.players ?? []).filter(p => hook.muckedPlayerIds?.has(p.player_id))
+    .map(p => p.seat_number).sort((a,b) => a-b);
+  const muckKey = showdownMucks.join();
   useEffect(() => {
     if (!finishAttempt) return;
-    const stale = finishAttempt.proposal.expectedStateVersion !== runtime?.active_hand?.state_version
+    const stale = finishAttempt.muckedSeats.join() !== muckKey
+      || finishAttempt.proposal.expectedStateVersion !== runtime?.active_hand?.state_version
       || hook.workflowState !== finishAttempt.proposal.expectedWorkflowState
       || runtime?.correction_pending === true
       || hook.isReadOnly
@@ -351,7 +357,7 @@ export function TrackerVoicePanel({
     setFinishAttempt(null);
     setValidationState("idle");
     setValidationError("Đề xuất Finish đã hết hiệu lực vì trạng thái hand thay đổi.");
-  }, [finishAttempt, hook.handId, hook.isReadOnly, hook.workflowState, runtime?.active_hand?.hand_id, runtime?.active_hand?.state_version, runtime?.correction_pending]);
+  }, [finishAttempt, muckKey, hook.handId, hook.isReadOnly, hook.workflowState, runtime?.active_hand?.hand_id, runtime?.active_hand?.state_version, runtime?.correction_pending]);
 
   const voiceActorPlayer = hook.engineActor
     ? hook.players.find((player) => player.player_id === hook.engineActor?.player_id) ?? null
@@ -610,7 +616,27 @@ export function TrackerVoicePanel({
     };
     const useTurn = finalAttempt.liveTranscript === true && turnAssist && compact && confirmOnly && attemptMode === "assist"
       && permitsTurnAssist(attemptRuntime, hook.handId, localContext.expectedStateVersion);
-    const numbered = numberedHandCommand(finalEvent.transcript);
+    if (hook.workflowState === "showdown_input") {
+      const seat = explicitMuckSeat(finalEvent.transcript);
+      if (seat != null) {
+        setFinalTranscript(finalEvent.transcript);
+        const player = hook.players.find(p => p.seat_number === seat);
+        if (!useTurn || !hook.handStarted || localContext.readOnly || localContext.syncBlocked
+          || localContext.correctionPending || hook.endingStacksManuallyEdited || hook.submitting
+          || statusRef.current !== "listening" || !navigator.onLine || document.visibilityState !== "visible"
+          || assistCommitRef.current || hook.communityCards.filter(Boolean).length !== 5
+          || !player || player.is_folded || hook.playerHoleCards[player.player_id]?.some(Boolean)
+          || !hook.players.some(p => !p.is_folded && p.player_id !== player.player_id && !hook.muckedPlayerIds.has(p.player_id))) {
+          setValidationError("Không thể úp bài ghế này. Kiểm tra bài đã lật và lượt showdown.");
+          return;
+        }
+        setValidationError(null);
+        if (!hook.muckedPlayerIds.has(player.player_id)) hook.handleVoiceMuck(player.player_id);
+        setStatusMessage("Đã chọn úp bài Ghế " + seat + " · Chờ chốt ván");
+        return;
+      }
+    }
+    const numbered = numberedHandCommand(finalEvent.transcript, Number(hook.handNumber));
     if (numbered) {
       const listening = finalAttempt.liveTranscript && turnAssist && compact && confirmOnly && attemptMode === "assist"
         && statusRef.current === "listening" && navigator.onLine && document.visibilityState === "visible"
@@ -692,7 +718,9 @@ export function TrackerVoicePanel({
         const generation = ++validationGenerationRef.current;
         setValidationState("validating");
         try {
+          const muckedSeats = showdownMucks;
           const receipt = await prepareFinishOverride({
+            muckedSeats,
             tournamentId: hook.tournamentId,
             tournamentTableId: hook.tournamentTableId,
             handId: hook.handId,
@@ -705,7 +733,7 @@ export function TrackerVoicePanel({
           if (validationGenerationRef.current !== generation) return;
           setFinishAttempt({
             event: finalEvent, proposal: finishProposal, runtimeSnapshot: attemptRuntime, receipt,
-            nextNumber: numbered?.start,
+            muckedSeats, nextNumber: numbered?.start,
             autoFinish: useTurn && finishCommand.normalizedTranscript === "ket thuc van",
           });
           setValidationState("validated");
@@ -2011,6 +2039,7 @@ export function TrackerVoicePanel({
     if (
       !isCurrent()
       || !attempt
+      || muckKey !== attempt.muckedSeats.join()
       || hook.endingStacksManuallyEdited
       || !expectedStateVersion
       || !hook.tournamentTableId
@@ -2038,6 +2067,7 @@ export function TrackerVoicePanel({
       });
       if (!isCurrent()) return null;
       const receipt = await commitFinishOverride({
+        muckedSeats: attempt.muckedSeats,
         tournamentId: hook.tournamentId,
         tournamentTableId: hook.tournamentTableId,
         handId: hook.handId!,
@@ -2199,11 +2229,11 @@ export function TrackerVoicePanel({
         <p className="px-3 text-sm text-[#91EF85]">Nói “Bắt đầu hand số {hook.handNumber}” để tự đặt blind.</p>
       )}
       {fastTurn && hook.workflowState === "showdown_input" && impliedHoleCardsSeatNumber != null && (
-        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá để lật ngay trên Viewer, ví dụ “át bích K cơ”. Nếu lật khác thứ tự, đọc số ghế trước.</p>
+        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá để lật ngay trên Viewer, ví dụ “át bích K cơ”. Để úp, nói “Ghế {impliedHoleCardsSeatNumber} úp bài”.</p>
       )}
       {fastTurn && (hook.workflowState === "submit_ready" || hook.workflowState === "showdown_input") && (
         <div className="px-3 py-2 text-sm text-[#91EF85]">
-          {hook.endingStacksManuallyEdited ? "Kiểm tra và lưu stack đã sửa bằng tay." : "Nói “kết thúc ván” để chốt. Đọc thêm “bắt đầu hand số …” để vào ván tiếp."}
+          {hook.endingStacksManuallyEdited ? "Kiểm tra và lưu stack đã sửa bằng tay." : "Nói “kết thúc ván” để chốt. Có thể nói “kết thúc ván, bắt đầu hand tiếp theo” hoặc đọc thêm “bắt đầu hand số …” để vào ván tiếp."}
         </div>
       )}
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
