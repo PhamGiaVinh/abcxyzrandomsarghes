@@ -71,9 +71,16 @@ async function open(role,width) {
   await page.goto('http://localhost/');
   await page.evaluate(f=>{window.fixture=f},{role,id:scope[role],dealer:scope.dealer,club:scope.club});
   await page.addScriptTag({content:outputFiles[0].text});
+  await page.addStyleTag({path:'pt-test.css'});
   return page;
 }
 try {
+  const recipients=[];
+  for (const width of [390,820,1440]) {
+    const page=await open('recipient',width);
+    await page.getByText('Chưa có lịch sử thanh toán',{exact:true}).waitFor();
+    recipients.push({width,page});
+  }
   const cashier=await open('cashier',1440);
   await cashier.getByText('Phát lương và tất toán',{exact:true}).click();
   await cashier.getByLabel('Phương thức chi PT').selectOption('cash');
@@ -89,10 +96,14 @@ try {
   assert.equal(proof.amount,12345);
   assert.equal(proof.method,'cash');
   await cashier.getByText('Mã chứng từ: '+proof.receipt,{exact:true}).waitFor();
-  for(const width of [390,820,1440]) {
-    const recipient=await open('recipient',width);
+  const committed=Date.now();
+  for(const {width,page:recipient} of recipients) {
     const item=recipient.getByRole('listitem').filter({hasText:proof.receipt});
-    await item.waitFor();
+    await item.waitFor({timeout:75000});
+    assert.equal(await item.count(),1);
+    assert.equal(await recipient.evaluate(()=>performance.getEntriesByType('navigation').length),1);
+    assert(await recipient.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+    console.log('PASS pre-opened dealer auto refresh',width,Date.now()-committed);
     assert.match(await item.innerText(),/12\.345/);
     assert.match(await item.innerText(),/Tiền mặt/);
     await recipient.close();

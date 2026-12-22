@@ -44,6 +44,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 260322d57f0a3b8d838c2ec6b428ad3fb0170ea9
+          path: pt-candidate
+          persist-credentials: false
       - name: Check PT handoff in disposable PG17 and Chromium
         working-directory: VinPoker
         env:
@@ -56,6 +61,23 @@ jobs:
           node tests/finance/ptDrawerShape.mjs > "$RUNNER_TEMP/shape.sql"
           psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shape.sql"
           python3 tests/finance/expenseChain/chain.py
+          cp tests/finance/expenseChain/browser.mjs ../pt-candidate/VinPoker/pt-handoff.mjs
+          cd ../pt-candidate/VinPoker
+          git rev-parse HEAD
           npm ci --ignore-scripts --no-audit --no-fund
           npx --no-install playwright install chromium --only-shell
-          node tests/finance/expenseChain/browser.mjs
+          npx --no-install tailwindcss -i src/index.css -o pt-test.css
+          node pt-handoff.mjs
+      - name: PT component tests
+        working-directory: pt-candidate/VinPoker
+        run: npx --no-install vitest run src/components/cashier/PtStatementControl.test.tsx src/lib/ptStatementPayment.test.ts src/components/dealer-app/salary/DealerSalaryScreen.test.tsx
+      - name: Application typecheck
+        if: success() || failure()
+        working-directory: pt-candidate/VinPoker
+        run: npx --no-install tsc -p tsconfig.app.json --noEmit
+      - name: Candidate build
+        if: success() || failure()
+        working-directory: pt-candidate/VinPoker
+        env:
+          NODE_OPTIONS: --max-old-space-size=5120
+        run: npm run build
