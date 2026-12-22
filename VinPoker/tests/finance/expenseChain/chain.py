@@ -139,7 +139,29 @@ def pay421():
     end $$;
     insert into club_cashiers select club_id,auth.uid() from cashier_tour_settings;""")
     print('PASS 421 revoked at audit wait, rollback of payment and movement', flush=True)
-    first = json.loads(query(role + 'select ' + call))
+    # Hold the first successful payment uncommitted until a duplicate waits on this dealer.
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as writer:
+        writer.stdin.write(role + 'begin; select ' + call + ';\n')
+        writer.stdin.flush()
+        first = json.loads(writer.stdout.readline())
+        with subprocess.Popen(cmd + ['-c',role + 'select ' + call], stdout=subprocess.PIPE,
+                              env=dict(os.environ, PGAPPNAME='duplicate421'), text=True) as duplicate:
+            try:
+                for _ in range(80):
+                    if query("""select count(*) from pg_locks l join pg_stat_activity s using(pid)
+                        where s.application_name='duplicate421' and not l.granted
+                          and l.locktype='advisory'""") == '1':
+                        break
+                    time.sleep(.1)
+                else:
+                    raise AssertionError('duplicate did not wait on payroll lock')
+                assert query('select count(*) from payroll_audit_log') == '0'
+            finally:
+                writer.communicate('commit;\n', timeout=10)
+            overlap = json.loads(duplicate.communicate(timeout=10)[0])
+            assert writer.returncode == duplicate.returncode == 0
+            assert overlap == dict(first, idempotent=True)
+    print('PASS 421 concurrent duplicate waited and reused committed receipt', flush=True)
     again = json.loads(query(role + 'select ' + call))
     assert first['idempotent'] is False and first['amount_vnd'] == 9998
     assert again == dict(first, idempotent=True)
