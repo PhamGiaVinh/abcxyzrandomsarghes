@@ -165,4 +165,40 @@ describe('Floor confirms actual received seat',()=>{
    expect(api.resolveEntryArrival).toHaveBeenCalledTimes(2);
   }finally{vi.useRealTimers();}
  });
+ it('keeps a rejected seat locked through receipt refresh and permits the next session',async()=>{
+  const api=client();
+  api.resolveEntryArrival.mockImplementationOnce(async intent=>({ok:true,data:{ok:true,actor_id:actor,
+   request_id:intent.requestId,intent:intent.payload,status:'rejected',error:'seat_context_changed'}}));
+  const panel=(session:string)=><FloorSeatArrivalPanel actorId={actor} clubId={club}
+   payload={{...payload,table_session_id:session}} client={api}/>;
+  const view=render(panel(payload.table_session_id));
+  const confirm=()=>screen.getByRole('button',{name:'Xác nhận đã nhận ghế'});
+  await waitFor(()=>expect(confirm()).toBeEnabled());
+  fireEvent.click(confirm());
+  await screen.findByText(/Ghế hoặc phiên bàn đã thay đổi/);
+  await waitFor(()=>expect(api.getEntryArrival).toHaveBeenCalledTimes(2));
+  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Tải lại xác nhận nhận ghế'}));});
+  expect(api.getEntryArrival).toHaveBeenCalledTimes(3);
+  expect(confirm()).toBeDisabled();
+  fireEvent.click(confirm());
+  expect(api.resolveEntryArrival).toHaveBeenCalledOnce();
+  view.rerender(panel(id(97)));
+  await waitFor(()=>expect(confirm()).toBeEnabled());
+  expect(screen.queryByText(/Ghế hoặc phiên bàn đã thay đổi/)).toBeNull();
+ });
+ it('does not lock a new seat when a retained request from a previous session is rejected',async()=>{
+  const api=client();
+  api.resolveEntryArrival.mockImplementationOnce(async()=>({ok:false,error:'network'} as never))
+   .mockImplementationOnce(async intent=>({ok:true,data:{ok:true,actor_id:actor,request_id:intent.requestId,
+    intent:intent.payload,status:'rejected',error:'seat_context_changed'}}));
+  const view=render(<FloorSeatArrivalPanel actorId={actor} clubId={club} payload={payload} client={api}/>);
+  const confirm=()=>screen.getByRole('button',{name:'Xác nhận đã nhận ghế'});
+  await waitFor(()=>expect(confirm()).toBeEnabled());
+  fireEvent.click(confirm());await screen.findByText(/Chưa xác minh được kết quả/);
+  view.rerender(<FloorSeatArrivalPanel actorId={actor} clubId={club} payload={{...payload,table_session_id:id(98)}} client={api}/>);
+  const retry=await screen.findByRole('button',{name:'Gửi lại cùng yêu cầu xác nhận'});
+  await waitFor(()=>expect(retry).toBeEnabled());fireEvent.click(retry);
+  await waitFor(()=>expect(confirm()).toBeEnabled());
+  expect(api.resolveEntryArrival.mock.calls[1][0]).toEqual(api.resolveEntryArrival.mock.calls[0][0]);
+ });
 });

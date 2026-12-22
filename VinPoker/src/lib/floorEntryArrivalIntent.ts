@@ -14,7 +14,7 @@ const ids=['tournament_id','entry_id','player_id','tournament_table_id','table_s
 function payload(v:unknown):v is EntryArrivalPayload{
  return object(v)&&Object.keys(v).length===8&&ids.every(k=>uuid(v[k]))&&integer(v.seat_number,1)&&v.seat_number<=9&&integer(v.control_epoch,0);
 }
-function same(a:EntryArrivalPayload,b:unknown){return payload(b)&&Object.entries(a).every(([k,v])=>b[k as keyof EntryArrivalPayload]===v);}
+export function sameArrivalPayload(a:EntryArrivalPayload,b:unknown){return payload(b)&&Object.entries(a).every(([k,v])=>b[k as keyof EntryArrivalPayload]===v);}
 function attendance(v:unknown,club:string,scope:Scope):v is EntryArrival{
  return object(v)&&['id','club_id','customer_ref','confirmed_by',...ids].every(k=>uuid(v[k]))
   &&v.club_id===club&&v.tournament_id===scope.tournament_id&&v.entry_id===scope.entry_id&&v.player_id===scope.player_id
@@ -30,7 +30,7 @@ export function parseEntryArrival(v:unknown,club:string,scope:Scope):{status:'no
 export type ArrivalResolution={status:'unknown'|'denied'|'not_found'|'cancelled'}|{status:'rejected';error:string}|{status:'confirmed';attendance:EntryArrival};
 export function parseArrivalResolution(intent:EntryArrivalIntent,club:string,v:unknown):ArrivalResolution{
  if(object(v)&&v.ok===false&&v.error==='actor_not_allowed')return{status:'denied'};
- if(!object(v)||v.ok!==true||v.actor_id!==intent.actorId||v.request_id!==intent.requestId||!same(intent.payload,v.intent))return{status:'unknown'};
+ if(!object(v)||v.ok!==true||v.actor_id!==intent.actorId||v.request_id!==intent.requestId||!sameArrivalPayload(intent.payload,v.intent))return{status:'unknown'};
  if(v.status==='not_found'||v.status==='cancelled')return{status:v.status};
  if(v.status==='rejected'&&typeof v.error==='string'&&v.error)return{status:'rejected',error:v.error};
  if(v.status!=='confirmed'||!attendance(v.attendance,club,intent.payload)||typeof v.already_confirmed!=='boolean')return{status:'unknown'};
@@ -52,8 +52,8 @@ export function readArrivalJournal(storage:Pick<Store,'getItem'>,actor:string,sc
 export function saveArrivalJournal(storage:Store,intent:EntryArrivalIntent,state:'pending'|'settled'){
  if(!uuid(intent.actorId)||!uuid(intent.requestId)||!payload(intent.payload))throw Error('ENTRY_ARRIVAL_JOURNAL_INVALID');
  const old=readArrivalJournal(storage,intent.actorId,intent.payload);
- if(old?.state==='pending'&&(old.intent.requestId!==intent.requestId||!same(old.intent.payload,intent.payload)))throw Error('ENTRY_ARRIVAL_JOURNAL_CHANGED');
- if(state==='settled'&&(!old||old.intent.requestId!==intent.requestId||!same(old.intent.payload,intent.payload)))throw Error('ENTRY_ARRIVAL_JOURNAL_CHANGED');
+ if(old?.state==='pending'&&(old.intent.requestId!==intent.requestId||!sameArrivalPayload(old.intent.payload,intent.payload)))throw Error('ENTRY_ARRIVAL_JOURNAL_CHANGED');
+ if(state==='settled'&&(!old||old.intent.requestId!==intent.requestId||!sameArrivalPayload(old.intent.payload,intent.payload)))throw Error('ENTRY_ARRIVAL_JOURNAL_CHANGED');
  const key=arrivalJournalKey(intent.actorId,intent.payload.tournament_id,intent.payload.entry_id),raw=JSON.stringify({state,intent});
  storage.setItem(key,raw);if(storage.getItem(key)!==raw)throw Error('ENTRY_ARRIVAL_JOURNAL_WRITE_FAILED');
 }
