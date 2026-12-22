@@ -24,10 +24,11 @@ const projected = Object.fromEntries(Object.entries(catalog).map(([key, rows]) =
     'cashier_pt_source_shape', 'cashier_movement_shape', 'cashier_buyin_movements_purpose_check',
     'finance_bind_pt_cash_drawer', 'finance_preserve_pt_cash_source',
     'finance_record_pt_cash_movement', 'finance_verify_pt_cash_movement',
+    'cashier_shift_summary_v1', 'cashier_cashflow_range_v1',
     'bind_pt_cash_drawer_v1', 'preserve_pt_cash_source_v1', 'record_pt_cash_movement_v1', 'verify_pt_cash_movement_v1',
   ].includes(row.name)),
 ]));
-assert.equal(Object.values(projected).flat().length, 18);
+assert.equal(Object.values(projected).flat().length, 20);
 const shape = 'cashier_movement_shape';
 const purpose = 'cashier_buyin_movements_purpose_check';
 const guard = (name, md5) => `
@@ -105,17 +106,6 @@ DO $$ DECLARE change text; BEGIN
 END $$;
 ROLLBACK TO shape_cases;
 ${section(pt,'CREATE FUNCTION floor_private.bind_pt_cash_drawer_v1()', '-- Existing close RPC')}
-DO $catalog$
-DECLARE actual jsonb; expected jsonb := $pinned$${JSON.stringify(projected)}$pinned$;
-BEGIN
- ${observed} INTO actual;
- IF NOT actual @> expected THEN
-  RAISE EXCEPTION '418 projected catalog mismatch: %', (
-   SELECT string_agg(k || '/' || coalesce(v->>'name',v->>'column'),',')
-   FROM jsonb_each(expected) e(k,arr), lateral jsonb_array_elements(arr) v
-   WHERE NOT coalesce((actual->k) @> jsonb_build_array(v),false));
- END IF;
-END $catalog$;
 DO $cases$
 DECLARE club uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); receipt uuid;
 BEGIN
@@ -142,6 +132,60 @@ BEGIN
  EXCEPTION WHEN check_violation THEN
   IF SQLERRM <> 'FINANCE_CASH_SOURCE_IMMUTABLE' THEN RAISE; END IF;
  END;
- RAISE NOTICE 'PASS 18 projected catalog entries and PT source triggers';
+ RAISE NOTICE 'PASS 20 projected catalog entries and PT source triggers';
 END $cases$;
+ALTER TABLE cashier_till_shifts ADD opening_cash bigint default 100000, ADD opened_at timestamptz default now(),
+ ADD expected_cash bigint, ADD counted_cash bigint, ADD variance_cash bigint;
+ALTER TABLE cashier_buyin_movements ADD created_at timestamptz default now();
+CREATE TABLE club_accountants(club_id uuid,user_id uuid);
+CREATE TABLE user_roles(user_id uuid,role text);
+CREATE TABLE bank_transactions(id uuid,provider text,status text,transfer_type text,api_verified_at timestamptz,
+ amount bigint,occurred_at timestamptz,created_at timestamptz,account_number text);
+CREATE TABLE platform_bank_accounts(account_number text,club_id uuid,is_active boolean);
+CREATE TABLE tournament_registrations(id uuid,club_id uuid,buy_in bigint,price_snapshot jsonb,
+ confirmed_at timestamptz,cashier_paid_at timestamptz);
+CREATE TABLE cashier_refund_requests(club_id uuid,registration_id uuid,status text,paid_at timestamptz);
+CREATE FUNCTION public.is_club_cashier(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$
+ SELECT $1=md5('actor')::uuid AND EXISTS(SELECT FROM cashier_tour_settings WHERE club_id=$2)
+$$;
+${section(pt,'CREATE OR REPLACE FUNCTION "public"."cashier_shift_summary_v1"', 'COMMIT;')}
+REVOKE ALL ON FUNCTION cashier_shift_summary_v1,cashier_cashflow_range_v1 FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION cashier_shift_summary_v1,cashier_cashflow_range_v1 TO authenticated;
+DO $catalog$
+DECLARE actual jsonb; expected jsonb := $pinned$${JSON.stringify(projected)}$pinned$;
+BEGIN
+ ${observed} INTO actual;
+ IF NOT actual @> expected THEN
+  RAISE EXCEPTION '418 projected catalog mismatch: %', (
+   SELECT string_agg(k || '/' || coalesce(v->>'name',v->>'column'),',')
+   FROM jsonb_each(expected) e(k,arr), lateral jsonb_array_elements(arr) v
+   WHERE NOT coalesce((actual->k) @> jsonb_build_array(v),false));
+ END IF;
+END $catalog$;
+CREATE TEMP TABLE receipt_check AS
+ SELECT p.id,p.club_id,p.cashier_shift_id,m.created_at FROM dealer_pt_wage_payments p
+ JOIN cashier_buyin_movements m ON m.dealer_pt_wage_payment_id=p.id;
+GRANT SELECT ON receipt_check TO authenticated;
+COMMIT;
+BEGIN;
+SET LOCAL ROLE authenticated;
+DO $readback$
+DECLARE r record; summary jsonb; flow jsonb;
+BEGIN
+ SELECT * INTO STRICT r FROM receipt_check;
+ summary:=cashier_shift_summary_v1(r.cashier_shift_id);
+ flow:=cashier_cashflow_range_v1(r.club_id,r.created_at,r.created_at+interval '1 second');
+ IF summary->>'club_id' IS DISTINCT FROM r.club_id::text
+ OR summary->>'expected_cash' IS DISTINCT FROM '49999'
+ OR summary#>>'{totals,dealer_pt_cash_out}' IS DISTINCT FROM '50001'
+ OR summary#>>'{totals,movement_count}' IS DISTINCT FROM '1'
+ OR flow#>>'{cash_flow,dealer_pt_cash_out}' IS DISTINCT FROM '50001'
+ OR flow#>>'{cash_flow,cash_out}' IS DISTINCT FROM '0'
+ OR cashier_cashflow_range_v1(r.club_id,r.created_at-interval '1 second',r.created_at)
+    #>>'{cash_flow,dealer_pt_cash_out}' IS DISTINCT FROM '0'
+ OR cashier_cashflow_range_v1(gen_random_uuid(),r.created_at,r.created_at+interval '1 second')
+    ->>'error' IS DISTINCT FROM 'actor_not_allowed'
+ THEN RAISE EXCEPTION 'PT reader mismatch'; END IF;
+ RAISE NOTICE 'PASS post-commit shift and range totals, bounds and foreign club';
+END $readback$;
 ROLLBACK;`);
