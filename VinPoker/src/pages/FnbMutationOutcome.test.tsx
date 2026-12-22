@@ -60,6 +60,29 @@ describe('F&B order mutations require an explicit matching server outcome',()=>{
   }
   expect(h.rpc).not.toHaveBeenCalled();
  });
+ it('keeps cancelled kitchen lines visible without offering to ship them',async()=>{
+  const cancelled={...order.items[0],id:'cancelled',line_status:'cancelled' as const,name_snapshot:'TEST waste'};
+  const ticket=render(<KitchenTicket order={{...order,items:[cancelled,...order.items]}} onChanged={h.changed}/>);
+  expect(screen.getByText('Đã hủy')).toBeVisible();
+  expect(screen.getAllByRole('button',{name:'Xong'})).toHaveLength(1);
+  h.rpc.mockResolvedValue({data:{status:'ok',order_id:order.id,all_shipped:true},error:null});
+  fireEvent.click(screen.getByRole('button',{name:'Xong'}));
+  await waitFor(()=>expect(h.changed).toHaveBeenCalledOnce());
+  expect(h.rpc).toHaveBeenCalledWith('fnb_mark_shipped',{p_order_id:order.id,p_line_id:order.items[0].id});
+  ticket.rerender(<KitchenTicket order={{...order,items:[cancelled]}} onChanged={h.changed}/>);
+  expect(screen.queryByRole('button')).toBeNull();
+ });
+ it('refreshes a cancelled kitchen ticket without reporting shipment or retrying the write',async()=>{
+  const onCancelled=vi.fn();
+  h.rpc.mockResolvedValue({data:{error:'BAD_STATE',status:'cancelled'},error:null});
+  render(<KitchenTicket order={order} onChanged={h.changed} onCancelled={onCancelled}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Xong'}));
+  await waitFor(()=>expect(h.error).toHaveBeenCalled());
+  expect(onCancelled).toHaveBeenCalledOnce();
+  expect(h.changed).not.toHaveBeenCalled();
+  expect(h.success).not.toHaveBeenCalled();
+  expect(h.rpc).toHaveBeenCalledTimes(1);
+ });
  it('kitchen unknown-line denial tells the operator to reload and does not report shipping success',async()=>{
   h.rpc.mockResolvedValue({data:{error:'LINE_NOT_FOUND'},error:null});
   render(<KitchenTicket order={order} onChanged={h.changed}/>);
