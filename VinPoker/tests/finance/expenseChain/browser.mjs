@@ -37,6 +37,92 @@ const {outputFiles}=await build({
     `}));
   }}]
 });
+import jws from 'jws';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {setTimeout as wait} from 'node:timers/promises';
+
+export async function startApi(scope,query) {
+  const secret=randomBytes(48).toString('hex');
+  const name='pt421-'+randomUUID();
+  const url='http://127.0.0.1:30421';
+  const docker=(...args)=>execFileSync('docker',args,{env:{...process.env,
+    PGRST_JWT_SECRET:secret,
+    PGRST_DB_URI:'postgres://pt_test_api:local_fixture@127.0.0.1:5432/pt_drawer_shape_ci'}});
+  const stop=()=>docker('stop','-t','2',name);
+  docker('run','--rm','--detach','--name',name,'--network','host',
+    '-e','PGRST_JWT_SECRET','-e','PGRST_DB_URI','-e','PGRST_DB_ANON_ROLE=anon',
+    '-e','PGRST_SERVER_HOST=127.0.0.1','-e','PGRST_SERVER_PORT=30421',
+    'postgrest/postgrest:v12.2.3');
+  async function rpc(role,method,args) {
+    const token=jws.sign({header:{alg:'HS256',typ:'JWT'},secret,
+      payload:{role:'authenticated',sub:scope[role],exp:Math.floor(Date.now()/1000)+300}});
+    const res=await fetch(url+'/rpc/'+method,{method:'POST',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify(args),signal:AbortSignal.timeout(15000)});
+    return {status:res.status,data:await res.json()};
+  }
+  try {
+    for(let i=0;i<60;i++) {
+      const ready=await fetch(url+'/',{signal:AbortSignal.timeout(1500)}).catch(()=>null);
+      if(ready?.ok) break;
+      await wait(250);
+    }
+    const result=await rpc('recipient','get_my_pt_wage',{p_dealer_id:scope.dealer});
+    assert.equal(result.status,200,result.data.code);
+    assert.deepEqual(result.data.recent_payments,[]);
+    assert.equal((await rpc('cashier','get_my_pt_wage',{p_dealer_id:scope.dealer})).status,403);
+    console.log('PASS PostgREST dealer isolation');
+  } catch(e) { stop(); throw e; }
+
+  async function revokeWhileBlocked(target,args) {
+    const before=()=>query(`select json_build_array(
+      (select count(*) from dealer_pt_wage_payments),
+      (select count(*) from cashier_buyin_movements),
+      (select count(*) from payroll_audit_log),
+      (select pt_wage_payment_id from dealer_payroll_statements where id=:'statement'),
+      (select status from dealer_pt_wage_settlements where statement_id=:'statement'));`,scope);
+    const snapshot=before();
+    const lock=spawn('psql',['-XqAt','-v','ON_ERROR_STOP=1','-v','statement='+scope.statement]);
+    const replay=target==='replay';
+    const hold=replay ? "select 1 from dealer_pt_wage_settlements where statement_id=:'statement' for update"
+      : 'lock table '+target+' in share mode; select 1';
+    const exit=once(lock,'exit');
+    try {
+      const ready=once(lock.stdout,'data');
+      lock.stdin.write('begin; '+hold+';\n');
+      assert.equal(String((await ready)[0]).trim(),'1');
+      const pending=rpc('cashier','pay_finalized_part_time_payroll_statement',args);
+      const predicate=replay?"l.locktype='transactionid'":"l.mode='RowExclusiveLock' and l.relation=:'target'::regclass";
+      let blocked=false;
+      for(let i=0;i<80;i++) {
+        blocked=query(`select to_json(exists(select from pg_locks l join pg_stat_activity a using(pid)
+          where a.usename='pt_test_api' and not l.granted and ${predicate}))`,{target});
+        if(blocked) break;
+        await wait(60);
+      }
+      assert(blocked,'expected wait on '+target);
+      assert.equal(query("delete from club_cashiers where club_id=:'club' and user_id=:'cashier' returning 1",scope),1);
+      lock.stdin.end('commit;\n');
+      assert.equal((await exit)[0],0);
+      const denied=await pending;
+      assert.equal(denied.status,403);
+      assert.equal(denied.data.code,'42501');
+      assert.equal(denied.data.message,'PAYROLL_STATEMENT_FORBIDDEN');
+      assert(!('payment_id' in denied.data));
+      assert.deepEqual(before(),snapshot);
+      assert.equal(query("insert into club_cashiers(club_id,user_id) values(:'club',:'cashier') returning 1",scope),1);
+      console.log('PASS PostgREST 403 and unchanged facts',target);
+    } finally {
+      if(!lock.stdin.writableEnded) lock.stdin.end('rollback;\n');
+    }
+  }
+  return {rpc,revokeWhileBlocked,stop};
+}
+
+const api=await startApi(scope,query);
+let submitted;
 const browser=await chromium.launch({headless:true});
 const errors=[];
 let writes=0;
@@ -46,24 +132,22 @@ async function open(role,width) {
   page.on('pageerror',err=>errors.push(err.message));
   await page.exposeFunction('rpc',async(name,args)=>{
     try {
-      const session="set role authenticated; set test.uid=:'uid'; ";
-      let sql;
       if (role==='recipient' && name==='get_my_pt_wage') {
         assert.equal(args.p_dealer_id,scope.dealer);
-        sql="select get_my_pt_wage(:'p_dealer_id');";
       } else if (role==='cashier' && name==='get_part_time_payroll_statement_status_v1') {
         assert.equal(args.p_club_id,scope.club);
         assert.equal(args.p_dealer_id,scope.dealer);
-        sql="select get_part_time_payroll_statement_status_v1(:'p_club_id',:'p_dealer_id',nullif(:'p_request_id','')::uuid);";
       } else {
         assert.equal(role,'cashier');
         assert.equal(name,'pay_finalized_part_time_payroll_statement');
         assert.equal(args.p_statement_id,scope.statement);
         assert.equal(args.p_payment_method,'cash');
         assert.equal(++writes,1);
-        sql="select pay_finalized_part_time_payroll_statement(:'p_statement_id',:'p_payment_method',nullif(:'p_payment_reference',''),:'p_idempotency_key',:'p_note');";
+        submitted=args;
       }
-      return {data:query(session+sql,{p_request_id:null,...args,uid:scope[role]}),error:null};
+      const response=await api.rpc(role,name,args);
+      assert.equal(response.status,200,response.data?.code);
+      return {data:response.data,error:null};
     } catch(e) { errors.push(e.message); return {error:{message:'TEST RPC failed'},data:null}; }
   });
   await page.route('**/*',route=>route.request().url()==='http://localhost/' ?
@@ -75,6 +159,9 @@ async function open(role,width) {
   return page;
 }
 try {
+  for(const target of ['cashier_buyin_movements','payroll_audit_log']) {
+    await api.revokeWhileBlocked(target,{p_statement_id:scope.statement,p_payment_method:'cash',p_idempotency_key:randomUUID()});
+  }
   const recipients=[];
   for (const width of [390,820,1440]) {
     const page=await open('recipient',width);
@@ -109,10 +196,17 @@ try {
     await recipient.close();
     console.log('PASS dealer PT receipt',width);
   }
+  await api.revokeWhileBlocked('replay',submitted);
+  const retry=await api.rpc('cashier','pay_finalized_part_time_payroll_statement',submitted);
+  assert.equal(retry.status,200);
+  assert.equal(retry.data.payment_id,proof.receipt);
+  assert.equal(retry.data.idempotent,true);
+  console.log('PASS PostgREST authorized retry same receipt');
   assert.equal(writes,1);
   assert.deepEqual(errors,[]);
   console.log('PASS cashier to committed PT payment to dealer history');
 } finally {
   console.log('browser errors',errors.map(x=>x.slice(0,140)));
   await browser.close();
+  api.stop();
 }

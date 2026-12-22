@@ -14,7 +14,7 @@ insert into dealer_pt_wage_settlements(statement_id,club_id,dealer_id,status,amo
 
 -- Test identities and empty accrual period. History comes from the real dealer reader.
 create or replace function auth.uid() returns uuid language sql stable as $$
- select current_setting('test.uid')::uuid
+ select (current_setting('request.jwt.claims',true)::jsonb->>'sub')::uuid
 $$;
 create function public._pt_wage_balance(uuid) returns jsonb language sql as $$
  select jsonb_build_object('dealer_id',id,'club_id',club_id,'employment_type','part_time',
@@ -24,3 +24,6 @@ $$;
 -- dealer reader
 revoke all on function get_my_pt_wage from public;
 grant execute on function get_my_pt_wage to authenticated;
+
+create role pt_test_api login noinherit password 'local_fixture';
+grant authenticated,anon to pt_test_api;
