@@ -535,6 +535,20 @@ describe("floorTableControlV3 browser boundary", () => {
     expect(rpc).toHaveBeenNthCalledWith(3, "close_tournament_table_v4", expect.any(Object));
   });
 
+  it.each(["fill_lowest_table", "redraw_balanced"] as const)("requires a ticket-aware break when arrival is enabled (%s)", async (drawMode) => {
+    const rpc = vi.fn().mockResolvedValue({ data: { ok: true }, error: null });
+    const options = { enabled: true, entryArrivalEnabled: true };
+    const args = { tournamentTableId: "source", expectedRevision: 2, requestId: "request", drawMode, planHash: "plan" };
+    const blocked = createFloorTableControlV3Client(rpc, { ...options, redrawSeatLockEnabled: false });
+    await expect(blocked.breakTournamentTable(args)).resolves.toEqual({ ok: false, error: "FLOOR_REDRAW_SEAT_LOCK_V1_DISABLED" });
+    expect(rpc).not.toHaveBeenCalled();
+
+    const ready = createFloorTableControlV3Client(rpc, { ...options, redrawSeatLockEnabled: true });
+    await ready.breakTournamentTable(args);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("floor_break_table_v5", expect.objectContaining({ p_draw_mode: drawMode, p_plan_hash: "plan" }));
+  });
+
   it("keeps the flag-off break flow on the legacy RPC without a plan hash", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: { ok: true }, error: null });
     const client = clientFrom(rpc, true, false);
