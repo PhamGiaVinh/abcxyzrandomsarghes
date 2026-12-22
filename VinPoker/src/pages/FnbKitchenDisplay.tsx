@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { playerLoginUrlForOpsTarget } from "@/ops/auth/opsSharedSessionNavigation";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, UtensilsCrossed } from "lucide-react";
 import { FEATURES } from "@/lib/featureFlags";
 import { TvChrome } from "@/components/tv/TvChrome";
@@ -18,9 +18,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * FIFO; tapping done ships lines and the order drops off when fully shipped (via realtime).
  */
 export default function FnbKitchenDisplay() {
-  const { loading, clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
-  const [clubId, setClubId] = useState<string>("");
-  const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
+  const { loading, user, clubs, error: clubError, reload: reloadClubs } = useFnbClubs({ revalidateOnReturn: true });
+  const [params, setParams] = useSearchParams();
+  const clubId = params.get("club");
+  const activeClub = clubId === null ? clubs?.[0]?.id : clubs?.find(club => club.id === clubId)?.id;
+  const setClubId = (club: string) => setParams({ club }, { replace: true });
   const { data: orders, isLoading: ordersLoading, isError: ordersError, refetch } = useFnbKitchen(activeClub);
   const { data: linkTargets } = useFnbLinkTargets(activeClub); // resolve real table names for guest orders (no-op unless fnbTableLink/guest on)
   const tableName = (ref: string | null | undefined) => (ref ? linkTargets?.tables.find((t) => t.id === ref)?.table_name ?? null : null);
@@ -28,6 +30,17 @@ export default function FnbKitchenDisplay() {
   // Gate AFTER hooks (rules-of-hooks); FEATURES are module constants so the branch is stable.
   if (!FEATURES.fnbModule || !FEATURES.fnbKitchen) return <Navigate to="/" replace />;
   if (clubError) return <TvChrome><FnbClubReadError message={clubError} onRetry={reloadClubs} /></TvChrome>;
+
+  if (!loading && !user && !clubs?.length) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <h1 className="text-xl font-semibold">Màn hình bếp</h1>
+        <Button asChild className="min-h-11">
+          <a href={playerLoginUrlForOpsTarget("/ops/fnb/kitchen")}>Đăng nhập để xem đơn</a>
+        </Button>
+      </main>
+    );
+  }
 
   const tickets = orders ?? [];
 
@@ -42,7 +55,7 @@ export default function FnbKitchenDisplay() {
               {loading || ordersLoading || ordersError ? "—" : tickets.length}
             </span>
           </div>
-          {clubs && clubs.length > 1 ? (
+          {clubs && (clubs.length > 1 || (clubs.length === 1 && !activeClub)) ? (
             <Select value={activeClub ?? ""} onValueChange={setClubId}>
               <SelectTrigger className="min-h-11 w-full border-border bg-card text-sm text-foreground sm:w-[28vmin] sm:text-[max(0.875rem,1.8vmin)]">
                 <SelectValue />
@@ -62,7 +75,7 @@ export default function FnbKitchenDisplay() {
           </div>
         ) : !activeClub ? (
           <div className="flex flex-1 items-center justify-center text-center text-sm text-muted-foreground sm:text-[max(0.875rem,2.4vmin)]">
-            Bạn chưa được gán vào câu lạc bộ F&amp;B nào.
+            {clubs?.length ? "CLB đã chọn không khả dụng. Hãy chọn lại CLB." : "Bạn chưa được gán vào câu lạc bộ F&B nào."}
           </div>
         ) : ordersError ? (
           <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-[1.5vmin] text-center">
