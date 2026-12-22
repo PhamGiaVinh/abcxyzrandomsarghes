@@ -1647,6 +1647,8 @@ CLOSE_PRIZE_CANDIDATE_PATH
       { printf '%s\n' "SET vinpoker.isolated_tracker_readers='canonical76-77';"; cat "$test_root/tracker-readers.sql"; } |
         docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
       echo 'TRACKER_READ_SCHEMA_PROOF: exact canonical76/77 scoped readers with original predecessor/collision/ACL guards; no roster or card writer changes'
+      echo "c910c111c75f213ae8afe99b5946c45aaff7e1c143cf58584c38f77e40a2e162  $repo_root/supabase/migrations/20270128000214_tracker_input_canonical_table_number_v1.sql" | sha256sum --check --status
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$repo_root/supabase/migrations/20270128000214_tracker_input_canonical_table_number_v1.sql"
     fi
   fi
   node --input-type=module - "$repo_root/output/operations-latency/operations-candidate-package-http.json" "$source_sha" "$reentry_transport_probe" "$reentry_fault_mode" "$correction_undo_probe" <<'OPERATIONS_PACKAGE_APPLIED'
