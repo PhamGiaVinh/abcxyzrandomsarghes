@@ -35,10 +35,12 @@ const Auth = () => {
     displayName: z.string().trim().min(1).max(60).optional(),
   });
 
+  const financeTarget = searchParams.get("next") === "/club/admin/finance" ? "/club/admin/finance" : null;
   const opsReturnTarget = safeOpsDocumentTarget(searchParams.get("next"));
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
+    if (financeTarget) return <Navigate to={financeTarget} replace />;
     return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} /> : <Navigate to="/account" replace />;
   }
 
@@ -57,6 +59,10 @@ const Auth = () => {
     toast.success(t("auth.signedInOk"));
     if (opsReturnTarget) {
       window.location.assign(opsReturnTarget);
+      return;
+    }
+    if (financeTarget) {
+      nav(financeTarget, { replace: true });
       return;
     }
     nav("/");
