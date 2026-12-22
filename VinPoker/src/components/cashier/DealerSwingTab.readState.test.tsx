@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ session:{access_token:'synthetic-a'},candidateSignals:[] as AbortSignal[],candidateResolves:[] as Array<(value:unknown)=>void>,candidateHang:false, shifts:[] as Record<string, unknown>[], actorId: "actor", error: "503 TEST" as string | null, loading: false, dealerError:null as string|null, dealerLoading:false, configError: null as string | null, configLoading: false, tournamentError:false,tournamentLoading:false,tournamentRefetch:vi.fn(), configRefetch: vi.fn() }));
-const tableState=vi.hoisted(()=>({rows:[] as Record<string,unknown>[],assignments:[] as Record<string,unknown>[],scheduleRefetch:vi.fn()}));
+const tableState=vi.hoisted(()=>({rows:[] as Record<string,unknown>[],assignments:[] as Record<string,unknown>[],scheduleRefetch:vi.fn(),roster:[] as Record<string,unknown>[],assignmentRead:vi.fn(),tableRead:vi.fn()}));
 vi.mock("@/lib/featureFlags", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/featureFlags")>();
   return { ...original, FEATURES: { ...original.FEATURES, floorTableControlV3: true } };
@@ -11,12 +11,12 @@ vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: state.actorId 
 vi.mock("@/hooks/useDealerSwing", () => {
   const query = () => ({ data: [], loading: false, error: null, refetch: vi.fn() });
   return {
-    useCheckedInDealers: query, useTodayCheckedOutDealers: query,
-    useDealerOperationalTables: () => ({ ...query(), data:tableState.rows,error: state.error, loading: state.loading }),
-    useActiveAssignmentsWithTimeline: () => ({ ...query(),data:tableState.assignments, activeRawData:tableState.assignments }),
+    useCheckedInDealers: () => ({ ...query(), data: tableState.roster }), useTodayCheckedOutDealers: query,
+    useDealerOperationalTables: () => ({ ...query(), data:tableState.rows,refetch:tableState.tableRead,error: state.error, loading: state.loading }),
+    useActiveAssignmentsWithTimeline: () => ({ ...query(),data:tableState.assignments, activeRawData:tableState.assignments,refetch:tableState.assignmentRead }),
     useSwingConfigs: () => ({ ...query(), error: state.configError, loading: state.configLoading, refetch: state.configRefetch }), useSwingMetrics: query, useSpecialDates: query, useBreakPool: query,
     useAuditLogs: () => [], useBreakPolicies: () => [], usePreAssignedDealers: () => ({}),
-    useOptimisticDealerCount: () => ({ optimistic: 0, onCheckout: vi.fn() }),
+    useOptimisticDealerCount: () => ({ optimistic: tableState.roster.length, onCheckout: vi.fn() }),
     useNextDealerPredictions: () => ({ data: {} }),
   };
 });
@@ -44,7 +44,7 @@ import SwingPanel from "./DealerSwingTab";
 import { supabase } from "@/integrations/supabase/client";
 
 describe("desktop Swing authoritative read state", () => {
-  beforeEach(() => { tableState.rows=[];tableState.assignments=[];tableState.scheduleRefetch.mockClear();state.candidateSignals=[];state.candidateResolves=[];state.candidateHang=false;state.actorId = "actor"; state.error = "503 TEST"; state.loading = false; state.dealerError=null;state.dealerLoading=false; state.configError = null; state.configLoading = false; state.configRefetch.mockClear();state.tournamentError=false;state.tournamentLoading=false;state.tournamentRefetch.mockClear(); });
+  beforeEach(() => { tableState.roster=[];tableState.rows=[];tableState.assignments=[];tableState.scheduleRefetch.mockClear();state.candidateSignals=[];state.candidateResolves=[];state.candidateHang=false;state.actorId = "actor"; state.error = "503 TEST"; state.loading = false; state.dealerError=null;state.dealerLoading=false; state.configError = null; state.configLoading = false; state.configRefetch.mockClear();state.tournamentError=false;state.tournamentLoading=false;state.tournamentRefetch.mockClear(); });
   it('does not present unverified tournament timing as usable Swing data and explicitly retries its read',async()=>{
     state.error=null;state.tournamentError=true;
     let view!:ReturnType<typeof render>;
@@ -217,5 +217,31 @@ describe("desktop Swing authoritative read state", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Cấu hình Swing$/ }));
     expect(screen.getByRole("dialog")).toHaveTextContent("Tự động gán dealer luôn yêu cầu nghỉ ít nhất 15 phút");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("Dealer phải nghỉ tối thiểu 10 phút trước khi được xếp ca mới.");
+  });
+  it("refreshes the board after checkout without a Realtime event", async ({ onTestFinished }) => {
+    const scroll = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    onTestFinished(() => {
+      if (scroll) HTMLElement.prototype.scrollIntoView = scroll;
+      else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    });
+    state.error = null;
+    tableState.roster = [{ id: "attendance", dealer_id: "dealer", check_in_time: new Date().toISOString(),
+      current_state: "available", dealers: { club_id: "club", full_name: "Dealer TEST", tier: "C" } }];
+    vi.mocked(supabase.functions.invoke).mockResolvedValueOnce({
+      data: { results: [{ attendance_id: "attendance", success: true }] }, error: null,
+    });
+    await act(async () => { render(<SwingPanel clubIds={["club"]} clubs={[{ id: "club", name: "TEST" }]} />); });
+    fireEvent.click(screen.getByText("ĐỘI HÌNH / CHECK-IN"));
+    fireEvent.click(screen.getByRole("button", { name: /^Check-out/ }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: "Dealer TEST" }));
+    tableState.assignmentRead.mockClear();
+    tableState.tableRead.mockClear();
+    await act(async () => { fireEvent.click(dialog.getByRole("button", { name: "Check-out" })); });
+    expect(supabase.functions.invoke).toHaveBeenCalledWith("checkout-dealer", { body: { attendance_id: "attendance" } });
+    expect(tableState.assignmentRead).toHaveBeenCalledOnce();
+    expect(tableState.tableRead).toHaveBeenCalledOnce();
   });
 });

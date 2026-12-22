@@ -14,7 +14,7 @@ const success={success:true,core_version:1,attendance_id:attendance,club_id:club
  released_assignment_ids:[],cleared_preassignment_assignment_ids:[],idempotent:false};
 
 async function run(core:unknown=success,options:{error?:boolean;throws?:boolean;receipt?:unknown;receiptThrows?:boolean}={}){
- let checkout!:(admin:unknown,token:string,actor:string,id:string)=>Promise<Record<string,unknown>>;
+ let checkout!:(admin:unknown,automaticAdmin:unknown,token:string,actor:string,id:string)=>Promise<Record<string,unknown>>;
  const writes:string[]=[];
  const rpc=vi.fn(async(name:string)=>{
   if(name==='operator_checkout_dealer_attendance_v1'){
@@ -38,7 +38,10 @@ async function run(core:unknown=success,options:{error?:boolean;throws?:boolean;
  const source=readFileSync('supabase/functions/checkout-dealer/index.ts','utf8').replace(/^import[\s\S]*?;\r?\n/gm,'');
  runInNewContext(ts.transpileModule(source+'\ncaptureCheckout(processOneCheckout);',{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,
   {captureCheckout:(fn:typeof checkout)=>{checkout=fn;},Deno:{serve:()=>{}},Date,console,requiresStaleCheckoutCleanup,mention:()=> 'LOCAL813 TEST'});
- const response=await checkout(admin,'',actor,attendance);
+ const automaticAdmin = { from: vi.fn(), rpc: vi.fn() };
+ const response=await checkout(admin,automaticAdmin,'',actor,attendance);
+ expect(automaticAdmin.from).not.toHaveBeenCalled();
+ expect(automaticAdmin.rpc).not.toHaveBeenCalled();
  return {response,rpc,writes};
 }
 
