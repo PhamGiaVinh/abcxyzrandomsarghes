@@ -8,6 +8,11 @@ on:
       - 'VinPoker/supabase/pending-migrations/20261121055644_*.sql'
       - 'VinPoker/supabase/pending-migrations/20270128000502_*.sql'
       - 'VinPoker/supabase/pending-migrations/2027012800041[78]_*.sql'
+      - 'VinPoker/tests/finance/expenseChain/**'
+      - 'VinPoker/tests/finance/expense501/*.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000419_finance_expense_source_status_v2.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000420_finance_expense_authority_after_wait_v2.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000501_finance_expense_scope_idempotency.sql'
 permissions:
   contents: read
 jobs:
@@ -39,3 +44,4 @@ jobs:
         run: |
           node tests/finance/ptDrawerShape.mjs > "$RUNNER_TEMP/shape.sql"
           psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shape.sql"
+          python3 tests/finance/expenseChain/chain.py
