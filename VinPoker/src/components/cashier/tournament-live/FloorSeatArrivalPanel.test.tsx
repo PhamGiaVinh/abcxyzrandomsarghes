@@ -138,4 +138,31 @@ describe('Floor confirms actual received seat',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Xác nhận đã nhận ghế'}));
   await screen.findByText(/Chưa gửi xác nhận/);expect(api.resolveEntryArrival).not.toHaveBeenCalled();
  });
+ it.each(['cancelled','rejected'] as const)('rechecks access immediately after %s before permitting another confirmation',async status=>{
+  vi.useFakeTimers();
+  try{
+   const api=client();
+   api.resolveEntryArrival.mockImplementationOnce(async()=>({ok:false,error:'network'} as never))
+    .mockImplementationOnce(async intent=>({ok:true,data:{ok:true,actor_id:actor,request_id:intent.requestId,
+     intent:intent.payload,status,error:status==='rejected'?'stale_table_session':undefined}}));
+   render(<FloorSeatArrivalPanel actorId={actor} clubId={club} payload={payload} client={api}/>);
+   const flush=()=>act(async()=>{await vi.advanceTimersByTimeAsync(0);});
+   await flush();
+   const confirm=()=>screen.getByRole('button',{name:'Xác nhận đã nhận ghế'});
+   fireEvent.click(confirm());await flush();
+   let release!:()=>void;
+   api.getEntryArrival.mockImplementationOnce(()=>new Promise(resolve=>{
+    release=()=>resolve(status==='cancelled'?missing():{ok:false,error:'actor_not_allowed'} as never);
+   }));
+   fireEvent.click(screen.getByRole('button',{name:status==='cancelled'?'Đóng yêu cầu chưa ghi':'Gửi lại cùng yêu cầu xác nhận'}));
+   await flush();
+   expect(api.getEntryArrival).toHaveBeenCalledTimes(2);
+   expect(confirm()).toBeDisabled();
+   expect(api.resolveEntryArrival.mock.calls[1][0]).toEqual(api.resolveEntryArrival.mock.calls[0][0]);
+   await act(async()=>release());
+   if(status==='cancelled')expect(confirm()).toBeEnabled();
+   else{expect(confirm()).toBeDisabled();expect(screen.getByRole('alert')).toBeInTheDocument();}
+   expect(api.resolveEntryArrival).toHaveBeenCalledTimes(2);
+  }finally{vi.useRealTimers();}
+ });
 });

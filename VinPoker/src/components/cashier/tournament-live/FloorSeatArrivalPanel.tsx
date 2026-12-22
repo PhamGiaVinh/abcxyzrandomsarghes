@@ -56,7 +56,7 @@ function ArrivalSession({moveOpen=false,actorId,clubId,payload,client}:Props){
   const controller=new AbortController();flight.current=controller;setBusy(true);setNotice('');
   generation.current++;readController.current?.abort();readController.current=null;
   let deadline:ReturnType<typeof setTimeout>|undefined;
-  let dispatched=false;
+  let dispatched=false,revalidate=false;
   try{
    const intent=await navigator.locks.request(key,()=>{
     if(!alive.current||!authorized.current)throw Error('scope_changed');
@@ -76,10 +76,10 @@ function ArrivalSession({moveOpen=false,actorId,clubId,payload,client}:Props){
    if(result.status==='not_found'){setNotice('Server chưa có chứng từ cho yêu cầu này. Có thể gửi lại cùng yêu cầu hoặc đóng yêu cầu chưa ghi.');return;}
    saveArrivalJournal(localStorage,intent,'settled');setJournal(loadJournal());
    if(result.status==='confirmed'){setProof(result.attendance);setNotice('');}
-   else{setNotice(result.status==='cancelled'?'Đã đóng yêu cầu chưa ghi.': 'Ghế hoặc phiên bàn đã thay đổi. Tải lại danh sách rồi kiểm tra đúng người chơi.');reload.current?.();}
+   else{setNotice(result.status==='cancelled'?'Đã đóng yêu cầu chưa ghi.': 'Ghế hoặc phiên bàn đã thay đổi. Tải lại danh sách rồi kiểm tra đúng người chơi.');revalidate=true;}
   }catch{if(alive.current)setNotice(dispatched?'Chưa xác minh được kết quả. Giữ nguyên yêu cầu và kiểm tra lại.':
    'Chưa gửi xác nhận. Kiểm tra quyền và yêu cầu đã lưu rồi thử lại.');}
-  finally{clearTimeout(deadline);if(flight.current===controller)flight.current=null;if(alive.current){setJournal(loadJournal());setBusy(false);}}
+  finally{clearTimeout(deadline);if(flight.current===controller)flight.current=null;if(alive.current){setJournal(loadJournal());setBusy(false);if(revalidate)reload.current?.();}}
  };
  const pending=journal.row?.state==='pending',locked=moveOpen||busy||!ready||journal.error;
  return <section className="space-y-2 rounded-lg border border-border p-3 text-sm" aria-label="Xác nhận nhận ghế">
