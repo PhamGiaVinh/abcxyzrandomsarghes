@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-// Only exercise the movement CHECKs. This harness cannot qualify a full migration,
-// grants, triggers, FKs or existing payment data.
+// Synthetic movement and trigger dependencies only. No managed migration or production actor.
 const read = name => readFileSync(new URL('../../supabase/' + name, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const base = read('migrations/20270115000003_cashier_tour_money_v1.sql');
 const prize = read('pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql');
@@ -15,7 +14,20 @@ function section(sql, start, end) {
   assert(i >= 0 && j > i, 'Missing SQL boundary: ' + start);
   return sql.slice(i, j);
 }
-const pins = JSON.parse(expense.split('$pinned_pt$')[1]).constraints;
+const catalog = JSON.parse(expense.split('$pinned_pt$')[1]);
+const pins = catalog.constraints;
+const observed = section(expense, 'SELECT jsonb_build_object(\n \'constraints\'', ' INTO actual;');
+const projected = Object.fromEntries(Object.entries(catalog).map(([key, rows]) => [
+  key, rows.filter(row => key === 'source_columns' || [
+    'cashier_manual_bank_one_movement_v1', 'cashier_one_movement_per_pt_wage_payment',
+    'cashier_manual_bank_source_v1', 'cashier_buyin_movements_dealer_pt_wage_payment_id_fkey',
+    'cashier_pt_source_shape', 'cashier_movement_shape', 'cashier_buyin_movements_purpose_check',
+    'finance_bind_pt_cash_drawer', 'finance_preserve_pt_cash_source',
+    'finance_record_pt_cash_movement', 'finance_verify_pt_cash_movement',
+    'bind_pt_cash_drawer_v1', 'preserve_pt_cash_source_v1', 'record_pt_cash_movement_v1', 'verify_pt_cash_movement_v1',
+  ].includes(row.name)),
+]));
+assert.equal(Object.values(projected).flat().length, 18);
 const shape = 'cashier_movement_shape';
 const purpose = 'cashier_buyin_movements_purpose_check';
 const guard = (name, md5) => `
@@ -46,7 +58,7 @@ CREATE TABLE public.cashier_buyin_movements(
   purpose text NOT NULL CHECK(purpose IN ('buyin','refund','drawer_adjustment')),
   method text NOT NULL, direction text NOT NULL, amount bigint NOT NULL, applied_amount bigint NOT NULL,
   shift_id uuid, registration_id uuid, tournament_id uuid, refund_id uuid, bank_transaction_id uuid,
-  prize_payment_id uuid, ${original}
+  club_id uuid,actor_id uuid,idempotency_key text,reason text,prize_payment_id uuid, ${original}
 );
 DO $migration$ DECLARE previous_shape text; BEGIN
 ${prizeDDL} END $migration$;
@@ -55,13 +67,30 @@ ALTER TABLE public.cashier_buyin_movements ADD COLUMN manual_bank_receipt_id uui
 ${bankDDL} END $shape$;
 ${guard(shape,'1966bd7f4ac75fc2b457f9fceaf94ceb')}
 ${guard(purpose,'ac257a85a122fcd124a63e4b58dafa2f')}
-ALTER TABLE public.cashier_buyin_movements ADD COLUMN dealer_pt_wage_payment_id uuid;
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
+CREATE SCHEMA floor_private;
+CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS 'select md5(''actor'')::uuid';
+CREATE FUNCTION public._assert_dealer_payroll_statement_actor(uuid) RETURNS uuid LANGUAGE sql AS 'select auth.uid()';
+CREATE TABLE floor_private.cashier_manual_bank_receipts_v1(id uuid,club_id uuid,tournament_id uuid,
+ registration_id uuid,actor_id uuid,amount bigint,unique(id,club_id,tournament_id,registration_id,actor_id,amount));
+${section(bank, 'ALTER TABLE public.cashier_buyin_movements ADD CONSTRAINT cashier_manual_bank_source_v1', 'END $shape$;')}
+${section(bank, 'CREATE UNIQUE INDEX IF NOT EXISTS cashier_manual_bank_one_movement_v1', 'ALTER TABLE public.cashier_tour_settings ADD COLUMN')}
+CREATE TABLE public.cashier_till_shifts(id uuid primary key,club_id uuid,closed_at timestamptz);
+CREATE TABLE public.cashier_tour_settings(club_id uuid);
+CREATE TABLE public.dealer_pt_wage_payments(id uuid primary key default gen_random_uuid(),
+ club_id uuid,paid_by uuid default auth.uid(),payment_method text,amount_vnd bigint,voided_at timestamptz);
+${section(pt, 'ALTER TABLE public.cashier_tour_settings ADD COLUMN IF NOT EXISTS pt_cash_drawer_link_enabled', 'DO $extend_only$')}
 ${ptDDL} END $extend_only$;
 DO $$ BEGIN
 ${checks.join('\n')}
 END $$;
+SAVEPOINT shape_cases;
+INSERT INTO dealer_pt_wage_payments(id) VALUES(md5('shape')::uuid);
 INSERT INTO public.cashier_buyin_movements(purpose,method,direction,amount,applied_amount,shift_id,dealer_pt_wage_payment_id)
-VALUES ('dealer_pt_wage','cash','out',50001,50001,gen_random_uuid(),gen_random_uuid());
+VALUES ('dealer_pt_wage','cash','out',50001,50001,gen_random_uuid(),md5('shape')::uuid);
 DO $$ DECLARE change text; BEGIN
  FOREACH change IN ARRAY ARRAY['manual_bank_receipt_id=gen_random_uuid()', 'prize_payment_id=gen_random_uuid()',
    'dealer_pt_wage_payment_id=NULL','shift_id=NULL','applied_amount=50000','method=''bank''','direction=''in''']
@@ -74,4 +103,45 @@ DO $$ DECLARE change text; BEGIN
  END LOOP;
  RAISE NOTICE 'PASS prize -> 502 -> 417 -> 418 movement checks, valid PT cash and seven invalid variants';
 END $$;
+ROLLBACK TO shape_cases;
+${section(pt,'CREATE FUNCTION floor_private.bind_pt_cash_drawer_v1()', '-- Existing close RPC')}
+DO $catalog$
+DECLARE actual jsonb; expected jsonb := $pinned$${JSON.stringify(projected)}$pinned$;
+BEGIN
+ ${observed} INTO actual;
+ IF NOT actual @> expected THEN
+  RAISE EXCEPTION '418 projected catalog mismatch: %', (
+   SELECT string_agg(k || '/' || coalesce(v->>'name',v->>'column'),',')
+   FROM jsonb_each(expected) e(k,arr), lateral jsonb_array_elements(arr) v
+   WHERE NOT coalesce((actual->k) @> jsonb_build_array(v),false));
+ END IF;
+END $catalog$;
+DO $cases$
+DECLARE club uuid:=gen_random_uuid(); till uuid:=gen_random_uuid(); receipt uuid;
+BEGIN
+ INSERT INTO cashier_tour_settings(club_id) VALUES(club);
+ INSERT INTO dealer_pt_wage_payments(club_id,payment_method,amount_vnd) VALUES(club,'cash',100);
+ UPDATE cashier_tour_settings SET pt_cash_drawer_link_enabled=true;
+ INSERT INTO dealer_pt_wage_payments(club_id,payment_method,amount_vnd) VALUES(club,'bank',200);
+ IF EXISTS(SELECT FROM cashier_buyin_movements) THEN RAISE EXCEPTION 'unexpected movement'; END IF;
+ BEGIN
+  INSERT INTO dealer_pt_wage_payments(club_id,payment_method,amount_vnd) VALUES(club,'cash',300);
+  RAISE EXCEPTION 'missing till accepted';
+ EXCEPTION WHEN SQLSTATE '55000' THEN
+  IF SQLERRM <> 'FINANCE_CASH_OPEN_SHIFT_REQUIRED' THEN RAISE; END IF;
+ END;
+ INSERT INTO cashier_till_shifts VALUES(till,club,null);
+ INSERT INTO dealer_pt_wage_payments(club_id,payment_method,amount_vnd) VALUES(club,'cash',50001) RETURNING id INTO receipt;
+ IF (SELECT count(*) FROM cashier_buyin_movements)<>1 OR NOT EXISTS(
+  SELECT FROM cashier_buyin_movements WHERE dealer_pt_wage_payment_id=receipt AND shift_id=till
+  AND club_id=club AND amount=50001 AND applied_amount=amount AND actor_id=auth.uid() AND direction='out')
+ THEN RAISE EXCEPTION 'receipt not conserved'; END IF;
+ BEGIN
+  UPDATE dealer_pt_wage_payments SET cashier_shift_id=null WHERE id=receipt;
+  RAISE EXCEPTION 'receipt unlinked';
+ EXCEPTION WHEN check_violation THEN
+  IF SQLERRM <> 'FINANCE_CASH_SOURCE_IMMUTABLE' THEN RAISE; END IF;
+ END;
+ RAISE NOTICE 'PASS 18 projected catalog entries and PT source triggers';
+END $cases$;
 ROLLBACK;`);
