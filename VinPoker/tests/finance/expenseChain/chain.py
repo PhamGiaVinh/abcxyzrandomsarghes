@@ -170,3 +170,11 @@ def pay421():
 
 
 pay421()
+
+# Browser fixture uses a fresh obligation and the two receipt readers.
+wages = next((db / 'migrations').glob('20270105000001_*.sql')).read_text()
+sql((here / 'browser.sql').read_text().replace('-- dealer reader', definition(wages, 'get_my_pt_wage')))
+sql(next((db / 'migrations').glob('20261030091334_*.sql')).read_text())
+sql(migration(366))
+# Exact pending reader from PR 2202, kept outside active migrations.
+sql((here / 'method366.sql').read_text())

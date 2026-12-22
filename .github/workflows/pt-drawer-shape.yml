@@ -18,12 +18,18 @@ on:
       - 'VinPoker/supabase/migrations/20270128000317_*.sql'
       - 'VinPoker/supabase/migrations/20261030090337_*.sql'
       - 'VinPoker/supabase/migration-archive/historical-never-replay/20270112000000_dealer_payroll_statements_v1.sql'
+      - 'VinPoker/src/components/cashier/PtStatementControl.tsx'
+      - 'VinPoker/src/components/dealer-app/salary/DealerSalaryScreen.tsx'
+      - 'VinPoker/src/lib/ptStatementPayment.ts'
+      - 'VinPoker/supabase/pending-migrations/20270128000366_payroll_pt_statement_covered_context_v1.sql'
+      - 'VinPoker/supabase/migrations/20261030091334_*.sql'
+      - 'VinPoker/supabase/migrations/20270105000001_*.sql'
 permissions:
   contents: read
 jobs:
   pt-shape:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     services:
       postgres:
         image: postgres:17
@@ -38,7 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check drawer constraints only in disposable PG17
+      - name: Check PT handoff in disposable PG17 and Chromium
         working-directory: VinPoker
         env:
           PGHOST: 127.0.0.1
@@ -50,3 +56,6 @@ jobs:
           node tests/finance/ptDrawerShape.mjs > "$RUNNER_TEMP/shape.sql"
           psql -X -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/shape.sql"
           python3 tests/finance/expenseChain/chain.py
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install chromium --only-shell
+          node tests/finance/expenseChain/browser.mjs
