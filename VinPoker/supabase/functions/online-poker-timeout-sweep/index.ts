@@ -22,6 +22,8 @@
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.105.4";
 import { retryFetch } from "../_shared/retry.ts";
+import type { AdminClient } from "../_shared/pokerRuntime/dealNextHand.ts";
+import { sweepTournamentTimeouts, timeoutScope } from "../_shared/pokerRuntime/tournamentTimeouts.ts";
 import { corsHeaders, handleOptions, jsonResp } from "../_shared/cors.ts";
 import { applyAction, forcedTimeoutAction } from "../_shared/pokerEngine/index.ts";
 import {
@@ -49,6 +51,13 @@ Deno.serve(async (req) => {
     // Dark switch: refuse while disabled (also covers "migration unapplied").
     const { data: enabled, error: enErr } = await admin.rpc("op_is_enabled");
     if (enErr || enabled !== true) return json({ outcome: "disabled", swept: 0 }, 200);
+
+    const scope = timeoutScope(await req.text());
+    if (scope === "invalid") return json({ error: "invalid_scope" }, 400);
+    if (scope === "tournament") {
+      const result = await sweepTournamentTimeouts(admin as unknown as AdminClient);
+      return json(result, result.outcome === "ok" ? 200 : 503);
+    }
 
     const { data: sweep, error: swErr } = await admin.rpc("op_timeout_sweep");
     if (swErr || !sweep || sweep.outcome !== "ok") return json({ outcome: "sweep_failed", swept: 0 }, 200);
