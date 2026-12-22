@@ -1,3 +1,7 @@
+create temp table receipt_check as
+ select p.id,p.club_id,p.cashier_shift_id,m.created_at from dealer_pt_wage_payments p
+ join cashier_buyin_movements m on m.dealer_pt_wage_payment_id=p.id;
+grant select on receipt_check to authenticated;
 select club_id as club,cashier_shift_id as till from receipt_check \gset
 set role authenticated;
 select cashier_expense_source_status_v1(:'club') as initial_status \gset
