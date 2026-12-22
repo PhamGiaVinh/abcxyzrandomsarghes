@@ -1723,6 +1723,18 @@ AUDIENCE_REALTIME_RECEIPT
     { printf "COMMENT ON DATABASE postgres IS 'vinpoker-operational-schema-fence-disposable';\nSET vinpoker.isolated_schema_fence='cashier-current-schema-v1';\n";
       cat "$repo_root/supabase/pending-tests/operations_schema_freeze_fixture.sql"; } |
       docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+    if [[ "$schema_mode" == current && "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
+      # TEST only. Qualify #2191 + #1910 before schema freeze and audience admission.
+      docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c "DO \$\$ BEGIN
+       IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database') IS DISTINCT FROM 'vinpoker-operational-schema-fence-disposable'
+       OR NOT EXISTS(SELECT 1 FROM ops_load_fixture_v1.schema_fence WHERE singleton AND NOT frozen AND admission_at IS NULL)
+       THEN RAISE EXCEPTION 'v08_leaderboard_requires_owned_unadmitted_fixture';END IF;END \$\$;"
+      v08_board_sql="$test_root/v08-leaderboard-1910.sql"
+      git -C "$repo_root" show 67289aeb19d8de0d5eb490e866e1fc1b7ac922ea:VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql >"$v08_board_sql"
+      echo "36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f  $v08_board_sql" | sha256sum --check --status
+      docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$v08_board_sql"
+      echo "V08 isolated leaderboard candidate #1910 36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f applied before two-entry UI"
+    fi
     if [[ "$source_generation_probe" == 1 ]]; then
       # Only this owned disposable stack, before admission and catalog freeze.
       docker exec "$db_container" psql -X -Atq -v ON_ERROR_STOP=1 -U postgres -d postgres -c "DO \$\$ BEGIN
@@ -2809,12 +2821,6 @@ SELECT ('ac740000-0000-4000-8000-'||lpad(seq::text,12,'0'))::uuid,'a2000000-0000
  'Two entry Floor UI TEST '||seq,n,'tournament','inactive','available' FROM numbered;
 COMMIT;
 TWO_ENTRY_UI_FRESH_FIXTURE
-  # Isolated combination #2191 + #1910 only. The fresh owned fixture above must succeed first.
-  v08_board_sql="$test_root/v08-leaderboard-1910.sql"
-  git -C "$repo_root" show 67289aeb19d8de0d5eb490e866e1fc1b7ac922ea:VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql >"$v08_board_sql"
-  echo "36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f  $v08_board_sql" | sha256sum --check --status
-  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$v08_board_sql"
-  echo "V08 isolated leaderboard candidate #1910 36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f applied before two-entry UI"
   LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
 import assert from'node:assert/strict';import{readFileSync}from'node:fs';
