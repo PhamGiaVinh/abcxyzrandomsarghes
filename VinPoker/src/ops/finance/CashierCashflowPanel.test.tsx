@@ -93,3 +93,59 @@ it.each(['invalid money','wrong end','wrong scope'])('rejects %s in a supplied f
   expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được');
   expect(screen.queryByText('150.000 VND')).not.toBeInTheDocument();
 });
+
+const club = "20000000-0000-4000-8000-000000000001";
+const pending = {
+  version: 1, club_id: club, registration_id: null, as_of: "2026-11-08T04:05:00Z",
+  pending_count: 1, pending_amount: 100000,
+};
+function bankReport(data: unknown, epoch = 1) {
+  rpc.mockImplementation(async (name: string) => ({
+    data: name === "cashier_cashflow_range_v1"
+      ? { ...response, club_id: club, cash_flow: { ...response.cash_flow, bank_in: 100000 } }
+      : data,
+    error: null,
+  }));
+  return <CashierCashflowPanel clubId={club} range={range} sessionEpoch={epoch} />;
+}
+
+it("separates current pending receipts from period totals and refreshes after reconciliation", async () => {
+  vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+  try {
+    render(bankReport(pending));
+    expect(await screen.findByText(/1 phiếu · 100.000 VND/)).toBeVisible();
+    expect(screen.getByText(/08\/11\/2026/)).toBeVisible();
+    expect(rpc).toHaveBeenCalledWith("get_cashier_manual_bank_workspace_v1", {
+      p_club_id: club, p_registration_id: null, p_bank_transaction_id: null,
+    });
+    bankReport({ ...pending, pending_count: 0, pending_amount: 0 });
+    window.dispatchEvent(new Event("focus"));
+    expect(await screen.findByText(/0 phiếu · 0 VND/)).toBeVisible();
+    expect(screen.getByText("100.000 VND")).toBeVisible();
+    expect(screen.getByText("150.000 VND")).toBeVisible();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it.each([null, { ...pending, club_id: "other" }, { ...pending, registration_id: club },
+  { ...pending, pending_count: 0 }, { ...pending, pending_amount: -1 }, { ...pending, as_of: "invalid" },
+])("keeps the ledger and reports unavailable pending data for invalid result %#", async data => {
+  vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+  try {
+    render(bankReport(data));
+    expect(await screen.findByText(/Không tải được số phiếu/)).toBeVisible();
+    expect(screen.getByText("150.000 VND")).toBeVisible();
+    expect(screen.queryByText(/0 phiếu/)).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("does not request pending data with the feature off or absent session", async () => {
+  vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "false");
+  try {
+    rpc.mockClear();
+    const view = render(bankReport(pending));
+    await screen.findByText("150.000 VND");
+    vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+    view.rerender(bankReport(pending, 0));
+    expect(rpc.mock.calls.every(([name]) => name === "cashier_cashflow_range_v1")).toBe(true);
+  } finally { vi.unstubAllEnvs(); }
+});

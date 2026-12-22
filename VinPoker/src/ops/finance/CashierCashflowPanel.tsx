@@ -1,3 +1,4 @@
+import { isCashierManualBankEnabled } from "@/lib/featureFlags";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
@@ -25,7 +26,7 @@ const cashflow = z.object({
 type Cashflow = z.infer<typeof cashflow>;
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)} VND`;
 
-export default function CashierCashflowPanel({ clubId, range }: { clubId: string; range: FinanceRange }) {
+export default function CashierCashflowPanel({ clubId, range, sessionEpoch }: { clubId: string; range: FinanceRange; sessionEpoch?: number }) {
   const client = useSupabaseClient();
   const [state, setState] = useState<{ data: Cashflow | null; error: string | null }>({ data: null, error: null });
   useEffect(() => {
@@ -78,6 +79,9 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
             <Cell label="Chênh lệch két đã chốt" value={money(state.data.closed_shift_variance)} />
             <Cell label="Điều chỉnh két ghi bổ sung" value={money(state.data.drawer_adjustments)} />
           </div>
+          {!!sessionEpoch && isCashierManualBankEnabled() && (
+            <PendingBankReceipts key={JSON.stringify([clubId, sessionEpoch])} clubId={clubId} />
+          )}
           {state.data.v04_funding && <CashierFundingSummary data={state.data.v04_funding} />}
           {state.data.entry_allocation.unclassified_entries > 0 && <p className="mt-3 text-xs text-amber-200">
             {state.data.entry_allocation.unclassified_entries} lượt cũ thiếu chi tiết giá đã lưu; không phân bổ phí bằng giá tour hiện tại.
@@ -89,4 +93,47 @@ export default function CashierCashflowPanel({ clubId, range }: { clubId: string
 function Cell({ label, value }: { label: string; value: string }) {
   return <div className="rounded-xl border border-white/10 p-3"><span className="text-xs text-[#9fb1a6]">{label}</span>
     <strong className="mt-1 block font-mono text-sm text-white">{value}</strong></div>;
+}
+
+const pendingReceipts = z.object({
+  version: z.literal(1),
+  club_id: z.string().uuid(),
+  registration_id: z.null(),
+  as_of: z.string().datetime({ offset: true }),
+  pending_count: z.number().int().safe().nonnegative(),
+  pending_amount: z.number().int().safe().nonnegative(),
+}).refine(row => (row.pending_count === 0) === (row.pending_amount === 0));
+
+function PendingBankReceipts({ clubId }: { clubId: string }) {
+  const client = useSupabaseClient();
+  const [summary, setSummary] = useState<z.infer<typeof pendingReceipts> | "error" | null>(null);
+  useEffect(() => {
+    let active = true;
+    const stop = startLiveReportRefresh(async () => {
+      try {
+        const { data, error } = await observeTrackerContextRead(client.rpc("get_cashier_manual_bank_workspace_v1" as never, {
+          p_club_id: clubId, p_registration_id: null, p_bank_transaction_id: null,
+        } as never));
+        if (error) throw error;
+        const row = pendingReceipts.parse(data);
+        if (row.club_id !== clubId) throw new Error("BANK_SCOPE_MISMATCH");
+        if (active) setSummary(row);
+      } catch {
+        if (active) setSummary("error");
+      }
+    }, 30_000);
+    return () => { active = false; stop(); };
+  }, [client, clubId]);
+
+  return <div className="mt-3 rounded-xl border border-white/10 p-3 text-sm text-white">
+    <h3 className="font-semibold">Chuyển khoản đã ghi nhận, chờ đối soát toàn CLB</h3>
+    {summary === "error" ? <p role="alert">Không tải được số phiếu chờ đối soát.</p>
+      : !summary ? <p>Đang tải số phiếu…</p>
+      : <>
+        <strong>{summary.pending_count} phiếu · {money(summary.pending_amount)}</strong>
+        <p className="text-xs text-[#9fb1a6]">Cập nhật {new Date(summary.as_of).toLocaleString("vi-VN", {
+          timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+        })} (giờ Việt Nam). Gồm cả phiếu ngoài kỳ. Không cộng thêm vào tiền nhận trong kỳ.</p>
+      </>}
+  </div>;
 }

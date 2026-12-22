@@ -2,6 +2,9 @@ name: Finance read integrity
 on:
   pull_request:
     paths:
+      - 'VinPoker/src/ops/finance/CashierCashflowPanel*'
+      - 'VinPoker/src/ops/finance/OpsFinanceWorkspace*'
+      - 'VinPoker/src/components/cashier/RevenueReportTab.tsx'
       - 'VinPoker/src/hooks/useClubFinanceSummary*'
       - 'VinPoker/src/hooks/accountant/useFinanceSummaryRpcOnly*'
       - 'VinPoker/src/lib/financeSummaryRead*'
@@ -30,7 +33,7 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: VinPoker
       - run: git diff --check
-      - run: npx vitest run src/hooks/useClubFinanceSummary.readIntegrity.test.tsx src/hooks/accountant/useFinanceSummaryRpcOnly.test.tsx src/lib/financeSummaryRead.test.ts src/components/accountant/AccountantFinanceTab.readIntegrity.test.tsx src/components/Layout.unread.test.tsx src/pages/FinanceWorkspace.test.tsx src/pages/ClubFinanceDashboard.acceptance.test.tsx --maxWorkers=1 --minWorkers=1
+      - run: npx vitest run src/ops/finance/CashierCashflowPanel.test.tsx src/ops/finance/OpsFinanceWorkspaceClubScope.test.tsx src/hooks/useClubFinanceSummary.readIntegrity.test.tsx src/hooks/accountant/useFinanceSummaryRpcOnly.test.tsx src/lib/financeSummaryRead.test.ts src/components/accountant/AccountantFinanceTab.readIntegrity.test.tsx src/components/Layout.unread.test.tsx src/pages/FinanceWorkspace.test.tsx src/pages/ClubFinanceDashboard.acceptance.test.tsx --maxWorkers=1 --minWorkers=1
         working-directory: VinPoker
       - run: npx tsc --noEmit -p tsconfig.app.json --pretty false
         working-directory: VinPoker
