@@ -82,6 +82,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   const [payOrder, setPayOrder] = useState<PayableOrder | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [showShipped, setShowShipped] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [compOpen, setCompOpen] = useState(false);
   const [compOrder, setCompOrder] = useState<NewOrder | null>(null);
@@ -247,7 +248,13 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         </TabsContent>
 
         <TabsContent value="paid" className="mt-4">
-          <OrdersTab clubId={activeClub} status="paid" canPay={canPay} emptyText="Chưa có đơn đã thu.">
+          {canPay && (
+            <Button className="mb-3" variant="outline" onClick={() => setShowShipped(value => !value)}>
+              {showShipped ? "Quay lại đơn đã thu" : "Xem đơn đã bưng"}
+            </Button>
+          )}
+          <OrdersTab clubId={activeClub} status={canPay && showShipped ? "shipped" : "paid"} canPay={canPay}
+            emptyText={canPay && showShipped ? "Chưa có đơn đã bưng." : "Chưa có đơn đã thu."}>
             {(o) => (
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn
@@ -311,7 +318,7 @@ function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined)
 }
 
 function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
-  clubId: string; status: "pending" | "paid"; emptyText: string; canPay?: boolean;
+  clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
   const { data, isLoading, isError, refetch } = useFnbOrders(clubId, [status]);
@@ -321,7 +328,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
     <p className="text-sm text-destructive">Không tải được danh sách đơn tại quầy. Chưa thể xác minh trạng thái đơn; hãy tải lại trước khi thu hoặc hoàn tiền.</p>
     <Button variant="outline" onClick={() => { void refetch(); }}>Thử tải lại đơn</Button>
   </div>;
-  const orders = data ?? [];
+  const orders = (data ?? []).filter(o => o.club_id === clubId && o.status === status);
   if (orders.length === 0) {
     return <div className="rounded-lg border border-border bg-muted/20 py-8 text-center text-sm text-muted-foreground">{emptyText}</div>;
   }
@@ -336,14 +343,14 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
           <div className="text-xs text-muted-foreground">
             {o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          {canPay && status === "paid" && o.status === "paid" && o.club_id === clubId &&
+          {canPay && status !== "pending" &&
             o.paid_at && o.payment_method === "bank_transfer" && o.is_comp === false && o.reference_code && (
               <div className="text-sm text-muted-foreground">
                 Mã chuyển khoản F&B{" "}
                 <span className="select-all break-all font-mono text-foreground">{o.reference_code}</span>
               </div>
             )}
-          <div className="flex gap-2 justify-end pt-1">{children(o)}</div>
+          {status !== "shipped" && <div className="flex gap-2 justify-end pt-1">{children(o)}</div>}
         </Card>
       ))}
     </div>
