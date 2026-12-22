@@ -17,3 +17,5 @@ create table tournament_prize_payments(id uuid primary key,club_id uuid,tourname
 create function private.is_verified_multi_day_payment_v1(tournament_prize_payments) returns boolean
  language sql as 'select false';
 alter table cashier_buyin_movements add id uuid default gen_random_uuid(), add satellite_funding_phase text;
+create table multi_day_qualification_rules_v1(event_id uuid);
+create table tournament_events(id uuid primary key,club_id uuid);
