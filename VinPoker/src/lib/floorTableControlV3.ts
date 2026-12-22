@@ -1090,7 +1090,8 @@ export function createFloorTableControlV3Client(
         p_request_id: args.requestId,
         p_draw_mode: args.drawMode,
       };
-      return (redrawSeatLockEnabled
+      // Arrival requires the new seat link and ticket. The legacy break writes neither.
+      return (redrawSeatLockEnabled || entryArrivalEnabled
         ? callRedrawSeatLock("floor_break_table_v5", { ...baseArgs, p_plan_hash: args.planHash ?? "" })
         : call("floor_break_table_v3", baseArgs)
       ).then(mutationFromResponse);

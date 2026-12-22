@@ -198,7 +198,17 @@ function ScopedFloorTableMapPanelV3({
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
   const liveReadId = useId();
-  const load = useCallback(async (silent = false, onRosterVerified?: () => void) => {
+  const pendingOpen = useRef<{ tableId: string; sessionId: string } | null>(null);
+  const load = useCallback(async (silent = false) => {
+    // A newer live read can supersede the click's read. Only its verified roster may open the same session.
+    const openRequestedTable = (rows: FloorTournamentTableRoster[]) => {
+      const request = pendingOpen.current;
+      pendingOpen.current = null;
+      if (request && rows.some(row => row.tournamentTableId === request.tableId && row.tableSessionId === request.sessionId)) {
+        setSelectedTableId(request.tableId);
+        setSelectedSeatNumber(null);
+      }
+    };
     const sequence = ++readSequence.current;
     const hintAtStart = liveHintEpoch.current;
     const isCurrent = () => currentReadScope.current === readScope && readSequence.current === sequence;
@@ -219,7 +229,7 @@ function ScopedFloorTableMapPanelV3({
             setTables(roster.data);
             setLoadError(null);
             setRosterReady(true);
-            onRosterVerified?.();
+            if (v3.fastBustEnabled) openRequestedTable(roster.data);
           }
           return roster;
         }),
@@ -252,6 +262,7 @@ function ScopedFloorTableMapPanelV3({
       setSecondaryLoadError(secondaryFailures.length > 0
         ? "Danh sách bàn vẫn hiển thị, nhưng một số thao tác phụ chưa tải được. Hãy thử lại."
         : null);
+      if (roster.ok) openRequestedTable(roster.data);
       return roster.ok;
     } catch {
       if (!isCurrent()) return false;
@@ -268,6 +279,7 @@ function ScopedFloorTableMapPanelV3({
       if (!silent) toast.error(message);
       return false;
     } finally {
+      if (isCurrent()) pendingOpen.current = null;
       if (isCurrent() && hintAtStart === liveHintEpoch.current) setLoading(false);
     }
   }, [readScope, tournament.id, tournamentEnded, v3]);
@@ -323,19 +335,26 @@ function ScopedFloorTableMapPanelV3({
       if (event.reason === "changed" && event.components.some(component =>
         component === "tables" || component === "visibility" || component === "hand_visibility")) invalidate();
     });
-    let channel = supabase.channel(`floor-map-v3:${tournament.id}:${liveReadId}`);
-    for (const table of ["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]) {
-      channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
-    }
-    channel.on("system", {}, payload => {
-      if (!active || payload.extension !== "postgres_changes" || payload.status !== "ok") return;
-      invalidate(); poll();
-    });
-    channel.subscribe(status => {
-      if (!active) return;
-      // Re-read after joining/rejoining to close the initial read/subscribe gap.
-      invalidate(); poll();
-    });
+    // One unpublished table can reject every filter on its channel.
+    // Isolate seat updates while retaining lifecycle hints where available.
+    const subscribe = (group: string, sources: string[]) => {
+      const channel = supabase.channel(`floor-map-v3:${tournament.id}:${liveReadId}:${group}`);
+      for (const table of sources) {
+        channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
+      }
+      channel.on("system", {}, payload => {
+        if (!active || payload.extension !== "postgres_changes" || payload.status !== "ok") return;
+        invalidate(); poll();
+      });
+      channel.subscribe(() => {
+        if (!active) return;
+        // Re-read after joining/rejoining to close the initial read/subscribe gap.
+        invalidate(); poll();
+      });
+      return channel;
+    };
+    const seats = subscribe("seats", ["tournament_seats", "tournament_chip_counts"]);
+    const lifecycle = subscribe("lifecycle", ["table_sessions", "tournament_tables", "tournament_entries"]);
     const resume = () => { if (visible()) { invalidate(); poll(); } };
     const offline = () => { invalidate(); poll(); };
     window.addEventListener("online", resume);
@@ -349,7 +368,8 @@ function ScopedFloorTableMapPanelV3({
       window.removeEventListener("online", resume);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", resume);
-      void supabase.removeChannel(channel);
+      void supabase.removeChannel(seats);
+      void supabase.removeChannel(lifecycle);
     };
   }, [actorId, sessionEpoch, tournament.id, tournamentEnded, v3.enabled, load, liveReadId, supabase]);
 
@@ -403,7 +423,7 @@ function ScopedFloorTableMapPanelV3({
   useEffect(() => { setModeOpen(false); }, [selectedTableSessionId, selectedTableControlMode]);
 
 
-  const run = async (successMessage: string | ((data: Record<string, unknown>) => string), mutation: Mutation, backgroundRefresh = false): Promise<boolean> => {
+  const run = async (successMessage: string | ((data: Record<string, unknown>) => string), mutation: Mutation, backgroundRefresh = false, onFailure?: () => void): Promise<boolean> => {
     if (mutationBusy.current || tournamentEnded) return false;
     mutationBusy.current = true;
     setBusy(true);
@@ -411,6 +431,7 @@ function ScopedFloorTableMapPanelV3({
       const result = await mutation();
       if (result.ok === false) {
         const message = v3ErrorMessage(result.error);
+        onFailure?.();
         setOperationError(message);
         toast.error(message);
         if (backgroundRefresh) void load(true);
@@ -425,6 +446,7 @@ function ScopedFloorTableMapPanelV3({
       return true;
     } catch {
       const message = "Mất kết nối khi thao tác. Chưa xác nhận thay đổi; hãy tải lại để kiểm tra trạng thái bàn.";
+      onFailure?.();
       setOperationError(message);
       toast.error(message);
       if (backgroundRefresh) void load(true);
@@ -597,15 +619,10 @@ function ScopedFloorTableMapPanelV3({
         !loadError && <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{tournamentEnded ? "Không còn bàn đang hoạt động trong giải này." : "Chưa có bàn đang hoạt động. Chọn “Mở bàn” để lấy một bàn vật lý còn trống."}</div>
       ) : (
         <FloorTableRosterIndex tables={tableIndex} onOpen={(tableId) => {
-          // The sheet may have been closed across a server-only mode transition.
-          // Read once at entry; never require a failed write to discover new fences.
-          if (v3.fastBustEnabled) {
-            void load(true, () => { setSelectedTableId(tableId); setSelectedSeatNumber(null); });
-            return;
-          }
-          void load(true).then((verified) => {
-            if (verified) { setSelectedTableId(tableId); setSelectedSeatNumber(null); }
-          });
+          const table = tables.find(row => row.tournamentTableId === tableId);
+          if (!table) return;
+          pendingOpen.current = { tableId, sessionId: table.tableSessionId };
+          void load(true);
         }} />
       )}
 
@@ -799,7 +816,10 @@ function ScopedFloorTableMapPanelV3({
                               seatNumber: selectedSeatNumber,
                               expectedRevision: selectedTable.sessionRevision,
                               requestId: crypto.randomUUID(),
-                            })).then((ok) => { if (ok) setEntrySelection(null); });
+                            }), false, () => {
+                              // A reload can put a different player in this seat. Require an explicit selection.
+                              setSelectedTableId(current => current === selectedTable.tournamentTableId ? null : current);
+                            }).then((ok) => { if (ok) setEntrySelection(null); });
                           }}
                         >
                           <Plus className="mr-2 h-4 w-4" /> Thêm vào ghế này

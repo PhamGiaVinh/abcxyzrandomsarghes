@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Tournament } from "@/types/tournament";
-const state = vi.hoisted(() => ({ roster: vi.fn(), entries: vi.fn(), restorable: vi.fn(), moves: vi.fn(), redraw: vi.fn(), close: vi.fn(), bust: vi.fn() }));
+const state = vi.hoisted(() => ({ roster: vi.fn(), entries: vi.fn(), restorable: vi.fn(), moves: vi.fn(), redraw: vi.fn(), close: vi.fn(), assign: vi.fn(), bust: vi.fn() }));
 type LiveChannel = { changes: { table: string; filter: string; read: () => void }[]; status?: (value: string) => void; ready?: (value: { extension: string; status: string }) => void;
   on: (kind: string, filter: { table: string; filter: string }, read: () => void) => LiveChannel;
   subscribe: (status: (value: string) => void) => LiveChannel };
@@ -16,7 +16,7 @@ const client = { rpc: vi.fn(), removeChannel: vi.fn(async () => "ok"), channel: 
     subscribe(status) { channel.status = status; return channel; } };
   live.channels.push(channel); return channel;
 }) };
-const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
+const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, assignEntryToSeat: state.assign, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
   getSeatableEntries: state.entries, getRestorableEntries: state.restorable, getPendingTrackerMoves: state.moves, closeTournamentTable: state.close };
 vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({ useSupabaseClient: () => client }));
 vi.mock("@/lib/floorTableControlV3", () => ({ createFloorTableControlV3Client: () => v3 }));
@@ -178,12 +178,13 @@ it("keeps an exact bust confirmation during refresh and guards repeated clicks",
 it("observes the scoped source tables and coalesces changes into a fresh roster", async () => {
   render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
   await screen.findByText(/Chưa có bàn đang hoạt động/);
-  expect(live.channels).toHaveLength(1);
-  const channel = live.channels[0];
-  expect(channel.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]);
-  expect(channel.changes.every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
+  expect(live.channels).toHaveLength(2);
+  const [seats, lifecycle] = live.channels;
+  expect(seats.changes.map(change => change.table)).toEqual(["tournament_seats", "tournament_chip_counts"]);
+  expect(lifecycle.changes.map(change => change.table)).toEqual(["table_sessions", "tournament_tables", "tournament_entries"]);
+  expect([...seats.changes, ...lifecycle.changes].every(change => change.filter === "tournament_id=eq.tour")).toBe(true);
   state.roster.mockResolvedValue({ ok: true, data: [table(2)] });
-  act(() => { channel.changes[0].read(); channel.changes[1].read(); channel.changes[2].read(); });
+  act(() => { seats.changes[0].read(); seats.changes[1].read(); lifecycle.changes[2].read(); });
   expect(screen.getByText("Đang tải danh sách bàn…")).toBeInTheDocument();
   expect(state.roster).toHaveBeenCalledTimes(1);
   await screen.findByRole("button", { name: /Bàn 2, 0\/9 ghế/ });
@@ -211,7 +212,7 @@ it("retires old actor/session callbacks and removes the old channel", async () =
   const calls = state.roster.mock.calls.length;
   act(() => { old.changes[0].read(); old.status?.("SUBSCRIBED"); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve,250)); });
-  expect(state.roster).toHaveBeenCalledTimes(calls);expect(client.removeChannel).toHaveBeenCalledWith(old);
+  expect(state.roster).toHaveBeenCalledTimes(calls);expect(client.removeChannel).toHaveBeenCalledWith(old);expect(client.removeChannel).toHaveBeenCalledWith(live.channels[1]);
 });
 it("does not request hidden-tab changes until the tab becomes visible", async () => {
   const visibility = vi.spyOn(document, "visibilityState", "get");
@@ -431,4 +432,34 @@ it("distinguishes a failed seatable list from a verified empty list and retries"
   state.entries.mockResolvedValue({ ok: true, data: [] });
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Mọi entry hợp lệ đã có ghế.")).toBeInTheDocument();
+});
+
+it("closes a rejected seat assignment before exposing the new occupant's actions", async () => {
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  state.entries.mockResolvedValue({ ok: true, data: [{ entryId: "waiting", displayName: "TEST", entryNo: 1, currentStack: 20000 }] });
+  state.assign.mockResolvedValue({ ok: false, error: "STALE_STATE" });
+  render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+  fireEvent.click(await screen.findByTestId("floor-seat-row-1"));
+  fireEvent.click(await screen.findByTestId("floor-entry-seat-waiting"));
+  fireEvent.click(screen.getByRole("button", { name: "Thêm vào ghế này" }));
+  await waitFor(() => expect(state.assign).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("alert")).toHaveTextContent("Dữ liệu bàn vừa thay đổi");
+});
+
+it.each([true, false])("retains an open request across a newer roster read only for the selected session (same=%s)", async same => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(7)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let release!: (result: unknown) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+  fireEvent.click(screen.getByTestId("floor-table-roster-card"));
+  expect(state.roster).toHaveBeenCalledTimes(2);
+  state.roster.mockResolvedValue({ ok: true, data: [{ ...table(7), tableSessionId: same ? "session-7" : "replacement" }] });
+  await act(async () => { live.channels[0].changes[0].read(); await vi.advanceTimersByTimeAsync(200); });
+  expect(state.roster).toHaveBeenCalledTimes(3);
+  expect(Boolean(screen.queryByRole("dialog"))).toBe(same);
+  await act(async () => { release({ ok: true, data: [table(7)] }); });
+  expect(Boolean(screen.queryByRole("dialog"))).toBe(same);
 });
