@@ -21,6 +21,58 @@ function packet(net=0,q=scope) {
 function deferred(){let resolve!:(value:unknown)=>void;const promise=new Promise(resolvePromise=>{resolve=resolvePromise;});return {promise,resolve};}
 const scope={from:'2026-10-01',to:'2026-10-14',clubFilter:'all'};
 describe('finance read integrity',()=>{
+ it('returns only a fresh authorized summary for export and clears it on denial',async()=>{
+  fixture.rpc.mockResolvedValueOnce({data:packet(7),error:null})
+   .mockResolvedValueOnce({data:packet(19),error:null})
+   .mockResolvedValueOnce({data:null,error:{code:'42501',message:'denied'}});
+  const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));
+  await waitFor(()=>expect(result.current.summary?.net).toBe(7));
+  await act(async()=>expect((await result.current.readForExport())?.summary.net).toBe(19));
+  await act(async()=>expect(await result.current.readForExport()).toBeNull());
+  expect(result.current.summary).toBeNull();
+  expect(result.current.error).toBe('denied');
+  unmount();
+ });
+ it('retires pending reads on a cached finance page and requires fresh permission on restore',async()=>{
+  const late=deferred();
+  fixture.rpc.mockResolvedValueOnce({data:packet(7),error:null}).mockReturnValueOnce(late.promise)
+   .mockResolvedValueOnce({data:null,error:{message:'access revoked'}});
+  const {result,unmount}=renderHook(()=>useClubFinanceSummary(scope));
+  await waitFor(()=>expect(result.current.summary?.net).toBe(7));
+  let pending!:Promise<void>;act(()=>{pending=result.current.reload();});
+  const transition=(name:string,persisted=true)=>act(()=>{window.dispatchEvent(Object.assign(new Event(name),{persisted}));});
+  transition('pagehide');
+  expect(result.current.summary).toBeNull();
+  expect(result.current.clubs).toEqual([]);
+  await act(async()=>{late.resolve({data:packet(999),error:null});await pending;});
+  expect(result.current.summary).toBeNull();
+  transition('pageshow',false);
+  expect(fixture.rpc).toHaveBeenCalledTimes(2);
+  transition('pageshow');
+  await waitFor(()=>expect(result.current.error).toBe('access revoked'));
+  expect(result.current.summary).toBeNull();
+  unmount();transition('pageshow');
+  expect(fixture.rpc).toHaveBeenCalledTimes(3);
+ });
+ it('keeps a verified receipt feed suspended until history restore',async()=>{
+  vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
+  const club='24a485e1-b3e8-45c1-be7b-9324494e1bdb',q={...scope,clubFilter:club};
+  const data={...packet(7,q),clubs:[{id:club,name:'TEST verified club'}]};fixture.rpc.mockResolvedValue({data,error:null});
+  const {result,unmount}=renderHook(()=>useClubFinanceSummary(q));await waitFor(()=>expect(result.current.summary?.net).toBe(7));
+  await waitFor(()=>expect(fixture.subscriptions.length).toBeGreaterThan(0));const subscription=fixture.subscriptions.at(-1);
+  const transition=(name:string)=>act(()=>{window.dispatchEvent(Object.assign(new Event(name),{persisted:true}));});
+  const before=fixture.rpc.mock.calls.length;
+  transition('pagehide');
+  await act(async()=>{subscription.handlers[0].callback({});subscription.status('SUBSCRIBED');});
+  expect(fixture.rpc).toHaveBeenCalledTimes(before);
+  expect(result.current.summary).toBeNull();
+  expect(fixture.removeChannel).toHaveBeenCalledWith(subscription);
+  fixture.rpc.mockResolvedValue({data:{...data,net:12},error:null});
+  transition('pageshow');
+  await waitFor(()=>expect(result.current.summary?.net).toBe(12));
+  expect(fixture.subscriptions.at(-1)).not.toBe(subscription);
+  unmount();
+ });
  it('rereads committed registrations only for verified clubs and retires callbacks on session changes',async()=>{
   vi.stubEnv('VITE_FINANCE_RECEIPT_REALTIME_V1','true');
   const club='24a485e1-b3e8-45c1-be7b-9324494e1bdb',q={...scope,clubFilter:club};

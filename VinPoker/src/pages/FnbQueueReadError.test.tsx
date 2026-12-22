@@ -53,6 +53,18 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
  }
 });
 
+ it('hands the verified paid bank reference to the cashier only in its current club',()=>{
+  h.error=false;
+  const bank={...staleOrder,status:'paid',club_id:'20000000-0000-4000-8000-000000000001',
+    paid_at:'2026-12-01T00:00:00Z',payment_method:'bank_transfer',reference_code:'FNB-12345678',is_comp:false};
+  h.data=[bank,{...bank,id:"sent",status:"shipped",reference_code:"FNB-SENT"},...[{club_id:'other'},{payment_method:'cash'},{paid_at:null},{is_comp:true},{is_comp:undefined},{status:"cancelled"},{status:'pending'}]
+    .map((patch,i)=>({...bank,...patch,id:'invalid-'+i,reference_code:'FNB-INVALID-'+i}))];
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+  fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+  expect(screen.getByText('FNB-12345678')).toBeVisible();
+  expect(screen.getByText('FNB-SENT')).toBeVisible();
+  expect(screen.queryByText(/FNB-INVALID/)).toBeNull();
+ });
 it('opens the paid or shipped order receipt from the normal counter entry without a payment write',async()=>{
  localStorage.clear();vi.stubEnv('VITE_SUPABASE_URL','http://127.0.0.1:54329');
  Object.defineProperty(navigator,'locks',{configurable:true,value:{request:vi.fn(async(_name:string,work:()=>unknown)=>work())}});

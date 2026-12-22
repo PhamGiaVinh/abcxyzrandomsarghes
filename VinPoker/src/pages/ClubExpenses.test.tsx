@@ -132,3 +132,16 @@ it.each(['1e5','10.00','1.5','9007199254740992'])('rejects ambiguous VND %s',asy
  await act(async()=>fireEvent.submit(screen.getByLabelText('Số tiền').closest('form')!));
  expect(f.write).not.toHaveBeenCalled();
 });
+
+it('opens the exact owner period across months with an exclusive Vietnam end boundary',()=>{
+ render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-a&reportFrom=2026-10-31&reportTo=2026-11-02']}><ClubExpenses/></MemoryRouter>);
+ expect(f.read).toHaveBeenLastCalledWith('live','club-a','2026-10-30T17:00:00.000Z','2026-11-02T17:00:00.000Z');
+ expect(screen.getByText('2026-10-31 – 2026-11-02')).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Tháng sau'})).toBeNull();
+ expect(screen.queryByRole('heading',{name:'Ghi chi phí'})).toBeNull();
+});
+it.each(['club=club-a&reportFrom=2026-02-30&reportTo=2026-03-03','club=club-a&reportFrom=2026-03-03','club=club-a&reportFrom=2026-03-03&reportTo=2026-02-28','reportFrom=2026-03-03&reportTo=2026-03-03','club=club-a&month=2026-03&reportFrom=2026-03-03&reportTo=2026-03-03'])('never substitutes another period or club for %s',query=>{
+ render(<MemoryRouter initialEntries={['/club/admin/expenses?'+query]}><ClubExpenses/></MemoryRouter>);
+ expect(f.read.mock.calls.every(call=>call[1]===null)).toBe(true);
+ expect(screen.getByRole('alert')).toHaveTextContent('Kỳ báo cáo không hợp lệ');
+});

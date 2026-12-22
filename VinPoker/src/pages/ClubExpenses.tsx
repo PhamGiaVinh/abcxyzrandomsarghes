@@ -1,12 +1,12 @@
 import type React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Banknote, CalendarDays, ClipboardList, Landmark, Plus, ReceiptText, WalletCards } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { FEATURES } from "@/lib/featureFlags";
 import { formatShortDate, formatVND } from "@/lib/format";
-import { financeBusinessToday } from "@/lib/financeSummaryRead";
+import { assertFinanceCalendarRange, financeBusinessToday } from "@/lib/financeSummaryRead";
 import { clubExpensesSource } from "@/lib/clubExpenses/dataSource";
 import { EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABELS, type ExpenseCategory, type ExpensePaymentSource, type ExpensePaymentStatus } from "@/lib/clubExpenses/types";
 import { useExpenseClubs } from "@/hooks/clubExpenses/useExpenseClubs";
@@ -20,6 +20,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ExpenseRequestsPanel } from '@/components/club-expenses/ExpenseRequestsPanel';
+
+function reportBounds(params: URLSearchParams) {
+  const start = params.get("reportFrom"), end = params.get("reportTo");
+  if (start === null && end === null) return undefined;
+  if (!start || !end || !params.get("club") || params.has("month") ||
+    ["reportFrom", "reportTo", "club"].some(key => params.getAll(key).length !== 1)) return null;
+  try {
+    assertFinanceCalendarRange(start, end);
+    return {
+      from: new Date(start + "T00:00:00+07:00").toISOString(),
+      to: new Date(Date.parse(end + "T00:00:00+07:00") + 86400000).toISOString(),
+      start, end,
+    };
+  } catch { return null; }
+}
 
 function monthBounds(monthKey: string): { from: string; to: string } {
   const [year, month] = monthKey.split("-").map(Number);
@@ -60,11 +75,12 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
     value:typeof value==='function'?value(previous.link===linkedMonth?previous.value:initialMonth):value}));
   const [requestsOpen,setRequestsOpen]=useState(false),[focusedExpense,setFocusedExpense]=useState<string|null>(null);
   const ledgerRoot=useRef<HTMLDivElement|null>(null);
-  const requestMode=FEATURES.clubExpenseRequestsV1&&!preview&&requestsOpen;
-  const { from, to } = useMemo(() => monthBounds(monthKey), [monthKey]);
+  const period = embedded ? undefined : reportBounds(searchParams);
+  const requestMode=period===undefined&&FEATURES.clubExpenseRequestsV1&&!preview&&requestsOpen;
+  const { from, to } = period || monthBounds(monthKey);
   const clubsQuery = useExpenseClubs(source, allowed);
   const clubs = clubsQuery.isError ? [] : clubsQuery.data ?? [];
-  const activeClubId = !linkedMonthValid?null:requestedClubId === undefined
+  const activeClubId = period===null||!linkedMonthValid?null:requestedClubId === undefined
     ? (clubs.some(c=>c.id===clubId) ? clubId : clubs[0]?.id ?? null)
     : clubs.find((club) => club.id === requestedClubId)?.id ?? null;
   const expensesQuery = useClubExpenses(source, activeClubId, from, to);
@@ -103,14 +119,17 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
             </Badge>
           </div>
           <p className="text-[12px] text-muted-foreground max-w-2xl">
-            Ghi chi phí vận hành thủ công của CLB. Ledger append-only: sửa sai bằng dòng điều chỉnh, không edit/xóa dòng cũ.
+            {period ? "Chi phí đã ghi nhận theo ngày phát sinh trong kỳ báo cáo." : "Ghi chi phí vận hành của CLB. Để sửa sai, hãy thêm dòng điều chỉnh và giữ nguyên dòng cũ."}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {FEATURES.clubExpenseRequestsV1&&!preview&&<Button variant="outline" aria-pressed={requestMode} onClick={()=>setRequestsOpen(v=>!v)}>
+          {period===undefined&&FEATURES.clubExpenseRequestsV1&&!preview&&<Button variant="outline" aria-pressed={requestMode} onClick={()=>setRequestsOpen(v=>!v)}>
             {requestMode?'Về sổ chi phí':'Đề nghị chi phí'}
           </Button>}
-          {!requestMode&&<>
+          {period && activeClubId && <Button variant="outline" asChild>
+            <Link to={`/club/admin/finance?${new URLSearchParams({club:activeClubId,from:period.start,to:period.end})}`}>Về báo cáo</Link>
+          </Button>}
+          {period===undefined&&!requestMode&&<>
           <Button variant="outline" size="sm" onClick={() => setMonthKey((m) => shiftMonth(m, -1))} aria-label="Tháng trước">
             <ArrowLeft className="w-4 h-4" />
           </Button>
@@ -134,6 +153,8 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
         <Card role="alert" className="p-4 border-destructive/40 text-sm">
           Không tải được danh sách CLB. <Button variant="outline" size="sm" onClick={()=>void clubsQuery.refetch()}>Thử lại</Button>
         </Card>
+      ) : period===null ? (
+        <Card role="alert" className="p-6 text-sm">Kỳ báo cáo không hợp lệ. Hãy mở lại sổ từ báo cáo của CLB.</Card>
       ) : !linkedMonthValid ? (
         <Card role="alert" className="p-6 text-sm">Tháng trong liên kết không hợp lệ. Hãy mở lại sổ từ báo cáo của CLB.</Card>
       ) : !activeClubId ? (
@@ -149,7 +170,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
           }}/>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className={period ? "space-y-3" : "grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_360px]"}>
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <MetricCard icon={ReceiptText} label="Tổng chi" value={summary?formatVND(summary.totalVnd):'Chưa xác minh'} />
@@ -164,7 +185,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
             <Card className="p-4 border-border bg-card">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                 <div>
-                  <h2 className="text-sm font-bold text-foreground">Chi tiết tháng</h2>
+                  <h2 className="text-sm font-bold text-foreground">{period ? period.start + " – " + period.end : "Chi tiết tháng"}</h2>
                   <p className="text-[12px] text-muted-foreground">{activeClub?.name ?? "Chưa chọn CLB"}</p>
                 </div>
                 {requestedClubId === undefined && clubs.length > 1 && (
@@ -193,7 +214,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
                 </div>
               ) : rows.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  Chưa có chi phí trong tháng này.
+                  {period ? "Chưa có chi phí trong kỳ này." : "Chưa có chi phí trong tháng này."}
                 </div>
               ) : (
                 <div className="divide-y divide-border">
@@ -224,14 +245,14 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
             </Card>
           </div>
 
-          <ExpenseEntryForm
+          {!period && <ExpenseEntryForm
             key={`${source}:${activeClubId}:${monthKey}:${recordExpense.contextKey}`}
             disabled={!activeClubId||!summary||expensesQuery.isError}
             pending={recordExpense.isPending}
             preview={preview}
             initialInput={recordExpense.pendingInput}
             onSubmit={(input) => recordExpense.mutateAsync(input)}
-          />
+          />}
         </div>
       )}
     </div>
