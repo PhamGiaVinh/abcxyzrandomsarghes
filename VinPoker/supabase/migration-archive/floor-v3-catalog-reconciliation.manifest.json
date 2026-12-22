@@ -24,6 +24,18 @@
       "evidence": "read-only live ledger 2026-10-09; statements joined LF and CRLF normalized"
     },
     {
+      "version": "20261121055644",
+      "name": "multiday_prize_cash_drawer_v1",
+      "normalizedSqlSha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f",
+      "evidence": "Read-only ledger 2026-12-22, CRLF normalized to LF. Protected apply https://github.com/PhamGiaVinh/abcxyzrandomsarghes/actions/runs/45003990642/job/137151491523"
+    },
+    {
+      "version": "20261122122716",
+      "name": "club_member_portraits_v1",
+      "normalizedSqlSha256": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff",
+      "evidence": "Read-only ledger 2026-12-22, CRLF normalized to LF. Protected apply https://github.com/PhamGiaVinh/abcxyzrandomsarghes/actions/runs/45062279676/job/137330784761"
+    },
+    {
       "version": "20270115000019",
       "name": "tracker_voice_floor_owner_authority",
       "normalizedSqlSha256": "be67d23b2e24bfb6edb4b4ac427dd8d3d984729bebf08af0d2e81b5997e01c8a",
@@ -1608,6 +1620,36 @@
         "filename": "20260925092509_satellite_funding_preview_math_v1.sql",
         "path": "supabase/pending-migrations/20260925092509_satellite_funding_preview_math_v1.sql",
         "sha256": "f57be07fce2a63e02736116104b7ff5fb474bf20332dbf1d0e0a94743ed0781e"
+      }
+    },
+    {
+      "remoteVersion": "20261121055644",
+      "remoteName": "multiday_prize_cash_drawer_v1",
+      "receiptFilename": "20261121055644_remote_history_receipt.sql",
+      "receiptPath": "supabase/migrations/20261121055644_remote_history_receipt.sql",
+      "receiptSha256": "3da2dcd4ba6b2fe0f33cada1f053e39e3bea9c9fc9c83d1dc72ca6863ed1b71a",
+      "remoteLedgerEvidence": "Read-only ledger 2026-12-22, CRLF normalized to LF. Protected apply https://github.com/PhamGiaVinh/abcxyzrandomsarghes/actions/runs/45003990642/job/137151491523",
+      "normalizedLiveSqlSha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f",
+      "sourceRecovered": "YES",
+      "recoveredSource": {
+        "filename": "20261121055644_multiday_prize_cash_drawer_v1.sql",
+        "path": "supabase/pending-migrations/20261121055644_multiday_prize_cash_drawer_v1.sql",
+        "sha256": "886f612574e9dad17942f9359c7ceddb0aba715f2e757a78767c99a810dcf57f"
+      }
+    },
+    {
+      "remoteVersion": "20261122122716",
+      "remoteName": "club_member_portraits_v1",
+      "receiptFilename": "20261122122716_remote_history_receipt.sql",
+      "receiptPath": "supabase/migrations/20261122122716_remote_history_receipt.sql",
+      "receiptSha256": "8616f0d6f3a91cbc3d712eb849c8e0a56b44c0bdd8174f5435a59843078153ee",
+      "remoteLedgerEvidence": "Read-only ledger 2026-12-22, CRLF normalized to LF. Protected apply https://github.com/PhamGiaVinh/abcxyzrandomsarghes/actions/runs/45062279676/job/137330784761",
+      "normalizedLiveSqlSha256": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff",
+      "sourceRecovered": "YES",
+      "recoveredSource": {
+        "filename": "20261122122716_club_member_portraits_v1.sql",
+        "path": "supabase/pending-migrations/20261122122716_club_member_portraits_v1.sql",
+        "sha256": "4bf394e95d2723b2f4a1e764922ae7c0f197b2cb0cb2be3ab6257ba0c3b220ff"
       }
     },
     {
@@ -10354,7 +10396,7 @@
     "superseded": 34,
     "neverReplay": 221,
     "legacyUnappliedNotForReplay": 4,
-    "remoteHistoryReceipts": 66,
+    "remoteHistoryReceipts": 68,
     "pendingSources": 3,
     "unresolved": 1,
     "nonVersionedSources": 1
