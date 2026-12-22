@@ -269,6 +269,32 @@ describe("TrackerVoicePanel", () => {
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
   });
 
+  it("V3 keeps a saved turn and resumes queued seat five check only on explicit discard",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const base=hookFixture();
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const write=vi.fn(async()=>true);
+      const validate=vi.fn(async()=>({...validatedReceipt,turn_assist:true,execution_mode:"assist" as const}));
+      render(<TrackerVoicePanel compact confirmOnly turnAssist hook={{...base,
+        workflowState:"turn_action",currentStreet:"turn",showActionStep:true,
+        persistedBoardCount:4,communityCards:["Kh","Js","Qh","2h",null],
+        actorPlayer:{...base.actorPlayer!,seat_number:5},handleVoiceAction:write,
+        actorViewData:{...base.actorViewData!,toCall:0,legal:{...base.actorViewData!.legal,call:false,check:true}},
+      } as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("turn là lá K cơ",{id:"turn-repeat",final:true}));
+      await screen.findByText(/Turn đã lưu 2♥/);
+      expect(screen.queryByRole("button",{name:/Giữ 2♥/})).toBeNull();
+      act(()=>provider.emit("Seat five check. Seat eight check. river rô",{id:"checks",final:true}));
+      const discard=await screen.findByRole("button",{name:/Giữ 2♥/});
+      expect(validate).not.toHaveBeenCalled();
+      act(()=>discard.click());
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:5})}),expect.anything());
+    } finally {vi.unstubAllEnvs()}
+  });
   it("V3 waits for a persisted flop before the first check",async()=>{
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
