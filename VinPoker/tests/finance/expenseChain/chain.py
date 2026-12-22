@@ -170,7 +170,7 @@ def pay421():
     again = json.loads(query(role + 'select ' + call))
     assert first['idempotent'] is False and first['amount_vnd'] == 9998
     assert again == dict(first, idempotent=True)
-    revoke_during("do $ begin perform id from dealer_pt_wage_settlements where status='paid' for update; assert found; end $",
+    revoke_during("do $replay$ begin perform id from dealer_pt_wage_settlements where status='paid' for update; assert found; end $replay$",
                   "l.locktype='transactionid'")
     sql('insert into club_cashiers select club_id,auth.uid() from cashier_tour_settings;')
     print('PASS 421 revoked during paid replay, no receipt disclosed', flush=True)
