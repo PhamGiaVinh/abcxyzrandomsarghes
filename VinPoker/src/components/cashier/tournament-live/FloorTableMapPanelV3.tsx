@@ -403,7 +403,7 @@ function ScopedFloorTableMapPanelV3({
   useEffect(() => { setModeOpen(false); }, [selectedTableSessionId, selectedTableControlMode]);
 
 
-  const run = async (successMessage: string | ((data: Record<string, unknown>) => string), mutation: Mutation, backgroundRefresh = false): Promise<boolean> => {
+  const run = async (successMessage: string | ((data: Record<string, unknown>) => string), mutation: Mutation, backgroundRefresh = false, onFailure?: () => void): Promise<boolean> => {
     if (mutationBusy.current || tournamentEnded) return false;
     mutationBusy.current = true;
     setBusy(true);
@@ -411,6 +411,7 @@ function ScopedFloorTableMapPanelV3({
       const result = await mutation();
       if (result.ok === false) {
         const message = v3ErrorMessage(result.error);
+        onFailure?.();
         setOperationError(message);
         toast.error(message);
         if (backgroundRefresh) void load(true);
@@ -425,6 +426,7 @@ function ScopedFloorTableMapPanelV3({
       return true;
     } catch {
       const message = "Mất kết nối khi thao tác. Chưa xác nhận thay đổi; hãy tải lại để kiểm tra trạng thái bàn.";
+      onFailure?.();
       setOperationError(message);
       toast.error(message);
       if (backgroundRefresh) void load(true);
@@ -799,7 +801,10 @@ function ScopedFloorTableMapPanelV3({
                               seatNumber: selectedSeatNumber,
                               expectedRevision: selectedTable.sessionRevision,
                               requestId: crypto.randomUUID(),
-                            })).then((ok) => { if (ok) setEntrySelection(null); });
+                            }), false, () => {
+                              // A reload can put a different player in this seat. Require an explicit selection.
+                              setSelectedTableId(current => current === selectedTable.tournamentTableId ? null : current);
+                            }).then((ok) => { if (ok) setEntrySelection(null); });
                           }}
                         >
                           <Plus className="mr-2 h-4 w-4" /> Thêm vào ghế này

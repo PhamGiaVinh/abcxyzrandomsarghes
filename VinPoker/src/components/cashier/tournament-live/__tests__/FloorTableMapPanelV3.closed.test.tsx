@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Tournament } from "@/types/tournament";
-const state = vi.hoisted(() => ({ roster: vi.fn(), entries: vi.fn(), restorable: vi.fn(), moves: vi.fn(), redraw: vi.fn(), close: vi.fn(), bust: vi.fn() }));
+const state = vi.hoisted(() => ({ roster: vi.fn(), entries: vi.fn(), restorable: vi.fn(), moves: vi.fn(), redraw: vi.fn(), close: vi.fn(), assign: vi.fn(), bust: vi.fn() }));
 type LiveChannel = { changes: { table: string; filter: string; read: () => void }[]; status?: (value: string) => void; ready?: (value: { extension: string; status: string }) => void;
   on: (kind: string, filter: { table: string; filter: string }, read: () => void) => LiveChannel;
   subscribe: (status: (value: string) => void) => LiveChannel };
@@ -16,7 +16,7 @@ const client = { rpc: vi.fn(), removeChannel: vi.fn(async () => "ok"), channel: 
     subscribe(status) { channel.status = status; return channel; } };
   live.channels.push(channel); return channel;
 }) };
-const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
+const v3 = { enabled: true, redrawSeatLockEnabled: true, fastBustEnabled: false, assignEntryToSeat: state.assign, bustSeatExact: state.bust, getTournamentTableRoster: state.roster,
   getSeatableEntries: state.entries, getRestorableEntries: state.restorable, getPendingTrackerMoves: state.moves, closeTournamentTable: state.close };
 vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({ useSupabaseClient: () => client }));
 vi.mock("@/lib/floorTableControlV3", () => ({ createFloorTableControlV3Client: () => v3 }));
@@ -431,4 +431,18 @@ it("distinguishes a failed seatable list from a verified empty list and retries"
   state.entries.mockResolvedValue({ ok: true, data: [] });
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   expect(await screen.findByText("Mọi entry hợp lệ đã có ghế.")).toBeInTheDocument();
+});
+
+it("closes a rejected seat assignment before exposing the new occupant's actions", async () => {
+  state.roster.mockResolvedValue({ ok: true, data: [table(1)] });
+  state.entries.mockResolvedValue({ ok: true, data: [{ entryId: "waiting", displayName: "TEST", entryNo: 1, currentStack: 20000 }] });
+  state.assign.mockResolvedValue({ ok: false, error: "STALE_STATE" });
+  render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />);
+  fireEvent.click(await screen.findByTestId("floor-table-roster-card"));
+  fireEvent.click(await screen.findByTestId("floor-seat-row-1"));
+  fireEvent.click(await screen.findByTestId("floor-entry-seat-waiting"));
+  fireEvent.click(screen.getByRole("button", { name: "Thêm vào ghế này" }));
+  await waitFor(() => expect(state.assign).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(screen.getByRole("alert")).toHaveTextContent("Dữ liệu bàn vừa thay đổi");
 });
