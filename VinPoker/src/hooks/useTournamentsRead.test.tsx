@@ -173,3 +173,30 @@ it('projects canonical Floor table identity and session without replacing the le
   expect(fields).toContain('tournament_tables_table_id_fkey');
  }
 });
+
+it('tracks a ten-minute structure break on the open Swing screen without refreshing ordinary readers',async()=>{
+ vi.useFakeTimers();
+ const level=(current_level:number)=>[{id:'tour',current_level,status:'live',tournament_levels:[
+  {level_number:2,is_break:true,duration_minutes:10},
+ ]}];
+ calls.rows=level(1);
+ const ordinary=renderHook(()=>useActiveTournaments('club-b','actor-a',verifiedSession),{wrapper:wrapper()});
+ const swing=renderHook(()=>useActiveTournaments('club-a','actor-a',verifiedSession,{watchStructure:true}),{wrapper:wrapper()});
+ try{
+  await act(()=>vi.advanceTimersByTimeAsync(10));
+  expect(swing.result.current.data).toEqual(level(1));
+  calls.rows=level(2);
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
+  expect(swing.result.current.data).toEqual(level(2));
+  expect(ordinary.result.current.data).toEqual(level(1));
+  await act(()=>vi.advanceTimersByTimeAsync(590000));
+  calls.rows=level(3);
+  await act(()=>vi.advanceTimersByTimeAsync(10000));
+  expect(swing.result.current.data).toEqual(level(3));
+  expect(ordinary.result.current.data).toEqual(level(1));
+  swing.unmount();
+  const reads=calls.from.mock.calls.length;
+  await act(()=>vi.advanceTimersByTimeAsync(20000));
+  expect(calls.from).toHaveBeenCalledTimes(reads);
+ }finally{ordinary.unmount();swing.unmount();vi.useRealTimers();}
+});
