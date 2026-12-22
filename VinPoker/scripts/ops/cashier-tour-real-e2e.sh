@@ -895,6 +895,7 @@ STAFF_FIXTURE
   staff_fixture="$(jq -c --arg email "$staff_email" --arg password "$staff_password" '.+[{email:$email,password:$password}]' <<<"$staff_fixture")"
 done
 printf '%s' "$staff_fixture" >"$test_root/staff-private.json"
+printf '[]' >"$test_root/dedicated-roles-private.json"
 checkin_fixture_enabled=''
 if [[ "$schema_mode" == current ]]; then
   other_owner_id="$(create_auth_user 'other-owner-latency@test.invalid' 'OtherOwnerLatencyFixture-2026!')"
@@ -1000,6 +1001,26 @@ SELECT jsonb_build_object('clubId','a2000000-0000-4000-8000-000000000001','shift
  'otherAttendanceId',(SELECT id FROM public.dealer_attendance WHERE dealer_id='ad400000-0000-4000-8000-000000000003' AND status='checked_in'));
 COMMIT;
 DEALER_FIXTURE
+  if [[ "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
+    dedicated_roles='[]'
+    for dedicated_role in floor tracker foreign_tracker; do
+      dedicated_email="cashier-dedicated-$dedicated_role@test.invalid"
+      dedicated_id="$(create_auth_user "$dedicated_email" "$staff_password")"
+      [[ "$dedicated_id" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[a-f0-9]{12}$ ]]
+      dedicated_club='a2000000-0000-4000-8000-000000000001'
+      dedicated_grantor="$owner_id"
+      if [[ "$dedicated_role" == foreign_tracker ]]; then
+        dedicated_club='ad200000-0000-4000-8000-000000000002'
+        dedicated_grantor="$other_owner_id"
+      fi
+      dedicated_roles="$(jq -c --arg role "$dedicated_role" --arg userId "$dedicated_id" --arg clubId "$dedicated_club" --arg grantor "$dedicated_grantor" --arg email "$dedicated_email" --arg password "$staff_password" '.+[{role:$role,userId:$userId,clubId:$clubId,grantor:$grantor,email:$email,password:$password}]' <<<"$dedicated_roles")"
+    done
+    printf '%s' "$dedicated_roles" >"$test_root/dedicated-roles-private.json"
+    docker exec -i "$db_container" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
+      -v actors="$(jq -c 'map({role,userId,clubId,grantor})' "$test_root/dedicated-roles-private.json")" -v setup=1 \
+      <"$repo_root/supabase/pending-tests/cashier_dedicated_role_fixture.sql" \
+      >"$test_root/dedicated-role-preflight.json"
+  fi
   docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'CLOCK_FIXTURE'
 -- A separate empty TEST tournament: no modification to Cashier or Floor fixtures.
 INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,current_level)
@@ -1368,8 +1389,10 @@ docker run --rm "${container_args[@]}" --network "container:$app_container" \
   --volume "$repo_root:/app:ro" --workdir /app \
   --volume "$repo_root/output/operations-latency:/latency" \
   --volume "$test_root/staff-private.json:/fixtures/staff-private.json:ro" \
+  --volume "$test_root/dedicated-roles-private.json:/fixtures/dedicated-roles-private.json:ro" \
   --volume "$test_root/dealer-fixture.json:/fixtures/dealer-fixture.json:ro" \
   --env LOCAL_OPERATIONS_STAFF_FILE=/fixtures/staff-private.json \
+  --env LOCAL_OPERATIONS_DEDICATED_ROLES_FILE=/fixtures/dedicated-roles-private.json \
   --env LOCAL_OPERATIONS_CHECKIN_ENABLED="$checkin_fixture_enabled" \
   --env LOCAL_OPERATIONS_FLOOR_ROSTER_V6_ENABLED="$operations_candidate_probe" \
   --env LOCAL_OPERATIONS_PAID_SEATING_ENABLED="$paid_enabled" \
@@ -1404,6 +1427,7 @@ docker run --rm "${container_args[@]}" --network "container:$app_container" \
   --env LOCAL_OPERATIONS_AUDIENCE="$audience_count" \
   --env LOCAL_OPERATIONS_AUDIENCE_MODEL="$audience_model" \
   --env LOCAL_OPERATIONS_DIAGNOSTIC_SCOPE="$diagnostic_scope" \
+  --env LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED="${LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED:-0}" \
   --env PLAYWRIGHT_BASE_URL='http://localhost:8080' \
   --env LOCAL_SUPABASE_URL="http://$browser_gateway:8000" \
   --env LOCAL_SUPABASE_ANON_KEY="$anon_key" \
@@ -2752,6 +2776,57 @@ fi
 
 
 if [[ "$prize_close_probe" == 1 ]]; then loaded_phase_checkpoint prize-end; fi
+if [[ "$schema_mode" == current && "$operations_candidate_probe" == 1 && "$diagnostic_scope" == none ]]; then
+  loaded_phase_checkpoint two-entry-ui-start
+  cp "$test_root/dedicated-role-preflight.json" "$repo_root/output/operations-latency/dedicated-role-preflight-http.json"
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'TWO_ENTRY_UI_FRESH_FIXTURE'
+BEGIN;
+DO $$ BEGIN
+ IF shobj_description((SELECT oid FROM pg_database WHERE datname=current_database()),'pg_database')
+    IS DISTINCT FROM 'vinpoker-operational-schema-fence-disposable'
+ OR NOT EXISTS(SELECT 1 FROM ops_load_fixture_v1.schema_fence WHERE singleton AND frozen)
+ OR NOT EXISTS(SELECT 1 FROM public.clubs WHERE id='a2000000-0000-4000-8000-000000000001' AND name='Cashier Edge TEST')
+ OR EXISTS(SELECT 1 FROM public.tournaments WHERE id='a3000000-0000-4000-8000-000000000007')
+ OR EXISTS(SELECT 1 FROM public.tournament_levels WHERE id='ac740001-0000-4000-8000-000000000001')
+ OR EXISTS(SELECT 1 FROM public.game_tables WHERE id::text LIKE 'ac740000-0000-4000-8000-%')
+ OR (SELECT count(*) FROM generate_series(1,100) n WHERE NOT EXISTS(
+   SELECT 1 FROM public.game_tables g WHERE g.club_id='a2000000-0000-4000-8000-000000000001' AND g.table_number=n))<3
+ THEN RAISE EXCEPTION 'two_entry_ui_requires_fresh_owned_fixture'; END IF;
+END $$;
+INSERT INTO public.tournaments(id,club_id,name,status,live_status,start_time,buy_in,rake_amount,service_fee_amount,free_rake_enabled,free_rake_slots,free_rake_used)
+VALUES('a3000000-0000-4000-8000-000000000007','a2000000-0000-4000-8000-000000000001','Two paid entry Floor UI TEST','registering','registering',now(),6000000,600000,0,false,0,0);
+INSERT INTO public.tournament_levels(id,tournament_id,level_number,small_blind,big_blind,ante,duration_minutes,is_break)
+VALUES('ac740001-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000007',1,100,200,0,20,false);
+UPDATE public.tournaments SET current_level=1,current_level_id='ac740001-0000-4000-8000-000000000001'
+WHERE id='a3000000-0000-4000-8000-000000000007';
+WITH slots AS(
+ SELECT n FROM generate_series(1,100) n WHERE NOT EXISTS(
+  SELECT 1 FROM public.game_tables g WHERE g.club_id='a2000000-0000-4000-8000-000000000001' AND g.table_number=n)
+ ORDER BY n LIMIT 3
+),numbered AS(SELECT n,row_number() OVER(ORDER BY n) seq FROM slots)
+INSERT INTO public.game_tables(id,club_id,table_name,table_number,table_type,status,operational_status)
+SELECT ('ac740000-0000-4000-8000-'||lpad(seq::text,12,'0'))::uuid,'a2000000-0000-4000-8000-000000000001',
+ 'Two entry Floor UI TEST '||seq,n,'tournament','inactive','available' FROM numbered;
+COMMIT;
+TWO_ENTRY_UI_FRESH_FIXTURE
+  LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
+  node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
+import assert from'node:assert/strict';import{readFileSync}from'node:fs';
+const r=JSON.parse(readFileSync(process.argv[2],'utf8'));assert.equal(r.sha,process.argv[3]);assert.equal(r.phase,'passed');assert.equal(r.generations.length,2);assert.deepEqual(r.generations.map(g=>g.entryNo),[1,2]);assert.ok(r.generations.every(g=>g.actualMoveButton&&g.actualBustButton&&g.receivingSeated&&g.receivingEmpty));assert.equal(r.cashRows,2);assert.equal(r.cashTotal,13200000);assert.equal(r.oldRegistrationUnchanged,true);assert.equal(r.mainTourUnchanged,true);assert.deepEqual(r.trackerReceiving,{actualRpc:true,desktop:true,mobile:true,rows:2,httpStatus:200,distinctActor:true,existingTrackerScope:true});assert.ok(r.closeReopen.actualCloseButton&&r.closeReopen.actualOpenButton&&r.closeReopen.receivingClosed&&r.closeReopen.receivingReopened&&r.closeReopen.oldRequestReplaySafe&&r.closeReopen.staleRequestDenied);assert.ok(r.closeReopen.gameTableId);assert.ok(r.closeReopen.oldSession);assert.ok(r.closeReopen.newSession);assert.notEqual(r.closeReopen.oldSession,r.closeReopen.newSession);assert.equal(r.closeReopen.newRevision,1);assert.equal(r.closeReopen.newEpoch,1);assert.ok(r.tvClock.startButton&&r.tvClock.pauseButton&&r.tvClock.resumeButton&&r.tvClock.actualParticipationRead&&r.tvClock.fullscreenEntered&&r.tvClock.fullscreenPaused&&r.tvClock.fullscreenReconnected&&r.tvClock.fullscreenRejoined&&r.tvClock.fullscreenExited&&r.tvClock.fullscreenSkipped&&r.tvClock.visibleRunning&&r.tvClock.visiblePaused&&r.tvClock.actualOffline&&r.tvClock.failedOfflineRead&&r.tvClock.reconnectedCurrentRevision);assert.equal(r.tvClock.entries,2);for(const key of ['startRevision','pauseRevision','resumeRevision'])assert.ok(typeof r.tvClock[key]==='string'&&r.tvClock[key]);assert.notEqual(r.tvClock.startRevision,r.tvClock.pauseRevision);assert.notEqual(r.tvClock.pauseRevision,r.tvClock.resumeRevision);assert.equal(r.rosterReads.length,11);for(const read of r.rosterReads){assert.equal(read.httpStatus,200);assert.equal(read.tupleVerified,true);assert.equal(read.domVerified,true);assert.ok(read.requestStartedAt>=read.readStartedAt);assert.deepEqual(read.observed,read.expected);}assert.equal(r.qualification,false);
+assert.equal(r.wsRecovery.mechanism,'native-browser-websocket-close');for(const key of ['initialJoined','actualCloseObserved','pauseButton','actualRejoin','currentRead','visiblePaused'])assert.equal(r.wsRecovery[key],true);assert.ok(r.wsRecovery.closedSockets>0&&r.wsRecovery.closes>0&&r.wsRecovery.joins>=2);assert.ok(typeof r.wsRecovery.pauseRevision==='string'&&r.wsRecovery.pauseRevision!==r.tvClock.resumeRevision);assert.ok(typeof r.wsRecovery.recoveryMs==='number'&&r.wsRecovery.recoveryMs>=0&&r.wsRecovery.recoveryMs<=10000);
+for(const key of ['opened','selected','confirmOpened','cancelledUnchanged','exactRetriesSafe','emptySeatsPreserved'])assert.equal(r.modeControl[key],true);assert.deepEqual(r.modeControl.changes.map(c=>c.mode),['tracker','manual']);const [trackerMode,manualMode]=r.modeControl.changes;assert.equal(trackerMode.session,r.closeReopen.newSession);assert.equal(trackerMode.table,manualMode.table);assert.equal(trackerMode.session,manualMode.session);assert.equal(trackerMode.revision,r.closeReopen.newRevision+1);assert.equal(trackerMode.epoch,r.closeReopen.newEpoch+1);assert.equal(manualMode.revision,trackerMode.revision+1);assert.equal(manualMode.epoch,trackerMode.epoch+1);assert.ok(trackerMode.visible&&manualMode.visible);
+for(const key of ['actualLink','routeMatched','contextRead','rosterRead','visible'])assert.equal(r.trackerTableLink[key],true);assert.equal(r.trackerTableLink.physicalTable,r.closeReopen.gameTableId);assert.equal(r.trackerTableLink.logicalTable,trackerMode.table);assert.equal(r.trackerTableLink.session,trackerMode.session);assert.equal(r.trackerTableLink.epoch,trackerMode.epoch);assert.equal(r.trackerTableLink.contextHttpStatus,200);assert.equal(r.trackerTableLink.rosterHttpStatus,200);assert.deepEqual(r.trackerTableLink.contextTuple,{physical:r.trackerTableLink.physicalTable,logical:trackerMode.table,session:trackerMode.session,epoch:trackerMode.epoch});assert.deepEqual(r.trackerTableLink.rosterTuple,{logical:trackerMode.table,session:trackerMode.session,epoch:trackerMode.epoch});
+for(const key of ['actualLink','routeWithoutTable','contextRead','mapVisible','tileSelected','rosterRead','consoleVisible','backButton','mapReturned','rosterUnchanged','handsUnchanged'])assert.equal(r.trackerMapLink[key],true);assert.equal(r.trackerMapLink.contextHttpStatus,200);assert.equal(r.trackerMapLink.rosterHttpStatus,200);assert.deepEqual(r.trackerMapLink.contextTuple,r.trackerTableLink.contextTuple);assert.deepEqual(r.trackerMapLink.rosterTuple,r.trackerTableLink.rosterTuple);
+for(const key of ['navigationStartedAt','contextRequestStartedAt','rosterRequestStartedAt'])assert.ok(Number.isFinite(r.trackerMapLink[key])&&r.trackerMapLink[key]>0);assert.ok(r.trackerMapLink.contextRequestStartedAt>=r.trackerMapLink.navigationStartedAt);assert.ok(r.trackerMapLink.rosterRequestStartedAt>=r.trackerMapLink.navigationStartedAt);
+TWO_ENTRY_UI_RECEIPT
+  node "$repo_root/scripts/ops/assert-dedicated-role-ui-receipt.mjs" \
+    "$repo_root/output/operations-latency/cashier-http-dedicated-role-ui-http.json" "$source_sha"
+  docker exec -i "$db_container" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres \
+    -v actors="$(jq -c 'map({role,userId,clubId,grantor})' "$test_root/dedicated-roles-private.json")" -v setup=0 \
+    <"$repo_root/supabase/pending-tests/cashier_dedicated_role_fixture.sql" \
+    >"$repo_root/output/operations-latency/dedicated-role-postflight-http.json"
+  loaded_phase_checkpoint two-entry-ui-end
+fi
 if [[ "$operations_candidate_probe" == 1 ]]; then
   loaded_phase_checkpoint before-drain
   if [[ "$audience_count" != 0 ]]; then
