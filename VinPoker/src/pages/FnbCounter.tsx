@@ -1,4 +1,5 @@
 import { PreparedLineRefund } from "@/components/fnb/PreparedLineRefund";
+import { useTranslation } from "react-i18next";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -24,6 +25,7 @@ import { useFnbOrders, type FnbOrder } from "@/hooks/useFnbOrders";
 import { useFnbLinkTargets, type FnbLinkTargets } from "@/hooks/useFnbLinkTargets";
 import { OrderEntryPanel, type NewOrder } from "@/components/fnb/OrderEntryPanel";
 import { FnbConfirmPaymentDialog } from "@/components/fnb/FnbConfirmPaymentDialog";
+import { FnbReceiptDialog } from "@/components/fnb/FnbReceiptDialog";
 import { ShiftReconciliationPanel } from "@/components/fnb/ShiftReconciliationPanel";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -50,7 +52,7 @@ function FnbCounterInner() {
   const { user, session, loading: authLoading, isClubOwner, isAdmin, isFnb, isFnbCashier } = useAuth();
   const { clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
   const [clubId, setClubId] = useState("");
-  const access = useOperationalCapabilities();
+  const access = useOperationalCapabilities({ refreshOnResume: true });
   const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
 
   const isOperator = access.allows("fnb");
@@ -82,6 +84,7 @@ type QuoteRpc=(name:'fnb_get_payment_quote_v1'|'fnb_mark_quote_paid_v1',args:{p_
 function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}: {
   clubs: {id:string;name?:string|null}[];actorId:string;accessToken:string;activeClub:string;setClubId:(id:string)=>void;canPay:boolean;
 }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const current = useRef(true);
   useEffect(() => { current.current=true; return () => { current.current=false; }; }, []);
@@ -97,6 +100,10 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
   const [paying, setPaying] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showShipped, setShowShipped] = useState(false);
+  const [receiptOrderId, setReceiptOrderId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!canPay) setReceiptOrderId(null);
+  }, [canPay]);
   const [compOpen, setCompOpen] = useState(false);
   const [compOrder, setCompOrder] = useState<NewOrder | null>(null);
   const [compReason, setCompReason] = useState("");
@@ -314,10 +321,14 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
           )}
           <OrdersTab clubId={activeClub} status={canPay && showShipped ? "shipped" : "paid"} canPay={canPay}
             emptyText={canPay && showShipped ? "Chưa có đơn đã bưng." : "Chưa có đơn đã thu."}>
-            {(o) => !o.items.some(it => it.line_status === "cancelled") && (
+            {(o) => (
+              <>
+              <Button size="sm" variant="outline" disabled={!canPay} onClick={() => setReceiptOrderId(o.id)}>{t("fnbReceipt.open")}</Button>
+              {o.status === "paid" && !o.items.some(it => it.line_status === "cancelled") &&
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn
-              </Button>
+              </Button>}
+              </>
             )}
           </OrdersTab>
         </TabsContent>
@@ -335,6 +346,7 @@ function FnbCounterScope({clubs,actorId,accessToken,activeClub,setClubId,canPay}
         busy={amendment.busy} locked={!!amendment.pending||amendment.blocked} notice={null} recovery={amendmentRecovery}
         onSubmit={draft=>{if(canPay)void amendment.submit(draft);}} onClose={()=>setAmendOrderId(null)}
         onUnavailable={()=>{setAmendOrderId(null);closePayment(false);setPaymentDenied(true);}}/>}
+      {canPay && receiptOrderId && <FnbReceiptDialog key={activeClub + receiptOrderId} actorId={actorId} clubId={activeClub} orderId={receiptOrderId} onClose={() => setReceiptOrderId(null)} />}
 
       {FEATURES.fnbComp && (
         <Dialog open={compOpen} onOpenChange={setCompOpen}>
@@ -447,7 +459,7 @@ function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
               </ul>
             ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          {status !== "shipped" && <div className="flex gap-2 justify-end pt-1">{children(o)}</div>}
+          <div className="flex flex-wrap gap-2 justify-end pt-1">{children(o)}</div>
         </Card>
       ))}
     </div>
