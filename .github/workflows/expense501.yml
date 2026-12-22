@@ -1,0 +1,39 @@
+name: PT expense prerequisite 501
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/expense501.yml'
+      - 'VinPoker/tests/finance/expense501/**'
+      - 'VinPoker/supabase/migration-archive/superseded/replaced/20261236000000_accountant_authz.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000501_finance_expense_scope_idempotency.sql'
+      - 'VinPoker/supabase/pending-migrations/20270128000418_*.sql'
+permissions:
+  contents: read
+jobs:
+  expense501:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: expense501_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check concurrent expense intents only in disposable PG17
+        working-directory: VinPoker
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: expense501_ci
+        run: |
+          python3 tests/finance/expense501/run.py
