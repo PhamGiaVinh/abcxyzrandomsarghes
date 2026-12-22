@@ -2468,7 +2468,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
  type Table={tournament_table_id:string;game_table_id:string;table_session_id:string;table_number:number;session_revision:number;control_epoch:number;control_mode:"manual"|"tracker";seats:Seat[]};
  const roster=async()=>await rpc('get_floor_tournament_table_roster_v6',{p_tournament_id:tour}) as Table[];
  const mainPath='tournament_entries?select=*&tournament_id=eq.a3000000-0000-4000-8000-000000000001&order=id',mainBefore=await read(mainPath);
- const generations:{entryNo:number;entryId:string;registrationId:string;actualMoveButton:boolean;actualBustButton:boolean;receivingSeated:boolean;receivingEmpty:boolean;sourceSession:string;destinationSession:string;destinationTable:string;pickerVerified:boolean;revisionBefore:number;revisionSeated:number|null;revisionEmpty:number|null;seat:number;moveRpc:string;bustRpc:string}[]=[];
+ const generations:{entryNo:number;entryId:string;registrationId:string;actualMoveButton:boolean;actualBustButton:boolean;receivingSeated:boolean;receivingEmpty:boolean;sourceSession:string;destinationSession:string;destinationTable:string;pickerVerified:boolean;revisionBefore:number;revisionSeated:number|null;revisionEmpty:number|null;moveToSeatedMs:number|null;bustToEmptyMs:number|null;seat:number;moveRpc:string;bustRpc:string}[]=[];
  const trackerReceiving={actualRpc:false,desktop:false,mobile:false,rows:0,httpStatus:null as number|null,distinctActor:false,existingTrackerScope:false};
  const closeReopen={actualCloseButton:false,actualOpenButton:false,receivingClosed:false,receivingReopened:false,oldRequestReplaySafe:false,staleRequestDenied:false,gameTableId:null as string|null,tableNumber:null as number|null,oldSession:null as string|null,newSession:null as string|null,closeRevision:null as number|null,newRevision:null as number|null,newEpoch:null as number|null};
  const tvClock={startButton:false,pauseButton:false,resumeButton:false,actualParticipationRead:false,fullscreenEntered:false,fullscreenPaused:false,fullscreenReconnected:false,fullscreenRejoined:false,fullscreenExited:false,fullscreenSkipped:false,visibleRunning:false,visiblePaused:false,actualOffline:false,failedOfflineRead:false,reconnectedCurrentRevision:false,websocketCloses:0,entries:0,startRevision:null as string|null,pauseRevision:null as string|null,resumeRevision:null as string|null,pauseToVisibleMs:null as number|null,reconnectToVisibleMs:null as number|null};
@@ -2502,7 +2502,7 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
    if(entryNo===1){firstRegistrationId=registered.registration_id;firstRegistration=await read('tournament_registrations?select=*&id=eq.'+firstRegistrationId);}
    const tables=await roster(),source=tables.find(t=>t.seats.some(s=>s.player_id===player.userId))!;expect(source).toBeTruthy();const seat=source.seats.find(s=>s.player_id===player.userId)!;expect(seat.entry_no).toBe(entryNo);expect(seat.chip_count).toBe(20000);
    const destination=tables.find(t=>t.tournament_table_id!==source.tournament_table_id&&t.seats.length===0)!;expect(destination).toBeTruthy();
-   const row={entryNo,entryId:seat.entry_id,registrationId:registered.registration_id as string,actualMoveButton:false,actualBustButton:false,receivingSeated:false,receivingEmpty:false,sourceSession:source.table_session_id,destinationSession:destination.table_session_id,destinationTable:destination.tournament_table_id,pickerVerified:false,revisionBefore:destination.session_revision,revisionSeated:null as number|null,revisionEmpty:null as number|null,seat:0,moveRpc:'',bustRpc:''};generations.push(row);
+   const row={entryNo,entryId:seat.entry_id,registrationId:registered.registration_id as string,actualMoveButton:false,actualBustButton:false,receivingSeated:false,receivingEmpty:false,sourceSession:source.table_session_id,destinationSession:destination.table_session_id,destinationTable:destination.tournament_table_id,pickerVerified:false,revisionBefore:destination.session_revision,revisionSeated:null as number|null,revisionEmpty:null as number|null,moveToSeatedMs:null as number|null,bustToEmptyMs:null as number|null,seat:0,moveRpc:'',bustRpc:''};generations.push(row);
    phase='move-button-entry-'+entryNo;report();const sourceSheet=await openRoster(source);await sourceSheet.getByTestId('floor-seat-row-'+seat.seat_number).click();await sourceSheet.locator('[data-ops-action="floor.player.open_move"]').click();
    const move=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Chuyển ghế — '+seat.display_name,exact:true})});await expect(move).toBeVisible();await expect(move.getByRole('button',{name:'Tiếp tục',exact:true})).toBeEnabled();
    const tableStepper=move.getByRole('button',{name:'Bàn kế',exact:true}).locator('..');
@@ -2517,7 +2517,10 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
    await expect(tableStepper.getByText(String(destination.table_number),{exact:true})).toBeVisible();
    row.pickerVerified=true;
    await move.getByRole('button',{name:'Tiếp tục',exact:true}).click();
-   const movedResponse=page.waitForResponse(r=>/\/rpc\/move_player_seat_v[45]$/.test(new URL(r.url()).pathname));await move.getByRole('button',{name:'Xác nhận chuyển',exact:true}).click();const moved=await movedResponse;expect(moved.ok()).toBe(true);expect((await moved.json()).ok).toBe(true);const moveIntent=moved.request().postDataJSON();
+   const movedResponse=page.waitForResponse(r=>/\/rpc\/move_player_seat_v[45]$/.test(new URL(r.url()).pathname));
+   // Include the committed-state read and roster navigation in both elapsed times.
+   const moveStarted=performance.now();
+   await move.getByRole('button',{name:'Xác nhận chuyển',exact:true}).click();const moved=await movedResponse;expect(moved.ok()).toBe(true);expect((await moved.json()).ok).toBe(true);const moveIntent=moved.request().postDataJSON();
    expect(moveIntent).toMatchObject({p_entry_id:seat.entry_id,p_from_tournament_table_id:source.tournament_table_id,p_from_table_session_id:source.table_session_id,p_to_tournament_table_id:destination.tournament_table_id,p_to_table_session_id:destination.table_session_id,p_expected_source_revision:source.session_revision,p_expected_destination_revision:destination.session_revision,p_expected_source_epoch:source.control_epoch,p_expected_destination_epoch:destination.control_epoch});row.actualMoveButton=true;row.moveRpc=new URL(moved.url()).pathname.split('/').at(-1)!;row.seat=moveIntent.p_to_seat_number;
    await expect(move).toContainText('Đã chuyển');await move.getByRole('button',{name:'Đóng',exact:true}).click();
    const afterMove=await roster();expect(afterMove.flatMap(t=>t.seats).filter(s=>s.entry_id===seat.entry_id)).toHaveLength(1);const receiving=afterMove.find(t=>t.tournament_table_id===destination.tournament_table_id)!;
@@ -2525,12 +2528,16 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
    expect(receiving.session_revision).toBeGreaterThan(row.revisionBefore);
    row.revisionSeated=receiving.session_revision;
    expect(receiving.seats.find(s=>s.entry_id===seat.entry_id)).toMatchObject({player_id:player.userId,entry_no:entryNo,chip_count:20000,seat_number:row.seat});
-   const receivingSheet=await openRoster(receiving),receivedSeat=receivingSheet.getByTestId('floor-seat-row-'+row.seat);await expect(receivedSeat).toContainText(seat.display_name);await expect(receivedSeat).toContainText('Lần tham gia '+entryNo);await expect(receivedSeat).toContainText(/20[.,]000/);row.receivingSeated=true;
+   const receivingSheet=await openRoster(receiving),receivedSeat=receivingSheet.getByTestId('floor-seat-row-'+row.seat);await expect(receivedSeat).toContainText(seat.display_name);await expect(receivedSeat).toContainText('Lần tham gia '+entryNo);await expect(receivedSeat).toContainText(/20[.,]000/);
+   await expect(receivedSeat).toBeVisible();
+   row.moveToSeatedMs=performance.now()-moveStarted;
+   row.receivingSeated=true;
    phase='bust-button-entry-'+entryNo;report();await receivedSeat.click();await receivingSheet.locator('[data-ops-action="floor.player.open_bust"]').click();const confirm=page.getByRole('alertdialog');await expect(confirm.getByRole('heading',{name:'Loại người chơi khỏi giải?',exact:true})).toBeVisible();
    await expect(confirm).toContainText(seat.display_name);
    const bustButton=confirm.locator('[data-ops-action="floor.player.bust"]');
    await expect(bustButton).toBeEnabled();
    phase='bust-click-entry-'+entryNo;report();
+   const bustStarted=performance.now();
    const [request]=await Promise.all([
      page.waitForRequest(r=>r.method()==='POST'&&/\/rpc\/(floor_bust_player_v3|floor_operator_bust_seat_v1)$/.test(new URL(r.url()).pathname)),
      bustButton.click().then(()=>{phase='bust-click-complete-entry-'+entryNo;report();}),
@@ -2557,7 +2564,10 @@ test('two paid entry generations move and bust through actual Floor buttons',asy
    expect(emptyTable.seats.some(s=>s.entry_id===seat.entry_id||s.seat_number===row.seat)).toBe(false);
    expect(emptyTable.session_revision).toBeGreaterThan(receiving.session_revision);
    row.revisionEmpty=emptyTable.session_revision;
-   const emptySheet=await openRoster(emptyTable);await expect(emptySheet.getByTestId('floor-seat-row-'+row.seat)).toContainText('Ghế trống');row.receivingEmpty=true;report();
+   const emptySheet=await openRoster(emptyTable);await expect(emptySheet.getByTestId('floor-seat-row-'+row.seat)).toContainText('Ghế trống');
+   await expect(emptySheet.getByTestId('floor-seat-row-'+row.seat)).toBeVisible();
+   row.bustToEmptyMs=performance.now()-bustStarted;
+   row.receivingEmpty=true;report();
   }
   phase='close-empty-destination-button';report();
   const closing=(await roster()).find(t=>t.table_session_id===generations[1].destinationSession)!;expect(closing).toBeTruthy();expect(closing.seats).toHaveLength(0);closeReopen.gameTableId=closing.game_table_id;closeReopen.tableNumber=closing.table_number;closeReopen.oldSession=closing.table_session_id;
