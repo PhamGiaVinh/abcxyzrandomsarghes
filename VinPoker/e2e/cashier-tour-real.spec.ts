@@ -1729,7 +1729,8 @@ test('active checkout respects automatic OFF and rested replacement eligibility'
   const recent=candidates.find((r:{dealers:{full_name:string}})=>r.dealers.full_name==='Replacement eligibility TEST 3');expect(recent).toBeTruthy();const eligible=candidates.filter((r:{id:string})=>r.id!==recent.id);
   const before=await active();expect(before).toHaveLength(1);if(mode==='rest-race'||mode==='off-race')checkoutAttendance=before[0].attendance_id;else expect(before[0].attendance_id).toBe(context.incoming_attendance);
   if(mode==='off'||mode==='on'){
-   observer=await browser.newPage({baseURL:process.env.PLAYWRIGHT_BASE_URL,storageState:await page.context().storageState()});
+   observer=await browser.newPage({baseURL:process.env.PLAYWRIGHT_BASE_URL});
+   await loginOwner(observer);
    await observer.routeWebSocket(/realtime.v1.websocket/,async socket=>{
     outage.blocked++;
     await socket.close({code:4001,reason:'isolated TEST'});
