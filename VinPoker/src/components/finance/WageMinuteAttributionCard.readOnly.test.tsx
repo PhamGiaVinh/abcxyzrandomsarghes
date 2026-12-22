@@ -36,3 +36,16 @@ it('retires the prior actor values and refuses a mismatched response',async()=>{
  resolve({data:{...report,club_id:'20050000-0000-4000-8000-000000000099'},error:null});
  await screen.findByText(/Chưa xác minh được phân bổ/);expect(screen.queryByText('300.000 ₫')).toBeNull();
 });
+it('labels a stale empty snapshot as historical until the server verifies a newer revision',async()=>{
+ const empty={...report,source_count:0,groups:[],totals:{source_cost_vnd:0,allocated_vnd:0,unallocated_vnd:0}};
+ mock.rpc.mockReturnValueOnce({abortSignal:()=>Promise.resolve({data:empty,error:null})});
+ render(card());
+ await screen.findByRole('alert');
+ expect(screen.queryByText('Không có chi phí đã ghi nhận trong kỳ.')).toBeNull();
+ expect(screen.getByText(/Chi phí nguồn của bản đã lưu/)).toBeVisible();
+ mock.rpc.mockReturnValue({abortSignal:()=>Promise.resolve({data:{...report,source_current:true,revision:2},error:null})});
+ fireEvent.click(screen.getByRole('button',{name:'Đọc lại phân bổ'}));
+ await screen.findByText('300.000 ₫');
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.queryByText(/Chi phí nguồn của bản đã lưu/)).toBeNull();
+});

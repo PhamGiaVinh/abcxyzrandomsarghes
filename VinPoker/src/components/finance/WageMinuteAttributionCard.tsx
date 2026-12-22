@@ -31,8 +31,8 @@ function WageMinuteAttributionScoped({clubId,from,to,actorId,epoch}:Props){
    :<>
     {data?<>
      {!data.source_current&&<p role="alert" className="text-sm text-amber-200">Nguồn đã thay đổi. Đây là bản đã lưu; cần xác minh bản mới trước khi dùng số phân bổ hiện tại.</p>}
-     <p>Chi phí nguồn: <strong>{formatVND(data.totals.source_cost_vnd)}</strong></p>
-     {data.source_count===0?<p>Không có chi phí đã ghi nhận trong kỳ.</p>:<dl className="space-y-2">
+     <p>{data.source_current?'Chi phí nguồn':'Chi phí nguồn của bản đã lưu'}: <strong>{formatVND(data.totals.source_cost_vnd)}</strong></p>
+     {data.source_count===0?(data.source_current?<p>Không có chi phí đã ghi nhận trong kỳ.</p>:<p>Chưa xác minh chi phí hiện tại của kỳ này.</p>):<dl className="space-y-2">
       {data.groups.map(g=><div key={g.tournament_id??'unallocated'} className="flex flex-wrap justify-between gap-2 rounded-xl border border-white/10 p-3">
        <dt className="min-w-0 break-words">{g.name}</dt><dd className="font-semibold tabular-nums">{formatVND(g.amount_vnd)}</dd>
       </div>)}
