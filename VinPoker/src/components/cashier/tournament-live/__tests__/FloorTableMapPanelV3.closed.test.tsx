@@ -446,3 +446,19 @@ it("closes a rejected seat assignment before exposing the new occupant's actions
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByRole("alert")).toHaveTextContent("Dữ liệu bàn vừa thay đổi");
 });
+
+it.each([true, false])("retains an open request across a newer roster read only for the selected session (same=%s)", async same => {
+  vi.useFakeTimers();
+  state.roster.mockResolvedValue({ ok: true, data: [table(7)] });
+  await act(async () => { render(<FloorTableMapPanelV3 tournament={tour("live")} actorId="floor" sessionEpoch={1} refreshTrigger={0} />); });
+  let release!: (result: unknown) => void;
+  state.roster.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+  fireEvent.click(screen.getByTestId("floor-table-roster-card"));
+  expect(state.roster).toHaveBeenCalledTimes(2);
+  state.roster.mockResolvedValue({ ok: true, data: [{ ...table(7), tableSessionId: same ? "session-7" : "replacement" }] });
+  await act(async () => { live.channels[0].changes[0].read(); await vi.advanceTimersByTimeAsync(200); });
+  expect(state.roster).toHaveBeenCalledTimes(3);
+  expect(Boolean(screen.queryByRole("dialog"))).toBe(same);
+  await act(async () => { release({ ok: true, data: [table(7)] }); });
+  expect(Boolean(screen.queryByRole("dialog"))).toBe(same);
+});

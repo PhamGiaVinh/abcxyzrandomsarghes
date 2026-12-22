@@ -198,7 +198,17 @@ function ScopedFloorTableMapPanelV3({
   const liveHintEpoch = useRef(0);
   const refreshInBackground = useRef<(() => Promise<void>) | null>(null);
   const liveReadId = useId();
-  const load = useCallback(async (silent = false, onRosterVerified?: () => void) => {
+  const pendingOpen = useRef<{ tableId: string; sessionId: string } | null>(null);
+  const load = useCallback(async (silent = false) => {
+    // A newer live read can supersede the click's read. Only its verified roster may open the same session.
+    const openRequestedTable = (rows: FloorTournamentTableRoster[]) => {
+      const request = pendingOpen.current;
+      pendingOpen.current = null;
+      if (request && rows.some(row => row.tournamentTableId === request.tableId && row.tableSessionId === request.sessionId)) {
+        setSelectedTableId(request.tableId);
+        setSelectedSeatNumber(null);
+      }
+    };
     const sequence = ++readSequence.current;
     const hintAtStart = liveHintEpoch.current;
     const isCurrent = () => currentReadScope.current === readScope && readSequence.current === sequence;
@@ -219,7 +229,7 @@ function ScopedFloorTableMapPanelV3({
             setTables(roster.data);
             setLoadError(null);
             setRosterReady(true);
-            onRosterVerified?.();
+            if (v3.fastBustEnabled) openRequestedTable(roster.data);
           }
           return roster;
         }),
@@ -252,6 +262,7 @@ function ScopedFloorTableMapPanelV3({
       setSecondaryLoadError(secondaryFailures.length > 0
         ? "Danh sách bàn vẫn hiển thị, nhưng một số thao tác phụ chưa tải được. Hãy thử lại."
         : null);
+      if (roster.ok) openRequestedTable(roster.data);
       return roster.ok;
     } catch {
       if (!isCurrent()) return false;
@@ -268,6 +279,7 @@ function ScopedFloorTableMapPanelV3({
       if (!silent) toast.error(message);
       return false;
     } finally {
+      if (isCurrent()) pendingOpen.current = null;
       if (isCurrent() && hintAtStart === liveHintEpoch.current) setLoading(false);
     }
   }, [readScope, tournament.id, tournamentEnded, v3]);
@@ -599,15 +611,10 @@ function ScopedFloorTableMapPanelV3({
         !loadError && <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{tournamentEnded ? "Không còn bàn đang hoạt động trong giải này." : "Chưa có bàn đang hoạt động. Chọn “Mở bàn” để lấy một bàn vật lý còn trống."}</div>
       ) : (
         <FloorTableRosterIndex tables={tableIndex} onOpen={(tableId) => {
-          // The sheet may have been closed across a server-only mode transition.
-          // Read once at entry; never require a failed write to discover new fences.
-          if (v3.fastBustEnabled) {
-            void load(true, () => { setSelectedTableId(tableId); setSelectedSeatNumber(null); });
-            return;
-          }
-          void load(true).then((verified) => {
-            if (verified) { setSelectedTableId(tableId); setSelectedSeatNumber(null); }
-          });
+          const table = tables.find(row => row.tournamentTableId === tableId);
+          if (!table) return;
+          pendingOpen.current = { tableId, sessionId: table.tableSessionId };
+          void load(true);
         }} />
       )}
 
