@@ -1,0 +1,254 @@
+{
+  "source": "Sanitized local TEST382002 actual native rows, no actor/player or credentials",
+  "state": {
+    "event": {
+      "clubId": "20050000-0000-4000-8000-000000000011",
+      "status": "completed",
+      "eventId": "38210000-0000-4000-8000-000000000002",
+      "targetEventTs": "2026-12-01T03:30:42.723Z"
+    },
+    "scoring": {
+      "eligibility": "eligible",
+      "blockReasons": [],
+      "targetMetric": "entries",
+      "candidatePacketId": "36b111ac-73e1-4221-bf32-828916c2d6c3",
+      "candidateActualRevisionId": "c899e1e4-650b-49a3-b148-ad10b94a6015"
+    },
+    "version": "series-decision-event-state-v1",
+    "actualTruth": {
+      "state": "current",
+      "sourceState": "auto_only",
+      "chosenRevision": {
+        "scope": "event_total",
+        "metrics": {
+          "entries": {
+            "value": 0,
+            "availability": "explicit_zero"
+          },
+          "overlay": {
+            "scale": 0,
+            "currency": "VND",
+            "amountMinor": "0",
+            "availability": "explicit_zero"
+          },
+          "prizePool": {
+            "scale": 0,
+            "currency": "VND",
+            "amountMinor": "0",
+            "availability": "explicit_zero"
+          },
+          "reentries": {
+            "value": 0,
+            "availability": "explicit_zero"
+          },
+          "paidPlaces": {
+            "value": null,
+            "availability": "missing"
+          },
+          "totalBullets": {
+            "value": 0,
+            "availability": "explicit_zero"
+          },
+          "uniquePlayers": {
+            "value": 0,
+            "availability": "explicit_zero"
+          },
+          "registrationRecords": {
+            "value": 0,
+            "availability": "explicit_zero"
+          }
+        },
+        "finality": "final",
+        "capturedAt": "2026-12-01T03:30:45.816Z",
+        "revisionId": "c899e1e4-650b-49a3-b148-ad10b94a6015",
+        "sourceKind": "native_tournament_system",
+        "contentHash": "9d44956d13b3b20d456a29f1d76507edeff8cf1a10d065a7c02e76d5f5fc413d",
+        "sourceTimestamp": "2026-12-01T03:30:43.140Z",
+        "correctionReason": null,
+        "reconciliationStatus": "auto_only",
+        "sourceTimestampState": "exact",
+        "supersedesRevisionId": null,
+        "reconcilesAutoRevisionId": null,
+        "reconcilesManualRevisionId": null
+      }
+    },
+    "dataQuality": {
+      "missingFields": [
+        "paidPlaces"
+      ],
+      "unresolvedMismatch": false,
+      "d2aRevisionAvailable": true,
+      "legacyActualCacheAvailable": false,
+      "unsupportedDerivationWarnings": [
+        "legacy_cache_not_promoted",
+        "paid_places_not_derived_from_planned_itm"
+      ]
+    },
+    "decisionPackets": [
+      {
+        "asOfTs": "2026-12-01T03:29:18.255Z",
+        "horizon": "T-0",
+        "frozenAt": "2026-12-01T03:29:18.445Z",
+        "packetId": "36b111ac-73e1-4221-bf32-828916c2d6c3",
+        "contentHash": "50d82cc60b4539c5a6e61fac77918d594aef7ed9a12d6b5cd866e4caab359f29",
+        "packetState": "frozen",
+        "sourceCutoff": "2026-12-01T03:29:17.255Z",
+        "targetMetric": "entries",
+        "forecastState": "forecast_identity_eligible",
+        "forecastSnapshotId": "17d39533-1cba-4827-a56a-cbe30f25a02c",
+        "supersedesPacketId": null
+      }
+    ]
+  },
+  "snapshot": {
+    "id": "17d39533-1cba-4827-a56a-cbe30f25a02c",
+    "club_id": "20050000-0000-4000-8000-000000000011",
+    "horizon": "T-0",
+    "as_of_ts": "2026-12-01T10:29:15.877+07:00",
+    "code_sha": "e6bef8d4ddd743596fb9bd8d5756963b16d03603",
+    "event_id": "38210000-0000-4000-8000-000000000002",
+    "created_at": "2026-12-01T10:29:15.918941+07:00",
+    "days_before": 0,
+    "trial_count": 1,
+    "forecast_low": 1,
+    "predictor_id": "5bcb4bb913b027aca1b2413cac6d96f1eec30f29340565836475b7884cc4860d",
+    "source_label": "engine",
+    "candidate_gtd": 0,
+    "forecast_base": 1,
+    "forecast_high": 1,
+    "engine_version": "turnout-ridge-2",
+    "confidence_tier": "low",
+    "provenance_kind": "engine",
+    "target_event_ts": "2026-12-01T10:30:42.723+07:00",
+    "overlay_risk_pct": null,
+    "model_config_hash": "dbab868898648b111ed07a402caa51ba8a8dac57a35483013ce7db008ff7e7f6",
+    "target_input_hash": "dfe966ac68004c997e2f2a1da3d40e81a7efc85e945016b17ee37717ce3e527c",
+    "forecast_issued_at": "2026-12-01T10:29:15.877+07:00",
+    "input_content_hash": "33c4f741c19f31bf4510a617213b803ad796c49032d5a1591aa70593919800fc",
+    "training_data_hash": "e1a033b09bad776eb51f219f3b6a486bbe88718a2766c83e81e1274a21fae35f",
+    "calibration_pool_id": "eb4025c1e71daa6c53b2c815980114ae0c3d79fa4a2610725f68664ee0047681",
+    "forecast_instance_id": "2a679b1bae401692d595b06648782528adc01fc9c3b3d184047d45bedf86f98d",
+    "selection_protocol_id": "direct-1",
+    "feature_schema_version": "feat-1",
+    "derived_from_input_hash": null,
+    "provenance_completeness": "complete",
+    "forecast_identity_eligible": true
+  },
+  "packet": {
+    "id": "36b111ac-73e1-4221-bf32-828916c2d6c3",
+    "club_id": "20050000-0000-4000-8000-000000000011",
+    "as_of_ts": "2026-12-01T10:29:18.255+07:00",
+    "event_id": "38210000-0000-4000-8000-000000000002",
+    "frozen_at": "2026-12-01T10:29:18.445484+07:00",
+    "assumptions": [
+      "Owner chọn snapshot engine đã ghi; server kiểm lại danh tính và thời điểm."
+    ],
+    "alternatives": [],
+    "content_hash": "50d82cc60b4539c5a6e61fac77918d594aef7ed9a12d6b5cd866e4caab359f29",
+    "packet_state": "frozen",
+    "request_hash": "9d2a1658388a1835fc5f6466bc3cc1fb389cfae09c47f01667c4150faf497405",
+    "draft_version": 1,
+    "public_action": null,
+    "source_cutoff": "2026-12-01T10:29:17.255+07:00",
+    "target_metric": "entries",
+    "forecast_state": "forecast_identity_eligible",
+    "owner_decision": null,
+    "schema_version": "series-decision-packet-v1",
+    "decision_reason": null,
+    "idempotency_key": "d2c:packet:38210000-0000-4000-8000-000000000002:T-0:1796095758255",
+    "target_event_ts": "2026-12-01T10:30:42.723+07:00",
+    "decision_horizon": "T-0",
+    "correction_reason": null,
+    "known_information": {},
+    "uncertainty_notes": "Dự báo nghiên cứu; danh tính đầy đủ không chứng minh chất lượng dự báo.",
+    "manual_expectation": null,
+    "recommended_action": null,
+    "campaign_slice_hash": null,
+    "forecast_snapshot_id": "17d39533-1cba-4827-a56a-cbe30f25a02c",
+    "supersedes_packet_id": null,
+    "known_information_hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "campaign_slice_manifest": null,
+    "registration_slice_hash": null,
+    "public_evidence_manifest": [],
+    "recommendation_source_ref": null,
+    "campaign_observation_count": null,
+    "recommendation_source_kind": null,
+    "registration_slice_manifest": null,
+    "public_evidence_manifest_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "registration_observation_count": null
+  },
+  "actualRows": [
+    {
+      "id": "c899e1e4-650b-49a3-b148-ad10b94a6015",
+      "club_id": "20050000-0000-4000-8000-000000000011",
+      "event_id": "38210000-0000-4000-8000-000000000002",
+      "finality": "final",
+      "captured_at": "2026-12-01T10:30:45.816+07:00",
+      "source_kind": "native_tournament_system",
+      "content_hash": "9d44956d13b3b20d456a29f1d76507edeff8cf1a10d065a7c02e76d5f5fc413d",
+      "request_hash": "7742627d7e8b88bcc6b3a8dbd8efa8a03e6d011454214f525f14a5b66df2f8a2",
+      "entries_value": "0",
+      "outcome_scope": "event_total",
+      "overlay_scale": 0,
+      "schema_version": "series-event-actual-revision-v1",
+      "idempotency_key": "d3a:native:4d210014-2157-4121-af24-36d876c21ae6:38210000-0000-4000-8000-000000000002",
+      "reentries_value": "0",
+      "overlay_currency": "VND",
+      "prize_pool_scale": 0,
+      "source_timestamp": "2026-12-01T10:30:43.14+07:00",
+      "correction_reason": null,
+      "paid_places_value": null,
+      "prize_pool_currency": "VND",
+      "total_bullets_value": "0",
+      "entries_availability": "explicit_zero",
+      "overlay_amount_minor": "0",
+      "overlay_availability": "explicit_zero",
+      "unique_players_value": "0",
+      "reconciliation_status": "auto_only",
+      "reentries_availability": "explicit_zero",
+      "source_timestamp_state": "exact",
+      "supersedes_revision_id": null,
+      "prize_pool_amount_minor": "0",
+      "prize_pool_availability": "explicit_zero",
+      "paid_places_availability": "missing",
+      "registration_records_value": "0",
+      "total_bullets_availability": "explicit_zero",
+      "reconciles_auto_revision_id": null,
+      "unique_players_availability": "explicit_zero",
+      "reconciles_manual_revision_id": null,
+      "registration_records_availability": "explicit_zero"
+    }
+  ],
+  "actualCount": 1,
+  "expectedEvaluationId": "a1f7d338e17aa5851f939b87b5c3b99be2a4efd41bf26db49aae7062147ea9aa",
+  "canonicalPacket": {
+    "asOfTs": "2026-12-01T03:29:18.255Z",
+    "clubId": "20050000-0000-4000-8000-000000000011",
+    "eventId": "38210000-0000-4000-8000-000000000002",
+    "horizon": "T-0",
+    "assumptions": [
+      "Owner chọn snapshot engine đã ghi; server kiểm lại danh tính và thời điểm."
+    ],
+    "contentHash": "50d82cc60b4539c5a6e61fac77918d594aef7ed9a12d6b5cd866e4caab359f29",
+    "alternatives": [],
+    "publicAction": null,
+    "sourceCutoff": "2026-12-01T03:29:17.255Z",
+    "targetMetric": "entries",
+    "campaignSlice": null,
+    "forecastState": "forecast_identity_eligible",
+    "ownerDecision": null,
+    "schemaVersion": "series-decision-packet-v1",
+    "targetEventTs": "2026-12-01T03:30:42.723Z",
+    "decisionReason": null,
+    "publicEvidence": [],
+    "correctionReason": null,
+    "knownInformation": {},
+    "uncertaintyNotes": "Dự báo nghiên cứu; danh tính đầy đủ không chứng minh chất lượng dự báo.",
+    "manualExpectation": null,
+    "recommendedAction": null,
+    "registrationSlice": null,
+    "forecastSnapshotId": "17d39533-1cba-4827-a56a-cbe30f25a02c",
+    "supersedesPacketId": null,
+    "hashContractVersion": "series-canonical-json-v1"
+  }
+}

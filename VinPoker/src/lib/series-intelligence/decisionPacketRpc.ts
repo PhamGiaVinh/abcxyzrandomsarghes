@@ -80,12 +80,13 @@ function parseD2AMutationResponse(value: unknown): DecisionPacketRpcResult<Decis
   return { ok: true, value: record };
 }
 
-export async function promoteNativeEventActual(request: PromoteNativeEventActualRequest): Promise<DecisionPacketRpcResult<Record<string, unknown>>> {
+export async function promoteNativeEventActual(request: PromoteNativeEventActualRequest, signal?: AbortSignal): Promise<DecisionPacketRpcResult<Record<string, unknown>>> {
   try {
-    const { data, error } = await d2bClient.rpc(D2B_RPC.promoteNativeActual, {
+    const query = d2bClient.rpc(D2B_RPC.promoteNativeActual, {
       p_event_id: request.eventId,
       p_idempotency_key: request.idempotencyKey,
     });
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
     const classification = classifyRpcError(error);
     return error ? { ok: false, ...classification } : parseMutationResponse(data);
   } catch (error) {

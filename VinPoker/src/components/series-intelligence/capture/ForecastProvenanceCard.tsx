@@ -1,5 +1,10 @@
 import { ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FEATURES } from "@/lib/featureFlags";
+import { getBuildGitSha } from "@/lib/buildIdentity";
+import { replayForecastInputV1 } from "@/lib/series-intelligence/forecastInputReplayV1";
 import { formatShortDate } from "@/lib/format";
 import { useAuth } from "@/hooks/useAuth";
 import { shortHash } from "@/lib/series-intelligence/hashPlayerRef";
@@ -26,6 +31,29 @@ function TechnicalRow({ label, value }: { label: string; value: string | number 
       <dd className="break-all text-left font-mono text-foreground sm:max-w-[70%] sm:text-right">{value ?? "—"}</dd>
     </div>
   );
+}
+
+function ReplayInputCheck({ snapshot }: { snapshot: ForecastSnapshot }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const verify = async () => {
+    setBusy(true);
+    try {
+      const result = await replayForecastInputV1(snapshot, getBuildGitSha());
+      setMessage(result.ok ? "Đã tái dựng khớp đầu vào và kết quả đã lưu."
+        : result.reason === "code_version_unavailable" ? "Cần đúng phiên bản phần mềm đã phát dự báo để tái dựng."
+          : "Không tái dựng khớp dữ liệu đã lưu; chưa được dùng làm bằng chứng.");
+    } catch {
+      setMessage("Chưa kiểm tra được. Bạn có thể thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!snapshot.forecast_input_payload) return <p>Chưa lưu bộ đầu vào để tái dựng dự báo này.</p>;
+  return <div className="space-y-1" data-testid="forecast-input-replay">
+    <Button variant="outline" size="sm" disabled={busy} onClick={() => void verify()}>{busy ? "Đang kiểm tra…" : "Kiểm tra dự báo đã lưu"}</Button>
+    {message && <p role="status">{message}</p>}
+  </div>;
 }
 
 /** Read-only B2 provenance summary for an already persisted forecast snapshot. */
@@ -69,6 +97,8 @@ export function ForecastProvenanceCard({ snapshot }: { snapshot: ForecastSnapsho
           </dl>
         </details>
       )}
+      {canSeeTechnicalDetails && FEATURES.seriesProspectiveResearchCohortV1 && snapshot.provenance_kind === "engine" &&
+        <ReplayInputCheck key={snapshot.id} snapshot={snapshot} />}
     </div>
   );
 }

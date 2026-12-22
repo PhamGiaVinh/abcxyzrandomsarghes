@@ -49,7 +49,7 @@ export function SeriesCaptureConsole() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-[11px] text-muted-foreground">
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-          Tầng GHI DỮ LIỆU — ghi quyết định + kết quả sau giải. Không model, không dự đoán.
+          Ghi dự báo, quyết định và kết quả; không tự quyết định tiền.
         </div>
         {autosync.available && (
           <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/20 px-3 py-1 text-[11px]">
