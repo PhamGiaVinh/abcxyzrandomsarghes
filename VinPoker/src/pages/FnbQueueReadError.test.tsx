@@ -95,7 +95,7 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   for(const call of h.rpc.mock.calls) expect(call).toEqual(['fnb_get_line_refund_due',{p_order_id:order.id,p_line_id:'a'}]);
  });
  it.each([
-  ['table','table-a',null,3,'Bàn 12 · Ghế 3'],
+  ['table','table-a',null,3,'Bàn chưa xác định · Ghế 3'],
   ['table','missing',null,3,'Bàn chưa xác định · Ghế 3'],
   ['table',null,'7',4,'Bàn 7 · Ghế 4'],
   ['table',null,null,null,'Bàn chưa xác định'],
@@ -107,5 +107,17 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
   expect(screen.getByText(label+' · TEST customer')).toBeVisible();
   expect(h.rpc).not.toHaveBeenCalled();
+ });
+ it.each([
+  ['table-a','Bàn gốc · Ghế 3'],
+  ['other','Bàn chưa xác định · Ghế 3'],
+ ] as const)('does not bind an old receipt to the reopened table, snapshot %s',(table_id,label)=>{
+  h.error=false;
+  h.data=[{...staleOrder,club_id:'20000000-0000-4000-8000-000000000001',table_ref:'table-a',table_label:null,
+   customer_name:null,guest_seat:3,orderSession:{table_id,table_name:'Bàn gốc',session_id:'old',tournament_id:'tour'}}];
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+  fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.queryByText(/Bàn 12/)).toBeNull();
  });
 });

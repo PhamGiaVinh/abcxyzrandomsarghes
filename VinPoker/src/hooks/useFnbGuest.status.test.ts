@@ -5,7 +5,7 @@ import {afterEach,expect,it,vi} from 'vitest';
 const {rpc}=vi.hoisted(()=>({rpc:vi.fn()}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{fnbGuestOrder:true}}));
-import {useFnbGuestOrderStatus} from './useFnbGuest';
+import {fnbGuestCreateOrder,useFnbGuestOrderStatus} from './useFnbGuest';
 const orderId='10000000-0000-4000-8000-000000000003';
 const valid={status:'ok',order:{id:orderId,order_status:'pending',subtotal_vnd:10000,payment_method:'cash',reference_code:null,guest_seat:3,created_at:'2026-10-21T12:00:00Z',paid_at:null,expires_at:'2026-10-21T12:30:00Z'},bank:null};
 let client:QueryClient;
@@ -35,4 +35,12 @@ it.each([10000,9000])('only reads the full cancelled line amount %i from a paid 
  await waitFor(()=>expect(result.current.isFetching).toBe(false));
  if(amount===10000)expect(result.current.data?.order.items).toEqual(order.items);
  else expect(result.current.isError).toBe(true);
+});
+
+it('creates once through the session-aware endpoint even when acknowledgement is lost',async()=>{
+ rpc.mockRejectedValueOnce(new Error('offline'));
+ const outcome=await fnbGuestCreateOrder({token:'TEST',seat:3,customerName:null,note:null,lines:[{menu_item_id:orderId,qty:1}],paymentMethod:'cash',clientRequestId:'request-a'});
+ expect(outcome.errorCode).toBe('FNB_MUTATION_UNKNOWN');
+ expect(rpc).toHaveBeenCalledTimes(1);
+ expect(rpc).toHaveBeenCalledWith('fnb_session_guest_create_order',expect.objectContaining({p_seat:3,p_client_request_id:'request-a'}));
 });

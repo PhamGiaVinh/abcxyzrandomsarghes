@@ -307,13 +307,15 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   );
 }
 
-// A2 — prefer a resolved REAL table/player name over the free-text fallback when a ref is present
-// (a ref may point at a table/player no longer in `linkTargets`, e.g. the tournament ended — falls
-// back to the free-text label in that case, never shows a blank).
 function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined): string {
-  const tableName = o.table_ref ? linkTargets?.tables.find((t) => t.id === o.table_ref)?.table_name : undefined;
-  const playerName = o.player_ref ? linkTargets?.players.find((p) => p.player_id === o.player_ref)?.name : undefined;
+  // A physical table can be reused by another tournament before the receipt is reopened.
   const atTable = o.source === "table";
+  const original = o.orderSession;
+  const tableName = atTable
+    ? (original && original.table_id === o.table_ref ? original.table_name : undefined)
+    : (o.table_ref ? linkTargets?.tables.find(t => t.id === o.table_ref)?.table_name : undefined);
+  const playerName = !atTable && o.player_ref ? linkTargets?.players.find((p) => p.player_id === o.player_ref)?.name : undefined;
+
   const table = tableName?.trim() || (o.table_label?.trim() ? `Bàn ${o.table_label.trim()}` : null);
   const location = table ?? (atTable ? "Bàn chưa xác định" : "Khách lẻ");
   const place = atTable && o.guest_seat ? `${location} · Ghế ${o.guest_seat}` : location;

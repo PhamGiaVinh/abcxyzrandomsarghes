@@ -94,7 +94,7 @@ export async function fnbGuestCreateOrder(args: {
   paymentMethod: "cash" | "bank_transfer"; clientRequestId: string;
 }): Promise<{ res: FnbGuestCreateResult | null; errorCode: string | null }> {
   try {
-  const { data, error } = await waitForManualPlayerResponse(Promise.resolve(supabase.rpc("fnb_guest_create_order", {
+  const { data, error } = await waitForManualPlayerResponse(Promise.resolve(supabase.rpc("fnb_session_guest_create_order", {
     p_token: args.token,
     p_seat: args.seat,
     p_customer_name: args.customerName,

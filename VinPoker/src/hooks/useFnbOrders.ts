@@ -3,6 +3,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 
+import { z } from "zod";
+
+const orderSession = z.object({
+  table_id: z.string().uuid(),
+  session_id: z.string().uuid(),
+  tournament_id: z.string().uuid().nullable(),
+  table_name: z.string().trim().min(1),
+});
 export type FnbOrderStatus = "pending" | "paid" | "shipped" | "cancelled" | "expired";
 
 export type FnbOrderItem = {
@@ -20,11 +28,12 @@ export type FnbOrder = {
   table_ref?: string | null; player_ref?: string | null;
   // GQR — guest QR ordering; undefined until 20261111000017 applied.
   guest_seat?: number | null; payment_method?: string | null;
+  orderSession?: z.infer<typeof orderSession>;
   items: FnbOrderItem[];
 };
 
 /**
- * Counter order list (RLS-scoped direct reads — no RPC). Two reads (orders in `statuses` + their
+ * Counter order list with a club-scoped receipt lookup for table orders. Reads (orders in `statuses` + their
  * items) grouped client-side. Light 15s poll so the pending/paid tabs stay fresh without realtime
  * (the live Kitchen Display gets realtime in F6). Counter mutations invalidate
  * `['fnb','orders',clubId]`. `fnb_*` is untyped → `supabase as any`.
@@ -54,7 +63,19 @@ export function useFnbOrders(clubId: string | undefined, statuses: FnbOrderStatu
       for (const it of items as FnbOrderItem[]) {
         (byOrder[it.order_id] ??= []).push(it);
       }
-      return list.map((o) => ({ ...o, items: byOrder[o.id] ?? [] }));
+      const tableIds = list.filter(o => o.club_id === clubId && o.source === "table" && o.table_ref).map(o => o.id);
+      const sessions = new Map<string, z.infer<typeof orderSession>>();
+      if (clubId && tableIds.length) {
+        const result = await supabase.rpc("fnb_order_sessions_v1", { p_club_id: clubId, p_order_ids: tableIds });
+        const rows = result.data;
+        if (!result.error && rows && typeof rows === "object" && !Array.isArray(rows)) {
+          for (const id of tableIds) {
+            const parsed = orderSession.safeParse(rows[id]);
+            if (parsed.success) sessions.set(id, parsed.data);
+          }
+        }
+      }
+      return list.map((o) => ({ ...o, orderSession: sessions.get(o.id), items: byOrder[o.id] ?? [] }));
     },
   });
 }
