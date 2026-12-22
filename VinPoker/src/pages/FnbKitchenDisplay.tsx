@@ -90,7 +90,7 @@ export default function FnbKitchenDisplay() {
           </div>
         ) : (
           <div className="grid flex-1 auto-rows-min grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2 sm:gap-[1.6vmin] lg:grid-cols-3 xl:grid-cols-4">
-            {tickets.map((o) => <KitchenTicket key={o.id} order={o} onChanged={() => refetch()} onCancelled={() => refetch()} label={tableName(o.table_ref)} />)}
+            {tickets.map((o) => <KitchenTicket key={o.id} order={o} onChanged={() => refetch()} label={tableName(o.table_ref)} />)}
           </div>
         )}
       </div>
