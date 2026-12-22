@@ -30,6 +30,7 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     let validationRevision = 0;
+    let awaitingNetwork = false;
     let verifiedSession: Session | null = null;
 
     const validateCurrentSession = (incoming?: Session, repeatedSignIn = false) => {
@@ -38,6 +39,15 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
         && incoming.user.id === verifiedSession.user.id
         && incoming.access_token === verifiedSession.access_token
         ? verifiedSession : null;
+      // Keep the route, but remove access while an offline refocus cannot verify Auth.
+      if (repeatedSignIn && (retained || awaitingNetwork) && !navigator.onLine) {
+        awaitingNetwork = true;
+        verifiedSession = null;
+        setLoading(true);
+        setSession(null);
+        return;
+      }
+      awaitingNetwork = false;
       // Refocusing may emit SIGNED_IN again for the already verified token.
       // Recheck the Auth server, but do not dismantle an in-flight UI gesture.
       // Initial acceptance, changed tokens/users and explicit updates still gate.
@@ -57,6 +67,10 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
       });
     };
 
+    const resumeVerification = () => {
+      if (active && awaitingNetwork && navigator.onLine) validateCurrentSession();
+    };
+    window.addEventListener("online", resumeVerification);
     validateCurrentSession();
 
     const {
@@ -70,6 +84,7 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
         validateCurrentSession(nextSession, event === "SIGNED_IN");
         return;
       }
+      awaitingNetwork = false;
       validationRevision += 1;
       verifiedSession = null;
       setSession(nextSession);
@@ -78,6 +93,7 @@ export function OpsAuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      window.removeEventListener("online", resumeVerification);
       subscription.unsubscribe();
     };
   }, []);
