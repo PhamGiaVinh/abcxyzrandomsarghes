@@ -2809,6 +2809,12 @@ SELECT ('ac740000-0000-4000-8000-'||lpad(seq::text,12,'0'))::uuid,'a2000000-0000
  'Two entry Floor UI TEST '||seq,n,'tournament','inactive','available' FROM numbered;
 COMMIT;
 TWO_ENTRY_UI_FRESH_FIXTURE
+  # Isolated combination #2191 + #1910 only. The fresh owned fixture above must succeed first.
+  v08_board_sql="$test_root/v08-leaderboard-1910.sql"
+  git -C "$repo_root" show 67289aeb19d8de0d5eb490e866e1fc1b7ac922ea:VinPoker/supabase/pending-migrations/20261209223616_leaderboard_entry_generations_v1.sql >"$v08_board_sql"
+  echo "36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f  $v08_board_sql" | sha256sum --check --status
+  docker exec -i "$db_container" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <"$v08_board_sql"
+  echo "V08 isolated leaderboard candidate #1910 36ee67538d47779e961271c12d5979f4779f999b04b7916242c3b15808e6b00f applied before two-entry UI"
   LOCAL_OPERATIONS_TWO_ENTRY_UI_ENABLED=1 run_browser_proof '' '' 'two paid entry generations move and bust through actual Floor buttons'
   node --input-type=module - "$repo_root/output/operations-latency/cashier-http-two-entry-ui-http.json" "$source_sha" <<'TWO_ENTRY_UI_RECEIPT'
 import assert from'node:assert/strict';import{readFileSync}from'node:fs';
