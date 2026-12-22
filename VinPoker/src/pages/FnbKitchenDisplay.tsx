@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { playerLoginUrlForOpsTarget } from "@/ops/auth/opsSharedSessionNavigation";
 import { Navigate } from "react-router-dom";
 import { RefreshCw, UtensilsCrossed } from "lucide-react";
 import { FEATURES } from "@/lib/featureFlags";
@@ -18,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
  * FIFO; tapping done ships lines and the order drops off when fully shipped (via realtime).
  */
 export default function FnbKitchenDisplay() {
-  const { loading, clubs, error: clubError, reload: reloadClubs } = useFnbClubs({ revalidateOnReturn: true });
+  const { loading, user, clubs, error: clubError, reload: reloadClubs } = useFnbClubs({ revalidateOnReturn: true });
   const [clubId, setClubId] = useState<string>("");
   const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
   const { data: orders, isLoading: ordersLoading, isError: ordersError, refetch } = useFnbKitchen(activeClub);
@@ -28,6 +29,17 @@ export default function FnbKitchenDisplay() {
   // Gate AFTER hooks (rules-of-hooks); FEATURES are module constants so the branch is stable.
   if (!FEATURES.fnbModule || !FEATURES.fnbKitchen) return <Navigate to="/" replace />;
   if (clubError) return <TvChrome><FnbClubReadError message={clubError} onRetry={reloadClubs} /></TvChrome>;
+
+  if (!loading && !user && !clubs?.length) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-4 p-6 text-center">
+        <h1 className="text-xl font-semibold">Màn hình bếp</h1>
+        <Button asChild className="min-h-11">
+          <a href={playerLoginUrlForOpsTarget("/ops/fnb/kitchen")}>Đăng nhập để xem đơn</a>
+        </Button>
+      </main>
+    );
+  }
 
   const tickets = orders ?? [];
 
