@@ -12,7 +12,7 @@ import {
 import { corsHeaders, handleOptions, jsonResp } from "../_shared/cors.ts";
 import { retryFetch } from "../_shared/retry.ts";
 import { parseBody, z } from "../_shared/validate.ts";
-import { canReadBuyinReceipt } from "./access.ts";
+import { canReadBuyinReceipt, isRetiredSeatForLiveBuyin } from "./access.ts";
 
 const LookupSchema = z.object({
   registration_id: z.string().uuid().optional(),
@@ -185,6 +185,7 @@ Deno.serve(async (req) => {
         .select(receiptColumns)
         .eq("registration_id", registration.id)
         .is("cancelled_at", null)
+        .in("status", ["issued", "printed"])
         .order("issued_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -249,6 +250,9 @@ Deno.serve(async (req) => {
     const profileName = (profileResult.data?.display_name ?? "").trim();
     const completedAt = registration?.confirmed_at ?? receipt?.issued_at ??
       null;
+    if (isRetiredSeatForLiveBuyin(receipt, registration?.status, refundResult.data?.status)) {
+      return jsonResp(req, { error: "RECEIPT_NOT_FOUND" }, 404);
+    }
     const movementRows = movementResult.data ?? [];
     const receivedAmount = movementRows.length
       ? movementRows.reduce((sum: number, row: { applied_amount: number }) => sum + Number(row.applied_amount), 0)
