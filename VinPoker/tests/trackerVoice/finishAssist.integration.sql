@@ -44,6 +44,10 @@ INSERT INTO public.tournament_chip_counts(tournament_id, player_id, entry_number
   ('85000000-0000-4000-8000-000000000001', '82000000-0000-4000-8000-000000000001', 1, 30000),
   ('85000000-0000-4000-8000-000000000001', '82000000-0000-4000-8000-000000000002', 1, 30000);
 
+\if :{?test_explicit_muck}
+UPDATE public.hand_players SET hole_cards='[]'::jsonb
+WHERE hand_id='86000000-0000-4000-8000-000000000001' AND seat_number=2;
+\endif
 SELECT public._tracker_voice_hand_state_version('86000000-0000-4000-8000-000000000001') AS value \gset finish_state_
 SELECT jsonb_build_object(
   'hand_number', 1,
@@ -58,6 +62,10 @@ SELECT jsonb_build_object(
   'pot_size', 60000
 ) AS value \gset finish_record_payload_
 
+\if :{?test_explicit_muck}
+SELECT jsonb_set(:'finish_record_payload_value'::jsonb,'{players,1,hole_cards}','[]'::jsonb)
+  || '{"mucked_seats":[2]}'::jsonb AS value \gset finish_record_payload_
+\endif
 -- A bad digest cannot finish the hand or append a Voice event.
 SET ROLE service_role;
 SELECT set_config('request.jwt.claims', '{"sub":"81200000-0000-4000-8000-000000000001","role":"service_role"}', false);
@@ -131,6 +139,25 @@ SELECT public.tracker_voice_test_assert(
 -- The valid touch-confirm finishes exactly once; retry returns its receipt.
 SET ROLE service_role;
 SELECT set_config('request.jwt.claims', '{"sub":"81200000-0000-4000-8000-000000000001","role":"service_role"}', false);
+\if :{?test_explicit_muck}
+SELECT public.commit_tracker_voice_finish_v0(
+  '81200000-0000-4000-8000-000000000001',
+  '85000000-0000-4000-8000-000000000001',
+  '84000000-0000-4000-8000-000000000001',
+  '86000000-0000-4000-8000-000000000001',
+  'gemini_live', 'gemini-3.5-transcribe-live', 'finish-provider-success',
+  'kết thúc hand', :'finish_state_value', 'voice-finish-wrong-muck-0001', 'trace-finish-wrong-muck-0001',
+  'engine_showdown', repeat('2', 64),
+  jsonb_set(:'finish_record_payload_value'::JSONB, '{mucked_seats}', '[1]'::jsonb)
+)::text AS payload \gset wrong_muck_
+RESET ROLE;
+SELECT public.tracker_voice_test_assert(
+  :'wrong_muck_payload'::jsonb->>'error' = 'finish_invalid_muck'
+  AND NOT EXISTS (SELECT 1 FROM public.tracker_voice_events WHERE idempotency_key='voice-finish-wrong-muck-0001'),
+  'cannot muck a revealed seat or omit the hidden seat'
+);
+SET ROLE service_role;
+\endif
 SELECT public.commit_tracker_voice_finish_v0(
   '81200000-0000-4000-8000-000000000001',
   '85000000-0000-4000-8000-000000000001',

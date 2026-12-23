@@ -4589,6 +4589,9 @@ export function useStandaloneHandInput(tournamentId: string) {
     handleSkipRevealRunout,
     handleToggleWinner,
     handleToggleMuck,
+    handleVoiceMuck: (playerId: string) => {
+      setMuckedPlayerIds(prev => prev.has(playerId) ? prev : new Set([...prev, playerId]));
+    },
     handleAutoSettle,
     handleHoleCardChange,
     handleConfirmShowdownResult,

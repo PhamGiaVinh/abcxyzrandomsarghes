@@ -10259,6 +10259,12 @@
       "filename": "20270128000360_voice_single_session_floor.sql",
       "sha256": "4587818615223b707974ad82e86bf8c255d9b568c8eb69aae45d2cb11061dfbc",
       "domain": "tracker-voice-single-session"
+    },
+    {
+      "version": "20270128000361",
+      "filename": "20270128000361_tracker_voice_explicit_muck.sql",
+      "sha256": "a44089919919e9d71d6275d0ee6b5681f2ba655e2ac188fedc16ce07e1c92a4c",
+      "domain": "tracker-voice-explicit-muck"
     }
   ],
   "floorActiveAllowlist": [

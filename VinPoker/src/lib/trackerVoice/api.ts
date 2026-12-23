@@ -236,6 +236,7 @@ export async function prepareTrackerVoiceFinish(
     body: {
       tournament_id: input.tournamentId,
       action: "prepare_voice_finish",
+      ...(input.muckedSeats?.length ? { mucked_seats: input.muckedSeats } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
       final_transcript: input.finalTranscript,
@@ -287,6 +288,7 @@ export async function commitTrackerVoiceFinish(
     body: {
       tournament_id: input.tournamentId,
       action: "commit_voice_finish",
+      ...(input.muckedSeats?.length ? { mucked_seats: input.muckedSeats } : {}),
       tournament_table_id: input.tournamentTableId,
       hand_id: input.handId,
       final_transcript: input.finalTranscript,

@@ -155,6 +155,7 @@ function providerForVoiceRequest(providerName: unknown): "mock" | "openai_realti
 }
 
 async function loadAuthoritativeVoiceFinish(input: {
+  muckedSeats?: number[];
   tournamentId: string;
   tournamentTableId: string;
   handId: string;
@@ -185,6 +186,7 @@ async function loadAuthoritativeVoiceFinish(input: {
     throw new Error("finish_snapshot_unavailable");
   }
   const settlement = await computeVoiceFinishSettlement({
+    muckedSeats: input.muckedSeats,
     handId: input.handId,
     stateVersion: input.snapshot.state_version,
     buttonSeat: Number(hand.button_seat),
@@ -1066,6 +1068,7 @@ Deno.serve(async (req) => {
         let finish: AuthoritativeVoiceFinish;
         try {
           finish = await loadAuthoritativeVoiceFinish({
+            muckedSeats: body.mucked_seats,
             tournamentId: tournament_id,
             tournamentTableId: tournament_table_id,
             handId: hand_id,
@@ -1199,6 +1202,7 @@ Deno.serve(async (req) => {
         let finish: AuthoritativeVoiceFinish;
         try {
           finish = await loadAuthoritativeVoiceFinish({
+            muckedSeats: body.mucked_seats,
             tournamentId: tournament_id,
             tournamentTableId: tournament_table_id,
             handId: hand_id,
@@ -1237,6 +1241,7 @@ Deno.serve(async (req) => {
           p_settlement_origin: finish.settlement.settlementOrigin,
           p_settlement_digest: finish.settlement.settlementDigest,
           p_record_payload: {
+            ...(body.mucked_seats?.length ? { mucked_seats: body.mucked_seats } : {}),
             hand_number: finish.handNumber,
             hand_time: finish.handTime,
             players: finish.settlement.recordPlayers,

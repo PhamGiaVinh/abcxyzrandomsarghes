@@ -234,7 +234,8 @@ test('current Board hashing failure releases guard and preserves a visible retry
 function privateCommitFixture(kind){
  const f=boardFixture(kind==='hole'?holeCallback:finishCallback),s=f.sandbox;
  s.crypto=globalThis.crypto;s.mode='assist';s.providerRef={current:null};s.requestIdentitiesRef={current:new Map()};
- const attempt={event:{providerEventId:'event',transcript:'test speech'},runtimeSnapshot:{config:{provider_model:'test'}},
+ s.muckKey='';
+ const attempt={muckedSeats:[],event:{providerEventId:'event',transcript:'test speech'},runtimeSnapshot:{config:{provider_model:'test'}},
   proposal:{expectedStateVersion:'before',command:{cards:['Ah','Kd']},player:{seatNumber:1,playerId:'player',entryNumber:1}},receipt:{settlement_origin:'test',settlement_digest:'digest'}};
  s.privateHoleCardsAttemptsRef={current:[attempt]};s.finishAttempt=attempt;
  for(const name of ['setPrivateHoleCardsAttempts','setConfirmedHoleSeat','setFinishAttempt','setFinalTranscript'])s[name]=value=>f.writes.push([name,value]);
