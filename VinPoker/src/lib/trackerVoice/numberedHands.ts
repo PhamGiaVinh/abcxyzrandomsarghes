@@ -10,6 +10,9 @@ export function numberedHandCommand(raw: string, current?: number): {finish?: nu
     && /^ket thuc (?:van|hand)[,.]? bat dau (?:van|hand) (?:tiep theo|tiep|ke tiep|moi)$/.test(text)) {
     return {finish: current, start: current + 1};
   }
+  // A separately finalized start is valid only in setup (checked by the caller).
+  if (current && Number.isSafeInteger(current) && current > 1 && current <= 999999
+    && /^bat dau (?:hand|van) tiep theo$/.test(text)) return {start:current};
   const [end, begin, extra] = text.split(/,? (?=bat dau )/);
   if (extra !== undefined) return null;
   const finish = numberOf(/^ket thuc (?:van|hand) (?:so )?(\w+)$/.exec(end)?.[1] ?? "");

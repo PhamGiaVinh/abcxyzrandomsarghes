@@ -933,7 +933,7 @@ describe("TrackerVoicePanel", () => {
     expect(muck).toHaveBeenCalledOnce();
   });
 
-  it("rejects a wrong numbered hand and starts the displayed setup from live mic", async () => {
+  it.each(["bắt đầu hand số 7","bắt đầu hand tiếp theo"])("rejects a wrong numbered hand and starts the displayed setup from live mic: %s", async start => {
     const provider = new MockRealtimeTranscriptionProvider();
     const requestVoiceStart = vi.fn();
     const hook = {...hookFixture(),handId:null,handNumber:7,handStarted:false,requestVoiceStart};
@@ -942,7 +942,7 @@ describe("TrackerVoicePanel", () => {
     await screen.findByText(/Microphone đã kết nối/, {selector:"summary"});
     await act(async()=>{provider.emit("bắt đầu hand số 8",{final:true,id:"wrong"});});
     expect(requestVoiceStart).not.toHaveBeenCalled();
-    act(()=>provider.emit("bắt đầu hand số 7",{final:true,id:"start"}));
+    act(()=>provider.emit(start,{final:true,id:"start"}));
     await waitFor(()=>expect(requestVoiceStart).toHaveBeenCalledWith(7));
   });
 
