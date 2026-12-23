@@ -1,0 +1,40 @@
+name: PT receipt method after 366
+on:
+  pull_request:
+    paths:
+      - VinPoker/supabase/migrations/20261030091334_pt_statement_request_readback_v1.sql
+      - '.github/workflows/pt-reader366.yml'
+      - 'VinPoker/supabase/pending-migrations/20261222101651_pt_receipt_method366.sql'
+      - 'VinPoker/supabase/maintenance/pt_receipt_method366.rollback.sql'
+      - 'VinPoker/supabase/migration-archive/historical-never-replay/20270112000000_dealer_payroll_statements_v1.sql'
+      - 'VinPoker/supabase/pending-tests/pt-reader366/**'
+permissions:
+  contents: read
+jobs:
+  pt-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pt_reader_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check receipt and rollback only in disposable PG17
+        working-directory: VinPoker
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: pt_reader_ci
+        run: |
+          python3 supabase/pending-tests/pt-reader366/run.py
