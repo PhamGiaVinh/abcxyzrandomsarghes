@@ -1,3 +1,4 @@
+import { PreparedLineRefund } from "@/components/fnb/PreparedLineRefund";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -82,6 +83,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
   const [payOrder, setPayOrder] = useState<PayableOrder | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [showShipped, setShowShipped] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [compOpen, setCompOpen] = useState(false);
   const [compOrder, setCompOrder] = useState<NewOrder | null>(null);
@@ -247,8 +249,14 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
         </TabsContent>
 
         <TabsContent value="paid" className="mt-4">
-          <OrdersTab clubId={activeClub} status="paid" emptyText="Chưa có đơn đã thu.">
-            {(o) => (
+          {canPay && (
+            <Button className="mb-3" variant="outline" onClick={() => setShowShipped(value => !value)}>
+              {showShipped ? "Quay lại đơn đã thu" : "Xem đơn đã bưng"}
+            </Button>
+          )}
+          <OrdersTab clubId={activeClub} status={canPay && showShipped ? "shipped" : "paid"} canPay={canPay}
+            emptyText={canPay && showShipped ? "Chưa có đơn đã bưng." : "Chưa có đơn đã thu."}>
+            {(o) => !o.items.some(it => it.line_status === "cancelled") && (
               <Button size="sm" variant="outline" className="border-destructive/40 text-destructive" disabled={!canPay || busyId === o.id} onClick={() => cancel(o.id, "Hoàn tại quầy")}>
                 {busyId === o.id ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <X className="w-3.5 h-3.5 mr-1" />} Huỷ / Hoàn
               </Button>
@@ -305,13 +313,24 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
 function orderDisplayLabel(o: FnbOrder, linkTargets: FnbLinkTargets | undefined): string {
   const tableName = o.table_ref ? linkTargets?.tables.find((t) => t.id === o.table_ref)?.table_name : undefined;
   const playerName = o.player_ref ? linkTargets?.players.find((p) => p.player_id === o.player_ref)?.name : undefined;
-  const place = tableName ?? (o.table_label ? `Bàn ${o.table_label}` : "Khách lẻ");
+  const atTable = o.source === "table";
+  const table = tableName?.trim() || (o.table_label?.trim() ? `Bàn ${o.table_label.trim()}` : null);
+  const location = table ?? (atTable ? "Bàn chưa xác định" : "Khách lẻ");
+  const place = atTable && o.guest_seat ? `${location} · Ghế ${o.guest_seat}` : location;
   const who = playerName ?? o.customer_name;
   return who ? `${place} · ${who}` : place;
 }
 
-function OrdersTab({ clubId, status, emptyText, children }: {
-  clubId: string; status: "pending" | "paid"; emptyText: string;
+function deliveryLabel(item: FnbOrder["items"][number]) {
+  if (item.line_status === "cancelled") return "Đã hủy";
+  // Cancellation uses shipped_at. Never imply a return when the line fields disagree.
+  if (item.line_status === "paid" && item.shipped_at === null) return "Chưa bưng";
+  if (item.line_status === "shipped" && item.shipped_at && Number.isFinite(Date.parse(item.shipped_at))) return "Đã bưng";
+  return "Cần đối chiếu";
+}
+
+function OrdersTab({ clubId, status, emptyText, children, canPay = false }: {
+  clubId: string; status: "pending" | "paid" | "shipped"; emptyText: string; canPay?: boolean;
   children: (o: FnbOrder) => React.ReactNode;
 }) {
   const { data, isLoading, isError, refetch } = useFnbOrders(clubId, [status]);
@@ -321,22 +340,49 @@ function OrdersTab({ clubId, status, emptyText, children }: {
     <p className="text-sm text-destructive">Không tải được danh sách đơn tại quầy. Chưa thể xác minh trạng thái đơn; hãy tải lại trước khi thu hoặc hoàn tiền.</p>
     <Button variant="outline" onClick={() => { void refetch(); }}>Thử tải lại đơn</Button>
   </div>;
-  const orders = data ?? [];
+  const orders = (data ?? []).filter(o => o.club_id === clubId && o.status === status);
   if (orders.length === 0) {
     return <div className="rounded-lg border border-border bg-muted/20 py-8 text-center text-sm text-muted-foreground">{emptyText}</div>;
   }
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {orders.map((o) => (
-        <Card key={o.id} className="p-4 space-y-2">
+        <Card key={status + ":" + o.id} className="p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-sm font-semibold truncate">{orderDisplayLabel(o, linkTargets)}</div>
+            <div className="min-w-0 break-words text-sm font-semibold">{orderDisplayLabel(o, linkTargets)}</div>
             <div className="font-mono font-semibold shrink-0">{formatVND(o.subtotal_vnd)}</div>
           </div>
-          <div className="text-xs text-muted-foreground">
-            {o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
+          {canPay && status !== "pending" && (
+            <dl className="space-y-1 text-xs text-muted-foreground">
+              <div><dt>Mã đơn tra kho</dt><dd className="select-all break-all font-mono text-foreground">{o.id}</dd></div>
+              {canPay && o.club_id === clubId && (o.status === "paid" || o.status === "shipped") &&
+                o.paid_at && o.is_comp === false && o.payment_method === "bank_transfer" && o.reference_code?.trim() && (
+                <div><dt>Mã chuyển khoản</dt><dd className="select-all break-all font-mono text-foreground">{o.reference_code}</dd></div>
+              )}
+            </dl>
+          )}
+          <div className="break-words text-xs text-muted-foreground">
+            {status !== "pending" && o.items.length > 0 ? (
+              <ul className="space-y-1">
+                {o.items.map((it) => (
+                  <li key={it.id}>
+                    <span>{it.qty}× {it.name_snapshot} · {deliveryLabel(it)}</span>
+                    {Number.isSafeInteger(it.unit_price_snapshot) && it.unit_price_snapshot >= 0 && (
+                      <span className="block tabular-nums">Đơn giá {formatVND(it.unit_price_snapshot)}</span>
+                    )}
+                    {canPay && (it.line_status === "cancelled" ||
+                      (o.status === "paid" && o.is_comp === false && it.line_status === "paid" &&
+                        it.shipped_at === null && it.unit_price_snapshot > 0 &&
+                        o.items.some(other => other.id !== it.id && ["paid", "shipped"].includes(other.line_status)))) && (
+                      <PreparedLineRefund orderId={o.id} lineId={it.id} cancelled={it.line_status === "cancelled"}
+                        label={it.qty + "× " + it.name_snapshot} onChanged={() => { void refetch(); }} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          <div className="flex gap-2 justify-end pt-1">{children(o)}</div>
+          {status !== "shipped" && <div className="flex gap-2 justify-end pt-1">{children(o)}</div>}
         </Card>
       ))}
     </div>
