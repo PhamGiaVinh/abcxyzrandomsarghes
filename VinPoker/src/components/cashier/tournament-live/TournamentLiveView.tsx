@@ -1703,10 +1703,15 @@ function TournamentLiveViewContent({
     setMode("replay");
   }, [handNumber, actions, communityCards]);
 
+  const replayNavigation = requestedReplayTarget
+    ? JSON.stringify([tournamentId, requestedReplayTarget.tableId, requestedReplayTarget.handId, requestedReplayTarget.handNumber])
+    : null;
+  const dismissedReplay = useRef<string | null>(null);
   const goLive = useCallback(() => {
+    dismissedReplay.current = replayNavigation;
     setMode("live");
     setLiveBaseline(null);
-  }, []);
+  }, [replayNavigation]);
 
   // Deep-link (?hand=N from the spectator hand feed): jump into replay on that hand.
   // Resolve the replay target before choosing a table. A hand UUID is scoped to
@@ -1820,8 +1825,11 @@ function TournamentLiveViewContent({
   }, [requestedReplayTarget, spectator, tournamentId,replayResolveAttempt]);
 
   useEffect(() => {
-    if (requestedReplayTarget) enterReplay();
-  }, [requestedReplayTarget, enterReplay]);
+    // Keep an explicit return to live across refreshes of the same replay link.
+    if (dismissedReplay.current === replayNavigation) return;
+    dismissedReplay.current = null;
+    if (replayNavigation) enterReplay();
+  }, [replayNavigation, enterReplay]);
 
   // ----- Multi-table resolution: never mix table_ids on one felt -----
   const tableIds = useMemo(
@@ -2072,7 +2080,7 @@ function TournamentLiveViewContent({
       <TableHistoryPanel
         tournamentId={tournamentId}
         tableId={effectiveTableId}
-        currentSessionId={tableSessionId}
+        currentSessionId={tableDisplayState === "closed" ? null : tableSessionId}
         onSelectHand={(target) => {
           setHistoryReplayTarget(target);
           setTablePanel("felt");
