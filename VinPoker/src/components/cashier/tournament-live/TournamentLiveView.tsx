@@ -502,7 +502,7 @@ function TournamentLiveViewContent({
 
     let nextHandNumber: number | null = null;
     let nextHandId: string | null = null;
-    let nextHandTableId: string | null = null;
+    let nextHandTableId: string | null = currentResponse?.tableId ?? null;
     let nextButtonSeat = 1;
     let nextPublicButton: number | null = null;
     let sourceHandBigBlind = 0;
@@ -1844,10 +1844,10 @@ function TournamentLiveViewContent({
     if (requestedReplayTarget) return null;
     if (selectedTableIdOverride) return selectedTableIdOverride;
     if (selectedTableId) return selectedTableId;
-    if (handTableId && tableIds.includes(handTableId)) return handTableId;
+    if (handTableId && (tableIds.includes(handTableId) || (spectator && FEATURES.publicSpectatorRealtimeV2 && !tableIds.length))) return handTableId;
     if (tableIds.length === 1) return tableIds[0];
     return null;
-  }, [replayTargetState, requestedReplayTarget, selectedTableIdOverride, selectedTableId, handTableId, tableIds]);
+  }, [replayTargetState, requestedReplayTarget, selectedTableIdOverride, selectedTableId, handTableId, tableIds, spectator]);
 
   useEffect(() => {
     setTableMotionEvents([]);
