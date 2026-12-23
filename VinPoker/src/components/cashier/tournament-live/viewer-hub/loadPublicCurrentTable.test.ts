@@ -30,3 +30,24 @@ describe("spectator without private seat authority", () => {
     }
   });
 });
+
+it("skips a confirmed closed session only for automatic selection", async () => {
+  const closed = { data: { access: "public", state: "closed", tableId: "old" }, error: null };
+  const waiting = { data: { access: "public", state: "waiting", tableId: "new" }, error: null };
+  const catalog = { data: { ok: true, access: "public", tournamentId: "tour",
+    sections: { tables: { catalog: [{ tableId: "old" }, { tableId: "new" }] } } }, error: null };
+  const rpc = vi.fn().mockResolvedValueOnce(catalog).mockResolvedValueOnce(closed).mockResolvedValueOnce(waiting);
+  expect(await loadPublicCurrentTable(rpc, "tour", null)).toEqual(waiting);
+  expect(rpc.mock.calls[2][1].p_tournament_table_id).toBe("new");
+  const explicit = vi.fn().mockResolvedValue(closed);
+  expect(await loadPublicCurrentTable(explicit, "tour", "old")).toEqual(closed);
+  expect(explicit).toHaveBeenCalledTimes(1);
+  const last = { data: { ...closed.data, tableId: "new" }, error: null };
+  const allClosed = vi.fn().mockResolvedValueOnce(catalog).mockResolvedValueOnce(closed).mockResolvedValueOnce(last);
+  expect(await loadPublicCurrentTable(allClosed, "tour", null)).toEqual(last);
+  for (const reply of [last, { data: { access: "revoked" }, error: null }, { data: null, error: { message: "offline" } }]) {
+    const stop = vi.fn().mockResolvedValueOnce(catalog).mockResolvedValue(reply);
+    expect(await loadPublicCurrentTable(stop, "tour", null)).toEqual(reply);
+    expect(stop).toHaveBeenCalledTimes(2);
+  }
+});
