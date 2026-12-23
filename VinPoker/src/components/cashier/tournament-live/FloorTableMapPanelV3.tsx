@@ -983,7 +983,10 @@ function ScopedFloorTableMapPanelV3({
                   {breakPlanLoading && <p className="text-sm text-muted-foreground">Đang lập phương án chuyển…</p>}
                   {breakPlan?.moves.map((move) => (
                     <div key={move.entryId} className="grid min-w-0 grid-cols-[1fr_auto] gap-3 rounded-lg border border-border p-3 text-sm">
-                      <span className="min-w-0 truncate">{move.playerName} · Ghế {move.sourceSeatNumber}</span>
+                      <span className="min-w-0 break-words">
+                        <span className="block font-medium">Ghế {move.sourceSeatNumber}</span>
+                        {move.playerName}
+                      </span>
                       <span className="text-right font-medium">Bàn {move.destinationTableNumber} · Ghế {move.destinationSeatNumber}<br/><small className="text-muted-foreground">{move.transferMode === "after_current_hand" ? "Chuyển sau ván" : "Chuyển ngay"}</small></span>
                     </div>
                   ))}
