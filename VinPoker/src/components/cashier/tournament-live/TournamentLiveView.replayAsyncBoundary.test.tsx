@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import {render,screen,waitFor,fireEvent,cleanup,act} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {TournamentLiveView} from './TournamentLiveView';
@@ -41,7 +42,7 @@ it.each(['waiting','closed','inactive','last_completed'])('opens an explicitly s
   name==='get_public_tournament_table_live_or_last_hand_v2'?{access:'public',state,tableId:'table',tableSessionId:'session',hand:state==='last_completed'?payload:null}:
   name==='get_public_tournament_viewer_snapshot_v2'?{ok:true,access:'preparing',tournamentId:'tour',sections:{}}:null}));
  // LiveHub supplies a replay target, with no independent live-table override.
- render(<TournamentLiveView tournamentId="tour" spectator initialReplayTarget={target}/>);
+ render(<StrictMode><TournamentLiveView tournamentId="tour" spectator initialReplayTarget={target}/></StrictMode>);
  const rail=await screen.findByTestId('replay-action-rail');expect(rail).toBeVisible();
  const slider=screen.getByRole('slider',{name:'Tua lại ván'});expect(slider).toHaveAttribute('aria-valuemax','5');
  fireEvent.click(screen.getByTitle('Tiến 1 bước',{exact:true}));await waitFor(()=>expect(slider).toHaveAttribute('aria-valuenow','1'));
@@ -49,13 +50,23 @@ it.each(['waiting','closed','inactive','last_completed'])('opens an explicitly s
   fireEvent.click(screen.getByTitle('Phát',{exact:true}));
   await waitFor(()=>expect(screen.getByTestId('rendered-felt')).toHaveAttribute('data-chip-seat','2'),{timeout:2500});
  }
+ if(state==='last_completed'){
+  fireEvent.click(screen.getByRole('button',{name:'Xem trực tiếp'}));
+  expect(screen.queryByTestId('replay-action-rail')).not.toBeInTheDocument();
+  state='closed';
+  await act(async()=>{events.forEach(fn=>fn({payload:{tournamentId:'tour',components:['tables']}}));});
+  expect(await screen.findByText('Phiên bàn đã đóng',{}, {timeout:3000})).toBeVisible();
+  expect(screen.queryByTestId('replay-action-rail')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Phát lại'}));
+  expect(await screen.findByTestId('replay-action-rail')).toBeVisible();
+ }
 });
 it('retains an authoritative access denial on the replay target table',async()=>{
  rpc.mockImplementation(async(name:string)=>({error:null,data:
   name==='get_public_tournament_table_live_or_last_hand_v2'?{access:'revoked'}:
   name==='get_public_tournament_table_hand_v2'?{id:'hand',tableId:'table',handNumber:32,status:'completed'}:
   name==='get_public_tournament_clock_summary'?[{...publicClock,tournament_id:'tour',players_remaining:2,average_stack:1000}]:null}));
- render(<TournamentLiveView tournamentId="tour" spectator initialReplayTarget={target}/>);
+ render(<StrictMode><TournamentLiveView tournamentId="tour" spectator initialReplayTarget={target}/></StrictMode>);
  expect(await screen.findByText('Bàn này không còn được công khai.')).toBeInTheDocument();
  expect(screen.queryByTestId('replay-action-rail')).not.toBeInTheDocument();
  expect(screen.queryByTestId('rendered-felt')).not.toBeInTheDocument();
