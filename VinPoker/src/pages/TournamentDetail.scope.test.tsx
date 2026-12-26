@@ -1,12 +1,13 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({id:'a',actor:'actor',dynamic:false,read:vi.fn(),rpc:vi.fn(),signals:[] as AbortSignal[],events:[] as Array<()=>void>,tables:[] as string[]}));
+const h=vi.hoisted(()=>({id:'a',actor:'actor',dynamic:false,receipt:vi.fn(),read:vi.fn(),rpc:vi.fn(),signals:[] as AbortSignal[],events:[] as Array<()=>void>,tables:[] as string[]}));
+vi.mock('@/components/tournament/seat/buyinReceipt',()=>({fetchBuyinReceipt:h.receipt}));
 vi.mock('react-router-dom',()=>({useParams:()=>({id:h.id}),useNavigate:()=>vi.fn(),useSearchParams:()=>[new URLSearchParams()],Link:({children}:{children:React.ReactNode})=><span>{children}</span>}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string,values?:{n:number}|string)=>typeof values==='string'?values:key==='tournamentDetail.registrationCount'?`Registrations ${values?.n}`:key})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.actor?{id:h.actor}:null})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{get dynamicReentry(){return h.dynamic;}}}));
-vi.mock('@/components/TournamentRegisterModal',()=>({TournamentRegisterModal:({open,mode}:{open:boolean;mode:string})=>open?<p data-testid="registration-modal" data-mode={mode}/>:null}));
+vi.mock('@/components/TournamentRegisterModal',()=>({TournamentRegisterModal:({open,mode,existingIntentId}:{open:boolean;mode:string;existingIntentId?:string})=>open?<p data-testid="registration-modal" data-mode={mode} data-intent={existingIntentId}/>:null}));
 vi.mock('@/components/LivestreamPlayer',()=>({LivestreamPlayer:()=>null}));
 vi.mock('@/components/BackButton',()=>({BackButton:()=>null}));
 vi.mock('@/components/FomoPrice',()=>({FomoPrice:()=>null}));
@@ -16,7 +17,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])
  abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},then:(resolve:(v:unknown)=>unknown,reject?:(v:unknown)=>unknown)=>Promise.resolve(h.read(table,filters)).then(resolve,reject)};return q;
 },channel:()=>{const channel={on:(_event:unknown,filter:{table:string},callback:()=>void)=>{h.tables.push(filter.table);h.events.push(callback);return channel;},subscribe:()=>channel};return channel;},removeChannel:vi.fn()}}));
 import TournamentDetail from './TournamentDetail';
-beforeEach(()=>{h.id='a';h.actor='actor';h.dynamic=false;h.signals=[];h.events=[];h.tables=[];h.rpc.mockReset().mockImplementation(async()=>({data:{ok:true,tournament_id:h.id,registration_count:8,source:'canonical_registration_v1'},error:null}));h.read.mockReset().mockImplementation(async(table:string,filters:Record<string,unknown>)=>({data:table==='tournaments'?{id:filters.id,name:`Tour ${filters.id}`,status:'upcoming',buy_in:100000,starting_stack:20000,start_time:'2026-10-21T10:00:00+07:00'}:null,count:0,error:null}));});
+beforeEach(()=>{h.receipt.mockReset().mockResolvedValue(queued);h.id='a';h.actor='actor';h.dynamic=false;h.signals=[];h.events=[];h.tables=[];h.rpc.mockReset().mockImplementation(async(name:string)=>name==='get_my_open_buyin_intent_v1'?{data:{player_id:h.actor,tournament_id:h.id,intent_id:null},error:null}:({data:{ok:true,tournament_id:h.id,registration_count:8,source:'canonical_registration_v1'},error:null}));h.read.mockReset().mockImplementation(async(table:string,filters:Record<string,unknown>)=>({data:table==='tournaments'?{id:filters.id,name:`Tour ${filters.id}`,status:'upcoming',buy_in:100000,starting_stack:20000,start_time:'2026-10-21T10:00:00+07:00'}:null,count:0,error:null}));});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 it('does not replace the current tournament with a late prior tournament',async()=>{
  const normal=h.read.getMockImplementation()!;let resolve!:(v:unknown)=>void;
@@ -100,13 +101,89 @@ it('does not require an unused private legacy registration lookup',async()=>{
  render(<TournamentDetail/>);await screen.findByRole('button',{name:'tournamentDetailPage.registerTournament'});
  expect(h.read.mock.calls.some(([table,filters])=>table==='stack_registrations'&&filters.user_id)).toBe(false);
 });
+const queued = {registration_id:'reg',status:'pending',payment_state:'unverified',total_pay:560000,received_amount:null,receipt_code:null};
+const paid = {...queued,payment_state:'paid_waiting_seat',received_amount:510000,total_pay:510000,remaining_amount:0};
+function pendingRegistration(used_free_rake?:boolean){
+ const normal=h.read.getMockImplementation()!;
+ h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'
+  ?Promise.resolve({data:{id:'reg',status:'pending',used_free_rake},error:null}):normal(table,filters));
+}
+it.each([50000,0])('shows only outstanding server surplus while waiting for a seat (%s)',async unallocated=>{
+ pendingRegistration();
+ h.receipt.mockResolvedValue({...paid,funding:{intent_id:'intent',received:560000,applied:510000,unallocated,
+  returned_unallocated_amount:50000-unallocated,refunded_amount:0,net_received:510000+unallocated,net_applied:510000}});
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ const line=screen.queryByText(/tournamentRegister.fundingSurplus/);
+ if(unallocated)expect(line).toHaveTextContent(/50\.000\s*₫/);
+ else expect(line).toBeNull();
+});
+it.each([true,false])('shows the committed waiver %s for a funded waiting registration',async awarded=>{
+ pendingRegistration(awarded);
+ h.receipt.mockResolvedValue({...paid,funding:{intent_id:'intent',unallocated:0}});
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.getByText(awarded?'tournamentRegister.quoteRakeWaived':'tournamentRegister.quoteRakeNotWaived')).toBeTruthy();
+ expect(screen.getAllByText(/quoteRake/)).toHaveLength(1);
+});
+it('does not infer a waiver from a legacy payment',async()=>{
+ pendingRegistration(false);h.receipt.mockResolvedValue(paid);
+ render(<TournamentDetail/>);
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.queryByText(/quoteRake/)).toBeNull();
+});
+it('shows the server-paid waiting seat instead of offering a second payment for a pending row',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValue(paid);
+ render(<TournamentDetail/>);
+ expect(await screen.findByText(/Đã đăng ký.*chờ xếp ghế/)).toBeTruthy();
+ expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg'});
+ expect(screen.queryByRole('button',{name:/continuePayment|Hàng chờ đăng ký/})).toBeNull();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it.each([queued,{...queued,payment_state:'partial',received_amount:510000,remaining_amount:50000}])('keeps a waiting request accessible after a fresh receipt read ($payment_state)',async receipt=>{
+ pendingRegistration();h.receipt.mockResolvedValue(receipt);render(<TournamentDetail/>);
+ fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ expect(await screen.findByTestId('registration-modal')).toHaveAttribute('data-mode','register');
+ expect(h.receipt).toHaveBeenCalledTimes(2);
+});
+it('rechecks on click when a cashier has already settled the displayed request',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValueOnce(queued).mockResolvedValueOnce(paid);
+ render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('keeps an unreadable receipt out of the payment dialog and retries the read',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce(paid);
+ render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Thử tải lại phiếu/}));
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it.each([{...paid,registration_id:'other'}, {...queued,payment_state:undefined}, {...paid,status:'cancelled'}])('never opens a payment for an inconsistent receipt',async receipt=>{
+ pendingRegistration();h.receipt.mockResolvedValue(receipt);render(<TournamentDetail/>);
+ await screen.findByRole('alert');expect(screen.queryByTestId('registration-modal')).toBeNull();
+ expect(screen.queryByRole('button',{name:/Hàng chờ đăng ký|continuePayment/})).toBeNull();
+});
+it('shows the refund instead of inviting another payment',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValue({...paid,payment_state:'refunded'});render(<TournamentDetail/>);
+ expect(await screen.findByRole('button',{name:'Đã hoàn tiền'})).toBeDisabled();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('does not reopen a previous account payment after logout during a click',async()=>{
+ let resolve!:(v:unknown)=>void;
+ pendingRegistration();h.receipt.mockResolvedValueOnce(queued).mockReturnValueOnce(new Promise(r=>{resolve=r;}));
+ const view=render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ h.actor='';view.rerender(<TournamentDetail/>);
+ await act(async()=>resolve(queued));
+ await screen.findByRole('button',{name:'tournamentDetailPage.registerTournament'});
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
 it('refreshes canonical registration status after a cashier confirmation notification',async()=>{
  const normal=h.read.getMockImplementation()!;let status='pending';
  h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'?Promise.resolve({data:{id:'reg',status},error:null}):normal(table,filters));
- render(<TournamentDetail/>);await screen.findByRole('button',{name:/continuePayment/});
+ render(<TournamentDetail/>);await screen.findByRole('button',{name:/Hàng chờ đăng ký/});
  const index=h.tables.indexOf('tournament_registrations');expect(index).toBeGreaterThanOrEqual(0);
  status='confirmed';await act(async()=>{h.events[index]();});
- await screen.findByRole('button',{name:/registeredCheckin/});expect(screen.queryByRole('button',{name:/continuePayment/})).toBeNull();
+ await screen.findByRole('button',{name:/registeredCheckin/});expect(screen.queryByRole('button',{name:/Hàng chờ đăng ký/})).toBeNull();
 });
 function reentryState(tour:Record<string,unknown>,pending=false){
  h.dynamic=true;const normal=h.read.getMockImplementation()!;
@@ -138,4 +215,102 @@ it('preserves the existing pending reentry payment bootstrap while the window is
  reentryState({current_level:2,late_reg_close_level:6},true);render(<TournamentDetail/>);
  fireEvent.click(await screen.findByRole('button',{name:/Tiếp tục thanh toán \(mua lại\)/}));
  expect(screen.getByTestId('registration-modal')).toHaveAttribute('data-mode','reentry');
+});
+
+it('refreshes the receipt when payment arrives without changing the pending registration id or status',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValueOnce(queued).mockResolvedValue(paid);
+ render(<TournamentDetail/>);await screen.findByRole('button',{name:/Hàng chờ đăng ký/});
+ await act(async()=>{h.events[h.tables.indexOf('tournament_registrations')]();});
+ expect(await screen.findByRole('button',{name:/Đã đăng ký.*chờ xếp ghế/})).toBeDisabled();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it.each([true,false])('only invites new players to claim a promotion (registered=%s)',async(registered)=>{
+ const normal=h.read.getMockImplementation()!;
+ h.read.mockImplementation(async(table:string,filters:Record<string,unknown>)=>{
+  const value=await normal(table,filters);
+  if(table==='tournaments')Object.assign(value.data,{free_rake_enabled:true,free_rake_slots:20,free_rake_used:1,rake_amount:50000});
+  return value;
+ });
+ if(registered){pendingRegistration();h.receipt.mockResolvedValue(paid);}
+ render(<TournamentDetail/>);await screen.findByRole('heading',{name:'Tour a'});
+ expect(!!screen.queryByText('tournamentDetailPage.freeServicePromo')).toBe(!registered);
+});
+
+const requestId='33333333-3333-4333-8333-333333333333';
+function mockOpenRequest(data:unknown,error:unknown=null){
+ const prior=h.rpc.getMockImplementation()!;
+ h.rpc.mockImplementation((name:string,...args:unknown[])=>name==='get_my_open_buyin_intent_v1'?Promise.resolve({data,error}):prior(name,...args));
+}
+it.each([true,false])('resumes only the caller’s open intent before a registration exists (reentry %s)',async(dynamic)=>{
+ h.dynamic=dynamic;
+ mockOpenRequest({player_id:h.actor,tournament_id:h.id,intent_id:requestId});
+ render(<TournamentDetail/>);
+ fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ expect(h.rpc).toHaveBeenCalledWith('get_my_open_buyin_intent_v1',{p_tournament_id:'a'});
+ expect(screen.getByTestId('registration-modal')).toHaveAttribute('data-intent',requestId);
+ expect(screen.queryByRole('button',{name:'tournamentDetailPage.registerTournament'})).toBeNull();
+});
+it.each([null,{player_id:'other',tournament_id:'a',intent_id:requestId},{player_id:'actor',tournament_id:'b',intent_id:requestId},{player_id:'actor',tournament_id:'a',intent_id:'bad'}])('fails closed on an unavailable or mismatched intent %j',async data=>{
+ mockOpenRequest(data);render(<TournamentDetail/>);await screen.findByRole('alert');
+ expect(screen.queryByRole('button',{name:'tournamentDetailPage.registerTournament'})).toBeNull();
+});
+
+vi.mock('@/components/tournament/seat/SeatReceiptDialog',()=>({
+ SeatReceiptDialog:({open,receipt}:{open:boolean;receipt:{receiptCode:string}})=>open?<div role="dialog">{receipt.receiptCode}</div>:null
+}));
+function renderConfirmedRegistration(){
+ const normal=h.read.getMockImplementation()!;
+ h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'?Promise.resolve({data:{id:'reg',status:'confirmed'},error:null}):normal(table,filters));
+ return render(<TournamentDetail/>);
+}
+const confirmedSeat={registration_id:'reg',receipt_code:'TEST-ABC',status:'confirmed',payment_state:'confirmed',table_number:1,seat_number:3};
+it('reads only the current confirmed receipt on demand and closes it on logout',async()=>{
+ h.receipt.mockResolvedValue(confirmedSeat);
+ const view=renderConfirmedRegistration();
+ const button=await screen.findByRole('button',{name:/registeredCheckin/});
+ expect(h.receipt).not.toHaveBeenCalled();
+ fireEvent.click(button);
+ expect(await screen.findByRole('dialog')).toHaveTextContent('TEST-ABC');
+ expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg'});
+ h.actor='';view.rerender(<TournamentDetail/>);
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
+it.each([null,{...confirmedSeat,registration_id:'other'},{...confirmedSeat,payment_state:'refunded'},{...confirmedSeat,receipt_code:null}])('rejects unavailable or mismatched seat proof %# and allows a fresh read',async bad=>{
+ h.receipt.mockResolvedValueOnce(bad).mockResolvedValueOnce(confirmedSeat);
+ renderConfirmedRegistration();
+ fireEvent.click(await screen.findByRole('button',{name:/registeredCheckin/}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('tournamentDetailPage.seatReceiptUnavailable');
+ expect(screen.queryByRole('dialog')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/registeredCheckin/}));
+ expect(await screen.findByRole('dialog')).toHaveTextContent('TEST-ABC');
+});
+
+function renderReentrySeat(registrationId:string|null, seatId='current-seat', confirmed=true){
+ h.dynamic=true;
+ const normal=h.read.getMockImplementation()!;
+ h.read.mockImplementation(async(table:string,filters:Record<string,unknown>)=>{
+  if(table==='tournament_entries' && registrationId==='missing-entry')return {data:null,error:null};
+  if(table==='tournament_entries')return {data:{entry_no:2,status:'active',registration_id:registrationId,seat_id:'current-seat'},error:null};
+  if(table==='tournament_seats')return {data:{id:seatId,entry_number:2},error:null};
+  if(table==='tournament_registrations'){
+   if(filters.id==='second' && filters.player_id==='actor' && filters.tournament_id==='a' && filters.status==='confirmed')
+    return {data:confirmed?{id:'second',status:'confirmed'}:null,error:null};
+   return {data:filters['not:source_entry_id']?null:{id:'reg',status:'confirmed'},error:null};
+  }
+  return normal(table,filters);
+ });
+ h.receipt.mockResolvedValue({...confirmedSeat,registration_id:'second',receipt_code:'SECOND'});
+ render(<TournamentDetail/>);
+}
+it('opens the paid re-entry receipt for the current seat instead of the initial receipt',async()=>{
+ renderReentrySeat('second');
+ fireEvent.click(await screen.findByRole('button',{name:/registeredCheckin/}));
+ expect(h.receipt).toHaveBeenCalledWith({registrationId:'second'});
+ expect(await screen.findByRole('dialog')).toHaveTextContent('SECOND');
+});
+it.each([['missing-entry','current-seat',true],[null,'current-seat',true],['second','previous-seat',true],['second','current-seat',false]] as const)('never offers a stale ticket on inconsistent re-entry %s %s %s',async(id,seat,confirmed)=>{
+ renderReentrySeat(id,seat,confirmed);
+ expect(await screen.findByRole('alert')).toHaveTextContent('tournamentDetailPage.seatReceiptUnavailable');
+ expect(screen.queryByRole('button',{name:/registeredCheckin/})).toBeNull();
+ expect(h.receipt).not.toHaveBeenCalled();
 });

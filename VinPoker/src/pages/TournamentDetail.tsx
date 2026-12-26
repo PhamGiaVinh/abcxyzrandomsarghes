@@ -13,9 +13,91 @@ import { getTournamentPrice } from "@/lib/tournament";
 import { LiveStateBanner } from "@/components/LiveStateBanner";
 import { TournamentRegisterModal } from "@/components/TournamentRegisterModal";
 import { LivestreamPlayer } from "@/components/LivestreamPlayer";
+import {z} from "zod";
+import {fetchBuyinReceipt} from "@/components/tournament/seat/buyinReceipt";
+import {SeatReceiptDialog} from "@/components/tournament/seat/SeatReceiptDialog";
+import {isPendingRegistrationRequest,toSeatReceiptData} from "@/components/tournament/seat/buyinReceiptCore";
 import { FEATURES } from "@/lib/featureFlags";
 import {observeTrackerContextRead} from '@/lib/tournament/observeTrackerContextRead';
 
+
+const openRequest = z.object({player_id:z.string(),tournament_id:z.string(),intent_id:z.string().uuid().nullable()});
+
+function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
+  const {t:tr}=useTranslation();
+  const [result,setResult]=useState<ReturnType<typeof toSeatReceiptData> | 'loading' | 'failed' | null>(null);
+  const openReceipt=async()=>{
+    setResult('loading');
+    const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
+    if(!receipt || receipt.registration_id!==registrationId || receipt.status!=='confirmed'
+      || receipt.payment_state!=='confirmed' || !receipt.receipt_code?.trim()){
+      setResult('failed');
+      return;
+    }
+    setResult(toSeatReceiptData(receipt));
+  };
+  return <>
+    {result==='failed'&&<p role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
+      {tr('tournamentDetailPage.seatReceiptUnavailable')}
+    </p>}
+    <Button size="lg" className="w-full flex-wrap gap-x-2 h-auto min-h-11 whitespace-normal" variant="secondary"
+      disabled={result==='loading'} aria-busy={result==='loading'} onClick={()=>void openReceipt()}>
+      <span>{tr('tournamentDetailPage.registeredCheckin')}</span>
+      <span className="underline">{tr('tournamentDetailPage.viewSeatReceipt')}</span>
+    </Button>
+    {result && typeof result==='object' && <SeatReceiptDialog open playerView receipt={result} onOpenChange={open=>{if(!open)setResult(null);}}/>}
+  </>;
+}
+
+function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registrationId:string;usedFreeRake?:boolean;onOpen:()=>void}) {
+  const {t:tr}=useTranslation();
+  const [state,setState]=useState<'loading'|'queue'|{paid:true;funded:boolean;unallocated:number}|'confirmed'|'refunded'|'unknown'>('loading');
+  const generation=useRef(0);
+  const verify=useCallback(async (openIfWaiting:boolean)=>{
+    const request=++generation.current;
+    setState('loading');
+    const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
+    if(request!==generation.current)return;
+    if(!receipt || receipt.registration_id!==registrationId)return setState('unknown');
+    if(receipt.payment_state==='refunded'||receipt.status==='refunded')return setState('refunded');
+    if(receipt.status==='confirmed'&&receipt.payment_state==='confirmed')return setState('confirmed');
+    if(receipt.status!=='pending')return setState('unknown');
+    if(receipt.payment_state==='paid_waiting_seat')return setState({paid:true,funded:!!receipt.funding?.intent_id,unallocated:receipt.funding?.unallocated??0});
+    if(receipt.payment_state!=='partial'&&!isPendingRegistrationRequest(receipt))return setState('unknown');
+    setState('queue');
+    if(openIfWaiting)onOpen();
+  },[registrationId,onOpen]);
+
+  useEffect(()=>{
+    void verify(false);
+    return ()=>{generation.current++;};
+  },[verify]);
+
+  if(state==='unknown')return <div role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
+    <p>{tr('tournamentDetailPage.receiptUnknown','Chưa xác minh được thanh toán.')}</p>
+    <Button variant="outline" onClick={()=>void verify(false)}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+  </div>;
+  if(state==='queue')return <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
+    {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
+  </Button>;
+  const label=typeof state==='object'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
+    :state==='confirmed'?tr('tournamentDetailPage.registeredCheckin')
+    :state==='refunded'?tr('tournamentDetailPage.refunded','Đã hoàn tiền')
+    :tr('tournamentDetailPage.verifying','Đang xác minh đăng ký');
+  return <>
+    {typeof state==='object' && state.funded && typeof usedFreeRake==='boolean' && (
+      <p className="text-center text-sm font-medium">
+        {tr(usedFreeRake?'tournamentRegister.quoteRakeWaived':'tournamentRegister.quoteRakeNotWaived')}
+      </p>
+    )}
+    {typeof state==='object'&&state.unallocated>0&&(
+      <p className="rounded-lg bg-card p-2 text-center text-sm font-medium">
+        {tr('tournamentRegister.fundingSurplus')}: {formatVND(state.unallocated)}
+      </p>
+    )}
+    <Button disabled size="lg" className="w-full" variant="secondary">{label}</Button>
+  </>;
+}
 
 const TournamentDetail = () => {
   const {id}=useParams();
@@ -38,10 +120,15 @@ const ScopedTournamentDetail = () => {
   const [loading, setLoading] = useState(true);
   const [submitting] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [openIntentId,setOpenIntentId]=useState<string|null>(null);
+  const [selectedIntentId,setSelectedIntentId]=useState<string|null>(null);
   const [myReg2, setMyReg2] = useState<any>(null);
+  const [ticketUnavailable, setTicketUnavailable] = useState(false);
   const [myReentry, setMyReentry] = useState<any>(null);   // pending re-entry reg (flag-gated)
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
   const [registerMode, setRegisterMode] = useState<"register" | "reentry">("register");
+
+  const openPending=useCallback(()=>{setRegisterMode("register");setRegisterOpen(true);},[]);
 
   const load = useCallback(async ():Promise<void> => {
     if(readFlight.current){refreshQueued.current=true;return;}
@@ -74,33 +161,62 @@ const ScopedTournamentDetail = () => {
       ||typeof result.registration_count!=='number'||!Number.isSafeInteger(result.registration_count)||result.registration_count<0)throw new Error('registration_count_unavailable');
     setCount(result.registration_count);
     if (actorId) {
+      let hasRegistration=false;
       if (FEATURES.dynamicReentry) {
         // Re-entry ON: a player can hold a confirmed INITIAL reg AND a pending re-entry → scope each
         // (and only reference source_entry_id here, where STAGE B's column is guaranteed applied).
         const { data: r2 } = await read(supabase.from("tournament_registrations")
-          .select("id, status, reference_code, total_pay")
+          .select("id, status, reference_code, total_pay, used_free_rake")
           .eq("tournament_id", id!).eq("player_id", actorId)
           .is("source_entry_id", null)
           .in("status", ["pending", "confirmed"]).abortSignal(controller.signal).maybeSingle());
-        setMyReg2(r2);
         const { data: rr } = await read(supabase.from("tournament_registrations")
           .select("id, status").eq("tournament_id", id!).eq("player_id", actorId)
           .not("source_entry_id", "is", null).eq("status", "pending")
           .order("committed_at", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         setMyReentry(rr);
         const { data: en } = await read(supabase.from("tournament_entries")
-          .select("status").eq("tournament_id", id!).eq("player_id", actorId)
+          .select("status, entry_no, registration_id, seat_id").eq("tournament_id", id!).eq("player_id", actorId)
           .order("entry_no", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         const { data: seat } = await read(supabase.from("tournament_seats")
-          .select("id").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
-        setMyEliminated(en?.status === "busted" && !seat);
+          .select("id, entry_number").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
+        // A paid re-entry has its own receipt. Never show the initial ticket for a later seat.
+        let currentRegistration = r2;
+        const laterSeat = en?.entry_no > 1 || seat?.entry_number > 1;
+        const eliminated = en?.status === "busted" && !seat;
+        const needsTicket = laterSeat && !rr && !eliminated;
+        if (needsTicket) {
+          currentRegistration = null;
+          if (seat && en?.registration_id && en.status !== "busted" && en.seat_id === seat.id) {
+            const { data: paid } = await read(supabase.from("tournament_registrations")
+              .select("id, status, reference_code, total_pay, used_free_rake")
+              .eq("tournament_id", id!).eq("player_id", actorId).eq("id", en.registration_id)
+              .not("source_entry_id", "is", null).eq("status", "confirmed")
+              .abortSignal(controller.signal).maybeSingle());
+            currentRegistration = paid;
+          }
+        }
+        setTicketUnavailable(needsTicket && !currentRegistration);
+        hasRegistration = !!currentRegistration || !!rr || laterSeat;
+        setMyReg2(currentRegistration);
+        setMyEliminated(eliminated);
       } else {
         const { data: r2 } = await read(supabase.from("tournament_registrations")
-          .select("id, status, reference_code, total_pay")
+          .select("id, status, reference_code, total_pay, used_free_rake")
           .eq("tournament_id", id!).eq("player_id", actorId)
           .in("status", ["pending", "confirmed"])
           .abortSignal(controller.signal).maybeSingle());
+        hasRegistration=!!r2;
         setMyReg2(r2);
+      }
+      if(hasRegistration){
+        setOpenIntentId(null);
+      }else{
+        const {data:request}=await read(supabase.rpc('get_my_open_buyin_intent_v1' as never,
+          {p_tournament_id:id} as never).abortSignal(controller.signal));
+        const verified=openRequest.parse(request);
+        if(verified.player_id!==actorId || verified.tournament_id!==id)throw new Error('intent_scope_mismatch');
+        setOpenIntentId(verified.intent_id);
       }
     }
     }catch{failed=true;if(current())setReadError(true);}
@@ -195,7 +311,7 @@ const ScopedTournamentDetail = () => {
         </div>
       )}
 
-      {getTournamentPrice(t).hasDiscount && (
+      {!openIntentId && !myReg2 && !myReentry && getTournamentPrice(t).hasDiscount && (
         <Card className="p-4 border-success/30 bg-success/5">
           <p className="text-sm text-success font-semibold flex items-center gap-2">
             {tr("tournamentDetailPage.freeServicePromo", { n: getTournamentPrice(t).remainingSlots })}
@@ -236,13 +352,21 @@ const ScopedTournamentDetail = () => {
                   {myReentry ? "⏳ Tiếp tục thanh toán (mua lại)" : "Mua lại"}
                 </Button>
               </>
-            )) : myReg2?.status === "confirmed" ? (
-              <Button disabled size="lg" className="w-full" variant="secondary">
-                ✅ {tr("tournamentDetailPage.registeredCheckin")}
-              </Button>
+            )) : ticketUnavailable ? (
+              <div role="alert">
+                <p>{tr('tournamentDetailPage.seatReceiptUnavailable')}</p>
+                <Button variant="outline" onClick={()=>void load()}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+              </div>
+            ) : myReg2?.status === "confirmed" ? (
+              <ConfirmedRegistrationAction key={myReg2.id} registrationId={myReg2.id}/>
             ) : myReg2?.status === "pending" ? (
-              <Button onClick={() => { setRegisterMode("register"); setRegisterOpen(true); }} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
-                ⏳ {tr("tournamentDetailPage.continuePayment")}
+              <PendingRegistrationAction key={myReg2.id} registrationId={myReg2.id} usedFreeRake={myReg2.used_free_rake} onOpen={openPending}/>
+            ) : openIntentId ? (
+              <Button size="lg" className="w-full" onClick={()=>{
+                setSelectedIntentId(openIntentId);
+                openPending();
+              }}>
+                {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
               </Button>
             ) : (
               <div className="grid grid-cols-2 gap-2">
@@ -261,9 +385,10 @@ const ScopedTournamentDetail = () => {
       <TournamentRegisterModal
         tournamentId={t.id}
         tournamentName={t.name}
+        existingIntentId={selectedIntentId ?? undefined}
         open={registerOpen}
         mode={registerMode}
-        onClose={() => { setRegisterOpen(false); setRegisterMode("register"); load(); }}
+        onClose={() => { setRegisterOpen(false); setSelectedIntentId(null); setRegisterMode("register"); load(); }}
         onCompleted={() => load()}
       />
     </div>
