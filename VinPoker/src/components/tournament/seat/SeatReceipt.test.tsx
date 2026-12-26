@@ -50,13 +50,36 @@ describe("SeatReceipt", () => {
     expect(screen.queryByText(/Bàn .*Ghế/)).not.toBeInTheDocument();
   });
 
+  it("keeps the original QR and labels refunded seats as historical", () => {
+    const { container } = render(<SeatReceipt tournamentName="TEST" playerName="Người chơi" status="refunded"
+      tableNumber={1} seatNumber={3} receiptCode="PAST" qrValue="PAST" />);
+    expect(screen.getByText("BÀN / GHẾ KHI CẤP PHIẾU")).toBeVisible();
+    expect(screen.getByText(/Bàn 1.*Ghế 3/)).toBeVisible();
+    expect(screen.getByText("Phiếu chỉ dùng để đối soát. Không dùng để nhận ghế.")).toBeVisible();
+    expect(screen.queryByText(/Vui lòng xuất trình|GOOD LUCK/i)).toBeNull();
+    expect(container.querySelector("svg")).toBeInTheDocument();
+  });
   it("marks a paid refund without presenting the receipt as confirmed", () => {
     render(<SeatReceipt tournamentName="TEST" playerName="Người chơi" status="refunded"
       tableNumber={null} seatNumber={null} receiptCode="SEAT-RECEIPT-QR"
       qrValue="SEAT-RECEIPT-QR" totalPay={6_600_000} />);
 
+    expect(screen.queryByText("Chưa xếp bàn")).toBeNull();
     expect(screen.getByText("Đã hoàn tiền")).toBeInTheDocument();
     expect(screen.queryByText("Đã xác nhận")).not.toBeInTheDocument();
     expect(screen.getByText("6.600.000 VND")).toBeInTheDocument();
   });
+});
+
+it('shows surplus and returned funds separately from the historical buy-in price',()=>{
+ const funding={intent_id:'55555555-5555-4555-8555-555555555555',received:560000,applied:510000,unallocated:50000,
+ returned_unallocated_amount:0,refunded_amount:0,net_received:560000,net_applied:510000};
+ const props={tournamentName:'TEST',playerName:'TEST',tableNumber:1,seatNumber:2,receiptCode:'TEST',qrValue:'TEST',totalPay:510000,funding};
+ const view=render(<SeatReceipt {...props}/>);
+ expect(screen.getByText('Tổng tiền đã nhận')).toBeInTheDocument();
+ expect(screen.getByText('Tiền dư chưa trả')).toBeInTheDocument();
+ expect(screen.getByText('50.000 VND')).toBeInTheDocument();
+ view.rerender(<SeatReceipt {...props} funding={{...funding,unallocated:0,returned_unallocated_amount:50000,net_received:510000}}/>);
+ expect(screen.getByText('Tiền dư đã trả')).toBeInTheDocument();
+ expect(screen.queryByText('Tiền dư chưa trả')).not.toBeInTheDocument();
 });
