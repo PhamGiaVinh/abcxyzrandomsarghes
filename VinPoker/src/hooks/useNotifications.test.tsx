@@ -59,6 +59,16 @@ function deferred<T>() {
 }
 
 describe('notification destinations match active routes',()=>{
+  it('opens the tournament for a direct seat confirmation without putting receipt data in the URL',()=>{
+    const data={tournament_id:'d1a10000-0000-4000-8000-000000000003',
+      registration_id:'d1a10000-0000-4000-8000-000000000004',receipt_code:'T1-S2-ABC123'};
+    const route=(payload:Record<string,unknown>)=>routeForNotification({type:'registration_confirmed',data:payload});
+    expect(route(data)).toBe('/tournament/'+data.tournament_id);
+    expect(route({...data,tournament_id:'../account'})).toBe('/');
+    expect(route({...data,registration_id:null})).toBe('/');
+    expect(route({...data,receipt_code:'  '})).toBe('/');
+    expect(route({...data,receipt_code:123})).toBe('/');
+  });
   it('opens the actual tournament route for a validated server receipt notice',()=>{
     const data={kind:'registration_seat_receipt_ready_v1',club_id:'d1a10000-0000-4000-8000-000000000002',
       tournament_id:'d1a10000-0000-4000-8000-000000000003',registration_id:'d1a10000-0000-4000-8000-000000000004',

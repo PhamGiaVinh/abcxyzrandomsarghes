@@ -45,6 +45,8 @@ export interface NotificationRow {
   created_at: string;
 }
 
+const isUuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+
 const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => string> = {
   deal_committed: () => "/staking/my-deals",
   deal_funded: () => "/staking/my-deals",
@@ -61,7 +63,6 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   payout_executed: () => "/staking/portfolio",
   system_announcement: (data) => {
     if (!data || typeof data !== "object" || Array.isArray(data)) return "/";
-    const isUuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
     if (data.kind === "reception_shift_notice_v1") {
       return isUuid(data.club_id) ? "/reception?club=" + data.club_id : "/";
     }
@@ -77,7 +78,10 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   },
   schedule_updated: () => "/",
   club_schedule_updated: () => "/",
-  registration_confirmed: () => "/",
+  registration_confirmed: (data) =>
+    isUuid(data?.tournament_id) && isUuid(data.registration_id)
+      && typeof data.receipt_code === "string" && data.receipt_code.trim()
+      ? `/tournament/${data.tournament_id}` : "/",
   tournament_created: () => "/",
   stream_live: () => "/",
   chat_message: (data) => typeof data?.group_id === "string"
