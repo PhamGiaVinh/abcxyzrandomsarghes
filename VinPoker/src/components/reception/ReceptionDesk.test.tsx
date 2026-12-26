@@ -213,6 +213,22 @@ describe('reception desk scoped reads',()=>{
   f.rpc.mockResolvedValueOnce({data:clubs,error:null}).mockResolvedValueOnce({data:{club_id:'a',hits:[hit,hit],has_more:false},error:null});
   render(<ReceptionDesk/>);await search();await screen.findByRole('alert');expect(screen.queryByText('TEST Guest')).toBeNull();
  });
+ it('shows server expiry only on the matching request for guests with the same name',async()=>{
+  const id='00000000-0000-4000-8000-000000000021';
+  const rows=[{...waiting,intent_expired:false,accepted:false},
+   {...waiting,source_id:id,intent_id:id,player_id:'00000000-0000-4000-8000-000000000023',
+    reference_code:'VINQ-OLD',intent_expired:true,accepted:false}];
+  f.rpc.mockImplementation(async(name:string)=>({data:name==='reception_club_scope_v1'?clubs:
+   name==='lookup_reception_registrations_v1'?{club_id:'a',rows,has_more:false}:
+   {club_id:'a',hits:[],has_more:false},error:null}));
+  render(<ReceptionDesk/>);await search();
+  const expired=(await screen.findByText('VINQ-OLD')).closest('li');
+  const active=screen.getByText('VINQ-NIGHT-TEST').closest('li');
+  expect(expired).toHaveTextContent('Yêu cầu đã hết hạn.');
+  expect(expired).not.toHaveTextContent('Khách chưa xác nhận báo giá.');
+  expect(active).not.toHaveTextContent('Yêu cầu đã hết hạn.');
+  expect(active).toHaveTextContent('Khách chưa xác nhận báo giá.');
+ });
  it('shows an accepted app registration without inventing a member from the same name',async()=>{
   const registration={source_kind:'v04_intent',source_id:'00000000-0000-4000-8000-000000000011',club_id:'a',
    tournament_id:'00000000-0000-4000-8000-000000000012',player_id:'00000000-0000-4000-8000-000000000013',
