@@ -2,9 +2,32 @@ import {parseVoiceCommand} from "./parser";
 import {parseVoiceBoardCommand} from "./boardParser";
 import {classify, replacement, splitSpeech, type Part} from "./sequence";
 import {normalizeTrackerVoiceTranscript as normalize} from "./transcriptHardener";
-import type {VoiceTranscriptEvent} from "./types";
+import type {VoiceProposalContext, VoiceTranscriptEvent} from "./types";
+import {resolveVoiceProposal} from "./proposal";
+import {interpretWager} from "./wager";
+import {speakChips} from "./dealerPrompt";
 
-export type Step = Part & {event:VoiceTranscriptEvent; received:number; correctionSeat?:number};
+export type Step = Part & {
+  event:VoiceTranscriptEvent; received:number; correctionSeat?:number;
+  reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
+};
+type Review = {
+  turn:string; actorTurn:string; seat:number; original:number; kind:"bet_to"|"raise_to";
+  prompt:string; reply?:Step; total?:number;
+};
+
+function wager(step: Step, context: VoiceProposalContext, pot: number) {
+  const command = parseVoiceCommand(step.text, {spokenAmountUnit:1, amountUnitConfirmed:true});
+  const actor = context.actor;
+  if (!actor || !command || !command.amount?.value || command.amount.ambiguous
+    || command.requiresConfirmation || command.riskTier !== "EXACT"
+    || (command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber)
+    || (command.kind !== "bet_to" && command.kind !== "raise_to")) return;
+  const total = interpretWager(command, pot, actor.currentBet + actor.currentStack);
+  if (!total) return;
+  const proposal = resolveVoiceProposal({...command, amount:{...command.amount, value:total}}, context, true);
+  return {kind:command.kind, seat:command.spokenSeatNumber, total, proposal, heard:command.amount.value};
+}
 export class SpeechQueue {
   items:Step[]=[];
   active?:Step;
@@ -14,6 +37,123 @@ export class SpeechQueue {
   notice="";
   last="";
   version?:string;
+  review?:Review;
+  private invalidWager = false;
+  private selected = new Set<string>();
+
+  isSelected(id:string) { return this.selected.has(id); }
+  get selectedCount() { return this.selected.size; }
+  selectError(id:string) {
+    if (this.uncertain || !this.items.some(s=>s.problem && s.event.providerEventId===id)) return;
+    if (!this.selected.delete(id)) this.selected.add(id);
+  }
+  cancelErrors(ids:ReadonlySet<string> = this.selected) {
+    if (this.uncertain || this.active || this.review) return;
+    const first = this.items[0];
+    this.items = this.items.filter(s=>!s.problem || !ids.has(s.event.providerEventId));
+    this.selected.clear();
+    if (this.items[0] !== first) {
+      this.invalidWager = false;
+      this.editing = false;
+      this.resume();
+    }
+  }
+
+  // Evaluate at dequeue time, never against the actor who started the sentence.
+  prepareWager(context:VoiceProposalContext, pot:number, turn:string, actorTurn:string) {
+    const first = this.items[0];
+    if (!first || !context.actor || this.review || this.uncertain || this.active
+      || first.reviewed || (this.paused && !this.invalidWager) || (first.problem && !this.invalidWager)) return;
+    const current = wager(first,context,pot);
+    if (!current) return;
+    const seat = context.actor.seatNumber;
+    if (current.proposal.ok === false) {
+      if (current.proposal.code !== "amount_out_of_range" && current.proposal.code !== "raise_too_small") return;
+      // Never skip an intervening action or guess the seat of a replacement.
+      const next = this.items[1];
+      const correction = next && !next.problem && wager(next,context,pot);
+      if (correction && correction.seat === seat && correction.kind === current.kind && correction.proposal.ok) {
+        this.items.shift();
+        this.selected.clear();
+        this.invalidWager = this.editing = this.paused = false;
+        this.prepareWager(context,pot,turn,actorTurn);
+        return;
+      }
+      this.invalidWager = this.paused = true;
+      first.problem = current.proposal.message;
+      this.notice = first.problem;
+      return;
+    }
+    if (current.total !== current.heard) first.interpreted = current.total;
+    if (pot > 0 && current.total - context.actor.currentBet >= 3 * pot) {
+      this.paused = true;
+      this.review = {seat,turn,actorTurn,original:current.total,kind:current.kind,
+        prompt:"Ghế "+seat+", vui lòng đọc lại hành động."};
+      return;
+    }
+    // An echo with a different spelling can only duplicate an explicit seat
+    // immediately adjacent to this wager. Never coalesce unnumbered actions.
+    if (current.seat === seat) {
+      while (this.items[1] && !this.items[1].problem) {
+        const echo = wager(this.items[1],context,pot);
+        if (!echo || echo.seat !== seat || echo.kind !== current.kind || echo.heard !== current.heard) break;
+        this.items.splice(1,1);
+      }
+    }
+  }
+
+  answer(event:VoiceTranscriptEvent, context:VoiceProposalContext, pot:number, turn:string) {
+    const pending = this.review;
+    if (!pending || this.seen.has(event.providerEventId) || !event.isFinal) return;
+    this.seen.add(event.providerEventId);
+    if (pending.turn !== turn || pending.seat !== context.actor?.seatNumber) return;
+    const response = normalize(event.transcript);
+    if (response==="xac nhan") {
+      this.confirmWager(turn);
+      return;
+    }
+    if (response==="tiep tuc") return;
+    const parts = splitSpeech(event.transcript);
+    if (parts?.length === 1 && !parts[0].problem) {
+      const reply = {...parts[0],event:{...event,transcript:parts[0].text},received:performance.now()};
+      const parsed = wager(reply,context,pot);
+      if (parsed?.proposal.ok && parsed.seat === pending.seat && parsed.kind === pending.kind) {
+        const action = parsed.kind === "bet_to" ? "bet" : "raise lên";
+        const prompt = "Ghế "+pending.seat+" "+action+" "+speakChips(parsed.total)+". Dealer, đúng chưa?";
+        this.review = {...pending, reply, total:parsed.total, prompt};
+        this.notice = "";
+        return;
+      }
+    }
+    if (pending.reply) {
+      this.review = {...pending, reply:undefined, total:undefined,
+        prompt:"Ghế "+pending.seat+", vui lòng đọc lại hành động."};
+    }
+    this.notice = "Đọc riêng số ghế, hành động và số chip hoặc hủy lệnh.";
+  }
+
+  confirmWager(turn:string) {
+    const pending = this.review;
+    if (!pending?.reply || pending.turn !== turn || this.active || this.uncertain) return;
+    const changed = pending.total !== pending.original;
+    this.items[0] = {...pending.reply,reviewed:true,changed,interpreted:pending.total,
+      turnAtReview:pending.actorTurn};
+    if (changed) this.items.splice(1);
+    this.review = undefined;
+    this.interim.clear();
+    this.selected.clear();
+    this.resume();
+  }
+
+  cancelReview() {
+    if (!this.review || this.uncertain || this.active) return;
+    this.review = undefined;
+    this.items = [];
+    this.interim.clear();
+    this.selected.clear();
+    this.resume();
+    this.notice = "Đã hủy. Đọc lại từ ghế đang tới lượt.";
+  }
   private interim = new Map<string, string[]>();
   preview(raw:string) {
     for(const part of splitSpeech(raw)??[]){
@@ -24,6 +164,7 @@ export class SpeechQueue {
   private seen=new Set<string>();
 
   receive(event:VoiceTranscriptEvent, now=performance.now()) {
+    if (this.review || this.items[0]?.changed) return true;
     const id=event.providerEventId;
     if(this.seen.has(id))return true;
     this.seen.add(id);
@@ -55,6 +196,11 @@ export class SpeechQueue {
       return true;
     }
     const parts=splitSpeech(prefix?tail.text+" "+raw:raw);
+    if (parts?.length===1 && tail && !tail.problem) {
+      const latest=parseVoiceCommand(parts[0].text);
+      if (latest?.spokenSeatNumber && (latest.kind==="bet_to" || latest.kind==="raise_to")
+        && latest.normalizedTranscript===parseVoiceCommand(tail.text)?.normalizedTranscript) return true;
+    }
     if(!parts){
       if(!this.items.length)return false;
       this.notice="Có lệnh chưa rõ. Đọc lại riêng sau khi xử lý hàng đợi.";
@@ -92,6 +238,8 @@ export class SpeechQueue {
     if(prefix)this.items.pop();
     if(this.paused && first?.problem && !this.active && !prefix &&
       (this.editing || first.incomplete || /^(flop|river|turn)\b/.test(normalize(first.text)) && normalize(first.text).split(" ")[0]===normalize(raw).split(" ")[0])){
+      this.invalidWager=false;
+      this.selected.clear();
       this.editing=false;
       this.items.shift();
       this.items.unshift(...parts.map(step));
@@ -101,7 +249,7 @@ export class SpeechQueue {
   }
 
   take(){
-    if(this.active||this.paused||this.uncertain)return;
+    if(this.active||this.paused||this.uncertain||this.review)return;
     const head=this.items[0];
     if(!head)return;
     if(head.problem){
@@ -128,6 +276,8 @@ export class SpeechQueue {
   saved(id:string,version:string){
     if(this.active?.event.providerEventId!==id)return;
     this.last=this.active.text;
+    if (this.active.interpreted && this.active.interpreted !== parseVoiceCommand(this.active.text)?.amount?.value)
+      this.last += " → " + this.active.interpreted.toLocaleString("vi-VN");
     // Unsupported User Timing APIs must never prevent advancing a saved step.
     try {
       performance.measure?.("tracker.voice.final_to_receipt",{start:this.active.received,end:performance.now()});
@@ -138,7 +288,10 @@ export class SpeechQueue {
   }
 
   skip(){
+    if(this.review)return;
     if(!this.active&&!this.uncertain&&this.items.length){
+      this.invalidWager=false;
+      this.selected.clear();
       this.items.shift();
       this.editing=false;
       this.paused=true;
@@ -146,13 +299,16 @@ export class SpeechQueue {
     }
   }
   undo(){
+    if(this.review){this.cancelReview();return;}
     if(this.uncertain||this.items.length<=(this.active?1:0))return;
-    this.items.pop();
+    const last=this.items.pop();
+    if(last)this.selected.delete(last.event.providerEventId);
+    if(!this.items.length)this.invalidWager=false;
     if(!this.items.length)this.resume();
     this.notice="Đã bỏ lệnh cuối";
   }
   resume(){
-    if(!this.uncertain&&!this.items[0]?.problem){
+    if(!this.review&&!this.uncertain&&!this.items[0]?.problem){
       this.paused=false;
       this.notice="";
     }
