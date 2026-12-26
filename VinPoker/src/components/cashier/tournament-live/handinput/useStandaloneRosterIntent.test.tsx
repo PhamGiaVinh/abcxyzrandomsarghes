@@ -1084,3 +1084,35 @@ describe("actual roster hook intent", () => {
   else expect(h.result.current.players[0].current_stack).toBe(20000);
  });
 });
+
+it("refreshes visible picker counts and catches up on reconnect", async () => {
+  vi.useFakeTimers();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  let count = 2;
+  let reads = 0;
+  mock.rpc.mockImplementation(async (name: string) => {
+    if (name !== "get_tracker_hand_input_tables_v4") return { data: [], error: null };
+    reads++;
+    return { data: { ok: true, tables: tables.map(t => ({ ...t, player_count: count })) }, error: null };
+  });
+  const h = renderHook(() => useStandaloneHandInput("tour"), { wrapper });
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const shown = () => h.result.current.availableTables[0]?.playerCount;
+  await tick(0);
+  expect(shown()).toBe(2);
+  count = 1;
+  await tick(5000);
+  expect(shown()).toBe(1);
+  online.mockReturnValue(false);
+  const before = reads;
+  count = 0;
+  await tick(5000);
+  expect(reads).toBe(before);
+  online.mockReturnValue(true);
+  window.dispatchEvent(new Event("online"));
+  await tick(0);
+  expect(shown()).toBe(0);
+  h.unmount();
+  await tick(5000);
+  expect(reads).toBe(before + 1);
+});

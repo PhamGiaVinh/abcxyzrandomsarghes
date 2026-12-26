@@ -548,6 +548,8 @@ export function useStandaloneHandInput(tournamentId: string) {
     setTableSelectionNotice(null);
   }, [tournamentId]);
 
+  const pickerRead = useRef<((active: () => boolean) => Promise<void>) | null>(null);
+
   // ----- Load tables (read-only enrichment, no new RPC) -------------------
   useEffect(() => {
     let cancelled = false;
@@ -556,7 +558,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     setAvailableTables([]);
     setTableSelectionNotice(null);
 
-    const isCurrentRequest = () => !cancelled && tableListLoadGuardRef.current.isCurrent(requestToken);
+
 
     if (!tournamentId) {
       setTableLoadState("not_found");
@@ -568,7 +570,8 @@ export function useStandaloneHandInput(tournamentId: string) {
 
     setTableLoadState("loading");
     setTableLoadError(null);
-    const loadTables = async () => {
+    const loadTables = async (active = () => true) => {
+      const isCurrentRequest = () => !cancelled && active() && tableListLoadGuardRef.current.isCurrent(requestToken);
       try {
         const { data: tournament, error: tournamentError } = await observeTrackerContextRead(supabase
           .from("tournaments")
@@ -736,20 +739,47 @@ export function useStandaloneHandInput(tournamentId: string) {
         setTableLoadError("Không thể tải danh sách bàn. Hãy thử lại.");
       }
     };
+    pickerRead.current = loadTables;
     void loadTables();
     return () => {
+      pickerRead.current = null;
       cancelled = true;
     };
     // Review fix: gate user?.id on the flag so flag-OFF the dep is a constant null and
     // the base table queries don't double-fire when auth resolves async (byte-identical).
   }, [tournamentId, FEATURES.trackerMultiTable ? user?.id ?? null : null, tableReloadAttempt]);
 
+  // Refresh server counts without resetting selection or reloading an active hand.
+  useEffect(() => {
+    if (!FEATURES.floorDeferredTrackerMoveV1 || tableId || !tournamentId || tableLoadState !== "ready") return;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || document.hidden || !navigator.onLine) return;
+      pending = true;
+      try {
+        await pickerRead.current?.(() => active);
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [tableId, tournamentId, tableLoadState, tableReloadAttempt, user?.id]);
+
   // trackerMultiTable review fix: while the picker is open (no table selected), refresh
   // JUST the lock info every ~45s — so a lock that goes stale becomes takeover-able
   // without a page reload, and the shown age isn't frozen. The base table list is NOT
   // re-fetched. Flag OFF (or a table selected) → no interval, no RPC.
   useEffect(() => {
-    if (!FEATURES.trackerMultiTable || tableId || !tournamentId || !user?.id) return;
+    if (FEATURES.floorDeferredTrackerMoveV1 || !FEATURES.trackerMultiTable || tableId || !tournamentId || !user?.id) return;
     let cancelled = false;
     const refreshLocks = async () => {
       const { data, error } = await supabase.rpc("get_tracker_table_locks" as any, {
