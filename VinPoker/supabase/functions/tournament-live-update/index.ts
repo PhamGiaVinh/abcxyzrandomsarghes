@@ -20,7 +20,7 @@ import {
   voiceCanonicalRequestsMatch,
 } from "../../../src/lib/trackerVoice/canonicalRequest.ts";
 import { permitsTurnAssist } from "../../../src/lib/trackerVoice/turnAssist.ts";
-import { emptyWagerSeat, interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
+import { pinActionToTurn, emptyWagerSeat, interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
 import { routeTrackerVoiceIntent } from "../../../src/lib/trackerVoice/intentRouter.ts";
 import { resolveNextVoiceHoleCardsSeatNumber } from "../../../src/lib/trackerVoice/holeCardsParser.ts";
 import { computeVoiceFinishSettlement } from "../_shared/trackerSettlement/finishAssist.ts";
@@ -746,8 +746,10 @@ Deno.serve(async (req) => {
               "Không xác định được người đang tới lượt.",
             );
           }
-          const recoverSeat = turnAssist && body.contextual_wager === true &&
-            emptyWagerSeat(command,actor.seatNumber,snapshot.players.map(player=>player.seat_number));
+          const dealtSeats = snapshot.players.map(player=>player.seat_number);
+          const recoverSeat = turnAssist && (body.turn_actor_seat !== undefined
+            ? body.turn_actor_seat === actor.seatNumber && pinActionToTurn(command,actor.seatNumber,dealtSeats)
+            : body.contextual_wager === true && emptyWagerSeat(command,actor.seatNumber,dealtSeats));
           if (!recoverSeat && command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
             return validationError(
               "OUT_OF_TURN",

@@ -94,6 +94,14 @@ assert.equal(registered.at(-1).seat_source,"turn");
 assert.equal((await contextual("seat nine raise 400",400,{contextual_wager:false})).code,"OUT_OF_TURN");
 assert.equal((await contextual("seat nine raise 400",400,{expected_state_version:"old"})).code,"STALE_STATE_VERSION");
 assert.equal((await contextual("seat two raise 400",400)).code,"OUT_OF_TURN");
+// Occupied seat can be corrected only by V3 pinned to the actual actor.
+snapshot.players[0].seat_number = 4;
+assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:3})).data?.turn_assist,true);
+assert.equal(registered.at(-1).heard_seat_number,4);
+assert.equal(registered.at(-1).current_actor_seat_number,3);
+assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:4})).code,"OUT_OF_TURN");
+assert.equal((await contextual("seat four raise 400",400,{turn_actor_seat:3,expected_state_version:"old"})).code,"STALE_STATE_VERSION");
+snapshot.players[0].seat_number = 1;
 const acceptedCount = registered.length;
 assert.equal((await contextual("raise 40000",500)).code,"intent_mismatch");
 assert.equal((await contextual("seat 2 raise 40000",400)).code,"OUT_OF_TURN");

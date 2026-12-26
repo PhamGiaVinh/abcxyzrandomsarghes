@@ -303,6 +303,7 @@ export interface ValidatedVoiceEventReceipt {
 
 export interface ValidateVoiceEventInput {
   contextualWager?: boolean;
+  turnActorSeat?: number;
   turnAssist?: boolean;
   tournamentId: string;
   tournamentTableId: string;

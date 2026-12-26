@@ -1,6 +1,48 @@
 export const GEMINI_LIVE_PCM_SAMPLE_RATE = 16_000;
 export const GEMINI_LIVE_PCM_BATCH_SAMPLES = 1_600;
 
+// Causal 16 kHz filter, scoped to one microphone stream. Keep the original
+// timeline (including pauses) so the recognizer still sees speech boundaries.
+export class DealerMicFilter {
+  // Second-order Butterworth high pass at 85 Hz.
+  private readonly k = Math.tan(Math.PI * 85 / GEMINI_LIVE_PCM_SAMPLE_RATE);
+  private readonly b = 1 / (1 + Math.SQRT2*this.k + this.k*this.k);
+  private readonly a1 = 2*(this.k*this.k - 1)*this.b;
+  private readonly a2 = (1 - Math.SQRT2*this.k + this.k*this.k)*this.b;
+  private z1 = 0;
+  private z2 = 0;
+  private energy = 0;
+  private count = 0;
+  private floor = 20;
+  private gain = 1;
+  private target = 1;
+
+  process(samples:Int16Array) {
+    for (let i=0; i<samples.length; i++) {
+      const x=this.b*samples[i];
+      const y=x+this.z1;
+      this.z1=this.z2-2*x-this.a1*y;
+      this.z2=x-this.a2*y;
+      this.energy+=y*y;
+      // 10 ms windows independent of the browser callback size. Follow
+      // downward changes quickly, never learn loud speech as room noise.
+      if (++this.count===160) {
+        const rms=Math.sqrt(this.energy/160);
+        this.floor += (Math.min(400,rms)-this.floor)*(rms<this.floor ? 0.25 : 0.015);
+        this.target = Math.max(0.5,Math.min(1,0.5*rms/Math.max(1,this.floor)));
+        this.energy=this.count=0;
+      }
+      // Open immediately on transients. No hard gate or amplification.
+      if (Math.abs(y)>4*this.floor) this.target=1;
+      this.gain+=(this.target-this.gain)*(this.target>this.gain ? 0.08 : 0.001);
+      // Limit filter overshoot smoothly near full scale.
+      const v=y*this.gain;
+      samples[i]=Math.round(Math.abs(v)<=30000 ? v :
+        Math.sign(v)*(30000+2700*Math.tanh((Math.abs(v)-30000)/2700)));
+    }
+  }
+}
+
 function clampSample(value: number): number {
   return Math.max(-1, Math.min(1, value));
 }

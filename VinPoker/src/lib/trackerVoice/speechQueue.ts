@@ -4,12 +4,12 @@ import {classify, replacement, splitSpeech, type Part} from "./sequence";
 import {normalizeTrackerVoiceTranscript as normalize} from "./transcriptHardener";
 import type {VoiceProposalContext, VoiceTranscriptEvent} from "./types";
 import {resolveVoiceProposal} from "./proposal";
-import {emptyWagerSeat,wagerChoices} from "./wager";
+import {pinActionToTurn,wagerChoices} from "./wager";
 import {speakChips} from "./dealerPrompt";
 
 export type Step = Part & {
   event:VoiceTranscriptEvent; received:number; correctionSeat?:number;
-  displayText?:string; reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
+  turnActorSeat?:number; displayText?:string; reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
 };
 type Review = {
   turn:string; actorTurn:string; seat:number; original:number; kind:"bet_to"|"raise_to";
@@ -19,7 +19,7 @@ type Review = {
 function wager(step: Step, context: VoiceProposalContext, pot: number) {
   const raw = parseVoiceCommand(step.text, {spokenAmountUnit:1, amountUnitConfirmed:true});
   const actor = context.actor;
-  const recovered = raw && actor && emptyWagerSeat(raw,actor.seatNumber,context.dealtSeats);
+  const recovered = raw && actor && pinActionToTurn(raw,actor.seatNumber,context.dealtSeats);
   const command = recovered ? {...raw,spokenSeatNumber:actor.seatNumber} : raw;
   if (!actor || !command || !command.amount?.value || command.amount.ambiguous
     || command.requiresConfirmation || command.riskTier !== "EXACT"
@@ -72,12 +72,31 @@ export class SpeechQueue {
     }
   }
 
+  private lastExplicit?: {seat:number; kind:string; value?:number|null; pinned:boolean};
+
   // Evaluate at dequeue time, never against the actor who started the sentence.
   prepareWager(context:VoiceProposalContext, pot:number, turn:string, actorTurn:string) {
     const first = this.items[0];
     if (!first || !context.actor || this.review || this.uncertain || this.active
       || first.reviewed || this.editing) return;
     const seat = context.actor.seatNumber;
+    const raw=parseVoiceCommand(first.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+    if (raw && raw.spokenSeatNumber!=null) {
+      const heard={seat:raw.spokenSeatNumber,kind:raw.kind,value:raw.amount?.value};
+      const pin=pinActionToTurn(raw,seat,context.dealtSeats);
+      // A repeat may now name the correct actor after the previous correction.
+      const prev=this.lastExplicit;
+      if (prev && (prev.pinned || pin) && prev.seat===heard.seat && prev.kind===heard.kind && prev.value===heard.value) {
+        first.problem=this.notice="Có thể trùng lệnh vừa ghi. Chọn Sửa lệnh rồi đọc lại không kèm số ghế hoặc bỏ lệnh.";
+        this.paused=true;
+        return;
+      }
+      if (pin) {
+        first.turnActorSeat=seat;
+        const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
+        first.displayText="Ghế "+seat+" · "+labels[raw.kind]+(heard.value?" "+heard.value.toLocaleString("vi-VN"):"");
+      }
+    }
     const clipped = clippedKind(first,seat);
     if ((this.paused || first.problem) && !this.invalidWager && !clipped) return;
     const current = clipped ? undefined : wager(first,context,pot);
@@ -121,7 +140,7 @@ export class SpeechQueue {
     if (current.seat === seat) {
       while (this.items[1] && !this.items[1].problem) {
         const echo = wager(this.items[1],context,pot);
-        if (!echo || echo.seat !== seat || echo.kind !== current.kind || echo.heard !== current.heard) break;
+        if (!echo || echo.recovered || current.recovered || echo.seat !== seat || echo.kind !== current.kind || echo.heard !== current.heard) break;
         this.items.splice(1,1);
       }
     }
@@ -314,6 +333,10 @@ export class SpeechQueue {
 
   saved(id:string,version:string){
     if(this.active?.event.providerEventId!==id)return;
+    const raw=parseVoiceCommand(this.active.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+    this.lastExplicit=raw && raw.spokenSeatNumber!=null
+      ? {seat:raw.spokenSeatNumber,kind:raw.kind,value:raw.amount?.value,pinned:this.active.turnActorSeat!=null}
+      : undefined;
     this.last=this.active.displayText ?? this.active.text;
     if (!this.active.displayText && this.active.interpreted && this.active.interpreted !== parseVoiceCommand(this.active.text)?.amount?.value)
       this.last += " → " + this.active.interpreted.toLocaleString("vi-VN");

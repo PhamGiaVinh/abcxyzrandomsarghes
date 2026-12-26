@@ -1,7 +1,15 @@
 import type { TrackerVoiceCoreCommand } from "./parserCore.ts";
 
-// Only recover an impossible seat for an exact betting command. A seat
-// present in the hand (including folded players) may never be reassigned.
+// Only the V3 live action queue pins explicit speech to a verified turn.
+// A mismatch in a legacy request still follows the narrower wager policy.
+export function pinActionToTurn(command: TrackerVoiceCoreCommand, actor:number, seats?:readonly number[]) {
+  const spoken=command.spokenSeatNumber;
+  return spoken != null && spoken!==actor && Number.isInteger(spoken) && spoken>=1 && spoken<=10
+    && command.riskTier==="EXACT" && command.requiresConfirmation===false && !command.amount?.ambiguous
+    && ["fold","check","call","all_in","bet_to","raise_to"].includes(command.kind)
+    && !!seats && seats.length>=2 && seats.includes(actor);
+}
+
 export function emptyWagerSeat(command: Pick<TrackerVoiceCoreCommand,"kind"|"spokenSeatNumber"|"riskTier"|"requiresConfirmation">,
   actor: number, seats?: readonly number[]) {
   const spoken=command.spokenSeatNumber;
