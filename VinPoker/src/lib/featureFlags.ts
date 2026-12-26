@@ -952,6 +952,7 @@ export const FEATURES = {
    * verified migration application and authenticated UAT.
    */
   floorFreeSitV1: true,
+  floorPaidSeatReviewV1: import.meta.env.VITE_FLOOR_PAID_SEAT_REVIEW_V1 === "true",
   // New RPC/roster contract; stays dark until the reviewed DB + frontend release.
   floorFastBustV1: isFloorFastBustV1Enabled(),
   // Server-reserved Tracker destination seats apply only after the active hand
