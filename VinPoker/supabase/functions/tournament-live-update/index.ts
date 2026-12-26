@@ -20,6 +20,7 @@ import {
   voiceCanonicalRequestsMatch,
 } from "../../../src/lib/trackerVoice/canonicalRequest.ts";
 import { permitsTurnAssist } from "../../../src/lib/trackerVoice/turnAssist.ts";
+import { interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
 import { routeTrackerVoiceIntent } from "../../../src/lib/trackerVoice/intentRouter.ts";
 import { resolveNextVoiceHoleCardsSeatNumber } from "../../../src/lib/trackerVoice/holeCardsParser.ts";
 import { computeVoiceFinishSettlement } from "../_shared/trackerSettlement/finishAssist.ts";
@@ -770,7 +771,17 @@ Deno.serve(async (req) => {
             if (!command.amount || command.amount.value === null) {
               return validationError("VOICE_AMOUNT_REQUIRED", "Bet/raise cần số chip.");
             }
-            actionAmount = command.amount.value - actor.currentBet;
+            let total = command.amount.value;
+            if (turnAssist && body.contextual_wager === true) {
+              const pot = snapshot.actions.reduce((sum, a) =>
+                ["bet", "raise", "call", "all_in", "post_sb", "post_bb", "post_ante"].includes(a.action_type)
+                  ? sum + a.action_amount : sum, 0);
+              total = interpretWager(command, pot, actor.currentBet + actor.stack) ?? total;
+              if (total !== command.amount.value) {
+                normalizedCommand = { ...normalizedCommand, heard_total: command.amount.value, interpreted_total: total };
+              }
+            }
+            actionAmount = total - actor.currentBet;
           }
 
           const proposed: ProposedAction = {

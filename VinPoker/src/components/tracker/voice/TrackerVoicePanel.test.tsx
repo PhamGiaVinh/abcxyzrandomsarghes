@@ -98,6 +98,121 @@ const renderPanel = (
 });
 
 describe("TrackerVoicePanel", () => {
+  function wagerPanel(potSize = 40_000, stack = 200_000, raise = false) {
+    const provider = new MockRealtimeTranscriptionProvider();
+    const runtime = {...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+    const base = hookFixture();
+    const write = vi.fn(async () => true);
+    const validate = vi.fn(async (_input: Parameters<NonNullable<VoicePanelProps["validateEventOverride"]>>[0]) =>
+      ({...validatedReceipt,turn_assist:true,execution_mode:"assist" as const}));
+    const panel = (seat: number) => <TrackerVoicePanel compact turnAssist confirmOnly hook={{...base,potSize,
+      actorPlayer:{...base.actorPlayer!,seat_number:seat, current_stack:stack, current_bet:raise ? 200 : 0},
+      actorViewData:{...base.actorViewData!, toCall:raise ? 200 : 0, minRaiseTo:raise ? 600 : 200,
+        legal:{...base.actorViewData!.legal,bet:!raise,raise,check:!raise,call:raise}},
+      handleVoiceAction:write,
+    } as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>;
+    const view = render(panel(4));
+    let seq = 0;
+    const say = (s: string) => act(() => provider.emit(s, {id:"wager-"+(++seq),final:true}));
+    return {write, validate, say, changeTurn:()=>view.rerender(panel(5))};
+  }
+
+  it("V3 reads back an unusual wager before accepting one standalone confirmation", async () => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {write, validate, say} = wagerPanel();
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("4 bet 160000");
+      await screen.findByText(/Ghế 4, vui lòng đọc lại/);
+      say("xác nhận");
+      say("seat 5 bet 160000");
+      expect(validate).not.toHaveBeenCalled();
+      say("seat 4 bet 160.000");
+      await screen.findByRole("button",{name:/Xác nhận 160.000/});
+      say("không xác nhận");
+      say("tiếp tục");
+      say("xác nhận");
+      expect(validate).not.toHaveBeenCalled();
+      say("4 bet 160000");
+      await screen.findByRole("button",{name:/Xác nhận 160.000/});
+      say("xác nhận");
+      say("xác nhận");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(validate).toHaveBeenCalledOnce();
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:160000}),expect.anything());
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("V3 drops the old suffix when the dealer corrects an unusual bet", async () => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {write, validate, say} = wagerPanel();
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("4 bet 160000 5 call 6 fold");
+      await screen.findByText(/Ghế 4, vui lòng đọc lại/);
+      say("4 bet 1600");
+      const confirm = await screen.findByRole("button",{name:/Xác nhận 1.600/});
+      expect(validate).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:1600}),expect.anything());
+      expect(screen.queryByText(/seat 5 call/)).toBeNull();
+      expect(screen.queryByText(/seat 6 fold/)).toBeNull();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("V3 resolves an impossible raise with one explicit replacement and no duplicate",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {write, validate, say} = wagerPanel(800,29100,true);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("raise 400k");
+      say("seat 4 raise 1600");
+      say("seat four raise 1600");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(validate).toHaveBeenCalledOnce();
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:1400}),expect.anything());
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("V3 cancels a pending readback when the actor changes", async () => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {validate, say, changeTurn} = wagerPanel();
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("4 bet 160000");
+      await screen.findByText(/Ghế 4, vui lòng đọc lại/);
+      say("4 bet 160000");
+      await screen.findByRole("button",{name:/Xác nhận 160.000/});
+      changeTurn();
+      say("xác nhận");
+      expect(screen.queryByRole("button",{name:/Xác nhận 160.000/})).toBeNull();
+      expect(validate).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+  it("V3 lets the dealer select and discard the rejected wager without undoing saved actions", async () => {
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {validate, say} = wagerPanel(800,29100,true);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("raise 400k");
+      fireEvent.click(await screen.findByRole("checkbox",{name:/Chọn lệnh raise 400k/}));
+      fireEvent.click(screen.getByRole("button",{name:/Hủy 1 lệnh đã chọn/}));
+      expect(screen.queryByText(/raise 400k/)).toBeNull();
+      expect(validate).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("V3 preserves the raw utterance for Edge when inferring 30000",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {write, validate, say} = wagerPanel();
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("bet 30");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(validate).toHaveBeenCalledWith(expect.objectContaining({finalTranscript:"bet 30",contextualWager:true}));
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:30000}),expect.anything());
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("lets an explicit UAT runtime and provider reach the microphone permission seam", async () => {
     const hook = hookFixture() as StandaloneHandInput & { tournamentTableId?: string };
     delete hook.tournamentTableId;

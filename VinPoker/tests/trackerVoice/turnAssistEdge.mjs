@@ -74,6 +74,25 @@ assert.equal((await send("raise 400")).code, "VOICE_TURN_BLOCKED");
 assert.equal((await send("raise 400", { action: "record_action", source: "voice", voice_event_id: "event" })).code, "VOICE_TURN_BLOCKED");
 assert.equal(registered.length, 1);
 runtime.config.server_auto_allowed = true;
+// A fresh server snapshot decides chip scale. A tablet cannot set the amount.
+const contextual = async (text, actionAmount, extra = {}) => send(text, {
+  contextual_wager: true,
+  voice_request: await buildVoiceActionCanonicalRequest({
+    rawTranscript: text, expectedStateVersion: version, expectedWorkflowState: "preflop_action",
+    expectedStreet:"preflop", payload:{canonicalAction:"raise",actorPlayerId:"p3",entryNumber:1,
+      seatNumber:3,street:"preflop",actionAmount,actionOrder:3},
+  }), ...extra,
+});
+assert.equal((await contextual("raise 40000",400)).data?.turn_assist,true);
+assert.equal(registered.at(-1).heard_total,40000);
+assert.equal(registered.at(-1).action_amount,400);
+const acceptedCount = registered.length;
+assert.equal((await contextual("raise 40000",500)).code,"intent_mismatch");
+assert.equal((await contextual("seat 2 raise 40000",400)).code,"OUT_OF_TURN");
+assert.equal((await contextual("raise 40000",400,{expected_state_version:"expired"})).code,"STALE_STATE_VERSION");
+assert.ok(!(await contextual("raise 40k",400)).data?.turn_assist);
+assert.ok(!(await contextual("raise 40000",400,{contextual_wager:false})).data?.turn_assist);
+assert.equal(registered.length,acceptedCount);
 snapshot.actions.push({ player_id: "p3", street: "preflop", action_order: 3, action_type: "fold", action_amount: 0 },
   { player_id: "p1", street: "preflop", action_order: 4, action_type: "call", action_amount: 100 },
   { player_id: "p2", street: "preflop", action_order: 5, action_type: "check", action_amount: 0 });

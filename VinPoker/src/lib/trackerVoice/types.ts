@@ -65,6 +65,8 @@ export interface VoiceProviderHandlers {
 }
 
 export interface RealtimeTranscriptionProvider {
+  /** Mute uplink for one local prompt. Restore only this capture session. */
+  muteForPrompt?(): () => void;
   readonly kind: VoiceProviderKind;
   connect(handlers: VoiceProviderHandlers): Promise<void>;
   /** Stops microphone capture but may keep a realtime session alive to flush a final transcript. */
@@ -299,6 +301,7 @@ export interface ValidatedVoiceEventReceipt {
 }
 
 export interface ValidateVoiceEventInput {
+  contextualWager?: boolean;
   turnAssist?: boolean;
   tournamentId: string;
   tournamentTableId: string;

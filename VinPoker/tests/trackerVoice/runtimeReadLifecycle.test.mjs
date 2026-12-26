@@ -93,7 +93,7 @@ function connectionFixture(){
  let callbacks,waiting=false,connections=0,disconnects=0;
  const refreshRuntime=()=>waiting?pending.promise:Promise.resolve(runtime);
  const provider={kind:'openai_realtime',connect:async handlers=>{connections++;callbacks=handlers;},disconnect:async()=>{disconnects++;}};
- const sandbox={Error,receiveSpeech:{current:()=>false},previewSpeech:{current:()=>{}},performance:{now:()=>1},runtime,runtimeError:null,refreshRuntime,refreshRuntimeRef:{current:refreshRuntime},
+ const sandbox={Error,speaking:{current:false},receiveSpeech:{current:()=>false},previewSpeech:{current:()=>{}},performance:{now:()=>1},runtime,runtimeError:null,refreshRuntime,refreshRuntimeRef:{current:refreshRuntime},
   providerOverride:provider,providerRef:{current:provider},hook:{tournamentId:'tour',tournamentTableId:'table',handId:'hand',manualActionGenerationRef:{current:0}},
   manualGeneration:0,handStepRef:{current:'step-1'},revealFlight:{current:null},turnRef:{current:'turn-1'},partialTurnRef:{current:null},
   connectionGenerationRef:{current:0},connectionScopeKey:'scope',connectionScopeRef:{current:'scope'},runtimeScopeRef:{current:'hand-scope'},
@@ -113,6 +113,18 @@ function connectionFixture(){
  const mountDevices=()=>runInNewContext(effectCode,sandbox)();
  return {...functions,pending,writes,sandbox,events,mountDevices,disconnects:()=>disconnects,connections:()=>connections,wait:()=>{waiting=true;},emit:()=>callbacks.onTranscript({isFinal:true,providerEventId:'event',transcript:'call',capturedAt:'test'})};
 }
+test('speaker playback cannot publish a dealer transcript or enqueue a command',async()=>{
+ const f=connectionFixture();await f.connect();
+ const writes=f.writes.length;
+ let received=0;
+ f.sandbox.receiveSpeech.current=()=>{received++;return true;};
+ f.sandbox.speaking.current=true;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(f.writes.length,writes);assert.equal(received,0);
+ f.sandbox.speaking.current=false;
+ f.emit();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(received,1);
+});
 test('disconnect prevents pending transcript runtime refresh from creating a late attempt',async()=>{
  const f=connectionFixture();await f.connect();f.wait();f.emit();await f.disconnect();
  const writes=f.writes.length;f.pending.resolve(f.sandbox.runtime);await new Promise(resolve=>setImmediate(resolve));

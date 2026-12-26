@@ -1,5 +1,7 @@
 import {parseVoiceRuntime} from "@/lib/trackerVoice/api";
 import {SpeechQueue} from "@/lib/trackerVoice/speechQueue";
+import {playDealerPrompt} from "@/lib/trackerVoice/dealerPrompt";
+import {interpretWager} from "@/lib/trackerVoice/wager";
 import {replacement} from "@/lib/trackerVoice/sequence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Headphones, Loader2, Mic, MicOff, PhoneCall, Radio, RotateCcw, ShieldCheck } from "lucide-react";
@@ -93,6 +95,7 @@ export interface TrackerVoiceDiagnosticSnapshot {
 }
 
 interface VoiceEventAttempt {
+  contextualWager?: boolean;
   liveTranscript?: boolean;
   attemptId: string;
   event: VoiceTranscriptEvent;
@@ -219,6 +222,8 @@ export function TrackerVoicePanel({
   onDiagnosticSnapshot,
 }: TrackerVoicePanelProps) {
   const providerRef = useRef<RealtimeTranscriptionProvider | null>(providerOverride ?? null);
+  const speaking = useRef(false);
+  const wagerConfirmationHand = useRef<string | null>(null);
   const connectionGenerationRef = useRef(0);
   const manualGeneration = hook.manualActionGenerationRef?.current ?? 0;
   const previousManualGeneration = useRef(manualGeneration);
@@ -661,7 +666,12 @@ export function TrackerVoicePanel({
       amountUnitConfirmed: unitConfirmed,
       impliedHoleCardsSeatNumber,
     });
-    if (isVoiceHoleCardsConfirmCommand(finalEvent.transcript)) {
+    const confirmCards = /^xác nhận bài[.!]?$/iu.test(finalEvent.transcript.trim());
+    if (confirmCards || isVoiceHoleCardsConfirmCommand(finalEvent.transcript)) {
+      if (!confirmCards && wagerConfirmationHand.current && wagerConfirmationHand.current === hook.handId) {
+        setValidationError("Nói “xác nhận bài” để tránh nhầm với lệnh xác nhận cược.");
+        return;
+      }
       setFinalTranscript("");
       setProposal(null);
       setValidatedProposal(null);
@@ -865,6 +875,11 @@ export function TrackerVoicePanel({
       setValidationState("validated");
       return;
     }
+    const contextualWager = useTurn && finalAttempt.contextualWager === true;
+    const amount = route.ok && route.intentDomain === "action" ? route.command.amount : null;
+    const expectedAmount = amount && contextualWager && localContext.actor && route.ok && route.intentDomain === "action"
+      ? {...amount, value:interpretWager(route.command, hook.potSize, localContext.actor.currentStack + localContext.actor.currentBet)}
+      : amount;
     const nextProposal: VoiceProposal = route.ok === false
       ? {
           ok: false,
@@ -884,7 +899,7 @@ export function TrackerVoicePanel({
             kind: route.command.kind,
             transcript: finalEvent.transcript.trim(),
             normalizedTranscript: route.command.normalizedTranscript,
-            amount: route.command.amount,
+            amount: expectedAmount,
             spokenSeatNumber: route.command.spokenSeatNumber,
             riskTier: route.command.riskTier,
             repairs: route.command.repairs,
@@ -973,6 +988,7 @@ export function TrackerVoicePanel({
         tournamentTableId: hook.tournamentTableId,
         handId: activeHand.hand_id,
         finalTranscript: finalEvent.transcript,
+        ...(contextualWager ? {contextualWager: true} : {}),
         providerName: providerRef.current?.kind ?? "openai_realtime",
         providerModel: attemptRuntime.config.provider_model,
         providerEventId: finalEvent.providerEventId,
@@ -1016,7 +1032,7 @@ export function TrackerVoicePanel({
             && (hook.manualActionGenerationRef?.current ?? 0) === manualGeneration
             && speech.active?.event.providerEventId === id;
           if (!sameTurn()) return;
-          if (finalAttempt.attemptId === "provider:" + id) {
+          if (finalAttempt.attemptId === "provider:" + id && !speech.active.reviewed && !contextualWager) {
             const fresh = await refreshRuntimeRef.current();
             if (!sameTurn()) return;
             const version = fresh?.active_hand?.state_version;
@@ -1224,6 +1240,7 @@ export function TrackerVoicePanel({
         },
         onTranscript: (event) => {
           if (!isCurrent()) return;
+          if (speaking.current) return;
           if (micTestActiveRef.current) {
             if (!event.isFinal) return;
             micTestFinalCountRef.current++;
@@ -1711,6 +1728,52 @@ export function TrackerVoicePanel({
   const [, renderQueue] = useState(0);
   const updateQueue = () => renderQueue(i => i+1);
   const speech = useMemo(()=>new SpeechQueue(), [runtimeScopeKey,manualGeneration,mode,status,hook.isReadOnly,runtime?.correction_pending]);
+  const review = speech.review;
+  const reviewKey = JSON.stringify([turnKey,streamVersion,manualGeneration,proposalContext.actor,
+    proposalContext.actorView,hook.potSize]);
+  const reviewEnabled = streaming && status === "listening" && !hook.isReadOnly && !hook.actionSyncBlocked
+    && !hook.submitting && proposalContext.actionStepActive;
+  const [promptState,setPromptState] = useState<"playing"|"silent"|"ready">("silent");
+  const [nextPrompt,setNextPrompt] = useState<{queue:SpeechQueue;turn:string}|null>(null);
+  const nextSeat = nextPrompt?.queue===speech && turnKey!==nextPrompt.turn && reviewEnabled
+    ? proposalContext.actor?.seatNumber : undefined;
+  const prompt = review?.prompt ?? (nextSeat ? "Ghế "+nextSeat+", vui lòng đọc lại hành động." : "");
+  useEffect(()=>{
+    if (nextPrompt && (nextPrompt.queue!==speech || !proposalContext.actionStepActive || !proposalContext.actor)) {
+      setNextPrompt(null);
+    }
+  },[nextPrompt,speech,proposalContext.actionStepActive,proposalContext.actor]);
+  useEffect(()=>{
+    if (!review && !prompt) return;
+    const cancel = () => {
+      if (speech.review) speech.cancelReview();
+      setNextPrompt(null);
+      updateQueue();
+    };
+    if (!reviewEnabled || (review && review.turn!==reviewKey) || !navigator.onLine || document.hidden) {
+      cancel();
+      return;
+    }
+    if (review) wagerConfirmationHand.current = hook.handId;
+    const expiry = window.setTimeout(cancel, 30000);
+    const onHidden = () => { if(document.hidden) cancel(); };
+    window.addEventListener("offline",cancel);
+    document.addEventListener("visibilitychange",onHidden);
+    speaking.current = true;
+    setPromptState("playing");
+    const stop = playDealerPrompt(prompt,providerRef.current,spoken=>{
+      speaking.current = false;
+      setPromptState(spoken?"ready":"silent");
+      if (!review) setNextPrompt(null);
+    });
+    return ()=>{
+      document.removeEventListener("visibilitychange",onHidden);
+      window.removeEventListener("offline",cancel);
+      window.clearTimeout(expiry);
+      stop();
+      speaking.current = false;
+    };
+  },[review,reviewKey,reviewEnabled,prompt,speech,hook.handId]);
   const [blocked,following]=speech.items;
   const savedBoard=proposalContext.persistedBoardCards ?? [];
   const streetLabel=({3:"Flop",4:"Turn",5:"River"} as Record<number,string>)[savedBoard.length];
@@ -1747,13 +1810,25 @@ export function TrackerVoicePanel({
   const receiptRef = useRef<(version:string,id:string)=>void>(()=>{});
   receiptRef.current = (version,id) => {
     if(speech.active?.event.providerEventId!==id)return;
+    if (speech.active.changed && speech.active.turnAtReview) setNextPrompt({queue:speech,turn:speech.active.turnAtReview});
     speech.saved(id,version);
     updateQueue();
   };
   receiveSpeech.current = event => {
+    if (review || speech.review) {
+      if (review && review===speech.review && reviewEnabled && !speaking.current
+        && review.turn===reviewKey && navigator.onLine && !document.hidden) {
+        speech.answer(event,proposalContext,hook.potSize,reviewKey);
+        setPartial("");
+        updateQueue();
+      }
+      return true;
+    }
     if(!streaming)return false;
     if(status!=="listening" || hook.isReadOnly || hook.actionSyncBlocked)return true;
     const raw=event.transcript.trim();
+    if (isVoiceHoleCardsConfirmCommand(raw) && hook.workflowState!=="runout_reveal") return true;
+    if (speech.items[0]?.changed || nextPrompt?.queue===speech) return true;
     const fix=/^sửa /iu.test(raw) ? replacement(raw,speech.items[0]?.text) : null;
     if(fix && !fix.part) {
       if(speech.active||speech.uncertain||hook.submitting||fix.index>=hook.persistedBoardCount){
@@ -1803,9 +1878,17 @@ export function TrackerVoicePanel({
       }
       return;
     }
-    if(speech.paused || !speech.items.length || validationState==="committing" || validationState==="validating")return;
+    if(speech.review || !speech.items.length || validationState==="committing" || validationState==="validating")return;
     if(!navigator.onLine||document.visibilityState!=="visible"||streamVersion!==speech.version){
-      speech.paused=true;speech.notice="Trạng thái bàn đã đổi. Kiểm tra lại lệnh.";updateQueue();return;
+      if (!speech.paused) {speech.paused=true;speech.notice="Trạng thái bàn đã đổi. Kiểm tra lại lệnh.";updateQueue();}
+      return;
+    }
+    const before = speech.items[0];
+    const wasPaused = speech.paused;
+    speech.prepareWager(proposalContext,hook.potSize,reviewKey,turnKey);
+    if (speech.paused) {
+      if (!wasPaused || before!==speech.items[0]) updateQueue();
+      return;
     }
     const step=speech.take();
     if(!step){if(speech.paused)updateQueue();return;}
@@ -1817,7 +1900,8 @@ export function TrackerVoicePanel({
     setLastFinalCapturedAt(event.capturedAt);
     setProviderConfidence(event.providerConfidence??null);
     finalReceivedAtRef.current.set(event.providerEventId,step.received);
-    setFinalAttempt({attemptId:"provider:"+event.providerEventId,event,runtimeSnapshot:runtime,liveTranscript:true});
+    setFinalAttempt({attemptId:"provider:"+event.providerEventId,event,runtimeSnapshot:runtime,liveTranscript:true,
+      contextualWager:step.interpreted!==undefined});
     updateQueue();
   });
   const fastBoard = fastTurn && validatedProposal?.ok && "intentDomain" in validatedProposal
@@ -2238,12 +2322,37 @@ export function TrackerVoicePanel({
       )}
       {fastTurn && proposalContext.actionStepActive && proposalContext.actor && (
         <div className="px-3 py-2 text-sm font-semibold text-[#91EF85]">
-          Ghế {proposalContext.actor.seatNumber} · Đọc hành động, số tiền tính bằng chip · {streaming ? "Đọc liền từng hành động" : "Tự ghi sau 0,1 giây"}
+          Ghế {proposalContext.actor.seatNumber} · {review ? "Kiểm tra mức cược" :
+            "Đọc hành động, số tiền tính bằng chip · " + (streaming ? "Đọc liền từng hành động" : "Tự ghi sau 0,1 giây")}
         </div>
       )}
       {streaming && <section className="mx-3 mb-2 rounded-xl border border-amber-600/50 bg-[#250507] p-3 text-sm" aria-live="polite">
-        <div className="flex justify-between font-bold text-[#91ef85]"><span>{speech.last ? "✓ "+speech.last : "Mic liên tục"}</span><span>{speech.items.length} chờ</span></div>
-        {speech.items.slice(0,4).map(item=><div key={item.event.providerEventId} className={item.problem?"text-red-300":speech.active===item?"text-amber-300":"text-orange-50"}>
+        <div className="flex justify-between gap-2 font-bold text-[#91ef85]">
+          <span>{review ? (review.reply ? "Chờ xác nhận" : "Cần đọc lại") : speech.last ? "✓ "+speech.last : "Mic liên tục"}</span>
+          <span className="shrink-0">{speech.items.length} chờ</span>
+        </div>
+        {review && <div className="mt-2 space-y-2 border-t border-amber-500/40 pt-2 text-amber-100">
+          {review.total ? <p className="text-lg font-bold tabular-nums">Ghế {review.seat} · {review.kind==="bet_to" ? "Bet" : "Raise"} · {review.total.toLocaleString("vi-VN")}</p>
+            : <p className="font-semibold">{review.prompt}</p>}
+          <p>{promptState==="playing" ? "Đang đọc…" : promptState==="silent" ? "Không có giọng đọc · Có thể nói hoặc chạm" : "Đang nghe"}</p>
+          {review.reply && <p>Nói “xác nhận” hoặc đọc lại đúng ghế và số chip.</p>}
+          <div className="flex flex-wrap gap-2">
+            {review.total && <button type="button" className="min-h-12 rounded-lg bg-amber-300 px-4 font-bold text-black"
+              disabled={promptState==="playing" || !reviewEnabled}
+              onClick={()=>{
+                if (review===speech.review && currentQueue.current.speech===speech && !speaking.current
+                    && navigator.onLine && !document.hidden) speech.confirmWager(reviewKey);
+                updateQueue();
+              }}>Xác nhận {review.total.toLocaleString("vi-VN")}</button>}
+            <button type="button" className="min-h-12 rounded-lg border border-amber-500/50 px-4" onClick={()=>{speech.cancelReview();updateQueue();}}>Hủy {speech.items.length>1?"cả nhóm":"lệnh"}</button>
+          </div>
+        </div>}
+        {!review && speech.items.slice(0,4).map(item=><div key={item.event.providerEventId} className={item.problem?"text-red-300":speech.active===item?"text-amber-300":"text-orange-50"}>
+          {item.problem && !speech.uncertain && !speech.active && <label className="inline-flex min-h-12 min-w-12 items-center justify-center">
+            <input type="checkbox" className="size-5 accent-amber-400" aria-label={"Chọn lệnh "+item.text}
+              checked={speech.isSelected(item.event.providerEventId)}
+              onChange={()=>{speech.selectError(item.event.providerEventId);updateQueue();}}/>
+          </label>}
           {item===speech.active?"● ":"○ "}{item.text} {item.problem!==speech.notice && item.problem}
         </div>)}
         {repeatedStreet ? <div className="text-amber-200">
@@ -2257,8 +2366,10 @@ export function TrackerVoicePanel({
             }}>Giữ {savedLabel} · Bỏ lệnh {streetLabel} và tiếp tục từ Ghế {nextCommand?.spokenSeatNumber} check</button>}
         </div> : speech.notice && <p className="text-amber-200">{speech.notice}</p>}
         <div className="mt-2 flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:rounded-lg [&>button]:border [&>button]:border-amber-500/50 [&>button]:px-3">
-          {speech.items.length>(speech.active?1:0) && <button type="button" disabled={speech.uncertain} onClick={()=>{speech.undo();updateQueue()}}>Undo lệnh</button>}
-          {speech.paused&&!speech.uncertain&&<>
+          {!review && speech.selectedCount>0 && <button type="button" className="text-red-200" disabled={!!speech.active || speech.uncertain}
+            onClick={()=>{speech.cancelErrors();updateQueue();}}>Hủy {speech.selectedCount} lệnh đã chọn</button>}
+          {!review && speech.items.length>(speech.active?1:0) && <button type="button" disabled={speech.uncertain} onClick={()=>{speech.undo();updateQueue()}}>Undo lệnh</button>}
+          {!review && speech.paused&&!speech.uncertain&&<>
             {speech.items[0]?.problem && <button type="button" onClick={()=>{speech.editing=true;speech.notice="Đọc lệnh thay thế";updateQueue()}}>Sửa lệnh</button>}
             {speech.items.length>0 && <button type="button" disabled={!!speech.active} onClick={()=>{speech.skip();updateQueue()}}>Bỏ lệnh</button>}
             {!speech.items[0]?.problem && <button type="button" onClick={()=>{speech.resume();updateQueue()}}>Tiếp tục</button>}
@@ -2537,6 +2648,7 @@ export function TrackerVoicePanel({
                 >
                   Hủy
                 </button>
+                {wagerConfirmationHand.current === hook.handId && <p>Nói “xác nhận bài” để lật bài.</p>}
               </div>
             ) : (
               <p className="mt-3 text-[11px] text-fuchsia-100/70">SHADOW · Không tự ghi bài. Chuyển Assist mới có thể xác nhận.</p>
