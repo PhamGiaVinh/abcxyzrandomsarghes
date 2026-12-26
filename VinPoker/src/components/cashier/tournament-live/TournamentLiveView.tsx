@@ -1120,7 +1120,13 @@ function TournamentLiveViewContent({
           }
           return;
         }
-        if(event.invalidatePending){requestSeqRef.current++;liveReadRef.current?.controller.abort();liveReadRef.current=null;}
+        if (event.invalidatePending) {
+          requestSeqRef.current++;
+          liveReadRef.current?.controller.abort();
+          liveReadRef.current = null;
+          // The table rejoins before the staggered tournament clock refresh.
+          setClockData(null);
+        }
         if(event.reason==='changed'&&event.components.some(c=>c==='visibility'||c==='hand_visibility')){
           presentationQueueRef.current?.reset();
           setWaitingForLiveDeal(false);
