@@ -134,6 +134,19 @@ describe("Continuous speech",()=>{
 });
 
 describe("Wrong-seat recovery",()=>{
+  it("recovers isolated repeats across all 90 ordered seat mismatches",()=>{
+    for(let seat=1;seat<=10;seat++) for(let wrong=1;wrong<=10;wrong++){
+      if (seat===wrong) continue;
+      for(const action of ["check","fold","call","bet 8000","raise 3000","all in"]){
+        const q=new SpeechQueue();
+        q.receive(say("seat "+wrong+" "+action));
+        q.reject(q.take()!.event.providerEventId,"wrong seat",false,seat);
+        q.receive(say(action,"repeat"));
+        expect(q.take()?.text).toBe(action);
+        expect(q.take()).toBeUndefined();
+      }
+    }
+  });
   it("replaces the rejected head once and preserves later commands until resume",()=>{
     const q=new SpeechQueue();
     q.receive(say("seat 4 fold seat 1 raise 200"));

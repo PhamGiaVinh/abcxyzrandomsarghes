@@ -4,7 +4,7 @@ import {classify, replacement, splitSpeech, type Part} from "./sequence";
 import {normalizeTrackerVoiceTranscript as normalize} from "./transcriptHardener";
 import type {VoiceProposalContext, VoiceTranscriptEvent} from "./types";
 import {resolveVoiceProposal} from "./proposal";
-import {interpretWager} from "./wager";
+import {wagerChoices} from "./wager";
 import {speakChips} from "./dealerPrompt";
 
 export type Step = Part & {
@@ -13,7 +13,7 @@ export type Step = Part & {
 };
 type Review = {
   turn:string; actorTurn:string; seat:number; original:number; kind:"bet_to"|"raise_to";
-  prompt:string; reply?:Step; total?:number;
+  prompt:string; choices:number[]; reply?:Step; total?:number;
 };
 
 function wager(step: Step, context: VoiceProposalContext, pot: number) {
@@ -23,10 +23,11 @@ function wager(step: Step, context: VoiceProposalContext, pot: number) {
     || command.requiresConfirmation || command.riskTier !== "EXACT"
     || (command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber)
     || (command.kind !== "bet_to" && command.kind !== "raise_to")) return;
-  const total = interpretWager(command, pot, actor.currentBet + actor.currentStack);
+  const choices = wagerChoices(command, pot, actor.currentBet + actor.currentStack, context.actorView?.minRaiseTo);
+  const total = choices[0] ?? command.amount.value;
   if (!total) return;
   const proposal = resolveVoiceProposal({...command, amount:{...command.amount, value:total}}, context, true);
-  return {kind:command.kind, seat:command.spokenSeatNumber, total, proposal, heard:command.amount.value};
+  return {kind:command.kind, seat:command.spokenSeatNumber, total, choices, proposal, heard:command.amount.value};
 }
 export class SpeechQueue {
   items:Step[]=[];
@@ -92,9 +93,9 @@ export class SpeechQueue {
       return;
     }
     if (current.total !== current.heard) first.interpreted = current.total;
-    if (pot > 0 && current.total - context.actor.currentBet >= 3 * pot) {
+    if (current.choices.length > 1 || (pot > 0 && current.total - context.actor.currentBet >= 3 * pot)) {
       this.paused = true;
-      this.review = {seat,turn,actorTurn,original:current.total,kind:current.kind,
+      this.review = {seat,turn,actorTurn,original:current.total,kind:current.kind,choices:current.choices,
         prompt:"Ghế "+seat+", vui lòng đọc lại hành động."};
       return;
     }
@@ -230,11 +231,11 @@ export class SpeechQueue {
         ? parseVoiceCommand(part.text, {spokenAmountUnit:1, amountUnitConfirmed:true})
         : null;
       const original=parseVoiceCommand(first.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
-      // Only a new, matching repeat can clear an isolated 7/8 mismatch.
+      // Only a new, matching repeat can clear an isolated seat mismatch.
       // The original wrong-seat event is never sent on the other seat.
       if (this.items.length===1 && !this.editing && first.problem && original
-        && ((original.spokenSeatNumber===7 && first.correctionSeat===8)
-          || (original.spokenSeatNumber===8 && first.correctionSeat===7))
+        && original.spokenSeatNumber!=null && original.spokenSeatNumber!==first.correctionSeat
+        && first.correctionSeat>=1 && first.correctionSeat<=10
         && command && (command.spokenSeatNumber===null || command.spokenSeatNumber===first.correctionSeat)
         && command.kind===original.kind && command.amount?.value===original.amount?.value
         && command.riskTier==="EXACT" && !command.requiresConfirmation) {

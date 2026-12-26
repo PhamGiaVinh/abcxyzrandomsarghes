@@ -54,9 +54,7 @@ export function resolveVoiceProposal(
     return reject(
       command,
       "OUT_OF_TURN",
-      [7,8].includes(context.actor.seatNumber) && [7,8].includes(command.spokenSeatNumber)
-        ? `Đang tới Ghế ${context.actor.seatNumber}. Nếu chỉ có một lệnh, đọc lại hành động và số chip, bỏ số ghế.`
-        : `Đang tới Ghế ${context.actor.seatNumber}. Hãy đọc lại action cho Ghế ${context.actor.seatNumber}.`,
+      `Đang tới Ghế ${context.actor.seatNumber}. Hãy đọc lại action cho Ghế ${context.actor.seatNumber}.`,
     );
   }
   const actor = context.actor;

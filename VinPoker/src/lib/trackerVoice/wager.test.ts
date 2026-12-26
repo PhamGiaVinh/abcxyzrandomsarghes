@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseVoiceCommand } from "./parser";
-import { interpretWager } from "./wager";
+import { interpretWager, wagerChoices } from "./wager";
 import { speakChips, promptClips } from "./dealerPrompt";
 import { SpeechQueue } from "./speechQueue";
 
@@ -27,6 +27,25 @@ describe("Wager interpretation", () => {
     expect(read("bet 30", 40_000, 30_000)).toBe(30);
     expect(read("bet 30", 0)).toBe(30);
     expect(read("call 30")).toBe(30);
+  });
+  it("filters chip scales against the blind and minimum total before choosing",()=>{
+    for (const blind of [20,200,2000,20000]) {
+      for (const factor of [10,100,1000]) {
+        const legal = blind*4;
+        expect(interpretWager(command("raise "+legal*factor),blind*3,blind*20,legal)).toBe(legal);
+        expect(interpretWager(command("raise "+legal*factor),blind*3,blind*20,legal+1)).toBe(legal*factor);
+      }
+    }
+    expect(interpretWager(command("raise 30"),40000,50000,35000)).toBe(30);
+    expect(interpretWager(command("raise 3"),40000,50000,300)).toBe(3);
+    expect(interpretWager(command("bet 80000 chip"),2100,28900,200)).toBe(80000);
+  });
+  it("offers only plausible and legal alternatives, independent of the seat",()=>{
+    for(let seat=1;seat<=10;seat++) {
+      expect(wagerChoices(command("seat "+seat+" raise 80000"),2100,28900,2000)).toEqual([8000]);
+      expect(wagerChoices(command("seat "+seat+" raise 30000"),2100,64000,2000)).toEqual([30000,3000]);
+      expect(wagerChoices(command("seat "+seat+" bet 80000"),2100,28900,200)).toEqual([8000,800]);
+    }
   });
   it("reads chip groups in Vietnamese", () => {
     expect(speakChips(160_000)).toBe("một trăm sáu mươi nghìn");

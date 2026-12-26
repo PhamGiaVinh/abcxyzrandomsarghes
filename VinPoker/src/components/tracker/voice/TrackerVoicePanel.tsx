@@ -882,7 +882,7 @@ export function TrackerVoicePanel({
     const contextualWager = useTurn && finalAttempt.contextualWager === true;
     const amount = route.ok && route.intentDomain === "action" ? route.command.amount : null;
     const expectedAmount = amount && contextualWager && localContext.actor && route.ok && route.intentDomain === "action"
-      ? {...amount, value:interpretWager(route.command, hook.potSize, localContext.actor.currentStack + localContext.actor.currentBet)}
+      ? {...amount, value:interpretWager(route.command, hook.potSize, localContext.actor.currentStack + localContext.actor.currentBet, localContext.actorView?.minRaiseTo)}
       : amount;
     const nextProposal: VoiceProposal = route.ok === false
       ? {
@@ -2429,6 +2429,9 @@ export function TrackerVoicePanel({
         {review && <div className="mt-2 space-y-2 border-t border-amber-500/40 pt-2 text-amber-100">
           {review.total ? <p className="text-lg font-bold tabular-nums">Ghế {review.seat} · {review.kind==="bet_to" ? "Bet" : "Raise"} · {review.total.toLocaleString("vi-VN")}</p>
             : <p className="font-semibold">{review.prompt}</p>}
+          {!review.reply && review.choices.length>1 && <p className="font-semibold tabular-nums">
+            Có thể là {review.choices.map(n=>n.toLocaleString("vi-VN")).join(" hoặc ")} chip. Đọc lại cả ghế và mức cược.
+          </p>}
           <p>{promptState==="playing" ? "Đang đọc…" : promptState==="silent" ? "Không có giọng đọc · Có thể nói hoặc chạm" : "Đang nghe"}</p>
           {review.reply && <p>Nói “xác nhận” hoặc đọc lại đúng ghế và số chip.</p>}
           <div className="flex flex-wrap gap-2">
@@ -2460,6 +2463,8 @@ export function TrackerVoicePanel({
               updateQueue();
             }}>Giữ {savedLabel} · Bỏ lệnh {streetLabel} và tiếp tục từ Ghế {nextCommand?.spokenSeatNumber} check</button>}
         </div> : speech.notice && <p className="text-amber-200">{speech.notice}</p>}
+        {speech.items.length===1 && speech.items[0].problem && speech.items[0].correctionSeat && !speech.editing &&
+          <p className="text-amber-100">Đọc lại đúng hành động và số chip, có thể bỏ số ghế.</p>}
         <div className="mt-2 flex flex-wrap gap-2 [&>button]:min-h-11 [&>button]:rounded-lg [&>button]:border [&>button]:border-amber-500/50 [&>button]:px-3">
           {!review && speech.selectedCount>0 && <button type="button" className="text-red-200" disabled={!!speech.active || speech.uncertain}
             onClick={()=>{speech.cancelErrors();updateQueue();}}>Hủy {speech.selectedCount} lệnh đã chọn</button>}

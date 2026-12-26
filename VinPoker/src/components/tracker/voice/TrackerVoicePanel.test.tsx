@@ -188,6 +188,23 @@ describe("TrackerVoicePanel", () => {
     } finally {vi.unstubAllEnvs();}
   });
 
+  it("asks about two legal totals below the three-pot threshold before writing",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {write,validate,say}=wagerPanel(1000,30000);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("seat 4 bet 2600");
+      await screen.findByText(/2.600 hoặc 260 chip/);
+      expect(validate).not.toHaveBeenCalled();
+      say("seat 4 bet 260");
+      await screen.findByRole("button",{name:/Xác nhận 260/});
+      expect(write).not.toHaveBeenCalled();
+      say("xác nhận");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:260}),expect.anything());
+    } finally {vi.unstubAllEnvs();}
+  });
+
   it("V3 cancels a pending readback when the actor changes", async () => {
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
@@ -532,14 +549,29 @@ describe("TrackerVoicePanel", () => {
       await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
       act(()=>provider.emit("seat 4 fold",{id:"wrong",final:true}));
       await screen.findByRole("button",{name:"Sửa lệnh"});
-      act(()=>provider.emit(correction,{id:"fix",final:true}));
-      await screen.findByRole("button",{name:"Tiếp tục"});
       expect(validate).not.toHaveBeenCalled();
-      act(()=>provider.emit("tiếp tục",{id:"go",final:true}));
+      act(()=>provider.emit(correction,{id:"fix",final:true}));
+      expect(screen.queryByRole("button",{name:"Tiếp tục"})).toBeNull();
       await waitFor(()=>expect(write).toHaveBeenCalledOnce());
       expect(validate).toHaveBeenCalledOnce();
       expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:5})}),expect.anything());
     } finally {vi.unstubAllEnvs()}
+  });
+
+  it("V3 holds a corrected action with queued followers until explicit resume",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {say,validate,write}=wagerPanel();
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("seat 1 check seat 5 fold");
+      await screen.findByRole("button",{name:"Sửa lệnh"});
+      say("seat 4 check");
+      await screen.findByRole("button",{name:"Tiếp tục"});
+      expect(validate).not.toHaveBeenCalled();
+      say("tiếp tục");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(validate).toHaveBeenCalledOnce();
+    } finally {vi.unstubAllEnvs();}
   });
 
   it("V3 processes repeated folds only after each confirmed turn", async () => {
