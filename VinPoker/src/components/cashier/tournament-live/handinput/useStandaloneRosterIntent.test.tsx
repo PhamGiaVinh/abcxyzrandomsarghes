@@ -1084,3 +1084,35 @@ describe("actual roster hook intent", () => {
   else expect(h.result.current.players[0].current_stack).toBe(20000);
  });
 });
+
+it("loads the Floor handoff lock by physical table with multi-table takeover off", async () => {
+  mock.rpc.mockImplementation(async (name: string) => {
+    if (name === "get_tracker_hand_input_tables_v4") return { data: { ok: true, tables }, error: null };
+    if (name === "get_tracker_table_locks") return { data: { ok: true, locks: [
+      { table_id: "a", hand_id: "hand-a", locked_by_user_id: "peer", is_self: false },
+    ] }, error: null };
+    return { data: name === "is_club_floor" || name === "is_club_tracker", error: null };
+  });
+  const h = renderHook(() => useStandaloneHandInput("tour"), { wrapper });
+  await waitFor(() => expect(h.result.current.handoff).toBeTypeOf("function"));
+  await waitFor(() => expect(h.result.current.availableTables[0]?.lockHandId).toBe("hand-a"));
+  expect(h.result.current.availableTables[0].lockedByOther).toBe(true);
+  expect(h.result.current.availableTables[1].lockHandId).toBeNull();
+  expect(mock.rpc).toHaveBeenCalledWith("get_tracker_table_locks", {
+    p_tournament_id: "tour", p_actor_user_id: "actor",
+  });
+});
+
+it.each([
+  [true, false],
+  [false, true],
+])("does not request picker locks for Floor=%s Tracker=%s with multi-table off", async (floor, tracker) => {
+  mock.rpc.mockImplementation(async (name: string) => {
+    if (name === "get_tracker_hand_input_tables_v4") return { data: { ok: true, tables }, error: null };
+    return { data: name === "is_club_floor" ? floor : name === "is_club_tracker" && tracker, error: null };
+  });
+  const h = renderHook(() => useStandaloneHandInput("tour"), { wrapper });
+  await waitFor(() => expect(h.result.current.tableLoadState).toBe("ready"));
+  await waitFor(() => expect(h.result.current.startCapability).toBe(tracker ? "allowed" : "denied"));
+  expect(mock.rpc.mock.calls.some(([name]) => name === "get_tracker_table_locks")).toBe(false);
+});
