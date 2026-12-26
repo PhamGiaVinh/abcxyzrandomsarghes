@@ -367,7 +367,7 @@ export default function OpsTournamentCockpit({ section }: { section: FloorTourna
       {/* S1 — Trạng thái */}
       {tab === "status" && (
         <div className="space-y-3">
-          <section className="ios-glow">
+          <section className="ios-glow overflow-x-clip">
             <div className="ios-card p-5 text-center">
               <div className="text-[13px] text-[#9b8e97]">{lv?.isBreak ? "Giải lao · còn" : `Level ${lv?.levelNumber ?? "—"} · còn`}</div>
               <div className="font-mono text-[46px] font-bold leading-none text-[#c9a86a] [text-shadow:0_2px_16px_rgba(201,168,106,0.35)]">{mmss(d.remainingSeconds)}</div>
