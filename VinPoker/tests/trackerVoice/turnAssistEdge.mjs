@@ -125,6 +125,17 @@ for (const [street, cards] of [["flop", ["Ks","Qh","2d"]], ["turn", ["As"]], ["r
     assert.equal(accepted.data?.turn_assist, true, JSON.stringify(accepted));
   }
   snapshot.community_cards.push(...cards);
+  // Same transcript, different legal scales as the pot grows. Validate only.
+  const spokenBet = "seat eight bet 80000";
+  const betEnvelope = await buildVoiceActionCanonicalRequest({
+    rawTranscript: spokenBet, expectedStateVersion: version, expectedWorkflowState: street + "_action",
+    expectedStreet: street, payload: { canonicalAction: "bet", actorPlayerId: "p1", entryNumber: 1,
+      seatNumber: 8, street, actionAmount: street === "flop" ? 800 : 8000, actionOrder: snapshot.actions.length + 1 },
+  });
+  const scaledBet = await send(spokenBet, {contextual_wager:true, voice_request:betEnvelope});
+  assert.equal(scaledBet.data?.turn_assist,true,JSON.stringify(scaledBet));
+  assert.equal(registered.at(-1).heard_total,80000);
+  assert.equal(registered.at(-1).interpreted_total,street === "flop" ? 800 : 8000);
   const text = "seat eight check";
   const voice_request = await buildVoiceActionCanonicalRequest({
     rawTranscript: text, expectedStateVersion: version, expectedWorkflowState: street + "_action",

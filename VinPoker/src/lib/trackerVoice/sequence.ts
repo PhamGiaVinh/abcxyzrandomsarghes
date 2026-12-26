@@ -31,7 +31,7 @@ export function classify(text:string):Part {
 export function splitSpeech(raw:string):Part[]|null {
   if(isolated.test(normalize(raw)))return null;
   const words=raw.trim().replace(/[!?;:]/g," ").replace(/,(?!\d)/g," ").trim().split(/\s+/);
-  const tokens=words.map(w=>normalize(w));
+  const tokens=words.map((w,i)=>normalize(w)==="rate" && /^\d/.test(words[i+1]??"") ? "raise" : normalize(w));
   if(tokens.length>120)return [{text:raw,problem:"Câu quá dài. Đọc lại thành nhóm ngắn."}];
   // Expand shorthand only at action boundaries. Never split a spoken amount.
   const seats: Record<string,number> = {

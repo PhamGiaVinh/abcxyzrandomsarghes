@@ -6,6 +6,14 @@ import {SpeechQueue} from "./speechQueue";
 
 const say=(transcript:string,providerEventId="1")=>({transcript,providerEventId,isFinal:true,capturedAt:new Date().toISOString()});
 describe("Continuous speech",()=>{
+  it("can repeat an isolated mismatched 7/8 action without the misheard seat",()=>{
+    const q=new SpeechQueue();
+    q.receive(say("seat eight raise 3000"));
+    q.reject(q.take()!.event.providerEventId,"wrong seat",false,7);
+    q.receive(say("raise 3000","repeat"));
+    expect(q.take()?.text).toBe("raise 3000");
+    expect(splitSpeech("7 rate 8000 8 call")?.map(p=>p.text)).toEqual(["seat 7 rate 8000","seat 8 call"]);
+  });
   it.each([
     ["fold fold raise 500 call",4],
     ["call flop K cơ Q rô 2 bích check check turn át tép",5],
@@ -126,6 +134,19 @@ describe("Continuous speech",()=>{
 });
 
 describe("Wrong-seat recovery",()=>{
+  it("recovers isolated repeats across all 90 ordered seat mismatches",()=>{
+    for(let seat=1;seat<=10;seat++) for(let wrong=1;wrong<=10;wrong++){
+      if (seat===wrong) continue;
+      for(const action of ["check","fold","call","bet 8000","raise 3000","all in"]){
+        const q=new SpeechQueue();
+        q.receive(say("seat "+wrong+" "+action));
+        q.reject(q.take()!.event.providerEventId,"wrong seat",false,seat);
+        q.receive(say(action,"repeat"));
+        expect(q.take()?.text).toBe(action);
+        expect(q.take()).toBeUndefined();
+      }
+    }
+  });
   it("replaces the rejected head once and preserves later commands until resume",()=>{
     const q=new SpeechQueue();
     q.receive(say("seat 4 fold seat 1 raise 200"));

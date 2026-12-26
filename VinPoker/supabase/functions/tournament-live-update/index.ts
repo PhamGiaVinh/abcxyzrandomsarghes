@@ -120,6 +120,7 @@ function resolveVoiceActor(snapshot: VoiceSnapshot, street: Street): {
   currentBet: number;
   stack: number;
   highestBet: number;
+  minRaiseTo: number;
   currentActorSeatNumber: number;
 } | null {
   const runtime = reduceHand(snapshot.players, snapshot.actions, snapshot.button_seat);
@@ -147,6 +148,7 @@ function resolveVoiceActor(snapshot: VoiceSnapshot, street: Street): {
     currentBet,
     stack: player.stack,
     highestBet: newStreet ? 0 : runtime.highestBet,
+    minRaiseTo: newStreet ? runtime.bigBlind : runtime.highestBet + runtime.minRaise,
     currentActorSeatNumber: currentSeed.seat_number,
   };
 }
@@ -776,7 +778,7 @@ Deno.serve(async (req) => {
               const pot = snapshot.actions.reduce((sum, a) =>
                 ["bet", "raise", "call", "all_in", "post_sb", "post_bb", "post_ante"].includes(a.action_type)
                   ? sum + a.action_amount : sum, 0);
-              total = interpretWager(command, pot, actor.currentBet + actor.stack) ?? total;
+              total = interpretWager(command, pot, actor.currentBet + actor.stack, actor.minRaiseTo) ?? total;
               if (total !== command.amount.value) {
                 normalizedCommand = { ...normalizedCommand, heard_total: command.amount.value, interpreted_total: total };
               }

@@ -58,7 +58,9 @@ export function parseVoiceHoleCardsCommand(
   rawTranscript: string,
   impliedSeatNumber?: number | null,
 ): ParsedVoiceHoleCardsCommand | null {
-  const normalizedTranscript = normalizeTrackerVoiceTranscript(rawTranscript);
+  const normalizedTranscript = normalizeTrackerVoiceTranscript(rawTranscript)
+    .replace(/\bazo\b/g, "a ro").replace(/\ba zo\b/g, "a ro")
+    .replace(/^(seat|ghe) (so|number) /, "$1 ");
   const tokens = normalizedTranscript.split(" ").filter(Boolean);
   const explicitSeat = parseExplicitSeatPrefix(tokens);
   const seatNumber = explicitSeat?.seatNumber
@@ -77,13 +79,25 @@ export function parseVoiceHoleCardsCommand(
   };
 }
 
-const STREET_INDEX: Readonly<Record<string, number>> = {
-  preflop: 0,
-  flop: 1,
-  turn: 2,
-  river: 3,
-  showdown: 4,
-};
+// A final mic event can contain several complete pairs. Keep the entire
+// utterance private and refuse a partially understood tail.
+export function splitShowdownPairs(raw: string) {
+  const text = normalizeTrackerVoiceTranscript(raw)
+    .replace(/\bazo\b/g, "a ro").replace(/\ba zo\b/g, "a ro")
+    .replace(/\b(seat|ghe) (so|number) /g, "$1 ");
+  const tokens = text.split(" ");
+  if (tokens.length > 70) return null;
+  const pairs = [];
+  for (let i=0; i<tokens.length;) {
+    const prefix = parseExplicitSeatPrefix(tokens.slice(i));
+    const end = i + (prefix?.cardsStartIndex ?? 0) + 4;
+    const pair = parseVoiceHoleCardsCommand(tokens.slice(i,end).join(" "), 1);
+    if (!pair) return null;
+    pairs.push({ seat:prefix?.seatNumber, cards:pair.cards });
+    i=end;
+  }
+  return pairs;
+}
 
 /** Derives the next unfilled reveal seat from the same immutable hand facts in browser and Edge. */
 export function resolveNextVoiceHoleCardsSeatNumber(args: {
@@ -95,22 +109,8 @@ export function resolveNextVoiceHoleCardsSeatNumber(args: {
     .filter((player) => !player.isFolded)
     .sort((a, b) => a.seatNumber - b.seatNumber);
   if (shown.length === 0) return null;
-  const maxStreet = args.actions.reduce(
-    (maximum, action) => Math.max(maximum, STREET_INDEX[action.street] ?? 0),
-    0,
-  );
-  const shownSeats = new Set(shown.map((player) => player.seatNumber));
-  const finalAggressor = [...args.actions]
-    .filter((action) => (
-      (STREET_INDEX[action.street] ?? 0) === maxStreet
-      && ["bet", "raise", "all_in"].includes(action.actionType)
-      && shownSeats.has(action.seatNumber)
-    ))
-    .sort((a, b) => a.actionOrder - b.actionOrder)
-    .at(-1);
-  const firstClockwiseFromButton = shown.find((player) => player.seatNumber > args.buttonSeat) ?? shown[0];
-  const startSeat = finalAggressor?.seatNumber ?? firstClockwiseFromButton?.seatNumber;
-  if (!startSeat) return null;
+  // The tracker reads clockwise after the physical button, including dead buttons.
+  const startSeat = (shown.find(player => player.seatNumber > args.buttonSeat) ?? shown[0])!.seatNumber;
   const startIndex = shown.findIndex((player) => player.seatNumber === startSeat);
   const ordered = [...shown.slice(startIndex), ...shown.slice(0, startIndex)];
   return ordered.find((player) => !player.hasCards)?.seatNumber ?? null;

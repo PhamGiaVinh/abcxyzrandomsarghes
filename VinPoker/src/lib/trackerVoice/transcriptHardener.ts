@@ -44,6 +44,7 @@ export function normalizeTrackerVoiceTranscript(value: string): string {
   );
   const thousandsNormalized = observedGeminiNumberNormalized.replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, (match) => match.replace(/[.,]/g, ""));
   return thousandsNormalized
+    .replace(/\brate(?=\s+\d)/gi, "raise")
     .trim()
     .toLocaleLowerCase("vi-VN")
     .normalize("NFD")
