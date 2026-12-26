@@ -12,7 +12,7 @@ export interface FnbReceipt {
   paymentMethod: "cash" | "bank_transfer";
   complimentary: boolean;
   total: number;
-  items: { id: string; name: string; quantity: number; unitPrice: number }[];
+  items: { id: string; name: string; quantity: number; unitPrice: number; cancelled?: boolean }[];
 }
 
 export async function readFnbReceipt(
@@ -27,7 +27,7 @@ export async function readFnbReceipt(
       .select("id,club_id,status,reference_code,paid_at,table_label,customer_name,payment_method,is_comp,subtotal_vnd")
       .eq("club_id", clubId).eq("id", orderId).abortSignal(controller.signal).maybeSingle(),
     client.from("fnb_order_items")
-      .select("id,club_id,order_id,name_snapshot,qty,unit_price_snapshot")
+      .select("id,club_id,order_id,name_snapshot,qty,line_status,unit_price_snapshot")
       .eq("club_id", clubId).eq("order_id", orderId).order("id").abortSignal(controller.signal),
     client.from("clubs").select("id,name").eq("id", clubId).abortSignal(controller.signal).maybeSingle(),
   ]).finally(() => clearTimeout(deadline));
@@ -62,6 +62,7 @@ export async function readFnbReceipt(
     orderId, clubId, clubName: club.data.name, reference: row.reference_code,
     paidAt: row.paid_at, tableLabel: row.table_label, customerName: row.customer_name,
     paymentMethod: row.payment_method, complimentary: row.is_comp, total: row.subtotal_vnd,
-    items: items.data.map(item => ({ id: item.id, name: item.name_snapshot, quantity: item.qty, unitPrice: item.unit_price_snapshot })),
+    items: items.data.map(item => ({ id: item.id, name: item.name_snapshot, quantity: item.qty, unitPrice: item.unit_price_snapshot,
+      ...(item.line_status === "cancelled" ? { cancelled: true } : {}) })),
   };
 }

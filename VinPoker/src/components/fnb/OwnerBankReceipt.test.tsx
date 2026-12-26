@@ -11,13 +11,13 @@ const scope = { actorId: "owner", clubId: "club", from: "2026-12-01", to: "2026-
 const receipt = { orderId: "id", clubId: "club", reference: "FNB-12345678", paymentMethod: "bank_transfer",
   paidAt: "2026-12-31T16:59:59.999Z", total: 80000, items: [{ id: "line", name: "Trà", quantity: 2, unitPrice: 40000 }] };
 
-function setup(rows = [{ id: "id" }], owner = true) {
+function setup(rows = [{ id: "id" }], owner = true, result: unknown = receipt) {
   const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(),
     abortSignal: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: owner ? {id:"club"} : null }),
     gte: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(),
     limit: vi.fn().mockReturnThis(), then: vi.fn((ok: (value: unknown) => void) => ok({ data: rows })) };
   api.from.mockReturnValue(query);
-  api.receipt.mockResolvedValue(receipt);
+  api.receipt.mockResolvedValue(result);
   const view = render(<OwnerBankReceipt {...scope} report={{}} />);
   fireEvent.change(screen.getByLabelText("Mã chuyển khoản F&B"), {target:{value:" fnb-12345678 "}});
   fireEvent.click(screen.getByRole("button", { name: "Tra cứu" }));
@@ -67,4 +67,15 @@ it("retires a cancelled receipt on the next report even if net totals are unchan
   await screen.findByText(/không còn/);
   expect(screen.queryByText(/Trà/)).toBeNull();
   expect(api.receipt).toHaveBeenCalledTimes(1);
+});
+
+it("marks only cancelled items and keeps the gross receipt distinct from any refund", async () => {
+  setup(undefined, true, { ...receipt, items: [
+    { id: "tea", name: "Trà", quantity: 1, unitPrice: 40000, cancelled: true },
+    { id: "coffee", name: "Cà phê", quantity: 1, unitPrice: 40000 },
+  ] });
+  expect(await screen.findByText(/Trà · Đã hủy/)).toBeVisible();
+  expect(screen.getByText("1 × Cà phê")).toBeVisible();
+  expect(screen.getByText(/Đã thu ban đầu.*80.000/)).toBeVisible();
+  expect(screen.getByText(/Kiểm tra chứng từ hoàn riêng/)).toBeVisible();
 });

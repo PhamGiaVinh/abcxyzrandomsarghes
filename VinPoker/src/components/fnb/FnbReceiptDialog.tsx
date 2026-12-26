@@ -1,3 +1,5 @@
+import { PreparedLineRefund } from "./PreparedLineRefund";
+import { formatVND } from "@/lib/format";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -51,6 +53,14 @@ function FnbReceiptDialogScope({actorId, clubId, orderId, onClose }:Props) {
             {config.loading?<p role="status" className="text-sm">{t('fnbPrintConfig.loading')}</p>:config.error?<p role="alert" className="text-sm text-destructive">{t(config.error)}</p>:<p role="status" className="text-sm text-muted-foreground">{t(config.missing?'fnbPrintConfig.missing':config.dirty?'fnbPrintConfig.unsaved':'fnbPrintConfig.revision',{revision:config.revision,point:config.point})}</p>}
             <p className="text-xs text-muted-foreground">{t('fnbPrintConfig.routingHint')}</p>
           </section>
+          {receipt.items.some(item => item.cancelled) && <section className="space-y-2 rounded-md border p-3 text-sm">
+            <p className="font-semibold">{t("fnbReceipt.total")} · {formatVND(receipt.total)}</p>
+            {receipt.items.filter(item => item.cancelled).map(item => <div key={item.id}>
+              <p>{t("fnbReceipt.cancelledItem", {name: item.name})}</p>
+              {!receipt.complimentary && <PreparedLineRefund orderId={orderId} lineId={item.id} label={item.name}
+                cancelled onChanged={() => setRetry(value => value + 1)} />}
+            </div>)}
+          </section>}
           <fieldset disabled={config.loading||config.saving} className="space-y-3">
             <label className="flex min-h-11 items-center justify-between gap-3">{t("fnbReceipt.copyCount")}
               <select disabled={!config.canConfigure||config.blocked} aria-label={t("fnbReceipt.copyCount")} value={copyCount} className="rounded-md border bg-background p-2" onChange={event => {

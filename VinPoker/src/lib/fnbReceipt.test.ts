@@ -78,3 +78,10 @@ it("aborts all receipt reads at the deadline", async () => {
   expect(f.signals).toHaveLength(3);
   expect(f.signals.every(signal => signal.aborted)).toBe(true);
 });
+it("keeps the original subtotal and identifies cancelled items separately",async()=>{
+  const f=fixture();
+  Object.assign(f.item,{line_status:"cancelled"});
+  const r=await readFnbReceipt(f.client,"club","order");
+  expect(r.total).toBe(90000);
+  expect(r.items[0].cancelled).toBe(true);
+});
