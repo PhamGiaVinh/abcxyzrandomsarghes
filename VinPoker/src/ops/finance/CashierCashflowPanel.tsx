@@ -28,10 +28,13 @@ const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(value)
 
 export default function CashierCashflowPanel({ clubId, range, sessionEpoch }: { clubId: string; range: FinanceRange; sessionEpoch?: number }) {
   const client = useSupabaseClient();
-  const [state, setState] = useState<{ data: Cashflow | null; error: string | null }>({ data: null, error: null });
+  const [last, setState] = useState<{ data: Cashflow | null; error: string | null; epoch?: number }>({ data: null, error: null });
+  // Pending receipts cover the whole club. Only period totals expire when the cutoff advances.
+  const sameScope = last.data?.club_id === clubId && last.epoch === sessionEpoch;
+  const state = last.data && !(sameScope && Date.parse(last.data.from) === Date.parse(range.from)
+    && Date.parse(last.data.to) === Date.parse(range.to)) ? { data: null, error: null } : last;
   useEffect(() => {
     let active = true;
-    setState({ data: null, error: null });
     const load = async () => {
       try {
         const { data, error } = await observeTrackerContextRead(client.rpc("cashier_cashflow_range_v1" as never, {
@@ -43,14 +46,14 @@ export default function CashierCashflowPanel({ clubId, range, sessionEpoch }: { 
           || Date.parse(result.to) !== Date.parse(range.to)) throw new Error("CASHFLOW_SCOPE_MISMATCH");
         if (result.v04_funding && (result.v04_funding.flow_scope !== "club_range"
           || Date.parse(result.v04_funding.as_of) !== Date.parse(range.to))) throw new Error("FUNDING_SCOPE_MISMATCH");
-        if (active) setState({ data: result, error: null });
+        if (active) setState({ data: result, error: null, epoch: sessionEpoch });
       } catch {
         if (active) setState({ data: null, error: "Không tải được sổ dòng tiền Cashier V1." });
       }
     };
     const stop = startLiveReportRefresh(load, 30_000);
     return () => { active = false; stop(); };
-  }, [client, clubId, range.from, range.to]);
+  }, [client, clubId, range.from, range.to, sessionEpoch]);
 
   return <section className="mt-5 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 sm:p-5">
     <h2 className="font-semibold text-white">Dòng tiền Cashier V1 · sổ giao dịch đã ghi nhận</h2>
@@ -79,14 +82,14 @@ export default function CashierCashflowPanel({ clubId, range, sessionEpoch }: { 
             <Cell label="Chênh lệch két đã chốt" value={money(state.data.closed_shift_variance)} />
             <Cell label="Điều chỉnh két ghi bổ sung" value={money(state.data.drawer_adjustments)} />
           </div>
-          {!!sessionEpoch && isCashierManualBankEnabled() && (
-            <PendingBankReceipts key={JSON.stringify([clubId, sessionEpoch])} clubId={clubId} />
-          )}
           {state.data.v04_funding && <CashierFundingSummary data={state.data.v04_funding} />}
           {state.data.entry_allocation.unclassified_entries > 0 && <p className="mt-3 text-xs text-amber-200">
             {state.data.entry_allocation.unclassified_entries} lượt cũ thiếu chi tiết giá đã lưu; không phân bổ phí bằng giá tour hiện tại.
           </p>}
         </>}
+    {sameScope && !!sessionEpoch && isCashierManualBankEnabled() && (
+      <PendingBankReceipts key={JSON.stringify([clubId, sessionEpoch])} clubId={clubId} />
+    )}
   </section>;
 }
 

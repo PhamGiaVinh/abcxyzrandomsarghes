@@ -184,3 +184,19 @@ it.each([{ club_id: bankRow.id }, { bank_transaction_id: bankRow.id }, { amount:
     } finally { vi.unstubAllEnvs(); }
   },
 );
+
+it("keeps an open club receipt across a rolling cutoff but clears it on session change", async () => {
+  vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+  try {
+    const view = render(bankReport({ ...pending, receipts: [bankRow] }));
+    (await screen.findByText("Xem 1 trong 1 phiếu chờ đối soát")).click();
+    const receipt = screen.getByText("BANK-TEST");
+    const next = { ...range, to: "2026-11-02T00:00:05+07:00" };
+    rpc.mockImplementation(async () => new Promise(() => {}));
+    view.rerender(<CashierCashflowPanel clubId={club} range={next} sessionEpoch={1} />);
+    expect(screen.queryByText("150.000 VND")).toBeNull();
+    expect(receipt).toBeVisible();
+    view.rerender(<CashierCashflowPanel clubId={club} range={next} sessionEpoch={2} />);
+    expect(screen.queryByText("BANK-TEST")).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+});
