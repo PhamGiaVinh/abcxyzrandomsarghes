@@ -10265,6 +10265,24 @@
       "filename": "20270128000361_tracker_voice_explicit_muck.sql",
       "sha256": "a44089919919e9d71d6275d0ee6b5681f2ba655e2ac188fedc16ce07e1c92a4c",
       "domain": "tracker-voice-explicit-muck"
+    },
+    {
+      "version": "20270128000368",
+      "filename": "20270128000368_club_registry_owner_status_authority_v1.sql",
+      "sha256": "ad05f84f69d1022e42e84c1c3007e1c83f8a8a246aef0bca034755c735043ec5",
+      "domain": "club-media"
+    },
+    {
+      "version": "20270128000369",
+      "filename": "20270128000369_club_media_membership_posts_v1.sql",
+      "sha256": "ee6bb575286bbf795e9b2eabc63d06daf4edcaa9bd8d6e6fc9e7d0ca679c5941",
+      "domain": "club-media"
+    },
+    {
+      "version": "20270128000370",
+      "filename": "20270128000370_club_media_storage_gallery_v1.sql",
+      "sha256": "bf78ba544bf3c57031028a5edcf594d53db0930e05c8e2105ca73c991ff431b8",
+      "domain": "club-media"
     }
   ],
   "floorActiveAllowlist": [
