@@ -58,3 +58,42 @@ describe("table history opens inside one selected table", () => {
     expect(snapshotReads.mock.calls.at(-1)![3]).toBe(true);
   });
 });
+
+it("passes the selected history hand and table to the replay URL handler", () => {
+  const onReplayTargetChange = vi.fn();
+  const target = { tableId: "table-2", handId: "hand-16", handNumber: 16 };
+  function Viewer({ onReplayTargetChange: select }: { onReplayTargetChange?: (hand: typeof target) => void }) {
+    return <button onClick={() => select?.(target)}>Xem lại hand</button>;
+  }
+  render(
+    <LiveHub tournamentId="tour" title="TEST" onShare={() => {}} activeTab="hands"
+      onTabChange={() => {}} onReplayTargetChange={onReplayTargetChange}>
+      <Viewer />
+    </LiveHub>,
+  );
+  fireEvent.click(within(screen.getByRole("article", { name: "Bàn 2" })).getByRole("button", { name: "Lịch sử" }));
+  expect(onReplayTargetChange).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Xem lại hand" }));
+  expect(onReplayTargetChange).toHaveBeenCalledTimes(1);
+  expect(onReplayTargetChange).toHaveBeenCalledWith(target);
+});
+
+it("clears replay navigation and keeps the resolved table when returning live", () => {
+  const close = vi.fn();
+  const target = { tableId: null, handId: "hand-16", handNumber: 16 };
+  function Viewer({ onReplayExit, selectedTableIdOverride }: {
+    onReplayExit?: (tableId: string) => void;
+    selectedTableIdOverride?: string | null;
+  }) {
+    return <button onClick={() => onReplayExit?.("table-2")}>{selectedTableIdOverride ?? "Xem trực tiếp"}</button>;
+  }
+  render(
+    <LiveHub tournamentId="tour" title="TEST" onShare={() => {}} activeTab="hands"
+      onTabChange={() => {}} initialReplayTarget={target} onCloseHand={close}>
+      <Viewer />
+    </LiveHub>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Xem trực tiếp" }));
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("button", { name: "table-2" })).toBeVisible();
+});
