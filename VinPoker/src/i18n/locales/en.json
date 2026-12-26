@@ -3897,5 +3897,13 @@
     "more": "Load more history",
     "empty": "This guest has no card requests.",
     "select": "Select receipt for printing"
+  },
+  "cashierFunding": {
+    "title": "Customer funds held",
+    "asOf": "Club-wide balances as of {{time}}",
+    "cash": "Unallocated · cash",
+    "bank": "Unallocated · bank",
+    "waiting": "Paid · awaiting a seat",
+    "note": "Includes only funds from the new registration flow. Unallocated funds and payments awaiting seats are not revenue. These are club-wide balances at the time shown; do not add them to cash flow again."
   }
 }

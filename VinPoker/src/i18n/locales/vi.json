@@ -3897,5 +3897,13 @@
     "more": "Tải thêm lịch sử",
     "empty": "Khách chưa có yêu cầu thẻ.",
     "select": "Chọn chứng từ để in"
+  },
+  "cashierFunding": {
+    "title": "Tiền nhận trước của khách",
+    "asOf": "Số dư toàn CLB tại {{time}}",
+    "cash": "Chưa phân bổ · tiền mặt",
+    "bank": "Chưa phân bổ · ngân hàng",
+    "waiting": "Đã trả · đang chờ ghế",
+    "note": "Chỉ gồm các khoản qua luồng đăng ký mới. Tiền chưa phân bổ và tiền chờ ghế chưa phải doanh thu. Đây là số dư toàn CLB tại mốc trên; không cộng lại vào dòng tiền."
   }
 }
