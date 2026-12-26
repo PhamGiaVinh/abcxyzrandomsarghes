@@ -64,7 +64,7 @@ describe('native cashier abortable transport seam',()=>{
 });
 const journal=()=>JSON.parse(localStorage.getItem(`vp:cash-payment:v1:${h.actor}:${h.club}`)!);
 const money=()=>JSON.parse(sql(`SELECT jsonb_build_object('ids',coalesce(jsonb_agg(id ORDER BY id),'[]'),'amount',coalesce(sum(amount),0)) FROM public.cashier_buyin_movements WHERE registration_id='${h.registration}';`));
-async function pay(amount=10000){fireEvent.click(await screen.findByRole('button',{name:new RegExp(h.reference)}));fireEvent.change(screen.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:String(amount)}});await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));});}
+async function pay(amount=10000){fireEvent.click(await screen.findByRole('button',{name:new RegExp(h.reference)}));await waitFor(()=>expect(screen.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeEnabled());fireEvent.change(screen.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:String(amount)}});await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));});}
 describe.skipIf(!enabled)('Cashier rendered UI with actual112 PostgreSQL receipts (not HTTP/browser)',()=>{
  beforeAll(()=>{
   expect(process.env.PGHOST).toBe('127.0.0.1');expect(process.env.PGPORT).toBe('55441');expect(process.env.PGUSER).toBe('postgres');expect(process.env.PGDATABASE).toBe('vinpoker_ops_cash112_ui');
