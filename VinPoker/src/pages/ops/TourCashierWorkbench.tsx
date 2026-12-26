@@ -901,7 +901,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       <p className="mt-1 text-sm text-[#a9baae]">Chọn tour một lần, quét liên tục. Hệ thống không tự đổi tour theo đồng hồ.</p>
       <div className="mt-4 grid gap-2 sm:grid-cols-2">{tours.map((tour) => <button key={tour.id} type="button" disabled={busy} onClick={() => changeTour(tour.id)}
         className="min-h-16 rounded-xl border border-white/10 p-3 text-left hover:border-emerald-300/50">{tour.name}<span className="block text-xs text-[#a9baae]">{dateTime(tour.start_time)} · {tour.status}</span></button>)}</div>
-      <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay</a></p>
+      <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay (cần quyền)</a></p>
     </section> : <>
       <label className="relative block"><Search className="absolute left-4 top-3.5 h-5 w-5 text-[#9caf9f]" />
         <input ref={attachScanner} disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
@@ -934,7 +934,8 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       <p className="flex items-center gap-2 text-xs text-[#9fb1a6]"><Clock3 className="h-3.5 w-3.5" /> Cập nhật {dateTime(worklist?.updated_at ?? null)} · tự làm mới mỗi 10 giây {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}</p>
       {issuesView ? <section className="rounded-2xl border border-amber-300/20 bg-[#101c17] p-4">
         <h2 className="font-semibold">Cần xử lý tại {clubName}</h2>
-        <p className="mt-1 text-xs text-[#a9baae]">Khoản thừa của tour đang chọn và chuyển khoản chưa ghép mã của toàn CLB. Không thu hoặc hoàn tiền dựa trên ảnh; xử lý bằng đối soát có quyền.</p>
+        <p className="mt-1 text-xs text-[#a9baae]">Khoản thừa của tour đang chọn và chuyển khoản chưa ghép mã của toàn CLB. Không thu hoặc hoàn tiền dựa trên ảnh.</p>
+        <p className="mt-2 text-sm text-amber-100">Chưa có quyền đối soát? Gửi mã khoản ngân hàng và số tiền cho chủ CLB để đối chiếu.</p>
         {issuesError ? <p role="alert" className="mt-4 text-sm text-rose-200">Chưa tải được danh sách, không thể kết luận là không có khoản cần xử lý.</p>
           : !issues ? <p role="status" className="mt-4 text-sm text-[#a9baae]">Đang tải khoản cần xử lý…</p>
           : !issues.rows.length ? <p className="mt-4 text-sm text-[#a9baae]">Chưa có khoản nào trong nhóm này.</p>
@@ -945,7 +946,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             </span>
             <strong className="text-amber-200">{formatMoney(issue.amount)}</strong>
           </div>)}
-        <a href="/cashier?tab=sepay_settlement" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300/40 px-4 text-sm text-amber-100">Mở đối soát SePay</a>
+        <a href="/cashier?tab=sepay_settlement" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-amber-300/40 px-4 text-sm text-amber-100">Mở đối soát SePay (cần quyền)</a>
       </section> : <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-[#101c17]">
           {!worklist ? <p role="status" className="p-5 text-sm text-[#a9baae]">{loading ? "Đang tải danh sách tour…" : "Chưa đọc được danh sách; bấm Làm mới để thử lại."}</p>

@@ -246,6 +246,7 @@ describe("closed Cashier shift correction", () => {
     fireEvent.click(await screen.findByRole('button',{name:/Chuyển khoản cần xử lý/}));
     expect(await screen.findByText(bankA,{exact:true})).toBeVisible();
     expect(screen.getByText(bankB,{exact:true})).toBeVisible();
+    expect(screen.getByText(/Gửi mã khoản ngân hàng và số tiền cho chủ CLB/)).toBeVisible();
     expect(screen.getByText(/VINREG-KEPT/)).toBeVisible();
     expect(mock.rpc.mock.calls.some(([name])=>/resolve_|record_|manual_confirm/.test(name))).toBe(false);
   });

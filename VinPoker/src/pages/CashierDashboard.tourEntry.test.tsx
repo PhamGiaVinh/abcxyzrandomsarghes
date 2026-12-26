@@ -81,6 +81,10 @@ describe("Cashier tour entry", () => {
     mock.ptEnabled = false;
   });
 
+  it('guides a cashier without settlement access to the owner', async () => {
+    render(<MemoryRouter initialEntries={['/cashier?tab=sepay_settlement']}><CashierDashboard /></MemoryRouter>);
+    expect(await screen.findByText(/Gửi mã khoản ngân hàng và số tiền cho chủ CLB/)).toBeVisible();
+  });
   it('opens the real PT statement destination only with the salary rollout and verified cashier clubs', async () => {
     mock.ptEnabled = true;
     render(<MemoryRouter initialEntries={['/cashier?tab=pt_wages']}><CashierDashboard /></MemoryRouter>);
