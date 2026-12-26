@@ -205,6 +205,53 @@ describe("TrackerVoicePanel", () => {
     } finally {vi.unstubAllEnvs();}
   });
 
+  it.each(["check","fold","bet 12000","all in","call"])("V3 binds occupied seat four %s to the current seat three",async action=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const base=hookFixture();
+      const write=vi.fn(async()=>true);
+      const validate=vi.fn(async()=>({...validatedReceipt,turn_assist:true,execution_mode:"assist" as const}));
+      const actorPlayer={...base.actorPlayer!,seat_number:3,current_stack:63100,current_bet:0};
+      render(<TrackerVoicePanel compact turnAssist confirmOnly hook={{...base,potSize:16700,
+        currentStreet:"river",workflowState:"river_action",actorPlayer,players:[actorPlayer,{...actorPlayer,player_id:"p4",seat_number:4}],
+        actorViewData:{...base.actorViewData!,toCall:action==="call"?200:0,minRaiseTo:200,legal:{...base.actorViewData!.legal,fold:true,allIn:true,bet:action!=="call",raise:false,check:action!=="call",call:action==="call"}},
+        handleVoiceAction:write,
+      } as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("seat four "+action,{final:true,id:"misheard"}));
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:3})}),expect.anything());
+      expect(validate).toHaveBeenCalledWith(expect.objectContaining({turnActorSeat:3,finalTranscript:"seat four "+action}));
+    } finally {vi.unstubAllEnvs();}
+  });
+
+  it("V3 resolves empty seat nine to seat five after broken retries",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const base=hookFixture();
+      const write=vi.fn(async()=>true);
+      const validate=vi.fn(async()=>({...validatedReceipt,turn_assist:true,execution_mode:"assist" as const}));
+      const actorPlayer={...base.actorPlayer!,seat_number:5,current_stack:63100,current_bet:0};
+      render(<TrackerVoicePanel compact turnAssist confirmOnly hook={{...base,potSize:16700,
+        currentStreet:"river",workflowState:"river_action",actorPlayer,players:[actorPlayer,{...actorPlayer,player_id:"p4",seat_number:4}],
+        actorViewData:{...base.actorViewData!,toCall:0,minRaiseTo:200,legal:{...base.actorViewData!.legal,bet:true,raise:false,check:true,call:false}},
+        handleVoiceAction:write,
+      } as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      for(const [i,text] of ["seat five bet 12.0","seat five bet 120","seat five bet 12.0"].entries())
+        await act(async()=>{provider.emit(text,{final:true,id:"bad"+i});});
+      expect(write).not.toHaveBeenCalled();
+      act(()=>provider.emit("seat nine bet 12000 chip",{final:true,id:"good"}));
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:5}),expectedActionAmount:12000}),expect.anything());
+      expect(validate).toHaveBeenCalledOnce();
+    } finally {vi.unstubAllEnvs();}
+  });
+
   it("V3 cancels a pending readback when the actor changes", async () => {
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {

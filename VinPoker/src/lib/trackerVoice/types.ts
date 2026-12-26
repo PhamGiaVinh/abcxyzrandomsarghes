@@ -97,6 +97,7 @@ export interface VoiceLegalSnapshot {
 }
 
 export interface VoiceProposalContext {
+  dealtSeats?: readonly number[];
   handId: string | null;
   street: WorkflowStreet;
   workflowState: TrackerWorkflowState;
@@ -302,6 +303,7 @@ export interface ValidatedVoiceEventReceipt {
 
 export interface ValidateVoiceEventInput {
   contextualWager?: boolean;
+  turnActorSeat?: number;
   turnAssist?: boolean;
   tournamentId: string;
   tournamentTableId: string;

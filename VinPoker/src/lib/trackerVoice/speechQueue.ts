@@ -4,12 +4,12 @@ import {classify, replacement, splitSpeech, type Part} from "./sequence";
 import {normalizeTrackerVoiceTranscript as normalize} from "./transcriptHardener";
 import type {VoiceProposalContext, VoiceTranscriptEvent} from "./types";
 import {resolveVoiceProposal} from "./proposal";
-import {wagerChoices} from "./wager";
+import {pinActionToTurn,wagerChoices} from "./wager";
 import {speakChips} from "./dealerPrompt";
 
 export type Step = Part & {
   event:VoiceTranscriptEvent; received:number; correctionSeat?:number;
-  reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
+  turnActorSeat?:number; displayText?:string; reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
 };
 type Review = {
   turn:string; actorTurn:string; seat:number; original:number; kind:"bet_to"|"raise_to";
@@ -17,8 +17,10 @@ type Review = {
 };
 
 function wager(step: Step, context: VoiceProposalContext, pot: number) {
-  const command = parseVoiceCommand(step.text, {spokenAmountUnit:1, amountUnitConfirmed:true});
+  const raw = parseVoiceCommand(step.text, {spokenAmountUnit:1, amountUnitConfirmed:true});
   const actor = context.actor;
+  const recovered = raw && actor && pinActionToTurn(raw,actor.seatNumber,context.dealtSeats);
+  const command = recovered ? {...raw,spokenSeatNumber:actor.seatNumber} : raw;
   if (!actor || !command || !command.amount?.value || command.amount.ambiguous
     || command.requiresConfirmation || command.riskTier !== "EXACT"
     || (command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber)
@@ -27,8 +29,18 @@ function wager(step: Step, context: VoiceProposalContext, pot: number) {
   const total = choices[0] ?? command.amount.value;
   if (!total) return;
   const proposal = resolveVoiceProposal({...command, amount:{...command.amount, value:total}}, context, true);
-  return {kind:command.kind, seat:command.spokenSeatNumber, total, choices, proposal, heard:command.amount.value};
+  return {kind:command.kind, recovered, seat:command.spokenSeatNumber, total, choices, proposal, heard:command.amount.value};
 }
+// A clipped "12.0" is not an amount. It may be superseded by a later
+// complete reading for the same seat and action, never submitted itself.
+function clippedKind(step:Step, seat:number) {
+  const text=normalize(step.text);
+  if (!/\b(?:bet|raise|cuoc|to) \d+[.]0$/.test(text)) return;
+  const parsed=parseVoiceCommand(text.slice(0,-2),{spokenAmountUnit:1,amountUnitConfirmed:true});
+  if(parsed && parsed.spokenSeatNumber===seat && parsed.riskTier==="EXACT"
+    && (parsed.kind==="bet_to" || parsed.kind==="raise_to")) return parsed.kind;
+}
+
 export class SpeechQueue {
   items:Step[]=[];
   active?:Step;
@@ -60,23 +72,46 @@ export class SpeechQueue {
     }
   }
 
+  private lastExplicit?: {seat:number; kind:string; value?:number|null; pinned:boolean};
+
   // Evaluate at dequeue time, never against the actor who started the sentence.
   prepareWager(context:VoiceProposalContext, pot:number, turn:string, actorTurn:string) {
     const first = this.items[0];
     if (!first || !context.actor || this.review || this.uncertain || this.active
-      || first.reviewed || (this.paused && !this.invalidWager) || (first.problem && !this.invalidWager)) return;
-    const current = wager(first,context,pot);
-    if (!current) return;
+      || first.reviewed || this.editing) return;
     const seat = context.actor.seatNumber;
-    if (current.proposal.ok === false) {
-      if (current.proposal.code !== "amount_out_of_range" && current.proposal.code !== "raise_too_small") return;
+    const raw=parseVoiceCommand(first.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+    if (raw && raw.spokenSeatNumber!=null) {
+      const heard={seat:raw.spokenSeatNumber,kind:raw.kind,value:raw.amount?.value};
+      const pin=pinActionToTurn(raw,seat,context.dealtSeats);
+      // A repeat may now name the correct actor after the previous correction.
+      const prev=this.lastExplicit;
+      if (prev && (prev.pinned || pin) && prev.seat===heard.seat && prev.kind===heard.kind && prev.value===heard.value) {
+        first.problem=this.notice="Có thể trùng lệnh vừa ghi. Chọn Sửa lệnh rồi đọc lại không kèm số ghế hoặc bỏ lệnh.";
+        this.paused=true;
+        return;
+      }
+      if (pin) {
+        first.turnActorSeat=seat;
+        const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
+        first.displayText="Ghế "+seat+" · "+labels[raw.kind]+(heard.value?" "+heard.value.toLocaleString("vi-VN"):"");
+      }
+    }
+    const clipped = clippedKind(first,seat);
+    if ((this.paused || first.problem) && !this.invalidWager && !clipped) return;
+    const current = clipped ? undefined : wager(first,context,pot);
+    if (!current && !clipped) return;
+    if (!current || current.proposal.ok === false) {
+      if (current && current.proposal.ok===false && current.proposal.code !== "amount_out_of_range" && current.proposal.code !== "raise_too_small") return;
+      const kind=current?.kind ?? clipped;
       // A fresh same-seat correction may follow multiple impossible
-      // readings. Stop at any unrelated command or uncertain interpretation.
+      // readings. A seatless retry is allowed only for this same turn and kind.
       for (let i=1; i<this.items.length; i++) {
         const next=this.items[i];
+        if (clippedKind(next,seat)===kind) continue;
         if (next.problem) break;
         const correction=wager(next,context,pot);
-        if (!correction || correction.seat!==seat || correction.kind!==current.kind) break;
+        if (!correction || correction.kind!==kind || (correction.seat==null && !clipped)) break;
         if (correction.proposal.ok === false) {
           if (["amount_out_of_range","raise_too_small"].includes(correction.proposal.code)) continue;
           break;
@@ -88,11 +123,12 @@ export class SpeechQueue {
         return;
       }
       this.invalidWager = this.paused = true;
-      first.problem = current.proposal.message;
+      first.problem = current?.proposal.ok===false ? current.proposal.message : "Số chip bị ngắt. Đọc lại hành động và số chip.";
       this.notice = first.problem;
       return;
     }
-    if (current.total !== current.heard) first.interpreted = current.total;
+    if (current.recovered || current.total !== current.heard) first.interpreted = current.total;
+    if (current.recovered) first.displayText = "Ghế "+seat+" · "+(current.kind==="bet_to"?"Bet ":"Raise ")+current.total.toLocaleString("vi-VN");
     if (current.choices.length > 1 || (pot > 0 && current.total - context.actor.currentBet >= 3 * pot)) {
       this.paused = true;
       this.review = {seat,turn,actorTurn,original:current.total,kind:current.kind,choices:current.choices,
@@ -104,7 +140,7 @@ export class SpeechQueue {
     if (current.seat === seat) {
       while (this.items[1] && !this.items[1].problem) {
         const echo = wager(this.items[1],context,pot);
-        if (!echo || echo.seat !== seat || echo.kind !== current.kind || echo.heard !== current.heard) break;
+        if (!echo || echo.recovered || current.recovered || echo.seat !== seat || echo.kind !== current.kind || echo.heard !== current.heard) break;
         this.items.splice(1,1);
       }
     }
@@ -125,7 +161,7 @@ export class SpeechQueue {
     if (parts?.length === 1 && !parts[0].problem) {
       const reply = {...parts[0],event:{...event,transcript:parts[0].text},received:performance.now()};
       const parsed = wager(reply,context,pot);
-      if (parsed?.proposal.ok && parsed.seat === pending.seat && parsed.kind === pending.kind) {
+      if (parsed?.proposal.ok && !parsed.recovered && parsed.seat === pending.seat && parsed.kind === pending.kind) {
         const action = parsed.kind === "bet_to" ? "bet" : "raise lên";
         const prompt = "Ghế "+pending.seat+" "+action+" "+speakChips(parsed.total)+". Dealer, đúng chưa?";
         this.review = {...pending, reply, total:parsed.total, prompt};
@@ -297,8 +333,12 @@ export class SpeechQueue {
 
   saved(id:string,version:string){
     if(this.active?.event.providerEventId!==id)return;
-    this.last=this.active.text;
-    if (this.active.interpreted && this.active.interpreted !== parseVoiceCommand(this.active.text)?.amount?.value)
+    const raw=parseVoiceCommand(this.active.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+    this.lastExplicit=raw && raw.spokenSeatNumber!=null
+      ? {seat:raw.spokenSeatNumber,kind:raw.kind,value:raw.amount?.value,pinned:this.active.turnActorSeat!=null}
+      : undefined;
+    this.last=this.active.displayText ?? this.active.text;
+    if (!this.active.displayText && this.active.interpreted && this.active.interpreted !== parseVoiceCommand(this.active.text)?.amount?.value)
       this.last += " → " + this.active.interpreted.toLocaleString("vi-VN");
     // Unsupported User Timing APIs must never prevent advancing a saved step.
     try {

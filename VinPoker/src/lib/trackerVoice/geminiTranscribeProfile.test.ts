@@ -9,6 +9,14 @@ import {
 } from "./geminiTranscribeProfile";
 
 describe("Gemini Transcribe profile", () => {
+  it.each([200,300] as const)("does not bias continuous speech toward a specific wager or seat (%i ms)", ms=>{
+    const profile=buildGeminiTranscribeProfile("vi_en",ms);
+    const words=(profile.config.inputAudioTranscription as {customVocabulary:string[]}).customVocabulary;
+    expect(words).toEqual(expect.arrayContaining(["raise","bet","nghìn","seat four","ghế số ba","át rô","tiếp tục"]));
+    expect(words.some(w=>/^(?:seat .+ (?:bet|raise)|(?:raise|bet|cược) (?!to$))/.test(w))).toBe(false);
+    expect(words.length).toBeLessThan(100);
+  });
+
   it("allows only the two reviewed profile enums", () => {
     expect(parseGeminiTranscribeLanguageProfile("auto")).toBe("auto");
     expect(parseGeminiTranscribeLanguageProfile("vi_en")).toBe("vi_en");

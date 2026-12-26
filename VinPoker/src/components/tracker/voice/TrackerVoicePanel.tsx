@@ -1,7 +1,7 @@
 import {parseVoiceRuntime} from "@/lib/trackerVoice/api";
 import {SpeechQueue} from "@/lib/trackerVoice/speechQueue";
 import {playDealerPrompt} from "@/lib/trackerVoice/dealerPrompt";
-import {interpretWager} from "@/lib/trackerVoice/wager";
+import {pinActionToTurn,interpretWager} from "@/lib/trackerVoice/wager";
 import {replacement} from "@/lib/trackerVoice/sequence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Headphones, Loader2, Mic, MicOff, PhoneCall, Radio, RotateCcw, ShieldCheck } from "lucide-react";
@@ -96,6 +96,7 @@ export interface TrackerVoiceDiagnosticSnapshot {
 
 interface VoiceEventAttempt {
   contextualWager?: boolean;
+  turnActorSeat?:number;
   liveTranscript?: boolean;
   attemptId: string;
   event: VoiceTranscriptEvent;
@@ -405,6 +406,7 @@ export function TrackerVoicePanel({
       expectedStateVersion: runtime?.active_hand?.hand_id === hook.handId
         ? runtime.active_hand.state_version
         : null,
+      dealtSeats: hook.players?.map(p=>p.seat_number),
       actor: voiceActorPlayer
         ? {
             playerId: voiceActorPlayer.player_id,
@@ -434,6 +436,7 @@ export function TrackerVoicePanel({
     [
       hook.actionSyncBlocked,
       hook.actorViewData,
+      hook.players,
       hook.actions,
       hook.currentStreet,
       hook.communityCards,
@@ -880,6 +883,9 @@ export function TrackerVoicePanel({
       return;
     }
     const contextualWager = useTurn && finalAttempt.contextualWager === true;
+    const pinned = useTurn && route.ok && route.intentDomain==="action" && localContext.actor
+      && finalAttempt.turnActorSeat===localContext.actor.seatNumber
+      && pinActionToTurn(route.command,localContext.actor.seatNumber,localContext.dealtSeats);
     const amount = route.ok && route.intentDomain === "action" ? route.command.amount : null;
     const expectedAmount = amount && contextualWager && localContext.actor && route.ok && route.intentDomain === "action"
       ? {...amount, value:interpretWager(route.command, hook.potSize, localContext.actor.currentStack + localContext.actor.currentBet, localContext.actorView?.minRaiseTo)}
@@ -904,7 +910,7 @@ export function TrackerVoicePanel({
             transcript: finalEvent.transcript.trim(),
             normalizedTranscript: route.command.normalizedTranscript,
             amount: expectedAmount,
-            spokenSeatNumber: route.command.spokenSeatNumber,
+            spokenSeatNumber: pinned ? null : route.command.spokenSeatNumber,
             riskTier: route.command.riskTier,
             repairs: route.command.repairs,
             requiresConfirmation: route.command.requiresConfirmation,
@@ -992,6 +998,7 @@ export function TrackerVoicePanel({
         tournamentTableId: hook.tournamentTableId,
         handId: activeHand.hand_id,
         finalTranscript: finalEvent.transcript,
+        ...(pinned ? {turnActorSeat:finalAttempt.turnActorSeat} : {}),
         ...(contextualWager ? {contextualWager: true} : {}),
         providerName: providerRef.current?.kind ?? "openai_realtime",
         providerModel: attemptRuntime.config.provider_model,
@@ -1036,7 +1043,7 @@ export function TrackerVoicePanel({
             && (hook.manualActionGenerationRef?.current ?? 0) === manualGeneration
             && speech.active?.event.providerEventId === id;
           if (!sameTurn()) return;
-          if (finalAttempt.attemptId === "provider:" + id && !speech.active.reviewed && !contextualWager) {
+          if (finalAttempt.attemptId === "provider:" + id && !speech.active.reviewed && !contextualWager && !pinned) {
             const fresh = await refreshRuntimeRef.current();
             if (!sameTurn()) return;
             const version = fresh?.active_hand?.state_version;
@@ -1996,7 +2003,7 @@ export function TrackerVoicePanel({
     setProviderConfidence(event.providerConfidence??null);
     finalReceivedAtRef.current.set(event.providerEventId,step.received);
     setFinalAttempt({attemptId:"provider:"+event.providerEventId,event,runtimeSnapshot:runtime,liveTranscript:true,
-      contextualWager:step.interpreted!==undefined});
+      turnActorSeat:step.turnActorSeat,contextualWager:step.interpreted!==undefined});
     updateQueue();
   });
   const fastBoard = fastTurn && validatedProposal?.ok && "intentDomain" in validatedProposal
@@ -2451,7 +2458,7 @@ export function TrackerVoicePanel({
               checked={speech.isSelected(item.event.providerEventId)}
               onChange={()=>{speech.selectError(item.event.providerEventId);updateQueue();}}/>
           </label>}
-          {item===speech.active?"● ":"○ "}{item.text} {item.problem!==speech.notice && item.problem}
+          {item===speech.active?"● ":"○ "}{item.displayText ?? item.text} {item.problem!==speech.notice && item.problem}
         </div>)}
         {repeatedStreet ? <div className="text-amber-200">
           <p>{streetLabel} đã lưu {savedLabel}. Lệnh {streetLabel} thứ hai đang chặn hàng đợi. Nếu bài sai, dùng Sửa board.</p>

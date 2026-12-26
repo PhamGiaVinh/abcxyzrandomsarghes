@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseVoiceCommand } from "./parser";
-import { interpretWager, wagerChoices } from "./wager";
+import { pinActionToTurn, interpretWager, wagerChoices } from "./wager";
 import { speakChips, promptClips } from "./dealerPrompt";
 import { SpeechQueue } from "./speechQueue";
 
@@ -11,6 +11,37 @@ const event = (transcript: string, providerEventId = "1") => ({
 });
 
 describe("Wager interpretation", () => {
+  it("pins only exact betting actions to a seated actor across all seat numbers",()=>{
+    const seats=Array.from({length:10},(_,i)=>i+1);
+    for(const actor of seats) {
+      const heard=actor%10+1;
+      for(const action of ["check","fold","call","bet 12000","raise 1600","all in"]) {
+        const raw=command("seat "+heard+" "+action);
+        expect(pinActionToTurn(raw,actor,seats)).toBe(true);
+        expect(pinActionToTurn(raw,actor,[])).toBe(false);
+        expect(pinActionToTurn({...raw,requiresConfirmation:true},actor,seats)).toBe(false);
+      }
+    }
+    expect(pinActionToTurn({...command("seat four call"),kind:"call_floor"},3,seats)).toBe(false);
+  });
+  it("does not forward an explicit echo after a pin to the next seat",()=>{
+    const q=new SpeechQueue();
+    const context=(seatNumber:number):Parameters<SpeechQueue["prepareWager"]>[0]=>({
+      handId:"h",street:"river",workflowState:"river_action",actionOrder:seatNumber,expectedStateVersion:String(seatNumber),
+      actor:{seatNumber,playerId:"p"+seatNumber,playerName:"P"+seatNumber,entryNumber:1,currentStack:10000,currentBet:0},
+      dealtSeats:[3,4],actorView:{toCall:0,minRaiseTo:200,legal:{check:true,bet:true,call:false,raise:false,allIn:true,fold:true}},
+      handStarted:true,actionStepActive:true,readOnly:false,syncBlocked:false,correctionPending:false,
+    });
+    q.receive(event("seat four check"));
+    q.prepareWager(context(3),1000,"a","a");
+    const step=q.take()!;
+    expect(step.turnActorSeat).toBe(3);
+    q.saved(step.event.providerEventId,"b");
+    q.receive(event("seat 4 check","2"));
+    q.prepareWager(context(4),1000,"b","b");
+    expect(q.take()).toBeUndefined();
+    expect(q.paused).toBe(true);
+  });
   it("limits contextual repairs to unambiguous shorthand and impossible digit errors", () => {
     expect(read("seat seven rate 8000",2100,28900)).toBe(8000);
     expect(read("seat 7 raise 80000",2100,28900)).toBe(8000);
@@ -46,6 +77,12 @@ describe("Wager interpretation", () => {
       expect(wagerChoices(command("seat "+seat+" raise 30000"),2100,64000,2000)).toEqual([30000,3000]);
       expect(wagerChoices(command("seat "+seat+" bet 80000"),2100,28900,200)).toEqual([8000,800]);
     }
+  });
+  it("repairs an impossible k suffix only with a plausible legal wager",()=>{
+    expect(read("bet 120k",16700,63100)).toBe(12000);
+    expect(read("bet 120k",16700,163100)).toBe(120000);
+    expect(read("bet 120 nghìn",16700,63100)).toBe(120000);
+    expect(read("bet 120k",16700,12000)).toBe(120000);
   });
   it("reads chip groups in Vietnamese", () => {
     expect(speakChips(160_000)).toBe("một trăm sáu mươi nghìn");
