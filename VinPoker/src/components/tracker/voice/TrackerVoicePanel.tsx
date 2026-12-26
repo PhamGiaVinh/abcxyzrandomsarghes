@@ -53,7 +53,7 @@ import {
   type VoiceTranscriptEvent,
 } from "@/lib/trackerVoice";
 import type { StandaloneHandInput } from "@/components/cashier/tournament-live/handinput/useStandaloneHandInput";
-import { explicitMuckSeat } from "@/lib/trackerVoice/holeCardsParser";
+import { explicitMuckSeat, splitShowdownPairs } from "@/lib/trackerVoice/holeCardsParser";
 import { numberedHandCommand } from "@/lib/trackerVoice/numberedHands";
 import { permitsTurnAssist } from "@/lib/trackerVoice/turnAssist";
 import { DealerVoiceReadout } from "./DealerVoiceReadout";
@@ -778,6 +778,10 @@ export function TrackerVoicePanel({
           && !(hook.playerHoleCards[p.player_id] ?? []).some(Boolean));
         const command = privateCommand;
         const player = eligible.find(p => p.seat_number === command?.seatNumber);
+        if (import.meta.env.VITE_TRACKER_VOICE_V3 === "true" && command && command.seatNumber !== impliedHoleCardsSeatNumber) {
+          setValidationError("Kiểm tra đúng thứ tự ghế sau BU.");
+          return;
+        }
         if (!command || !player) {
           setValidationError("Đọc ghế còn bài và hai lá, ví dụ “Ghế 3 át bích K cơ”.");
           return;
@@ -1814,6 +1818,90 @@ export function TrackerVoicePanel({
     speech.saved(id,version);
     updateQueue();
   };
+  // Reserve the flight synchronously, before any runtime read. A second
+  // transcript must wait for the first public reveal receipt.
+  const liveShowdown = useRef({hook,speech,streaming});
+  liveShowdown.current = {hook,speech,streaming};
+  const revealBatch = useRef<{seen:Set<string>; shown:Map<string,readonly string[]>; count:number} | null>(null);
+  function enqueueShowdown(event:VoiceTranscriptEvent, pairs:NonNullable<ReturnType<typeof splitShowdownPairs>>) {
+    const batch = revealBatch.current ??= {seen:new Set(),shown:new Map(),count:0};
+    if (batch.seen.has(event.providerEventId) || batch.count + pairs.length > 10) return;
+    batch.seen.add(event.providerEventId);
+    batch.count += pairs.length;
+    const previous = revealFlight.current;
+    const generation = connectionGenerationRef.current;
+    const step = handStepRef.current;
+    const current = () => liveShowdown.current.speech === speech && liveShowdown.current.streaming
+      && connectionGenerationRef.current === generation && handStepRef.current === step
+      && statusRef.current === "listening" && navigator.onLine && document.visibilityState==="visible";
+    setPartial("");
+    setFinalTranscript("");
+    const send = async () => {
+      if (previous && !await previous) return false;
+      if (!current()) return false;
+      const table = liveShowdown.current.hook;
+      const order = table.players.filter(p=>!p.is_folded && !table.muckedPlayerIds.has(p.player_id)
+        && !table.playerHoleCards[p.player_id]?.some(Boolean) && !batch.shown.has(p.player_id))
+        .sort((a,b)=>Number(a.seat_number<=table.buttonSeat)-Number(b.seat_number<=table.buttonSeat)
+          || a.seat_number-b.seat_number);
+      const used = new Set([...table.communityCards,...Object.values(table.playerHoleCards).flat(),...[...batch.shown.values()].flat()]);
+      for (const [i,pair] of pairs.entries()) {
+        const target=order[i];
+        if (!target || (pair.seat!=null && pair.seat!==target.seat_number)) {
+          setValidationError(target ? "Đang chờ Ghế "+target.seat_number+". Chỉ cần đọc hai lá bài." : "Không còn ghế chờ lật bài.");
+          return false;
+        }
+        for (const card of pair.cards) {
+          if (used.has(card)) {
+            setValidationError("Trùng bài. Đọc lại từ Ghế "+order[0].seat_number+".");
+            return false;
+          }
+          used.add(card);
+        }
+      }
+      for (const [i,{cards}] of pairs.entries()) {
+        if (!current()) return false;
+        const fresh=await refreshRuntimeRef.current();
+        if (!current()) return false;
+        // React can publish submitting=false one frame after the server receipt.
+        for (let frame=0; frame<15 && liveShowdown.current.hook.submitting; frame++) {
+          await new Promise(resolve=>window.setTimeout(resolve,16));
+          if (!current()) return false;
+        }
+        const h=liveShowdown.current.hook;
+        const {player_id:id,seat_number:seat}=order[i];
+        if (!permitsTurnAssist(fresh,h.handId,fresh?.active_hand?.state_version) || h.workflowState!=="showdown_input"
+          || !h.handStarted || h.isReadOnly || h.submitting || h.actionSyncBlocked || h.endingStacksManuallyEdited
+          || h.communityCards.filter(Boolean).length!==5 || h.muckedPlayerIds.has(id)
+          || !h.players.some(p=>p.player_id===id && p.seat_number===seat && !p.is_folded)
+          || h.playerHoleCards[id]?.some(Boolean) || Object.values(h.playerHoleCards).some(hand=>hand.some(c=>c&&cards.includes(c)))) {
+          setValidationError("Kiểm tra lại trạng thái bàn trước khi lật Ghế "+seat+".");
+          return false;
+        }
+        setValidationError(null);
+        setStatusMessage("Đang gửi bài Ghế "+seat+" lên Viewer…");
+        const saved=await h.revealVoiceShowdown(id,cards);
+        if (!current()) return false;
+        if (!saved) {
+          setValidationError("Chưa xác minh được bài Ghế "+seat+". Kiểm tra đồng bộ trước khi đọc tiếp.");
+          return false;
+        }
+        batch.shown.set(id,cards);
+        h.setPlayerHoleCards(prev=>prev[id]?.some(Boolean) || Object.values(prev).some(hand=>hand.some(c=>c&&cards.includes(c)))
+          ? prev : {...prev,[id]:[...cards]});
+        setStatusMessage("Đã lật bài Ghế "+seat);
+      }
+      return true;
+    };
+    const flight=send().catch(()=>{
+      if(current()) setValidationError("Chưa xác minh lật bài. Kiểm tra lại đồng bộ.");
+      return false;
+    });
+    revealFlight.current=flight;
+    void flight.finally(()=>{
+      if(revealFlight.current===flight) {revealFlight.current=null;revealBatch.current=null;}
+    });
+  }
   receiveSpeech.current = event => {
     if (review || speech.review) {
       if (review && review===speech.review && reviewEnabled && !speaking.current
@@ -1827,6 +1915,13 @@ export function TrackerVoicePanel({
     if(!streaming)return false;
     if(status!=="listening" || hook.isReadOnly || hook.actionSyncBlocked)return true;
     const raw=event.transcript.trim();
+    if (hook.workflowState==="showdown_input" && !speech.items.length && !speech.paused && !micTestActiveRef.current) {
+      const pairs=splitShowdownPairs(raw);
+      if (pairs?.length) {
+        enqueueShowdown(event,pairs);
+        return true;
+      }
+    }
     if (isVoiceHoleCardsConfirmCommand(raw) && hook.workflowState!=="runout_reveal") return true;
     if (speech.items[0]?.changed || nextPrompt?.queue===speech) return true;
     const fix=/^sửa /iu.test(raw) ? replacement(raw,speech.items[0]?.text) : null;
@@ -2313,7 +2408,7 @@ export function TrackerVoicePanel({
         <p className="px-3 text-sm text-[#91EF85]">Nói “Bắt đầu hand số {hook.handNumber}” để tự đặt blind.</p>
       )}
       {fastTurn && hook.workflowState === "showdown_input" && impliedHoleCardsSeatNumber != null && (
-        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá để lật ngay trên Viewer, ví dụ “át bích K cơ”. Để úp, nói “Ghế {impliedHoleCardsSeatNumber} úp bài”.</p>
+        <p className="px-3 text-sm text-amber-100">Ghế {impliedHoleCardsSeatNumber} · Đọc hai lá theo chiều kim đồng hồ sau BU. Có thể đọc liền hai bộ, ví dụ “át rô năm cơ, K bích Q cơ”. Để úp, nói “Ghế {impliedHoleCardsSeatNumber} úp bài”.</p>
       )}
       {fastTurn && (hook.workflowState === "submit_ready" || hook.workflowState === "showdown_input") && (
         <div className="px-3 py-2 text-sm text-[#91EF85]">

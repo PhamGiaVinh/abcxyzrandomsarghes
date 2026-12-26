@@ -25,7 +25,7 @@ export function speakChips(value: number): string {
   return groups.join(" ");
 }
 
-// KorvaTTS 0.1.3, khanh_vy preset (dogenthq/KorvaTTS, Apache-2.0).
+// KorvaTTS 0.1.3, hoang_nam preset (dogenthq/KorvaTTS, Apache-2.0).
 // Only fixed phrases were rendered offline. No hand data goes to a TTS service.
 const segments: Record<string, number[]> = clips;
 const phrases = Object.keys(segments).sort((a,b) => b.length - a.length);

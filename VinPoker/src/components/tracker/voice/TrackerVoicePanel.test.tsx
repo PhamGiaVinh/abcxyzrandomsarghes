@@ -174,6 +174,20 @@ describe("TrackerVoicePanel", () => {
       expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:1400}),expect.anything());
     } finally { vi.unstubAllEnvs(); }
   });
+  it("V3 replaces consecutive rejected raises only for the active seat",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {write,say}=wagerPanel(2100,28900,true);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      say("seat four raise 10");
+      say("seat four raise 90");
+      expect(write).not.toHaveBeenCalled();
+      say("seat four raise 30000");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:2800}),expect.anything());
+    } finally {vi.unstubAllEnvs();}
+  });
+
   it("V3 cancels a pending readback when the actor changes", async () => {
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
@@ -998,6 +1012,34 @@ describe("TrackerVoicePanel", () => {
     expect(commitHoleCardsOverride.mock.calls[1][0]).toMatchObject({ expectedStateVersion: "b".repeat(64) });
     expect(applyVoiceHoleCardsReceipt).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId("voice-private-hole-cards-proposal")).not.toBeInTheDocument();
+  });
+
+  it.each([true,false])("V3 takes clockwise pairs during first receipt (single utterance %s)",async(single)=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+    let ack!:(saved:boolean)=>void;
+    const provider = new MockRealtimeTranscriptionProvider();
+    const runtime = {...runtimeFixture, config: {...runtimeFixture.config, amount_unit_confirmed: true, server_auto_allowed: true}};
+    const setPlayerHoleCards = vi.fn();
+    const revealVoiceShowdown = vi.fn(async (_id: string, _cards: string[]) => true).mockImplementationOnce(()=>new Promise<boolean>(resolve=>{ack=resolve;}));
+    const hook = {...hookFixture(), revealVoiceShowdown, currentStreet: "showdown", workflowState: "showdown_input",
+      showActionStep: false, setPlayerHoleCards, playerHoleCards: {}, muckedPlayerIds: new Set(["p4"]),
+      communityCards: ["2d","3d","4d","Ts","6d"],
+      buttonSeat: 2, actions:[{street:"river",action_type:"bet",seat_number:8,action_order:1}], players: [7,8].map(n => ({player_id: "p"+n, seat_number: n, is_folded: n === 5})),
+    } as unknown as StandaloneHandInput;
+    render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook} providerOverride={provider} runtimeOverride={runtime}/>);
+    await screen.findByText(/Microphone đã kết nối/, {selector:"summary"});
+    expect(screen.getByText(/Ghế 7 · Đọc hai lá/)).toBeInTheDocument();
+    const say=(text:string)=>provider.emit(text,{final:true,id:text});
+    await act(async()=>{say("ghế 8 át rô năm cơ");});
+    expect(revealVoiceShowdown).not.toHaveBeenCalled();
+    act(()=>{say(single?"ghế 7 Azo năm cơ, ghế 8 K bích Q cơ":"ghế 7 Azo năm cơ");});
+    await waitFor(()=>expect(revealVoiceShowdown.mock.calls).toEqual([["p7",["Ad","5h"]]]));
+    if(!single)act(()=>{say("K bích Q cơ");});
+    expect(revealVoiceShowdown).toHaveBeenCalledTimes(1);
+    await act(async()=>ack(true));
+    await waitFor(()=>expect(revealVoiceShowdown.mock.calls[1]).toEqual(["p8",["Ks","Qh"]]));
+    }finally{vi.unstubAllEnvs();}
   });
 
   it("publishes each eligible showdown pair before finish and never includes another draft", async () => {

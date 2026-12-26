@@ -69,11 +69,18 @@ export class SpeechQueue {
     const seat = context.actor.seatNumber;
     if (current.proposal.ok === false) {
       if (current.proposal.code !== "amount_out_of_range" && current.proposal.code !== "raise_too_small") return;
-      // Never skip an intervening action or guess the seat of a replacement.
-      const next = this.items[1];
-      const correction = next && !next.problem && wager(next,context,pot);
-      if (correction && correction.seat === seat && correction.kind === current.kind && correction.proposal.ok) {
-        this.items.shift();
+      // A fresh same-seat correction may follow multiple impossible
+      // readings. Stop at any unrelated command or uncertain interpretation.
+      for (let i=1; i<this.items.length; i++) {
+        const next=this.items[i];
+        if (next.problem) break;
+        const correction=wager(next,context,pot);
+        if (!correction || correction.seat!==seat || correction.kind!==current.kind) break;
+        if (correction.proposal.ok === false) {
+          if (["amount_out_of_range","raise_too_small"].includes(correction.proposal.code)) continue;
+          break;
+        }
+        this.items.splice(0,i);
         this.selected.clear();
         this.invalidWager = this.editing = this.paused = false;
         this.prepareWager(context,pot,turn,actorTurn);
@@ -222,6 +229,20 @@ export class SpeechQueue {
       const command = parts.length === 1 && part && !part.problem
         ? parseVoiceCommand(part.text, {spokenAmountUnit:1, amountUnitConfirmed:true})
         : null;
+      const original=parseVoiceCommand(first.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+      // Only a new, matching repeat can clear an isolated 7/8 mismatch.
+      // The original wrong-seat event is never sent on the other seat.
+      if (this.items.length===1 && !this.editing && first.problem && original
+        && ((original.spokenSeatNumber===7 && first.correctionSeat===8)
+          || (original.spokenSeatNumber===8 && first.correctionSeat===7))
+        && command && (command.spokenSeatNumber===null || command.spokenSeatNumber===first.correctionSeat)
+        && command.kind===original.kind && command.amount?.value===original.amount?.value
+        && command.riskTier==="EXACT" && !command.requiresConfirmation) {
+        this.items[0]=step(part);
+        this.selected.clear();
+        this.resume();
+        return true;
+      }
       if (command?.spokenSeatNumber === first.correctionSeat && command.riskTier === "EXACT"
         && !command.requiresConfirmation) {
         if (!first.problem && parseVoiceCommand(first.text)?.normalizedTranscript === command.normalizedTranscript) return true;

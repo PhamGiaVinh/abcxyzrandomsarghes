@@ -12,6 +12,10 @@ const event = (transcript: string, providerEventId = "1") => ({
 
 describe("Wager interpretation", () => {
   it("limits contextual repairs to unambiguous shorthand and impossible digit errors", () => {
+    expect(read("seat seven rate 8000",2100,28900)).toBe(8000);
+    expect(read("seat 7 raise 80000",2100,28900)).toBe(8000);
+    expect(read("raise 30000",2100,28900)).toBe(3000);
+    expect(read("raise 30000",2100,60000)).toBe(30000);
     expect(read("bet 30")).toBe(30_000);
     expect(read("bet ba mươi")).toBe(30_000);
     expect(read("bet 30 chip")).toBe(30);
@@ -34,7 +38,7 @@ describe("Wager interpretation", () => {
       expect(promptClips("Ghế "+seat+", vui lòng đọc lại hành động.")).toHaveLength(2);
     }
     expect(promptClips("Ghế 4 bet một trăm sáu mươi nghìn. Dealer, đúng chưa?"))
-      .toEqual(["ghế bốn","cược","một trăm sáu mươi nghìn","đúng chưa"]);
+      .toEqual(["ghế bốn","cược","một trăm","sáu mươi","nghìn","đúng chưa"]);
     for (const amount of [1, 21, 105, 555, 1_600, 12_345_678, 4_003_018_035, 1_020_000_000_701]) {
       expect(promptClips("Ghế 10 raise lên "+speakChips(amount)+". Dealer, đúng chưa?").join(" "))
         .toBe("ghế mười tố lên "+speakChips(amount)+" đúng chưa");

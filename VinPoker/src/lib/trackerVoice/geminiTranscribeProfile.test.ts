@@ -35,6 +35,7 @@ describe("Gemini Transcribe profile", () => {
       "raise one hundred twenty thousand",
       "raise 1 triệu 750 nghìn",
       "raise 1 million and 200 thousand",
+      "raise 3000", "raise 8000", "ghế bảy", "ghế tám",
       "raise 1000",
       "seat four raise 1000",
       "cược hai trăm nghìn",
