@@ -167,6 +167,7 @@ function TournamentLiveViewContent({
   initialReplayHandNumber = null,
   initialTablePanel = "felt",
   onReplayTargetChange,
+  onReplayExit,
 }: {
   tournamentId: string;
   /** Presentational only: force the felt orientation (set by the viewer hub's
@@ -189,6 +190,7 @@ function TournamentLiveViewContent({
   /** History is a child panel of one table, never a fifth event-level tab. */
   initialTablePanel?: "felt" | "history";
   onReplayTargetChange?: (target: ReplayTarget) => void;
+  onReplayExit?: (tableId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { user, isStaffOps, isClubAdmin } = useAuth();
@@ -1711,7 +1713,8 @@ function TournamentLiveViewContent({
     dismissedReplay.current = replayNavigation;
     setMode("live");
     setLiveBaseline(null);
-  }, [replayNavigation]);
+    onReplayExit?.(replayTargetState.kind === "resolved" ? replayTargetState.tableId : null);
+  }, [replayNavigation, replayTargetState, onReplayExit]);
 
   // Deep-link (?hand=N from the spectator hand feed): jump into replay on that hand.
   // Resolve the replay target before choosing a table. A hand UUID is scoped to
