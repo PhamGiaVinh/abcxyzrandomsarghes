@@ -74,7 +74,7 @@ export default function OpsFinanceWorkspace() {
     />
     {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
-      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel sessionEpoch={sessionReadEpoch(session)} key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
+      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel sessionEpoch={sessionReadEpoch(session)} key={clubId} clubId={clubId} range={range} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
       && <OwnerWageAllocation clubId={clubId} from={range.from} />}
   </>);

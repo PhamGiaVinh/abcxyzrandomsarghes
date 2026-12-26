@@ -149,3 +149,54 @@ it("does not request pending data with the feature off or absent session", async
     expect(rpc.mock.calls.every(([name]) => name === "cashier_cashflow_range_v1")).toBe(true);
   } finally { vi.unstubAllEnvs(); }
 });
+
+const bankRow = {
+  id: "cb1320d2-782f-41fe-8975-264529739ea1", club_id: club,
+  registration_id: "cb1320d2-782f-41fe-8975-264529739ea2", tournament_id: "cb1320d2-782f-41fe-8975-264529739ea3",
+  tournament_name: "Giải TEST", reference_code: "DK-TEST", bank_reference: "BANK-TEST",
+  amount: 100000, reconciliation_state: "pending", bank_transaction_id: null,
+};
+
+it("shows only scoped pending receipts, labels a partial list and clears it after refresh", async () => {
+  vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+  try {
+    render(bankReport({ ...pending, pending_count: 2, pending_amount: 250000, receipts: [bankRow,
+      { ...bankRow, id: club, bank_reference: "DONE", reconciliation_state: "reconciled", bank_transaction_id: club }] }));
+    (await screen.findByText("Xem 1 trong 2 phiếu chờ đối soát")).click();
+    expect(screen.getByText("BANK-TEST")).toBeVisible();
+    expect(screen.getByText(/DK-TEST/)).toBeVisible();
+    expect(screen.queryByText("DONE")).toBeNull();
+    bankReport({ ...pending, pending_count: 0, pending_amount: 0, receipts: [] });
+    window.dispatchEvent(new Event("focus"));
+    await screen.findByText(/0 phiếu · 0 VND/);
+    expect(screen.queryByText("BANK-TEST")).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it.each([{ club_id: bankRow.id }, { bank_transaction_id: bankRow.id }, { amount: 1 }])(
+  "preserves the summary without exposing inconsistent receipt detail %#", async change => {
+    vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+    try {
+      render(bankReport({ ...pending, receipts: [{ ...bankRow, ...change }] }));
+      await screen.findByText(/1 phiếu · 100.000 VND/);
+      expect(screen.getByText(/Chưa có chi tiết/)).toBeVisible();
+      expect(screen.queryByText("BANK-TEST")).toBeNull();
+    } finally { vi.unstubAllEnvs(); }
+  },
+);
+
+it("keeps an open club receipt across a rolling cutoff but clears it on session change", async () => {
+  vi.stubEnv("VITE_OPS_CASHIER_MANUAL_BANK_V1", "true");
+  try {
+    const view = render(bankReport({ ...pending, receipts: [bankRow] }));
+    (await screen.findByText("Xem 1 trong 1 phiếu chờ đối soát")).click();
+    const receipt = screen.getByText("BANK-TEST");
+    const next = { ...range, to: "2026-11-02T00:00:05+07:00" };
+    rpc.mockImplementation(async () => new Promise(() => {}));
+    view.rerender(<CashierCashflowPanel clubId={club} range={next} sessionEpoch={1} />);
+    expect(screen.queryByText("150.000 VND")).toBeNull();
+    expect(receipt).toBeVisible();
+    view.rerender(<CashierCashflowPanel clubId={club} range={next} sessionEpoch={2} />);
+    expect(screen.queryByText("BANK-TEST")).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+});
