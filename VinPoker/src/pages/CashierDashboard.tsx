@@ -342,7 +342,7 @@ export default function CashierDashboard() {
               <SePaySettlementTab clubIds={clubIds} />
             ) : (
               <Card className="p-8 text-center text-sm text-muted-foreground">
-                Tính năng này chưa được mở cho tài khoản của bạn.
+                Tài khoản này chưa mở được Đối soát SePay. Gửi mã khoản ngân hàng và số tiền cho chủ CLB để đối chiếu. Không thu lại tiền của khách.
               </Card>
             )
           )}
