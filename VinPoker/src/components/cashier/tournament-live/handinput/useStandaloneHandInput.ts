@@ -751,7 +751,8 @@ export function useStandaloneHandInput(tournamentId: string) {
 
   // Refresh server counts without resetting selection or reloading an active hand.
   useEffect(() => {
-    if (!FEATURES.floorDeferredTrackerMoveV1 || tableId || !tournamentId || tableLoadState !== "ready") return;
+    if (!FEATURES.floorDeferredTrackerMoveV1 || tableId || !tournamentId) return;
+    if (tableLoadState !== "ready" && tableLoadState !== "error") return;
     let active = true;
     let pending = false;
     const refresh = async () => {
@@ -763,7 +764,9 @@ export function useStandaloneHandInput(tournamentId: string) {
         pending = false;
       }
     };
-    const timer = window.setInterval(refresh, 5000);
+    // A failed read can coincide with a disconnect. Keep recovery events armed
+    // without repeatedly polling a server that rejected the request.
+    const timer = tableLoadState === "ready" ? window.setInterval(refresh, 5000) : undefined;
     window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {

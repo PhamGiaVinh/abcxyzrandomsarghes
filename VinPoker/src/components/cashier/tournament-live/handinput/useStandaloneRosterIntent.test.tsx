@@ -1116,3 +1116,35 @@ it("refreshes visible picker counts and catches up on reconnect", async () => {
   await tick(5000);
   expect(reads).toBe(before + 1);
 });
+
+it("recovers picker when a pending poll fails during disconnection", async () => {
+  vi.useFakeTimers();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  let reads = 0;
+  let fail!: () => void;
+  mock.rpc.mockImplementation(async (name: string) => {
+    if (name !== "get_tracker_hand_input_tables_v4") return { data: [], error: null };
+    reads++;
+    if (reads === 2) return new Promise(resolve => {
+      fail = () => resolve({ data: null, error: { message: "offline" } });
+    });
+    return { data: { ok: true, tables: tables.map(t => ({ ...t, player_count: reads === 1 ? 2 : 1 })) }, error: null };
+  });
+  const h = renderHook(() => useStandaloneHandInput("tour"), { wrapper });
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  await tick(0);
+  expect(h.result.current.availableTables[0]?.playerCount).toBe(2);
+  await tick(5000);
+  online.mockReturnValue(false);
+  await act(async () => fail());
+  expect(h.result.current.tableLoadState).toBe("error");
+  await tick(10000);
+  expect(reads).toBe(2);
+  online.mockReturnValue(true);
+  window.dispatchEvent(new Event("online"));
+  await tick(0);
+  expect(h.result.current.tableLoadState).toBe("ready");
+  expect(h.result.current.tableLoadError).toBeFalsy();
+  expect(h.result.current.availableTables[0]?.playerCount).toBe(1);
+  expect(reads).toBe(3);
+});
