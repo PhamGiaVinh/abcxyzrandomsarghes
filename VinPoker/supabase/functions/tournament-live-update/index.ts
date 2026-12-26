@@ -20,7 +20,7 @@ import {
   voiceCanonicalRequestsMatch,
 } from "../../../src/lib/trackerVoice/canonicalRequest.ts";
 import { permitsTurnAssist } from "../../../src/lib/trackerVoice/turnAssist.ts";
-import { interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
+import { emptyWagerSeat, interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
 import { routeTrackerVoiceIntent } from "../../../src/lib/trackerVoice/intentRouter.ts";
 import { resolveNextVoiceHoleCardsSeatNumber } from "../../../src/lib/trackerVoice/holeCardsParser.ts";
 import { computeVoiceFinishSettlement } from "../_shared/trackerSettlement/finishAssist.ts";
@@ -746,7 +746,9 @@ Deno.serve(async (req) => {
               "Không xác định được người đang tới lượt.",
             );
           }
-          if (command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
+          const recoverSeat = turnAssist && body.contextual_wager === true &&
+            emptyWagerSeat(command,actor.seatNumber,snapshot.players.map(player=>player.seat_number));
+          if (!recoverSeat && command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
             return validationError(
               "OUT_OF_TURN",
               `Đang tới Ghế ${actor.seatNumber}. Hãy đọc lại action cho Ghế ${actor.seatNumber}.`,
@@ -840,8 +842,9 @@ Deno.serve(async (req) => {
             canonical_request: canonicalRequest,
             canonical_action: canonicalAction,
             actor_player_id: actor.playerId,
-            spoken_seat_number: command.spokenSeatNumber,
-            ...(turnAssist ? { seat_source: command.spokenSeatNumber === null ? "turn" : "spoken" } : {}),
+            ...(recoverSeat ? {heard_seat_number:command.spokenSeatNumber} : {}),
+            spoken_seat_number: recoverSeat ? null : command.spokenSeatNumber,
+            ...(turnAssist ? { seat_source: recoverSeat || command.spokenSeatNumber === null ? "turn" : "spoken" } : {}),
             current_actor_seat_number: actor.currentActorSeatNumber,
             turn_order_enforced: true,
             entry_number: actor.entryNumber,

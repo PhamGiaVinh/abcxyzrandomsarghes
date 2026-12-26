@@ -1,7 +1,7 @@
 import {parseVoiceRuntime} from "@/lib/trackerVoice/api";
 import {SpeechQueue} from "@/lib/trackerVoice/speechQueue";
 import {playDealerPrompt} from "@/lib/trackerVoice/dealerPrompt";
-import {interpretWager} from "@/lib/trackerVoice/wager";
+import {emptyWagerSeat,interpretWager} from "@/lib/trackerVoice/wager";
 import {replacement} from "@/lib/trackerVoice/sequence";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Headphones, Loader2, Mic, MicOff, PhoneCall, Radio, RotateCcw, ShieldCheck } from "lucide-react";
@@ -405,6 +405,7 @@ export function TrackerVoicePanel({
       expectedStateVersion: runtime?.active_hand?.hand_id === hook.handId
         ? runtime.active_hand.state_version
         : null,
+      dealtSeats: hook.players?.map(p=>p.seat_number),
       actor: voiceActorPlayer
         ? {
             playerId: voiceActorPlayer.player_id,
@@ -434,6 +435,7 @@ export function TrackerVoicePanel({
     [
       hook.actionSyncBlocked,
       hook.actorViewData,
+      hook.players,
       hook.actions,
       hook.currentStreet,
       hook.communityCards,
@@ -904,7 +906,9 @@ export function TrackerVoicePanel({
             transcript: finalEvent.transcript.trim(),
             normalizedTranscript: route.command.normalizedTranscript,
             amount: expectedAmount,
-            spokenSeatNumber: route.command.spokenSeatNumber,
+            spokenSeatNumber: contextualWager && localContext.actor &&
+              emptyWagerSeat(route.command,localContext.actor.seatNumber,localContext.dealtSeats)
+              ? null : route.command.spokenSeatNumber,
             riskTier: route.command.riskTier,
             repairs: route.command.repairs,
             requiresConfirmation: route.command.requiresConfirmation,
@@ -2451,7 +2455,7 @@ export function TrackerVoicePanel({
               checked={speech.isSelected(item.event.providerEventId)}
               onChange={()=>{speech.selectError(item.event.providerEventId);updateQueue();}}/>
           </label>}
-          {item===speech.active?"● ":"○ "}{item.text} {item.problem!==speech.notice && item.problem}
+          {item===speech.active?"● ":"○ "}{item.displayText ?? item.text} {item.problem!==speech.notice && item.problem}
         </div>)}
         {repeatedStreet ? <div className="text-amber-200">
           <p>{streetLabel} đã lưu {savedLabel}. Lệnh {streetLabel} thứ hai đang chặn hàng đợi. Nếu bài sai, dùng Sửa board.</p>

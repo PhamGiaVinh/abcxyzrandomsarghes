@@ -97,6 +97,7 @@ export interface VoiceLegalSnapshot {
 }
 
 export interface VoiceProposalContext {
+  dealtSeats?: readonly number[];
   handId: string | null;
   street: WorkflowStreet;
   workflowState: TrackerWorkflowState;

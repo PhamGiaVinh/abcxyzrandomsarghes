@@ -47,6 +47,12 @@ describe("Wager interpretation", () => {
       expect(wagerChoices(command("seat "+seat+" bet 80000"),2100,28900,200)).toEqual([8000,800]);
     }
   });
+  it("repairs an impossible k suffix only with a plausible legal wager",()=>{
+    expect(read("bet 120k",16700,63100)).toBe(12000);
+    expect(read("bet 120k",16700,163100)).toBe(120000);
+    expect(read("bet 120 nghìn",16700,63100)).toBe(120000);
+    expect(read("bet 120k",16700,12000)).toBe(120000);
+  });
   it("reads chip groups in Vietnamese", () => {
     expect(speakChips(160_000)).toBe("một trăm sáu mươi nghìn");
     expect(speakChips(1_600)).toBe("một nghìn sáu trăm");
