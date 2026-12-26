@@ -15,6 +15,7 @@ vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:{tables:[
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{fnbModule:true,fnbCounter:true,fnbKitchen:true,fnbGuestOrder:true}}));
 import FnbServe from './FnbServe';
 import FnbKitchenDisplay from './FnbKitchenDisplay';
+vi.mock('@/components/fnb/FnbReceiptDialog',()=>({FnbReceiptDialog:({clubId,orderId}:{clubId:string;orderId:string})=><div role="dialog">Phiếu {clubId} {orderId}</div>}));
 import FnbCounter from './FnbCounter';
 const staleOrder={id:'order-a',club_id:'club-a',status:'paid',source:'table',payment_method:'cash',table_label:'TEST TABLE',
  customer_name:'STALE TEST GUEST',subtotal_vnd:50000,paid_at:null,note:null,table_ref:null,
@@ -120,4 +121,20 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   expect(screen.getByText(label)).toBeVisible();
   expect(screen.queryByText(/Bàn 12/)).toBeNull();
  });
+});
+
+it('opens the paid or shipped order receipt from the normal counter entry without a payment write',async()=>{
+ localStorage.clear();vi.stubEnv('VITE_SUPABASE_URL','http://127.0.0.1:54329');
+ Object.defineProperty(navigator,'locks',{configurable:true,value:{request:vi.fn(async(_name:string,work:()=>unknown)=>work())}});
+ h.error=false;h.data=[{...staleOrder,club_id:'20000000-0000-4000-8000-000000000001',status:'shipped'}];h.orders.mockReset();h.rpc.mockReset();
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ render(<MemoryRouter><QueryClientProvider client={client}><FnbCounter/></QueryClientProvider></MemoryRouter>);
+ fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
+ expect(screen.queryByRole('button',{name:'Hóa đơn'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Xem đơn đã bưng'}));
+ expect(h.orders).toHaveBeenLastCalledWith('20000000-0000-4000-8000-000000000001',['shipped']);
+ fireEvent.click(screen.getByRole('button',{name:'Hóa đơn'}));
+ expect(screen.getByRole('dialog')).toHaveTextContent('Phiếu 20000000-0000-4000-8000-000000000001 order-a');
+ expect(screen.queryByRole('button',{name:'Huỷ / Hoàn'})).toBeNull();
+ expect(h.rpc).not.toHaveBeenCalled();
 });

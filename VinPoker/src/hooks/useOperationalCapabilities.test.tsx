@@ -60,3 +60,22 @@ describe("operational caller-bound capability readiness",()=>{
     h.auth.user=null;const {result}=renderHook(useOperationalCapabilities);expect(h.load).not.toHaveBeenCalled();expect(result.current.allows("fnb")).toBe(false);
   });
 });
+
+it("leaves resume reads opt-in and skips hidden documents", async () => {
+  h.load.mockResolvedValue(value(row("A", { can_fnb_cashier: true })));
+  const normal = renderHook(() => useOperationalCapabilities());
+  const counter = renderHook(() => useOperationalCapabilities({ refreshOnResume: true }));
+  await waitFor(() => expect(normal.result.current.loading || counter.result.current.loading).toBe(false));
+  expect(h.load).toHaveBeenCalledTimes(2);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    expect(h.load).toHaveBeenCalledTimes(2);
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(h.load).toHaveBeenCalledTimes(3);
+  } finally {
+    hidden.mockRestore();
+  }
+});
