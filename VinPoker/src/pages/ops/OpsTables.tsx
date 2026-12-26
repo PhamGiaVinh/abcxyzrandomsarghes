@@ -1,4 +1,5 @@
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+import FloorPaidSeatReview from "@/ops/floor/FloorPaidSeatReview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -175,6 +176,10 @@ function OpsTablesV3({ tournamentId }: { tournamentId?: string }) {
             </button>
           ))}
         </div>
+      )}
+      {FEATURES.floorPaidSeatReviewV1 && !authLoading && session && user && clubId && !scopeError && selectedTournament && (
+        <FloorPaidSeatReview key={[sessionReadEpoch(session),user.id,clubId,selectedTournament.id].join(':')}
+          clubId={clubId} tournamentId={selectedTournament.id} />
       )}
       {selectedTournament ? (
         <FloorTableMapPanelV3 sessionEpoch={!authLoading && session ? sessionReadEpoch(session) : undefined} actorId={user?.id ?? null} tournament={selectedTournament} refreshTrigger={0} />
