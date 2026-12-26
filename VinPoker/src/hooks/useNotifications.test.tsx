@@ -352,3 +352,21 @@ describe("notification read scope", () => {
   expect(state.write).not.toHaveBeenCalled();
  });
 });
+
+it("opens only the explicit reception club for a shift notice when the desk is enabled", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const route = (club_id: unknown, kind = "reception_shift_notice_v1") =>
+    routeForNotification({ type: "system_announcement", data: { kind, club_id } });
+  try {
+    vi.stubEnv("VITE_RECEPTION_DESK_V1", "false");
+    expect(route(id)).toBe("/");
+    vi.stubEnv("VITE_RECEPTION_DESK_V1", "true");
+    expect(route(id)).toBe("/reception?club=" + id);
+    expect(route(id, "other")).toBe("/");
+    for (const invalid of [null, undefined, "", [id], id + "&club=other", "https://bad.example"]) {
+      expect(route(invalid)).toBe("/");
+    }
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
