@@ -10,6 +10,24 @@ export function ClubMediaFeed({clubId,revision=0}:{clubId:string;revision?:numbe
 }
 function ClubMediaFeedContext({clubId,revision}:{clubId:string;revision:number}) {
  const {t}=useTranslation();const [rows,setRows]=useState<ClubMediaPost[]|null>(null),[error,setError]=useState(false),[retry,setRetry]=useState(0);
+ useEffect(() => {
+   let timer: number | undefined;
+   const refresh = () => {
+     window.clearTimeout(timer);
+     if (document.visibilityState === 'hidden') return;
+     // A tab return can fire visibilitychange and focus together.
+     timer = window.setTimeout(() => setRetry(value => value + 1), 100);
+   };
+   window.addEventListener('focus', refresh);
+   window.addEventListener('online', refresh);
+   document.addEventListener('visibilitychange', refresh);
+   return () => {
+     window.clearTimeout(timer);
+     window.removeEventListener('focus', refresh);
+     window.removeEventListener('online', refresh);
+     document.removeEventListener('visibilitychange', refresh);
+   };
+ }, []);
  useEffect(()=>{let alive=true;const abort=new AbortController();setRows(null);setError(false);
  void(async()=>{try{const {data,error}=await observeTrackerContextRead(supabase.rpc('get_club_media_posts_v1' as never,{p_club_id:clubId,p_limit:20} as never).abortSignal(abort.signal));if(error)throw error;const next=parseClubMediaFeed(data,clubId);if(alive)setRows(next);}catch{if(alive)setError(true);}})();
  return()=>{alive=false;abort.abort();};},[clubId,revision,retry]);
