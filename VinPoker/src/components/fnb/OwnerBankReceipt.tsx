@@ -135,10 +135,13 @@ function ReceiptLookup(scope: Scope) {
         {receipt && <div className="space-y-2">
           <p className="font-semibold">{receipt.reference} · {new Date(receipt.paidAt).toLocaleString("vi-VN", {timeZone:"Asia/Ho_Chi_Minh"})}</p>
           {receipt.items.map(item => <div key={item.id} className="flex justify-between gap-2">
-            <span className="min-w-0">{item.quantity} × {item.name}</span>
+            <span className="min-w-0">{item.quantity} × {item.name}{item.cancelled ? " · Đã hủy" : ""}</span>
             <span className="shrink-0">{formatVND(item.unitPrice)} / món</span>
           </div>)}
-          <p className="font-semibold">Đã thu {formatVND(receipt.total)}</p>
+          {receipt.items.some(item => item.cancelled) ? <>
+            <p className="font-semibold">Đã thu ban đầu {formatVND(receipt.total)}</p>
+            <p>Kiểm tra chứng từ hoàn riêng cho món đã hủy.</p>
+          </> : <p className="font-semibold">Đã thu {formatVND(receipt.total)}</p>}
         </div>}
       </div>
     </div>
