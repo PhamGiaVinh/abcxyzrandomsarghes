@@ -370,7 +370,7 @@ function ScopedDealerSalaryScreen({link}:{link:UseDealerLinkResult}) {
 
       <div className="rounded-2xl border border-border bg-card divide-y divide-border mb-3">
         <Row label={t("dealer.salary.monthlySalary", "Lương tháng")} value={ft.monthly_salary_vnd==null?'Chưa có dữ liệu':formatVND(ft.monthly_salary_vnd)} />
-        <Row label={t("dealer.salary.hours", "Giờ làm")} value={ft.total_hours==null?'Chưa có dữ liệu':`${ft.total_hours.toFixed(1)}h`} />
+        <Row label={t("dealer.salary.hours", "Giờ làm")} value={ft.total_hours==null?'Chưa có dữ liệu':`${Number.isInteger(ft.total_hours) ? ft.total_hours.toFixed(1) : ft.total_hours}h`} />
         {(ft.ot_pay_vnd ?? 0) > 0 && <Row label={t("dealer.salary.ot", "Tăng ca (OT)")} value={`+${formatVND(ft.ot_pay_vnd ?? 0)}`} positive />}
         {(ft.bhxh_deduction_vnd ?? 0) > 0 && <Row label="BHXH (8%)" value={`−${formatVND(ft.bhxh_deduction_vnd ?? 0)}`} negative />}
         {(ft.bhyt_deduction_vnd ?? 0) > 0 && <Row label="BHYT (1.5%)" value={`−${formatVND(ft.bhyt_deduction_vnd ?? 0)}`} negative />}

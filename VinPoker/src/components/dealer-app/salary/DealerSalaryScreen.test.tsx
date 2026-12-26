@@ -246,6 +246,13 @@ describe("DealerSalaryScreen live PT balance", () => {
     render(<DealerSalaryScreen/>);await act(async()=>{await Promise.resolve();await Promise.resolve();});
     expect(screen.getByRole('alert')).toHaveTextContent('Chưa xác minh');
   });
+  it.each([0.25, 8.58])('shows the saved FT hours without rounding %s to tenths', async (hours) => {
+    testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
+      .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,period_status:'locked',net_pay_vnd:413077,total_hours:hours},error:null});
+    render(<DealerSalaryScreen/>);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByText('Giờ làm').parentElement).toHaveTextContent(hours + 'h');
+  });
   it('preserves explicit zero FT salary and hours',async()=>{
     testState.rpc.mockResolvedValueOnce({data:{dealer_id:'dealer-1',club_id:'club',employment_type:'full_time'},error:null})
       .mockResolvedValueOnce({data:{dealer_id:'dealer-1',has_data:true,net_pay_vnd:0,monthly_salary_vnd:0,total_hours:0},error:null});
