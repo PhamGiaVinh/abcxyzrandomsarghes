@@ -37,6 +37,7 @@ const MyStacks = lazy(() => import("./pages/MyStacks"));
 const Account = lazy(() => import("./pages/Account"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ClubAdmin = lazy(() => import("./pages/ClubAdmin"));
+const ReceptionWorkspace = lazy(() => import("./pages/ReceptionWorkspace"));
 const ClubFinanceDashboard = lazy(() => import("./pages/ClubFinanceDashboard"));
 const PlayerFinancialReport = lazy(() => import("./pages/PlayerFinancialReport"));
 const FinanceWorkspace = lazy(() => import("./pages/FinanceWorkspace"));
@@ -383,6 +384,7 @@ const App = () => {
                 <Route path="/packages/:packageId" element={<PackageDetail />} />
                 <Route path="/player/:userId" element={<PlayerProfile />} />
                 <Route path="/club/admin" element={<ClubAdmin />} />
+                <Route path="/reception" element={<ReceptionWorkspace />} />
                 <Route element={<FinanceWorkspace />}>
                   <Route path="/finance" element={null} />
                   <Route path="/club/admin/finance" element={<ClubFinanceDashboard />} />
