@@ -77,6 +77,28 @@ describe("desktop Swing authoritative read state", () => {
     fireEvent.click(screen.getByRole('button',{name:'TEST accept canonical next receipt'}));
     expect(tableState.scheduleRefetch).toHaveBeenCalledOnce();
   });
+  it("releases the check-in dialog and overlay without waiting for an exit animation", async () => {
+    state.error = null;
+    state.shifts = [];
+    const style = document.createElement("style");
+    style.textContent = '[role="dialog"][data-state="open"] { animation-name: enter; } [role="dialog"][data-state="closed"] { animation-name: exit; }';
+    document.head.appendChild(style);
+    try {
+      await act(async () => { render(<SwingPanel clubIds={["club"]} clubs={[{ id: "club", name: "TEST" }]} />); });
+      fireEvent.click(screen.getByRole("button", { name: "ĐỘI HÌNH / CHECK-IN" }));
+      const open = screen.getByRole("button", { name: "Check-in" });
+      await act(async () => { fireEvent.click(open); });
+      const dialog = screen.getByRole("dialog", { name: "Check-in thủ công" });
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(dialog).not.toBeInTheDocument();
+      expect(document.body.style.pointerEvents).not.toBe("none");
+      await act(async () => { fireEvent.click(open); });
+      expect(screen.getByRole("button", { name: "Check-in (0)" })).toBeDisabled();
+    } finally {
+      style.remove();
+    }
+  });
+
   it("refreshes shifts created in another tab when Check-in opens and regains focus", async () => {
     state.error = null;
     state.shifts = [];
