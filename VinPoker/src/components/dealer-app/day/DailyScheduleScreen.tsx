@@ -17,7 +17,7 @@ export function DailyScheduleScreen() {
   const today = localTodayDate();
   const tomorrow = addDays(today, 1);
   const [date, setDate] = useState(today);
-  const { data: shift, isLoading } = useTodayShift(dealer?.dealerId, date);
+  const { data: shift, isLoading, isError, isFetching, refetch } = useTodayShift(dealer?.dealerId, date);
 
   if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (!isDealer) return <DealerNotLinkedScreen />;
@@ -61,6 +61,18 @@ export function DailyScheduleScreen() {
 
       {isLoading ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
+      ) : isError ? (
+        <Card className="p-6 text-center space-y-3">
+          <p role="alert">{t("dealer.day.readError", "Chưa tải được lịch làm việc.")}</p>
+          <button
+            type="button"
+            className="min-h-11 px-4 rounded-xl border border-border text-primary disabled:opacity-50"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            {t("common.retry", "Thử lại")}
+          </button>
+        </Card>
       ) : shift ? (
         <div className="space-y-3">
           <ShiftCard shift={shift} active />
