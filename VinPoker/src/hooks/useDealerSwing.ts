@@ -297,10 +297,10 @@ function useRealtimeQuery<T>(
     const ids = selectedClubs.join("+");
     // An unavailable metadata binding must not interrupt the attendance feed.
     const groups = separateTableChannels ? selectedTables.map(table => [table]) : [selectedTables];
-    // Assignment changes can originate on another device before the feed joins.
-    let connected = false;
+    // One healthy subscription must not hide a disconnected roster feed.
+    const disconnected = new Set(groups);
     const disconnectedTimer = pollDisconnectedMs === undefined ? undefined : window.setInterval(() => {
-      if (active && !connected && canRefresh() && pendingRead.current === null &&
+      if (active && disconnected.size > 0 && canRefresh() && pendingRead.current === null &&
           Date.now() >= pollingState.current.retryAt) void refetch();
     }, pollDisconnectedMs);
     const channels = groups.map(group => {
@@ -310,7 +310,9 @@ function useRealtimeQuery<T>(
       }
       channel.subscribe(status => {
         if (!active) return;
-        connected = status === "SUBSCRIBED";
+        const connected = status === "SUBSCRIBED";
+        if (connected) disconnected.delete(group);
+        else disconnected.add(group);
         if (connected) {
           console.debug("[useRealtimeQuery] Realtime connected:", group);
           // Catch writes between the initial read and joining the roster feed.
@@ -375,6 +377,8 @@ export function useCheckedInDealers(clubIds: string[]) {
         .order("check_in_time", { ascending: true }),
     realtimeTables: ["dealer_attendance", "dealer_shifts", "dealers"],
     separateTableChannels: true,
+    pollDisconnectedMs: 2000,
+    backoffPolling: true,
     clubIds,
   });
 
