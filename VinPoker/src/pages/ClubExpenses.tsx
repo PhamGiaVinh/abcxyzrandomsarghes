@@ -36,6 +36,8 @@ function currentMonthKey(): string {
   return financeBusinessToday().slice(0,7);
 }
 
+const PAYMENT_SOURCE_LABELS: Record<ExpensePaymentSource, string> = { cash: 'Tiền mặt', bank: 'Chuyển khoản' };
+
 export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: boolean; scopedClubId?: string } = {}) {
   const { loading: authLoading, isAdmin, isClubAdmin, isClubOwner, isCashier, isAccountant } = useAuth();
   const [searchParams] = useSearchParams();
@@ -165,7 +167,7 @@ export default function ClubExpenses({ embedded, scopedClubId }: { embedded?: bo
                           <Badge variant="outline" className="text-[10px]">
                             {row.paymentStatus === "paid" ? "Đã trả" : "Chưa trả"}
                           </Badge>
-                          {row.paymentSource && <span className="text-[11px] text-muted-foreground uppercase">{row.paymentSource}</span>}
+                          {row.paymentSource && <span className="text-[11px] text-muted-foreground">{PAYMENT_SOURCE_LABELS[row.paymentSource] ?? row.paymentSource}</span>}
                         </div>
                         <p className="text-[12px] text-muted-foreground truncate">{row.description || "Không có mô tả"}</p>
                         <p className="text-[11px] text-muted-foreground">{formatShortDate(row.incurredAt)}</p>
@@ -314,8 +316,8 @@ function ExpenseEntryForm({
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Chưa chọn</SelectItem>
-                <SelectItem value="cash">Cash</SelectItem>
-                <SelectItem value="bank">Bank</SelectItem>
+                <SelectItem value="cash">{PAYMENT_SOURCE_LABELS.cash}</SelectItem>
+                <SelectItem value="bank">{PAYMENT_SOURCE_LABELS.bank}</SelectItem>
               </SelectContent>
             </Select>
           </div>
