@@ -82,7 +82,7 @@
       "table": "Table"
     },
     "action": { "confirm": "Confirm shift", "checkIn": "Check in now", "checkOut": "Check out", "requestLeave": "Request leave" },
-    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "noShifts": "No shift on this day" },
+    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "Could not load your work schedule.", "noShifts": "No shift on this day" },
     "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
     "careers": {
       "title": "Careers & Training",
