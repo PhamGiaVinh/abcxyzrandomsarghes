@@ -1,14 +1,14 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter,Route,Routes} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
-vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,isClubOwner:true})}));
+const f=vi.hoisted(()=>({rolesLoading:false,owner:true,read:vi.fn(),write:vi.fn(),pendingInput:null as any,clubError:false,clubs:[{id:'club-a',name:'LOCAL TEST A'}],summary:{data:undefined as any,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()}}));
+vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({loading:false,rolesLoading:f.rolesLoading,isClubOwner:f.owner})}));
 vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubExpenses:true}}));
 vi.mock('@/lib/clubExpenses/dataSource',()=>({clubExpensesSource:()=> 'live'}));
 vi.mock('@/hooks/clubExpenses/useExpenseClubs',()=>({useExpenseClubs:()=>({data:f.clubs,isLoading:false,isError:f.clubError,refetch:vi.fn()})}));
 vi.mock('@/hooks/clubExpenses/useClubExpenses',()=>({useClubExpenses:(...args:unknown[])=>{f.read(...args);return f.summary;},useRecordClubExpense:()=>({isPending:false,mutateAsync:f.write,pendingInput:f.pendingInput,contextKey:'LOCAL_TEST'})}));
 import ClubExpenses from './ClubExpenses';
-beforeEach(()=>{f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
+beforeEach(()=>{f.rolesLoading=false;f.owner=true;f.read.mockReset();f.write.mockReset();f.pendingInput=null;f.clubError=false;f.clubs=[{id:'club-a',name:'LOCAL TEST A'}];f.summary={data:undefined,isError:true,isLoading:false,isFetching:false,refetch:vi.fn()};});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubExpenses/></MemoryRouter>);
 it('does not render a failed expense read as verified zero or empty history',()=>{
@@ -64,4 +64,25 @@ it('shows the posted payment source in Vietnamese on each expense row',()=>{
  expect(row(0)).toContain('Tiền mặt');
  expect(row(1)).toContain('Chuyển khoản');
  expect(row(2)).not.toMatch(/Tiền mặt|Chuyển khoản/);
+});
+it.each([true,false])('waits on direct links before deciding owner access (%s)',owner=>{
+ verified();
+ f.rolesLoading=true;
+ f.owner=false;
+ const app=()=>(
+  <MemoryRouter initialEntries={['/club/admin/expenses']}>
+   <Routes>
+    <Route path="/club/admin/expenses" element={<ClubExpenses/>}/>
+    <Route path="/club/admin" element={<p>Redirected</p>}/>
+   </Routes>
+  </MemoryRouter>
+ );
+ const view=render(app());
+ expect(screen.queryByText('Redirected')).toBeNull();
+ expect(screen.queryByLabelText('Số tiền')).toBeNull();
+ f.owner=owner;
+ f.rolesLoading=false;
+ view.rerender(app());
+ if(owner) expect(screen.getByLabelText('Số tiền')).toBeTruthy();
+ else expect(screen.getByText('Redirected')).toBeTruthy();
 });
