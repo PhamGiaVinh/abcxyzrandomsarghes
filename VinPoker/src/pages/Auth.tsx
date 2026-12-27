@@ -39,7 +39,7 @@ const Auth = () => {
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
-    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} /> : <Navigate to="/account" replace />;
+    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to="/account" replace />;
   }
 
   const signIn = async () => {
