@@ -27,6 +27,11 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
  post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
  claimed timestamptz:=current_setting('test.claim')::timestamptz;
+ meal_tour uuid:=gen_random_uuid(); rid uuid:=gen_random_uuid(); desk uuid:=gen_random_uuid();
+ logical uuid:=gen_random_uuid(); sess uuid:=gen_random_uuid(); entry uuid:=gen_random_uuid(); seat uuid:=gen_random_uuid();
+ tour uuid:=gen_random_uuid(); registration uuid:=gen_random_uuid();
+ bank1 uuid:=gen_random_uuid(); bank2 uuid:=gen_random_uuid(); partial_id uuid; balance_id uuid;
+ food_quote uuid:=gen_random_uuid(); meal uuid:=gen_random_uuid(); payment uuid:=gen_random_uuid();
  planner uuid:='91000000-0000-4000-8000-000000000003';
  dealer uuid:=gen_random_uuid(); template uuid:=gen_random_uuid(); proposal uuid:=gen_random_uuid();
  work_day date; starts timestamptz; ends timestamptz; receipt jsonb; ticket uuid; effort jsonb;
@@ -154,6 +159,48 @@ BEGIN
  UPDATE public.assistant_journeys SET result=jsonb_set(result,'{checked_at}',to_jsonb(lo)) WHERE id=journey;
  bookings:=jsonb_build_object('rooms',jsonb_build_object(room_order,2),'rides','[]'::jsonb,
    'review',jsonb_build_array(ride_order),'journeys',jsonb_build_object(room_order,journey,ride_order,journey));
+ -- Use the same linked guest as the room and ride. The balance and the kitchen
+ -- payment event arrive only during reconciliation, both inside the frozen window.
+ INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,status)
+ VALUES(tour,a,'Management TEST',lo+interval '6 hours',100,'scheduled');
+ INSERT INTO public.tournament_registrations(id,club_id,tournament_id,player_id,reference_code,buy_in,total_pay,committed_at,status)
+ VALUES(registration,a,tour,v,'VINREGMGMT0001',100,100,lo,'pending');
+ INSERT INTO public.assistant_registration_quotes(binding,tournament_id,request_id,terms,expires_at,registration_id,confirmed_at)
+ VALUES(y,tour,211,'{}',lo+interval '1 minute',registration,lo);
+ INSERT INTO public.bank_transactions(id,club_id) VALUES(bank1,a),(bank2,a);
+ INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,bank_transaction_id,direction,method,purpose,
+   amount,applied_amount,actor_id,idempotency_key,created_at)
+ VALUES(a,tour,registration,bank1,'in','bank','buyin',40,40,u,'owner-partial',lo+interval '1 hour') RETURNING id INTO partial_id;
+ -- Food is served at an already seated entry from the prior window. Do not
+ -- attach the meal to the pending booking or count the older registration again.
+ INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,status)
+ VALUES(meal_tour,a,'Seated TEST',lo-interval '1 hour',100,'live');
+ INSERT INTO public.tournament_registrations(id,club_id,tournament_id,player_id,reference_code,buy_in,total_pay,committed_at,status)
+ VALUES(rid,a,meal_tour,v,'VINREGMGMT0002',100,100,lo-interval '2 hours','confirmed');
+ INSERT INTO public.bank_transactions(id,club_id) VALUES(rid,a);
+ INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,bank_transaction_id,direction,method,purpose,
+   amount,applied_amount,actor_id,idempotency_key,created_at)
+ VALUES(a,meal_tour,rid,rid,'in','bank','buyin',100,100,u,'owner-seated',lo-interval '1 hour');
+   INSERT INTO public.game_tables(id,club_id,table_number) VALUES(desk,a,7);
+   INSERT INTO public.table_sessions VALUES(sess,desk,meal_tour,a,NULL);
+   INSERT INTO public.tournament_tables(id,tournament_id,table_id,game_table_id,table_session_id,table_number)
+   VALUES(logical,meal_tour,desk,desk,sess,7);
+   INSERT INTO public.tournament_entries(id,tournament_id,player_id,entry_no,source,status,seat_id,seat_number,registration_id)
+   VALUES(entry,meal_tour,v,1,'online','seated',seat,4,rid);
+   INSERT INTO public.tournament_seats(id,tournament_id,player_id,entry_id,table_id,seat_number,tournament_table_id,table_session_id)
+   VALUES(seat,meal_tour,v,entry,desk,4,logical,sess);
+   INSERT INTO public.seat_draw_receipts(tournament_id,entry_id,player_id,display_name,table_id,table_number,seat_id,seat_number,receipt_code,qr_payload,draw_type)
+   VALUES(meal_tour,entry,v,'TEST',desk,7,seat,4,'TEST-SEAT','{}','manual');
+   INSERT INTO public.seat_assignment_history(tournament_id,entry_id,player_id,to_table_id,to_table_number,to_seat_number,reason,draw_type,actor_user_id,metadata)
+   VALUES(meal_tour,entry,v,desk,7,4,'move','manual',u,jsonb_build_object('to_tournament_table_id',logical,
+     'destination_session_id',sess,'chip_count_at_move',30000,'receipt_code','TEST-SEAT'));
+ IF (public.assistant_registration_status(a,v,rid) @> '{"seat":"current","payment":"confirmed","collection":"matched"}') IS NOT TRUE
+ THEN RAISE EXCEPTION 'missing meal seat'; END IF;
+ INSERT INTO public.fnb_orders(id,club_id,client_request_id,subtotal_vnd,status,paid_by,paid_at,shipped_at)
+ VALUES(meal,a,'assistant:'||food_quote::text,40000,'shipped',u,lo+interval '4 hours',lo+interval '5 hours');
+ INSERT INTO public.assistant_fnb_quotes(id,binding,registration_id,request_id,destination,terms,expires_at,order_id,confirmed_at)
+ VALUES(food_quote,y,rid,212,jsonb_build_object('table',desk,'seatNumber',4),'{"currency":"VND","method":"cash","total":40000}',
+    lo+interval '3 hours 5 minutes',meal,lo+interval '3 hours');
  -- A planner proposes a night shift. Only the reviewing manager may publish.
  work_day:=report_day+3;
  starts:=(work_day+time '21:00') AT TIME ZONE ready;
@@ -224,6 +271,17 @@ BEGIN
  OR original#>>'{shiftActivity,1,action}' IS DISTINCT FROM 'published'
  OR original#>>'{shiftActivity,1,run}' IS DISTINCT FROM receipt->>'run_id'
  THEN RAISE EXCEPTION 'management receipt mismatch'; END IF;
+ IF original#>'{registrations,created}' IS DISTINCT FROM jsonb_build_array(registration)
+ OR original#>'{registrations,bot}' IS DISTINCT FROM jsonb_build_array(registration)
+ OR original#>'{registrations,botTours}' IS DISTINCT FROM jsonb_build_object(registration,tour)
+ OR original#>'{registrations,movements}' IS DISTINCT FROM jsonb_build_array(partial_id)
+ OR original#>'{registrations,seatCheck,states}' IS DISTINCT FROM '{}'::jsonb
+ OR original#>'{registrations,paid}' IS DISTINCT FROM '[]'::jsonb
+ OR original->'food' IS DISTINCT FROM jsonb_build_object('created',jsonb_build_array(meal),'paid',jsonb_build_array(meal),
+   'shipped',jsonb_build_array(meal),'cancelled','[]'::jsonb)
+ OR original#>'{foodSales,sales}' IS DISTINCT FROM 'null'::jsonb
+ OR original#>'{foodSales,review}' IS DISTINCT FROM jsonb_build_array(meal)
+ THEN RAISE EXCEPTION 'unmatched receipt reported as revenue'; END IF;
  IF original->'bookings' IS DISTINCT FROM bookings
  OR original#>'{modelCosts,links}' IS DISTINCT FROM jsonb_build_object(call_id,jsonb_build_object('caseId',ticket,'event','411:1'))
  OR original#>'{modelCosts,calls}' IS DISTINCT FROM expected_calls THEN RAISE EXCEPTION 'pending cost scope'; END IF;
@@ -237,6 +295,8 @@ BEGIN
  IF NOT public.assistant_owner_subscribe(a,222,81,true,701) THEN RAISE EXCEPTION 'owner subscription'; END IF;
  job:=public.assistant_owner_claim(a,222);
  IF (job @> jsonb_build_object('club',a,'day',report_day,'revision',1,'chat',81,'bot',222,
+    'seatCheck',jsonb_build_object('botPaid',0,'waiting',0,'seated',0),
+    'orders',1,'players',1,'botOrders',1,'paidOrders',0,'foodCreated',1,'foodPaid',1,'foodShipped',1,
     'rooms',1,'nights',2,'rides',0,'bookingReview',1,'closed',1,
     'privateCampaigns',jsonb_build_object('accepted',1,'accounts',1,'responded',1),
     'effort',jsonb_build_object('savedSeconds',60,'cases',1,'samples',1))) IS NOT TRUE
@@ -246,11 +306,27 @@ BEGIN
  THEN RAISE EXCEPTION 'owner receipt'; END IF;
  IF NOT public.assistant_settle_model(a,call_id,225) THEN RAISE EXCEPTION 'late cost'; END IF;
  RESET ROLE;
+ INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,bank_transaction_id,direction,method,purpose,
+   amount,applied_amount,actor_id,idempotency_key,created_at)
+ VALUES(a,tour,registration,bank2,'in','bank','buyin',60,60,u,'owner-balance',lo+interval '2 hours') RETURNING id INTO balance_id;
+ INSERT INTO public.fnb_order_events(id,order_id,club_id,action,old_status,new_status,actor)
+ VALUES(payment,meal,a,'paid','pending','paid',u);
  -- Reconcile a late receipt from a second send to the same linked person.
  UPDATE public.assistant_private_recipients SET finished_at=lo+interval '2 hours' WHERE attempt=second_token;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '3 hours' WHERE attempt=second_token;
  SET LOCAL ROLE authenticated;
  corrected:=public.assistant_correct_support_day(a,report_day,1,request_id,'reconciliation');
+ IF corrected#>'{registrations,seatCheck,states}' IS DISTINCT FROM jsonb_build_object(registration,'waiting')
+ OR corrected#>'{registrations,seatCheck,botPaid}' IS DISTINCT FROM jsonb_build_array(registration)
+ OR corrected#>'{registrations,paid}' IS DISTINCT FROM jsonb_build_array(registration)
+ OR corrected#>'{registrations,movements}' IS DISTINCT FROM
+   (SELECT jsonb_agg(k ORDER BY k) FROM unnest(ARRAY[partial_id,balance_id]) k)
+ OR corrected->'food' IS DISTINCT FROM original->'food'
+ OR corrected#>'{foodSales,review}' IS DISTINCT FROM '[]'::jsonb
+ OR corrected#>>'{foodSales,sales}' IS DISTINCT FROM '40000'
+ OR corrected#>'{foodSales,sources}' IS DISTINCT FROM jsonb_build_array(jsonb_build_object(
+    'order',meal,'payment',payment,'sale',true,'cancel',NULL,'amount',40000))
+ THEN RAISE EXCEPTION 'reconciled buy-in or F&B evidence mismatch'; END IF;
  IF corrected->'bookings' IS DISTINCT FROM bookings
  OR corrected#>'{modelCosts,links}' IS DISTINCT FROM original#>'{modelCosts,links}'
  OR corrected->'shiftActivity' IS DISTINCT FROM original->'shiftActivity'
@@ -273,6 +349,7 @@ BEGIN
      AND d0.state='accepted' AND e.evidence=effort) THEN RAISE EXCEPTION 'delivery evidence drift'; END IF;
 END $$;
 ROLLBACK;
+SELECT 'PASS shared registration balance, food fulfillment and verified sale on correction';
 SELECT 'PASS shared owner revision for approved shift, publication, partial booking, staff actions, work and linked charge';
 SELECT 'PASS 06/07 daily gate, late cost settlement, group excluded, accepted receipts, unique account, immutable revision and replay';
 SELECT 'PASS private audience, second approval, withdrawal before claim, receipt replay, failed and unknown';
