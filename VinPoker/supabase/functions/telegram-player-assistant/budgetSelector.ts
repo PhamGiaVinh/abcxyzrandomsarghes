@@ -65,9 +65,9 @@ export function budgetSelector(
       p_max: maxMicros,
       p_model: model,
     });
-    if (enabled() !== true) {
+    if (init.signal?.aborted || enabled() !== true) {
       await record("settle", { p_actual: 0 });
-      throw Error("disabled before inference");
+      throw Error("cancelled before inference");
     }
     const response = await inference(url, init);
     if (!response.ok) return response;

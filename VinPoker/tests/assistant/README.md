@@ -1604,3 +1604,6 @@ Deno frozen check of both main modules passed. Both real entry processes observe
 
 ### VP-AI-07 — Invalidate period totals during daily snapshot changes
 Parent 3a768f5bf. Reproduced stale monthly sources after correction. Unmount period view while loading the daily snapshot, including conflict and retry paths. Reopen the period to query current revisions. OwnerSupportDay.test.tsx 79/79, assistant-owner typecheck and local Chromium 390/820/1440 passed (mock RPC, D:/wt/vp-ai-deno-cache/vp-owner-VkVCJ7). No live UAT or deployment.
+
+### VP-AI-07 — Model deadline during cost reservation
+Parent 38806766e. A synthetic 5.1s reserve response exceeded the real selector timeout. Regression failed before fix, then cached frozen Deno budgetSelector_test.ts and localSelector_test.ts passed 8/8. Expired requests settle zero once before dispatch. Missing usage after dispatch still retains the hold. Mock RPC and inference only. No listener on local port 8000 for live model evaluation.

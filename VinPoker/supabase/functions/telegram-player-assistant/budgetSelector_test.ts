@@ -132,3 +132,21 @@ for (const stop of ["reserve", "inference"]) {
     },
   );
 }
+
+Deno.test("expired deadline during reservation releases unused budget", async () => {
+  let sent = false;
+  const costs: number[] = [];
+  const select = budgetSelector("A", "12:35", rate, async (path, init) => {
+    if (path.endsWith("reserve_model")) {
+      await new Promise((resolve) => setTimeout(resolve, 5100));
+    } else costs.push(JSON.parse(String(init.body)).p_actual);
+    return Response.json(true);
+  }, () => {
+    sent = true;
+    throw Error("expired request dispatched");
+  });
+  const [result] = await Promise.allSettled([select(input)]);
+  if (
+    result.status !== "rejected" || sent || costs.length !== 1 || costs[0] !== 0
+  ) throw Error("expired request must settle once at zero before dispatch");
+});
