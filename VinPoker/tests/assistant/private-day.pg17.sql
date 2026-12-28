@@ -9,7 +9,7 @@ BEGIN
  JOIN public.assistant_private_responses r ON r.attempt=t.attempt
  WHERE t.state='accepted' AND t.message_id=701 AND r.reply_id=702;
  IF (SELECT count(*) FROM public.assistant_private_responses)<>1 THEN RAISE EXCEPTION 'reply count'; END IF;
- UPDATE public.assistant_private_recipients SET finished_at=lo;
+ UPDATE public.assistant_private_recipients SET finished_at=lo WHERE finished_at IS NOT NULL;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 minute';
  INSERT INTO public.club_settings(club_id,timezone) VALUES(a,'Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;

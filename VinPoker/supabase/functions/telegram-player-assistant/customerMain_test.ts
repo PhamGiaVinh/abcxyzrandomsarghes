@@ -332,3 +332,53 @@ Deno.test("private ticket and pairing controls cover admission and late delivery
     globalThis.fetch = original;
   }
 });
+
+Deno.test("campaign authorization outage stops private sends but keeps customer and staff polling", async () => {
+  const service = await customerService(
+    (k) => k === "VP_CUSTOMER_PRIVATE_CAMPAIGNS_ENABLED" ? "true" : settings[k],
+    fixture,
+  );
+  if (!service) throw Error("not started");
+  const stop = new AbortController();
+  const original = globalThis.fetch, log = console.error;
+  const errors: string[] = [], calls: string[] = [];
+  const timer = setTimeout(() => stop.abort(), 4000);
+  try {
+    console.error = (...args) => errors.push(args.join(" "));
+    globalThis.fetch = (url) => {
+      const op = String(url).split("/").pop()!;
+      calls.push(op);
+      if (op === "assistant_private_claim_due") {
+        return Promise.resolve(
+          Response.json({
+            attempt: crypto.randomUUID(),
+            chat: 81,
+            body: "private test body",
+          }),
+        );
+      }
+      if (op === "assistant_private_authorize") {
+        throw Error("private test body");
+      }
+      if (
+        calls.filter((v) => v === "assistant_claim_staff_reply").length === 2
+      ) stop.abort();
+      return Promise.resolve(Response.json(null));
+    };
+    await service.run(stop.signal);
+    if (
+      calls.filter((v) => v === "assistant_private_claim_due").length !== 1 ||
+      calls.filter((v) => v === "assistant_private_authorize").length !== 1 ||
+      calls.filter((v) => v === "assistant_claim_reply").length !== 2 ||
+      calls.filter((v) => v === "assistant_claim_staff_reply").length !== 2 ||
+      calls.includes("assistant_private_finish") ||
+      errors.length !== 1 || !errors[0].includes("Private campaign") ||
+      errors[0].includes("private test body")
+    ) throw Error("worker isolation");
+  } finally {
+    stop.abort();
+    clearTimeout(timer);
+    globalThis.fetch = original;
+    console.error = log;
+  }
+});

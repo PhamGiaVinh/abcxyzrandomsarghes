@@ -24,19 +24,30 @@ DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
  x uuid:='93000000-0000-4000-8000-000000000001'; y uuid:='93000000-0000-4000-8000-000000000002';
- rev uuid; preview jsonb;
+ rev uuid; preview jsonb; guest uuid; link_id uuid;
 BEGIN
  SELECT id INTO STRICT rev FROM public.assistant_campaign_reviews
  WHERE post_id=current_setting('test.post')::uuid AND approved_at IS NOT NULL;
  INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,confirmed_at)
  VALUES(x,a,u,411,81,now()),(y,a,v,411,82,now());
+ FOR i IN 3..5 LOOP
+   guest:=gen_random_uuid();
+   link_id:=('93000000-0000-4000-8000-00000000000'||i)::uuid;
+   INSERT INTO auth.users(id) VALUES(guest);
+   INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,confirmed_at)
+   VALUES(link_id,a,guest,411,80+i,now());
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub',guest::text,true);
+   PERFORM public.assistant_marketing_choice(a,link_id,0,true);
+   RESET ROLE;
+ END LOOP;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',v::text,true);
  PERFORM public.assistant_marketing_choice(a,y,0,true);
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
  PERFORM public.assistant_marketing_choice(a,x,0,true);
  preview:=public.assistant_private_preview(a,rev,411);
- IF preview->>'recipients' IS DISTINCT FROM '2' OR
+ IF preview->>'recipients' IS DISTINCT FROM '5' OR
  public.assistant_private_approve(a,(preview->>'batch')::uuid) IS NOT TRUE THEN
    RAISE EXCEPTION 'private audience or approval';
  END IF;

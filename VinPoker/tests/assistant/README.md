@@ -1197,3 +1197,17 @@ source lists. Previous day was empty. Simulated a 06:00 receipt and 06:01
 response inside a rolled-back local transaction. First run lacked migration 14
 for the post-trigger snapshot reader. Restored that dependency in the fixture.
 Real PG17/PostgREST, synthetic Telegram, no production or UAT.
+
+### Campaign outage isolation · base 9e0354c13
+When the private campaign worker fails, keep the customer and staff reply loop
+running. Monitor stderr for "Private campaign worker stopped". Reconcile pending
+attempts before restarting the supervised process. No automatic private retry.
+Deno customerMain, customerRuntime and privateSender 26/26 after reproducing
+the failure. Two simulated support polling cycles, one claim and one failed
+authorization, no finish or retry and a single redacted warning.
+Deno check --frozen localPrivateCampaign.ts and --private-http passed in
+%LOCALAPPDATA%/Temp/vp-ai-00-IENERR. Real PG17/PostgREST, simulated Telegram.
+Five peers: opt-out, accepted, unknown provider outcome, rejected and lost
+authorization response. The last remains sending for review. Verified distinct
+attempts, authenticated history, no replay on restart, only accepted receipt and
+its direct reply counted in summary and Owner day. No live provider or UAT.

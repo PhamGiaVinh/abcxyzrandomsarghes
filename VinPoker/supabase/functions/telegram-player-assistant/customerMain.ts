@@ -88,7 +88,18 @@ export async function customerService(
       }
       await Promise.all([
         replies(),
-        ...(campaigns() ? [app.runPrivateSchedule(signal)] : []),
+        ...(campaigns()
+          ? [
+            app.runPrivateSchedule(signal).catch(() => {
+              // Leave uncertain attempts for reconciliation. Never replay on a worker error.
+              if (!signal.aborted) {
+                console.error(
+                  "Private campaign worker stopped. Reconcile pending deliveries before restart.",
+                );
+              }
+            }),
+          ]
+          : []),
       ]);
     },
   };

@@ -20,15 +20,23 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-let sends = 0, withdrawn = false;
+let sends = 0, withdrawn = false, dropped = false;
 bot.api.config.use((_prev, method, payload) => {
   sends++;
   if (
     method !== "sendMessage" || !("chat_id" in payload) ||
-    payload.chat_id !== 82 ||
+    payload.chat_id !== 81 + sends ||
     !("text" in payload) || payload.text !== "final" ||
     !("protect_content" in payload) || !payload.protect_content || !withdrawn
   ) throw Error("wrong recipient or body");
+  if (payload.chat_id === 83) throw Error("provider timeout");
+  if (payload.chat_id === 84) {
+    return Promise.resolve({
+      ok: false,
+      error_code: 403,
+      description: "refused",
+    }) as never;
+  }
   return Promise.resolve({
     ok: true,
     result: { chat: { type: "private", id: 82 }, message_id: 701 },
@@ -38,6 +46,15 @@ const original = globalThis.fetch;
 try {
   globalThis.fetch = async (input, init) => {
     const res = await original(input, init);
+    if (
+      String(input) === origin + "/rpc/assistant_private_authorize" &&
+      init && "body" in init && JSON.parse(String(init.body)).p_chat === 85 &&
+      res.ok &&
+      await res.json() === true
+    ) {
+      dropped = true;
+      throw Error("lost authorization response");
+    }
     if (
       String(input) === origin + "/rpc/assistant_private_claim" &&
       mode === "send" && !withdrawn
@@ -87,6 +104,17 @@ try {
     if (
       await app.dispatchPrivateOne(batch) !== "accepted" || Number(sends) !== 1
     ) throw Error("accepted receipt");
+    if (
+      await app.dispatchPrivateOne(batch) !== "unknown" || Number(sends) !== 2
+    ) throw Error("timeout");
+    if (
+      await app.dispatchPrivateOne(batch) !== "failed" || Number(sends) !== 3
+    ) throw Error("refused");
+    const lost = await app.dispatchPrivateOne(batch).catch((e) => e.message);
+    if (
+      !dropped || lost !== "private campaign storage unavailable" ||
+      Number(sends) !== 3
+    ) throw Error("authorization loss");
     const summary = async () => {
       const res = await original(origin + "/rpc/assistant_private_summary", {
         method: "POST",
@@ -124,20 +152,49 @@ try {
       );
       if (!response.ok) throw Error("private response failed");
     };
+    const history = await original(origin + "/rpc/assistant_private_history", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + actor,
+      },
+      body: JSON.stringify({ p_club: clubId, p_batch: batch }),
+    });
+    const rows = await history.json();
+    if (
+      !history.ok || !Array.isArray(rows) || rows.map((row) =>
+          row.state
+        ).join() !== "suppressed,accepted,unknown,failed,sending" ||
+      new Set(rows.map((row) => row.attempt)).size !== 5 || rows.some((row) =>
+        !row.attempt || row.chat || row.body || row.actor ||
+        (row.state === "accepted"
+          ? row.message_id !== 701
+          : row.message_id !== null)
+      )
+    ) {
+      throw Error("owner delivery history");
+    }
     await reply(81, 810);
+    await reply(83, 830);
+    await reply(84, 840);
+    await reply(85, 850);
     const before = await summary();
     if (
-      before.total !== 2 || before.accepted !== 1 || before.responded !== 0 ||
+      before.total !== 5 || before.accepted !== 1 || before.responded !== 0 ||
       before.evidence.length !== 0
-    ) throw Error("unrelated response attributed");
+    ) {
+      throw Error("unrelated response attributed");
+    }
     await reply(82, 820);
     await reply(82, 820);
     const after = await summary();
     if (
-      after.batch !== batch || after.total !== 2 || after.accepted !== 1 ||
+      after.batch !== batch || after.total !== 5 || after.accepted !== 1 ||
       after.responded !== 1 || after.evidence.length !== 1 ||
-      Number(sends) !== 1
-    ) throw Error("response duplicated");
+      Number(sends) !== 3 || after.evidence[0] !== rows[1].attempt
+    ) {
+      throw Error("response duplicated");
+    }
   } else if (
     mode !== "restart" || await app.dispatchPrivateOne(batch) !== "empty" ||
     sends !== 0
