@@ -3,6 +3,15 @@ import { describe, expect, it } from "vitest";
 import { SeatReceipt } from "./SeatReceipt";
 
 describe("SeatReceipt", () => {
+  it("aligns the Final Day QR modules with whole pixels in the existing frame", () => {
+    const code = "FD-0123456789abcdef0123456789abcdef";
+    const { container } = render(<SeatReceipt tournamentName="Final Day" playerName="TEST"
+      tableNumber={1} seatNumber={1} receiptCode={code} qrValue={code} />);
+    const qr = container.querySelector("svg");
+    expect(qr).toHaveAttribute("width", "164");
+    expect(qr).toHaveAttribute("height", "164");
+    expect(qr).toHaveAttribute("viewBox", "0 0 41 41");
+  });
   it("renders a confirmed buy-in receipt with real receipt and reference codes", () => {
     const { container } = render(
       <SeatReceipt
