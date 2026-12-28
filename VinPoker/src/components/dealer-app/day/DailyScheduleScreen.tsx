@@ -7,13 +7,14 @@ import { cn } from "@/lib/utils";
 import { useDealerLink } from "@/hooks/dealer/useDealerLink";
 import { useTodayShift } from "@/hooks/dealer/useTodayShift";
 import { localTodayDate, addDays } from "@/lib/dealerApp/clock";
+import { CurrentDealerTable } from "./CurrentDealerTable";
 import { ShiftCard } from "./ShiftCard";
 import { CheckInTimeline } from "./CheckInTimeline";
 import { DealerNotLinkedScreen } from "../DealerNotLinkedScreen";
 
 export function DailyScheduleScreen() {
   const { t, i18n } = useTranslation();
-  const { dealer, isDealer, loading } = useDealerLink();
+  const { dealer, isDealer, loading, source } = useDealerLink();
   const today = localTodayDate();
   const tomorrow = addDays(today, 1);
   const [date, setDate] = useState(today);
@@ -58,6 +59,8 @@ export function DailyScheduleScreen() {
         <SegBtn active={date === today} onClick={() => setDate(today)} label={t("dealer.day.today", "Hôm nay")} />
         <SegBtn active={date === tomorrow} onClick={() => setDate(tomorrow)} label={t("dealer.day.tomorrow", "Ngày mai")} />
       </div>
+
+      {source === "live" && date === today && dealer && <CurrentDealerTable dealer={dealer} />}
 
       {isLoading ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
