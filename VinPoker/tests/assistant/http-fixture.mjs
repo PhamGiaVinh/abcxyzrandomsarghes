@@ -84,6 +84,15 @@ export async function httpFixture(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    if (bookingReport && process.env.VINPOKER_NATIVE_BROWSER === "1") {
+      // Match the test auth shim in http.pg17.sql for PostgREST and direct SQL.
+      sql(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+        SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+          nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+      $$;`);
+      const { tourBrowserTest } = await import("./tour-browser.mjs");
+      await tourBrowserTest({sql,root,owner:player,other:sign("authenticated","91000000-0000-4000-8000-000000000002"),bundles:true});
+    }
     if (tourBrowser) {
       const { tourBrowserTest } = await import("./tour-browser.mjs");
       await tourBrowserTest({ sql, root, owner: player, other: sign("authenticated","91000000-0000-4000-8000-000000000002") });

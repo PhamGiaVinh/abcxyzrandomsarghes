@@ -3,8 +3,46 @@ import { build } from "esbuild";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 
-export async function tourBrowserTest({ root, sql, owner, other }) {
-  const day = sql("SELECT current_date-8;").trim();
+import { createRequire } from "node:module";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+
+async function checkBundles(page, root, evidence) {
+  const require = createRequire(import.meta.url);
+  const config = require("tailwindcss/loadConfig")(join(root, "tailwind.config.ts"));
+  config.content = ["src/ops/digest/OwnerSupportDay*.tsx"];
+  const css = await require("postcss")([require("tailwindcss")(config)])
+    .process(readFileSync(join(root, "src/index.css"), "utf8"), { from: "src/index.css" });
+  await page.addStyleTag({content:css.css});
+  const out = mkdtempSync(join(tmpdir(),"vp-owner-native-"));
+  console.log(out);
+  const region = page.getByRole("region",{name:"Hành trình kết hợp"});
+  await region.waitFor();
+  const groups = ["PARTIALLY_CONFIRMED","NEEDS_REVIEW","CONFIRMED","EXPIRED","CANCELLED",null];
+  const details = region.locator("details");
+  assert.equal(await details.count(),groups.length);
+  for (const [i,state] of groups.entries()) {
+    const section = details.nth(i);
+    await section.locator("summary").click();
+    const ids = state ? Object.keys(evidence.sources).filter(id=>evidence.sources[id].status===state) : evidence.undatedSources;
+    assert.equal(await section.locator("li").count(),ids.length);
+    assert.match(await section.locator("summary").innerText(),new RegExp("\\b"+ids.length+"\\b"));
+    for(const id of ids) {
+      const row=section.locator("li").filter({hasText:id});
+      assert.equal(await row.count(),1);
+      if(state) assert.equal(await row.locator("time").getAttribute("datetime"),evidence.sources[id].at);
+    }
+  }
+  for(const [width,height] of [[390,844],[820,1180],[1440,960]]) {
+    await page.setViewportSize({width,height});
+    assert.equal(await region.evaluate(el=>[el,...el.querySelectorAll("ul")].some(n=>n.scrollWidth>n.clientWidth || n.getBoundingClientRect().right>innerWidth)),false);
+    await region.screenshot({path:join(out,"bundles-"+width+".png")});
+  }
+}
+
+export async function tourBrowserTest({ root, sql, owner, other, bundles=false }) {
+  const snapshot = bundles ? JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001' AND revision=4;")) : null;
+  const day = bundles ? snapshot.day : sql("SELECT current_date-8;").trim();
   const app = await build({
     stdin: {
       resolveDir: root, loader: "tsx",
@@ -51,7 +89,7 @@ export async function tourBrowserTest({ root, sql, owner, other }) {
       const url = new URL(req.url());
       if (url.origin !== "http://127.0.0.1:56484") return route.abort();
       if (req.isNavigationRequest()) return route.fulfill({ contentType: "text/html", body: '<div id="root"></div>' });
-      if (!/^\/rest\/v1\/rpc\/(assistant_owner_support|assistant_bot_fees|get_tour_revenue_buy_close_v1)$/.test(url.pathname)) {
+      if (!/^\/rest\/v1\/rpc\/(assistant_owner_support|assistant_support_version|assistant_bot_fees|get_tour_revenue_buy_close_v1)$/.test(url.pathname)) {
         return route.abort();
       }
       // Only replace the local gateway prefix and fixture identity. Preserve the RPC body and response.
@@ -65,6 +103,21 @@ export async function tourBrowserTest({ root, sql, owner, other }) {
     await page.goto("http://127.0.0.1:56484/");
     await page.addScriptTag({ content: app.outputFiles[0].text });
     await page.getByText("Xem báo cáo CSKH").click();
+    if(bundles) {
+      await checkBundles(page, root, snapshot.bundles);
+      await page.getByText("Xem bản trước").click();
+      await page.getByText("Về bản mới nhất").waitFor();
+      assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
+      await page.getByText("Về bản mới nhất").click();
+      await page.getByRole("region",{name:"Hành trình kết hợp"}).waitFor();
+      actor = other;
+      await page.getByText("Xem bản trước").click();
+      await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
+      assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
+      assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_support_version",200],["assistant_owner_support",200],["assistant_support_version",403]]);
+      console.log("PASS Owner combined sources, timestamps, 390/820/1440 and cashier denial");
+      return;
+    }
     await page.getByText(/1 lượt qua bot/).click();
     const fees = page.getByText("Đối soát phí đăng ký qua bot");
     const amount = page.getByText("Rake qua bot · 12 ₫ · Phí dịch vụ · 5 ₫");
