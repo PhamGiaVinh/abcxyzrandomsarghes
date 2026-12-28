@@ -1109,6 +1109,24 @@ describe("closed Cashier shift correction", () => {
     expect(screen.queryByText('Chưa đọc được danh sách; bấm Làm mới để thử lại.')).toBeNull();
   });
 
+  it('keeps a funding review warning when reading a previous cash request without recording again', async () => {
+    prepareCash(async () => ({data:null,error:null}));
+    const command = {workflow:'v04_funding_v2' as const, actor_id:mock.auth.user.id, club_id:cashClub, tournament_id:cashTour,
+      buyin_intent_id:'e1120000-0000-4000-8000-000000000006', amount:100000, request_id:'e1120000-0000-4000-8000-000000000007'};
+    persistCashPaymentIntent(localStorage, command);
+    const fallback = mock.rpc.getMockImplementation()!;
+    const rpc = 'resolve_cashier_funding_cash_intent_v2';
+    mock.rpc.mockImplementation((name:string,args:Record<string,unknown>) => name === rpc
+      ? Promise.resolve({data:{ok:true,status:'rejected',intent:command,result:{ok:false,error:'intent_requires_review'}},error:null})
+      : fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Kiểm tra khoản thu trước'}));
+    const warning = await screen.findByText(/Báo giá cần đối chiếu. Không thu lại tiền/);
+    expect(warning).toHaveAttribute('role','alert');
+    expect(screen.queryByText(/intent_requires_review|Đã xác minh khoản thu/)).toBeNull();
+    expect(mock.rpc.mock.calls.filter(([name]) => name === rpc)).toEqual([[rpc,{p_intent:command,p_action:'read'}]]);
+  });
+
   it('recovers a manual incoming bank command without a till and retries only its original journal payload',async()=>{
     prepareCash(async()=>({data:null,error:null}));mock.openShift=null;
     const command={workflow:'v04_bank_funding_v2' as const,actor_id:mock.auth.user.id,club_id:cashClub,tournament_id:cashTour,
