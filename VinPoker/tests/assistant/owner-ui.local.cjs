@@ -4,7 +4,10 @@ const esbuild = require("esbuild");
 const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const mock = `
-export const supabase={rpc:async()=>{const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+export const supabase={rpc:async(name,p)=>{
+if(name==="assistant_inventory_list")return {data:[]};
+if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resource:p.p_resource,club_id:p.p_club,kind:p.p_kind,label:p.p_label,starts_at:new Date(p.p_start).toISOString(),reserved:0,capacity:p.p_capacity,price:p.p_price,revision:1}};
+const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
 return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},registrations:{players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
@@ -30,6 +33,7 @@ return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],of
       "import.meta.env": JSON.stringify({
         VITE_ASSISTANT_DAILY: "true",
         VITE_ASSISTANT_OWNER: "true",
+        VITE_ASSISTANT_INVENTORY: "true",
         MODE: "test",
       }),
     },
@@ -50,7 +54,7 @@ return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],of
     path.join(root, "tailwind.config.ts"),
   );
   config.content = [
-    "src/ops/digest/OwnerSupportDay.tsx",
+    "src/ops/digest/OwnerSupportDay*.tsx",
     "src/components/cashier/SupportInbox.tsx",
     "src/components/ui/{button,card,textarea}.tsx",
   ];
@@ -94,6 +98,17 @@ return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],of
         path: path.join(out, width + ".png"),
         fullPage: true,
       });
+      await page.getByRole("button",{name:"Xem 7 ngày"}).click();
+      await page.getByRole("button",{name:"Thêm dịch vụ"}).click();
+      await page.getByLabel("Tên dịch vụ").fill("Phòng hai giường");
+      await page.getByLabel("Bắt đầu (UTC)").fill("2099-01-02T10:00");
+      await page.getByLabel("Giá (VND)").fill("500000");
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("inventory overflow");
+      await page.screenshot({path:path.join(out,"inventory-"+width+".png"),fullPage:true});
+      await page.getByRole("button",{name:"Xem lại"}).click();
+      await page.getByText(/500.000 ₫/).waitFor();
+      await page.getByRole("button",{name:"Xác nhận lưu"}).click();
+      await page.getByText(/Đã lưu Phòng hai giường/).waitFor();
       console.log("PASS", width);
       await page.close();
     }

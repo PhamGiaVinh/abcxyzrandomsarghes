@@ -299,3 +299,13 @@ overlapping ticks and restart. Revision seeded directly for this test.
 PG17 --inventory vp-ai-00-JTkFM0 on migration 29 verified owner grants,
 tenant scope, retry, stale edits, reserved floor and audit. Admin RPCs
 only. No admin screen, live messages, production, or physical device UAT.
+
+### VP-AI-05 / owner inventory web
+Base 0dfda4350. Owner daily digest requires VITE_ASSISTANT_OWNER and
+VITE_ASSISTANT_INVENTORY, both true, plus existing owner guard. Seven-day
+UTC calendar, explicit preview/save, version conflict, next room night.
+tsconfig.assistant-owner passed. Vitest 3 inventory + 4 report cases.
+node tests/assistant/owner-ui.local.cjs passed esbuild/Chromium fixture
+390, 820, 1440 px; D:/wt/vp-ai-deno-cache/vp-owner-QUQQzW. Mock RPC,
+not physical devices or integrated web DB test. No full production build,
+flag activation, deployment or UAT.
