@@ -147,6 +147,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   }, []);
   const mutationLock = useRef(false);
   const cashScope=JSON.stringify([user?.id,clubId,sessionReadEpoch(session),authLoading,capabilities.loading]);
+  const [cashWarning, setCashWarning] = useState<{scope: string; tour: string | null} | null>(null);
+  useEffect(() => { setCashWarning(null); }, [cashScope, tourId]);
   const activeCashScope=useRef(cashScope);activeCashScope.current=cashScope;
   const [cashJournal,setCashJournal]=useState<{scope:string;pending:CashPaymentIntent|null;error:string|null}|null>(null);
   const currentCashJournal=cashJournal?.scope===cashScope?cashJournal:null;
@@ -278,7 +280,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
           scanPending.current = false;
           if (result.rows.length === 1) {
             const row = result.rows[0];
-            setSelected(row);
+            setCashWarning(null); setSelected(row);
             setCashAmount(row.bucket === "counter" ? String(Math.max(0,row.total_pay-row.received)) : "");
             setRefundRead(null); setRefundReason(""); setRefundCash(""); setRefundBank("");
             setRefundBankRef(""); setRefundEvidence("");
@@ -507,7 +509,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   const selectRow = (row: Row) => {
     if (mutationLock.current) return;
     lookupSelectionVersion.current++;
-    setSelected(row);
+    setCashWarning(null); setSelected(row);
     setCashAmount(row.bucket === "counter" ? String(Math.max(0, row.total_pay-row.received)) : "");
     setRefundRead(null); setRefundReason(""); setRefundCash(""); setRefundBank("");
     setRefundBankRef(""); setRefundEvidence("");
@@ -544,7 +546,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
 
   const mutate = async (name: string, args: Record<string, unknown>, onSuccess: (result: Record<string, unknown>) => void) => {
     if (!OPS_TOUR_CASHIER_ENABLED || !bootstrapReady || mutationLock.current) return;
-    mutationLock.current = true; setBusy(true); setError(null); setNotice(null);
+    mutationLock.current = true; setBusy(true); setError(null); setNotice(null); setCashWarning(null);
     try {
       const { data, error: rpcError } = await client.rpc(name as never, args as never);
       const result = assertMutationOk(data, rpcError);
@@ -569,7 +571,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     if(mutationLock.current||!cashReady||!user?.id||!clubId||!currentCashJournal||currentCashJournal.error)return;
     if(!navigator.locks){setError('Trình duyệt chưa hỗ trợ khóa journal giữa các tab; chưa thể ghi nhận khoản thu.');return;}
     const scope=cashScope,actor=user.id,club=clubId,key=cashPaymentJournalKey(actor,club);
-    mutationLock.current=true;setBusy(true);setError(null);setNotice(null);
+    mutationLock.current=true;setBusy(true);setError(null);setNotice(null); setCashWarning(null);
     try{
       const intent=await navigator.locks.request(key,()=>{
         if(activeCashScope.current!==scope)throw new Error('CASH_SCOPE_CHANGED');
@@ -597,7 +599,9 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       });
       if(activeCashScope.current!==scope)return;
       setCashJournal({scope,pending:null,error:null});
-      if(result.status==='rejected')setError(`Khoản thu bị từ chối: ${String(result.result.error)}`);
+      if (result.status === 'rejected' && result.result.error === 'registration_not_pending') {
+        setCashWarning({scope, tour: tourId});
+      } else if(result.status==='rejected')setError(`Khoản thu bị từ chối: ${String(result.result.error)}`);
       else setNotice(result.status==='cancelled'
         ? 'Đã đóng yêu cầu chưa ghi nhận. Không xóa hoặc hoàn khoản tiền đã thu.'
         : `Đã xác minh khoản thu ${formatMoney(intent.amount)}. Trạng thái ghế được tải lại từ máy chủ.`);
@@ -659,6 +663,11 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     </header>
 
     {bootstrapError&&<p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{bootstrapError}</p>}
+    {cashWarning?.scope === cashScope && cashWarning.tour === tourId && (
+      <p role="alert" className="rounded-xl border border-amber-300/40 p-3 text-sm text-amber-200">
+        Quầy này chưa ghi nhận thêm tiền. Đăng ký không còn chờ thanh toán. Không thu lại tiền. Hãy kiểm tra phiếu và đối chiếu với quầy còn lại.
+      </p>
+    )}
     {error && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100"><AlertTriangle className="mr-2 inline h-4 w-4" />{error}</p>}
     {shiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{shiftSummaryError} Không dùng số cũ để chốt ca.</p>}
     {closedShiftSummaryError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{closedShiftSummaryError} Không ghi điều chỉnh khi chưa đọc được ca đã chốt.</p>}

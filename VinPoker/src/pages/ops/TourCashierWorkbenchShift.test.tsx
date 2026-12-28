@@ -547,14 +547,14 @@ describe("closed Cashier shift correction", () => {
     expect(localStorage.getItem(`vp:cash-payment:v1:${mock.auth.user.id}:${cashClub}`)).toBeNull();
   });
 
-  it('never replaces an unknown cash-payment request key after closing and reopening its detail',async()=>{
+  function prepareCash(cashReply: (args: Record<string,unknown>) => Promise<{data:unknown;error:unknown}>) {
     const tour='e1120000-0000-4000-8000-000000000003',registration='e1120000-0000-4000-8000-000000000004';
     mock.clubId='e1120000-0000-4000-8000-000000000002';
     mock.tours=[{id:tour,name:'Tour A',start_time:'2026-10-16T10:00:00Z',status:'registering'}];
     mock.openShift={id:'shift-open',opening_cash:0,opened_at:'2026-10-16T08:00:00Z'};
     sessionStorage.setItem(`cashier-tour:${mock.clubId}`,tour);
     const fallback=mock.rpc.getMockImplementation()!;
-    let cashReply:((args:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)=()=>Promise.reject(new TypeError('TEST response lost after possible commit'));
+
     mock.rpc.mockImplementation((name:string,args:unknown)=>{
       if(name==='resolve_cashier_cash_buyin_intent_v1')return cashReply(args as Record<string,unknown>);
       if(name==='cashier_tour_worklist_v1')return Promise.resolve({error:null,data:{ok:true,enabled:true,updated_at:'2026-10-20T00:00:00Z',
@@ -565,6 +565,32 @@ describe("closed Cashier shift correction", () => {
         }]}});
       return fallback(name,args);
     });
+    return registration;
+  }
+
+  it('keeps the second cashier warning after refresh until another selection', async () => {
+    prepareCash(async ({p_intent}) => ({
+      data: {ok:true, status:'rejected', intent:p_intent, result:{ok:false, error:'registration_not_pending'}},
+      error:null,
+    }));
+    render(<TourCashierWorkbench/>);
+    const row = () => screen.findByRole('button', {name:/TEST-CASH-PLAYER/});
+    fireEvent.click(await row());
+    fireEvent.change(screen.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:'10000'}});
+    fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const next = await row();
+    const warning = screen.getByText(/Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
+    expect(warning).toHaveAttribute('role','alert');
+    expect(screen.queryByText(/registration_not_pending|Đã xác minh khoản thu/)).not.toBeInTheDocument();
+    expect(mock.rpc.mock.calls.filter(([name]) => name === 'resolve_cashier_cash_buyin_intent_v1')).toHaveLength(1);
+    fireEvent.click(next);
+    expect(warning).not.toBeInTheDocument();
+  });
+
+  it('never replaces an unknown cash-payment request key after closing and reopening its detail',async()=>{
+    let cashReply:((args:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)=()=>Promise.reject(new TypeError('TEST response lost after possible commit'));
+    const registration=prepareCash(args=>cashReply(args));
     const view=render(<TourCashierWorkbench/>);
     fireEvent.click(await screen.findByRole('button',{name:/TEST-CASH-PLAYER/}));
     fireEvent.change(screen.getByRole('textbox',{name:'Nhận tiền mặt (VND)'}),{target:{value:'10000'}});
