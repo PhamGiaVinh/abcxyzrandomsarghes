@@ -50,6 +50,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     token,
     enabled: () => enabled,
     pairEnabled: () => Deno.args.includes("--pair"),
+    ticketEnabled: () => Deno.args.includes("--assigned"),
   });
   const endpoint = "http://127.0.0.1:56485/";
   const server = Deno.serve({
@@ -154,18 +155,20 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       enabled = true;
       const incoming = update();
       const body = await incoming.json();
-      body.message.text = "Start?";
-      body.update_id = 7;
-      body.message.message_id = 32;
-      for (let n = 0; n < 2; n++) {
-        const response = await webhook(
-          new Request(endpoint, {
-            method: "POST",
-            headers: incoming.headers,
-            body: JSON.stringify(body),
-          }),
-        );
-        if (!response.ok) throw Error("assigned message failed");
+      for (const [index, question] of ["Start?", "Tôi ngồi bàn nào?"].entries()) {
+        body.message.text = question;
+        body.update_id = 7 + index;
+        body.message.message_id = 32 + index;
+        for (let n = 0; n < 2; n++) {
+          const response = await webhook(
+            new Request(endpoint, {
+              method: "POST",
+              headers: incoming.headers,
+              body: JSON.stringify(body),
+            }),
+          );
+          if (!response.ok) throw Error("assigned message failed");
+        }
       }
       if (await worker.dispatchOne() !== "empty" || sent.length) {
         throw Error("bot spoke during assignment");

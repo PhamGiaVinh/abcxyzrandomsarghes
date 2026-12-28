@@ -28,6 +28,12 @@ Deno.test("private ticket uses server evidence only", async () => {
     { bot, clubId: "A", secret: "local", ticketEnabled: () => true },
     (path, init) => {
       const b = JSON.parse(String(init.body));
+      if (path.endsWith("assistant_route_inbound")) {
+        if (b.p_text !== "Tôi ngồi bàn nào?" || JSON.stringify(b).includes("VINREG")) {
+          throw Error("unexpected ticket context in support routing");
+        }
+        return Promise.resolve(Response.json(false));
+      }
       if (
         !path.endsWith("assistant_ticket") || b.p_club !== "A" ||
         b.p_bot !== 12 || b.p_chat !== 81 ||

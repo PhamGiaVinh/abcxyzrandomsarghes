@@ -140,19 +140,20 @@ export function createCustomerWebhook(config: Config) {
     }
     const parent = ctx.message.reply_to_message;
     const followUp = isTicketQuestion(command) && config.ticketEnabled?.() === true;
-    if (
-      followUp || /^\/ticket\b/i.test(command) ||
-      /(?:VINREG|REENTRY-)[A-Z0-9]{8}/i.test(command)
-    ) {
-      if (config.ticketEnabled?.() !== true) return;
-      const trustedReceipt = followUp && parent?.from?.id === ctx.me.id &&
+    const receipt = followUp && parent?.from?.id === ctx.me.id &&
         parent.from.is_bot && parent.chat?.type === "private" && parent.chat.id === chat.id &&
         parent.has_protected_content === true && !parent.forward_origin &&
         Number.isSafeInteger(parent.message_id) && parent.message_id > 0 &&
-        Number.isSafeInteger(ctx.message.message_id) && ctx.message.message_id > parent.message_id;
-      const ref = followUp
-        ? trustedReceipt && parent.text ? receiptReference(parent.text) : undefined
-        : ticketReference(command);
+        Number.isSafeInteger(ctx.message.message_id) && ctx.message.message_id > parent.message_id &&
+        parent.text
+      ? receiptReference(parent.text)
+      : undefined;
+    if (
+      receipt || /^\/ticket\b/i.test(command) ||
+      /(?:VINREG|REENTRY-)[A-Z0-9]{8}/i.test(command)
+    ) {
+      if (config.ticketEnabled?.() !== true) return;
+      const ref = receipt ?? ticketReference(command);
       const locale = language(
         typeof from.language_code === "string" ? from.language_code : "vi",
       );
@@ -191,6 +192,16 @@ export function createCustomerWebhook(config: Config) {
     const locale = language(
       typeof from.language_code === "string" ? from.language_code : "vi",
     );
+    // Let the assigned agent answer unscoped questions. Never pass receipt text to the inbox.
+    if (followUp) {
+      if (config.ticketEnabled?.() === true) {
+        await ctx.reply(ticketText(locale, undefined), {
+          protect_content: true,
+          disable_notification: true,
+        });
+      }
+      return;
+    }
     const accept = supportChoice(text, locale);
     if (
       config.decideSupport && accept !== undefined &&

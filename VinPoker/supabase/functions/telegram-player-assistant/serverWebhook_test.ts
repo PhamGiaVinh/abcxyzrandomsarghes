@@ -85,7 +85,8 @@ Deno.test("server uses scoped RPC twice and live schedule reader before enqueue"
   }
 });
 
-Deno.test("assigned cases never reach FAQ or classifier and route failures retry", async () => {
+for (const followUp of ["Yes", "Tôi ngồi bàn nào?", "Have I paid?"]) {
+Deno.test("assigned case retries without bot interruption: " + followUp, async () => {
   const bot = new Bot("offline", {
     botInfo: {
       id: 11,
@@ -101,7 +102,7 @@ Deno.test("assigned cases never reach FAQ or classifier and route failures retry
   });
   let calls = 0;
   const handle = createServerWebhook(
-    { bot, clubId: "A", secret: "fixture" },
+    { bot, clubId: "A", secret: "fixture", ticketEnabled: () => true },
     (path, init) => {
       if (!path.endsWith("assistant_route_inbound")) {
         throw Error(
@@ -111,7 +112,7 @@ Deno.test("assigned cases never reach FAQ or classifier and route failures retry
       const data = JSON.parse(String(init.body));
       if (
         data.p_key !== "11:8" || data.p_chat !== 77 || data.p_club !== "A" ||
-        data.p_text !== "Yes"
+        data.p_text !== followUp
       ) throw Error("wrong scope");
       calls++;
       return Promise.resolve(
@@ -130,7 +131,7 @@ Deno.test("assigned cases never reach FAQ or classifier and route failures retry
             message_id: 12,
             chat: { type: "private", id: 77 },
             from: { id: 77, is_bot: false, language_code: "en" },
-            text: "Yes",
+            text: followUp,
           },
         }),
       }),
@@ -140,6 +141,7 @@ Deno.test("assigned cases never reach FAQ or classifier and route failures retry
     calls !== 2
   ) throw Error("route not exclusive");
 });
+}
 Deno.test("feedback callback binds original private message and sender", async () => {
   const bot = new Bot("test", {
     botInfo: {

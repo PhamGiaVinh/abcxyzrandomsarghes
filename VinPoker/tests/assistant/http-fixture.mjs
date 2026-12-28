@@ -597,11 +597,11 @@ export async function httpFixture(
       sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
     );
     if (
-      messages.length !== 1 || messages[0].text !== "Start?" ||
+      messages.length !== 2 || messages[0].text !== "Start?" || messages[1].text !== "Tôi ngồi bàn nào?" ||
       sql("SELECT count(*) FROM public.assistant_replies;").trim() !== "10"
     ) throw Error("delivery routing mismatch");
     console.log(
-      "PASS staff received one private follow-up and no bot response",
+      "PASS assigned staff received schedule and seat questions once each without bot interruption",
     );
     const send = owner + "SELECT public.assistant_staff_send(" + scope +
       ",'b0000000-0000-4000-8000-000000000001','Support <TEST>');";
@@ -618,8 +618,8 @@ export async function httpFixture(
       sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
     );
     if (
-      thread.length !== 2 || thread[1].direction !== "staff" ||
-      thread[1].state !== "accepted" || thread[1].text !== "Support <TEST>" ||
+      thread.length !== 3 || thread[2].direction !== "staff" ||
+      thread[2].state !== "accepted" || thread[2].text !== "Support <TEST>" ||
       sql(send).trim() !== "accepted"
     ) throw Error("staff receipt mismatch");
     console.log(

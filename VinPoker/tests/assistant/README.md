@@ -1496,3 +1496,20 @@ Frozen localFood and customerMain typechecks passed. Isolated PG17/PostgREST
 --trip-http k3ryNG used the recovered bundle message after restart to retrieve
 the current table 8 seat 6. --service-http Y77A57 denied the old receipt after
 unlink. Telegram metadata and transport simulated. No production changes.
+
+### VP-AI-02 / 04 — Keep unscoped ticket questions with the assigned agent
+
+Revision introducing this entry, parent b3390f62f. Before the change both
+Vietnamese seat and English payment questions with no reference skipped the
+active assignment. The staff router now handles these questions before usage
+guidance. Explicit ticket commands, references and trusted protected receipt
+lookups still use the private path. Only the customer's own text goes to the
+inbox. No parent receipt is copied there. On routing failure, retry instead of
+letting the bot answer over the agent.
+
+PASS 27 frozen Deno tests with loopback including two previously failing
+assignment cases, reference-free guidance and protected lookups. Frozen
+localHttp and customerMain typechecks passed. Isolated PG17/PostgREST --http
+vp-ai-00-idAPEX delivered both schedule and seat questions once despite duplicate
+updates. No automated reply while assigned. One accepted staff reply with
+concurrent dispatch and replay. Synthetic Telegram only, no production change.
