@@ -18,12 +18,21 @@ import {
 
 export default function OwnerDailyDigest() {
   const auth = useAuth();
-  const key = JSON.stringify([auth.user?.id, auth.isAdmin, auth.isClubAdmin, auth.isClubOwner, auth.loading]);
-  return <AccountDigest key={key} auth={auth} />;
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(value => value + 1);
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) setRevision(value => value + 1);
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
+  const key = JSON.stringify([revision, auth.user?.id, auth.isAdmin, auth.isClubAdmin, auth.isClubOwner, auth.loading]);
+  return <AccountDigest key={key} auth={auth} onRefresh={refresh} />;
 }
 
 // Discard club choices and report data before rendering a different account.
-function AccountDigest({ auth }: { auth: ReturnType<typeof useAuth> }) {
+function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; onRefresh: () => void }) {
   const { user, isAdmin, isClubAdmin, isClubOwner, loading } = auth;
   const [searchParams, setSearchParams] = useSearchParams();
   const authorized = isAdmin || isClubOwner || isClubAdmin;
@@ -34,7 +43,6 @@ function AccountDigest({ auth }: { auth: ReturnType<typeof useAuth> }) {
   const [state, setState] = useState<OwnerDigestViewState>({ kind: "loading" });
   const [stateScope, setStateScope] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     if (loading || authorized) {
@@ -102,7 +110,7 @@ function AccountDigest({ auth }: { auth: ReturnType<typeof useAuth> }) {
     return () => {
       current = false;
     };
-  }, [clubsError, clubsLoading, revision, selectedClub, dateValid, readScope, reportDate]);
+  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate]);
 
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {
@@ -150,11 +158,11 @@ function AccountDigest({ auth }: { auth: ReturnType<typeof useAuth> }) {
           onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
           refreshing={refreshing}
           environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
-          onRefresh={() => setRevision((value) => value + 1)}
+          onRefresh={onRefresh}
         />
       )}
       {import.meta.env.VITE_ASSISTANT_OWNER === "true" && isClubOwner && user && !clubsLoading && !clubsError && selectedClub && dateValid && (
-        <OwnerSupportDay key={user.id + ":" + revision} club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
+        <OwnerSupportDay club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
       )}
     </main>
   );

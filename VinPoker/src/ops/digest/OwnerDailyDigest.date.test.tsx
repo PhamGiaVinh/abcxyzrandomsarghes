@@ -255,3 +255,44 @@ it("rechecks the same Ops user's report after renewed verification", async () =>
   await screen.findByText("Chưa có báo cáo cho ngày này");
   expect(state.read).toHaveBeenCalledTimes(2);
 });
+
+it.each(["refresh", "restore"])("primary checks club access again on %s before reading another digest", async mode => {
+  mount("primary", "2026-08-09");
+  const label = "Đối chiếu tài chính ngày này";
+  await screen.findByRole("link", { name: label });
+  const reads = state.read.mock.calls.length;
+  let release!: () => void;
+  state.clubs.mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve([]);
+  }));
+  if (mode === "refresh") {
+    fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  } else {
+    fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  }
+  expect(screen.queryByRole("link", { name: label })).toBeNull();
+  await waitFor(() => expect(state.clubs).toHaveBeenCalledTimes(2));
+  await act(async () => release());
+  await screen.findByText("Bạn không có quyền xem CLB này");
+  expect(state.read).toHaveBeenCalledTimes(reads);
+  expect(screen.queryByText("TEST A")).toBeNull();
+});
+
+it("primary preserves the requested club and day only after refreshed access succeeds", async () => {
+  mount("primary", "2026-08-09");
+  const label = "Đối chiếu tài chính ngày này";
+  await screen.findByRole("link", { name: label });
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: false }));
+  expect(state.clubs).toHaveBeenCalledTimes(1);
+  state.clubs.mockResolvedValueOnce([{ id: club, name: "TEST renamed" }]);
+  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  await screen.findByRole("link", { name: label });
+  expect(state.clubs).toHaveBeenCalledTimes(2);
+  expect(state.read).toHaveBeenCalledTimes(2);
+  expect(state.read).toHaveBeenLastCalledWith({ clubId: club, reportDate: "2026-08-09" });
+  state.clubs.mockRejectedValueOnce(new Error("offline"));
+  fireEvent(window, new PageTransitionEvent("pageshow", { persisted: true }));
+  await screen.findByText("Không tải được CLB");
+  expect(screen.queryByRole("link", { name: label })).toBeNull();
+  expect(state.read).toHaveBeenCalledTimes(2);
+});

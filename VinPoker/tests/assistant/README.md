@@ -1622,3 +1622,6 @@ Parent f93fa70be. Mixed verified/review/refunded test failed before UI change. 8
 
 ### VP-AI-07 — Close the owner support panel on denied report reads
 Parent 81850574b. Three red regressions for monthly totals, SLA queue and AI costs. Daily, period, fee, cost, budget and queue reads now discard mounted panel state on 401/403/42501. Retry starts empty. Other clubs mount separately. 89 day/period checks passed including retry and club switch, scoped tsc and Chromium 390/820/1440 D:/wt/vp-ai-deno-cache/vp-owner-TuHIOT passed. Mock RPC, no idle revocation monitor or live authorization UAT.
+
+### VP-AI-07 — Revalidate primary digest scope before refresh and persisted restore
+Parent 96210e9d6. Both refresh and simulated persisted pageshow regressions failed before the change. OwnerDailyDigest.date.test.tsx passed 23 tests then one additional targeted case for successful same-day access, ordinary pageshow and offline scope failure. Scoped owner tsc passed. jsdom fixtures only, not a physical browser cache restore, idle role monitor or production UAT.
