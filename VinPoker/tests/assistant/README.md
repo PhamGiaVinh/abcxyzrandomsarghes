@@ -646,3 +646,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / metered local FAQ selection (base 96d618c31)
 - Deno cached frozen tests: budgetSelector, localSelector and publicKnowledge 17 passed. Two grammY suites initially lacked env permission, then serverWebhook and webhook 7 passed with --allow-env. customerRuntime.ts checked via deno test --no-run --cached-only --frozen.
 - Optional server localTariff only, no default rates, no activation. Deterministic club/update ID, hold before loopback inference, verify model and token totals, round configured USD nanos per token up once to millionths. Uncertain outcomes retain hold. This is internal cost allocation, not provider invoice reconciliation. Mock transports, no live model/Telegram or combined PostgREST verification.
+
+### VP-AI-07 / cost transport and contention (base c41992f7d)
+- Deno localCost.ts checked with test --no-run --cached-only --frozen. run-local.mjs --cost-http exit 0, PG17 + PostgREST on loopback, D:/wt/vp-ai-deno-cache/vp-ai-00-Kl06ax.
+- Synthetic authenticated owner set both caps to 100 micro-USD. Two concurrent selector requests each seeking 100 produced one inference. Replay and 91 denied after 10 settled. A missing usage receipt kept 90 held. Owner HTTP report matched SQL totals and two distinct IDs. Real transport, synthetic identities and stub inference. No external traffic, live billing or production coverage.

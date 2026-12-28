@@ -156,6 +156,10 @@ try {
   } else if (process.argv[2] === "--schedule") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql
 \i tests/assistant/schedule.pg17.sql`));
+  } else if (process.argv[2] === "--cost-http") {
+    console.log(sql(String.raw`\i tests/assistant/cost-http.pg17.sql`));
+    const {httpFixture}=await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,cost:true});
   } else if (process.argv[2] === "--cost") {
     console.log(sql(String.raw`\i tests/assistant/cost.pg17.sql`));
   } else if (process.argv[2] === "--owner") {

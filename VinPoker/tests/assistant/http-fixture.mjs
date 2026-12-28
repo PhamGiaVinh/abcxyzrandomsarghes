@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp },
+  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp, cost=false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -91,7 +91,7 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
+        cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
           ? "localJourney.ts"
           : registration
           ? "localRegistration.ts"
@@ -106,10 +106,19 @@ export async function httpFixture(
         env: {
           ...env,
           FIXTURE_TOKEN: token,
-          FIXTURE_PLAYER: args.includes("--pair") || tripHelp ? player : "",
+          FIXTURE_PLAYER: args.includes("--pair") || tripHelp || cost ? player : "",
         },
         encoding: "utf8",
       });
+    if(cost){
+      const day=sql("SELECT ((clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')-interval '6 hours')::date").trim();
+      const result=runWebhook(day);
+      if(result.status!==0) throw Error((result.stderr||"cost fixture failed").replaceAll(token,"[hidden]").replaceAll(player,"[hidden]"));
+      if(sql("SELECT count(*),sum(actual),sum(reserved) FILTER(WHERE actual IS NULL) FROM public.assistant_model_calls").trim()!=="2|10|90")
+        throw Error("unexpected cost ledger");
+      console.log("PASS concurrent model reservations, replay, unknown usage and owner evidence via PostgREST");
+      return;
+    }
     if(tripHelp){
       function check(...args){
         const r=runWebhook(tripHelp,...args);
