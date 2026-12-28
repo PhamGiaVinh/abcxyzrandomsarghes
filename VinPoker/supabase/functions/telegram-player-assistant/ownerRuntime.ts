@@ -164,8 +164,7 @@ export function createOwnerRuntime(
         count(job.foodPaid) + " · Đã giao " + count(job.foodShipped) +
         " · Đã hủy " + count(job.foodCancelled),
         "Một đơn có thể qua nhiều mốc. Không cộng các mốc F&B.",
-        "CSAT: " +
-        (typeof job.csat === "number" ? job.csat + "/5" : "Chưa có điểm"),
+        ratingLine(job.csat, job.ratingCount),
         "Phiếu mở: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
         "Đóng do đổi liên kết: " +
         (job.closedForRelink == null
@@ -313,6 +312,18 @@ export function returnLines(
         }) + "%";
     }),
   ];
+}
+
+export function ratingLine(score: unknown, samples: unknown) {
+  if (samples === 0 && score === null) return "CSAT · Chưa có đánh giá";
+  if (
+    typeof samples !== "number" || !Number.isSafeInteger(samples) ||
+    samples < 1 ||
+    typeof score !== "number" || !Number.isFinite(score) || score < 1 ||
+    score > 5
+  ) return "CSAT · Chưa đủ dữ liệu";
+  return "CSAT · " + score.toLocaleString("vi-VN") + "/5 · " + samples +
+    " lượt đánh giá";
 }
 
 export function costLine(

@@ -3,6 +3,7 @@ import {
   costLine,
   createOwnerRuntime,
   effortLine,
+  ratingLine,
   reachLines,
   returnLines,
   seatLine,
@@ -260,4 +261,18 @@ Deno.test("Owner distinguishes missing, empty, held and settled cost", () => {
       "Tốn thêm ước tính · 24,5",
     )
   ) throw new Error("incorrect cost or effort");
+});
+
+Deno.test("Owner CSAT requires the matching sample size", () => {
+  if (
+    ratingLine(3.5, 2) !== "CSAT · 3,5/5 · 2 lượt đánh giá" ||
+    ratingLine(null, 0) !== "CSAT · Chưa có đánh giá" ||
+    [
+      ratingLine(null, undefined),
+      ratingLine(4, 0),
+      ratingLine(6, 1),
+      ratingLine(null, 1),
+    ]
+      .some((line) => line !== "CSAT · Chưa đủ dữ liệu")
+  ) throw Error("rating coverage");
 });

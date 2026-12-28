@@ -1081,3 +1081,10 @@ Deno ownerRuntime_test.ts 9/9, --booking-owner-http and --migration-chain (121 t
 Frozen revision only. Two calls, one reconciled at 125 USD micros and one holding 300 micros.
 No request identifiers in the message. Negative savings display extra work. Missing data,
 empty calls and settled zero remain distinct. No provider invoice check, live delivery or UAT.
+
+### Owner CSAT coverage · migration 20270129000125
+Base 2b7f8dea2 plus this change. Count ratings in the same frozen revision and
+check their rounded mean before displaying the score. No rating keys in delivery.
+PG17/PostgREST --booking-owner-http failed the new assertion before wiring, passed
+afterwards (revision 4, one rating of 4, simulated Telegram). Deno ownerRuntime_test.ts
+10/10 and --migration-chain 122 targeted migrations passed. No live sends or UAT.

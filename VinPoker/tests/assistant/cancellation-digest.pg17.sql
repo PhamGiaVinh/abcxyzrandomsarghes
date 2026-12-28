@@ -19,6 +19,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000117_assistant_link_case_costs.sql
 \i supabase/migrations/20270129000123_assistant_bundle_digest.sql
 \i supabase/migrations/20270129000124_assistant_digest_model_costs.sql
+\i supabase/migrations/20270129000125_assistant_digest_rating_count.sql
 DO $$
 DECLARE data jsonb:='{"currency":"USD","unit":"micros","calls":[]}';
  item jsonb:=jsonb_build_object('request',gen_random_uuid(),'reserved','300','actual',NULL);
@@ -89,7 +90,7 @@ BEGIN
  INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,started_at,settled_at)
  VALUES('7e8d59b2-08c2-8577-acc6-fa624a57e380',a,'concierge','local',snap.business_day,250,125,lo,lo+interval '1 second'),
  (gen_random_uuid(),a,'concierge','local',snap.business_day,300,NULL,lo,NULL);
- INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute');
+ INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute'),('987:1','rating',4,lo+interval '2 minutes');
  INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at)
  VALUES('93000000-0000-4000-8000-000000000001',actor,1,'online','seated',lo-interval '7 days');
  -- Synthetic combined outcomes. A later cancellation of an expired quote
