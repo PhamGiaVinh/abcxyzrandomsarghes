@@ -57,3 +57,4 @@ BEGIN
  IF public.assistant_owner_support(a,d+1) ? 'bookings' THEN RAISE EXCEPTION 'rewrote prior snapshot'; END IF;
 END $$;
 SELECT 'PASS room nights, ride, review, source mapping, cutoff and historical revision';
+\i tests/assistant/corrections.pg17.sql

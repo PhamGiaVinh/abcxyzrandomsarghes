@@ -242,6 +242,7 @@ const schema = z.object({
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
   activity: activity.optional(),
   revision: z.number().int().positive(),
+  correctionReason: z.enum(["late_event","reconciliation","source_fix"]).optional(),
   day: z.string(),
   timezone: z.string().min(1),
   start: stamp,
@@ -328,16 +329,27 @@ function Snapshot({ club, day }: { club: string; day: string }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load() {
+  const [historical, setHistorical] = useState(false);
+  const [reason, setReason] = useState("");
+  async function load(version?: number, correction?: string) {
     setBusy(true);
     setReport(undefined);
     setError("");
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const response = await supabase.rpc(
-        "assistant_owner_support" as never,
-        { p_club: club, p_day: day } as never,
-      );
+      const scope = { p_club: club, p_day: day };
+      const expected = report?.revision;
+      const response = correction
+        ? await supabase.rpc("assistant_correct_support_day" as never, {
+          ...scope, p_expected: expected, p_request: crypto.randomUUID(), p_reason: correction,
+        } as never)
+        : version
+        ? await supabase.rpc("assistant_support_version" as never, { ...scope, p_revision: version } as never)
+        : await supabase.rpc("assistant_owner_support" as never, scope as never);
+      if (response.error?.code === "40001") {
+        setError("Báo cáo đã thay đổi. Hãy mở lại bản mới nhất trước khi điều chỉnh.");
+        return;
+      }
       if (response.error) {
         if (response.error.code === "22023") {
           setError(
@@ -352,7 +364,10 @@ function Snapshot({ club, day }: { club: string; day: string }) {
         throw Error();
       }
       const value = schema.parse(response.data);
-      if (value.day !== day) throw Error();
+      if (value.day !== day || (version && value.revision !== version) ||
+        (correction && (!expected || value.revision !== expected + 1 || value.correctionReason !== correction))) throw Error();
+      setHistorical(Boolean(version));
+      setReason("");
       setReport(value);
     } catch {
       setError("Chưa xác minh được số liệu. Vui lòng thử lại.");
@@ -371,7 +386,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
         <button
           type="button"
           disabled={busy}
-          onClick={load}
+          onClick={() => load()}
           className="min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950"
         >
           {busy ? "Đang tải…" : "Xem báo cáo CSKH"}
@@ -380,7 +395,29 @@ function Snapshot({ club, day }: { club: string; day: string }) {
       {error && <p role="alert" className="text-amber-200">{error}</p>}
       {report && (
         <>
-          <p className="text-sm">{report.timezone} · Bản {report.revision}</p>
+          <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
+          {report.correctionReason && <p>Lý do điều chỉnh · {({
+            late_event: "Dữ liệu đến muộn", reconciliation: "Đối soát", source_fix: "Sửa dữ liệu nguồn",
+          })[report.correctionReason]}</p>}
+          <div className="flex flex-wrap gap-3">
+            {report.revision > 1 && <button type="button" className="min-h-11 underline"
+              onClick={() => load(report.revision - 1)}>Xem bản trước</button>}
+            {historical && <button type="button" className="min-h-11 underline"
+              onClick={() => load()}>Về bản mới nhất</button>}
+          </div>
+          {!historical && <details>
+            <summary className="cursor-pointer">Điều chỉnh báo cáo CSKH</summary>
+            <p className="my-2 text-sm">Tính lại từ dữ liệu nguồn trong cùng ngày vận hành. Bản cũ được giữ nguyên.</p>
+            <select aria-label="Lý do điều chỉnh" className="min-h-11 rounded bg-background px-2"
+              value={reason} onChange={e => setReason(e.target.value)}>
+              <option value="">Chọn lý do</option>
+              <option value="late_event">Dữ liệu đến muộn</option>
+              <option value="reconciliation">Đối soát</option>
+              <option value="source_fix">Sửa dữ liệu nguồn</option>
+            </select>
+            <button type="button" disabled={!reason || busy} className="min-h-11 px-3 underline disabled:opacity-50"
+              onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
+          </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
             <strong className="text-xl">
               {report.backlog} phiếu còn tồn lúc 06:00

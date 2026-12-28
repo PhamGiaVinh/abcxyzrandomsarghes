@@ -269,3 +269,28 @@ it("shows live overdue and unknown separately and clears on club switch",async()
  view.rerender(panel("b"));
  expect(screen.queryByText(/Thu ngân · 1 quá hạn/)).toBeNull();
 });
+
+it("requires a reason and preserves read-only history after correction", async () => {
+  rpc.mockResolvedValueOnce({data});
+  render(panel());
+  load();
+  fireEvent.click(await screen.findByText("Điều chỉnh báo cáo CSKH"));
+  const confirm = screen.getByText("Xác nhận tạo bản 2") as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("Lý do điều chỉnh"), {target:{value:"late_event"}});
+  const revised = {...data,revision:2,correctionReason:"late_event"};
+  rpc.mockResolvedValueOnce({data:revised});
+  fireEvent.click(confirm);
+  await screen.findByText("Lý do điều chỉnh · Dữ liệu đến muộn");
+  expect(rpc).toHaveBeenCalledWith("assistant_correct_support_day",{
+    p_club:"a",p_day:day,p_expected:1,p_reason:"late_event",p_request:expect.any(String),
+  });
+  rpc.mockResolvedValueOnce({data});
+  fireEvent.click(screen.getByText("Xem bản trước"));
+  await screen.findByText(/Bản 1 · Lịch sử/);
+  expect(screen.queryByText("Điều chỉnh báo cáo CSKH")).toBeNull();
+  expect(rpc).toHaveBeenCalledWith("assistant_support_version",{p_club:"a",p_day:day,p_revision:1});
+  rpc.mockResolvedValueOnce({data:revised});
+  fireEvent.click(screen.getByText("Về bản mới nhất"));
+  await screen.findByText("Điều chỉnh báo cáo CSKH");
+});

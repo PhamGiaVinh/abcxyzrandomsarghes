@@ -718,3 +718,8 @@ PG17 --owner vp-ai-00-3e4pqd. owner-boundaries.pg17.sql checks five synthetic wi
 - --cost vp-ai-00-EpTmj8 checks caps, overrun, per-request sources, settled sum, released holds, prior day and next month.
 - --registration-digest vp-ai-00-4GJu3f verifies one player with two registrations, bot reentry, exact movement ID, excluded late payment, booking source IDs and prior snapshot preservation.
 - Open acceptance items include group post versus private recipient reporting, V1/V2 interoperability and explicit correction revisions. Boundary assertion count alone does not close this group.
+
+### Owner CS support correction revisions
+Migration 82 and OwnerSupportDay. PG17 --registration-digest vp-ai-00-jziUhz passes owner-only correction and history, original interval despite timezone change, late event attribution, old snapshot preservation, optimistic conflict and request replay. The daily delivery unique index blocks a second automatic claim even after an unknown delivery. Check for multiple existing delivery revisions per club/day before apply. Stop on conflicts and preserve delivery evidence. No production catalog inspected.
+- Vitest OwnerSupportDay 16 passed, tsconfig.assistant-owner --noEmit passed. Local esbuild component bundle and mocked Chromium owner-ui.local.cjs passed 390/820/1440, evidence vp-owner-KcfwAr. Full Vite build deferred for low memory. No live Telegram or UAT.
+- Support revisions are separate from financial Digest V1/V2. Full trigger stack, simultaneous correction race, group vs private attribution and financial interoperability still require verification.
