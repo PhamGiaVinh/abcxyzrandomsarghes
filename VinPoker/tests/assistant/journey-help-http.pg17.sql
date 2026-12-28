@@ -80,6 +80,7 @@ SELECT 'PASS separate relinked journey transcripts, consent replay, new staff cl
 \i supabase/migrations/20270129000045_assistant_arrivals.sql
 \i supabase/migrations/20270129000049_assistant_service_cancellations.sql
 \i supabase/migrations/20270129000052_assistant_keep_journey.sql
+\i supabase/migrations/20270129000054_assistant_keep_preview.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; j uuid; ts bigint:=floor(extract(epoch FROM now()));
 BEGIN
@@ -91,6 +92,13 @@ BEGIN
  IF public.assistant_keep_journey(a,112,81,j,11,12,13,ts,'vi') THEN RAISE EXCEPTION 'pending cancellation'; END IF;
  UPDATE public.assistant_service_cancellations SET state='DECLINED',decided_by=gen_random_uuid(),decided_at=now() WHERE journey=j;
  SET LOCAL ROLE service_role;
+ IF public.assistant_keep_preview(a,112,81,j,ts) IS DISTINCT FROM 'available'
+ OR public.assistant_keep_preview(a,112,82,j,ts) IS NOT NULL
+ OR public.assistant_keep_preview(a,111,81,j,ts) IS NOT NULL
+ OR public.assistant_keep_preview(gen_random_uuid(),112,81,j,ts) IS NOT NULL
+ OR public.assistant_keep_preview(a,112,81,j,ts-400) IS NOT NULL
+ OR has_function_privilege('authenticated','public.assistant_keep_preview(uuid,bigint,bigint,uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'preview scope'; END IF;
  IF public.assistant_keep_journey(gen_random_uuid(),112,81,j,11,12,13,ts,'vi')
  OR public.assistant_keep_journey(a,112,82,j,11,12,13,ts,'vi')
  OR public.assistant_keep_journey(a,112,81,j,11,12,13,ts-400,'vi')

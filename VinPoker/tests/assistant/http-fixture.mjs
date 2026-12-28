@@ -140,6 +140,13 @@ export async function httpFixture(
           (SELECT count(*) FROM public.fnb_orders),
           (SELECT count(*) FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id WHERE t.name='Next Event'),
           (SELECT sum(reserved) FROM public.assistant_inventory)`).trim()!=="1|1|1|0") throw Error("combined keep conservation");
+        sql(String.raw`\i tests/assistant/keep-pending.pg17.sql`);
+        const [partial, order]=sql("SELECT j.id,o->>'id' FROM public.assistant_journeys j CROSS JOIN LATERAL jsonb_array_elements(j.result->'orders') o WHERE request_id=601 AND o->>'kind'='room'").trim().split("|");
+        check("--pending-keep",partial,order);
+        if(sql(`SELECT x.state, k.journey IS NULL, (SELECT sum(reserved) FROM public.assistant_inventory)
+          FROM public.assistant_service_cancellations x LEFT JOIN public.assistant_journey_keeps k USING(journey)
+          JOIN public.assistant_journeys j ON j.id=x.journey WHERE j.request_id=601`).trim()!=="REQUESTED|t|1")throw Error("pending choice changed data");
+        console.log("PASS pending room hides keep prompt, rejects stale callback, retains inventory");
         console.log("PASS combined keep after ride loss, registration and meal preserved once");
         return;
       }

@@ -553,3 +553,8 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 - run-local.mjs --keep-bundle-http, local PG17 and PostgREST, intercepted grammY. D:/wt/vp-ai-deno-cache/vp-ai-00-jd39wM verified the initial choice. Final run vp-ai-00-EubNzy verified the saved choice via /bundle and /journey in a new bot process, keeping /triphelp available.
 - Seat at event A, pending registration at event B and a 40000 VND meal, ride capacity lost after preview. Verified premature choice rejected, partial bundle vs service needing review, replay, unchanged receipt, one registration at B, one F&B order, one choice, zero reserved inventory.
 - Five Deno tests passed across booking, bundle, journey and journeyHelp. localFood typechecked. Synthetic F&B guest writer, no live delivery, no production or device UAT. Pending cancellation suppression in the new display still needs a dedicated integration case.
+
+### VP-AI-05 | Keep prompt eligibility (base 7b6feb1a0, migration 54)
+- PG17 + PostgREST and intercepted grammY. --journey-help-http (D:/wt/vp-ai-deno-cache/vp-ai-00-RLUtiT) checked service-only preview, wrong bot/chat/club, expired command, post-decline access and concurrent keep.
+- --keep-bundle-http (vp-ai-00-FqXnlM) checked duplicate command after restart and a separate live room plus unavailable ride. Opened keep before requesting cancellation. Verified pending receipt, no new keep keyboard, old callback rejected, one room still reserved, REQUESTED persisted and no keep decision for that journey.
+- Deno localFood and localJourneyHelp typechecked, journeyHelp_test passed. Local synthetic data only. No production migration, live Telegram, device UAT or financial release.

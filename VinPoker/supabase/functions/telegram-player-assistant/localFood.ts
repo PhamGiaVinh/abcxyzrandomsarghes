@@ -58,8 +58,50 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
+if (Deno.args[0] === "--pending-keep") {
+  const [, id, order] = Deno.args;
+  const command = (n: number, text: string) =>
+    send(n, { message: { ...message, message_id: n, text } });
+  const button = (n: number) => ({
+    callback_query: {
+      from,
+      id: String(n),
+      data: rows[0][0].callback_data,
+      message: {
+        chat,
+        date,
+        from: { id: 111, is_bot: true },
+        message_id: n,
+        text,
+        reply_markup: { inline_keyboard: rows },
+      },
+    },
+  });
+  await command(602, "/tripkeep " + id);
+  const old = button(603);
+  if (!old.callback_query.data.startsWith("keep:")) {
+    throw Error("missing original choice");
+  }
+  await command(604, "/cancelservice " + order);
+  await send(606, button(605));
+  await command(607, "/journey " + id);
+  if (
+    !text.includes("Ch\u1edd CLB") || text.includes("/tripkeep") ||
+    !text.includes("/triphelp " + id) || !text.includes("500 VND")
+  ) throw Error("pending read");
+  rows = [];
+  await command(608, "/tripkeep " + id);
+  if (text !== "/journey " + id || rows.length) throw Error("pending prompt");
+  await send(609, old);
+  if (!text.includes("Ch\u01b0a x\u00e1c minh")) throw Error("stale callback");
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--kept") {
   const id = Deno.args[1];
+  await send(516, { message: { ...message, text: "/tripkeep " + id } });
+  if (!text.includes("ghi nh\u1eadn") || rows.length) {
+    throw Error("duplicate prompt");
+  }
   for (const cmd of ["/bundle ", "/journey "]) {
     await send(cmd === "/bundle " ? 514 : 515, {
       message: { ...message, text: cmd + id },

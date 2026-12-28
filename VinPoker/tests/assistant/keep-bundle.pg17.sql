@@ -1,5 +1,6 @@
 \i supabase/migrations/20270129000052_assistant_keep_journey.sql
 \i supabase/migrations/20270129000053_assistant_keep_projection.sql
+\i supabase/migrations/20270129000054_assistant_keep_preview.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; tour uuid:=gen_random_uuid();
  slot uuid:=gen_random_uuid(); ref text; j uuid; reg uuid; meal uuid; result jsonb;

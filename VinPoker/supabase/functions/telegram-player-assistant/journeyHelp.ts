@@ -107,6 +107,33 @@ export function bindJourneyHelp(
       return;
     }
     const labels = keep ? keepCopy[language(m.from.language_code || "vi")] : c;
+    if (keep) {
+      let state: unknown;
+      try {
+        const r = await request("/rest/v1/rpc/assistant_keep_preview", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: club,
+            p_bot: bot.botInfo.id,
+            p_chat: m.chat.id,
+            p_journey: id,
+            p_sent: m.date,
+          }),
+        });
+        if (r.ok) state = await r.json();
+      } catch { /* no prompt without server confirmation */ }
+      if (state !== "available") {
+        const reply = state === "recorded"
+          ? labels[2]
+          : state === "unavailable"
+          ? "/journey " + id
+          : c[3];
+        await ctx.reply(reply, { protect_content: true });
+        return;
+      }
+    }
     await ctx.reply(labels[0] + "\n" + id, {
       protect_content: true,
       reply_markup: {
