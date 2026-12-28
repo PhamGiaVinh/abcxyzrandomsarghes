@@ -1,6 +1,8 @@
 \i supabase/migrations/20270129000025_assistant_journey.sql
 \i supabase/migrations/20270129000034_assistant_bundle.sql
 \i supabase/migrations/20270129000035_assistant_bundle_selection.sql
+\i supabase/migrations/20270129000036_assistant_bundle_food_validation.sql
+\i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

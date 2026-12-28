@@ -375,3 +375,16 @@ and separate order from preceding standalone test. Deno 11 cases including
 simulated reentry + food, altered preview, flag change and response loss.
 Intercepted Telegram, synthetic guest writer. No live provider, combined
 Cashier reentry runtime proof, production activation or device UAT.
+
+### VP-AI-05 / reentry and destination regression
+Base 5b1b00ce7, migrations 36-37. LocalAppData/Temp PG17 --reentry
+vp-ai-00-nxWl4a reproduced stale meal preview after bust. vp-ai-00-5i6Jy7
+exposed uniq_test_active_reg in disposableDb.fixture.sql (confirmed prior
+registration). The constraint remains intact. vp-ai-00-Ig6XNk passed both
+the isolated reentry + room success case without an active registration
+and the conflict case with the previous confirmed row. Conflict is review,
+no extra registration or stale meal, one room. Cashier 115 function body,
+synthetic closure only. No claim of production catalog compatibility.
+--food-http vp-ai-00-SYNre1 passed corrected meal + room, lost response,
+closed session and receipt redaction on local PostgREST, synthetic F&B
+writer and intercepted Telegram. No live channels or production changes.

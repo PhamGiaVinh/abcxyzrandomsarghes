@@ -121,9 +121,12 @@ export async function httpFixture(
       const row=sql("SELECT q.id, o.subtotal_vnd, o.guest_seat, o.status FROM public.assistant_fnb_quotes q JOIN public.fnb_orders o ON o.id=q.order_id;").trim();
       if(row!==id+"|40000|4|pending")throw Error("receipt mismatch");
       const journeyId=check(food,"--bundle");
+      if(!/^[a-f0-9-]{36}$/.test(journeyId))throw Error("invalid journey ID");
       if(sql("SELECT b.journey,b.result->>'status',i.reserved FROM public.assistant_bundles b CROSS JOIN public.assistant_inventory i;").trim()!==journeyId+"|CONFIRMED|1") throw Error("bundle state");
       sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL;");
       check("--closed",id);
+      const safe=sql("SET ROLE service_role; SELECT (r#>>'{result,status}')='CONFIRMED' AND NOT ((r#>'{preview,food}') ?| ARRAY['seatNumber','tableNumber']) FROM public.assistant_bundle_status('92000000-0000-4000-8000-000000000001',111,81,'"+journeyId+"') r;").trim();
+      if(safe!=="t")throw Error("closed bundle disclosed old seat");
       if(sql("SELECT count(*) FROM public.fnb_orders;").trim()!=="2")throw Error("duplicate");
       console.log("PASS food quote, concurrent confirmation, private recovery after restart and closed session");
       return;
