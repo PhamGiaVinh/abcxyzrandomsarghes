@@ -187,6 +187,71 @@ BEGIN
  IF public.assistant_ticket(cid,111,81,ref,sent) IS DISTINCT FROM r
  OR public.assistant_ticket(cid,111,82,ref,sent) IS NOT NULL
  THEN RAISE EXCEPTION 'linked ticket mismatch'; END IF;
+ IF via_bot THEN
+   DECLARE
+     second_reg uuid; second_ref text; intent jsonb; intent_result jsonb; prior jsonb; cur record;
+   BEGIN
+     IF public.assistant_reentry_quote(cid,111,81,tour,102,sent) IS NOT NULL
+       THEN RAISE EXCEPTION 'active reentry'; END IF;
+     RESET ROLE;
+     SELECT revision,control_epoch INTO STRICT cur FROM public.table_sessions WHERE id=dst.table_session_id;
+     PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+     PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+     SET LOCAL ROLE authenticated;
+     r:=public.floor_bust_player_v3(src.entry_id,cur.revision,cur.control_epoch,20000,gen_random_uuid(),'AI reentry TEST');
+     IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'bust %',r; END IF;
+     RESET ROLE;
+     PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+     SET LOCAL ROLE service_role;
+     q:=public.assistant_reentry_quote(cid,111,81,tour,103,sent);
+     IF q->>'total' IS DISTINCT FROM '100000' THEN RAISE EXCEPTION 'reentry quote %',q; END IF;
+     IF public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid) IS NOT NULL
+       THEN RAISE EXCEPTION 'first registration accepted reentry'; END IF;
+     r:=public.assistant_reentry_confirm(cid,111,81,(q->>'id')::uuid);
+     IF r->>'status' IS DISTINCT FROM 'pending' OR r IS DISTINCT FROM public.assistant_reentry_confirm(cid,111,81,(q->>'id')::uuid)
+       THEN RAISE EXCEPTION 'reentry confirmation %',r; END IF;
+     second_ref:=upper(r->>'reference');
+     RESET ROLE;
+     SELECT id INTO STRICT second_reg FROM public.tournament_registrations
+       WHERE source_entry_id=src.entry_id AND player_id=guest AND upper(reference_code)=second_ref;
+     IF second_ref=ref THEN RAISE EXCEPTION 'reference reused'; END IF;
+     PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+     SET LOCAL ROLE authenticated;
+     intent:=jsonb_build_object('actor_id',staff,'club_id',cid,'tournament_id',tour,
+       'registration_id',second_reg,'amount',100000,'request_id',gen_random_uuid());
+     r:=public.resolve_cashier_cash_buyin_intent_v1(intent,'record');
+     IF r#>>'{result,entry_no}' IS DISTINCT FROM '2' OR r#>>'{result,seating_state}' IS DISTINCT FROM 'seated'
+       OR r IS DISTINCT FROM public.resolve_cashier_cash_buyin_intent_v1(intent,'record')
+       THEN RAISE EXCEPTION 'reentry payment %',r; END IF;
+     intent_result:=r->'result';
+     RESET ROLE;
+     IF (SELECT count(*) FROM public.cashier_buyin_movements WHERE registration_id=second_reg)<>1
+       OR (SELECT count(*) FROM public.tournament_seats WHERE tournament_id=tour AND is_active)<>1
+       THEN RAISE EXCEPTION 'reentry duplication'; END IF;
+     PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+     SET LOCAL ROLE service_role;
+     r:=public.assistant_reentry_confirm(cid,111,81,(q->>'id')::uuid);
+     IF upper(r->>'reference') IS DISTINCT FROM second_ref OR r->>'status' IS DISTINCT FROM 'confirmed'
+       OR public.assistant_reentry_quote(cid,111,81,tour,104,sent) IS NOT NULL
+       THEN RAISE EXCEPTION 'replay after payment %',r; END IF;
+     prior:=public.assistant_ticket(cid,111,81,ref,sent);
+     r:=public.assistant_ticket(cid,111,81,second_ref,sent);
+     IF prior IS NULL OR prior ?| ARRAY['tableNumber','seatNumber'] OR prior->>'reentry' IS DISTINCT FROM 'false'
+       OR (r @> '{"reentry":true,"payment":"confirmed","collection":"matched","seat":"current"}') IS NOT TRUE
+       THEN RAISE EXCEPTION 'reentry tickets % %',prior,r; END IF;
+     RESET ROLE;
+     IF NOT EXISTS(SELECT FROM public.tournament_seats s JOIN public.tournament_tables t ON t.id=s.tournament_table_id
+       WHERE s.is_active AND s.entry_id=(intent_result->>'entry_id')::uuid AND s.player_id=guest
+       AND t.table_number=(r->>'tableNumber')::integer AND s.seat_number=(r->>'seatNumber')::integer)
+       THEN RAISE EXCEPTION 'wrong second seat'; END IF;
+     IF (SELECT count(*) FROM public.tournament_registrations WHERE tournament_id=tour)<>2
+       OR (SELECT count(*) FROM public.cashier_buyin_movements WHERE tournament_id=tour)<>2
+       OR NOT EXISTS(SELECT FROM public.tournament_entries WHERE id=src.entry_id AND status='busted' AND current_stack=0)
+       THEN RAISE EXCEPTION 'replay changed first entry or duplicated payment'; END IF;
+     PERFORM set_config('fixture.reentry','verified',true);
+   END;
+ END IF;
 END $$;
+SELECT 'PASS native reentry, replay and current seat' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
 SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket';
