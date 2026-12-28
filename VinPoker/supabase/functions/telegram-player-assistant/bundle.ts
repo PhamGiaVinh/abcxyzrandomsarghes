@@ -263,10 +263,11 @@ export function bindBundle(
       if (!extra.length && uuid.test(arg)) {
         const state = await rpc("status", m.chat.id, { p_journey: arg });
         if (!state || state.preview?.id !== arg) throw Error();
+        if (!allowed(state.preview, flags)) return;
         text = state.result
           ? resultText(state.preview, state.result, code)
           : summary(state.preview, code);
-        if (!state.result && allowed(state.preview, flags)) {
+        if (!state.result) {
           button = "bundle:" + arg;
         }
       } else if (
@@ -298,6 +299,7 @@ export function bindBundle(
     } catch {
       text = w[2];
     }
+    if (!available(flags)) return;
     await ctx.reply(text, {
       protect_content: true,
       reply_markup: button
@@ -327,18 +329,21 @@ export function bindBundle(
     if (!available(flags)) return;
     const code = q.from.language_code || "vi", args = { p_journey: id };
     let text;
+    let offer: Offer | undefined;
     try {
       const state = await rpc("status", m.chat.id, args);
-      if (state?.preview?.id !== id || !allowed(state.preview, flags)) {
-        throw Error();
-      }
+      if (state?.preview?.id !== id) throw Error();
+      offer = state.preview;
+      if (!offer || !allowed(offer, flags)) return;
       if (!state.result && summary(state.preview, code) !== m.text) {
         throw Error();
       }
       const outcome = state.result ??
         await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
-      text = resultText(state.preview, outcome, code);
+      if (!allowed(offer, flags)) return;
+      text = resultText(offer, outcome, code);
     } catch {
+      if (!available(flags) || (offer && !allowed(offer, flags))) return;
       await ctx.reply(words[language(code)][2] + "\n/bundle " + id, {
         protect_content: true,
       });

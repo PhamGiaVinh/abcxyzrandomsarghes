@@ -31,6 +31,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     slots: [s],
     status: s.kind === "room" ? "CONFIRMED" : "NEEDS_REVIEW",
   }));
+  let stop = false;
   let enabled = false,
     bad = true,
     update = 1,
@@ -71,6 +72,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       );
     }
     if (op === "confirm" && b.p_journey === id) {
+      if (stop) enabled = false;
       return Promise.reject(Error("lost"));
     }
     if (op === "status" && b.p_journey === id) {
@@ -123,11 +125,17 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(2);
   if (!text.includes("3 VND") || !text.includes(id)) throw Error("preview");
   await click(0, { ...from, id: 82 });
+  stop = true;
+  const before = text;
+  await click(0);
+  if (enabled || text !== before) throw Error("booking sent after disable");
+  enabled = true;
+  stop = false;
   await click(0);
   if (String(text) !== "/journey " + id) throw Error("recovery");
   await send({ message: { ...message, text } });
   if (
     !text.includes("1 VND") || !text.includes(orders[1].id) ||
-    calls.join() !== "options,quote,quote,confirm,status"
+    calls.join() !== "options,quote,quote,confirm,confirm,status"
   ) throw Error("receipt " + calls.join());
 });

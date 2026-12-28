@@ -58,7 +58,7 @@ export function bindMenu(
         if (r.ok) text = foodStatus(await r.json(), code);
       } catch { /* keep the uncertainty message */ }
     }
-    await ctx.reply(text, { protect_content: true });
+    if (enabled()) await ctx.reply(text, { protect_content: true });
   });
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message, [cmd, ref, ...extra] = m.text.trim().split(/\s+/);
@@ -117,11 +117,14 @@ export function bindMenu(
         );
       }
     } catch {
-      await reply(c[2]);
+      if (enabled()) await reply(c[2]);
       return;
     }
+    if (!enabled()) return;
     if (!orders()) {
-      while (lines.length) await reply(lines.splice(0, 15).join("\n"));
+      while (lines.length && enabled()) {
+        await reply(lines.splice(0, 15).join("\n"));
+      }
       return;
     }
     if (ids.some((id) => !uuid.test(id)) || new Set(ids).size !== ids.length) {
@@ -130,7 +133,7 @@ export function bindMenu(
     }
     const header = lines.shift()!;
     const words = food[language(m.from.language_code || "vi")];
-    while (ids.length) {
+    while (ids.length && enabled() && orders()) {
       const page = ids.splice(0, 12);
       const rows = page.map((id, i) => buttons(id, 0, i + 1));
       rows.push([{ text: words[0], callback_data: "food_q:" + ref }]);
@@ -221,6 +224,7 @@ export function bindMenu(
           ([menu_item_id, qty]) => ({ menu_item_id, qty }),
         ),
       }).catch(() => null);
+      if (!enabled() || !orders()) return;
       const lines: string[] = [];
       let total = 0;
       if (
@@ -275,6 +279,7 @@ export function bindMenu(
       );
     } else if (op === "food_ok" && uuid.test(id)) {
       const v = await rpc("confirm", { p_quote: id }).catch(() => null);
+      if (!enabled() || !orders()) return;
       if (
         v?.status === "BUNDLED" && typeof v.id === "string" && uuid.test(v.id)
       ) {

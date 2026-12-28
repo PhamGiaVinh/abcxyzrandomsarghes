@@ -164,9 +164,10 @@ export function bindBooking(
       });
       rows.push([{ text: c[1], callback_data: "jb_quote" }]);
     } catch {
-      await ctx.reply(c[4], { protect_content: true });
+      if (enabled()) await ctx.reply(c[4], { protect_content: true });
       return;
     }
+    if (!enabled()) return;
     await ctx.reply(
       [c[0], ...rows.slice(0, -1).map((row) => row[0].text.slice(2))].join(
         "\n",
@@ -220,9 +221,10 @@ export function bindBooking(
           c,
         );
       } catch {
-        await ctx.reply(c[4], { protect_content: true });
+        if (enabled()) await ctx.reply(c[4], { protect_content: true });
         return;
       }
+      if (!enabled()) return;
       await ctx.editMessageText(offer.text, {
         reply_markup: offer.reply_markup,
       });
@@ -236,6 +238,7 @@ export function bindBooking(
     }).catch(
       () => null,
     );
+    if (!enabled()) return;
     if (result?.id === id && result.status === "BUNDLED") {
       await ctx.reply("/bundle " + id, { protect_content: true });
       return;

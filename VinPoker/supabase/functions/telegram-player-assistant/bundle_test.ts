@@ -51,6 +51,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       lines: [{ name: "Tea", qty: 2, price: 20000 }],
     },
   };
+  let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
   let markup = { inline_keyboard: [] as { callback_data: string }[][] };
   bot.api.config.use((_prev, _method, payload) => {
@@ -104,6 +105,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       },
       food: { status: "NEEDS_REVIEW" },
     };
+    if (stop) enabled = false;
     return Promise.reject(Error("lost"));
   });
   let update = 0;
@@ -170,6 +172,16 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     throw Error("expired lookup");
   }
   result = null;
+  stop = true;
+  text = "";
+  await send({ callback_query: cb });
+  if (enabled || text) throw Error("bundle sent after disable");
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (text.includes("REENTRY-") || text.includes(room.id)) {
+    throw Error("disabled component receipt");
+  }
+  enabled = true;
+  stop = false;
   await send({ callback_query: cb });
   if (!text.includes("/bundle " + id)) throw Error("recovery");
   await send({ message: { ...message, text: "/bundle " + id } });

@@ -167,7 +167,7 @@ export function bindJourney(
         m.from.language_code,
       );
     }
-    while (lines.length) {
+    while (lines.length && enabled()) {
       await ctx.reply(lines.splice(0, 9).join("\n"), {
         protect_content: true,
       });

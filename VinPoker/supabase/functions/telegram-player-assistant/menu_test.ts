@@ -27,6 +27,7 @@ Deno.test("menu requires private player, enabled channel and verified seat", asy
     replies.push(p.text);
     return Promise.resolve({ ok: true, result: true }) as never;
   });
+
   const handle = createServerWebhook({
     bot,
     clubId: "a",
@@ -111,12 +112,13 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
   });
+  let active = true, stop = false;
   const handle = createServerWebhook({
     bot,
     clubId: "a",
     secret: "fixture",
     menuEnabled: () => true,
-    foodOrdersEnabled: () => true,
+    foodOrdersEnabled: () => active,
   }, (path, init) => {
     const p = JSON.parse(String(init.body)), op = path.split("_").at(-1)!;
     calls.push(op);
@@ -148,6 +150,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
       }));
     }
     if (op === "confirm" && p.p_quote === id) {
+      if (stop) active = false;
       if (lost) return Promise.reject(Error("lost"));
       return Promise.resolve(
         Response.json({ order, quote: id, method: "cash", total: 40000 }),
@@ -198,9 +201,16 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     throw Error("lost");
   }
   lost = false;
+  stop = true;
+  const before = text;
+  await click(0, 0);
+  if (active || text !== before) throw Error("food sent after disable");
+  active = true;
+  stop = false;
   await click(0, 0);
   if (
-    !text.includes(order) || calls.join() !== "menu,quote,quote,confirm,confirm"
+    !text.includes(order) ||
+    calls.join() !== "menu,quote,quote,confirm,confirm,confirm"
   ) throw Error("confirm");
 });
 import { foodStatus } from "./menu.ts";

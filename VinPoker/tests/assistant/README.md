@@ -1128,3 +1128,15 @@ and during confirmation. PG17/PostgREST --trip-switch-http passed after the chan
 at D:/wt/vp-ai-deno-cache/vp-ai-00-DdaPAT. Real database, synthetic Telegram.
 No atomicity between database commit and external delivery. Revocation after
 the last server check cannot retract a message in transit. No live sends or UAT.
+
+### Service shutdown during callbacks · base 4f619929f
+Three new checks failed before the fix. Deno booking, bundle, menu and journey
+tests passed 7/7 after the fix. Simulated tool stops during room/ride and F&B
+confirmation and after a partial bundle write. Suppress late replies and prevent
+bundle lookup exposing a disabled component. Re-enable and recover the receipt.
+Standalone read-only menu and food status remain under the menu control.
+Local PG17/PostgREST with intercepted Telegram passed --trip-loss-http
+(D:/flutter_cache/tmp/vp-ai-00-RP8Xl2) and --service-http
+(C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-F3w1V9). These verify recovery,
+replacement, duplicate confirmation and seat changes, not a live flag rollout.
+No cancellation of committed orders, external delivery or production UAT.
