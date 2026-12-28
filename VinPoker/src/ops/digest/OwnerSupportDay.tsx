@@ -1,3 +1,4 @@
+import {Timing,timingSchema} from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
 import Costs from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
@@ -249,7 +250,7 @@ const schema = z.object({
   assigned: count,
   opened: count,
   closed: count,
-  closedForRelink: ids.optional(), verifiedCases: z.record(ids.element,events.element).optional(),
+  timing: timingSchema.optional(), closedForRelink: ids.optional(), verifiedCases: z.record(ids.element,events.element).optional(),
   uncertainStaff: count,
   backlog: count,
   oldestWaitingSeconds: count.nullable(),
@@ -261,6 +262,13 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.timing || (() => {
+    const removed = new Set(r.closedForRelink ?? []);
+    const opened = new Set(r.sources.opened.filter(id=>!removed.has(id)));
+    const closed = new Set(r.sources.closed.filter(id=>!removed.has(id)));
+    return r.timing.cases.length===new Set([...opened,...closed]).size &&
+      r.timing.cases.every(c=>opened.has(c.id)===c.opened && closed.has(c.id)===c.closed);
+  })()) &&
   (!r.verifiedCases || (r.feedback && (() => {
     const confirmed = new Set(r.feedback!.resolved);
     const values = Object.values(r.verifiedCases);
@@ -480,6 +488,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                 new Set(report.faqReview.flatMap(row => row.events)).size}</p>
             </section>
           )}
+          {report.timing && <Timing value={report.timing} />}
           {report.verifiedCases && <details>
             <summary className="cursor-pointer py-2">Phiếu AI được khách xác nhận đủ điều kiện đo · {Object.keys(report.verifiedCases).length}</summary>
             <p>Chỉ tính câu trả lời có một nguồn, được xác nhận trong ngày. Loại các xác nhận chồng thời gian và trường hợp chuyển nhân viên trước giờ chốt.</p>

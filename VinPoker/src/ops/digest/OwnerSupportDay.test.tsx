@@ -245,3 +245,16 @@ it("distinguishes answered, confirmed and rated invitations",async()=>{
  expect(screen.getByText(/Trả lời câu hỏi giải quyết · 2\/3/)).toBeTruthy();
  expect(screen.getByText(/Đã chấm sao · 1\/3/)).toBeTruthy();
 });
+it("shows measured coverage and rejects an unsupported first response",async()=>{
+ const timing={take:0,reply:null,close:null,cases:[{id,opened:true,closed:false,take_id:"1",
+  request_id:null,take_seconds:0,reply_seconds:null,close_seconds:null}]};
+ const item={...data,opened:1,sources:{...data.sources,opened:[id]},timing};
+ rpc.mockResolvedValueOnce({data:item}).mockResolvedValueOnce({data:{...item,timing:{...timing,reply:0}}});
+ const view=render(panel());
+ load();
+ await screen.findByText(/nhân viên nhận phiếu · 0 giây · 1\/1/);
+ expect(screen.getByText(/phản hồi đầu có biên nhận · Chưa có dữ liệu · 0\/1/)).toBeTruthy();
+ view.rerender(panel("b"));
+ load();
+ await screen.findByRole("alert");
+});

@@ -10,6 +10,7 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
 \i supabase/migrations/20270129000069_assistant_faq_review.sql
 \i supabase/migrations/20270129000075_assistant_feedback_invitation.sql
 \i supabase/migrations/20270129000076_assistant_invitation_cohort.sql
+\i supabase/migrations/20270129000077_assistant_timing.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -48,6 +49,8 @@ BEGIN
  PERFORM public.assistant_owner_support(a,current_date+1);
  RAISE EXCEPTION 'future'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.assistant_owner_support(a,d);
+ IF (r#>>'{timing,take}')::numeric IS DISTINCT FROM 3600 OR (r#>>'{timing,close}')::numeric IS DISTINCT FROM 93600
+ OR r#>'{timing,reply}' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'timing cutoff'; END IF;
  IF r#>'{invitations,unknown}' IS DISTINCT FROM '["882:1"]'::jsonb OR r#>'{invitations,sent}' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'legacy denominator'; END IF;
  IF r->'quality' IS DISTINCT FROM '{"vi":{"answers":1,"offers":1,"clarifications":0,"resolved":1,"unresolved":0,"medianMs":2500,"timed":2,"events":["882:1","882:2"]}}'::jsonb THEN RAISE EXCEPTION 'quality scope or timing'; END IF;
  IF r->'feedback' IS DISTINCT FROM '{"resolved":["882:1"],"unresolved":[],"ratings":{"882:1":4},"csat":4}'::jsonb THEN RAISE EXCEPTION 'feedback'; END IF;
@@ -115,3 +118,22 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS invitation receipt cohort, independent ratings and resolution, cutoff and legacy exclusion';
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
+ t timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'; r jsonb; ticket uuid; receipt uuid:=gen_random_uuid();
+BEGIN
+ UPDATE public.assistant_support_cases SET opened_at=t WHERE decision_key='422:2' RETURNING id INTO STRICT ticket;
+ INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
+ SELECT gen_random_uuid(),ticket,gen_random_uuid(),t,'accepted',t+interval '1 day',2;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ IF public.assistant_owner_support(a,d)#>'{timing,reply}' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'cutoff'; END IF;
+ UPDATE public.assistant_support_cases SET opened_at=t+interval '1 day' WHERE id=ticket;
+ INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
+ SELECT receipt,ticket,gen_random_uuid(),t+interval '1 day','accepted',t+interval '1 day 61 seconds',3;
+ r:=public.assistant_owner_support(a,d+1);
+ IF (r#>>'{timing,reply}')::numeric IS DISTINCT FROM 61 OR r#>>'{timing,cases,0,request_id}' IS DISTINCT FROM receipt::text
+ THEN RAISE EXCEPTION 'reply attribution'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS timing cohort, cutoff and accepted staff receipt';

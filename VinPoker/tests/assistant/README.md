@@ -666,3 +666,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / survey invitation receipts (base 549f40aa2)
 - Deploy migration 75 before updated worker, then 76 for new snapshots. --http PG17/PostgREST vp-ai-00-ntNqI7 verified two-club worker invitation attribution with synthetic Telegram. --owner vp-ai-00-kPCTPp verified prior queue day, late votes, independent resolution/rating, legacy exclusion. Both exit 0 under D:/wt/vp-ai-deno-cache.
 - Deno replyWorker 6 passed. OwnerSupportDay Vitest 13 passed, tsconfig.assistant-owner.json --noEmit exit 0 after explicit props. Per accepted invitation through cutoff, not distinct customers or cases. No production deployment or browser UAT.
+
+### VP-AI-07 / elapsed handoff times (base 21302de4d)
+- Migration 20270129000077. PG17 isolated --owner D:/wt/vp-ai-deno-cache/vp-ai-00-uHhGIc exit 0. First take despite subsequent return, prior-day case closed after 26 hours, accepted receipt at 61s, cutoff exclusion. Relinks use the snapshot exclusion list; fixture lacks the separate relink trigger.
+- OwnerSupportDay Vitest 14 passed and tsconfig.assistant-owner.json --noEmit exit 0. Shows elapsed medians with source IDs and measured coverage. Opened cohort for pickup/first staff receipt, closed cohort for closure. No service-hours SLA, real customer delivery or browser UAT proven.
