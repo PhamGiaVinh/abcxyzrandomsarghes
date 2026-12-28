@@ -42,6 +42,8 @@ async function run() {
                 start:"2026-08-10T06:00:00+07:00",endExclusive:"2026-08-11T06:00:00+07:00",
                 opened:0,closed:0,waiting:0,assigned:0,backlog:0,
                 sources:{opened:[],closed:[],waiting:[],assigned:[]},
+                invitations:{sent:["111:81","111:82"],confirmed:[],unresolved:["111:81"],
+                  rated:["111:81","111:82"],unknown:["111:83"]},
                 feedback:{resolved:[],unresolved:["111:81"],ratings:{"111:81":1,"111:82":4},csat:2.5}}};
             }},useOpsAuth=useAuth,useOpsWorkspace=()=>({selectedClubId:id}),
             useOpsCapabilities=()=>({moduleClubIds:()=>[id],clubs:[{id,name:"CLB thử nghiệm A"}],
@@ -71,8 +73,12 @@ async function run() {
       if (route === "/ops") {
         await page.getByText("Xem báo cáo CSKH").click();
         await page.getByText("CSAT 2,5/5 · 2 lượt chấm").waitFor();
+        await page.getByText("Chưa trả lời về kết quả · 1/2 · 50%").waitFor();
+        await page.getByText("Đối chiếu 2 lời mời · 1 tin thiếu bằng chứng").click();
+        await page.getByText("111:83 · Chưa xác minh lời mời").waitFor();
+        await page.getByText("111:82 · Chưa trả lời · Đã chấm sao").waitFor();
         await page.getByText("1 sao · 1 lượt").click();
-        await page.getByText("111:81 · Chưa giải quyết").waitFor();
+        await page.getByText("111:81 · Chưa giải quyết", { exact: true }).waitFor();
       }
       await page.goto(origin + "/away");
       await page.evaluate(() => history.back());

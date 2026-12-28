@@ -1634,3 +1634,6 @@ Parent be1a7d3fc. The Ops route retained both markers at persisted pageshow befo
 
 ### VP-AI-07 — Trace customer satisfaction by star rating
 Parent fc14589ee. Ops lacked the CSAT label before the change. Shared rating groups display the server score, rating count and response IDs. Same-day resolution is independent of rating. OwnerDailyDigest.date and OwnerSupportDay 107/107 plus scoped digest tsc passed. Primary Chromium owner-ui.local.cjs vp-owner-Bz1SDm and owner-restore.local.cjs 390/820/1440 passed. The latter opened an Ops one-star unresolved response and checked history restore without the old reference. Mock RPC and identity, no production UAT.
+
+### VP-AI-07 — Invitation response coverage for both Owner routes
+Parent d55a2508f. Ops omitted the invitation cohort before the change. Shared validated sources now split confirmed, unresolved and unanswered responses over sent invitations, excluding unknown deliveries. Stars remain independent. OwnerDailyDigest.date and OwnerSupportDay 107/107 plus tsconfig.owner-digest passed. Chromium owner-ui.local.cjs vp-owner-RxaW6m and owner-restore.local.cjs at 390/820/1440 passed including Ops rating without decision and unverified delivery. Mock RPC and identity only, no production or UAT.

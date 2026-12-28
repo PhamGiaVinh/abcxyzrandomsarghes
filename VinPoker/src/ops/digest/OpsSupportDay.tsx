@@ -1,3 +1,4 @@
+import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
@@ -26,6 +27,7 @@ const snapshot = z.object({
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
   modelCosts:z.unknown().optional(),
   bundles:z.unknown().optional(),
+  invitations: invitationSchema.optional(),
   feedback:feedbackSchema.optional(),
   verifiedCases:z.record(ids.element,events.element).optional(),
   closedForRelink:ids.optional(),
@@ -83,6 +85,7 @@ function Report({club,day}:Props) {
         <summary className="cursor-pointer py-3"><strong className="float-right pl-2 tabular-nums">{refs?.length ?? "—"}</strong><span>{label}</span></summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
+      <Invitations value={report.invitations} />
       <CustomerRatings feedback={report.feedback} />
       <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
       <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
