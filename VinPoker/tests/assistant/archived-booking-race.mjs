@@ -39,6 +39,45 @@ export async function archivedBookingRace({sql,env,password,port}) {
   const reviewId=result.services.orders.find(o=>o.kind==="ride").id;
   const rideId=a.read().orders[0].id;
   assert.equal(new Set([roomId,reviewId,rideId]).size,3);
+  const timestamp=sql("SELECT floor(extract(epoch FROM now()))::bigint");
+  const decision=(action,chat,offer,update)=>service+
+    `SELECT to_json(public.assistant_${action}(${peer(chat)},'${journey}',${offer},${update},910,${timestamp},'vi'));`;
+  const keep=decision("keep_journey",82,911,912);
+  const help=decision("request_journey_help",82,913,914);
+  assert.equal(sql(decision("request_journey_help",81,913,914)),"false");
+  assert.equal(sql(keep),"true");
+  assert.equal(sql("SELECT count(*) FROM public.assistant_support_cases"),"0");
+  const replies=await overlap(help,decision("request_journey_help",82,913,915));
+  assert.deepEqual(replies.map(reply=>reply.read()),[true,true]);
+  const ticket=sql(`SELECT ticket FROM public.assistant_journey_help WHERE journey='${journey}'`);
+  assert.match(ticket,/^[0-9a-f-]{36}$/);
+  assert.equal(sql(`SELECT body FROM public.assistant_case_content WHERE event_key='111:914'`),
+    `Hành trình ${journey} · Cần kiểm tra: ride ${reviewId}`);
+  const staff=`SET request.jwt.claim.sub='${owner}'; SET ROLE authenticated; `;
+  const request=sql("SELECT gen_random_uuid()");
+  const send=staff+`SELECT public.assistant_staff_send('${club}','${ticket}','${request}','TEST ride support')`;
+  sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','take')`);
+  sql(send);
+  sql(send);
+  const claim=service+`SELECT public.assistant_claim_staff_reply('${club}',111)`;
+  const job=JSON.parse(sql(claim));
+  assert.equal(job.key,request);
+  assert.equal(String(job.chatId),"82");
+  assert.equal(job.text,"TEST ride support");
+  sql(service+`SELECT public.assistant_finish_staff_reply('${club}','${request}','${job.attempt}',916)`);
+  sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','close')`);
+  assert.equal(sql(help),"true");
+  assert.equal(sql(claim),"");
+  assert.equal(sql("SELECT count(*),min(state::text) FROM public.assistant_support_cases"),"1|closed");
+  assert.equal(sql("SELECT count(*) FROM public.assistant_staff_outbox"),"1");
+  assert.equal(sql("SELECT count(*) FROM public.assistant_case_inbound"),"1");
+  const kept={...result,services:{...result.services,keep_state:"recorded"}};
+  assert.deepEqual(JSON.parse(sql(second)),kept);
+  assert.deepEqual(JSON.parse(sql(service+`SELECT public.assistant_bundle_status(${peer(82)},'${journey}')->'result'`)),kept);
+  assert.deepEqual(JSON.parse(sql(`SELECT result FROM public.assistant_bundles WHERE journey='${journey}'`)),result);
+  assert.equal(sql("SELECT count(*),sum(reserved) FROM public.assistant_inventory"),"3|3");
+  assert.equal(sql("SELECT count(*) FROM public.cashier_buyin_movements"),"0");
+  console.log("PASS partial receipt kept, concurrent help, unique staff reply and closed ticket replay");
   const report=JSON.parse(sql(`INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
     VALUES('${club}',current_date,jsonb_build_object('start',now()-interval '1 hour',
       'endExclusive',now()+interval '1 hour','timezone','Asia/Ho_Chi_Minh','revision',1))
