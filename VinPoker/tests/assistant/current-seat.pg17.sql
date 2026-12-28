@@ -141,6 +141,7 @@ BEGIN
   RESET ROLE;
   INSERT INTO public.fnb_menu_items VALUES('91000000-0000-4000-8000-000000000003',club,'Tea',20000,true);
   SET LOCAL ROLE service_role;
+  IF current_setting('fixture.food_http',true)='on' THEN RETURN; END IF;
   offer:=public.assistant_fnb_quote(club,111,81,ref,7,sent,cart);
   food_id:=(offer->>'id')::uuid;
   IF offer->>'total' IS DISTINCT FROM '40000' OR offer ? 'tokenId'
@@ -206,7 +207,12 @@ BEGIN
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'closed session accepted'; END IF;
 END $$;
+\if :{?food_http}
+COMMIT;
+\else
 ROLLBACK;
 SELECT 'Verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
 \i tests/assistant/registration.pg17.sql
 \i supabase/migrations/20270129000022_assistant_registration_options.sql
+\i tests/assistant/bundle.pg17.sql
+\endif

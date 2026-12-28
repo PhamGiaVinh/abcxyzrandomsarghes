@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false },
+  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false, food },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -56,14 +56,14 @@ export async function httpFixture(
       try {
         const r = await fetch(
           "http://127.0.0.1:56484/rpc/" +
-            (registration
+            (food ? "assistant_fnb_menu" : registration
               ? "assistant_register_confirm"
               : "assistant_read_faq"),
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              ...(registration
+              ...(food ? {p_chat:81,p_bot:111,p_reference:food,p_sent:Math.floor(Date.now()/1000)} : registration
                 ? { p_chat: 81, p_bot: 12, p_quote: registration }
                 : {}),
               p_club: "92000000-0000-4000-8000-000000000001",
@@ -91,7 +91,7 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        journey
+        food ? "localFood.ts" : journey
           ? "localJourney.ts"
           : registration
           ? "localRegistration.ts"
@@ -110,6 +110,22 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(food){
+      const check=(...args)=>{
+        const result=runWebhook(...args);
+        if(result.status!==0) throw Error((result.stderr||"food fixture failed").replaceAll(token,"[hidden]"));
+        return result.stdout.trim();
+      };
+      const id=check(food);
+      if(!/^[a-f0-9-]{36}$/.test(id))throw Error("food quote");
+      const row=sql("SELECT q.id, o.subtotal_vnd, o.guest_seat, o.status FROM public.assistant_fnb_quotes q JOIN public.fnb_orders o ON o.id=q.order_id;").trim();
+      if(row!==id+"|40000|4|pending")throw Error("receipt mismatch");
+      sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL;");
+      check("--closed",id);
+      if(sql("SELECT count(*) FROM public.fnb_orders;").trim()!=="1")throw Error("duplicate");
+      console.log("PASS food quote, concurrent confirmation, private recovery after restart and closed session");
+      return;
+    }
     if (journey) {
       const result = runWebhook();
       if (result.status !== 0) throw Error((result.stderr || "journey failed").replaceAll(token, "[hidden]"));

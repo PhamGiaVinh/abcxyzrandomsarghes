@@ -1,0 +1,120 @@
+import { createCustomerRuntime } from "./customerRuntime.ts";
+import { Bot } from "grammy";
+const token = Deno.env.get("FIXTURE_TOKEN");
+if (!token) throw Error("isolated only");
+const bot = new Bot("fixture", {
+  botInfo: {
+    id: 111,
+    is_bot: true,
+    first_name: "Fixture",
+    username: "fixture_bot",
+    can_join_groups: false,
+    can_read_all_group_messages: false,
+    supports_inline_queries: false,
+    can_connect_to_business: false,
+    has_main_web_app: false,
+  },
+});
+let rows: { callback_data: string }[][] = [];
+let text = "";
+bot.api.config.use((_prev, method, payload) => {
+  const p = JSON.parse(JSON.stringify(payload));
+  if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
+  if (method === "sendMessage" && !p.protect_content) {
+    throw Error("unprotected reply");
+  }
+  if (p.text) text = p.text;
+  return Promise.resolve({ ok: true, result: true }) as never;
+});
+const app = createCustomerRuntime({
+  bot,
+  token,
+  origin: "http://127.0.0.1:56484",
+  clubId: "92000000-0000-4000-8000-000000000001",
+  secret: "fixture",
+  enabled: () => true,
+  menuEnabled: () => true,
+  foodOrdersEnabled: () => true,
+});
+const from = { id: 81, is_bot: false, language_code: "vi" },
+  chat = { type: "private", id: 81 };
+async function send(update_id: number, data: object) {
+  const res = await app.webhook(
+    new Request("http://localhost", {
+      method: "POST",
+      headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+      body: JSON.stringify({ update_id, ...data }),
+    }),
+  );
+  if (!res.ok) throw Error("update failed " + update_id);
+}
+const date = Math.floor(Date.now() / 1000);
+const message = {
+  from,
+  chat,
+  date,
+  message_id: 9,
+  text: "/menu " + Deno.args[0],
+};
+const closed = Deno.args[0] === "--closed";
+let quote = Deno.args[1];
+if (!closed) {
+  await send(1, { message });
+  if (!text.includes("Tea") || !text.includes("Ghế 4") || rows.length !== 2) {
+    throw Error("menu");
+  }
+  function click(i: number, j: number) {
+    return {
+      callback_query: {
+        id: "test",
+        from,
+        data: rows[i][j].callback_data,
+        message: {
+          ...message,
+          message_id: 10,
+          from: { id: 111, is_bot: true },
+          reply_markup: { inline_keyboard: rows },
+        },
+      },
+    };
+  }
+  await send(2, click(0, 1));
+  await send(3, click(0, 1));
+  await send(4, click(1, 0));
+  const confirm = click(0, 0);
+  quote = confirm.callback_query.data.slice("food_ok:".length);
+  if (!text.includes("40,000 VND") || !text.includes("/food " + quote)) {
+    throw Error("quote");
+  }
+  const fetchReal = globalThis.fetch;
+  let dropped = 0;
+  globalThis.fetch = async (...args) => {
+    const r = await fetchReal(...args);
+    if (r.url.endsWith("/rpc/assistant_fnb_confirm") && r.ok) {
+      await r.text();
+      dropped++;
+      throw Error("simulated network loss");
+    }
+    return r;
+  };
+  try {
+    await Promise.all([send(5, confirm), send(6, confirm)]);
+  } finally {
+    globalThis.fetch = fetchReal;
+  }
+  if (
+    dropped !== 2 || !text.includes("/food " + quote) ||
+    !text.includes("Hỏi nhân viên")
+  ) throw Error("uncertain receipt");
+}
+await send(7, {
+  message: { ...message, message_id: 11, text: "/food " + quote },
+});
+if (
+  !text.includes("40,000 VND") || !text.includes("Đang chờ thanh toán") ||
+  text.includes("Ghế 4") === closed || text.includes("fixture")
+) throw Error("status");
+if (closed && !text.includes("Liên hệ nhân viên")) {
+  throw Error("location review");
+}
+console.log(quote);

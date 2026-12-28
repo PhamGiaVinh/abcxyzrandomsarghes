@@ -154,8 +154,15 @@ try {
     console.log(sql([
       "CREATE SCHEMA floor_private;",
       operators[0],
+      ...(process.argv[2]==="--food-http" ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
+    if(process.argv[2]==="--food-http"){
+      const food=sql("SELECT upper(reference_code) FROM public.tournament_registrations WHERE status='confirmed' AND club_id='92000000-0000-4000-8000-000000000001';").trim();
+      if(!/^VINREG[A-Z0-9]{8}$/.test(food)) throw Error("missing test registration");
+      const {httpFixture}=await import("./http-fixture.mjs");
+      await httpFixture({root,password,port,sql,food});
+    } else {
     if(process.argv[2]==="--reentry"){
       // Function-only fixture. Production migration guards are not run or changed.
       const source=readFileSync(join(root,"supabase/migrations/20270128000115_cashier_server_priced_reentry_v1.sql"),"utf8");
@@ -208,6 +215,7 @@ try {
       await httpFixture({root,password,port,sql,registration});
     }
     console.log("PASS concurrent confirm, retry and one additional free-rake slot");
+    }
   }
 } finally {
   ctl("stop");

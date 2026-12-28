@@ -350,3 +350,15 @@ and next-day order. No revenue inference. Owner typecheck and 5 Vitest
 cases passed. Chromium + mock web RPC at 390/820/1440 opened order IDs,
 LocalAppData/Temp/vp-owner-ZBEwRS. No live delivery, full build, real F&B
 catalog, physical-device or production acceptance.
+
+### VP-AI-05 / food HTTP recovery and joint preview
+Base 6362daf43. LocalAppData/Temp/vp-ai-00-qLtFPx --food-http on PG17,
+PostgREST and cached Deno exercised /menu through /food with two dropped
+HTTP responses after commit, one order, fresh process and closed session.
+Telegram intercepted and downstream F&B writer synthetic. localFood.ts
+typechecked. Default run-local.mjs LocalAppData/Temp/vp-ai-00-PDfiby
+verified migration 34 with an initial Cashier registration plus room and
+ride. After the ride sold out, the room and pending registration survived,
+replay kept one of each, revocation prevented access. Bundle status means
+request creation only. Still need customer bundle controls, reentry and
+food bundle tests, support resolution, real F&B catalog and UAT.

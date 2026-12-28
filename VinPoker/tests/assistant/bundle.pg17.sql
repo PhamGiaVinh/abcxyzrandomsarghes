@@ -1,0 +1,40 @@
+\i supabase/migrations/20270129000025_assistant_journey.sql
+\i supabase/migrations/20270129000034_assistant_bundle.sql
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ player uuid:='91000000-0000-4000-8000-000000000002';
+ tour uuid; binding uuid; rid uuid; jid uuid; slot1 uuid:=gen_random_uuid(); slot2 uuid:=gen_random_uuid();
+ sent bigint:=floor(extract(epoch FROM statement_timestamp())); preview jsonb; res jsonb;
+BEGIN
+ SELECT id INTO STRICT tour FROM public.tournaments WHERE club_id=a;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+ VALUES(a,player,111,81,statement_timestamp()-interval '1 minute') RETURNING id INTO binding;
+ INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,price)
+ VALUES(slot1,a,gen_random_uuid(),'ride','Airport',now()+interval '1 day',1,80),
+ (slot2,a,gen_random_uuid(),'room','Twin',now()+interval '1 day',1,500);
+ SET LOCAL ROLE service_role;
+ rid:=(public.assistant_register_quote(a,111,81,tour,1,sent)->>'id')::uuid;
+ jid:=(public.assistant_journey_quote(a,111,81,2,sent,ARRAY[slot1,slot2])->>'id')::uuid;
+ IF public.assistant_bundle_preview(a,111,82,jid,rid,NULL) IS NOT NULL OR
+ public.assistant_bundle_confirm(a,111,81,jid) IS NOT NULL THEN RAISE EXCEPTION 'scope or early write'; END IF;
+ preview:=public.assistant_bundle_preview(a,111,81,jid,rid,NULL);
+ IF preview#>>'{registration,total}' IS DISTINCT FROM '1100000' OR preview#>>'{services,total}' IS DISTINCT FROM '580'
+ OR preview IS DISTINCT FROM public.assistant_bundle_preview(a,111,81,jid,rid,NULL)
+ OR public.assistant_bundle_confirm(a,111,82,jid) IS NOT NULL THEN RAISE EXCEPTION 'preview'; END IF;
+ RESET ROLE;
+ IF EXISTS(SELECT FROM public.tournament_registrations WHERE player_id=player) THEN RAISE EXCEPTION 'premature registration'; END IF;
+ UPDATE public.assistant_inventory SET capacity=0 WHERE id=slot1;
+ SET LOCAL ROLE service_role;
+ res:=public.assistant_bundle_confirm(a,111,81,jid);
+ IF res->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR res#>>'{registration,status}' IS DISTINCT FROM 'pending'
+ OR res#>>'{services,confirmed_total}' IS DISTINCT FROM '500'
+ OR res IS DISTINCT FROM public.assistant_bundle_confirm(a,111,81,jid) THEN RAISE EXCEPTION 'partial booking %',res; END IF;
+ RESET ROLE;
+ IF (SELECT count(*) FROM public.tournament_registrations WHERE player_id=player)<>1
+ OR (SELECT sum(reserved) FROM public.assistant_inventory)<>1 THEN RAISE EXCEPTION 'bundle conservation'; END IF;
+ UPDATE public.assistant_links SET revoked_at=now() WHERE id=binding;
+ IF public.assistant_bundle_confirm(a,111,81,jid) IS NOT NULL THEN RAISE EXCEPTION 'unlink'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS combined Cashier registration, room, lost ride, scoped replay and revocation';
