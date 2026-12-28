@@ -89,14 +89,26 @@ export function ticketText(locale: Locale, value: unknown) {
     r.refund != null || r.seat === "review" && r.registration !== "confirmed"
   ) return c[10];
   if (r.registration === "pending") {
+    if (r.collection === "review" || r.collection === "no_charge") return c[10];
+    if (
+      r.collection != null && !(
+        (r.collection === "matched" && r.payment === "paid_waiting_seat") ||
+        (r.collection === "partial" && r.payment === "partial") ||
+        (r.collection === "unverified" && r.payment === "unverified")
+      )
+    ) return c[10];
     if (r.payment === "paid_waiting_seat" && r.seat === "waiting") return c[2];
     if (r.payment === "partial") return c[3];
     if (r.payment === "unverified") return c[4];
   }
-  if (r.registration !== "confirmed" || r.payment !== "confirmed") return c[10];
+  if (r.registration !== "confirmed") return c[10];
+  const review = r.payment === "paid_review" ||
+    (r.collection != null && r.collection !== "matched" &&
+      r.collection !== "no_charge");
+  if (r.payment !== "confirmed" && r.payment !== "paid_review") return c[10];
   const positive = (n: unknown) =>
     typeof n === "number" && Number.isSafeInteger(n) && n > 0;
-  return c[6] + "\n" +
+  return c[6] + "\n" + (review ? c[10] + "\n" : "") +
     (r.seat === "current" && positive(r.tableNumber) && positive(r.seatNumber)
       ? c[8] + " " + r.tableNumber + " · " + c[9] + " " + r.seatNumber
       : c[7]);

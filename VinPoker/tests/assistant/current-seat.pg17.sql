@@ -28,6 +28,7 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
 \i supabase/migrations/20270129000011_assistant_identity.sql
 \i supabase/migrations/20270129000019_assistant_registration_status.sql
 \i supabase/migrations/20270129000020_assistant_ticket.sql
+\i supabase/migrations/20270129000103_assistant_collection_evidence.sql
 
 -- Synthetic F&B contract only. Original seat proof below uses the Floor reader.
 CREATE TABLE public.fnb_settings(club_id uuid PRIMARY KEY,guest_order_enabled boolean);
@@ -59,12 +60,30 @@ BEGIN
   INSERT INTO public.tournament_registrations(club_id,tournament_id,player_id,buy_in,total_pay,reference_code)
     VALUES(club,tour,other_actor,1000000,1000000,'TEST-PARTIAL') RETURNING id INTO rid;
   result:=public.assistant_my_registration(club,rid);
-  IF result->>'payment' IS DISTINCT FROM 'unverified' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'T181 missing receipt'; END IF;
+  IF result->>'collection' IS DISTINCT FROM 'unverified' OR result->>'payment' IS DISTINCT FROM 'unverified' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'T181 missing receipt'; END IF;
+  BEGIN
+    UPDATE public.tournament_registrations SET status='confirmed' WHERE id=rid;
+    result:=public.assistant_my_registration(club,rid);
+    IF (result @> '{"registration":"confirmed","collection":"unverified","payment":"paid_review","remaining":null}') IS NOT TRUE
+    THEN RAISE EXCEPTION 'missing collection masked by registration'; END IF;
+    UPDATE public.tournament_registrations SET total_pay=0,buy_in=0 WHERE id=rid;
+    result:=public.assistant_my_registration(club,rid);
+    IF (result @> '{"registration":"confirmed","collection":"no_charge","payment":"confirmed"}') IS NOT TRUE
+    THEN RAISE EXCEPTION 'zero charge confused with missing collection'; END IF;
+    RAISE EXCEPTION 'rollback confirmed fixture' USING ERRCODE='P0777';
+  EXCEPTION WHEN SQLSTATE 'P0777' THEN NULL; END;
   INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
     SELECT club,tour,rid,m.shift_id,'in','cash','buyin',400000,400000,owner_actor,'test-partial'
     FROM public.cashier_buyin_movements m WHERE m.club_id=club LIMIT 1;
   result:=public.assistant_my_registration(club,rid);
-  IF (result @> '{"payment":"partial","received":"400000","remaining":"600000"}') IS NOT TRUE THEN RAISE EXCEPTION 'T182 partial'; END IF;
+  IF (result @> '{"collection":"partial","payment":"partial","received":"400000","remaining":"600000"}') IS NOT TRUE THEN RAISE EXCEPTION 'T182 partial'; END IF;
+  BEGIN
+    UPDATE public.tournament_registrations SET status='confirmed' WHERE id=rid;
+    result:=public.assistant_my_registration(club,rid);
+    IF (result @> '{"registration":"confirmed","collection":"partial","payment":"paid_review","remaining":null}') IS NOT TRUE
+    THEN RAISE EXCEPTION 'partial collection masked by registration'; END IF;
+    RAISE EXCEPTION 'rollback confirmed fixture' USING ERRCODE='P0777';
+  EXCEPTION WHEN SQLSTATE 'P0777' THEN NULL; END;
   INSERT INTO public.cashier_refund_requests(club_id,tournament_id,registration_id,amount,status,reason,requested_by,paid_at)
     VALUES(club,tour,rid,400000,'paid','TEST refund',owner_actor,now());
   result:=public.assistant_my_registration(club,rid);
@@ -88,7 +107,7 @@ BEGIN
   IF public.assistant_ticket(club,111,81,ref,NULL) IS NOT NULL THEN RAISE EXCEPTION 'T229 missing timestamp'; END IF;
   IF public.assistant_linked_registration(club,111,81,gen_random_uuid(),rid) IS NOT NULL THEN RAISE EXCEPTION 'T230 replaced binding'; END IF;
   result:=public.assistant_linked_registration(club,111,81,binding,rid);
-  IF (result @> '{"payment":"paid_waiting_seat","registration":"pending","seat":"waiting","remaining":"0"}') IS NOT TRUE
+  IF (result @> '{"collection":"matched","payment":"paid_waiting_seat","registration":"pending","seat":"waiting","remaining":"0"}') IS NOT TRUE
     OR public.assistant_linked_registration(club,111,82,binding,rid) IS NOT NULL
     THEN RAISE EXCEPTION 'T184 paid pending or foreign peer'; END IF;
   RESET ROLE;
@@ -132,7 +151,7 @@ BEGIN
   IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'T220 other club accepted'; END IF;
   PERFORM set_config('request.jwt.claim.sub',player::text,true);
   result:=public.assistant_my_registration(club,rid);
-  IF (result @> '{"payment":"confirmed","seat":"current","tableNumber":7,"seatNumber":4}') IS NOT TRUE OR result ? 'receipt_code' THEN RAISE EXCEPTION 'T185 player seat'; END IF;
+  IF (result @> '{"collection":"matched","payment":"confirmed","seat":"current","tableNumber":7,"seatNumber":4}') IS NOT TRUE OR result ? 'receipt_code' THEN RAISE EXCEPTION 'T185 player seat'; END IF;
   -- Each mutation runs in a subtransaction. Verify both personal and Telegram
   -- readers, then roll back the synthetic drift before the next case.
   RESET ROLE;

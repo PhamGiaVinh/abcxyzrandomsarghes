@@ -122,3 +122,40 @@ Deno.test("six locales distinguish review, refunds, prior entries and current se
     }
   }
 });
+
+Deno.test("collection and seat evidence remain independent in six languages", () => {
+  for (const locale of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {
+    const current = {
+      registration: "confirmed",
+      payment: "confirmed",
+      seat: "current",
+      tableNumber: 427,
+      seatNumber: 6,
+    };
+    const review = ticketText(locale, {
+      registration: "pending",
+      payment: "paid_review",
+    });
+    for (const collection of ["unverified", "partial", "review"]) {
+      const text = ticketText(locale, {
+        ...current,
+        collection,
+        payment: "paid_review",
+      });
+      if (!text.includes("427") || !text.includes(review)) throw Error(locale);
+      const pending = ticketText(locale, {
+        registration: "pending",
+        payment: "paid_waiting_seat",
+        seat: "waiting",
+        collection,
+      });
+      if (pending !== review) throw Error("contradictory collection " + locale);
+    }
+    for (const collection of ["matched", "no_charge"]) {
+      if (
+        ticketText(locale, { ...current, collection }) !==
+          ticketText(locale, current)
+      ) throw Error(locale);
+    }
+  }
+});

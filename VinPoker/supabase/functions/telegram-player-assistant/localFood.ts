@@ -74,6 +74,14 @@ if (Deno.args[0] === "--ticket") {
     ["partial", "Đã thanh toán một phần."],
     ["waiting", "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm."],
     ["original", "Đã xác nhận đăng ký.\nBàn 7 · Ghế 4"],
+    [
+      "excess",
+      "Đã xác nhận đăng ký.\nCần thu ngân kiểm tra. Không chuyển thêm tiền.\nChưa xác minh được ghế. Vui lòng hỏi thu ngân.",
+    ],
+    [
+      "excess-current",
+      "Đã xác nhận đăng ký.\nCần thu ngân kiểm tra. Không chuyển thêm tiền.\nBàn 7 · Ghế 6",
+    ],
     ["moved", "Đã xác nhận đăng ký.\nBàn 7 · Ghế 6"],
     [
       "review",

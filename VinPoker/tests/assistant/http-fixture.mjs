@@ -168,10 +168,16 @@ export async function httpFixture(
         ticket("review", 903);
         prior(false);
         ticket("moved", 904);
+        sql(`INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
+          direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
+          SELECT m.club_id,m.tournament_id,m.registration_id,m.shift_id,'in','cash','buyin',1,1,m.actor_id,'ticket-excess'
+          FROM public.cashier_buyin_movements m JOIN public.tournament_registrations r ON r.id=m.registration_id
+          WHERE r.status='confirmed' AND m.club_id='92000000-0000-4000-8000-000000000001' LIMIT 1`);
+        ticket("excess-current", 905);
         sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL");
-        ticket("review", 905);
-        ticket("other", 906);
-        console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, unrelated chat");
+        ticket("excess", 907);
+        ticket("other", 908);
+        console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, excess collection, unrelated chat");
         return;
       }
       if (keepBundle) {
