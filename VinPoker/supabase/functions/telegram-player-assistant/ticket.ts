@@ -11,12 +11,12 @@ export const cashierLookup: Record<Locale, string> = {
 // Only explicit status questions may turn a reference in prose into a lookup.
 // Other messages containing a reference stay out of the public FAQ pipeline.
 const statusQuestions = [
-  /^(?:(?:cho (?:toi|minh|anh|em) hoi|vui long) )?(?:(?:toi|minh|anh|em) )?(?:ngoi ban nao(?: ghe nao)?|ngoi ghe nao|ghe (?:cua (?:toi|minh) )?(?:o dau|so may)|(?:da )?(?:co ghe|thanh toan|dang ky(?: thanh cong)?) chua|(?:kiem tra|tra cuu) (?:ve|thanh toan|dang ky|cho ngoi|ghe))(?: giup (?:toi|minh|anh|em))?$/u,
+  /^(?:(?:cho (?:toi|minh|anh|em) hoi|vui long) )?(?:(?:toi|minh|anh|em) )?(?:ngoi ban (?:nao|may)(?: ghe (?:nao|may))?|ngoi ghe nao|ghe (?:cua (?:toi|minh) )?(?:o dau|so may)|(?:da )?(?:co ghe|thanh toan|dang ky(?: thanh cong)?) chua|(?:kiem tra|tra cuu) (?:ve|thanh toan|dang ky|cho ngoi|ghe))(?: giup (?:toi|minh|anh|em))?$/u,
   /^(?:where is my seat|what is my (?:seat|table)(?: number)?|which table am i at|have i paid|is my (?:registration|payment) confirmed|(?:please )?check (?:my )?(?:ticket|payment|registration|seat)(?: status)?)(?: for)?$/u,
-  /^(?:我的座位在哪里|我坐几号桌|我付款了吗|查询座位|查询报名状态|查询付款状态)$/u,
-  /^(?:の)?(?:座席はどこですか|席はどこですか|支払いは完了していますか|登録状況を確認してください)$/u,
-  /^(?:제 좌석은 어디인가요|제 자리는 어디인가요|결제가 완료됐나요|등록 확인 부탁드립니다)$/u,
-  /^(?:ที่นั่งของฉันอยู่ที่ไหน|ฉันนั่งโต๊ะไหน|ชำระเงินแล้วหรือยัง|ตรวจสอบการลงทะเบียน)$/u,
+  /^(?:我的座位在哪(?:里)?|我在哪一桌|我坐几号桌|我付款了吗|查询座位|查询报名状态|查询付款状态)$/u,
+  /^(?:(?:私)?の)?(?:テーブルは何番ですか|座席はどこですか|席はどこですか|支払いは完了していますか|登録状況を確認してください)$/u,
+  /^(?:제 테이블은 몇 번인가요|제 좌석은 어디인가요|제 자리는 어디인가요|결제가 완료됐나요|등록 확인 부탁드립니다)$/u,
+  /^(?:ที่นั่งของฉันอยู่(?:ที่)?ไหน|ฉันนั่งโต๊ะไหน|ชำระเงินแล้วหรือยัง|ตรวจสอบการลงทะเบียน)$/u,
 ];
 
 // Broader than lookup on purpose. Never repair or guess a private reference.

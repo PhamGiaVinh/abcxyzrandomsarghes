@@ -1,3 +1,4 @@
+import { isTicketQuestion } from "./ticket.ts";
 import { calendarMatches } from "./calendar.ts";
 import { type Clarification, clarificationText } from "./clarification.ts";
 const handoff = {
@@ -161,15 +162,21 @@ export async function answerPublic(input: {
   if (!key || !Number.isFinite(input.now) || input.text.length > 4096) {
     return reply([], true);
   }
+  // Only the public parts may match approved articles. Never rank a mixed
+  // request with the model, even when none of its public questions match.
+  const segments = input.text.split(/[?？\n]+/u).filter(part => part.trim());
+  const publicParts = segments.filter(part => !isTicketQuestion(part));
+  const privatePart = publicParts.length !== segments.length;
+  if (privatePart && !publicParts.length) return reply([], true);
   const rows = eligible(input.articles, input.clubId, locale, input.now);
-  const calendar = calendarMatches(key, locale, rows, input.now);
+  const calendar = privatePart ? undefined : calendarMatches(key, locale, rows, input.now);
   if (calendar !== undefined) {
     return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
   }
   const exact = (question: string) => rows.filter((row) =>
     row.questions.some((q) => normalize(q, locale) === question)
   );
-  const matches = exact(key);
+  const matches = privatePart ? [] : exact(key);
   if (matches.length === 1) return reply(matches, false);
   const parent = input.previous && rows.find((row) =>
     row.id === input.previous?.id && row.version === input.previous.version
@@ -195,7 +202,7 @@ export async function answerPublic(input: {
   }
   if (matches.length || !rows.length) return reply([], true);
   const pending = input.pending;
-  if (pending?.clubId === input.clubId && pending.locale === locale) {
+  if (!privatePart && pending?.clubId === input.clubId && pending.locale === locale) {
     const choices = pending.options.filter((option) =>
       normalize(option.name, locale) === key
     );
@@ -209,12 +216,12 @@ export async function answerPublic(input: {
       return selected ? reply([selected], false) : reply([], true);
     }
   }
-  const parts = input.text.split(/[?？\n]+/u).map((part) =>
+  const parts = publicParts.map((part) =>
     normalize(part, locale)
   ).filter(Boolean);
-  if (parts.length > 1) {
+  if (parts.length > 1 || privatePart) {
     const picked = new Set<Article>();
-    let missing = false;
+    let missing = privatePart;
     let dated = false;
     const questions = parts.map(part => ({
       events: calendarMatches(part, locale, rows, input.now),
@@ -242,7 +249,7 @@ export async function answerPublic(input: {
       else if (picked.size < 5 || picked.has(hits[0])) picked.add(hits[0]);
       else missing = true;
     }
-    if (picked.size || dated) return reply([...picked], missing);
+    if (picked.size || dated || privatePart) return reply([...picked], missing);
   }
   if (!input.select || requiresOperator(input.text)) return reply([], true);
   try {

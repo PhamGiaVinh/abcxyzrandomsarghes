@@ -163,7 +163,11 @@ Deno.test("private ticket uses server evidence only", async () => {
     "座席はどこですか？", "제 좌석은 어디인가요?", "ที่นั่งของฉันอยู่ที่ไหน"]) {
     if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
   }
-  if (Number(calls) !== 16) throw Error("receipt lookup count");
+  for (const question of ["Tôi ngồi bàn mấy?", "Which table am I at?", "我在哪一桌？",
+    "제 테이블은 몇 번인가요?", "私のテーブルは何番ですか？", "ฉันนั่งโต๊ะไหน"]) {
+    if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
+  }
+  if (Number(calls) !== 22) throw Error("receipt lookup count");
 });
 import { ticketReference, ticketText } from "./ticket.ts";
 Deno.test("six locales distinguish review, refunds, prior entries and current seats", () => {

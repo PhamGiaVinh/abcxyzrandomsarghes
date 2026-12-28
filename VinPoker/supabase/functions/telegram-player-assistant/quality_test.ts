@@ -222,3 +222,24 @@ Deno.test("approved refund policy stays readable and a separate refund request s
     ) throw Error("policy and action mixed");
   }
 });
+
+for (const [locale, question] of [
+  ["vi", "Tôi ngồi bàn mấy?"], ["en", "Which table am I at?"], ["zh-CN", "我在哪一桌？"],
+  ["ko", "제 테이블은 몇 번인가요?"], ["ja", "私のテーブルは何番ですか？"], ["th", "ฉันนั่งโต๊ะไหน"],
+]) {
+  Deno.test(locale + " private seating never goes to a public selector", async () => {
+    let calls = 0;
+    for (const text of [question, question + "\nXYZ"]) {
+      for (const questions of [[question], ["XYZ?"], ["Hours?"]]) {
+        const result = await answerPublic({
+          ...input, locale, text, articles: [{ ...faq, locale, questions }],
+          select: () => { calls++; return Promise.resolve(valid); },
+        });
+        if (calls || !result.needsStaff ||
+          (result.sources.length && !(questions[0] === "XYZ?" && text.endsWith("XYZ")))) {
+          throw Error("private status leaked into public lookup");
+        }
+      }
+    }
+  });
+}
