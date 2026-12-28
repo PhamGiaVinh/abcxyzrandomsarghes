@@ -71,6 +71,7 @@ END $$;
 SELECT 'PASS mapped bot tour, terminal, open, paid waiting, immutable event fees, incomplete price, denied cashier and foreign owner, closure drift and reopening';
 
 \i supabase/migrations/20270129000102_assistant_bot_fees.sql
+\i supabase/migrations/20270129000110_assistant_order_fees.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001';
@@ -110,7 +111,7 @@ BEGIN
  THEN RAISE EXCEPTION 'expected both channels at close'; END IF;
  result:=public.assistant_bot_fees(a,d,1,t);
  IF result IS NULL OR NOT (result @> '{"rake":12,"serviceFee":5}')
- OR result->'orders' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id',reg,'state','verified','movements',jsonb_build_array(m)))
+ OR result->'orders' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id',reg,'state','verified','rake',12,'serviceFee',5,'movements',jsonb_build_array(m)))
  THEN RAISE EXCEPTION 'wrong fees %',result; END IF;
  BEGIN PERFORM public.assistant_bot_fees(a,d,1,gen_random_uuid()); RAISE EXCEPTION 'foreign tour';
  EXCEPTION WHEN no_data_found THEN NULL; END;

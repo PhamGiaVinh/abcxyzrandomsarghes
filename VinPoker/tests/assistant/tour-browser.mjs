@@ -70,12 +70,15 @@ export async function tourBrowserTest({ root, sql, owner, other }) {
     const amount = page.getByText("Rake qua bot · 12 ₫ · Phí dịch vụ · 5 ₫");
     await fees.click();
     await amount.waitFor();
+    const detail = page.getByText("Rake từng lượt · 12 ₫ · Phí dịch vụ · 5 ₫");
+    await detail.waitFor();
     await page.getByText("Xem phí khi đóng đăng ký").click();
     await page.getByText("Rake toàn giải · 52 ₫").waitFor();
     console.log(sql(String.raw`\i tests/assistant/tour-refund.pg17.sql`));
     await fees.click();
     await page.getByText(/^Đã hoàn tiền · /).waitFor();
     assert.equal(await amount.count(), 0);
+    assert.equal(await detail.count(), 0);
     assert.equal(await page.getByText(/^Chứng từ · /).count(), 2);
     actor = other;
     await fees.click();

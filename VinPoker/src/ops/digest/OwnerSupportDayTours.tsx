@@ -39,6 +39,7 @@ const fees = z.object({
   orders: z.array(z.object({
     id: z.string().uuid(), state: z.enum(["verified", "review", "refunded"]),
     movements: z.array(z.string().uuid()),
+    rake: money.optional(), serviceFee: money.optional(),
   })),
 });
 const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refunded: "Đã hoàn tiền" };
@@ -58,9 +59,13 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
       const row = fees.parse(data);
       const expected = new Set(ids);
       const movements = row.orders.flatMap(o => o.movements);
+      const detailed = row.orders.some(o => o.rake !== undefined || o.serviceFee !== undefined);
       const hasFees = row.orders.some(o => o.state === "verified");
       if (row.tour !== tour || row.revision !== revision ||
           row.orders.some(o => !expected.delete(o.id) ||
+            (detailed && (o.state === "verified"
+              ? o.rake == null || o.serviceFee == null
+              : o.rake !== null || o.serviceFee !== null)) ||
             (o.state === "verified" && !o.movements.length) ||
             (o.state === "refunded" && o.movements.length < 2)) ||
           expected.size || new Set(movements).size !== movements.length ||
@@ -83,6 +88,8 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
         <p>Rake qua bot · {result.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {result.serviceFee?.toLocaleString("vi-VN")} ₫</p>}
       {result.orders.map(o => <div key={o.id} className="break-all py-1">
         <p>{states[o.state]} · {o.id}</p>
+        {o.rake != null && o.serviceFee != null &&
+          <p>Rake từng lượt · {o.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {o.serviceFee.toLocaleString("vi-VN")} ₫</p>}
         {o.movements.map(id => <p key={id}>Chứng từ · {id}</p>)}
       </div>)}
     </>}
