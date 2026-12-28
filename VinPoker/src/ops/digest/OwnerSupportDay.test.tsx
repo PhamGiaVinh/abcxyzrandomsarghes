@@ -6,6 +6,14 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 const day = "2026-12-01";
 const id = "11111111-1111-4111-8111-111111111111";
 const data = {
+  activity: {
+    contacts: ["882:1"],
+    answers: ["882:1"],
+    offers: [],
+    clarifications: [],
+    decisions: [],
+    unconfirmed: [],
+  },
   revision: 1,
   day,
   timezone: "Asia/Ho_Chi_Minh",
@@ -44,6 +52,8 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
     p_club: "a",
     p_day: day,
   });
+  expect(screen.getByText("Tin trả lời từ kho tri thức")).toBeTruthy();
+  expect(screen.getAllByText("882:1")).toHaveLength(2);
   expect(screen.getByText(id)).toBeTruthy();
   view.rerender(panel("b"));
   expect(screen.queryByText(id)).toBeNull();

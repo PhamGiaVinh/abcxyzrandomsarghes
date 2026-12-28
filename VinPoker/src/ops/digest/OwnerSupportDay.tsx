@@ -12,7 +12,37 @@ const keys = Object.keys(labels) as Array<keyof typeof labels>;
 const count = z.number().int().nonnegative();
 const ids = z.array(z.string().uuid());
 const stamp = z.string().datetime({ offset: true });
+const activityLabels = {
+  contacts: "Tài khoản Telegram tương tác với bot",
+  answers: "Tin trả lời từ kho tri thức",
+  offers: "Tin đề nghị gặp nhân viên",
+  clarifications: "Tin hỏi thêm thông tin",
+  decisions: "Tin phản hồi lựa chọn hỗ trợ",
+  unconfirmed: "Tin chưa xác nhận gửi thành công",
+};
+const activityKeys = Object.keys(activityLabels) as Array<
+  keyof typeof activityLabels
+>;
+const events = z.array(z.string().regex(/^[1-9][0-9]{0,15}:[0-9]{1,16}$/));
+const activity = z.object({
+  contacts: events,
+  answers: events,
+  offers: events,
+  clarifications: events,
+  decisions: events,
+  unconfirmed: events,
+}).refine((a) => {
+  const messages = activityKeys.filter((k) => k !== "contacts").flatMap((k) =>
+    a[k]
+  );
+  const unique = new Set(messages);
+  return unique.size === messages.length &&
+    new Set(a.contacts).size === a.contacts.length && a.contacts.every((id) =>
+      unique.has(id)
+    ) && (!messages.length || a.contacts.length > 0);
+});
 const schema = z.object({
+  activity: activity.optional(),
   revision: z.number().int().positive(),
   day: z.string(),
   timezone: z.string().min(1),
@@ -146,6 +176,33 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </ul>
             </details>
           ))}
+          <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
+          {report.activity
+            ? (
+              <>
+                <p className="text-sm text-emerald-100/80">
+                  Tính theo thời điểm xếp hàng gửi. Mỗi tài khoản có một mã sự
+                  kiện đại diện. Telegram nhận tin chưa chứng minh khách đã đọc
+                  hoặc vấn đề đã được giải quyết.
+                </p>
+                {activityKeys.map((k) => (
+                  <details key={k} className="border-t border-white/10">
+                    <summary className="cursor-pointer py-3">
+                      <strong className="float-right pl-2 tabular-nums">
+                        {report.activity[k].length}
+                      </strong>
+                      {activityLabels[k]}
+                    </summary>
+                    <ul className="max-h-44 overflow-auto break-all text-xs">
+                      {report.activity[k].map((id) => (
+                        <li key={id} className="py-1 font-mono">{id}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </>
+            )
+            : <p>Bản báo cáo này chưa có dữ liệu bot.</p>}
         </>
       )}
     </>

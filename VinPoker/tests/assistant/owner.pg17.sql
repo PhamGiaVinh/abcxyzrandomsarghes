@@ -4,6 +4,7 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
  ('92000000-0000-4000-8000-000000000001','Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
 \i supabase/migrations/20270129000013_assistant_owner_support.sql
+\i supabase/migrations/20270129000014_assistant_activity.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -16,6 +17,12 @@ BEGIN
  UPDATE public.assistant_staff_outbox SET queued_at=start_at,claimed_at=start_at,finished_at=start_at+interval '1 minute' WHERE state='unknown';
  INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at)
  VALUES(t,agent,'take',start_at+interval '1 hour'),(t,agent,'return',start_at+interval '23 hours');
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
+ VALUES ('882:1',a,51,'vi','[{"id":"hours","version":1}]',false,'accepted',start_at,start_at+interval '2 seconds',1),
+ ('882:2',a,51,'vi','[]',true,'accepted',start_at,start_at+interval '3 seconds',2),
+ ('882:3',a,52,'en','[]',true,'accepted',start_at,start_at+interval '1 day',3),
+ ('882:4',a,53,'vi','[]',true,'queued',start_at+interval '1 day',NULL,NULL),
+ ('883:5',b,54,'vi','[]',true,'queued',start_at,NULL,NULL);
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
  BEGIN
@@ -29,6 +36,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,current_date+1);
  RAISE EXCEPTION 'future'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.assistant_owner_support(a,d);
+ IF r->'activity' IS DISTINCT FROM '{"contacts":["882:1","882:3"],"answers":["882:1"],"offers":["882:2"],"clarifications":[],"decisions":[],"unconfirmed":["882:3"]}'::jsonb THEN RAISE EXCEPTION 'activity scope or receipt boundary'; END IF;
  IF r IS NULL OR NOT (r @> '{"opened":1,"closed":1,"backlog":1,"waiting":1,"assigned":0,"oldestWaitingSeconds":3600}'::jsonb)
  OR r->'sources'->'opened' IS DISTINCT FROM jsonb_build_array(t)
  OR jsonb_array_length(r->'sources'->'uncertainStaff')<1
