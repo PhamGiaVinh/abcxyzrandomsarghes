@@ -46,7 +46,17 @@ return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3)
  import {createRoot} from 'react-dom/client';
  import {MemoryRouter} from 'react-router-dom';
  import Dashboard from './src/ops/digest/OwnerSupportDay';
- createRoot(document.getElementById("root")).render(<MemoryRouter initialEntries={['/club/admin/daily-digest']}><Dashboard club="a" day="2026-12-01"/></MemoryRouter>);
+ import {OwnerDailyDigestView} from './src/ops/digest/OwnerDailyDigestView';
+ import {loadOwnerDailyDigestReport} from './src/ops/digest/ownerDailyDigestReadAdapter';
+ import {ownerDailyDigestFixtureSource,ownerDailyDigestV2Fixture,OWNER_DIGEST_TEST_CLUB_A} from './src/ops/digest/ownerDailyDigestFixtures';
+ const app = createRoot(document.getElementById("root"));
+ window.renderDigest = async version => {
+   const source = version === 1 ? ownerDailyDigestFixtureSource : {getLatest:async()=>ownerDailyDigestV2Fixture};
+   const report = await loadOwnerDailyDigestReport(source,{clubId:OWNER_DIGEST_TEST_CLUB_A,
+     reportDate:version===1?"2026-08-10":"2026-10-02"});
+   app.render(<OwnerDailyDigestView clubName="TEST" refreshing={false} onRefresh={()=>{}} state={{kind:"ready",report}}/>);
+ };
+ app.render(<MemoryRouter initialEntries={['/club/admin/daily-digest']}><Dashboard club="a" day="2026-12-01"/></MemoryRouter>);
  `,
     },
     bundle: true,
@@ -81,6 +91,8 @@ return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3)
   );
   config.content = [
     "src/ops/digest/OwnerSupportDay*.tsx",
+    "src/ops/digest/OwnerDailyDigestView.tsx",
+    "src/ops/digest/OwnerDigestMetricGrid.tsx",
     "src/components/cashier/SupportInbox.tsx",
     "src/components/ui/{button,card,textarea}.tsx",
   ];
@@ -204,6 +216,21 @@ return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3)
       await page.getByText(/500.000 ₫/).waitFor();
       await page.getByRole("button",{name:"Xác nhận lưu"}).click();
       await page.getByText(/Đã lưu Phòng hai giường/).waitFor();
+      for (const version of [1,2,1]) {
+        await page.evaluate(v=>window.renderDigest(v),version);
+        const day=version===1?"2026-08-10":"2026-10-02";
+        await page.locator('a[href="/club/admin/finance?club=10000000-0000-4000-8000-000000000001&from='+day+'&to='+day+'"]').waitFor();
+        if(version===2){
+          for(const label of [/V2 · Bản 3/,"Phí dịch vụ","123 ₫","-500 ₫","Chưa có dữ liệu"])
+            await page.getByText(label,{exact:true}).waitFor();
+          if(await page.getByText("0 ₫",{exact:true}).count()!==2)throw Error("financial zero mismatch");
+        }else{
+          await page.getByText("1.200.000 ₫",{exact:true}).waitFor();
+          if(await page.getByText(/V2 · Bản 3|^-500 ₫$/).count())throw Error("stale V2 data");
+        }
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("financial overflow "+width);
+        await page.screenshot({path:path.join(out,"digest-v"+version+"-"+width+".png"),fullPage:true});
+      }
       console.log("PASS", width);
       await page.close();
     }

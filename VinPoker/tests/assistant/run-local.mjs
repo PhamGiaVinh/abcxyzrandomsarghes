@@ -156,6 +156,10 @@ RESET ROLE;
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({ root, password, port, sql, tourBrowser: true });
     } else console.log(sql(String.raw`\i tests/assistant/tour-refund.pg17.sql`));
+  } else if (process.argv[2] === "--correction-race") {
+    sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`);
+    const { correctionRace } = await import("./correction-race.mjs");
+    await correctionRace({ sql, env, port, password }, () => ctl("restart"));
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
   } else if (process.argv[2] === "--journey-help-http") {
