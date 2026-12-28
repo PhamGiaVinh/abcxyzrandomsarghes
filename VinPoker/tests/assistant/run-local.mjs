@@ -65,7 +65,7 @@ COMMIT;
     console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
     const { raceJourneys } = await import("./journey-race.mjs");
     await raceJourneys({ sql, port, env, password });
-  } else if (process.argv[2] === "--tour-owner") {
+  } else if (["--tour-owner","--tour-browser"].includes(process.argv[2])) {
     const dependency = join(dir, "tour-classifier.sql");
     run(process.execPath, ["scripts/ops/prepare-tour-revenue-runtime-dependencies.mjs", dependency]);
     // Source hashes in the revenue migrations require repository LF line endings.
@@ -77,6 +77,13 @@ COMMIT;
 \i supabase/migrations/20261029102508_tour_revenue_buy_state_read_v1.sql
 RESET ROLE;
 \i tests/assistant/tour-owner-check.pg17.sql`));
+    if (process.argv[2] === "--tour-browser") {
+      sql(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+        SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',current_setting('request.jwt.claim.sub',true))::uuid
+      $$;`);
+      const { httpFixture } = await import("./http-fixture.mjs");
+      await httpFixture({ root, password, port, sql, tourBrowser: true });
+    } else console.log(sql(String.raw`\i tests/assistant/tour-refund.pg17.sql`));
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
   } else if (process.argv[2] === "--journey-help-http") {

@@ -477,3 +477,18 @@ it.each(["verified", "review", "refunded", "wrong", "duplicate", "missing", "sta
     p_club: "a", p_day: day, p_revision: 1, p_tour: tour,
   });
 });
+
+it.each(["bot", "event"])("clears the entire support report on denied %s fee access", async kind => {
+  render(panel());
+  const tour = crypto.randomUUID();
+  rpc.mockResolvedValueOnce({ data: { ...data, registrations: {
+    ...data.registrations, created: [id], bot: [id], botTours: { [id]: tour },
+  } } });
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  rpc.mockResolvedValueOnce(kind === "bot" ? { status: 401, error: {} } : { error: { code: "42501" } });
+  fireEvent.click(screen.getByText(kind === "bot" ? "Đối soát phí đăng ký qua bot" : "Xem phí khi đóng đăng ký"));
+  await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+  expect(screen.queryByText(/1 lượt qua bot/)).toBeNull();
+  expect(screen.queryByText("Đăng ký giải")).toBeNull();
+});

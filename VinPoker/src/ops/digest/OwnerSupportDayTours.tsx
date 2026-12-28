@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { z } from "zod";
-import { loadFinalTourRevenue, type FinalTourRevenue } from "../finance/tourRevenueRead";
+import { loadFinalTourRevenue, TourRevenueAccessDenied, type FinalTourRevenue } from "../finance/tourRevenueRead";
 
-function TourFees({ tour }: { tour: string }) {
+function TourFees({ tour, onDenied }: { tour: string; onDenied: () => void }) {
   const [result, setResult] = useState<FinalTourRevenue | "loading" | "failed" | null>(null);
   async function read() {
     setResult("loading");
     try {
       const { supabase } = await import("@/integrations/supabase/client");
       setResult(await loadFinalTourRevenue(supabase, tour));
-    } catch {
+    } catch (error) {
+      if (error instanceof TourRevenueAccessDenied) return onDenied();
       setResult("failed");
     }
   }
@@ -41,17 +42,18 @@ const fees = z.object({
   })),
 });
 const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refunded: "Đã hoàn tiền" };
-type Scope = { club: string; day: string; revision: number };
+type Scope = { onDenied: () => void; club: string; day: string; revision: number };
 
-function BotFees({ club, day, revision, tour, ids }: Scope & { tour: string; ids: string[] }) {
+function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: string; ids: string[] }) {
   const [result, setResult] = useState<z.infer<typeof fees> | "loading" | "failed" | null>(null);
   async function read() {
     setResult("loading");
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const { data, error } = await supabase.rpc("assistant_bot_fees" as never, {
+      const { data, error, status } = await supabase.rpc("assistant_bot_fees" as never, {
         p_club: club, p_day: day, p_revision: revision, p_tour: tour,
       } as never);
+      if (status === 401 || status === 403 || error?.code === "42501") return onDenied();
       if (error) throw error;
       const row = fees.parse(data);
       const expected = new Set(ids);
@@ -104,7 +106,7 @@ export default function BotTours({ bot, sources, ...scope }: Scope & { bot: stri
       <summary className="cursor-pointer break-all">Giải {tour} · {ids.length} lượt qua bot</summary>
       {ids.map(id => <p className="break-all" key={id}>Đăng ký {id}</p>)}
       <BotFees {...scope} tour={tour} ids={ids} />
-      <TourFees tour={tour} />
+      <TourFees tour={tour} onDenied={scope.onDenied} />
     </details>)}
   </section>;
 }

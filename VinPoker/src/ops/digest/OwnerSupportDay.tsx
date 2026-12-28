@@ -581,7 +581,13 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                   chơi có một mã đăng ký đại diện. Khoản thu tính đến 06:00,
                   chưa trừ hoàn tiền.
                 </p>
-                <BotTours key={report.revision} club={club} day={day} revision={report.revision} bot={report.registrations.bot} sources={report.registrations.botTours} />
+                <BotTours key={report.revision} club={club} day={day} revision={report.revision}
+                  bot={report.registrations.bot} sources={report.registrations.botTours}
+                  onDenied={() => {
+                    setReport(undefined);
+                    setError("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.");
+                  }}
+                />
                 {regKeys.map((k) => (
                   <details key={k} className="border-t border-white/10">
                     <summary className="cursor-pointer py-3">

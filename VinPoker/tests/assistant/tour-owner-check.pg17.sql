@@ -75,7 +75,7 @@ DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001';
  t uuid:=gen_random_uuid();
- d date:=current_date-8; lo timestamptz; link uuid; reg uuid:=gen_random_uuid(); ref uuid:=gen_random_uuid();
+ d date:=current_date-8; lo timestamptz; link uuid; reg uuid:=gen_random_uuid();
  other_reg uuid:=gen_random_uuid(); m uuid:=gen_random_uuid(); snap jsonb; result jsonb;
 BEGIN
  SELECT (d+time '06:00') AT TIME ZONE timezone INTO STRICT lo FROM public.club_settings WHERE club_id=a;
@@ -120,24 +120,4 @@ BEGIN
  BEGIN PERFORM public.assistant_bot_fees(a,d,1,t); RAISE EXCEPTION 'foreign owner';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  RESET ROLE;
- INSERT INTO public.cashier_refund_requests(id,club_id,tournament_id,registration_id,amount,reason,requested_by)
- VALUES(ref,a,t,reg,118,'TEST refund',u);
- SET LOCAL ROLE authenticated;
- PERFORM set_config('request.jwt.claim.sub',u::text,true);
- result:=public.assistant_bot_fees(a,d,1,t);
- IF NOT (result @> '{"rake":null,"serviceFee":null,"orders":[{"state":"review"}]}') THEN RAISE EXCEPTION 'pending refund'; END IF;
- RESET ROLE;
- INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,refund_id,direction,method,purpose,
- amount,applied_amount,actor_id,idempotency_key)
- VALUES(a,t,reg,ref,'out','bank','refund',118,118,u,'bot-fee-out');
- UPDATE public.cashier_refund_requests SET status='paid',paid_at=now(),paid_by=u WHERE id=ref;
- UPDATE public.tournament_registrations SET status='cancelled' WHERE id=reg;
- SET LOCAL ROLE authenticated;
- result:=public.assistant_bot_fees(a,d,1,t);
- IF NOT (result @> '{"rake":null,"serviceFee":null,"orders":[{"state":"refunded"}]}')
- OR jsonb_array_length(result#>'{orders,0,movements}')<>2 OR public.assistant_owner_support(a,d) IS DISTINCT FROM snap
- THEN RAISE EXCEPTION 'refunded %',result; END IF;
- IF NOT (public.get_tour_revenue_buy_close_v1(t) @> '{"snapshot":{"rake":52,"serviceFee":15,"collected":268}}')
- THEN RAISE EXCEPTION 'refund rewrote event close'; END IF;
 END $$;
-SELECT 'PASS mixed channels, frozen close vs live bot-only fees, applied amount, platform exclusion, permission, revision and refund lifecycle';
