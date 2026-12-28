@@ -373,7 +373,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     bookingSupport: { total: 4 * n, open: n, closed: n, none: n, missing: n },
     bundles: { confirmed: n, partial: n, review: n, expired: n, cancelled: n, undated: n },
     serviceUsage: { accounts: n, rooms: n, rides: n },
-    cancellations: { opening: n, received: 2 * n, approved: n, declined: n, pending: n, nights: n, rides: n },
+    cancellations: { opening: n, received: 2 * n, approved: n, declined: n, pending: n, nights: n, rides: 0 },
     foodCreated: n, foodPaid: n, foodShipped: n, foodCancelled: n, csat: 4.5, ratingCount: n,
   });
   enable();
@@ -382,7 +382,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   if (text.length > 4096) throw Error("oversized digest " + text.length);
   if (
     /[\ud800-\udfff]/u.test(text) || !text.includes("Tồn đầu ngày: " + 2 * n) ||
-    !text.includes("đủ điều kiện đo: " + n) || !text.includes("Bot tạo: " + n) ||
+    !text.includes("đủ điều kiện đo: " + n) || !text.includes("Bot tạo: " + n) || !text.includes("Còn chờ " + n) ||
     !text.endsWith("club=92000000-0000-4000-8000-000000000001&date=2026-12-01")
   ) throw Error("digest length " + text.length + " unpaired surrogate " + /[\ud800-\udfff]/u.test(text));
 });
@@ -396,5 +396,24 @@ Deno.test("owner text preserves the complete link and summary at the Telegram li
   if (full.length !== 4096 || !full.endsWith(link) ||
     short !== [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n")) {
     throw Error("digest split or truncated");
+  }
+});
+
+Deno.test("owner sees reconciled cancellation work before service details", async () => {
+  const base = { opening: 2, received: 3, approved: 2, declined: 1, pending: 2, nights: 3, rides: 1 };
+  for (const patch of [{}, { pending: 0 }, { approved: -1, pending: 5 },
+    { rides: 3 }, { nights: 33 }, { nights: null }, { received: "3" }]) {
+    const { runtime, enable, sends } = fixture("ok", { cancellations: { ...base, ...patch } });
+    enable();
+    await runtime.dispatch();
+    const text = sends[0];
+    if (Object.keys(patch).length) {
+      if (!text.includes("Hủy phòng và xe · Cần đối soát") || text.includes("Đã trả vào tồn")) {
+        throw Error("inconsistent cancellation counts published");
+      }
+    } else if (!text.includes("Còn chờ 2") || !text.includes("Đã trả vào tồn: 3 đêm") ||
+      text.indexOf("Còn chờ 2") > text.indexOf("Đơn cần kiểm tra khi xác nhận")) {
+      throw Error("pending work missing from summary");
+    }
   }
 });

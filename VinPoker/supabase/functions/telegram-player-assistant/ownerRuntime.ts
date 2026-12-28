@@ -131,6 +131,7 @@ export function createOwnerRuntime(
         "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
+        cancellationLine(job.cancellations),
       ];
       const details = [
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
@@ -153,17 +154,6 @@ export function createOwnerRuntime(
           ]
           : []),
         usageLine(job.serviceUsage),
-        ...(job.cancellations
-          ? [
-            "Hủy phòng và xe · Tồn đầu " + count(job.cancellations.opening) +
-            " · Mới " + count(job.cancellations.received) + " · Duyệt " +
-            count(job.cancellations.approved) + " · Từ chối " +
-            count(job.cancellations.declined) + " · Còn chờ " +
-            count(job.cancellations.pending),
-            "Đã trả vào tồn: " + count(job.cancellations.nights) +
-            " đêm phòng · " + count(job.cancellations.rides) + " chỗ xe",
-          ]
-          : ["Hủy phòng và xe · Chưa có dữ liệu"]),
         "F&B · Bot tạo " + count(job.foodCreated) + " đơn · Đã thu " +
         count(job.foodPaid) + " · Đã giao " + count(job.foodShipped) +
         " · Đã hủy " + count(job.foodCancelled),
@@ -531,4 +521,19 @@ export function ownerMessage(summary: string[], details: string[], link: string)
   const compact = [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n");
   if (compact.length <= 4096) return compact;
   return [summary[0], summary[1], "Xem báo cáo đầy đủ trên web.", link].join("\n");
+}
+
+function cancellationLine(data: Record<string, number> | null | undefined) {
+  if (data == null) return "Hủy phòng và xe · Chưa có dữ liệu";
+  const { opening, received, approved, declined, pending, nights, rides } = data;
+  // Each approved request releases one ride or at least one room night.
+  if (
+    ![opening, received, approved, declined, pending, nights, rides, opening + received]
+      .every((n) => Number.isSafeInteger(n) && n >= 0) ||
+    opening + received !== approved + declined + pending ||
+    rides > approved || nights < approved - rides || nights > 32 * (approved - rides)
+  ) return "Hủy phòng và xe · Cần đối soát";
+  return "Hủy phòng và xe · Tồn đầu " + opening + " · Mới " + received +
+    " · Duyệt " + approved + " · Từ chối " + declined + " · Còn chờ " + pending +
+    "\nĐã trả vào tồn: " + nights + " đêm phòng · " + rides + " chỗ xe";
 }
