@@ -17,11 +17,18 @@ const bot = new Bot("fixture", {
 });
 let rows: { callback_data: string }[][] = [];
 let text = "";
+let deliveries = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
   if (method === "sendMessage" && !p.protect_content) {
     throw Error("unprotected reply");
+  }
+  if (method === "sendMessage" && Deno.args[0] === "--ticket") {
+    if (p.chat_id !== (Deno.args[2] === "other" ? 82 : 81) || !p.disable_notification) {
+      throw Error("wrong private ticket recipient or notification");
+    }
+    deliveries++;
   }
   if (p.text) text = p.text;
   return Promise.resolve({
@@ -265,7 +272,51 @@ if (Deno.args[0] === "--ticket") {
       "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký.",
     ],
   ]);
-  if (text !== expected.get(state)) throw Error("ticket mismatch " + state);
+  if (deliveries !== 1 || text !== expected.get(state)) throw Error("ticket mismatch " + state);
+  const states = ["partial", "waiting", "moved", "refunded"];
+  const index = states.indexOf(state);
+  if (index >= 0) {
+    // Reply to the original protected receipt even after a move or a refund.
+    const probes = [
+      ["vi", "Cho mình hỏi mình ngồi ghế số mấy ạ?",
+        "Đã thanh toán một phần.\nĐã nhận 400,000 VND\nCòn thiếu 600,000 VND",
+        "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.",
+        "Đã xác nhận đăng ký.\nBàn 7 · Ghế 6", "Đã hoàn tiền."],
+      ["en", "Which seat am I in?",
+        "Partially paid.\nReceived 400,000 VND\nOutstanding 600,000 VND",
+        "Paid in full. Waiting for a seat. No further payment needed.",
+        "Registration confirmed.\nTable 7 · Seat 6", "Refunded."],
+      ["zh-CN", "请问我坐哪一桌？",
+        "已部分付款。\n已收 400,000 VND\n待付 600,000 VND",
+        "已付清，等待座位。无需再次付款。",
+        "报名已确认。\n桌号 7 · 座位 6", "已退款。"],
+      ["ja", "私の席は何番ですか？",
+        "一部入金済みです。\n入金済み 400,000 VND\n残額 600,000 VND",
+        "全額支払い済み、席待ちです。追加支払いは不要です。",
+        "登録確定済みです。\nテーブル 7 · 席 6", "返金済みです。"],
+      ["ko", "제 좌석 번호는 몇 번인가요?",
+        "일부 결제되었습니다.\n수납액 400,000 VND\n잔액 600,000 VND",
+        "결제 완료, 좌석 배정 대기 중입니다. 추가 결제는 필요 없습니다.",
+        "등록이 확정되었습니다.\n테이블 7 · 좌석 6", "환불되었습니다."],
+      ["th", "ผมนั่งโต๊ะไหนครับ",
+        "ชำระบางส่วนแล้ว\nรับแล้ว 400,000 VND\nยอดคงเหลือ 600,000 VND",
+        "ชำระครบแล้ว รอที่นั่ง ไม่ต้องจ่ายเพิ่ม",
+        "ยืนยันการลงทะเบียนแล้ว\nโต๊ะ 7 · ที่นั่ง 6", "คืนเงินแล้ว"],
+    ];
+    for (const [i, [language_code, question, ...answers]] of probes.entries()) {
+      const next = 10000 + index * 10 + i;
+      text = "";
+      await send(next, { message: {
+        ...message, message_id: next, from: { ...from, language_code }, text: question,
+        reply_to_message: { chat, message_id: 123, from: bot.botInfo, has_protected_content: true,
+          text: (state === "moved" ? "Bàn 7 · Ghế 4\n" : "") + "/ticket " + code },
+      } });
+      if (deliveries !== i + 2 || text !== answers[index]) {
+        throw Error("receipt reply mismatch " + state + " " + language_code);
+      }
+    }
+    console.log("PASS receipt " + state + " vi en zh-CN ja ko th");
+  }
   Deno.exit(0);
 }
 if (Deno.args[0] === "--pending-keep") {

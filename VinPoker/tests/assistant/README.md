@@ -1662,3 +1662,13 @@ Evidence D:/wt/vp-ai-deno-cache/vp-ai-00-qrpwHq. SHA-256 owner-windows.json 7835
 
 ### VP-AI-07 — Ops T391–T430 parity and language quality
 Parent 1652a3ece. Reused the SHA-256 verified PG17 owner-windows.json from vp-ai-00-qrpwHq. Ops initially failed the zone check. Added timezone, unconfirmed event IDs and language evidence shared with primary. Chromium owner-windows.local.cjs <file> --ops passed 40 existing cases at 390, 820 and 1440 (VP_OWNER_WIDTH, ops-820.log and ops-1440.log in the evidence directory). Primary 390 passed after extraction. Vitest 109 and scoped digest tsc passed. Includes rejected overlapping, unrelated and duplicate language sources. Local RPC stub, no live Ops auth or UAT. No increase to the case count.
+
+### VP-AI-04 — Multilingual receipt replies against PG17
+Parent b73fbbf81. Deno check --frozen localFood.ts and node tests/assistant/run-local.mjs --ticket-http passed, isolated vp-ai-00-zwOi3a. Each row adds six protected receipt replies (vi, en, zh-CN, ja, ko, th) to the existing cases. Exact response, single protected silent send and recipient asserted. Synthetic Telegram updates and intercepted API, actual customer webhook and PostgREST against PG17 fixtures. No native Floor writer, provider delivery, production or UAT. No additional acceptance IDs.
+
+| Related case | Action on protected receipt | Expected player result |
+|---|---|---|
+| T182 | Ask for seat after partial payment on VINREGWAIT0001 | 400,000 VND received and 600,000 VND outstanding |
+| T184 | Ask again after second movement on that registration | Paid in full, waiting, no further payment |
+| T222 | Reply to the other confirmed registration showing table 7 seat 4 after verified move | Only table 7 seat 6 |
+| T183 | Ask after the refund request is marked paid on VINREGWAIT0001 | Refunded without remaining amount or seat |

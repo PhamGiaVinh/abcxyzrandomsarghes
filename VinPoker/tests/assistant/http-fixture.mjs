@@ -183,6 +183,11 @@ export async function httpFixture(
       const check=(...args)=>{
         const result=runWebhook(...args);
         if(result.status!==0) throw Error((result.stderr||"food fixture failed").replaceAll(token,"[hidden]"));
+        if (args[0] === "--ticket" && ["partial","waiting","moved","refunded"].includes(args[2])) {
+          const proof = "PASS receipt " + args[2] + " vi en zh-CN ja ko th";
+          if (result.stdout.trim() !== proof) throw Error("missing multilingual receipt evidence");
+          console.log(proof);
+        }
         return result.stdout.trim();
       };
       if (ticketMode) {
