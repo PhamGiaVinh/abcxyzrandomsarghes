@@ -95,7 +95,8 @@ export function createServerWebhook(
     ...config,
     select: undefined,
     selectForEvent: config.localTariff
-      ? (key) => budgetSelector(config.clubId, key, config.localTariff!, request)
+      ? (key) =>
+        budgetSelector(config.clubId, key, config.localTariff!, request)
       : undefined,
     enqueueOnce:
       createReplyWorker(config.bot, config.clubId, request).enqueueOnce,
@@ -117,6 +118,25 @@ export function createServerWebhook(
       });
       if (!r.ok) throw Error("ticket unavailable");
       return r.json();
+    },
+    async campaignResponse(chat, parent, reply) {
+      const response = await request(
+        "/rest/v1/rpc/assistant_private_response",
+        {
+          method: "POST",
+          cache: "no-store",
+          signal: AbortSignal.timeout(1500),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: config.clubId,
+            p_bot: config.bot.botInfo.id,
+            p_chat: chat,
+            p_parent: parent,
+            p_reply: reply,
+          }),
+        },
+      );
+      await response.body?.cancel();
     },
     async feedback(chat, message, vote) {
       const response = await request("/rest/v1/rpc/assistant_feedback", {

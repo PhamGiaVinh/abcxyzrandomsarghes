@@ -1,7 +1,13 @@
 import { Bot } from "grammy";
 import { createCustomerWebhook, type ReplyJob } from "./webhook.ts";
 
-function harness() {
+function harness(
+  campaignResponse?: (
+    chat: number,
+    parent: number,
+    reply: number,
+  ) => Promise<void>,
+) {
   const bot = new Bot("offline-test", {
     botInfo: {
       id: 117,
@@ -21,6 +27,7 @@ function harness() {
   let reads = 0;
   const handle = createCustomerWebhook({
     bot,
+    campaignResponse,
     clubId: "A",
     secret: "test-only",
     now: () => 100,
@@ -125,4 +132,25 @@ Deno.test("withdrawn FAQ during selection cannot enter the queue", async () => {
   if (!job?.needsStaff || job.sources.length || job.text.includes("noon")) {
     throw Error("stale answer");
   }
+});
+Deno.test("campaign analytics is scoped to a direct private reply and cannot block support", async () => {
+  const calls: number[][] = [];
+  const { send, jobs } = harness(async (...args) => {
+    calls.push(args);
+    throw Error("offline");
+  });
+  const parent = {
+    message_id: 25,
+    chat: { type: "private", id: 77 },
+    from: { id: 117 },
+  };
+  await send({ reply_to_message: { ...parent, from: { id: 118 } } });
+  await send({
+    reply_to_message: { ...parent, chat: { type: "private", id: 78 } },
+  });
+  jobs.clear();
+  const response = await send({ reply_to_message: parent });
+  if (
+    !response.ok || jobs.size !== 1 || JSON.stringify(calls) !== "[[77,25,31]]"
+  ) throw Error("attribution");
 });

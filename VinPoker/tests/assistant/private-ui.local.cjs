@@ -4,11 +4,12 @@ const esbuild = require("esbuild");
 const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-private-"));
 const mock = `
-let approved=false;
+const batch=crypto.randomUUID(); let approved=false;
 export const supabase={rpc:async(name)=>{
- if(name==="assistant_private_preview") return {data:{batch:crypto.randomUUID(),body:"A".repeat(150),recipients:51}};
+ if(name==="assistant_private_preview") return {data:{batch,body:"A".repeat(150),recipients:51}};
  if(name==="assistant_private_approve")return {data:approved=true};
- if(name==="assistant_private_history")return {data:approved?Array.from({length:50},()=>({binding:crypto.randomUUID(),revision:1,state:"suppressed"})):null};
+ if(name==="assistant_private_summary")return {data:{batch,total:51,accepted:2,responded:1,evidence:[crypto.randomUUID()]}};
+ if(name==="assistant_private_history")return {data:approved?Array.from({length:50},(_,i)=>({binding:crypto.randomUUID(),revision:1,state:i<2?"accepted":"suppressed"})):null};
  throw Error();
 }};`;
 (async () => {
@@ -87,8 +88,10 @@ export const supabase={rpc:async(name)=>{
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByText("Xem trước tin riêng").click();
       await page.getByText("Duyệt gửi tin riêng").click();
+      await page.getByText(/Phản hồi trực tiếp.*50%/).click();
+      await page.getByText("Mã lượt gửi có phản hồi").waitFor();
       await page.getByText("Xem thêm người nhận").waitFor();
-      if(await page.locator("li").count()!==50 || await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("layout or list");
+      if(await page.locator("li").filter({hasText:"Đồng ý bản"}).count()!==50 || await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("layout or list");
       await page.screenshot({path:path.join(out,width+".png"),fullPage:true});
       console.log("PASS", width);
       await page.close();

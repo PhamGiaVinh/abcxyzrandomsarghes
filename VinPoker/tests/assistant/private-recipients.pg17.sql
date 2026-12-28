@@ -2,6 +2,7 @@
 \i supabase/migrations/20270129000084_assistant_marketing_choices.sql
 \i supabase/migrations/20270129000085_assistant_private_recipients.sql
 \i supabase/migrations/20270129000086_assistant_private_schedule.sql
+\i supabase/migrations/20270129000087_assistant_private_responses.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -51,6 +52,18 @@ BEGIN
  END LOOP;
  IF NOT public.assistant_private_finish(a,token,'accepted',42) OR NOT public.assistant_private_finish(a,token,'accepted',42)
  OR public.assistant_private_finish(a,token,'accepted',43) THEN RAISE EXCEPTION 'receipt'; END IF;
+ IF public.assistant_private_response(a,411,81,42,43) OR public.assistant_private_response(a,412,82,42,43)
+ OR public.assistant_private_response(a,411,82,41,43) OR public.assistant_private_response(gen_random_uuid(),411,82,42,43)
+ OR public.assistant_private_response(a,411,82,42,42) THEN RAISE EXCEPTION 'false campaign response'; END IF;
+ IF NOT public.assistant_private_response(a,411,82,42,43) OR NOT public.assistant_private_response(a,411,82,42,43)
+ OR NOT public.assistant_private_response(a,411,82,42,44) THEN RAISE EXCEPTION 'direct reply'; END IF;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_private_summary(a,bid) IS DISTINCT FROM jsonb_build_object('batch',bid,'total',2,'accepted',1,
+ 'responded',1,'evidence',jsonb_build_array(token)) THEN RAISE EXCEPTION 'duplicate campaign response'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',v::text,true);
+ BEGIN PERFORM public.assistant_private_summary(a,bid); RAISE EXCEPTION 'nonowner summary';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
  RESET ROLE;
  IF (SELECT count(*) FROM public.assistant_private_recipients WHERE batch=bid AND state='suppressed' AND binding=x)<>1
  THEN RAISE EXCEPTION 'withdrawal'; END IF;

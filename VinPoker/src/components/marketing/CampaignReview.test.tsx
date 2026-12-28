@@ -70,7 +70,8 @@ it("requires separate private approval and reads back recipient status",async()=
     const item={batch,body:snapshot.body,recipients:1};
     const receipt={binding:crypto.randomUUID(),revision:3,state:"suppressed"};
     rpc.mockResolvedValueOnce({data:item}).mockResolvedValueOnce({data:null})
-      .mockResolvedValueOnce({data:true}).mockResolvedValueOnce({data:[receipt]});
+      .mockResolvedValueOnce({data:true}).mockResolvedValueOnce({data:[receipt]})
+      .mockResolvedValueOnce({data:{batch,total:1,accepted:0,responded:0,evidence:[]}});
     render(<PrivateCampaign club={club} review={id} body={snapshot.body} schedule="08:00"/>);
     expect(rpc).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Xem trước tin riêng"));
@@ -79,6 +80,7 @@ it("requires separate private approval and reads back recipient status",async()=
     expect(screen.getByText("Lịch dự kiến 08:00")).toBeTruthy();
     fireEvent.click(approve);
     await screen.findByText(/Đã loại khỏi lượt gửi/);
+    await screen.findByText(/Chưa tính được tỷ lệ/);
     expect(rpc).toHaveBeenCalledWith("assistant_private_approve",{p_club:club,p_batch:batch});
     expect(screen.queryByText("Duyệt gửi tin riêng")).toBeNull();
   }finally{vi.unstubAllEnvs();}

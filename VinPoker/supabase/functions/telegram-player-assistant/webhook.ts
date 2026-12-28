@@ -25,6 +25,11 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  campaignResponse?: (
+    chat: number,
+    parent: number,
+    reply: number,
+  ) => Promise<void>;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
   ticket?: (chat: number, reference: string, sent: number) => Promise<unknown>;
   pair?: (chat: number, token: string) => Promise<unknown>;
@@ -154,8 +159,25 @@ export function createCustomerWebhook(config: Config) {
     if (uuid.test(command) && command.length === 36) return;
     text = text.replace(new RegExp(uuid.source, "gi"), "[***]");
     const key = String(ctx.me.id) + ":" + ctx.update.update_id;
-    if (await config.routeInbound?.(key, chat.id, text)) return;
     const parent = ctx.message.reply_to_message;
+    if (
+      config.campaignResponse && parent?.from?.id === ctx.me.id &&
+      parent.chat?.id === chat.id && parent.chat.type === "private" &&
+      Number.isSafeInteger(parent.message_id) && parent.message_id > 0 &&
+      Number.isSafeInteger(ctx.message.message_id) &&
+      ctx.message.message_id > parent.message_id
+    ) {
+      // Analytics failure must not interrupt support routing.
+      try {
+        await config.campaignResponse(
+          chat.id,
+          parent.message_id,
+          ctx.message.message_id,
+        );
+      } catch { /* No message content in analytics logs. */ }
+    }
+    if (await config.routeInbound?.(key, chat.id, text)) return;
+
     const locale = language(
       typeof from.language_code === "string" ? from.language_code : "vi",
     );

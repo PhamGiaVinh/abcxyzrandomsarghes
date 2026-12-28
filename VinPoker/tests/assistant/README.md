@@ -745,3 +745,7 @@ Campaign history exposes a separate preview for approved text-only Telegram post
 
 ### Private schedule polling
 Migration 86. PG17 --campaign vp-ai-00-cT0uWT validates the half-open 24h send window, club bot, separate approval, withdrawal and queue exhaustion. Deno privateSender_test.ts 12 passed, customerRuntime.ts type checked. Dedicated worker calls runtime.runPrivateSchedule(signal) once after both flags are enabled. Abort stops polling. Storage failures propagate to the supervisor and must never trigger replay of a previous attempt. No live worker started. End-to-end provider delivery, multi-worker pacing and inbound response attribution remain unverified.
+
+### Private campaign response attribution
+Migration 87. PG17 --campaign vp-ai-00-qbWN2h verifies unique replies against accepted receipts, parent, chat, bot, club and owner scope. Webhook and serverWebhook Deno suites 8 passed. Marketing Vitest 8 passed, scoped TypeScript passed. Mock Chromium vp-private-lveWQX passed at 390, 820 and 1440 including expanded evidence and 50 recipient rows.
+Direct text replies reaching the webhook attribution step only. Rates use all accepted recipients in the batch, not page size or audience size. No read tracking. Analytics failures do not stop support. Replies before receipt persistence, during outages or after unlink may be missed. No live provider, production or full app build verified.

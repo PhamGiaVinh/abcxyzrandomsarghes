@@ -6,6 +6,12 @@ import {supabase} from "@/integrations/supabase/client";
 const preview = z.object({
   batch:z.string().uuid(), body:z.string().min(1), recipients:z.number().int().positive(),
 });
+const summary = z.object({
+  batch:z.string().uuid(), total:z.number().int().positive(),
+  accepted:z.number().int().nonnegative(), responded:z.number().int().nonnegative(),
+  evidence:z.array(z.string().uuid()),
+}).refine(s=>s.accepted<=s.total && s.responded<=s.accepted &&
+  s.evidence.length===s.responded && new Set(s.evidence).size===s.responded);
 const labels = {
   queued:"Đang chờ", suppressed:"Đã loại khỏi lượt gửi", sending:"Chờ xác minh kết quả",
   accepted:"Telegram đã nhận", failed:"Gửi thất bại", unknown:"Chưa rõ kết quả",
@@ -28,6 +34,7 @@ export function PrivateCampaign(props:Props) {
 function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
   const [batch,setBatch]=useState<z.infer<typeof preview>>();
   const [rows,setRows]=useState<z.infer<typeof history>>([]);
+  const [stats,setStats]=useState<z.infer<typeof summary>>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   async function rpc(name:string,args:Record<string,unknown>){
@@ -52,6 +59,13 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
       const list=more?[...rows,...next]:next;
       if(new Set(list.map(row=>row.binding)).size!==list.length || list.length>item.recipients) throw Error();
       setBatch(item);
+      setStats(undefined);
+      if(list.length){
+        try {
+          const value=summary.parse(await rpc("assistant_private_summary",{p_batch:item.batch}));
+          if(value.batch===item.batch && value.total===item.recipients) setStats(value);
+        } catch { /* Recipient history remains usable without aggregate data. */ }
+      }
       setRows(list);
     } catch {
       setBatch(undefined);
@@ -72,6 +86,17 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
         <Button disabled={busy} variant="ghost" onClick={()=>setBatch(undefined)}>Đóng xem trước</Button>
       </> : <>
         <p role="status">Đã duyệt · {rows.length}/{batch.recipients} bản ghi</p>
+        {stats ? <details>
+          <summary className="cursor-pointer py-2">
+            Phản hồi trực tiếp · {stats.responded}/{stats.accepted} tài khoản được gửi tin ·{" "}
+            {stats.accepted ? (stats.responded/stats.accepted).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1}) : "Chưa tính được tỷ lệ"}
+          </summary>
+          <p>Toàn chiến dịch, mỗi tài khoản tính một lần khi trả lời trực tiếp bằng văn bản.</p>
+          <p>Mã lượt gửi có phản hồi</p>
+          <ul className="max-h-40 overflow-auto break-all font-mono text-xs">
+            {stats.evidence.map(id=><li key={id}>{id}</li>)}
+          </ul>
+        </details> : <p>Chưa có số liệu phản hồi.</p>}
         <Button disabled={busy} variant="outline" onClick={()=>run("refresh")}>Cập nhật kết quả</Button>
         <ul className="max-h-60 space-y-2 overflow-auto">
           {rows.map(row=><li key={row.binding} className="break-all">
