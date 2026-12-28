@@ -1,0 +1,130 @@
+const handoff = {
+  vi: "Mình cần lễ tân kiểm tra thêm. Bạn muốn gặp lễ tân không?",
+  en: "The front desk needs to check this. Would you like to talk to them?",
+  "zh-CN": "还需要前台核实。需要联系前台吗？",
+  ja: "フロントで確認が必要です。担当者におつなぎしますか？",
+  ko: "프런트 확인이 필요합니다. 담당자에게 연결해 드릴까요?",
+  th: "ต้องให้เจ้าหน้าที่ตรวจสอบเพิ่มเติม ต้องการติดต่อเจ้าหน้าที่ไหมคะ",
+};
+export type Locale = keyof typeof handoff;
+export type Article = {
+  id: string;
+  clubId: string;
+  version: number;
+  locale: string;
+  topic: "schedule" | "transport" | "menu" | "policy" | "room";
+  visibility: "public" | "staff";
+  approvedAt: number | null;
+  validFrom: number;
+  validUntil: number;
+  questions: string[];
+  answer: string;
+};
+
+export type Selector = (input: {
+  text: string;
+  locale: Locale;
+  choices: Array<Pick<Article, "questions" | "topic">>;
+}) => Promise<unknown>;
+
+function language(code: string): Locale {
+  const tag = code.toLowerCase().split("-")[0];
+  if (tag === "zh") return "zh-CN";
+  return Object.hasOwn(handoff, tag) ? tag as Locale : "vi";
+}
+
+function normalize(text: string, locale: Locale) {
+  let key = text.normalize("NFC").trim().toLowerCase().replace(
+    /[?？!！.。]+$/u,
+    "",
+  ).replace(/\s+/gu, " ");
+  if (locale === "vi") {
+    key = key.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
+  }
+  return key;
+}
+
+function eligible(
+  rows: Article[],
+  clubId: string,
+  locale: Locale,
+  now: number,
+) {
+  const latest = new Map<string, Article>();
+  for (const row of rows) {
+    if (
+      !clubId || row.clubId !== clubId || row.locale !== locale ||
+      !row.id || !Number.isSafeInteger(row.version) || row.version < 1 ||
+      !Number.isFinite(row.approvedAt) || row.approvedAt === null ||
+      row.approvedAt > now || !Number.isFinite(row.validFrom) ||
+      row.validFrom > now
+    ) continue;
+    const previous = latest.get(row.id);
+    if (previous?.version === row.version) return [];
+    if (!previous || previous.version < row.version) latest.set(row.id, row);
+  }
+  return [...latest.values()].filter((row) =>
+    row.visibility === "public" && Number.isFinite(row.validUntil) &&
+    row.validUntil > now &&
+    row.answer.trim() && row.questions.length > 0
+  );
+}
+
+// Server-supplied articles only. A selector may rank approved questions but
+// cannot supply answer text, amounts, dates, executable commands or identifiers.
+export async function answerPublic(input: {
+  text: string;
+  articles: Article[];
+  clubId: string;
+  locale: string;
+  now: number;
+  select?: Selector;
+}) {
+  const locale = language(input.locale);
+  const reply = (rows: Article[], needsStaff: boolean) => ({
+    locale,
+    needsStaff,
+    text: [
+      ...rows.map((row) => row.answer),
+      ...(needsStaff ? [handoff[locale]] : []),
+    ].join("\n\n"),
+    sources: rows.map(({ id, version }) => ({ id, version })),
+  });
+  const key = normalize(input.text, locale);
+  if (!key || !Number.isFinite(input.now) || input.text.length > 4096) {
+    return reply([], true);
+  }
+  const rows = eligible(input.articles, input.clubId, locale, input.now);
+  const matches = rows.filter((row) =>
+    row.questions.some((q) => normalize(q, locale) === key)
+  );
+  if (matches.length === 1) return reply(matches, false);
+  if (matches.length || !input.select || !rows.length) return reply([], true);
+  try {
+    const result = await input.select({
+      text: input.text,
+      locale,
+      choices: rows.map(({ questions, topic }) => ({
+        questions: [...questions],
+        topic,
+      })),
+    });
+    if (
+      !result || typeof result !== "object" ||
+      Object.keys(result).length !== 2 ||
+      !("indexes" in result) || !Array.isArray(result.indexes) ||
+      !("needsStaff" in result) || typeof result.needsStaff !== "boolean"
+    ) return reply([], true);
+    const indexes = result.indexes;
+    if (
+      !indexes.length || indexes.length > 5 ||
+      new Set(indexes).size !== indexes.length ||
+      !indexes.every((i) =>
+        Number.isSafeInteger(i) && i >= 0 && i < rows.length
+      )
+    ) return reply([], true);
+    return reply(indexes.map((i) => rows[i]), result.needsStaff);
+  } catch {
+    return reply([], true);
+  }
+}
