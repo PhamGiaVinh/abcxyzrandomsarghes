@@ -149,8 +149,18 @@ if (tripMode) {
   if (Deno.args[0] === "--recover-trip") {
     seq = 900;
     await say("/bundle " + Deno.args[1]);
-    if (!Deno.args.slice(2).every((id) => text.includes(id))) {
+    const askSeat = Deno.args.at(-1) === "--ask-seat";
+    if (!Deno.args.slice(2, askSeat ? -1 : undefined).every((id) => text.includes(id))) {
       throw Error("missing recovered identifiers " + text.slice(0, 350));
+    }
+    if (askSeat) {
+      const receipt = {
+        chat, message_id: 902, from: bot.botInfo, has_protected_content: true, text,
+      };
+      await send(1106, {
+        message: { ...message, message_id: 1106, text: "Tôi ngồi bàn nào, ghế nào?", reply_to_message: receipt },
+      });
+      if (String(text) !== "Đã xác nhận đăng ký.\nBàn 8 · Ghế 6") throw Error("stale receipt seat");
     }
     Deno.exit(0);
   }
@@ -218,7 +228,10 @@ if (Deno.args[0] === "--ticket") {
       message_id: Number(update),
       from: { ...from, id },
       chat: { ...chat, id },
-      text: state === "service-moved" || state === "other" || state === "revoked"
+      ...(state === "revoked" ? {
+        reply_to_message: { chat, message_id: 123, from: bot.botInfo, has_protected_content: true, text: "/ticket " + code },
+      } : {}),
+      text: state === "revoked" ? "Tôi ngồi ghế nào?" : state === "service-moved" || state === "other"
         ? "Tôi ngồi bàn nào, ghế nào? " + code
         : state === "trip-partial" ? code + " đã thanh toán chưa?" : "/ticket " + code,
     },

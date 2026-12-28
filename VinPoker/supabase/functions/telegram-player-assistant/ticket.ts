@@ -24,17 +24,29 @@ export function ticketReference(command: string) {
   if (direct) return direct[1].toUpperCase();
   const codes = command.match(/(?:VINREG|REENTRY-)[A-Z0-9]{8}/gi);
   if (codes?.length !== 1 || command.length > 180) return;
-  const question = command.replace(codes[0], " ").normalize("NFC")
+  if (isTicketQuestion(command.replace(codes[0], " "))) return codes[0].toUpperCase();
+}
+
+export function isTicketQuestion(command: string) {
+  if (command.length > 180) return false;
+  const question = command.normalize("NFC")
     .toLowerCase().replace(/[?？,，:：.!。\s]+/gu, " ").trim();
   const vi = question.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
-  if (statusQuestions.some((pattern, i) => pattern.test(i === 0 ? vi : question))) {
-    return codes[0].toUpperCase();
-  }
+  return statusQuestions.some((pattern, i) => pattern.test(i === 0 ? vi : question));
+}
+
+// A receipt can repeat the same reference in its heading and command.
+// Never infer a ticket from a free-form mention or an ambiguous receipt.
+export function receiptReference(text: string) {
+  const refs = new Set(text.match(/(?:VINREG|REENTRY-)[A-Z0-9]{8}/gi)?.map((s) => s.toUpperCase()));
+  if (refs.size !== 1) return;
+  const line = /^\/ticket ((?:VINREG|REENTRY-)[A-Z0-9]{8})$/m.exec(text);
+  return line?.[1];
 }
 
 const copy = {
   vi: [
-    "Gửi /ticket kèm mã VINREG / REENTRY- của lượt đăng ký cần xem.",
+    "Trả lời tin xác nhận có dòng /ticket hoặc gửi /ticket kèm mã VINREG hoặc REENTRY- của bạn.",
     "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký.",
     "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.",
     "Đã thanh toán một phần.",
@@ -47,7 +59,7 @@ const copy = {
     "Cần thu ngân kiểm tra. Không chuyển thêm tiền.",
   ],
   en: [
-    "Send /ticket followed by the VINREG / REENTRY- code for this entry.",
+    "Reply to the confirmation containing /ticket or send /ticket followed by your VINREG or REENTRY- code.",
     "Ticket unavailable. Check your account link and code.",
     "Paid in full. Waiting for a seat. No further payment needed.",
     "Partially paid.",
@@ -60,7 +72,7 @@ const copy = {
     "Ask the cashier to review. Do not pay again.",
   ],
   "zh-CN": [
-    "发送 /ticket 和本次报名的 VINREG / REENTRY- 编号。",
+    "请回复含 /ticket 的确认消息，或发送 /ticket 加上本次报名的 VINREG 或 REENTRY- 编号。",
     "无法核实。请检查账号绑定和编号。",
     "已付清，等待座位。无需再次付款。",
     "已部分付款。",
@@ -73,7 +85,7 @@ const copy = {
     "请联系收银员核实，勿重复付款。",
   ],
   ja: [
-    "/ticket に続けて登録の VINREG / REENTRY- 番号を送信してください。",
+    "/ticket を含む確認メッセージに返信するか、/ticket に続けて VINREG または REENTRY- 番号を送信してください。",
     "アカウント連携と登録番号をご確認ください。",
     "全額支払い済み、席待ちです。追加支払いは不要です。",
     "一部入金済みです。",
@@ -86,7 +98,7 @@ const copy = {
     "受付にご確認ください。再度支払わないでください。",
   ],
   ko: [
-    "/ticket 다음에 등록 VINREG / REENTRY- 코드를 보내세요.",
+    "/ticket 이 포함된 확인 메시지에 답장하거나 /ticket 뒤에 VINREG 또는 REENTRY- 코드를 보내세요.",
     "계정 연결 및 등록 코드를 확인하세요.",
     "결제 완료, 좌석 배정 대기 중입니다. 추가 결제는 필요 없습니다.",
     "일부 결제되었습니다.",
@@ -99,7 +111,7 @@ const copy = {
     "직원에게 확인하세요. 다시 결제하지 마세요.",
   ],
   th: [
-    "ส่ง /ticket ตามด้วยรหัส VINREG / REENTRY- ของการลงทะเบียน",
+    "ตอบกลับข้อความยืนยันที่มี /ticket หรือส่ง /ticket ตามด้วยรหัส VINREG หรือ REENTRY- ของคุณ",
     "โปรดตรวจสอบการเชื่อมบัญชีและรหัส",
     "ชำระครบแล้ว รอที่นั่ง ไม่ต้องจ่ายเพิ่ม",
     "ชำระบางส่วนแล้ว",

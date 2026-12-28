@@ -393,7 +393,7 @@ export async function httpFixture(
         sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
         check("--ticket",ref,"service-moved","1104");
         check("--ticket",ref,"other","1105");
-        check("--recover-trip",id,ref,...result.services.orders.map(o=>o.id));
+        check("--recover-trip",id,ref,...result.services.orders.map(o=>o.id),"--ask-seat");
         if(receipt()!==before || sql(`SELECT count(*),sum(m.amount)::bigint,sum(m.applied_amount)::bigint,
           (SELECT sum(reserved) FROM public.assistant_inventory)
           FROM public.cashier_buyin_movements m JOIN public.tournament_registrations r ON r.id=m.registration_id

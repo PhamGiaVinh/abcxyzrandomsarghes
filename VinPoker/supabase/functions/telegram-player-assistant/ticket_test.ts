@@ -99,6 +99,46 @@ Deno.test("private ticket uses server evidence only", async () => {
     sent[2].includes("8") || sent.slice(4, 11).some((s) => !s.includes("8") || !s.includes("9")) ||
     sent.slice(11).some((s) => s.includes("Ghế 8"))
   ) throw Error("unsafe answer");
+
+  const receipt = {
+    message_id: 10, chat: { id: 81, type: "private" },
+    from: { id: 12, is_bot: true }, has_protected_content: true,
+    text: "Đã đăng ký · VINREG12345678\n/ticket VINREG12345678",
+  };
+  const ask = async (parent?: object, text = "Tôi ngồi bàn nào?") => {
+    const n = sent.length;
+    const res = await handle(new Request("http://localhost", {
+      method: "POST",
+      headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },
+      body: JSON.stringify({
+        update_id: 100 + n,
+        message: {
+          message_id: 100 + n, chat: receipt.chat, date: 123,
+          from: { id: 81, is_bot: false, language_code: "vi" },
+          text, reply_to_message: parent,
+        },
+      }),
+    }));
+    if (!res.ok || sent.length !== n + 1) throw Error("missing ticket guidance");
+    return sent[n];
+  };
+  for (const parent of [
+    undefined, { ...receipt, chat: { id: 82, type: "private" } },
+    { ...receipt, from: { id: 42, is_bot: true } },
+    { ...receipt, forward_origin: { type: "user" } },
+    { ...receipt, has_protected_content: false },
+    { ...receipt, message_id: 9999 },
+    { ...receipt, text: receipt.text + "\n/ticket REENTRY-12345678" },
+    { ...receipt, text: "VINREG12345678" },
+  ]) {
+    if (await ask(parent) !== ticketText("vi", undefined)) throw Error("ambiguous ticket");
+  }
+  if (Number(calls) !== 10) throw Error("unexpected lookup");
+  for (const question of ["Tôi ngồi bàn nào?", "Have I paid?", "我的座位在哪里？",
+    "座席はどこですか？", "제 좌석은 어디인가요?", "ที่นั่งของฉันอยู่ที่ไหน"]) {
+    if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
+  }
+  if (Number(calls) !== 16) throw Error("receipt lookup count");
 });
 import { ticketReference, ticketText } from "./ticket.ts";
 Deno.test("six locales distinguish review, refunds, prior entries and current seats", () => {

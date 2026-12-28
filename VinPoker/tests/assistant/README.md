@@ -1479,3 +1479,20 @@ failed before the parser change. Isolated PG17/PostgREST --trip-http ohUm8Z
 verified a natural partial-payment question, moved seat and other chat denial.
 --service-http AUGZNA verified the question after move and after unlink with
 the same F&B journey. Synthetic fixtures and simulated Telegram only.
+
+### VP-AI-04 — Answer a direct reply to a protected ticket receipt
+
+Revision introducing this entry, parent 2eb7bcf19. A supported seat or payment
+question with no typed reference uses only a prior protected message from the
+same bot in the same private chat. It must have an explicit /ticket line and a
+single distinct code. The customer never inherits permission from the parent.
+The normal assistant_ticket read checks the current binding and registration.
+Missing or ambiguous context returns instructions without guessing a ticket.
+
+The new question failed before implementation. PASS 22 frozen Deno tests with
+loopback, including six languages, unrelated chat, forwarded or unprotected
+parent, missing command, wrong bot, future message and conflicting codes.
+Frozen localFood and customerMain typechecks passed. Isolated PG17/PostgREST
+--trip-http k3ryNG used the recovered bundle message after restart to retrieve
+the current table 8 seat 6. --service-http Y77A57 denied the old receipt after
+unlink. Telegram metadata and transport simulated. No production changes.
