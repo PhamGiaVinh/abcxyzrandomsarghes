@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AlertTriangle, ArrowRightLeft, Loader2, LockKeyhole, Plus, RadioTower, RefreshCw, RotateCcw, Shuffle, UnlockKeyhole, UserRoundMinus, UserRoundX, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
@@ -399,6 +400,20 @@ function ScopedFloorTableMapPanelV3({
   // this exact seat. Only a different seat/session/actor retires that intent.
   useEffect(() => { if (bustSeatChanged) setPendingBustSeat(null); }, [bustSeatChanged]);
   useEffect(() => { setPendingBustSeat(null); }, [selectedSeatNumber, selectedTableId, selectedSessionScope]);
+  useEffect(() => {
+    if (!v3.fastBustEnabled || !pendingBustSeat) return;
+    // A frozen tab can paint the old confirmation before the roster refresh completes.
+    const dismiss = () => flushSync(() => setPendingBustSeat(null));
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") dismiss();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("freeze", dismiss);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("freeze", dismiss);
+    };
+  }, [pendingBustSeat, v3.fastBustEnabled]);
 
   useEffect(() => {
     setMoveTarget(null); setMoveOpen(false); setRestoreTarget(null);
