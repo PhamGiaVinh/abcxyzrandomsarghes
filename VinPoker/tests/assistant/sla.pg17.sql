@@ -1,5 +1,6 @@
 \i tests/assistant/owner.pg17.sql
 \i supabase/migrations/20270129000078_assistant_sla.sql
+\i supabase/migrations/20270129000079_assistant_sla_destinations.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid; r jsonb; v public.assistant_sla_rules;
 BEGIN
@@ -19,7 +20,17 @@ BEGIN
  UPDATE public.assistant_sla_rules SET effective_at=now()-interval '10 days';
  SET LOCAL ROLE authenticated;
  PERFORM public.assistant_sla_rule(a,'cashier',1,ARRAY[1],'08:00','17:00',30,false);
- PERFORM public.assistant_sla_route(a,t,'cashier');
+ IF public.assistant_sla_queue(a)#>'{pending,0,destinations}' IS DISTINCT FROM '["cashier"]'::jsonb THEN RAISE EXCEPTION 'route options'; END IF;
+ RESET ROLE;
+ INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
+ VALUES(gen_random_uuid(),t,gen_random_uuid(),now()-interval '1 hour','accepted',now()-interval '1 minute',33);
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_sla_route(a,t,'cashier') THEN RAISE EXCEPTION 'late route'; END IF;
+ RESET ROLE;
+ DELETE FROM public.assistant_staff_outbox WHERE case_id=t AND message_id=33;
+ SET LOCAL ROLE authenticated;
+ IF NOT public.assistant_sla_route(a,t,'cashier') OR public.assistant_sla_queue(a)#>'{pending,0,destinations}' IS DISTINCT FROM '[]'::jsonb
+ THEN RAISE EXCEPTION 'route not locked'; END IF;
  IF public.assistant_sla_route(a,t,'support') THEN RAISE EXCEPTION 'route overwritten'; END IF;
  r:=public.assistant_sla_queue(a);
  IF r#>>'{pending,0,revision}' IS DISTINCT FROM '1' OR r#>>'{pending,0,overdue}' IS DISTINCT FROM 'true'

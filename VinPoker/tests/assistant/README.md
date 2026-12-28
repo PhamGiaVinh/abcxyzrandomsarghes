@@ -674,3 +674,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / first staff response SLA (base b369fea36)
 - Migration 20270129000078. --sla isolated PostgreSQL 17 D:/wt/vp-ai-deno-cache/vp-ai-00-9CKALq exit 0. Tested Friday overnight to Monday, exact closing boundary, policy version at intake, missing policy, single route, wrong club and accepted reply exclusion.
 - OwnerSupportDay Vitest 15 passed and tsconfig.assistant-owner.json --noEmit exit 0. On-demand queue reports current pending/late by department and unknown separately. Mock UI. Policy and routing RPCs only, no configuration UI yet. Single weekly time window per department, equal endpoints mean 24 hours, minimum one hour, no holiday exceptions. No live alert delivery or production verification.
+
+### VP-AI-07 / owner calendar and SLA routing (base c32670796)
+- Migration 20270129000079. PostgreSQL 17 isolated --sla exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-zO2hcT. Original policy still eligible after disable, accepted response prevents new route, successful route removes alternatives. No real notifications.
+- OwnerSupportDay + OwnerSupportDayQueue Vitest 17 passed after scoping the existing review selector by accessible label. tsconfig.assistant-owner.json --noEmit exit 0. Tested mocked overnight policy conflict and route race refresh. SLA routing changes department accounting only, not assigned staff. Single weekly window, no holiday calendar, browser UAT or production deployment.

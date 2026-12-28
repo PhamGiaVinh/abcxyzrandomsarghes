@@ -23,6 +23,9 @@ const schema = z.object({
       "service",
       "security",
     ]),
+    destinations: z.array(
+      z.enum(["floor", "cashier", "tracker", "service", "security"]),
+    ).optional(),
     opened_at: stamp,
     revision: z.number().int().positive().nullable(),
     zone: z.string().nullable(),
@@ -39,6 +42,30 @@ const schema = z.object({
   )
 );
 export default function Queue({ club }: { club: string }) {
+  const [notice, setNotice] = useState("");
+  async function route(id: string, dept: keyof typeof departments) {
+    if (
+      busy ||
+      !window.confirm(
+        "Phân phiếu " + id + " cho " + departments[dept] +
+          "? Chỉ phân tuyến một lần, tính hạn từ lúc mở phiếu.",
+      )
+    ) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const result = await supabase.rpc(
+        "assistant_sla_route" as never,
+        { p_club: club, p_case: id, p_dept: dept } as never,
+      );
+      if (result.error || result.data !== true) throw Error();
+      setNotice("Đã phân tuyến SLA cho " + departments[dept]);
+    } catch {
+      setNotice("Chưa xác minh được phân tuyến. Kiểm tra lại danh sách.");
+    }
+    await load();
+  }
   const [data, setData] = useState<z.infer<typeof schema>>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -75,6 +102,8 @@ export default function Queue({ club }: { club: string }) {
       >
         {busy ? "Đang tải…" : "Xem hạn phản hồi hiện tại"}
       </button>
+      <Policy club={club} />
+      {notice && <p aria-live="polite">{notice}</p>}
       {error && (
         <p role="alert">
           Chưa tải được hạn phản hồi. Hãy kiểm tra quyền CSKH và thử lại.
@@ -112,6 +141,21 @@ export default function Queue({ club }: { club: string }) {
                           : "Chưa xác định hạn"}
                       </p>
                       {c.id}
+                      {!!c.destinations?.length && (
+                        <div className="flex flex-wrap gap-2">
+                          {c.destinations.map((d) => (
+                            <button
+                              type="button"
+                              className={btn}
+                              key={d}
+                              disabled={busy}
+                              onClick={() => route(c.id, d)}
+                            >
+                              Phân SLA · {departments[d]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -121,5 +165,178 @@ export default function Queue({ club }: { club: string }) {
         </>
       )}
     </section>
+  );
+}
+
+const btn = "min-h-11 rounded-xl border border-emerald-300/40 px-3";
+const input = "block w-full min-h-11 bg-slate-900 rounded-lg px-2";
+const base = z.object({
+  club_id: z.string(),
+  dept: z.string(),
+  revision: z.number().int().nonnegative(),
+  zone: z.string(),
+});
+const rule = base.extend({
+  opens: z.string(),
+  closes: z.string(),
+  minutes: z.number().int().min(1).max(1440),
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1),
+  enabled: z.boolean(),
+});
+function Policy({ club }: { club: string }) {
+  const [dept, setDept] = useState("support");
+  const [busy, setBusy] = useState(false);
+  const [current, setCurrent] = useState<z.infer<typeof rule> | null>();
+  const [zone, setZone] = useState("");
+  const [message, setMessage] = useState("");
+  async function update(form?: FormData) {
+    if (busy) return;
+    const days = form?.getAll("days").map(Number);
+    if (form && !days?.length) {
+      setMessage("Chọn ít nhất một ngày phục vụ.");
+      return;
+    }
+    if (
+      form &&
+      !window.confirm(
+        "Lưu chính sách SLA cho phiếu mới của " +
+          departments[dept as keyof typeof departments] + "?",
+      )
+    ) return;
+    setBusy(true);
+    setMessage("");
+    const revision = current?.revision ?? 0;
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { data, error } = await supabase.rpc(
+        "assistant_sla_rule" as never,
+        {
+          p_club: club,
+          p_dept: dept,
+          p_expected: form ? revision : null,
+          p_days: days ?? null,
+          p_open: form?.get("opens") ?? null,
+          p_close: form?.get("closes") ?? null,
+          p_minutes: form ? Number(form.get("minutes")) : null,
+          p_enabled: form ? form.has("enabled") : null,
+        } as never,
+      );
+      const v = base.parse(data);
+      if (
+        error || v.club_id !== club || v.dept !== dept ||
+        (form && v.revision !== revision + 1)
+      ) throw Error();
+      setZone(v.zone);
+      setCurrent(v.revision ? rule.parse(data) : null);
+      if (form) {
+        setMessage("Đã lưu bản " + v.revision + " cho phiếu mở từ bây giờ.");
+      }
+    } catch {
+      setCurrent(undefined);
+      setMessage(
+        "Chưa xác minh được chính sách. Chủ CLB cần tải lại để đối chiếu.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="py-2">
+      <summary className="cursor-pointer">
+        Cấu hình hạn phản hồi cho chủ CLB
+      </summary>
+      <fieldset disabled={busy} className="space-y-3 py-3">
+        <label>
+          Bộ phận SLA<select
+            className={input}
+            value={dept}
+            onChange={(e) => {
+              setDept(e.target.value);
+              setCurrent(undefined);
+              setMessage("");
+            }}
+          >
+            {Object.entries(departments).map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className={btn} onClick={() => update()}>
+          Đọc chính sách
+        </button>
+        {message && <p aria-live="polite">{message}</p>}
+        {current !== undefined && (
+          <form
+            key={dept + (current?.revision ?? 0)}
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void update(new FormData(e.currentTarget));
+            }}
+          >
+            <p>
+              {zone} · {current ? "Bản " + current.revision : "Chưa cấu hình"}
+            </p>
+            <p>
+              Ngày bắt đầu ca. Giờ kết thúc sớm hơn là ca qua đêm, hai giờ bằng
+              nhau là 24 giờ. Ca tối thiểu 60 phút.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map((d, i) => (
+                <label key={d}>
+                  <input
+                    type="checkbox"
+                    name="days"
+                    value={i + 1}
+                    defaultChecked={current?.weekdays.includes(i + 1) ?? false}
+                  />{" "}
+                  {d}
+                </label>
+              ))}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label>
+                Bắt đầu<input
+                  className={input}
+                  type="time"
+                  name="opens"
+                  required
+                  defaultValue={current?.opens.slice(0, 5)}
+                />
+              </label>
+              <label>
+                Kết thúc<input
+                  className={input}
+                  type="time"
+                  name="closes"
+                  required
+                  defaultValue={current?.closes.slice(0, 5)}
+                />
+              </label>
+            </div>
+            <label>
+              Hạn phản hồi (phút phục vụ)<input
+                className={input}
+                type="number"
+                required
+                min={1}
+                max={1440}
+                name="minutes"
+                defaultValue={current?.minutes}
+              />
+            </label>
+            <label className="block">
+              <input
+                type="checkbox"
+                name="enabled"
+                defaultChecked={current?.enabled ?? false}
+              />{" "}
+              Bật cho phiếu mới
+            </label>
+            <button className={btn} type="submit">Lưu chính sách SLA</button>
+          </form>
+        )}
+      </fieldset>
+    </details>
   );
 }

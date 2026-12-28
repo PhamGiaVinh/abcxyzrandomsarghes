@@ -215,7 +215,7 @@ it("recovers an immutable human verdict without replaying a lost response",async
   try {
     render(panel());
     load();
-    fireEvent.change(await screen.findByRole("combobox"),{target:{value:"882:1"}});
+    fireEvent.change(await screen.findByRole("combobox",{name:/Kiểm tra nội dung nguồn/}),{target:{value:"882:1"}});
     await screen.findByText("Fixture hours");
     fireEvent.click(screen.getByText("Sai thông tin"));
     fireEvent.click(await screen.findByText("Tải lại kết luận"));
