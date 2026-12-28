@@ -246,3 +246,89 @@ for (const mode of ["off", "denied", "allowed"]) {
     }
   });
 }
+
+Deno.test("private ticket and pairing controls cover admission and late delivery independently", async () => {
+  const env = { ...settings };
+  const bot = fixture();
+  const service = await customerService((key) => env[key], () => bot);
+  if (!service) throw Error("missing customer handler");
+  const sent: string[] = [], calls: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
+    if (
+      method !== "sendMessage" || !("text" in payload) ||
+      typeof payload.text !== "string" || !("protect_content" in payload) ||
+      !payload.protect_content
+    ) throw Error("private delivery");
+    sent.push(payload.text);
+    return Promise.resolve({ ok: true, result: true }) as never;
+  });
+  const original = globalThis.fetch;
+  const proof = crypto.randomUUID();
+  let stop = "";
+  let seq = 0;
+  const send = async (text: string) => {
+    const res = await service.handle(
+      new Request("https://fixture.invalid/telegram/customer", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+        body: JSON.stringify({
+          update_id: ++seq,
+          message: {
+            text,
+            date: 123,
+            message_id: seq,
+            chat: { type: "private", id: 81 },
+            from: { id: 81, is_bot: false, language_code: "vi" },
+          },
+        }),
+      }),
+    );
+    if (!res.ok) throw Error("webhook");
+  };
+  try {
+    globalThis.fetch = (url) => {
+      const route = String(url).split("/").pop()!;
+      calls.push(route);
+      if (stop) env[stop] = "false";
+      return Promise.resolve(
+        Response.json(
+          route === "assistant_pair" ? proof : {
+            registration: "confirmed",
+            payment: "confirmed",
+            seat: "current",
+            tableNumber: 9,
+            seatNumber: 8,
+          },
+        ),
+      );
+    };
+    const ticket = "/ticket VINREG12345678",
+      pair = "/start vp_" + crypto.randomUUID();
+    for (
+      const [tool, cmd, route, expected] of [
+        ["TICKET", ticket, "assistant_ticket", "Ghế 8"],
+        ["PAIR", pair, "assistant_pair", proof],
+      ]
+    ) {
+      const flag = "VP_CUSTOMER_" + tool + "_ENABLED";
+      const before = calls.length, delivered = sent.length;
+      await send(cmd);
+      if (calls.length !== before || sent.length !== delivered) {
+        throw Error("tool should default off: " + tool);
+      }
+      for (stop of [flag, "VP_CUSTOMER_ENABLED", ""]) {
+        env[flag] = env.VP_CUSTOMER_ENABLED = "true";
+        await send(cmd);
+        if (calls.at(-1) !== route || (stop && sent.length !== delivered)) {
+          throw Error("late delivery " + tool);
+        }
+      }
+      if (
+        calls.length !== before + 3 || sent.length !== delivered + 1 ||
+        !sent.at(-1)?.includes(expected)
+      ) throw Error("restore " + tool);
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});

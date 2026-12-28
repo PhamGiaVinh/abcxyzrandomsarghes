@@ -37,6 +37,7 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
+  ticketEnabled: () => true,
   registrationEnabled: () => tripMode,
   bundleEnabled: () => true,
   journeyEnabled: () => true,

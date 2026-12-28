@@ -59,6 +59,8 @@ export async function customerService(
     enabled,
     localTariff,
     modelEnabled,
+    ticketEnabled: flag("TICKET"),
+    pairEnabled: flag("PAIR"),
     registrationEnabled: flag("REGISTRATION"),
     reentryEnabled: flag("REENTRY"),
     menuEnabled: flag("MENU"),

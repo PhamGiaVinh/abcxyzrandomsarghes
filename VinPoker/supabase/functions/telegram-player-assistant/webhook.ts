@@ -31,6 +31,8 @@ type Config = {
     reply: number,
   ) => Promise<void>;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
+  ticketEnabled?: () => boolean;
+  pairEnabled?: () => boolean;
   ticket?: (chat: number, reference: string, sent: number) => Promise<unknown>;
   pair?: (chat: number, token: string) => Promise<unknown>;
   routeInbound?: (key: string, chat: number, text: string) => Promise<boolean>;
@@ -105,11 +107,12 @@ export function createCustomerWebhook(config: Config) {
     if (/^\/start\s+vp_/i.test(command)) {
       const token = command.slice(10);
       if (
-        !config.pair || !command.startsWith("/start vp_") ||
+        config.pairEnabled?.() !== true || !config.pair ||
+        !command.startsWith("/start vp_") ||
         token.length !== 36 || !uuid.test(token)
       ) return;
       const code = await config.pair(chat.id, token);
-      if (code === null) return;
+      if (code === null || config.pairEnabled?.() !== true) return;
       if (typeof code !== "string" || code.length !== 36 || !uuid.test(code)) {
         throw Error("invalid proof");
       }
@@ -139,6 +142,7 @@ export function createCustomerWebhook(config: Config) {
       /^\/ticket\b/i.test(command) ||
       /(?:VINREG|REENTRY-)[A-Z0-9]{8}/i.test(command)
     ) {
+      if (config.ticketEnabled?.() !== true) return;
       const ref = /^(?:\/ticket\s+)?((?:VINREG|REENTRY-)[A-Z0-9]{8})$/i.exec(
         command,
       )?.[1]
@@ -150,6 +154,7 @@ export function createCustomerWebhook(config: Config) {
         ref && config.ticket && Number.isSafeInteger(ctx.message.date)
           ? await config.ticket(chat.id, ref, ctx.message.date)
           : undefined;
+      if (config.ticketEnabled?.() !== true) return;
       await ctx.reply(ticketText(locale, status), {
         protect_content: true,
         disable_notification: true,

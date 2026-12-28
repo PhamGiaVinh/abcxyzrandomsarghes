@@ -27,7 +27,7 @@ Deno.test("private pairing bypasses inbox", async () => {
     return Promise.resolve({ ok: true, result: { message_id: 4 } }) as never;
   });
   const handle = createServerWebhook(
-    { bot, clubId: "A", secret: "fixture" },
+    { bot, clubId: "A", secret: "fixture", pairEnabled: () => true },
     (path, init) => {
       if (
         path.endsWith("assistant_route_inbound") &&

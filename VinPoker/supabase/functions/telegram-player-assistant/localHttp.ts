@@ -49,6 +49,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     origin,
     token,
     enabled: () => enabled,
+    pairEnabled: () => Deno.args.includes("--pair"),
   });
   const endpoint = "http://127.0.0.1:56485/";
   const server = Deno.serve({

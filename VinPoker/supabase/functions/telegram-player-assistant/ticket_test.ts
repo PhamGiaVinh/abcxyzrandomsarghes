@@ -25,7 +25,7 @@ Deno.test("private ticket uses server evidence only", async () => {
   });
   let calls = 0;
   const handle = createServerWebhook(
-    { bot, clubId: "A", secret: "local" },
+    { bot, clubId: "A", secret: "local", ticketEnabled: () => true },
     (path, init) => {
       const b = JSON.parse(String(init.body));
       if (

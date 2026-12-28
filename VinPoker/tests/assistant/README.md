@@ -1008,7 +1008,7 @@ Three intercepted Telegram callbacks previously reached the food confirmation RP
 Isolated run-local.mjs --service-http passed (vp-ai-00-ndpKns, PostgreSQL 17 and PostgREST, simulated Telegram): partial payment through waiting and seating, duplicate food confirmation, move, kitchen review and unlink. No live webhook, provider retry, UAT or production verification. Already submitted operations are not cancelled by these guards.
 
 ### Customer service entry (base 897570573)
-customerMain.ts is a dedicated long-running Deno process per customer bot. Only /telegram/customer on 127.0.0.1:8090 belongs behind the HTTPS proxy. Keep ownerMain.ts separate. No webhook registration or deployment is performed. Configure VP_CUSTOMER_ENABLED=true only in an approved environment with SUPABASE_URL (HTTPS), SUPABASE_SERVICE_ROLE_KEY, VP_CUSTOMER_CLUB, VP_CUSTOMER_WEBHOOK_SECRET, VP_CUSTOMER_BOT_ID, VP_CUSTOMER_BOT_TOKEN and VP_OWNER_BOT_ID. Check DB binding before enabling. Never share bot tokens. Optional VP_CUSTOMER_<NAME>_ENABLED flags default off for REGISTRATION, REENTRY, MENU, FOOD_ORDERS, JOURNEY, BUNDLE and PRIVATE_CAMPAIGNS. Restart to apply environment changes. Local inference is off by default. See tariff settings below. Run one supervised instance per binding. Reconcile uncertain sends before restart on worker errors.
+customerMain.ts is a dedicated long-running Deno process per customer bot. Only /telegram/customer on 127.0.0.1:8090 belongs behind the HTTPS proxy. Keep ownerMain.ts separate. No webhook registration or deployment is performed. Configure VP_CUSTOMER_ENABLED=true only in an approved environment with SUPABASE_URL (HTTPS), SUPABASE_SERVICE_ROLE_KEY, VP_CUSTOMER_CLUB, VP_CUSTOMER_WEBHOOK_SECRET, VP_CUSTOMER_BOT_ID, VP_CUSTOMER_BOT_TOKEN and VP_OWNER_BOT_ID. Check DB binding before enabling. Never share bot tokens. Optional VP_CUSTOMER_<NAME>_ENABLED flags default off for PAIR, TICKET, REGISTRATION, REENTRY, MENU, FOOD_ORDERS, JOURNEY, BUNDLE and PRIVATE_CAMPAIGNS. Restart to apply environment changes. Local inference is off by default. See tariff settings below. Run one supervised instance per binding. Reconcile uncertain sends before restart on worker errors.
 From supabase/functions/telegram-player-assistant run deno test --allow-env --allow-net=127.0.0.1 --frozen --cached-only customerMain_test.ts customerRuntime_test.ts. Six passed including loopback HTTP 404/403/204 on an ephemeral port. Bot identity and queue responses simulated. Loopback case is skipped without network permission. Live provider retries and proxy configuration remain unverified.
 
 ### Local FAQ classifier (base 511c722f2)
@@ -1140,3 +1140,15 @@ Local PG17/PostgREST with intercepted Telegram passed --trip-loss-http
 (C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-F3w1V9). These verify recovery,
 replacement, duplicate confirmation and seat changes, not a live flag rollout.
 No cancellation of committed orders, external delivery or production UAT.
+
+### Separate private lookup and pairing switches · base 3fb3e18f3
+VP_CUSTOMER_PAIR_ENABLED and VP_CUSTOMER_TICKET_ENABLED each require true.
+Previously implicitly enabled. Include both explicitly in approved configurations
+that require linking and ticket lookup. Restart for environment changes.
+Check each before RPC and again before delivery. Disabled commands and bare
+ticket references stay out of the FAQ pipeline. Already committed actions are retained.
+Deno customerMain, customerRuntime, pairing, ticket, webhook and serverWebhook
+24/24 passed after the initial missing-switch failure. Mutable test environment
+and intercepted Telegram. PG17/PostgREST --http and --ticket-http passed locally
+under %LOCALAPPDATA%/Temp/vp-ai-00-F579H3 and vp-ai-00-1IAOFr respectively.
+No live environment change, Telegram send, deployment or UAT.
