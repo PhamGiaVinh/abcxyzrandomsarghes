@@ -468,6 +468,16 @@ describe("floorTableControlV3 browser boundary", () => {
       ok: false,
       error: "V3_TOURNAMENT_INVENTORY_ROW_INCONSISTENT",
     });
+    const repair = { ...dormant, availability_status: "repair_required", table_session_id: "active-session",
+      tournament_table_id: "broken-table", control_mode: "manual", control_epoch: 1, revision: 0, max_seats: 9 };
+    rpc.mockResolvedValue({ data: [repair], error: null });
+    await expect(client.getTournamentTableInventory("tournament-a")).resolves.toMatchObject({
+      ok: true, data: [{ availabilityStatus: "repair_required", tableNumber: null, tableSessionId: "active-session" }],
+    });
+    for (const invalid of [{ ...repair, table_session_id: null }, { ...repair, availability_status: "current_tournament" }]) {
+      rpc.mockResolvedValue({ data: [invalid], error: null });
+      await expect(client.getTournamentTableInventory("tournament-a")).resolves.toMatchObject({ ok: false });
+    }
   });
 
   it("parses an 8-max roster with an empty locked seat", async () => {

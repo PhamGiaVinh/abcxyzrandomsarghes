@@ -14,7 +14,7 @@ import { MovePlayerDialog } from "./MovePlayerDialog";
 import { EditChipsDialog } from "./EditChipsDialog";
 import { PlayerInfoSheet } from "./PlayerInfoSheet";
 import { SeatReceiptDialog } from "@/components/tournament/seat/SeatReceiptDialog";
-import type { SeatReceiptData } from "@/components/tournament/seat/SeatReceipt";
+import { useFloorReprint } from "./useFloorReprint";
 import { ManualFloorBustConfirmDialog } from "./ManualFloorBustConfirmDialog";
 import { createFloorTableControlV3Client, type FloorTableControlV3Rpc, type FloorTournamentInventoryItem } from "@/lib/floorTableControlV3";
 import { floorOpsErrorMessage } from "@/lib/floorOpsErrors";
@@ -105,7 +105,7 @@ export function PlayersGroupedPanel({
   const [moveTarget, setMoveTarget] = useState<SeatRow | null>(null);
   const [editTarget, setEditTarget] = useState<SeatRow | null>(null);
   const [infoTarget, setInfoTarget] = useState<SeatRow | null>(null);
-  const [receipt, setReceipt] = useState<SeatReceiptData | null>(null);
+  const { receipt, openReceipt, closeReceipt } = useFloorReprint(user?.id ?? null, tid, entryBySeat);
   const [busting, setBusting] = useState(false);
   const [manualBustTarget, setManualBustTarget] = useState<SeatRow | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<{ entryId: string; name: string } | null>(null);
@@ -191,7 +191,7 @@ export function PlayersGroupedPanel({
 
   useEffect(() => {
     setSelected(null); setMoveTarget(null); setEditTarget(null); setInfoTarget(null);
-    setManualBustTarget(null); setRestoreTarget(null); setReceipt(null);
+    setManualBustTarget(null); setRestoreTarget(null); closeReceipt();
     setLoadError(null);
     setAuthorityError(null);
     void load();
@@ -298,20 +298,6 @@ export function PlayersGroupedPanel({
     await bustSeat(target);
   };
 
-  const openReceipt = (target: SeatRow | null) => {
-    if (!target) return;
-    setReceipt({
-      tournamentName: tournament.name,
-      tournamentDate: (tournament as Tournament & { start_time?: string | null }).start_time ?? null,
-      playerName: target.player_name || target.player_id.slice(0, 8),
-      tableNumber: null,
-      seatNumber: target.seat_number,
-      receiptCode: entryBySeat[target.seat_id] ?? target.seat_id,
-      startingStack: target.chip_count,
-      qrValue: entryBySeat[target.seat_id] ?? target.seat_id,
-    });
-  };
-
   return (
     <Card className="p-3 sm:p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -367,7 +353,9 @@ export function PlayersGroupedPanel({
             {visiblePlaying.map((s, idx) => (
               <button
                 key={s.seat_id}
-                disabled={!operationsReady}
+                disabled={!operationsReady || !tableControls || tableControls.some((table) => table.tableNumber === null
+                  && table.availabilityStatus === "repair_required"
+                  && (table.tableSessionId === s.table_session_id || table.tournamentTableId === s.tournament_table_id))}
                 onClick={() => setSelected(s)}
                 className="flex w-full items-center gap-3 rounded-lg border border-border bg-card p-2 text-left transition-colors hover:border-primary/50"
               >
@@ -515,7 +503,7 @@ export function PlayersGroupedPanel({
         }}
       />
 
-      <SeatReceiptDialog open={receipt !== null} onOpenChange={(v) => { if (!v) setReceipt(null); }} receipt={receipt} />
+      <SeatReceiptDialog open={receipt !== null} onOpenChange={(v) => { if (!v) closeReceipt(); }} receipt={receipt} />
     </Card>
   );
 }

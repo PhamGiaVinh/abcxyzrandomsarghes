@@ -11,6 +11,7 @@ import { formatVND, formatStack, formatDateTime } from "@/lib/format";
 import { FomoPrice } from "@/components/FomoPrice";
 import { getTournamentPrice } from "@/lib/tournament";
 import { LiveStateBanner } from "@/components/LiveStateBanner";
+import { FinalSeatReceipt } from '@/components/tournament/seat/FinalSeatReceipt';
 import { TournamentRegisterModal } from "@/components/TournamentRegisterModal";
 import { LivestreamPlayer } from "@/components/LivestreamPlayer";
 import { FEATURES } from "@/lib/featureFlags";
@@ -38,6 +39,7 @@ const ScopedTournamentDetail = () => {
   const [loading, setLoading] = useState(true);
   const [submitting] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [hasFinalSeat, setHasFinalSeat] = useState(false);
   const [myReg2, setMyReg2] = useState<any>(null);
   const [myReentry, setMyReentry] = useState<any>(null);   // pending re-entry reg (flag-gated)
   const [myEliminated, setMyEliminated] = useState(false); // latest entry busted + no active seat
@@ -74,6 +76,12 @@ const ScopedTournamentDetail = () => {
       ||typeof result.registration_count!=='number'||!Number.isSafeInteger(result.registration_count)||result.registration_count<0)throw new Error('registration_count_unavailable');
     setCount(result.registration_count);
     if (actorId) {
+      if (!FEATURES.dynamicReentry && data.phase === "final") {
+        const { data: active } = await read(supabase.from("tournament_seats").select("id")
+          .eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true)
+          .limit(1).abortSignal(controller.signal).maybeSingle());
+        setHasFinalSeat(!!active);
+      }
       if (FEATURES.dynamicReentry) {
         // Re-entry ON: a player can hold a confirmed INITIAL reg AND a pending re-entry → scope each
         // (and only reference source_entry_id here, where STAGE B's column is guaranteed applied).
@@ -93,6 +101,7 @@ const ScopedTournamentDetail = () => {
           .order("entry_no", { ascending: false }).limit(1).abortSignal(controller.signal).maybeSingle());
         const { data: seat } = await read(supabase.from("tournament_seats")
           .select("id").eq("tournament_id", id!).eq("player_id", actorId).eq("is_active", true).limit(1).abortSignal(controller.signal).maybeSingle());
+        setHasFinalSeat(data.phase === 'final' && !!seat);
         setMyEliminated(en?.status === "busted" && !seat);
       } else {
         const { data: r2 } = await read(supabase.from("tournament_registrations")
@@ -221,7 +230,9 @@ const ScopedTournamentDetail = () => {
       {!livestreamMode && (
         <div className="fixed inset-x-0 z-30 px-4 pb-3 pt-2 bg-gradient-to-t from-background via-background/95 to-transparent bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-4">
           <div className="mx-auto max-w-3xl space-y-2">
-            {FEATURES.dynamicReentry && (myReentry || myEliminated) ? (reentryClosed ? (
+            {actorId && t.phase === "final" && hasFinalSeat && !myReg2 ? (
+              <FinalSeatReceipt actorId={actorId} tournamentId={t.id} name={t.name} />
+            ) : FEATURES.dynamicReentry && (myReentry || myEliminated) ? (reentryClosed ? (
               <p role="status" className="rounded-lg border border-border bg-card p-3 text-sm">
                 {myReentry
                   ? tr('tournamentDetail.pendingReentryClosed','Yêu cầu mua lại đang chờ nhưng cửa mua lại đã đóng. Liên hệ Cashier để kiểm tra; không chuyển khoản thêm.')
