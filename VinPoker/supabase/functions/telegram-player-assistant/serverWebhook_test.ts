@@ -22,12 +22,17 @@ Deno.test("server uses scoped RPC twice and live schedule reader before enqueue"
     clubId: "A",
     secret: "fixture",
     now: () => 100,
-    enqueueOnce(job) {
-      reply = job.text;
-      return Promise.resolve();
-    },
   }, (path, init) => {
     paths.push(path);
+    if (path === "/rest/v1/rpc/assistant_queue_reply") {
+      const body = JSON.parse(String(init.body));
+      if (
+        body.p_club !== "A" || body.p_key !== "12:1" || body.p_chat !== 2 ||
+        body.p_sources[0].version !== 1
+      ) throw Error("scope");
+      reply = body.p_sources[0].id;
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     if (path.startsWith("/rest/v1/tournaments?")) {
       return Promise.resolve(
         Response.json([{
@@ -72,7 +77,7 @@ Deno.test("server uses scoped RPC twice and live schedule reader before enqueue"
       }),
     }),
   );
-  if (!res.ok || reply !== "12:00 UTC" || paths.length !== 3) {
+  if (!res.ok || reply !== "x" || paths.length !== 4) {
     throw Error("server reply");
   }
 });

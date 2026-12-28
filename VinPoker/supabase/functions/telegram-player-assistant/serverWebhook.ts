@@ -1,3 +1,4 @@
+import { createReplyWorker } from "./replyWorker.ts";
 import { createCustomerWebhook } from "./webhook.ts";
 import { tournamentReader } from "./tournamentReader.ts";
 
@@ -5,12 +6,14 @@ import { tournamentReader } from "./tournamentReader.ts";
 export function createServerWebhook(
   config: Omit<
     Parameters<typeof createCustomerWebhook>[0],
-    "loadArticles" | "readSchedule"
+    "loadArticles" | "readSchedule" | "enqueueOnce"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
   return createCustomerWebhook({
     ...config,
+    enqueueOnce:
+      createReplyWorker(config.bot, config.clubId, request).enqueueOnce,
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
@@ -39,7 +39,38 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--knowledge") {
+  if (process.argv[2] === "--dispatch") {
+    console.log(sql(String.raw`\i tests/assistant/dispatch.pg17.sql`));
+    const club = "'92000000-0000-4000-8000-000000000001'";
+    const claim = "SELECT public.assistant_claim_reply(" + club + ",117)->>'key';";
+    sql("SET ROLE service_role; SELECT public.assistant_queue_reply(" + club + ",'117:4',77,'vi','[]',true);");
+    const worker = spawn("psql", [
+      "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
+      "-U", "vp_fixture", "-d", "vp_ai_00",
+    ], { cwd: root, windowsHide: true, env: { ...env, PGPASSWORD: password }, timeout: 15000 });
+    const done = new Promise((resolve, reject) => {
+      worker.on("error", reject);
+      worker.on("close", resolve);
+    });
+    try {
+      worker.stdin.write("BEGIN; SET ROLE service_role; " + claim + "\n");
+      const [chunk] = await Promise.race([
+        import("node:events").then(({once}) => once(worker.stdout, "data")),
+        done.then(() => { throw Error("first worker failed"); }),
+      ]);
+      if (String(chunk).trim() !== "117:4") throw Error("missing claim");
+      if (sql("SET statement_timeout=2000; SET ROLE service_role; " + claim).trim()) throw Error("second claim");
+    } finally {
+      worker.stdin.end("COMMIT;\n");
+      if (await done !== 0) throw Error("claim commit failed");
+    }
+    ctl("restart");
+    if (sql("SET ROLE service_role; " + claim).trim() ||
+        sql("SELECT state FROM public.assistant_replies WHERE event_key='117:4';").trim() !== "sending") {
+      throw Error("ambiguous send replayed");
+    }
+    console.log("PASS overlapping workers and restart during delivery");
+  } else if (process.argv[2] === "--knowledge") {
     console.log(sql(String.raw`\i tests/assistant/knowledge.pg17.sql`));
   } else {
     console.log(sql(String.raw`\i tests/assistant/cashier-events.pg17.sql`));

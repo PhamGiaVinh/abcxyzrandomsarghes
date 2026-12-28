@@ -1,0 +1,89 @@
+import type { Bot } from "grammy";
+import type { ReplyJob } from "./webhook.ts";
+import { answerPublic } from "./publicKnowledge.ts";
+
+// Dedicated customer bot, no automatic send retries. Request must target the
+// trusted server only. Never expose dispatchOne as a public webhook.
+export function createReplyWorker(
+  bot: Bot,
+  clubId: string,
+  request: (path: string, init: RequestInit) => Promise<Response>,
+) {
+  if (!bot.isInited() || !clubId.trim()) throw Error("missing bot binding");
+  const botId = bot.botInfo.id;
+  async function rpc(name: string, args: Record<string, unknown>) {
+    const response = await request(
+      "/rest/v1/rpc/assistant_" + name + "_reply",
+      {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...args, p_club: clubId }),
+      },
+    );
+    if (!response.ok) throw Error("reply storage unavailable");
+    return response;
+  }
+  return {
+    async enqueueOnce(job: ReplyJob) {
+      if (job.clubId !== clubId || !job.key.startsWith(botId + ":")) {
+        throw Error("wrong worker");
+      }
+      await rpc("queue", {
+        p_key: job.key,
+        p_chat: job.chatId,
+        p_locale: job.locale,
+        p_sources: job.sources,
+        p_staff: job.needsStaff,
+      });
+    },
+    async dispatchOne() {
+      const item = await (await rpc("claim", { p_bot: botId })).json();
+      if (item === null) return "empty";
+      if (item?.state === "suppressed") return "suppressed";
+      if (
+        item?.state !== "sending" || typeof item.key !== "string" ||
+        !item.key.startsWith(botId + ":") ||
+        !Number.isSafeInteger(item.chatId) || item.chatId <= 0 ||
+        typeof item.attempt !== "string" || !item.attempt ||
+        !Array.isArray(item.answers) ||
+        !item.answers.every((a: unknown) =>
+          typeof a === "string" && a.trim()
+        ) ||
+        typeof item.needsStaff !== "boolean" || typeof item.locale !== "string"
+      ) throw Error("invalid claim");
+      const fallback = await answerPublic({
+        text: "",
+        articles: [],
+        clubId,
+        locale: item.locale,
+        now: Date.now(),
+      });
+      const text = [
+        ...item.answers,
+        ...(item.needsStaff ? [fallback.text] : []),
+      ].join("\n\n");
+      if (fallback.locale !== item.locale || !text || text.length > 4096) {
+        throw Error("invalid reply");
+      }
+      let message: number | null = null;
+      try {
+        const receipt = await bot.api.sendMessage(item.chatId, text, {
+          link_preview_options: { is_disabled: true },
+        });
+        if (
+          receipt.chat.id === item.chatId &&
+          Number.isSafeInteger(receipt.message_id) && receipt.message_id > 0
+        ) message = receipt.message_id;
+      } catch {
+        // Transport errors may include sensitive payloads. Never log or replay them.
+      }
+      await rpc("finish", {
+        p_key: item.key,
+        p_attempt: item.attempt,
+        p_message: message,
+      });
+      return message === null ? "unknown" : "accepted";
+    },
+  };
+}

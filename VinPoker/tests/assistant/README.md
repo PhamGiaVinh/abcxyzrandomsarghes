@@ -39,3 +39,25 @@ latest revision only, then checks the source again before queuing. Do not
 enable delivery without revalidating pending jobs at dispatch. To disable the
 DB interface, revoke the publication grant from authenticated and the reader
 grant from service_role while preserving the revision table.
+
+### VP-AI-01 dispatch
+
+Run `node tests/assistant/run-local.mjs --dispatch` for the PostgreSQL 17
+queue, including overlapping psql sessions and a restart after claim. This
+includes the knowledge tests. The Deno worker tests use a mocked grammY
+transport and mocked PostgREST. No live Telegram receipt is asserted.
+
+The server webhook writes source references. An independent, server-only
+worker calls dispatchOne with the same initialized customer bot and club.
+The database checks club approval and resolves current FAQ and schedule
+versions at claim. A revision invalidated after claim can still race with
+the external send. Do not add automatic send retries. No scheduler or
+production credentials are configured here.
+
+* accepted means the API returned a matching message receipt. It does not
+  prove reading, unique reach or CS resolution.
+* suppressed means the queued reply was no longer eligible at claim.
+* unknown and interrupted sending rows require manual reconciliation.
+  Never release them to the queue automatically.
+* Rollback stops the worker and revokes all three service_role RPC grants.
+  Keep the table for reconciliation.
