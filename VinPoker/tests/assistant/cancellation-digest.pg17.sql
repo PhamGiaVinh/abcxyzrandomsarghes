@@ -17,8 +17,9 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000071_assistant_cost_controls.sql
 \i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
 \i supabase/migrations/20270129000117_assistant_link_case_costs.sql
+\i supabase/migrations/20270129000123_assistant_bundle_digest.sql
 DO $$
-DECLARE sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
+DECLARE fresh uuid; quote_id uuid; sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
  snap public.assistant_owner_support_days; v jsonb; lo timestamptz; hi timestamptz; binding_id uuid;
  j uuid:=gen_random_uuid(); orders uuid[]; payload jsonb; n integer; state_name text; opened timestamptz; decided timestamptz;
@@ -74,9 +75,29 @@ BEGIN
  INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute');
  INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at)
  VALUES('93000000-0000-4000-8000-000000000001',actor,1,'online','seated',lo-interval '7 days');
+ -- Synthetic combined outcomes. A later cancellation of an expired quote
+ -- must not move the original expiry to a different operating day.
+ FOR n IN 1..9 LOOP
+   fresh:=gen_random_uuid();
+   INSERT INTO public.assistant_registration_quotes(binding,tournament_id,request_id,terms,expires_at)
+   VALUES(CASE WHEN n=8 THEN other_link ELSE binding_id END,'93000000-0000-4000-8000-000000000001',960+n,'{}',hi)
+   RETURNING id INTO quote_id;
+   INSERT INTO public.assistant_journeys(id,binding,request_id,slots,quote,expires_at)
+   VALUES(fresh,CASE WHEN n=8 THEN other_link ELSE binding_id END,960+n,'{}','{}',hi);
+   INSERT INTO public.assistant_bundles(journey,registration,preview,expires_at,result)
+   SELECT fresh,id,'{}',CASE WHEN n=6 THEN hi WHEN n=7 THEN lo-interval '1 second' ELSE lo END,
+     CASE WHEN n=9 THEN jsonb_build_object('status','NEEDS_REVIEW') WHEN n IN (1,6,7,8) THEN NULL WHEN n=2 THEN jsonb_build_object('status','EXPIRED','checked_at',hi)
+     WHEN n=3 THEN jsonb_build_object('status','CANCELLED','checked_at',lo)
+     ELSE jsonb_build_object('status',CASE WHEN n=4 THEN 'PARTIALLY_CONFIRMED' ELSE 'CONFIRMED' END,
+       'services',jsonb_build_object('checked_at',hi-interval '1 second')) END
+   FROM public.assistant_registration_quotes WHERE id=quote_id;
+ END LOOP;
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
+ IF v#>'{bundles,counts}' IS DISTINCT FROM '{"undated":1,"confirmed":1,"partial":1,"review":0,"expired":2,"cancelled":1}'::jsonb
+   OR (SELECT count(*) FROM jsonb_each(v#>'{bundles,sources}'))<>5 OR snap.report ? 'bundles' OR v#>>'{bundles,undatedSources,0}' IS DISTINCT FROM fresh::text
+ THEN RAISE EXCEPTION 'combined outcome cohort %',v#>'{bundles,counts}'; END IF;
  IF snap.report#>'{registrations,seatCheck}' IS NOT NULL OR
     jsonb_array_length(v#>'{registrations,seatCheck,botPaid}') IS DISTINCT FROM 2 OR
     (SELECT array_agg(value ORDER BY value) FROM jsonb_each_text(v#>'{registrations,seatCheck,states}'))

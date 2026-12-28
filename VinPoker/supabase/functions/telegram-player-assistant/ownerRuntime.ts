@@ -132,6 +132,18 @@ export function createOwnerRuntime(
         ...(job.bookingReview > 0
           ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
           : []),
+        ...(job.bundles
+          ? [
+            "Hành trình kết hợp · Đủ " + count(job.bundles.confirmed) +
+            " · Một phần " + count(job.bundles.partial) + " · Cần kiểm tra " +
+            count(job.bundles.review) + " · Hết hạn " + count(job.bundles.expired) +
+            " · Đã hủy " + count(job.bundles.cancelled),
+          ]
+          : []),
+        ...(job.bundles?.undated > 0
+          ? ["Thiếu thời điểm xử lý · " + count(job.bundles.undated) +
+            " hành trình toàn CLB chưa phân bổ theo ngày"]
+          : []),
         usageLine(job.serviceUsage),
         ...(job.cancellations
           ? [
