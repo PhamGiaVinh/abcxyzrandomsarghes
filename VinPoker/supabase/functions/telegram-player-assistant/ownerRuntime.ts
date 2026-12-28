@@ -129,6 +129,9 @@ export function createOwnerRuntime(
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
+        ...(job.bookingReview > 0
+          ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
+          : []),
         usageLine(job.serviceUsage),
         ...(job.cancellations
           ? [
@@ -348,4 +351,21 @@ export function seatLine(
     waiting +
     " · Cần kiểm tra " + review + " · Đã hoàn " + refunded + " · Đã đóng/hủy " +
     closed;
+}
+
+export function bookingSupportLine(
+  row: Record<string, number> | undefined,
+  orders: number,
+) {
+  const unavailable = "Hỗ trợ hành trình · Chưa có dữ liệu";
+  if (!row) return unavailable;
+  const { total, open, closed, none, missing } = row;
+  if (
+    ![orders, total, open, closed, none, missing].every((n) =>
+      Number.isSafeInteger(n) && n >= 0
+    ) || total < 1 || total > orders || open + closed + none + missing !== total
+  ) return unavailable;
+  return total + " hành trình có đơn cần kiểm tra · Còn phiếu mở " + open +
+    " · Chưa có phiếu " + none + " · Đã đóng hết phiếu " + closed +
+    " · Thiếu dữ liệu " + missing;
 }

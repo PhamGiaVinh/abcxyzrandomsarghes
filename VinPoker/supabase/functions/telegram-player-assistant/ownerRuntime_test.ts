@@ -1,4 +1,5 @@
 import {
+  bookingSupportLine,
   createOwnerRuntime,
   effortLine,
   reachLines,
@@ -221,5 +222,21 @@ Deno.test("paid seat counts must partition the cohort", () => {
     }]
   ) {
     if (!seatLine(bad, 7, 3).includes("Chưa có")) throw Error("invalid counts");
+  }
+});
+
+Deno.test("booking help counts journeys separately from orders", () => {
+  const row = { total: 4, open: 1, closed: 2, none: 1, missing: 0 };
+  const line = bookingSupportLine(row, 5);
+  if (!line.includes("4 hành trình") || !line.includes("Đã đóng hết phiếu 2")) {
+    throw Error("journey partition");
+  }
+  for (const bad of [undefined, { ...row, open: -1 }, { ...row, total: 3 }]) {
+    if (!bookingSupportLine(bad, 5).includes("Chưa có dữ liệu")) {
+      throw Error("invalid journey counts");
+    }
+  }
+  if (!bookingSupportLine(row, 3).includes("Chưa có dữ liệu")) {
+    throw Error("more journeys than orders");
   }
 });

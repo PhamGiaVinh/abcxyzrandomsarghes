@@ -12,6 +12,8 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000099_assistant_service_usage.sql
 \i supabase/migrations/20270129000100_assistant_daily_usage.sql
 \i tests/assistant/paid-seats.pg17.sql
+\i supabase/migrations/20270129000113_assistant_booking_support.sql
+\i supabase/migrations/20270129000114_assistant_owner_booking_support.sql
 DO $$
 DECLARE sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
@@ -83,7 +85,10 @@ BEGIN
  IF v#>'{cancellations,counts}' IS DISTINCT FROM '{"opening":1,"received":3,"approved":2,"declined":1,"pending":1,"nights":2,"rides":1}'::jsonb
  OR v->'cancellations'->'orders'->(orders[3]::text)->>'outcome' IS DISTINCT FROM 'REQUESTED'
  OR v->'cancellations'->'orders'->(orders[1]::text)->>'journey' IS DISTINCT FROM j::text
- OR v->'bookings' IS DISTINCT FROM snap.report->'bookings' OR v::text LIKE '%TEST-CLEARANCE%'
+ OR (v->'bookings')-'reviewEvidence' IS DISTINCT FROM snap.report->'bookings'
+ OR v#>'{bookings,reviewEvidence}' IS DISTINCT FROM jsonb_build_object(v#>>'{bookings,review,0}',
+    jsonb_build_object('kind','ride','tickets','{}'::jsonb))
+ OR v IS NULL OR has_function_privilege('service_role','public.assistant_booking_support_counts(jsonb)','EXECUTE') OR v::text LIKE '%TEST-CLEARANCE%'
  OR EXISTS(SELECT FROM public.assistant_owner_support_days WHERE revision<4 AND report ? 'cancellations')
  THEN RAISE EXCEPTION 'cancellation cutoff, custody or snapshot'; END IF;
  IF has_function_privilege('service_role','public.assistant_claim_with_relinks(uuid,bigint)','EXECUTE')

@@ -95,6 +95,14 @@ export async function archivedBookingRace({sql,env,password,port}) {
       WHERE c.id='${ticket}' RETURNING report#>'{bookings,reviewEvidence}'`));
     assert.deepEqual(evidence,{[reviewId]:{kind:"ride",tickets:expected}});
   }
+  const counts = bookings => JSON.parse(sql(`SELECT public.assistant_booking_support_counts(
+    '${JSON.stringify(bookings)}'::jsonb)`));
+  assert.deepEqual(counts(report.bookings),{total:1,open:0,closed:1,none:0,missing:0});
+  assert.deepEqual(counts({
+    review:["a","b","c","d","e"], journeys:{a:"j",b:"j",c:"k",d:"l",e:"m"},
+    reviewEvidence:{a:{tickets:{one:"open",two:"closed"}},b:{tickets:{one:"open",two:"closed"}},
+      c:{tickets:{}},d:{tickets:{three:"closed"}}}
+  }),{total:4,open:1,closed:1,none:1,missing:1});
   assert.deepEqual(report.bookings.journeys,{[roomId]:journey,[reviewId]:journey,[rideId]:ride});
   assert.equal(report.registrations.bot.length,2);
   assert.equal(report.registrations.players.length,2);

@@ -88,6 +88,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Đóng do đổi liên kết: 1") ||
     !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
     !digest.includes("Đơn cần kiểm tra khi xác nhận: 1") ||
+    !digest.includes("1 hành trình có đơn cần kiểm tra · Còn phiếu mở 0 · Chưa có phiếu 1") ||
     !digest.includes("F&B · Bot tạo 3 đơn · Đã thu 2 · Đã giao 1 · Đã hủy 1") ||
     !digest.includes("Bot tạo: 3") ||
     !digest.includes("Trong đó qua bot: 2") ||
