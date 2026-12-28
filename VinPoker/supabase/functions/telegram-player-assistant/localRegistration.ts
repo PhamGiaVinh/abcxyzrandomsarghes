@@ -52,11 +52,29 @@ await send(1, {
     chat,
     date: Math.floor(Date.now() / 1000),
     message_id: 1,
-    text: "/register " + Deno.args[0],
+    text: "/register",
+  },
+});
+const pick = markup?.inline_keyboard[0][0].callback_data;
+if (pick !== "vp_pick:" + Deno.args[0] || markup.inline_keyboard.length !== 1) {
+  throw Error("incorrect tournament list");
+}
+await send(4, {
+  callback_query: {
+    id: "pick",
+    data: pick,
+    from,
+    message: {
+      chat,
+      message_id: 2,
+      date: Math.floor(Date.now() / 1000),
+      from: { id: 12, is_bot: true },
+      reply_markup: markup,
+    },
   },
 });
 const data = markup?.inline_keyboard[0][0].callback_data;
-if (!data) throw Error("missing preview");
+if (!data?.startsWith("vp_confirm:")) throw Error("missing preview");
 await Promise.all(
   [2, 3].map((i) =>
     send(i, {
@@ -66,7 +84,7 @@ await Promise.all(
         data,
         message: {
           chat,
-          message_id: 2,
+          message_id: 3,
           date: 123,
           from: { id: 12, is_bot: true },
           reply_markup: markup,

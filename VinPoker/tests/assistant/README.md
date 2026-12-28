@@ -222,8 +222,8 @@ ambiguous send automatically.
 
 The runtime requires an explicit registrationEnabled callback. It defaults
 to off. For isolated tests run node tests/assistant/run-local.mjs --register-http
-with the --http dependencies. The test sends /register followed by a synthetic
-tournament UUID, presses the returned button twice concurrently and checks
+with the --http dependencies. The test sends /register and selects a synthetic
+tournament from up to eight eligible choices, presses the returned button twice concurrently and checks
 that both edits report the single committed Cashier reference. The grammY
 transport is intercepted. Prices are shown in VND and times in UTC. No
 payment or seat is promised. Re-entry requires a separate operation.

@@ -19,7 +19,7 @@ export function createClubTransport(
       ? /^\/rest\/v1\/rpc\/assistant_owner_(claim|finish|subscribe)$/.test(
         route,
       ) && init.method === "POST"
-      : /^\/rest\/v1\/rpc\/assistant_(register_quote|register_confirm|ticket|feedback|pair|read_faq|route_inbound|support_decision|reply_context|queue_reply|clarify_reply|options_reply|pending_question|claim_staff_reply|finish_staff_reply|claim_reply|finish_reply)$/
+      : /^\/rest\/v1\/rpc\/assistant_(register_options|register_quote|register_confirm|ticket|feedback|pair|read_faq|route_inbound|support_decision|reply_context|queue_reply|clarify_reply|options_reply|pending_question|claim_staff_reply|finish_staff_reply|claim_reply|finish_reply)$/
         .test(route) && init.method === "POST";
     if (target.origin !== base.origin || (!read && !rpc)) {
       throw Error("unexpected server route");

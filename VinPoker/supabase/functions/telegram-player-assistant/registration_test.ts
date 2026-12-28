@@ -119,3 +119,54 @@ Deno.test("registration gates quote and retries the same confirmation after lost
   await send({ callback_query: cb });
   if (Number(calls.length) !== 4) throw Error("disabled");
 });
+Deno.test("selection is private and cannot confirm before a quote", async () => {
+  const bot = new Bot("test", {
+    botInfo: {
+      id: 12,
+      is_bot: true,
+      first_name: "Test",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const id = crypto.randomUUID(), sent: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
+    if (method === "sendMessage") sent.push(JSON.stringify(payload));
+    return Promise.resolve({ ok: true, result: true }) as never;
+  });
+  const handle = createServerWebhook({
+    bot,
+    secret: "test",
+    clubId: "A",
+    registrationEnabled: () => true,
+  }, (path) => {
+    if (!path.endsWith("register_options")) throw Error("unexpected write");
+    return Promise.resolve(
+      Response.json([{ id, name: "Main", start: 1893456000 }]),
+    );
+  });
+  const r = await handle(
+    new Request("http://localhost", {
+      method: "POST",
+      headers: { "X-Telegram-Bot-Api-Secret-Token": "test" },
+      body: JSON.stringify({
+        update_id: 1,
+        message: {
+          message_id: 1,
+          date: 123,
+          from: { id: 81, is_bot: false },
+          chat: { id: 81, type: "private" },
+          text: "/register",
+        },
+      }),
+    }),
+  );
+  if (
+    !r.ok || !sent[0]?.includes("vp_pick:" + id) ||
+    sent[0]?.includes("vp_confirm")
+  ) throw Error("menu");
+});

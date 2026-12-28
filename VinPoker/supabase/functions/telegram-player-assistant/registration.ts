@@ -88,7 +88,7 @@ export function bindRegistration(
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
   async function rpc(
-    op: "quote" | "confirm",
+    op: "options" | "quote" | "confirm",
     chat: number,
     args: Record<string, unknown>,
   ) {
@@ -107,25 +107,7 @@ export function bindRegistration(
     if (!r.ok) throw Error("registration unavailable");
     return r.json();
   }
-  bot.on("message:text", async (ctx, next) => {
-    const m = ctx.message;
-    if (!/^\/register\b/i.test(m.text.trim())) return next();
-    if (
-      m.chat.type !== "private" || m.from.id !== m.chat.id ||
-      m.from.is_bot !== false || m.forward_origin ||
-      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 ||
-      !Number.isSafeInteger(m.message_id) || m.message_id <= 0 ||
-      !Number.isSafeInteger(m.date)
-    ) return;
-    const c = copy[language(m.from.language_code || "vi")];
-    const tour = m.text.trim().split(/\s+/);
-    const q = tour.length === 2 && tour[0] === "/register" && uuid.test(tour[1])
-      ? await rpc("quote", m.chat.id, {
-        p_tour: tour[1],
-        p_request: m.message_id,
-        p_sent: m.date,
-      })
-      : null;
+  function preview(q: Awaited<ReturnType<typeof rpc>>, c: string[]) {
     if (
       !q || typeof q.id !== "string" || !uuid.test(q.id) ||
       typeof q.name !== "string" || !q.name.trim() || q.name.length > 200 ||
@@ -134,8 +116,7 @@ export function bindRegistration(
       BigInt(q.total) <= 0n ||
       BigInt(q.buyIn) + BigInt(q.rake) + BigInt(q.fee) !== BigInt(q.total)
     ) {
-      await ctx.reply(c[7], { protect_content: true });
-      return;
+      return { text: c[7], options: { protect_content: true } };
     }
     const money = (v: string) => BigInt(v).toLocaleString("en-US") + " VND";
     const text = [
@@ -148,21 +129,84 @@ export function bindRegistration(
       c[4] + " · " + date(Date.parse(q.expires)),
       c[6],
     ].join("\n");
-    await ctx.reply(text, {
-      protect_content: true,
-      link_preview_options: { is_disabled: true },
-      reply_markup: {
-        inline_keyboard: [[{
-          text: c[5],
-          callback_data: "vp_confirm:" + q.id,
-        }]],
+    return {
+      text,
+      options: {
+        protect_content: true,
+        link_preview_options: { is_disabled: true },
+        reply_markup: {
+          inline_keyboard: [[{
+            text: c[5],
+            callback_data: "vp_confirm:" + q.id,
+          }]],
+        },
       },
-    });
+    };
+  }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message;
+    if (!/^\/register\b/i.test(m.text.trim())) return next();
+    if (
+      m.chat.type !== "private" || m.from.id !== m.chat.id ||
+      m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 ||
+      !Number.isSafeInteger(m.message_id) || m.message_id <= 0 ||
+      !Number.isSafeInteger(m.date)
+    ) return;
+    const c = copy[language(m.from.language_code || "vi")];
+    if (m.text.trim() === "/register") {
+      const locale = language(m.from.language_code || "vi");
+      const choices = await rpc("options", m.chat.id, { p_sent: m.date });
+      if (
+        !Array.isArray(choices) || !choices.length || choices.length > 8 ||
+        choices.some((t) =>
+          !t || !uuid.test(t.id) || typeof t.name !== "string" ||
+          !Number.isFinite(t.start)
+        )
+      ) {
+        await ctx.reply(c[7], { protect_content: true });
+        return;
+      }
+      const prompt = {
+        vi: "Chọn giải để xem báo giá",
+        en: "Choose a tournament for a quote",
+        ja: "大会を選択して料金を確認",
+        ko: "대회를 선택해 금액을 확인하세요",
+        th: "เลือกการแข่งขันเพื่อดูราคา",
+        "zh-CN": "选择赛事查看报价",
+      }[locale];
+      await ctx.reply(c[0] + " · " + prompt, {
+        protect_content: true,
+        reply_markup: {
+          inline_keyboard: choices.map(
+            (t) => [{
+              text: date(t.start * 1000) + " · " +
+                Array.from(t.name.replace(/[\r\n]/g, " ")).slice(0, 35).join(
+                  "",
+                ),
+              callback_data: "vp_pick:" + t.id,
+            }],
+          ),
+        },
+      });
+      return;
+    }
+    const tour = m.text.trim().split(/\s+/);
+    const q = tour.length === 2 && tour[0] === "/register" && uuid.test(tour[1])
+      ? await rpc("quote", m.chat.id, {
+        p_tour: tour[1],
+        p_request: m.message_id,
+        p_sent: m.date,
+      })
+      : null;
+    const answer = preview(q, c);
+    await ctx.reply(answer.text, answer.options);
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
-    if (!q.data.startsWith("vp_confirm:")) return next();
-    const id = q.data.slice(11);
+    const selecting = q.data.startsWith("vp_pick:");
+    if (!selecting && !q.data.startsWith("vp_confirm:")) return next();
+    const id = q.data.slice(selecting ? 8 : 11);
     if (
       !uuid.test(id) || !m || m.chat.type !== "private" ||
       m.from?.id !== bot.botInfo.id || q.from.is_bot !== false ||
@@ -178,6 +222,18 @@ export function bindRegistration(
       return;
     }
     const c = copy[language(q.from.language_code || "vi")];
+    if (selecting) {
+      const quote = await rpc("quote", m.chat.id, {
+        p_tour: id,
+        // One menu can quote different tournaments. Reserve the upper range for callback updates.
+        p_request: 2 ** 32 + ctx.update.update_id,
+        p_sent: m.date,
+      });
+      const answer = preview(quote, c);
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      await ctx.reply(answer.text, answer.options);
+      return;
+    }
     const r = await rpc("confirm", m.chat.id, { p_quote: id });
     const text = r && /^VINREG[A-Z0-9]{8}$/.test(r.reference) &&
         ["pending", "confirmed"].includes(r.status)

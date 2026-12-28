@@ -133,3 +133,4 @@ END $$;
 ROLLBACK;
 SELECT 'Verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
 \i tests/assistant/registration.pg17.sql
+\i supabase/migrations/20270129000022_assistant_registration_options.sql
