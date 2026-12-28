@@ -1293,3 +1293,14 @@ Revision is the commit introducing this section (parent 04f640293). Local PG17 +
   seat fixture including duplicate food confirmation, move, kitchen review and unlink.
 
 No real payment, native Floor seat assignment, external delivery, UAT or production claim.
+
+### VP-AI-03 / 04 / 05 — Owner sources for the settled Telegram trip
+
+PASS `--trip-http` at the commit adding this entry (parent 610a6c980), isolated PG17,
+PostgREST and Deno, simulated Telegram. Evidence D:/wt/vp-ai-deno-cache/vp-ai-00-sSUU6N.
+The actual snapshot triggers attach the same bot registration and tournament, both
+Cashier movement IDs, paid status, one two-night room and one ride to their sources.
+A window ending at registration excludes this trip. The second club has neither
+movement, registration nor booking attribution. Fixture loads the support table DDL
+from migration 13 and inserts controlled windows directly. No scheduler, delivery,
+production or owner UI acceptance inferred.
