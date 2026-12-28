@@ -386,8 +386,17 @@ export function effortLine(
     typeof row.savedSeconds !== "number" ||
     !Number.isSafeInteger(2 * row.savedSeconds)
   ) return label + "Chưa đủ dữ liệu";
+  const total = Math.abs(row.savedSeconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const duration = [
+    hours ? hours.toLocaleString("vi-VN") + " giờ" : "",
+    minutes ? minutes + " phút" : "",
+    seconds || !total ? seconds.toLocaleString("vi-VN") + " giây" : "",
+  ].filter(Boolean).join(" ");
   return (row.savedSeconds < 0 ? "Tốn thêm ước tính · " : label) +
-    Math.abs(row.savedSeconds).toLocaleString("vi-VN") + " giây · " +
+    duration + " · " +
     row.cases + " phiếu · " + row.samples +
     " mẫu trong 30 ngày trước ngày báo cáo (đã trừ xử lý và sửa sai)";
 }

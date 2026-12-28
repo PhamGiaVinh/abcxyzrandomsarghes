@@ -1698,3 +1698,10 @@ the guard, customerRuntime_test.ts, serverWebhook_test.ts and webhook_test.ts
 passed 14/14 (Deno, cached-only, frozen, mocked RPC and Telegram). Two
 successful vote receipts, only the first acknowledged when the runtime
 stops during the second call. No database persistence or live UAT asserted.
+
+### VP-AI-07 — Morning digest staff time (parent 8ff7e8662)
+New duration regression failed at 60 seconds before formatting. Deno cached
+frozen ownerRuntime_test.ts and ownerService_test.ts passed 26/26 after
+the change, including 59.5 seconds, exact minutes and hours, negative
+3660.5 seconds, 25 hours plus 2 seconds and message size guards. Rendering
+only, unchanged server estimate. Mock Telegram, no live delivery or UAT.

@@ -454,3 +454,16 @@ Deno.test("owner distinguishes missing bundle sources from zero journeys", async
     if (!sends[0].includes("Hành trình kết hợp · " + expected)) throw Error(expected);
   }
 });
+
+Deno.test("morning effort keeps half seconds and total hours across staff", () => {
+  for (const [savedSeconds, expected] of [
+    [59.5, "Tiết kiệm ước tính · 59,5 giây"],
+    [60, "Tiết kiệm ước tính · 1 phút"],
+    [3600, "Tiết kiệm ước tính · 1 giờ"],
+    [-3660.5, "Tốn thêm ước tính · 1 giờ 1 phút 0,5 giây"],
+    [90002, "Tiết kiệm ước tính · 25 giờ 2 giây"],
+  ] as const) {
+    const line = effortLine({ cases: 15, samples: 32, savedSeconds });
+    if (!line.startsWith(expected + " · 15 phiếu · 32 mẫu")) throw Error(line);
+  }
+});
