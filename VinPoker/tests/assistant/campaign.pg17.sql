@@ -78,6 +78,8 @@ BEGIN
  PERFORM set_config('test.payload',payload::text,false);
  PERFORM set_config('test.claim',claimed::text,false);
 END $$;
+CREATE TABLE public.post_channel_status(post_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
+\i supabase/migrations/20270129000060_assistant_campaign_attempts.sql
 \i tests/assistant/private-recipients.pg17.sql
 DO $$
 DECLARE post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
@@ -191,7 +193,5 @@ BEGIN
  IF EXISTS(SELECT FROM public.assistant_campaign_delegations WHERE revoked_at IS NULL) THEN RAISE EXCEPTION 'transfer'; END IF;
 END $$;
 SELECT 'PASS scoped delegation, no self-approval, stale revoke, membership removal, owner transfer and live dispatch authority';
-CREATE TABLE public.post_channel_status(post_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
-\i supabase/migrations/20270129000060_assistant_campaign_attempts.sql
 ALTER TABLE public.post_channel_status ADD COLUMN club_id uuid;
 \i supabase/migrations/20270129000061_assistant_campaign_reconciliation.sql

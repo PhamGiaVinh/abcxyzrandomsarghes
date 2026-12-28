@@ -14,11 +14,17 @@
 ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/migrations/20270129000013_assistant_owner_support.sql
 \i supabase/migrations/20270129000014_assistant_activity.sql
+\i supabase/migrations/20270129000016_assistant_daily_schedule.sql
+\i supabase/migrations/20270129000018_assistant_owner_delivery.sql
+\i supabase/migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/migrations/20270129000088_assistant_private_campaign_digest.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
+ post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
+ claimed timestamptz:=current_setting('test.claim')::timestamptz;
+ early text; ready text; report_day date; original jsonb; corrected jsonb; request_id uuid:=gen_random_uuid();
  rev uuid; x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid(); preview jsonb; bid uuid; job jsonb; token uuid; due timestamptz; other uuid:=gen_random_uuid(); second_token uuid:=gen_random_uuid(); d date:=current_date-7; lo timestamptz;
 BEGIN
  SELECT id INTO STRICT rev FROM public.assistant_campaign_reviews WHERE post_id=current_setting('test.post')::uuid AND approved_at IS NOT NULL;
@@ -104,6 +110,55 @@ BEGIN
  THEN RAISE EXCEPTION 'campaign cohort %',job; END IF;
  IF public.assistant_owner_support(a,d+1)->'privateCampaigns' IS DISTINCT FROM
  '{"accounts":[],"responded":[],"accepted":[]}'::jsonb THEN RAISE EXCEPTION 'late response leaked'; END IF;
+ RESET ROLE;
+ -- Exercise both sides of the 07:00 gate without changing the system clock.
+ SELECT name INTO STRICT early FROM pg_timezone_names WHERE name LIKE 'Etc/GMT%'
+ AND extract(hour FROM statement_timestamp() AT TIME ZONE name)=6 LIMIT 1;
+ SELECT name INTO STRICT ready FROM pg_timezone_names WHERE name LIKE 'Etc/GMT%'
+ AND extract(hour FROM statement_timestamp() AT TIME ZONE name)=7 LIMIT 1;
+ UPDATE public.club_settings SET timezone=early WHERE club_id=a;
+ SET LOCAL ROLE authenticated;
+ IF NOT public.assistant_daily_schedule(a,true) THEN RAISE EXCEPTION 'owner opt-in'; END IF;
+ RESET ROLE;
+ IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'early daily'; END IF;
+ UPDATE public.club_settings SET timezone=ready WHERE club_id=a;
+ report_day:=(statement_timestamp() AT TIME ZONE ready)::date-1;
+ lo:=(report_day+time '06:00') AT TIME ZONE ready;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_campaign_begin_send(post,claimed,'telegram','TEST-B',payload||'{"body":"edited"}',false)
+ THEN RAISE EXCEPTION 'edited group post reserved'; END IF;
+ IF NOT public.assistant_campaign_begin_send(post,claimed,'telegram','TEST-B',payload,false)
+ THEN RAISE EXCEPTION 'approved group post blocked'; END IF;
+ RESET ROLE;
+ -- Synthetic group receipt in the same reporting window, with no private recipient.
+ INSERT INTO public.post_channel_status(post_id,channel,status,sent_at,external_message_id)
+ VALUES(post,'telegram','sent',lo+interval '30 minutes','TEST-GROUP-1');
+ UPDATE public.assistant_private_recipients SET finished_at=lo WHERE attempt=token;
+ UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 hour' WHERE attempt=token;
+ IF public.assistant_run_daily()<>1 THEN RAISE EXCEPTION 'missing scheduled report'; END IF;
+ IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'duplicate scheduled report'; END IF;
+ SET LOCAL ROLE authenticated;
+ original:=public.assistant_support_version(a,report_day,1);
+ IF original->'privateCampaigns' IS DISTINCT FROM jsonb_build_object('accepted',jsonb_build_array(token),
+  'accounts',jsonb_build_array(token),'responded',jsonb_build_array(token))
+ OR (original->>'start')::timestamptz IS DISTINCT FROM lo
+ OR (original->>'endExclusive')::timestamptz IS DISTINCT FROM lo+interval '24 hours'
+ THEN RAISE EXCEPTION 'scheduled cohort mismatch'; END IF;
+ RESET ROLE;
+ -- Reconcile a late receipt from a second send to the same linked person.
+ UPDATE public.assistant_private_recipients SET finished_at=lo+interval '2 hours' WHERE attempt=second_token;
+ UPDATE public.assistant_private_responses SET recorded_at=lo+interval '3 hours' WHERE attempt=second_token;
+ SET LOCAL ROLE authenticated;
+ corrected:=public.assistant_correct_support_day(a,report_day,1,request_id,'reconciliation');
+ IF corrected#>'{privateCampaigns,accepted}' IS DISTINCT FROM
+    (SELECT jsonb_agg(k ORDER BY k) FROM unnest(ARRAY[token,second_token]) k)
+ OR corrected#>'{privateCampaigns,accounts}' IS DISTINCT FROM jsonb_build_array(token)
+ OR corrected#>'{privateCampaigns,responded}' IS DISTINCT FROM jsonb_build_array(token)
+ OR public.assistant_support_version(a,report_day,1) IS DISTINCT FROM original
+ OR public.assistant_support_version(a,report_day,2) IS DISTINCT FROM corrected
+ OR public.assistant_correct_support_day(a,report_day,1,request_id,'reconciliation') IS DISTINCT FROM corrected
+ THEN RAISE EXCEPTION 'campaign correction mismatch'; END IF;
 END $$;
 ROLLBACK;
+SELECT 'PASS 06/07 daily gate, group excluded, accepted receipts, unique account, immutable revision and replay';
 SELECT 'PASS private audience, second approval, withdrawal before claim, receipt replay, failed and unknown';
