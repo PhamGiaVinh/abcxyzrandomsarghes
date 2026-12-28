@@ -59,16 +59,16 @@ BEGIN
   INSERT INTO public.tournament_registrations(club_id,tournament_id,player_id,buy_in,total_pay,reference_code)
     VALUES(club,tour,other_actor,1000000,1000000,'TEST-PARTIAL') RETURNING id INTO rid;
   result:=public.assistant_my_registration(club,rid);
-  IF result->>'payment' IS DISTINCT FROM 'unverified' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'missing receipt'; END IF;
+  IF result->>'payment' IS DISTINCT FROM 'unverified' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'T181 missing receipt'; END IF;
   INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
     SELECT club,tour,rid,m.shift_id,'in','cash','buyin',400000,400000,owner_actor,'test-partial'
     FROM public.cashier_buyin_movements m WHERE m.club_id=club LIMIT 1;
   result:=public.assistant_my_registration(club,rid);
-  IF (result @> '{"payment":"partial","received":"400000","remaining":"600000"}') IS NOT TRUE THEN RAISE EXCEPTION 'partial'; END IF;
+  IF (result @> '{"payment":"partial","received":"400000","remaining":"600000"}') IS NOT TRUE THEN RAISE EXCEPTION 'T182 partial'; END IF;
   INSERT INTO public.cashier_refund_requests(club_id,tournament_id,registration_id,amount,status,reason,requested_by,paid_at)
     VALUES(club,tour,rid,400000,'paid','TEST refund',owner_actor,now());
   result:=public.assistant_my_registration(club,rid);
-  IF result->>'payment' IS DISTINCT FROM 'refunded' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'refund'; END IF;
+  IF result->>'payment' IS DISTINCT FROM 'refunded' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'T183 refund'; END IF;
   SELECT id INTO STRICT rid FROM public.tournament_registrations WHERE tournament_id=tour AND player_id=player;
   INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(club,player,111,81,statement_timestamp()-interval '20 seconds') RETURNING id INTO binding;
   SELECT reference_code INTO STRICT ref FROM public.tournament_registrations WHERE id=rid;
@@ -76,16 +76,21 @@ BEGIN
   VALUES(club,tour,player,1000000,1000000,'REENTRY-12345678','cancelled',gen_random_uuid());
   SET LOCAL ROLE service_role;
   IF public.assistant_ticket(club,111,81,'REENTRY-12345678',sent)->>'registration' IS DISTINCT FROM 'cancelled'
-  THEN RAISE EXCEPTION 'wrong entry'; END IF;
+  THEN RAISE EXCEPTION 'T216 wrong entry'; END IF;
   IF public.assistant_ticket(club,111,81,ref,sent)->>'payment' IS DISTINCT FROM 'paid_waiting_seat'
     OR public.assistant_ticket(club,111,81,ref,sent-30) IS NOT NULL
     OR public.assistant_ticket(club,111,82,ref,sent) IS NOT NULL
     OR public.assistant_ticket(club,112,81,ref,sent) IS NOT NULL
-    THEN RAISE EXCEPTION 'private ticket binding'; END IF;
+    THEN RAISE EXCEPTION 'T217 private ticket binding'; END IF;
+  IF public.assistant_ticket(club,111,81,ref,sent+10) IS NOT NULL THEN RAISE EXCEPTION 'T226 future ticket'; END IF;
+  IF public.assistant_ticket(club,111,81,ref||'9',sent) IS NOT NULL THEN RAISE EXCEPTION 'T227 malformed reference'; END IF;
+  IF public.assistant_ticket(club,111,81,'VINREGZZZZZZZZ',sent) IS NOT NULL THEN RAISE EXCEPTION 'T228 absent reference'; END IF;
+  IF public.assistant_ticket(club,111,81,ref,NULL) IS NOT NULL THEN RAISE EXCEPTION 'T229 missing timestamp'; END IF;
+  IF public.assistant_linked_registration(club,111,81,gen_random_uuid(),rid) IS NOT NULL THEN RAISE EXCEPTION 'T230 replaced binding'; END IF;
   result:=public.assistant_linked_registration(club,111,81,binding,rid);
   IF (result @> '{"payment":"paid_waiting_seat","registration":"pending","seat":"waiting","remaining":"0"}') IS NOT TRUE
     OR public.assistant_linked_registration(club,111,82,binding,rid) IS NOT NULL
-    THEN RAISE EXCEPTION 'paid pending or foreign peer'; END IF;
+    THEN RAISE EXCEPTION 'T184 paid pending or foreign peer'; END IF;
   RESET ROLE;
   UPDATE public.tournament_registrations SET status='confirmed' WHERE id=rid;
   INSERT INTO public.game_tables(id,club_id,table_number) VALUES(physical,club,7);
@@ -102,7 +107,7 @@ BEGIN
     VALUES(tour,entry,player,'TEST',physical,7,seat,4,'TEST-SEAT','{}','manual');
   PERFORM set_config('request.jwt.claim.sub',player::text,true);
   SET LOCAL ROLE authenticated;
-  IF public.assistant_my_registration(club,rid)->>'seat' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'missing proof'; END IF;
+  IF public.assistant_my_registration(club,rid)->>'seat' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'T218 missing proof'; END IF;
   RESET ROLE;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   SET LOCAL ROLE authenticated;
@@ -121,15 +126,49 @@ BEGIN
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF NOT coalesce(result @> jsonb_build_object('ok',true,'table_number',7,'seat_number',4,
     'table_session_id',session_id,'seat_id',seat,'entry_id',entry),false)
-  THEN RAISE EXCEPTION 'seat tuple mismatch %',result; END IF;
+  THEN RAISE EXCEPTION 'T219 seat tuple mismatch %',result; END IF;
   PERFORM set_config('request.jwt.claim.sub',other_actor::text,true);
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
-  IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'other club accepted'; END IF;
+  IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'T220 other club accepted'; END IF;
   PERFORM set_config('request.jwt.claim.sub',player::text,true);
   result:=public.assistant_my_registration(club,rid);
-  IF (result @> '{"payment":"confirmed","seat":"current","tableNumber":7,"seatNumber":4}') IS NOT TRUE OR result ? 'receipt_code' THEN RAISE EXCEPTION 'player seat'; END IF;
+  IF (result @> '{"payment":"confirmed","seat":"current","tableNumber":7,"seatNumber":4}') IS NOT TRUE OR result ? 'receipt_code' THEN RAISE EXCEPTION 'T185 player seat'; END IF;
+  -- Each mutation runs in a subtransaction. Verify both personal and Telegram
+  -- readers, then roll back the synthetic drift before the next case.
+  RESET ROLE;
+  FOR probe IN 186..195 LOOP
+    BEGIN
+      CASE probe
+      WHEN 186 THEN UPDATE public.table_sessions SET closed_at=now() WHERE id=session_id;
+      WHEN 187 THEN UPDATE public.tournament_seats SET is_active=false WHERE id=seat;
+      WHEN 188 THEN UPDATE public.seat_draw_receipts SET cancelled_at=now() WHERE seat_id=seat;
+      WHEN 189 THEN UPDATE public.tournament_entries SET seat_number=5 WHERE id=entry;
+      WHEN 190 THEN UPDATE public.tournament_tables SET table_number=8 WHERE id=logical;
+      WHEN 191 THEN UPDATE public.seat_assignment_history SET metadata=metadata-'destination_session_id' WHERE entry_id=entry;
+      WHEN 192 THEN UPDATE public.seat_assignment_history SET metadata=metadata||'{"receipt_code":"STALE"}'::jsonb WHERE entry_id=entry;
+      WHEN 193 THEN UPDATE public.seat_assignment_history SET metadata=metadata||'{"chip_count_at_move":"30000"}'::jsonb WHERE entry_id=entry;
+      WHEN 194 THEN UPDATE public.seat_assignment_history SET metadata=metadata||'{"chip_count_at_move":2147483648}'::jsonb WHERE entry_id=entry;
+      WHEN 195 THEN UPDATE public.seat_assignment_history SET metadata=metadata-'to_tournament_table_id' WHERE entry_id=entry;
+      END CASE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'T% fixture absent',probe; END IF;
+      SET LOCAL ROLE authenticated;
+      result:=public.assistant_my_registration(club,rid);
+      IF result->>'payment' IS DISTINCT FROM 'confirmed' OR result->>'seat' IS DISTINCT FROM 'review'
+        OR result ?| ARRAY['seatNumber','tableNumber'] THEN RAISE EXCEPTION 'T% web',probe; END IF;
+      RESET ROLE;
+      SET LOCAL ROLE service_role;
+      result:=public.assistant_ticket(club,111,81,ref,sent);
+      IF result->>'payment' IS DISTINCT FROM 'confirmed' OR result->>'seat' IS DISTINCT FROM 'review'
+        OR result ?| ARRAY['seatNumber','tableNumber'] THEN RAISE EXCEPTION 'T% Telegram',probe; END IF;
+      RAISE SQLSTATE 'ZX001';
+    EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL;
+    END;
+    IF public.assistant_my_registration(club,rid)->>'seat' IS DISTINCT FROM 'current'
+      THEN RAISE EXCEPTION 'T% restore',probe; END IF;
+  END LOOP;
+  SET LOCAL ROLE authenticated;
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
-  IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'player used Floor authority'; END IF;
+  IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'T221 player used Floor authority'; END IF;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   RESET ROLE;
   SET LOCAL ROLE service_role;
@@ -196,7 +235,7 @@ BEGIN
   UPDATE public.fnb_settings SET guest_order_enabled=true;
   UPDATE public.tournament_entries SET seat_id=gen_random_uuid() WHERE id=entry;
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
-  IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'old seat accepted'; END IF;
+  IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'T222 old seat accepted'; END IF;
   IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL OR (SELECT count(*) FROM public.fnb_orders)<>1
   THEN RAISE EXCEPTION 'order after move'; END IF;
   IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'moved guest'; END IF;
@@ -212,13 +251,13 @@ BEGIN
   IF result->>'status' IS DISTINCT FROM 'shipped' OR result ? 'destination' THEN RAISE EXCEPTION 'shipped'; END IF;
   UPDATE public.tournament_entries SET seat_id=seat WHERE id=entry;
   UPDATE public.table_sessions SET closed_at=now() WHERE id=session_id;
-  IF public.assistant_my_registration(club,rid) IS NOT NULL THEN RAISE EXCEPTION 'owner read personal'; END IF;
+  IF public.assistant_my_registration(club,rid) IS NOT NULL THEN RAISE EXCEPTION 'T223 owner read personal'; END IF;
   PERFORM set_config('request.jwt.claim.sub',player::text,true);
   result:=public.assistant_my_registration(club,rid);
-  IF result->>'seat' IS DISTINCT FROM 'review' OR result ? 'seatNumber' THEN RAISE EXCEPTION 'closed session leaked'; END IF;
+  IF result->>'seat' IS DISTINCT FROM 'review' OR result ? 'seatNumber' THEN RAISE EXCEPTION 'T224 closed session leaked'; END IF;
   PERFORM public.assistant_unlink(club,binding);
   IF public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'food unlink'; END IF;
-  IF public.assistant_linked_registration(club,111,81,binding,rid) IS NOT NULL THEN RAISE EXCEPTION 'stale link'; END IF;
+  IF public.assistant_linked_registration(club,111,81,binding,rid) IS NOT NULL THEN RAISE EXCEPTION 'T225 stale link'; END IF;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'closed session accepted'; END IF;
@@ -253,7 +292,7 @@ SELECT public.assistant_journey_quote(club_id,111,81,99,floor(extract(epoch FROM
 FROM public.assistant_inventory;
 \else
 ROLLBACK;
-SELECT 'Verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
+SELECT 'T181-T195 verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
 \i tests/assistant/registration.pg17.sql
 \i supabase/migrations/20270129000022_assistant_registration_options.sql
 \i tests/assistant/bundle.pg17.sql
