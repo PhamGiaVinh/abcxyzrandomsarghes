@@ -1,6 +1,6 @@
 import {createElement,type ReactNode} from 'react';
 import {act,renderHook,waitFor} from '@testing-library/react';
-import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {onlineManager,QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import type {StaffProfileView} from '@/types/staffApp';
 const f=vi.hoisted(()=>({rpc:vi.fn(),actor:'actor' as string|null,source:'live' as 'live'|'mock',session:{access_token:'staff-session-old'}}));
@@ -16,6 +16,17 @@ function wrapper(){const client=new QueryClient({defaultOptions:{queries:{retry:
  return({children}:{children:ReactNode})=>createElement(QueryClientProvider,{client},children);}
 beforeEach(()=>{f.rpc.mockReset();f.actor='actor';f.source='live';f.session={access_token:'staff-session-old'};f.rpc.mockResolvedValue({data:payload,error:null});});
 describe('staff self salary read integrity',()=>{
+ it('refreshes a recently cached balance after a short disconnect',async()=>{
+  f.rpc.mockResolvedValueOnce({data:{...payload,accrued_minutes:60,balance_vnd:50000},error:null});
+  const h=renderHook(()=>useStaffSalary(profile),{wrapper:wrapper()});
+  await waitFor(()=>expect(h.result.current.salary?.balanceVnd).toBe(50000));
+  try {
+   act(()=>onlineManager.setOnline(false));
+   act(()=>onlineManager.setOnline(true));
+   await waitFor(()=>expect(h.result.current.salary?.balanceVnd).toBe(0));
+   expect(f.rpc).toHaveBeenCalledTimes(2);
+  } finally { onlineManager.setOnline(true); h.unmount(); }
+ });
  it('ignores the old session response arriving after the new session salary',async()=>{
   let resolveOld!: (value:unknown)=>void;
   f.rpc.mockImplementationOnce(()=>new Promise(done=>{resolveOld=done;}));
