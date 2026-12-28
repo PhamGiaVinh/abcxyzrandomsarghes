@@ -57,7 +57,7 @@ export function startOwnerService() {
       customerBot,
       shiftsEnabled: () => Deno.env.get("VP_STAFF_SHIFTS_ENABLED") === "true",
     });
-    const scheduled = scheduleOwnerDispatch(service.tick);
+    const stop = new AbortController();
     const server = Deno.serve(
       { hostname: "127.0.0.1", port: 8091 },
       (req) =>
@@ -65,7 +65,23 @@ export function startOwnerService() {
           ? service.webhook(req)
           : new Response(null, { status: 404 }),
     );
-    await Promise.race([scheduled, server.finished]);
+    const shutdown = () => {
+      // Close admission synchronously. The existing claim may still need its receipt.
+      void service.stop();
+      stop.abort();
+    };
+    const signals: Deno.Signal[] = Deno.build.os === "windows"
+      ? ["SIGINT"]
+      : ["SIGINT", "SIGTERM"];
+    for (const signal of signals) Deno.addSignalListener(signal, shutdown);
+    try {
+      const scheduled = scheduleOwnerDispatch(service.tick, stop.signal);
+      await Promise.race([scheduled, server.finished]);
+    } finally {
+      shutdown();
+      await Promise.allSettled([server.shutdown(), service.stop()]);
+      for (const signal of signals) Deno.removeSignalListener(signal, shutdown);
+    }
   })();
 }
 if (import.meta.main) {

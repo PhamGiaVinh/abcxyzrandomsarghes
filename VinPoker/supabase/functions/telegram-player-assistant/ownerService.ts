@@ -7,9 +7,24 @@ export function ownerService(
     token: string;
   },
 ) {
+  let stopped = false;
+  const active = new Set<Promise<unknown>>();
+  function track<T>(work: Promise<T>) {
+    active.add(work);
+    const clear = () => active.delete(work);
+    work.then(clear, clear);
+    return work;
+  }
   const runtime = createOwnerRuntime(
-    config,
+    { ...config, enabled: () => !stopped && config.enabled() },
     createClubTransport(origin, token, "owner"),
   );
-  return { webhook: runtime.webhook, tick: runtime.dispatch };
+  return {
+    webhook: (req: Request) => track(runtime.webhook(req)),
+    tick: () => track(runtime.dispatch()),
+    async stop() {
+      stopped = true;
+      await Promise.allSettled(active);
+    },
+  };
 }

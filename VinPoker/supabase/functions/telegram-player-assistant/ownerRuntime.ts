@@ -38,6 +38,7 @@ export function createOwnerRuntime(
       ) return new Response(null, { status: 403 });
       if (!enabled()) return new Response(null, { status: 503 });
       const update = await req.json().catch(() => null);
+      if (!enabled()) return new Response(null, { status: 503 });
       const m = update?.message;
       if (
         !Number.isSafeInteger(m?.message_id) || m.message_id <= 0 ||
@@ -86,6 +87,7 @@ export function createOwnerRuntime(
           p_command: m.message_id,
           p_enabled: on,
         });
+        if (!enabled()) return new Response(null, { status: 204 });
         const notice = saved === true
           ? (on
             ? "Đã bật báo cáo CSKH hằng ngày. Dùng /daily_off để dừng."
