@@ -39,6 +39,7 @@ CREATE FUNCTION public.fnb_guest_lookup(text) RETURNS jsonb LANGUAGE sql AS $$
 $$;
 \i supabase/migrations/20270129000030_assistant_fnb_menu.sql
 \i tests/assistant/fnb-contract.pg17.sql
+\i supabase/migrations/20270129000056_assistant_kitchen_review.sql
 BEGIN;
 DO $$
 DECLARE
@@ -178,6 +179,18 @@ BEGIN
   END;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   RESET ROLE;
+  IF public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid])<>'{}'::jsonb THEN RAISE EXCEPTION 'pending sent to kitchen'; END IF;
+  UPDATE public.fnb_orders SET status='paid';
+  SET LOCAL ROLE authenticated;
+  IF public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid,gen_random_uuid()]) IS DISTINCT FROM jsonb_build_object(receipt->>'order','current')
+  THEN RAISE EXCEPTION 'kitchen current'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',other_actor::text,true);
+  BEGIN
+    PERFORM public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid]);
+    RAISE EXCEPTION 'wrong kitchen'; EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
+  RESET ROLE;
   UPDATE public.fnb_settings SET guest_order_enabled=false;
   IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'guest disabled'; END IF;
   UPDATE public.fnb_settings SET guest_order_enabled=true;
@@ -191,7 +204,10 @@ BEGIN
   IF result->>'destination' IS DISTINCT FROM 'review' OR result ?| ARRAY['seatNumber','tableNumber'] THEN RAISE EXCEPTION 'stale staff seat'; END IF;
   result:=public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid);
   IF result->>'destination' IS DISTINCT FROM 'review' OR result ? 'seatNumber' THEN RAISE EXCEPTION 'stale player seat'; END IF;
+  IF public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid]) IS DISTINCT FROM jsonb_build_object(receipt->>'order','review')
+  OR (SELECT count(*) FROM public.fnb_orders)<>1 THEN RAISE EXCEPTION 'kitchen review'; END IF;
   UPDATE public.fnb_orders SET status='shipped';
+  IF public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid])<>'{}'::jsonb THEN RAISE EXCEPTION 'shipped kitchen'; END IF;
   result:=public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid);
   IF result->>'status' IS DISTINCT FROM 'shipped' OR result ? 'destination' THEN RAISE EXCEPTION 'shipped'; END IF;
   UPDATE public.tournament_entries SET seat_id=seat WHERE id=entry;

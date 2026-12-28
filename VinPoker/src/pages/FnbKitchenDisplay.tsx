@@ -1,3 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/useAuth";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+import type { FnbOrder } from "@/hooks/useFnbOrders";
+import { supabase } from "@/integrations/supabase/client";
 import { playerLoginUrlForOpsTarget } from "@/ops/auth/opsSharedSessionNavigation";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { RefreshCw, UtensilsCrossed } from "lucide-react";
@@ -90,10 +95,39 @@ export default function FnbKitchenDisplay() {
           </div>
         ) : (
           <div className="grid flex-1 auto-rows-min grid-cols-1 gap-3 overflow-y-auto sm:grid-cols-2 sm:gap-[1.6vmin] lg:grid-cols-3 xl:grid-cols-4">
-            {tickets.map((o) => <KitchenTicket key={o.id} order={o} onChanged={() => refetch()} onCancelled={() => refetch()} label={tableName(o.table_ref)} />)}
+            <KitchenOrders club={activeClub} tickets={tickets} tableName={tableName} refetch={refetch} />
           </div>
         )}
       </div>
     </TvChrome>
   );
+}
+
+function KitchenOrders({ club, tickets, tableName, refetch }: {
+  club: string;
+  tickets: FnbOrder[];
+  tableName: (ref?: string | null) => string | null;
+  refetch: () => void;
+}) {
+  const { user, session, loading } = useAuth();
+  const ids = tickets.filter((o) => o.club_id === club && o.status === "paid" &&
+    o.client_request_id?.startsWith("assistant:")).map((o) => o.id).sort();
+  const enabled = !loading && !!user && ids.length > 0;
+  const review = useQuery({
+    queryKey: ["assistant-kitchen-review", club, user?.id, sessionReadEpoch(session), ids],
+    enabled,
+    refetchInterval: 30000,
+    retry: false,
+    gcTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("assistant_kitchen_review" as never,
+        { p_club: club, p_orders: ids } as never);
+      if (error || !data || typeof data !== "object" || Array.isArray(data)) throw Error();
+      const states = data as Record<string, unknown>;
+      return new Map(ids.map((id) => [id, states[id] === "review" ? "review" : states[id] === "current" ? "current" : "unknown"] as const));
+    },
+  });
+  return tickets.map((o) => <KitchenTicket key={o.id} order={o}
+    locationState={enabled ? review.isError ? "unknown" : review.data?.get(o.id) : undefined}
+    onChanged={refetch} onCancelled={refetch} label={tableName(o.table_ref)} />);
 }

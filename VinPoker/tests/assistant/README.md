@@ -562,3 +562,8 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-05 | Owner pickup manifest (base 80fca1215, migration 55)
 - run-local.mjs --journey, PG17 D:/wt/vp-ai-deno-cache/vp-ai-00-HJvwgU. Confirmed scoped owner read, denied other owner and club, hidden drafts, latest ETA, pending retains slot, approval removes ride, unlink keeps reserved order without flight. Existing journey races passed.
 - Inventory Vitest 5 passed including two orders with one ETA, pending label, wrong-club rejection and stale data clearing. tsconfig.assistant-owner passed. Manual refresh only, owner access only. No device UAT, production migration, partner flight API or live notifications.
+
+### VP-AI-05 | Paid kitchen ticket relocation alerts (base d82503df1, migration 56)
+- Local PG17 run-local.mjs default D:/wt/vp-ai-deno-cache/vp-ai-00-MJeY4R. Verified current paid order, wrong actor, absent order, stale seat after move, pending and shipped exclusions, one original order. Synthetic downstream guest writer and role helpers. Positive access tested as owner, not a live F&B employee.
+- Kitchen checks up to 100 paid bot orders in one scoped request on load and every 30s while visible. Returns status only. Manual verification remains required. Payment, creation and shipping paths unchanged.
+- Vitest 11 passed (ServiceLocation, FnbKitchenDisplay.login, FnbQueueReadError). Rechecked 8 queue tests after adding manual fallback for failed reads, including forced refetch current to review to offline with an ordinary ticket alongside. tsconfig.assistant-food passed. No physical kiosk UAT, real timers/load benchmark or production changes.

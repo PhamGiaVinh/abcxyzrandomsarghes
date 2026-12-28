@@ -16,7 +16,7 @@ const ageMins = (paidAt: string | null): number =>
  * xong" ships the whole order via `fnb_mark_shipped` (live, mig …0003). Realtime refetch is the source
  * of truth — when every line ships the order flips to `shipped` and drops off the board.
  */
-export function KitchenTicket({ order, onChanged, onCancelled, label }: { order: FnbOrder; onChanged: () => void; onCancelled?: () => void; label?: string | null }) {
+export function KitchenTicket({ order, onChanged, onCancelled, label, locationState }: { locationState?: "review" | "current" | "unknown"; order: FnbOrder; onChanged: () => void; onCancelled?: () => void; label?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 30000); return () => clearInterval(t); }, []);
@@ -50,7 +50,15 @@ export function KitchenTicket({ order, onChanged, onCancelled, label }: { order:
     <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:gap-[1vmin] sm:rounded-[1.4vmin] sm:p-[1.6vmin]">
       <div className="flex items-center justify-between gap-3 sm:gap-[1vmin]">
         {order.client_request_id?.startsWith("assistant:") ? (
-          <ServiceLocation club={order.club_id} order={order.id} status={order.status} />
+          <div className="min-w-0 space-y-2">
+            {locationState === "review" && <p role="alert" className="rounded-lg bg-warning/15 p-2 font-semibold text-warning">
+              Cần điều phối lại. Không giao theo ghế cũ. Đối chiếu mã đơn với khách, không tạo đơn mới.
+            </p>}
+            {locationState === "unknown" && <p role="alert" className="text-warning">
+              Chưa kiểm tra được vị trí tự động. Kiểm tra thủ công trước khi giao món.
+            </p>}
+            <ServiceLocation key={locationState ?? "check"} club={order.club_id} order={order.id} status={order.status} />
+          </div>
         ) : (
           <div className="min-w-0 break-words text-base font-bold leading-tight text-foreground sm:text-[max(1rem,2.4vmin)]">
             {label || order.table_label || "Khách lẻ"}{order.guest_seat ? ` · Ghế ${order.guest_seat}` : ""}
