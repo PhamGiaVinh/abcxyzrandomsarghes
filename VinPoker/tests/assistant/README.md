@@ -1613,3 +1613,6 @@ Parent 1b331524c. Six additional phrasings failed the public selector isolation 
 
 ### VP-AI-04 — Ticket outage and recovery
 Parent 5d327167f. Reproduced missing guidance on protected receipt reply during lookup outage. Deno cached frozen ticket and webhook tests passed 13/13. Expanded ticket suite passed 8/8 with actual five-second abort signal, six locale responses, transport failure, HTTP 503, malformed JSON and fresh lookup after recovery. Mock ticket RPC and Telegram. No live Floor writes, Telegram or UAT.
+
+### VP-AI-07 — Owner Telegram journey coverage and actionable summary
+Parent 63158fb57. Absent bundle counts previously omitted the section (red regression). All six counts must be safe nonnegative integers to display totals. Booking reviews, partial journeys and uncertain staff replies now stay in the summary. Deno cached frozen ownerRuntime_test.ts and ownerService_test.ts passed 25/25, including missing vs zero, large message and 4096 boundary. Synthetic claims and intercepted Telegram only.

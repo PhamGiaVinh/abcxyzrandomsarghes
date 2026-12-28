@@ -380,6 +380,13 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("receipt");
   const text = sends[0];
   if (text.length > 4096) throw Error("oversized digest " + text.length);
+  for (const alert of [
+    "Tin nhân viên chưa rõ kết quả: " + n,
+    "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
+    "Một phần " + n + " · Cần kiểm tra " + n,
+  ]) {
+    if (text.split(alert).length !== 2) throw Error("missing or duplicate alert " + alert);
+  }
   if (
     /[\ud800-\udfff]/u.test(text) || !text.includes("Tồn đầu ngày: " + 2 * n) ||
     !text.includes("đủ điều kiện đo: " + n) || !text.includes("Bot tạo: " + n) || !text.includes("Còn chờ " + n) ||
@@ -431,5 +438,19 @@ Deno.test("food work counts overlapping milestones without double subtraction", 
     enable();
     await runtime.dispatch();
     if (!sends[0].includes(expected)) throw Error(expected);
+  }
+});
+
+Deno.test("owner distinguishes missing bundle sources from zero journeys", async () => {
+  const zero = { confirmed: 0, partial: 0, review: 0, expired: 0, cancelled: 0, undated: 0 };
+  for (const bundles of [undefined, null, {}, { ...zero, partial: -1 },
+    { ...zero, undated: null }, { ...zero, review: 0.5 }, zero]) {
+    const { runtime, sends, enable } = fixture("ok", { bundles });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("delivery");
+    const expected = bundles === zero
+      ? "Đủ 0 · Một phần 0 · Cần kiểm tra 0 · Hết hạn 0 · Đã hủy 0"
+      : "Chưa có dữ liệu";
+    if (!sends[0].includes("Hành trình kết hợp · " + expected)) throw Error(expected);
   }
 });

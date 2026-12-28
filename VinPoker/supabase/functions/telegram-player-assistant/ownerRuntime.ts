@@ -112,6 +112,10 @@ export function createOwnerRuntime(
         typeof n === "number" && Number.isSafeInteger(n) && n >= 0
           ? String(n)
           : "—";
+      const bundles = job.bundles;
+      const hasBundles = bundles != null &&
+        [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
+          bundles.cancelled, bundles.undated].every((n) => Number.isSafeInteger(n) && n >= 0);
       const summary = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
@@ -120,6 +124,7 @@ export function createOwnerRuntime(
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
+        "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
         effortLine(job.effort),
         "",
         "Đăng ký giải",
@@ -135,27 +140,27 @@ export function createOwnerRuntime(
         " đêm · Chuyến xe: " + count(job.rides),
         cancellationLine(job.cancellations),
         foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
-      ];
-      const details = [
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
         ...(job.bookingReview > 0
           ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
           : []),
-        ...(job.bundles
+        ...(hasBundles
           ? [
-            "Hành trình kết hợp · Đủ " + count(job.bundles.confirmed) +
-            " · Một phần " + count(job.bundles.partial) + " · Cần kiểm tra " +
-            count(job.bundles.review) + " · Hết hạn " +
-            count(job.bundles.expired) +
-            " · Đã hủy " + count(job.bundles.cancelled),
+            "Hành trình kết hợp · Đủ " + count(bundles.confirmed) +
+            " · Một phần " + count(bundles.partial) + " · Cần kiểm tra " +
+            count(bundles.review) + " · Hết hạn " +
+            count(bundles.expired) +
+            " · Đã hủy " + count(bundles.cancelled),
           ]
-          : []),
-        ...(job.bundles?.undated > 0
+          : ["Hành trình kết hợp · Chưa có dữ liệu"]),
+        ...(hasBundles && bundles.undated > 0
           ? [
-            "Thiếu thời điểm xử lý · " + count(job.bundles.undated) +
+            "Thiếu thời điểm xử lý · " + count(bundles.undated) +
             " hành trình toàn CLB chưa phân bổ theo ngày",
           ]
           : []),
+      ];
+      const details = [
         usageLine(job.serviceUsage),
         "",
         "Chăm sóc khách hàng",
@@ -169,7 +174,6 @@ export function createOwnerRuntime(
           ? "Chưa có dữ liệu"
           : count(job.closedForRelink)),
         replyDeliveryLine(job.replyDelivery),
-        "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
         "",
         ...reachLines(job.telegramReach, job.privateCampaigns),
         ...returnLines(job.returns),
