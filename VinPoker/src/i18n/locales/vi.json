@@ -1,5 +1,7 @@
 {
   "ownerDigest": {
+    "reportPeriod": "Kỳ báo cáo",
+    "financeScope": "Tài chính tính theo ngày lịch tại Việt Nam. Doanh thu F&B chỉ được cộng khi CLB bật tùy chọn này.",
     "ai": {
       "title": "Nhận xét AI",
       "review": "AI có thể sai. Kiểm tra nguồn trước khi quyết định; số tạm tính chưa phải số đã chốt.",

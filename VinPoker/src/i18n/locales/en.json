@@ -1,5 +1,7 @@
 {
   "ownerDigest": {
+    "reportPeriod": "Reporting period",
+    "financeScope": "Finance uses calendar days in Vietnam. F&B revenue is included only when enabled by the club.",
     "ai": {
       "title": "AI observations",
       "review": "AI can be wrong. Check the source before deciding; provisional amounts are not finalized.",

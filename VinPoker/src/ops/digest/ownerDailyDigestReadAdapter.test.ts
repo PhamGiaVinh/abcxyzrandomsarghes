@@ -37,6 +37,7 @@ describe("canonical V3 source availability", () => {
       rakeAmount: null, registrations: 0, serviceFeeAmount: 2000,
       metricAvailability: { rake_retained_vnd: { state: "UNAVAILABLE", reasonCodes: ["PRICE_SNAPSHOT_MISSING"] } },
       sourceAsOf: "2026-09-02T01:00:00Z", effectiveTimezone: "Asia/Ho_Chi_Minh",
+      windowStartUtc: "2026-08-31T23:00:00Z", windowEndUtc: "2026-09-01T23:00:00Z",
     });
   });
   it("rejects contradictory availability and an embedded foreign club", () => {
