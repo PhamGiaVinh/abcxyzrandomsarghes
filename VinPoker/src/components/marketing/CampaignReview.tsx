@@ -33,7 +33,7 @@ export function CampaignReview({ club, post, when, close, refresh }: Props) {
           v.snapshot.post !== post || !Object.keys(v.snapshot.targets).length) throw Error();
         if (active) setItem(v);
       } catch {
-        if (active) setError("Không mở được bản duyệt. Kiểm tra quyền chủ CLB, lịch gửi và kênh nhận.");
+        if (active) setError("Không mở được bản duyệt. Kiểm tra quyền duyệt, lịch gửi và kênh nhận.");
       }
     }
     void load();
@@ -126,7 +126,7 @@ function HistoryDialog({club, close}: {club:string; close:()=>void}) {
     <DialogContent className="max-h-[85vh] overflow-y-auto break-words">
       <DialogHeader>
         <DialogTitle>Lịch sử phê duyệt</DialogTitle>
-        <DialogDescription>Quyết định của chủ CLB cho từng phiên bản. Kiểm tra trạng thái gửi trong danh sách bài đăng.</DialogDescription>
+        <DialogDescription>Quyết định phê duyệt theo từng phiên bản. Kiểm tra trạng thái gửi trong danh sách bài đăng.</DialogDescription>
       </DialogHeader>
       {failed ? <p role="alert">Không tải được lịch sử. Kiểm tra quyền chủ CLB và thử lại.</p>
         : !page ? <p>Đang tải lịch sử…</p>

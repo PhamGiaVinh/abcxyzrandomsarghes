@@ -15,6 +15,8 @@ BEGIN
  RETURN '{"status":"ok"}';
 END $$;
 \i supabase/migrations/20270129000057_assistant_campaign_review.sql
+CREATE TABLE public.club_marketers(club_id uuid,user_id uuid,PRIMARY KEY(club_id,user_id));
+\i supabase/migrations/20270129000059_assistant_campaign_delegation.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; owner_id_a uuid:='91000000-0000-4000-8000-000000000001';
  other_actor uuid:='91000000-0000-4000-8000-000000000002'; post uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
@@ -131,3 +133,60 @@ BEGIN
  RAISE EXCEPTION 'cross club cursor'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END $$;
 SELECT 'PASS immutable campaign history, owner transfer, redaction, scoped pagination and decisions after trigger';
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
+ owner_a uuid:='91000000-0000-4000-8000-000000000002'; manager uuid:='91000000-0000-4000-8000-000000000003';
+ post uuid:=gen_random_uuid(); mine uuid:=gen_random_uuid(); rev uuid; g uuid; v jsonb;
+BEGIN
+ INSERT INTO auth.users(id) VALUES(manager);
+ INSERT INTO public.club_marketers VALUES(a,manager);
+ INSERT INTO public.marketing_posts(id,club_id,source_kind,body,created_by) VALUES
+ (post,a,'auto_event','TEAM',NULL),(mine,a,'auto_event','SELF',manager);
+ IF has_function_privilege('service_role','public.assistant_campaign_delegate(uuid,uuid,boolean,uuid)','EXECUTE')
+ THEN RAISE EXCEPTION 'service delegation'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',manager::text,true);
+ BEGIN PERFORM public.assistant_campaign_preview(a,post,NULL); RAISE EXCEPTION 'implicit marketer';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.assistant_campaign_delegate(a,manager,true,NULL); RAISE EXCEPTION 'self delegation';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',owner_a::text,true);
+ BEGIN PERFORM public.assistant_campaign_delegate(b,manager,true,NULL); RAISE EXCEPTION 'other club';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ v:=public.assistant_campaign_delegate(a,manager,true,NULL);
+ g:=(v->>manager::text)::uuid;
+ IF g IS NULL THEN RAISE EXCEPTION 'missing grant'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',manager::text,true);
+ BEGIN PERFORM public.assistant_campaign_preview(a,mine,NULL); RAISE EXCEPTION 'own content';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ rev:=(public.assistant_campaign_preview(a,post,NULL)->>'id')::uuid;
+ PERFORM set_config('request.jwt.claim.sub',owner_a::text,true);
+ PERFORM public.assistant_campaign_delegate(a,manager,false,g);
+ PERFORM public.assistant_campaign_delegate(a,manager,true,NULL);
+ BEGIN PERFORM public.assistant_campaign_delegate(a,manager,false,g); RAISE EXCEPTION 'stale revoke';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',manager::text,true);
+ BEGIN PERFORM public.assistant_campaign_decide(a,rev,true); RAISE EXCEPTION 'reused preview';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ rev:=(public.assistant_campaign_preview(a,post,NULL)->>'id')::uuid;
+ PERFORM public.assistant_campaign_decide(a,rev,true);
+ RESET ROLE;
+ UPDATE public.marketing_posts SET status='processing',claimed_at=now() WHERE id=post;
+END $$;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; manager uuid:='91000000-0000-4000-8000-000000000003';
+ post uuid; payload jsonb; claimed timestamptz;
+BEGIN
+ SELECT id,claimed_at,jsonb_build_object('title',title,'body',body,'media_urls',media_urls,'hashtags',hashtags,'club_id',club_id,'channels',channels)
+ INTO STRICT post,claimed,payload FROM public.marketing_posts WHERE body='TEAM';
+ IF NOT public.assistant_campaign_can_send(post,claimed,'telegram','TEST-B',payload) THEN RAISE EXCEPTION 'delegated dispatch'; END IF;
+ DELETE FROM public.club_marketers WHERE user_id=manager;
+ INSERT INTO public.club_marketers VALUES(a,manager);
+ IF public.assistant_campaign_can_send(post,claimed,'telegram','TEST-B',payload) THEN RAISE EXCEPTION 'stale grant'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ PERFORM public.assistant_campaign_delegate(a,manager,true,NULL);
+ IF public.assistant_campaign_can_send(post,claimed,'telegram','TEST-B',payload) THEN RAISE EXCEPTION 'revived decision'; END IF;
+ UPDATE public.clubs SET owner_id='91000000-0000-4000-8000-000000000001' WHERE id=a;
+ IF EXISTS(SELECT FROM public.assistant_campaign_delegations WHERE revoked_at IS NULL) THEN RAISE EXCEPTION 'transfer'; END IF;
+END $$;
+SELECT 'PASS scoped delegation, no self-approval, stale revoke, membership removal, owner transfer and live dispatch authority';
