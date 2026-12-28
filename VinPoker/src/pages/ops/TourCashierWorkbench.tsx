@@ -715,8 +715,9 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
           :'Đã xác minh phiếu chuyển khoản. Trạng thái đối soát được tải lại từ máy chủ.');
         requestVersion.current++;setSelected(null);setCashAmount('');setWorklist(null);refresh();return;
       }
-      if(result.status==='rejected' && result.result.error==='registration_not_pending' && (!intent.workflow || intent.workflow==='v04_funding_v2')){
-        setCashRejection('Quầy này chưa ghi nhận thêm tiền. Đăng ký không còn chờ thanh toán. Không thu lại tiền. Hãy kiểm tra phiếu và đối chiếu với quầy khác.');
+      if(result.status==='rejected' && (result.result.error==='registration_not_pending' || result.result.error==='amount_exceeds_remaining') && (!intent.workflow || intent.workflow==='v04_funding_v2')){
+        const reason = result.result.error === 'amount_exceeds_remaining' ? 'Số tiền vượt phần còn phải thu.' : 'Đăng ký không còn chờ thanh toán.';
+        setCashRejection(`Quầy này chưa ghi nhận thêm tiền. ${reason} Không thu lại tiền. Hãy kiểm tra phiếu và đối chiếu với quầy khác.`);
       } else if(result.status==='rejected')setError(`${intent.workflow==='v04_bank_funding_v2'?'Ghép khoản ngân hàng':intent.workflow==='v04_bank_return_v2'?'Ghi nhận ngân hàng':intent.workflow==='v04_cash_return_v2'?'Khoản chi':'Khoản thu'} bị từ chối: ${String(result.result.error)}`);
       else setNotice(result.status==='cancelled'
         ? intent.workflow==='v04_bank_funding_v2'?'Đã đóng lệnh ghép chưa ghi nhận. Không hủy khoản chuyển ngân hàng.':intent.workflow==='v04_cash_return_v2'?'Đã đóng yêu cầu trả tiền chưa ghi nhận. Không phát sinh khoản chi hoặc thu hồi tiền.':'Đã đóng yêu cầu chưa ghi nhận. Không xóa hoặc hoàn khoản tiền đã thu.'
