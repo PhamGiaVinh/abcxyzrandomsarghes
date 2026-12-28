@@ -68,6 +68,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Bản 2") ||
     !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
     !digest.includes("Đơn cần kiểm tra khi xác nhận: 1") ||
+    !digest.includes("F&B · Bot tạo 3 đơn · Đã thu 2 · Đã giao 1 · Đã hủy 1") ||
     !digest.includes("Bot tạo: 0") ||
     /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(digest.replace(club, ""))
   ) throw Error("booking totals or source disclosure");

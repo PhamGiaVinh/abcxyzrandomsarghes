@@ -82,6 +82,7 @@ it("ignores delayed results and rejects inconsistent totals or unavailable repor
         data: { ...data, registrations: { ...data.registrations, bot: [id] } },
       },
       { data: { ...data, bookings: { rooms: { [id]: 2 }, rides: [id], review: [], journeys: { [id]: id } } } },
+      { data: { ...data, food: { created: [], paid: [id], shipped: [], cancelled: [] } } },
       { data: { ...data, waiting: 0 } },
       {
         data: { ...data, day: "2026-11-30" },
@@ -125,4 +126,15 @@ it("separates room orders and nights and shows journey evidence", async () => {
   await screen.findByText(/2 đêm phòng đã đặt/);
   expect(screen.getByText("Đơn phòng đã đặt").textContent).toContain("1");
   expect(screen.getByText(new RegExp(ref))).toBeTruthy();
+});
+it("links one bot order to both paid and cancelled milestones", async () => {
+  const foodId = "33333333-3333-4333-8333-333333333333";
+  render(panel());
+  rpc.mockResolvedValueOnce({data: {...data, food: {
+    created: [foodId], paid: [foodId], shipped: [], cancelled: [foodId],
+  }}});
+  load();
+  await screen.findByText("Đơn F&B do bot tạo");
+  expect(screen.getAllByText(foodId)).toHaveLength(3);
+  expect(screen.getByText("Đã giao món").textContent).toContain("0");
 });

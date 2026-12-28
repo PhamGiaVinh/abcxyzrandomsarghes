@@ -101,7 +101,41 @@ function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
     ))}
   </>;
 }
+const foodLabels = {
+  created: "Đơn F&B do bot tạo",
+  paid: "Đã thu tiền",
+  shipped: "Đã giao món",
+  cancelled: "Đã hủy đơn",
+};
+const foodKeys = Object.keys(foodLabels) as Array<keyof typeof foodLabels>;
+const foodSchema = z.object({
+  created: ids, paid: ids, shipped: ids, cancelled: ids,
+}).refine((food) => {
+  const cohort = new Set(food.created);
+  return foodKeys.every((key) => new Set(food[key]).size === food[key].length &&
+    food[key].every((id) => cohort.has(id)));
+});
+function FoodSummary({ food }: { food: z.infer<typeof foodSchema> }) {
+  return <>
+    <p className="text-sm text-emerald-100/80">
+      Chỉ tính đơn bot tạo trong ngày và các mốc trước 06:00 hôm sau.
+      Một đơn có thể đã thu tiền rồi hủy. Không cộng các mốc.
+    </p>
+    {foodKeys.map((key) => (
+      <details key={key} className="border-t border-white/10">
+        <summary className="cursor-pointer py-3">
+          <strong className="float-right pl-2 tabular-nums">{food[key].length}</strong>
+          {foodLabels[key]}
+        </summary>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {food[key].map((id) => <li key={id} className="py-1 font-mono">{id}</li>)}
+        </ul>
+      </details>
+    ))}
+  </>;
+}
 const schema = z.object({
+  food: foodSchema.optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
   feedback: z.object({
@@ -260,6 +294,10 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           {report.bookings
             ? <BookingSummary value={report.bookings} />
             : <p>Chưa có dữ liệu đặt dịch vụ</p>}
+          <h3 className="pt-3 font-semibold">Gọi món qua bot</h3>
+          {report.food
+            ? <FoodSummary food={report.food} />
+            : <p>Chưa có dữ liệu gọi món</p>}
           <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
           {report.registrations
             ? (

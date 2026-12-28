@@ -8,7 +8,7 @@ export const supabase={rpc:async(name,p)=>{
 if(name==="assistant_inventory_list")return {data:[]};
 if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resource:p.p_resource,club_id:p.p_club,kind:p.p_kind,label:p.p_label,starts_at:new Date(p.p_start).toISOString(),reserved:0,capacity:p.p_capacity,price:p.p_price,revision:1}};
 const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
-return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},registrations:{players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);
@@ -86,6 +86,10 @@ return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],of
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
       await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();
+      const food=page.locator("details").filter({has:page.locator("summary",{hasText:"Đơn F&B do bot tạo"})});
+      await food.locator("summary").click();
+      if(await food.locator("li").count()!==3)throw Error("food attribution");
+      await food.getByText("11111111-1111-4111-8111-000000000002").waitFor();
       await page.locator("summary").first().click();
       await page.getByText("11111111-1111-4111-8111-000000000000").first()
         .waitFor();

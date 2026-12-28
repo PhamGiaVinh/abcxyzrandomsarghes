@@ -340,3 +340,13 @@ menu_test and serverWebhook_test, tsc -p tsconfig.assistant-food.json passed.
 Staff lookup is manual, result clears after 15s. Original payment and
 shipping remain unchanged. /food uses quote ID. No actual Telegram, physical
 device, full build, real F&B catalog or production acceptance.
+
+### VP-AI-05 / Owner food order milestones
+Base cad791220 + migration 33. --booking-owner-http PG17/PostgREST with
+intercepted Telegram, LocalAppData/Temp/vp-ai-00-0cyVxA. Synthetic order
+timestamps and quote links, three attributed orders, two paid before cutoff,
+one shipped and one subsequently cancelled. Excluded mismatched request
+and next-day order. No revenue inference. Owner typecheck and 5 Vitest
+cases passed. Chromium + mock web RPC at 390/820/1440 opened order IDs,
+LocalAppData/Temp/vp-owner-ZBEwRS. No live delivery, full build, real F&B
+catalog, physical-device or production acceptance.
