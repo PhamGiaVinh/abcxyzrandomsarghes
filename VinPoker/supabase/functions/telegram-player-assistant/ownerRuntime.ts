@@ -110,26 +110,29 @@ export function createOwnerRuntime(
         typeof n === "number" && Number.isSafeInteger(n) && n >= 0
           ? String(n)
           : "—";
-      const lines = [
-        "CSKH · " + String(job.name).replace(/[\r\n]/g, " ").slice(0, 80),
+      const summary = [
+        "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
-        ...reachLines(job.telegramReach, job.privateCampaigns),
-        ...returnLines(job.returns),
-        effortLine(job.effort),
-        costLine(job.modelCosts),
-        "Trả lời từ kho tri thức: " + count(job.answers),
-        "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
-        " · Chưa giải quyết: " + count(job.unresolved),
         resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
+        queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
+        "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
+        count(job.assigned),
+        effortLine(job.effort),
+        "",
+        "Đăng ký giải",
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(job.players),
         "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
         count(job.reentries),
         "Thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(job.paidOrders),
         seatLine(job.seatCheck, job.paidOrders, job.botOrders),
+        "",
+        "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
+      ];
+      const details = [
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
         ...(job.bookingReview > 0
           ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
@@ -165,26 +168,33 @@ export function createOwnerRuntime(
         count(job.foodPaid) + " · Đã giao " + count(job.foodShipped) +
         " · Đã hủy " + count(job.foodCancelled),
         "Một đơn có thể qua nhiều mốc. Không cộng các mốc F&B.",
+        "",
+        "Chăm sóc khách hàng",
+        "Trả lời từ kho tri thức: " + count(job.answers),
+        "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
+        " · Chưa giải quyết: " + count(job.unresolved),
         ratingLine(job.csat, job.ratingCount),
-        queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
         "Phiếu mở mới: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
         "Đóng do đổi liên kết: " +
         (job.closedForRelink == null
           ? "Chưa có dữ liệu"
           : count(job.closedForRelink)),
-        "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
-        count(job.assigned),
         replyDeliveryLine(job.replyDelivery),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
-        "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
-        encodeURIComponent(club) + "&date=" + job.day,
+        "",
+        ...reachLines(job.telegramReach, job.privateCampaigns),
+        ...returnLines(job.returns),
+        costLine(job.modelCosts),
       ];
+      const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
+        encodeURIComponent(club) + "&date=" + job.day;
+      const report = ownerMessage(summary, details, link);
       let message = null;
       if (enabled()) {
         try {
           const receipt = await bot.api.sendMessage(
             job.chat,
-            lines.join("\n"),
+            report,
             {
               protect_content: true,
               link_preview_options: { is_disabled: true },
@@ -502,4 +512,23 @@ export function queueLine(
     ? minutes + " phút"
     : Math.floor(minutes / 60) + " giờ " + (minutes % 60) + " phút";
   return summary + "\nChờ nhận lâu nhất lúc 06:00: " + duration;
+}
+
+function clubLabel(name: unknown) {
+  const clean = String(name ?? "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").trim();
+  let label = "";
+  for (const { segment } of new Intl.Segmenter("vi").segment(clean)) {
+    if (label.length + segment.length > 80) break;
+    label += segment;
+  }
+  return label || "CLB";
+}
+
+// One delivery claim has exactly one Telegram receipt. Keep related metrics together.
+export function ownerMessage(summary: string[], details: string[], link: string) {
+  const full = [...summary, ...details, link].join("\n");
+  if (full.length <= 4096) return full;
+  const compact = [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n");
+  if (compact.length <= 4096) return compact;
+  return [summary[0], summary[1], "Xem báo cáo đầy đủ trên web.", link].join("\n");
 }

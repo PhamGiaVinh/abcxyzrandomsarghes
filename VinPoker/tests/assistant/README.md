@@ -1419,3 +1419,15 @@ Absent or inconsistent source sets omit the queue aggregate. No case IDs sent.
 - Frozen Deno localOwnerHttp.ts typecheck and 15 ownerRuntime tests passed.
 
 No live delivery, native scheduler rerun for 129, production apply or UAT.
+
+### VP-AI-07 — Bounded morning digest
+
+Revision introducing this entry, parent 561a2ddf4. Stress fixture reproduced a
+split surrogate in an 80-unit club label (3607-unit synthetic report). Clip at
+grapheme boundaries. Prioritize support outcomes, backlog, time, registrations
+and bookings. Keep a single protected receipt and the intact day link when
+details exceed the message budget. Normal reports retain the full KPI sections.
+PASS 17 cached frozen ownerRuntime tests including 4096/4097 boundary and
+large counts. Frozen ownerMain and localOwnerHttp typechecks passed. PASS
+--booking-owner-http vp-ai-00-BtssSw with isolated PG17, PostgREST and intercepted
+Telegram. No external delivery, physical device UAT or production change.

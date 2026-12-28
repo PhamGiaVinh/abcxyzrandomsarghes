@@ -3,6 +3,7 @@ import {
   costLine,
   createOwnerRuntime,
   effortLine,
+  ownerMessage,
   queueLine,
   ratingLine,
   reachLines,
@@ -14,7 +15,7 @@ import {
 } from "./ownerRuntime.ts";
 import { Bot } from "grammy";
 
-function fixture(outcome: string) {
+function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
   const bot = new Bot("test", {
     botInfo: {
       id: 117,
@@ -31,6 +32,8 @@ function fixture(outcome: string) {
   const sends: string[] = [], calls: string[] = [];
   bot.api.config.use((_prev, method, payload) => {
     if (method !== "sendMessage" || !("text" in payload)) throw Error("send");
+    if (payload.text?.includes("daily-digest?") && (!("protect_content" in payload) ||
+      payload.protect_content !== true)) throw Error("unprotected owner digest");
     sends.push(String(payload.text));
     return Promise.resolve({
       ok: true,
@@ -78,6 +81,7 @@ function fixture(outcome: string) {
         resolved: 2,
         unresolved: 0,
         csat: null,
+        ...metrics,
       }));
     }
     if (
@@ -345,5 +349,52 @@ Deno.test("owner queue excludes missing and impossible totals", () => {
   }
   if (!queueLine(queue, 2, 3, 1, 2).includes("Chờ nhận lâu nhất: Chưa có dữ liệu")) {
     throw Error("missing age became zero");
+  }
+});
+
+Deno.test("large Owner report keeps the queue, case evidence and link in one protected send", async () => {
+  const n = 1_000_000_000_000_000;
+  const period = { eligible: n, returned: n };
+  const { runtime, sends, enable } = fixture("ok", {
+    name: "A" + "🎯".repeat(60),
+    contacts: n, opened: 2 * n, closed: 2 * n, waiting: n, assigned: n,
+    closedForRelink: n, uncertain: n, answers: 4 * n, resolved: n, unresolved: n,
+    verifiedCases: n, invitationCounts: { sent: 3 * n, confirmed: n, unresolved: n, unknown: n },
+    queue: { opening: 2 * n, backlog: 2 * n, carried: n, oldestSeconds: 90000 },
+    replyDelivery: { total: 4 * n, queued: n, pending: n, unknown: n, suppressed: n },
+    telegramReach: { privateReplies: n, privatePeers: n, channelPosts: n },
+    privateCampaigns: { accepted: n, accounts: n, responded: n },
+    returns: { 7: period, 30: period, 90: period },
+    effort: { cases: n, samples: n, savedSeconds: n },
+    modelCosts: { calls: 2 * n, settled: n, actual: "9".repeat(32), held: "9".repeat(32) },
+    orders: 5 * n, players: n, botOrders: n, reentries: 4 * n, paidOrders: 5 * n,
+    seatCheck: { botPaid: n, seated: n, waiting: n, review: n, closed: n, refunded: n },
+    rooms: n, nights: n, rides: n, bookingReview: 4 * n,
+    bookingSupport: { total: 4 * n, open: n, closed: n, none: n, missing: n },
+    bundles: { confirmed: n, partial: n, review: n, expired: n, cancelled: n, undated: n },
+    serviceUsage: { accounts: n, rooms: n, rides: n },
+    cancellations: { opening: n, received: 2 * n, approved: n, declined: n, pending: n, nights: n, rides: n },
+    foodCreated: n, foodPaid: n, foodShipped: n, foodCancelled: n, csat: 4.5, ratingCount: n,
+  });
+  enable();
+  if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("receipt");
+  const text = sends[0];
+  if (text.length > 4096) throw Error("oversized digest " + text.length);
+  if (
+    /[\ud800-\udfff]/u.test(text) || !text.includes("Tồn đầu ngày: " + 2 * n) ||
+    !text.includes("đủ điều kiện đo: " + n) || !text.includes("Bot tạo: " + n) ||
+    !text.endsWith("club=92000000-0000-4000-8000-000000000001&date=2026-12-01")
+  ) throw Error("digest length " + text.length + " unpaired surrogate " + /[\ud800-\udfff]/u.test(text));
+});
+
+Deno.test("owner text preserves the complete link and summary at the Telegram limit", () => {
+  const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=test&date=2026-12-01";
+  const summary = ["CLB", "Bản 1", "Chờ nhận: 12"];
+  const available = 4096 - [...summary, "", link].join("\n").length;
+  const full = ownerMessage(summary, ["a".repeat(available)], link);
+  const short = ownerMessage(summary, ["a".repeat(available + 1)], link);
+  if (full.length !== 4096 || !full.endsWith(link) ||
+    short !== [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n")) {
+    throw Error("digest split or truncated");
   }
 });
