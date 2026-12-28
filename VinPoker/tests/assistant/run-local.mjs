@@ -58,7 +58,10 @@ try {
     const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
     sql(selected.map(name => "\\i supabase/migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
-    console.log(sql(String.raw`\i tests/assistant/archived-floor.pg17.sql`,db));
+    for (const mode of ["off","on"]) {
+      console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
+        String.raw`\i tests/assistant/archived-floor.pg17.sql`,db));
+    }
   } else if (process.argv[2] === "--migration-chain") {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))

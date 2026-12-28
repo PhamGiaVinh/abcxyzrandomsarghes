@@ -17,6 +17,7 @@ DO $$
 DECLARE
  staff uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); cid uuid:=gen_random_uuid();
  tour uuid; reg uuid; physical uuid; r jsonb; src record; dst record;
+ via_bot boolean:=current_setting('fixture.bot',true) IS NOT DISTINCT FROM 'on'; q jsonb;
  ref text; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
 BEGIN
  INSERT INTO auth.users(id) VALUES(staff),(guest);
@@ -36,9 +37,35 @@ BEGIN
  RESET ROLE;
  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
  SET LOCAL ROLE service_role;
+ IF via_bot THEN
+   RESET ROLE;
+   INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+     VALUES(cid,guest,111,81,statement_timestamp()-interval '20 seconds');
+   SET LOCAL ROLE service_role;
+   q:=public.assistant_register_quote(cid,111,81,tour,101,sent);
+   IF q->>'total' IS DISTINCT FROM '100000' OR q IS DISTINCT FROM public.assistant_register_quote(cid,111,81,tour,101,sent)
+     THEN RAISE EXCEPTION 'quote mismatch %',q; END IF;
+   IF public.assistant_register_confirm(cid,111,82,(q->>'id')::uuid) IS NOT NULL
+     THEN RAISE EXCEPTION 'other peer confirmed'; END IF;
+   RESET ROLE;
+   IF EXISTS(SELECT FROM public.tournament_registrations WHERE tournament_id=tour)
+     THEN RAISE EXCEPTION 'premature registration'; END IF;
+   SET LOCAL ROLE service_role;
+   r:=public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid);
+   IF r->>'total' IS DISTINCT FROM '100000' OR r->>'status' IS DISTINCT FROM 'pending'
+     OR public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid) IS DISTINCT FROM r
+     THEN RAISE EXCEPTION 'bot confirmation mismatch %',r; END IF;
+   RESET ROLE;
+   SELECT id INTO STRICT reg FROM public.tournament_registrations WHERE tournament_id=tour;
+   IF NOT EXISTS(SELECT FROM public.tournament_registrations WHERE id=reg AND player_id=guest
+     AND reference_code=r->>'reference' AND club_id=cid)
+     OR EXISTS(SELECT FROM public.cashier_buyin_movements WHERE registration_id=reg)
+     THEN RAISE EXCEPTION 'wrong registration or premature payment'; END IF;
+ ELSE
  r:=public.cashier_create_app_registration_v1(tour,guest);
  reg:=(r->>'registration_id')::uuid;
  IF reg IS NULL OR (r->>'total_pay')::int IS DISTINCT FROM 100000 THEN RAISE EXCEPTION 'registration %',r; END IF;
+ END IF;
  RESET ROLE;
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
  SET LOCAL ROLE authenticated;
@@ -152,8 +179,8 @@ BEGIN
  OR (SELECT count(*) FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NULL)<>1
  OR NOT EXISTS(SELECT FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NOT NULL)
  THEN RAISE EXCEPTION 'duplicate or missing payment or seat proof'; END IF;
- INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
- VALUES(cid,guest,111,81,statement_timestamp()-interval '20 seconds');
+ IF NOT via_bot THEN INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+ VALUES(cid,guest,111,81,statement_timestamp()-interval '20 seconds'); END IF;
  SELECT upper(reference_code) INTO STRICT ref FROM public.tournament_registrations WHERE id=reg;
  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
  SET LOCAL ROLE service_role;
