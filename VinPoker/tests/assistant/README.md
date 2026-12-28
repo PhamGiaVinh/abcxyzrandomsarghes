@@ -638,3 +638,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / model cost controls (base 6a212ad89)
 - Migrations 20270129000071/72. PG17 isolated --cost exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-3zGqJk. Synthetic integer USD millionths. Tested missing and stale caps, department and club ceilings, scope, duplicate reservation, unknown spend vs zero, immutable settlement, excess cost capture and request IDs.
 - Monthly caps recur, changes effective immediately. Business day starts 06:00 club time. Actual fees may exceed estimates and then block further spend. Unknown fees retain reservation for the original month. Live report through selected date uses current settlement state. No provider connection, UI, live billing, parallel load or provider reconciliation verified.
+
+### VP-AI-07 / owner cost and cap UI (base 221cf2701)
+- Scoped Vitest OwnerSupportDay and OwnerSupportDayCosts 14 passed, tsconfig.assistant-owner.json --noEmit exit 0. Fixed duplicate React key exposed by old club-switch regression. Includes held vs unknown, large integer totals, repeated request IDs, departmental revision and read after uncertain save.
+- Mock RPCs only, USD millionths. Current recurring cap distinct from historical monthly figures. Browser UAT, model adapter, live billing and real cap changes outstanding.
