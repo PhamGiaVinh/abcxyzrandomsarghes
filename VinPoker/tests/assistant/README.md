@@ -642,3 +642,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / owner cost and cap UI (base 221cf2701)
 - Scoped Vitest OwnerSupportDay and OwnerSupportDayCosts 14 passed, tsconfig.assistant-owner.json --noEmit exit 0. Fixed duplicate React key exposed by old club-switch regression. Includes held vs unknown, large integer totals, repeated request IDs, departmental revision and read after uncertain save.
 - Mock RPCs only, USD millionths. Current recurring cap distinct from historical monthly figures. Browser UAT, model adapter, live billing and real cap changes outstanding.
+
+### VP-AI-07 / metered local FAQ selection (base 96d618c31)
+- Deno cached frozen tests: budgetSelector, localSelector and publicKnowledge 17 passed. Two grammY suites initially lacked env permission, then serverWebhook and webhook 7 passed with --allow-env. customerRuntime.ts checked via deno test --no-run --cached-only --frozen.
+- Optional server localTariff only, no default rates, no activation. Deterministic club/update ID, hold before loopback inference, verify model and token totals, round configured USD nanos per token up once to millionths. Uncertain outcomes retain hold. This is internal cost allocation, not provider invoice reconciliation. Mock transports, no live model/Telegram or combined PostgREST verification.

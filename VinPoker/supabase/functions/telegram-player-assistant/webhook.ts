@@ -50,6 +50,7 @@ type Config = {
   ) => Promise<Pick<Article, "id" | "version"> | undefined>;
   readSchedule?: ScheduleReader;
   select?: Selector;
+  selectForEvent?: (key: string) => Selector;
   now?: () => number;
 };
 
@@ -204,7 +205,7 @@ export function createCustomerWebhook(config: Config) {
       locale,
       previous,
       pending,
-      select: config.select,
+      select: config.selectForEvent?.(key) ?? config.select,
     });
     const current = selected.sources.length
       ? await config.loadArticles(clubId)

@@ -1,3 +1,4 @@
+import { budgetSelector, type LocalTariff } from "./budgetSelector.ts";
 import { bindServiceCancellation } from "./serviceCancellation.ts";
 import { bindArrival } from "./arrival.ts";
 import { bindJourneyHelp } from "./journeyHelp.ts";
@@ -15,6 +16,8 @@ export function createServerWebhook(
   config:
     & Omit<
       Parameters<typeof createCustomerWebhook>[0],
+      | "select"
+      | "selectForEvent"
       | "loadArticles"
       | "readSchedule"
       | "enqueueOnce"
@@ -27,6 +30,7 @@ export function createServerWebhook(
       | "ticket"
     >
     & {
+      localTariff?: LocalTariff;
       registrationEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
       foodOrdersEnabled?: () => boolean;
@@ -89,6 +93,10 @@ export function createServerWebhook(
   );
   return createCustomerWebhook({
     ...config,
+    select: undefined,
+    selectForEvent: config.localTariff
+      ? (key) => budgetSelector(config.clubId, key, config.localTariff!, request)
+      : undefined,
     enqueueOnce:
       createReplyWorker(config.bot, config.clubId, request).enqueueOnce,
     readSchedule: tournamentReader((path) =>
