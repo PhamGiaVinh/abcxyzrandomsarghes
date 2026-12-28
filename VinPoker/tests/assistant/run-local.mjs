@@ -39,7 +39,9 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--inventory") {
+  if (process.argv[2] === "--campaign") {
+    console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
+  } else if (process.argv[2] === "--inventory") {
     console.log(sql(String.raw`\i tests/assistant/inventory.pg17.sql`));
   } else if (process.argv[2] === "--journey-http") {
     console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));

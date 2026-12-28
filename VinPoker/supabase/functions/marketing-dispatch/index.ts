@@ -19,6 +19,7 @@
  * migrations are applied + the cron is scheduled, this fn simply finds no due posts.
  */
 
+import { canDeliver } from "./approval.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import {
   channelsNeedingSend,
@@ -158,12 +159,24 @@ async function processTick(admin: any, botToken: string, startTime: number): Pro
         const mode = telegramSendMode(photos.length);
         const overflow = fullText.length > TG_CAPTION_MAX;
         const caption = overflow ? composeTelegramCaption(post.title ?? null, post.body) : fullText;
+        if (!await canDeliver(admin, post, channel, tgChat)) {
+          await record(admin, post.id, channel, "failed", null, "APPROVAL_REQUIRED");
+          channelsFailed++;
+          continue;
+        }
         let res;
         if (mode === "text") res = await sendTelegram(tgBot, tgChat, fullText);
         else if (mode === "photo") res = await sendTelegramPhoto(tgBot, tgChat, photos[0], caption);
         else res = await sendTelegramMediaGroup(tgBot, tgChat, photos, caption);
         if (res.ok) {
-          if (mode !== "text" && overflow) await sendTelegram(tgBot, tgChat, fullText); // full-text follow-up
+          if (mode !== "text" && overflow) {
+            if (!await canDeliver(admin, post, channel, tgChat)) {
+              await record(admin, post.id, channel, "failed", res.externalId ?? null, "FOLLOWUP_APPROVAL_REQUIRED");
+              channelsFailed++;
+              continue;
+            }
+            await sendTelegram(tgBot, tgChat, fullText);
+          }
           await record(admin, post.id, "telegram", "sent", res.externalId ?? null, null);
           channelsSent++;
         } else {
@@ -184,6 +197,11 @@ async function processTick(admin: any, botToken: string, startTime: number): Pro
         }
         const media = Array.isArray(post.media_urls) && post.media_urls.length ? String(post.media_urls[0]) : null;
         const text = composeFacebookText(post.title ?? null, post.body, post.hashtags ?? []);
+        if (!await canDeliver(admin, post, channel, pageId)) {
+          await record(admin, post.id, channel, "failed", null, "APPROVAL_REQUIRED");
+          channelsFailed++;
+          continue;
+        }
         const res = await sendFacebook(pageToken, pageId, text, media);
         if (res.ok) {
           await record(admin, post.id, "facebook", "sent", res.externalId ?? null, null);

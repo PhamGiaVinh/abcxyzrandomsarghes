@@ -1,3 +1,4 @@
+import { CampaignReview } from "./CampaignReview";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +44,7 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
   const [channelsByPost, setChannelsByPost] = useState<Record<string, ChannelRow[]>>({});
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  const [review, setReview] = useState<{club:string; post:string; when:string|null} | null>(null);
   const [publishing, setPublishing] = useState<string | null>(null);
   const [scheduleFor, setScheduleFor] = useState<string | null>(null);
   const [scheduleAt, setScheduleAt] = useState("");
@@ -105,6 +107,10 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
 
   // Publish a draft now (null) or schedule it for a chosen time (ISO).
   const onPublish = async (id: string, whenIso: string | null) => {
+    if (posts.find((p) => p.id === id)?.source_kind !== "manual") {
+      setReview({ club: clubId, post: id, when: whenIso });
+      return;
+    }
     setPublishing(id);
     try {
       const { data, error } = await sb.rpc("marketing_schedule_post", { p_post_id: id, p_scheduled_at: whenIso });
@@ -136,6 +142,8 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
       <div className="flex justify-end">
         <Button variant="ghost" size="sm" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />{t("marketing.list.refresh")}</Button>
       </div>
+      {review?.club === clubId && <CampaignReview {...review} close={() => setReview(null)}
+        refresh={() => { setScheduleFor(null); setScheduleAt(""); onChanged(); void load(); }} />}
       {posts.map((p) => (
         <Card key={p.id}>
           <CardContent className="space-y-2 py-4">
@@ -185,7 +193,7 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
                         disabled={p.compliance_status === "blocked" || publishing === p.id}
                       >
                         {publishing === p.id ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
-                        {t("marketing.list.publishNow")}
+                        {p.source_kind === "manual" ? t("marketing.list.publishNow") : "Xem bản duyệt"}
                       </Button>
                       <Button
                         variant="outline"
@@ -215,7 +223,7 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
                       onClick={() => scheduleAt && onPublish(p.id, new Date(scheduleAt).toISOString())}
                       disabled={!scheduleAt || publishing === p.id}
                     >
-                      {t("marketing.list.confirmSchedule")}
+                      {p.source_kind === "manual" ? t("marketing.list.confirmSchedule") : "Xem bản duyệt"}
                     </Button>
                   </div>
                 )}
