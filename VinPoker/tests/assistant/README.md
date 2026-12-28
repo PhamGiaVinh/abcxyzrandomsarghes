@@ -28,9 +28,9 @@ writer or a player-facing API. The synthetic seat changes are rolled back.
 
 Run `node tests/assistant/run-local.mjs --knowledge` under the same isolated
 conditions. It loads the disposable baseline plus the deleted_at column from
-20260505200127, then tests the new FAQ migration only. Actor identity is
-simulated via a local auth.uid fixture. The Cashier fixture does not model
-scheduled status, so scheduled publication still needs a matching schema test.
+20260505200127, then tests both FAQ migrations. Actor identity is simulated via auth.uid.
+The isolated schedule test uses the status values from 20260422080820
+to check publication, suspension and cancellation on synthetic records.
 The webhook tests inject a PostgREST transport and do not exercise live HTTP.
 
 The publication RPC is owner-only. Use expected revision 0 to create and the

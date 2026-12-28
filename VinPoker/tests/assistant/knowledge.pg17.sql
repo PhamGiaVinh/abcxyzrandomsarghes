@@ -10,6 +10,7 @@ END $$;
 -- Match 20260505200127 soft deletion omitted from the Cashier fixture.
 ALTER TABLE public.tournaments ADD COLUMN deleted_at timestamptz;
 \i supabase/migrations/20270129000001_assistant_public_knowledge.sql
+\i supabase/migrations/20270129000002_assistant_faq_visibility.sql
 INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000001');
 INSERT INTO public.clubs(id,owner_id,name,region,status) VALUES
  ('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001','AI TEST A','HCM','approved'),
@@ -50,3 +51,27 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'resurrection'; END IF;
 END $$;
 SELECT 'PASS owner, grants, stale revision, tenant, withdrawal';
+
+RESET ROLE;
+-- Model tournament_status from 20260422080820 for this disposable DB only.
+ALTER TABLE public.tournaments DROP CONSTRAINT tournaments_status_check;
+ALTER TABLE public.tournaments ADD CHECK (status IN ('scheduled','live','finished','cancelled'));
+INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,status) VALUES
+('93000000-0000-4000-8000-000000000001','92000000-0000-4000-8000-000000000001','Test','2099-01-01 12:00Z',100,'scheduled');
+SET ROLE authenticated;
+SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','start','vi',0,
+ 'schedule',ARRAY['Start?'],'12:00 UTC',now()+interval '1 day',
+ '93000000-0000-4000-8000-000000000001','2099-01-01 12:00Z');
+RESET ROLE;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+BEGIN
+ IF public.assistant_read_faq(a)->0->'schedule'->>'id' IS DISTINCT FROM '93000000-0000-4000-8000-000000000001'
+ THEN RAISE EXCEPTION 'schedule missing'; END IF;
+ UPDATE public.clubs SET status='pending' WHERE id=a;
+ IF public.assistant_read_faq(a)<>'[]'::jsonb THEN RAISE EXCEPTION 'unapproved club visible'; END IF;
+ UPDATE public.clubs SET status='approved' WHERE id=a;
+ UPDATE public.tournaments SET status='cancelled' WHERE club_id=a;
+ IF public.assistant_read_faq(a)<>'[]'::jsonb THEN RAISE EXCEPTION 'cancelled visible'; END IF;
+END $$;
+SELECT 'PASS schedule binding, club suspension, cancellation';
