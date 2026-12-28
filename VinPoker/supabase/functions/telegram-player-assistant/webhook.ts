@@ -1,8 +1,11 @@
+import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
 import type { Bot } from "grammy";
 import {
   answerPublic,
   type Article,
+  language,
+  type Locale,
   type PendingQuestion,
   type Selector,
 } from "./publicKnowledge.ts";
@@ -20,6 +23,16 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  decideSupport?: (
+    choice: {
+      key: string;
+      chat: number;
+      message: number;
+      parent: number | null;
+      locale: Locale;
+      accept: boolean;
+    },
+  ) => Promise<void>;
   readPending?: (
     chat: number,
     message: number,
@@ -50,8 +63,31 @@ export function createCustomerWebhook(config: Config) {
       typeof text !== "string" ||
       !text.trim() || text.length > 4096 || ctx.message.forward_origin
     ) return;
-    const articles = await config.loadArticles(clubId);
     const parent = ctx.message.reply_to_message;
+    const locale = language(
+      typeof from.language_code === "string" ? from.language_code : "vi",
+    );
+    const accept = supportChoice(text, locale);
+    const key = String(ctx.me.id) + ":" + ctx.update.update_id;
+    if (
+      config.decideSupport && accept !== undefined &&
+      Number.isSafeInteger(ctx.message.message_id) &&
+      ctx.message.message_id > 0 &&
+      (!parent ||
+        (parent.from?.id === ctx.me.id && parent.chat?.id === chat.id &&
+          Number.isSafeInteger(parent.message_id) && parent.message_id > 0))
+    ) {
+      await config.decideSupport({
+        key,
+        chat: chat.id,
+        message: ctx.message.message_id,
+        parent: parent?.message_id ?? null,
+        locale,
+        accept,
+      });
+      return;
+    }
+    const articles = await config.loadArticles(clubId);
     const previous =
       parent?.from?.id === ctx.me.id && parent.chat?.id === chat.id &&
         Number.isSafeInteger(parent.message_id) && parent.message_id > 0
@@ -75,9 +111,7 @@ export function createCustomerWebhook(config: Config) {
       text,
       clubId,
       now: createdAt,
-      locale: typeof from.language_code === "string"
-        ? from.language_code
-        : "vi",
+      locale,
       previous,
       pending,
       select: config.select,
@@ -95,7 +129,7 @@ export function createCustomerWebhook(config: Config) {
     }
     await config.enqueueOnce({
       ...answer,
-      key: String(ctx.me.id) + ":" + ctx.update.update_id,
+      key,
       clubId,
       chatId: chat.id,
       createdAt,

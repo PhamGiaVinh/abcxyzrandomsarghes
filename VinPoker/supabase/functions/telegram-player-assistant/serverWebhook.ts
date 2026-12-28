@@ -11,6 +11,7 @@ export function createServerWebhook(
     | "enqueueOnce"
     | "readContext"
     | "readPending"
+    | "decideSupport"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -21,6 +22,26 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    async decideSupport({ key, chat, message, parent, locale, accept }) {
+      const response = await request(
+        "/rest/v1/rpc/assistant_support_decision",
+        {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: config.clubId,
+            p_key: key,
+            p_chat: chat,
+            p_message: message,
+            p_parent: parent,
+            p_locale: locale,
+            p_accept: accept,
+          }),
+        },
+      );
+      if (!response.ok) throw Error("support decision unavailable");
+    },
     async readPending(chat, message, parent) {
       const response = await request(
         "/rest/v1/rpc/assistant_pending_question",

@@ -133,3 +133,19 @@ claim. Static fee FAQs are excluded. The answer shows up to five events and
 offers staff assistance for overflow. The HTTP fixture now reconciles six
 receipts, including local midnight, and separately checks invalid zones and
 rollover suppression. Missing timezone settings disable calendar templates.
+
+VP-AI-01 support and read-only services: positions 19-24 in each language
+block check affirmative, negative, polite variants, question and conditional
+responses. Positions 25-30 cover policy, room plus menu, reordered duplicate
+topics, quote plus booking request, private seat plus public policy and price
+withdrawal mid-turn. These 72 cases use a grammY webhook with a simulated
+server transport. Combined with 108 FAQ/calendar cases they cover T001-180
+in synthetic checks. No live channel, model or business UAT is implied.
+
+For a private chat, an explicit yes/no only applies to the latest accepted
+front desk offer in the same club, bot, chat and language for 30 minutes.
+The decision RPC checks ordering and quoted receipt. It records the response
+and waiting case atomically. Replays preserve the first outcome. A declined
+offer never opens a case. Neither decision authorizes a booking or payment.
+The HTTP test now reconciles 10 replies and one waiting case. Staff assignment,
+staff notifications and actual handoff are separate work in phase 02.

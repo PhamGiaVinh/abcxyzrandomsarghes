@@ -126,6 +126,49 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         !response.ok || await worker.dispatchOne() !== "accepted" ||
         !/^Midnight · [0-9-]+ 00:00 Asia\/Ho_Chi_Minh$/.test(sent.at(-1) ?? "")
       ) throw Error("calendar");
+      for (
+        const [index, text] of [
+          "Chưa có thông tin",
+          "Không",
+          "Cần hỗ trợ",
+          "Có",
+        ].entries()
+      ) {
+        const incoming = update();
+        const body = await incoming.json();
+        body.message.text = text;
+        body.update_id = 3 + index;
+        body.message.message_id = 27 + index * 2;
+        if (index % 2) {
+          body.message.reply_to_message = {
+            message_id: 26 + index,
+            from: { id: 221, is_bot: true },
+            chat: { type: "private", id: 77 },
+          };
+        }
+        const send = () =>
+          webhook(
+            new Request(endpoint, {
+              method: "POST",
+              headers: incoming.headers,
+              body: JSON.stringify(body),
+            }),
+          );
+        const responses = await Promise.all([send(), send()]);
+        if (
+          responses.some((r) => r.status !== 204) ||
+          await worker.dispatchOne() !== "accepted" ||
+          await worker.dispatchOne() !== "empty"
+        ) throw Error("support replay");
+        const expected = index === 1
+          ? "không tạo"
+          : index === 3
+          ? "đã ghi nhận"
+          : "gặp lễ tân";
+        if (!sent.at(-1)?.toLowerCase().includes(expected)) {
+          throw Error("unexpected support outcome");
+        }
+      }
     } else {
       const req = update();
       const data = await req.json();

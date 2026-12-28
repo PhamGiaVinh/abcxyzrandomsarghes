@@ -40,7 +40,7 @@ export type Selector = (input: {
   choices: Array<Pick<Article, "questions" | "topic">>;
 }) => Promise<unknown>;
 
-function language(code: string): Locale {
+export function language(code: string): Locale {
   const tag = code.toLowerCase().split("-")[0];
   if (tag === "zh") return "zh-CN";
   return Object.hasOwn(handoff, tag) ? tag as Locale : "vi";

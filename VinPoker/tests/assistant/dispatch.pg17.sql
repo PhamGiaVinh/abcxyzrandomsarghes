@@ -4,6 +4,7 @@
 \i supabase/migrations/20270129000005_assistant_clarifications.sql
 \i supabase/migrations/20270129000006_assistant_pending_question.sql
 \i supabase/migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/migrations/20270129000008_assistant_support_consent.sql
 SET ROLE authenticated;
 SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','hours','vi',2,
  'policy',ARRAY['Hours?'],'16:00',now()+interval '1 day');
@@ -72,3 +73,40 @@ BEGIN
 END $$;
 RESET ROLE;
 SELECT 'PASS clarification role, template, conflicting replay and attribution';
+
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ b uuid:='92000000-0000-4000-8000-000000000002'; job jsonb;
+BEGIN
+ IF has_table_privilege('authenticated','public.assistant_support_cases','SELECT')
+ OR has_table_privilege('service_role','public.assistant_support_cases','INSERT')
+ OR has_function_privilege('authenticated','public.assistant_support_decision(uuid,text,bigint,bigint,bigint,text,boolean)','EXECUTE')
+ THEN RAISE EXCEPTION 'support grants'; END IF;
+ FOR n IN 1..10 LOOP
+   PERFORM public.assistant_queue_reply(a,'312:'||n,100+n,'vi','[]',true);
+   job:=public.assistant_claim_reply(a,312);
+   PERFORM public.assistant_finish_reply(a,'312:'||n,(job->>'attempt')::uuid,CASE WHEN n=1 THEN NULL ELSE 20 END);
+ END LOOP;
+ UPDATE public.assistant_replies SET finished_at=now()-interval '31 minutes' WHERE event_key='312:2';
+ PERFORM public.assistant_support_decision(a,'312:11',101,21,NULL,'vi',true);
+ PERFORM public.assistant_support_decision(a,'312:12',102,21,NULL,'vi',true);
+ PERFORM public.assistant_support_decision(b,'312:13',103,21,NULL,'vi',true);
+ PERFORM public.assistant_support_decision(a,'313:14',104,21,NULL,'vi',true);
+ PERFORM public.assistant_support_decision(a,'312:15',105,21,19,'vi',true);
+ PERFORM public.assistant_support_decision(a,'312:16',106,20,NULL,'vi',true);
+ PERFORM public.assistant_support_decision(a,'312:17',107,21,NULL,'en',true);
+ PERFORM public.assistant_support_decision(a,'312:18',999,21,NULL,'vi',true);
+ IF (SELECT count(*) FROM public.assistant_replies WHERE support_outcome='unbound')<>8
+ OR EXISTS (SELECT FROM public.assistant_support_cases) THEN RAISE EXCEPTION 'unbound created case'; END IF;
+ PERFORM public.assistant_support_decision(a,'312:19',109,21,20,'vi',false);
+ PERFORM public.assistant_support_decision(a,'312:19',109,21,20,'vi',true);
+ IF EXISTS (SELECT FROM public.assistant_support_cases) THEN RAISE EXCEPTION 'decline overwritten'; END IF;
+ PERFORM public.assistant_support_decision(a,'312:20',110,21,NULL,'vi',true);
+ PERFORM public.assistant_support_decision(a,'312:20',110,21,NULL,'vi',true);
+ IF (SELECT count(*) FROM public.assistant_support_cases)<>1 OR NOT EXISTS
+ (SELECT FROM public.assistant_support_cases WHERE club_id=a AND chat_id=110 AND offer_key='312:10'
+ AND decision_key='312:20' AND state='waiting') THEN RAISE EXCEPTION 'invalid support case'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS support role, receipt, expiry, club, bot, parent, order, locale, chat, decline and replay';

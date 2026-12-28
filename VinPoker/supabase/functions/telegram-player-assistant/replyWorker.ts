@@ -1,3 +1,4 @@
+import { supportText } from "./support.ts";
 import { clarificationText } from "./clarification.ts";
 import type { Bot } from "grammy";
 import type { ReplyJob } from "./webhook.ts";
@@ -76,7 +77,13 @@ export function createReplyWorker(
       if (
         item.clarification != null && (item.needsStaff || item.answers.length)
       ) throw Error("mixed clarification");
-      const text = item.clarification != null
+      if (
+        item.supportOutcome != null &&
+        (item.clarification != null || item.needsStaff || item.answers.length)
+      ) throw Error("mixed support response");
+      const text = item.supportOutcome != null
+        ? supportText(item.supportOutcome, fallback.locale)
+        : item.clarification != null
         ? clarificationText(item.clarification, fallback.locale)
         : [
           ...item.answers,

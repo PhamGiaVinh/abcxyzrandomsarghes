@@ -93,7 +93,7 @@ export async function httpFixture({ root, password, port, sql }) {
     ).trim().split(/\r?\n/);
     if (
       receipts.join() !==
-        "220:1|accepted|21,220:2|accepted|22,220:3|accepted|23,220:4|accepted|24,221:1|accepted|25,221:2|accepted|26"
+        "220:1|accepted|21,220:2|accepted|22,220:3|accepted|23,220:4|accepted|24,221:1|accepted|25,221:2|accepted|26,221:3|accepted|27,221:4|accepted|28,221:5|accepted|29,221:6|accepted|30"
     ) {
       throw Error("receipt reconciliation failed");
     }
@@ -102,6 +102,11 @@ export async function httpFixture({ root, password, port, sql }) {
         "SELECT count(*) FROM public.assistant_replies WHERE event_key='220:3' AND clarification='event' AND NOT needs_staff AND sources='[]';",
       ).trim() !== "1"
     ) throw Error("clarification incorrectly attributed");
+    if (
+      sql(
+        "SELECT offer_key,decision_key,state FROM public.assistant_support_cases;",
+      ).trim() !== "221:5|221:6|waiting"
+    ) throw Error("support ticket mismatch");
     console.log(result.stdout.trim(), "and reconciled receipts");
   } finally {
     server.kill();
