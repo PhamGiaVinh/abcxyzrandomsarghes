@@ -1,3 +1,4 @@
+import Work from "./OwnerSupportDayWork";
 import Costs from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
 import Inventory from "./OwnerSupportDayInventory";
@@ -466,6 +467,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                 new Set(report.faqReview.flatMap(row => row.events)).size}</p>
             </section>
           )}
+          <Work key={"work:"+report.revision} club={club} day={day} revision={report.revision} ids={report.sources.closed.filter(id=>!report.closedForRelink?.includes(id))} />
           <AnswerReview key={report.revision} club={club} ids={[...new Set([
             ...(report.feedback?.unresolved ?? []), ...(report.activity?.answers ?? []),
           ])]} />

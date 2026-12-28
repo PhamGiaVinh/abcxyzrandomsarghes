@@ -1,0 +1,81 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import Work from "./OwnerSupportDayWork";
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+const id = crypto.randomUUID(), sample = crypto.randomUUID();
+const scope = { club: "a", day: "2026-12-01", revision: 1 };
+const base = { ...scope, from: "2026-11-01", until: "2026-11-30" };
+const row = {
+  id,
+  locale: "vi",
+  kind: "faq",
+  complexity: 1,
+  handling: 60,
+  rework: 40,
+  n: 2,
+  samples: [sample, crypto.randomUUID()],
+  median: 75.5,
+  saved: -24.5,
+};
+const report = { ...base, cases: [row], savedSeconds: -24.5 };
+beforeEach(() => rpc.mockReset());
+function open() {
+  render(<Work {...scope} ids={[id]} />);
+  fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+  fireEvent.click(screen.getByText("Đối chiếu thời gian"));
+}
+it("retains negative effort and invalidates on reference period change", async () => {
+  rpc.mockResolvedValueOnce({ data: report });
+  open();
+  await screen.findByText(/Tiết kiệm ước tính · -24,5/);
+  expect(screen.getByText(sample)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Mẫu từ ngày"), {
+    target: { value: "2026-11-02" },
+  });
+  expect(screen.queryByText(sample)).toBeNull();
+});
+it("rejects totals without rework", async () => {
+  rpc.mockResolvedValueOnce({ data: { ...report, savedSeconds: 15.5 } });
+  open();
+  await screen.findByRole("alert");
+});
+it("retains source identity for retry after lost save and reloads matched report", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    rpc.mockResolvedValueOnce({
+      data: {
+        ...base,
+        cases: [{ ...row, samples: null, n: null, median: null, saved: null }],
+        savedSeconds: null,
+      },
+    })
+      .mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({
+        data: true,
+      }).mockResolvedValueOnce({ data: report });
+    open();
+    await screen.findByText("Chưa đủ số đo để ước tính");
+    fireEvent.click(screen.getByText("Thêm mẫu trước khi dùng AI"));
+    for (
+      const [label, value] of [["Mã phiếu gốc (UUID)", sample], [
+        "Ngày làm thủ công",
+        "2026-11-15",
+      ], ["Tổng giây thực làm, kể cả sửa lại", "91"]]
+    ) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    fireEvent.click(screen.getByText("Lưu số đo"));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByText("Lưu số đo"));
+    await screen.findByText(/Tiết kiệm ước tính · -24,5/);
+    expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[2]);
+    expect(rpc.mock.calls[1][1]).toMatchObject({
+      p_id: sample,
+      p_reference_day: "2026-11-15",
+      p_seconds: 91,
+      p_rework: null,
+    });
+  } finally {
+    confirm.mockRestore();
+  }
+});
