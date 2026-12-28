@@ -1,7 +1,9 @@
+import { digestV2 } from "./ownerDigestV2";
 export type OwnerDigestMoneyState = "NONE" | "PROVISIONAL" | "CLOSED";
 export type OwnerDigestFreshnessState = "FRESH" | "PARTIAL" | "STALE";
 
 export type OwnerDailyDigestReport = {
+  snapshot?: { revision: number; timezone: string; asOf: string; serviceFee: number | null };
   digestId: string;
   clubId: string;
   reportDate: string;
@@ -12,10 +14,10 @@ export type OwnerDailyDigestReport = {
   attendance: number;
   entries: number;
   staffCount: number;
-  rakeAmount: number;
-  fnbAmount: number;
-  outstandingPayoutAmount: number;
-  provisionalPayrollAmount: number;
+  rakeAmount: number | null;
+  fnbAmount: number | null;
+  outstandingPayoutAmount: number | null;
+  provisionalPayrollAmount: number | null;
   warningCodes: string[];
   actionCodes: string[];
 };
@@ -55,6 +57,23 @@ export async function loadOwnerDailyDigestReport(
 
 export function parseOwnerDailyDigestArtifact(value: unknown): OwnerDailyDigestReport {
   const artifact = asRecord(value, "OWNER_DIGEST_ARTIFACT_MALFORMED");
+  if (artifact.schema_version === 2) {
+    const parsed = digestV2.safeParse(artifact);
+    if (!parsed.success) throw new OwnerDailyDigestReadError("OWNER_DIGEST_ARTIFACT_MALFORMED");
+    const a = parsed.data, p = a.content_payload, m = p.metrics;
+    return {
+      digestId: a.artifact_id, clubId: a.club_id, reportDate: p.business_date, generatedAt: a.generated_at,
+      snapshot: { revision: a.snapshot_version, timezone: p.effective_timezone, asOf: a.source_as_of,
+        serviceFee: m.service_fee_paid_vnd.value },
+      moneyState: p.money_state, freshnessState: p.freshness_state,
+      registrations: m.registered_players.value, attendance: m.attendance_players.value,
+      entries: m.entries_count.value, staffCount: m.staff_count.value,
+      rakeAmount: m.rake_paid_vnd.value, fnbAmount: m.fnb_net_revenue_vnd.value,
+      outstandingPayoutAmount: m.payout_outstanding_vnd.value,
+      provisionalPayrollAmount: m.dealer_payroll_outstanding_vnd.value,
+      warningCodes: p.warning_codes, actionCodes: p.action_codes,
+    };
+  }
   if (artifact.artifact_type !== "OWNER_DAILY_DIGEST" || artifact.schema_version !== 1) {
     throw new OwnerDailyDigestReadError("OWNER_DIGEST_SCHEMA_UNSUPPORTED");
   }
