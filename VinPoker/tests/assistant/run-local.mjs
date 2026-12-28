@@ -32,7 +32,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(process.argv[2] === "--campaign" ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -41,6 +41,8 @@ try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
   if (process.argv[2] === "--campaign") {
     console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
+    const {raceCampaigns} = await import("./campaign-race.mjs");
+    await raceCampaigns({sql,port,env,password});
   } else if (process.argv[2] === "--inventory") {
     console.log(sql(String.raw`\i tests/assistant/inventory.pg17.sql`));
   } else if (process.argv[2] === "--journey-http") {

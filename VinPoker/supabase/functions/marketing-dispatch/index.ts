@@ -125,10 +125,17 @@ async function processTick(admin: any, botToken: string, startTime: number): Pro
     const requested = parseChannels(post.channels);
 
     // skip-if-sent: read which channels already delivered (re-run safety).
-    const { data: existing } = await admin
+    const automated = post.source_kind !== "manual";
+    const { data: existing, error: historyError } = await admin
       .from("post_channel_status")
       .select("channel,status")
       .eq("post_id", post.id);
+    if (automated && (historyError || !Array.isArray(existing))) {
+      errors.push(`post ${post.id}: delivery history unavailable`);
+      await admin.rpc("marketing_finalize_post", { p_post_id: post.id });
+      postsFailed++;
+      continue;
+    }
     const alreadySent = (existing ?? []).filter((r: any) => r.status === "sent").map((r: any) => r.channel);
     const toSend = channelsNeedingSend(requested, alreadySent);
 
@@ -160,29 +167,34 @@ async function processTick(admin: any, botToken: string, startTime: number): Pro
         const overflow = fullText.length > TG_CAPTION_MAX;
         const caption = overflow ? composeTelegramCaption(post.title ?? null, post.body) : fullText;
         if (!await canDeliver(admin, post, channel, tgChat)) {
-          await record(admin, post.id, channel, "failed", null, "APPROVAL_REQUIRED");
+          errors.push(`post ${post.id}: ${channel} requires delivery review`);
           channelsFailed++;
           continue;
         }
         let res;
-        if (mode === "text") res = await sendTelegram(tgBot, tgChat, fullText);
-        else if (mode === "photo") res = await sendTelegramPhoto(tgBot, tgChat, photos[0], caption);
-        else res = await sendTelegramMediaGroup(tgBot, tgChat, photos, caption);
+        if (mode === "text") res = await sendTelegram(tgBot, tgChat, fullText, automated);
+        else if (mode === "photo") res = await sendTelegramPhoto(tgBot, tgChat, photos[0], caption, automated);
+        else res = await sendTelegramMediaGroup(tgBot, tgChat, photos, caption, automated);
         if (res.ok) {
           if (mode !== "text" && overflow) {
-            if (!await canDeliver(admin, post, channel, tgChat)) {
+            if (!await canDeliver(admin, post, channel, tgChat, true)) {
               await record(admin, post.id, channel, "failed", res.externalId ?? null, "FOLLOWUP_APPROVAL_REQUIRED");
               channelsFailed++;
               continue;
             }
-            await sendTelegram(tgBot, tgChat, fullText);
+            const followup = await sendTelegram(tgBot, tgChat, fullText, automated);
+            if (automated && !followup.ok) {
+              await record(admin, post.id, channel, "failed", res.externalId ?? null, "FOLLOWUP_NEEDS_REVIEW");
+              channelsFailed++;
+              continue;
+            }
           }
           await record(admin, post.id, "telegram", "sent", res.externalId ?? null, null);
           channelsSent++;
         } else {
-          await record(admin, post.id, "telegram", "failed", null, res.error ?? "send_failed");
+          await record(admin, post.id, "telegram", "failed", null, automated ? "DELIVERY_NEEDS_REVIEW" : res.error ?? "send_failed");
           channelsFailed++;
-          errors.push(`post ${post.id}: telegram ${res.error ?? "send_failed"}`);
+          errors.push(`post ${post.id}: telegram ${automated ? "DELIVERY_NEEDS_REVIEW" : res.error ?? "send_failed"}`);
         }
       } else if (channel === "facebook") {
         // Facebook Page (MKT-6): resolve page id + Vault token via service-role RPC; post via Graph
@@ -198,18 +210,18 @@ async function processTick(admin: any, botToken: string, startTime: number): Pro
         const media = Array.isArray(post.media_urls) && post.media_urls.length ? String(post.media_urls[0]) : null;
         const text = composeFacebookText(post.title ?? null, post.body, post.hashtags ?? []);
         if (!await canDeliver(admin, post, channel, pageId)) {
-          await record(admin, post.id, channel, "failed", null, "APPROVAL_REQUIRED");
+          errors.push(`post ${post.id}: ${channel} requires delivery review`);
           channelsFailed++;
           continue;
         }
-        const res = await sendFacebook(pageToken, pageId, text, media);
+        const res = await sendFacebook(pageToken, pageId, text, media, automated);
         if (res.ok) {
           await record(admin, post.id, "facebook", "sent", res.externalId ?? null, null);
           channelsSent++;
         } else {
-          await record(admin, post.id, "facebook", "failed", null, res.error ?? "send_failed");
+          await record(admin, post.id, "facebook", "failed", null, automated ? "DELIVERY_NEEDS_REVIEW" : res.error ?? "send_failed");
           channelsFailed++;
-          errors.push(`post ${post.id}: facebook ${res.error ?? "send_failed"}`);
+          errors.push(`post ${post.id}: facebook ${automated ? "DELIVERY_NEEDS_REVIEW" : res.error ?? "send_failed"}`);
         }
       } else if (!IMPLEMENTED_CHANNELS.has(channel)) {
         // Zalo not implemented yet — record an explicit failure (never a silent "skipped"). The

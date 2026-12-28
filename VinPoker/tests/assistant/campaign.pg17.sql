@@ -190,3 +190,5 @@ BEGIN
  IF EXISTS(SELECT FROM public.assistant_campaign_delegations WHERE revoked_at IS NULL) THEN RAISE EXCEPTION 'transfer'; END IF;
 END $$;
 SELECT 'PASS scoped delegation, no self-approval, stale revoke, membership removal, owner transfer and live dispatch authority';
+CREATE TABLE public.post_channel_status(post_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
+\i supabase/migrations/20270129000060_assistant_campaign_attempts.sql

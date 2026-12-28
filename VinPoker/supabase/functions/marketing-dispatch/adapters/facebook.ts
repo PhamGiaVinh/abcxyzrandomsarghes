@@ -20,13 +20,15 @@ export async function sendFacebook(
   pageId: string,
   text: string,
   mediaUrl?: string | null,
+  singleAttempt = false,
 ): Promise<AdapterResult> {
   if (!pageToken) return { ok: false, error: "no_page_token", retryable: false };
   if (!pageId) return { ok: false, error: "no_page_id", retryable: false };
 
   const endpoint = mediaUrl ? `${GRAPH}/${pageId}/photos` : `${GRAPH}/${pageId}/feed`;
 
-  for (let attempt = 1; attempt <= MAX_HTTP_RETRIES; attempt++) {
+  const limit = singleAttempt ? 1 : MAX_HTTP_RETRIES;
+  for (let attempt = 1; attempt <= limit; attempt++) {
     try {
       const form = new URLSearchParams();
       form.set("access_token", pageToken);
@@ -37,25 +39,26 @@ export async function sendFacebook(
       const timeoutId = setTimeout(() => controller.abort(), PER_ATTEMPT_TIMEOUT_MS);
       const res = await fetch(endpoint, {
         method: "POST",
+        redirect: singleAttempt ? "error" : "follow",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: form.toString(),
         signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      }).finally(() => clearTimeout(timeoutId));
 
       const data = await res.json().catch(() => ({} as any));
       if (res.ok) {
         const externalId = data?.post_id ?? data?.id ?? null;
+        if (singleAttempt && !externalId) return { ok: false, error: "RECEIPT_UNKNOWN" };
         return { ok: true, externalId: externalId != null ? String(externalId) : null };
       }
       // Graph errors: {error:{message,code,type}}. 4xx (bad token/perm/page) = not transient.
       const msg = `HTTP ${res.status}: ${(data?.error?.message ?? JSON.stringify(data)).toString().substring(0, 200)}`;
       if (res.status >= 400 && res.status < 500) return { ok: false, error: msg, retryable: false };
-      if (attempt === MAX_HTTP_RETRIES) return { ok: false, error: msg, retryable: true };
+      if (attempt === limit) return { ok: false, error: msg, retryable: true };
       await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt - 1)));
     } catch (err) {
       const m = err instanceof Error ? err.message : String(err);
-      if (attempt === MAX_HTTP_RETRIES) return { ok: false, error: `timeout/exception: ${m}`, retryable: true };
+      if (attempt === limit) return { ok: false, error: `timeout/exception: ${m}`, retryable: true };
       await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt - 1)));
     }
   }
