@@ -41,7 +41,7 @@ const schema = z.object({
         Date.parse(c.due) >= Date.parse(c.opened_at)
   )
 );
-export default function Queue({ club }: { club: string }) {
+export default function Queue({ club, onDenied }: { club: string; onDenied?: () => void }) {
   const [notice, setNotice] = useState("");
   async function route(id: string, dept: keyof typeof departments) {
     if (
@@ -76,10 +76,11 @@ export default function Queue({ club }: { club: string }) {
     setData(undefined);
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const { data, error } = await supabase.rpc(
+      const { data, error, status } = await supabase.rpc(
         "assistant_sla_queue" as never,
         { p_club: club } as never,
       );
+      if (onDenied && (status === 401 || status === 403 || error?.code === "42501")) return onDenied();
       const value = schema.parse(data);
       if (error || value.club !== club) throw Error();
       for (const c of value.pending) {

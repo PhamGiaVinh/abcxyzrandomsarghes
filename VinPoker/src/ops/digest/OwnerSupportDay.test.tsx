@@ -675,3 +675,27 @@ it("isolates fee receipts by state while retaining verified totals", async () =>
     expect(screen.getByText("Rake qua bot · 0 ₫ · Phí dịch vụ · 500 ₫")).toBeTruthy();
   }
 });
+
+it.each([
+  ["Từ ngày đầu tháng", { status: 403, error: {} }],
+  ["Xem hạn phản hồi hiện tại", { status: 401, error: {} }],
+  ["Xem chi phí AI", { error: { code: "42501" } }],
+] as const)("drops visible owner data when denied through %s", async (label, denied) => {
+  const view = render(panel());
+  rpc.mockResolvedValueOnce({ data });
+  load();
+  await screen.findByText("1 giờ 1 phút");
+  rpc.mockResolvedValueOnce(denied);
+  fireEvent.click(screen.getByText(label));
+  await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+  expect(screen.queryByText("1 giờ 1 phút")).toBeNull();
+  expect(screen.queryByText("Xem chi phí AI")).toBeNull();
+  fireEvent.click(screen.getByText("Thử lại"));
+  expect(screen.queryByText("1 giờ 1 phút")).toBeNull();
+  rpc.mockResolvedValueOnce({ status: 403, error: {} });
+  load();
+  await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+  view.rerender(panel("b"));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Xem báo cáo CSKH")).toBeTruthy();
+});

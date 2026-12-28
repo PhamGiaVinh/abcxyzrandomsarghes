@@ -378,15 +378,25 @@ function duration(seconds: number) {
     " phút";
 }
 type Props = { club: string; day: string | null };
-export default function OwnerSupportDay({ club, day }: Props) {
+export default function OwnerSupportDay(props: Props) {
+  return <OwnerPanel key={props.club} {...props} />;
+}
+
+function OwnerPanel({ club, day }: Props) {
+  const [denied, setDenied] = useState(false);
+  const onDenied = () => setDenied(true);
+  if (denied) return <section className="my-4 p-4">
+    <p role="alert">Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.</p>
+    <button type="button" className="min-h-11 underline" onClick={() => setDenied(false)}>Thử lại</button>
+  </section>;
   return (
     <section className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
       <h2 className="text-lg font-semibold">Chăm sóc khách hàng</h2>
       {day
-        ? <Snapshot key={club + ":" + day} club={club} day={day} />
+        ? <Snapshot onDenied={onDenied} key={club + ":" + day} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
-      {day && <Queue key={"queue:"+club} club={club} />}
-      {day && <Costs key={"costs:"+club+":"+day} club={club} day={day} />}
+      {day && <Queue onDenied={onDenied} key={"queue:"+club} club={club} />}
+      {day && <Costs onDenied={onDenied} key={"costs:"+club+":"+day} club={club} day={day} />}
       {import.meta.env.VITE_ASSISTANT_INVENTORY === "true" && <Inventory club={club} />}
       {import.meta.env.VITE_ASSISTANT_DAILY === "true" && (
         <DailySchedule key={club} club={club} />
@@ -394,7 +404,7 @@ export default function OwnerSupportDay({ club, day }: Props) {
     </section>
   );
 }
-function Snapshot({ club, day }: { club: string; day: string }) {
+function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied: () => void }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -415,6 +425,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
         : version
         ? await supabase.rpc("assistant_support_version" as never, { ...scope, p_revision: version } as never)
         : await supabase.rpc("assistant_owner_support" as never, scope as never);
+      if (response.status === 401 || response.status === 403 || response.error?.code === "42501") return onDenied();
       if (response.error?.code === "40001") {
         setError("Báo cáo đã thay đổi. Hãy mở lại bản mới nhất trước khi điều chỉnh.");
         return;
@@ -426,10 +437,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           );
           return;
         }
-        if (response.error.code === "42501") {
-          setError("Chỉ chủ CLB có quyền xem báo cáo này.");
-          return;
-        }
+
         throw Error();
       }
       const value = schema.parse(response.data);
@@ -576,10 +584,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                 <PaidSeats registrations={report.registrations} zone={report.timezone} />
                 <BotTours key={report.revision} club={club} day={day} revision={report.revision}
                   bot={report.registrations.bot} sources={report.registrations.botTours}
-                  onDenied={() => {
-                    setReport(undefined);
-                    setError("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.");
-                  }}
+                  onDenied={onDenied}
                 />
                 <RegistrationSources value={report.registrations} />
               </>
@@ -712,7 +717,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
             : <p>Bản báo cáo này chưa có dữ liệu bot.</p>}
         </>
       )}
-      {!busy && <OwnerSupportDayPeriod club={club} day={day} />}
+      {!busy && <OwnerSupportDayPeriod onDenied={onDenied} club={club} day={day} />}
     </>
   );
 }

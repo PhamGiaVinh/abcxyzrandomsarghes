@@ -25,7 +25,7 @@ const schema = z.object({
 });
 const date = (day: string) => day.split("-").reverse().join("/");
 
-export default function OwnerSupportDayPeriod({club,day}:{club:string;day:string}) {
+export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;day:string;onDenied?:()=>void}) {
   const [report,setReport] = useState<z.infer<typeof schema>>();
   const [busy,setBusy] = useState(false);
   const [failed,setFailed] = useState(false);
@@ -35,8 +35,9 @@ export default function OwnerSupportDayPeriod({club,day}:{club:string;day:string
     setFailed(false);
     try {
       const {supabase} = await import("@/integrations/supabase/client");
-      const {data,error} = await supabase.rpc("assistant_owner_period" as never,
+      const {data,error,status} = await supabase.rpc("assistant_owner_period" as never,
         {p_club:club,p_day:day,p_period:period} as never);
+      if (onDenied && (status===401 || status===403 || error?.code==="42501")) return onDenied();
       if (error) throw error;
       const value = schema.parse(data);
       const start = new Date(day+"T00:00:00Z");

@@ -45,7 +45,7 @@ function Summary({rows,title}:{rows:Rows;title:string}){
   </div>;
 }
 const btn="min-h-11 rounded-xl border border-emerald-300/40 px-3 disabled:opacity-50";
-export default function Costs({club,day}:{club:string;day:string}){
+export default function Costs({club,day,onDenied}:{club:string;day:string;onDenied?:()=>void}){
   const [dept,setDept]=useState<Dept>("club");
   const [cap,setCap]=useState<z.infer<typeof capSchema>>();
   const [rows,setRows]=useState<Rows>();
@@ -67,14 +67,16 @@ export default function Costs({club,day}:{club:string;day:string}){
     try{
       const {supabase}=await import("@/integrations/supabase/client");
       if(mode==="report"){
-        const {data,error}=await supabase.rpc("assistant_cost_report" as never,{p_club:club,p_day:day} as never);
+        const {data,error,status}=await supabase.rpc("assistant_cost_report" as never,{p_club:club,p_day:day} as never);
+        if(onDenied && (status===401 || status===403 || error?.code==="42501"))return onDenied();
         const report=reportSchema.parse(data);
         if(error || report.club!==club || report.day!==day)throw Error();
         setRows(report.monthToDate);
       }else{
-        const {data,error}=await supabase.rpc("assistant_budget" as never,{
+        const {data,error,status}=await supabase.rpc("assistant_budget" as never,{
           p_club:club,p_dept:scope,p_expected:save?cap!.revision:null,p_cap:save?amount:null,
         } as never);
+        if(onDenied && (status===401 || status===403 || error?.code==="42501"))return onDenied();
         const next=capSchema.parse(data);
         if(error || next.club!==club || next.dept!==scope ||
           (save && (next.revision!==cap!.revision+1 || next.monthlyMicros!==amount)))throw Error();

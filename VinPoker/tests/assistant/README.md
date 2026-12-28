@@ -1619,3 +1619,6 @@ Parent 63158fb57. Absent bundle counts previously omitted the section (red regre
 
 ### VP-AI-07 — Filter bot registration receipts by reconciliation state
 Parent f93fa70be. Mixed verified/review/refunded test failed before UI change. 80 OwnerSupportDay tests and scoped tsc passed. Chromium owner-ui.local.cjs D:/wt/vp-ai-deno-cache/vp-owner-KNTd2l passed 390/820/1440 including selection of six reviews and verified receipt while preserving the server fee total. Simulated RPC. Counts reflect current reconciliation of a frozen cohort. No allocation of costs or inference of net contribution. No production or UAT.
+
+### VP-AI-07 — Close the owner support panel on denied report reads
+Parent 81850574b. Three red regressions for monthly totals, SLA queue and AI costs. Daily, period, fee, cost, budget and queue reads now discard mounted panel state on 401/403/42501. Retry starts empty. Other clubs mount separately. 89 day/period checks passed including retry and club switch, scoped tsc and Chromium 390/820/1440 D:/wt/vp-ai-deno-cache/vp-owner-TuHIOT passed. Mock RPC, no idle revocation monitor or live authorization UAT.
