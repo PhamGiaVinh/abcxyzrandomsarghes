@@ -1625,3 +1625,6 @@ Parent 81850574b. Three red regressions for monthly totals, SLA queue and AI cos
 
 ### VP-AI-07 — Revalidate primary digest scope before refresh and persisted restore
 Parent 96210e9d6. Both refresh and simulated persisted pageshow regressions failed before the change. OwnerDailyDigest.date.test.tsx passed 23 tests then one additional targeted case for successful same-day access, ordinary pageshow and offline scope failure. Scoped owner tsc passed. jsdom fixtures only, not a physical browser cache restore, idle role monitor or production UAT.
+
+### VP-AI-07 — Primary digest before Chromium history freeze
+Parent 26a1071ae. Run node tests/assistant/owner-restore.local.cjs with full Playwright Chromium. Headless shell did not restore from cache and was excluded. With Chromium persisted pageshow, the pre-React listener initially found both old club and support content. Synchronous unmount on persisted pagehide cleared both. At 390, 820 and 1440 px, real history back restored the same document twice, first with access and then denied. Both times the pre-handler saw neither marker, then the expected report or denial appeared. Local fixture access and data only. OwnerDailyDigest.date 24/24 and scoped tsc passed. No live role changes, other browser engines, physical devices or production UAT.

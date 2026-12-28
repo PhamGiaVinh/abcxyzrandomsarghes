@@ -1,6 +1,7 @@
 import { digestLoginUrl } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Building2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,14 +20,26 @@ import {
 export default function OwnerDailyDigest() {
   const auth = useAuth();
   const [revision, setRevision] = useState(0);
+  const [suspended, setSuspended] = useState(false);
   const refresh = () => setRevision(value => value + 1);
   useEffect(() => {
+    // Remove the report before the browser freezes this history entry.
+    const suspend = (event: PageTransitionEvent) => {
+      if (event.persisted) flushSync(() => setSuspended(true));
+    };
     const restore = (event: PageTransitionEvent) => {
-      if (event.persisted) setRevision(value => value + 1);
+      if (!event.persisted) return;
+      setSuspended(false);
+      setRevision(value => value + 1);
     };
     window.addEventListener("pageshow", restore);
-    return () => window.removeEventListener("pageshow", restore);
+    window.addEventListener("pagehide", suspend);
+    return () => {
+      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pageshow", restore);
+    };
   }, []);
+  if (suspended) return null;
   const key = JSON.stringify([revision, auth.user?.id, auth.isAdmin, auth.isClubAdmin, auth.isClubOwner, auth.loading]);
   return <AccountDigest key={key} auth={auth} onRefresh={refresh} />;
 }
