@@ -1,3 +1,4 @@
+import { ticketText } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -25,6 +26,7 @@ type Config = {
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
+  ticket?: (chat: number, reference: string, sent: number) => Promise<unknown>;
   pair?: (chat: number, token: string) => Promise<unknown>;
   routeInbound?: (key: string, chat: number, text: string) => Promise<boolean>;
   decideSupport?: (
@@ -122,6 +124,27 @@ export function createCustomerWebhook(config: Config) {
         )
       ];
       await ctx.reply(prompt + "\n" + code, {
+        protect_content: true,
+        disable_notification: true,
+      });
+      return;
+    }
+    if (
+      /^\/ticket\b/i.test(command) ||
+      /(?:VINREG|REENTRY-)[A-Z0-9]{8}/i.test(command)
+    ) {
+      const ref = /^(?:\/ticket\s+)?((?:VINREG|REENTRY-)[A-Z0-9]{8})$/i.exec(
+        command,
+      )?.[1]
+        ?.toUpperCase();
+      const locale = language(
+        typeof from.language_code === "string" ? from.language_code : "vi",
+      );
+      const status =
+        ref && config.ticket && Number.isSafeInteger(ctx.message.date)
+          ? await config.ticket(chat.id, ref, ctx.message.date)
+          : undefined;
+      await ctx.reply(ticketText(locale, status), {
         protect_content: true,
         disable_notification: true,
       });

@@ -27,13 +27,14 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
 
 \i supabase/migrations/20270129000011_assistant_identity.sql
 \i supabase/migrations/20270129000019_assistant_registration_status.sql
+\i supabase/migrations/20270129000020_assistant_ticket.sql
 BEGIN;
 DO $$
 DECLARE
   tour uuid; club uuid; player uuid; owner_actor uuid; other_actor uuid;
   physical uuid := gen_random_uuid(); logical uuid := gen_random_uuid();
   session_id uuid := gen_random_uuid(); entry uuid := gen_random_uuid();
-  rid uuid; binding uuid; seat uuid := gen_random_uuid(); result jsonb;
+  ref text; sent bigint:=floor(extract(epoch FROM statement_timestamp())); rid uuid; binding uuid; seat uuid := gen_random_uuid(); result jsonb;
 BEGIN
   SELECT t.id,c.id,r.player_id,c.owner_id INTO STRICT tour,club,player,owner_actor
     FROM public.tournaments t JOIN public.clubs c ON c.id=t.club_id
@@ -55,8 +56,18 @@ BEGIN
   result:=public.assistant_my_registration(club,rid);
   IF result->>'payment' IS DISTINCT FROM 'refunded' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'refund'; END IF;
   SELECT id INTO STRICT rid FROM public.tournament_registrations WHERE tournament_id=tour AND player_id=player;
-  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(club,player,111,81,clock_timestamp()) RETURNING id INTO binding;
+  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(club,player,111,81,statement_timestamp()-interval '20 seconds') RETURNING id INTO binding;
+  SELECT reference_code INTO STRICT ref FROM public.tournament_registrations WHERE id=rid;
+  INSERT INTO public.tournament_registrations(club_id,tournament_id,player_id,buy_in,total_pay,reference_code,status,source_entry_id)
+  VALUES(club,tour,player,1000000,1000000,'REENTRY-12345678','cancelled',gen_random_uuid());
   SET LOCAL ROLE service_role;
+  IF public.assistant_ticket(club,111,81,'REENTRY-12345678',sent)->>'registration' IS DISTINCT FROM 'cancelled'
+  THEN RAISE EXCEPTION 'wrong entry'; END IF;
+  IF public.assistant_ticket(club,111,81,ref,sent)->>'payment' IS DISTINCT FROM 'paid_waiting_seat'
+    OR public.assistant_ticket(club,111,81,ref,sent-30) IS NOT NULL
+    OR public.assistant_ticket(club,111,82,ref,sent) IS NOT NULL
+    OR public.assistant_ticket(club,112,81,ref,sent) IS NOT NULL
+    THEN RAISE EXCEPTION 'private ticket binding'; END IF;
   result:=public.assistant_linked_registration(club,111,81,binding,rid);
   IF (result @> '{"payment":"paid_waiting_seat","registration":"pending","seat":"waiting","remaining":"0"}') IS NOT TRUE
     OR public.assistant_linked_registration(club,111,82,binding,rid) IS NOT NULL

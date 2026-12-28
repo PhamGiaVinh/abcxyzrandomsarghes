@@ -1,0 +1,124 @@
+import { createServerWebhook } from "./serverWebhook.ts";
+import { Bot } from "grammy";
+Deno.test("private ticket uses server evidence only", async () => {
+  const bot = new Bot("fixture", {
+    botInfo: {
+      id: 12,
+      is_bot: true,
+      first_name: "Fixture",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const sent: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
+    if (
+      method !== "sendMessage" || !("text" in payload) ||
+      !("protect_content" in payload) || !payload.protect_content
+    ) throw Error("privacy");
+    sent.push(String(payload.text));
+    return Promise.resolve({ ok: true, result: { message_id: 1 } }) as never;
+  });
+  let calls = 0;
+  const handle = createServerWebhook(
+    { bot, clubId: "A", secret: "local" },
+    (path, init) => {
+      const b = JSON.parse(String(init.body));
+      if (
+        !path.endsWith("assistant_ticket") || b.p_club !== "A" ||
+        b.p_bot !== 12 || b.p_chat !== 81 ||
+        b.p_reference !==
+          (calls === 1 ? "REENTRY-12345678" : "VINREG12345678") ||
+        b.p_sent !== 123
+      ) throw Error("scope");
+      calls++;
+      return Promise.resolve(Response.json(
+        calls === 1
+          ? {
+            registration: "pending",
+            payment: "paid_waiting_seat",
+            seat: "waiting",
+            seatNumber: 8,
+            tableNumber: 9,
+          }
+          : calls === 2
+          ? {
+            registration: "confirmed",
+            payment: "confirmed",
+            seat: "current",
+            seatNumber: 8,
+            tableNumber: 9,
+          }
+          : null,
+      ));
+    },
+  );
+  for (
+    const [i, text] of [
+      "/ticket vinreg12345678",
+      "REENTRY-12345678",
+      "/ticket VINREG12345678",
+      "/ticket ???",
+    ].entries()
+  ) {
+    const res = await handle(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },
+        body: JSON.stringify({
+          update_id: i,
+          message: {
+            chat: { id: 81, type: "private" },
+            from: { id: 81, is_bot: false, language_code: "vi" },
+            text,
+            date: 123,
+          },
+        }),
+      }),
+    );
+    if (!res.ok) throw Error("routing");
+  }
+  if (
+    calls !== 3 || sent.length !== 4 || !sent[0].includes("đủ") ||
+    sent[0].includes("8") || !sent[1].includes("9") || !sent[1].includes("8") ||
+    sent[2].includes("8")
+  ) throw Error("unsafe answer");
+});
+import { ticketText } from "./ticket.ts";
+Deno.test("six locales distinguish review, refunds, prior entries and current seats", () => {
+  for (const locale of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {
+    const row = {
+      registration: "confirmed",
+      payment: "confirmed",
+      seat: "current",
+      tableNumber: 427,
+      seatNumber: 6,
+    };
+    const labels = new Set<string>();
+    for (
+      const override of [
+        { payment: "refunded" },
+        { registration: "cancelled" },
+        { seat: "review" },
+        {
+          registration: "pending",
+          seat: "waiting",
+          payment: "paid_waiting_seat",
+        },
+        { registration: "pending", payment: "partial", seat: "unverified" },
+        { registration: "pending", payment: "unverified", seat: "unverified" },
+      ]
+    ) {
+      const label = ticketText(locale, { ...row, ...override });
+      if (!label || label.includes("427")) throw Error(locale);
+      labels.add(label);
+    }
+    if (labels.size !== 6 || !ticketText(locale, row).includes("427")) {
+      throw Error(locale);
+    }
+  }
+});

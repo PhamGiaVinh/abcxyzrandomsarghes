@@ -1,0 +1,103 @@
+import type { Locale } from "./publicKnowledge.ts";
+const copy = {
+  vi: [
+    "Gửi /ticket kèm mã VINREG / REENTRY- của lượt đăng ký cần xem.",
+    "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký.",
+    "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.",
+    "Đã thanh toán một phần.",
+    "Chưa xác minh được thanh toán.",
+    "Đã hoàn tiền.",
+    "Đã xác nhận đăng ký.",
+    "Chưa xác minh được ghế. Vui lòng hỏi thu ngân.",
+    "Bàn",
+    "Ghế",
+    "Cần thu ngân kiểm tra. Không chuyển thêm tiền.",
+  ],
+  en: [
+    "Send /ticket followed by the VINREG / REENTRY- code for this entry.",
+    "Ticket unavailable. Check your account link and code.",
+    "Paid in full. Waiting for a seat. No further payment needed.",
+    "Partially paid.",
+    "Payment unverified.",
+    "Refunded.",
+    "Registration confirmed.",
+    "Seat unverified. Ask the cashier.",
+    "Table",
+    "Seat",
+    "Ask the cashier to review. Do not pay again.",
+  ],
+  "zh-CN": [
+    "发送 /ticket 和本次报名的 VINREG / REENTRY- 编号。",
+    "无法核实。请检查账号绑定和编号。",
+    "已付清，等待座位。无需再次付款。",
+    "已部分付款。",
+    "付款尚未核实。",
+    "已退款。",
+    "报名已确认。",
+    "座位未核实，请咨询收银员。",
+    "桌号",
+    "座位",
+    "请联系收银员核实，勿重复付款。",
+  ],
+  ja: [
+    "/ticket に続けて登録の VINREG / REENTRY- 番号を送信してください。",
+    "アカウント連携と登録番号をご確認ください。",
+    "全額支払い済み、席待ちです。追加支払いは不要です。",
+    "一部入金済みです。",
+    "入金未確認です。",
+    "返金済みです。",
+    "登録確定済みです。",
+    "席は未確認です。受付にご確認ください。",
+    "テーブル",
+    "席",
+    "受付にご確認ください。再度支払わないでください。",
+  ],
+  ko: [
+    "/ticket 다음에 등록 VINREG / REENTRY- 코드를 보내세요.",
+    "계정 연결 및 등록 코드를 확인하세요.",
+    "결제 완료, 좌석 배정 대기 중입니다. 추가 결제는 필요 없습니다.",
+    "일부 결제되었습니다.",
+    "결제 미확인입니다.",
+    "환불되었습니다.",
+    "등록이 확정되었습니다.",
+    "좌석 미확인입니다. 직원에게 문의하세요.",
+    "테이블",
+    "좌석",
+    "직원에게 확인하세요. 다시 결제하지 마세요.",
+  ],
+  th: [
+    "ส่ง /ticket ตามด้วยรหัส VINREG / REENTRY- ของการลงทะเบียน",
+    "โปรดตรวจสอบการเชื่อมบัญชีและรหัส",
+    "ชำระครบแล้ว รอที่นั่ง ไม่ต้องจ่ายเพิ่ม",
+    "ชำระบางส่วนแล้ว",
+    "ยังไม่ยืนยันการชำระเงิน",
+    "คืนเงินแล้ว",
+    "ยืนยันการลงทะเบียนแล้ว",
+    "ยังไม่ยืนยันที่นั่ง โปรดสอบถามแคชเชียร์",
+    "โต๊ะ",
+    "ที่นั่ง",
+    "โปรดให้แคชเชียร์ตรวจสอบ อย่าจ่ายซ้ำ",
+  ],
+};
+export function ticketText(locale: Locale, value: unknown) {
+  const c = copy[locale];
+  if (value === undefined) return c[0];
+  if (!value || typeof value !== "object") return c[1];
+  const r = value as Record<string, unknown>;
+  if (r.payment === "refunded") return c[5];
+  if (
+    r.refund != null || r.seat === "review" && r.registration !== "confirmed"
+  ) return c[10];
+  if (r.registration === "pending") {
+    if (r.payment === "paid_waiting_seat" && r.seat === "waiting") return c[2];
+    if (r.payment === "partial") return c[3];
+    if (r.payment === "unverified") return c[4];
+  }
+  if (r.registration !== "confirmed" || r.payment !== "confirmed") return c[10];
+  const positive = (n: unknown) =>
+    typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  return c[6] + "\n" +
+    (r.seat === "current" && positive(r.tableNumber) && positive(r.seatNumber)
+      ? c[8] + " " + r.tableNumber + " · " + c[9] + " " + r.seatNumber
+      : c[7]);
+}

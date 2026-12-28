@@ -15,6 +15,7 @@ export function createServerWebhook(
     | "routeInbound"
     | "pair"
     | "feedback"
+    | "ticket"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -25,6 +26,22 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    async ticket(chat, reference, sent) {
+      const r = await request("/rest/v1/rpc/assistant_ticket", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: config.clubId,
+          p_bot: config.bot.botInfo.id,
+          p_chat: chat,
+          p_reference: reference,
+          p_sent: sent,
+        }),
+      });
+      if (!r.ok) throw Error("ticket unavailable");
+      return r.json();
+    },
     async feedback(chat, message, vote) {
       const response = await request("/rest/v1/rpc/assistant_feedback", {
         method: "POST",
