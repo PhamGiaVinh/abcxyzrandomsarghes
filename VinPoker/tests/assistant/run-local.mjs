@@ -58,7 +58,7 @@ try {
     const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
     sql(selected.map(name => "\\i supabase/migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
-    for (const mode of ["off","on"]) {
+    for (const mode of ["off","on","priced","waiver"]) {
       console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
         String.raw`\i tests/assistant/archived-floor.pg17.sql`,db));
     }

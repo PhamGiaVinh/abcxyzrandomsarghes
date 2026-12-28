@@ -17,7 +17,12 @@ DO $$
 DECLARE
  staff uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); cid uuid:=gen_random_uuid();
  tour uuid; reg uuid; physical uuid; r jsonb; src record; dst record;
- via_bot boolean:=current_setting('fixture.bot',true) IS NOT DISTINCT FROM 'on'; q jsonb;
+ scenario text:=current_setting('fixture.bot');
+ via_bot boolean:=scenario IN ('on','priced','waiver');
+ rake_cost integer:=CASE WHEN scenario IN ('priced','waiver') THEN 12000 ELSE 0 END;
+ service_cost integer:=CASE WHEN scenario IN ('priced','waiver') THEN 5000 ELSE 0 END;
+ first_price integer:=100000+service_cost+CASE WHEN scenario='waiver' THEN 0 ELSE rake_cost END;
+ second_price integer:=100000+service_cost+rake_cost; q jsonb;
  ref text; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
 BEGIN
  INSERT INTO auth.users(id) VALUES(staff),(guest);
@@ -29,7 +34,7 @@ BEGIN
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
  SET LOCAL ROLE authenticated;
  r:=public.create_tournament_with_levels_v1(cid,jsonb_build_object('name','AI Floor TEST',
-   'start_time',now()+interval '1 hour','buy_in',100000,'rake_amount',0,'service_fee_amount',0,
+   'start_time',now()+interval '1 hour','buy_in',100000,'rake_amount',rake_cost,'service_fee_amount',service_cost,
    'starting_stack',20000,'game_type','nlh','minutes_per_level',20,'late_reg_close_level',6),
    '[{"level_number":1,"small_blind":100,"big_blind":200,"ante":0,"duration_minutes":20,"is_break":false}]',gen_random_uuid(),staff);
  tour:=(r->>'tournament_id')::uuid;
@@ -39,12 +44,39 @@ BEGIN
  SET LOCAL ROLE service_role;
  IF via_bot THEN
    RESET ROLE;
+   IF scenario='waiver' THEN
+     UPDATE public.tournaments SET free_rake_enabled=true,free_rake_slots=1 WHERE id=tour;
+   END IF;
    INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
      VALUES(cid,guest,111,81,statement_timestamp()-interval '20 seconds');
    SET LOCAL ROLE service_role;
    q:=public.assistant_register_quote(cid,111,81,tour,101,sent);
-   IF q->>'total' IS DISTINCT FROM '100000' OR q IS DISTINCT FROM public.assistant_register_quote(cid,111,81,tour,101,sent)
+   IF q->>'total' IS DISTINCT FROM first_price::text OR q IS DISTINCT FROM public.assistant_register_quote(cid,111,81,tour,101,sent)
      THEN RAISE EXCEPTION 'quote mismatch %',q; END IF;
+   IF scenario='waiver' THEN
+     -- Another player takes the last waiver after preview. Roll this branch back
+     -- to exercise successful confirmation with the original offer afterwards.
+     DECLARE competitor uuid:=gen_random_uuid(); fresh jsonb;
+     BEGIN
+       RESET ROLE;
+       INSERT INTO auth.users(id) VALUES(competitor);
+       SET LOCAL ROLE service_role;
+       fresh:=public.cashier_create_app_registration_v1(tour,competitor);
+       IF fresh#>>'{price_snapshot,free_rake_applied}' IS DISTINCT FROM 'true'
+         THEN RAISE EXCEPTION 'waiver not consumed'; END IF;
+       IF public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid) IS NOT NULL
+         THEN RAISE EXCEPTION 'stale discount accepted'; END IF;
+       fresh:=public.assistant_register_quote(cid,111,81,tour,105,sent);
+       IF fresh->>'total' IS DISTINCT FROM second_price::text OR fresh->>'id' IS NOT DISTINCT FROM q->>'id'
+         THEN RAISE EXCEPTION 'missing repriced quote'; END IF;
+       RESET ROLE;
+       IF EXISTS(SELECT FROM public.tournament_registrations WHERE tournament_id=tour AND player_id=guest)
+         OR EXISTS(SELECT FROM public.cashier_buyin_movements WHERE tournament_id=tour)
+         THEN RAISE EXCEPTION 'stale quote side effect'; END IF;
+       RAISE SQLSTATE 'ZX005';
+     EXCEPTION WHEN SQLSTATE 'ZX005' THEN NULL;
+     END;
+   END IF;
    IF public.assistant_register_confirm(cid,111,82,(q->>'id')::uuid) IS NOT NULL
      THEN RAISE EXCEPTION 'other peer confirmed'; END IF;
    RESET ROLE;
@@ -52,7 +84,7 @@ BEGIN
      THEN RAISE EXCEPTION 'premature registration'; END IF;
    SET LOCAL ROLE service_role;
    r:=public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid);
-   IF r->>'total' IS DISTINCT FROM '100000' OR r->>'status' IS DISTINCT FROM 'pending'
+   IF r->>'total' IS DISTINCT FROM first_price::text OR r->>'status' IS DISTINCT FROM 'pending'
      OR public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid) IS DISTINCT FROM r
      THEN RAISE EXCEPTION 'bot confirmation mismatch %',r; END IF;
    RESET ROLE;
@@ -80,7 +112,7 @@ BEGIN
  END LOOP;
  SET LOCAL ROLE authenticated;
  r:=public.resolve_cashier_cash_buyin_intent_v1(jsonb_build_object('actor_id',staff,'club_id',cid,'tournament_id',tour,
-  'registration_id',reg,'amount',100000,'request_id',gen_random_uuid()),'record');
+  'registration_id',reg,'amount',first_price,'request_id',gen_random_uuid()),'record');
  IF r#>>'{result,seating_state}' IS DISTINCT FROM 'seated' THEN RAISE EXCEPTION 'payment %',r; END IF;
  RESET ROLE;
  SELECT t.id,t.table_session_id,s.revision,s.control_epoch,p.entry_id INTO STRICT src
@@ -204,7 +236,7 @@ BEGIN
      PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
      SET LOCAL ROLE service_role;
      q:=public.assistant_reentry_quote(cid,111,81,tour,103,sent);
-     IF q->>'total' IS DISTINCT FROM '100000' THEN RAISE EXCEPTION 'reentry quote %',q; END IF;
+     IF q->>'total' IS DISTINCT FROM second_price::text THEN RAISE EXCEPTION 'reentry quote %',q; END IF;
      IF public.assistant_register_confirm(cid,111,81,(q->>'id')::uuid) IS NOT NULL
        THEN RAISE EXCEPTION 'first registration accepted reentry'; END IF;
      r:=public.assistant_reentry_confirm(cid,111,81,(q->>'id')::uuid);
@@ -218,7 +250,7 @@ BEGIN
      PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
      SET LOCAL ROLE authenticated;
      intent:=jsonb_build_object('actor_id',staff,'club_id',cid,'tournament_id',tour,
-       'registration_id',second_reg,'amount',100000,'request_id',gen_random_uuid());
+       'registration_id',second_reg,'amount',second_price,'request_id',gen_random_uuid());
      r:=public.resolve_cashier_cash_buyin_intent_v1(intent,'record');
      IF r#>>'{result,entry_no}' IS DISTINCT FROM '2' OR r#>>'{result,seating_state}' IS DISTINCT FROM 'seated'
        OR r IS DISTINCT FROM public.resolve_cashier_cash_buyin_intent_v1(intent,'record')
@@ -259,10 +291,22 @@ BEGIN
        OR r#>'{seatCheck,botPaid}' IS DISTINCT FROM r->'paid'
        OR r#>'{seatCheck,states}' IS DISTINCT FROM jsonb_build_object(reg::text,'closed',second_reg::text,'seated')
        THEN RAISE EXCEPTION 'owner cohort mismatch %',r; END IF;
+     IF (SELECT sum(applied_amount) FROM public.cashier_buyin_movements WHERE tournament_id=tour)
+       IS DISTINCT FROM first_price+second_price THEN RAISE EXCEPTION 'collection mismatch'; END IF;
+     PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+     PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+     SET LOCAL ROLE authenticated;
+     r:=public.assistant_bot_fees(cid,current_date,1,tour);
+     IF (r @> jsonb_build_object('rake',first_price+second_price-200000-2*service_cost,
+       'serviceFee',2*service_cost,'orders',jsonb_build_array(
+         jsonb_build_object('id',reg,'state','verified','rake',first_price-100000-service_cost,'serviceFee',service_cost),
+         jsonb_build_object('id',second_reg,'state','verified','rake',rake_cost,'serviceFee',service_cost))))
+       IS NOT TRUE OR jsonb_array_length(r->'orders')<>2 THEN RAISE EXCEPTION 'fee mismatch %',r; END IF;
+     RESET ROLE;
      PERFORM set_config('fixture.reentry','verified',true);
    END;
  END IF;
 END $$;
-SELECT 'PASS native reentry, replay and current seat' WHERE current_setting('fixture.reentry',true)='verified';
+SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
 SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket';
