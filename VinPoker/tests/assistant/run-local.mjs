@@ -39,7 +39,11 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--schedule") {
+  if (process.argv[2] === "--delivery") {
+    console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql
+\i tests/assistant/schedule.pg17.sql
+\i tests/assistant/delivery.pg17.sql`));
+  } else if (process.argv[2] === "--schedule") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql
 \i tests/assistant/schedule.pg17.sql`));
   } else if (process.argv[2] === "--owner") {

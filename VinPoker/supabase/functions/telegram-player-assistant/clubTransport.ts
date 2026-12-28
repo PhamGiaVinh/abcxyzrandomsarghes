@@ -1,5 +1,9 @@
 // Bind in server code only. The URL and credentials come from trusted config.
-export function createClubTransport(origin: string, token: string) {
+export function createClubTransport(
+  origin: string,
+  token: string,
+  channel: "customer" | "owner" = "customer",
+) {
   const base = new URL(origin);
   const local = base.protocol === "http:" && base.hostname === "127.0.0.1";
   if (
@@ -9,9 +13,13 @@ export function createClubTransport(origin: string, token: string) {
   return async (path: string, init: RequestInit) => {
     const target = new URL(path, base);
     const route = target.pathname;
-    const read = route === "/rest/v1/tournaments" && init.method === "GET";
-    const rpc =
-      /^\/rest\/v1\/rpc\/assistant_(feedback|pair|read_faq|route_inbound|support_decision|reply_context|queue_reply|clarify_reply|options_reply|pending_question|claim_staff_reply|finish_staff_reply|claim_reply|finish_reply)$/
+    const read = channel === "customer" && route === "/rest/v1/tournaments" &&
+      init.method === "GET";
+    const rpc = channel === "owner"
+      ? /^\/rest\/v1\/rpc\/assistant_owner_(claim|finish|subscribe)$/.test(
+        route,
+      ) && init.method === "POST"
+      : /^\/rest\/v1\/rpc\/assistant_(feedback|pair|read_faq|route_inbound|support_decision|reply_context|queue_reply|clarify_reply|options_reply|pending_question|claim_staff_reply|finish_staff_reply|claim_reply|finish_reply)$/
         .test(route) && init.method === "POST";
     if (target.origin !== base.origin || (!read && !rpc)) {
       throw Error("unexpected server route");

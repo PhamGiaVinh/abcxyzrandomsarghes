@@ -1,0 +1,102 @@
+import { createOwnerRuntime } from "./ownerRuntime.ts";
+import { Bot } from "grammy";
+
+function fixture(outcome: string) {
+  const bot = new Bot("test", {
+    botInfo: {
+      id: 117,
+      is_bot: true,
+      first_name: "Test",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const sends: string[] = [], calls: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
+    if (method !== "sendMessage" || !("text" in payload)) throw Error("send");
+    sends.push(String(payload.text));
+    return Promise.resolve({
+      ok: true,
+      result: { chat: { id: outcome === "lost" ? 12 : 81 }, message_id: 4 },
+    }) as never;
+  });
+  let enabled = false;
+  const club = "92000000-0000-4000-8000-000000000001";
+  const runtime = createOwnerRuntime({
+    bot,
+    club,
+    customerBot: 111,
+    enabled: () => enabled,
+    secret: "local",
+  }, (path, init) => {
+    const args = JSON.parse(String(init.body));
+    calls.push(path);
+    if (args.p_club !== club || args.p_bot !== 117) throw Error("scope");
+    if (path.endsWith("claim")) {
+      return Promise.resolve(Response.json({
+        club,
+        name: "TEST",
+        bot: 117,
+        chat: 81,
+        attempt: crypto.randomUUID(),
+        day: "2026-12-01",
+        revision: 1,
+        opened: 1,
+        closed: 2,
+        assigned: 0,
+        waiting: 1,
+        uncertain: 0,
+        contacts: 3,
+        answers: 4,
+        resolved: 2,
+        unresolved: 0,
+        csat: null,
+      }));
+    }
+    if (
+      path.endsWith("finish") &&
+      args.p_message !== (outcome === "lost" ? null : 4)
+    ) throw Error("receipt");
+    return Promise.resolve(Response.json(true));
+  });
+  return { runtime, calls, sends, enable: () => enabled = true };
+}
+Deno.test("owner report gates private commands and records mismatched receipt as unknown", async () => {
+  for (const mode of ["ok", "lost"]) {
+    const { runtime, calls, sends, enable } = fixture(mode);
+    if (await runtime.dispatch() !== "disabled" || calls.length) {
+      throw Error("disabled");
+    }
+    enable();
+    for (const type of ["group", "private"]) {
+      const r = await runtime.webhook(
+        new Request("http://localhost", {
+          method: "POST",
+          headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },
+          body: JSON.stringify({
+            update_id: 1,
+            message: {
+              message_id: 8,
+              chat: { type, id: 81 },
+              from: { id: 81, is_bot: false },
+              text: "/daily_on",
+            },
+          }),
+        }),
+      );
+      if (!r.ok) throw Error("command");
+    }
+    if (calls.join() !== "/rest/v1/rpc/assistant_owner_subscribe") {
+      throw Error("group");
+    }
+    if (
+      await runtime.dispatch() !== (mode === "lost" ? "unknown" : "accepted") ||
+      sends.length !== 2 || !sends[1].includes("date=2026-12-01") ||
+      sends[1].includes("null")
+    ) throw Error("digest");
+  }
+});
