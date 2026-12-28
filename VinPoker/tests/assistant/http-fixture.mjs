@@ -6,10 +6,14 @@ export async function httpFixture({ root, password, port, sql }) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
-  const body = encode({ alg: "HS256", typ: "JWT" }) + "." +
-    encode({ role: "service_role", exp: Math.floor(Date.now() / 1000) + 120 });
-  const token = body + "." +
-    createHmac("sha256", secret).update(body).digest("base64url");
+  function sign(role, sub) {
+    const body = encode({ alg: "HS256", typ: "JWT" }) + "." +
+      encode({ role, sub, exp: Math.floor(Date.now() / 1000) + 120 });
+    return body + "." +
+      createHmac("sha256", secret).update(body).digest("base64url");
+  }
+  const token = sign("service_role");
+  const player = sign("authenticated", "91000000-0000-4000-8000-000000000001");
   const env = Object.fromEntries(
     [
       "Path",
@@ -82,9 +86,21 @@ export async function httpFixture({ root, password, port, sql }) {
         cwd: join(root, "supabase/functions/telegram-player-assistant"),
         windowsHide: true,
         timeout: 30000,
-        env: { ...env, FIXTURE_TOKEN: token },
+        env: {
+          ...env,
+          FIXTURE_TOKEN: token,
+          FIXTURE_PLAYER: args.includes("--pair") ? player : "",
+        },
         encoding: "utf8",
       });
+    const pairing = runWebhook("--pair");
+    if (pairing.status !== 0) {
+      throw Error(
+        (pairing.stderr || "pair failed").replaceAll(token, "[hidden]")
+          .replaceAll(player, "[hidden]"),
+      );
+    }
+    console.log("PASS signed local pairing race and revocation");
     const result = runWebhook();
     if (result.status !== 0) {
       throw Error(

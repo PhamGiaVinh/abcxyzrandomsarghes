@@ -182,3 +182,11 @@ also checks conflicting retries, revoked rights, handoff and mismatched receipts
 Open work includes inbox UI, pre-assignment summary,
 payload retention/deletion and resolving intake that overlaps the transition
 between routing and bot enqueue. This test does not certify those cases.
+
+The --http identity checks use locally signed synthetic authenticated and
+service roles. For each club, two simultaneous private updates compete for
+one challenge, then two confirmations compete for one proof. Verify one
+delivery, one binding, actor resolution and immediate revocation. The HTTP
+fixture adapts auth.uid() to PostgREST claims in the disposable database.
+Telegram delivery is intercepted by grammY. This does not exercise hosted
+Auth, a real Telegram account, or the browser.

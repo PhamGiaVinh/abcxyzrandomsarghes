@@ -111,3 +111,9 @@ ROLLBACK;
 SELECT 'PASS stale calendar day suppressed';
 \i supabase/migrations/20270129000009_assistant_support_handoff.sql
 \i supabase/migrations/20270129000010_assistant_staff_replies.sql
+\i supabase/migrations/20270129000011_assistant_identity.sql
+-- Local PostgREST sets request.jwt.claims. Preserve the SQL-only fixture fallback.
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+ nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$$;

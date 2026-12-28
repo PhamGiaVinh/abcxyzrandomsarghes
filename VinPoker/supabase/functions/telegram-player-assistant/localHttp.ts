@@ -72,6 +72,68 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         }),
       });
     };
+    if (Deno.args.includes("--pair")) {
+      enabled = true;
+      const player = Deno.env.get("FIXTURE_PLAYER");
+      if (!player) throw Error("missing local player");
+      const rpc = async (
+        name: string,
+        args: Record<string, unknown> = {},
+        jwt = player,
+      ) => {
+        const r = await fetch(origin + "/rpc/assistant_" + name, {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            Authorization: "Bearer " + jwt,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ p_club: clubId, ...args }),
+        });
+        if (!r.ok) throw Error(name + " status " + r.status);
+        return await r.json();
+      };
+      const challenge = await rpc("link_start");
+      const pair = async (id: number) => {
+        const req = update();
+        const data = await req.json();
+        data.update_id = id;
+        data.message.text = "/start vp_" + challenge;
+        const r = await webhook(
+          new Request(endpoint, {
+            method: "POST",
+            headers: req.headers,
+            body: JSON.stringify(data),
+          }),
+        );
+        if (!r.ok) throw Error("pair status " + r.status);
+        await r.text();
+      };
+      const before = sent.length;
+      await Promise.all([pair(101), pair(102)]);
+      if (sent.length !== before + 1) throw Error("proof count");
+      const p_code = sent.at(-1)?.split("\n").at(-1);
+      if (!p_code || p_code === challenge) throw Error("missing proof");
+      const results = await Promise.all([
+        rpc("link_confirm", { p_code }),
+        rpc("link_confirm", { p_code }),
+      ]);
+      const p_binding = await rpc("my_link");
+      if (
+        !p_binding || results.filter((x) => x === p_binding).length !== 1 ||
+        !results.includes(null)
+      ) throw Error("confirmation race");
+      const actor = () =>
+        rpc("link_actor", { p_binding, p_chat: 77, p_bot: 220 + i }, token);
+      if (await actor() !== "91000000-0000-4000-8000-000000000001") {
+        throw Error("actor");
+      }
+      if (
+        await rpc("unlink", { p_binding }) !== true || await actor() !== null ||
+        await rpc("my_link") !== null
+      ) throw Error("revoke");
+      continue;
+    }
     if (Deno.args.includes("--staff")) {
       if (await worker.dispatchStaffOne() !== "disabled") {
         throw Error("disabled staff transport");
@@ -268,5 +330,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
   }
 }
 console.log(
-  "PASS HTTP two club schedules, duplicate webhook, concurrent workers and replay",
+  Deno.args.includes("--pair")
+    ? "PASS local identity"
+    : "PASS HTTP two club schedules, duplicate webhook, concurrent workers and replay",
 );
