@@ -32,7 +32,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -75,6 +75,8 @@ COMMIT;
     await httpFixture({root,password,port,sql,tripHelp});
   } else if (process.argv[2] === "--journey-help") {
     console.log(sql(String.raw`\i tests/assistant/journey-help.pg17.sql`));
+  } else if (process.argv[2] === "--food-native") {
+    console.log(sql(String.raw`\i tests/assistant/food-native.pg17.sql`));
   } else if (process.argv[2] === "--booking-owner-http") {
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

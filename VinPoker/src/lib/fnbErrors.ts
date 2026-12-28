@@ -15,6 +15,7 @@
 // Vietnamese is hard-coded here (vi-first app); a later pass can route these through i18n keys.
 
 const VI: Record<string, string> = {
+  ASSISTANT_QUOTE_CHANGED: "Không xác minh được món hoặc giá đã chốt với khách qua bot. Đơn chưa ghi nhận thanh toán. Nếu đã nhận tiền, không thu lại. Báo quản lý để đối soát và xác nhận lại với khách.",
   FNB_QUOTE_REQUIRED: "Tải lại trang, mở đúng đơn trong “Chờ thanh toán” và kiểm tra giá. Không tạo đơn mới. Nếu đã nhận tiền, đừng thu lại.",
   FNB_GUEST_LOOKUP_INVALID: "Chưa xác minh được thực đơn. Vui lòng tải lại; chưa thể gửi đơn.",
   FNB_MUTATION_UNKNOWN: "Chưa xác nhận được kết quả. Hãy tải lại trạng thái đơn trước khi thao tác lại; không tạo đơn mới để thay thế.",
