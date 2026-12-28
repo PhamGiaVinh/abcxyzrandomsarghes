@@ -44,7 +44,7 @@ try {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 108 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 109 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);
@@ -81,6 +81,7 @@ try {
     console.log("PASS duplicate activations rejected");
     console.log(sql(String.raw`\i tests/assistant/chain-check.pg17.sql`));
     console.log(sql(String.raw`\i tests/assistant/daily-retry.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/daily-gap.pg17.sql`));
     const { dailyRace } = await import("./daily-race.mjs");
     await dailyRace({ sql, env, port, password });
   } else if (process.argv[2] === "--campaign") {
