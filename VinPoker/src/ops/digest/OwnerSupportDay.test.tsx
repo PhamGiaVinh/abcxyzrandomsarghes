@@ -322,3 +322,13 @@ it("counts campaign accounts across batches and rejects unmatched response refer
   load();
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
+
+it("shows explicit followup pairs without changing backlog",async()=>{
+  const previous=crypto.randomUUID();
+  render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,followups:{[id]:previous}}});
+  load();
+  await screen.findByText(/tiếp nối phiếu cũ trong ngày · 1 phiếu/);
+  expect(screen.getByText("Phiếu mới "+id+" · Phiếu cũ "+previous)).toBeTruthy();
+  expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
+});

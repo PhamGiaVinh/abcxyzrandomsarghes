@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 async function request(
-  op: "my_sharing" | "share_customer" | "customer",
+  op: "case_followup" | "my_sharing" | "share_customer" | "customer",
   args: Record<string, string | boolean>,
 ) {
   const { data, error } = await supabase.rpc(
@@ -66,6 +66,7 @@ export function TicketConsent(
             <Button disabled={busy} onClick={() => check(true)}>
               {state.shared ? "Dừng chia sẻ" : "Chia sẻ cho phiếu này"}
             </Button>
+            <Followup key={state.ticket} club={club} binding={binding} ticket={state.ticket}/>
           </>
         )
         : null}
@@ -76,6 +77,38 @@ export function TicketConsent(
   );
 }
 
+const followup = z.object({
+  ticket:z.string().uuid(), previous:z.string().uuid(),
+  closedAt:z.string().datetime({offset:true}), linked:z.boolean(),
+});
+function Followup({club,binding,ticket}:{club:string;binding:string;ticket:string}) {
+  const [item,setItem]=useState<z.infer<typeof followup>|null>();
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  async function load(previous?:string){
+    setBusy(true);
+    setFailed(false);
+    try {
+      const result=followup.nullable().parse(await request("case_followup",{
+        p_club:club,p_binding:binding,p_ticket:ticket,...(previous?{p_previous:previous}:{}),
+      }));
+      if((result && result.ticket!==ticket) || (previous && (!result?.linked || result.previous!==previous))) throw Error();
+      setItem(result);
+    } catch { setItem(undefined); setFailed(true); }
+    finally { setBusy(false); }
+  }
+  return <div className="space-y-2 border-t pt-3">
+    {failed && <p role="alert">Chưa xác minh được phiếu cũ. Hãy kiểm tra lại.</p>}
+    {item===null && <p>Chưa có phiếu đã đóng phù hợp.</p>}
+    {!item ? <Button type="button" variant="outline" disabled={busy} onClick={()=>load()}>Tìm phiếu đã đóng gần nhất</Button> :
+      item.linked ? <p>Đã ghi nhận yêu cầu tiếp nối phiếu #{item.previous.slice(0,8)}.</p> : <>
+        <p>Phiếu #{item.previous.slice(0,8)} đã đóng lúc {new Date(item.closedAt).toLocaleString("vi-VN")}.
+          Chỉ xác nhận nếu bạn đang hỏi tiếp cùng vấn đề. Quyền chia sẻ hồ sơ giữ nguyên.</p>
+        <Button type="button" disabled={busy} onClick={()=>load(item.previous)}>Xác nhận cùng vấn đề</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={()=>setItem(undefined)}>Bỏ qua</Button>
+      </>}
+  </div>;
+}
 const count = z.number().int().nonnegative();
 const summary = z.object({
   registrations: count,

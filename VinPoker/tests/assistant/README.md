@@ -756,3 +756,6 @@ OwnerSupportDay 18 Vitest cases, scoped TypeScript and mocked Chromium 390/820/1
 
 ### Owner Telegram morning reach
 Migration 89 wraps the existing service-only owner claim. Counts come from the exact day and revision claimed. No recipient references forwarded. Deno ownerRuntime_test.ts 2 passed. Local PG17/PostgREST --booking-owner-http vp-ai-00-gCgqq1 passed revision 4 with synthetic campaign arrays, 3 sends, 2 unique accounts, 1 response and 50 percent, concurrent dispatch, restart and stored receipt. Telegram simulated. Campaign generation migration 88 tested separately, no live delivery.
+
+### T437–445 explicit case continuation
+Migrations 90–91. PG17 --crm vp-ai-00-3uJawf with reduced buffer settings after initdb memory failure. T437 wrong actor, T438 foreign club, T439 wrong predecessor, T440 no implicit link, T441 replay, T442 separate sharing, T443 preserved closure, T444 unlink, T445 synthetic 06:00 attribution checked by assertion. TelegramLink 3 and OwnerSupportDay 19 Vitest checks, scoped TypeScript passed. Only existing new tickets can be marked as continuing the most recently closed issue during a single active binding. Counted on confirmation day. No automatic classifier or transcript sharing. Browser layouts and live flow pending.

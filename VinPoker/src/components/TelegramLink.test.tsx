@@ -91,3 +91,21 @@ it("reads marketing separately and withdraws only the displayed revision", async
   await screen.findByText("Đã tắt tin tiếp thị");
   vi.unstubAllEnvs();
 });
+
+it("links a new request only after the customer confirms the previous ticket",async()=>{
+  vi.stubEnv("VITE_ASSISTANT_BOTS",'{"a":"fixture_bot"}');
+  try {
+    mock.rpc.mockReset();
+    const item={ticket:token,previous:crypto.randomUUID(),closedAt:new Date().toISOString(),linked:false};
+    for(const data of [binding,{ticket:token,shared:false},item,{...item,linked:true}])
+      mock.rpc.mockResolvedValueOnce({data});
+    render(<TelegramLink clubId="a"/>);
+    await click("Kiểm tra phiếu hỗ trợ");
+    await click("Tìm phiếu đã đóng gần nhất");
+    expect(mock.rpc).toHaveBeenLastCalledWith("assistant_case_followup",{p_club:"a",p_binding:binding,p_ticket:token});
+    await click("Xác nhận cùng vấn đề");
+    expect(mock.rpc).toHaveBeenLastCalledWith("assistant_case_followup",{p_club:"a",p_binding:binding,p_ticket:token,p_previous:item.previous});
+    await screen.findByText(/Đã ghi nhận yêu cầu tiếp nối/);
+    expect(screen.getByText(/Chưa chia sẻ/)).toBeTruthy();
+  } finally {vi.unstubAllEnvs();}
+});

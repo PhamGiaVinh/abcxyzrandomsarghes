@@ -240,6 +240,7 @@ const schema = z.object({
   }).refine(q => q.resolved + q.unresolved <= q.answers &&
     q.answers + q.offers + q.clarifications === q.events.length &&
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
+  followups: z.record(ids.element,ids.element).optional(),
   privateCampaigns: z.object({accepted:ids,accounts:ids,responded:ids}).refine(c=>{
     const sent=new Set(c.accepted);
     return sent.size===c.accepted.length && c.responded.length<=c.accounts.length &&
@@ -440,6 +441,13 @@ function Snapshot({ club, day }: { club: string; day: string }) {
             <strong className="text-xl">
               {report.backlog} phiếu còn tồn lúc 06:00
             </strong>
+            {report.followups ? <details>
+              <summary className="cursor-pointer py-2">Khách xác nhận tiếp nối phiếu cũ trong ngày · {Object.keys(report.followups).length} phiếu</summary>
+              <ul className="max-h-40 overflow-auto break-all text-xs">
+                {Object.entries(report.followups).map(([ticket,previous])=>
+                  <li key={ticket}>Phiếu mới {ticket} · Phiếu cũ {previous}</li>)}
+              </ul>
+            </details> : <p>Chưa có dữ liệu phiếu tiếp nối.</p>}
             <p>
               {report.oldestWaitingSeconds === null ? "Không có phiếu chờ" : (
                 <>

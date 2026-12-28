@@ -39,3 +39,4 @@ BEGIN
 END $$;
 SELECT 'PASS scoped customer counts, reader assignment, withdrawal and audit';
 \i tests/assistant/marketing-choice.pg17.sql
+\i tests/assistant/followup.pg17.sql
