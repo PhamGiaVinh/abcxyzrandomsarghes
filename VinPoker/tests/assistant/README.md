@@ -933,3 +933,9 @@ CRITICAL 114 aggregates only the claimed revision. Owner Telegram shows journey 
 
 ### VP-AI-05 | Full customer webhook trip | parent 27104bd51
 PG17 node tests/assistant/run-local.mjs --trip-http D:/wt/vp-ai-deno-cache/vp-ai-00-9OmKu0 and Deno check --frozen localFood.ts passed. The first fixture lacked options migration 27, now loaded. Synthetic private Telegram updates through the real customer runtime and local PostgREST. /register list and tournament selection, /book selection of two nights and ride, /bundle register preview including all names and 1101080 VND, concurrent confirmation callbacks, restarted Deno /bundle lookup with all three reference IDs. Verified one pending registration, two service orders, reserved units and unchanged receipt. No external Telegram or supplier, natural-language schedule question, actual connection loss or partial replacement in this webhook case.
+
+### VP-AI-05 — Telegram ride sellout (base 4e07a772b)
+Isolated PostgreSQL 17, PostgREST, Deno, synthetic Cashier and intercepted Telegram. Frozen localFood.ts check passed.
+- --trip-loss-http PASS D:/wt/vp-ai-deno-cache/vp-ai-00-Io4vWP. Remove ride capacity after preview. Confirm room booked, ride needs review without arrival action. Book a later ride separately. Recover both receipts after restart, preserve one registration and two nights, consume one replacement seat.
+- --trip-http PASS D:/wt/vp-ai-deno-cache/vp-ai-00-BueEPb. Available ride, double confirmation and restart.
+Replacement is a separate journey. No automatic resolution of the original review, natural-language schedule step, live Telegram, production or UAT coverage in these runs.

@@ -26,6 +26,7 @@ bot.api.config.use((_prev, method, payload) => {
   if (p.text) text = p.text;
   return Promise.resolve({ ok: true, result: true }) as never;
 });
+const tripMode = ["--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
 const app = createCustomerRuntime({
   bot,
   token,
@@ -33,7 +34,7 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
-  registrationEnabled: () => Deno.args[0] === "--trip" || Deno.args[0] === "--recover-trip",
+  registrationEnabled: () => tripMode,
   bundleEnabled: () => true,
   journeyEnabled: () => true,
   menuEnabled: () => true,
@@ -59,7 +60,7 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
-if (Deno.args[0] === "--trip" || Deno.args[0] === "--recover-trip") {
+if (tripMode) {
   let seq = 800;
   const say = (command: string) => send(++seq, {
     message: { ...message, message_id: seq, text: command },
@@ -76,6 +77,43 @@ if (Deno.args[0] === "--trip" || Deno.args[0] === "--recover-trip") {
         },
       },
     };
+  }
+  if (Deno.args[0] === "--replace-ride") {
+    seq = 950;
+    await say("/book");
+    await send(++seq, button("jb_add:"));
+    await send(++seq, button("jb_quote"));
+    if (!text.includes("Later TEST") || !text.includes("95 VND") || text.includes("Twin")) {
+      throw Error("incorrect replacement preview " + text);
+    }
+    const ride = button("jb_ok:");
+    const rideId = ride.callback_query.data.slice(6);
+    await send(++seq, ride);
+    if (!text.includes("Later TEST") || !text.includes(rideId)) throw Error("replacement " + text);
+    console.log(rideId);
+    Deno.exit(0);
+  }
+  if (Deno.args[0] === "--recover-ride") {
+    seq = 980;
+    await say("/journey " + Deno.args[1]);
+    if (!text.includes(Deno.args[2]) || !text.includes("Later TEST") || !text.includes("95 VND")) {
+      throw Error("ride lookup " + text);
+    }
+    Deno.exit(0);
+  }
+  if (Deno.args[0] === "--confirm-trip") {
+    seq = 850;
+    await say("/bundle " + Deno.args[1]);
+    const confirm = button("bundle:" + Deno.args[1]);
+    await send(++seq, confirm);
+    if (
+      !text.includes("VINREG") || !/Twin.* · Đã đặt/.test(text) ||
+      !/Airport TEST.* · Cần nhân viên kiểm tra/.test(text) ||
+      text.includes("/arrival ")
+    ) {
+      throw Error("partial receipt " + text);
+    }
+    Deno.exit(0);
   }
   if (Deno.args[0] === "--recover-trip") {
     seq = 900;
@@ -102,6 +140,10 @@ if (Deno.args[0] === "--trip" || Deno.args[0] === "--recover-trip") {
   }
   const accept = button("bundle:");
   const id = accept.callback_query.data.slice(7);
+  if (Deno.args[1] === "preview") {
+    console.log(id);
+    Deno.exit(0);
+  }
   await Promise.all([send(++seq, accept), send(++seq, {
     callback_query: { ...accept.callback_query, id: String(seq) },
   })]);

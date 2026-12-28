@@ -196,9 +196,34 @@ export async function httpFixture(
         return;
       }
       if(trip){
-        const id=check("--trip");
+        const id=check("--trip",trip==="loss"?"preview":"full");
         if(!/^[a-f0-9-]{36}$/.test(id)) throw Error("missing journey");
         const receipt=()=>sql(`SELECT result FROM public.assistant_bundles WHERE journey='${id}'`).trim();
+        if(trip==="loss"){
+          if(sql("SELECT sum(reserved) FROM public.assistant_inventory").trim()!=="0") throw Error("preview reserved");
+          sql("UPDATE public.assistant_inventory SET capacity=0 WHERE kind='ride'");
+          check("--confirm-trip",id);
+          const original=receipt(), partial=JSON.parse(original);
+          if(partial.status!=="PARTIALLY_CONFIRMED" || partial.registration.status!=="pending" ||
+             partial.services.confirmed_total!==1000 || partial.services.orders.length!==2 ||
+             !partial.services.orders.some(o=>o.kind==="ride" && o.status==="NEEDS_REVIEW")) throw Error("ride loss");
+          sql(`INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+            SELECT club_id,gen_random_uuid(),'ride','Later TEST',now()+interval '25 hours',1,95
+            FROM public.assistant_inventory WHERE kind='ride'`);
+          const ride=check("--replace-ride");
+          if(!/^[a-f0-9-]{36}$/.test(ride) || ride===id) throw Error("replacement ID");
+          const fresh=JSON.parse(sql(`SELECT result FROM public.assistant_journeys WHERE id='${ride}'`));
+          if(fresh.status!=="CONFIRMED" || fresh.orders.length!==1 || fresh.orders[0].kind!=="ride" ||
+             fresh.confirmed_total!==95) throw Error("replacement contents");
+          check("--recover-ride",ride,fresh.orders[0].id);
+          check("--recover-trip",id,partial.registration.reference,...partial.services.orders.map(o=>o.id));
+          if(receipt()!==original || sql(`SELECT count(*),(SELECT sum(reserved) FROM public.assistant_inventory),
+            (SELECT sum(reserved) FROM public.assistant_inventory WHERE kind='room')
+            FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id
+            WHERE t.name='Main TEST'`).trim()!=="1|3|2") throw Error("replacement changed bundle");
+          console.log("PASS webhook partial trip, ride-only replacement, both receipts recovered after restart");
+          return;
+        }
         const before=receipt();
         const result=JSON.parse(before);
         if(result.status!=="CONFIRMED" || result.registration.status!=="pending" ||
