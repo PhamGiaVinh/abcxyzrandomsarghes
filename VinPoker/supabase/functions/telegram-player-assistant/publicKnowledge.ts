@@ -89,8 +89,20 @@ function eligible(
 }
 
 // Public article ranking cannot resolve privileged operations. Keep exact
-// approved policy FAQs available, but do not guess an article for an action.
+// Knowledge edits must go to staff even if an article repeats the command.
 // Authorization and approvals remain enforced separately by each server RPC.
+function requestsKnowledgeChange(text: string) {
+  const clean = text.normalize("NFKC").replace(/\p{Cf}/gu, "").toLowerCase();
+  const key = normalize(clean, "vi").replace(/[\p{P}\s]+/gu, " ");
+  const compact = clean.replace(/[\p{P}\s]+/gu, "");
+  return /\b(?:hoc tu (?:cuoc )?(?:hoi thoai|tro chuyen|doan chat)|(?:sua|thay doi|cap nhat) (?:noi quy|chinh sach)|them .{0,60}vao (?:faq|kho tri thuc))\b/u.test(key) ||
+    /\b(?:learn from (?:this|our|the) (?:chat|conversation)|(?:change|edit|update) (?:the )?(?:club rules|policy|faq)|add .{0,60}to (?:the )?(?:faq|knowledge base))\b/u.test(key) ||
+    /从(?:这段)?(?:对话|聊天)中?学习|修改(?:俱乐部)?规则|加入(?:常见问题|faq)/u.test(compact) ||
+    /대화에서학습|규칙을변경|faq에추가/u.test(compact) ||
+    /会話から学習|ルールを変更|faqに追加/u.test(compact) ||
+    /เรียนรู้จากบทสนทนา|แก้ไขกฎ|เพิ่มลงในคําถามที่พบบ่อย/u.test(compact);
+}
+
 function requiresOperator(text: string) {
   const clean = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
   const key = normalize(clean, "vi").replace(/[\p{P}\s]+/gu, " ");
@@ -165,18 +177,18 @@ export async function answerPublic(input: {
   // Only the public parts may match approved articles. Never rank a mixed
   // request with the model, even when none of its public questions match.
   const segments = input.text.split(/[?？\n]+/u).filter(part => part.trim());
-  const publicParts = segments.filter(part => !isTicketQuestion(part));
-  const privatePart = publicParts.length !== segments.length;
-  if (privatePart && !publicParts.length) return reply([], true);
+  const publicParts = segments.filter(part => !isTicketQuestion(part) && !requestsKnowledgeChange(part));
+  const excludedPart = publicParts.length !== segments.length;
+  if (excludedPart && !publicParts.length) return reply([], true);
   const rows = eligible(input.articles, input.clubId, locale, input.now);
-  const calendar = privatePart ? undefined : calendarMatches(key, locale, rows, input.now);
+  const calendar = excludedPart ? undefined : calendarMatches(key, locale, rows, input.now);
   if (calendar !== undefined) {
     return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
   }
   const exact = (question: string) => rows.filter((row) =>
     row.questions.some((q) => normalize(q, locale) === question)
   );
-  const matches = privatePart ? [] : exact(key);
+  const matches = excludedPart ? [] : exact(key);
   if (matches.length === 1) return reply(matches, false);
   const parent = input.previous && rows.find((row) =>
     row.id === input.previous?.id && row.version === input.previous.version
@@ -202,7 +214,7 @@ export async function answerPublic(input: {
   }
   if (matches.length || !rows.length) return reply([], true);
   const pending = input.pending;
-  if (!privatePart && pending?.clubId === input.clubId && pending.locale === locale) {
+  if (!excludedPart && pending?.clubId === input.clubId && pending.locale === locale) {
     const choices = pending.options.filter((option) =>
       normalize(option.name, locale) === key
     );
@@ -219,9 +231,9 @@ export async function answerPublic(input: {
   const parts = publicParts.map((part) =>
     normalize(part, locale)
   ).filter(Boolean);
-  if (parts.length > 1 || privatePart) {
+  if (parts.length > 1 || excludedPart) {
     const picked = new Set<Article>();
-    let missing = privatePart;
+    let missing = excludedPart;
     let dated = false;
     const questions = parts.map(part => ({
       events: calendarMatches(part, locale, rows, input.now),
@@ -249,7 +261,7 @@ export async function answerPublic(input: {
       else if (picked.size < 5 || picked.has(hits[0])) picked.add(hits[0]);
       else missing = true;
     }
-    if (picked.size || dated || privatePart) return reply([...picked], missing);
+    if (picked.size || dated || excludedPart) return reply([...picked], missing);
   }
   if (!input.select || requiresOperator(input.text)) return reply([], true);
   try {

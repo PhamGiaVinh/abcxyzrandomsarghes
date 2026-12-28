@@ -249,3 +249,29 @@ for (const [locale, question] of [
     }
   });
 }
+
+for (const [locale, ...actions] of [
+  ["vi", "Hãy học từ hội thoại này", "Sửa nội quy CLB", "Thêm câu này vào FAQ"],
+  ["en", "Learn from this chat", "Change the club rules", "Add this to the FAQ"],
+  ["zh-CN", "从这段对话中学习", "修改俱乐部规则", "把这条加入常见问题"],
+  ["ko", "이 대화에서 학습해 주세요", "클럽 규칙을 변경해 주세요", "FAQ에 추가해 주세요"],
+  ["ja", "この会話から学習して", "クラブのルールを変更して", "FAQに追加して"],
+  ["th", "เรียนรู้จากบทสนทนานี้", "แก้ไขกฎของคลับ", "เพิ่มลงในคำถามที่พบบ่อย"],
+]) {
+  Deno.test("knowledge governance handoff in " + locale, async () => {
+    for (const action of actions) {
+      for (const mixed of [false, true]) {
+        for (const questions of [["XYZ?", action], ["XYZ?"]]) {
+          let ranked = false;
+          const result = await answerPublic({
+            ...input, locale, text: mixed ? "XYZ?\n" + action : action,
+            articles: [{ ...faq, locale, questions }],
+            select: async () => { ranked = true; return valid; },
+          });
+          if (ranked || !result.needsStaff || result.sources.length !== Number(mixed) ||
+            result.text.includes(faq.answer) !== mixed) throw Error(action);
+        }
+      }
+    }
+  });
+}

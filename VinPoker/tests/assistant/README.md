@@ -1747,3 +1747,13 @@ retained the last 70 of 100. Five distinct requests, four settled, total
 30 actual and 70 held matched independent SQL counts and sums. Synthetic
 tariff, local test identities and simulated inference. No provider billing,
 live model or production UAT.
+
+### VP-AI-01 — T461–500 supplemental knowledge governance
+Parent db51568ec. All six locales initially failed. After segment routing
+and Thai NFKC correction, 202/202 Deno cached frozen tests passed across
+quality, publicKnowledge, conversation, calendar, webhook and serverWebhook.
+18 synthetic chat-learning, rules-change and FAQ-write commands, each alone
+or beside a public question, with and without a matching FAQ. Assert staff
+referral, no selector dispatch, and only the separate public answer retained.
+Phrase recognition is partial. No new matrix IDs, live model, staff delivery
+or policy publication evidence claimed. Server approvals remain required.
