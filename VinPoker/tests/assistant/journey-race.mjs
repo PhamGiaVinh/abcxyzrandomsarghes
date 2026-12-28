@@ -134,10 +134,10 @@ export async function raceJourneys({ sql, port, env, password }) {
   console.log("PASS observed blocked confirmation, last ride and two nights sold once, both receipts replayed");
 }
 
-export function overlappingTransactions({ sql, port, env, password }) {
+export function overlappingTransactions({ sql, port, env, password, archive=false }) {
   function client(name) {
     const child = spawn("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
-      "-p", port, "-U", "vp_fixture", "-d", "vp_ai_00"],
+      "-p", port, "-U", archive?"postgres":"vp_fixture", "-d", archive?"vinpoker_ops_ai_archive":"vp_ai_00"],
       { windowsHide: true, timeout: 20000, env: { ...env, PGPASSWORD: password, PGAPPNAME: name } });
     let output = "";
     child.stdout.on("data", chunk => { output += chunk; });

@@ -64,6 +64,8 @@ try {
     }
     const { waiverRace } = await import("./waiver-race.mjs");
     await waiverRace({sql:q=>sql(q,db).trim(),env,password});
+    const { archivedBookingRace } = await import("./archived-booking-race.mjs");
+    await archivedBookingRace({sql:q=>sql(q,db).trim(),env,password,port});
   } else if (process.argv[2] === "--migration-chain") {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))
