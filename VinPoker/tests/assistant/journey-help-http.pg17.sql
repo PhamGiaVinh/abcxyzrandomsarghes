@@ -20,7 +20,6 @@ CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
  nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
-\i supabase/migrations/20270129000039_assistant_journey_reply_binding.sql
 -- The original ticket is assigned, but bot 111's customer has unlinked.
 -- Reusing the same Telegram address must not revive the old journey.
 DO $$
@@ -40,3 +39,40 @@ BEGIN
  IF NOT EXISTS(SELECT FROM public.assistant_staff_outbox WHERE request_id=r AND state='suppressed' AND finished_at IS NOT NULL)
  THEN RAISE EXCEPTION 'missing suppression evidence'; END IF;
 END $$;
+-- A fresh request on the same Telegram address must not share the old transcript.
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; old_id uuid; new_id uuid; j uuid;
+ sent bigint:=ceil(extract(epoch FROM statement_timestamp())); r uuid:=gen_random_uuid();
+BEGIN
+ SELECT id INTO STRICT old_id FROM public.assistant_support_cases WHERE decision_key='111:302';
+ UPDATE public.assistant_inventory SET capacity=1 WHERE club_id=a AND kind='ride';
+ SELECT (public.assistant_journey_quote(a,111,81,101,sent,array_agg(id))->>'id')::uuid
+ INTO j FROM public.assistant_inventory WHERE club_id=a AND kind='ride';
+ UPDATE public.assistant_inventory SET capacity=0 WHERE club_id=a AND kind='ride';
+ IF public.assistant_journey_confirm(a,111,81,j)->>'status' IS DISTINCT FROM 'NEEDS_REVIEW'
+ THEN RAISE EXCEPTION 'expected review'; END IF;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_request_journey_help(a,111,81,j,301,404,101,sent,'vi')
+ THEN RAISE EXCEPTION 'old consent accepted'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE id=old_id AND state='assigned')
+ THEN RAISE EXCEPTION 'replay closed original ticket'; END IF;
+ SET LOCAL ROLE service_role;
+ IF NOT public.assistant_request_journey_help(a,111,81,j,401,402,101,sent,'vi')
+ OR NOT public.assistant_request_journey_help(a,111,81,j,401,403,101,sent,'vi')
+ THEN RAISE EXCEPTION 'new consent'; END IF;
+ RESET ROLE;
+ SELECT ticket INTO STRICT new_id FROM public.assistant_journey_help WHERE journey=j;
+ IF old_id=new_id OR NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE id=old_id AND closed_for_relink AND state='closed')
+ OR (SELECT count(*) FROM public.assistant_case_inbound WHERE case_id=old_id)<>2
+ OR (SELECT count(*) FROM public.assistant_case_inbound WHERE case_id=new_id)<>1
+ THEN RAISE EXCEPTION 'mixed journey transcripts'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ PERFORM public.assistant_case_action(a,new_id,'take');
+ PERFORM public.assistant_staff_send(a,new_id,r,'New journey reply');
+ SET LOCAL ROLE service_role;
+ IF public.assistant_claim_staff_reply(a,111)->>'key' IS DISTINCT FROM r::text
+ THEN RAISE EXCEPTION 'new reply suppressed'; END IF;
+END $$;
+SELECT 'PASS separate relinked journey transcripts, consent replay, new staff claim';

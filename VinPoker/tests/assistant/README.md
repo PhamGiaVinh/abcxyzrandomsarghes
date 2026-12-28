@@ -419,3 +419,13 @@ passed 6/6 after two missing protect_content checks failed before the fix.
 Claim-time validation cannot withdraw an already dispatched message. A ticket
 with a revoked journey requires closure and fresh intake for new private work.
 Local evidence only. No production migration or Telegram traffic.
+
+VP-AI-05 migration 20270129000040 from cd53b7623. Local PG17/PostgREST,
+intercepted Telegram, --journey-help-http. Evidence under D:/wt/vp-ai-deno-cache:
+vp-ai-00-CEuoqE reproduced mixed journey transcripts. vp-ai-00-2c8Y2l
+passed same-binding append, invalid replay without closure, distinct transcripts
+after relink, suppression of stale staff claim and successful new claim.
+Fresh consent on a different binding now closes the previous journey ticket
+with closed_for_relink, without inventing a staff action. The existing digest
+counts closures, including these, so do not use that count as resolved cases.
+In-flight staff sends require retrying consent after delivery settles. No live UAT.
