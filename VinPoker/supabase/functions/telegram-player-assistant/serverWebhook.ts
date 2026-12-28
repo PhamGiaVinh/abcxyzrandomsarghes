@@ -6,7 +6,11 @@ import { tournamentReader } from "./tournamentReader.ts";
 export function createServerWebhook(
   config: Omit<
     Parameters<typeof createCustomerWebhook>[0],
-    "loadArticles" | "readSchedule" | "enqueueOnce" | "readContext"
+    | "loadArticles"
+    | "readSchedule"
+    | "enqueueOnce"
+    | "readContext"
+    | "readPending"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -17,6 +21,28 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    async readPending(chat, message, parent) {
+      const response = await request(
+        "/rest/v1/rpc/assistant_pending_question",
+        {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: config.clubId,
+            p_bot: config.bot.botInfo.id,
+            p_chat: chat,
+            p_message: message,
+            p_parent: parent,
+          }),
+        },
+      );
+      if (!response.ok) throw Error("context unavailable");
+      const value = await response.json();
+      return value?.clubId === config.clubId && Array.isArray(value.options)
+        ? value
+        : undefined;
+    },
     async readContext(chat, message) {
       const response = await request("/rest/v1/rpc/assistant_reply_context", {
         method: "POST",

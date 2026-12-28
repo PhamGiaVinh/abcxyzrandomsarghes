@@ -23,6 +23,11 @@ export type Article = {
   answer: string;
 };
 
+export type PendingQuestion = {
+  clubId: string;
+  locale: string;
+  options: Array<{ id: string; version: number; name: string }>;
+};
 export type Selector = (input: {
   text: string;
   locale: Locale;
@@ -80,6 +85,7 @@ export async function answerPublic(input: {
   clubId: string;
   locale: string;
   now: number;
+  pending?: PendingQuestion;
   previous?: Pick<Article, "id" | "version">;
   select?: Selector;
 }) {
@@ -88,6 +94,7 @@ export async function answerPublic(input: {
     rows: Article[],
     needsStaff: boolean,
     clarification?: Clarification,
+    candidates: Article[] = [],
   ) => {
     const included = rows.slice();
     const render = () =>
@@ -102,6 +109,9 @@ export async function answerPublic(input: {
     return {
       locale,
       needsStaff,
+      ...(candidates.length >= 2 && candidates.length <= 20
+        ? { options: candidates.map(({ id, version }) => ({ id, version })) }
+        : {}),
       ...(clarification ? { clarification } : {}),
       text: clarification ? clarificationText(clarification, locale) : render(),
       sources: included.map(({ id, version }) => ({ id, version })),
@@ -130,7 +140,7 @@ export async function answerPublic(input: {
   }
   if (matches.length > 1 && matches.some((row) => row.topic === "schedule")) {
     if (matches.every((row) => row.topic === "schedule")) {
-      return reply([], false, "event");
+      return reply([], false, "event", matches);
     }
     if (
       matches.every((row) =>
@@ -139,6 +149,21 @@ export async function answerPublic(input: {
     ) return reply([], false, "flight");
   }
   if (matches.length || !rows.length) return reply([], true);
+  const pending = input.pending;
+  if (pending?.clubId === input.clubId && pending.locale === locale) {
+    const choices = pending.options.filter((option) =>
+      normalize(option.name, locale) === key
+    );
+    if (choices.length) {
+      if (choices.length !== 1) return reply([], true);
+      const choice = choices[0];
+      const selected = rows.find((row) =>
+        row.topic === "schedule" && row.schedule?.id && row.id === choice.id &&
+        row.version === choice.version
+      );
+      return selected ? reply([selected], false) : reply([], true);
+    }
+  }
   const parts = input.text.split(/[?？\n]+/u).map((part) =>
     normalize(part, locale)
   ).filter(Boolean);

@@ -22,3 +22,50 @@ SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','pric
 RESET ROLE;
 \i supabase/migrations/20270129000004_assistant_reply_context.sql
 \i supabase/migrations/20270129000005_assistant_clarifications.sql
+\i supabase/migrations/20270129000006_assistant_pending_question.sql
+
+-- Validate context boundaries before HTTP, rolling back all test messages.
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ b uuid:='92000000-0000-4000-8000-000000000002';
+ refs jsonb:='[{"id":"price-a","version":1},{"id":"price-b","version":1}]';
+ job jsonb;
+BEGIN
+ IF has_function_privilege('authenticated','public.assistant_pending_question(uuid,bigint,bigint,bigint,bigint)','EXECUTE')
+ OR has_function_privilege('anon','public.assistant_options_reply(uuid,text,bigint,text,text,jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'context privileges'; END IF;
+ PERFORM public.assistant_options_reply(a,'220:9',77,'vi','event',refs);
+ job:=public.assistant_claim_reply(a,220);
+ IF public.assistant_pending_question(a,220,77,24,NULL) IS NOT NULL THEN RAISE EXCEPTION 'unconfirmed'; END IF;
+ PERFORM public.assistant_finish_reply(a,'220:9',(job->>'attempt')::uuid,23);
+ IF jsonb_array_length(public.assistant_pending_question(a,220,77,24,23)->'options') IS DISTINCT FROM 2
+ OR public.assistant_pending_question(a,221,77,24,NULL) IS NOT NULL
+ OR public.assistant_pending_question(b,220,77,24,NULL) IS NOT NULL
+ OR public.assistant_pending_question(a,220,78,24,NULL) IS NOT NULL
+ OR public.assistant_pending_question(a,220,77,24,22) IS NOT NULL
+ OR public.assistant_pending_question(a,220,77,23,NULL) IS NOT NULL
+ THEN RAISE EXCEPTION 'wrong scope or sequence'; END IF;
+END $$;
+RESET ROLE;
+SAVEPOINT original_question;
+UPDATE public.tournaments SET status='cancelled' WHERE name='Flight B';
+DO $$ BEGIN
+ IF public.assistant_pending_question('92000000-0000-4000-8000-000000000001',220,77,24,NULL) IS NOT NULL
+ THEN RAISE EXCEPTION 'cancelled option'; END IF;
+END $$;
+ROLLBACK TO original_question;
+UPDATE public.assistant_replies SET finished_at=now()-interval '31 minutes' WHERE event_key='220:9';
+DO $$ BEGIN
+ IF public.assistant_pending_question('92000000-0000-4000-8000-000000000001',220,77,24,NULL) IS NOT NULL
+ THEN RAISE EXCEPTION 'expired question'; END IF;
+END $$;
+ROLLBACK TO original_question;
+SELECT public.assistant_queue_reply('92000000-0000-4000-8000-000000000001','220:10',77,'vi','[]',true);
+DO $$ BEGIN
+ IF public.assistant_pending_question('92000000-0000-4000-8000-000000000001',220,77,24,NULL) IS NOT NULL
+ THEN RAISE EXCEPTION 'prior question resurrected'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS pending scope, receipt, cancellation, expiry and supersession';

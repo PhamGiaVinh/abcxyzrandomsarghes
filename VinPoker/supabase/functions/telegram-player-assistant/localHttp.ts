@@ -76,7 +76,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     const responses = await Promise.all([webhook(update()), webhook(update())]);
     if (responses.some((r) => r.status !== 204)) throw Error("webhook failed");
     enabled = false;
-    if (await worker.dispatchOne() !== "disabled" || sent.length !== 3 * i) {
+    if (await worker.dispatchOne() !== "disabled" || sent.length !== 4 * i) {
       throw Error("pending delivery while disabled");
     }
     enabled = true;
@@ -85,8 +85,8 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       worker.dispatchOne(),
     ]);
     if (
-      results.sort().join() !== "accepted,empty" || sent.length !== 3 * i + 1 ||
-      sent[3 * i] !== expected
+      results.sort().join() !== "accepted,empty" || sent.length !== 4 * i + 1 ||
+      sent[4 * i] !== expected
     ) throw Error("dispatch failed " + results.join());
     if (
       !(await webhook(update())).ok || await worker.dispatchOne() !== "empty"
@@ -145,6 +145,20 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         !unclear.ok || await worker.dispatchOne() !== "accepted" ||
         !sent.at(-1)?.includes("tên giải") || sent.at(-1)?.includes("TEST")
       ) throw Error("missing clarification");
+      data.update_id = 4;
+      data.message.message_id = 24;
+      data.message.text = "Flight B";
+      const choice = await webhook(
+        new Request(endpoint, {
+          method: "POST",
+          headers: req.headers,
+          body: JSON.stringify(data),
+        }),
+      );
+      if (
+        !choice.ok || await worker.dispatchOne() !== "accepted" ||
+        sent.at(-1) !== "200 TEST"
+      ) throw Error("pending choice");
     }
   } finally {
     await server.shutdown();

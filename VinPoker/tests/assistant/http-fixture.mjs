@@ -93,7 +93,7 @@ export async function httpFixture({ root, password, port, sql }) {
     ).trim().split(/\r?\n/);
     if (
       receipts.join() !==
-        "220:1|accepted|21,220:2|accepted|22,220:3|accepted|23,221:1|accepted|24"
+        "220:1|accepted|21,220:2|accepted|22,220:3|accepted|23,220:4|accepted|24,221:1|accepted|25"
     ) {
       throw Error("receipt reconciliation failed");
     }

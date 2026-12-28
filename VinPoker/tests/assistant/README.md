@@ -107,3 +107,17 @@ the full local queue. It checks the message has no price and the persisted
 record has neither FAQ sources nor a staff referral. A clarification is
 awaiting customer input, not a resolved case or a handoff. The dispatch
 fixture also tries conflicting retries and an invalid template.
+
+VP-AI-01 pending event selection adds positions 07-12 in each 30-case
+language block. These cover exact name, stale source, duplicate name,
+different club, different language and a new topic. With positions 01-06
+this makes 72 synthetic FAQ scenarios. They are not channel UAT.
+
+Only the latest accepted event clarification can supply pending choices.
+Store 2-20 FAQ id/version pairs, never the incoming question. Resolve names
+from current scheduled tournaments. A matching Telegram private message
+must be newer than the receipt and arrive within the 30-minute context
+window. A newer queue entry, changed option or cancellation prevents reuse.
+An explicit reply to a different message does not inherit this question.
+Use the complete tournament name. No fuzzy flight selection is attempted.
+The HTTP fixture now checks five delivery receipts and resolves Flight B.

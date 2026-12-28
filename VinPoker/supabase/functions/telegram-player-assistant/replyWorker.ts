@@ -34,7 +34,8 @@ export function createReplyWorker(
         if (job.needsStaff || job.sources.length) {
           throw Error("mixed clarification");
         }
-        await rpc("clarify", {
+        await rpc(job.options ? "options" : "clarify", {
+          ...(job.options ? { p_options: job.options } : {}),
           p_key: job.key,
           p_chat: job.chatId,
           p_locale: job.locale,

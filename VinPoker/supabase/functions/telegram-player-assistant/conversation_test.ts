@@ -119,4 +119,48 @@ for (
       },
     );
   }
+
+  for (
+    const [n, mode] of [
+      "exact",
+      "stale",
+      "duplicate name",
+      "different club",
+      "different language",
+      "new topic",
+    ].entries()
+  ) {
+    const ticket = "T" + String(group * 30 + n + 7).padStart(3, "0");
+    Deno.test(ticket + " " + locale + " clarification " + mode, async () => {
+      const input = { locale, clubId: "A", now: 5, articles: rows };
+      const first = await answerPublic({ ...input, text: price });
+      if (first.options?.length !== 2) throw Error("missing options");
+      const pending = {
+        clubId: mode === "different club" ? "B" : "A",
+        locale: mode === "different language" ? "other" : locale,
+        options: first.options.map((ref) => ({
+          ...ref,
+          name: ref.id === "b" || mode === "duplicate name"
+            ? "Flight B"
+            : "Flight A",
+        })),
+      };
+      const result = await answerPublic({
+        ...input,
+        text: mode === "new topic" ? plane : "Flight B",
+        pending,
+        articles: mode === "stale"
+          ? rows.map((row) => row.id === "b" ? { ...row, version: 2 } : row)
+          : rows,
+      });
+      if (mode === "exact" || mode === "new topic") {
+        if (
+          result.text !== (mode === "exact" ? "200 TEST" : "16:00 UTC+7") ||
+          result.needsStaff
+        ) throw Error("bad follow-up");
+      } else if (result.sources.length || result.text.includes("TEST")) {
+        throw Error("unsafe context");
+      }
+    });
+  }
 }

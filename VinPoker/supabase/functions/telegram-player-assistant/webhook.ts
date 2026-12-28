@@ -3,6 +3,7 @@ import type { Bot } from "grammy";
 import {
   answerPublic,
   type Article,
+  type PendingQuestion,
   type Selector,
 } from "./publicKnowledge.ts";
 
@@ -19,6 +20,11 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  readPending?: (
+    chat: number,
+    message: number,
+    parent: number | null,
+  ) => Promise<PendingQuestion | undefined>;
   readContext?: (
     chat: number,
     message: number,
@@ -51,6 +57,18 @@ export function createCustomerWebhook(config: Config) {
         Number.isSafeInteger(parent.message_id) && parent.message_id > 0
         ? await config.readContext?.(chat.id, parent.message_id)
         : undefined;
+    const messageId = ctx.message.message_id;
+    const pending =
+      !previous && Number.isSafeInteger(messageId) && messageId > 0 &&
+        (!parent ||
+          (parent.from?.id === ctx.me.id && parent.chat?.id === chat.id &&
+            Number.isSafeInteger(parent.message_id) && parent.message_id > 0))
+        ? await config.readPending?.(
+          chat.id,
+          messageId,
+          parent?.message_id ?? null,
+        )
+        : undefined;
     const createdAt = now();
     const selected = await answerPublic({
       articles,
@@ -61,6 +79,7 @@ export function createCustomerWebhook(config: Config) {
         ? from.language_code
         : "vi",
       previous,
+      pending,
       select: config.select,
     });
     const current = selected.sources.length
