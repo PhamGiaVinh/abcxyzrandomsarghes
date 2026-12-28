@@ -730,3 +730,6 @@ Migration 83, OwnerSupportDay. PG17 --registration-digest vp-ai-00-UwhwdJ passed
 
 ### Owner financial digest V2 read compatibility
 Local synthetic V2 contract and existing V1 fixtures, 22 Vitest checks across OwnerDailyDigest.date, OwnerDailyDigestView.notices and ownerDailyDigestReadAdapter. Scoped tsconfig.assistant-owner passed. Uses stored amounts, separate fees, missing payroll, signed net F&B, revision and original timezone. Tests include wrong tenant/day, mismatched calculation version, incompatible timezone and invalid money states. No change to RPC or server generator. Hash fields checked for shape only. No historical migration replay. Production availability, live RPC artifact, full build and browser layout verification pending.
+
+### T431–436 marketing preference contract
+PG17 --crm vp-ai-00-XTmQkp. Independent default off, opt-in, withdrawal, stale decision, reconsent excludes the previous revision, unlink. TelegramLink mocked Vitest 2 passed and tsconfig.assistant-link passed. Migration 84 includes a private eligibility check for the future recipient claim transaction. No queue or sender connected yet. Actual concurrent withdrawal, browser verification, full build and live delivery remain open.

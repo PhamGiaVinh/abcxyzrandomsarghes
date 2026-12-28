@@ -72,3 +72,22 @@ it("pairs and revokes only within the selected club, clears challenge on account
   await screen.findByText("Liên kết Telegram");
   vi.unstubAllEnvs();
 });
+
+it("reads marketing separately and withdraws only the displayed revision", async () => {
+  vi.stubEnv("VITE_ASSISTANT_BOTS", '{"a":"fixture_bot"}');
+  mock.rpc.mockReset();
+  for (const data of [binding,{enabled:false,revision:0},{enabled:true,revision:1},{enabled:false,revision:2}])
+    mock.rpc.mockResolvedValueOnce({data});
+  render(<TelegramLink clubId="a"/>);
+  await click("Kiểm tra tin tiếp thị");
+  expect(mock.rpc).toHaveBeenLastCalledWith("assistant_marketing_choice",{
+    p_club:"a",p_binding:binding,p_expected:null,p_enabled:null,
+  });
+  await click("Đồng ý nhận tin tiếp thị");
+  await click("Ngừng nhận tin tiếp thị");
+  expect(mock.rpc).toHaveBeenLastCalledWith("assistant_marketing_choice",{
+    p_club:"a",p_binding:binding,p_expected:1,p_enabled:false,
+  });
+  await screen.findByText("Đã tắt tin tiếp thị");
+  vi.unstubAllEnvs();
+});

@@ -38,3 +38,4 @@ BEGIN
  IF (SELECT count(*) FROM public.assistant_customer_events)<>3 THEN RAISE EXCEPTION 'audit'; END IF;
 END $$;
 SELECT 'PASS scoped customer counts, reader assignment, withdrawal and audit';
+\i tests/assistant/marketing-choice.pg17.sql

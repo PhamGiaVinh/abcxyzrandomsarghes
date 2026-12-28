@@ -106,7 +106,7 @@ function Panel({ clubId, bot }: Props & { bot: string }) {
                 ? "Hủy liên kết với bot của CLB này? VinPoker sẽ ngừng cho bot tra cứu thông tin cá nhân và gỡ thông tin chuyến bay đã chia sẻ qua liên kết này. Đơn xe vẫn giữ nguyên."
                 : "Đã liên kết Telegram"}
             </p>
-            {!confirm && <TicketConsent club={clubId} binding={binding}/>}
+            {!confirm && <><TicketConsent club={clubId} binding={binding}/><MarketingChoice key={binding} club={clubId} binding={binding}/></>}
             {confirm
               ? (
                 <div className="flex gap-2">
@@ -194,4 +194,38 @@ function Panel({ clubId, bot }: Props & { bot: string }) {
         )}
     </Card>
   );
+}
+
+function MarketingChoice({club,binding}:{club:string;binding:string}) {
+  const [choice,setChoice] = useState<{revision:number;enabled:boolean}>();
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState(false);
+  async function update() {
+    setBusy(true);
+    setError(false);
+    try {
+      const {data,error} = await supabase.rpc("assistant_marketing_choice" as never,{
+        p_club:club,p_binding:binding,p_expected:choice?.revision ?? null,
+        p_enabled:choice ? !choice.enabled : null,
+      } as never);
+      const result = data as unknown as {revision:number;enabled:boolean};
+      if(error || !result || !Number.isSafeInteger(result.revision) || result.revision<0 ||
+        typeof result.enabled!=="boolean" || (choice && result.enabled===choice.enabled)) throw Error();
+      setChoice(result);
+    } catch {
+      setChoice(undefined);
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="space-y-2 border-t pt-3 text-sm">
+    <p>Nhận tin giới thiệu giải và ưu đãi của CLB này qua tin nhắn riêng Telegram.
+      Bạn có thể ngừng nhận tại đây bất cứ lúc nào. Lựa chọn này độc lập với hỗ trợ khách hàng.</p>
+    {choice && <p role="status">{choice.enabled ? "Đang nhận tin tiếp thị" : "Đã tắt tin tiếp thị"}</p>}
+    {error && <p role="alert">Chưa xác minh được lựa chọn. Hãy kiểm tra lại.</p>}
+    <Button type="button" variant="outline" disabled={busy} onClick={update}>
+      {!choice ? "Kiểm tra tin tiếp thị" : choice.enabled ? "Ngừng nhận tin tiếp thị" : "Đồng ý nhận tin tiếp thị"}
+    </Button>
+  </section>;
 }
