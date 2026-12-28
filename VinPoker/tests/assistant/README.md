@@ -240,3 +240,13 @@ in a disposable PG17 fixture with synthetic auth and registration closure.
 This is not a catalog test of 115, 233 or the full Floor dependency chain.
 Require the reviewed Cashier deployment and closed-window guard on target
 before enabling the consumer.
+
+### VP-AI-05 / club allotments, first checkpoint
+Base 10634b122, migration 20270129000025. Local PG17 synthetic fixture,
+node tests/assistant/run-local.mjs --journey, D:/wt/vp-ai-deno-cache/vp-ai-00-9d5SSq.
+Passed mixed-club rejection, retry, peer checks, revocation, partial sale,
+whole-stay price recheck and expiry. Quotes are VND, one unit per slot,
+fixed 24h room nights, no pre-confirmation hold. Confirmed totals are
+reservations only, never payment receipts. Remaining work includes concurrent
+clients, event attribution, inventory UI, Telegram selection, staff recovery,
+F&B and Cashier coordination. No external supplier, production or UAT.

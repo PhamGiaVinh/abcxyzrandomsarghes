@@ -1,0 +1,46 @@
+\i tests/assistant/identity.pg17.sql
+RESET ROLE;
+\i supabase/migrations/20270129000025_assistant_journey.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ b uuid:='92000000-0000-4000-8000-000000000002';
+ u uuid:='91000000-0000-4000-8000-000000000001';
+ room uuid:=gen_random_uuid(); ride uuid:=gen_random_uuid();
+ ids uuid[]; q jsonb; other jsonb; r jsonb; j uuid; sent bigint:=floor(extract(epoch FROM now()));
+BEGIN
+ UPDATE public.assistant_links SET revoked_at=now() WHERE revoked_at IS NULL;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(a,u,411,81,now()-interval '1 minute');
+ INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+ VALUES(a,room,'room','Twin',current_date+2,1,500),(a,room,'room','Twin',current_date+3,1,500),
+ (a,ride,'ride','Airport',now()+interval '1 day',1,80),(b,ride,'ride','Airport',now()+interval '1 day',1,80);
+ SELECT array_agg(id ORDER BY starts_at) INTO ids FROM public.assistant_inventory WHERE club_id=a;
+ IF public.assistant_journey_quote(a,411,81,1,sent,array_append(ids,(SELECT id FROM public.assistant_inventory WHERE club_id=b))) IS NOT NULL
+ THEN RAISE EXCEPTION 'foreign slot'; END IF;
+ SET LOCAL ROLE service_role;
+ q:=public.assistant_journey_quote(a,411,81,2,sent,ids);
+ IF q IS NULL OR (q->>'total')::bigint<>1080 OR jsonb_array_length(q->'orders')<>2 OR
+ public.assistant_journey_quote(a,411,81,2,sent,ids) IS DISTINCT FROM q THEN RAISE EXCEPTION 'quote %',q; END IF;
+ j:=(q->>'id')::uuid;
+ IF public.assistant_journey_confirm(a,411,82,j) IS NOT NULL THEN RAISE EXCEPTION 'wrong chat'; END IF;
+ other:=public.assistant_journey_quote(a,411,81,3,sent,ids[1:1]);
+ IF public.assistant_journey_confirm(a,411,81,(other->>'id')::uuid)->>'status' IS DISTINCT FROM 'CONFIRMED' THEN RAISE EXCEPTION 'ride'; END IF;
+ r:=public.assistant_journey_confirm(a,411,81,j);
+ IF r->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR r->>'confirmed_total' IS DISTINCT FROM '1000'
+ OR public.assistant_journey_confirm(a,411,81,j) IS DISTINCT FROM r THEN RAISE EXCEPTION 'partial %',r; END IF;
+ RESET ROLE;
+ IF (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'capacity'; END IF;
+ UPDATE public.assistant_inventory SET capacity=2 WHERE club_id=a;
+ q:=public.assistant_journey_quote(a,411,81,4,sent,ids[2:3]);
+ j:=(q->>'id')::uuid;
+ UPDATE public.assistant_inventory SET price=501 WHERE id=ids[3];
+ IF public.assistant_journey_confirm(a,411,81,j)->>'status' IS DISTINCT FROM 'NEEDS_REVIEW'
+ OR (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'repriced room'; END IF;
+ q:=public.assistant_journey_quote(a,411,81,5,sent,ids);
+ j:=(q->>'id')::uuid;
+ UPDATE public.assistant_journeys SET expires_at=now() WHERE id=j;
+ IF public.assistant_journey_confirm(a,411,81,j)->>'status' IS DISTINCT FROM 'EXPIRED'
+ OR (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'expired'; END IF;
+ UPDATE public.assistant_links SET revoked_at=now() WHERE revoked_at IS NULL;
+ IF public.assistant_journey_confirm(a,411,81,j) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
+END $$;
+SELECT 'journey passed';
