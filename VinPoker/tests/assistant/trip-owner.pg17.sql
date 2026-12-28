@@ -1,12 +1,6 @@
--- Run only after the local Telegram bundle has been settled and moved.
-\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
-\i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
-\i supabase/pending-migrations/20270129000024_assistant_registration_digest.sql
-\i supabase/pending-migrations/20270129000028_assistant_booking_digest.sql
-\i supabase/pending-migrations/20270129000101_assistant_tour_sources.sql
 DO $$
 DECLARE rid uuid; tour uuid; club uuid; trip uuid; room text; ride text; payments jsonb;
- report_data jsonb; registrations jsonb; bookings jsonb; span jsonb;
+ report_data jsonb; registrations jsonb; bookings jsonb; span jsonb; prior jsonb; due date; job jsonb;
 BEGIN
  SELECT r.id,r.tournament_id,r.club_id,b.journey INTO STRICT rid,tour,club,trip
  FROM public.tournament_registrations r JOIN public.assistant_bundles b
@@ -20,7 +14,7 @@ BEGIN
  IF jsonb_array_length(payments) IS DISTINCT FROM 2 THEN RAISE EXCEPTION 'missing installments'; END IF;
  -- A snapshot ending at the exact registration timestamp must exclude this whole trip.
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
- SELECT club,current_date-1,jsonb_build_object('start',committed_at-interval '1 day','endExclusive',committed_at)
+ SELECT club,current_date-5,jsonb_build_object('start',committed_at-interval '1 day','endExclusive',committed_at)
  FROM public.tournament_registrations WHERE id=rid RETURNING report INTO STRICT report_data;
  IF (report_data#>'{registrations,created}' ? rid::text) IS NOT FALSE
  OR (report_data#>'{registrations,bot}' ? rid::text) IS NOT FALSE
@@ -28,9 +22,15 @@ BEGIN
  OR (report_data#>'{bookings,journeys}' ?| ARRAY[room,ride]) IS NOT FALSE
  THEN RAISE EXCEPTION 'trip outside snapshot window'; END IF;
  -- Exercise capture triggers with the live fixture window, without waiting for tomorrow's scheduler.
- span:=jsonb_build_object('start',statement_timestamp()-interval '1 day','endExclusive',statement_timestamp());
- INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
- VALUES(club,current_date,span) RETURNING report INTO report_data;
+ SELECT business_day,report INTO STRICT due,prior FROM public.assistant_owner_support_days
+ WHERE club_id=club AND report ? 'timezone';
+ IF prior#>>ARRAY['registrations','seatCheck','states',rid::text] IS DISTINCT FROM 'waiting'
+ THEN RAISE EXCEPTION 'rewritten waiting snapshot'; END IF;
+ span:=prior-'registrations'-'bookings';
+ INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
+ VALUES(club,due,2,span) RETURNING report INTO report_data;
+ IF report_data#>>ARRAY['registrations','seatCheck','states',rid::text] IS DISTINCT FROM 'seated'
+ THEN RAISE EXCEPTION 'missing seated trip'; END IF;
  registrations:=report_data->'registrations';
  bookings:=report_data->'bookings';
  IF registrations->'bot' IS DISTINCT FROM jsonb_build_array(rid)
@@ -51,4 +51,13 @@ BEGIN
  OR (report_data#>'{registrations,paid}' ? rid::text) IS NOT FALSE
  OR (report_data#>'{registrations,movements}' ?| ARRAY[payments->>0,payments->>1]) IS NOT FALSE
  THEN RAISE EXCEPTION 'cross-club trip source'; END IF;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_owner_claim(club,111) IS NOT NULL THEN RAISE EXCEPTION 'player bot claim'; END IF;
+ job:=public.assistant_owner_claim(club,222);
+ IF (job @> '{"revision":2,"chat":82,"botOrders":1,"rooms":1,"nights":2,"rides":1,"seatCheck":{"botPaid":1}}') IS NOT TRUE
+ OR job#>>'{seatCheck,seated}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='seated')
+ OR job#>>'{seatCheck,waiting}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='waiting')
+ OR job::text LIKE '%'||rid::text||'%'
+ OR public.assistant_owner_claim(club,222) IS NOT NULL
+ THEN RAISE EXCEPTION 'owner claim mismatch %',job; END IF;
 END $$;

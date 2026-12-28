@@ -1304,3 +1304,17 @@ A window ending at registration excludes this trip. The second club has neither
 movement, registration nor booking attribution. Fixture loads the support table DDL
 from migration 13 and inserts controlled windows directly. No scheduler, delivery,
 production or owner UI acceptance inferred.
+
+### VP-AI-07 / 03 — Paid seating revisions and internal Owner claim
+
+PASS `--trip-http` at the commit adding this entry (parent b6864d4d8), isolated PG17
++ PostgREST + Deno, simulated Telegram. Evidence D:/wt/vp-ai-deno-cache/vp-ai-00-hQNtqc.
+Fixture setup attempts QDmCHy and keE6OP found existing club_settings and timezone.
+Final fixture uses the existing schema. Capture migrations 105 and 112, a synthetic
+due date and a fixed cohort window exercise two directly inserted revisions. The
+paid bot registration remains waiting in revision 1 and is seated after the move
+in revision 2. The service role cannot claim via the customer bot. Internal claim
+returns revision 2 to the linked owner with matching waiting and seated totals,
+one bot order, one room, two nights and one ride, without the registration UUID.
+Second claim returns null. This exercises the selected claim wrappers in the
+fixture, not the full cron chain, live Telegram transport, UAT or production.

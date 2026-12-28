@@ -372,6 +372,12 @@ export async function httpFixture(
           END $$;`);
           check("--ticket",ref,...(amount===400000?["trip-partial","1101"]:["waiting","1102"]));
         }
+        // Load the snapshot table without the unrelated support inbox dependencies.
+        const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
+        const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
+        if(!table) throw Error("missing owner snapshot schema");
+        const ownerTrip=(file)=>"SET fixture.trip_reference='"+ref+"';\n\\i tests/assistant/"+file+".pg17.sql";
+        sql(table[0]+"\n"+ownerTrip("trip-owner-waiting"));
         sql(`SET fixture.service_reference='${ref}';\n\\i tests/assistant/service-seat.pg17.sql`);
         check("--ticket",ref,"service","1103");
         sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
@@ -382,11 +388,7 @@ export async function httpFixture(
           (SELECT sum(reserved) FROM public.assistant_inventory)
           FROM public.cashier_buyin_movements m JOIN public.tournament_registrations r ON r.id=m.registration_id
           WHERE r.reference_code='${ref}'`).trim()!=="2|1100000|1100000|3") throw Error("trip reconciliation");
-        // Load the snapshot table without the unrelated support inbox dependencies.
-        const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
-        const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
-        if(!table) throw Error("missing owner snapshot schema");
-        sql(table[0]+"\nSET fixture.trip_reference='"+ref+"';\n"+String.raw`\i tests/assistant/trip-owner.pg17.sql`);
+        sql(ownerTrip("trip-owner"));
         console.log("PASS Owner trip sources, cutoff and isolation across clubs");
         console.log("PASS webhook registration selection, Cashier installments and retries, protected ticket and move");
         console.log("PASS webhook registration selection, two nights, ride, double confirm and restarted lookup");
