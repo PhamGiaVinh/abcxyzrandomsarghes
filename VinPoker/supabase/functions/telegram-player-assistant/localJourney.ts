@@ -57,7 +57,7 @@ function click(i: number) {
       id: "fixture",
       data: rows[i][0].callback_data,
       message: {
-        ...message,
+        ...message, text,
         message_id: 10,
         from: { id: 12, is_bot: true },
         reply_markup: { inline_keyboard: rows },
@@ -121,6 +121,10 @@ if (
   !action.callback_query.data.startsWith("jb_ok:") ||
   !text.includes("1,081 VND") || !text.includes(id)
 ) throw Error("invalid quote");
+const changed = structuredClone(action);
+changed.callback_query.message.text = text.replace("1,081 VND", "1,080 VND");
+await send(100, changed);
+if (text !== "/journey " + id) throw Error("changed quote accepted");
 await Promise.all([send(14, action), send(15, action)]);
 const confirmed = text;
 if (

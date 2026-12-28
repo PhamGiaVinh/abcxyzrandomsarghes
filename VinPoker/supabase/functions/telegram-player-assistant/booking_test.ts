@@ -31,7 +31,8 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     slots: [s],
     status: s.kind === "room" ? "CONFIRMED" : "NEEDS_REVIEW",
   }));
-  let stop = false;
+  let stop = false, linked = true, recovered = false;
+  const expires = new Date(Date.now() + 60000).toISOString();
   let enabled = false,
     bad = true,
     update = 1,
@@ -66,7 +67,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
           orders,
           currency: "VND",
           status: "AWAITING_CONFIRMATION",
-          expires: new Date(Date.now() + 60000).toISOString(),
+          expires,
           total: bad ? 4 : 3,
         }),
       );
@@ -76,6 +77,10 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       return Promise.reject(Error("lost"));
     }
     if (op === "status" && b.p_journey === id) {
+      if (!linked) return Promise.resolve(Response.json(null));
+      if (!recovered) return Promise.resolve(Response.json({
+        id, orders, currency: "VND", status: "AWAITING_CONFIRMATION", expires, total: 3,
+      }));
       return Promise.resolve(
         Response.json({
           id,
@@ -97,7 +102,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       }),
     );
   const message = { from, chat, date, message_id: 9, text: "/book" };
-  const click = (i: number, actor = from) =>
+  const click = (i: number, actor = from, shown = text) =>
     send({
       callback_query: {
         from: actor,
@@ -105,7 +110,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
         data: markup.inline_keyboard[i][0].callback_data,
         message: {
           ...message,
-          message_id: 10,
+          message_id: 10, text: shown,
           from: { id: 12, is_bot: true },
           reply_markup: markup,
         },
@@ -125,6 +130,13 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(2);
   if (!text.includes("3 VND") || !text.includes(id)) throw Error("preview");
   await click(0, { ...from, id: 82 });
+  const quote = text;
+  await click(0, from, quote.replace("3 VND", "4 VND"));
+  linked = false;
+  await click(0, from, quote);
+  if (calls.includes("confirm")) throw Error("unverified confirmation");
+  linked = true;
+  text = quote;
   stop = true;
   const before = text;
   await click(0);
@@ -133,9 +145,12 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   stop = false;
   await click(0);
   if (String(text) !== "/journey " + id) throw Error("recovery");
-  await send({ message: { ...message, text } });
+  recovered = true;
+  await click(0, from, quote);
+  if (!text.includes("1 VND")) throw Error("replay did not recover receipt");
+  await send({ message: { ...message, text: "/journey " + id } });
   if (
     !text.includes("1 VND") || !text.includes(orders[1].id) ||
-    calls.join() !== "options,quote,quote,confirm,confirm,status"
+    calls.join() !== "options,quote,quote,status,status,status,confirm,status,confirm,status,status"
   ) throw Error("receipt " + calls.join());
 });

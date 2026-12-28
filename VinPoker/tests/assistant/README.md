@@ -1541,3 +1541,11 @@ Revision introducing this entry, parent c586f04e8. Reproduced context loss in al
 ### VP-AI-01 / 04 — Personal table questions in public and mixed turns
 Revision introducing this entry, parent 774c9ad50. Seven failing checks reproduced. Recognize the six modelEval table questions on protected receipts. Exclude recognized private segments from FAQ answers and selector calls even when a public article uses the same question. Mixed questions delimited by question marks or newlines retain applicable public answers and request staff help.
 273 Deno tests passed across conversation, calendar, support, services, ticket, publicKnowledge, quality, schedule, webhook and serverWebhook. PostgreSQL 17/PostgREST run-local.mjs --http passed including receipt context, two clubs, replay and assignment, evidence D:/wt/vp-ai-deno-cache/vp-ai-00-AzrKSB. Simulated Telegram and selector. No live model run, whole-matrix acceptance, UAT or production.
+
+### VP-AI-05 — Verify the displayed standalone booking before confirming
+Revision introducing this entry, parent f9846b11d. Reproduced a confirm call despite a changed price. Read the scoped journey before confirmation, compare the rendered offer, and return existing results on replay. Unavailable link or mismatch gives a protected lookup command. The server remains responsible for final validation under lock. Cancellation unchanged.
+Deno check localJourney.ts customerMain.ts and 4 booking, journey and bundle tests passed, including loss, missing binding and replay without another confirm. Isolated PostgreSQL 17/PostgREST evidence under D:/wt/vp-ai-deno-cache/ with simulated Telegram:
+- vp-ai-00-n5JLgp --journey-http changed displayed total, double confirmation, inventory and receipt.
+- vp-ai-00-Ahxigq --trip-http registration, two nights, pickup, retries, Owner sources.
+- vp-ai-00-ENcLfA --trip-loss-http lost ride, replacement only and both receipts after restart.
+No live Telegram, production, UAT or full matrix claim.
