@@ -1,3 +1,26 @@
+-- Verify final grants after every wrapper has been installed.
+DO $$
+DECLARE fn text; permitted text; role_name text;
+BEGIN
+ FOR fn,permitted IN SELECT * FROM (VALUES
+   ('assistant_owner_claim(uuid,bigint)','service_role'),
+   ('assistant_private_authorize(uuid,bigint,uuid,bigint,text)','service_role'),
+   ('assistant_private_stop(uuid,uuid)','authenticated'),
+   ('assistant_private_summary(uuid,uuid)','authenticated'),
+   ('assistant_private_summary_before_stop(uuid,uuid)','none'),
+   ('assistant_private_authorize_before_stop(uuid,bigint,uuid,bigint,text)','none'),
+   ('assistant_claim_before_food_work(uuid,bigint)','none'),
+   ('assistant_food_work(jsonb)','none')
+ ) AS expected(signature,allowed) LOOP
+   FOREACH role_name IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+     IF has_function_privilege(role_name,'public.'||fn,'EXECUTE') IS DISTINCT FROM (role_name=permitted)
+     THEN RAISE EXCEPTION 'unexpected grant for % on %',role_name,fn; END IF;
+   END LOOP;
+ END LOOP;
+ IF NOT EXISTS(SELECT FROM pg_class WHERE oid='public.assistant_private_stops'::regclass AND relrowsecurity)
+ THEN RAISE EXCEPTION 'stop audit RLS missing'; END IF;
+END $$;
+SELECT 'PASS final Owner and campaign grants, internal helpers and stop audit RLS';
 -- Exercise the complete installed stack with distinct owners and a single opt-in.
 INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000001'),('91000000-0000-4000-8000-000000000002');
 INSERT INTO public.clubs(id,owner_id,name,region,status) VALUES
@@ -50,6 +73,7 @@ BEGIN
  SET LOCAL ROLE service_role;
  job_data:=public.assistant_owner_claim(a,222);
  IF job_data IS NULL OR job_data->>'day' IS DISTINCT FROM due::text OR job_data#>>'{seatCheck,waiting}' IS DISTINCT FROM '0'
+ OR job_data->'foodWork' IS DISTINCT FROM '{"open":0,"paidOpen":0}'::jsonb
  OR job_data#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0' OR public.assistant_owner_claim(a,222) IS NOT NULL
  THEN RAISE EXCEPTION 'unexpected delivery %',job_data; END IF;
 END $$;

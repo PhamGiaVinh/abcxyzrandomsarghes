@@ -1579,3 +1579,9 @@ Parent 2261adb86. Pending migration 132 after 126 and 131. Previous stop-first e
 - vp-ai-00-F3kJ5l --private-authorize-first observed blocking, one authorized, null on replay.
 - vp-ai-00-gOEB7E --private-http PostgREST opt-out, timeout, lost authorization response, restart and Owner counts.
 Simulated providers. No live Telegram, production or UAT.
+
+### VP-AI-00 / 07 — Full pending sequence through 132
+Parent 14ec047ca. The two isolated runners require at least 132 contiguous candidate versions. Omit obsolete 17 and 48, replace unapplied 85 with 111 before 86. No change to older migrations. PostgreSQL 17 disposable evidence under D:/wt/vp-ai-deno-cache/:
+- vp-ai-00-prcWbB --migration-chain passed 129 selected scripts including 106 and 107 with inert cron. Checked eight final signatures across anon, authenticated and service_role, stop table RLS, empty foodWork vs missing, duplicate jobs rejected, daily ownership and concurrent recovery.
+- vp-ai-00-j2eaw6 --archived-schema passed 127 scripts without activation on the pinned schema-only baseline. Native Tournament, Cashier, Floor and Dealer Swing ran with 55 assistant tables locked. Checked off/on/priced/waiver paths, replacement binding, concurrent confirmations, partial trip, retained services and Owner reconciliation.
+This is not a production catalog comparison, F&B shutdown retest, native scheduler run, UAT or release approval.

@@ -58,7 +58,7 @@ try {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/pending-migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 127 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 132 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     files[84] = files.splice(110,1)[0];
@@ -88,7 +88,7 @@ SET fixture.bot='isolated';
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/pending-migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 127 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 132 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     const fixtureMode = nativeCron ? "\\set vp_disposable_cron 1\n" : "";
