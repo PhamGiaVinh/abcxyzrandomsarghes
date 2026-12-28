@@ -3,6 +3,19 @@
 \i supabase/migrations/20270129000111_assistant_private_recipients.sql
 \i supabase/migrations/20270129000086_assistant_private_schedule.sql
 \i supabase/migrations/20270129000126_assistant_private_authorize.sql
+\i supabase/migrations/20270129000087_assistant_private_responses.sql
+\i supabase/migrations/20270129000003_assistant_reply_outbox.sql
+\i supabase/migrations/20270129000004_assistant_reply_context.sql
+\i supabase/migrations/20270129000005_assistant_clarifications.sql
+\i supabase/migrations/20270129000006_assistant_pending_question.sql
+\i supabase/migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/migrations/20270129000008_assistant_support_consent.sql
+\i supabase/migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/migrations/20270129000010_assistant_staff_replies.sql
+ALTER TABLE public.club_settings ADD COLUMN timezone text;
+\i supabase/migrations/20270129000013_assistant_owner_support.sql
+\i supabase/migrations/20270129000014_assistant_activity.sql
+\i supabase/migrations/20270129000088_assistant_private_campaign_digest.sql
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
    nullif(current_setting('request.jwt.claim.sub',true),''))::uuid

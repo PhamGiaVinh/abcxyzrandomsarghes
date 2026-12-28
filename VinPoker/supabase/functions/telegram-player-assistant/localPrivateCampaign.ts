@@ -87,6 +87,57 @@ try {
     if (
       await app.dispatchPrivateOne(batch) !== "accepted" || Number(sends) !== 1
     ) throw Error("accepted receipt");
+    const summary = async () => {
+      const res = await original(origin + "/rpc/assistant_private_summary", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + actor,
+        },
+        body: JSON.stringify({ p_club: clubId, p_batch: batch }),
+      });
+      if (!res.ok) throw Error("summary unavailable");
+      return res.json();
+    };
+    const reply = async (id: number, update: number) => {
+      const chat = { type: "private", id };
+      const response = await app.webhook(
+        new Request("http://localhost", {
+          method: "POST",
+          headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+          body: JSON.stringify({
+            update_id: update,
+            message: {
+              message_id: 702,
+              date: Math.floor(Date.now() / 1000),
+              text: "Không cần",
+              chat,
+              from: { id, is_bot: false, language_code: "vi" },
+              reply_to_message: {
+                message_id: 701,
+                chat,
+                from: { id: 411, is_bot: true },
+              },
+            },
+          }),
+        }),
+      );
+      if (!response.ok) throw Error("private response failed");
+    };
+    await reply(81, 810);
+    const before = await summary();
+    if (
+      before.total !== 2 || before.accepted !== 1 || before.responded !== 0 ||
+      before.evidence.length !== 0
+    ) throw Error("unrelated response attributed");
+    await reply(82, 820);
+    await reply(82, 820);
+    const after = await summary();
+    if (
+      after.batch !== batch || after.total !== 2 || after.accepted !== 1 ||
+      after.responded !== 1 || after.evidence.length !== 1 ||
+      Number(sends) !== 1
+    ) throw Error("response duplicated");
   } else if (
     mode !== "restart" || await app.dispatchPrivateOne(batch) !== "empty" ||
     sends !== 0

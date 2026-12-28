@@ -1185,3 +1185,15 @@ one protected accepted receipt for the other peer. Verify timestamps, attempt
 and receipt states from PG17 before and after a new Deno process sees empty.
 --campaign regression passed after adding the fixture branch. Intercepted Telegram,
 local auth and synthetic marketing tables. No live provider or production UAT.
+
+### Campaign delivery through Owner day · base ba5fa5fcf
+Deno check --frozen localPrivateCampaign.ts and --private-http passed at
+D:/wt/vp-ai-deno-cache/vp-ai-00-CiOhCD. With two targeted accounts and one
+suppressed, replayed direct responses to the same message number in two chats.
+Authenticated Owner summary stayed at zero responses for the suppressed peer,
+then counted one after the accepted peer replied twice with the same update.
+After restart the daily snapshot matched the accepted attempt ID in all three
+source lists. Previous day was empty. Simulated a 06:00 receipt and 06:01
+response inside a rolled-back local transaction. First run lacked migration 14
+for the post-trigger snapshot reader. Restored that dependency in the fixture.
+Real PG17/PostgREST, synthetic Telegram, no production or UAT.

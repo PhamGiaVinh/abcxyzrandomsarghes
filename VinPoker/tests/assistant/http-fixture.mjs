@@ -141,6 +141,8 @@ export async function httpFixture(
           WHERE r.batch='${batch}' ORDER BY l.chat`).trim().split(/\r?\n/);
         if(states.join()!=="81|suppressed|f|t|0|t,82|accepted|t|t|701|t") throw Error("private campaign receipt mismatch");
       }
+      sql(String.raw`\i tests/assistant/private-day.pg17.sql`);
+      console.log("PASS suppressed peer excluded, one accepted account and one direct response in Owner day");
       console.log("PASS post-claim opt-out, one private receipt and no resend after restart");
       return;
     }
