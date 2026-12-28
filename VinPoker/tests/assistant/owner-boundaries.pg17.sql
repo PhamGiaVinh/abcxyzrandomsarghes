@@ -1,8 +1,9 @@
 -- Expected UTC endpoints are literals independent of the report conversion.
+CREATE TEMP TABLE owner_windows(n int PRIMARY KEY, original jsonb, following jsonb, reread jsonb);
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
- z record; lo timestamptz; hi timestamptz; r jsonb; tomorrow jsonb;
+ z record; lo timestamptz; hi timestamptz; r jsonb; tomorrow jsonb; again jsonb;
  src jsonb:='[{"id":"hours","version":1}]';
 BEGIN
  FOR z IN SELECT * FROM (VALUES
@@ -51,10 +52,12 @@ BEGIN
    RESET ROLE;
    INSERT INTO public.assistant_feedback_events VALUES ('991:5','resolution',0,lo+interval '2 hours');
    SET LOCAL ROLE authenticated;
-   IF public.assistant_owner_support(a,z.day_key::date) IS DISTINCT FROM r
+   again:=public.assistant_owner_support(a,z.day_key::date);
+   IF again IS DISTINCT FROM r
    THEN RAISE EXCEPTION 'T% immutable snapshot',z.n+7; END IF;
    RAISE SQLSTATE 'ZX004';
- EXCEPTION WHEN SQLSTATE 'ZX004' THEN NULL;
+ EXCEPTION WHEN SQLSTATE 'ZX004' THEN
+   INSERT INTO owner_windows VALUES(z.n,r,tomorrow,again);
  END;
  END LOOP;
 END $$;

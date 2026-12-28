@@ -345,7 +345,15 @@ $$;`);
   } else if (process.argv[2] === "--owner-period") {
     console.log(sql(String.raw`\i tests/assistant/owner-period.pg17.sql`));
   } else if (process.argv[2] === "--owner") {
-    console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql`));
+    const output = sql(String.raw`\i tests/assistant/owner.pg17.sql
+SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows w;`);
+    const marker = output.lastIndexOf("WINDOWS=");
+    if (marker < 0) throw Error("missing owner windows");
+    console.log(output.slice(0, marker));
+    const windows = JSON.parse(output.slice(marker + 8));
+    const file = join(dir, "owner-windows.json");
+    writeFileSync(file, JSON.stringify(windows), {flag:"wx"});
+    console.log(file);
   } else if (process.argv[2] === "--crm") {
     console.log(sql(String.raw`\i tests/assistant/crm.pg17.sql`));
   } else if (process.argv[2] === "--identity") {

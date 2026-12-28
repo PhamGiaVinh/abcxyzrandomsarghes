@@ -1643,3 +1643,19 @@ Parent de98c4849. Red regressions for absent Ops timing and duplicate take/reque
 
 ### VP-AI-07 — Owner Telegram invitation outcome rates
 Parent 0f4189364. Two red Deno regressions before adding sent-cohort percentages for confirmed, unresolved and unanswered invitations. No percentages for an empty denominator. Frozen owner runtime and service 25/25. Disposable PG17 node tests/assistant/run-local.mjs --booking-owner-http passed (vp-ai-00-rSm4xx), including exact Telegram text 1/2 confirmed, 0/2 unresolved and 1/2 unanswered, receipt and replay checks through PostgREST. Synthetic data and intercepted Telegram, no live delivery or UAT.
+
+### VP-AI-07 — T391–T430 server output through the Owner dashboard
+Parent ad9ebd2ed. Run node tests/assistant/run-local.mjs --owner then node tests/assistant/owner-windows.local.cjs <owner-windows.json>. The PG17 fixture preserves three returned snapshots per window after each synthetic scenario rolls back. Chromium at 390px in UTC renders those exact objects through a local RPC stub. No production data, live transport, UAT or full application build.
+
+Evidence D:/wt/vp-ai-deno-cache/vp-ai-00-qrpwHq. SHA-256 owner-windows.json 783518A678C829656AEA00837A37E688787047D09C767A0F2611D3983197C2F6 and owner-windows-ui.log 8743DF75E99746C7705614F9E884E37C4146AE4D85675C1AF853594F247AA0DC. All 40 listed assertions passed, no new case IDs. These do not cover every supplemental requirement for this group.
+
+| Vietnam | Nepal | Kiritimati | NYC 23h | NYC 25h | Synthetic operation and expected server/UI evidence |
+|---|---|---|---|---|---|
+|T391|T399|T407|T415|T423|Open owner report, check literal UTC boundaries in SQL and club day, zone and revision on screen.|
+|T392|T400|T408|T416|T424|Repeat peer and add foreign club activity. Expand contacts for only 991:1 and 991:3.|
+|T393|T401|T409|T417|T425|Finish the third send exactly at cutoff. Expand two answers and one unconfirmed reply.|
+|T394|T402|T410|T418|T426|Send after 1s and 4s. Open language detail for 2500ms median and one resolution.|
+|T395|T403|T411|T419|T427|Include an invitation sent at opening. Confirmed 1/3 and rated 2/3.|
+|T396|T404|T412|T420|T428|Rate 5 and 2 in window. CSAT 3.5/5 from two ratings.|
+|T397|T405|T413|T421|T429|Open next day. Only contact 991:4 and one 1-star rating at cutoff.|
+|T398|T406|T414|T422|T430|Insert late resolution. Reread the first day and compare full JSON and rendered text.|
