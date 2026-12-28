@@ -6,6 +6,8 @@
 \i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
 \i supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql
 \i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
+\i supabase/migrations/20270129000080_assistant_room_continuity.sql
+\i supabase/migrations/20270129000081_assistant_split_room_guard.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -24,6 +26,25 @@ BEGIN
  INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,price)
  VALUES(slot1,a,gen_random_uuid(),'ride','Airport',now()+interval '1 day',1,80),
  (slot2,a,gen_random_uuid(),'room','Twin',now()+interval '1 day',1,500);
+ BEGIN
+   INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+   SELECT a,resource,'room','Renamed',starts_at+interval '2 days',1,500 FROM public.assistant_inventory WHERE id=slot2;
+   SELECT public.assistant_journey_quote(a,111,81,900,sent,ARRAY[slot2]) INTO preview;
+   SELECT public.assistant_journey_quote(a,111,81,901,sent,ARRAY[id]) INTO res FROM public.assistant_inventory WHERE label='Renamed' AND club_id=a;
+   jid:=(preview->>'id')::uuid;
+   UPDATE public.assistant_journeys SET quote=jsonb_set(quote,'{orders}',(preview->'orders')||(res->'orders')),
+     slots=array_append(slots,(res#>>'{orders,0,slots,0,id}')::uuid) WHERE id=jid;
+   SET LOCAL ROLE service_role;
+   res:=public.assistant_journey_confirm(a,111,81,jid);
+   IF res->>'status' IS DISTINCT FROM 'NEEDS_REVIEW' OR res->>'confirmed_total' IS DISTINCT FROM '0'
+   OR jsonb_array_length(res->'orders')<>2 OR public.assistant_journey_confirm(a,111,81,jid) IS DISTINCT FROM res
+   THEN RAISE EXCEPTION 'T252 legacy split room'; END IF;
+   RESET ROLE;
+   IF EXISTS(SELECT FROM public.assistant_inventory WHERE club_id=a AND reserved>0)
+   THEN RAISE EXCEPTION 'T252 legacy stock'; END IF;
+   RAISE SQLSTATE 'ZX002';
+ EXCEPTION WHEN SQLSTATE 'ZX002' THEN NULL;
+ END;
  SET LOCAL ROLE service_role;
  rid:=(public.assistant_register_quote(a,111,81,tour,1,sent)->>'id')::uuid;
  jid:=(public.assistant_journey_quote(a,111,81,2,sent,ARRAY[slot1,slot2])->>'id')::uuid;

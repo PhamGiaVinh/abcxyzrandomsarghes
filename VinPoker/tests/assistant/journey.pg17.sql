@@ -15,6 +15,7 @@ CREATE TABLE public.assistant_fnb_quotes(id uuid PRIMARY KEY);
 \i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
 \i supabase/migrations/20270129000049_assistant_service_cancellations.sql
 \i supabase/migrations/20270129000050_assistant_service_receipts.sql
+\i supabase/migrations/20270129000080_assistant_room_continuity.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -30,6 +31,24 @@ BEGIN
  SELECT array_agg(id ORDER BY starts_at) INTO ids FROM public.assistant_inventory WHERE club_id=a;
  IF public.assistant_journey_quote(a,411,81,1,sent,array_append(ids,(SELECT id FROM public.assistant_inventory WHERE club_id=b))) IS NOT NULL
  THEN RAISE EXCEPTION 'foreign slot'; END IF;
+ -- Reject invalid combinations before any reservation. Roll back all fixture changes.
+ BEGIN
+   IF public.assistant_journey_quote(a,411,81,801,sent,ARRAY[ids[2],ids[2]]) IS NOT NULL THEN RAISE EXCEPTION 'T244 duplicate night'; END IF;
+   IF public.assistant_journey_quote(a,411,81,802,sent,ARRAY[ids[2],NULL]) IS NOT NULL THEN RAISE EXCEPTION 'T245 missing night'; END IF;
+   IF public.assistant_journey_quote(a,411,81,803,sent,ARRAY[]::uuid[]) IS NOT NULL THEN RAISE EXCEPTION 'T246 empty'; END IF;
+   IF public.assistant_journey_quote(a,411,81,804,sent+60,ids) IS NOT NULL THEN RAISE EXCEPTION 'T247 future'; END IF;
+   IF public.assistant_journey_quote(a,411,81,805,sent-90,ids) IS NOT NULL THEN RAISE EXCEPTION 'T248 before link'; END IF;
+   UPDATE public.assistant_inventory SET starts_at=now()-interval '1 hour' WHERE id=ids[1];
+   IF public.assistant_journey_quote(a,411,81,806,sent,ids) IS NOT NULL THEN RAISE EXCEPTION 'T249 departed ride'; END IF;
+   UPDATE public.assistant_inventory SET starts_at=starts_at+interval '1 hour' WHERE id=ids[3];
+   IF public.assistant_journey_quote(a,411,81,807,sent,ids[2:3]) IS NOT NULL THEN RAISE EXCEPTION 'T250 mismatched night time'; END IF;
+   UPDATE public.assistant_inventory SET starts_at=starts_at+interval '23 hours' WHERE id=ids[3];
+   IF public.assistant_journey_quote(a,411,81,808,sent,ids[2:3]) IS NOT NULL THEN RAISE EXCEPTION 'T251 missing middle night'; END IF;
+   UPDATE public.assistant_inventory SET label='Twin revised' WHERE id=ids[3];
+   IF public.assistant_journey_quote(a,411,81,809,sent,ids[2:3]) IS NOT NULL THEN RAISE EXCEPTION 'T252 renamed room bypassed continuity'; END IF;
+   RAISE SQLSTATE 'ZX002';
+ EXCEPTION WHEN SQLSTATE 'ZX002' THEN NULL;
+ END;
  SET LOCAL ROLE service_role;
  IF jsonb_array_length(public.assistant_journey_options(a,411,81,sent)) IS DISTINCT FROM 3
  OR public.assistant_journey_options(a,411,82,sent) IS NOT NULL
