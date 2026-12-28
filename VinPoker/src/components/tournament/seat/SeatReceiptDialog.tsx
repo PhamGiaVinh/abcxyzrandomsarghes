@@ -19,6 +19,7 @@ import { fetchFloorSeatTicketWithClient } from "./floorSeatTicketCore";
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  paymentReview?: boolean;
   receipt: SeatReceiptData | null;
 }
 
@@ -30,7 +31,7 @@ const PX_TO_MM = 25.4 / 96;
  * src/lib/exportPayrollPdf.ts, but captures the on-screen receipt node directly.
  * Reusable for the initial draw and (later) for reprints.
  */
-export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
+export function SeatReceiptDialog({ open, onOpenChange, receipt, paymentReview }: Props) {
   const { t } = useTranslation();
   const supabase = useSupabaseClient();
   const ref = useRef<HTMLDivElement>(null);
@@ -191,6 +192,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
           <DialogDescription className="text-xs">
             {floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
           </DialogDescription>
+          {paymentReview && <p role="alert" className="text-sm text-warning">{t("tournamentRegister.paymentHold")}</p>}
         </DialogHeader>
 
         {floorContext && proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}

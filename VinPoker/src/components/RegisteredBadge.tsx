@@ -132,11 +132,12 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
     ? toSeatReceiptData(receipt)
     : null;
   const paymentState = receipt?.payment_state ?? "unverified";
-  const paid = paymentState === "confirmed" || paymentState === "paid_waiting_seat";
+  const paid = !receipt?.payment_review && (paymentState === "confirmed" || paymentState === "paid_waiting_seat");
   // A pending request can exist before the first movement. Keep payment unverified in the dialog.
   const pendingRequest = receipt?.status === "pending" && receipt.payment_state === "unverified"
     && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
   const registrationLabel = receiptLoading ? "Đang xác minh đăng ký"
+    : receipt?.payment_review ? "Cần đối soát thanh toán"
     : pendingRequest ? "Hàng chờ đăng ký" : PAYMENT_STATUS_VI[paymentState];
 
   return (
@@ -158,7 +159,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
       </AnimatePresence>
 
       {confirmedReceipt ? (
-        <SeatReceiptDialog open={open} onOpenChange={setOpen} receipt={confirmedReceipt} />
+        <SeatReceiptDialog open={open} onOpenChange={setOpen} receipt={confirmedReceipt} paymentReview={receipt?.payment_review} />
       ) : (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent className="mb-[env(safe-area-inset-bottom)] w-[calc(100%-1.5rem)] max-w-sm">
@@ -180,7 +181,7 @@ function ActorRegisteredBadge({actorId,placement}:{actorId:string;placement:'flo
               </div> : (
                 <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-warning">
                   <Hourglass className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p className="text-sm">{PAYMENT_NOTICE_VI[paymentState]}</p>
+                  <p className="text-sm">{receipt?.payment_review ? "Không chuyển thêm tiền. Vui lòng kiểm tra với thu ngân." : PAYMENT_NOTICE_VI[paymentState]}</p>
                 </div>
               )}
             </div>

@@ -2505,6 +2505,7 @@
     "autoVerifyHint": "SePay 会自动核对到账。无需手动确认；截图仅用于处理异常。",
     "counterCashOnly": "本赛事暂不支持自动银行转账。请向收银员出示下方报名码并在柜台付款。付清且分配座位后，买入收据将在应用中显示。",
     "partialVerified": "已核实 {{received}}，还需支付 {{remaining}}；下方二维码仅包含剩余金额。",
+    "paymentHold": "请勿再次付款。请联系收银员核实报名状态。",
     "paidWaitingSeat": "已付清，正在等待安排座位。请勿再次转账；有座位后收据会显示在应用中。",
     "transferRemaining": "还需转账：{{amount}}",
     "paidCannotCancel": "已有款项通过核实。请联系收银员按流程退款。",

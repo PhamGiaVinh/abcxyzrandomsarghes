@@ -256,6 +256,14 @@ Deno.serve(async (req) => {
     const totalPay = registration ? numberOrNull(registration.total_pay) : null;
     const remainingAmount = receivedAmount === null || totalPay === null
       ? null : Math.max(0, totalPay - receivedAmount);
+    // A confirmed registration is not proof of collection. Preserve the existing
+    // receipt and scanner contract while separately suppressing payment prompts.
+    const paymentReview = !!registration && refundResult.data?.status !== "paid" && (
+      !!refundResult.data || totalPay === null || !Number.isSafeInteger(totalPay) || totalPay < 0 ||
+      (receivedAmount !== null && (!Number.isSafeInteger(receivedAmount) || receivedAmount < 0 ||
+        receivedAmount > totalPay)) ||
+      (registration.status === "confirmed" && (receivedAmount ?? 0) !== totalPay)
+    );
     const paymentState = refundResult.data?.status === "paid" ? "refunded"
       : registration?.status === "confirmed" ? "confirmed"
         : remainingAmount === null ? "unverified"
@@ -271,6 +279,7 @@ Deno.serve(async (req) => {
         status: refundResult.data?.status === "paid" ? "refunded" : registration?.status ??
           (receipt?.cancelled_at ? "cancelled" : "confirmed"),
         payment_state: paymentState,
+        payment_review: paymentReview,
         received_amount: receivedAmount,
         remaining_amount: remainingAmount,
         refunded_at: refundResult.data?.status === "paid" ? refundResult.data.paid_at : null,

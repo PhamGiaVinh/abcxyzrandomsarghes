@@ -2783,6 +2783,7 @@
     "autoVerifyHint": "SePay checks incoming payments automatically. You do not need to confirm; screenshots only help resolve exceptions.",
     "counterCashOnly": "Automatic bank transfer is not available for this tournament. Show the registration code below to the cashier and pay at the counter. Your buy-in receipt will appear in the app after full payment and seating.",
     "partialVerified": "{{received}} verified. {{remaining}} remains; the QR below contains only the remaining amount.",
+    "paymentHold": "Do not pay again. Please check your registration with the cashier.",
     "paidWaitingSeat": "Paid in full — waiting for a seat. Do not transfer again. Your receipt will appear in the app when a seat is available.",
     "transferRemaining": "Remaining to transfer: {{amount}}",
     "paidCannotCancel": "A payment has been verified. Contact Cashier for the controlled refund process.",

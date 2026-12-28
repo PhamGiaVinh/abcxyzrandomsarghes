@@ -22,6 +22,7 @@ it.each([
  {payment_state:'partial',received_amount:0,remaining_amount:12000,label:'Hàng chờ đăng ký'},
  {payment_state:'partial',received_amount:6000,remaining_amount:6000,label:'Hàng chờ đăng ký'},
  {payment_state:'paid_waiting_seat',received_amount:12000,remaining_amount:0,label:'Đã đăng ký'},
+ {payment_state:'confirmed',payment_review:true,received_amount:6000,remaining_amount:6000,label:'Cần đối soát thanh toán'},
  {payment_state:'confirmed',received_amount:12000,remaining_amount:0,label:'Đã đăng ký'},
 ])('labels the mobile registration from server payment state $payment_state ($received_amount received)',async(snapshot)=>{
  h.receipt.mockResolvedValue({status:snapshot.payment_state==='confirmed'?'confirmed':'pending',receipt_code:null,...snapshot});

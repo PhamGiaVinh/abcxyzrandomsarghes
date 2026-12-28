@@ -2783,6 +2783,7 @@
     "autoVerifyHint": "SePay tự kiểm tra tiền về. Bạn không cần bấm xác nhận; ảnh giao dịch chỉ hỗ trợ đối soát khi có lỗi.",
     "counterCashOnly": "Giải này chưa có chuyển khoản tự động. Đưa mã đăng ký bên dưới cho thu ngân và thanh toán tại quầy. Phiếu buy-in sẽ hiện trên app khi đã thu đủ và xếp ghế.",
     "partialVerified": "Đã xác minh {{received}}. Còn {{remaining}}; QR bên dưới chỉ ghi số còn thiếu.",
+    "paymentHold": "Không chuyển thêm tiền. Vui lòng kiểm tra trạng thái đăng ký với thu ngân.",
     "paidWaitingSeat": "Đã thanh toán đủ — đang chờ xếp ghế. Không chuyển khoản thêm. Phiếu sẽ hiện trên app khi có chỗ.",
     "transferRemaining": "Số cần chuyển thêm: {{amount}}",
     "paidCannotCancel": "Đã có khoản tiền được xác minh. Vui lòng liên hệ Cashier để hoàn tiền đúng quy trình.",

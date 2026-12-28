@@ -6,12 +6,12 @@ import {expect,it} from 'vitest';
 import {canReadBuyinReceipt} from '../../supabase/functions/get-buyin-receipt/access';
 
 const actor='11111111-1111-4111-8111-111111111111',reg='22222222-2222-4222-8222-222222222222';
-async function run(total:unknown,stack:unknown,seatReceipt:unknown=null,expectedStatus=200,authFailure:unknown=null){
+async function run(total:unknown,stack:unknown,seatReceipt:unknown=null,expectedStatus=200,authFailure:unknown=null,status="pending",refund:unknown=null){
  let handler!:(req:Request)=>Promise<Response>;
  const rows:Record<string,unknown>={
-  tournament_registrations:{id:reg,tournament_id:'tour',club_id:'club',player_id:actor,total_pay:total,status:'pending'},
+  tournament_registrations:{id:reg,tournament_id:'tour',club_id:'club',player_id:actor,total_pay:total,status},
   tournaments:{id:'tour',club_id:'club',name:'TEST',starting_stack:stack},seat_draw_receipts:seatReceipt,
-  clubs:{name:'TEST'},club_members:null,profiles:null,cashier_refund_requests:null,cashier_buyin_movements:[{applied_amount:50}],
+  clubs:{name:'TEST'},club_members:null,profiles:null,cashier_refund_requests:refund,cashier_buyin_movements:[{applied_amount:50}],
  };
  let adminReads=0;
  const admin={from:(table:string)=>{
@@ -63,4 +63,14 @@ it.each([{status:503},{status:429},{message:'unavailable'},new TypeError('offlin
 });
 it.each([400,401,403,422])('retains invalid-credential denial for Auth status %s',async status=>{
  const response=await run(100,30000,null,401,{status});expect(response.error).toBe('UNAUTHORIZED');
+});
+it.each([
+  [100,"confirmed",null,true],
+  [50,"confirmed",null,false],
+  [49,"pending",null,true],
+  [100,"pending",{status:"requested"},true],
+  [100,"pending",null,false],
+] as const)("flags review for %s %s %j",async(total,status,refund,review)=>{
+  const {receipt}=await run(total,30000,null,200,null,status,refund);
+  expect(receipt.payment_review).toBe(review);
 });
