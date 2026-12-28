@@ -179,7 +179,7 @@ export function summary(v: Offer, code: string) {
 type Outcome = {
   id: string;
   status: string;
-  services?: { status: string };
+  services?: { status: string; keep_state?: string };
   registration?: { status: string; reference: string; total: string };
   food?: { status?: string; quote: string; order: string; total: number };
 };
@@ -222,7 +222,8 @@ function resultText(v: Offer, result: Outcome, code: string) {
       );
     } else throw Error("food");
   }
-  return lines.join("\n") + helpLink(result.status, v.id);
+  return lines.join("\n") +
+    helpLink(result.status, v.id, result.services?.keep_state, code);
 }
 export function bindBundle(
   bot: Bot,

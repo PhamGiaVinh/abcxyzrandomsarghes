@@ -248,7 +248,11 @@ export function bindBooking(
       return;
     }
     await ctx.editMessageText(
-      [...lines, "/journey " + id + helpLink(result.status, id)].join("\n"),
+      [
+        ...lines,
+        "/journey " + id +
+        helpLink(result.status, id, result.keep_state, q.from.language_code),
+      ].join("\n"),
       {
         reply_markup: { inline_keyboard: [] },
       },

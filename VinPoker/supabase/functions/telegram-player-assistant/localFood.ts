@@ -58,6 +58,48 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
+if (Deno.args[0] === "--kept") {
+  const id = Deno.args[1];
+  for (const cmd of ["/bundle ", "/journey "]) {
+    await send(cmd === "/bundle " ? 514 : 515, {
+      message: { ...message, text: cmd + id },
+    });
+    if (
+      !text.includes("ghi nh\u1eadn") || text.includes("/tripkeep") ||
+      !text.includes("/triphelp " + id)
+    ) throw Error("missing saved decision " + cmd);
+  }
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--keep") {
+  const id = Deno.args[1];
+  await send(510, { message: { ...message, text: "/bundle " + id } });
+  if (
+    !text.includes("/tripkeep " + id) || !text.includes("/ticket VINREG") ||
+    !text.includes("/food ") || !text.includes("Airport")
+  ) throw Error("missing combined actions");
+  await send(511, {
+    message: { ...message, message_id: 10, text: "/tripkeep " + id },
+  });
+  const callback_query = {
+    from,
+    id: "keep",
+    data: rows[0][0].callback_data,
+    message: {
+      chat,
+      date,
+      from: { id: 111, is_bot: true },
+      message_id: 101,
+      text,
+      reply_markup: { inline_keyboard: rows },
+    },
+  };
+  await send(512, { callback_query });
+  if (!text.includes("ghi nh\u1eadn")) throw Error("keep failed");
+  await send(513, { callback_query });
+  if (!text.includes("ghi nh\u1eadn")) throw Error("keep replay failed");
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--request-room" || Deno.args[0] === "--review-room") {
   const [, journey, order] = Deno.args;
   const lookup = { message: { ...message, text: "/bundle " + journey } };

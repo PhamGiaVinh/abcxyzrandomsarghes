@@ -71,10 +71,19 @@ const keepCopy = {
   ],
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
-export function helpLink(status: unknown, id: string) {
+export function helpLink(
+  status: unknown,
+  id: string,
+  state?: unknown,
+  code = "vi",
+) {
   return status === "PARTIALLY_CONFIRMED" || status === "NEEDS_REVIEW"
     ? "\n/triphelp " + id +
-      (status === "PARTIALLY_CONFIRMED" ? "\n/tripkeep " + id : "")
+      (state === "recorded"
+        ? "\n" + keepCopy[language(code)][2]
+        : !state && status === "PARTIALLY_CONFIRMED"
+        ? "\n/tripkeep " + id
+        : "")
     : "";
 }
 export function bindJourneyHelp(

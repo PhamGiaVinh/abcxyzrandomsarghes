@@ -163,6 +163,8 @@ export function bindJourney(
       lines[lines.length - 1] += helpLink(
         (value as { status: string }).status,
         id,
+        (value as { keep_state?: string }).keep_state,
+        m.from.language_code,
       );
     }
     while (lines.length) {

@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false, food, tripHelp },
+  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -130,6 +130,19 @@ export async function httpFixture(
         if(result.status!==0) throw Error((result.stderr||"food fixture failed").replaceAll(token,"[hidden]"));
         return result.stdout.trim();
       };
+      if (keepBundle) {
+        const id=sql("SELECT journey FROM public.assistant_bundles").trim();
+        const receipt=()=>sql("SELECT result FROM public.assistant_bundles").trim();
+        const before=receipt();
+        check("--keep",id);
+        check("--kept",id);
+        if (before!==receipt() || sql(`SELECT (SELECT count(*) FROM public.assistant_journey_keeps),
+          (SELECT count(*) FROM public.fnb_orders),
+          (SELECT count(*) FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id WHERE t.name='Next Event'),
+          (SELECT sum(reserved) FROM public.assistant_inventory)`).trim()!=="1|1|1|0") throw Error("combined keep conservation");
+        console.log("PASS combined keep after ride loss, registration and meal preserved once");
+        return;
+      }
       const id=check(food);
       if(!/^[a-f0-9-]{36}$/.test(id))throw Error("food quote");
       const row=sql("SELECT q.id, o.subtotal_vnd, o.guest_seat, o.status FROM public.assistant_fnb_quotes q JOIN public.fnb_orders o ON o.id=q.order_id;").trim();
