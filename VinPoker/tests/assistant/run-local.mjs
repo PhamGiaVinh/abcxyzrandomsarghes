@@ -65,6 +65,18 @@ COMMIT;
     console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
     const { raceJourneys } = await import("./journey-race.mjs");
     await raceJourneys({ sql, port, env, password });
+  } else if (process.argv[2] === "--tour-owner") {
+    const dependency = join(dir, "tour-classifier.sql");
+    run(process.execPath, ["scripts/ops/prepare-tour-revenue-runtime-dependencies.mjs", dependency]);
+    // Source hashes in the revenue migrations require repository LF line endings.
+    const revenue = readFileSync(join(root, "tests/assistant/tour-owner.pg17.sql"), "utf8")
+      .replace(/^\\i (supabase\/migrations\/\w+\.sql)\r?$/gm, (_, file) =>
+        readFileSync(join(root, file), "utf8").replaceAll("\r", ""));
+    console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql
+` + revenue + "\n" + readFileSync(dependency, "utf8") + String.raw`
+\i supabase/migrations/20261029102508_tour_revenue_buy_state_read_v1.sql
+RESET ROLE;
+\i tests/assistant/tour-owner-check.pg17.sql`));
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
   } else if (process.argv[2] === "--journey-help-http") {
