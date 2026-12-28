@@ -16,6 +16,21 @@ function wrapper(){const client=new QueryClient({defaultOptions:{queries:{retry:
  return({children}:{children:ReactNode})=>createElement(QueryClientProvider,{client},children);}
 beforeEach(()=>{f.rpc.mockReset();f.actor='actor';f.source='live';f.session={access_token:'staff-session-old'};f.rpc.mockResolvedValue({data:payload,error:null});});
 describe('staff self salary read integrity',()=>{
+ it('masks the prior salary while a resumed tab awaits verification',async()=>{
+  const h=renderHook(()=>useStaffSalary(profile),{wrapper:wrapper()});
+  await waitFor(()=>expect(h.result.current.salary).not.toBeNull());
+  let finish!:()=>void;
+  f.rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=()=>resolve({data:payload,error:null});}));
+  try {
+   act(()=>focusManager.setFocused(false));
+   expect(h.result.current.salary).toBeNull();
+   act(()=>focusManager.setFocused(true));
+   await waitFor(()=>expect(f.rpc).toHaveBeenCalledTimes(2));
+   expect(h.result.current.salary).toBeNull();
+   await act(async()=>finish());
+   await waitFor(()=>expect(h.result.current.salary).not.toBeNull());
+  } finally { h.unmount(); focusManager.setFocused(undefined); }
+ });
  it('reads the latest payment when returning to a recently hidden salary tab',async()=>{
   f.rpc.mockResolvedValueOnce({data:{...payload,accrued_minutes:60,balance_vnd:50000},error:null});
   const h=renderHook(()=>useStaffSalary(profile),{wrapper:wrapper()});

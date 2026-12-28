@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { focusManager, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { useAuth } from "@/hooks/useAuth";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
@@ -83,5 +84,12 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     },
   });
 
-  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: canRead && !authLoading && !q.isError ? q.data ?? null : null };
+  // Keep the previous amount masked until the self-scoped read succeeds again.
+  const [hiddenAt, setHiddenAt] = useState(0);
+  useEffect(() => focusManager.subscribe(focused => {
+    if (!focused) setHiddenAt(Date.now());
+  }), []);
+  const awaitingVerification = source === "live" && hiddenAt > 0 &&
+    (!focusManager.isFocused() || q.dataUpdatedAt <= hiddenAt || q.fetchStatus !== "idle");
+  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: !awaitingVerification && canRead && !authLoading && !q.isError ? q.data ?? null : null };
 }
