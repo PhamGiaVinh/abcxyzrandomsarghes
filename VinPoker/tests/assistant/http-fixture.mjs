@@ -116,6 +116,7 @@ export async function httpFixture(
         if(r.status!==0) throw Error((r.stderr||"handoff failed").replaceAll(token,"[hidden]").replaceAll(player,"[hidden]"));
       }
       check();
+      if(sql("SELECT count(*) FROM public.assistant_journey_keeps k JOIN public.assistant_journeys j ON j.id=k.journey WHERE j.request_id=99 AND j.result->>'status'='PARTIALLY_CONFIRMED' AND k.offer='112:2110'").trim()!=="1") throw Error("keep receipt");
       const ticket=sql("SELECT id FROM public.assistant_support_cases WHERE bot_id=112").trim();
       if(!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("expected one ticket");
       const orders=sql("SELECT value->>'id' FROM public.assistant_journeys, lateral jsonb_array_elements(result->'orders') WHERE request_id=99 ORDER BY value->>'kind'").trim().split(/\r?\n/);

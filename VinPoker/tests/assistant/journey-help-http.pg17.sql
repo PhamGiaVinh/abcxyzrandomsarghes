@@ -76,3 +76,23 @@ BEGIN
  THEN RAISE EXCEPTION 'new reply suppressed'; END IF;
 END $$;
 SELECT 'PASS separate relinked journey transcripts, consent replay, new staff claim';
+
+\i supabase/migrations/20270129000045_assistant_arrivals.sql
+\i supabase/migrations/20270129000049_assistant_service_cancellations.sql
+\i supabase/migrations/20270129000052_assistant_keep_journey.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; j uuid; ts bigint:=floor(extract(epoch FROM now()));
+BEGIN
+ SELECT id INTO STRICT j FROM public.assistant_journeys WHERE request_id=99;
+ IF has_function_privilege('authenticated','public.assistant_keep_journey(uuid,bigint,bigint,uuid,bigint,bigint,bigint,bigint,text)','EXECUTE')
+ OR has_table_privilege('service_role','public.assistant_journey_keeps','INSERT')
+ THEN RAISE EXCEPTION 'keep permissions'; END IF;
+ INSERT INTO public.assistant_service_cancellations(order_id,journey) VALUES(gen_random_uuid(),j);
+ IF public.assistant_keep_journey(a,112,81,j,11,12,13,ts,'vi') THEN RAISE EXCEPTION 'pending cancellation'; END IF;
+ UPDATE public.assistant_service_cancellations SET state='DECLINED',decided_by=gen_random_uuid(),decided_at=now() WHERE journey=j;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_keep_journey(gen_random_uuid(),112,81,j,11,12,13,ts,'vi')
+ OR public.assistant_keep_journey(a,112,82,j,11,12,13,ts,'vi')
+ OR public.assistant_keep_journey(a,112,81,j,11,12,13,ts-400,'vi')
+ THEN RAISE EXCEPTION 'keep binding or expiry'; END IF;
+END $$;

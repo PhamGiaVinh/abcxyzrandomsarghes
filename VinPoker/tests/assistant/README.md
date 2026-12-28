@@ -543,3 +543,8 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 - Local PostgreSQL 17 + PostgREST, synthetic JWT and intercepted grammY, run-local.mjs --booking-owner-http. Runs D:/wt/vp-ai-deno-cache/vp-ai-00-ywReRL and vp-ai-00-mi5dny. Final run passed including second club exclusion and missing receipt suppression.
 - Revision 4 retains prior snapshots and booking attribution. Checked opening queue, requests, approvals, declines, closing queue at 06:00, released room nights and rides. Private Telegram reports aggregates only.
 - OwnerSupportDay Vitest 7 passed, assistant-owner typecheck passed, Deno ownerRuntime 1 passed and localOwnerHttp checked. No production, real delivery, device UAT or independent financial clearance verification.
+
+### VP-AI-05 | Keep partial bookings (base 2e4489b03, migration 52)
+- /tripkeep records an explicit choice against the original partial receipt without retrying, cancelling or opening a case. /triphelp remains separately available. Five-minute confirmation window.
+- run-local.mjs --journey-help-http passed at D:/wt/vp-ai-deno-cache/vp-ai-00-LMrHok after including arrivals migration 45 required by 49. PG17, local PostgREST, synthetic credentials, intercepted grammY. Checked wrong club/chat, expiry, pending cancellation, grants, concurrent clicks producing one decision, subsequent help and staff reply after restart.
+- Deno journeyHelp_test.ts passed and localJourneyHelp.ts typechecked. No live delivery, production DB, device or six-language UAT. Bundle-specific keep path still needs runtime coverage.

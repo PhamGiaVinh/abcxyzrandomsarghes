@@ -60,13 +60,14 @@ if (!ticket) {
   const message = { from, chat, date, message_id: 101, text: "/journey " + id };
   await send(2101, { message });
   if (!text.includes("/triphelp " + id)) throw Error("missing help");
-  await send(2102, {
-    message: { ...message, message_id: 102, text: "/triphelp " + id },
+  if (!text.includes("/tripkeep " + id)) throw Error("missing keep option");
+  await send(2110, {
+    message: { ...message, message_id: 103, text: "/tripkeep " + id },
   });
-  const action = {
+  const keep = {
     callback_query: {
       from,
-      id: "fixture",
+      id: "keep",
       data: rows[0][0].callback_data,
       message: {
         chat,
@@ -78,7 +79,27 @@ if (!ticket) {
       },
     },
   };
-  await Promise.all([send(2103, action), send(2104, action)]);
+  await Promise.all([send(2111, keep), send(2112, keep)]);
+  if (!text.includes("ghi nh\u1eadn")) throw Error("keep not acknowledged");
+  await send(2113, {
+    message: { ...message, message_id: 102, text: "/triphelp " + id },
+  });
+  const action = {
+    callback_query: {
+      from,
+      id: "fixture",
+      data: rows[0][0].callback_data,
+      message: {
+        chat,
+        date,
+        message_id: 502,
+        text,
+        from: { id: 112, is_bot: true },
+        reply_markup: { inline_keyboard: rows },
+      },
+    },
+  };
+  await Promise.all([send(2114, action), send(2115, action)]);
   if (
     await app.dispatchOne() !== "accepted" ||
     await app.dispatchOne() !== "empty"

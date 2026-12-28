@@ -38,10 +38,43 @@ const copy = {
     "请核实行程号或联系俱乐部。",
   ],
 };
+const keepCopy = {
+  vi: [
+    "Giữ các đơn đã xác nhận và không thử lại các mục còn thiếu? Yêu cầu hỗ trợ đã gửi vẫn được giữ.",
+    "Giữ đơn",
+    "Đã ghi nhận lựa chọn giữ đơn.",
+  ],
+  en: [
+    "Keep confirmed orders without retrying missing items? Existing support requests stay open.",
+    "Keep orders",
+    "Choice recorded.",
+  ],
+  ja: [
+    "確定分を保持し、未確定分は再試行しませんか？既存の問い合わせは継続します。",
+    "保持する",
+    "選択を記録しました。",
+  ],
+  ko: [
+    "확정된 주문을 유지하고 미확정 항목은 재시도하지 않을까요? 기존 문의는 유지됩니다.",
+    "주문 유지",
+    "선택이 기록되었습니다.",
+  ],
+  th: [
+    "เก็บรายการที่ยืนยันแล้วโดยไม่ลองจองรายการที่เหลืออีกครั้งหรือไม่ คำขอความช่วยเหลือเดิมยังคงอยู่",
+    "เก็บรายการ",
+    "บันทึกตัวเลือกแล้ว",
+  ],
+  "zh-CN": [
+    "保留已确认订单且不重试其余项目？已有的客服请求将保留。",
+    "保留订单",
+    "已记录选择。",
+  ],
+};
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 export function helpLink(status: unknown, id: string) {
   return status === "PARTIALLY_CONFIRMED" || status === "NEEDS_REVIEW"
-    ? "\n/triphelp " + id
+    ? "\n/triphelp " + id +
+      (status === "PARTIALLY_CONFIRMED" ? "\n/tripkeep " + id : "")
     : "";
 }
 export function bindJourneyHelp(
@@ -52,7 +85,8 @@ export function bindJourneyHelp(
 ) {
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message, [cmd, id, ...extra] = m.text.trim().split(/\s+/);
-    if (cmd.toLowerCase() !== "/triphelp") return next();
+    const keep = cmd.toLowerCase() === "/tripkeep";
+    if (!keep && cmd.toLowerCase() !== "/triphelp") return next();
     if (
       !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
       m.from.is_bot !== false || m.forward_origin ||
@@ -63,19 +97,22 @@ export function bindJourneyHelp(
       await ctx.reply(c[3], { protect_content: true });
       return;
     }
-    await ctx.reply(c[0] + "\n" + id, {
+    const labels = keep ? keepCopy[language(m.from.language_code || "vi")] : c;
+    await ctx.reply(labels[0] + "\n" + id, {
       protect_content: true,
       reply_markup: {
         inline_keyboard: [[{
-          text: c[1],
-          callback_data: "trip:" + ctx.update.update_id + ":" + id,
+          text: labels[1],
+          callback_data: (keep ? "keep:" : "trip:") + ctx.update.update_id +
+            ":" + id,
         }]],
       },
     });
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
-    if (!q.data.startsWith("trip:")) return next();
+    const keep = q.data.startsWith("keep:");
+    if (!keep && !q.data.startsWith("trip:")) return next();
     const [, offer, id, ...extra] = q.data.split(":");
     if (
       !enabled() || !m || m.chat.type !== "private" ||
@@ -88,33 +125,43 @@ export function bindJourneyHelp(
       )
     ) return;
     const locale = language(q.from.language_code || "vi"), c = copy[locale];
-    if (!Object.values(copy).some((v) => m.text === v[0] + "\n" + id)) return;
+    if (
+      !Object.values(keep ? keepCopy : copy).some((v) =>
+        m.text === v[0] + "\n" + id
+      )
+    ) return;
+    const receipt = keep ? keepCopy[locale][2] : c[2];
     let accepted = false;
     try {
-      const r = await request("/rest/v1/rpc/assistant_request_journey_help", {
-        method: "POST",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          p_club: club,
-          p_bot: bot.botInfo.id,
-          p_chat: m.chat.id,
-          p_journey: id,
-          p_offer: Number(offer),
-          p_update: ctx.update.update_id,
-          p_message: m.message_id,
-          p_sent: m.date,
-          p_locale: locale,
-        }),
-      });
+      const r = await request(
+        keep
+          ? "/rest/v1/rpc/assistant_keep_journey"
+          : "/rest/v1/rpc/assistant_request_journey_help",
+        {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: club,
+            p_bot: bot.botInfo.id,
+            p_chat: m.chat.id,
+            p_journey: id,
+            p_offer: Number(offer),
+            p_update: ctx.update.update_id,
+            p_message: m.message_id,
+            p_sent: m.date,
+            p_locale: locale,
+          }),
+        },
+      );
       accepted = r.ok && await r.json() === true;
     } catch { /* do not claim success after lost response */ }
     await ctx.answerCallbackQuery({
-      text: accepted ? c[2] : c[3],
+      text: accepted ? receipt : c[3],
       show_alert: !accepted,
     }).catch(() => undefined);
     if (accepted) {
-      await ctx.editMessageText(c[2] + "\n" + id, {
+      await ctx.editMessageText(receipt + "\n" + id, {
         reply_markup: { inline_keyboard: [] },
       }).catch(() => undefined);
     }
