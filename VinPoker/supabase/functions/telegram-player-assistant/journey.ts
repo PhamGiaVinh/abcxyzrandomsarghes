@@ -87,7 +87,10 @@ export function receipt(value: unknown, id: string, code: string) {
       booked++;
     } else if (o.status !== "NEEDS_REVIEW") return [c[5]];
     lines.push(
-      o.label + " · " + c[o.status === "CONFIRMED" ? 2 : 3] + "\n" + o.id,
+      o.label + " · " + c[o.status === "CONFIRMED" ? 2 : 3] + "\n" + o.id +
+        (o.kind === "ride" && o.status === "CONFIRMED"
+          ? "\n/arrival " + o.id
+          : ""),
     );
   }
   const status = booked === 0

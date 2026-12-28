@@ -85,3 +85,25 @@ it("adds the next night to the same room without copying reserved units", async 
     }),
   );
 });
+it("shows player ETA conflicts only for the selected pickup and clears stale data", async () => {
+  const pickup = { ...slot, kind: "ride", label: "Airport" };
+  const entry = {
+    slot: slot.id, club_id: "a", ride: crypto.randomUUID(), flight: "VN123",
+    eta: "2099-01-02T17:15:00+07:00", source: "player", confirmed_at: slot.starts_at,
+    needs_review: true, pickup: slot.starts_at,
+  };
+  rpc.mockResolvedValueOnce({data: [pickup]}).mockResolvedValueOnce({data: [entry]})
+    .mockResolvedValueOnce({data: [{...entry, club_id: "b"}]});
+  render(<Inventory club="a" />);
+  set("Từ ngày (UTC)", "2099-01-01");
+  click("Xem 7 ngày");
+  await screen.findByText("Airport");
+  click("Xem chuyến bay");
+  await screen.findByText("VN123");
+  expect(screen.getByText(/10:15 UTC/)).toBeTruthy();
+  expect(screen.getByText(/Cần liên hệ khách/)).toBeTruthy();
+  expect(rpc).toHaveBeenLastCalledWith("assistant_arrival_list", {p_club:"a",p_slot:slot.id});
+  click("Cập nhật giờ đến");
+  await screen.findByRole("alert");
+  expect(screen.queryByText("VN123")).toBeNull();
+});

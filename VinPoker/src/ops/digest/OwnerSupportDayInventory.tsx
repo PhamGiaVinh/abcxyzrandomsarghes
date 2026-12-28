@@ -180,6 +180,7 @@ function Panel({ club }: { club: string }) {
               <p>
                 Đã đặt {s.reserved}/{s.capacity} · Còn {s.capacity - s.reserved}
               </p>
+              {s.kind === "ride" && s.reserved > 0 && <Arrivals item={s} />}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -319,5 +320,66 @@ function Panel({ club }: { club: string }) {
       </fieldset>
       <p role="status">{busy ? "Đang xử lý…" : notice}</p>
     </section>
+  );
+}
+
+const arrival = z.object({
+  club_id: z.string(),
+  slot: z.string().uuid(),
+  ride: z.string().uuid(),
+  flight: z.string().min(3).max(7),
+  eta: z.string().datetime({ offset: true }),
+  pickup: z.string().datetime({ offset: true }),
+  confirmed_at: z.string().datetime({ offset: true }),
+  source: z.literal("player"),
+  needs_review: z.boolean(),
+});
+
+function Arrivals({ item }: { item: Slot }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [items, setItems] = useState<z.infer<typeof arrival>[]>();
+  async function load() {
+    setBusy(true);
+    setFailed(false);
+    setItems(undefined);
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const result = await supabase.rpc("assistant_arrival_list" as never, {
+        p_club: item.club_id,
+        p_slot: item.id,
+      } as never);
+      const data = arrival.array().parse(result.data);
+      if (result.error || data.some((r) =>
+        r.club_id !== item.club_id || r.slot !== item.id ||
+        Date.parse(r.pickup) !== Date.parse(item.starts_at)
+      )) throw Error();
+      setItems(data);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <button type="button" className={action} disabled={busy} onClick={load}>
+        {busy ? "Đang tải…" : items ? "Cập nhật giờ đến" : "Xem chuyến bay"}
+      </button>
+      {failed && <p role="alert">Không tải được giờ đến.</p>}
+      {items?.length === 0 && <p>Chưa có khách chia sẻ giờ đến.</p>}
+      {items?.map((r) => (
+        <article key={r.ride} className="border-t border-white/10 pt-2 text-sm">
+          <p><strong>{r.flight}</strong> · Dự kiến đến {display(r.eta)}</p>
+          <p>Khách cập nhật lúc {display(r.confirmed_at)}</p>
+          <p className="break-all font-mono text-xs">Đơn xe {r.ride}</p>
+          {r.needs_review && (
+            <p className="font-semibold text-amber-300">
+              Giờ đến trùng hoặc sau giờ xe chạy. Cần liên hệ khách.
+            </p>
+          )}
+        </article>
+      ))}
+    </div>
   );
 }

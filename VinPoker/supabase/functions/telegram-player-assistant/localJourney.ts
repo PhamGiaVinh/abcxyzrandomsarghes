@@ -104,4 +104,28 @@ await send(16, {
   message: { ...message, message_id: 15, text: "/journey " + id },
 });
 if (text !== confirmed.split("\n/journey ")[0]) throw Error("status mismatch");
+const ride = /\/arrival ([a-f0-9-]{36})/.exec(text)?.[1];
+if (!ride) throw Error("ride missing");
+const arrival = "/arrival " + ride + " VN123 ";
+for (const invalid of ["2030-02-30T12:30Z", "2030-01-02T10:00"]) {
+  await send(17, {
+    message: { ...message, message_id: 16, text: arrival + invalid },
+  });
+  if (!text.includes("YYYY-MM-DD")) throw Error("bad date");
+}
+const eta = new Date(Date.now() + 26 * 3600000).toISOString().slice(0, 16) +
+  "Z";
+await send(18, {
+  message: { ...message, message_id: 17, text: arrival + eta },
+});
+if (
+  !text.includes("VN123") || !text.includes("Airport") ||
+  !text.includes("liên hệ CLB")
+) throw Error("arrival preview");
+const consent = click(0);
+consent.callback_query.message.text = text;
+consent.callback_query.message.message_id = 18;
+if (!consent.callback_query.data.startsWith("eta:")) throw Error("consent");
+await Promise.all([send(19, consent), send(20, consent)]);
+if (!text.includes("Đã lưu giờ đến")) throw Error("arrival receipt");
 console.log(id);

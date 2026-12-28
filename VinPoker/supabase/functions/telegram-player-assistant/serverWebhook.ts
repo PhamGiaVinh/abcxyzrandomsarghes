@@ -1,3 +1,4 @@
+import { bindArrival } from "./arrival.ts";
 import { bindJourneyHelp } from "./journeyHelp.ts";
 import { bindBundle } from "./bundle.ts";
 import { bindMenu } from "./menu.ts";
@@ -52,6 +53,12 @@ export function createServerWebhook(
     config.clubId,
     config.menuEnabled ?? (() => false),
     config.foodOrdersEnabled ?? (() => false),
+    request,
+  );
+  bindArrival(
+    config.bot,
+    config.clubId,
+    config.journeyEnabled ?? (() => false),
     request,
   );
   bindJourneyHelp(

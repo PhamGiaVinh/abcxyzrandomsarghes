@@ -473,3 +473,19 @@ replacement quote/confirmation. OUL6n7 lacked migration 26 in this fixture.
 Evidence under D:/wt/vp-ai-deno-cache. Intercepted Telegram, synthetic guest
 writer and isolated Cashier reentry function. Deno bundle/menu tests 4/4.
 No refund, post-confirmation cancellation, real messaging or production DDL.
+
+VP-AI-05 player-reported flight ETA from 634e3b012, migration 20270129000045.
+Use /arrival <ride-order-uuid> VN123 2027-01-18T15:45+07:00 in private
+chat on a future confirmed ride. Confirm sharing within five minutes.
+A new prompt supersedes older buttons. The latest confirmed arrival stays
+visible to the owner under the ride inventory until another is confirmed.
+The route is the booked ride label. No automatic pickup change or partner feed.
+D:/wt/vp-ai-deno-cache/vp-ai-00-giiQOC --journey-http PG17 and PostgREST,
+synthetic owner JWT, intercepted Telegram: invalid date and missing offset,
+wrong actor/club, stale confirmation, updated ETA, two callbacks, owner
+readback, revocation and unchanged inventory. yU7lUn --journey covered
+inventory races. Earlier 5UGqN0 fixture tried to restore multiple links,
+fixed by moving unlink assertions after the ETA checks. Deno journey, booking,
+bundle 3/3 and localJourney type check. OwnerSupportDayInventory 4/4,
+tsconfig.assistant-owner --noEmit. Pending staff delegation, retention
+and removal for flight data, real device UAT and release review.

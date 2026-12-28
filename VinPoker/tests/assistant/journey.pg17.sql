@@ -8,6 +8,7 @@ CREATE TABLE public.assistant_registration_quotes(id uuid PRIMARY KEY);
 CREATE TABLE public.assistant_fnb_quotes(id uuid PRIMARY KEY);
 \i supabase/migrations/20270129000034_assistant_bundle.sql
 \i supabase/migrations/20270129000042_assistant_journey_cancel.sql
+\i supabase/migrations/20270129000045_assistant_arrivals.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -58,7 +59,11 @@ BEGIN
  OR EXISTS(SELECT FROM public.assistant_journeys WHERE id=j AND result IS NOT NULL) THEN RAISE EXCEPTION 'read mutated'; END IF;
  IF public.assistant_journey_confirm(a,411,81,j)->>'status' IS DISTINCT FROM 'EXPIRED'
  OR (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'expired'; END IF;
- UPDATE public.assistant_links SET revoked_at=now() WHERE revoked_at IS NULL;
- IF public.assistant_journey_confirm(a,411,81,j) IS NOT NULL OR public.assistant_journey_status(a,411,81,j) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
 END $$;
+\i tests/assistant/arrival.pg17.sql
 SELECT 'journey passed';
+-- Local PostgREST sets request.jwt.claims. Preserve the SQL-only fixture fallback.
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+ nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$$;

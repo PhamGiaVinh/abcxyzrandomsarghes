@@ -153,6 +153,20 @@ export async function httpFixture(
       const record = sql("SELECT j.id, j.result->>'status', j.result->>'confirmed_total', (SELECT sum(reserved) FROM public.assistant_inventory) FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12 AND j.result->>'status'='CONFIRMED';").trim();
       if (record !== result.stdout.trim() + "|CONFIRMED|1081|6") throw Error("journey reconciliation");
       if(sql("SELECT count(*) FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12 AND j.result->>'status'='CANCELLED';").trim()!=="1") throw Error("cancel reconciliation");
+      if(sql("SELECT count(*) FROM public.assistant_arrivals a JOIN public.assistant_journeys j ON j.id=a.journey JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12 AND a.confirmed_at IS NOT NULL AND a.flight='VN123';").trim()!=="1")throw Error("arrival duplicate");
+      const [slot,ride,eta]=sql("SELECT slot,ride,extract(epoch FROM eta) FROM public.assistant_arrivals WHERE journey='"+result.stdout.trim()+"' AND confirmed_at IS NOT NULL;").trim().split("|");
+      const club="92000000-0000-4000-8000-000000000001";
+      const response=await fetch("http://127.0.0.1:56484/rpc/assistant_arrival_list",{
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+player},
+        body:JSON.stringify({p_club:club,p_slot:slot}),redirect:"error"
+      });
+      if(!response.ok)throw Error("owner pickup list "+response.status);
+      const arrivals=await response.json();
+      const match=arrivals.filter(r=>r.ride===ride);
+      if(match.length!==1 || match[0].slot!==slot || match[0].club_id!==club ||
+         Date.parse(match[0].eta)!==Number(eta)*1000 || match[0].route!=="Airport" ||
+         match[0].source!=="player" || match[0].needs_review!==true) throw Error("arrival mismatch");
+      console.log("PASS owner pickup list matches confirmed Telegram arrival and flags delay");
       console.log("PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST");
       return;
     }

@@ -1,0 +1,148 @@
+import type { Bot } from "grammy";
+import { language } from "./publicKnowledge.ts";
+
+const copy = {
+  vi: [
+    "Chia sẻ với CLB",
+    "Đã lưu giờ đến. Lịch xe giữ nguyên.",
+    "Kiểm tra lại mã đơn xe và giờ đến.",
+    "Giờ đến từ giờ xe chạy trở đi. Hãy liên hệ CLB.",
+  ],
+  en: [
+    "Share with club",
+    "Arrival saved. Pickup unchanged.",
+    "Check ride ID and arrival time.",
+    "Arrival at or after pickup. Contact the club.",
+  ],
+  ja: [
+    "クラブに共有",
+    "到着予定を保存しました。送迎時刻は変更されません。",
+    "送迎番号と到着時刻を確認してください。",
+    "到着は送迎時刻以降です。クラブにご連絡ください。",
+  ],
+  ko: [
+    "클럽과 공유",
+    "도착 예정 시간을 저장했습니다. 픽업 시간은 그대로입니다.",
+    "차량 예약 번호와 도착 시간을 확인하세요.",
+    "도착 시간이 픽업 시간과 같거나 늦습니다. 클럽에 문의하세요.",
+  ],
+  th: [
+    "แชร์กับคลับ",
+    "บันทึกเวลาถึงแล้ว เวลารถรับไม่เปลี่ยน",
+    "ตรวจสอบรหัสรถและเวลาถึง",
+    "ถึงพร้อมหรือหลังเวลารถรับ โปรดติดต่อคลับ",
+  ],
+  "zh-CN": [
+    "分享给俱乐部",
+    "到达时间已保存，接送时间不变。",
+    "请检查接送订单号和到达时间。",
+    "到达时间等于或晚于接送时间，请联系俱乐部。",
+  ],
+};
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+function validDate(s: string) {
+  if (
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(Z|[+-]\d\d:\d\d)$/.test(s) ||
+    !Number.isFinite(Date.parse(s))
+  ) return false;
+  const local = s.slice(0, 16);
+  return new Date(local + "Z").toISOString().slice(0, 16) === local;
+}
+export function bindArrival(
+  bot: Bot,
+  club: string,
+  enabled: () => boolean,
+  request: (path: string, init: RequestInit) => Promise<Response>,
+) {
+  async function rpc(op: string, chat: number, args: object) {
+    if (!enabled()) return null;
+    try {
+      const r = await request("/rest/v1/rpc/assistant_arrival_" + op, {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: club,
+          p_bot: bot.botInfo.id,
+          p_chat: chat,
+          ...args,
+        }),
+      });
+      return r.ok ? await r.json() : null;
+    } catch {
+      return null;
+    }
+  }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message;
+    const [cmd, id, raw, eta, ...rest] = m.text.trim().split(/\s+/);
+    if (cmd.toLowerCase() !== "/arrival") return next();
+    if (
+      !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
+      m.from.is_bot !== false || m.forward_origin
+    ) return;
+    const c = copy[language(m.from.language_code || "vi")],
+      flight = raw?.toUpperCase();
+    const v = uuid.test(id) &&
+        /^(?=[A-Z0-9]{0,1}[A-Z])[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(flight) &&
+        validDate(eta) && !rest.length
+      ? await rpc("preview", m.chat.id, {
+        p_ride: id,
+        p_request: m.message_id,
+        p_sent: m.date,
+        p_flight: flight,
+        p_eta: eta,
+      })
+      : null;
+    if (
+      !v || !uuid.test(v.id) || v.ride !== id || v.flight !== flight ||
+      Date.parse(v.eta) !== Date.parse(eta) ||
+      !Number.isFinite(Date.parse(v.pickup)) || typeof v.route !== "string" ||
+      /[\r\n]/.test(v.route)
+    ) {
+      await ctx.reply(
+        c[2] + "\n/arrival " + (uuid.test(id) ? id : "<ID>") +
+          " VN123 YYYY-MM-DDTHH:mm+07:00",
+        { protect_content: true },
+      );
+      return;
+    }
+    const late = Date.parse(eta) >= Date.parse(v.pickup);
+    await ctx.reply(
+      [
+        "✈ " + flight + " · " + eta,
+        "🚐 " + v.route + " · " + new Date(v.pickup).toISOString(),
+        id,
+        ...(late ? [c[3]] : []),
+      ].join("\n"),
+      {
+        protect_content: true,
+        reply_markup: {
+          inline_keyboard: [[{ text: c[0], callback_data: "eta:" + v.id }]],
+        },
+      },
+    );
+  });
+  bot.on("callback_query:data", async (ctx, next) => {
+    const q = ctx.callbackQuery, m = q.message;
+    if (!q.data.startsWith("eta:")) return next();
+    const id = q.data.slice(4);
+    if (
+      !enabled() || !uuid.test(id) || !m || m.chat.type !== "private" ||
+      m.chat.id !== q.from.id || q.from.is_bot !== false ||
+      m.from?.id !== bot.botInfo.id ||
+      !m.reply_markup?.inline_keyboard.flat().some((b) =>
+        "callback_data" in b && b.callback_data === q.data
+      )
+    ) return;
+    const c = copy[language(q.from.language_code || "vi")];
+    const ok = await rpc("confirm", m.chat.id, { p_id: id }) === true;
+    await ctx.answerCallbackQuery({ text: ok ? c[1] : c[2], show_alert: !ok })
+      .catch(() => undefined);
+    if (ok) {
+      await ctx.editMessageText(m.text + "\n" + c[1], {
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => undefined);
+    }
+  });
+}
