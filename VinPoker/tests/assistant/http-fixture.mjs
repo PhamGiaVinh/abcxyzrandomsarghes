@@ -69,20 +69,23 @@ export async function httpFixture({ root, password, port, sql }) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
-    const result = spawnSync("deno", [
-      "run",
-      "--cached-only",
-      "--frozen",
-      "--allow-env",
-      "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-      "localHttp.ts",
-    ], {
-      cwd: join(root, "supabase/functions/telegram-player-assistant"),
-      windowsHide: true,
-      timeout: 30000,
-      env: { ...env, FIXTURE_TOKEN: token },
-      encoding: "utf8",
-    });
+    const runWebhook = (...args) =>
+      spawnSync("deno", [
+        "run",
+        "--cached-only",
+        "--frozen",
+        "--allow-env",
+        "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
+        "localHttp.ts",
+        ...args,
+      ], {
+        cwd: join(root, "supabase/functions/telegram-player-assistant"),
+        windowsHide: true,
+        timeout: 30000,
+        env: { ...env, FIXTURE_TOKEN: token },
+        encoding: "utf8",
+      });
+    const result = runWebhook();
     if (result.status !== 0) {
       throw Error(
         (result.stderr || "Deno failed").replaceAll(token, "[hidden]"),
@@ -107,6 +110,31 @@ export async function httpFixture({ root, password, port, sql }) {
         "SELECT offer_key,decision_key,state FROM public.assistant_support_cases;",
       ).trim() !== "221:5|221:6|waiting"
     ) throw Error("support ticket mismatch");
+
+    const ticket = sql(
+      "SELECT id FROM public.assistant_support_cases WHERE decision_key='221:6';",
+    ).trim();
+    if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("missing case");
+    const owner =
+      "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001'; ";
+    const scope = "'92000000-0000-4000-8000-000000000002','" + ticket + "'";
+    sql(owner + "SELECT public.assistant_case_action(" + scope + ",'take');");
+    const assigned = runWebhook("--assigned");
+    if (assigned.status !== 0) {
+      throw Error(
+        (assigned.stderr || "assignment failed").replaceAll(token, "[hidden]"),
+      );
+    }
+    const messages = JSON.parse(
+      sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
+    );
+    if (
+      messages.length !== 1 || messages[0].text !== "Start?" ||
+      sql("SELECT count(*) FROM public.assistant_replies;").trim() !== "10"
+    ) throw Error("delivery routing mismatch");
+    console.log(
+      "PASS staff received one private follow-up and no bot response",
+    );
     console.log(result.stdout.trim(), "and reconciled receipts");
   } finally {
     server.kill();

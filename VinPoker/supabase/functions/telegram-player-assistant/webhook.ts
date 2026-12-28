@@ -23,6 +23,7 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  routeInbound?: (key: string, chat: number, text: string) => Promise<boolean>;
   decideSupport?: (
     choice: {
       key: string;
@@ -63,12 +64,13 @@ export function createCustomerWebhook(config: Config) {
       typeof text !== "string" ||
       !text.trim() || text.length > 4096 || ctx.message.forward_origin
     ) return;
+    const key = String(ctx.me.id) + ":" + ctx.update.update_id;
+    if (await config.routeInbound?.(key, chat.id, text)) return;
     const parent = ctx.message.reply_to_message;
     const locale = language(
       typeof from.language_code === "string" ? from.language_code : "vi",
     );
     const accept = supportChoice(text, locale);
-    const key = String(ctx.me.id) + ":" + ctx.update.update_id;
     if (
       config.decideSupport && accept !== undefined &&
       Number.isSafeInteger(ctx.message.message_id) &&

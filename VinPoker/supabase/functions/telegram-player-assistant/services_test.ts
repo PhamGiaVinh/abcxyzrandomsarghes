@@ -124,6 +124,9 @@ for (
         secret: "fixture",
         now: () => 100,
       }, (path, init) => {
+        if (path.endsWith("assistant_route_inbound")) {
+          return Promise.resolve(Response.json(false));
+        }
         if (path.endsWith("pending_question")) {
           return Promise.resolve(Response.json(null));
         }

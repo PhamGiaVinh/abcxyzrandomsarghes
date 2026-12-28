@@ -12,6 +12,7 @@ export function createServerWebhook(
     | "readContext"
     | "readPending"
     | "decideSupport"
+    | "routeInbound"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -22,6 +23,23 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    async routeInbound(key, chat, text) {
+      const response = await request("/rest/v1/rpc/assistant_route_inbound", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: config.clubId,
+          p_key: key,
+          p_chat: chat,
+          p_text: text,
+        }),
+      });
+      if (!response.ok) throw Error("route unavailable");
+      const routed = await response.json();
+      if (typeof routed !== "boolean") throw Error("invalid route");
+      return routed;
+    },
     async decideSupport({ key, chat, message, parent, locale, accept }) {
       const response = await request(
         "/rest/v1/rpc/assistant_support_decision",

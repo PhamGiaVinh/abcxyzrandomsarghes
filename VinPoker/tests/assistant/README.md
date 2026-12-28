@@ -149,3 +149,26 @@ and waiting case atomically. Replays preserve the first outcome. A declined
 offer never opens a case. Neither decision authorizes a booking or payment.
 The HTTP test now reconciles 10 replies and one waiting case. Staff assignment,
 staff notifications and actual handoff are separate work in phase 02.
+
+## VP-AI-02 support handoff
+
+Run `node tests/assistant/run-local.mjs --handoff` for the isolated PG17
+handoff test. It uses the dispatch baseline plus two authenticated actors,
+including overlapping psql transactions. The --http test also takes the
+waiting case and delivers a duplicate private follow-up through PostgREST.
+Both Telegram sends and local auth identities remain synthetic.
+
+For the test policy only, an approved club owner can delegate inbox access
+to an existing club cashier. Cashier membership alone grants no inbox access.
+The list contains a case ID, timestamps, state, locale and source references.
+Only the current assignee can read post-take inbound text. Revoking access
+does not silently hand the chat back to AI. The owner can return it to the
+waiting queue or close it. Take is blocked while a bot reply is sending.
+A bot job still queued at takeover is suppressed when claimed. An assigned
+inbound message is recorded once, including after replay following closure.
+A failed route check retries rather than sending customer text to a model.
+No Chatwoot sync or production transport is enabled.
+
+Open work includes staff outbound replies, inbox UI, pre-assignment summary,
+payload retention/deletion and resolving intake that overlaps the transition
+between routing and bot enqueue. This test does not certify those cases.

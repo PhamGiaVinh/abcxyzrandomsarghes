@@ -9,6 +9,7 @@ if (!token) throw Error("isolated fixture required");
 
 const sent: string[] = [];
 for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
+  if (Deno.args.includes("--assigned") && i === 0) continue;
   const clubId = "92000000-0000-4000-8000-00000000000" + (i + 1);
   const bot = new Bot("offline", {
     botInfo: {
@@ -65,6 +66,29 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         }),
       });
     };
+    if (Deno.args.includes("--assigned")) {
+      enabled = true;
+      const incoming = update();
+      const body = await incoming.json();
+      body.message.text = "Start?";
+      body.update_id = 7;
+      body.message.message_id = 32;
+      for (let n = 0; n < 2; n++) {
+        const response = await webhook(
+          new Request(endpoint, {
+            method: "POST",
+            headers: incoming.headers,
+            body: JSON.stringify(body),
+          }),
+        );
+        if (!response.ok) throw Error("assigned message failed");
+      }
+      if (await worker.dispatchOne() !== "empty" || sent.length) {
+        throw Error("bot spoke during assignment");
+      }
+      console.log("PASS assigned inbound, retry and silent AI");
+      continue;
+    }
     if (
       (await webhook(update())).status !== 503 ||
       await worker.dispatchOne() !== "disabled"

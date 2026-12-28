@@ -23,6 +23,9 @@ Deno.test("server uses scoped RPC twice and live schedule reader before enqueue"
     secret: "fixture",
     now: () => 100,
   }, (path, init) => {
+    if (path.endsWith("assistant_route_inbound")) {
+      return Promise.resolve(Response.json(false));
+    }
     paths.push(path);
     if (path === "/rest/v1/rpc/assistant_queue_reply") {
       const body = JSON.parse(String(init.body));
@@ -80,4 +83,60 @@ Deno.test("server uses scoped RPC twice and live schedule reader before enqueue"
   if (!res.ok || reply !== "x" || paths.length !== 4) {
     throw Error("server reply");
   }
+});
+
+Deno.test("assigned cases never reach FAQ or classifier and route failures retry", async () => {
+  const bot = new Bot("offline", {
+    botInfo: {
+      id: 11,
+      is_bot: true,
+      first_name: "Test",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  let calls = 0;
+  const handle = createServerWebhook(
+    { bot, clubId: "A", secret: "fixture" },
+    (path, init) => {
+      if (!path.endsWith("assistant_route_inbound")) {
+        throw Error(
+          "unexpected lookup",
+        );
+      }
+      const data = JSON.parse(String(init.body));
+      if (
+        data.p_key !== "11:8" || data.p_chat !== 77 || data.p_club !== "A" ||
+        data.p_text !== "Yes"
+      ) throw Error("wrong scope");
+      calls++;
+      return Promise.resolve(
+        calls === 1 ? new Response(null, { status: 503 }) : Response.json(true),
+      );
+    },
+  );
+  const send = () =>
+    handle(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+        body: JSON.stringify({
+          update_id: 8,
+          message: {
+            message_id: 12,
+            chat: { type: "private", id: 77 },
+            from: { id: 77, is_bot: false, language_code: "en" },
+            text: "Yes",
+          },
+        }),
+      }),
+    );
+  if (
+    (await send()).status !== 503 || (await send()).status !== 204 ||
+    calls !== 2
+  ) throw Error("route not exclusive");
 });

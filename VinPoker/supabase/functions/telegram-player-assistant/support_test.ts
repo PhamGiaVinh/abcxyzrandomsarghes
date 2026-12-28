@@ -38,6 +38,9 @@ for (const [group, [locale, ...answers]] of cases.entries()) {
       const handle = createServerWebhook(
         { bot, clubId: "A", secret: "demo" },
         (path, init) => {
+          if (path.endsWith("assistant_route_inbound")) {
+            return Promise.resolve(Response.json(false));
+          }
           calls.push({ path, data: JSON.parse(String(init.body)) });
           if (path.endsWith("read_faq")) {
             return Promise.resolve(Response.json([]));

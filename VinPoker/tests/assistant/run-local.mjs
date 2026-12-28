@@ -39,7 +39,39 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--http") {
+  if (process.argv[2] === "--handoff") {
+    console.log(sql(String.raw`\i tests/assistant/handoff.pg17.sql`));
+    const ticket = sql("SELECT id FROM public.assistant_support_cases WHERE decision_key='422:2';").trim();
+    if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("no race fixture");
+    const staff = "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000002'; ";
+    const owner = "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001'; ";
+    const take = "public.assistant_case_action('92000000-0000-4000-8000-000000000001','" + ticket + "','take')";
+    const second = owner + "SET lock_timeout='250ms'; DO $$ BEGIN PERFORM " + take +
+      "; RAISE EXCEPTION 'concurrent takeover'; EXCEPTION WHEN lock_not_available THEN NULL; END $$;";
+    const worker = spawn("psql", [
+      "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
+      "-U", "vp_fixture", "-d", "vp_ai_00",
+    ], { cwd: root, windowsHide: true, env: { ...env, PGPASSWORD: password }, timeout: 15000 });
+    const done = new Promise((resolve, reject) => {
+      worker.on("error", reject);
+      worker.on("close", resolve);
+    });
+    try {
+      const { once } = await import("node:events");
+      const started = once(worker.stdout, "data");
+      worker.stdin.write("BEGIN; " + staff + "DO $$ BEGIN PERFORM " + take + "; END $$; SELECT 'assigned';\n");
+      const [chunk] = await Promise.race([started, done.then(() => { throw Error("staff claim failed"); })]);
+      if (String(chunk).trim() !== "assigned") throw Error("missing assignment");
+      sql(second);
+    } finally {
+      worker.stdin.end("COMMIT;\n");
+      if (await done !== 0) throw Error("assignment commit failed");
+    }
+    sql(second);
+    if (sql("SELECT count(*) FROM public.assistant_case_events WHERE case_id='" + ticket +
+      "' AND action='take';").trim() !== "1") throw Error("assignment events");
+    console.log("PASS competing owner and staff take, one committed assignment");
+  } else if (process.argv[2] === "--http") {
     console.log(sql(String.raw`\i tests/assistant/http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql});
