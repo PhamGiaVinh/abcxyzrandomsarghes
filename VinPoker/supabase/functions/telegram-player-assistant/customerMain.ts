@@ -158,7 +158,7 @@ if (import.meta.main) {
       }, service.handle);
       const shutdown = () => stop.abort();
       const signals: Deno.Signal[] = Deno.build.os === "windows"
-        ? ["SIGINT"]
+        ? ["SIGINT", "SIGBREAK"]
         : ["SIGINT", "SIGTERM"];
       for (const signal of signals) Deno.addSignalListener(signal, shutdown);
       const workers = service.run(stop.signal);
