@@ -1681,3 +1681,13 @@ Parent e25de3fdb. Deno check --frozen localJourney.ts and PG17 --journey-http vp
 
 ### VP-AI-05 — Stop outbound messages during journey handoff
 Parent 3bc179b98. Deno journeyHelp_test.ts reproduced a callback answer and edit after disable. Added checks after keep preview, keep/help RPC and callback acknowledgement. Frozen Deno suite and localJourneyHelp.ts check passed. PG17 --journey-help-http vp-ai-00-oDApqc passed with feature disabled after acknowledgement and re-enabled before two concurrent retries. Single support case, one acknowledgement in outbox, only the unresolved ride shared with staff, one reply after worker restart. Synthetic Telegram and local PostgREST. Does not recall requests already sent or prove live delivery.
+
+### VP-AI-05 — Stop flight and cancellation messaging mid-request
+Parent a3dea35b3. Nine of twelve serviceStop tests failed before the change.
+After the fix all 16 Deno cases across serviceStop, journey, booking and
+journeyHelp passed with simulated dependencies. Check the switch again after
+server calls and callback acknowledgement. Preserve completed writes.
+PG17 + PostgREST --journey-http passed in D:/wt/vp-ai-deno-cache/vp-ai-00-K8YruP.
+Simulated Telegram stopped after withdrawal acknowledgement with zero late
+edits. Two concurrent retries after reactivation returned the withdrawal result.
+Cancellation interruption tested with mock RPC. No production or live Telegram UAT.

@@ -139,6 +139,7 @@ export function bindArrival(
         p_eta: eta,
       })
       : null;
+    if (!enabled()) return;
     if (
       !v || !uuid.test(v.id) || v.ride !== id || v.flight !== flight ||
       Date.parse(v.eta) !== Date.parse(eta) ||
@@ -201,9 +202,10 @@ export function bindArrival(
         p_sent: m.date,
       }) === true;
       const w = withdrawal[language(q.from.language_code || "vi")];
+      if (!enabled()) return;
       await ctx.answerCallbackQuery({ text: ok ? w[2] : c[2], show_alert: !ok })
         .catch(() => undefined);
-      if (ok) {
+      if (ok && enabled()) {
         await ctx.editMessageText(w[2] + "\n" + id, {
           reply_markup: { inline_keyboard: [] },
         }).catch(() => undefined);
@@ -211,9 +213,10 @@ export function bindArrival(
       return;
     }
     const ok = await rpc("confirm", m.chat.id, { p_id: id }) === true;
+    if (!enabled()) return;
     await ctx.answerCallbackQuery({ text: ok ? c[1] : c[2], show_alert: !ok })
       .catch(() => undefined);
-    if (ok) {
+    if (ok && enabled()) {
       const ride = m.text?.split("\n")[2];
       await ctx.editMessageText(
         m.text + "\n" + c[1] +

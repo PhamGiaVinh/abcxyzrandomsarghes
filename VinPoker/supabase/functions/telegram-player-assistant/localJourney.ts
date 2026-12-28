@@ -16,9 +16,11 @@ const bot = new Bot("fixture", {
   },
 });
 let rows: { callback_data: string }[][] = [];
-let text = "";
+let text = "", active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
+  if (!active && method === "editMessageText") lateEdits++;
+  if (stopAfterAck && method === "answerCallbackQuery") active = false;
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
   if (method === "sendMessage" && !p.protect_content) {
     throw Error("unprotected reply");
@@ -33,7 +35,7 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
-  journeyEnabled: () => true,
+  journeyEnabled: () => active,
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
 async function send(update_id: number, data: object) {
@@ -94,7 +96,15 @@ if (Deno.args[0] === "--withdraw") {
   };
   await send(22, { callback_query: altered });
   if (!text.includes("Gỡ thông tin chuyến bay")) throw Error("changed consent");
-  await Promise.all([send(23, remove), send(24, remove)]);
+  stopAfterAck = true;
+  await send(23, remove);
+  if (active || lateEdits || !text.includes("Đã gỡ thông tin chuyến bay")) {
+    throw Error("withdrawal shutdown");
+  }
+  active = true;
+  stopAfterAck = false;
+  text = "";
+  await Promise.all([send(24, remove), send(25, remove)]);
   if (!text.includes("Đã gỡ thông tin chuyến bay")) {
     throw Error("withdrawal failed");
   }

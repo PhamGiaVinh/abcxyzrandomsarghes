@@ -123,6 +123,7 @@ export function bindServiceCancellation(
     const offer = rest.length
       ? null
       : await read(m.chat.id, id, m.date, false, code);
+    if (!enabled()) return;
     await ctx.reply(offer?.text ?? c[4], {
       protect_content: true,
       reply_markup: offer?.preview
@@ -149,15 +150,17 @@ export function bindServiceCancellation(
     ) return;
     const code = q.from.language_code || "vi";
     const offer = await read(m.chat.id, id, m.date, false, code);
+    if (!enabled()) return;
     const outcome = offer?.preview
       ? (offer.text === m.text
         ? await read(m.chat.id, id, m.date, true, code)
         : null)
       : offer;
+    if (!enabled()) return;
     await ctx.answerCallbackQuery(
       outcome ? {} : { text: copy[language(code)][4], show_alert: true },
     ).catch(() => undefined);
-    if (outcome) {
+    if (outcome && enabled()) {
       await ctx.editMessageText(outcome.text, {
         reply_markup: { inline_keyboard: [] },
       }).catch(() => undefined);
