@@ -1161,3 +1161,16 @@ only currently enabled combinations. Deno registration, bundle and ticket tests
 8/8 passed. Isolated PG17/PostgREST --register-http passed with synthetic Telegram
 under %LOCALAPPDATA%/Temp/vp-ai-00-CX7cUZ including concurrent receipt replay.
 No live messages, language UAT or production change.
+
+### Private campaign last consent check · base eba67dab7
+Migration 20270129000126. Stop all private campaign workers before rollout. Apply
+the migration before starting the matching sender. Reconcile old sending attempts
+without replay. The new sender requires one authorization per attempt after claim,
+bound to club, bot, peer, approved text, delivery window and consent revision.
+Suppression is persisted. Unknown authorization never sends or auto-retries.
+Deno privateSender_test.ts 14/14 after two initial failures. Local PG17 --campaign
+(vp-ai-00-8f3jTF) checked withdrawal between claim and authorization, body drift,
+wrong scope, replay, receipt and approval races. --migration-chain passed 123
+targeted migrations (vp-ai-00-t4Zljt). Evidence under D:/wt/vp-ai-deno-cache.
+Telegram simulated separately. Revocation after authorization cannot recall an
+in-flight send. No live provider, DB apply or UAT.

@@ -1,6 +1,7 @@
 \i supabase/migrations/20270129000011_assistant_identity.sql
 \i supabase/migrations/20270129000084_assistant_marketing_choices.sql
 \i supabase/migrations/20270129000111_assistant_private_recipients.sql
+\i supabase/migrations/20270129000126_assistant_private_authorize.sql
 \i supabase/migrations/20270129000086_assistant_private_schedule.sql
 \i supabase/migrations/20270129000087_assistant_private_responses.sql
 \i supabase/migrations/20270129000003_assistant_reply_outbox.sql
@@ -76,6 +77,27 @@ BEGIN
    token:=(job->>'attempt')::uuid;
  END LOOP;
  IF token IS NULL OR public.assistant_private_claim_due(a,411) IS NOT NULL OR public.assistant_private_claim(a,bid,411) IS NOT NULL THEN RAISE EXCEPTION 'repeat'; END IF;
+ IF public.assistant_private_authorize(a,412,token,82,'final') IS NOT NULL
+ OR public.assistant_private_authorize(a,411,token,81,'final') IS NOT NULL
+ OR public.assistant_private_authorize(gen_random_uuid(),411,token,82,'final') IS NOT NULL
+ THEN RAISE EXCEPTION 'authorization scope'; END IF;
+ BEGIN
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub',v::text,true);
+   PERFORM public.assistant_marketing_choice(a,y,1,false);
+   SET LOCAL ROLE service_role;
+   IF public.assistant_private_authorize(a,411,token,82,'final') IS DISTINCT FROM false
+   OR public.assistant_private_finish(a,token,'accepted',987) THEN RAISE EXCEPTION 'late withdrawal'; END IF;
+   RAISE SQLSTATE 'ZX005';
+ EXCEPTION WHEN SQLSTATE 'ZX005' THEN NULL; END;
+ BEGIN
+   IF public.assistant_private_authorize(a,411,token,82,'changed') IS DISTINCT FROM false
+   THEN RAISE EXCEPTION 'body drift'; END IF;
+   RAISE SQLSTATE 'ZX005';
+ EXCEPTION WHEN SQLSTATE 'ZX005' THEN NULL; END;
+ IF public.assistant_private_authorize(a,411,token,82,'final') IS DISTINCT FROM true
+ OR public.assistant_private_authorize(a,411,token,82,'final') IS NOT NULL
+ THEN RAISE EXCEPTION 'single send authorization'; END IF;
  FOREACH job IN ARRAY ARRAY['"failed"'::jsonb,'"unknown"'::jsonb] LOOP
    BEGIN
      IF NOT public.assistant_private_finish(a,token,job#>>'{}',NULL) OR public.assistant_private_claim(a,bid,411) IS NOT NULL

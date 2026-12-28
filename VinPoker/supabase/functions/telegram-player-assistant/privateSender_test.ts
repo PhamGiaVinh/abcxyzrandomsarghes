@@ -67,6 +67,17 @@ function fixture(outcome: string) {
         ),
       );
     }
+    if (path.endsWith("/assistant_private_authorize")) {
+      if (
+        args.p_bot !== 117 || args.p_attempt !== attempt ||
+        args.p_chat !== 77 || args.p_body !== "approved"
+      ) throw Error("scope");
+      return Promise.resolve(
+        Response.json(
+          outcome === "late" ? false : outcome === "invalid" ? null : true,
+        ),
+      );
+    }
     if (
       !path.endsWith("/assistant_private_finish") ||
       args.p_attempt !== attempt ||
@@ -84,6 +95,8 @@ for (
   const [mode, expected] of Object.entries({
     off: "disabled",
     withdrawn: "suppressed",
+    late: "suppressed",
+    invalid: "private campaign authorization unavailable",
     stop: "failed",
     ok: "accepted",
     due: "accepted",
@@ -103,7 +116,12 @@ for (
     ) throw Error("replay");
     const { sent, claimed, finish } = f.check();
     if (
-      sent !== Number(!["group", "stop", "off", "withdrawn"].includes(mode)) ||
+      sent !==
+        Number(
+          !["group", "stop", "off", "withdrawn", "late", "invalid"].includes(
+            mode,
+          ),
+        ) ||
       claimed !== (mode === "off" ? 0 : mode === "stop" ? 1 : 2) ||
       finish !==
         (mode === "storage"

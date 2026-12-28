@@ -12,7 +12,7 @@ export function createPrivateSender(
   enabled: () => boolean,
 ) {
   async function rpc(
-    name: "claim" | "claim_due" | "finish",
+    name: "claim" | "claim_due" | "authorize" | "finish",
     args: Record<string, unknown>,
   ) {
     try {
@@ -49,7 +49,21 @@ export function createPrivateSender(
     }
     let state = "unknown";
     let message: number | null = null;
-    if (!enabled()) {
+    let authorized = false;
+    if (enabled()) {
+      const decision = await rpc("authorize", {
+        p_bot: bot.botInfo.id,
+        p_attempt: job.attempt,
+        p_chat: job.chat,
+        p_body: job.body,
+      });
+      if (decision === false) return "suppressed";
+      if (decision !== true) {
+        throw Error("private campaign authorization unavailable");
+      }
+      authorized = true;
+    }
+    if (!authorized || !enabled()) {
       state = "failed";
     } else {
       try {
