@@ -273,7 +273,7 @@ export async function httpFixture(
       if(trip){
         if(trip==="switch"){
           const callback=check("--trip","registration-preview");
-          const quote=JSON.parse(callback).callback_query.data.slice("vp_confirm:".length);
+          const quote=JSON.parse(callback).callback_query.data.split(":")[1];
           if(!/^[a-f0-9-]{36}$/.test(quote)) throw Error("missing registration preview");
           const rotate=(back)=>{
             const status=sql(`SELECT set_config('request.jwt.claim.sub',l.actor::text,false),l.club_id,l.id,

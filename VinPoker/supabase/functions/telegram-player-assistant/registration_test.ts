@@ -71,6 +71,7 @@ for (const modeName of ["register", "reentry"] as const) {
           throw Error("scope");
         }
         calls.push(path);
+        if (mode === "stop-on-quote") enabled = false;
         if (
           path.endsWith(modeName + "_quote") && b.p_tour === tour &&
           b.p_request === (mode === "delay" ? 2 ** 32 + 11 : 9) &&
@@ -131,6 +132,21 @@ for (const modeName of ["register", "reentry"] as const) {
         !seen.at(-1)?.includes(button) || !seen.at(-1)?.includes("Main") ||
         !seen.at(-1)?.includes("protect_content")
       ) throw Error("preview");
+      function usePreview(payload: string) {
+        const offer = JSON.parse(payload);
+        message.text = offer.text;
+        message.reply_markup = offer.reply_markup;
+        cb.data = message.reply_markup.inline_keyboard[0][0].callback_data;
+        if (cb.data.length > 64) throw Error("oversized callback");
+      }
+      usePreview(seen.at(-1)!);
+      const shown = message.text;
+      for (const changed of [shown.replace("Main", "Side"), shown.replace("1,100,000", "1,000,000"), ""]) {
+        message.text = changed;
+        await send({ callback_query: cb });
+        if (calls.length !== 1 || edits.length) throw Error("changed quote confirmed");
+      }
+      message.text = shown;
       if ((await send({ callback_query: cb })).status !== 503 || edits.length) {
         throw Error("lost receipt");
       }
@@ -187,6 +203,7 @@ for (const modeName of ["register", "reentry"] as const) {
         !waived?.includes("Phí CLB · 0 VND") ||
         !waived.includes("Tổng · 1,000,000 VND") || !waived.includes(button)
       ) throw Error("waiver preview");
+      usePreview(waived);
       mode = "expired";
       await send({ callback_query: cb });
       if (
@@ -222,6 +239,11 @@ for (const modeName of ["register", "reentry"] as const) {
           !seen.at(-1)?.includes("báo giá mới")
         ) throw Error("expired quote actionable");
       }
+      mode = "stop-on-quote";
+      now = Date.parse("2030-01-01T00:59:59Z");
+      const sent = seen.length;
+      await send({ message: msg });
+      if (enabled || seen.length !== sent) throw Error("preview after stop");
     },
   );
 }

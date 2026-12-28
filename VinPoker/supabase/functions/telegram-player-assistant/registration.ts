@@ -131,7 +131,14 @@ export function bindRegistration(
     if (!r.ok) throw Error("registration unavailable");
     return r.json();
   }
-  function preview(q: Awaited<ReturnType<typeof rpc>>, c: string[]) {
+  // A display consistency check only. Cashier validates the linked quote on commit.
+  async function confirmationData(id: string, text: string) {
+    const input = new TextEncoder().encode(confirm + id + "\n" + text);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+    const tag = btoa(String.fromCharCode(...digest.slice(0, 10))).replace(/=+$/, "");
+    return confirm + id + ":" + tag;
+  }
+  async function preview(q: Awaited<ReturnType<typeof rpc>>, c: string[]) {
     if (
       !q || typeof q.id !== "string" || !uuid.test(q.id) ||
       typeof q.name !== "string" || !q.name.trim() || q.name.length > 200 ||
@@ -154,6 +161,10 @@ export function bindRegistration(
       c[4] + " · " + date(Date.parse(q.expires)),
       c[6],
     ].join("\n");
+    const data = await confirmationData(q.id, text);
+    if (Date.parse(q.expires) <= now()) {
+      return { text: c[7], options: { protect_content: true } };
+    }
     return {
       text,
       options: {
@@ -162,7 +173,7 @@ export function bindRegistration(
         reply_markup: {
           inline_keyboard: [[{
             text: c[5],
-            callback_data: confirm + q.id,
+            callback_data: data,
           }]],
         },
       },
@@ -182,6 +193,7 @@ export function bindRegistration(
     if (m.text.trim() === command) {
       const locale = language(m.from.language_code || "vi");
       const choices = await rpc("options", m.chat.id, { p_sent: m.date });
+      if (!enabled()) return;
       if (
         !Array.isArray(choices) || !choices.length || choices.length > 8 ||
         choices.some((t) =>
@@ -224,14 +236,14 @@ export function bindRegistration(
         p_sent: m.date,
       })
       : null;
-    const answer = preview(q, c);
-    await ctx.reply(answer.text, answer.options);
+    const answer = await preview(q, c);
+    if (enabled()) await ctx.reply(answer.text, answer.options);
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
     const selecting = q.data.startsWith(pick);
     if (!selecting && !q.data.startsWith(confirm)) return next();
-    const id = q.data.slice(selecting ? pick.length : confirm.length);
+    const id = selecting ? q.data.slice(pick.length) : q.data.split(":")[1];
     if (
       !uuid.test(id) || !m || m.chat.type !== "private" ||
       m.from?.id !== bot.botInfo.id || q.from.is_bot !== false ||
@@ -255,13 +267,17 @@ export function bindRegistration(
         p_sent: m.date,
       });
       await ctx.answerCallbackQuery().catch(() => undefined);
-      const answer = preview(quote, c);
-      await ctx.reply(answer.text, answer.options);
+      const answer = await preview(quote, c);
+      if (enabled()) await ctx.reply(answer.text, answer.options);
       return;
     }
     // Finish the Telegram round trip before the server locks and checks the binding.
     await ctx.answerCallbackQuery().catch(() => undefined);
     if (enabled() !== true) return;
+    if (!m.text || q.data !== await confirmationData(id, m.text)) {
+      if (enabled()) await ctx.reply(c[7], { protect_content: true });
+      return;
+    }
     const r = await rpc("confirm", m.chat.id, { p_quote: id });
     if (enabled() !== true) return;
     if (

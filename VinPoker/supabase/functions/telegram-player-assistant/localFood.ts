@@ -171,7 +171,7 @@ if (tripMode) {
     const accept = button("vp_confirm:");
     await send(++seq, accept);
     if (!text.includes("/ticket VINREG")) throw Error("new binding registration failed");
-    console.log(accept.callback_query.data.slice("vp_confirm:".length));
+    console.log(accept.callback_query.data.split(":")[1]);
     Deno.exit(0);
   }
   if (Deno.args[1] === "stale-registration") {

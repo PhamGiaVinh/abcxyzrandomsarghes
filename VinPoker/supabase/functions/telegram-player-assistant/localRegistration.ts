@@ -15,11 +15,12 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-let markup: any;
+let markup: any, shown = "";
 const refs: string[] = [];
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload) {
     markup = payload.reply_markup;
+    if ("text" in payload) shown = String(payload.text);
   }
   if (method === "editMessageText" && "text" in payload) {
     refs.push(String(payload.text).match(/VINREG[A-F0-9]{8}/)?.[0] ?? "");
@@ -84,7 +85,7 @@ await Promise.all(
         data,
         message: {
           chat,
-          message_id: 3,
+          message_id: 3, text: shown,
           date: 123,
           from: { id: 12, is_bot: true },
           reply_markup: markup,

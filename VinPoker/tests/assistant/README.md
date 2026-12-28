@@ -1556,3 +1556,7 @@ Revision introducing this entry, parent ed1507832. Reproduced changed text reach
 - vp-ai-00-s25LnY --food-http concurrent confirmation, response loss, restart, closed session and bundle recovery.
 - vp-ai-00-t9E2hV --service-http partial payment to paid waiting, seat, duplicate confirmation, move, kitchen review and unlink.
 No production, live channel or UAT.
+
+### VP-AI-04 — Registration and re-entry confirmation display
+Revision introducing this entry, parent 76cc10422. Reproduced altered display and late preview after stop in both modes. Check the mode, quote ID and displayed text before confirming. Old untagged buttons require a fresh quote. This consistency tag does not authorize writes. Cashier retains enforcement. Recheck enablement and expiry before sending.
+11 Deno tests passed including lost response, changed name/total, absent text, expiry and shutdown. Isolated PG17/PostgREST with simulated Telegram under D:/wt/vp-ai-deno-cache/: vp-ai-00-FGNAns --register-http and vp-ai-00-HM3Y2U --trip-switch-http (old preview rejected after switch and return, fresh binding succeeds). After adding stop and expiry rechecks, vp-ai-00-XybznU --register-http passed including concurrent confirmation, free rake and receipt. No production or live channel.
