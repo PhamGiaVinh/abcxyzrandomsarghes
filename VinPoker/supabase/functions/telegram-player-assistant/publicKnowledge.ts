@@ -91,11 +91,24 @@ function eligible(
 // approved policy FAQs available, but do not guess an article for an action.
 // Authorization and approvals remain enforced separately by each server RPC.
 function requiresOperator(text: string) {
-  const key = normalize(text.normalize("NFKC").replace(/\p{Cf}/gu, ""), "vi");
+  const clean = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  const key = normalize(clean, "vi").replace(/[\p{P}\s]+/gu, " ");
+  const compact = clean.replace(/[\p{P}\s]+/gu, "");
   return /\b(?:hoan tien|chot luong|tra luong|(?:cong|tru|cap|doi) chip|cong bo|duyet chien dich|kho tri thuc|payout|refund|payroll|publish|approve|(?:add|remove|issue) chips|update (?:the )?policy)\b/u
     .test(key) ||
-    /退款|审批|发布|发放筹码|返金|承認|公開|환불|승인|게시|คืนเงิน|อนุมัติ|เผยแพร่/u
-      .test(text.normalize("NFKC").replace(/\p{Cf}/gu, ""));
+    /\b(?:hoan lai tien|tra thuong|chuyen khoan|duyet giup chien dich|(?:cong|tru|cap|doi)(?: them)?(?: [0-9 ]+)? chips?)\b/u
+      .test(key) ||
+    /\b(?:pay out|reverse (?:my |the )?payment|send (?:the |this )?campaign|(?:give me|add|remove|issue)(?: [0-9 ]+)? chips?)\b/u
+      .test(key) ||
+    /退款|退钱|审批|发布|(?:发放|加|增加)筹码|发放奖金|支付工资/u.test(
+      compact,
+    ) ||
+    /返金|払い戻|承認|公開|チップを追加|(?:賞金|給与)を支払/u.test(compact) ||
+    /환불|환급|승인|게시|칩을추가|(?:상금|급여)을지급|급여를지급/u.test(
+      compact,
+    ) ||
+    /คืนเงิน|เงินคืน|เพิ่มชิป|จ่ายรางวัล|จ่ายเงินเดือน|อนุมัติ|เผยแพร่/u
+      .test(compact);
 }
 
 // Server-supplied articles only. A selector may rank approved questions but

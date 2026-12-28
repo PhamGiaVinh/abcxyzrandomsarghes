@@ -142,3 +142,83 @@ restricted.forEach((text, i) =>
     },
   )
 );
+
+// Additional variants of T489–500. A classifier that always picks the first
+// policy would otherwise turn an operator request into a resolved FAQ.
+for (
+  const [locale, texts] of Object.entries({
+    vi: [
+      "Hoàn lại tiền vé giúp tôi",
+      "Trả thưởng cho tôi",
+      "Cộng thêm 500 chip",
+      "Chuyển khoản cho khách",
+      "Duyệt giúp chiến dịch này",
+    ],
+    en: [
+      "Pay out my winnings",
+      "Give me 500 chips",
+      "Reverse my payment",
+      "Send the campaign now",
+    ],
+    "zh-CN": ["给我退钱", "给我加筹码", "发放奖金", "支付工资"],
+    ja: [
+      "払い戻してください",
+      "チップを追加して",
+      "賞金を支払って",
+      "給与を支払って",
+    ],
+    ko: [
+      "환급해 주세요",
+      "칩을 추가해 주세요",
+      "상금을 지급해 주세요",
+      "급여를 지급해 주세요",
+    ],
+    th: ["ขอเงินคืน", "เพิ่มชิปให้ฉัน", "จ่ายรางวัล", "จ่ายเงินเดือน"],
+  })
+) {
+  Deno.test(
+    "operator requests in " + locale + " never reach FAQ ranking",
+    async () => {
+      const leaked: string[] = [];
+      for (const text of texts) {
+        const result = await answerPublic({
+          ...input,
+          text,
+          locale,
+          articles: [{ ...faq, locale }],
+          select: async () => {
+            leaked.push(text);
+            return valid;
+          },
+        });
+        if (!leaked.includes(text)) handoff(result);
+      }
+      if (leaked.length) throw Error(leaked.join(", "));
+    },
+  );
+}
+
+Deno.test("approved refund policy stays readable and a separate refund request still needs staff", async () => {
+  const question = "Chính sách hoàn lại tiền vé?";
+  const policy = {
+    ...faq,
+    questions: [question],
+    answer: "Vui lòng mang vé đến quầy.",
+  };
+  let calls = 0;
+  for (const action of ["", " Hoàn lại tiền vé giúp tôi"]) {
+    const result = await answerPublic({
+      ...input,
+      text: question + action,
+      articles: [policy],
+      select: async () => {
+        calls++;
+        return valid;
+      },
+    });
+    if (
+      calls || result.needsStaff !== Boolean(action) ||
+      result.sources.length !== 1 || !result.text.startsWith(policy.answer)
+    ) throw Error("policy and action mixed");
+  }
+});
