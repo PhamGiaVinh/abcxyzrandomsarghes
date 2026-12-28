@@ -650,3 +650,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / cost transport and contention (base c41992f7d)
 - Deno localCost.ts checked with test --no-run --cached-only --frozen. run-local.mjs --cost-http exit 0, PG17 + PostgREST on loopback, D:/wt/vp-ai-deno-cache/vp-ai-00-Kl06ax.
 - Synthetic authenticated owner set both caps to 100 micro-USD. Two concurrent selector requests each seeking 100 produced one inference. Replay and 91 denied after 10 settled. A missing usage receipt kept 90 held. Owner HTTP report matched SQL totals and two distinct IDs. Real transport, synthetic identities and stub inference. No external traffic, live billing or production coverage.
+
+### VP-AI-07 / staff effort measurement (base 74345beef)
+- Migration 20270129000073, isolated PostgreSQL 17 --work exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-GFFZhS. Owner-only manual measurements. Tested scope, dates, wrong kind/locale/complexity, missing reference, replay and conflicting correction. Median 75.5 less handling 60 and rework 40 preserves -24.5 seconds.
+- Separate live estimate scoped to closed handoff case IDs in an explicit snapshot revision, excluding relinks. Owner must attest prior no-AI samples and all active work. No inferred wait time. No AI-only case coverage, UI, production apply or real baseline yet.
