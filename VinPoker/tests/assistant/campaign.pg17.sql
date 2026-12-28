@@ -78,6 +78,7 @@ BEGIN
  PERFORM set_config('test.payload',payload::text,false);
  PERFORM set_config('test.claim',claimed::text,false);
 END $$;
+\i tests/assistant/private-recipients.pg17.sql
 DO $$
 DECLARE post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
  claimed timestamptz:=current_setting('test.claim')::timestamptz;

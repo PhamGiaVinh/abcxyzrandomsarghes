@@ -733,3 +733,6 @@ Local synthetic V2 contract and existing V1 fixtures, 22 Vitest checks across Ow
 
 ### T431–436 marketing preference contract
 PG17 --crm vp-ai-00-XTmQkp. Independent default off, opt-in, withdrawal, stale decision, reconsent excludes the previous revision, unlink. TelegramLink mocked Vitest 2 passed and tsconfig.assistant-link passed. Migration 84 includes a private eligibility check for the future recipient claim transaction. No queue or sender connected yet. Actual concurrent withdrawal, browser verification, full build and live delivery remain open.
+
+### Private Telegram campaign recipient ledger
+Migration 85, PG17 --campaign vp-ai-00-85sGaC. Synthetic marketing tables, real review functions, separate owner preview and approval for a text-only post, exact-version consent recheck, suppressed withdrawal, repeated preview, one claim, failed/unknown and accepted replay, scoped history. No outbound transport. A sending attempt without a receipt stays pending reconciliation. Concurrent private claims vs withdrawal, sender integration, owner UI and reply attribution remain open. No live calls.
