@@ -1088,3 +1088,12 @@ check their rounded mean before displaying the score. No rating keys in delivery
 PG17/PostgREST --booking-owner-http failed the new assertion before wiring, passed
 afterwards (revision 4, one rating of 4, simulated Telegram). Deno ownerRuntime_test.ts
 10/10 and --migration-chain 122 targeted migrations passed. No live sends or UAT.
+
+### Multi-service response loss after commit · base 87f45958a
+Deno check --frozen localFood.ts and --trip-loss-http passed, PG17/PostgREST
+D:/wt/vp-ai-deno-cache/vp-ai-00-NBLmmr. The fixture explicitly drops a successful
+local confirm response after reading it. Assert recovery command without a registration
+claim, replay the original Telegram button with a fresh callback ID and require exactly
+one confirm RPC. Verify partial receipt, later replacement and both restarted lookups,
+one Main TEST registration, two room nights and one replacement seat.
+Synthetic Telegram and transport exception. No provider outage, UAT or production.

@@ -108,7 +108,34 @@ if (tripMode) {
     seq = 850;
     await say("/bundle " + Deno.args[1]);
     const confirm = button("bundle:" + Deno.args[1]);
-    await send(++seq, confirm);
+    // Lose only the response, after PostgREST committed the real partial booking.
+    const originalFetch = globalThis.fetch;
+    let writes = 0, dropped = false;
+    globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url).pathname !== "/rpc/assistant_bundle_confirm") {
+        return originalFetch(input, init);
+      }
+      writes++;
+      const response = await originalFetch(input, init);
+      if (!response.ok) return response;
+      await response.arrayBuffer();
+      dropped = true;
+      throw new TypeError("simulated lost booking response");
+    };
+    try {
+      await send(++seq, confirm);
+      if (!dropped || writes !== 1 || !text.endsWith("\n/bundle " + Deno.args[1]) || text.includes("VINREG")) {
+        throw Error("missing uncertain booking recovery link");
+      }
+      // A second tap on the original preview must use status, without a second write.
+      await send(++seq, {
+        callback_query: { ...confirm.callback_query, id: String(seq) },
+      });
+      if (writes !== 1) throw Error("replayed booking confirmation");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
     if (
       !text.includes("VINREG") || !/Twin.* · Đã đặt/.test(text) ||
       !/Airport TEST.* · Cần nhân viên kiểm tra/.test(text) ||
