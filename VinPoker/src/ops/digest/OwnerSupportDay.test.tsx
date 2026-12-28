@@ -308,3 +308,17 @@ it("separates Telegram posts, unique peers and receipts and rejects untraceable 
   load();
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
+
+it("counts campaign accounts across batches and rejects unmatched response references",async()=>{
+  const next=crypto.randomUUID(), other=crypto.randomUUID();
+  const privateCampaigns={accepted:[id,next,other],accounts:[id,other],responded:[next]};
+  const view=render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,privateCampaigns}});
+  load();
+  await screen.findByText(/3 tin được Telegram xác nhận gửi · 2 tài khoản VinPoker/);
+  expect(screen.getByText(/Phản hồi trực tiếp · 1 tài khoản · 50%/)).toBeTruthy();
+  view.rerender(panel("b"));
+  rpc.mockResolvedValueOnce({data:{...data,privateCampaigns:{...privateCampaigns,responded:[crypto.randomUUID()]}}});
+  load();
+  await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
+});

@@ -240,6 +240,12 @@ const schema = z.object({
   }).refine(q => q.resolved + q.unresolved <= q.answers &&
     q.answers + q.offers + q.clarifications === q.events.length &&
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
+  privateCampaigns: z.object({accepted:ids,accounts:ids,responded:ids}).refine(c=>{
+    const sent=new Set(c.accepted);
+    return sent.size===c.accepted.length && c.responded.length<=c.accounts.length &&
+      Boolean(c.accounts.length)===Boolean(sent.size) &&
+      [c.accounts,c.responded].every(list=>new Set(list).size===list.length && list.every(id=>sent.has(id)));
+  }).optional(),
   telegramReach: z.object({
     privatePeers: events,
     privateReplies: events,
@@ -615,6 +621,21 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
           <section className="space-y-2 border-t border-white/10 pt-3">
             <h3 className="font-semibold">Telegram · Tin riêng và bài đăng</h3>
+            {report.privateCampaigns ? <div className="space-y-2 rounded-xl border border-white/10 p-3">
+              <h4 className="font-semibold">Chiến dịch gửi riêng</h4>
+              <p>{report.privateCampaigns.accepted.length} tin được Telegram xác nhận gửi · {report.privateCampaigns.accounts.length} tài khoản VinPoker</p>
+              <p>Phản hồi trực tiếp · {report.privateCampaigns.responded.length} tài khoản · {report.privateCampaigns.accounts.length
+                ? (report.privateCampaigns.responded.length/report.privateCampaigns.accounts.length).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})
+                : "Chưa tính được tỷ lệ"}</p>
+              <p className="text-sm">Mỗi tài khoản tính một lần cho các chiến dịch gửi trong ngày. Chỉ tính phản hồi văn bản trực tiếp ghi nhận trước 06:00 hôm sau.</p>
+              {(["accepted","accounts","responded"] as const).map(key=>report.privateCampaigns![key].length>0 &&
+                <details key={key}>
+                  <summary className="cursor-pointer py-2">{({accepted:"Mã lượt gửi",accounts:"Lượt gửi đầu tiên mỗi tài khoản",responded:"Lượt gửi có phản hồi đầu tiên"})[key]}</summary>
+                  <ul className="max-h-40 overflow-auto break-all text-xs">
+                    {report.privateCampaigns![key].map(id=><li key={id}>{id}</li>)}
+                  </ul>
+                </details>)}
+            </div> : <p>Bản này chưa có số liệu chiến dịch gửi riêng.</p>}
             {report.telegramReach ? <>
               <p className="text-sm text-emerald-100/80">
                 Tính theo thời điểm Telegram xác nhận gửi. Một tài khoản chỉ tính một lần trong ngày.

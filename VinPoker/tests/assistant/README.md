@@ -749,3 +749,7 @@ Migration 86. PG17 --campaign vp-ai-00-cT0uWT validates the half-open 24h send w
 ### Private campaign response attribution
 Migration 87. PG17 --campaign vp-ai-00-qbWN2h verifies unique replies against accepted receipts, parent, chat, bot, club and owner scope. Webhook and serverWebhook Deno suites 8 passed. Marketing Vitest 8 passed, scoped TypeScript passed. Mock Chromium vp-private-lveWQX passed at 390, 820 and 1440 including expanded evidence and 50 recipient rows.
 Direct text replies reaching the webhook attribution step only. Rates use all accepted recipients in the batch, not page size or audience size. No read tracking. Analytics failures do not stop support. Replies before receipt persistence, during outages or after unlink may be missed. No live provider, production or full app build verified.
+
+### Private campaign daily cohort
+Migration 88. PG17 --campaign vp-ai-00-RnQFd0 loads support migrations 13 and 14 with synthetic marketing records. Two accepted attempts for the same account across two batches produce one denominator. Direct responses join by attempt before the end-exclusive cutoff. Source references exclude customer identifiers. Scope is private campaign receipts, distinct from FAQ replies and channel posts.
+OwnerSupportDay 18 Vitest cases, scoped TypeScript and mocked Chromium 390/820/1440 vp-owner-fpOX23 passed. Web support snapshot only. No live data, scheduled Telegram summary, full build or production verification.
