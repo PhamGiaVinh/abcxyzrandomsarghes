@@ -40,8 +40,10 @@ async function run() {
               if(name!=="assistant_owner_support" || args.p_club!==id)throw Error("unexpected report");
               return {data:{day:args.p_day,revision:1,timezone:"Asia/Ho_Chi_Minh",
                 start:"2026-08-10T06:00:00+07:00",endExclusive:"2026-08-11T06:00:00+07:00",
-                opened:0,closed:0,waiting:0,assigned:0,backlog:0,
-                sources:{opened:[],closed:[],waiting:[],assigned:[]},
+                opened:1,closed:0,waiting:0,assigned:1,backlog:1,
+                sources:{opened:[id],closed:[],waiting:[],assigned:[id]},
+                timing:{take:10,reply:65,close:null,cases:[{id,opened:true,closed:false,take_id:"42",
+                  take_seconds:10,request_id:"20000000-0000-4000-8000-000000000001",reply_seconds:65,close_seconds:null}]},
                 invitations:{sent:["111:81","111:82"],confirmed:[],unresolved:["111:81"],
                   rated:["111:81","111:82"],unknown:["111:83"]},
                 feedback:{resolved:[],unresolved:["111:81"],ratings:{"111:81":1,"111:82":4},csat:2.5}}};
@@ -77,6 +79,8 @@ async function run() {
         await page.getByText("Đối chiếu 2 lời mời · 1 tin thiếu bằng chứng").click();
         await page.getByText("111:83 · Chưa xác minh lời mời").waitFor();
         await page.getByText("111:82 · Chưa trả lời · Đã chấm sao").waitFor();
+        await page.getByText(/phản hồi đầu có biên nhận · 1 phút 5 giây · 1\/1/).click();
+        await page.getByText(/Mã gửi 20000000-0000-4000-8000-000000000001/).waitFor();
         await page.getByText("1 sao · 1 lượt").click();
         await page.getByText("111:81 · Chưa giải quyết", { exact: true }).waitFor();
       }

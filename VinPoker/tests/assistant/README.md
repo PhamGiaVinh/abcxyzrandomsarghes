@@ -1637,3 +1637,6 @@ Parent fc14589ee. Ops lacked the CSAT label before the change. Shared rating gro
 
 ### VP-AI-07 — Invitation response coverage for both Owner routes
 Parent d55a2508f. Ops omitted the invitation cohort before the change. Shared validated sources now split confirmed, unresolved and unanswered responses over sent invitations, excluding unknown deliveries. Stars remain independent. OwnerDailyDigest.date and OwnerSupportDay 107/107 plus tsconfig.owner-digest passed. Chromium owner-ui.local.cjs vp-owner-RxaW6m and owner-restore.local.cjs at 390/820/1440 passed including Ops rating without decision and unverified delivery. Mock RPC and identity only, no production or UAT.
+
+### VP-AI-07 — Trace staff handoff latency on both digest routes
+Parent de98c4849. Red regressions for absent Ops timing and duplicate take/request evidence. Shared source membership check excludes relink closures. Unique event and receipt checks follow migrations 09/10 and timing 77. OwnerSupportDay and OwnerDailyDigest.date 109 passed. After tightening missing source guard, scoped tsc and four affected cases passed. Chromium owner-restore.local.cjs passed on both routes at 390/820/1440 including opening the Ops 65-second reply receipt. Synthetic roles and RPC, no production UAT.

@@ -699,3 +699,17 @@ it.each([
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.getByText("Xem báo cáo CSKH")).toBeTruthy();
 });
+
+it.each(["take_id","request_id"])("rejects timing evidence shared across cases: %s", async field => {
+  const cases = ["1","2"].map(take_id => ({
+    id:crypto.randomUUID(), opened:true, closed:false, take_id, request_id:crypto.randomUUID(),
+    take_seconds:5, reply_seconds:65, close_seconds:null,
+  }));
+  cases[1] = {...cases[1], [field]:cases[0][field as "take_id"|"request_id"]};
+  rpc.mockResolvedValueOnce({data:{...data, opened:2, sources:{...data.sources,opened:cases.map(c=>c.id)},
+    timing:{take:5,reply:65,close:null,cases}}});
+  render(panel());
+  load();
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Thời gian sau bàn giao")).toBeNull();
+});

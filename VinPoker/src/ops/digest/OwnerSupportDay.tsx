@@ -7,7 +7,7 @@ import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
 import FoodSales from "./OwnerSupportDayFoodSales";
 import Queue from "./OwnerSupportDayQueue";
-import {Timing,timingSchema} from "./OwnerSupportDayTiming";
+import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
 import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
@@ -328,13 +328,7 @@ const schema = z.object({
       r.assignments.every(row => tickets.has(row.ticket) && Date.parse(row.at) < hi &&
         (row.carried ? row.action === "take" && Date.parse(row.at) < lo : Date.parse(row.at) >= lo));
   })()) &&
-  (!r.timing || (() => {
-    const removed = new Set(r.closedForRelink ?? []);
-    const opened = new Set(r.sources.opened.filter(id=>!removed.has(id)));
-    const closed = new Set(r.sources.closed.filter(id=>!removed.has(id)));
-    return r.timing.cases.length===new Set([...opened,...closed]).size &&
-      r.timing.cases.every(c=>opened.has(c.id)===c.opened && closed.has(c.id)===c.closed);
-  })()) &&
+  timingMatchesSources(r) &&
   (!r.verifiedCases || (r.feedback && (() => {
     const confirmed = new Set(r.feedback!.resolved);
     const values = Object.values(r.verifiedCases);

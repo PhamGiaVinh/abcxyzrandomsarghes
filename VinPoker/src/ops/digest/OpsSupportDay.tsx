@@ -1,3 +1,4 @@
+import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
@@ -27,6 +28,7 @@ const snapshot = z.object({
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
   modelCosts:z.unknown().optional(),
   bundles:z.unknown().optional(),
+  timing: timingSchema.optional(),
   invitations: invitationSchema.optional(),
   feedback:feedbackSchema.optional(),
   verifiedCases:z.record(ids.element,events.element).optional(),
@@ -35,6 +37,7 @@ const snapshot = z.object({
   food:foodSchema.optional(),
   registrations:registrationSchema.optional(),
 }).refine(r => Date.parse(r.start)<Date.parse(r.endExclusive) &&
+  timingMatchesSources(r) &&
   keys.every(k=>r.sources[k].length===r[k] && new Set(r.sources[k]).size===r[k]) &&
   r.backlog===r.waiting+r.assigned && new Set([...r.sources.waiting,...r.sources.assigned]).size===r.backlog &&
   (r.closedForRelink ?? []).every(id=>r.sources.closed.includes(id)) &&
@@ -85,6 +88,7 @@ function Report({club,day}:Props) {
         <summary className="cursor-pointer py-3"><strong className="float-right pl-2 tabular-nums">{refs?.length ?? "—"}</strong><span>{label}</span></summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
+      {report.timing && <Timing value={report.timing} />}
       <Invitations value={report.invitations} />
       <CustomerRatings feedback={report.feedback} />
       <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />

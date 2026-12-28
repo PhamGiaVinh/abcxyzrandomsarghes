@@ -131,6 +131,8 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
         {request:repeat,dept:"concierge",model:"local",reserved:"300",actual:"125"}],
         links:{[repeat]:{caseId:club,event:"111:81"}}},
       verifiedCases:{[club]:"111:81"},
+      timing:{take:5,reply:65,close:null,cases:[{id:club,opened:true,closed:false,
+        take_id:"9",take_seconds:5,request_id:repeat,reply_seconds:65,close_seconds:null}]},
       invitations:{sent:["111:81","111:82","111:83"],confirmed:["111:81"],unresolved:["111:83"],rated:["111:81","111:82"],unknown:["111:84"]},
       feedback:{resolved:["111:81"],unresolved:[],ratings:{"111:81":5,"111:82":2},csat:3.5},
       registrations:{created:[club],players:[club],bot:[club],paid:[],movements:[],reentries:[]},
@@ -141,6 +143,8 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     state.support.mockResolvedValueOnce({data:row});
     fireEvent.click(show);
     await screen.findByText("Tài khoản Telegram tương tác");
+    expect(screen.getByText(/phản hồi đầu có biên nhận · 1 phút 5 giây · 1\/1/)).toBeTruthy();
+    expect(screen.getByText(club+" · 1 phút 5 giây · Mã gửi "+repeat)).toBeTruthy();
     expect(screen.getByText("CSAT 3,5/5 · 2 lượt chấm")).toBeTruthy();
     expect(screen.getByText("Xác nhận đã giải quyết · 1/3 · 33,3%")).toBeTruthy();
     expect(screen.getByText("Chưa trả lời về kết quả · 1/3 · 33,3%")).toBeTruthy();
@@ -185,6 +189,7 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     for(const response of [
       {data:{...row,invitations:{...row.invitations,confirmed:["111:84"]}}},
       {data:{...row,invitations:{...row.invitations,unresolved:["111:81"]}}},
+      {data:{...row,timing:{...row.timing,cases:[{...row.timing.cases[0],id:repeat}]}}},
       {data:{...row,feedback:{...row.feedback,csat:5}}},
       {data:{...row,privateCampaigns:{...row.privateCampaigns,accounts:[club,club]}}},
       {data:{...row,privateCampaigns:{...row.privateCampaigns,responded:[crypto.randomUUID()]}}},

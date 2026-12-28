@@ -30,6 +30,10 @@ export const timingSchema = z.object({
   ),
 }).refine((t) =>
   new Set(t.cases.map((c) => c.id)).size === t.cases.length &&
+  (["take_id", "request_id"] as const).every(key => {
+    const refs = t.cases.map(c => c[key]).filter(id => id !== null);
+    return new Set(refs).size === refs.length;
+  }) &&
   fields.every((k) => {
     const values = t.cases.map((c) => c[`${k}_seconds` as const]).filter((
       v,
@@ -41,6 +45,21 @@ export const timingSchema = z.object({
     return t[k] !== null && Math.abs(t[k] - median) <= 0.000501;
   })
 );
+
+export function timingMatchesSources(report: {
+  timing?: z.infer<typeof timingSchema>;
+  sources?: { opened?: string[]; closed?: string[] };
+  closedForRelink?: string[];
+}) {
+  if (!report.timing) return true;
+  if (!report.sources?.opened || !report.sources.closed) return false;
+  const removed = new Set(report.closedForRelink);
+  const opened = new Set(report.sources.opened.filter(id => !removed.has(id)));
+  const closed = new Set(report.sources.closed.filter(id => !removed.has(id)));
+  return report.timing.cases.length === new Set([...opened, ...closed]).size &&
+    report.timing.cases.every(c => opened.has(c.id) === c.opened && closed.has(c.id) === c.closed);
+}
+
 function format(s: number | null) {
   if (s === null) return "Chưa có dữ liệu";
   return (s >= 3600 ? Math.floor(s / 3600) + " giờ " : "") +
