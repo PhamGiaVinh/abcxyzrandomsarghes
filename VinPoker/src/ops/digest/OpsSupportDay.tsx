@@ -1,3 +1,4 @@
+import { effortLabel, kinds, levels, shift, verifyWork, type Props as WorkScope } from "./ownerWorkEvidence";
 import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import { useState } from "react";
 import { z } from "zod";
@@ -20,12 +21,17 @@ const snapshot = z.object({
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
   bundles:z.unknown().optional(),
   feedback:feedbackSchema.optional(),
+  verifiedCases:z.record(ids.element,events.element).optional(),
+  closedForRelink:ids.optional(),
   bookings:bookings.optional(),
   food:foodSchema.optional(),
   registrations:registrationSchema.optional(),
 }).refine(r => Date.parse(r.start)<Date.parse(r.endExclusive) &&
   keys.every(k=>r.sources[k].length===r[k] && new Set(r.sources[k]).size===r[k]) &&
   r.backlog===r.waiting+r.assigned && new Set([...r.sources.waiting,...r.sources.assigned]).size===r.backlog &&
+  (r.closedForRelink ?? []).every(id=>r.sources.closed.includes(id)) &&
+  Object.entries(r.verifiedCases ?? {}).every(([id,key])=>!r.sources.closed.includes(id) && r.feedback?.resolved.includes(key)) &&
+  new Set(Object.values(r.verifiedCases ?? {})).size===Object.keys(r.verifiedCases ?? {}).length &&
   (!r.activity || [r.activity.contacts,r.activity.answers].every(list=>new Set(list).size===list.length)));
 
 type Props = {club:string; day:string};
@@ -71,6 +77,9 @@ function Report({club,day}:Props) {
         <summary className="cursor-pointer py-3"><strong className="float-right pl-2 tabular-nums">{refs?.length ?? "—"}</strong><span>{label}</span></summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
+      <Effort club={club} day={day} revision={report.revision} verified={report.verifiedCases}
+        ids={[...report.sources.closed.filter(id=>!report.closedForRelink?.includes(id)),...Object.keys(report.verifiedCases ?? {})]}
+        onDenied={()=>{setReport(undefined);setError("Chỉ chủ CLB có quyền xem báo cáo này.");}}/>
       <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
       {report.registrations ? <>
         <p className="text-xs">Tính cả lượt đã hủy. Khoản thu tính đến 06:00 hôm sau, chưa trừ hoàn tiền.</p>
@@ -82,6 +91,53 @@ function Report({club,day}:Props) {
       <h3 className="pt-3 font-semibold">F&amp;B</h3>
       {report.food ? <FoodSummary food={report.food}/> : <p>Chưa có dữ liệu gọi món</p>}
       <Bundles value={report.bundles} start={report.start} end={report.endExclusive} zone={report.timezone}/>
+    </>}
+  </section>;
+}
+
+function Effort(scope:WorkScope & {onDenied:()=>void}) {
+  const {club,day,revision,ids,verified,onDenied}=scope;
+  const [evidence,setEvidence]=useState<ReturnType<typeof verifyWork>>();
+  const [busy,setBusy]=useState(false);
+  const [failed,setFailed]=useState(false);
+  if (!ids.length) return <p>Chưa có phiếu đủ điều kiện đo thời gian.</p>;
+  const from=shift(day,-30), until=shift(day,-1);
+  async function read() {
+    setBusy(true);
+    setFailed(false);
+    setEvidence(undefined);
+    try {
+      const {opsClient}=await import("@/integrations/supabase/opsClient");
+      const {data,error}=await opsClient.rpc("assistant_work_report" as never,{
+        p_club:club,p_day:day,p_revision:revision,p_from:from,p_until:until,
+      } as never);
+      if (error?.code==="42501") return onDenied();
+      if (error) throw Error();
+      setEvidence(verifyWork(data,scope,from,until));
+    } catch {
+      setFailed(true);
+    } finally {setBusy(false);}
+  }
+  return <section className="space-y-2">
+    <h3 className="pt-3 font-semibold">Thời gian nhân viên · Ước tính khi xem</h3>
+    <p className="text-xs">So với trung vị xử lý thủ công từ {from} đến {until} cùng loại, ngôn ngữ và độ phức tạp. Đã trừ thời gian xử lý và sửa lại.</p>
+    <button className="min-h-11 rounded-lg border border-emerald-300/40 px-3" type="button" disabled={busy} onClick={read}>
+      {busy?"Đang đối soát…":"Xem thời gian xử lý"}
+    </button>
+    {failed && <p role="alert">Chưa đối soát được thời gian xử lý</p>}
+    {evidence && <>
+      <strong className="block">{effortLabel(evidence.savedSeconds)}</strong>
+      <details>
+        <summary className="cursor-pointer py-3">Đối chiếu {ids.length} phiếu</summary>
+        {evidence.cases.map(c=><div key={c.id} className="break-all border-t border-white/10 py-2 text-sm">
+          <p>{verified?.[c.id]?"AI · "+verified[c.id]:"Nhân viên"} · {c.id}</p>
+          {c.kind ? <p>{kinds[c.kind]} · {c.locale} · {levels[c.complexity!-1]} · Xử lý {c.handling} giây · Sửa lại {c.rework} giây</p> : <p>Thiếu số đo</p>}
+          {c.samples ? <details>
+            <summary className="cursor-pointer py-2">Trung vị {c.median} giây · {c.n} mẫu</summary>
+            {c.samples.map(id=><p key={id}>{id}</p>)}
+          </details> : <p>Chưa có mẫu đối chiếu</p>}
+        </div>)}
+      </details>
     </>}
   </section>;
 }

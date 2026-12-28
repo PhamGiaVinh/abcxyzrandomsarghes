@@ -94,7 +94,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
       const url = new URL(req.url());
       if (url.origin !== "http://127.0.0.1:56484") return route.abort();
       if (req.isNavigationRequest()) return route.fulfill({ contentType: "text/html", body: '<div id="root"></div>' });
-      if (!/^\/rest\/v1\/rpc\/(assistant_owner_support|assistant_support_version|assistant_bot_fees|get_tour_revenue_buy_close_v1)$/.test(url.pathname)) {
+      if (!/^\/rest\/v1\/rpc\/(assistant_work_report|assistant_owner_support|assistant_support_version|assistant_bot_fees|get_tour_revenue_buy_close_v1)$/.test(url.pathname)) {
         return route.abort();
       }
       // Only replace the local gateway prefix and fixture identity. Preserve the RPC body and response.
@@ -131,12 +131,24 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
             assert.equal(await section.evaluate(el=>el.scrollWidth>el.clientWidth),false);
           }
         }
+        const measure=page.getByText("Xem thời gian xử lý",{exact:true});
+        await measure.click();
+        const estimate=page.getByText("Tốn thêm 24,5 giây",{exact:true});
+        await estimate.waitFor();
+        await page.getByText("Đối chiếu 1 phiếu",{exact:true}).click();
+        await page.getByText(/Trung vị 75.5 giây · 2 mẫu/).click();
+        const evidence=estimate.locator("..");
+        assert.ok((await evidence.innerText()).includes(Object.keys(snapshot.verifiedCases)[0]));
+        for(const width of [390,820,1440]){
+          await page.setViewportSize({width,height:900});
+          assert.equal(await evidence.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        }
         actor = other;
-        await page.getByText("Xem báo cáo CSKH").click();
+        await measure.click();
         await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
         assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
         assert.equal(await page.getByText("Tài khoản Telegram tương tác",{exact:true}).count(),0);
-        assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_owner_support",403]]);
+        assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_work_report",200],["assistant_work_report",403]]);
         console.log("PASS Ops support, sources, 390/820/1440 and cashier denial");
         return;
       }

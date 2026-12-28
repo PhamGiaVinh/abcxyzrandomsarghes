@@ -121,6 +121,7 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     expect(state.support).not.toHaveBeenCalled();
     const row={day:date,revision:4,timezone:"Asia/Ho_Chi_Minh",start:date+"T06:00:00+07:00",
       endExclusive:"2026-08-10T06:00:00+07:00",activity:{contacts:["111:81"],answers:[]},
+      verifiedCases:{[club]:"111:81"},
       feedback:{resolved:["111:81"],unresolved:[],ratings:{"111:81":5},csat:5},
       registrations:{created:[club],players:[club],bot:[club],paid:[],movements:[],reentries:[]},
       bookings:{rooms:{[club]:2},rides:[],review:[],journeys:{[club]:club}},
@@ -137,6 +138,22 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     }
     expect(screen.getByText(/2 đêm phòng đã đặt/)).toBeTruthy();
     expect(state.support).toHaveBeenCalledWith("assistant_owner_support",{p_club:club,p_day:date});
+    const sample={id:club,locale:"vi",kind:"faq",complexity:2,handling:60,rework:40,
+      n:2,samples:[crypto.randomUUID(),crypto.randomUUID()],median:75.5,saved:-24.5};
+    const work={club,day:date,revision:4,from:"2026-07-10",until:"2026-08-08",cases:[sample],savedSeconds:-24.5};
+    const measure=screen.getByText("Xem thời gian xử lý");
+    for(const [value,label] of [
+      [work,"Tốn thêm 24,5 giây"],
+      [{...work,cases:[{...sample,handling:20,saved:15.5}],savedSeconds:15.5},"Tiết kiệm 15,5 giây"],
+      [{...work,cases:[{...sample,n:null,samples:null,median:null,saved:null}],savedSeconds:null},"Chưa đủ số đo để ước tính"],
+      [{...work,revision:3},"Chưa đối soát được thời gian xử lý"],
+    ] as const){
+      state.support.mockResolvedValueOnce({data:value});
+      fireEvent.click(measure);
+      await screen.findByText(label);
+      expect(state.support).toHaveBeenLastCalledWith("assistant_work_report",{
+        p_club:club,p_day:date,p_revision:4,p_from:work.from,p_until:work.until});
+    }
     for(const response of [
       {data:{...row,feedback:{...row.feedback,unresolved:["111:81"]}}},
       {data:{...row,bookings:{...row.bookings,journeys:{}}}},

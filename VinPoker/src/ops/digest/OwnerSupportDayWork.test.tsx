@@ -28,7 +28,7 @@ function open() {
 it("retains negative effort and invalidates on reference period change", async () => {
   rpc.mockResolvedValueOnce({ data: report });
   open();
-  await screen.findByText(/Tiết kiệm ước tính · -24,5/);
+  await screen.findByText(/Tốn thêm 24,5/);
   expect(screen.getByText(sample)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Mẫu từ ngày"), {
     target: { value: "2026-11-02" },
@@ -67,7 +67,7 @@ it("retains source identity for retry after lost save and reloads matched report
     fireEvent.click(screen.getByText("Lưu số đo"));
     await screen.findByRole("alert");
     fireEvent.click(screen.getByText("Lưu số đo"));
-    await screen.findByText(/Tiết kiệm ước tính · -24,5/);
+    await screen.findByText(/Tốn thêm 24,5/);
     expect(rpc.mock.calls[1]).toEqual(rpc.mock.calls[2]);
     expect(rpc.mock.calls[1][1]).toMatchObject({
       p_id: sample,
@@ -86,7 +86,7 @@ it("reads the accepted Telegram calculation independently of the live dates and 
   fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
   fireEvent.change(screen.getByLabelText("Mẫu từ ngày"), { target: { value: "2026-11-08" } });
   fireEvent.click(screen.getByText("Xem số liệu bản tin Telegram"));
-  await screen.findByText(/Tiết kiệm ước tính · -24,5/);
+  await screen.findByText(/Tốn thêm 24,5/);
   expect(screen.getByText(/Telegram · 2026-11-01 đến 2026-11-30/)).toBeTruthy();
   expect(screen.queryByText("Thêm mẫu trước khi dùng AI")).toBeNull();
   expect(rpc).toHaveBeenCalledWith("assistant_effort_receipt", {

@@ -1,62 +1,10 @@
 import { useRef, useState } from "react";
 import { z } from "zod";
 
-const kinds = {
-  faq: "Hỏi đáp",
-  registration: "Đăng ký",
-  room: "Phòng",
-  ride: "Xe",
-  food: "Ẩm thực",
-  other: "Khác",
-};
-const locales = ["vi", "en", "zh-CN", "ja", "ko", "th"] as const;
-const levels = ["Đơn giản", "Trung bình", "Phức tạp"];
-const uuid = z.string().uuid();
-const seconds = z.number().int().nonnegative();
-const row = z.object({
-  id: uuid,
-  locale: z.enum(locales),
-  kind: z.enum(["faq", "registration", "room", "ride", "food", "other"])
-    .nullable(),
-  complexity: z.number().int().min(1).max(3).nullable(),
-  handling: seconds.nullable(),
-  rework: seconds.nullable(),
-  n: z.number().int().positive().nullable(),
-  samples: z.array(uuid).nullable(),
-  median: z.number().positive().nullable(),
-  saved: z.number().nullable(),
-}).refine((c) => {
-  if (
-    [c.complexity, c.handling, c.rework].some((v) =>
-      (v === null) !== (c.kind === null)
-    )
-  ) return false;
-  if (c.samples === null) {
-    return c.n === null && c.median === null && c.saved === null;
-  }
-  return c.n === c.samples.length && new Set(c.samples).size === c.n &&
-    c.median !== null &&
-    c.handling !== null && c.rework !== null &&
-    c.saved === c.median - c.handling - c.rework;
-});
-const schema = z.object({
-  club: z.string(),
-  day: z.string(),
-  revision: seconds,
-  from: z.string(),
-  until: z.string(),
-  cases: z.array(row),
-  savedSeconds: z.number().nullable(),
-});
-type Props = { club: string; day: string; revision: number; ids: string[]; verified?: Record<string,string> };
+import { effortLabel, kinds, levels, locales, uuid, schema, shift, verifyWork, type Props } from "./ownerWorkEvidence";
 const field = "block min-h-11 w-full rounded-lg bg-slate-900 px-2";
 const button =
   "min-h-11 rounded-lg border border-emerald-300/40 px-3 disabled:opacity-50";
-function shift(day: string, days: number) {
-  const date = new Date(day + "T00:00:00Z");
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
 export default function Work({ club, day, revision, ids, verified }: Props) {
   const [from, setFrom] = useState(() => shift(day, -30));
   const [until, setUntil] = useState(() => shift(day, -1));
@@ -124,18 +72,8 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         setNotice("Chưa có số liệu bản tin được Telegram xác nhận tiếp nhận cho phiên bản này.");
         return;
       }
-      const r = schema.parse(data);
-      const keys = new Set(r.cases.map((c) => c.id));
-      const total = r.cases.length && r.cases.every((c) => c.saved !== null)
-        ? r.cases.reduce((s, c) => s + c.saved!, 0)
-        : null;
-      if (
-        error || r.club !== club || r.day !== day || r.revision !== revision ||
-        r.from !== start || r.until !== end ||
-        keys.size !== r.cases.length || keys.size !== ids.length ||
-        ids.some((id) => !keys.has(id)) ||
-        r.savedSeconds !== total
-      ) throw Error();
+      if (error) throw Error();
+      const r = verifyWork(data, {club,day,revision,ids}, start, end);
       setReport(r);
     } catch {
       setError(
@@ -207,10 +145,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
           <>
             {frozen && <p>Bản tin Telegram · {report.from} đến {report.until} · Số liệu tại lúc lập bản tin</p>}
             <strong className="block">
-              {report.savedSeconds === null
-                ? "Chưa đủ số đo để ước tính"
-                : "Tiết kiệm ước tính · " +
-                  report.savedSeconds.toLocaleString("vi-VN") + " giây"}
+              {effortLabel(report.savedSeconds)}
             </strong>
             {!frozen && (
               <button type="button" className={button} onClick={() => setEditor("sample")}>
