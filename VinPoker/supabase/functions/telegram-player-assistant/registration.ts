@@ -256,6 +256,13 @@ export function bindRegistration(
       return;
     }
     const r = await rpc("confirm", m.chat.id, { p_quote: id });
+    if (
+      r?.status === "BUNDLED" && typeof r.id === "string" && uuid.test(r.id)
+    ) {
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      await ctx.reply("/bundle " + r.id, { protect_content: true });
+      return;
+    }
     const text = r &&
         (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(
           r.reference,

@@ -449,3 +449,16 @@ new independent quote and inventory reconciliation. Deno booking_test.ts and
 journey_test.ts passed, localJourney.ts type checked. No live Telegram UAT.
 Cancellation applies to pending standalone quotes only. Does not reverse
 confirmed services, release paid inventory, refund money or cancel a bundle.
+
+VP-AI-05 bundle confirmation scope, migration 20270129000043 from 48040b789.
+Local PG17 evidence D:/wt/vp-ai-deno-cache/vp-ai-00-*:
+YZps3r reproduced stale standalone confirmation after grouping. --reentry
+cAJyw6 checked role grants, register/reentry/journey guards, partial and
+completed replay, and observed a second backend blocked on concurrent
+assembly. After commit it returned BUNDLED without creating a registration.
+--food-http 5ouYLD intercepted the old Telegram food callback via PostgREST
+and verified the bundle link and one combined confirmation. --journey
+yLjpfE rechecked the shared concurrency helper with the isolated journey
+fixture through migration 42. Deno booking, bundle, menu and registration
+tests 8/8. Synthetic guest writer and function-only reentry fixture remain.
+No production catalog verification, real Telegram or live transaction.

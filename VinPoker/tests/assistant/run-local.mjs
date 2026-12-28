@@ -191,6 +191,26 @@ try {
       FROM public.tournaments WHERE club_id='${club}';
     `).trim();
     if(!/^[a-f0-9-]{36}$/.test(quote)) throw Error("missing race quote");
+    if(process.argv[2]==="--reentry"){
+      const { overlappingTransactions }=await import("./journey-race.mjs");
+      const overlap=overlappingTransactions({sql,port,env,password});
+      const [journey,registration]=sql(`
+        WITH slot AS (INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+          VALUES('${club}',gen_random_uuid(),'ride','Race',now()+interval '1 day',1,80) RETURNING id)
+        SELECT public.assistant_journey_quote('${club}',111,81,107,floor(extract(epoch FROM now()))::bigint,ARRAY[slot.id])->>'id',
+          public.assistant_register_quote('${club}',111,81,t.id,108,floor(extract(epoch FROM now()))::bigint)->>'id'
+        FROM slot CROSS JOIN public.tournaments t WHERE t.club_id='${club}';
+      `).trim().split("|");
+      if(!journey||!registration) throw Error("missing bundle race quotes");
+      const [preview,stale]=await overlap(
+        `SET ROLE service_role; SELECT public.assistant_bundle_preview('${club}',111,81,'${journey}','${registration}',NULL);`,
+        `SET ROLE service_role; SELECT public.assistant_register_confirm('${club}',111,81,'${registration}');`
+      );
+      if(preview.read().id!==journey||stale.read().status!=="BUNDLED"||stale.read().id!==journey||
+        sql(`SELECT registration_id IS NULL FROM public.assistant_registration_quotes WHERE id='${registration}';`).trim()!=="t")
+        throw Error("concurrent standalone registration");
+      console.log("PASS standalone confirmation waited for bundle assembly and did not register");
+    }
     const confirm = "public.assistant_register_confirm('" + club + "',111,81,'" + quote + "')";
     const worker = spawn("psql", [
       "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,

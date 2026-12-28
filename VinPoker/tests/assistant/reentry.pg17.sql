@@ -1,5 +1,4 @@
 -- Isolated function-level test, not release validation of migrations 115/233.
-\i supabase/migrations/20270129000023_assistant_reentry.sql
 BEGIN;
 CREATE OR REPLACE FUNCTION public.is_tournament_registration_closed(uuid)
 RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT coalesce(current_setting('test.closed',true),'false')::boolean $$;
@@ -38,6 +37,8 @@ BEGIN
  jid:=(public.assistant_journey_quote(a,111,81,10,sent,ARRAY[slot])->>'id')::uuid;
  IF public.assistant_bundle_select(a,111,81,sent,'reentry') IS NOT NULL THEN RAISE EXCEPTION 'ambiguous selection'; END IF;
  IF public.assistant_bundle_preview(a,111,81,jid,(q->>'id')::uuid,NULL) IS NULL THEN RAISE EXCEPTION 'preview'; END IF;
+ IF public.assistant_reentry_confirm(a,111,81,(q->>'id')::uuid) IS DISTINCT FROM jsonb_build_object('status','BUNDLED','id',jid)
+ THEN RAISE EXCEPTION 'standalone reentry after grouping'; END IF;
  combined:=public.assistant_bundle_confirm(a,111,81,jid);
  IF combined->>'status' IS DISTINCT FROM 'CONFIRMED' OR combined IS DISTINCT FROM public.assistant_bundle_confirm(a,111,81,jid)
  THEN RAISE EXCEPTION 'reentry bundle replay'; END IF;

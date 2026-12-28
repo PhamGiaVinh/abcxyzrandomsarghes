@@ -98,11 +98,15 @@ if (!closed) {
       throw Error("missing bundle");
     }
     const accept = click(0, 0), id = accept.callback_query.data.slice(7);
-    await send(31, accept);
+    await send(31, confirm);
+    if (text !== "/bundle " + id) {
+      throw Error("standalone food accepted after grouping");
+    }
+    await send(32, accept);
     if (!text.includes("/food " + quote) || !text.includes("Twin")) {
       throw Error("bundle acknowledgment");
     }
-    await send(32, {
+    await send(33, {
       message: { ...message, message_id: 24, text: "/bundle " + id },
     });
     if (!text.includes("/food " + quote) || !text.includes("Twin")) {

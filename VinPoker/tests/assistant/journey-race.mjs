@@ -14,40 +14,7 @@ export async function raceJourneys({ sql, port, env, password }) {
     SELECT public.assistant_journey_quote(${club},411,${chat},${request},floor(extract(epoch FROM now()))::bigint,'${slots}')->>'id';`).trim();
   const confirm = chat => `SET ROLE service_role; SELECT public.assistant_journey_confirm(${club},411,${chat},'${quote(chat)}');`;
   const first = confirm(81), second = confirm(82);
-  function client(name) {
-    const child = spawn("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
-      "-p", port, "-U", "vp_fixture", "-d", "vp_ai_00"],
-      { windowsHide: true, timeout: 20000, env: { ...env, PGPASSWORD: password, PGAPPNAME: name } });
-    let output = "";
-    child.stdout.on("data", chunk => { output += chunk; });
-    const done = once(child, "close");
-    return { child, done, read: () => JSON.parse(output) };
-  }
-  async function overlap(first,second) {
-    const a = client("journeyA"), b = client("journeyB");
-    try {
-      const ready = once(a.child.stdout, "data");
-      a.child.stdin.write("BEGIN; " + first + "\n");
-      await Promise.race([ready, a.done.then(() => { throw Error("first confirmation failed"); })]);
-      b.child.stdin.end(second + "\n");
-      const blocked = sql(`DO $$ BEGIN
-        FOR i IN 1..100 LOOP
-          PERFORM pg_stat_clear_snapshot();
-          IF EXISTS (SELECT FROM pg_stat_activity a, pg_stat_activity b WHERE a.application_name='journeyA'
-            AND b.application_name='journeyB' AND a.pid=ANY(pg_blocking_pids(b.pid))) THEN RETURN; END IF;
-          PERFORM pg_sleep(0.03);
-        END LOOP;
-        RAISE EXCEPTION 'no overlapping inventory lock';
-      END $$; SELECT 1;`);
-      assert.equal(blocked.trim(), "1");
-    } finally {
-      a.child.stdin.end("COMMIT;\n");
-      if (!b.child.stdin.writableEnded) b.child.stdin.end();
-      const results = await Promise.all([a.done, b.done]);
-      for (const [code] of results) assert.equal(code, 0);
-    }
-    return [a,b];
-  }
+  const overlap = overlappingTransactions({ sql, port, env, password });
   const cancelled=quote(81,102);
   const cmd=(op,id,chat=81)=>`SET ROLE service_role; SELECT public.assistant_journey_${op}(${club},411,${chat},'${id}');`;
   assert.equal(sql(cmd("cancel",cancelled,82)).trim(),"");
@@ -81,4 +48,41 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
   console.log("PASS cancel-first, confirm-first, wrong chat and bundled quote guard");
   console.log("PASS observed blocked confirmation, last ride and two nights sold once, both receipts replayed");
+}
+
+export function overlappingTransactions({ sql, port, env, password }) {
+  function client(name) {
+    const child = spawn("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
+      "-p", port, "-U", "vp_fixture", "-d", "vp_ai_00"],
+      { windowsHide: true, timeout: 20000, env: { ...env, PGPASSWORD: password, PGAPPNAME: name } });
+    let output = "";
+    child.stdout.on("data", chunk => { output += chunk; });
+    const done = once(child, "close");
+    return { child, done, read: () => JSON.parse(output) };
+  }
+  return async function overlap(first,second) {
+    const a = client("journeyA"), b = client("journeyB");
+    try {
+      const ready = once(a.child.stdout, "data");
+      a.child.stdin.write("BEGIN; " + first + "\n");
+      await Promise.race([ready, a.done.then(() => { throw Error("first confirmation failed"); })]);
+      b.child.stdin.end(second + "\n");
+      const blocked = sql(`DO $$ BEGIN
+        FOR i IN 1..100 LOOP
+          PERFORM pg_stat_clear_snapshot();
+          IF EXISTS (SELECT FROM pg_stat_activity a, pg_stat_activity b WHERE a.application_name='journeyA'
+            AND b.application_name='journeyB' AND a.pid=ANY(pg_blocking_pids(b.pid))) THEN RETURN; END IF;
+          PERFORM pg_sleep(0.03);
+        END LOOP;
+        RAISE EXCEPTION 'no overlapping inventory lock';
+      END $$; SELECT 1;`);
+      assert.equal(blocked.trim(), "1");
+    } finally {
+      a.child.stdin.end("COMMIT;\n");
+      if (!b.child.stdin.writableEnded) b.child.stdin.end();
+      const results = await Promise.all([a.done, b.done]);
+      for (const [code] of results) assert.equal(code, 0);
+    }
+    return [a,b];
+  };
 }

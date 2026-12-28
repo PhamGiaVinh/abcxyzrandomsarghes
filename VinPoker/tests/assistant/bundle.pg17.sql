@@ -1,8 +1,10 @@
+\i supabase/migrations/20270129000023_assistant_reentry.sql
 \i supabase/migrations/20270129000025_assistant_journey.sql
 \i supabase/migrations/20270129000034_assistant_bundle.sql
 \i supabase/migrations/20270129000035_assistant_bundle_selection.sql
 \i supabase/migrations/20270129000036_assistant_bundle_food_validation.sql
 \i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
+\i supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -10,6 +12,11 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  tour uuid; binding uuid; rid uuid; jid uuid; slot1 uuid:=gen_random_uuid(); slot2 uuid:=gen_random_uuid();
  sent bigint:=floor(extract(epoch FROM statement_timestamp())); preview jsonb; res jsonb;
 BEGIN
+ IF EXISTS(SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='public' AND p.proname IN ('assistant_register_confirm_item','assistant_reentry_confirm_item',
+      'assistant_fnb_confirm_item','assistant_journey_confirm_item')
+    AND (has_function_privilege('service_role',p.oid,'EXECUTE') OR has_function_privilege('authenticated',p.oid,'EXECUTE')
+      OR has_function_privilege('anon',p.oid,'EXECUTE'))) THEN RAISE EXCEPTION 'internal writer exposed'; END IF;
  SELECT id INTO STRICT tour FROM public.tournaments WHERE club_id=a;
  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
  VALUES(a,player,111,81,statement_timestamp()-interval '1 minute') RETURNING id INTO binding;
@@ -30,6 +37,10 @@ BEGIN
  IF preview#>>'{registration,total}' IS DISTINCT FROM '1100000' OR preview#>>'{services,total}' IS DISTINCT FROM '580'
  OR preview IS DISTINCT FROM public.assistant_bundle_preview(a,111,81,jid,rid,NULL)
  OR public.assistant_bundle_confirm(a,111,82,jid) IS NOT NULL THEN RAISE EXCEPTION 'preview'; END IF;
+ IF public.assistant_register_confirm(a,111,81,rid) IS DISTINCT FROM jsonb_build_object('status','BUNDLED','id',jid)
+ OR public.assistant_journey_confirm(a,111,81,jid) IS DISTINCT FROM jsonb_build_object('status','BUNDLED','id',jid)
+ OR public.assistant_register_confirm(a,111,82,rid) IS NOT NULL
+ THEN RAISE EXCEPTION 'standalone confirmation after grouping'; END IF;
  RESET ROLE;
  IF EXISTS(SELECT FROM public.tournament_registrations WHERE player_id=player) THEN RAISE EXCEPTION 'premature registration'; END IF;
  UPDATE public.assistant_inventory SET capacity=0 WHERE id=slot1;

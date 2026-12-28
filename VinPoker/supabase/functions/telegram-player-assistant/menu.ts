@@ -275,6 +275,12 @@ export function bindMenu(
     } else if (op === "food_ok" && uuid.test(id)) {
       const v = await rpc("confirm", { p_quote: id }).catch(() => null);
       if (
+        v?.status === "BUNDLED" && typeof v.id === "string" && uuid.test(v.id)
+      ) {
+        await ctx.reply("/bundle " + v.id, { protect_content: true });
+        return;
+      }
+      if (
         !v || v.quote !== id || !uuid.test(v.order) || v.method !== "cash" ||
         !Number.isSafeInteger(v.total) || v.total < 0
       ) {

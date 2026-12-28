@@ -235,7 +235,7 @@ export function bindBooking(
     }).catch(
       () => null,
     );
-    if (cancel && result?.id === id && result.status === "BUNDLED") {
+    if (result?.id === id && result.status === "BUNDLED") {
       await ctx.reply("/bundle " + id, { protect_content: true });
       return;
     }
