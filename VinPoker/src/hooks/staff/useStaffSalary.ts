@@ -71,6 +71,7 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     enabled: !!profile && !authLoading && canRead,
     retry: false,
     staleTime: 20_000,
+    refetchOnWindowFocus: source === 'live' ? 'always' : false,
     refetchOnReconnect: source === 'live' ? 'always' : false,
     queryFn: async (): Promise<StaffSalaryView | null> => {
       if (!profile) return null;
