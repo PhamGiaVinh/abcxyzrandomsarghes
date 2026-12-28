@@ -8,6 +8,7 @@ END $$;
 
 -- Extend the disposable Cashier schema with the session keys required by Floor.
 CREATE ROLE postgres NOLOGIN;
+ALTER TABLE public.tournaments ADD COLUMN deleted_at timestamptz;
 CREATE TABLE public.table_sessions (
   id uuid PRIMARY KEY, game_table_id uuid REFERENCES public.game_tables,
   tournament_id uuid REFERENCES public.tournaments, club_id uuid REFERENCES public.clubs,
@@ -24,30 +25,60 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
   public.seat_draw_receipts, public.seat_assignment_history TO postgres;
 \i supabase/migrations/20270128000044_floor_seat_ticket_read_v1.sql
 
+\i supabase/migrations/20270129000011_assistant_identity.sql
+\i supabase/migrations/20270129000019_assistant_registration_status.sql
 BEGIN;
 DO $$
 DECLARE
   tour uuid; club uuid; player uuid; owner_actor uuid; other_actor uuid;
   physical uuid := gen_random_uuid(); logical uuid := gen_random_uuid();
   session_id uuid := gen_random_uuid(); entry uuid := gen_random_uuid();
-  seat uuid := gen_random_uuid(); result jsonb;
+  rid uuid; binding uuid; seat uuid := gen_random_uuid(); result jsonb;
 BEGIN
   SELECT t.id,c.id,r.player_id,c.owner_id INTO STRICT tour,club,player,owner_actor
     FROM public.tournaments t JOIN public.clubs c ON c.id=t.club_id
     JOIN public.tournament_registrations r ON r.tournament_id=t.id
     WHERE c.name='AI TEST A';
   SELECT owner_id INTO STRICT other_actor FROM public.clubs WHERE name='AI TEST B';
+  PERFORM set_config('request.jwt.claim.sub',other_actor::text,true);
+  INSERT INTO public.tournament_registrations(club_id,tournament_id,player_id,buy_in,total_pay,reference_code)
+    VALUES(club,tour,other_actor,1000000,1000000,'TEST-PARTIAL') RETURNING id INTO rid;
+  result:=public.assistant_my_registration(club,rid);
+  IF result->>'payment' IS DISTINCT FROM 'unverified' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'missing receipt'; END IF;
+  INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
+    SELECT club,tour,rid,m.shift_id,'in','cash','buyin',400000,400000,owner_actor,'test-partial'
+    FROM public.cashier_buyin_movements m WHERE m.club_id=club LIMIT 1;
+  result:=public.assistant_my_registration(club,rid);
+  IF (result @> '{"payment":"partial","received":"400000","remaining":"600000"}') IS NOT TRUE THEN RAISE EXCEPTION 'partial'; END IF;
+  INSERT INTO public.cashier_refund_requests(club_id,tournament_id,registration_id,amount,status,reason,requested_by,paid_at)
+    VALUES(club,tour,rid,400000,'paid','TEST refund',owner_actor,now());
+  result:=public.assistant_my_registration(club,rid);
+  IF result->>'payment' IS DISTINCT FROM 'refunded' OR result->>'remaining' IS NOT NULL THEN RAISE EXCEPTION 'refund'; END IF;
+  SELECT id INTO STRICT rid FROM public.tournament_registrations WHERE tournament_id=tour AND player_id=player;
+  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(club,player,111,81,clock_timestamp()) RETURNING id INTO binding;
+  SET LOCAL ROLE service_role;
+  result:=public.assistant_linked_registration(club,111,81,binding,rid);
+  IF (result @> '{"payment":"paid_waiting_seat","registration":"pending","seat":"waiting","remaining":"0"}') IS NOT TRUE
+    OR public.assistant_linked_registration(club,111,82,binding,rid) IS NOT NULL
+    THEN RAISE EXCEPTION 'paid pending or foreign peer'; END IF;
+  RESET ROLE;
+  UPDATE public.tournament_registrations SET status='confirmed' WHERE id=rid;
   INSERT INTO public.game_tables(id,club_id,table_number) VALUES(physical,club,7);
   INSERT INTO public.table_sessions VALUES(session_id,physical,tour,club,NULL);
   INSERT INTO public.tournament_tables(id,tournament_id,table_id,game_table_id,table_session_id,table_number)
     VALUES(logical,tour,physical,physical,session_id,7);
   INSERT INTO public.tournament_entries(id,tournament_id,player_id,entry_no,source,status,seat_id,seat_number)
     VALUES(entry,tour,player,1,'online','seated',seat,4);
+  UPDATE public.tournament_entries SET registration_id=rid WHERE id=entry;
   INSERT INTO public.tournament_seats(id,tournament_id,player_id,entry_id,table_id,seat_number,tournament_table_id,table_session_id)
     VALUES(seat,tour,player,entry,physical,4,logical,session_id);
   INSERT INTO public.seat_draw_receipts(tournament_id,entry_id,player_id,display_name,table_id,table_number,
     seat_id,seat_number,receipt_code,qr_payload,draw_type)
     VALUES(tour,entry,player,'TEST',physical,7,seat,4,'TEST-SEAT','{}','manual');
+  PERFORM set_config('request.jwt.claim.sub',player::text,true);
+  SET LOCAL ROLE authenticated;
+  IF public.assistant_my_registration(club,rid)->>'seat' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'missing proof'; END IF;
+  RESET ROLE;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   SET LOCAL ROLE authenticated;
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
@@ -67,6 +98,8 @@ BEGIN
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'other club accepted'; END IF;
   PERFORM set_config('request.jwt.claim.sub',player::text,true);
+  result:=public.assistant_my_registration(club,rid);
+  IF (result @> '{"payment":"confirmed","seat":"current","tableNumber":7,"seatNumber":4}') IS NOT TRUE OR result ? 'receipt_code' THEN RAISE EXCEPTION 'player seat'; END IF;
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'player used Floor authority'; END IF;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
@@ -76,8 +109,15 @@ BEGIN
   IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'old seat accepted'; END IF;
   UPDATE public.tournament_entries SET seat_id=seat WHERE id=entry;
   UPDATE public.table_sessions SET closed_at=now() WHERE id=session_id;
+  IF public.assistant_my_registration(club,rid) IS NOT NULL THEN RAISE EXCEPTION 'owner read personal'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',player::text,true);
+  result:=public.assistant_my_registration(club,rid);
+  IF result->>'seat' IS DISTINCT FROM 'review' OR result ? 'seatNumber' THEN RAISE EXCEPTION 'closed session leaked'; END IF;
+  PERFORM public.assistant_unlink(club,binding);
+  IF public.assistant_linked_registration(club,111,81,binding,rid) IS NOT NULL THEN RAISE EXCEPTION 'stale link'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'closed session accepted'; END IF;
 END $$;
 ROLLBACK;
-SELECT 'Verified Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
+SELECT 'Verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
