@@ -150,6 +150,15 @@ return {data:{day:"2026-12-01",bundles:{
       await page.getByText(/7 lượt qua bot/).click();
       await page.getByText("Đối soát phí đăng ký qua bot").click();
       await page.getByText(/Rake qua bot · 20.000 ₫/).waitFor();
+      await page.getByText("Đã đối soát 1 · Cần kiểm tra 6 · Đã hoàn tiền 0").waitFor();
+      const feesFilter = page.getByLabel("Lọc chứng từ theo trạng thái");
+      await feesFilter.selectOption("review");
+      if (await page.getByText(/^Cần kiểm tra · [0-9a-f-]{36}$/).count() !== 6 ||
+          await page.getByText(/^Đã đối soát · [0-9a-f-]{36}$/).count()) throw Error("fee review filter");
+      await page.getByText(/Rake qua bot · 20.000 ₫/).waitFor();
+      await feesFilter.selectOption("verified");
+      await page.getByText(/^Đã đối soát · [0-9a-f-]{36}$/).waitFor();
+      await feesFilter.selectOption("all");
       await page.getByText("Xem phí khi đóng đăng ký").click();
       await page.getByText("Rake toàn giải · 125.000 ₫").waitFor();
       await page.getByText("Đơn đã sử dụng · 1").click();

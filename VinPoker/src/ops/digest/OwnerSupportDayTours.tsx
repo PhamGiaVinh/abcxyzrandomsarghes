@@ -46,6 +46,7 @@ const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refu
 type Scope = { onDenied: () => void; club: string; day: string; revision: number };
 
 function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: string; ids: string[] }) {
+  const [filter, setFilter] = useState("all");
   const [result, setResult] = useState<z.infer<typeof fees> | "loading" | "failed" | null>(null);
   async function read() {
     setResult("loading");
@@ -79,6 +80,7 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
           if (sum !== row[key]) throw Error("Inconsistent fee evidence");
         }
       }
+      setFilter("all");
       setResult(row);
     } catch {
       setResult("failed");
@@ -93,7 +95,23 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
       <p>Đối soát lúc {result.asOf} · Chỉ tính lượt đã đối soát trong nhóm đăng ký ngày {day}.</p>
       {result.rake === null ? <p>Chưa có lượt đủ điều kiện tính phí.</p> :
         <p>Rake qua bot · {result.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {result.serviceFee?.toLocaleString("vi-VN")} ₫</p>}
-      {result.orders.map(o => <div key={o.id} className="break-all py-1">
+      <div className="my-2 space-y-1">
+        <p>{Object.entries(states).map(([state, label]) =>
+          label + " " + result.orders.filter(o => o.state === state).length
+        ).join(" · ")}</p>
+        <label className="block">
+          <span className="block">Lọc chứng từ theo trạng thái</span>
+          <select className="min-h-11 w-full rounded-lg border border-white/20 bg-[#07100c] px-2"
+            aria-label="Lọc chứng từ theo trạng thái" value={filter}
+            onChange={event => setFilter(event.target.value)}>
+            <option value="all">Tất cả ({result.orders.length})</option>
+            {Object.entries(states).map(([state, label]) =>
+              <option key={state} value={state} disabled={!result.orders.some(o => o.state === state)}>{label}</option>)}
+          </select>
+        </label>
+        {filter !== "all" && <p className="text-sm">Bộ lọc chỉ thay đổi danh sách chứng từ. Tổng phí vẫn tính trên tất cả lượt đã đối soát.</p>}
+      </div>
+      {result.orders.filter(o => filter === "all" || o.state === filter).map(o => <div key={o.id} className="break-all py-1">
         <p>{states[o.state]} · {o.id}</p>
         {o.rake != null && o.serviceFee != null &&
           <p>Rake từng lượt · {o.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {o.serviceFee.toLocaleString("vi-VN")} ₫</p>}

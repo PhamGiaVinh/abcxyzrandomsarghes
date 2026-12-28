@@ -1616,3 +1616,6 @@ Parent 5d327167f. Reproduced missing guidance on protected receipt reply during 
 
 ### VP-AI-07 — Owner Telegram journey coverage and actionable summary
 Parent 63158fb57. Absent bundle counts previously omitted the section (red regression). All six counts must be safe nonnegative integers to display totals. Booking reviews, partial journeys and uncertain staff replies now stay in the summary. Deno cached frozen ownerRuntime_test.ts and ownerService_test.ts passed 25/25, including missing vs zero, large message and 4096 boundary. Synthetic claims and intercepted Telegram only.
+
+### VP-AI-07 — Filter bot registration receipts by reconciliation state
+Parent f93fa70be. Mixed verified/review/refunded test failed before UI change. 80 OwnerSupportDay tests and scoped tsc passed. Chromium owner-ui.local.cjs D:/wt/vp-ai-deno-cache/vp-owner-KNTd2l passed 390/820/1440 including selection of six reviews and verified receipt while preserving the server fee total. Simulated RPC. Counts reflect current reconciliation of a frozen cohort. No allocation of costs or inference of net contribution. No production or UAT.

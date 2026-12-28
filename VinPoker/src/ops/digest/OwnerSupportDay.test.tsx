@@ -647,3 +647,31 @@ it("traces undelivered food and its paid subset once despite overlapping milesto
   expect(Array.from(open.querySelectorAll("li"), li => li.textContent)).toEqual([id, unpaid]);
   expect(Array.from(paid.querySelectorAll("li"), li => li.textContent)).toEqual([id]);
 });
+
+it("isolates fee receipts by state while retaining verified totals", async () => {
+  render(panel());
+  const tour = crypto.randomUUID();
+  const bot = [id, crypto.randomUUID(), crypto.randomUUID()];
+  rpc.mockResolvedValueOnce({ data: { ...data, registrations: {
+    ...data.registrations, created: bot, bot, botTours: Object.fromEntries(bot.map(k => [k, tour])),
+  } } });
+  load();
+  fireEvent.click(await screen.findByText(/3 lượt qua bot/));
+  const payments = bot.map(() => crypto.randomUUID());
+  rpc.mockResolvedValueOnce({ data: {
+    tour, revision: 1, asOf: data.endExclusive, rake: 0, serviceFee: 500,
+    orders: ["verified", "review", "refunded"].map((state, i) => ({
+      id: bot[i], state, movements: i === 2 ? [payments[i], crypto.randomUUID()] : [payments[i]],
+      rake: i ? null : 0, serviceFee: i ? null : 500,
+    })),
+  } });
+  fireEvent.click(screen.getByText("Đối soát phí đăng ký qua bot"));
+  const filter = await screen.findByLabelText("Lọc chứng từ theo trạng thái");
+  for (const [i, value] of ["verified", "review", "refunded", "all"].entries()) {
+    fireEvent.change(filter, { target: { value } });
+    payments.forEach((p, index) => {
+      expect(Boolean(screen.queryByText("Chứng từ · " + p))).toBe(value === "all" || index === i);
+    });
+    expect(screen.getByText("Rake qua bot · 0 ₫ · Phí dịch vụ · 500 ₫")).toBeTruthy();
+  }
+});
