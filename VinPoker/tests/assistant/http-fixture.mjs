@@ -244,6 +244,57 @@ export async function httpFixture(
         return;
       }
       if(trip){
+        if(trip==="switch"){
+          const callback=check("--trip","registration-preview");
+          const quote=JSON.parse(callback).callback_query.data.slice("vp_confirm:".length);
+          if(!/^[a-f0-9-]{36}$/.test(quote)) throw Error("missing registration preview");
+          const rotate=(back)=>{
+            const status=sql(`SELECT set_config('request.jwt.claim.sub',l.actor::text,false),l.club_id,l.id,
+              ${back ? "original.actor" : "c.owner_id"} AS next_actor
+              FROM public.assistant_links l JOIN public.clubs c ON c.id=l.club_id
+              JOIN public.assistant_registration_quotes q ON q.id='${quote}'
+              JOIN public.assistant_links original ON original.id=q.binding
+              WHERE l.bot=111 AND l.chat=81 AND l.revoked_at IS NULL
+              AND l.actor<>${back ? "original.actor" : "c.owner_id"} \\gset
+              SET ROLE authenticated;
+              SELECT public.assistant_unlink(:'club_id',:'id') AS removed \\gset
+              SELECT set_config('request.jwt.claim.sub',:'next_actor',false) AS switched \\gset
+              SELECT public.assistant_link_start(:'club_id') AS challenge \\gset
+              RESET ROLE;
+              SET ROLE service_role;
+              SELECT public.assistant_pair(:'club_id',111,81,:'challenge') AS proof \\gset
+              RESET ROLE;
+              SET ROLE authenticated;
+              SELECT :'removed'::boolean AND public.assistant_link_confirm(:'club_id',:'proof') IS NOT NULL;`).trim();
+            if(status!=="t") throw Error("binding rotation failed");
+          };
+          for(const back of [false,true]){
+            rotate(back);
+            check("--trip","stale-registration",callback,back?"992":"991");
+            if(sql(`SELECT q.registration_id IS NULL AND q.expires_at>now()
+              AND NOT EXISTS(SELECT FROM public.tournament_registrations r WHERE r.tournament_id=q.tournament_id)
+              FROM public.assistant_registration_quotes q WHERE q.id='${quote}'`).trim()!=="t"){
+              throw Error("old preview committed or expired during account rotation");
+            }
+          }
+          // Telegram records whole seconds. Start a new message after the binding instant.
+          sql("SELECT pg_sleep(1)");
+          const fresh=check("--trip","fresh-registration");
+          if(!/^[a-f0-9-]{36}$/.test(fresh) || fresh===quote) throw Error("missing fresh quote");
+          check("--trip","stale-registration",callback,"1004");
+          if(sql(`SELECT count(*) FROM public.assistant_registration_quotes q
+            JOIN public.assistant_links l ON l.id=q.binding AND l.revoked_at IS NULL
+            JOIN public.tournament_registrations r ON r.id=q.registration_id AND r.player_id=l.actor
+            JOIN public.assistant_registration_quotes old ON old.id='${quote}' AND old.registration_id IS NULL
+            JOIN public.assistant_links original ON original.id=old.binding AND original.actor=l.actor
+            WHERE q.id='${fresh}' AND q.binding<>old.binding AND q.tournament_id=old.tournament_id
+            AND r.tournament_id=q.tournament_id AND r.club_id=l.club_id AND r.status='pending'
+            AND (SELECT count(*) FROM public.tournament_registrations WHERE tournament_id=q.tournament_id)=1`).trim()!=="1"){
+            throw Error("registration mismatch after relink");
+          }
+          console.log("PASS old preview denied after switch and return, only fresh binding registered");
+          return;
+        }
         const id=check("--trip",trip==="loss"?"preview":"full");
         if(!/^[a-f0-9-]{36}$/.test(id)) throw Error("missing journey");
         const receipt=()=>sql(`SELECT result FROM public.assistant_bundles WHERE journey='${id}'`).trim();

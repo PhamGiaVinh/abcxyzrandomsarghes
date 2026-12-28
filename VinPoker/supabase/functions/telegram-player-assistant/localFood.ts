@@ -153,6 +153,24 @@ if (tripMode) {
     }
     Deno.exit(0);
   }
+  if (Deno.args[1] === "fresh-registration") {
+    seq = 1000;
+    await say("/register");
+    await send(++seq, button("vp_pick:"));
+    const accept = button("vp_confirm:");
+    await send(++seq, accept);
+    if (!text.includes("/ticket VINREG")) throw Error("new binding registration failed");
+    console.log(accept.callback_query.data.slice("vp_confirm:".length));
+    Deno.exit(0);
+  }
+  if (Deno.args[1] === "stale-registration") {
+    const callback = JSON.parse(Deno.args[2]);
+    await send(Number(Deno.args[3]), callback);
+    if (text !== "Không thể xác nhận. Kiểm tra liên kết và yêu cầu báo giá mới.") {
+      throw Error("previous account registration button was not denied");
+    }
+    Deno.exit(0);
+  }
   await say("Lịch giải ngày mai?");
   if (await app.dispatchOne() !== "accepted" ||
     !/Main TEST · \d{4}-\d\d-\d\d 16:30 Asia\/Ho_Chi_Minh/.test(text)) {
@@ -163,6 +181,10 @@ if (tripMode) {
     throw Error("missing schedule " + text);
   }
   await send(++seq, button("vp_pick:"));
+  if (Deno.args[1] === "registration-preview") {
+    console.log(JSON.stringify(button("vp_confirm:")));
+    Deno.exit(0);
+  }
   button("vp_confirm:");
   await say("/book");
   for (let i = 0; i < 3; i++) await send(++seq, button("jb_add:"));

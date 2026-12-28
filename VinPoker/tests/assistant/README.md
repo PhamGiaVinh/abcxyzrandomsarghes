@@ -1097,3 +1097,14 @@ claim, replay the original Telegram button with a fresh callback ID and require 
 one confirm RPC. Verify partial receipt, later replacement and both restarted lookups,
 one Main TEST registration, two room nights and one replacement seat.
 Synthetic Telegram and transport exception. No provider outage, UAT or production.
+
+### Registration across account changes · base 7ea4e088d
+Deno check --frozen localFood.ts and node tests/assistant/run-local.mjs --trip-switch-http
+passed at D:/wt/vp-ai-deno-cache/vp-ai-00-EqLgZC. Same simulated private Telegram
+peer, local PG17 and PostgREST. Capture the original registration button, use
+authenticated unlink/start/confirm and service_role pair to change VinPoker actor,
+then return to the first actor with a new binding. Both old button attempts denied
+while unexpired with zero Main TEST registrations. New preview and confirmation
+succeed. Old button still denied. Exactly one pending row matches fresh binding,
+original actor, club and tournament. Sequential switches, no concurrent race claim.
+No external Telegram, production or UAT.

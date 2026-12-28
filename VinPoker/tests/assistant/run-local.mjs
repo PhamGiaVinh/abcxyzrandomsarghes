@@ -393,16 +393,16 @@ $$;`);
     console.log(sql([
       "CREATE SCHEMA floor_private;",
       operators[0],
-      ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
+      ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
-    if(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http"].includes(process.argv[2])){
+    if(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2])){
       const food=sql("SELECT upper(reference_code) FROM public.tournament_registrations WHERE status='confirmed' AND club_id='92000000-0000-4000-8000-000000000001';").trim();
       if(!/^VINREG[A-Z0-9]{8}$/.test(food)) throw Error("missing test registration");
       const {httpFixture}=await import("./http-fixture.mjs");
       const keepBundle = process.argv[2] === "--keep-bundle-http";
       if (keepBundle) sql(String.raw`\i tests/assistant/keep-bundle.pg17.sql`);
-      const trip = process.argv[2] === "--trip-loss-http" ? "loss" : process.argv[2] === "--trip-http";
+      const trip = process.argv[2] === "--trip-switch-http" ? "switch" : process.argv[2] === "--trip-loss-http" ? "loss" : process.argv[2] === "--trip-http";
       if (trip) sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
       await httpFixture({root,password,port,sql,food,keepBundle,trip,ticketMode: process.argv[2] === "--service-http" ? "service" : process.argv[2] === "--ticket-http"});
     } else {
