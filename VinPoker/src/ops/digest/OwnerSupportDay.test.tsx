@@ -309,10 +309,17 @@ it("requires a reason and preserves read-only history after correction", async (
   const confirm = screen.getByText("Xác nhận tạo bản 2") as HTMLButtonElement;
   expect(confirm.disabled).toBe(true);
   fireEvent.change(screen.getByLabelText("Lý do điều chỉnh"), {target:{value:"late_event"}});
+  rpc.mockResolvedValueOnce({data:{
+    club:"a", period:"month", from:day, until:day, sources:[{day, revision:1}],
+    metrics:{contacts:1,answers:2,verified:0,opened:0,closed:0,backlog:0,registrations:0,rooms:0,rides:0,meals:0},
+  }});
+  fireEvent.click(screen.getByText("Từ ngày đầu tháng"));
+  await screen.findByText("Nguồn theo ngày");
   const revised = {...data,revision:2,correctionReason:"late_event"};
   rpc.mockResolvedValueOnce({data:revised});
   fireEvent.click(confirm);
   await screen.findByText("Lý do điều chỉnh · Dữ liệu đến muộn");
+  expect(screen.queryByText("Nguồn theo ngày")).toBeNull();
   expect(rpc).toHaveBeenCalledWith("assistant_correct_support_day",{
     p_club:"a",p_day:day,p_expected:1,p_reason:"late_event",p_request:expect.any(String),
   });
