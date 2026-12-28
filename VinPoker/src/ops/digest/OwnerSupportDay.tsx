@@ -201,6 +201,13 @@ const schema = z.object({
   food: foodSchema.optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
+  faqReview: z.array(z.object({
+    article_id: z.string().min(1),
+    revision: z.number().int().positive(),
+    locale: z.enum(["vi","en","zh-CN","ja","ko","th"]),
+    topic: z.enum(["schedule","policy","menu","transport","room"]),
+    events: events.min(1).refine(list => new Set(list).size === list.length),
+  })).optional(),
   feedback: z.object({
     resolved: events,
     unresolved: events,
@@ -244,6 +251,10 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.faqReview || (r.feedback && (() => {
+    const unresolved = new Set(r.feedback!.unresolved);
+    return r.faqReview.every(row => row.events.every(id => unresolved.has(id)));
+  })())) &&
   (!r.quality || (r.activity && (() => {
     const rows = Object.values(r.quality);
     const all = rows.flatMap(q => q.events);
@@ -429,6 +440,29 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </>
             )
             : <p>Bản báo cáo này chưa có dữ liệu đăng ký.</p>}
+          {report.faqReview && report.feedback && report.feedback.unresolved.length > 0 && (
+            <section className="space-y-2 border-t border-white/10 pt-3">
+              <h3 className="font-semibold">Tài liệu cần rà soát</h3>
+              <p className="text-sm text-emerald-100/80">
+                Khách báo chưa giải quyết trong ngày, kể cả với câu trả lời trước đó.
+                Một câu trả lời có thể dùng nhiều bài. Cần kiểm tra nội dung trước khi kết luận có lỗi.
+              </p>
+              {report.faqReview.map(row => (
+                <details key={JSON.stringify([row.locale,row.article_id,row.revision])}>
+                  <summary className="cursor-pointer break-words py-2">
+                    {row.article_id} · Bản {row.revision} · {row.locale} · {row.events.length} phản hồi
+                  </summary>
+                  <p>Đề nghị kiểm tra {({
+                    schedule:"lịch giải", policy:"nội quy", menu:"thực đơn",
+                    transport:"lịch xe", room:"thông tin phòng",
+                  })[row.topic]} trong phiên bản đã gửi.</p>
+                  <ul className="max-h-44 overflow-auto text-xs">{row.events.map(id => <li key={id}>{id}</li>)}</ul>
+                </details>
+              ))}
+              <p>Phản hồi chưa truy được bài · {report.feedback.unresolved.length -
+                new Set(report.faqReview.flatMap(row => row.events)).size}</p>
+            </section>
+          )}
           {report.quality && <section className="space-y-2 border-t border-white/10 pt-3">
             <h3 className="font-semibold">Chất lượng theo ngôn ngữ</h3>
             <p className="text-sm text-emerald-100/80">

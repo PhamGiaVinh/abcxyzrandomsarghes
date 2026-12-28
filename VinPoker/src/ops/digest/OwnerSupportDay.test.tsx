@@ -190,3 +190,20 @@ it("keeps an unrated answer separate from confirmed resolutions", async () => {
   expect(screen.getByText(/Chưa xác nhận · 1/)).toBeTruthy();
   expect(screen.getByText(/800 ms/)).toBeTruthy();
 });
+it("counts shared sources once and flags unlinked votes from earlier replies",async()=>{
+  const row={article_id:"airport",revision:2,locale:"vi",topic:"transport",events:["882:8"]};
+  rpc.mockResolvedValueOnce({data:{...data,feedback:{...data.feedback,unresolved:["882:8","882:9"]},
+    faqReview:[row,{...row,article_id:"shuttle"}]}});
+  render(panel());
+  load();
+  await screen.findByText(/airport · Bản 2/);
+  expect(screen.getByText(/Phản hồi chưa truy được bài · 1/)).toBeTruthy();
+});
+it("rejects review evidence not linked to negative feedback",async()=>{
+  rpc.mockResolvedValueOnce({data:{...data,faqReview:[
+    {article_id:"airport",revision:2,locale:"vi",topic:"transport",events:["882:1"]},
+  ]}});
+  render(panel());
+  load();
+  await screen.findByRole("alert");
+});

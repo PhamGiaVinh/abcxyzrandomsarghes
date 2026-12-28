@@ -626,3 +626,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / language quality in Owner support snapshots (base e5ad6be50)
 - Migration 20270129000068, isolated PG17 --owner exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-mNA5UI. Confirmed event IDs, answer/offer split, resolution, 2500ms median, exclusion of other club and cutoff. Trigger follows activity capture. Prior snapshots unchanged.
 - OwnerSupportDay.test.tsx 8 passed including unrated answer. tsconfig.assistant-owner.json --noEmit exit 0. Mocked UI transport, no live browser or Telegram. Median measures queue to accepted send only. This measures customer feedback by reply locale, not answer accuracy, model cost or inference latency.
+
+### VP-AI-07 / FAQ review candidates (base 90dda1e72)
+- Migration 20270129000069, isolated PG17 --schedule exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-3qDvlH. Confirmed late feedback attributed to original cited revision, duplicate citation deduplication, cutoff, and daily schedule regression. New snapshots only.
+- OwnerSupportDay.test.tsx 10 passed including overlapping citations and invalid source denial. tsconfig.assistant-owner.json --noEmit exit 0. Mock UI and synthetic DB. Negative feedback is a review suggestion only. No automatic changes, human verdict, live delivery or browser UAT.

@@ -7,6 +7,7 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
 \i supabase/migrations/20270129000014_assistant_activity.sql
 \i supabase/migrations/20270129000015_assistant_feedback.sql
 \i supabase/migrations/20270129000068_assistant_quality.sql
+\i supabase/migrations/20270129000069_assistant_faq_review.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -58,3 +59,24 @@ BEGIN
  IF has_table_privilege('authenticated','public.assistant_owner_support_days','SELECT') THEN RAISE EXCEPTION 'table access'; END IF;
 END $$;
 SELECT 'PASS owner-only support snapshot, missing zone, cutoff, backlog, uncertainty and source IDs';
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
+ t timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'; r jsonb;
+BEGIN
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ INSERT INTO public.assistant_faq_versions(club_id,article_id,locale,revision,approved_by,approved_at,topic,questions,answer,expires_at)
+ SELECT a,'airport-review','vi',n,auth.uid(),t-interval '1 day','transport',ARRAY['ride'],'fixture',now()+interval '1 day'
+ FROM generate_series(1,2) n;
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
+ SELECT '889:'||n,a,56,'vi','[{"id":"airport-review","version":1},{"id":"airport-review","version":1}]',
+ false,'accepted',t-interval '1 hour',t-interval '30 minutes',n FROM generate_series(1,3) n;
+ INSERT INTO public.assistant_feedback_events SELECT '889:'||n,'resolution',0,
+ CASE WHEN n=3 THEN t+interval '1 day' ELSE t END FROM generate_series(1,3) n;
+ SET LOCAL ROLE authenticated;
+ r:=public.assistant_owner_support(a,d);
+ IF r->'faqReview' IS DISTINCT FROM '[{"article_id":"airport-review","revision":1,"locale":"vi","topic":"transport","events":["889:1","889:2"]}]'::jsonb
+ THEN RAISE EXCEPTION 'faq review attribution'; END IF;
+END $$;
+SELECT 'PASS late feedback, original FAQ revision, duplicate reference and cutoff';
+ROLLBACK;
