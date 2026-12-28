@@ -596,3 +596,30 @@ it.each([
   load();
   await screen.findByRole("alert");
 });
+const combined = {
+  counts: {confirmed:0,partial:1,expired:0,cancelled:0,review:0,undated:1},
+  sources: {[id]: {status:"PARTIALLY_CONFIRMED",at:data.start}},
+  undatedSources: ["11111111-1111-4111-8111-111111111112"],
+};
+it("shows combined journey evidence separately from undated club outcomes",async()=>{
+  rpc.mockResolvedValueOnce({data:{...data,bundles:combined}});
+  render(panel());
+  load();
+  const label=await screen.findByText("Thành công một phần");
+  expect(label.closest("details")?.textContent).toContain(id);
+  expect(screen.getByText(/Chưa phân bổ theo ngày/).closest("details")?.textContent).toContain(combined.undatedSources[0]);
+});
+it.each([
+  {...combined,counts:{...combined.counts,partial:2}},
+  {...combined,undatedSources:[id]},
+  {...combined,undatedSources:[]},
+  {...combined,sources:{[id]:{status:"PARTIALLY_CONFIRMED",at:data.endExclusive}}},
+  {...combined,sources:{[id]:{status:"CONFIRMED",at:data.start}}},
+])("withholds inconsistent combined evidence without hiding other metrics",async bundles=>{
+  rpc.mockResolvedValueOnce({data:{...data,bundles}});
+  render(panel());
+  load();
+  await screen.findByText("Chưa đối soát được hành trình kết hợp");
+  expect(screen.queryByText("Thành công một phần")).toBeNull();
+  expect(screen.getByText("1 giờ 1 phút")).toBeTruthy();
+});

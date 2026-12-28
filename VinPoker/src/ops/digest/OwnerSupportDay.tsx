@@ -1,3 +1,4 @@
+import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
 import FoodSales from "./OwnerSupportDayFoodSales";
@@ -420,6 +421,7 @@ const schema = z.object({
   food: foodSchema.optional(),
   foodSales: z.unknown().optional(),
   serviceUsage: z.unknown().optional(),
+  bundles: z.unknown().optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
   invitations: z.object({sent:events,unknown:events,confirmed:events,unresolved:events,rated:events}).refine(i=>{
@@ -745,6 +747,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
             </details>
           ) : <p>Chưa có dữ liệu đóng do đổi liên kết</p>}
           <p className="text-xs">Số phiếu đóng không thể hiện số yêu cầu khách xác nhận đã giải quyết.</p>
+          <Bundles value={report.bundles} start={report.start} end={report.endExclusive} zone={report.timezone} />
           <h3 className="pt-3 font-semibold">Đặt dịch vụ qua bot</h3>
           {report.bookings
             ? <BookingSummary value={report.bookings} />

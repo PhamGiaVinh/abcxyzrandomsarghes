@@ -34,7 +34,11 @@ if(name==="assistant_effort_receipt")return {data:{
  club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
  cases:ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
  n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5})),savedSeconds:-245}};
-return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3),
+return {data:{day:"2026-12-01",bundles:{
+ counts:{partial:1,review:0,confirmed:1,expired:0,cancelled:0,undated:1},
+ sources:{[ids[0]]:{status:"PARTIALLY_CONFIRMED",at:"2026-12-01T06:00:00+07:00"},
+ [ids[1]]:{status:"CONFIRMED",at:"2026-12-02T05:59:59+07:00"}},undatedSources:[ids[2]]
+},bookings:{rooms:{},rides:[],review:ids.slice(0,3),
   journeys:{[ids[0]]:ids[3],[ids[1]]:ids[3],[ids[2]]:ids[4]},
   reviewEvidence:{[ids[0]]:{kind:"ride",tickets:{[ids[5]]:"open"}},[ids[1]]:{kind:"room",tickets:{[ids[5]]:"open"}},[ids[2]]:{kind:"ride",tickets:{[ids[6]]:"closed"}}}},
   shiftActivity:[{proposal:ids[5],actor:ids[6],workDate:"2026-12-05",revision:4,at:"2026-12-01T12:00:00Z",action:"published",run:ids[7]}],
@@ -179,6 +183,14 @@ return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3)
       await page.getByText("2 hành trình có đơn cần kiểm tra").waitFor();
       await page.getByText("Còn phiếu mở · 1").waitFor();
       await page.getByText("Đã đóng hết phiếu · 1").waitFor();
+      const bundles=page.getByRole("region",{name:"Hành trình kết hợp"});
+      await bundles.getByText("Thành công một phần",{exact:true}).click();
+      await bundles.getByText(/Chưa phân bổ theo ngày/).click();
+      if(await bundles.locator("details[open] li").count()!==2 ||
+        !(await bundles.innerText()).includes("11111111-1111-4111-8111-000000000002") ||
+        await bundles.evaluate(el=>[el,...el.querySelectorAll("ul")].some(n=>n.scrollWidth>n.clientWidth)))
+        throw Error("bundle evidence mismatch or overflow");
+      await bundles.screenshot({path:path.join(out,"bundles-"+width+".png")});
       const review=page.locator("details").filter({has:page.locator("summary",{hasText:"Đơn cần kiểm tra khi xác nhận"})}).last();
       await review.locator("summary").click();
       const closed=review.getByText(/Phiếu hỗ trợ hành trình · Đã đóng/);
