@@ -388,7 +388,11 @@ function parseTournamentInventoryItem(value: unknown): FloorTableControlV3Result
   ) {
     return { ok: false, error: "V3_TOURNAMENT_INVENTORY_ROW_INCONSISTENT" };
   }
-  if (tableNumber === null && (operationalStatus === "available" || availabilityStatus !== (operationalStatus ?? "preflight_required") || !tableName?.trim()
+  // A live unnumbered session must stay visible but cannot be a selectable table.
+  const repairOnly = availabilityStatus === "repair_required" && operationalStatus === null
+    && !!tableName?.trim() && !!tableSessionId && !!tournamentTableId && !!controlMode
+    && controlEpoch != null && revision != null && maxSeats != null;
+  if (tableNumber === null && !repairOnly && (operationalStatus === "available" || availabilityStatus !== (operationalStatus ?? "preflight_required") || !tableName?.trim()
     || tableSessionId || tournamentTableId || controlMode || controlEpoch != null || revision != null || maxSeats != null)) {
     return { ok: false, error: "V3_TOURNAMENT_INVENTORY_ROW_INCONSISTENT" };
   }
