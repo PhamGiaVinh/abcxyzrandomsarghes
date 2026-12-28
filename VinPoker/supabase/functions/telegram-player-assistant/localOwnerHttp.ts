@@ -85,7 +85,24 @@ const response = await service.webhook(
   }),
 );
 if (!response.ok) throw Error("subscription");
-const outcomes = await Promise.all([service.tick(), build().tick()]);
+async function scheduledPair() {
+  const { scheduleOwnerDispatch } = await import("./ownerMain.ts");
+  const stop = new AbortController();
+  const outcomes: string[] = [];
+  await scheduleOwnerDispatch(async () => {
+    console.log("OWNER_CRON " + new Date().toISOString());
+    try {
+      outcomes.push(...await Promise.all([service.tick(), build().tick()]));
+      return outcomes.includes("accepted") ? "accepted" : "empty";
+    } finally {
+      stop.abort();
+    }
+  }, stop.signal);
+  return outcomes;
+}
+const outcomes = Deno.args.includes("--real-cron")
+  ? await scheduledPair()
+  : await Promise.all([service.tick(), build().tick()]);
 if (
   outcomes.sort().join() !== "accepted,empty" ||
   await build().tick() !== "empty" || sent.length !== 2 ||

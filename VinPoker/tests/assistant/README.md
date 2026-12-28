@@ -1333,3 +1333,20 @@ Revision introducing this entry, parent fb88fcf0c. Frozen Deno check localOwnerH
   opt-in, concurrent ticks, restart and persisted receipt.
 
 Manual worker ticks and synthetic due dates. No live cron, Telegram or production test.
+
+### VP-AI-07 — Wall-clock Owner dispatch
+
+At the revision introducing this entry (parent 6b1379ef2), set VP_TEST_OWNER_CRON=1
+only for the isolated run-local.mjs --booking-owner-http process to exercise the
+same scheduleOwnerDispatch function as ownerMain. Allow up to five minutes for
+the next UTC minute 01, 06, …, 56. Only this local mode extends the disposable
+PostgREST token and child process time limits. It stops after one firing.
+
+- PASS Deno.cron fired 2026-12-28T17:36:00.084Z in vp-ai-00-4nkr7y under
+  D:/wt/vp-ai-deno-cache. Two concurrent dispatches returned accepted and empty.
+  Checked revision 4 digest text and a single PG17 receipt (117, accepted, 42).
+- PASS --owner-http without the option in vp-ai-00-INI26R and frozen typechecks
+  with and without --unstable-cron.
+
+This exercises actual Deno scheduling with prebuilt synthetic snapshots and
+intercepted Telegram. No pg_cron activation, live Telegram or production UAT.

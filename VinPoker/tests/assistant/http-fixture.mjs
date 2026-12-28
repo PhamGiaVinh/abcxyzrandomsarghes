@@ -6,12 +6,13 @@ import { join } from "node:path";
 export async function httpFixture(
   { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
 ) {
+  const realCron = ownerMode && bookingReport && process.env.VP_TEST_OWNER_CRON === "1";
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
   function sign(role, sub) {
     const body = encode({ alg: "HS256", typ: "JWT" }) + "." +
-      encode({ role, sub, exp: Math.floor(Date.now() / 1000) + 120 });
+      encode({ role, sub, exp: Math.floor(Date.now() / 1000) + (realCron ? 420 : 120) });
     return body + "." +
       createHmac("sha256", secret).update(body).digest("base64url");
   }
@@ -114,6 +115,7 @@ export async function httpFixture(
     const runWebhook = (...args) =>
       spawnSync("deno", [
         "run",
+        ...(realCron ? ["--unstable-cron"] : []),
         "--cached-only",
         "--frozen",
         "--allow-env",
@@ -129,7 +131,7 @@ export async function httpFixture(
       ], {
         cwd: join(root, "supabase/functions/telegram-player-assistant"),
         windowsHide: true,
-        timeout: 30000,
+        timeout: realCron ? 350000 : 30000,
         env: {
           ...env,
           FIXTURE_TOKEN: token,
@@ -513,7 +515,7 @@ export async function httpFixture(
       return;
     }
     if (ownerMode) {
-      const result = runWebhook(...(shiftMode ? ["--staff"] : bookingReport ? ["--bookings"] : []));
+      const result = runWebhook(...(shiftMode ? ["--staff"] : bookingReport ? ["--bookings", ...(realCron ? ["--real-cron"] : [])] : []));
       if (result.status !== 0) {
         throw Error(
           (result.stderr || "owner fixture failed").replaceAll(
@@ -528,6 +530,11 @@ export async function httpFixture(
       if(shiftMode && sql("SELECT count(*) FROM public.assistant_shift_reads WHERE command=31 AND cardinality(assignments)=2;").trim()!=="1") throw Error("shift audit");
       if (bookingReport && sql("SELECT revision FROM public.assistant_owner_deliveries;").trim() !== "4") {
         throw Error("wrong booking revision");
+      }
+      if(realCron){
+        const stamp=result.stdout.match(/^OWNER_CRON (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)$/m);
+        if(!stamp || new Date(stamp[1]).getUTCMinutes()%5!==1) throw Error("owner schedule off cadence");
+        console.log("PASS Deno.cron owner dispatch",stamp[1]);
       }
       if (shiftMode) console.log("PASS private published shifts and concurrent webhook replay");
       if (receipt !== "117|accepted|42") throw Error("owner receipt mismatch");

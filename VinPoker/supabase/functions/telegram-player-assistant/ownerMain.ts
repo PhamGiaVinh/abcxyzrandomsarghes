@@ -1,6 +1,26 @@
 import { Bot } from "grammy";
 import { ownerService } from "./ownerService.ts";
 
+export function scheduleOwnerDispatch(
+  tick: ReturnType<typeof ownerService>["tick"],
+  signal?: AbortSignal,
+) {
+  // Poll after the five-minute DB snapshot tick. Late snapshots are picked up next run.
+  return Deno.cron(
+    "VinPoker owner daily dispatch",
+    "1-59/5 * * * *",
+    { signal },
+    async () => {
+      try {
+        const state = await tick();
+        if (state !== "empty") console.info("owner delivery", state);
+      } catch {
+        throw Error("owner delivery requires reconciliation");
+      }
+    },
+  );
+}
+
 // Separate long-running Deno service. Bind loopback behind a trusted HTTPS proxy.
 // A scheduled callback is never exposed as a public HTTP route.
 export function startOwnerService() {
@@ -37,19 +57,7 @@ export function startOwnerService() {
       customerBot,
       shiftsEnabled: () => Deno.env.get("VP_STAFF_SHIFTS_ENABLED") === "true",
     });
-    // Poll after the five-minute DB snapshot tick. Late snapshots are picked up next run.
-    const scheduled = Deno.cron(
-      "VinPoker owner daily dispatch",
-      "1-59/5 * * * *",
-      async () => {
-        try {
-          const state = await service.tick();
-          if (state !== "empty") console.info("owner delivery", state);
-        } catch {
-          throw Error("owner delivery requires reconciliation");
-        }
-      },
-    );
+    const scheduled = scheduleOwnerDispatch(service.tick);
     const server = Deno.serve(
       { hostname: "127.0.0.1", port: 8091 },
       (req) =>
