@@ -1,3 +1,5 @@
+import {readStreetEdit} from "@/lib/trackerVoice/streetEdit";
+import {normalizeTrackerVoiceTranscript as normalizeEdit} from "@/lib/trackerVoice/transcriptHardener";
 import {parseVoiceRuntime} from "@/lib/trackerVoice/api";
 import {SpeechQueue} from "@/lib/trackerVoice/speechQueue";
 import {playDealerPrompt} from "@/lib/trackerVoice/dealerPrompt";
@@ -1909,7 +1911,38 @@ export function TrackerVoicePanel({
       if(revealFlight.current===flight) {revealFlight.current=null;revealBatch.current=null;}
     });
   }
+  const foldedRetry=useRef<string|null>(null);
+  const editPrefix=useRef<{text:string;turn:string;at:number}|null>(null);
   receiveSpeech.current = event => {
+    const normalized=normalizeEdit(event.transcript);
+    const prefix=editPrefix.current;
+    editPrefix.current=null;
+    if (streaming && /^sua (pre[ -]?flop|flop|turn|river)$/.test(normalized)) {
+      editPrefix.current={text:normalized,turn:turnKey,at:Date.now()};
+      setValidationError("Đọc ghế và hành động cần sửa, ví dụ “ghế 5 call”.");
+      return true;
+    }
+    if ((prefix || /^sua\b/.test(normalized)) && normalized!=="sua lenh") {
+      pendingAmountPrefixRef.current=null;
+      setPartial("");
+      const cmd=normalized.startsWith("sua ") ? readStreetEdit(event.transcript)
+        : prefix && prefix.turn===turnKey && Date.now()-prefix.at<8000
+          ? readStreetEdit(prefix.text+" "+event.transcript) : null;
+      const held=speech.items.length===1 && speech.items[0].problem && speech.items[0].event.providerEventId===foldedRetry.current
+        ? parseVoiceCommand(speech.items[0].text) : null;
+      const replacesHeld=held && cmd && held.spokenSeatNumber===cmd.seat;
+      if(!cmd) {
+        setValidationError("Đọc liền một câu, ví dụ “sửa preflop, ghế 5 call”.");
+      } else if(!streaming || status!=="listening" || speech.active || (speech.items.length && !replacesHeld) || speech.uncertain
+        || review || speech.review || hook.isReadOnly || hook.actionSyncBlocked || !hook.voiceRepair?.current?.(cmd)){
+        setValidationError("Chưa mở được bản sửa. Kiểm tra hàng đợi và quyền giữ bàn.");
+      } else {
+        if(replacesHeld){speech.skip();foldedRetry.current=null;updateQueue();}
+        setValidationError(null);
+        void pause();
+      }
+      return true;
+    }
     if (review || speech.review) {
       if (review && review===speech.review && reviewEnabled && !speaking.current
         && review.turn===reviewKey && navigator.onLine && !document.hidden) {
@@ -1986,6 +2019,16 @@ export function TrackerVoicePanel({
       return;
     }
     const before = speech.items[0];
+    const spoken=parseVoiceCommand(before.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+    if (!speech.paused && !before.problem && proposalContext.actionStepActive && spoken?.spokenSeatNumber!=null
+      && spoken.spokenSeatNumber!==proposalContext.actor?.seatNumber
+      && hook.actions?.some(a=>a.seat_number===spoken.spokenSeatNumber && a.action_type==="fold")) {
+      foldedRetry.current=before.event.providerEventId;
+      before.problem=speech.notice="Ghế "+spoken.spokenSeatNumber+" đã Fold. Nói “sửa” kèm vòng, ghế và hành động.";
+      speech.paused=true;
+      updateQueue();
+      return;
+    }
     const wasPaused = speech.paused;
     speech.prepareWager(proposalContext,hook.potSize,reviewKey,turnKey);
     if (speech.paused) {
