@@ -19,7 +19,7 @@ export function createClubTransport(
       ? /^\/rest\/v1\/rpc\/assistant_owner_(claim|finish|subscribe|shifts)$/.test(
         route,
       ) && init.method === "POST"
-      : /^\/rest\/v1\/rpc\/assistant_(reserve_model|settle_model|service_cancel_request|arrival_preview|arrival_confirm|arrival_withdraw|request_journey_help|keep_journey|keep_preview|bundle_select|bundle_status|bundle_cancel|bundle_confirm|fnb_status|fnb_menu|fnb_quote|fnb_confirm|journey_options|journey_quote|journey_cancel|journey_confirm|journey_status|reentry_options|reentry_quote|reentry_confirm|register_options|register_quote|register_confirm|ticket|feedback|pair|read_faq|route_inbound|support_decision|reply_context|queue_reply|clarify_reply|options_reply|pending_question|claim_staff_reply|finish_staff_reply|claim_reply|finish_reply)$/
+      : /^\/rest\/v1\/rpc\/assistant_(reserve_model|settle_model|service_cancel_request|arrival_preview|arrival_confirm|arrival_withdraw|request_journey_help|keep_journey|keep_preview|bundle_select|bundle_status|bundle_cancel|bundle_confirm|fnb_status|fnb_menu|fnb_quote|fnb_confirm|journey_options|journey_quote|journey_cancel|journey_confirm|journey_status|reentry_options|reentry_quote|reentry_confirm|register_options|register_quote|register_confirm|ticket|feedback|pair|read_faq|route_inbound|support_decision|reply_context|queue_reply|clarify_reply|options_reply|pending_question|claim_staff_reply|finish_staff_reply|claim_reply|finish_reply|finish_feedback_reply)$/
         .test(route) && init.method === "POST";
     if (target.origin !== base.origin || (!read && !rpc)) {
       throw Error("unexpected server route");

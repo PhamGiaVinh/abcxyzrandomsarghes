@@ -117,3 +117,4 @@ CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
  nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
+\i supabase/migrations/20270129000075_assistant_feedback_invitation.sql

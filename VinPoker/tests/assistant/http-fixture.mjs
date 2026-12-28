@@ -283,6 +283,8 @@ export async function httpFixture(
         (result.stderr || "Deno failed").replaceAll(token, "[hidden]"),
       );
     }
+    if(sql("SELECT count(*) FILTER(WHERE feedback_invited),count(*) FILTER(WHERE coalesce(feedback_invited,false) IS DISTINCT FROM (NOT needs_staff AND clarification IS NULL AND support_outcome IS NULL AND state='accepted')) FROM public.assistant_replies;").trim().split("|").every((v,i)=>i===0?Number(v)>0:v==="0")!==true)
+      throw Error("feedback receipt attribution");
     const receipts = sql(
       "SELECT event_key,state,message_id FROM public.assistant_replies ORDER BY event_key;",
     ).trim().split(/\r?\n/);

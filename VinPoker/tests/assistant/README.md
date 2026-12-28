@@ -662,3 +662,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / customer-confirmed FAQ effort (base 9d8344f44)
 - Migration 20270129000074. PG17 isolated --work exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-Pw6hFP. Four positive confirmations, excluded two overlapping votes and one later handoff. One verified case required explicit handling and rework. Median 75.5 minus 0 and 5 yielded 70.5 seconds. Old snapshot unchanged.
 - Vitest OwnerSupportDay and OwnerSupportDayWork 15 passed, tsconfig.assistant-owner.json --noEmit exit 0. Synthetic DB and mock UI. New snapshots only, single-source confirmed replies grouped by distinct non-overlapping resolution windows per peer. Conservative estimate subset, not a complete intent or reopened-case classifier. No live data or production deployment.
+
+### VP-AI-07 / survey invitation receipts (base 549f40aa2)
+- Deploy migration 75 before updated worker, then 76 for new snapshots. --http PG17/PostgREST vp-ai-00-ntNqI7 verified two-club worker invitation attribution with synthetic Telegram. --owner vp-ai-00-kPCTPp verified prior queue day, late votes, independent resolution/rating, legacy exclusion. Both exit 0 under D:/wt/vp-ai-deno-cache.
+- Deno replyWorker 6 passed. OwnerSupportDay Vitest 13 passed, tsconfig.assistant-owner.json --noEmit exit 0 after explicit props. Per accepted invitation through cutoff, not distinct customers or cases. No production deployment or browser UAT.

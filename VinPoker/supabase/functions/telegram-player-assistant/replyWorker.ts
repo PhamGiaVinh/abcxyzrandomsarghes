@@ -47,7 +47,7 @@ export function createReplyWorker(
     } catch {
       // Transport errors may include sensitive payloads. Never log or replay them.
     }
-    await rpc(finish, {
+    await rpc(buttons ? "finish_feedback" : finish, {
       p_key: item.key,
       p_attempt: item.attempt,
       p_message: message,

@@ -204,6 +204,13 @@ const schema = z.object({
   food: foodSchema.optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
+  invitations: z.object({sent:events,unknown:events,confirmed:events,unresolved:events,rated:events}).refine(i=>{
+    const sent=new Set(i.sent);
+    const decisions=[...i.confirmed,...i.unresolved];
+    return sent.size===i.sent.length && new Set(i.unknown).size===i.unknown.length &&
+      i.unknown.every(id=>!sent.has(id)) && new Set(decisions).size===decisions.length &&
+      new Set(i.rated).size===i.rated.length && [...decisions,...i.rated].every(id=>sent.has(id));
+  }).optional(),
   faqReview: z.array(z.object({
     article_id: z.string().min(1),
     revision: z.number().int().positive(),
@@ -504,6 +511,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </details>
             ))}
           </section>}
+          {report.invitations && <Invitations sent={report.invitations.sent} confirmed={report.invitations.confirmed} rated={report.invitations.rated} unresolved={report.invitations.unresolved} unknown={report.invitations.unknown}/>}
           {report.feedback && (
             <section className="space-y-2 rounded-xl border border-white/10 p-3">
               <h3 className="font-semibold">Phản hồi về câu trả lời của bot</h3>
@@ -629,4 +637,24 @@ function DailySchedule({ club }: { club: string }) {
       </button>
     </div>
   );
+}
+
+function Invitations(i:{sent:string[];unknown:string[];confirmed:string[];unresolved:string[];rated:string[]}){
+  const n=i.sent.length;
+  const rate=(v:number)=> v+"/"+n+" · "+(v/n).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1});
+  return <section className="space-y-2 border-t border-white/10 pt-3">
+    <h3 className="font-semibold">Phản hồi theo lời mời đánh giá</h3>
+    <p className="text-sm">Tính theo tin có nút đánh giá gửi thành công trong ngày và phản hồi trước 06:00 hôm sau. Một khách có thể nhận nhiều lời mời.</p>
+    {n ? <>
+      <p>Trả lời câu hỏi giải quyết · {rate(i.confirmed.length+i.unresolved.length)}</p>
+      <p>Xác nhận đã giải quyết · {rate(i.confirmed.length)}</p>
+      <p>Đã chấm sao · {rate(i.rated.length)}</p>
+    </> : <p>Chưa có lời mời đủ bằng chứng để tính tỷ lệ.</p>}
+    <details><summary className="cursor-pointer">Đối chiếu {n} lời mời · {i.unknown.length} tin thiếu bằng chứng</summary>
+      <ul className="max-h-44 overflow-auto text-xs">
+        {i.sent.map(id=><li key={id}>{id} · {i.confirmed.includes(id)?"Đã giải quyết":i.unresolved.includes(id)?"Chưa giải quyết":"Chưa trả lời"}{i.rated.includes(id)?" · Đã chấm sao":""}</li>)}
+        {i.unknown.map(id=><li key={id}>{id} · Chưa xác minh lời mời</li>)}
+      </ul>
+    </details>
+  </section>;
 }

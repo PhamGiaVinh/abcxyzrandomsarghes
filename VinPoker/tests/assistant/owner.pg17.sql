@@ -8,6 +8,8 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
 \i supabase/migrations/20270129000015_assistant_feedback.sql
 \i supabase/migrations/20270129000068_assistant_quality.sql
 \i supabase/migrations/20270129000069_assistant_faq_review.sql
+\i supabase/migrations/20270129000075_assistant_feedback_invitation.sql
+\i supabase/migrations/20270129000076_assistant_invitation_cohort.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -46,6 +48,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,current_date+1);
  RAISE EXCEPTION 'future'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.assistant_owner_support(a,d);
+ IF r#>'{invitations,unknown}' IS DISTINCT FROM '["882:1"]'::jsonb OR r#>'{invitations,sent}' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'legacy denominator'; END IF;
  IF r->'quality' IS DISTINCT FROM '{"vi":{"answers":1,"offers":1,"clarifications":0,"resolved":1,"unresolved":0,"medianMs":2500,"timed":2,"events":["882:1","882:2"]}}'::jsonb THEN RAISE EXCEPTION 'quality scope or timing'; END IF;
  IF r->'feedback' IS DISTINCT FROM '{"resolved":["882:1"],"unresolved":[],"ratings":{"882:1":4},"csat":4}'::jsonb THEN RAISE EXCEPTION 'feedback'; END IF;
  IF r->'activity' IS DISTINCT FROM '{"contacts":["882:1","882:3"],"answers":["882:1"],"offers":["882:2"],"clarifications":[],"decisions":[],"unconfirmed":["882:3"]}'::jsonb THEN RAISE EXCEPTION 'activity scope or receipt boundary'; END IF;
@@ -72,12 +75,14 @@ BEGIN
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  SELECT '889:'||n,a,56,'vi','[{"id":"airport-review","version":1},{"id":"airport-review","version":1}]',
  false,'accepted',t-interval '1 hour',t-interval '30 minutes',n FROM generate_series(1,3) n;
+ UPDATE public.assistant_replies SET feedback_invited=true WHERE event_key IN ('889:1','889:2','889:3');
  INSERT INTO public.assistant_feedback_events SELECT '889:'||n,'resolution',0,
  CASE WHEN n=3 THEN t+interval '1 day' ELSE t END FROM generate_series(1,3) n;
  SET LOCAL ROLE authenticated;
  r:=public.assistant_owner_support(a,d);
  IF r->'faqReview' IS DISTINCT FROM '[{"article_id":"airport-review","revision":1,"locale":"vi","topic":"transport","events":["889:1","889:2"]}]'::jsonb
  THEN RAISE EXCEPTION 'faq review attribution'; END IF;
+ IF r#>'{invitations,unresolved}' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'late response in wrong cohort'; END IF;
  IF public.assistant_review_answer(a,'889:1',NULL)#>>'{articles,0,version}' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'wrong revision'; END IF;
  IF public.assistant_review_answer(a,'889:1','incorrect')->>'verdict' IS DISTINCT FROM 'incorrect'
  THEN RAISE EXCEPTION 'decision'; END IF;
@@ -93,3 +98,20 @@ BEGIN
 END $$;
 SELECT 'PASS late feedback, original FAQ revision, duplicate reference and cutoff';
 ROLLBACK;
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
+ t timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'; r jsonb;
+BEGIN
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
+ SELECT '886:'||n,a,56,'vi','[{"id":"hours","version":1}]',false,'accepted',t-interval '1 minute',t,n,true FROM generate_series(1,3) n;
+ INSERT INTO public.assistant_feedback_events VALUES ('886:1','resolution',1,t),('886:1','rating',4,t),
+ ('886:2','resolution',0,t),('886:3','rating',5,t+interval '1 day');
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ r:=public.assistant_owner_support(a,d);
+ IF r->'invitations' IS DISTINCT FROM '{"sent":["886:1","886:2","886:3"],"unknown":[],"confirmed":["886:1"],"unresolved":["886:2"],"rated":["886:1"]}'::jsonb
+ THEN RAISE EXCEPTION 'invite cohort'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS invitation receipt cohort, independent ratings and resolution, cutoff and legacy exclusion';

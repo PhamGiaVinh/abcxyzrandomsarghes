@@ -236,3 +236,12 @@ it("links verified case IDs to positive customer confirmations only",async()=>{
  load();
  await screen.findByRole("alert");
 });
+it("distinguishes answered, confirmed and rated invitations",async()=>{
+ rpc.mockResolvedValueOnce({data:{...data,invitations:{sent:["882:1","882:2","882:3"],
+  confirmed:["882:1"],unresolved:["882:2"],rated:["882:1"],unknown:["882:4"]}}});
+ render(panel());
+ load();
+ await screen.findByText(/Xác nhận đã giải quyết · 1\/3/);
+ expect(screen.getByText(/Trả lời câu hỏi giải quyết · 2\/3/)).toBeTruthy();
+ expect(screen.getByText(/Đã chấm sao · 1\/3/)).toBeTruthy();
+});
