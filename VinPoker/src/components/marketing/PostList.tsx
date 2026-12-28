@@ -1,4 +1,4 @@
-import { CampaignReview } from "./CampaignReview";
+import { CampaignReview, CampaignReviewHistory } from "./CampaignReview";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,7 +38,9 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
 
 interface Props { clubId: string; refreshKey: number; onChanged: () => void }
 
-export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
+export const PostList = (props: Props) => <ClubPosts key={props.clubId} {...props} />;
+
+const ClubPosts = ({ clubId, refreshKey, onChanged }: Props) => {
   const { t } = useTranslation();
   const [posts, setPosts] = useState<PostRow[]>([]);
   const [channelsByPost, setChannelsByPost] = useState<Record<string, ChannelRow[]>>({});
@@ -129,6 +131,7 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
       <Card>
         <CardContent className="flex items-center justify-between py-6 text-sm text-muted-foreground">
           {t("marketing.list.empty")}
+          {clubId && <CampaignReviewHistory club={clubId} />}
           <Button variant="ghost" size="sm" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />{t("marketing.list.refresh")}</Button>
         </CardContent>
       </Card>
@@ -139,7 +142,8 @@ export const PostList = ({ clubId, refreshKey, onChanged }: Props) => {
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <CampaignReviewHistory club={clubId} />
         <Button variant="ghost" size="sm" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />{t("marketing.list.refresh")}</Button>
       </div>
       {review?.club === clubId && <CampaignReview {...review} close={() => setReview(null)}

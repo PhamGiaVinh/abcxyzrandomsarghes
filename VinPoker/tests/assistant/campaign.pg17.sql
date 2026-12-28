@@ -91,3 +91,43 @@ BEGIN
  IF public.assistant_campaign_can_send(post,claimed,'telegram','TEST-B',payload) THEN RAISE EXCEPTION 'transferred'; END IF;
 END $$;
 SELECT 'PASS campaign direct scheduling guard, actor, content, target, compliance rollback, decision replay and dispatch scope';
+\i supabase/migrations/20270129000058_assistant_campaign_history.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
+ post uuid:=current_setting('test.post')::uuid; other_post uuid:=gen_random_uuid(); v jsonb; cursor_id uuid; r uuid;
+BEGIN
+ IF has_function_privilege('service_role','public.assistant_campaign_history(uuid,uuid)','EXECUTE')
+ OR has_function_privilege('anon','public.assistant_campaign_history(uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'history grants'; END IF;
+ UPDATE public.marketing_posts SET body='later edit' WHERE id=post;
+ BEGIN UPDATE public.assistant_campaign_reviews SET snapshot='{}' WHERE approved_at IS NOT NULL;
+ RAISE EXCEPTION 'history overwritten'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN DELETE FROM public.assistant_campaign_reviews WHERE rejected_at IS NOT NULL;
+ RAISE EXCEPTION 'history deleted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ INSERT INTO public.marketing_posts(id,club_id,source_kind,body) VALUES(other_post,a,'auto_event','more');
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ BEGIN PERFORM public.assistant_campaign_history(a);
+ RAISE EXCEPTION 'previous owner'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ IF public.assistant_campaign_history(b)->'items' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'other club'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ v:=public.assistant_campaign_history(a);
+ IF jsonb_array_length(v->'items')<>2 OR v#>>'{items,0,approved}' IS DISTINCT FROM 'true'
+ OR v#>>'{items,1,approved}' IS DISTINCT FROM 'false' OR v#>>'{items,0,snapshot,body}' IS DISTINCT FROM 'final'
+ OR v#>>'{items,0,snapshot,targets,telegram}' IS DISTINCT FROM 'TEST-B'
+ OR (v#>'{items,0,snapshot}') ?| ARRAY['reference','utm','target_versions']
+ THEN RAISE EXCEPTION 'history snapshot'; END IF;
+ FOR n IN 1..10 LOOP
+  r:=(public.assistant_campaign_preview(a,other_post,NULL)->>'id')::uuid;
+  PERFORM public.assistant_campaign_decide(a,r,n=10);
+ END LOOP;
+ v:=public.assistant_campaign_history(a);
+ IF jsonb_array_length(v->'items')<>10 OR v->>'more' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'first page'; END IF;
+ cursor_id:=(v#>>'{items,9,id}')::uuid;
+ v:=public.assistant_campaign_history(a,cursor_id);
+ IF v->>'more' IS DISTINCT FROM 'false' OR jsonb_array_length(v->'items')<>2
+ OR v#>>'{items,0,post_id}' IS DISTINCT FROM post::text THEN RAISE EXCEPTION 'next page'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ BEGIN PERFORM public.assistant_campaign_history(b,cursor_id);
+ RAISE EXCEPTION 'cross club cursor'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+END $$;
+SELECT 'PASS immutable campaign history, owner transfer, redaction, scoped pagination and decisions after trigger';

@@ -32,3 +32,32 @@ it("never asserts a result after a dropped decision response",async()=>{
  expect(props.refresh).not.toHaveBeenCalled();
  expect(screen.queryByText("Duyệt và xếp lịch")).toBeNull();
 });
+
+import {CampaignReviewHistory} from "./CampaignReview";
+const item = {...data, reviewer:crypto.randomUUID(), decided:new Date().toISOString(), approved:true};
+it("pages by decision ID and hides history after a foreign response",async()=>{
+ const items=Array.from({length:10},()=>({...item,id:crypto.randomUUID()}));
+ rpc.mockResolvedValueOnce({data:{club,items,more:true}})
+    .mockResolvedValueOnce({data:{club,items:[{...item,approved:false}],more:false}})
+    .mockResolvedValueOnce({data:{club,items:[{...item,snapshot:{...snapshot,club:crypto.randomUUID()}}],more:false}});
+ render(<CampaignReviewHistory club={club}/>);
+ fireEvent.click(screen.getByText("Lịch sử phê duyệt"));
+ fireEvent.click(await screen.findByText("Cũ hơn"));
+ await screen.findByText("Từ chối");
+ expect(rpc).toHaveBeenLastCalledWith("assistant_campaign_history",{p_club:club,p_before:items[9].id});
+ fireEvent.click(screen.getByText("Mới hơn"));
+ await screen.findByRole("alert");
+ expect(screen.queryByText("Test campaign")).toBeNull();
+});
+it("does not show a delayed first club history on switching clubs",async()=>{
+ let finish!:(x:unknown)=>void;
+ const other=crypto.randomUUID();
+ rpc.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+   .mockResolvedValueOnce({data:{club:other,items:[],more:false}});
+ const view=render(<CampaignReviewHistory club={club}/>);
+ fireEvent.click(screen.getByText("Lịch sử phê duyệt"));
+ view.rerender(<CampaignReviewHistory club={other}/>);
+ finish({data:{club,items:[item],more:false}});
+ await screen.findByText("Chưa có quyết định.");
+ expect(screen.queryByText("Test campaign")).toBeNull();
+});

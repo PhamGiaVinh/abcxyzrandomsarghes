@@ -81,3 +81,83 @@ export function CampaignReview({ club, post, when, close, refresh }: Props) {
     </DialogContent>
   </Dialog>;
 }
+
+const decision = review.extend({
+  approved: z.boolean(), decided: z.string().datetime({offset:true}), reviewer: z.string().uuid(),
+});
+const historyPage = z.object({
+  club: z.string().uuid(), more: z.boolean(), items: z.array(decision).max(10),
+});
+
+export function CampaignReviewHistory({club}: {club: string}) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Lịch sử phê duyệt</Button>
+    {open && <HistoryDialog key={club} club={club} close={() => setOpen(false)} />}
+  </>;
+}
+
+function HistoryDialog({club, close}: {club:string; close:()=>void}) {
+  const [cursors,setCursors] = useState<string[]>([]);
+  const [page,setPage] = useState<z.infer<typeof historyPage>>();
+  const [failed,setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setPage(undefined);
+    setFailed(false);
+    async function load() {
+      try {
+        const {data,error} = await supabase.rpc("assistant_campaign_history" as never,
+          {p_club:club, p_before:cursors.at(-1) ?? null} as never);
+        const result = historyPage.parse(data);
+        if (error || result.club !== club || (result.more && result.items.length !== 10) ||
+          result.items.some((r) => r.club_id !== club || r.snapshot.club !== club ||
+            r.post_id !== r.snapshot.post || !Object.keys(r.snapshot.targets).length)) throw Error();
+        if (active) setPage(result);
+      } catch {
+        if (active) setFailed(true);
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [club,cursors]);
+
+  return <Dialog open onOpenChange={(value) => { if (!value) close(); }}>
+    <DialogContent className="max-h-[85vh] overflow-y-auto break-words">
+      <DialogHeader>
+        <DialogTitle>Lịch sử phê duyệt</DialogTitle>
+        <DialogDescription>Quyết định của chủ CLB cho từng phiên bản. Kiểm tra trạng thái gửi trong danh sách bài đăng.</DialogDescription>
+      </DialogHeader>
+      {failed ? <p role="alert">Không tải được lịch sử. Kiểm tra quyền chủ CLB và thử lại.</p>
+        : !page ? <p>Đang tải lịch sử…</p>
+        : page.items.length === 0 ? <p>Chưa có quyết định.</p>
+        : page.items.map((r) => <details key={r.id} className="border-b pb-3 text-sm">
+          <summary className="cursor-pointer">
+            <strong>{r.approved ? "Đã duyệt" : "Từ chối"}</strong> · {fmt(r.decided)}
+            <span className="block truncate">{r.snapshot.title || r.snapshot.body}</span>
+          </summary>
+          <div className="mt-3 space-y-2">
+            {r.snapshot.title && <p className="font-semibold">{r.snapshot.title}</p>}
+            <p className="whitespace-pre-wrap">{r.snapshot.body}</p>
+            <p>{r.snapshot.hashtags.join(" ")}</p>
+            {r.snapshot.media.map((url,i) => <p className="break-all" key={i}>{url}</p>)}
+            {Object.entries(r.snapshot.targets).map(([channel,target]) =>
+              <p key={channel}><strong>{channel}</strong> · {target}</p>)}
+            <p>Lịch đề xuất {fmt(r.send_at)}</p>
+            <p>Phiên bản {fmt(r.revision)} · Hạn duyệt {fmt(r.expires_at)}</p>
+            <div className="space-y-1 break-all text-xs text-muted-foreground">
+              <p>Nguồn {r.snapshot.source} · Người tạo {r.snapshot.creator ?? "Hệ thống"}</p>
+              <p>Người quyết định {r.reviewer}</p>
+              <p>Mã bài {r.post_id}</p>
+              <p>Mã duyệt {r.id}</p>
+            </div>
+          </div>
+        </details>)}
+      <div className="flex justify-between">
+        {cursors.length > 0 && <Button variant="outline" onClick={() => setCursors(cursors.slice(0,-1))}>Mới hơn</Button>}
+        {failed && <Button onClick={() => setCursors([...cursors])}>Thử lại</Button>}
+        {page?.more && <Button onClick={() => setCursors([...cursors,page.items[page.items.length-1].id])}>Cũ hơn</Button>}
+      </div>
+    </DialogContent>
+  </Dialog>;
+}
