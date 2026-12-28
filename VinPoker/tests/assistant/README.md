@@ -1108,3 +1108,13 @@ while unexpired with zero Main TEST registrations. New preview and confirmation
 succeed. Old button still denied. Exactly one pending row matches fresh binding,
 original actor, club and tournament. Sequential switches, no concurrent race claim.
 No external Telegram, production or UAT.
+
+### Registration vs unlink under row lock · base b535841c1
+node tests/assistant/run-local.mjs --registration-link-race passed in local PG17,
+D:/wt/vp-ai-deno-cache/vp-ai-00-f4nMdB. Two independent psql sessions use authenticated
+unlink and service_role registration confirmation. A third observes the actual blocker
+via pg_blocking_pids before releasing each transaction. Unlink first denies confirmation.
+Rollback of the first confirmation leaves no registration or quote receipt. Committed
+confirmation first preserves one pending registration matching reference, tournament,
+club and player. All three deny replay while quotes remain unexpired after unlink.
+Synthetic bindings, direct database RPC calls. No Telegram delivery timing or UAT.

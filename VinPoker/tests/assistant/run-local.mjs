@@ -393,10 +393,14 @@ $$;`);
     console.log(sql([
       "CREATE SCHEMA floor_private;",
       operators[0],
-      ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
+      ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http","--registration-link-race"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
-    if(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2])){
+    if(process.argv[2]==="--registration-link-race"){
+      sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
+      const {registrationLinkRace}=await import("./registration-link-race.mjs");
+      await registrationLinkRace({sql,root,env,password,port});
+    } else if(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http"].includes(process.argv[2])){
       const food=sql("SELECT upper(reference_code) FROM public.tournament_registrations WHERE status='confirmed' AND club_id='92000000-0000-4000-8000-000000000001';").trim();
       if(!/^VINREG[A-Z0-9]{8}$/.test(food)) throw Error("missing test registration");
       const {httpFixture}=await import("./http-fixture.mjs");
