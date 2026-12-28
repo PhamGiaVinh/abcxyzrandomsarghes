@@ -57,7 +57,12 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   result_disputed: () => "/staking/my-deals",
   release_requested: () => "/staking/portfolio",
   payout_executed: () => "/staking/portfolio",
-  system_announcement: () => "/",
+  system_announcement: (data) => {
+    if (import.meta.env.VITE_RECEPTION_DESK_V1 !== "true" || data?.kind !== "reception_shift_notice_v1") return "/";
+    const club = data.club_id;
+    return typeof club === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(club)
+      ? `/reception?club=${club}` : "/";
+  },
   schedule_updated: () => "/",
   club_schedule_updated: () => "/",
   registration_confirmed: () => "/",
