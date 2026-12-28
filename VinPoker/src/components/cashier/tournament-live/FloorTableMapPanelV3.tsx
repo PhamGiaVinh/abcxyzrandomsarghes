@@ -323,7 +323,7 @@ function ScopedFloorTableMapPanelV3({
         component === "tables" || component === "visibility" || component === "hand_visibility")) invalidate();
     });
     let channel = supabase.channel(`floor-map-v3:${tournament.id}:${liveReadId}`);
-    for (const table of ["table_sessions", "tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]) {
+    for (const table of ["tournament_tables", "tournament_seats", "tournament_chip_counts", "tournament_entries"]) {
       channel = channel.on("postgres_changes", { event: "*", schema: "public", table, filter: `tournament_id=eq.${tournament.id}` }, invalidate);
     }
     channel.on("system", {}, payload => {
