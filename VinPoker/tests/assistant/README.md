@@ -1318,3 +1318,18 @@ returns revision 2 to the linked owner with matching waiting and seated totals,
 one bot order, one room, two nights and one ride, without the registration UUID.
 Second claim returns null. This exercises the selected claim wrappers in the
 fixture, not the full cron chain, live Telegram transport, UAT or production.
+
+### VP-AI-07 — Internal delivery after an ambiguous trip digest
+
+Revision introducing this entry, parent fb88fcf0c. Frozen Deno check localOwnerHttp.ts passed.
+- PASS --trip-http (D:/wt/vp-ai-deno-cache/vp-ai-00-xhdk2C). Load Owner RPCs before
+  PostgREST starts. The worker calls claim and finish against PG17 for both controlled
+  snapshots. Simulated Telegram loses the first response after protected dispatch to
+  owner chat 82. Revision 1 stays unknown without a message ID. Revision 2 includes
+  the updated seated cohort, bot registration, room nights, ride and digest link
+  without the ticket reference. It finishes accepted with message 42. Separate fresh
+  Deno processes after each attempt found no replay. Direct SQL probe rolled back.
+- PASS --owner-http regression (vp-ai-00-4yPAFi) for the shared adapter including
+  opt-in, concurrent ticks, restart and persisted receipt.
+
+Manual worker ticks and synthetic due dates. No live cron, Telegram or production test.

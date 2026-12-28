@@ -53,6 +53,8 @@ BEGIN
  THEN RAISE EXCEPTION 'cross-club trip source'; END IF;
  SET LOCAL ROLE service_role;
  IF public.assistant_owner_claim(club,111) IS NOT NULL THEN RAISE EXCEPTION 'player bot claim'; END IF;
+ -- Roll back only the SQL probe so the Deno worker can claim this same revision.
+ BEGIN
  job:=public.assistant_owner_claim(club,222);
  IF (job @> '{"revision":2,"chat":82,"botOrders":1,"rooms":1,"nights":2,"rides":1,"seatCheck":{"botPaid":1}}') IS NOT TRUE
  OR job#>>'{seatCheck,seated}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='seated')
@@ -60,4 +62,7 @@ BEGIN
  OR job::text LIKE '%'||rid::text||'%'
  OR public.assistant_owner_claim(club,222) IS NOT NULL
  THEN RAISE EXCEPTION 'owner claim mismatch %',job; END IF;
+ RAISE SQLSTATE 'Z0001';
+ EXCEPTION WHEN SQLSTATE 'Z0001' THEN NULL;
+ END;
 END $$;

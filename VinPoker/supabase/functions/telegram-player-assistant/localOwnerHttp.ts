@@ -2,9 +2,11 @@ import { Bot } from "grammy";
 import { ownerService } from "./ownerService.ts";
 const token = Deno.env.get("FIXTURE_TOKEN");
 if (!token) throw Error("isolated test only");
+const trip = Deno.args[0] === "--trip-owner";
+const loseReceipt = trip && Deno.args[1] === "lost";
 const bot = new Bot("test", {
   botInfo: {
-    id: 117,
+    id: trip ? 222 : 117,
     is_bot: true,
     first_name: "Test",
     username: "fixture_bot",
@@ -25,10 +27,13 @@ bot.api.config.use((_prev, method, payload) => {
       !(payload.chat_id === 82 && "protect_content" in payload &&
         payload.protect_content === true))
   ) throw Error("bad destination");
+  if (trip && (payload.chat_id !== 82 || !("link_preview_options" in payload) ||
+    payload.link_preview_options?.is_disabled !== true)) throw Error("unsafe owner destination");
   sent.push(String(payload.text));
+  if (loseReceipt) throw Error("simulated lost Telegram response");
   return Promise.resolve({
     ok: true,
-    result: { chat: { id: 81 }, message_id: 42 },
+    result: { chat: { id: trip ? 82 : 81 }, message_id: 42 },
   }) as never;
 });
 const build = () =>
@@ -43,6 +48,26 @@ const build = () =>
     token,
   });
 const service = build();
+if (trip) {
+  const restart = Deno.args[1] === "restart";
+  const state = await service.tick();
+  if (state !== (restart ? "empty" : loseReceipt ? "unknown" : "accepted") || sent.length !== (restart ? 0 : 1)) {
+    throw Error("trip delivery mismatch " + state);
+  }
+  if (!restart) {
+    const text = sent[0];
+    if (
+      !text.includes(loseReceipt ? " · Bản 1\n" : " · Bản 2\n") ||
+      !text.includes("Bot tạo: 1 · Tổng re-entry:") ||
+      !text.includes("Trong đó qua bot: 1\n") ||
+      (loseReceipt ? !/Chờ ghế [1-9]\d*/.test(text) : !/Có ghế [1-9]\d* · Chờ ghế \d+/.test(text)) ||
+      !text.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
+      !text.includes("daily-digest?club=" + club + "&date=") ||
+      text.includes(Deno.args[2]) || text.length > 4096
+    ) throw Error("trip digest mismatch");
+  }
+  Deno.exit(0);
+}
 if (await service.tick() !== "empty") throw Error("sent before opt-in");
 const response = await service.webhook(
   new Request("http://localhost", {

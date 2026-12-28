@@ -30,6 +30,13 @@ export async function httpFixture(
     ]
       .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
   );
+  if(trip===true){
+    // Load the snapshot table without the unrelated support inbox dependencies.
+    const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
+    const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
+    if(!table) throw Error("missing owner snapshot schema");
+    sql(table[0]+"\n\\i tests/assistant/trip-owner-schema.pg17.sql");
+  }
   const server = spawn("postgrest", [], {
     cwd: root,
     windowsHide: true,
@@ -111,7 +118,7 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        privateCampaign ? "localPrivateCampaign.ts" : cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
+        args[0]==="--trip-owner" ? "localOwnerHttp.ts" : privateCampaign ? "localPrivateCampaign.ts" : cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
           ? "localJourney.ts"
           : registration
           ? "localRegistration.ts"
@@ -372,12 +379,13 @@ export async function httpFixture(
           END $$;`);
           check("--ticket",ref,...(amount===400000?["trip-partial","1101"]:["waiting","1102"]));
         }
-        // Load the snapshot table without the unrelated support inbox dependencies.
-        const schema=readFileSync(join(root,"supabase/pending-migrations/20270129000013_assistant_owner_support.sql"),"utf8");
-        const table=schema.match(/CREATE TABLE public\.assistant_owner_support_days\([\s\S]*?\);/);
-        if(!table) throw Error("missing owner snapshot schema");
         const ownerTrip=(file)=>"SET fixture.trip_reference='"+ref+"';\n\\i tests/assistant/"+file+".pg17.sql";
-        sql(table[0]+"\n"+ownerTrip("trip-owner-waiting"));
+        sql(ownerTrip("trip-owner-waiting"));
+        check("--trip-owner","lost",ref);
+        check("--trip-owner","restart",ref);
+        const receipts=()=>sql(`SELECT revision,state,coalesce(message_id,0),finished_at IS NOT NULL
+          FROM public.assistant_owner_deliveries ORDER BY revision`).trim().split(/\r?\n/).join(",");
+        if(receipts()!=="1|unknown|0|t") throw Error("ambiguous owner receipt");
         sql(`SET fixture.service_reference='${ref}';\n\\i tests/assistant/service-seat.pg17.sql`);
         check("--ticket",ref,"service","1103");
         sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
@@ -389,6 +397,10 @@ export async function httpFixture(
           FROM public.cashier_buyin_movements m JOIN public.tournament_registrations r ON r.id=m.registration_id
           WHERE r.reference_code='${ref}'`).trim()!=="2|1100000|1100000|3") throw Error("trip reconciliation");
         sql(ownerTrip("trip-owner"));
+        check("--trip-owner","send",ref);
+        check("--trip-owner","restart",ref);
+        if(receipts()!=="1|unknown|0|t,2|accepted|42|t") throw Error("owner receipt mismatch");
+        console.log("PASS protected trip revisions, lost response, correction and no replay after both restarts");
         console.log("PASS Owner trip sources, cutoff and isolation across clubs");
         console.log("PASS webhook registration selection, Cashier installments and retries, protected ticket and move");
         console.log("PASS webhook registration selection, two nights, ride, double confirm and restarted lookup");
