@@ -13,6 +13,7 @@ export function createServerWebhook(
     | "readPending"
     | "decideSupport"
     | "routeInbound"
+    | "pair"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -23,6 +24,21 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    async pair(chat, token) {
+      const response = await request("/rest/v1/rpc/assistant_pair", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: config.clubId,
+          p_bot: config.bot.botInfo.id,
+          p_chat: chat,
+          p_token: token,
+        }),
+      });
+      if (!response.ok) throw Error("pair unavailable");
+      return await response.json();
+    },
     async routeInbound(key, chat, text) {
       const response = await request("/rest/v1/rpc/assistant_route_inbound", {
         method: "POST",

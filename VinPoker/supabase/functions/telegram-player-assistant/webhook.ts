@@ -23,6 +23,7 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  pair?: (chat: number, token: string) => Promise<unknown>;
   routeInbound?: (key: string, chat: number, text: string) => Promise<boolean>;
   decideSupport?: (
     choice: {
@@ -56,7 +57,8 @@ export function createCustomerWebhook(config: Config) {
     throw Error("customer bot not configured");
   }
   bot.on("message:text", async (ctx) => {
-    const { chat, from, text } = ctx.message;
+    const { chat, from } = ctx.message;
+    let text = ctx.message.text;
     if (
       chat.type !== "private" || !Number.isSafeInteger(chat.id) ||
       chat.id <= 0 ||
@@ -64,6 +66,45 @@ export function createCustomerWebhook(config: Config) {
       typeof text !== "string" ||
       !text.trim() || text.length > 4096 || ctx.message.forward_origin
     ) return;
+    // Never send link material through staff routing, model selection or the FAQ outbox.
+    const uuid =
+      /[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/i;
+    const command = text.trim();
+    if (/^\/start\s+vp_/i.test(command)) {
+      const token = command.slice(10);
+      if (
+        !config.pair || !command.startsWith("/start vp_") ||
+        token.length !== 36 || !uuid.test(token)
+      ) return;
+      const code = await config.pair(chat.id, token);
+      if (code === null) return;
+      if (typeof code !== "string" || code.length !== 36 || !uuid.test(code)) {
+        throw Error("invalid proof");
+      }
+      const prompt = {
+        vi:
+          "Chỉ nhập mã trên trang VinPoker nơi bạn vừa yêu cầu liên kết. Không chia sẻ mã.",
+        en:
+          "Enter only on the VinPoker page where you requested linking. Never share this code.",
+        ja:
+          "連携を開始したVinPoker画面にのみ入力してください。共有しないでください。",
+        ko:
+          "연결을 요청한 VinPoker 화면에만 입력하세요. 코드를 공유하지 마세요.",
+        th: "ป้อนรหัสเฉพาะหน้า VinPoker ที่คุณขอเชื่อมบัญชี ห้ามแชร์รหัส",
+        "zh-CN": "仅在您发起绑定的 VinPoker 页面输入，请勿分享验证码。",
+      }[
+        language(
+          typeof from.language_code === "string" ? from.language_code : "vi",
+        )
+      ];
+      await ctx.reply(prompt + "\n" + code, {
+        protect_content: true,
+        disable_notification: true,
+      });
+      return;
+    }
+    if (uuid.test(command) && command.length === 36) return;
+    text = text.replace(new RegExp(uuid.source, "gi"), "[***]");
     const key = String(ctx.me.id) + ":" + ctx.update.update_id;
     if (await config.routeInbound?.(key, chat.id, text)) return;
     const parent = ctx.message.reply_to_message;
