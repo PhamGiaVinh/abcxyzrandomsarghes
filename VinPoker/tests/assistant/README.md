@@ -613,3 +613,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-06 / L4 publication RPC (base 47599dc90, migration 20270129000065)
 - Isolated PG17 run-local.mjs --shift-proposals exit 0, D:/wt/vp-ai-deno-cache/vp-ai-00-moIfMg. Synthetic manual save/publish implementations and role tables. Preserved draft, stale revision refusal, inactive template, rollback of one-minute divergence and replay of one receipt passed.
 - Requires same authenticated reviewing manager, current revision and downstream manual RPC authorization. NOWAIT table locks protect legacy writers during publication and can contend across clubs. Measure impact and verify live RPC catalog/permissions before release. No UI binding, outbound notifications, production apply or browser UAT in this step.
+
+### VP-AI-06 / publication UI and recovery (base 5661cccca, migration 20270129000066)
+- Isolated PostgreSQL 17 --shift-proposals initially failed receipt equality. UTC reader fix passed D:/wt/vp-ai-deno-cache/vp-ai-00-4M541l including publication eligibility and receipt recovery. Synthetic manual RPCs and roles.
+- ShiftProposal.test.tsx 5 passed with mocked transport including cancel, double click, receipt after lost response and planner refresh. tsconfig.assistant-shifts.json --noEmit exit 0. Real browser, multi-club lock impact, production contracts and delivery remain unverified.

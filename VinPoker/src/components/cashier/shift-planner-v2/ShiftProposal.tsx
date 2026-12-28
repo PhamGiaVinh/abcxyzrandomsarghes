@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/button";
 const version = z.object({
   club_id: z.string().uuid(), work_date: z.string(), revision: z.number().int().nonnegative(),
 });
+const receipt=z.object({proposal_id:z.string().uuid(),run_id:z.string().uuid(),publisher:z.string().uuid(),
+  published_at:z.string().datetime({offset:true})});
 const proposal = version.extend({
+  publication:receipt.nullish(),can_publish:z.boolean().optional(),
   can_review:z.boolean().optional(),
   review:z.object({proposal_id:z.string().uuid(),decision:z.enum(["approved","rejected"]),reviewer:z.string().uuid()}).nullish(),
   id: z.string().uuid(), actor: z.string().uuid(), solver: z.string(), zone: z.string(),
@@ -17,12 +20,12 @@ const proposal = version.extend({
     starts: z.string().datetime({offset:true}), ends: z.string().datetime({offset:true}),
   })).min(1),
 });
-type Props = {payload: SaveRunArgs; disabled: boolean};
+type Props = {payload: SaveRunArgs; disabled: boolean; onPublished?:()=>void};
 export function ShiftProposal(props: Props) {
   return <Panel key={props.payload.p_club_id + props.payload.p_work_date} {...props} />;
 }
 
-function Panel({payload,disabled}:Props) {
+function Panel({payload,disabled,onPublished}:Props) {
   const {p_club_id:club,p_work_date:day}=payload;
   const [open,setOpen]=useState(false);
   const [current,setCurrent]=useState<z.infer<typeof proposal> | null>();
@@ -31,6 +34,9 @@ function Panel({payload,disabled}:Props) {
   const [reload,setReload]=useState(0);
   const lock=useRef(false);
   const [submitted,setSubmitted]=useState("");
+  const refresh=useRef(onPublished);
+  refresh.current=onPublished;
+  const recovering=useRef(false);
   const signature=JSON.stringify(payload);
   useEffect(()=>{
     if(!open)return;
@@ -42,7 +48,12 @@ function Panel({payload,disabled}:Props) {
         if(error || v.club_id!==club || v.work_date!==day)throw Error();
         const value=v.revision===0?null:proposal.parse(data);
         if(value)new Intl.DateTimeFormat("vi-VN",{timeZone:value.zone});
-        if(active)setCurrent(value);
+        if(value?.publication && (value.publication.proposal_id!==value.id ||
+          value.publication.publisher!==value.review?.reviewer || value.review.decision!=="approved"))throw Error();
+        if(active){
+          setCurrent(value);
+          if(recovering.current){recovering.current=false;refresh.current?.();}
+        }
       } catch {
         if(active)setError("Không tải được đề xuất. Kiểm tra quyền xếp lịch và múi giờ CLB.");
       }
@@ -67,6 +78,27 @@ function Panel({payload,disabled}:Props) {
     }catch{
       setCurrent(undefined);
       setError("Chưa xác minh được quyết định. Tải lại để kiểm tra phiên bản và quyền duyệt.");
+    }finally{lock.current=false;setBusy(false);}
+  }
+
+  async function publish(){
+    if(!current?.can_publish || current.publication || current.review?.decision!=="approved" ||
+      current.review.proposal_id!==current.id || disabled || lock.current)return;
+    if(!window.confirm("Công bố bản "+current.revision+" ngày "+day+" gồm "+current.roster.length+" ca?"))return;
+    lock.current=true;
+    setBusy(true);
+    try{
+      const {data,error}=await supabase.rpc("assistant_publish_shifts" as never,{
+        p_club_id:club,p_work_date:day,p_id:current.id,p_revision:current.revision,
+      } as never);
+      const publication=receipt.parse(data);
+      if(error || publication.proposal_id!==current.id || publication.publisher!==current.review.reviewer)throw Error();
+      setCurrent({...current,publication,can_publish:false});
+      refresh.current?.();
+    }catch{
+      recovering.current=true;
+      setCurrent(undefined);
+      setError("Chưa xác minh được kết quả công bố. Tải lại để kiểm tra biên nhận và lịch hiện hành.");
     }finally{lock.current=false;setBusy(false);}
   }
 
@@ -95,7 +127,7 @@ function Panel({payload,disabled}:Props) {
       setCurrent(undefined);setError("");setOpen(!open);
     }}>Đề xuất phân ca · {day}</Button>
     {open && <>
-      <p>Đề xuất lưu riêng, chưa công bố và chưa gửi thông báo cho dealer.</p>
+      <p>Công bố dùng bản đã duyệt bên dưới. Thao tác này không gửi tin nhắn cho dealer.</p>
       {error ? <p role="alert">{error}</p> : current===undefined ? <p>Đang tải…</p> : <>
         {current && fmt ? <>
           <p className="font-medium">Bản {current.revision} · {current.roster.length} ca · {current.zone}</p>
@@ -111,8 +143,11 @@ function Panel({payload,disabled}:Props) {
               <Button size="sm" disabled={busy || disabled} onClick={()=>review("approved")}>Duyệt bản {current.revision}</Button>
               <Button size="sm" variant="outline" disabled={busy || disabled} onClick={()=>review("rejected")}>Từ chối bản {current.revision}</Button>
             </div> : <p>Chưa có quyết định</p>}
+          {current.publication ? <p role="status" className="break-all">Đã công bố lúc {fmt.format(new Date(current.publication.published_at))} · Mã lịch {current.publication.run_id}</p> :
+            current.can_publish && current.review?.decision==="approved" &&
+            <Button size="sm" disabled={disabled || busy} onClick={publish}>Công bố bản {current.revision}</Button>}
         </> : <p>Chưa có đề xuất cho ngày này.</p>}
-        <Button size="sm" disabled={disabled || busy || !payload.p_assignments.length || submitted===signature}
+        <Button size="sm" disabled={!!current?.publication || disabled || busy || !payload.p_assignments.length || submitted===signature}
           onClick={submit}>{busy?"Đang lưu…":submitted===signature?"Đã lưu đề xuất":"Lưu đề xuất từ lịch đang xếp ("+payload.p_assignments.length+" ca)"}</Button>
       </>}
       <Button size="sm" variant="ghost" disabled={busy} onClick={()=>{

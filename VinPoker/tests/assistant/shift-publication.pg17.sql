@@ -18,6 +18,7 @@ BEGIN
  RETURN jsonb_build_object('run_id',$1,'outcome','published','count',1);
 END $$;
 \i supabase/migrations/20270129000065_assistant_shift_publication.sql
+\i supabase/migrations/20270129000066_assistant_shift_receipt.sql
 DO $$
 DECLARE v public.assistant_shift_proposals; r jsonb; manual uuid:=gen_random_uuid();
 BEGIN
@@ -40,9 +41,13 @@ BEGIN
  IF EXISTS(SELECT FROM public.dealer_schedule_runs WHERE work_date=v.work_date) THEN RAISE EXCEPTION 'partial write'; END IF;
  PERFORM set_config('fixture.bad','no',true);
  SET LOCAL ROLE authenticated;
+ IF public.assistant_shift_review_state(v.club_id,v.work_date)->>'can_publish' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'missing permission'; END IF;
  r:=public.assistant_publish_shifts(v.club_id,v.work_date,v.id,4);
  IF r->>'proposal_id' IS DISTINCT FROM v.id::text OR public.assistant_publish_shifts(v.club_id,v.work_date,v.id,4) IS DISTINCT FROM r
  THEN RAISE EXCEPTION 'replay'; END IF;
+ IF public.assistant_shift_review_state(v.club_id,v.work_date)->'publication' IS DISTINCT FROM r
+ OR public.assistant_shift_review_state(v.club_id,v.work_date)->>'can_publish' IS DISTINCT FROM 'false'
+ THEN RAISE EXCEPTION 'receipt recovery'; END IF;
  RESET ROLE;
  IF (SELECT count(*) FROM public.dealer_schedule_runs WHERE work_date=v.work_date AND status='published')<>1 THEN RAISE EXCEPTION 'publication count'; END IF;
 END $$;

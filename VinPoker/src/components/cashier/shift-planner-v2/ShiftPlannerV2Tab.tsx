@@ -743,7 +743,7 @@ export default function ShiftPlannerV2Tab({
 
       {live && clubIds.length === 1 && clubId && !readOnly && data?.clubId === clubId &&
         data.workDate === workDate && effectiveDraft && (
-          <ShiftProposal
+          <ShiftProposal onPublished={() => { refetch(); runStatus.refetch(); }}
             payload={buildSaveRunPayload(clubId, workDate, effectiveDraft, buildRunParamsExtra({ demandOverrides, finalDesignations }))}
             disabled={busy || loading || finalDesignationBlockers.length > 0}
           />

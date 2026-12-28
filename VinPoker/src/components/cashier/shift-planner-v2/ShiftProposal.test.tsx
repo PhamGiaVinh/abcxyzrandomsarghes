@@ -49,3 +49,29 @@ it("reviews the displayed revision once without publishing",async()=>{
  expect(rpc).toHaveBeenLastCalledWith("assistant_review_shifts",{p_club:club,p_day:day,p_id:saved.id,p_revision:1,p_decision:"approved"});
  expect(screen.queryByText("Từ chối bản 1")).toBeNull();
 });
+it.each([false,true])("recovers publication without resending, lost response %s",async lost=>{
+ const reviewer=crypto.randomUUID(),refresh=vi.fn();
+ const approved={...saved,can_publish:true,review:{proposal_id:saved.id,reviewer,decision:"approved"}};
+ const publication={proposal_id:saved.id,run_id:crypto.randomUUID(),publisher:reviewer,published_at:start};
+ rpc.mockResolvedValueOnce({data:approved});
+ if(lost)rpc.mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({data:{...approved,can_publish:false,publication}});
+ else rpc.mockResolvedValueOnce({data:publication});
+ const confirm=vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValue(true);
+ try{
+  render(<ShiftProposal payload={payload} disabled={false} onPublished={refresh}/>);
+  fireEvent.click(screen.getByText(/Đề xuất phân ca/));
+  const button=await screen.findByText("Công bố bản 1");
+  fireEvent.click(button);
+  expect(rpc).toHaveBeenCalledTimes(1);
+  fireEvent.click(button);fireEvent.click(button);
+  if(lost){
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByText("Tải lại đề xuất"));
+  }
+  expect((await screen.findByRole("status")).textContent).toContain(publication.run_id);
+  expect(screen.queryByText("Công bố bản 1")).toBeNull();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(rpc.mock.calls.filter(([name])=>name==="assistant_publish_shifts")).toEqual([
+    ["assistant_publish_shifts",{p_club_id:club,p_work_date:day,p_id:saved.id,p_revision:1}]]);
+ }finally{confirm.mockRestore();}
+});
