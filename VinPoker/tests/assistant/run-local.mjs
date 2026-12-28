@@ -21,7 +21,7 @@ function run(program, args, input, client = false) {
   if (result.status !== 0) throw Error(program + " failed: " + (result.stderr ?? "").replaceAll(password, "[hidden]"));
   return result.stdout;
 }
-const clusterOwner = process.argv[2] === "--migration-chain" ? "postgres" : "vp_fixture";
+const clusterOwner = ["--archived-schema","--migration-chain"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -40,11 +40,29 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--migration-chain") {
+  if (process.argv[2] === "--archived-schema") {
+    const db = "vinpoker_ops_ai_archive";
+    sql("CREATE DATABASE " + db, "postgres");
+    Object.assign(env, {
+      PGHOST:"127.0.0.1", PGPORT:port, PGDATABASE:db, PGUSER:clusterOwner,
+      SCHEMA_ARTIFACT_SHA256:"f26965f7955bcef1f087aefcddede5b1a6dca90cde44bbc577e11b89be6bd1d4",
+    });
+    run(process.execPath, ["scripts/ops/restore-schema-test-baseline.mjs"], undefined, true);
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 110 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 111 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+      throw Error("Unexpected migration gap or version collision");
+    }
+    files[84] = files.splice(110,1)[0];
+    const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
+    sql(selected.map(name => "\\i supabase/migrations/" + name).join("\n"),db);
+    console.log("PASS archived schema without schedule activations", selected.length);
+  } else if (process.argv[2] === "--migration-chain") {
+    const { readdirSync } = await import("node:fs");
+    const files = readdirSync(join(root, "supabase/migrations"))
+      .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
+    if (files.length < 111 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);
@@ -67,6 +85,7 @@ try {
       start = version;
     }
     // Separate scheduler activation gates come after the final worker definition.
+    files[84] = files.splice(110,1)[0];
     apply([...files.slice(start,105), ...files.slice(107)]);
     apply(files.slice(105,107));
     console.log("PASS targeted sequence", files.length - superseded.length);

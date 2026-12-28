@@ -1,6 +1,6 @@
 \i supabase/migrations/20270129000011_assistant_identity.sql
 \i supabase/migrations/20270129000084_assistant_marketing_choices.sql
-\i supabase/migrations/20270129000085_assistant_private_recipients.sql
+\i supabase/migrations/20270129000111_assistant_private_recipients.sql
 \i supabase/migrations/20270129000086_assistant_private_schedule.sql
 \i supabase/migrations/20270129000087_assistant_private_responses.sql
 \i supabase/migrations/20270129000003_assistant_reply_outbox.sql
