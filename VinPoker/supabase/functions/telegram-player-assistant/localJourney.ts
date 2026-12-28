@@ -66,21 +66,42 @@ function click(i: number) {
   };
 }
 for (let i = 0; i < 4; i++) await send(i + 2, click(i));
+const stale = click(0), cancel = click(1);
+const cancelledId = cancel.callback_query.data.slice(6);
+if (
+  cancel.callback_query.data !== "jb_no:" + stale.callback_query.data.slice(6)
+) throw Error("cancel target");
+await send(6, cancel);
+if (!text.includes("Đã hủy báo giá")) throw Error("cancel receipt");
+const cancelledText = text;
+await send(7, stale);
+if (text !== cancelledText) throw Error("stale confirm");
+await send(8, {
+  message: { ...message, message_id: 12, text: "/journey " + cancelledId },
+});
+if (!text.includes("Đã hủy báo giá")) throw Error("cancel lookup");
+await send(9, { message: { ...message, message_id: 13 } });
+for (let i = 0; i < 4; i++) {
+  const next = click(i);
+  next.callback_query.message.message_id = 14;
+  await send(10 + i, next);
+}
 const action = click(0);
+action.callback_query.message.message_id = 14;
 const id = action.callback_query.data.slice(6);
 if (
   !action.callback_query.data.startsWith("jb_ok:") ||
   !text.includes("1,081 VND") || !text.includes(id)
 ) throw Error("invalid quote");
-await Promise.all([send(6, action), send(7, action)]);
+await Promise.all([send(14, action), send(15, action)]);
 const confirmed = text;
 if (
   !confirmed.includes("Twin") || !confirmed.includes("Airport") ||
   !confirmed.includes("1,081 VND")
 ) throw Error("invalid receipt");
 text = "";
-await send(8, {
-  message: { ...message, message_id: 11, text: "/journey " + id },
+await send(16, {
+  message: { ...message, message_id: 15, text: "/journey " + id },
 });
 if (text !== confirmed.split("\n/journey ")[0]) throw Error("status mismatch");
 console.log(id);

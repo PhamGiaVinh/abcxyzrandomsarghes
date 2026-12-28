@@ -10,8 +10,8 @@ export async function raceJourneys({ sql, port, env, password }) {
     FROM generate_series(1,2) i;
     SELECT array_agg(id ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};
   `).trim();
-  const quote = chat => sql(`SET ROLE service_role;
-    SELECT public.assistant_journey_quote(${club},411,${chat},101,floor(extract(epoch FROM now()))::bigint,'${slots}')->>'id';`).trim();
+  const quote = (chat,request=101) => sql(`SET ROLE service_role;
+    SELECT public.assistant_journey_quote(${club},411,${chat},${request},floor(extract(epoch FROM now()))::bigint,'${slots}')->>'id';`).trim();
   const confirm = chat => `SET ROLE service_role; SELECT public.assistant_journey_confirm(${club},411,${chat},'${quote(chat)}');`;
   const first = confirm(81), second = confirm(82);
   function client(name) {
@@ -23,28 +23,49 @@ export async function raceJourneys({ sql, port, env, password }) {
     const done = once(child, "close");
     return { child, done, read: () => JSON.parse(output) };
   }
-  const a = client("journeyA"), b = client("journeyB");
-  try {
-    const ready = once(a.child.stdout, "data");
-    a.child.stdin.write("BEGIN; " + first + "\n");
-    await Promise.race([ready, a.done.then(() => { throw Error("first confirmation failed"); })]);
-    b.child.stdin.end(second + "\n");
-    const blocked = sql(`DO $$ BEGIN
-      FOR i IN 1..100 LOOP
-        PERFORM pg_stat_clear_snapshot();
-        IF EXISTS (SELECT FROM pg_stat_activity a, pg_stat_activity b WHERE a.application_name='journeyA'
-          AND b.application_name='journeyB' AND a.pid=ANY(pg_blocking_pids(b.pid))) THEN RETURN; END IF;
-        PERFORM pg_sleep(0.03);
-      END LOOP;
-      RAISE EXCEPTION 'no overlapping inventory lock';
-    END $$; SELECT 1;`);
-    assert.equal(blocked.trim(), "1");
-  } finally {
-    a.child.stdin.end("COMMIT;\n");
-    if (!b.child.stdin.writableEnded) b.child.stdin.end();
-    const results = await Promise.all([a.done, b.done]);
-    for (const [code] of results) assert.equal(code, 0);
+  async function overlap(first,second) {
+    const a = client("journeyA"), b = client("journeyB");
+    try {
+      const ready = once(a.child.stdout, "data");
+      a.child.stdin.write("BEGIN; " + first + "\n");
+      await Promise.race([ready, a.done.then(() => { throw Error("first confirmation failed"); })]);
+      b.child.stdin.end(second + "\n");
+      const blocked = sql(`DO $$ BEGIN
+        FOR i IN 1..100 LOOP
+          PERFORM pg_stat_clear_snapshot();
+          IF EXISTS (SELECT FROM pg_stat_activity a, pg_stat_activity b WHERE a.application_name='journeyA'
+            AND b.application_name='journeyB' AND a.pid=ANY(pg_blocking_pids(b.pid))) THEN RETURN; END IF;
+          PERFORM pg_sleep(0.03);
+        END LOOP;
+        RAISE EXCEPTION 'no overlapping inventory lock';
+      END $$; SELECT 1;`);
+      assert.equal(blocked.trim(), "1");
+    } finally {
+      a.child.stdin.end("COMMIT;\n");
+      if (!b.child.stdin.writableEnded) b.child.stdin.end();
+      const results = await Promise.all([a.done, b.done]);
+      for (const [code] of results) assert.equal(code, 0);
+    }
+    return [a,b];
   }
+  const cancelled=quote(81,102);
+  const cmd=(op,id,chat=81)=>`SET ROLE service_role; SELECT public.assistant_journey_${op}(${club},411,${chat},'${id}');`;
+  assert.equal(sql(cmd("cancel",cancelled,82)).trim(),"");
+  const [x,y]=await overlap(cmd("cancel",cancelled),cmd("confirm",cancelled));
+  assert.equal(x.read().status,"CANCELLED");
+  assert.deepEqual(y.read(),x.read());
+  assert.deepEqual(JSON.parse(sql(cmd("status",cancelled))),x.read());
+  const bundled=quote(81,103);
+  sql(`WITH parent AS (INSERT INTO public.assistant_registration_quotes VALUES(gen_random_uuid()) RETURNING id)
+    INSERT INTO public.assistant_bundles(journey,registration,preview,expires_at)
+    SELECT '${bundled}',id,'{}',now()+interval '1 minute' FROM parent;`);
+  assert.equal(JSON.parse(sql(cmd("cancel",bundled))).status,"BUNDLED");
+  assert.equal(JSON.parse(sql(cmd("status",bundled))).status,"AWAITING_CONFIRMATION");
+  const [a,b]=await overlap(first,second);
+  const last=quote(82,104);
+  if(last)throw Error("inventory exhausted");
+
+  assert.deepEqual(JSON.parse(sql(cmd("cancel",a.read().id))),a.read());
   assert.equal(a.read().status, "CONFIRMED");
   assert.equal(a.read().confirmed_total, 1081);
   assert.equal(b.read().status, "NEEDS_REVIEW");
@@ -52,5 +73,12 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.deepEqual(JSON.parse(sql(first)), a.read());
   assert.deepEqual(JSON.parse(sql(second)), b.read());
   assert.equal(sql(`SELECT array_agg(reserved ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};`).trim(), "{2,2,2}");
+  sql(`UPDATE public.assistant_inventory SET capacity=3 WHERE club_id=${club};`);
+  const extra=quote(82,105);
+  const [winner,late]=await overlap(cmd("confirm",extra,82),cmd("cancel",extra,82));
+  assert.equal(winner.read().status,"CONFIRMED");
+  assert.deepEqual(winner.read(),late.read());
+  assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
+  console.log("PASS cancel-first, confirm-first, wrong chat and bundled quote guard");
   console.log("PASS observed blocked confirmation, last ride and two nights sold once, both receipts replayed");
 }

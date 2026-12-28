@@ -10,6 +10,7 @@ export const copy = {
     "Xác nhận đặt",
     "Thử lại /book hoặc liên hệ nhân viên.",
     "Hết hạn",
+    "Hủy báo giá",
   ],
   en: [
     "Choose room nights or rides",
@@ -18,6 +19,7 @@ export const copy = {
     "Confirm booking",
     "Retry /book or contact staff.",
     "Expires",
+    "Cancel quote",
   ],
   ja: [
     "宿泊日・送迎を選択",
@@ -26,6 +28,7 @@ export const copy = {
     "予約確定",
     "/book またはスタッフへ",
     "有効期限",
+    "見積もりを取り消す",
   ],
   ko: [
     "숙박일 또는 차량 선택",
@@ -34,6 +37,7 @@ export const copy = {
     "예약 확정",
     "/book 또는 직원에게 문의",
     "만료",
+    "견적 취소",
   ],
   th: [
     "เลือกคืนที่พักหรือรถ",
@@ -42,6 +46,7 @@ export const copy = {
     "ยืนยันการจอง",
     "ลอง /book หรือติดต่อเจ้าหน้าที่",
     "หมดอายุ",
+    "ยกเลิกใบเสนอราคา",
   ],
   "zh-CN": [
     "选择住宿日期或接送",
@@ -50,6 +55,7 @@ export const copy = {
     "确认预订",
     "请重试 /book 或联系员工",
     "有效期至",
+    "取消报价",
   ],
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -105,7 +111,10 @@ export function preview(
       "/journey " + v.id,
     ].join("\n"),
     reply_markup: {
-      inline_keyboard: [[{ text: c[3], callback_data: "jb_ok:" + v.id }]],
+      inline_keyboard: [[{ text: c[3], callback_data: "jb_ok:" + v.id }], [{
+        text: c[6],
+        callback_data: "jb_no:" + v.id,
+      }]],
     },
   };
 }
@@ -219,14 +228,21 @@ export function bindBooking(
       return;
     }
     const id = q.data.slice(6);
-    if (!q.data.startsWith("jb_ok:") || !uuid.test(id)) return;
-    const result = await rpc("confirm", m.chat.id, { p_journey: id }).catch(
+    const cancel = q.data.startsWith("jb_no:");
+    if ((!cancel && !q.data.startsWith("jb_ok:")) || !uuid.test(id)) return;
+    const result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, {
+      p_journey: id,
+    }).catch(
       () => null,
     );
+    if (cancel && result?.id === id && result.status === "BUNDLED") {
+      await ctx.reply("/bundle " + id, { protect_content: true });
+      return;
+    }
     const lines = receipt(result, id, q.from.language_code || "vi");
     if (
       !result || result.id !== id ||
-      lines.length === 1 && result.status !== "EXPIRED"
+      lines.length === 1 && !["EXPIRED", "CANCELLED"].includes(result.status)
     ) {
       await ctx.reply("/journey " + id, { protect_content: true });
       return;

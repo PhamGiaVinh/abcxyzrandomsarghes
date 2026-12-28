@@ -55,6 +55,18 @@ const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 export function receipt(value: unknown, id: string, code: string) {
   const c = words[language(code)], v = value as Record<string, unknown>;
   if (!v || v.id !== id) return [c[5]];
+  if (v.status === "CANCELLED") {
+    return [
+      {
+        vi: "Đã hủy báo giá. Chưa đặt chỗ.",
+        en: "Quote cancelled. No booking made.",
+        ja: "見積もりを取り消しました。予約はありません。",
+        ko: "견적이 취소되었습니다. 예약되지 않았습니다.",
+        th: "ยกเลิกใบเสนอราคาแล้ว ยังไม่ได้จอง",
+        "zh-CN": "报价已取消，未预订。",
+      }[language(code)],
+    ];
+  }
   if (v.status === "EXPIRED") return [c[1]];
   if (v.status === "AWAITING_CONFIRMATION") return [c[0]];
   if (

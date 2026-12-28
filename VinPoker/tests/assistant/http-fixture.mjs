@@ -147,8 +147,9 @@ export async function httpFixture(
     if (journey) {
       const result = runWebhook();
       if (result.status !== 0) throw Error((result.stderr || "journey failed").replaceAll(token, "[hidden]"));
-      const record = sql("SELECT j.id, j.result->>'status', j.result->>'confirmed_total', (SELECT sum(reserved) FROM public.assistant_inventory) FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12;").trim();
+      const record = sql("SELECT j.id, j.result->>'status', j.result->>'confirmed_total', (SELECT sum(reserved) FROM public.assistant_inventory) FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12 AND j.result->>'status'='CONFIRMED';").trim();
       if (record !== result.stdout.trim() + "|CONFIRMED|1081|6") throw Error("journey reconciliation");
+      if(sql("SELECT count(*) FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12 AND j.result->>'status'='CANCELLED';").trim()!=="1") throw Error("cancel reconciliation");
       console.log("PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST");
       return;
     }

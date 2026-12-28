@@ -438,3 +438,14 @@ Prior revision 2 unchanged, newly generated empty day returns [], feedback
 unchanged. Earlier DSpGoz stopped on obsolete revision 2 receipt expectation.
 OwnerSupportDay.test.tsx 6 passed, ownerRuntime_test.ts 1 passed,
 tsconfig.assistant-owner.json --noEmit passed. No device or live delivery UAT.
+
+VP-AI-05 standalone /book quote cancellation from 68ed3d297, migration 20270129000042.
+Local PG17 --journey under D:/wt/vp-ai-deno-cache/vp-ai-00-q4IFRx:
+observed blocking in both cancel/confirm orders, immutable winning receipts,
+capacity reconciliation, wrong chat and bundle guard. Real bundle table with
+minimal synthetic FK parents. --journey-http vp-ai-00-mOdNxS used local PostgREST,
+intercepted Telegram callbacks, stale confirm after cancel, /journey recovery,
+new independent quote and inventory reconciliation. Deno booking_test.ts and
+journey_test.ts passed, localJourney.ts type checked. No live Telegram UAT.
+Cancellation applies to pending standalone quotes only. Does not reverse
+confirmed services, release paid inventory, refund money or cancel a bundle.
