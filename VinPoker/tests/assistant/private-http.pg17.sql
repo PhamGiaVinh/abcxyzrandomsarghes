@@ -52,3 +52,33 @@ BEGIN
    RAISE EXCEPTION 'private audience or approval';
  END IF;
 END $$;
+\i supabase/pending-migrations/20270129000131_assistant_private_stop.sql
+BEGIN;
+DO $$
+DECLARE b public.assistant_private_batches; first_id uuid:=gen_random_uuid(); second_id uuid:=gen_random_uuid();
+BEGIN
+ SELECT * INTO STRICT b FROM public.assistant_private_batches;
+ UPDATE public.assistant_private_recipients SET state='sending',claimed_at=now(),
+ attempt=CASE WHEN right(binding::text,1)='1' THEN first_id ELSE second_id END,
+ authorized_at=CASE WHEN right(binding::text,1)='1' THEN now() END
+ WHERE batch=b.id AND right(binding::text,1) IN ('1','2');
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
+ BEGIN PERFORM public.assistant_private_stop(b.club_id,b.id); RAISE EXCEPTION 'wrong owner';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',b.owner_id::text,true);
+ BEGIN PERFORM public.assistant_private_stop(gen_random_uuid(),b.id); RAISE EXCEPTION 'wrong club';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM public.assistant_private_stop(b.club_id,b.id);
+ PERFORM public.assistant_private_stop(b.club_id,b.id);
+ IF public.assistant_private_summary(b.club_id,b.id)->>'stopped' IS DISTINCT FROM '4'
+ THEN RAISE EXCEPTION 'stop replay'; END IF;
+ RESET ROLE;
+ IF public.assistant_private_authorize(b.club_id,b.bot,second_id,82,'test') IS TRUE
+ OR public.assistant_private_claim(b.club_id,b.id,b.bot) IS NOT NULL
+ OR (SELECT count(*) FROM public.assistant_private_recipients WHERE batch=b.id AND state='suppressed')<>4
+ OR NOT EXISTS(SELECT FROM public.assistant_private_recipients WHERE attempt=first_id AND state='sending')
+ OR NOT EXISTS(SELECT FROM public.assistant_private_stops WHERE batch=b.id AND actor=b.owner_id AND suppressed=4)
+ THEN RAISE EXCEPTION 'wrong recipient states'; END IF;
+END $$;
+ROLLBACK;

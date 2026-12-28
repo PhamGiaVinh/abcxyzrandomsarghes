@@ -9,8 +9,9 @@ const preview = z.object({
 const summary = z.object({
   batch:z.string().uuid(), total:z.number().int().positive(),
   accepted:z.number().int().nonnegative(), responded:z.number().int().nonnegative(),
+  stopped:z.number().int().nonnegative().nullable().optional(),
   evidence:z.array(z.string().uuid()),
-}).refine(s=>s.accepted<=s.total && s.responded<=s.accepted &&
+}).refine(s=>s.accepted+(s.stopped??0)<=s.total && s.responded<=s.accepted &&
   s.evidence.length===s.responded && new Set(s.evidence).size===s.responded);
 const labels = {
   queued:"Đang chờ", suppressed:"Đã loại khỏi lượt gửi", sending:"Chờ xác minh kết quả",
@@ -35,6 +36,7 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
   const [batch,setBatch]=useState<z.infer<typeof preview>>();
   const [rows,setRows]=useState<z.infer<typeof history>>([]);
   const [stats,setStats]=useState<z.infer<typeof summary>>();
+  const [confirmStop,setConfirmStop]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState(false);
   async function rpc(name:string,args:Record<string,unknown>){
@@ -42,7 +44,8 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
     if(result.error) throw Error();
     return result.data as unknown;
   }
-  async function run(action:"preview"|"approve"|"refresh"|"more"){
+  async function run(action:"preview"|"approve"|"refresh"|"more"|"stop"){
+    setConfirmStop(false);
     setBusy(true);
     setError(false);
     try {
@@ -51,6 +54,7 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
       })) : batch;
       if(!item || item.body!==body) throw Error();
       if(action==="approve" && await rpc("assistant_private_approve",{p_batch:item.batch})!==true) throw Error();
+      if(action==="stop" && await rpc("assistant_private_stop",{p_batch:item.batch})!==true) throw Error();
       const more=action==="more";
       const raw=await rpc("assistant_private_history",{
         p_batch:item.batch,p_after:more?rows[rows.length-1].binding:null,
@@ -63,8 +67,9 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
       if(list.length){
         try {
           const value=summary.parse(await rpc("assistant_private_summary",{p_batch:item.batch}));
-          if(value.batch===item.batch && value.total===item.recipients) setStats(value);
-        } catch { /* Recipient history remains usable without aggregate data. */ }
+          if(value.batch!==item.batch || value.total!==item.recipients || (action==="stop" && value.stopped==null)) throw Error();
+          setStats(value);
+        } catch { if(action==="stop") throw Error(); }
       }
       setRows(list);
     } catch {
@@ -85,7 +90,13 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
         <Button disabled={busy} onClick={()=>run("approve")}>Duyệt gửi tin riêng</Button>
         <Button disabled={busy} variant="ghost" onClick={()=>setBatch(undefined)}>Đóng xem trước</Button>
       </> : <>
-        <p role="status">Đã duyệt · {rows.length}/{batch.recipients} bản ghi</p>
+        <p role="status">{stats?.stopped!=null ? "Đã dừng gửi tin riêng" : "Đã duyệt"} · {rows.length}/{batch.recipients} bản ghi</p>
+        {stats?.stopped!=null ? <p>Số lượt đã chặn khi dừng: {stats.stopped}</p> :
+          confirmStop ? <div className="space-y-2">
+            <p>Dừng vĩnh viễn các lượt chưa được cấp phép gửi trong đợt này. Tin đã được cấp phép vẫn có thể đến người nhận.</p>
+            <Button disabled={busy} variant="destructive" onClick={()=>run("stop")}>Xác nhận dừng</Button>
+            <Button disabled={busy} variant="ghost" onClick={()=>setConfirmStop(false)}>Quay lại</Button>
+          </div> : <Button disabled={busy} variant="outline" onClick={()=>setConfirmStop(true)}>Dừng gửi tin riêng</Button>}
         {stats ? <details>
           <summary className="cursor-pointer py-2">
             Phản hồi trực tiếp · {stats.responded}/{stats.accepted} tài khoản được gửi tin ·{" "}

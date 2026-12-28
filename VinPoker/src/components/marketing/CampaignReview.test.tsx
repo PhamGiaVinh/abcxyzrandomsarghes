@@ -96,3 +96,26 @@ it("rejects changed content before private approval",async()=>{
     expect(screen.queryByText("Duyệt gửi tin riêng")).toBeNull();
   }finally{vi.unstubAllEnvs();}
 });
+
+it("requires explicit stop, then reloads the batch stop record without reapproving",async()=>{
+  vi.stubEnv("VITE_ASSISTANT_PRIVATE_BOT_IDS",JSON.stringify({[club]:411}));
+  try {
+    const batch=crypto.randomUUID();
+    const recipient={binding:crypto.randomUUID(),revision:1,state:"queued"};
+    const totals={batch,total:1,accepted:0,responded:0,evidence:[],stopped:null};
+    rpc.mockResolvedValueOnce({data:{batch,body:snapshot.body,recipients:1}})
+      .mockResolvedValueOnce({data:[recipient]}).mockResolvedValueOnce({data:totals})
+      .mockResolvedValueOnce({data:true})
+      .mockResolvedValueOnce({data:[{...recipient,state:"suppressed"}]})
+      .mockResolvedValueOnce({data:{...totals,stopped:1}});
+    render(<PrivateCampaign club={club} review={id} body={snapshot.body} schedule="08:00"/>);
+    fireEvent.click(screen.getByText("Xem trước tin riêng"));
+    fireEvent.click(await screen.findByText("Dừng gửi tin riêng"));
+    expect(rpc).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByText("Xác nhận dừng"));
+    await screen.findByText(/Đã dừng gửi tin riêng/);
+    expect(rpc).toHaveBeenCalledWith("assistant_private_stop",{p_club:club,p_batch:batch});
+    expect(screen.queryByText("Dừng gửi tin riêng")).toBeNull();
+    expect(screen.queryByText("Duyệt gửi tin riêng")).toBeNull();
+  }finally{vi.unstubAllEnvs();}
+});
