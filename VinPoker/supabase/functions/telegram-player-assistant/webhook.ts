@@ -1,3 +1,4 @@
+import { type ScheduleReader, verifySchedule } from "./schedule.ts";
 import type { Bot } from "grammy";
 import {
   answerPublic,
@@ -18,6 +19,7 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  readSchedule?: ScheduleReader;
   select?: Selector;
   now?: () => number;
 };
@@ -40,7 +42,7 @@ export function createCustomerWebhook(config: Config) {
     ) return;
     const articles = await config.loadArticles(clubId);
     const createdAt = now();
-    const answer = await answerPublic({
+    const selected = await answerPublic({
       articles,
       text,
       clubId,
@@ -50,6 +52,11 @@ export function createCustomerWebhook(config: Config) {
         : "vi",
       select: config.select,
     });
+    const answer = await verifySchedule(
+      { articles, clubId, now: now() },
+      selected,
+      config.readSchedule,
+    );
     if (answer.text.length > 4096) {
       throw Error("public reply exceeds transport limit");
     }

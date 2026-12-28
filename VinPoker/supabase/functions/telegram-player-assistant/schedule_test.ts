@@ -1,0 +1,100 @@
+import { answerPublic, type Article } from "./publicKnowledge.ts";
+import { verifySchedule } from "./schedule.ts";
+const start = "2026-12-28T05:00:00Z";
+const now = Date.parse(start) - 1000;
+const row = {
+  id: "T",
+  club_id: "A",
+  start_time: start,
+  status: "scheduled",
+  deleted_at: null,
+};
+const article: Article = {
+  id: "a",
+  version: 1,
+  clubId: "A",
+  locale: "vi",
+  topic: "schedule",
+  visibility: "public",
+  approvedAt: 1,
+  validFrom: 1,
+  validUntil: now + 5000,
+  questions: ["Giờ?"],
+  answer: "12:00",
+  schedule: { id: "T", startTime: start },
+};
+const input = {
+  articles: [article],
+  text: "Giờ?",
+  clubId: "A",
+  locale: "vi",
+  now,
+};
+const answer = await answerPublic(input);
+Deno.test("club scoped schedule accepts equivalent timestamps", async () => {
+  const reply = await verifySchedule(input, answer, (club, id) => {
+    if (club !== "A" || id !== "T") throw Error("scope");
+    return Promise.resolve({ ...row, start_time: "2026-12-28T12:00:00+07:00" });
+  });
+  if (reply.text !== "12:00") throw Error("schedule missing");
+});
+Deno.test("missing, changed, cancelled, deleted, foreign and stale schedules require staff", async () => {
+  for (
+    const candidate of [
+      null,
+      { ...row, club_id: "B" },
+      { ...row, id: "X" },
+      { ...row, status: "cancelled" },
+      { ...row, deleted_at: start },
+      { ...row, start_time: "2026-12-28T06:00:00Z" },
+    ]
+  ) {
+    const reply = await verifySchedule(
+      input,
+      answer,
+      () => Promise.resolve(candidate),
+    );
+    if (
+      !reply.needsStaff || reply.sources.length || reply.text.includes("12:00")
+    ) throw Error("stale");
+  }
+  for (const time of [now + 1000, now + 5000]) {
+    if (
+      !(await verifySchedule(
+        { ...input, now: time },
+        answer,
+        () => Promise.resolve(row),
+      )).needsStaff
+    ) throw Error("expired");
+  }
+  if (!(await verifySchedule(input, answer)).needsStaff) {
+    throw Error("missing reader");
+  }
+});
+
+import { tournamentReader } from "./tournamentReader.ts";
+Deno.test("read only one club and scheduled tournament through PostgREST", async () => {
+  const read = tournamentReader((path) => {
+    const url = new URL(path, "http://localhost");
+    const p = url.searchParams;
+    if (
+      url.pathname !== "/rest/v1/tournaments" || p.get("club_id") !== "eq.A" ||
+      p.get("id") !== "eq.T" || p.get("deleted_at") !== "is.null" ||
+      p.get("status") !== "eq.scheduled" ||
+      p.get("select") !== "id,club_id,start_time,status,deleted_at"
+    ) throw Error("query scope");
+    return Promise.resolve(Response.json([row]));
+  });
+  if ((await read("A", "T"))?.id !== "T") throw Error("missing event");
+  for (
+    const response of [
+      Response.json([row, row]),
+      Response.json([row], { status: 403 }),
+      Response.json([]),
+    ]
+  ) {
+    if (await tournamentReader(() => Promise.resolve(response))("A", "T")) {
+      throw Error("unexpected event");
+    }
+  }
+});

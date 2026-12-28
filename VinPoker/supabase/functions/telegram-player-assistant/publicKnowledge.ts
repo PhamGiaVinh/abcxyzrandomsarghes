@@ -18,6 +18,7 @@ export type Article = {
   validFrom: number;
   validUntil: number;
   questions: string[];
+  schedule?: { id: string; startTime: string };
   answer: string;
 };
 

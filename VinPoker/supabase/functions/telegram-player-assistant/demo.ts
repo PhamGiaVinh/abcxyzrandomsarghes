@@ -12,6 +12,7 @@ const faq = [
   ["th", "การแข่งขันเริ่มกี่โมง", "การแข่งขันเริ่มเวลา"],
 ];
 const clubs = ["TEST-A", "TEST-B"];
+const starts = ["2026-12-28T12:00:00+07:00", "2026-12-28T16:00:00+07:00"];
 const articles: Article[] = clubs.flatMap((clubId, i) =>
   faq.map(([locale, question, label]): Article => ({
     id: clubId + "-" + locale,
@@ -19,6 +20,7 @@ const articles: Article[] = clubs.flatMap((clubId, i) =>
     locale,
     version: 1,
     topic: "schedule",
+    schedule: { id: clubId + "-event", startTime: starts[i] },
     visibility: "public",
     approvedAt: 10,
     validFrom: 20,
@@ -50,6 +52,14 @@ export async function runDemo(path: string) {
         clubId,
         secret: "test-only",
         now: () => 100,
+        readSchedule: () =>
+          Promise.resolve({
+            id: clubId + "-event",
+            club_id: clubId,
+            start_time: starts[index],
+            status: "scheduled",
+            deleted_at: null,
+          }),
         loadArticles: () => Promise.resolve(articles),
         enqueueOnce: outbox.enqueueOnce,
       });
