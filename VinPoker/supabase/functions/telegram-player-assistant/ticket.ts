@@ -79,6 +79,19 @@ const copy = {
     "โปรดให้แคชเชียร์ตรวจสอบ อย่าจ่ายซ้ำ",
   ],
 };
+const receiptLabels = {
+  vi: ["Đã nhận", "Còn thiếu"],
+  en: ["Received", "Outstanding"],
+  "zh-CN": ["已收", "待付"],
+  ja: ["入金済み", "残額"],
+  ko: ["수납액", "잔액"],
+  th: ["รับแล้ว", "ยอดคงเหลือ"],
+};
+function receiptAmount(value: unknown) {
+  return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value)
+    ? BigInt(value).toLocaleString("en-US") + " VND"
+    : null;
+}
 export function ticketText(locale: Locale, value: unknown) {
   const c = copy[locale];
   if (value === undefined) return c[0];
@@ -98,7 +111,15 @@ export function ticketText(locale: Locale, value: unknown) {
       )
     ) return c[10];
     if (r.payment === "paid_waiting_seat" && r.seat === "waiting") return c[2];
-    if (r.payment === "partial") return c[3];
+    if (r.payment === "partial") {
+      if (r.collection == null) return c[3];
+      const received = receiptAmount(r.received);
+      const remaining = receiptAmount(r.remaining);
+      if (r.seat !== "unverified" || !received || !remaining) return c[10];
+      const [paid, balance] = receiptLabels[locale];
+      return c[3] + "\n" + paid + " " + received + "\n" + balance + " " +
+        remaining;
+    }
     if (r.payment === "unverified") return c[4];
   }
   if (r.registration !== "confirmed") return c[10];

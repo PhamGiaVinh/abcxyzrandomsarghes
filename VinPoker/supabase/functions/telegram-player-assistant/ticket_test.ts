@@ -159,3 +159,46 @@ Deno.test("collection and seat evidence remain independent in six languages", ()
     }
   }
 });
+
+Deno.test("T182 partial receipt displays only complete server amounts in six locales", () => {
+  const row = {
+    registration: "pending",
+    payment: "partial",
+    collection: "partial",
+    seat: "unverified",
+    received: "400000",
+    remaining: "600000",
+  };
+  for (const locale of ["vi", "en", "zh-CN", "ja", "ko", "th"] as const) {
+    const text = ticketText(locale, row);
+    if (!text.includes("400,000 VND") || !text.includes("600,000 VND")) {
+      throw Error(locale);
+    }
+    for (
+      const patch of [
+        { refund: "pending" },
+        { collection: "review" },
+        { registration: "confirmed" },
+        { seat: "review" },
+        { seat: "current" },
+        { received: null },
+        { remaining: "0" },
+        { received: "-1" },
+        { remaining: "1e6" },
+        { received: "400000.5" },
+        { remaining: 600000 },
+        { collection: undefined },
+        { payment: "refunded" },
+        {
+          payment: "paid_waiting_seat",
+          collection: "matched",
+          seat: "waiting",
+        },
+      ]
+    ) {
+      if (ticketText(locale, { ...row, ...patch }).includes("VND")) {
+        throw Error("stale or invalid balance");
+      }
+    }
+  }
+});
