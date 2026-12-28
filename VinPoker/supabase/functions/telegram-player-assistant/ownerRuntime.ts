@@ -128,6 +128,7 @@ export function createOwnerRuntime(
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
+        usageLine(job.serviceUsage),
         ...(job.cancellations
           ? [
             "Hủy phòng và xe · Tồn đầu " + count(job.cancellations.opening) +
@@ -307,4 +308,20 @@ export function effortLine(
   return label + row.savedSeconds.toLocaleString("vi-VN") + " giây · " +
     row.cases + " phiếu · " + row.samples +
     " mẫu trong 30 ngày trước ngày báo cáo (đã trừ xử lý và sửa sai)";
+}
+
+export function usageLine(
+  row?: { accounts: number; rooms: number; rides: number },
+) {
+  const label = "Đã sử dụng trong ngày · ";
+  if (
+    !row ||
+    ![row.accounts, row.rooms, row.rides].every((n) =>
+      Number.isSafeInteger(n) && n >= 0
+    ) ||
+    row.accounts > row.rooms + row.rides ||
+    Boolean(row.accounts) !== Boolean(row.rooms + row.rides)
+  ) return label + "Chưa có dữ liệu phòng và xe";
+  return label + row.accounts + " tài khoản · " + row.rooms +
+    " đơn nhận phòng · " + row.rides + " đơn lên xe";
 }

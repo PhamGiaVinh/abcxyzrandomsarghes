@@ -3,6 +3,7 @@ import {
   effortLine,
   reachLines,
   returnLines,
+  usageLine,
 } from "./ownerRuntime.ts";
 import { Bot } from "grammy";
 
@@ -186,4 +187,17 @@ Deno.test("no savings estimate without measured cases and matching references", 
     if (!effortLine(value).includes("Chưa đủ dữ liệu")) throw Error("missing");
   }
   if (!effortLine(measured).includes("0 giây")) throw Error("zero");
+});
+
+Deno.test("usage distinguishes missing data from verified zero", () => {
+  for (const row of [undefined, { accounts: 2, rooms: 0, rides: 1 }]) {
+    if (!usageLine(row).includes("Chưa có")) throw Error("invalid usage");
+  }
+  for (const n of [0, 1]) {
+    if (
+      !usageLine({ accounts: n, rooms: n, rides: n }).includes(
+        n + " tài khoản · " + n + " đơn nhận phòng · " + n + " đơn lên xe",
+      )
+    ) throw Error("wrong totals");
+  }
 });

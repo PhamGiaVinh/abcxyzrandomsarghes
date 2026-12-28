@@ -9,8 +9,10 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000073_assistant_work_measurement.sql
 \i supabase/migrations/20270129000074_assistant_verified_cases.sql
 \i supabase/migrations/20270129000095_assistant_owner_effort.sql
+\i supabase/migrations/20270129000099_assistant_service_usage.sql
+\i supabase/migrations/20270129000100_assistant_daily_usage.sql
 DO $$
-DECLARE measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
+DECLARE sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
  snap public.assistant_owner_support_days; v jsonb; lo timestamptz; hi timestamptz; binding_id uuid;
  j uuid:=gen_random_uuid(); orders uuid[]; payload jsonb; n integer; state_name text; opened timestamptz; decided timestamptz;
@@ -41,6 +43,22 @@ BEGIN
  jsonb_build_object('id',other_order,'status','CONFIRMED','kind','ride','slots','[{}]'::jsonb)),'checked_at',lo));
  INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at)
  VALUES(other_order,other_j,lo);
+ -- Two usages of earlier bookings by the same account. Exclude the exact end boundary.
+ FOR n IN 1..3 LOOP
+   sid:=gen_random_uuid(); oid:=gen_random_uuid();
+   kind_name:=CASE WHEN n=1 THEN 'room' ELSE 'ride' END;
+   visit:=CASE WHEN n=1 THEN lo WHEN n=2 THEN hi-interval '1 second' ELSE hi END;
+   INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,reserved,price)
+   VALUES(sid,a,sid,kind_name,'TEST',lo,1,1,100);
+   INSERT INTO public.assistant_journeys(binding,request_id,slots,quote,expires_at,result)
+   VALUES(binding_id,920+n,ARRAY[sid],'{}',lo,jsonb_build_object('checked_at',lo-interval '2 days',
+     'orders',jsonb_build_array(jsonb_build_object('id',oid,'resource',sid,'kind',kind_name,'status','CONFIRMED',
+       'slots',jsonb_build_array(jsonb_build_object('id',sid,'start',extract(epoch FROM lo)))))));
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+   PERFORM public.assistant_verify_usage(a,sid,oid,visit,'USAGE-TEST-'||n);
+   RESET ROLE;
+ END LOOP;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  VALUES('987:1',a,101,'vi','[{"id":"hours","version":1}]',false,'accepted',lo,lo+interval '1 second',11);
  INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute');
@@ -49,6 +67,12 @@ BEGIN
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
+ IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":1}'::jsonb
+ OR v#>>'{serviceUsage,orders,0,first}' IS DISTINCT FROM 'true'
+ OR v#>>'{serviceUsage,orders,1,first}' IS DISTINCT FROM 'false'
+ OR v::text LIKE '%USAGE-TEST-%' OR snap.report ? 'serviceUsage'
+ OR has_function_privilege('service_role','public.assistant_claim_before_usage(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'usage scope, redaction or historical drift'; END IF;
  IF v#>'{cancellations,counts}' IS DISTINCT FROM '{"opening":1,"received":3,"approved":2,"declined":1,"pending":1,"nights":2,"rides":1}'::jsonb
  OR v->'cancellations'->'orders'->(orders[3]::text)->>'outcome' IS DISTINCT FROM 'REQUESTED'
  OR v->'cancellations'->'orders'->(orders[1]::text)->>'journey' IS DISTINCT FROM j::text

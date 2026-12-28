@@ -70,6 +70,10 @@ if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   if (
     !digest.includes("Bản 4") ||
+    !digest.includes(
+      "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 1 đơn lên xe",
+    ) ||
+    digest.includes("USAGE-TEST-") ||
     !digest.includes("Tiết kiệm ước tính · -24,5 giây · 1 phiếu · 2 mẫu") ||
     !digest.includes("7 ngày · 1/1 khách · 100%") ||
     !digest.includes("90 ngày · Chưa có khách đủ kỳ") ||
@@ -119,6 +123,14 @@ if (Deno.args.includes("--staff")) {
     !sent[2].includes("Đã vào ca") || !sent[2].includes("Đã xác nhận") ||
     sent[2].split("\n").length !== 3
   ) {
-    throw Error("personal published shifts " + JSON.stringify({statuses: responses.map(r=>r.status),count:sent.length,lines:sent[2]?.split("\n").length,time:sent[2]?.includes("09:00")}));
+    throw Error(
+      "personal published shifts " +
+        JSON.stringify({
+          statuses: responses.map((r) => r.status),
+          count: sent.length,
+          lines: sent[2]?.split("\n").length,
+          time: sent[2]?.includes("09:00"),
+        }),
+    );
   }
 }

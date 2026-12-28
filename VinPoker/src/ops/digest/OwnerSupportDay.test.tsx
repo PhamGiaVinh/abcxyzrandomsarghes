@@ -391,3 +391,27 @@ it("shows the verified room and ride scope on service-aware revisions", async ()
   await screen.findByText(/nhận phòng và lên xe có chứng từ/);
   expect(screen.getByText("7 ngày · 1/1 khách · 100%")).toBeTruthy();
 });
+
+it("counts a shared account once across two verified orders", async () => {
+  render(panel());
+  const room = { id, journey: id, kind: "room", first: true, used: data.start };
+  const ride = { ...room, id: crypto.randomUUID(), kind: "ride", first: false };
+  rpc.mockResolvedValueOnce({ data: { ...data, serviceUsage: {
+    accounts: 1, rooms: 1, rides: 1, orders: [room, ride],
+  } } });
+  load();
+  await screen.findByText("1 tài khoản · 1 đơn nhận phòng · 1 đơn lên xe");
+  expect(screen.getByText(/Đã tính khách/).textContent).toContain(ride.id);
+});
+
+it.each(["missing", "empty", "duplicate", "cutoff", "total"])("checks usage evidence %s", async mode => {
+  render(panel());
+  const room = { id, journey: id, kind: "room", first: true, used: mode === "cutoff" ? data.endExclusive : data.start };
+  const orders = mode === "empty" ? [] : mode === "duplicate" ? [room, {...room, first:false}] : [room];
+  const serviceUsage = mode === "missing" ? undefined : {
+    orders, accounts: orders.length ? 1 : 0, rooms: mode === "total" ? 2 : orders.length, rides: 0,
+  };
+  rpc.mockResolvedValueOnce({ data: { ...data, serviceUsage } });
+  load();
+  await screen.findByText(mode === "empty" ? "0 tài khoản · 0 đơn nhận phòng · 0 đơn lên xe" : "Chưa có dữ liệu sử dụng phòng và xe");
+});

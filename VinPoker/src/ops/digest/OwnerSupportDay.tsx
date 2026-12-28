@@ -83,6 +83,37 @@ const bookings = z.object({
     orders.every((id) => Boolean(b.journeys[id]));
 });
 
+const usageSchema = z.object({
+  rooms: count, rides: count, accounts: count,
+  orders: z.array(z.object({
+    id: z.string().uuid(), journey: z.string().uuid(), used: stamp,
+    kind: z.enum(["room", "ride"]), first: z.boolean(),
+  })),
+});
+
+function DailyUsage({ value, start, end }: { value: unknown; start: string; end: string }) {
+  const result = usageSchema.safeParse(value);
+  const missing = <p>Chưa có dữ liệu sử dụng phòng và xe</p>;
+  if (!result.success) return missing;
+  const { orders, accounts, rooms, rides } = result.data;
+  if (orders.length !== rooms + rides ||
+      new Set(orders.map(o => o.id)).size !== orders.length ||
+      orders.filter(o => o.kind === "room").length !== rooms ||
+      orders.filter(o => o.first).length !== accounts ||
+      (orders.length > 0 && !orders[0].first) ||
+      orders.some(o => !(Date.parse(start) <= Date.parse(o.used) && Date.parse(o.used) < Date.parse(end)))) {
+    return missing;
+  }
+  return <>
+    <p>{accounts} tài khoản · {rooms} đơn nhận phòng · {rides} đơn lên xe</p>
+    {orders.length > 0 && <details className="break-words">
+      <summary>Đơn đã sử dụng · {orders.length}</summary>
+      {orders.map(o => <p key={o.id} className="break-all">
+        {o.kind === "room" ? "Nhận phòng" : "Lên xe"} · {o.used} · {o.first ? "Lần đầu trong ngày" : "Đã tính khách"} · Đơn {o.id} · Hành trình {o.journey}
+      </p>)}
+    </details>}
+  </>;
+}
 function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
   const rooms = Object.keys(value.rooms);
   const nights = Object.values(value.rooms).reduce((sum, n) => sum + n, 0);
@@ -234,6 +265,7 @@ const schema = z.object({
   cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
   foodSales: z.unknown().optional(),
+  serviceUsage: z.unknown().optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
   invitations: z.object({sent:events,unknown:events,confirmed:events,unresolved:events,rated:events}).refine(i=>{
@@ -525,6 +557,8 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           {report.bookings
             ? <BookingSummary value={report.bookings} />
             : <p>Chưa có dữ liệu đặt dịch vụ</p>}
+          <h3 className="pt-3 font-semibold">Đã sử dụng trong ngày</h3>
+          <DailyUsage value={report.serviceUsage} start={report.start} end={report.endExclusive} />
           <h3 className="pt-3 font-semibold">Yêu cầu hủy phòng và xe</h3>
           {report.cancellations
             ? <CancellationSummary value={report.cancellations} />

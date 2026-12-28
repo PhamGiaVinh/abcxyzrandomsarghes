@@ -1,4 +1,3 @@
-\i supabase/migrations/20270129000099_assistant_service_usage.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; owner_test uuid:='91000000-0000-4000-8000-000000000001';
@@ -43,6 +42,12 @@ BEGIN
  BEGIN PERFORM public.assistant_verify_usage(a,slots[5],ids[5],t,'CAR-01'); RAISE EXCEPTION 'duplicate';
  EXCEPTION WHEN unique_violation THEN NULL; END;
  r:=public.assistant_owner_support(a,d);
+ IF r#>>'{serviceUsage,orders,0,id}' IS DISTINCT FROM ids[2]::text
+ OR r#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0'
+ OR r#>>'{serviceUsage,rides}' IS DISTINCT FROM '1'
+ OR public.assistant_owner_support(a,d-7)#>>'{serviceUsage,orders,0,id}' IS DISTINCT FROM ids[1]::text
+ OR public.assistant_owner_support(a,d-1)->'serviceUsage' IS DISTINCT FROM '{"orders":[],"rooms":0,"rides":0,"accounts":0}'::jsonb
+ THEN RAISE EXCEPTION 'daily usage mismatch'; END IF;
  IF r->>'returnScope' IS DISTINCT FROM 'services' OR r#>>'{returns,7,0,first}' IS DISTINCT FROM 'room:'||ids[1]::text
  OR r#>>'{returns,7,0,repeat}' IS DISTINCT FROM 'ride:'||ids[2]::text OR r::text LIKE '%CAR-01%'
  THEN RAISE EXCEPTION 'attribution mismatch %',r->'returns'; END IF;
