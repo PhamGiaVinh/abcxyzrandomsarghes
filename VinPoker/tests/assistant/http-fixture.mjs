@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, ticketMode, tripHelp, usage=false, tourBrowser=false, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, cost=false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -193,6 +193,21 @@ export async function httpFixture(
         await web?.("VINREGWAIT0001", "refunded", 1000000, null);
         check("--ticket", "VINREGWAIT0001", "refunded", "910");
         console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, excess collection, unrelated chat, refund states");
+        return;
+      }
+      if(trip){
+        const id=check("--trip");
+        if(!/^[a-f0-9-]{36}$/.test(id)) throw Error("missing journey");
+        const receipt=()=>sql(`SELECT result FROM public.assistant_bundles WHERE journey='${id}'`).trim();
+        const before=receipt();
+        const result=JSON.parse(before);
+        if(result.status!=="CONFIRMED" || result.registration.status!=="pending" ||
+          result.services.confirmed_total!==1080 || result.services.orders.length!==2) throw Error("partial trip");
+        check("--recover-trip",id,result.registration.reference,...result.services.orders.map(o=>o.id));
+        if(receipt()!==before || sql(`SELECT count(*),(SELECT sum(reserved) FROM public.assistant_inventory)
+          FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id
+          WHERE t.name='Main TEST'`).trim()!=="1|3") throw Error("duplicated trip");
+        console.log("PASS webhook registration selection, two nights, ride, double confirm and restarted lookup");
         return;
       }
       if (keepBundle) {

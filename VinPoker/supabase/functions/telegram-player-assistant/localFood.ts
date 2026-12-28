@@ -33,6 +33,7 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
+  registrationEnabled: () => Deno.args[0] === "--trip" || Deno.args[0] === "--recover-trip",
   bundleEnabled: () => true,
   journeyEnabled: () => true,
   menuEnabled: () => true,
@@ -58,6 +59,56 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
+if (Deno.args[0] === "--trip" || Deno.args[0] === "--recover-trip") {
+  let seq = 800;
+  const say = (command: string) => send(++seq, {
+    message: { ...message, message_id: seq, text: command },
+  });
+  function button(prefix: string) {
+    const data = rows.flat().find((b) => b.callback_data.startsWith(prefix))?.callback_data;
+    if (!data) throw Error("No button " + prefix + " after " + text.slice(0, 90));
+    return {
+      callback_query: {
+        from, id: String(seq), data,
+        message: {
+          ...message, text, message_id: seq, from: { id: 111, is_bot: true },
+          reply_markup: { inline_keyboard: rows },
+        },
+      },
+    };
+  }
+  if (Deno.args[0] === "--recover-trip") {
+    seq = 900;
+    await say("/bundle " + Deno.args[1]);
+    if (!Deno.args.slice(2).every((id) => text.includes(id))) {
+      throw Error("missing recovered identifiers " + text.slice(0, 350));
+    }
+    Deno.exit(0);
+  }
+  await say("/register");
+  if (!text.includes("Main TEST") && !JSON.stringify(rows).includes("Main TEST")) {
+    throw Error("missing schedule " + text);
+  }
+  await send(++seq, button("vp_pick:"));
+  button("vp_confirm:");
+  await say("/book");
+  for (let i = 0; i < 3; i++) await send(++seq, button("jb_add:"));
+  await send(++seq, button("jb_quote"));
+  button("jb_ok:");
+  await say("/bundle register");
+  const expected = ["Main TEST", "Twin", "Airport TEST", "1,101,080 VND"];
+  if (!expected.every((part) => text.includes(part))) {
+    throw Error("incomplete bundle preview " + text.slice(0, 320));
+  }
+  const accept = button("bundle:");
+  const id = accept.callback_query.data.slice(7);
+  await Promise.all([send(++seq, accept), send(++seq, {
+    callback_query: { ...accept.callback_query, id: String(seq) },
+  })]);
+  if (!text.includes("VINREG")) throw Error("missing confirmation " + text);
+  console.log(id);
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--ticket") {
   const [, code, state, update] = Deno.args;
   const id = state === "other" ? 82 : 81;
