@@ -80,6 +80,9 @@ BEGIN
 END $$;
 CREATE TABLE public.post_channel_status(post_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
 \i supabase/migrations/20270129000060_assistant_campaign_attempts.sql
+\if :{?private_http}
+\i tests/assistant/private-http.pg17.sql
+\else
 \i tests/assistant/private-recipients.pg17.sql
 DO $$
 DECLARE post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
@@ -195,3 +198,4 @@ END $$;
 SELECT 'PASS scoped delegation, no self-approval, stale revoke, membership removal, owner transfer and live dispatch authority';
 ALTER TABLE public.post_channel_status ADD COLUMN club_id uuid;
 \i supabase/migrations/20270129000061_assistant_campaign_reconciliation.sql
+\endif

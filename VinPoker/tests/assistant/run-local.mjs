@@ -111,6 +111,11 @@ try {
     console.log(sql(String.raw`\i tests/assistant/daily-gap.pg17.sql`));
     const { dailyRace } = await import("./daily-race.mjs");
     await dailyRace({ sql, env, port, password });
+  } else if (process.argv[2] === "--private-http") {
+    sql(String.raw`\set private_http 1
+\i tests/assistant/campaign.pg17.sql`);
+    const {httpFixture} = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,privateCampaign:true});
   } else if (process.argv[2] === "--campaign") {
     console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
     const {raceCampaigns} = await import("./campaign-race.mjs");

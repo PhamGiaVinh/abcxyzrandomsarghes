@@ -1174,3 +1174,14 @@ wrong scope, replay, receipt and approval races. --migration-chain passed 123
 targeted migrations (vp-ai-00-t4Zljt). Evidence under D:/wt/vp-ai-deno-cache.
 Telegram simulated separately. Revocation after authorization cannot recall an
 in-flight send. No live provider, DB apply or UAT.
+
+### Private sender integration · base 7fd775075
+Deno check --frozen localPrivateCampaign.ts and node tests/assistant/run-local.mjs
+--private-http passed (D:/wt/vp-ai-deno-cache/vp-ai-00-bMKWh2). Two synthetic
+recipients under one reviewed and approved batch. After the first claim, before
+returning the response to the sender, withdraw via authenticated PostgREST.
+The private sender receives suppressed, makes zero Telegram calls, then obtains
+one protected accepted receipt for the other peer. Verify timestamps, attempt
+and receipt states from PG17 before and after a new Deno process sees empty.
+--campaign regression passed after adding the fixture branch. Intercepted Telegram,
+local auth and synthetic marketing tables. No live provider or production UAT.

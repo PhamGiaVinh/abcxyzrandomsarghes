@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -110,7 +110,7 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
+        privateCampaign ? "localPrivateCampaign.ts" : cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
           ? "localJourney.ts"
           : registration
           ? "localRegistration.ts"
@@ -125,10 +125,25 @@ export async function httpFixture(
         env: {
           ...env,
           FIXTURE_TOKEN: token,
-          FIXTURE_PLAYER: args.includes("--pair") || tripHelp || cost ? player : "",
+          FIXTURE_PLAYER: args.includes("--pair") || tripHelp || cost || privateCampaign ? player : "",
         },
         encoding: "utf8",
       });
+    if(privateCampaign){
+      const batch = sql("SELECT id FROM public.assistant_private_batches WHERE bot=411").trim();
+      if(!/^[a-f0-9-]{36}$/.test(batch)) throw Error("expected one private campaign");
+      for(const mode of ["send","restart"]){
+        const result=runWebhook(batch,mode);
+        if(result.status!==0) throw Error((result.stderr||"private dispatch failed").replaceAll(token,"[hidden]").replaceAll(player,"[hidden]"));
+        const states=sql(`SELECT l.chat,r.state,r.authorized_at IS NOT NULL,r.finished_at IS NOT NULL,
+            coalesce(r.message_id,0),r.attempt IS NOT NULL
+          FROM public.assistant_private_recipients r JOIN public.assistant_links l ON l.id=r.binding
+          WHERE r.batch='${batch}' ORDER BY l.chat`).trim().split(/\r?\n/);
+        if(states.join()!=="81|suppressed|f|t|0|t,82|accepted|t|t|701|t") throw Error("private campaign receipt mismatch");
+      }
+      console.log("PASS post-claim opt-out, one private receipt and no resend after restart");
+      return;
+    }
     if(cost){
       const day=sql("SELECT ((clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')-interval '6 hours')::date").trim();
       const result=runWebhook(day);
