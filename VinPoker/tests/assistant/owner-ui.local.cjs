@@ -1,0 +1,105 @@
+const fs = require("node:fs"), path = require("node:path");
+const { chromium } = require("playwright");
+const esbuild = require("esbuild");
+const root = process.cwd();
+const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
+const mock = `
+export const supabase={rpc:async()=>{const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+return {data:{day:"2026-12-01",revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+`;
+(async () => {
+  console.log(out);
+  const result = await esbuild.build({
+    stdin: {
+      resolveDir: root,
+      loader: "tsx",
+      contents: `
+ import {createRoot} from 'react-dom/client';
+ import {MemoryRouter} from 'react-router-dom';
+ import Dashboard from './src/ops/digest/OwnerSupportDay';
+ createRoot(document.getElementById("root")).render(<MemoryRouter initialEntries={['/club/admin/daily-digest']}><Dashboard club="a" day="2026-12-01"/></MemoryRouter>);
+ `,
+    },
+    bundle: true,
+    write: false,
+    minify: true,
+    jsx: "automatic",
+    alias: { "@": path.join(root, "src") },
+    define: {
+      "process.env.NODE_ENV": '"production"',
+      "import.meta.env": JSON.stringify({
+        VITE_ASSISTANT_OWNER: "true",
+        MODE: "test",
+      }),
+    },
+    plugins: [{
+      name: "fixture",
+      setup(build) {
+        build.onResolve({
+          filter: /^@\/(integrations\/supabase\/client|hooks\/useAuth)$/,
+        }, () => ({ path: "mock", namespace: "local" }));
+        build.onLoad(
+          { filter: /.*/, namespace: "local" },
+          () => ({ contents: mock, loader: "ts" }),
+        );
+      },
+    }],
+  });
+  const config = require("tailwindcss/loadConfig")(
+    path.join(root, "tailwind.config.ts"),
+  );
+  config.content = [
+    "src/ops/digest/OwnerSupportDay.tsx",
+    "src/components/cashier/SupportInbox.tsx",
+    "src/components/ui/{button,card,textarea}.tsx",
+  ];
+  const css = await require("postcss")([require("tailwindcss")(config)])
+    .process(fs.readFileSync("src/index.css", "utf8"), {
+      from: "src/index.css",
+    });
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [820, 1180], [1440, 960]]) {
+      const page = await browser.newPage({
+        viewport: { width, height },
+        timezoneId: "Asia/Bangkok",
+      });
+      page.setDefaultTimeout(4000);
+      page.on("pageerror", (e) => console.log(e.message.slice(0, 160)));
+      await page.route(
+        "**/*",
+        (route) =>
+          route.request().isNavigationRequest()
+            ? route.fulfill({
+              contentType: "text/html",
+              body: '<div id="root"></div>',
+            })
+            : route.abort(),
+      );
+      await page.goto("http://localhost/");
+      await page.addStyleTag({ content: css.css });
+      await page.addScriptTag({ content: result.outputFiles[0].text });
+      await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();
+      await page.locator("summary").first().click();
+      await page.getByText("11111111-1111-4111-8111-000000000000").first()
+        .waitFor();
+      if (
+        await page.evaluate(() =>
+          document.documentElement.scrollWidth > innerWidth
+        )
+      ) throw Error("overflow");
+      await page.screenshot({
+        path: path.join(out, width + ".png"),
+        fullPage: true,
+      });
+      console.log("PASS", width);
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e.message.slice(0, 450));
+  process.exitCode = 1;
+});

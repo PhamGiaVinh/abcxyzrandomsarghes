@@ -1,0 +1,69 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import OwnerSupportDay from "./OwnerSupportDay";
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+const day = "2026-12-01";
+const id = "11111111-1111-4111-8111-111111111111";
+const data = {
+  revision: 1,
+  day,
+  timezone: "Asia/Ho_Chi_Minh",
+  start: "2026-12-01T06:00:00+07:00",
+  endExclusive: "2026-12-02T06:00:00+07:00",
+  generatedAt: "2026-12-02T07:00:00+07:00",
+  opened: 0,
+  closed: 0,
+  backlog: 1,
+  assigned: 0,
+  waiting: 1,
+  oldestWaitingSeconds: 3660,
+  uncertainStaff: 0,
+  sources: {
+    opened: [],
+    closed: [],
+    waiting: [id],
+    assigned: [],
+    uncertainStaff: [],
+  },
+};
+const panel = (club = "a", date: string | null = day) => (
+  <OwnerSupportDay club={club} day={date} />
+);
+const load = () =>
+  fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
+it("requires a date and explicit snapshot request, shows sources and drops old data on scope change", async () => {
+  const view = render(panel("a", null));
+  expect(screen.queryByRole("button")).toBeNull();
+  view.rerender(panel());
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data });
+  load();
+  await screen.findByText("1 giờ 1 phút");
+  expect(rpc).toHaveBeenCalledWith("assistant_owner_support", {
+    p_club: "a",
+    p_day: day,
+  });
+  expect(screen.getByText(id)).toBeTruthy();
+  view.rerender(panel("b"));
+  expect(screen.queryByText(id)).toBeNull();
+});
+it("ignores delayed results and rejects inconsistent totals or unavailable reports", async () => {
+  let finish: (r: unknown) => void;
+  rpc.mockReturnValueOnce(new Promise((resolve) => finish = resolve));
+  const view = render(panel());
+  load();
+  view.rerender(panel("b"));
+  await act(async () => finish({ data }));
+  expect(screen.queryByText(id)).toBeNull();
+  for (
+    const response of [{ data: { ...data, waiting: 0 } }, {
+      data: { ...data, day: "2026-11-30" },
+    }, { error: { code: "22023" } }]
+  ) {
+    rpc.mockResolvedValueOnce(response);
+    load();
+    await screen.findByRole("alert");
+    expect(screen.queryByText(id)).toBeNull();
+  }
+});

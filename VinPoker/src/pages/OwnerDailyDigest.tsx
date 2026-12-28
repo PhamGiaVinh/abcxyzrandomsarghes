@@ -1,3 +1,4 @@
+import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Building2, ShieldCheck } from "lucide-react";
@@ -143,6 +144,9 @@ export default function OwnerDailyDigest() {
           environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
           onRefresh={() => setRevision((value) => value + 1)}
         />
+      )}
+      {import.meta.env.VITE_ASSISTANT_OWNER === "true" && isClubOwner && user && !clubsLoading && !clubsError && selectedClub && dateValid && (
+        <OwnerSupportDay key={user.id + ":" + revision} club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
       )}
     </main>
   );

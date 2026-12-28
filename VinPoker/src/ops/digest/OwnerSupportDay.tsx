@@ -1,0 +1,153 @@
+import { useState } from "react";
+import { z } from "zod";
+
+const labels = {
+  waiting: "Chờ nhân viên nhận",
+  assigned: "Đang xử lý",
+  opened: "Mở trong ngày",
+  closed: "Đóng trong ngày",
+  uncertainStaff: "Tin nhân viên chưa rõ kết quả gửi",
+};
+const keys = Object.keys(labels) as Array<keyof typeof labels>;
+const count = z.number().int().nonnegative();
+const ids = z.array(z.string().uuid());
+const stamp = z.string().datetime({ offset: true });
+const schema = z.object({
+  revision: z.number().int().positive(),
+  day: z.string(),
+  timezone: z.string().min(1),
+  start: stamp,
+  endExclusive: stamp,
+  generatedAt: stamp,
+  waiting: count,
+  assigned: count,
+  opened: count,
+  closed: count,
+  uncertainStaff: count,
+  backlog: count,
+  oldestWaitingSeconds: count.nullable(),
+  sources: z.object({
+    waiting: ids,
+    assigned: ids,
+    opened: ids,
+    closed: ids,
+    uncertainStaff: ids,
+  }),
+}).refine((r) =>
+  r.backlog === r.waiting + r.assigned &&
+  (r.waiting === 0) === (r.oldestWaitingSeconds === null) &&
+  keys.every((k) =>
+    r.sources[k].length === r[k] && new Set(r.sources[k]).size === r[k]
+  ) &&
+  new Set([...r.sources.waiting, ...r.sources.assigned]).size === r.backlog
+);
+function duration(seconds: number) {
+  if (seconds < 60) return seconds + " giây";
+  const hours = Math.floor(seconds / 3600);
+  return (hours ? hours + " giờ " : "") + Math.floor(seconds % 3600 / 60) +
+    " phút";
+}
+type Props = { club: string; day: string | null };
+export default function OwnerSupportDay({ club, day }: Props) {
+  return (
+    <section className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
+      <h2 className="text-lg font-semibold">Chăm sóc khách hàng</h2>
+      {day
+        ? <Snapshot key={club + ":" + day} club={club} day={day} />
+        : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
+    </section>
+  );
+}
+function Snapshot({ club, day }: { club: string; day: string }) {
+  const [report, setReport] = useState<z.infer<typeof schema>>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true);
+    setReport(undefined);
+    setError("");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const response = await supabase.rpc(
+        "assistant_owner_support" as never,
+        { p_club: club, p_day: day } as never,
+      );
+      if (response.error) {
+        if (response.error.code === "22023") {
+          setError(
+            "Kiểm tra múi giờ CLB và thời điểm tạo báo cáo từ 07:00 hôm sau.",
+          );
+          return;
+        }
+        if (response.error.code === "42501") {
+          setError("Chỉ chủ CLB có quyền xem báo cáo này.");
+          return;
+        }
+        throw Error();
+      }
+      const value = schema.parse(response.data);
+      if (value.day !== day) throw Error();
+      setReport(value);
+    } catch {
+      setError("Chưa xác minh được số liệu. Vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <p className="text-sm text-emerald-100/80">
+        {day}{" "}
+        · 06:00 đến 06:00 hôm sau theo giờ CLB. Lần xem đầu tiên từ 07:00 hôm
+        sau sẽ lưu báo cáo.
+      </p>
+      {!report && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={load}
+          className="min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950"
+        >
+          {busy ? "Đang tải…" : "Xem báo cáo CSKH"}
+        </button>
+      )}
+      {error && <p role="alert" className="text-amber-200">{error}</p>}
+      {report && (
+        <>
+          <p className="text-sm">{report.timezone} · Bản {report.revision}</p>
+          <div className="rounded-xl bg-emerald-300/10 p-4">
+            <strong className="text-xl">
+              {report.backlog} phiếu còn tồn lúc 06:00
+            </strong>
+            <p>
+              {report.oldestWaitingSeconds === null ? "Không có phiếu chờ" : (
+                <>
+                  Chờ lâu nhất ·{" "}
+                  <strong>{duration(report.oldestWaitingSeconds)}</strong>
+                </>
+              )}
+            </p>
+          </div>
+          <p className="text-sm text-emerald-100/80">
+            Mở từng mục để xem mã phiếu hoặc mã yêu cầu gửi tin.
+          </p>
+          {keys.map((k) => (
+            <details key={k} className="border-t border-white/10">
+              <summary className="cursor-pointer py-3">
+                <strong className="float-right tabular-nums">
+                  {report[k]}
+                </strong>
+                {labels[k]}
+              </summary>
+              <ul className="max-h-44 overflow-auto break-all text-xs">
+                {report.sources[k].map((id) => (
+                  <li key={id} className="py-1 font-mono">{id}</li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
