@@ -5,6 +5,12 @@ const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
+if(name==="assistant_owner_period"){
+ const week=p.p_period==="week";
+ return {data:{club:p.p_club,period:p.p_period,from:week?"2026-11-30":p.p_day,until:p.p_day,
+ sources:[...(week?[{day:"2026-11-30",revision:null}]:[]),{day:p.p_day,revision:2}],
+ metrics:week?null:{contacts:12,answers:15,verified:null,opened:3,closed:1,backlog:2,registrations:4,rooms:0,rides:1,meals:2}}};
+}
 const slotId="12345678-1111-4111-8111-000000000001",start="2024-01-02T10:00:00Z";
 const visit={slot:slotId,club:"a",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
 const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
@@ -216,6 +222,16 @@ return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3)
       await page.getByText(/500.000 ₫/).waitFor();
       await page.getByRole("button",{name:"Xác nhận lưu"}).click();
       await page.getByText(/Đã lưu Phòng hai giường/).waitFor();
+      const period = page.locator("details").filter({hasText:"Tổng hợp CSKH theo tuần và tháng"}).first();
+      await period.locator("summary").first().click();
+      await period.getByText("Từ thứ Hai").click();
+      await period.getByText("Thiếu báo cáo ngày 30/11/2026").waitFor();
+      await period.getByText("Từ ngày đầu tháng").click();
+      await period.getByText("Tài khoản Telegram riêng biệt").waitFor();
+      await period.getByText("Nguồn theo ngày").click();
+      await period.getByText("01/12/2026 · Bản 2").waitFor();
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("period overflow");
+      await period.screenshot({path:path.join(out,"period-"+width+".png")});
       for (const version of [1,2,1]) {
         await page.evaluate(v=>window.renderDigest(v),version);
         const day=version===1?"2026-08-10":"2026-10-02";

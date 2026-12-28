@@ -304,6 +304,8 @@ $$;`);
     console.log(sql(String.raw`\i tests/assistant/cost.pg17.sql`));
   } else if (process.argv[2] === "--returns") {
     console.log(sql(String.raw`\i tests/assistant/returns.pg17.sql`));
+  } else if (process.argv[2] === "--owner-period") {
+    console.log(sql(String.raw`\i tests/assistant/owner-period.pg17.sql`));
   } else if (process.argv[2] === "--owner") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql`));
   } else if (process.argv[2] === "--crm") {

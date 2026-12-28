@@ -1,3 +1,4 @@
+import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
 import FoodSales from "./OwnerSupportDayFoodSales";
 import Queue from "./OwnerSupportDayQueue";
@@ -582,6 +583,7 @@ export default function OwnerSupportDay({ club, day }: Props) {
       {day
         ? <Snapshot key={club + ":" + day} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
+      {day && <OwnerSupportDayPeriod key={"period:"+club+":"+day} club={club} day={day} />}
       {day && <Queue key={"queue:"+club} club={club} />}
       {day && <Costs key={"costs:"+club+":"+day} club={club} day={day} />}
       {import.meta.env.VITE_ASSISTANT_INVENTORY === "true" && <Inventory club={club} />}
