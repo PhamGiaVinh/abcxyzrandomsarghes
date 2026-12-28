@@ -1,4 +1,5 @@
 import '@/i18n';
+import {FnbReceiptSheet} from './FnbReceiptSheet';
 import '@testing-library/jest-dom/vitest';
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -49,4 +50,21 @@ it('describes each reprint choice from the original job after the outlet changes
   expect(input).toHaveAccessibleDescription('FROZEN '+n+' · Nơi nhận: Bếp '+n+' · Máy in dự kiến: P'+n);
  }
  expect(h.value!.start).not.toHaveBeenCalled();
+});
+
+it('keeps the last item with the total and payment method on every copy', () => {
+  const items = Array.from({length: 5}, (_, i) => ({
+    id: String(i), name: 'Món ' + (i + 1), quantity: 1, unitPrice: 20000,
+  }));
+  const {container} = render(<FnbReceiptSheet job={{...job, receipt: {...job.receipt, items}}} />);
+  const copies = container.querySelectorAll('.fnb-receipt-copy');
+  expect(copies).toHaveLength(4);
+  for (const copy of copies) {
+    const last = copy.querySelector('tbody:last-child');
+    expect(last?.querySelectorAll('tr')).toHaveLength(2);
+    expect(last?.firstElementChild).toHaveTextContent('Món 5');
+    expect(last?.lastElementChild).toHaveTextContent('100.000');
+    expect(last?.lastElementChild).toHaveTextContent('Đã thu tiền mặt');
+    expect(copy.querySelectorAll('.fnb-receipt-total')).toHaveLength(1);
+  }
 });
