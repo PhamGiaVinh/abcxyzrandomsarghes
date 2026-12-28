@@ -45,7 +45,7 @@ Deno.test("private ticket uses server evidence only", async () => {
             seatNumber: 8,
             tableNumber: 9,
           }
-          : calls === 2
+          : calls === 2 || calls > 3
           ? {
             registration: "confirmed",
             payment: "confirmed",
@@ -63,6 +63,17 @@ Deno.test("private ticket uses server evidence only", async () => {
       "REENTRY-12345678",
       "/ticket VINREG12345678",
       "/ticket ???",
+      "Tôi ngồi bàn nào, ghế nào? vinreg12345678",
+      "VINREG12345678 đã thanh toán chưa?",
+      "Where is my seat? VINREG12345678",
+      "VINREG12345678我的座位在哪里？",
+      "VINREG12345678の座席はどこですか？",
+      "VINREG12345678 제 좌석은 어디인가요?",
+      "ที่นั่งของฉันอยู่ที่ไหน VINREG12345678",
+      "Hủy vé VINREG12345678",
+      "VINREG12345678 VINREG87654321",
+      "Where is my seat? VINREG123456789",
+      "Please refund VINREG12345678",
     ].entries()
   ) {
     const res = await handle(
@@ -73,7 +84,7 @@ Deno.test("private ticket uses server evidence only", async () => {
           update_id: i,
           message: {
             chat: { id: 81, type: "private" },
-            from: { id: 81, is_bot: false, language_code: "vi" },
+            from: { id: 81, is_bot: false, language_code: ({ 6: "en", 7: "zh-CN", 8: "ja", 9: "ko", 10: "th" } as Record<number, string>)[i] ?? "vi" },
             text,
             date: 123,
           },
@@ -83,12 +94,13 @@ Deno.test("private ticket uses server evidence only", async () => {
     if (!res.ok) throw Error("routing");
   }
   if (
-    calls !== 3 || sent.length !== 4 || !sent[0].includes("đủ") ||
+    calls !== 10 || sent.length !== 15 || !sent[0].includes("đủ") ||
     sent[0].includes("8") || !sent[1].includes("9") || !sent[1].includes("8") ||
-    sent[2].includes("8")
+    sent[2].includes("8") || sent.slice(4, 11).some((s) => !s.includes("8") || !s.includes("9")) ||
+    sent.slice(11).some((s) => s.includes("Ghế 8"))
   ) throw Error("unsafe answer");
 });
-import { ticketText } from "./ticket.ts";
+import { ticketReference, ticketText } from "./ticket.ts";
 Deno.test("six locales distinguish review, refunds, prior entries and current seats", () => {
   for (const locale of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {
     const row = {
@@ -200,5 +212,28 @@ Deno.test("T182 partial receipt displays only complete server amounts in six loc
         throw Error("stale or invalid balance");
       }
     }
+  }
+});
+
+Deno.test("status requests accept one re-entry reference without authorizing mutations", () => {
+  for (const text of [
+    "Em da thanh toan chua? reentry-abcd1234",
+    "Check my payment status for REENTRY-ABCD1234",
+    "查询报名状态：REENTRY-ABCD1234",
+    "REENTRY-ABCD1234の支払いは完了していますか？",
+    "결제가 완료됐나요? REENTRY-ABCD1234",
+    "ตรวจสอบการลงทะเบียน REENTRY-ABCD1234",
+  ]) {
+    if (ticketReference(text) !== "REENTRY-ABCD1234") throw Error(text);
+  }
+  for (const text of [
+    "Cancel my seat REENTRY-ABCD1234",
+    "Check my seat VINREG12345678 REENTRY-ABCD1234",
+    "Đăng ký lại VINREG12345678",
+    "Hoàn tiền REENTRY-ABCD1234",
+    "Kiểm tra vé VINREG12345678 rồi hủy",
+    "Where is my seat? VINREG12345678X",
+  ]) {
+    if (ticketReference(text)) throw Error(text);
   }
 });

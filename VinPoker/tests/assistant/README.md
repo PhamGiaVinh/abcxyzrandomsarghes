@@ -1463,3 +1463,19 @@ Vite with local Owner/Daily flags succeeded in 66 seconds, large chunk warning.
 C:/Users/Lenovo/AppData/Local/Temp/vp-build-a84ad5c7b-31d49e/assets contains
 OpsOwnerDailyDigest-BzDBXr5E.js and OwnerDailyDigest-CzGEBwma.js.
 No live account switch, physical-device UAT or production deployment.
+
+### VP-AI-04 — Private ticket questions with a single reference
+
+Revision introducing this entry, parent d066df01a. Previously a question
+containing a ticket reference returned usage instructions. A bounded list of
+read-only seat, payment and registration phrases in six languages now uses the
+same assistant_ticket read as a bare code. Ambiguous references and requests to
+cancel or refund never initiate a ticket read or mutation. No prose forwarded
+to the ticket RPC. Response locale still follows Telegram language settings.
+
+PASS 22 frozen Deno tests (ticket, webhook, customerMain, loopback enabled)
+and typechecks for localFood and customerMain. Initial private question test
+failed before the parser change. Isolated PG17/PostgREST --trip-http ohUm8Z
+verified a natural partial-payment question, moved seat and other chat denial.
+--service-http AUGZNA verified the question after move and after unlink with
+the same F&B journey. Synthetic fixtures and simulated Telegram only.

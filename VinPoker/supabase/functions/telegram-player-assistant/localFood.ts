@@ -218,7 +218,9 @@ if (Deno.args[0] === "--ticket") {
       message_id: Number(update),
       from: { ...from, id },
       chat: { ...chat, id },
-      text: "/ticket " + code,
+      text: state === "service-moved" || state === "other" || state === "revoked"
+        ? "Tôi ngồi bàn nào, ghế nào? " + code
+        : state === "trip-partial" ? code + " đã thanh toán chưa?" : "/ticket " + code,
     },
   });
   const expected = new Map([

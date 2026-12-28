@@ -1,4 +1,4 @@
-import { ticketText } from "./ticket.ts";
+import { ticketReference, ticketText } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -143,10 +143,7 @@ export function createCustomerWebhook(config: Config) {
       /(?:VINREG|REENTRY-)[A-Z0-9]{8}/i.test(command)
     ) {
       if (config.ticketEnabled?.() !== true) return;
-      const ref = /^(?:\/ticket\s+)?((?:VINREG|REENTRY-)[A-Z0-9]{8})$/i.exec(
-        command,
-      )?.[1]
-        ?.toUpperCase();
+      const ref = ticketReference(command);
       const locale = language(
         typeof from.language_code === "string" ? from.language_code : "vi",
       );

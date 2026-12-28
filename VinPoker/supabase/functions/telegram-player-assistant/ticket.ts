@@ -8,6 +8,30 @@ export const cashierLookup: Record<Locale, string> = {
   th: "แสดงรหัสนี้กับแคชเชียร์เพื่อตรวจสอบการชำระเงินและที่นั่ง",
 };
 
+// Only explicit status questions may turn a reference in prose into a lookup.
+// Other messages containing a reference stay out of the public FAQ pipeline.
+const statusQuestions = [
+  /^(?:(?:cho (?:toi|minh|anh|em) hoi|vui long) )?(?:(?:toi|minh|anh|em) )?(?:ngoi ban nao(?: ghe nao)?|ngoi ghe nao|ghe (?:cua (?:toi|minh) )?(?:o dau|so may)|(?:da )?(?:co ghe|thanh toan|dang ky(?: thanh cong)?) chua|(?:kiem tra|tra cuu) (?:ve|thanh toan|dang ky|cho ngoi|ghe))(?: giup (?:toi|minh|anh|em))?$/u,
+  /^(?:where is my seat|what is my (?:seat|table)(?: number)?|which table am i at|have i paid|is my (?:registration|payment) confirmed|(?:please )?check (?:my )?(?:ticket|payment|registration|seat)(?: status)?)(?: for)?$/u,
+  /^(?:我的座位在哪里|我坐几号桌|我付款了吗|查询座位|查询报名状态|查询付款状态)$/u,
+  /^(?:の)?(?:座席はどこですか|席はどこですか|支払いは完了していますか|登録状況を確認してください)$/u,
+  /^(?:제 좌석은 어디인가요|제 자리는 어디인가요|결제가 완료됐나요|등록 확인 부탁드립니다)$/u,
+  /^(?:ที่นั่งของฉันอยู่ที่ไหน|ฉันนั่งโต๊ะไหน|ชำระเงินแล้วหรือยัง|ตรวจสอบการลงทะเบียน)$/u,
+];
+
+export function ticketReference(command: string) {
+  const direct = /^(?:\/ticket\s+)?((?:VINREG|REENTRY-)[A-Z0-9]{8})$/i.exec(command);
+  if (direct) return direct[1].toUpperCase();
+  const codes = command.match(/(?:VINREG|REENTRY-)[A-Z0-9]{8}/gi);
+  if (codes?.length !== 1 || command.length > 180) return;
+  const question = command.replace(codes[0], " ").normalize("NFC")
+    .toLowerCase().replace(/[?？,，:：.!。\s]+/gu, " ").trim();
+  const vi = question.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
+  if (statusQuestions.some((pattern, i) => pattern.test(i === 0 ? vi : question))) {
+    return codes[0].toUpperCase();
+  }
+}
+
 const copy = {
   vi: [
     "Gửi /ticket kèm mã VINREG / REENTRY- của lượt đăng ký cần xem.",
