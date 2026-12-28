@@ -85,6 +85,16 @@ export async function archivedBookingRace({sql,env,password,port}) {
   assert.deepEqual(report.bookings.rooms,{[roomId]:2});
   assert.deepEqual(report.bookings.rides,[rideId]);
   assert.deepEqual(report.bookings.review,[reviewId]);
+  assert.deepEqual(report.bookings.reviewEvidence,{[reviewId]:{kind:"ride",tickets:{[ticket]:"closed"}}});
+  // The reporting window is half open. Later actions must not leak into prior snapshots.
+  for(const [boundary,expected,offset] of [["i.received_at",{},1],["c.closed_at",{[ticket]:"open"},2]]) {
+    const evidence=JSON.parse(sql(`INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
+      SELECT '${club}',current_date-${offset},jsonb_build_object('start',now()-interval '1 hour',
+        'endExclusive',${boundary},'timezone','Asia/Ho_Chi_Minh','revision',1)
+      FROM public.assistant_support_cases c JOIN public.assistant_case_inbound i ON i.case_id=c.id
+      WHERE c.id='${ticket}' RETURNING report#>'{bookings,reviewEvidence}'`));
+    assert.deepEqual(evidence,{[reviewId]:{kind:"ride",tickets:expected}});
+  }
   assert.deepEqual(report.bookings.journeys,{[roomId]:journey,[reviewId]:journey,[rideId]:ride});
   assert.equal(report.registrations.bot.length,2);
   assert.equal(report.registrations.players.length,2);

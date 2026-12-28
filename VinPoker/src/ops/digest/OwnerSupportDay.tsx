@@ -122,6 +122,9 @@ const bookings = z.object({
   rides: ids,
   review: ids,
   journeys: z.record(ids.element, ids.element),
+  reviewEvidence: z.record(ids.element,z.object({
+    kind: z.enum(["room","ride"]), tickets: z.record(ids.element,z.enum(["open","closed"])),
+  })).optional(),
 }).refine((b) => {
   const orders = [...Object.keys(b.rooms), ...b.rides, ...b.review];
   return orders.length === new Set(orders).size &&
@@ -160,6 +163,16 @@ function DailyUsage({ value, start, end }: { value: unknown; start: string; end:
     </details>}
   </>;
 }
+function BookingReviewEvidence({ evidence }: { evidence: z.infer<typeof bookings>["reviewEvidence"][string] }) {
+  const tickets = Object.entries(evidence.tickets);
+  return <div className="mt-1 break-words">
+    <p>{evidence.kind === "ride" ? "Xe" : "Phòng"} chưa được xác nhận khi đặt.</p>
+    {tickets.length === 0 && <p>Chưa ghi nhận phiếu hỗ trợ hành trình khi chốt ngày.</p>}
+    {tickets.map(([ticket,state]) => <p className="break-all" key={ticket}>
+      Phiếu hỗ trợ hành trình · {state === "closed" ? "Đã đóng" : "Đang mở"} · {ticket}
+    </p>)}
+  </div>;
+}
 function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
   const rooms = Object.keys(value.rooms);
   const nights = Object.values(value.rooms).reduce((sum, n) => sum + n, 0);
@@ -167,6 +180,9 @@ function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
     <p className="text-sm text-emerald-100/80">
       {nights} đêm phòng đã đặt. Tính theo ngày bot xử lý xác nhận, chưa đối soát thanh toán.
     </p>
+    {value.reviewEvidence && value.review.length > 0 && <p className="text-sm">
+      Trạng thái phiếu tính đến cuối ngày vận hành. Đóng phiếu hỗ trợ không xác nhận đặt phòng hoặc xe.
+    </p>}
     {([["Đơn phòng đã đặt", rooms], ["Chuyến xe đã đặt", value.rides],
       ["Đơn cần kiểm tra khi xác nhận", value.review]] as const).map(([label, orders]) => (
       <details key={label} className="border-t border-white/10">
@@ -178,6 +194,8 @@ function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
           {orders.map((id) => <li key={id} className="py-1">
             Đơn {id} {value.rooms[id] && ("· " + value.rooms[id] + " đêm")}
             <br />Hành trình {value.journeys[id]}
+            {value.review.includes(id) && value.reviewEvidence?.[id] &&
+              <BookingReviewEvidence evidence={value.reviewEvidence[id]} />}
           </li>)}
         </ul>
       </details>

@@ -130,6 +130,22 @@ it("separates room orders and nights and shows journey evidence", async () => {
   expect(screen.getByText("Đơn phòng đã đặt").textContent).toContain("1");
   expect(screen.getByText(new RegExp(ref))).toBeTruthy();
 });
+it.each(["open","closed","none","legacy"])("distinguishes ride review from journey support · %s", async state => {
+  const ticket = "22222222-2222-4222-8222-222222222222";
+  render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,bookings:{
+    rooms:{}, rides:[], review:[id], journeys:{[id]:id},
+    reviewEvidence:state==="legacy" ? undefined : {[id]:{kind:"ride",tickets:state==="none"?{}:{[ticket]:state}}},
+  }}});
+  load();
+  fireEvent.click(await screen.findByText("Đơn cần kiểm tra khi xác nhận"));
+  if (state==="legacy") expect(screen.queryByText(/Phiếu hỗ trợ hành trình/)).toBeNull();
+  else {
+    expect(screen.getByText(/Xe chưa được xác nhận khi đặt/)).toBeTruthy();
+    if(state==="none") expect(screen.getByText(/Chưa ghi nhận phiếu hỗ trợ hành trình/)).toBeTruthy();
+    else expect(screen.getByText("Phiếu hỗ trợ hành trình · " + (state==="closed"?"Đã đóng":"Đang mở") + " · " + ticket)).toBeTruthy();
+  }
+});
 it("links one bot order to both paid and cancelled milestones", async () => {
   const foodId = "33333333-3333-4333-8333-333333333333";
   render(panel());
