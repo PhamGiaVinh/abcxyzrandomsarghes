@@ -736,3 +736,6 @@ PG17 --crm vp-ai-00-XTmQkp. Independent default off, opt-in, withdrawal, stale d
 
 ### Private Telegram campaign recipient ledger
 Migration 85, PG17 --campaign vp-ai-00-85sGaC. Synthetic marketing tables, real review functions, separate owner preview and approval for a text-only post, exact-version consent recheck, suppressed withdrawal, repeated preview, one claim, failed/unknown and accepted replay, scoped history. No outbound transport. A sending attempt without a receipt stays pending reconciliation. Concurrent private claims vs withdrawal, sender integration, owner UI and reply attribution remain open. No live calls.
+
+### Private Telegram sender
+Customer runtime dispatchPrivateOne(batch) uses migration 85 claim and finish RPCs. Requires both global enabled and explicit privateCampaignsEnabled. Internal invocation only. Deno cached frozen privateSender_test.ts 9 passed, replyWorker_test.ts 6 passed, customerRuntime.ts checked via test --no-run. Mocked grammY and storage only. No scheduler, live Telegram, approval UI or reply attribution verified. A withdrawal after claim may still race an in-flight send.

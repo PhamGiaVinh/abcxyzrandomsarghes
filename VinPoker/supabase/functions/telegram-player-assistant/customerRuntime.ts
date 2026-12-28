@@ -1,3 +1,4 @@
+import { createPrivateSender } from "./privateSender.ts";
 import { createServerWebhook } from "./serverWebhook.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createClubTransport } from "./clubTransport.ts";
@@ -6,12 +7,13 @@ type Config = Parameters<typeof createServerWebhook>[0] & {
   origin: string;
   token: string;
   enabled: () => boolean;
+  privateCampaignsEnabled?: () => boolean;
 };
 
 // One dedicated customer bot per binding. Expose only webhook to Telegram.
 // The private worker is invoked independently by the server.
 export function createCustomerRuntime(
-  { origin, token, enabled, ...config }: Config,
+  { origin, token, enabled, privateCampaignsEnabled, ...config }: Config,
 ) {
   const request = createClubTransport(origin, token);
   const handle = createServerWebhook(config, request);
@@ -23,6 +25,12 @@ export function createCustomerRuntime(
       }
       return handle(req);
     },
+    dispatchPrivateOne: createPrivateSender(
+      config.bot,
+      config.clubId,
+      request,
+      () => enabled() === true && privateCampaignsEnabled?.() === true,
+    ),
     async dispatchStaffOne() {
       if (enabled() !== true) return "disabled";
       return await worker.dispatchStaffOne();
