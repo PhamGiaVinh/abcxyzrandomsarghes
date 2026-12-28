@@ -417,3 +417,19 @@ Deno.test("owner sees reconciled cancellation work before service details", asyn
     }
   }
 });
+
+Deno.test("food work counts overlapping milestones without double subtraction", async () => {
+  for (const [foodWork, expected] of [
+    [{ open: 2, paidOpen: 1 }, "Chưa giao và chưa hủy lúc 06:00: 2 · Trong đó đã thu 1"],
+    [{ open: 0, paidOpen: 0 }, "F&B · Cần đối soát"],
+    [{ open: 2, paidOpen: 0 }, "F&B · Cần đối soát"],
+    [undefined, "Chưa giao và chưa hủy lúc 06:00: Chưa có dữ liệu"],
+  ] as const) {
+    const { runtime, enable, sends } = fixture("ok", {
+      foodCreated: 3, foodPaid: 2, foodShipped: 1, foodCancelled: 1, foodWork,
+    });
+    enable();
+    await runtime.dispatch();
+    if (!sends[0].includes(expected)) throw Error(expected);
+  }
+});

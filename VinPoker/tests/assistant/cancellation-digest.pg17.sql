@@ -23,6 +23,21 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000127_assistant_reply_delivery_digest.sql
 \i supabase/pending-migrations/20270129000128_assistant_resolution_digest.sql
 \i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql
+\i supabase/pending-migrations/20270129000130_assistant_food_work.sql
+DO $$
+DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
+BEGIN
+ f:=jsonb_build_object('created',jsonb_build_array(a,b),'paid',jsonb_build_array(b),
+   'shipped',jsonb_build_array(a),'cancelled',jsonb_build_array(a));
+ IF public.assistant_food_work(f) IS DISTINCT FROM '{"open":1,"paidOpen":1}'::jsonb
+ OR public.assistant_food_work(f-'paid') IS NOT NULL
+ OR public.assistant_food_work(f||jsonb_build_object('paid',jsonb_build_array(b,b))) IS NOT NULL
+ OR public.assistant_food_work(f||jsonb_build_object('paid',jsonb_build_array(gen_random_uuid()))) IS NOT NULL
+ OR public.assistant_food_work('{"created":[],"paid":[],"shipped":[],"cancelled":[]}') IS DISTINCT FROM '{"open":0,"paidOpen":0}'::jsonb
+ OR has_function_privilege('service_role','public.assistant_claim_before_food_work(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'food workload or privileges'; END IF;
+END $$;
 DO $$
 DECLARE r jsonb;
 BEGIN

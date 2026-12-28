@@ -132,6 +132,7 @@ export function createOwnerRuntime(
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
         cancellationLine(job.cancellations),
+        foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
       ];
       const details = [
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
@@ -154,10 +155,6 @@ export function createOwnerRuntime(
           ]
           : []),
         usageLine(job.serviceUsage),
-        "F&B · Bot tạo " + count(job.foodCreated) + " đơn · Đã thu " +
-        count(job.foodPaid) + " · Đã giao " + count(job.foodShipped) +
-        " · Đã hủy " + count(job.foodCancelled),
-        "Một đơn có thể qua nhiều mốc. Không cộng các mốc F&B.",
         "",
         "Chăm sóc khách hàng",
         "Trả lời từ kho tri thức: " + count(job.answers),
@@ -536,4 +533,26 @@ function cancellationLine(data: Record<string, number> | null | undefined) {
   return "Hủy phòng và xe · Tồn đầu " + opening + " · Mới " + received +
     " · Duyệt " + approved + " · Từ chối " + declined + " · Còn chờ " + pending +
     "\nĐã trả vào tồn: " + nights + " đêm phòng · " + rides + " chỗ xe";
+}
+
+function foodLine(
+  created: number, paid: number, shipped: number, cancelled: number,
+  work?: { open: number; paidOpen: number },
+) {
+  const review = "F&B · Cần đối soát";
+  const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  const counts = [created, paid, shipped, cancelled];
+  if (counts.every((n) => n == null) && !work) return "F&B · Chưa có dữ liệu";
+  if (!counts.every(valid) || Math.max(paid, shipped, cancelled) > created) return review;
+  const label = "Chưa giao và chưa hủy lúc 06:00: ";
+  const summary = "F&B · Bot tạo " + created + " đơn · Đã thu " + paid +
+    " · Đã giao " + shipped + " · Đã hủy " + cancelled +
+    "\nMột đơn có thể qua nhiều mốc. Không cộng các mốc F&B.\n" + label;
+  if (work == null) return summary + "Chưa có dữ liệu";
+  const { open, paidOpen } = work;
+  const finished = created - open;
+  if (!valid(open) || !valid(paidOpen) || finished < Math.max(shipped, cancelled) ||
+    finished > shipped + cancelled || paidOpen > Math.min(open, paid) ||
+    paid - paidOpen > finished) return review;
+  return summary + open + " · Trong đó đã thu " + paidOpen;
 }
