@@ -201,7 +201,34 @@ function CancellationSummary({ value }: { value: z.infer<typeof cancellationSche
     ))}
   </>;
 }
+const visitRef = z.string().regex(/^(entry|food):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+const cohort = z.array(z.object({ first: visitRef, repeat: visitRef.nullable() }));
+const horizons = ["7", "30", "90"] as const;
+const returnsSchema = z.object({ "7": cohort, "30": cohort, "90": cohort }).refine((groups) => {
+  const refs = horizons.flatMap((key) => groups[key].flatMap(({ first, repeat }) =>
+    repeat ? [first, repeat] : [first]));
+  return new Set(refs).size === refs.length;
+});
+
+function ReturnSummary({ groups }: { groups: z.infer<typeof returnsSchema> }) {
+  return <>
+    <p className="text-sm">Chỉ tính check-in giải và đơn bot đã thanh toán, giao món. Mỗi nhóm có lần đầu cách ngày báo cáo đúng số ngày ghi dưới đây. Lượt cùng ngày vận hành không tính là quay lại.</p>
+    {horizons.map((key) => {
+      const rows = groups[key];
+      const count = rows.filter((row) => row.repeat).length;
+      const pct = rows.length ? (100 * count / rows.length).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) : null;
+      return <details key={key} className="py-1">
+        <summary>{key} ngày · {pct === null ? "Chưa có khách đủ kỳ" : count + "/" + rows.length + " khách · " + pct + "%"}</summary>
+        <ul className="break-all text-xs">
+          {rows.map((row) => <li key={row.first} className="py-1">{row.first} → {row.repeat ?? "Chưa quay lại"}</li>)}
+        </ul>
+      </details>;
+    })}
+  </>;
+}
+
 const schema = z.object({
+  returns: returnsSchema.optional(),
   cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
   bookings: bookings.optional(),
@@ -499,6 +526,8 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           {report.cancellations
             ? <CancellationSummary value={report.cancellations} />
             : <p>Chưa có dữ liệu hủy phòng và xe</p>}
+          <h3 className="pt-3 font-semibold">Khách quay lại</h3>
+          {report.returns ? <ReturnSummary groups={report.returns} /> : <p>Chưa có dữ liệu quay lại</p>}
           <h3 className="pt-3 font-semibold">Gọi món qua bot</h3>
           {report.food
             ? <FoodSummary food={report.food} />

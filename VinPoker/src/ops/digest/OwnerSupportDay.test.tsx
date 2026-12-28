@@ -332,3 +332,17 @@ it("shows explicit followup pairs without changing backlog",async()=>{
   expect(screen.getByText("Phiếu mới "+id+" · Phiếu cũ "+previous)).toBeTruthy();
   expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
 });
+
+it("separates immature cohorts from no repeat and shows the source pair", async () => {
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, returns: {
+    "7": [{ first: "entry:" + id, repeat: "food:" + id }],
+    "30": [{ first: "entry:33333333-3333-4333-8333-333333333333", repeat: null }],
+    "90": [],
+  } } });
+  load();
+  await screen.findByText("7 ngày · 1/1 khách · 100%");
+  expect(screen.getByText("30 ngày · 0/1 khách · 0%")).toBeTruthy();
+  expect(screen.getByText("90 ngày · Chưa có khách đủ kỳ")).toBeTruthy();
+  expect(screen.getByText("entry:" + id + " → food:" + id)).toBeTruthy();
+});

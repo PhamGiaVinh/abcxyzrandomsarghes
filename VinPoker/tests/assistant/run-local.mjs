@@ -32,7 +32,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -177,6 +177,8 @@ COMMIT;
     console.log(sql(String.raw`\i tests/assistant/work.pg17.sql`));
   } else if (process.argv[2] === "--cost") {
     console.log(sql(String.raw`\i tests/assistant/cost.pg17.sql`));
+  } else if (process.argv[2] === "--returns") {
+    console.log(sql(String.raw`\i tests/assistant/returns.pg17.sql`));
   } else if (process.argv[2] === "--owner") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql`));
   } else if (process.argv[2] === "--crm") {
