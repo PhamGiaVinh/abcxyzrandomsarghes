@@ -89,7 +89,11 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
     !digest.includes("Đơn cần kiểm tra khi xác nhận: 1") ||
     !digest.includes("F&B · Bot tạo 3 đơn · Đã thu 2 · Đã giao 1 · Đã hủy 1") ||
-    !digest.includes("Bot tạo: 0") ||
+    !digest.includes("Bot tạo: 3") ||
+    !digest.includes("Trong đó qua bot: 2") ||
+    !digest.includes(
+      "trong 5 lượt thu đủ · Có ghế 1 · Chờ ghế 1 · Cần kiểm tra 1 · Đã hoàn 1 · Đã đóng/hủy 1",
+    ) ||
     /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(
       digest.replace(club, ""),
     )

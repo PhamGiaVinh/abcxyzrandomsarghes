@@ -124,7 +124,8 @@ export function createOwnerRuntime(
         " · Người chơi: " + count(job.players),
         "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
         count(job.reentries),
-        "Thu đủ trước hoàn tiền: " + count(job.paidOrders),
+        "Thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(job.paidOrders),
+        seatLine(job.seatCheck, job.paidOrders, job.botOrders),
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
@@ -324,4 +325,27 @@ export function usageLine(
   ) return label + "Chưa có dữ liệu phòng và xe";
   return label + row.accounts + " tài khoản · " + row.rooms +
     " đơn nhận phòng · " + row.rides + " đơn lên xe";
+}
+
+export function seatLine(
+  row: Record<string, number> | undefined,
+  paid: number,
+  bot: number,
+) {
+  const missing = "Ghế của nhóm thu đủ · Chưa có dữ liệu";
+  if (!row) return missing;
+  const { seated, waiting, review, closed, refunded, botPaid } = row;
+  if (
+    ![paid, bot, seated, waiting, review, closed, refunded, botPaid].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+    seated + waiting + review + closed + refunded !== paid ||
+    botPaid > Math.min(bot, paid)
+  ) return missing;
+  return "Trong đó qua bot: " + botPaid +
+    "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
+    " · Chờ ghế " +
+    waiting +
+    " · Cần kiểm tra " + review + " · Đã hoàn " + refunded + " · Đã đóng/hủy " +
+    closed;
 }

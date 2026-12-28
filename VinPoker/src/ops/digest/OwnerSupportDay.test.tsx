@@ -492,3 +492,26 @@ it.each(["bot", "event"])("clears the entire support report on denied %s fee acc
   expect(screen.queryByText(/1 lượt qua bot/)).toBeNull();
   expect(screen.queryByText("Đăng ký giải")).toBeNull();
 });
+
+it.each(["valid", "old", "unknown", "extra", "missing", "wrongBot"])("checks the paid registration seat partition · %s", async mode => {
+  render(panel());
+  const second = crypto.randomUUID();
+  const states: Record<string, string> = { [id]: "waiting", [second]: "seated" };
+  if (mode === "unknown") states[id] = "pending";
+  if (mode === "extra") states[crypto.randomUUID()] = "review";
+  if (mode === "missing") delete states[second];
+  rpc.mockResolvedValueOnce({ data: { ...data, registrations: {
+    ...data.registrations, created: [id, second], paid: [id, second], bot: [id],
+    seatCheck: mode === "old" ? undefined : { asOf: data.generatedAt, states, botPaid: [mode === "wrongBot" ? second : id] },
+  } } });
+  load();
+  if (mode === "valid") {
+    fireEvent.click(await screen.findByText("Đã thu đủ, đang chờ ghế · 1"));
+    expect(screen.getByText("Thu đủ qua bot · 1")).toBeTruthy();
+    expect(screen.getByText("Có ghế đã xác minh · 1")).toBeTruthy();
+    expect(screen.getByText("Đã hoàn tiền · 0")).toBeTruthy();
+  } else {
+    await screen.findByText(/Chưa có dữ liệu đối chiếu ghế/);
+    expect(screen.queryByText(/Đã thu đủ, đang chờ ghế/)).toBeNull();
+  }
+});

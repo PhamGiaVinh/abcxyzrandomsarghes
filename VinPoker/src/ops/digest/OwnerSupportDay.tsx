@@ -63,6 +63,7 @@ const registrationSchema = z.object({
   created: ids,
   bot: ids,
   botTours: z.unknown().optional(),
+  seatCheck: z.unknown().optional(),
   reentries: ids,
   paid: ids,
   movements: ids,
@@ -73,6 +74,49 @@ const registrationSchema = z.object({
     (k === "movements" || r[k].every((id) => cohort.has(id)))
   );
 });
+const seatLabels = {
+  waiting: "Đã thu đủ, đang chờ ghế",
+  review: "Cần kiểm tra ghế hoặc thanh toán",
+  seated: "Có ghế đã xác minh",
+  refunded: "Đã hoàn tiền",
+  closed: "Giải đã đóng hoặc đăng ký đã hủy",
+};
+const seatCheckSchema = z.object({
+  asOf: stamp, botPaid: ids,
+  states: z.record(ids.element, z.enum(["waiting", "review", "seated", "refunded", "closed"])),
+});
+
+function PaidSeats({ registrations, zone }: { registrations: z.infer<typeof registrationSchema>; zone: string }) {
+  const parsed = seatCheckSchema.safeParse(registrations.seatCheck);
+  const unavailable = <p>Chưa có dữ liệu đối chiếu ghế cho nhóm thu đủ.</p>;
+  if (!parsed.success) return unavailable;
+  const { states, botPaid, asOf } = parsed.data;
+  const bot = new Set(registrations.bot);
+  const expected = new Set(registrations.paid.filter(id => bot.has(id)));
+  if (Object.keys(states).length !== registrations.paid.length ||
+      registrations.paid.some(id => !states[id]) ||
+      botPaid.some(id => !expected.delete(id)) || expected.size) return unavailable;
+  let checked;
+  try {
+    checked = new Intl.DateTimeFormat("vi-VN", {
+      dateStyle: "short", timeStyle: "short", timeZone: zone,
+    }).format(new Date(asOf));
+  } catch { return unavailable; }
+  return <section className="space-y-1">
+    <h4 className="font-semibold">Đối chiếu ghế của các lượt thu đủ trước 06:00</h4>
+    <p>Kiểm tra lúc {checked} ({zone}). Số qua bot đã nằm trong tổng số lượt thu đủ.</p>
+    {(["botPaid", ...Object.keys(seatLabels)] as Array<"botPaid" | keyof typeof seatLabels>).map(key => {
+      const rows = key === "botPaid" ? botPaid : registrations.paid.filter(id => states[id] === key);
+      const title = key === "botPaid" ? "Thu đủ qua bot" : seatLabels[key];
+      return <details key={key} className="border-t border-white/10">
+        <summary className="cursor-pointer py-2">{title} · {rows.length}</summary>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {rows.map(id => <li key={id} className="py-1">{id}{bot.has(id) && " · Qua bot"}</li>)}
+        </ul>
+      </details>;
+    })}
+  </section>;
+}
 const bookings = z.object({
   rooms: z.record(ids.element, z.number().int().min(1).max(32)),
   rides: ids,
@@ -581,6 +625,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                   chơi có một mã đăng ký đại diện. Khoản thu tính đến 06:00,
                   chưa trừ hoàn tiền.
                 </p>
+                <PaidSeats registrations={report.registrations} zone={report.timezone} />
                 <BotTours key={report.revision} club={club} day={day} revision={report.revision}
                   bot={report.registrations.bot} sources={report.registrations.botTours}
                   onDenied={() => {

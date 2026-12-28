@@ -11,6 +11,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000095_assistant_owner_effort.sql
 \i supabase/migrations/20270129000099_assistant_service_usage.sql
 \i supabase/migrations/20270129000100_assistant_daily_usage.sql
+\i tests/assistant/paid-seats.pg17.sql
 DO $$
 DECLARE sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
@@ -67,6 +68,12 @@ BEGIN
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
+ IF snap.report#>'{registrations,seatCheck}' IS NOT NULL OR
+    jsonb_array_length(v#>'{registrations,seatCheck,botPaid}') IS DISTINCT FROM 2 OR
+    (SELECT array_agg(value ORDER BY value) FROM jsonb_each_text(v#>'{registrations,seatCheck,states}'))
+    IS DISTINCT FROM ARRAY['closed','refunded','review','seated','waiting'] OR
+    has_function_privilege('service_role','public.assistant_claim_before_seat_counts(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'seat evidence %',v#>'{registrations,seatCheck}'; END IF;
  IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":1}'::jsonb
  OR v#>>'{serviceUsage,orders,0,first}' IS DISTINCT FROM 'true'
  OR v#>>'{serviceUsage,orders,1,first}' IS DISTINCT FROM 'false'
@@ -82,9 +89,15 @@ BEGIN
  IF has_function_privilege('service_role','public.assistant_claim_with_relinks(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'claim grants'; END IF;
  BEGIN
+   UPDATE public.table_sessions SET closed_at=now() WHERE club_id=a;
    INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at) VALUES(missing,j,lo);
    INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
    VALUES(a,snap.business_day,5,v||'{"revision":5}'::jsonb) RETURNING report INTO payload;
+   IF (SELECT count(*) FROM jsonb_each_text(payload#>'{registrations,seatCheck,states}') WHERE value='review')<>2
+   OR NOT EXISTS(SELECT FROM public.assistant_owner_support_days d,
+     LATERAL jsonb_each_text(d.report#>'{registrations,seatCheck,states}') s
+     WHERE d.club_id=a AND d.revision=4 AND s.value='seated')
+   THEN RAISE EXCEPTION 'new seat evidence changed historical report'; END IF;
    IF payload ? 'cancellations' OR payload->'bookings' IS DISTINCT FROM v->'bookings'
    THEN RAISE EXCEPTION 'incomplete source reported as valid'; END IF;
    RAISE EXCEPTION 'rollback synthetic missing receipt' USING ERRCODE='P0501';

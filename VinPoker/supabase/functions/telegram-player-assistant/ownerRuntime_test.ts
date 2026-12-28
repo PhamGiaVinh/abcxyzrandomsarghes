@@ -3,6 +3,7 @@ import {
   effortLine,
   reachLines,
   returnLines,
+  seatLine,
   usageLine,
 } from "./ownerRuntime.ts";
 import { Bot } from "grammy";
@@ -199,5 +200,26 @@ Deno.test("usage distinguishes missing data from verified zero", () => {
         n + " tài khoản · " + n + " đơn nhận phòng · " + n + " đơn lên xe",
       )
     ) throw Error("wrong totals");
+  }
+});
+
+Deno.test("paid seat counts must partition the cohort", () => {
+  const row = {
+    seated: 1,
+    waiting: 2,
+    review: 3,
+    refunded: 1,
+    closed: 0,
+    botPaid: 2,
+  };
+  if (!seatLine(row, 7, 3).includes("Chờ ghế 2")) throw Error("waiting");
+  for (
+    const bad of [undefined, { ...row, seated: 0 }, { ...row, botPaid: 4 }, {
+      ...row,
+      waiting: -1,
+      review: 6,
+    }]
+  ) {
+    if (!seatLine(bad, 7, 3).includes("Chưa có")) throw Error("invalid counts");
   }
 });
