@@ -29,11 +29,13 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
       has_main_web_app: false,
     },
   });
+  const buttons: unknown[] = [];
   const sends: string[] = [], calls: string[] = [];
   bot.api.config.use((_prev, method, payload) => {
     if (method !== "sendMessage" || !("text" in payload)) throw Error("send");
     if (payload.text?.includes("daily-digest?") && (!("protect_content" in payload) ||
       payload.protect_content !== true)) throw Error("unprotected owner digest");
+    buttons.push("reply_markup" in payload ? payload.reply_markup : null);
     sends.push(String(payload.text));
     return Promise.resolve({
       ok: true,
@@ -90,7 +92,7 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
     ) throw Error("receipt");
     return Promise.resolve(Response.json(true));
   });
-  return { runtime, calls, sends, enable: () => enabled = true };
+  return { runtime, calls, sends, buttons, enable: () => enabled = true };
 }
 Deno.test("owner report gates private commands and records mismatched receipt as unknown", async () => {
   for (const mode of ["ok", "lost"]) {
@@ -465,5 +467,24 @@ Deno.test("morning effort keeps half seconds and total hours across staff", () =
   ] as const) {
     const line = effortLine({ cases: 15, samples: 32, savedSeconds });
     if (!line.startsWith(expected + " · 15 phiếu · 32 mẫu")) throw Error(line);
+  }
+});
+
+Deno.test("owner can open the matching report and distinguish live deadlines from cutoff", async () => {
+  for (const [waiting, assigned] of [[0, 0], [1, 0], [0, 1]]) {
+    const backlog = waiting + assigned;
+    const { runtime, sends, buttons, enable } = fixture("ok", {
+      waiting, assigned, opened: backlog, closed: 0,
+      queue: { opening: 0, backlog, carried: 0, oldestSeconds: waiting ? 3600 : null },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const url = "https://vinpoker.vercel.app/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01";
+    const expected = { inline_keyboard: [[{ text: "Mở báo cáo CLB", url }]] };
+    if (JSON.stringify(buttons) !== JSON.stringify([expected])) throw Error("report button");
+    if (!sends[0].includes(url) ||
+      sends[0].includes("Xem hạn phản hồi hiện tại") !== Boolean(backlog)) {
+      throw Error("live queue guidance");
+    }
   }
 });

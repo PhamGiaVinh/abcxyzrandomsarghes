@@ -124,6 +124,10 @@ export function createOwnerRuntime(
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
+        ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
+            Number.isSafeInteger(job.assigned) && job.assigned > 0
+          ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
+          : []),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
         effortLine(job.effort),
         "",
@@ -191,6 +195,9 @@ export function createOwnerRuntime(
             {
               protect_content: true,
               link_preview_options: { is_disabled: true },
+              reply_markup: {
+                inline_keyboard: [[{ text: "Mở báo cáo CLB", url: link }]],
+              },
             },
           );
           if (

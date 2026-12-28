@@ -1705,3 +1705,12 @@ frozen ownerRuntime_test.ts and ownerService_test.ts passed 26/26 after
 the change, including 59.5 seconds, exact minutes and hours, negative
 3660.5 seconds, 25 hours plus 2 seconds and message size guards. Rendering
 only, unchanged server estimate. Mock Telegram, no live delivery or UAT.
+
+### VP-AI-07 — Owner report navigation (parent 5bf5fec8e)
+Checked App route, OwnerDailyDigest club/date selection and OwnerSupportDayQueue
+control. Missing button failed initially. Deno cached frozen ownerRuntime and
+ownerService passed 27/27 with mocked Telegram, including size guard. Extended
+matching report case passed separately for empty, waiting and assigned-only
+queues. Button and plain link carry identical club/day. Current deadlines
+require owner access, VITE_ASSISTANT_OWNER and an explicit click on the page.
+No web flag change, live Telegram or authenticated browser UAT.
