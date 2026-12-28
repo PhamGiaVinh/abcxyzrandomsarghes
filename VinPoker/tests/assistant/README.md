@@ -753,3 +753,6 @@ Direct text replies reaching the webhook attribution step only. Rates use all ac
 ### Private campaign daily cohort
 Migration 88. PG17 --campaign vp-ai-00-RnQFd0 loads support migrations 13 and 14 with synthetic marketing records. Two accepted attempts for the same account across two batches produce one denominator. Direct responses join by attempt before the end-exclusive cutoff. Source references exclude customer identifiers. Scope is private campaign receipts, distinct from FAQ replies and channel posts.
 OwnerSupportDay 18 Vitest cases, scoped TypeScript and mocked Chromium 390/820/1440 vp-owner-fpOX23 passed. Web support snapshot only. No live data, scheduled Telegram summary, full build or production verification.
+
+### Owner Telegram morning reach
+Migration 89 wraps the existing service-only owner claim. Counts come from the exact day and revision claimed. No recipient references forwarded. Deno ownerRuntime_test.ts 2 passed. Local PG17/PostgREST --booking-owner-http vp-ai-00-gCgqq1 passed revision 4 with synthetic campaign arrays, 3 sends, 2 unique accounts, 1 response and 50 percent, concurrent dispatch, restart and stored receipt. Telegram simulated. Campaign generation migration 88 tested separately, no live delivery.

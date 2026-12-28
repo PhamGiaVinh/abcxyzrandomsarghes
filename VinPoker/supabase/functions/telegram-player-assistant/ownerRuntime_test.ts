@@ -1,4 +1,4 @@
-import { createOwnerRuntime } from "./ownerRuntime.ts";
+import { createOwnerRuntime, reachLines } from "./ownerRuntime.ts";
 import { Bot } from "grammy";
 
 function fixture(outcome: string) {
@@ -112,5 +112,29 @@ Deno.test("owner report gates private commands and records mismatched receipt as
       !sends[1].includes("Đóng do đổi liên kết: Chưa có dữ liệu") ||
       sends[1].includes("null")
     ) throw Error("digest");
+  }
+});
+Deno.test("owner separates channel posts, unavailable and empty campaigns", () => {
+  const empty = reachLines({
+    privatePeers: 0,
+    privateReplies: 0,
+    channelPosts: 1,
+  }, { accepted: 0, accounts: 0, responded: 0 }).join("\n");
+  if (
+    !empty.includes("kênh · 1") ||
+    !empty.includes("0 tin cho 0 tài khoản VinPoker") || empty.includes("%")
+  ) throw Error("zero");
+  for (
+    const value of [undefined, { accepted: 1, accounts: 1, responded: 2 }, {
+      accepted: 2,
+      accounts: 0,
+      responded: 0,
+    }]
+  ) {
+    if (
+      !reachLines(undefined, value).every((line) =>
+        line.includes("Chưa có dữ liệu")
+      )
+    ) throw Error("missing");
   }
 });

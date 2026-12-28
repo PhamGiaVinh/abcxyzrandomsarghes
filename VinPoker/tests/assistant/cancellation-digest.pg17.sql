@@ -2,6 +2,7 @@
 \i supabase/migrations/20270129000045_assistant_arrivals.sql
 \i supabase/migrations/20270129000049_assistant_service_cancellations.sql
 \i supabase/migrations/20270129000051_assistant_cancellation_digest.sql
+\i supabase/migrations/20270129000089_assistant_owner_reach_delivery.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
@@ -35,7 +36,8 @@ BEGIN
  INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at)
  VALUES(other_order,other_j,lo);
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
- VALUES(a,snap.business_day,4,snap.report||'{"revision":4}'::jsonb) RETURNING report INTO v;
+ VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
+ 'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
  IF v#>'{cancellations,counts}' IS DISTINCT FROM '{"opening":1,"received":3,"approved":2,"declined":1,"pending":1,"nights":2,"rides":1}'::jsonb
  OR v->'cancellations'->'orders'->(orders[3]::text)->>'outcome' IS DISTINCT FROM 'REQUESTED'
  OR v->'cancellations'->'orders'->(orders[1]::text)->>'journey' IS DISTINCT FROM j::text

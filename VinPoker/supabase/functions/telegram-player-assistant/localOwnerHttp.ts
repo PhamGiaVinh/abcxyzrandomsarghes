@@ -70,6 +70,8 @@ if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   if (
     !digest.includes("Bản 4") ||
+    !digest.includes("Chiến dịch gửi riêng · 3 tin cho 2 tài khoản VinPoker") ||
+    !digest.includes("Phản hồi trực tiếp trước 06:00 · 1/2 · 50%") ||
     !digest.includes(
       "Hủy phòng và xe · Tồn đầu 1 · Mới 3 · Duyệt 2 · Từ chối 1 · Còn chờ 1",
     ) ||

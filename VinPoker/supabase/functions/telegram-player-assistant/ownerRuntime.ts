@@ -114,6 +114,7 @@ export function createOwnerRuntime(
         "CSKH · " + String(job.name).replace(/[\r\n]/g, " ").slice(0, 80),
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
+        ...reachLines(job.telegramReach, job.privateCampaigns),
         "Trả lời từ kho tri thức: " + count(job.answers),
         "Khách xác nhận đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
@@ -222,4 +223,49 @@ function shiftText(
   return text.length <= 3900
     ? text
     : "Lịch có nhiều ca. Mở VinPoker để xem đầy đủ.";
+}
+
+export function reachLines(
+  reach?: Record<string, number>,
+  campaign?: Record<string, number>,
+) {
+  const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  const lines: string[] = [];
+  if (
+    reach &&
+    [reach.privatePeers, reach.privateReplies, reach.channelPosts].every(
+      valid,
+    ) &&
+    reach.privatePeers <= reach.privateReplies &&
+    !!reach.privatePeers === !!reach.privateReplies
+  ) {
+    lines.push(
+      "Bot trả lời riêng · " + reach.privateReplies + " tin cho " +
+        reach.privatePeers + " tài khoản Telegram",
+      "Bài đăng nhóm hoặc kênh · " + reach.channelPosts,
+    );
+  } else lines.push("Tin riêng và bài đăng · Chưa có dữ liệu");
+  if (
+    campaign &&
+    [campaign.accepted, campaign.accounts, campaign.responded].every(valid) &&
+    campaign.responded <= campaign.accounts &&
+    campaign.accounts <= campaign.accepted &&
+    !!campaign.accepted === !!campaign.accounts
+  ) {
+    lines.push(
+      "Chiến dịch gửi riêng · " + campaign.accepted + " tin cho " +
+        campaign.accounts + " tài khoản VinPoker",
+    );
+    if (campaign.accounts) {
+      lines.push(
+        "Phản hồi trực tiếp trước 06:00 · " + campaign.responded + "/" +
+          campaign.accounts + " · " +
+          (campaign.responded / campaign.accounts).toLocaleString("vi-VN", {
+            style: "percent",
+            maximumFractionDigits: 1,
+          }),
+      );
+    }
+  } else lines.push("Chiến dịch gửi riêng · Chưa có dữ liệu");
+  return lines;
 }
