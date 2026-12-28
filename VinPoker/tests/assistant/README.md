@@ -558,3 +558,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 - PG17 + PostgREST and intercepted grammY. --journey-help-http (D:/wt/vp-ai-deno-cache/vp-ai-00-RLUtiT) checked service-only preview, wrong bot/chat/club, expired command, post-decline access and concurrent keep.
 - --keep-bundle-http (vp-ai-00-FqXnlM) checked duplicate command after restart and a separate live room plus unavailable ride. Opened keep before requesting cancellation. Verified pending receipt, no new keep keyboard, old callback rejected, one room still reserved, REQUESTED persisted and no keep decision for that journey.
 - Deno localFood and localJourneyHelp typechecked, journeyHelp_test passed. Local synthetic data only. No production migration, live Telegram, device UAT or financial release.
+
+### VP-AI-05 | Owner pickup manifest (base 80fca1215, migration 55)
+- run-local.mjs --journey, PG17 D:/wt/vp-ai-deno-cache/vp-ai-00-HJvwgU. Confirmed scoped owner read, denied other owner and club, hidden drafts, latest ETA, pending retains slot, approval removes ride, unlink keeps reserved order without flight. Existing journey races passed.
+- Inventory Vitest 5 passed including two orders with one ETA, pending label, wrong-club rejection and stale data clearing. tsconfig.assistant-owner passed. Manual refresh only, owner access only. No device UAT, production migration, partner flight API or live notifications.

@@ -92,18 +92,27 @@ it("shows player ETA conflicts only for the selected pickup and clears stale dat
     eta: "2099-01-02T17:15:00+07:00", source: "player", confirmed_at: slot.starts_at,
     needs_review: true, pickup: slot.starts_at,
   };
-  rpc.mockResolvedValueOnce({data: [pickup]}).mockResolvedValueOnce({data: [entry]})
-    .mockResolvedValueOnce({data: [{...entry, club_id: "b"}]});
+  const other = crypto.randomUUID();
+  const manifest = (arrival: typeof entry) => ({
+    club: "a", slot: slot.id, pickup: slot.starts_at, reserved: 2,
+    orders: [{ride: entry.ride, pending: false, arrival}, {ride: other, pending: true, arrival: null}],
+  });
+  rpc.mockResolvedValueOnce({data: [pickup]}).mockResolvedValueOnce({data: manifest(entry)})
+    .mockResolvedValueOnce({data: manifest({...entry, club_id: "b"})});
   render(<Inventory club="a" />);
   set("Từ ngày (UTC)", "2099-01-01");
   click("Xem 7 ngày");
   await screen.findByText("Airport");
-  click("Xem chuyến bay");
+  click("Xem đơn xe và chuyến bay");
   await screen.findByText("VN123");
+  expect(screen.getByText("2 đơn giữ chỗ · 1 có giờ đến")).toBeTruthy();
+  expect(screen.getByText("Đơn xe " + other)).toBeTruthy();
+  expect(screen.getByText("Chưa có giờ đến.")).toBeTruthy();
+  expect(screen.getByText(/Chờ duyệt hủy/)).toBeTruthy();
   expect(screen.getByText(/10:15 UTC/)).toBeTruthy();
   expect(screen.getByText(/Cần liên hệ khách/)).toBeTruthy();
-  expect(rpc).toHaveBeenLastCalledWith("assistant_arrival_list", {p_club:"a",p_slot:slot.id});
-  click("Cập nhật giờ đến");
+  expect(rpc).toHaveBeenLastCalledWith("assistant_ride_manifest", {p_club:"a",p_slot:slot.id});
+  click("Cập nhật danh sách xe");
   await screen.findByRole("alert");
   expect(screen.queryByText("VN123")).toBeNull();
 });

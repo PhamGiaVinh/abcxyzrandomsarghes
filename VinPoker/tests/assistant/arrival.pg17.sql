@@ -1,3 +1,4 @@
+\i supabase/migrations/20270129000055_assistant_ride_manifest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
  sent bigint:=floor(extract(epoch FROM now())); ride uuid; slot_id uuid; old_link uuid; draft uuid; first_id uuid; second_id uuid; v jsonb;
@@ -16,6 +17,12 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  IF public.assistant_arrival_list(a,slot_id)<>'[]'::jsonb THEN RAISE EXCEPTION 'draft exposed'; END IF;
+ v:=public.assistant_ride_manifest(a,slot_id);
+ IF v->'orders' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('ride',ride,'pending',false,'arrival',NULL))
+ THEN RAISE EXCEPTION 'draft or missing order'; END IF;
+ BEGIN
+ PERFORM public.assistant_ride_manifest(b,slot_id);
+ RAISE EXCEPTION 'cross club manifest'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  SET LOCAL ROLE service_role;
  IF NOT public.assistant_arrival_confirm(a,411,81,first_id) OR NOT public.assistant_arrival_confirm(a,411,81,first_id)
  THEN RAISE EXCEPTION 'confirm'; END IF;
@@ -30,7 +37,23 @@ BEGIN
  v:=public.assistant_arrival_list(a,slot_id);
  IF jsonb_array_length(v)<>1 OR NOT v @> '[{"needs_review":true,"flight":"VN123","source":"player"}]'
  THEN RAISE EXCEPTION 'latest'; END IF;
+ IF public.assistant_ride_manifest(a,slot_id)#>'{orders,0,arrival}' IS DISTINCT FROM v->0
+ THEN RAISE EXCEPTION 'manifest ETA'; END IF;
+ BEGIN
+ SET LOCAL ROLE service_role;
+ PERFORM public.assistant_service_cancel_request(a,411,81,ride,sent,true);
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_ride_manifest(a,slot_id)#>>'{orders,0,pending}' IS DISTINCT FROM 'true'
+ THEN RAISE EXCEPTION 'pending pickup'; END IF;
+ PERFORM public.assistant_service_cancel_decide(a,ride,true,'TEST-REF');
+ IF public.assistant_ride_manifest(a,slot_id)->'orders' IS DISTINCT FROM '[]'::jsonb
+ THEN RAISE EXCEPTION 'cancelled pickup'; END IF;
+ RAISE EXCEPTION 'rollback test cancellation' USING ERRCODE='P0550';
+ EXCEPTION WHEN SQLSTATE 'P0550' THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ BEGIN
+ PERFORM public.assistant_ride_manifest(a,slot_id);
+ RAISE EXCEPTION 'foreign owner'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN
  PERFORM public.assistant_arrival_list(a,slot_id);
  RAISE EXCEPTION 'unauthorized'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
@@ -67,6 +90,8 @@ BEGIN
  IF public.assistant_unlink(a,old_link) THEN RAISE EXCEPTION 'foreign unlink'; END IF;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  IF NOT public.assistant_unlink(a,old_link) THEN RAISE EXCEPTION 'unlink'; END IF;
+ IF public.assistant_ride_manifest(a,slot_id)->'orders' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('ride',ride,'pending',false,'arrival',NULL))
+ THEN RAISE EXCEPTION 'unlink changed booking or leaked flight'; END IF;
  IF public.assistant_arrival_list(a,slot_id)<>'[]'::jsonb THEN RAISE EXCEPTION 'old arrival still visible'; END IF;
  RESET ROLE;
  IF EXISTS(SELECT FROM public.assistant_arrivals WHERE id IN (draft,second_id))

@@ -336,26 +336,42 @@ const arrival = z.object({
   needs_review: z.boolean(),
 });
 
+const manifest = z.object({
+  club: z.string(),
+  slot: z.string().uuid(),
+  pickup: z.string().datetime({ offset: true }),
+  reserved: z.number().int().nonnegative(),
+  orders: z.array(z.object({
+    ride: z.string().uuid(),
+    pending: z.boolean(),
+    arrival: arrival.nullable(),
+  })),
+});
+
 function Arrivals({ item }: { item: Slot }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [items, setItems] = useState<z.infer<typeof arrival>[]>();
+  const [items, setItems] = useState<z.infer<typeof manifest>["orders"]>();
   async function load() {
     setBusy(true);
     setFailed(false);
     setItems(undefined);
     try {
       const { supabase } = await import("@/integrations/supabase/client");
-      const result = await supabase.rpc("assistant_arrival_list" as never, {
+      const result = await supabase.rpc("assistant_ride_manifest" as never, {
         p_club: item.club_id,
         p_slot: item.id,
       } as never);
-      const data = arrival.array().parse(result.data);
-      if (result.error || data.some((r) =>
-        r.club_id !== item.club_id || r.slot !== item.id ||
-        Date.parse(r.pickup) !== Date.parse(item.starts_at)
-      )) throw Error();
-      setItems(data);
+      const data = manifest.parse(result.data);
+      if (result.error || data.club !== item.club_id || data.slot !== item.id ||
+        Date.parse(data.pickup) !== Date.parse(item.starts_at) ||
+        data.orders.length !== data.reserved ||
+        new Set(data.orders.map((o) => o.ride)).size !== data.reserved ||
+        data.orders.some(({ ride, arrival: r }) => r && (
+          r.ride !== ride || r.club_id !== item.club_id || r.slot !== item.id ||
+          Date.parse(r.pickup) !== Date.parse(item.starts_at)
+        ))) throw Error();
+      setItems(data.orders);
     } catch {
       setFailed(true);
     } finally {
@@ -365,20 +381,24 @@ function Arrivals({ item }: { item: Slot }) {
   return (
     <div className="space-y-2">
       <button type="button" className={action} disabled={busy} onClick={load}>
-        {busy ? "Đang tải…" : items ? "Cập nhật giờ đến" : "Xem chuyến bay"}
+        {busy ? "Đang tải…" : items ? "Cập nhật danh sách xe" : "Xem đơn xe và chuyến bay"}
       </button>
-      {failed && <p role="alert">Không tải được giờ đến.</p>}
-      {items?.length === 0 && <p>Chưa có khách chia sẻ giờ đến.</p>}
-      {items?.map((r) => (
-        <article key={r.ride} className="border-t border-white/10 pt-2 text-sm">
-          <p><strong>{r.flight}</strong> · Dự kiến đến {display(r.eta)}</p>
-          <p>Khách cập nhật lúc {display(r.confirmed_at)}</p>
-          <p className="break-all font-mono text-xs">Đơn xe {r.ride}</p>
-          {r.needs_review && (
-            <p className="font-semibold text-amber-300">
-              Giờ đến trùng hoặc sau giờ xe chạy. Cần liên hệ khách.
-            </p>
-          )}
+      {failed && <p role="alert">Không tải được danh sách xe. Hãy tải lại lịch.</p>}
+      {items && <p>{items.length} đơn giữ chỗ · {items.filter((o) => o.arrival).length} có giờ đến</p>}
+      {items && items.length !== item.reserved && <p role="status">Số chỗ đã thay đổi. Hãy tải lại lịch.</p>}
+      {items?.map(({ ride, pending, arrival: r }) => (
+        <article key={ride} className="border-t border-white/10 pt-2 text-sm">
+          <p className="break-all font-mono text-xs">Đơn xe {ride}</p>
+          {pending && <p className="text-amber-300">Chờ duyệt hủy · vẫn giữ chỗ</p>}
+          {r ? <>
+            <p><strong>{r.flight}</strong> · Dự kiến đến {display(r.eta)}</p>
+            <p>Khách cập nhật lúc {display(r.confirmed_at)}</p>
+            {r.needs_review && (
+              <p className="font-semibold text-amber-300">
+                Giờ đến trùng hoặc sau giờ xe chạy. Cần liên hệ khách.
+              </p>
+            )}
+          </> : <p>Chưa có giờ đến.</p>}
         </article>
       ))}
     </div>
