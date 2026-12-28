@@ -97,6 +97,49 @@ try {
     if(sql("SELECT decision FROM public.assistant_shift_reviews r JOIN public.assistant_shift_proposals p ON p.id=r.proposal_id WHERE revision=4").trim()!=="approved")
       throw Error("wrong winning review");
     console.log("PASS simultaneous owner approval and admin rejection, lock contention and retry");
+    sql(String.raw`\i tests/assistant/shift-publish-setup.pg17.sql`);
+    const publish = "SELECT public.assistant_publish_shifts("+args+")->>'proposal_id';";
+    for (const club of [1,2]) {
+      const writer = spawn("psql", [
+        "-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p",port,"-U","vp_fixture","-d","vp_ai_00",
+      ], {cwd:root,windowsHide:true,env:{...env,PGPASSWORD:password},timeout:15000});
+      const closed = once(writer,"close");
+      try {
+        const ready = once(writer.stdout,"data");
+        writer.stdin.write("BEGIN; INSERT INTO public.dealer_schedule_runs SELECT gen_random_uuid(),"+
+          "'92000000-0000-4000-8000-00000000000"+club+"',work_date,'draft',NULL FROM public.assistant_shift_proposals WHERE revision=4; SELECT 'held';\n");
+        const [chunk]=await Promise.race([ready,closed.then(()=>{throw Error("draft writer failed");})]);
+        if(String(chunk).trim()!=="held")throw Error("draft not held");
+        const tx="BEGIN; "+manager(1)+"SET LOCAL lock_timeout='500ms'; ";
+        if(club===1)sql(tx+"DO $$ BEGIN PERFORM "+publish.slice(7)+
+          " RAISE EXCEPTION 'same club race'; EXCEPTION WHEN lock_not_available THEN NULL; END $$; ROLLBACK;");
+        else if(sql(tx+publish+"ROLLBACK;").trim()!==args.split(",")[2].replaceAll("'",""))
+          throw Error("independent club publication failed");
+      } finally {
+        writer.stdin.end("ROLLBACK;\n");
+        if((await closed)[0]!==0)throw Error("draft rollback failed");
+      }
+    }
+    console.log("PASS held manual draft blocks same club only");
+    const publisher = spawn("psql", [
+      "-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p",port,"-U","vp_fixture","-d","vp_ai_00",
+    ], {cwd:root,windowsHide:true,env:{...env,PGPASSWORD:password},timeout:15000});
+    const finished=once(publisher,"close");
+    try {
+      const ready=once(publisher.stdout,"data");
+      publisher.stdin.write("BEGIN; "+manager(1)+publish+"\n");
+      const [chunk]=await Promise.race([ready,finished.then(()=>{throw Error("publication failed");})]);
+      if(String(chunk).trim()!==args.split(",")[2].replaceAll("'",""))throw Error("receipt mismatch");
+      const insert = club => "INSERT INTO public.dealer_schedule_runs VALUES(gen_random_uuid(),"+
+        "'92000000-0000-4000-8000-00000000000"+club+"',current_date,'draft',NULL);";
+      sql("BEGIN; SET LOCAL lock_timeout='500ms'; DO $$ BEGIN "+insert(1)+
+        " RAISE EXCEPTION 'same club manual race'; EXCEPTION WHEN lock_not_available THEN NULL; END $$; "+
+        insert(2)+"ROLLBACK;");
+    } finally {
+      publisher.stdin.end("ROLLBACK;\n");
+      if((await finished)[0]!==0)throw Error("publication rollback failed");
+    }
+    console.log("PASS held publication blocks same club manual writes only");
     console.log(sql(String.raw`\i tests/assistant/shift-publication.pg17.sql`));
   } else if (process.argv[2] === "--staff-http") {
     console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql`));

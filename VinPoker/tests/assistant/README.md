@@ -617,3 +617,8 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-06 / publication UI and recovery (base 5661cccca, migration 20270129000066)
 - Isolated PostgreSQL 17 --shift-proposals initially failed receipt equality. UTC reader fix passed D:/wt/vp-ai-deno-cache/vp-ai-00-4M541l including publication eligibility and receipt recovery. Synthetic manual RPCs and roles.
 - ShiftProposal.test.tsx 5 passed with mocked transport including cancel, double click, receipt after lost response and planner refresh. tsconfig.assistant-shifts.json --noEmit exit 0. Real browser, multi-club lock impact, production contracts and delivery remain unverified.
+
+### VP-AI-06 / concurrent schedules by club (base 5d5c429f1, migration 20270129000067)
+- Pre-fix PG17 vp-ai-00-XSBZ2s reproduced lock_not_available on dealer_schedule_runs with a different club writing. Interrupted observation sk5UTK excluded. Expanded two-way run-local.mjs --shift-proposals exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-ieTz0i.
+- Separate psql transactions: manual draft held versus publication and publication held versus manual insert. Other club succeeds both ways. Same club fails fast even across dates by design to protect overnight shifts. Existing same-day draft, receipt recovery, reviewer race and rollback assertions passed.
+- Synthetic schedule RPCs and roles. New triggers on both operational tables require CRITICAL review, catalog and load checks. Publication requires READ COMMITTED. No production or real notification test.
