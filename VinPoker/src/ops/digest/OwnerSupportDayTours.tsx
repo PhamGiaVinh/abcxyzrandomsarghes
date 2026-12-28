@@ -31,7 +31,62 @@ function TourFees({ tour }: { tour: string }) {
   </>;
 }
 
-export default function BotTours({ bot, sources }: { bot: string[]; sources: unknown }) {
+const money = z.number().int().nonnegative().safe().nullable();
+const fees = z.object({
+  tour: z.string().uuid(), revision: z.number().int(), asOf: z.string().datetime({ offset: true }),
+  rake: money, serviceFee: money,
+  orders: z.array(z.object({
+    id: z.string().uuid(), state: z.enum(["verified", "review", "refunded"]),
+    movements: z.array(z.string().uuid()),
+  })),
+});
+const states = { verified: "Đã đối soát", review: "Cần kiểm tra", refunded: "Đã hoàn tiền" };
+type Scope = { club: string; day: string; revision: number };
+
+function BotFees({ club, day, revision, tour, ids }: Scope & { tour: string; ids: string[] }) {
+  const [result, setResult] = useState<z.infer<typeof fees> | "loading" | "failed" | null>(null);
+  async function read() {
+    setResult("loading");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { data, error } = await supabase.rpc("assistant_bot_fees" as never, {
+        p_club: club, p_day: day, p_revision: revision, p_tour: tour,
+      } as never);
+      if (error) throw error;
+      const row = fees.parse(data);
+      const expected = new Set(ids);
+      const movements = row.orders.flatMap(o => o.movements);
+      const hasFees = row.orders.some(o => o.state === "verified");
+      if (row.tour !== tour || row.revision !== revision ||
+          row.orders.some(o => !expected.delete(o.id) ||
+            (o.state === "verified" && !o.movements.length) ||
+            (o.state === "refunded" && o.movements.length < 2)) ||
+          expected.size || new Set(movements).size !== movements.length ||
+          (row.rake !== null) !== hasFees || (row.serviceFee !== null) !== hasFees) {
+        throw Error("Invalid fee evidence");
+      }
+      setResult(row);
+    } catch {
+      setResult("failed");
+    }
+  }
+  return <section>
+    <button type="button" className="py-3 underline" disabled={result === "loading"} onClick={read}>
+      {result === "loading" ? "Đang đối soát…" : "Đối soát phí đăng ký qua bot"}
+    </button>
+    {result === "failed" && <p>Chưa xác minh được phí qua bot. Vui lòng thử lại.</p>}
+    {result && typeof result === "object" && <>
+      <p>Đối soát lúc {result.asOf} · Chỉ tính lượt đã đối soát trong nhóm đăng ký ngày {day}.</p>
+      {result.rake === null ? <p>Chưa có lượt đủ điều kiện tính phí.</p> :
+        <p>Rake qua bot · {result.rake.toLocaleString("vi-VN")} ₫ · Phí dịch vụ · {result.serviceFee?.toLocaleString("vi-VN")} ₫</p>}
+      {result.orders.map(o => <div key={o.id} className="break-all py-1">
+        <p>{states[o.state]} · {o.id}</p>
+        {o.movements.map(id => <p key={id}>Chứng từ · {id}</p>)}
+      </div>)}
+    </>}
+  </section>;
+}
+export default function BotTours({ bot, sources, ...scope }: Scope & { bot: string[]; sources: unknown }) {
   if (!bot.length) return null;
   const parsed = z.record(z.string().uuid(), z.string().uuid()).safeParse(sources);
   if (!parsed.success || Object.keys(parsed.data).length !== bot.length ||
@@ -44,10 +99,11 @@ export default function BotTours({ bot, sources }: { bot: string[]; sources: unk
   }
   return <section className="space-y-2 break-words">
     <h4 className="font-semibold">Đối chiếu giải có đăng ký qua bot</h4>
-    <p>Phí tra cứu theo bản chốt toàn giải, có thể gồm nhiều ngày và mọi kênh. Chưa xác định phần đóng góp riêng của AI.</p>
+    <p>Phí qua bot được đối soát tại thời điểm tra cứu, chưa trừ chi phí. Bản chốt toàn giải gồm mọi kênh và có thể bao gồm nhiều ngày. Hai số này có thể trùng nhau, không cộng gộp.</p>
     {Array.from(groups, ([tour, ids]) => <details key={tour}>
       <summary className="cursor-pointer break-all">Giải {tour} · {ids.length} lượt qua bot</summary>
       {ids.map(id => <p className="break-all" key={id}>Đăng ký {id}</p>)}
+      <BotFees {...scope} tour={tour} ids={ids} />
       <TourFees tour={tour} />
     </details>)}
   </section>;

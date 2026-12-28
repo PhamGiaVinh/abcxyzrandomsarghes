@@ -449,3 +449,31 @@ it.each(["final", "denied", "open", "wrong", "missing"])("reads closed tournamen
   }
   expect(rpc).toHaveBeenLastCalledWith("get_tour_revenue_buy_close_v1", { p_tournament_id: tour });
 });
+
+it.each(["verified", "review", "refunded", "wrong", "duplicate", "missing", "stale"])("checks live bot fee sources · %s", async mode => {
+  render(panel());
+  const tour = crypto.randomUUID();
+  rpc.mockResolvedValueOnce({ data: { ...data, registrations: {
+    ...data.registrations, created: [id], bot: [id], botTours: { [id]: tour },
+  } } });
+  load();
+  fireEvent.click(await screen.findByText(/1 lượt qua bot/));
+  const movement = crypto.randomUUID();
+  const movements = mode === "duplicate" ? [movement, movement] : mode === "missing" ? [] :
+    mode === "refunded" ? [movement, crypto.randomUUID()] : [movement];
+  const excluded = mode === "review" || mode === "refunded";
+  rpc.mockResolvedValueOnce({ data: {
+    tour, revision: mode === "stale" ? 2 : 1, asOf: data.endExclusive,
+    rake: excluded ? null : 0, serviceFee: excluded ? null : 500,
+    orders: [{ id: mode === "wrong" ? tour : id, state: excluded ? mode : "verified", movements }],
+  } });
+  fireEvent.click(screen.getByText("Đối soát phí đăng ký qua bot"));
+  if (excluded) await screen.findByText("Chưa có lượt đủ điều kiện tính phí.");
+  else if (mode === "verified") {
+    await screen.findByText("Rake qua bot · 0 ₫ · Phí dịch vụ · 500 ₫");
+    expect(screen.getByText("Chứng từ · " + movement)).toBeTruthy();
+  } else await screen.findByText(/Chưa xác minh được phí qua bot/);
+  expect(rpc).toHaveBeenLastCalledWith("assistant_bot_fees", {
+    p_club: "a", p_day: day, p_revision: 1, p_tour: tour,
+  });
+});

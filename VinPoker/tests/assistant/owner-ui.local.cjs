@@ -8,6 +8,9 @@ let latest=1; export const supabase={rpc:async(name,p)=>{
 const slotId="12345678-1111-4111-8111-000000000001",start="2024-01-02T10:00:00Z";
 const visit={slot:slotId,club:"a",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
 const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+if(name==="assistant_bot_fees" && p.p_tour===ids[8])return {data:{
+  tour:p.p_tour,revision:p.p_revision,asOf:"2026-12-02T10:00:00Z",rake:20000,serviceFee:5000,
+  orders:ids.slice(0,7).map((id,i)=>({id,state:i?"review":"verified",movements:i?[]:[ids[9]]}))}};
 if(name==="get_tour_revenue_buy_close_v1" && p.p_tournament_id===ids[8]){
   const registrationClosedAt="2026-12-01T15:10:00Z";
   return {data:{status:"final",canExport:true,registrationClosedAt,capturedAt:registrationClosedAt,
@@ -104,6 +107,8 @@ return {data:{day:"2026-12-01",serviceUsage:{accounts:1,rooms:1,rides:0,orders:[
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
       await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();
       await page.getByText(/7 lượt qua bot/).click();
+      await page.getByText("Đối soát phí đăng ký qua bot").click();
+      await page.getByText(/Rake qua bot · 20.000 ₫/).waitFor();
       await page.getByText("Xem phí khi đóng đăng ký").click();
       await page.getByText("Rake toàn giải · 125.000 ₫").waitFor();
       await page.getByText("Đơn đã sử dụng · 1").click();
