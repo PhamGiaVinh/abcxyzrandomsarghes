@@ -65,7 +65,7 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
     p_day: day,
   });
   expect(screen.getByText("Tin trả lời từ kho tri thức")).toBeTruthy();
-  expect(screen.getAllByText("882:1")).toHaveLength(2);
+  expect(screen.getAllByText("882:1",{selector:"li"})).toHaveLength(2);
   expect(screen.getByText(id)).toBeTruthy();
   view.rerender(panel("b"));
   expect(screen.queryByText(id)).toBeNull();
@@ -206,4 +206,21 @@ it("rejects review evidence not linked to negative feedback",async()=>{
   render(panel());
   load();
   await screen.findByRole("alert");
+});
+it("recovers an immutable human verdict without replaying a lost response",async()=>{
+  const answer={event:"882:1",club:"a",locale:"vi",articles:[{id:"hours",version:1,answer:"Fixture hours"}]};
+  rpc.mockResolvedValueOnce({data}).mockResolvedValueOnce({data:{...answer,verdict:null,reviewedAt:null}})
+    .mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({data:{...answer,verdict:"incorrect",reviewedAt:data.generatedAt}});
+  const confirm=vi.spyOn(window,"confirm").mockReturnValue(true);
+  try {
+    render(panel());
+    load();
+    fireEvent.change(await screen.findByRole("combobox"),{target:{value:"882:1"}});
+    await screen.findByText("Fixture hours");
+    fireEvent.click(screen.getByText("Sai thông tin"));
+    fireEvent.click(await screen.findByText("Tải lại kết luận"));
+    await screen.findByText(/Kết luận đã lưu/);
+    expect(rpc).toHaveBeenLastCalledWith("assistant_review_answer",{p_club:"a",p_event:"882:1",p_verdict:null});
+    expect(screen.queryByText("Thiếu thông tin")).toBeNull();
+  } finally {confirm.mockRestore();}
 });

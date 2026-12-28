@@ -630,3 +630,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / FAQ review candidates (base 90dda1e72)
 - Migration 20270129000069, isolated PG17 --schedule exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-3qDvlH. Confirmed late feedback attributed to original cited revision, duplicate citation deduplication, cutoff, and daily schedule regression. New snapshots only.
 - OwnerSupportDay.test.tsx 10 passed including overlapping citations and invalid source denial. tsconfig.assistant-owner.json --noEmit exit 0. Mock UI and synthetic DB. Negative feedback is a review suggestion only. No automatic changes, human verdict, live delivery or browser UAT.
+
+### VP-AI-07 / human source verdict (base 11fd006cd)
+- Migration 20270129000070, isolated PG17 --owner exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-OSPBHi. Owner reads original revision, decision retry, conflicting decision refused, offer and staff denied, unchanged daily report.
+- OwnerSupportDay.test.tsx 11 passed after scoping source-list assertion to exclude new dropdown. Lost response recovered via read. tsconfig.assistant-owner.json --noEmit exit 0. Synthetic DB and mock transport only. Verdict covers content of cited sources per answer. No original customer question stored or relevance score inferred. No production apply.

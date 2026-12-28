@@ -59,6 +59,7 @@ BEGIN
  IF has_table_privilege('authenticated','public.assistant_owner_support_days','SELECT') THEN RAISE EXCEPTION 'table access'; END IF;
 END $$;
 SELECT 'PASS owner-only support snapshot, missing zone, cutoff, backlog, uncertainty and source IDs';
+\i supabase/migrations/20270129000070_assistant_answer_reviews.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
@@ -77,6 +78,18 @@ BEGIN
  r:=public.assistant_owner_support(a,d);
  IF r->'faqReview' IS DISTINCT FROM '[{"article_id":"airport-review","revision":1,"locale":"vi","topic":"transport","events":["889:1","889:2"]}]'::jsonb
  THEN RAISE EXCEPTION 'faq review attribution'; END IF;
+ IF public.assistant_review_answer(a,'889:1',NULL)#>>'{articles,0,version}' IS DISTINCT FROM '1' THEN RAISE EXCEPTION 'wrong revision'; END IF;
+ IF public.assistant_review_answer(a,'889:1','incorrect')->>'verdict' IS DISTINCT FROM 'incorrect'
+ THEN RAISE EXCEPTION 'decision'; END IF;
+ IF public.assistant_review_answer(a,'889:1','incorrect') IS DISTINCT FROM public.assistant_review_answer(a,'889:1',NULL)
+ OR public.assistant_owner_support(a,d) IS DISTINCT FROM r THEN RAISE EXCEPTION 'replay drift'; END IF;
+ BEGIN PERFORM public.assistant_review_answer(a,'889:1','correct'); RAISE EXCEPTION 'overwrite';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ BEGIN PERFORM public.assistant_review_answer(a,'882:2','incorrect'); RAISE EXCEPTION 'offer';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ BEGIN PERFORM public.assistant_review_answer(a,'889:2','incorrect'); RAISE EXCEPTION 'staff';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 SELECT 'PASS late feedback, original FAQ revision, duplicate reference and cutoff';
 ROLLBACK;

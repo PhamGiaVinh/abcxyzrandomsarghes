@@ -1,3 +1,4 @@
+import AnswerReview from "./OwnerSupportDayReview";
 import Inventory from "./OwnerSupportDayInventory";
 import { useState } from "react";
 import { z } from "zod";
@@ -463,6 +464,9 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                 new Set(report.faqReview.flatMap(row => row.events)).size}</p>
             </section>
           )}
+          <AnswerReview key={report.revision} club={club} ids={[...new Set([
+            ...(report.feedback?.unresolved ?? []), ...(report.activity?.answers ?? []),
+          ])]} />
           {report.quality && <section className="space-y-2 border-t border-white/10 pt-3">
             <h3 className="font-semibold">Chất lượng theo ngôn ngữ</h3>
             <p className="text-sm text-emerald-100/80">
