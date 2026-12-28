@@ -20,3 +20,23 @@ CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
  nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
+\i supabase/migrations/20270129000039_assistant_journey_reply_binding.sql
+-- The original ticket is assigned, but bot 111's customer has unlinked.
+-- Reusing the same Telegram address must not revive the old journey.
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid; r uuid:=gen_random_uuid();
+BEGIN
+ SELECT id INTO STRICT t FROM public.assistant_support_cases WHERE decision_key='111:302';
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ PERFORM public.assistant_staff_send(a,t,r,'Old journey reply');
+ RESET ROLE;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+ VALUES(a,'91000000-0000-4000-8000-000000000002',111,81,now());
+ SET LOCAL ROLE service_role;
+ IF public.assistant_claim_staff_reply(a,111) IS DISTINCT FROM '{"state":"suppressed"}'::jsonb
+ OR public.assistant_claim_staff_reply(a,111) IS NOT NULL THEN RAISE EXCEPTION 'stale journey reply'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.assistant_staff_outbox WHERE request_id=r AND state='suppressed' AND finished_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'missing suppression evidence'; END IF;
+END $$;

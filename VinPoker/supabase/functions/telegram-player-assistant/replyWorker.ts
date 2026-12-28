@@ -37,6 +37,7 @@ export function createReplyWorker(
     try {
       const receipt = await bot.api.sendMessage(item.chatId, text, {
         ...(buttons ? { reply_markup: buttons } : {}),
+        protect_content: true,
         link_preview_options: { is_disabled: true },
       });
       if (

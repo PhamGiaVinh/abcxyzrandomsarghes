@@ -81,6 +81,7 @@ Deno.test("outbox stores references only and dispatches current plain text", asy
   ) throw Error("receipt");
   if (
     sends.length !== 1 || !JSON.stringify(sends).includes("Current") ||
+    !JSON.stringify(sends).includes('"protect_content":true') ||
     !JSON.stringify(sends).includes("front desk")
   ) throw Error("wrong reply");
 });
@@ -110,6 +111,7 @@ Deno.test("staff reply uses plain text and its own receipt, never retries uncert
     if (
       result !== (outcome === "ok" ? "accepted" : "unknown") ||
       sends.length !== 1 || !payload.includes("Staff <reply>") ||
+      !payload.includes('"protect_content":true') ||
       payload.includes("parse_mode") ||
       calls[1].path !== "/rest/v1/rpc/assistant_finish_staff_reply" ||
       calls[1].p_attempt !== "staff-token" ||

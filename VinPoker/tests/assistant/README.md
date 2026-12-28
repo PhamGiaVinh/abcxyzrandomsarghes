@@ -409,3 +409,13 @@ one staff reply. The local auth.uid fixture reads PostgREST JWT claims.
 Evidence on this machine: %LOCALAPPDATA%/Temp/vp-ai-00-WtebnT (passed).
 Earlier wDOTaM stopped at inbox 403 with the SQL-only identity fixture.
 No live Telegram delivery, browser UAT, or production changes.
+
+VP-AI-05 follow-up from 95101e9f7, migration 20270129000039.
+D:/wt/vp-ai-deno-cache/vp-ai-00-AVQbt3 reproduced a stale staff reply claim
+after unlink and reassignment of the Telegram address to a different player.
+M1R223 in the same directory passed --journey-help-http with suppression,
+no retry, and the active private journey delivery path. replyWorker_test.ts
+passed 6/6 after two missing protect_content checks failed before the fix.
+Claim-time validation cannot withdraw an already dispatched message. A ticket
+with a revoked journey requires closure and fresh intake for new private work.
+Local evidence only. No production migration or Telegram traffic.

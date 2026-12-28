@@ -20,8 +20,10 @@ let text = "", seq = 500;
 bot.api.config.use((_prev, method, payload) => {
   const p = JSON.parse(JSON.stringify(payload));
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
-  if (method === "sendMessage" && p.chat_id !== 81) {
-    throw Error("wrong chat");
+  if (
+    method === "sendMessage" && (p.chat_id !== 81 || p.protect_content !== true)
+  ) {
+    throw Error("wrong chat or unprotected content");
   }
   if (p.text) text = p.text;
   return Promise.resolve({
