@@ -176,6 +176,9 @@ if (Deno.args[0] === "--ticket") {
     ["hold", "Cần thu ngân kiểm tra. Không chuyển thêm tiền."],
     ["refunded", "Đã hoàn tiền."],
     ["waiting", "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm."],
+    ["service", "Đã xác nhận đăng ký.\nBàn 8 · Ghế 4"],
+    ["service-moved", "Đã xác nhận đăng ký.\nBàn 8 · Ghế 6"],
+    ["revoked", "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký."],
     ["original", "Đã xác nhận đăng ký.\nBàn 7 · Ghế 4"],
     [
       "excess",
@@ -339,11 +342,35 @@ if (Deno.args[0] === "--request-room" || Deno.args[0] === "--review-room") {
   console.log(order);
   Deno.exit(0);
 }
+if (Deno.args[0] === "--stale-confirm") {
+  const callback = JSON.parse(Deno.args[1]);
+  const id = callback.callback_query.data.slice("food_ok:".length);
+  await send(906, callback);
+  if (text !== "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.\n/food " + id) {
+    throw Error("stale confirmation disclosed order");
+  }
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--service-status") {
+  const [, id, state, update] = Deno.args;
+  await send(Number(update), {
+    message: { ...message, message_id: Number(update), text: "/food " + id },
+  });
+  if (state === "revoked") {
+    if (text !== "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.") {
+      throw Error("private food after unlink");
+    }
+  } else if (!text.includes("Đã thanh toán") ||
+    !text.includes("Liên hệ nhân viên để xác minh vị trí.") ||
+    /Ghế|Bàn/.test(text)) throw Error("unsafe delivery location");
+  Deno.exit(0);
+}
 const closed = Deno.args[0] === "--closed";
 let quote = Deno.args[1];
 if (!closed) {
-  await send(1, { message });
-  if (!text.includes("Tea") || !text.includes("Ghế 4") || rows.length !== 2) {
+  const pending = Deno.args[1] === "--pending-food";
+  await send(pending ? 41 : 1, { message });
+  if (!text.includes("Tea") || !text.includes(pending ? "Ghế 6" : "Ghế 4") || rows.length !== 2) {
     throw Error("menu");
   }
   const cancel = Deno.args[1] === "--cancel";
@@ -356,7 +383,7 @@ if (!closed) {
         data: rows[i][j].callback_data,
         message: {
           ...message,
-          message_id: cancel ? 19 : joint ? 21 : 10,
+          message_id: pending ? 42 : cancel ? 19 : joint ? 21 : 10,
           text,
           from: { id: 111, is_bot: true },
           reply_markup: { inline_keyboard: rows },
@@ -364,13 +391,17 @@ if (!closed) {
       },
     };
   }
-  await send(2, click(0, 1));
-  await send(3, click(0, 1));
-  await send(4, click(1, 0));
+  await send(pending ? 42 : 2, click(0, 1));
+  await send(pending ? 43 : 3, click(0, 1));
+  await send(pending ? 44 : 4, click(1, 0));
   const confirm = click(0, 0);
   quote = confirm.callback_query.data.slice("food_ok:".length);
   if (!text.includes("40,000 VND") || !text.includes("/food " + quote)) {
     throw Error("quote");
+  }
+  if (pending) {
+    console.log(JSON.stringify(confirm));
+    Deno.exit(0);
   }
   if (joint) {
     await send(30, {

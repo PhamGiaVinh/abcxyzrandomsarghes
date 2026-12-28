@@ -945,3 +945,9 @@ The archived tournaments_ops_status_check excludes scheduled. Migration 115 and 
 - Deno frozen check localFood.ts and schedule_test.ts + calendar_test.ts, 40 passed including rejected live/active and six languages.
 - PostgreSQL 17 / PostgREST / Deno, synthetic data and intercepted Telegram. Both trips ask for tomorrow in Vietnamese, require an approved Main TEST at 16:30 Asia/Ho_Chi_Minh in registering state and an accepted reply before /register. --trip-http PASS vp-ai-00-koDqw3 and --trip-loss-http PASS vp-ai-00-a7VBqE under D:/wt/vp-ai-deno-cache.
 - --archived-schema exit 0 (vp-ai-00-EHGjEC). Separate from HTTP fixture which supplies column SELECT for service_role. Verify deployed privileges before rollout. No live messaging, UAT or production changes.
+
+### VP-AI-05 / 04 — acceptance journey 2 (base 227daecd5)
+Deno frozen check localFood.ts and --service-http PASS. Isolated evidence D:/wt/vp-ai-deno-cache/vp-ai-00-0NvtrL. PostgreSQL 17, PostgREST, Telegram webhook with intercepted outgoing requests.
+- Same linked registration VINREGWAIT0001 throughout. 400000 then 600000 VND, pending paid answer explicitly says no additional payment. Table 8 seat 4, two concurrent confirmations with lost responses, one 40000 VND order for two teas. Kitchen review as authenticated club owner changes from current to review after moving to seat 6 in the same session. Telegram ticket reflects seat 6 and the old food order withholds coordinates.
+- Quote again at seat 6, unlink as the linked actor, verify protected ticket and food lookups return only fallback text. Replay actual pending button before expiry. Quote remains uncommitted, original order count and kitchen review preserved.
+- Synthetic payment, floor transitions, F&B writer and payment status. No actual kitchen transport, staff-only account, external Telegram, device UAT or production writes. This checks persisted kitchen work, not downstream delivery count.

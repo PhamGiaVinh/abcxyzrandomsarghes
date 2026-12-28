@@ -162,6 +162,45 @@ export async function httpFixture(
           FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
         check("--ticket", "VINREGWAIT0001", "waiting", "899");
         await web?.("VINREGWAIT0001", "paid_waiting_seat", 1000000, 0);
+        if (ticketMode === "service") {
+          const ref = "VINREGWAIT0001";
+          sql(String.raw`\i tests/assistant/service-seat.pg17.sql`);
+          check("--ticket", ref, "service", "901");
+          const quote = check(ref);
+          if (!/^[a-f0-9-]{36}$/.test(quote)) throw Error("service quote");
+          const kitchen = () => sql(`
+            SELECT set_config('request.jwt.claim.sub',owner_id::text,false) FROM public.clubs
+              WHERE id='92000000-0000-4000-8000-000000000001';
+            SELECT o.club_id, o.id AS oid
+            FROM public.fnb_orders o JOIN public.assistant_fnb_quotes q ON q.order_id=o.id
+            JOIN public.tournament_registrations r ON r.id=q.registration_id AND r.club_id=o.club_id
+            WHERE r.reference_code='VINREGWAIT0001' AND q.id='${quote}' AND o.guest_seat=4
+              AND o.subtotal_vnd=40000 AND (SELECT count(*) FROM public.fnb_orders)=1
+              AND (SELECT sum(qty) FROM public.fnb_order_items WHERE order_id=o.id)=2 \\gset
+            SET ROLE authenticated;
+            SELECT public.assistant_kitchen_review(:'club_id',ARRAY[:'oid'::uuid])->>:'oid';`).trim().split(/\s+/).at(-1);
+          sql("UPDATE public.fnb_orders SET status='paid' WHERE client_request_id='assistant:" + quote + "'");
+          if (kitchen() !== "current") throw Error("kitchen before move");
+          sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
+          check("--ticket", ref, "service-moved", "902");
+          check("--service-status", quote, "moved", "903");
+          if (kitchen() !== "review") throw Error("kitchen after move");
+          const pending = check(ref, "--pending-food");
+          const pendingId = JSON.parse(pending).callback_query.data.slice("food_ok:".length);
+          if (pendingId === quote || !/^[a-f0-9-]{36}$/.test(pendingId)) throw Error("distinct quote");
+          const unlinked = sql(`SELECT set_config('request.jwt.claim.sub',actor::text,false),club_id,id
+            FROM public.assistant_links WHERE bot=111 AND chat=81 AND revoked_at IS NULL \\gset
+            SET ROLE authenticated;
+            SELECT public.assistant_unlink(:'club_id',:'id');`).trim();
+          if (unlinked !== "t") throw Error("unlink failed");
+          check("--ticket", ref, "revoked", "904");
+          check("--service-status", quote, "revoked", "905");
+          check("--stale-confirm", pending);
+          if (sql(`SELECT count(*) FROM public.assistant_fnb_quotes WHERE id='${pendingId}' AND order_id IS NULL AND expires_at>now()`).trim() !== "1") throw Error("stale quote committed or expired");
+          if (kitchen() !== "review") throw Error("lost kitchen review");
+          console.log("PASS same ticket partial to paid waiting, seat, duplicate food confirmation, move, kitchen review and unlink");
+          return;
+        }
         await web?.(food, "confirmed", 1000000, null);
         ticket("original", 901);
         sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
