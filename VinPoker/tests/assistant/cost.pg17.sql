@@ -41,5 +41,15 @@ BEGIN
  v:=public.assistant_cost_report(a,d);
  IF v#>>'{monthToDate,0,overruns}' IS DISTINCT FROM '1' OR v#>>'{monthToDate,0,actual_micros}' IS DISTINCT FROM '95'
  OR v#>>'{monthToDate,1,requests,0}' IS DISTINCT FROM x::text THEN RAISE EXCEPTION 'report'; END IF;
+ IF jsonb_array_length(v->'monthToDate') IS DISTINCT FROM 2
+ OR v#>'{monthToDate,0,requests}' IS DISTINCT FROM jsonb_build_array(y)
+ OR v#>'{monthToDate,1,requests}' IS DISTINCT FROM jsonb_build_array(x)
+ OR (SELECT sum((row->>'actual_micros')::numeric) FROM jsonb_array_elements(v->'monthToDate') row) IS DISTINCT FROM 105
+ OR EXISTS(SELECT FROM jsonb_array_elements(v->'monthToDate') row
+ WHERE (row @> '{"calls":1,"settled":1,"held_micros":"0"}') IS NOT TRUE)
+ THEN RAISE EXCEPTION 'cost evidence reconciliation'; END IF;
+ IF public.assistant_cost_report(a,d-1)->'monthToDate' IS DISTINCT FROM '[]'::jsonb
+ OR public.assistant_cost_report(a,(date_trunc('month',d)+interval '1 month')::date)->'monthToDate' IS DISTINCT FROM '[]'::jsonb
+ THEN RAISE EXCEPTION 'cost outside month or day'; END IF;
 END $$;
 SELECT 'PASS caps, reservation, unknown cost, settlement, overrun and scoped evidence';

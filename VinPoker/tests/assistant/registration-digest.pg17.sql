@@ -5,7 +5,7 @@
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; u uuid:='91000000-0000-4000-8000-000000000001';
  t uuid:='93000000-0000-4000-8000-000000000001'; d date:=current_date-10;
- lo timestamptz; first_id uuid:=gen_random_uuid(); second_id uuid:=gen_random_uuid(); link uuid; summary jsonb;
+ lo timestamptz; first_id uuid:=gen_random_uuid(); second_id uuid:=gen_random_uuid(); link uuid; summary jsonb; movement uuid;
 BEGIN
  SELECT (d+time '06:00') AT TIME ZONE timezone INTO STRICT lo FROM public.club_settings WHERE club_id=a;
  SELECT id INTO STRICT link FROM public.assistant_links WHERE club_id=a;
@@ -19,6 +19,7 @@ BEGIN
  INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,bank_transaction_id,direction,method,purpose,amount,applied_amount,actor_id,idempotency_key,created_at)
  VALUES(a,t,second_id,second_id,'in','bank','buyin',120,100,u,'digest1',lo+interval '3 hours'),
  (a,t,first_id,first_id,'in','bank','buyin',100,100,u,'digest2',lo+interval '1 day');
+ SELECT id INTO STRICT movement FROM public.cashier_buyin_movements WHERE club_id=a AND registration_id=second_id;
  SET LOCAL ROLE authenticated;
  summary:=public.assistant_owner_support(a,d)->'registrations';
  IF summary->'created' IS DISTINCT FROM jsonb_build_array(first_id,second_id)
@@ -26,7 +27,7 @@ BEGIN
  OR summary->'bot' IS DISTINCT FROM jsonb_build_array(second_id)
  OR summary->'paid' IS DISTINCT FROM jsonb_build_array(second_id)
  OR summary->'reentries' IS DISTINCT FROM jsonb_build_array(second_id)
- OR jsonb_array_length(summary->'movements') IS DISTINCT FROM 1
+ OR summary->'movements' IS DISTINCT FROM jsonb_build_array(movement)
  THEN RAISE EXCEPTION 'registration attribution'; END IF;
 END $$;
 SELECT 'PASS two registrations, one player, one bot reentry, settled and late receipts';
@@ -34,7 +35,7 @@ SELECT 'PASS two registrations, one player, one bot reentry, settled and late re
 \i supabase/migrations/20270129000028_assistant_booking_digest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-11;
- lo timestamptz; link uuid; summary jsonb; room uuid:=gen_random_uuid(); ride uuid:=gen_random_uuid();
+ lo timestamptz; link uuid; summary jsonb; movement uuid; room uuid:=gen_random_uuid(); ride uuid:=gen_random_uuid();
  failed uuid:=gen_random_uuid(); j uuid:=gen_random_uuid(); payload jsonb;
 BEGIN
  SELECT (d+time '06:00') AT TIME ZONE timezone INTO STRICT lo FROM public.club_settings WHERE club_id=a;

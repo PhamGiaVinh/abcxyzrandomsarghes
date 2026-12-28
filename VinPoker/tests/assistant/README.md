@@ -712,3 +712,9 @@ Run node tests/assistant/run-local.mjs --recovery with local PG17. Evidence vp-a
 - T351–358 ride, T359–366 one night, T367–374 two nights, T375–382 one night and ride, T383–390 two nights and ride. Each case creates fresh inventory and a fresh quote.
 - In each group, first four confirm first and last four cancel first. In order, client exits before commit, committed response discarded, concurrent duplicate, concurrent opposite action. Concurrent cases check pg_blocking_pids before releasing the first transaction. Disconnect checks pending status and zero reservations before retry.
 - Every case verifies final status, identical replay, journey ID and each stock count. Confirmations also match order IDs, contents and total against the quote and fixture prices.
+
+### T391–T430 owner reconciliation evidence (partial acceptance)
+PG17 --owner vp-ai-00-3e4pqd. owner-boundaries.pg17.sql checks five synthetic windows with eight assertions each. T391–398 Vietnam, T399–406 Nepal, T407–414 Kiritimati, T415–422 New York spring, T423–430 New York fall. Per window check UTC endpoints, unique private peers, answer cutoff, language latency and resolution, invitations by sent time, CSAT by vote time, next day attribution and immutable report after late data.
+- --cost vp-ai-00-EpTmj8 checks caps, overrun, per-request sources, settled sum, released holds, prior day and next month.
+- --registration-digest vp-ai-00-4GJu3f verifies one player with two registrations, bot reentry, exact movement ID, excluded late payment, booking source IDs and prior snapshot preservation.
+- Open acceptance items include group post versus private recipient reporting, V1/V2 interoperability and explicit correction revisions. Boundary assertion count alone does not close this group.
