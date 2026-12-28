@@ -87,7 +87,7 @@ export function DailyScheduleScreen() {
       ) : (
         <Card className="p-8 flex flex-col items-center text-center gap-2 border-border">
           <CalendarX2 className="w-8 h-8 text-muted-foreground" />
-          <div className="text-sm font-bold text-foreground">{t("dealer.day.noShifts", "Không có ca trong ngày này")}</div>
+          <div className="text-sm font-bold text-foreground">{t("dealer.day.noShifts", "Chưa xếp ca cho ngày này")}</div>
         </Card>
       )}
     </div>

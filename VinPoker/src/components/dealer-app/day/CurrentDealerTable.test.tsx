@@ -32,6 +32,7 @@ it("shows the current table independently of schedule and hides it on other days
   api.rpc.mockResolvedValue({ data: 7, error: null });
   view();
   expect(await screen.findByText("Bàn 7")).toBeVisible();
+  expect(screen.getByText("Chưa xếp ca cho ngày này")).toBeVisible();
   expect(api.rpc).toHaveBeenCalledWith("get_my_current_dealer_table_v1", { p_club_id: "club", p_dealer_id: "first" });
   fireEvent.click(screen.getByText("Ngày mai"));
   expect(screen.queryByText("Bàn 7")).toBeNull();
