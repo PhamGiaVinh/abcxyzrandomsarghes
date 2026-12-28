@@ -742,3 +742,6 @@ Customer runtime dispatchPrivateOne(batch) uses migration 85 claim and finish RP
 
 ### Private campaign approval UI
 Campaign history exposes a separate preview for approved text-only Telegram posts when VITE_ASSISTANT_PRIVATE_BOT_IDS maps the club UUID to a numeric customer bot ID. Owner access is enforced by RPC. Displays body, proposed schedule and frozen audience count, requires explicit approval and reads recipient history in pages of 50. CampaignReview 8 Vitest passes and tsconfig.assistant-marketing passed. Local component bundle and mocked Chromium 390/820/1440 evidence vp-private-CrjMC5. No full build, integrated browser session, active scheduler, real dispatch or reply attribution verified.
+
+### Private schedule polling
+Migration 86. PG17 --campaign vp-ai-00-cT0uWT validates the half-open 24h send window, club bot, separate approval, withdrawal and queue exhaustion. Deno privateSender_test.ts 12 passed, customerRuntime.ts type checked. Dedicated worker calls runtime.runPrivateSchedule(signal) once after both flags are enabled. Abort stops polling. Storage failures propagate to the supervisor and must never trigger replay of a previous attempt. No live worker started. End-to-end provider delivery, multi-worker pacing and inbound response attribution remain unverified.

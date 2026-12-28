@@ -1,4 +1,4 @@
-import { createPrivateSender } from "./privateSender.ts";
+import { createPrivateSender, pollPrivateSchedule } from "./privateSender.ts";
 import { createServerWebhook } from "./serverWebhook.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createClubTransport } from "./clubTransport.ts";
@@ -18,6 +18,15 @@ export function createCustomerRuntime(
   const request = createClubTransport(origin, token);
   const handle = createServerWebhook(config, request);
   const worker = createReplyWorker(config.bot, config.clubId, request);
+  const campaignsOn = () =>
+    enabled() === true && privateCampaignsEnabled?.() === true;
+  const dispatch = createPrivateSender(
+    config.bot,
+    config.clubId,
+    request,
+    campaignsOn,
+  );
+  let running = false;
   return {
     webhook(req: Request) {
       if (enabled() !== true) {
@@ -25,12 +34,22 @@ export function createCustomerRuntime(
       }
       return handle(req);
     },
-    dispatchPrivateOne: createPrivateSender(
-      config.bot,
-      config.clubId,
-      request,
-      () => enabled() === true && privateCampaignsEnabled?.() === true,
-    ),
+    dispatchPrivateOne: (batch: string) => dispatch(batch),
+    async runPrivateSchedule(signal: AbortSignal) {
+      if (running) throw Error("private schedule already running");
+      running = true;
+      try {
+        const poll = createPrivateSender(
+          config.bot,
+          config.clubId,
+          request,
+          () => !signal.aborted && campaignsOn(),
+        );
+        await pollPrivateSchedule(poll, signal);
+      } finally {
+        running = false;
+      }
+    },
     async dispatchStaffOne() {
       if (enabled() !== true) return "disabled";
       return await worker.dispatchStaffOne();

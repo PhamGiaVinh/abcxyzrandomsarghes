@@ -1,11 +1,12 @@
 \i supabase/migrations/20270129000011_assistant_identity.sql
 \i supabase/migrations/20270129000084_assistant_marketing_choices.sql
 \i supabase/migrations/20270129000085_assistant_private_recipients.sql
+\i supabase/migrations/20270129000086_assistant_private_schedule.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
- rev uuid; x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid(); preview jsonb; bid uuid; job jsonb; token uuid;
+ rev uuid; x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid(); preview jsonb; bid uuid; job jsonb; token uuid; due timestamptz;
 BEGIN
  SELECT id INTO STRICT rev FROM public.assistant_campaign_reviews WHERE post_id=current_setting('test.post')::uuid AND approved_at IS NOT NULL;
  INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,confirmed_at) VALUES(x,a,u,411,81,now()),(y,a,v,411,82,now());
@@ -20,18 +21,27 @@ BEGIN
  bid:=(preview->>'batch')::uuid;
  IF preview->>'recipients' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'audience'; END IF;
  SET LOCAL ROLE service_role;
- IF public.assistant_private_claim(a,bid,411) IS NOT NULL THEN RAISE EXCEPTION 'unapproved'; END IF;
+ IF public.assistant_private_claim_due(a,411) IS NOT NULL THEN RAISE EXCEPTION 'unapproved'; END IF;
  SET LOCAL ROLE authenticated;
  IF NOT public.assistant_private_approve(a,bid) THEN RAISE EXCEPTION 'approval'; END IF;
  PERFORM public.assistant_marketing_choice(a,x,1,false);
  SET LOCAL ROLE service_role;
+ RESET ROLE;
+ SELECT send_at INTO STRICT due FROM public.assistant_campaign_reviews WHERE id=rev;
+ IF EXISTS(SELECT FROM public.assistant_private_due(a,411,due-interval '1 microsecond'))
+ OR EXISTS(SELECT FROM public.assistant_private_due(a,411,due+interval '24 hours'))
+ OR NOT EXISTS(SELECT FROM public.assistant_private_due(a,411,due) t WHERE t=bid)
+ OR NOT EXISTS(SELECT FROM public.assistant_private_due(a,411,due+interval '24 hours'-interval '1 microsecond') t WHERE t=bid)
+ THEN RAISE EXCEPTION 'schedule boundaries'; END IF;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_private_claim_due(a,412) IS NOT NULL THEN RAISE EXCEPTION 'wrong bot'; END IF;
  FOR i IN 1..2 LOOP
-   job:=public.assistant_private_claim(a,bid,411);
+   job:=public.assistant_private_claim_due(a,411);
    IF job->>'suppressed'='true' THEN CONTINUE; END IF;
    IF job->>'chat' IS DISTINCT FROM '82' OR job->>'body' IS DISTINCT FROM 'final' THEN RAISE EXCEPTION 'wrong recipient %',job; END IF;
    token:=(job->>'attempt')::uuid;
  END LOOP;
- IF token IS NULL OR public.assistant_private_claim(a,bid,411) IS NOT NULL THEN RAISE EXCEPTION 'repeat'; END IF;
+ IF token IS NULL OR public.assistant_private_claim_due(a,411) IS NOT NULL OR public.assistant_private_claim(a,bid,411) IS NOT NULL THEN RAISE EXCEPTION 'repeat'; END IF;
  FOREACH job IN ARRAY ARRAY['"failed"'::jsonb,'"unknown"'::jsonb] LOOP
    BEGIN
      IF NOT public.assistant_private_finish(a,token,job#>>'{}',NULL) OR public.assistant_private_claim(a,bid,411) IS NOT NULL

@@ -1,4 +1,4 @@
-import { createPrivateSender } from "./privateSender.ts";
+import { createPrivateSender, pollPrivateSchedule } from "./privateSender.ts";
 import { Bot } from "grammy";
 
 function fixture(outcome: string) {
@@ -44,8 +44,14 @@ function fixture(outcome: string) {
   const send = createPrivateSender(bot, club, (path, init) => {
     const args = JSON.parse(String(init.body));
     if (args.p_club !== club) throw Error();
-    if (path.endsWith("/assistant_private_claim")) {
-      if (args.p_bot !== 117 || args.p_batch !== batch) throw Error();
+    if (
+      path.endsWith("/assistant_private_claim") ||
+      path.endsWith("/assistant_private_claim_due")
+    ) {
+      if (
+        args.p_bot !== 117 ||
+        args.p_batch !== (outcome === "due" ? undefined : batch)
+      ) throw Error();
       claimed++;
       return Promise.resolve(
         Response.json(
@@ -69,7 +75,10 @@ function fixture(outcome: string) {
     finish = args.p_state;
     return Promise.resolve(Response.json(outcome !== "storage"));
   }, () => outcome !== "off" && !(outcome === "stop" && claimed > 0));
-  return { run: () => send(batch), check: () => ({ sent, claimed, finish }) };
+  return {
+    run: () => outcome === "due" ? send() : send(batch),
+    check: () => ({ sent, claimed, finish }),
+  };
 }
 for (
   const [mode, expected] of Object.entries({
@@ -77,6 +86,7 @@ for (
     withdrawn: "suppressed",
     stop: "failed",
     ok: "accepted",
+    due: "accepted",
     denied: "failed",
     wrong: "unknown",
     timeout: "unknown",
@@ -98,7 +108,7 @@ for (
       finish !==
         (mode === "storage"
           ? "accepted"
-          : ["stop", "ok", "denied", "wrong", "timeout"].includes(mode)
+          : ["stop", "ok", "due", "denied", "wrong", "timeout"].includes(mode)
           ? expected
           : "")
     ) {
@@ -106,3 +116,36 @@ for (
     }
   });
 }
+Deno.test("schedule spaces consecutive claims and exits on disable", async () => {
+  const states = [
+    "accepted",
+    "suppressed",
+    "empty",
+    "failed",
+    "unknown",
+    "disabled",
+  ];
+  const delays: number[] = [];
+  await pollPrivateSchedule(
+    async () => states.shift()!,
+    new AbortController().signal,
+    async (ms) => {
+      delays.push(ms);
+    },
+  );
+  if (states.length || delays.join() !== "1000,1000,30000,60000,60000") {
+    throw Error("schedule cadence");
+  }
+});
+Deno.test("schedule abort interrupts idle wait", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const done = pollPrivateSchedule(async () => {
+    calls++;
+    return "empty";
+  }, controller.signal);
+  await Promise.resolve();
+  controller.abort();
+  await done;
+  if (calls !== 1) throw Error("unexpected poll");
+});

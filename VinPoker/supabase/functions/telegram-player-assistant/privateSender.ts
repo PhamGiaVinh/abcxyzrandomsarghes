@@ -11,7 +11,10 @@ export function createPrivateSender(
   request: (path: string, init: RequestInit) => Promise<Response>,
   enabled: () => boolean,
 ) {
-  async function rpc(name: "claim" | "finish", args: Record<string, unknown>) {
+  async function rpc(
+    name: "claim" | "claim_due" | "finish",
+    args: Record<string, unknown>,
+  ) {
     try {
       const response = await request("/rest/v1/rpc/assistant_private_" + name, {
         method: "POST",
@@ -25,13 +28,16 @@ export function createPrivateSender(
     }
     throw Error("private campaign storage unavailable");
   }
-  return async function dispatchPrivateOne(batch: string) {
+  return async function dispatchPrivateOne(batch?: string) {
     if (!enabled()) return "disabled";
     if (
-      !uuid.test(batch) || !uuid.test(club) || !bot.isInited() ||
+      (batch !== undefined && !uuid.test(batch)) || !uuid.test(club) ||
+      !bot.isInited() ||
       !positive(bot.botInfo.id)
     ) throw Error("invalid campaign binding");
-    const job = await rpc("claim", { p_bot: bot.botInfo.id, p_batch: batch });
+    const job = batch === undefined
+      ? await rpc("claim_due", { p_bot: bot.botInfo.id })
+      : await rpc("claim", { p_bot: bot.botInfo.id, p_batch: batch });
     if (job === null) return "empty";
     if (job?.suppressed === true) return "suppressed";
     if (
@@ -77,4 +83,33 @@ export function createPrivateSender(
     ) throw Error("private campaign outcome unconfirmed");
     return state;
   };
+}
+
+// Run only in a dedicated long-lived worker. A claim is never retried by ID.
+export async function pollPrivateSchedule(
+  poll: () => Promise<string>,
+  signal: AbortSignal,
+  wait = (ms: number) =>
+    new Promise<void>((resolve) => {
+      function done() {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", done);
+        resolve();
+      }
+      const timer = setTimeout(done, ms);
+      signal.addEventListener("abort", done, { once: true });
+      if (signal.aborted) done();
+    }),
+) {
+  while (!signal.aborted) {
+    const result = await poll();
+    if (signal.aborted || result === "disabled") return;
+    await wait(
+      result === "empty"
+        ? 30000
+        : result === "failed" || result === "unknown"
+        ? 60000
+        : 1000,
+    );
+  }
 }
