@@ -160,9 +160,9 @@ export async function httpFixture(
       const day=sql("SELECT ((clock_timestamp() AT TIME ZONE 'Asia/Ho_Chi_Minh')-interval '6 hours')::date").trim();
       const result=runWebhook(day);
       if(result.status!==0) throw Error((result.stderr||"cost fixture failed").replaceAll(token,"[hidden]").replaceAll(player,"[hidden]"));
-      if(sql("SELECT count(*),sum(actual),sum(reserved) FILTER(WHERE actual IS NULL) FROM public.assistant_model_calls").trim()!=="2|10|90")
+      if(sql("SELECT count(*),count(*) FILTER(WHERE actual=0),count(*) FILTER(WHERE actual=10),sum(actual),sum(reserved) FILTER(WHERE actual IS NULL) FROM public.assistant_model_calls").trim()!=="5|1|3|30|70")
         throw Error("unexpected cost ledger");
-      console.log("PASS concurrent model reservations, replay, unknown usage and owner evidence via PostgREST");
+      console.log("PASS concurrent model reservations, replay, four shutdown stages, unknown usage and owner evidence via PostgREST");
       return;
     }
     if(tripHelp){

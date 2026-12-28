@@ -1735,3 +1735,15 @@ selection. Wrong model, missing or inconsistent token counts keep the hold.
 Deno cached frozen budgetSelector, localSelector, serverWebhook and
 customerRuntime suites passed 22/22 with simulated dependencies. No live
 inference, database or billing claim.
+
+### VP-AI-07 — Reconcile shutdown stages through the owner RPC
+Parent 0ef30896f. Isolated PostgreSQL 17 + PostgREST, run-local.mjs
+--cost-http passed in D:/wt/vp-ai-deno-cache/vp-ai-00-E9n3YP. Deno check
+--frozen localCost.ts passed. After the concurrent winner and denied retries,
+read the owner cost report after each shutdown. Before reserve no new row,
+after reserve one zero settlement, during inference and during settlement
+one 10 micro-USD charge each. No stopped selection returned. Missing usage
+retained the last 70 of 100. Five distinct requests, four settled, total
+30 actual and 70 held matched independent SQL counts and sums. Synthetic
+tariff, local test identities and simulated inference. No provider billing,
+live model or production UAT.

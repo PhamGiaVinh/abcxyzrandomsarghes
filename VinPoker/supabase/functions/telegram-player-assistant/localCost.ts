@@ -29,14 +29,20 @@ for (const dept of ["club", "concierge"]) {
   if (cap.monthlyMicros !== 100 || cap.revision !== 1) throw Error("cap");
 }
 const dispatched: string[] = [];
-async function select(key: string, maxMicros: number, missing = false) {
+async function select(key: string, maxMicros: number, missing = false, stop = "") {
+  let active = stop !== "before";
   const choose = budgetSelector(
     club,
     key,
     { model: "fake", maxMicros, promptNano: 1000, completionNano: 2000 },
-    transport,
+    async (path, init) => {
+      const receipt = await transport(path, init);
+      if (stop && path.endsWith("/assistant_" + stop + "_model")) active = false;
+      return receipt;
+    },
     () => {
       dispatched.push(key);
+      if (stop === "inference") active = false;
       return Promise.resolve(Response.json({
         model: "fake",
         usage: missing
@@ -48,6 +54,7 @@ async function select(key: string, maxMicros: number, missing = false) {
         }],
       }));
     },
+    () => active,
   );
   return await choose({
     text: "bus",
@@ -70,8 +77,19 @@ const replay = await Promise.allSettled([
 if (
   replay.some((x) => x.status !== "rejected") || Number(dispatched.length) !== 1
 ) throw Error("replay or cap");
-const unknown = await Promise.allSettled([select("10:4", 90, true)]);
-if (unknown[0].status !== "rejected" || dispatched[1] !== "10:4") {
+for (const [index, stop] of ["before", "reserve", "inference", "settle"].entries()) {
+  const key = "10:" + (5 + index);
+  const rejected = await select(key, 30, false, stop).then(() => false, () => true);
+  if (!rejected || dispatched.includes(key) !== (index >= 2)) throw Error("shutdown " + stop);
+  const snapshot = await report("cost_report", { p_day: Deno.args[0] });
+  const [row] = snapshot.monthToDate;
+  if (row.calls !== index + 1 || row.settled !== row.calls ||
+    row.actual_micros !== String(10 * Math.max(1, index)) || row.held_micros !== "0") {
+    throw Error("shutdown cost " + stop);
+  }
+}
+const unknown = await Promise.allSettled([select("10:4", 70, true)]);
+if (unknown[0].status !== "rejected" || dispatched[3] !== "10:4") {
   throw Error("unknown cost");
 }
 const data = await report("cost_report", { p_day: Deno.args[0] });
@@ -79,7 +97,7 @@ const [r] = data.monthToDate;
 if (
   data.club !== club || data.monthToDate.length !== 1 ||
   r.dept !== "concierge" || r.model !== "fake" ||
-  r.actual_micros !== "10" || r.held_micros !== "90" || r.settled !== 1 ||
-  r.calls !== 2 ||
-  new Set(r.requests).size !== 2
+  r.actual_micros !== "30" || r.held_micros !== "70" || r.settled !== 4 ||
+  r.calls !== 5 ||
+  new Set(r.requests).size !== 5
 ) throw Error("report reconciliation");
