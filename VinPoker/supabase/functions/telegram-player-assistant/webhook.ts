@@ -30,6 +30,7 @@ type Config = {
     parent: number,
     reply: number,
   ) => Promise<void>;
+  feedbackEnabled?: () => boolean;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
   ticketEnabled?: () => boolean;
   pairEnabled?: () => boolean;
@@ -71,6 +72,7 @@ export function createCustomerWebhook(config: Config) {
   bot.on("callback_query:data", async (ctx) => {
     const q = ctx.callbackQuery, m = q.message;
     if (
+      config.feedbackEnabled?.() === false ||
       !config.feedback || !m || m.chat.type !== "private" ||
       m.from?.id !== ctx.me.id || q.from.is_bot !== false ||
       q.from.id !== m.chat.id || !Number.isSafeInteger(m.chat.id) ||
@@ -83,6 +85,7 @@ export function createCustomerWebhook(config: Config) {
       q.data.slice(12),
     );
     try {
+      if (config.feedbackEnabled?.() === false) return;
       await ctx.answerCallbackQuery({
         text: feedbackAck(language(q.from.language_code || "vi"), saved),
       });

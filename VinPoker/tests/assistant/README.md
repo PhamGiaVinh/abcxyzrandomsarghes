@@ -1691,3 +1691,10 @@ PG17 + PostgREST --journey-http passed in D:/wt/vp-ai-deno-cache/vp-ai-00-K8YruP
 Simulated Telegram stopped after withdrawal acknowledgement with zero late
 edits. Two concurrent retries after reactivation returned the withdrawal result.
 Cancellation interruption tested with mock RPC. No production or live Telegram UAT.
+
+### VP-AI-03 — Feedback during customer bot shutdown
+Parent 0435efe29. New runtime regression failed before the guard. With
+the guard, customerRuntime_test.ts, serverWebhook_test.ts and webhook_test.ts
+passed 14/14 (Deno, cached-only, frozen, mocked RPC and Telegram). Two
+successful vote receipts, only the first acknowledged when the runtime
+stops during the second call. No database persistence or live UAT asserted.

@@ -116,3 +116,68 @@ for (const scope of ["bot", "menu", "food"]) {
     },
   );
 }
+
+Deno.test("stop after saving feedback suppresses acknowledgement", async () => {
+  const bot = new Bot("test", {
+    botInfo: {
+      id: 117,
+      is_bot: true,
+      first_name: "Bot",
+      username: "test_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  let calls = 0, acks = 0;
+  bot.api.config.use((_prev, method) => {
+    if (method === "answerCallbackQuery") acks++;
+    return Promise.resolve({ ok: true, result: true }) as never;
+  });
+  let enabled = true;
+  const app = createCustomerRuntime({
+    bot,
+    clubId: "a",
+    secret: "test",
+    token: "fixture",
+    origin: "http://127.0.0.1:56484",
+    enabled: () => enabled,
+  });
+  const original = globalThis.fetch;
+  globalThis.fetch = (url) => {
+    if (!String(url).endsWith("/rpc/assistant_feedback")) throw Error("RPC");
+    calls++;
+    enabled = calls === 1;
+    return Promise.resolve(Response.json(true));
+  };
+  try {
+    for (const [i, id] of [77, 77].entries()) {
+      const r = await app.webhook(
+        new Request("http://localhost", {
+          method: "POST",
+          headers: { "X-Telegram-Bot-Api-Secret-Token": "test" },
+          body: JSON.stringify({
+            update_id: i,
+            callback_query: {
+              id: "q",
+              data: "vp_feedback:yes",
+              from: { id, is_bot: false },
+              message: {
+                message_id: 99,
+                date: 123,
+                from: { id: 117 },
+                chat: { type: "private", id: 77 },
+              },
+            },
+          }),
+        }),
+      );
+      if (!r.ok) throw Error("callback");
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+  if (calls !== 2 || acks !== 1) throw Error("invalid vote count");
+});
