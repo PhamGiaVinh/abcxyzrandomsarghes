@@ -1234,3 +1234,17 @@ awaiting acknowledgement, one unknown and one suppressed. Claims and receipts
 at 06:00 excluded from prior day state. Historical revisions remain unchanged.
 --migration-chain passed 124 targeted migrations. Simulated Telegram, no UAT
 or production. Web continues to show the original combined unconfirmed list.
+
+### Reply status on both Owner screens · base 2764790d0
+Each group must match the complete frozen unconfirmed event list and its own
+count. Missing, duplicate and foreign evidence must not appear as zero.
+119 Vitest tests, scoped tsc and Ops boundary passed. First browser run found
+a fixture reading yesterday before 07:00. Move its two-day timing case to
+completed local days. No changes to live cutoff rules.
+PG17/PostgREST --booking-owner-http with VINPOKER_NATIVE_BROWSER=1 and
+VINPOKER_OPS_BROWSER unset then 1. Chromium 390/820/1440 exact event matches
+and cashier denial passed. Evidence under D:/wt/vp-ai-deno-cache in
+vp-delivery-FBe8Fw (Owner) and vp-delivery-UPaQ60 (Ops).
+Full Vite build with both report flags passed in 66s, existing chunk warnings.
+vp-build-2764790d0-d5f189 with adjacent SHA256 index. Synthetic data only.
+No production release, physical device tests or UAT.

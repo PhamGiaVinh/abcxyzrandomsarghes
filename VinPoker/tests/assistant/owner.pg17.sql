@@ -121,7 +121,7 @@ ROLLBACK;
 SELECT 'PASS invitation receipt cohort, independent ratings and resolution, cutoff and legacy exclusion';
 BEGIN;
 DO $$
-DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=(now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date-3;
  t timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'; r jsonb; ticket uuid; receipt uuid:=gen_random_uuid();
 BEGIN
  UPDATE public.assistant_support_cases SET opened_at=t WHERE decision_key='422:2' RETURNING id INTO STRICT ticket;

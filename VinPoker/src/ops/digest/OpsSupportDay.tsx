@@ -1,3 +1,4 @@
+import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
 import { effortLabel, kinds, levels, shift, verifyWork, type Props as WorkScope } from "./ownerWorkEvidence";
@@ -19,7 +20,8 @@ const keys = Object.keys(labels) as (keyof typeof labels)[];
 const snapshot = z.object({
   day:z.string(), revision:count.positive(), timezone:z.string().min(1), start:stamp, endExclusive:stamp,
   ...reachFields,
-  activity:z.object({contacts:events, answers:events}).optional(),
+  replyDelivery: z.unknown().optional(),
+  activity:z.object({contacts:events, answers:events, unconfirmed:events.optional()}).optional(),
   opened:count, closed:count, waiting:count, assigned:count, backlog:count,
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
   modelCosts:z.unknown().optional(),
@@ -81,6 +83,7 @@ function Report({club,day}:Props) {
         <summary className="cursor-pointer py-3"><strong className="float-right pl-2 tabular-nums">{refs?.length ?? "—"}</strong><span>{label}</span></summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
+      <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
       <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
       <SnapshotCosts value={report.modelCosts} verified={report.verifiedCases}
         closed={report.sources.closed.filter(id=>!report.closedForRelink?.includes(id))}/>

@@ -1,3 +1,4 @@
+import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
 import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
@@ -278,6 +279,7 @@ const schema = z.object({
   assignments: assignmentSchema.optional(),
   modelCosts: z.unknown().optional(),
   ...reachFields,
+  replyDelivery: z.unknown().optional(),
   activity: activity.optional(),
   revision: z.number().int().positive(),
   correctionReason: z.enum(["late_event","reconciliation","source_fix"]).optional(),
@@ -681,6 +683,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
             </section>
           )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
+          <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
           <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
           {report.activity
             ? (

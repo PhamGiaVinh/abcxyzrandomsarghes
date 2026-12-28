@@ -110,6 +110,20 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
     await page.getByText("Xem báo cáo CSKH").click();
     if(bundles) {
       await checkBundles(page, root, snapshot.bundles);
+      const delivery=page.getByText("Tin bot chưa xác nhận lúc 06:00 · 5",{exact:true}).locator("..");
+      const deliveryDir=mkdtempSync(join(tmpdir(),"vp-delivery-"));
+      console.log(deliveryDir);
+      for(const [label,stage] of [["Chờ gửi","queued"],["Chờ biên nhận","pending"],["Chưa rõ kết quả","unknown"],["Đã chặn","suppressed"]]){
+        const ids=Object.entries(snapshot.replyDelivery.sources).filter(([,v])=>v===stage).map(([id])=>id).sort();
+        const trigger=delivery.getByText(label+" · "+ids.length,{exact:true});
+        await trigger.click();
+        assert.deepEqual((await trigger.locator("..").locator("li").allTextContents()).sort(),ids);
+      }
+      for(const width of [390,820,1440]){
+        await page.setViewportSize({width,height:900});
+        assert.equal(await delivery.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await delivery.screenshot({path:join(deliveryDir,"delivery-"+width+".png")});
+      }
       if (ops) {
         await page.getByText("Tài khoản Telegram tương tác",{exact:true}).waitFor();
         for (const [label,refs] of [
@@ -184,6 +198,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
         await measure.click();
         await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
         assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
+        assert.equal(await delivery.count(),0);
         assert.equal(await reach.count(),0);
         assert.equal(await costs.count(),0);
         assert.equal(await page.getByText("Tài khoản Telegram tương tác",{exact:true}).count(),0);
@@ -193,6 +208,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
       }
       await page.getByText("Xem bản trước").click();
       await page.getByText("Về bản mới nhất").waitFor();
+      assert.equal(await delivery.count(),0);
       assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
       await page.getByText("Về bản mới nhất").click();
       await page.getByRole("region",{name:"Hành trình kết hợp"}).waitFor();
@@ -201,6 +217,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
       await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
       assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
       assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_support_version",200],["assistant_owner_support",200],["assistant_support_version",403]]);
+      assert.equal(await delivery.count(),0);
       console.log("PASS Owner combined sources, timestamps, 390/820/1440 and cashier denial");
       return;
     }
