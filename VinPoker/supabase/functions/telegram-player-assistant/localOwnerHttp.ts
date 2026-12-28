@@ -62,3 +62,13 @@ if (
   await build().tick() !== "empty" || sent.length !== 2 ||
   !sent[1].includes("club=" + club + "&date=") || sent[1].includes("sources")
 ) throw Error("owner dispatch");
+if (Deno.args.includes("--bookings")) {
+  const digest = sent[1];
+  if (
+    !digest.includes("Bản 2") ||
+    !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
+    !digest.includes("Đơn cần kiểm tra khi xác nhận: 1") ||
+    !digest.includes("Bot tạo: 0") ||
+    /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(digest.replace(club, ""))
+  ) throw Error("booking totals or source disclosure");
+}

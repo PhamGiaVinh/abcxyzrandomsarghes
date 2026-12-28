@@ -290,3 +290,12 @@ OwnerSupportDay.test.tsx 4 passed. ownerRuntime_test.ts 1 passed with
 intercepted aggregate payload. Review means at confirmation time, not
 current backlog. Bookings are not revenue. New owner claim still needs
 integrated delivery proof. No physical device, production or UAT proof.
+
+### VP-AI-05 / delivery and owner inventory
+Base 166c88d18. PG17 --booking-owner-http vp-ai-00-b17gGv with PostgREST
+and intercepted Telegram validated synthetic revision 2, room/ride and
+review counts, no extra UUID in message, one accepted receipt across
+overlapping ticks and restart. Revision seeded directly for this test.
+PG17 --inventory vp-ai-00-JTkFM0 on migration 29 verified owner grants,
+tenant scope, retry, stale edits, reserved floor and audit. Admin RPCs
+only. No admin screen, live messages, production, or physical device UAT.

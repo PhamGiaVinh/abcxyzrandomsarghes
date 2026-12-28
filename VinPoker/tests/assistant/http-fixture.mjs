@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, registration, journey = false },
+  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -140,7 +140,7 @@ export async function httpFixture(
       return;
     }
     if (ownerMode) {
-      const result = runWebhook();
+      const result = runWebhook(...(bookingReport ? ["--bookings"] : []));
       if (result.status !== 0) {
         throw Error(
           (result.stderr || "owner fixture failed").replaceAll(
@@ -152,6 +152,9 @@ export async function httpFixture(
       const receipt = sql(
         "SELECT bot,state,message_id FROM public.assistant_owner_deliveries;",
       ).trim();
+      if (bookingReport && sql("SELECT revision FROM public.assistant_owner_deliveries;").trim() !== "2") {
+        throw Error("wrong booking revision");
+      }
       if (receipt !== "117|accepted|42") throw Error("owner receipt mismatch");
       console.log(
         "PASS private opt-in, overlapping scheduled sends, restart and stored receipt",

@@ -39,7 +39,9 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--journey-http") {
+  if (process.argv[2] === "--inventory") {
+    console.log(sql(String.raw`\i tests/assistant/inventory.pg17.sql`));
+  } else if (process.argv[2] === "--journey-http") {
     console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
     sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
     const { httpFixture } = await import("./http-fixture.mjs");
@@ -50,6 +52,10 @@ try {
     await raceJourneys({ sql, port, env, password });
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
+  } else if (process.argv[2] === "--booking-owner-http") {
+    console.log(sql(String.raw`\i tests/assistant/booking-owner-http.pg17.sql`));
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
   } else if (process.argv[2] === "--owner-http") {
     console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
