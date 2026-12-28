@@ -16,6 +16,20 @@ function wrapper(){const client=new QueryClient({defaultOptions:{queries:{retry:
  return({children}:{children:ReactNode})=>createElement(QueryClientProvider,{client},children);}
 beforeEach(()=>{f.rpc.mockReset();f.actor='actor';f.source='live';f.session={access_token:'staff-session-old'};f.rpc.mockResolvedValue({data:payload,error:null});});
 describe('staff self salary read integrity',()=>{
+ it('accepts the verified response if the clock moves back while hidden',async()=>{
+  const h=renderHook(()=>useStaffSalary(profile),{wrapper:wrapper()});
+  await waitFor(()=>expect(h.result.current.salary).not.toBeNull());
+  const clock=vi.spyOn(Date,'now');
+  try {
+   clock.mockReturnValue(Date.now()+60000);
+   act(()=>focusManager.setFocused(false));
+   expect(h.result.current.salary).toBeNull();
+   clock.mockRestore();
+   act(()=>focusManager.setFocused(true));
+   await waitFor(()=>expect(f.rpc).toHaveBeenCalledTimes(2));
+   await waitFor(()=>expect(h.result.current.salary).not.toBeNull());
+  } finally { clock.mockRestore(); h.unmount(); focusManager.setFocused(undefined); }
+ });
  it('masks the prior salary while a resumed tab awaits verification',async()=>{
   const h=renderHook(()=>useStaffSalary(profile),{wrapper:wrapper()});
   await waitFor(()=>expect(h.result.current.salary).not.toBeNull());

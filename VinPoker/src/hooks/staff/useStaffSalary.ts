@@ -72,7 +72,7 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     enabled: !!profile && !authLoading && canRead,
     retry: false,
     staleTime: 20_000,
-    refetchOnWindowFocus: source === 'live' ? 'always' : false,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: source === 'live' ? 'always' : false,
     queryFn: async (): Promise<StaffSalaryView | null> => {
       if (!profile) return null;
@@ -84,12 +84,26 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     },
   });
 
-  // Keep the previous amount masked until the self-scoped read succeeds again.
-  const [hiddenAt, setHiddenAt] = useState(0);
-  useEffect(() => focusManager.subscribe(focused => {
-    if (!focused) setHiddenAt(Date.now());
-  }), []);
-  const awaitingVerification = source === "live" && hiddenAt > 0 &&
-    (!focusManager.isFocused() || q.dataUpdatedAt <= hiddenAt || q.fetchStatus !== "idle");
+  // A focus change supersedes any pending verification from the previous visit.
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
+  const { refetch } = q;
+  const enabled = source === "live" && !!profile && !authLoading && canRead;
+  useEffect(() => {
+    if (!enabled) {
+      setAwaitingVerification(false);
+      return;
+    }
+    let visit = 0;
+    const unsubscribe = focusManager.subscribe(focused => {
+      const current = ++visit;
+      setAwaitingVerification(true);
+      if (focused) {
+        void refetch().then(() => {
+          if (current === visit) setAwaitingVerification(false);
+        });
+      }
+    });
+    return () => { ++visit; unsubscribe(); };
+  }, [enabled, refetch]);
   return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: !awaitingVerification && canRead && !authLoading && !q.isError ? q.data ?? null : null };
 }
