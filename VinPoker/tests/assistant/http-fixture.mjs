@@ -91,9 +91,17 @@ export async function httpFixture({ root, password, port, sql }) {
     const receipts = sql(
       "SELECT event_key,state,message_id FROM public.assistant_replies ORDER BY event_key;",
     ).trim().split(/\r?\n/);
-    if (receipts.join() !== "220:1|accepted|21,220:2|accepted|22,221:1|accepted|23") {
+    if (
+      receipts.join() !==
+        "220:1|accepted|21,220:2|accepted|22,220:3|accepted|23,221:1|accepted|24"
+    ) {
       throw Error("receipt reconciliation failed");
     }
+    if (
+      sql(
+        "SELECT count(*) FROM public.assistant_replies WHERE event_key='220:3' AND clarification='event' AND NOT needs_staff AND sources='[]';",
+      ).trim() !== "1"
+    ) throw Error("clarification incorrectly attributed");
     console.log(result.stdout.trim(), "and reconciled receipts");
   } finally {
     server.kill();

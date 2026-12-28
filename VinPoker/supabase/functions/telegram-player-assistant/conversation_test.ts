@@ -1,0 +1,122 @@
+import { answerPublic, type Article } from "./publicKnowledge.ts";
+
+// T001–T180 reserve 30 positions per locale in this order. These probes
+// exercise the FAQ layer only. They do not certify live channel or UAT.
+const examples = [
+  [
+    "vi",
+    "Giá bao nhiêu?",
+    "Flight nào?",
+    "Giờ chuyến bay?",
+    "Giờ thi đấu?",
+    "chuyến bay",
+    "tên giải",
+  ],
+  [
+    "en",
+    "How much?",
+    "Which flight?",
+    "When is the plane due?",
+    "When does play begin?",
+    "airline",
+    "tournament name",
+  ],
+  [
+    "zh-CN",
+    "费用多少？",
+    "哪个航班？",
+    "飞机几点到？",
+    "几点开赛？",
+    "飞机",
+    "赛事名称",
+  ],
+  [
+    "ko",
+    "얼마인가요?",
+    "어느 플라이트인가요?",
+    "비행기 도착 시간은?",
+    "경기 시작 시간은?",
+    "항공편",
+    "대회 이름",
+  ],
+  [
+    "ja",
+    "料金は？",
+    "どのフライト？",
+    "飛行機の到着時刻は？",
+    "試合開始は？",
+    "飛行機",
+    "大会名",
+  ],
+  [
+    "th",
+    "ราคาเท่าไหร่",
+    "ไฟลต์ไหน",
+    "เครื่องบินถึงกี่โมง",
+    "เริ่มแข่งกี่โมง",
+    "เที่ยวบิน",
+    "ชื่อรายการ",
+  ],
+];
+for (
+  const [group, [locale, price, flight, plane, play, airHint, eventHint]]
+    of examples.entries()
+) {
+  const rows: Article[] = [
+    ["start", play, "A", "12:00 UTC+7"],
+    ["a", price, "A", "100 TEST"],
+    ["b", price, "B", "200 TEST"],
+    ["air", plane, "", "16:00 UTC+7"],
+  ].map(([id, q, event, answer]) => ({
+    id,
+    locale,
+    clubId: "A",
+    visibility: "public",
+    version: 1,
+    approvedAt: 1,
+    validFrom: 1,
+    validUntil: 100,
+    topic: event ? "schedule" : "transport",
+    schedule: event
+      ? { id: event, startTime: "2099-01-01T05:00:00Z" }
+      : undefined,
+    questions: id === "start" || id === "air" ? [q, flight] : [q],
+    answer,
+  }));
+  for (
+    const [n, [text, expected, parent]] of [
+      [price, eventHint, ""],
+      [flight, airHint, "start"],
+      [price, "100 TEST", "start"],
+      [plane, "16:00 UTC+7", ""],
+      [play + "\n" + plane, "12:00 UTC+7\n\n16:00 UTC+7", ""],
+      [price, eventHint, "revoked"],
+    ].entries()
+  ) {
+    const ticket = "T" + String(group * 30 + n + 1).padStart(3, "0");
+    Deno.test(
+      ticket + " " + locale + " " + text.replaceAll("\n", " "),
+      async () => {
+        const result = await answerPublic({
+          text,
+          locale,
+          articles: rows,
+          clubId: "A",
+          now: 5,
+          previous: parent
+            ? { id: "start", version: parent === "start" ? 1 : 2 }
+            : undefined,
+        });
+        if (result.needsStaff || result.locale !== locale) {
+          throw Error("unnecessary escalation");
+        }
+        if ([0, 1, 5].includes(n)) {
+          if (
+            result.sources.length || !result.text.includes(expected) ||
+            /TEST|UTC/.test(result.text)
+          ) throw Error("wrong clarification");
+        } else if (result.text !== expected) throw Error("wrong source");
+      },
+    );
+  }
+}

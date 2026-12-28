@@ -1,5 +1,7 @@
 \i tests/assistant/knowledge.pg17.sql
 \i supabase/migrations/20270129000003_assistant_reply_outbox.sql
+\i supabase/migrations/20270129000004_assistant_reply_context.sql
+\i supabase/migrations/20270129000005_assistant_clarifications.sql
 SET ROLE authenticated;
 SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','hours','vi',2,
  'policy',ARRAY['Hours?'],'16:00',now()+interval '1 day');
@@ -46,3 +48,25 @@ DO $$ BEGIN
  IS DISTINCT FROM ARRAY['accepted','suppressed','unknown'] THEN RAISE EXCEPTION 'delivery'; END IF;
 END $$;
 SELECT 'PASS grants, replay, scope, approval, withdrawal and unknown outcome';
+
+SET ROLE service_role;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; job jsonb;
+BEGIN
+ IF has_function_privilege('authenticated','public.assistant_clarify_reply(uuid,text,bigint,text,text)','EXECUTE')
+ THEN RAISE EXCEPTION 'client may enqueue'; END IF;
+ BEGIN
+   PERFORM public.assistant_clarify_reply(a,'117:5',77,'vi','arbitrary text');
+   RAISE EXCEPTION 'unexpected template';
+ EXCEPTION WHEN check_violation THEN NULL; END;
+ PERFORM public.assistant_clarify_reply(a,'117:5',77,'vi','flight');
+ PERFORM public.assistant_clarify_reply(a,'117:5',77,'vi','event');
+ PERFORM public.assistant_queue_reply(a,'117:5',77,'vi','[]',true);
+ job:=public.assistant_claim_reply(a,117);
+ IF job->>'clarification' IS DISTINCT FROM 'flight' OR job->>'needsStaff' IS DISTINCT FROM 'false'
+ OR job->'answers' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'changed intent'; END IF;
+ PERFORM public.assistant_finish_reply(a,'117:5',(job->>'attempt')::uuid,321);
+ IF public.assistant_claim_reply(a,117) IS NOT NULL THEN RAISE EXCEPTION 'duplicate'; END IF;
+END $$;
+RESET ROLE;
+SELECT 'PASS clarification role, template, conflicting replay and attribution';

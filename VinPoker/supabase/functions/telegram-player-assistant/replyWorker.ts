@@ -1,3 +1,4 @@
+import { clarificationText } from "./clarification.ts";
 import type { Bot } from "grammy";
 import type { ReplyJob } from "./webhook.ts";
 import { answerPublic } from "./publicKnowledge.ts";
@@ -29,6 +30,18 @@ export function createReplyWorker(
       if (job.clubId !== clubId || !job.key.startsWith(botId + ":")) {
         throw Error("wrong worker");
       }
+      if (job.clarification) {
+        if (job.needsStaff || job.sources.length) {
+          throw Error("mixed clarification");
+        }
+        await rpc("clarify", {
+          p_key: job.key,
+          p_chat: job.chatId,
+          p_locale: job.locale,
+          p_kind: job.clarification,
+        });
+        return;
+      }
       await rpc("queue", {
         p_key: job.key,
         p_chat: job.chatId,
@@ -59,10 +72,15 @@ export function createReplyWorker(
         locale: item.locale,
         now: Date.now(),
       });
-      const text = [
-        ...item.answers,
-        ...(item.needsStaff ? [fallback.text] : []),
-      ].join("\n\n");
+      if (
+        item.clarification != null && (item.needsStaff || item.answers.length)
+      ) throw Error("mixed clarification");
+      const text = item.clarification != null
+        ? clarificationText(item.clarification, fallback.locale)
+        : [
+          ...item.answers,
+          ...(item.needsStaff ? [fallback.text] : []),
+        ].join("\n\n");
       if (fallback.locale !== item.locale || !text || text.length > 4096) {
         throw Error("invalid reply");
       }

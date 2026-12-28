@@ -11,7 +11,7 @@ export function createClubTransport(origin: string, token: string) {
     const route = target.pathname;
     const read = route === "/rest/v1/tournaments" && init.method === "GET";
     const rpc =
-      /^\/rest\/v1\/rpc\/assistant_(read_faq|reply_context|queue_reply|claim_reply|finish_reply)$/
+      /^\/rest\/v1\/rpc\/assistant_(read_faq|reply_context|queue_reply|clarify_reply|claim_reply|finish_reply)$/
         .test(route) && init.method === "POST";
     if (target.origin !== base.origin || (!read && !rpc)) {
       throw Error("unexpected server route");

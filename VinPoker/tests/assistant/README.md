@@ -96,3 +96,14 @@ modelEval.ts contains 18 synthetic local selector probes, independent of
 T001-T180. Do not count them as passed without a model run. The deterministic
 FAQ path supports multiple question marks and line breaks, omits duplicate
 articles and escalates missing or oversized parts without clipping an answer.
+
+VP-AI-01 conversation matrix: conversation_test.ts assigns the first six
+cases of each 30-case block (T001-006 vi, T031-036 en, T061-066 zh-CN,
+T091-096 ko, T121-126 ja, T151-156 th). In order these cover ambiguous
+price, tournament vs airline, scoped price, arrival time, two questions,
+and superseded parent. These are synthetic FAQ checks, not 36 UAT passes.
+The HTTP fixture separately verifies a Vietnamese event clarification through
+the full local queue. It checks the message has no price and the persisted
+record has neither FAQ sources nor a staff referral. A clarification is
+awaiting customer input, not a resolved case or a handoff. The dispatch
+fixture also tries conflicting retries and an invalid template.

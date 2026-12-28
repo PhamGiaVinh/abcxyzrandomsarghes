@@ -76,7 +76,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     const responses = await Promise.all([webhook(update()), webhook(update())]);
     if (responses.some((r) => r.status !== 204)) throw Error("webhook failed");
     enabled = false;
-    if (await worker.dispatchOne() !== "disabled" || sent.length !== 2 * i) {
+    if (await worker.dispatchOne() !== "disabled" || sent.length !== 3 * i) {
       throw Error("pending delivery while disabled");
     }
     enabled = true;
@@ -85,8 +85,8 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       worker.dispatchOne(),
     ]);
     if (
-      results.sort().join() !== "accepted,empty" || sent.length !== 2 * i + 1 ||
-      sent[2 * i] !== expected
+      results.sort().join() !== "accepted,empty" || sent.length !== 3 * i + 1 ||
+      sent[3 * i] !== expected
     ) throw Error("dispatch failed " + results.join());
     if (
       !(await webhook(update())).ok || await worker.dispatchOne() !== "empty"
@@ -132,6 +132,19 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         !res.ok || await worker.dispatchOne() !== "accepted" ||
         sent.at(-1) !== "100 TEST"
       ) throw Error("context");
+      data.update_id = 3;
+      delete data.message.reply_to_message;
+      const unclear = await webhook(
+        new Request(endpoint, {
+          method: "POST",
+          headers: req.headers,
+          body: JSON.stringify(data),
+        }),
+      );
+      if (
+        !unclear.ok || await worker.dispatchOne() !== "accepted" ||
+        !sent.at(-1)?.includes("tên giải") || sent.at(-1)?.includes("TEST")
+      ) throw Error("missing clarification");
     }
   } finally {
     await server.shutdown();

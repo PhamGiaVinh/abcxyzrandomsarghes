@@ -1,3 +1,4 @@
+import { type Clarification, clarificationText } from "./clarification.ts";
 const handoff = {
   vi: "Mình cần lễ tân kiểm tra thêm. Bạn muốn gặp lễ tân không?",
   en: "The front desk needs to check this. Would you like to talk to them?",
@@ -83,7 +84,11 @@ export async function answerPublic(input: {
   select?: Selector;
 }) {
   const locale = language(input.locale);
-  const reply = (rows: Article[], needsStaff: boolean) => {
+  const reply = (
+    rows: Article[],
+    needsStaff: boolean,
+    clarification?: Clarification,
+  ) => {
     const included = rows.slice();
     const render = () =>
       [
@@ -97,7 +102,8 @@ export async function answerPublic(input: {
     return {
       locale,
       needsStaff,
-      text: render(),
+      ...(clarification ? { clarification } : {}),
+      text: clarification ? clarificationText(clarification, locale) : render(),
       sources: included.map(({ id, version }) => ({ id, version })),
     };
   };
@@ -121,6 +127,16 @@ export async function answerPublic(input: {
       const scoped = matches.filter((row) => row.schedule?.id === event);
       if (scoped.length === 1) return reply(scoped, false);
     }
+  }
+  if (matches.length > 1 && matches.some((row) => row.topic === "schedule")) {
+    if (matches.every((row) => row.topic === "schedule")) {
+      return reply([], false, "event");
+    }
+    if (
+      matches.every((row) =>
+        row.topic === "schedule" || row.topic === "transport"
+      )
+    ) return reply([], false, "flight");
   }
   if (matches.length || !rows.length) return reply([], true);
   const parts = input.text.split(/[?？\n]+/u).map((part) =>

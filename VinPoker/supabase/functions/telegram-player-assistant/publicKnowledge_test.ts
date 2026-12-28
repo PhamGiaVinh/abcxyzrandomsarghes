@@ -203,7 +203,8 @@ Deno.test("ambiguous follow-up uses only a current single schedule reference", a
     });
     check(
       (result.sources[0]?.id ?? "") === expected &&
-        result.needsStaff === !expected,
+        !result.needsStaff &&
+        (expected ? !result.clarification : result.clarification === "event"),
     );
   }
 });

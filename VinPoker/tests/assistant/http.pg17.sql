@@ -21,3 +21,4 @@ SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','pric
  '93000000-0000-4000-8000-000000000003','2099-01-01 13:00Z');
 RESET ROLE;
 \i supabase/migrations/20270129000004_assistant_reply_context.sql
+\i supabase/migrations/20270129000005_assistant_clarifications.sql
