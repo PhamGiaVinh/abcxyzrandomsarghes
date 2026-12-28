@@ -39,7 +39,9 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--handoff") {
+  if (process.argv[2] === "--identity") {
+    console.log(sql(String.raw`\i tests/assistant/identity.pg17.sql`));
+  } else if (process.argv[2] === "--handoff") {
     console.log(sql(String.raw`\i tests/assistant/handoff.pg17.sql`));
     const ticket = sql("SELECT id FROM public.assistant_support_cases WHERE decision_key='422:2';").trim();
     if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("no race fixture");
