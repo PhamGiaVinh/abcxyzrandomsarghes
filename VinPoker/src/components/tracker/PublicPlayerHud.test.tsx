@@ -10,6 +10,12 @@ vi.mock('@/lib/preparedPublicPlayerHud',()=>({loadPreparedPublicPlayerHud:(...ar
 vi.mock('@/components/PublicPaidWinnings',()=>({PublicPaidWinnings:()=> {paid();return <section>Cashier reader</section>;}}));
 beforeEach(()=>{vi.spyOn(Math,'random').mockReturnValue(0);history.mockReset();history.mockResolvedValue({hands:[],nextCursor:null});});
 afterEach(()=>{cleanup();load.mockReset();paid.mockReset();vi.restoreAllMocks();});
+it('labels ITM with the verified recent sample size',async()=>{
+ const rows=[500,0].map((prize,i)=>({prize,tournament_name:'Tour '+i,event_date:'2026-06-01',position:i+1,total_entries:8}));
+ load.mockResolvedValue({...result('a'),recentResults:rows});
+ render(<PublicPlayerHud tournamentId="t" playerId="a" onClose={()=>{}}/>);
+ expect(await screen.findByText(/ITM · 2 kết quả gần nhất/)).toHaveTextContent('50%');
+});
 it('uses cached verified winnings without mounting the cashier history reader',async()=>{
  load.mockResolvedValue({...result('a'),totalWinnings:500});
  render(<PublicPlayerHud tournamentId="t" playerId="a" onClose={()=>{}}/>);
