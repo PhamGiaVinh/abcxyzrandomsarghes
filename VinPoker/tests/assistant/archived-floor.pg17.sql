@@ -231,6 +231,50 @@ BEGIN
    OR (SELECT count(*) FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NULL)<>1
    OR NOT EXISTS(SELECT FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NOT NULL)
    THEN RAISE EXCEPTION 'isolated registration, payment or seat mismatch'; END IF;
+   -- The caller holds exclusive locks on all assistant tables. Use the
+   -- archived counter RPCs and real line transitions, not prebuilt orders.
+   DECLARE
+     tea uuid:=gen_random_uuid(); meal uuid:=gen_random_uuid();
+     request_id text:=gen_random_uuid()::text; oid uuid; line_id uuid; items jsonb;
+   BEGIN
+     INSERT INTO public.fnb_menu_items(id,club_id,name,price_vnd,tracks_inventory)
+       VALUES(tea,cid,'TEST tea',15000,false),(meal,cid,'TEST meal',35000,false);
+     items:=jsonb_build_array(jsonb_build_object('menu_item_id',tea,'qty',2),
+       jsonb_build_object('menu_item_id',meal,'qty',1));
+     SET LOCAL ROLE authenticated;
+     IF public.fnb_create_order(cid,'counter',NULL,NULL,NULL,items,request_id)->>'error' IS DISTINCT FROM 'Forbidden'
+     THEN RAISE EXCEPTION 'guest counter access'; END IF;
+     PERFORM set_config('request.jwt.claim.sub',staff::text,true);
+     PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+     r:=public.fnb_create_order(cid,'counter',NULL,NULL,NULL,items,request_id);
+     oid:=(r->>'order_id')::uuid;
+     IF oid IS NULL OR r->>'subtotal_vnd' IS DISTINCT FROM '65000' THEN RAISE EXCEPTION 'counter creation %',r; END IF;
+     r:=public.fnb_create_order(cid,'counter',NULL,NULL,NULL,items,request_id);
+     IF (r->>'order_id')::uuid IS DISTINCT FROM oid OR r->>'idempotent' IS DISTINCT FROM 'true'
+     THEN RAISE EXCEPTION 'counter duplicate'; END IF;
+     IF public.fnb_mark_shipped(oid)->>'error' IS DISTINCT FROM 'BAD_STATE'
+     THEN RAISE EXCEPTION 'unpaid delivery'; END IF;
+     r:=public.fnb_mark_paid(oid);
+     IF r->>'status' IS DISTINCT FROM 'ok' OR public.fnb_mark_paid(oid)->>'idempotent' IS DISTINCT FROM 'true'
+     THEN RAISE EXCEPTION 'counter payment %',r; END IF;
+     RESET ROLE;
+     SELECT id INTO STRICT line_id FROM public.fnb_order_items WHERE order_id=oid AND menu_item_id=tea;
+     SET LOCAL ROLE authenticated;
+     IF public.fnb_mark_shipped(oid,line_id)->>'all_shipped' IS DISTINCT FROM 'false'
+     OR public.fnb_mark_shipped(oid,line_id)->>'idempotent' IS DISTINCT FROM 'true'
+     THEN RAISE EXCEPTION 'partial delivery'; END IF;
+     IF public.fnb_mark_shipped(oid)->>'all_shipped' IS DISTINCT FROM 'true'
+     OR public.fnb_mark_shipped(oid)->>'idempotent' IS DISTINCT FROM 'true'
+     THEN RAISE EXCEPTION 'final delivery'; END IF;
+     r:=public.fnb_get_report(now()-interval '1 minute',clock_timestamp(),cid);
+     IF (r->>'revenue')::numeric IS DISTINCT FROM 65000 THEN RAISE EXCEPTION 'counter revenue mismatch'; END IF;
+     RESET ROLE;
+     IF (SELECT count(*) FROM public.fnb_order_items WHERE order_id=oid AND line_status='shipped' AND shipped_at IS NOT NULL)<>2
+     OR (SELECT count(*) FROM public.fnb_order_events WHERE order_id=oid AND action='paid')<>1
+     OR (SELECT count(*) FROM public.fnb_order_events WHERE order_id=oid AND action='line_shipped')<>1
+     OR (SELECT count(*) FROM public.fnb_order_events WHERE order_id=oid AND action='shipped')<>1
+     THEN RAISE EXCEPTION 'counter receipts'; END IF;
+   END;
    PERFORM set_config('fixture.isolation','verified',true);
    RETURN;
  END IF;

@@ -74,7 +74,7 @@ SET fixture.bot='isolated';
 \i tests/assistant/archived-floor.pg17.sql`,db);
         if(!output.includes("PASS native stack without AI")) throw Error("missing isolated native assertions");
         check();
-        console.log("PASS native Tournament, Cashier, Floor and Dealer Swing with locked assistant tables",count);
+        console.log("PASS native Tournament, Cashier, Floor, Dealer Swing and counter F&B through delivery and report with locked assistant tables",count);
       });
     for (const mode of ["off","on","priced","waiver"]) {
       console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
