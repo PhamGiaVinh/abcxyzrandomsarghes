@@ -77,10 +77,35 @@ export async function customerService(
     },
     async run(signal: AbortSignal) {
       async function replies() {
+        // Keep the original dispatch order. Never reclaim an uncertain delivery.
+        let customerActive = true, staffActive = true;
         while (!signal.aborted && enabled()) {
-          await app.dispatchOne();
+          if (customerActive) {
+            try {
+              await app.dispatchOne();
+            } catch {
+              if (signal.aborted || !enabled()) return;
+              customerActive = false;
+              console.error(
+                "Customer reply worker stopped. Reconcile pending deliveries before restart.",
+              );
+            }
+          }
           if (signal.aborted || !enabled()) break;
-          await app.dispatchStaffOne();
+          if (staffActive) {
+            try {
+              await app.dispatchStaffOne();
+            } catch {
+              if (signal.aborted || !enabled()) return;
+              staffActive = false;
+              console.error(
+                "Staff reply worker stopped. Reconcile pending deliveries before restart.",
+              );
+            }
+          }
+          if (!customerActive && !staffActive) {
+            throw Error("Support delivery unavailable");
+          }
           if (!signal.aborted) {
             await new Promise((resolve) => setTimeout(resolve, 1000));
           }

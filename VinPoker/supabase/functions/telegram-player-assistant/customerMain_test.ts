@@ -382,3 +382,82 @@ Deno.test("campaign authorization outage stops private sends but keeps customer 
     console.error = log;
   }
 });
+
+for (const broken of ["customer", "staff", "both"]) {
+  Deno.test("receipt storage failure isolation: " + broken, async () => {
+    const bot = fixture(), stop = new AbortController();
+    const service = await customerService((key) => settings[key], () => bot);
+    if (!service) throw Error("customer service unavailable");
+    const original = globalThis.fetch, log = console.error;
+    const warnings: string[] = [], sent: number[] = [], receipts: string[] = [];
+    const claims = { customer: 0, staff: 0 };
+    const timeout = setTimeout(() => stop.abort(), 4500);
+    bot.api.config.use((_prev, method, payload) => {
+      if (
+        method !== "sendMessage" || !("chat_id" in payload) ||
+        typeof payload.chat_id !== "number"
+      ) throw Error("send");
+      sent.push(payload.chat_id);
+      return Promise.resolve({
+        ok: true,
+        result: {
+          chat: { type: "private", id: payload.chat_id },
+          message_id: 701,
+        },
+      }) as never;
+    });
+    try {
+      console.error = (...args) => warnings.push(args.join(" "));
+      globalThis.fetch = (url) => {
+        const op = String(url).split("/").pop()!;
+        const staff = op.includes("staff");
+        const lane = staff ? "staff" : "customer";
+        if (op.startsWith("assistant_claim_")) {
+          claims[lane]++;
+          if (claims[lane] > 1) {
+            stop.abort();
+            return Promise.resolve(Response.json(null));
+          }
+          return Promise.resolve(Response.json({
+            state: "sending",
+            attempt: crypto.randomUUID(),
+            botId: 12,
+            ...(staff
+              ? { key: crypto.randomUUID(), chatId: 82, text: "staff test" }
+              : {
+                key: "12:11",
+                chatId: 81,
+                locale: "vi",
+                answers: ["answer test"],
+                needsStaff: false,
+              }),
+          }));
+        }
+        if (!op.startsWith("assistant_finish_")) {
+          throw Error("unexpected operation");
+        }
+        receipts.push(lane);
+        if (broken === "both" || broken === lane) {
+          throw Error("private test detail");
+        }
+        return Promise.resolve(new Response(null, { status: 204 }));
+      };
+      const [result] = await Promise.allSettled([service.run(stop.signal)]);
+      if (
+        sent.join() !== "81,82" || receipts.join() !== "customer,staff" ||
+        claims.customer !== (broken === "staff" ? 2 : 1) ||
+        claims.staff !== (broken === "customer" ? 2 : 1) ||
+        (result.status === "rejected") !== (broken === "both") ||
+        warnings.length !== (broken === "both" ? 2 : 1) ||
+        warnings.some((line) =>
+          line.includes("test") || !line.includes("Reconcile")
+        )
+      ) throw Error("support isolation or replay");
+    } finally {
+      stop.abort();
+      clearTimeout(timeout);
+      globalThis.fetch = original;
+      console.error = log;
+    }
+  });
+}

@@ -1211,3 +1211,15 @@ Five peers: opt-out, accepted, unknown provider outcome, rejected and lost
 authorization response. The last remains sending for review. Verified distinct
 attempts, authenticated history, no replay on restart, only accepted receipt and
 its direct reply counted in summary and Owner day. No live provider or UAT.
+
+### Isolate customer and staff delivery failures · base c490c65ed
+The dedicated service keeps serial dispatch. A thrown claim or receipt error
+stops only the affected reply worker until process restart. Monitor stderr for
+"Customer reply worker stopped" and "Staff reply worker stopped". Reconcile the
+affected outbox before restart. If both workers stop, fail the service as before.
+Do not assume that the failed queue is draining while the other is healthy.
+Deno customerMain, customerRuntime, privateSender and replyWorker tests passed
+36/36 after the three new cases failed before the change. Simulated Telegram and
+storage errors after send for customer only, staff only and both. One send per
+peer, healthy queue polled again, no failed queue replay, redacted diagnostics.
+No database changes, external messages, supervisor rollout or UAT.
