@@ -1631,3 +1631,6 @@ Parent 26a1071ae. Run node tests/assistant/owner-restore.local.cjs with full Pla
 
 ### VP-AI-07 — Ops and primary history restoration
 Parent be1a7d3fc. The Ops route retained both markers at persisted pageshow before the change. Shared history hook unmounts before freeze. Ops reloads on persisted restore to restart parent providers. Chromium owner-restore.local.cjs passed 390/820/1440 on both routes, with allowed and denied returns. Browser history is real, access is synthetic (Ops mock gate evaluated at document startup, primary mock club list). OwnerDailyDigest.date.test.tsx 24/24 and tsconfig.owner-digest.json passed. No live identity, physical device or production UAT.
+
+### VP-AI-07 — Trace customer satisfaction by star rating
+Parent fc14589ee. Ops lacked the CSAT label before the change. Shared rating groups display the server score, rating count and response IDs. Same-day resolution is independent of rating. OwnerDailyDigest.date and OwnerSupportDay 107/107 plus scoped digest tsc passed. Primary Chromium owner-ui.local.cjs vp-owner-Bz1SDm and owner-restore.local.cjs 390/820/1440 passed. The latter opened an Ops one-star unresolved response and checked history restore without the old reference. Mock RPC and identity, no production UAT.

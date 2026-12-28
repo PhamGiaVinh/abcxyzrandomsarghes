@@ -2,7 +2,7 @@ import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
 import { effortLabel, kinds, levels, shift, verifyWork, type Props as WorkScope } from "./ownerWorkEvidence";
-import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
+import { CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import { useState } from "react";
 import { z } from "zod";
 import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
@@ -83,6 +83,7 @@ function Report({club,day}:Props) {
         <summary className="cursor-pointer py-3"><strong className="float-right pl-2 tabular-nums">{refs?.length ?? "—"}</strong><span>{label}</span></summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
+      <CustomerRatings feedback={report.feedback} />
       <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
       <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
       <SnapshotCosts value={report.modelCosts} verified={report.verifiedCases}

@@ -1,6 +1,6 @@
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
-import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
+import { CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
@@ -653,13 +653,7 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
                 Theo ngày khách phản hồi. Mỗi câu trả lời được đánh giá một lần
                 cho từng mục.
               </p>
-              <p>
-                {report.feedback.csat === null
-                  ? "Chưa có điểm hài lòng"
-                  : "CSAT " + report.feedback.csat.toLocaleString("vi-VN") +
-                    "/5 · " + Object.keys(report.feedback.ratings).length +
-                    " lượt chấm"}
-              </p>
+              <CustomerRatings feedback={report.feedback} />
               <details>
                 <summary className="cursor-pointer py-2">
                   Đã giải quyết · {report.feedback.resolved.length}{" "}

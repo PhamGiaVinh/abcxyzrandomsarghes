@@ -17,6 +17,30 @@ export const feedbackSchema = z.object({
       Math.round(100 * stars.reduce((a, b) => a + b, 0) / stars.length) /
             100 === f.csat;
   });
+
+export function CustomerRatings({ feedback }: { feedback?: z.infer<typeof feedbackSchema> }) {
+  if (!feedback) return <p>Chưa có dữ liệu phản hồi.</p>;
+  if (feedback.csat === null) return <p>Chưa có điểm hài lòng</p>;
+  const ratings = Object.entries(feedback.ratings);
+  const resolved = new Set(feedback.resolved);
+  const unresolved = new Set(feedback.unresolved);
+  return <section aria-label="Điểm hài lòng của khách" className="space-y-1">
+    <p>CSAT {feedback.csat.toLocaleString("vi-VN")}/5 · {ratings.length} lượt chấm</p>
+    <p className="text-sm">Theo ngày khách chấm sao. Trạng thái giải quyết lấy từ phản hồi riêng trong ngày.</p>
+    {[1, 2, 3, 4, 5].map(stars => {
+      const group = ratings.filter(([, value]) => value === stars);
+      if (!group.length) return null;
+      return <details key={stars}>
+        <summary className="cursor-pointer py-3">{stars} sao · {group.length} lượt</summary>
+        <ul className="max-h-44 overflow-auto break-all text-sm">
+          {group.map(([id]) => <li key={id}>{id} · {resolved.has(id) ? "Đã giải quyết"
+            : unresolved.has(id) ? "Chưa giải quyết" : "Chưa xác nhận"}</li>)}
+        </ul>
+      </details>;
+    })}
+  </section>;
+}
+
 const regLabels = {
   players: "Người chơi riêng biệt",
   created: "Lượt đăng ký đã tạo",

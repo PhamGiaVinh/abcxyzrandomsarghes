@@ -20,7 +20,7 @@ async function run() {
       window.addEventListener("pageshow", e => {
         if (e.persisted) sessionStorage.restored = JSON.stringify({
           prior: document.body.textContent.includes("CLB thử nghiệm A"),
-          support: document.body.textContent.includes("Xem báo cáo CSKH"),
+          support: document.body.textContent.includes("Xem báo cáo CSKH") || document.body.textContent.includes("111:81"),
         });
       });
       createRoot(document.getElementById("app")).render(<BrowserRouter>{ops && sessionStorage.denied ? <p>Bạn không có quyền xem CLB này</p> : <Digest />}</BrowserRouter>);
@@ -36,7 +36,14 @@ async function run() {
         contents: `
           const id="10000000-0000-4000-8000-000000000001";
           export const useAuth=()=>({user:{id:"owner"},isClubOwner:true,loading:false}),
-            supabase={},opsClient={},useOpsAuth=useAuth,useOpsWorkspace=()=>({selectedClubId:id}),
+            supabase={},opsClient={rpc:async(name,args)=>{
+              if(name!=="assistant_owner_support" || args.p_club!==id)throw Error("unexpected report");
+              return {data:{day:args.p_day,revision:1,timezone:"Asia/Ho_Chi_Minh",
+                start:"2026-08-10T06:00:00+07:00",endExclusive:"2026-08-11T06:00:00+07:00",
+                opened:0,closed:0,waiting:0,assigned:0,backlog:0,
+                sources:{opened:[],closed:[],waiting:[],assigned:[]},
+                feedback:{resolved:[],unresolved:["111:81"],ratings:{"111:81":1,"111:82":4},csat:2.5}}};
+            }},useOpsAuth=useAuth,useOpsWorkspace=()=>({selectedClubId:id}),
             useOpsCapabilities=()=>({moduleClubIds:()=>[id],clubs:[{id,name:"CLB thử nghiệm A"}],
               scope:[{club_id:id,can_owner:true}]});
         `,
@@ -61,6 +68,12 @@ async function run() {
       await page.goto(origin + route + "?club=10000000-0000-4000-8000-000000000001&date=2026-08-10");
       await page.getByText("Đối chiếu tài chính ngày này").waitFor();
       await page.getByText("Xem báo cáo CSKH").waitFor();
+      if (route === "/ops") {
+        await page.getByText("Xem báo cáo CSKH").click();
+        await page.getByText("CSAT 2,5/5 · 2 lượt chấm").waitFor();
+        await page.getByText("1 sao · 1 lượt").click();
+        await page.getByText("111:81 · Chưa giải quyết").waitFor();
+      }
       await page.goto(origin + "/away");
       await page.evaluate(() => history.back());
       await page.getByText("Đối chiếu tài chính ngày này").waitFor();
