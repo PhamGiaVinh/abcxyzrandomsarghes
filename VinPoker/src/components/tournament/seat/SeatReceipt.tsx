@@ -6,6 +6,7 @@ import type { FloorSeatTicketContext } from "./floorSeatTicketCore";
 
 export interface SeatReceiptData {
   /** A seat-transfer ticket is verified separately from the financial buy-in receipt. */
+  cashierScope?: { registrationId: string; clubId: string; tournamentId: string; historical?: boolean };
   floorSeatContext?: FloorSeatTicketContext;
   tournamentName: string;
   /** Kept for call-site compatibility. It is never shown as a buy-in completion time. */
@@ -71,7 +72,7 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
       completedAt,
       completedAtSource,
       confirmationCode,
-      floorSeatContext,
+      floorSeatContext, cashierScope,
     },
     ref,
   ) => {
@@ -154,6 +155,7 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
           )}
         </div>
 
+        {cashierScope?.historical ? <p>Phiếu lịch sử · Không dùng để nhận ghế.</p> : null}
         {qrValue ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 17 }}>
             <div style={{ display: "grid", placeItems: "center", width: 170, height: 170, boxSizing: "border-box", border: "1px solid #d8d1c7", background: "#ffffff" }}>

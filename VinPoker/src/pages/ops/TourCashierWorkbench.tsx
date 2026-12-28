@@ -826,6 +826,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
               <button type="button" onClick={() => setReceiptPreview({
                 tournamentName: selectedTourName, playerName: selected.player_name,
                 tableNumber: selected.table_number, seatNumber: selected.seat_number,
+                cashierScope: { registrationId: selected.id, clubId, tournamentId: selected.tournament_id,
+                  historical: selected.receipt_is_historical === true },
                 receiptCode: selected.receipt_code!, qrValue: selected.receipt_code!,
                 clubName, totalPay: selected.total_pay, confirmationCode: selected.reference_code,
               })} className="min-h-11 rounded-lg border border-emerald-300/40 px-4 text-sm">Xem / in lại phiếu</button>
