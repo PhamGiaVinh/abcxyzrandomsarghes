@@ -166,6 +166,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
         body: JSON.stringify({ update_id: ++update, ...data }),
       }),
     );
+  let originalQuote = "";
   const click = (i: number, j: number, actor = from) =>
     send({
       callback_query: {
@@ -174,7 +175,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
         data: rows[i][j].callback_data,
         message: {
           from: { id: 12, is_bot: true },
-          message_id: 10,
+          message_id: 10, text: originalQuote || text,
           chat,
           date,
           reply_markup: { inline_keyboard: rows },
@@ -195,6 +196,7 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
   if (!text.includes("40,000 VND") || !text.includes("Ghế 4")) {
     throw Error("preview");
   }
+  originalQuote = text;
   await click(0, 0, { ...from, id: 82 });
   await click(0, 0);
   if (text.includes(order) || !text.includes("Hỏi nhân viên")) {

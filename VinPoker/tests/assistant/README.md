@@ -1549,3 +1549,10 @@ Deno check localJourney.ts customerMain.ts and 4 booking, journey and bundle tes
 - vp-ai-00-Ahxigq --trip-http registration, two nights, pickup, retries, Owner sources.
 - vp-ai-00-ENcLfA --trip-loss-http lost ride, replacement only and both receipts after restart.
 No live Telegram, production, UAT or full matrix claim.
+
+### VP-AI-05 — F&B displayed offer integrity
+Revision introducing this entry, parent ed1507832. Reproduced changed text reaching confirmation. Bind the 63-byte button to the quote ID, Telegram message ID and displayed text. The checksum detects mismatches only. Server quote, current destination, payment and authorization checks remain authoritative. Old buttons without a tag fall back to /food lookup and never issue confirm. Use a new quote only after checking order status.
+7 Deno tests passed including changed seat, total, quantity, missing text, stop controls and retries. Deno check localFood.ts customerMain.ts passed. Isolated PostgreSQL 17/PostgREST with simulated Telegram under D:/wt/vp-ai-deno-cache/:
+- vp-ai-00-s25LnY --food-http concurrent confirmation, response loss, restart, closed session and bundle recovery.
+- vp-ai-00-t9E2hV --service-http partial payment to paid waiting, seat, duplicate confirmation, move, kitchen review and unlink.
+No production, live channel or UAT.

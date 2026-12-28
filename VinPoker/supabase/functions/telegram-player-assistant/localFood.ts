@@ -411,7 +411,7 @@ if (Deno.args[0] === "--request-room" || Deno.args[0] === "--review-room") {
 }
 if (Deno.args[0] === "--stale-confirm") {
   const callback = JSON.parse(Deno.args[1]);
-  const id = callback.callback_query.data.slice("food_ok:".length);
+  const id = callback.callback_query.data.split(":")[1];
   await send(906, callback);
   if (text !== "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.\n/food " + id) {
     throw Error("stale confirmation disclosed order");
@@ -462,7 +462,7 @@ if (!closed) {
   await send(pending ? 43 : 3, click(0, 1));
   await send(pending ? 44 : 4, click(1, 0));
   const confirm = click(0, 0);
-  quote = confirm.callback_query.data.slice("food_ok:".length);
+  quote = confirm.callback_query.data.split(":")[1];
   if (!text.includes("40,000 VND") || !text.includes("/food " + quote)) {
     throw Error("quote");
   }

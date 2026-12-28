@@ -1,3 +1,4 @@
+import { foodButton } from "./menu.ts";
 import { Bot } from "grammy";
 import { createCustomerRuntime } from "./customerRuntime.ts";
 
@@ -54,8 +55,11 @@ for (const scope of ["bot", "menu", "food"]) {
           Response.json({ order, quote, method: "cash", total: 40000 }),
         );
       };
-      const data = "food_ok:" + quote;
-      const click = (update_id: number) =>
+
+      const shown = "Bàn 7 · Ghế 4\n2 × Tea · 20,000 VND\nΣ 40,000 VND\n/food " + quote;
+      const data = await foodButton(quote, 10, shown);
+      if (data.length > 64) throw Error("button limit");
+      const click = (update_id: number, text = shown) =>
         app.webhook(
           new Request("http://localhost", {
             method: "POST",
@@ -67,7 +71,7 @@ for (const scope of ["bot", "menu", "food"]) {
                 from: { id: 81, is_bot: false, language_code: "vi" },
                 data,
                 message: {
-                  message_id: 10,
+                  message_id: 10, text,
                   from: { id: 12, is_bot: true },
                   chat: { id: 81, type: "private" },
                   date: Math.floor(Date.now() / 1000),
@@ -95,6 +99,14 @@ for (const scope of ["bot", "menu", "food"]) {
         }
         stop = false;
         off = "";
+        for (const [i, changed] of [
+          shown.replace("Ghế 4", "Ghế 5"), shown.replace("40,000", "30,000"),
+          shown.replace("2 ×", "1 ×"), "",
+        ].entries()) {
+          if (!(await click(4 + i, changed)).ok || requests || delivered) {
+            throw Error("changed offer reached confirmation");
+          }
+        }
         if (
           !(await click(3)).ok || Number(requests) !== 1 || !delivered
         ) throw Error("recovery");

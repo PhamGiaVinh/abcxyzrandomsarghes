@@ -260,24 +260,28 @@ export function bindMenu(
         await ctx.reply(w[2], { protect_content: true });
         return;
       }
-      await ctx.editMessageText(
-        [
-          c[0] + " " + v.tableNumber + " · " + c[1] + " " + v.seatNumber,
-          ...lines,
-          "Σ " + total.toLocaleString("en-US") + " VND",
-          "⏳ " + new Date(v.expires).toISOString(),
-          "/food " + v.id,
-        ].join("\n"),
-        {
-          reply_markup: {
-            inline_keyboard: [[{
-              text: w[1],
-              callback_data: "food_ok:" + v.id,
-            }]],
-          },
+      const text = [
+        c[0] + " " + v.tableNumber + " · " + c[1] + " " + v.seatNumber,
+        ...lines,
+        "Σ " + total.toLocaleString("en-US") + " VND",
+        "⏳ " + new Date(v.expires).toISOString(),
+        "/food " + v.id,
+      ].join("\n");
+      const data = await foodButton(v.id, m.message_id, text);
+      if (!enabled() || !orders()) return;
+      await ctx.editMessageText(text, {
+        reply_markup: {
+          inline_keyboard: [[{ text: w[1], callback_data: data }]],
         },
-      );
+      });
     } else if (op === "food_ok" && uuid.test(id)) {
+      const matches = m.text?.endsWith("\n/food " + id) &&
+        q.data === await foodButton(id, m.message_id, m.text);
+      if (!enabled() || !orders()) return;
+      if (!matches) {
+        await ctx.reply(w[2] + "\n/food " + id, { protect_content: true });
+        return;
+      }
       const v = await rpc("confirm", { p_quote: id }).catch(() => null);
       if (!enabled() || !orders()) return;
       if (
@@ -451,4 +455,13 @@ export function foodStatus(
     );
   }
   return lines.join("\n");
+}
+
+// Detect stale or edited displays within Telegram's callback limit. This is
+// not authorization. The RPC independently checks the linked quote and seat.
+export async function foodButton(id: string, message: number, text: string) {
+  const input = new TextEncoder().encode(message + "\n" + text);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+  const tag = Array.from(digest.slice(0, 9), b => b.toString(16).padStart(2, "0")).join("");
+  return "food_ok:" + id + ":" + tag;
 }

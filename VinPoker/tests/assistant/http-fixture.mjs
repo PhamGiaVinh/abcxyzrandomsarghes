@@ -222,7 +222,7 @@ export async function httpFixture(
           check("--service-status", quote, "moved", "903");
           if (kitchen() !== "review") throw Error("kitchen after move");
           const pending = check(ref, "--pending-food");
-          const pendingId = JSON.parse(pending).callback_query.data.slice("food_ok:".length);
+          const pendingId = JSON.parse(pending).callback_query.data.split(":")[1];
           if (pendingId === quote || !/^[a-f0-9-]{36}$/.test(pendingId)) throw Error("distinct quote");
           const unlinked = sql(`SELECT set_config('request.jwt.claim.sub',actor::text,false),club_id,id
             FROM public.assistant_links WHERE bot=111 AND chat=81 AND revoked_at IS NULL \\gset
