@@ -166,21 +166,22 @@ export async function answerPublic(input: {
   if (calendar !== undefined) {
     return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
   }
-  const matches = rows.filter((row) =>
-    row.questions.some((q) => normalize(q, locale) === key)
+  const exact = (question: string) => rows.filter((row) =>
+    row.questions.some((q) => normalize(q, locale) === question)
   );
+  const matches = exact(key);
   if (matches.length === 1) return reply(matches, false);
-  if (matches.length > 1 && input.previous) {
-    const parent = rows.find((row) =>
-      row.id === input.previous?.id && row.version === input.previous.version
-    );
-    const event = parent?.topic === "schedule"
-      ? parent.schedule?.id
-      : undefined;
-    if (event && matches.every((row) => row.topic === "schedule")) {
-      const scoped = matches.filter((row) => row.schedule?.id === event);
-      if (scoped.length === 1) return reply(scoped, false);
-    }
+  const parent = input.previous && rows.find((row) =>
+    row.id === input.previous?.id && row.version === input.previous.version
+  );
+  const eventId = parent?.topic === "schedule" ? parent.schedule?.id : undefined;
+  const scoped = (hits: Article[]) =>
+    eventId && hits.every(row => row.topic === "schedule")
+      ? hits.filter(row => row.schedule?.id === eventId)
+      : [];
+  if (matches.length > 1) {
+    const related = scoped(matches);
+    if (related.length === 1) return reply(related, false);
   }
   if (matches.length > 1 && matches.some((row) => row.topic === "schedule")) {
     if (matches.every((row) => row.topic === "schedule")) {
@@ -215,8 +216,18 @@ export async function answerPublic(input: {
     const picked = new Set<Article>();
     let missing = false;
     let dated = false;
-    for (const part of parts) {
-      const events = calendarMatches(part, locale, rows, input.now);
+    const questions = parts.map(part => ({
+      events: calendarMatches(part, locale, rows, input.now),
+      hits: exact(part),
+    }));
+    // Inspect the entire turn first. A later event switch also invalidates an
+    // earlier ambiguous price. Never infer the event for a calendar request.
+    const keepContext = eventId && questions.every(({ events, hits }) =>
+      events === undefined && (hits.length === 1
+        ? hits[0].topic !== "schedule" || hits[0].schedule?.id === eventId
+        : scoped(hits).length === 1)
+    );
+    for (const { events, hits: candidates } of questions) {
       if (events !== undefined) {
         dated = true;
         if (!events.length) missing = true;
@@ -226,9 +237,7 @@ export async function answerPublic(input: {
         }
         continue;
       }
-      const hits = rows.filter((row) =>
-        row.questions.some((q) => normalize(q, locale) === part)
-      );
+      const hits = keepContext && candidates.length > 1 ? scoped(candidates) : candidates;
       if (hits.length !== 1) missing = true;
       else if (picked.size < 5 || picked.has(hits[0])) picked.add(hits[0]);
       else missing = true;

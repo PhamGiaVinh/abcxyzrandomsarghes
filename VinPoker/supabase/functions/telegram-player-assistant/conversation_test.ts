@@ -163,4 +163,21 @@ for (
       }
     });
   }
+  Deno.test(locale + " multi-question follow-up keeps only unambiguous context", async () => {
+    const input = {
+      locale, clubId: "A", now: 5, previous: { id: "start", version: 1 },
+      articles: [...rows, { ...rows[2], id: "other", questions: ["Event B"], answer: "B time" }],
+    };
+    const result = await answerPublic({ ...input, text: price + "\n" + plane });
+    if (result.needsStaff || result.text !== "100 TEST\n\n16:00 UTC+7" ||
+      result.sources.map(s => s.id).join() !== "a,air") throw Error("lost event context");
+    for (const text of [price + "\nEvent B", "Event B\n" + price, flight + "\n" + plane]) {
+      const mixed = await answerPublic({ ...input, text });
+      if (!mixed.needsStaff || mixed.text.includes("TEST")) throw Error("guessed event");
+    }
+    const stale = await answerPublic({
+      ...input, previous: { id: "start", version: 2 }, text: price + "\n" + plane,
+    });
+    if (!stale.needsStaff || stale.text.includes("TEST")) throw Error("stale context");
+  });
 }

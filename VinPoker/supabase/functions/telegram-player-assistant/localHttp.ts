@@ -294,7 +294,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       const req = update();
       const data = await req.json();
       data.update_id = 2;
-      data.message.text = "Price?";
+      data.message.text = "Price?\nStart?";
       data.message.reply_to_message = {
         message_id: 21,
         from: { id: 220, is_bot: true },
@@ -309,9 +309,10 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       );
       if (
         !res.ok || await worker.dispatchOne() !== "accepted" ||
-        sent.at(-1) !== "100 TEST"
+        sent.at(-1) !== "100 TEST\n\n" + expected
       ) throw Error("context");
       data.update_id = 3;
+      data.message.text = "Price?";
       delete data.message.reply_to_message;
       const unclear = await webhook(
         new Request(endpoint, {
