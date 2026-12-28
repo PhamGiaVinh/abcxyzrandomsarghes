@@ -5,7 +5,7 @@ const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const mock = `
 export const supabase={rpc:async()=>{const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
-return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);

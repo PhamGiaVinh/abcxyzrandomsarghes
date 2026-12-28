@@ -1,3 +1,4 @@
+import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
 import type { Bot } from "grammy";
@@ -23,6 +24,7 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
   pair?: (chat: number, token: string) => Promise<unknown>;
   routeInbound?: (key: string, chat: number, text: string) => Promise<boolean>;
   decideSupport?: (
@@ -56,6 +58,28 @@ export function createCustomerWebhook(config: Config) {
   if (!secret.trim() || !clubId.trim() || !bot.isInited()) {
     throw Error("customer bot not configured");
   }
+  bot.on("callback_query:data", async (ctx) => {
+    const q = ctx.callbackQuery, m = q.message;
+    if (
+      !config.feedback || !m || m.chat.type !== "private" ||
+      m.from?.id !== ctx.me.id || q.from.is_bot !== false ||
+      q.from.id !== m.chat.id || !Number.isSafeInteger(m.chat.id) ||
+      m.chat.id <= 0 || !Number.isSafeInteger(m.message_id) ||
+      m.message_id <= 0 || !/^vp_feedback:(yes|no|[1-5])$/.test(q.data)
+    ) return;
+    const saved = await config.feedback(
+      m.chat.id,
+      m.message_id,
+      q.data.slice(12),
+    );
+    try {
+      await ctx.answerCallbackQuery({
+        text: feedbackAck(language(q.from.language_code || "vi"), saved),
+      });
+    } catch {
+      /* Acknowledgement expiry cannot invalidate the recorded vote. */
+    }
+  });
   bot.on("message:text", async (ctx) => {
     const { chat, from } = ctx.message;
     let text = ctx.message.text;
@@ -188,7 +212,10 @@ export function createCustomerWebhook(config: Config) {
     if (!Number.isSafeInteger(update?.update_id) || update.update_id < 0) {
       return new Response(null, { status: 400 });
     }
-    if (!update.message?.chat || !update.message.from) {
+    if (
+      !update.callback_query?.from &&
+      (!update.message?.chat || !update.message.from)
+    ) {
       return new Response(null, { status: 204 });
     }
     try {

@@ -14,6 +14,7 @@ export function createServerWebhook(
     | "decideSupport"
     | "routeInbound"
     | "pair"
+    | "feedback"
   >,
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -24,6 +25,24 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    async feedback(chat, message, vote) {
+      const response = await request("/rest/v1/rpc/assistant_feedback", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: config.clubId,
+          p_bot: config.bot.botInfo.id,
+          p_chat: chat,
+          p_message: message,
+          p_vote: vote,
+        }),
+      });
+      if (!response.ok) throw Error("feedback unavailable");
+      const saved = await response.json();
+      if (typeof saved !== "boolean") throw Error("invalid receipt");
+      return saved;
+    },
     async pair(chat, token) {
       const response = await request("/rest/v1/rpc/assistant_pair", {
         method: "POST",

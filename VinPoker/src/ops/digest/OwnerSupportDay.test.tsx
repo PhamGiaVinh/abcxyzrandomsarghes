@@ -14,6 +14,7 @@ const data = {
     decisions: [],
     unconfirmed: [],
   },
+  feedback: { resolved: [], unresolved: [], ratings: {}, csat: null },
   revision: 1,
   day,
   timezone: "Asia/Ho_Chi_Minh",
@@ -48,6 +49,7 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
   rpc.mockResolvedValueOnce({ data });
   load();
   await screen.findByText("1 giờ 1 phút");
+  expect(screen.getByText("Chưa có điểm hài lòng")).toBeTruthy();
   expect(rpc).toHaveBeenCalledWith("assistant_owner_support", {
     p_club: "a",
     p_day: day,

@@ -42,6 +42,20 @@ const activity = z.object({
     ) && (!messages.length || a.contacts.length > 0);
 });
 const schema = z.object({
+  feedback: z.object({
+    resolved: events,
+    unresolved: events,
+    ratings: z.record(events.element, z.number().int().min(1).max(5)),
+    csat: z.number().min(1).max(5).nullable(),
+  }).refine((f) => {
+    const votes = [...f.resolved, ...f.unresolved],
+      stars = Object.values(f.ratings);
+    if (new Set(votes).size !== votes.length) return false;
+    if (!stars.length) return f.csat === null;
+    return f.csat !== null &&
+      Math.round(100 * stars.reduce((a, b) => a + b, 0) / stars.length) /
+            100 === f.csat;
+  }).optional(),
   activity: activity.optional(),
   revision: z.number().int().positive(),
   day: z.string(),
@@ -176,6 +190,46 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </ul>
             </details>
           ))}
+          {report.feedback && (
+            <section className="space-y-2 rounded-xl border border-white/10 p-3">
+              <h3 className="font-semibold">Phản hồi về câu trả lời của bot</h3>
+              <p className="text-sm">
+                Theo ngày khách phản hồi. Mỗi câu trả lời được đánh giá một lần
+                cho từng mục.
+              </p>
+              <p>
+                {report.feedback.csat === null
+                  ? "Chưa có điểm hài lòng"
+                  : "CSAT " + report.feedback.csat.toLocaleString("vi-VN") +
+                    "/5 · " + Object.keys(report.feedback.ratings).length +
+                    " lượt chấm"}
+              </p>
+              <details>
+                <summary className="cursor-pointer py-2">
+                  Đã giải quyết · {report.feedback.resolved.length}{" "}
+                  / Chưa giải quyết · {report.feedback.unresolved.length}
+                </summary>
+                <ul className="max-h-44 overflow-auto break-all text-xs">
+                  {[
+                    ...new Set([
+                      ...report.feedback.resolved,
+                      ...report.feedback.unresolved,
+                      ...Object.keys(report.feedback.ratings),
+                    ]),
+                  ].map((id) => (
+                    <li key={id}>
+                      {id} · {report.feedback.resolved.includes(id)
+                        ? "Đã giải quyết"
+                        : report.feedback.unresolved.includes(id)
+                        ? "Chưa giải quyết"
+                        : "Chưa xác nhận"} {report.feedback.ratings[id] &&
+                        "· " + report.feedback.ratings[id] + "/5"}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
           {report.activity
             ? (

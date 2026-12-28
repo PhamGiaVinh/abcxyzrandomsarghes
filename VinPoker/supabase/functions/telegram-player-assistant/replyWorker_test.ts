@@ -51,7 +51,7 @@ function fixture(outcome: string) {
             chatId: 77,
             locale: "en",
             answers: ["Current"],
-            needsStaff: true,
+            needsStaff: outcome !== "faq",
             attempt: "token",
           },
       ));
@@ -126,4 +126,17 @@ Deno.test("reject wrong staff bot binding before sending", async () => {
     rejected = true;
   }
   if (!rejected || sends.length) throw Error("wrong bot");
+});
+
+Deno.test("only direct FAQ answers offer separate resolution and rating controls", async () => {
+  for (const mode of ["faq", "ok"]) {
+    const { worker, sends } = fixture(mode);
+    await worker.dispatchOne();
+    for (const vote of ["yes", "no", "1", "2", "3", "4", "5"]) {
+      if (
+        JSON.stringify(sends).includes("vp_feedback:" + vote) !==
+          (mode === "faq")
+      ) throw Error("feedback controls");
+    }
+  }
 });

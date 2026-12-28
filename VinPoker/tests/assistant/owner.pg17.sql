@@ -5,6 +5,7 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
 \i supabase/migrations/20270129000013_assistant_owner_support.sql
 \i supabase/migrations/20270129000014_assistant_activity.sql
+\i supabase/migrations/20270129000015_assistant_feedback.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -23,6 +24,13 @@ BEGIN
  ('882:3',a,52,'en','[]',true,'accepted',start_at,start_at+interval '1 day',3),
  ('882:4',a,53,'vi','[]',true,'queued',start_at+interval '1 day',NULL,NULL),
  ('883:5',b,54,'vi','[]',true,'queued',start_at,NULL,NULL);
+ SET LOCAL ROLE service_role;
+ IF public.assistant_feedback(a,882,52,1,'yes') OR public.assistant_feedback(b,882,51,1,'yes')
+ OR public.assistant_feedback(a,882,51,2,'yes') THEN RAISE EXCEPTION 'wrong receipt'; END IF;
+ IF NOT public.assistant_feedback(a,882,51,1,'yes') OR NOT public.assistant_feedback(a,882,51,1,'4') THEN RAISE EXCEPTION 'missing vote'; END IF;
+ IF public.assistant_feedback(a,882,51,1,'no') OR public.assistant_feedback(a,882,51,1,'5') THEN RAISE EXCEPTION 'vote changed'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_feedback_events SET received_at=start_at+interval '1 hour';
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
  BEGIN
@@ -36,6 +44,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,current_date+1);
  RAISE EXCEPTION 'future'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.assistant_owner_support(a,d);
+ IF r->'feedback' IS DISTINCT FROM '{"resolved":["882:1"],"unresolved":[],"ratings":{"882:1":4},"csat":4}'::jsonb THEN RAISE EXCEPTION 'feedback'; END IF;
  IF r->'activity' IS DISTINCT FROM '{"contacts":["882:1","882:3"],"answers":["882:1"],"offers":["882:2"],"clarifications":[],"decisions":[],"unconfirmed":["882:3"]}'::jsonb THEN RAISE EXCEPTION 'activity scope or receipt boundary'; END IF;
  IF r IS NULL OR NOT (r @> '{"opened":1,"closed":1,"backlog":1,"waiting":1,"assigned":0,"oldestWaitingSeconds":3600}'::jsonb)
  OR r->'sources'->'opened' IS DISTINCT FROM jsonb_build_array(t)

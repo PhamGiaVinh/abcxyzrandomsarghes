@@ -140,3 +140,60 @@ Deno.test("assigned cases never reach FAQ or classifier and route failures retry
     calls !== 2
   ) throw Error("route not exclusive");
 });
+Deno.test("feedback callback binds original private message and sender", async () => {
+  const bot = new Bot("test", {
+    botInfo: {
+      id: 117,
+      is_bot: true,
+      first_name: "Bot",
+      username: "test_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  let calls = 0, acks = 0;
+  bot.api.config.use((_prev, method) => {
+    if (method === "answerCallbackQuery") acks++;
+    return Promise.resolve({ ok: true, result: true }) as never;
+  });
+  const handle = createServerWebhook(
+    { bot, clubId: "a", secret: "test" },
+    (path, init) => {
+      const b = JSON.parse(String(init.body));
+      calls++;
+      if (
+        !path.endsWith("/assistant_feedback") || b.p_vote !== "yes" ||
+        b.p_message !== 99 || b.p_bot !== 117 || b.p_chat !== 77 ||
+        b.p_club !== "a"
+      ) throw Error("scope");
+      return Promise.resolve(Response.json(true));
+    },
+  );
+  for (const [i, id] of [78, 77].entries()) {
+    const r = await handle(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "test" },
+        body: JSON.stringify({
+          update_id: i,
+          callback_query: {
+            id: "q",
+            data: "vp_feedback:yes",
+            from: { id, is_bot: false },
+            message: {
+              message_id: 99,
+              date: 123,
+              from: { id: 117 },
+              chat: { type: "private", id: 77 },
+            },
+          },
+        }),
+      }),
+    );
+    if (!r.ok) throw Error("callback");
+  }
+  if (calls !== 1 || acks !== 1) throw Error("invalid vote count");
+});

@@ -1,3 +1,4 @@
+import { feedbackButtons } from "./feedback.ts";
 import { supportText } from "./support.ts";
 import { clarificationText } from "./clarification.ts";
 import type { Bot } from "grammy";
@@ -30,10 +31,12 @@ export function createReplyWorker(
     item: { key: string; chatId: number; attempt: string },
     text: string,
     finish: "finish" | "finish_staff",
+    buttons?: ReturnType<typeof feedbackButtons>,
   ) {
     let message: number | null = null;
     try {
       const receipt = await bot.api.sendMessage(item.chatId, text, {
+        ...(buttons ? { reply_markup: buttons } : {}),
         link_preview_options: { is_disabled: true },
       });
       if (
@@ -130,7 +133,15 @@ export function createReplyWorker(
       if (fallback.locale !== item.locale || !text || text.length > 4096) {
         throw Error("invalid reply");
       }
-      return deliver(item, text, "finish");
+      return deliver(
+        item,
+        text,
+        "finish",
+        !item.needsStaff && item.answers.length && !item.clarification &&
+          !item.supportOutcome
+          ? feedbackButtons(fallback.locale)
+          : undefined,
+      );
     },
   };
 }
