@@ -79,18 +79,28 @@ export async function answerPublic(input: {
   clubId: string;
   locale: string;
   now: number;
+  previous?: Pick<Article, "id" | "version">;
   select?: Selector;
 }) {
   const locale = language(input.locale);
-  const reply = (rows: Article[], needsStaff: boolean) => ({
-    locale,
-    needsStaff,
-    text: [
-      ...rows.map((row) => row.answer),
-      ...(needsStaff ? [handoff[locale]] : []),
-    ].join("\n\n"),
-    sources: rows.map(({ id, version }) => ({ id, version })),
-  });
+  const reply = (rows: Article[], needsStaff: boolean) => {
+    const included = rows.slice();
+    const render = () =>
+      [
+        ...included.map((row) => row.answer),
+        ...(needsStaff ? [handoff[locale]] : []),
+      ].join("\n\n");
+    while (included.length && render().length > 4096) {
+      included.pop();
+      needsStaff = true;
+    }
+    return {
+      locale,
+      needsStaff,
+      text: render(),
+      sources: included.map(({ id, version }) => ({ id, version })),
+    };
+  };
   const key = normalize(input.text, locale);
   if (!key || !Number.isFinite(input.now) || input.text.length > 4096) {
     return reply([], true);
@@ -100,7 +110,36 @@ export async function answerPublic(input: {
     row.questions.some((q) => normalize(q, locale) === key)
   );
   if (matches.length === 1) return reply(matches, false);
-  if (matches.length || !input.select || !rows.length) return reply([], true);
+  if (matches.length > 1 && input.previous) {
+    const parent = rows.find((row) =>
+      row.id === input.previous?.id && row.version === input.previous.version
+    );
+    const event = parent?.topic === "schedule"
+      ? parent.schedule?.id
+      : undefined;
+    if (event && matches.every((row) => row.topic === "schedule")) {
+      const scoped = matches.filter((row) => row.schedule?.id === event);
+      if (scoped.length === 1) return reply(scoped, false);
+    }
+  }
+  if (matches.length || !rows.length) return reply([], true);
+  const parts = input.text.split(/[?？\n]+/u).map((part) =>
+    normalize(part, locale)
+  ).filter(Boolean);
+  if (parts.length > 1) {
+    const picked = new Set<Article>();
+    let missing = false;
+    for (const part of parts) {
+      const hits = rows.filter((row) =>
+        row.questions.some((q) => normalize(q, locale) === part)
+      );
+      if (hits.length !== 1) missing = true;
+      else if (picked.size < 5 || picked.has(hits[0])) picked.add(hits[0]);
+      else missing = true;
+    }
+    if (picked.size) return reply([...picked], missing);
+  }
+  if (!input.select) return reply([], true);
   try {
     const result = await input.select({
       text: input.text,

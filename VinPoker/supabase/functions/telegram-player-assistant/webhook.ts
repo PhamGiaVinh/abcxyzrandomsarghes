@@ -19,6 +19,10 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  readContext?: (
+    chat: number,
+    message: number,
+  ) => Promise<Pick<Article, "id" | "version"> | undefined>;
   readSchedule?: ScheduleReader;
   select?: Selector;
   now?: () => number;
@@ -41,6 +45,12 @@ export function createCustomerWebhook(config: Config) {
       !text.trim() || text.length > 4096 || ctx.message.forward_origin
     ) return;
     const articles = await config.loadArticles(clubId);
+    const parent = ctx.message.reply_to_message;
+    const previous =
+      parent?.from?.id === ctx.me.id && parent.chat?.id === chat.id &&
+        Number.isSafeInteger(parent.message_id) && parent.message_id > 0
+        ? await config.readContext?.(chat.id, parent.message_id)
+        : undefined;
     const createdAt = now();
     const selected = await answerPublic({
       articles,
@@ -50,6 +60,7 @@ export function createCustomerWebhook(config: Config) {
       locale: typeof from.language_code === "string"
         ? from.language_code
         : "vi",
+      previous,
       select: config.select,
     });
     const current = selected.sources.length

@@ -91,7 +91,7 @@ export async function httpFixture({ root, password, port, sql }) {
     const receipts = sql(
       "SELECT event_key,state,message_id FROM public.assistant_replies ORDER BY event_key;",
     ).trim().split(/\r?\n/);
-    if (receipts.join() !== "220:1|accepted|21,221:1|accepted|22") {
+    if (receipts.join() !== "220:1|accepted|21,220:2|accepted|22,221:1|accepted|23") {
       throw Error("receipt reconciliation failed");
     }
     console.log(result.stdout.trim(), "and reconciled receipts");

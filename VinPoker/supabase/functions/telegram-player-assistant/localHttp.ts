@@ -1,3 +1,4 @@
+import { createClubTransport } from "./clubTransport.ts";
 import { Bot } from "grammy";
 import { createCustomerRuntime } from "./customerRuntime.ts";
 
@@ -30,7 +31,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     sent.push(payload.text);
     return Promise.resolve({
       ok: true,
-      result: { chat: { id: 77 }, message_id: 21 + i },
+      result: { chat: { id: 77 }, message_id: 20 + sent.length },
     }) as never;
   });
   let enabled = false;
@@ -75,7 +76,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     const responses = await Promise.all([webhook(update()), webhook(update())]);
     if (responses.some((r) => r.status !== 204)) throw Error("webhook failed");
     enabled = false;
-    if (await worker.dispatchOne() !== "disabled" || sent.length !== i) {
+    if (await worker.dispatchOne() !== "disabled" || sent.length !== 2 * i) {
       throw Error("pending delivery while disabled");
     }
     enabled = true;
@@ -84,13 +85,53 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       worker.dispatchOne(),
     ]);
     if (
-      results.sort().join() !== "accepted,empty" || sent.length !== i + 1 ||
-      sent[i] !== expected
+      results.sort().join() !== "accepted,empty" || sent.length !== 2 * i + 1 ||
+      sent[2 * i] !== expected
     ) throw Error("dispatch failed " + results.join());
     if (
       !(await webhook(update())).ok || await worker.dispatchOne() !== "empty"
     ) {
       throw Error("retry");
+    }
+    if (i === 1) {
+      // The second club cannot access the first bot's receipt.
+      const source = await createClubTransport(origin, token)(
+        "/rest/v1/rpc/assistant_reply_context",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: clubId,
+            p_chat: 77,
+            p_bot: 220,
+            p_message: 21,
+          }),
+        },
+      );
+      if (!source.ok || await source.json() !== null) {
+        throw Error("foreign context");
+      }
+    } else {
+      const req = update();
+      const data = await req.json();
+      data.update_id = 2;
+      data.message.text = "Price?";
+      data.message.reply_to_message = {
+        message_id: 21,
+        from: { id: 220, is_bot: true },
+        chat: { id: 77, type: "private" },
+      };
+      const res = await webhook(
+        new Request(endpoint, {
+          method: "POST",
+          headers: req.headers,
+          body: JSON.stringify(data),
+        }),
+      );
+      if (
+        !res.ok || await worker.dispatchOne() !== "accepted" ||
+        sent.at(-1) !== "100 TEST"
+      ) throw Error("context");
     }
   } finally {
     await server.shutdown();

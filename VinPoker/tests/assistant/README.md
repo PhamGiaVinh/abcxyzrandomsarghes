@@ -84,3 +84,15 @@ flight. While off, HTTP 503 permits upstream retries. This does not prove
 continuity of Cashier, Dealer Swing, Tournament or F&B on a running deployment.
 The hosted Supabase gateway, production RLS, bot initialization, live Telegram,
 model inference, scheduler and owner UAT are outside this test.
+
+VP-AI-01 follow-ups use an explicit Telegram reply to one accepted answer
+within 30 minutes. This conservative test window is configurable by a future
+policy change. Match bot, club, private chat, receipt, current article version
+and locale. Use only an unambiguous schedule binding among matching FAQs.
+The HTTP fixture checks competing flight prices and a foreign club lookup.
+It does not prove general conversational memory or live price calculation.
+
+modelEval.ts contains 18 synthetic local selector probes, independent of
+T001-T180. Do not count them as passed without a model run. The deterministic
+FAQ path supports multiple question marks and line breaks, omits duplicate
+articles and escalates missing or oversized parts without clipping an answer.

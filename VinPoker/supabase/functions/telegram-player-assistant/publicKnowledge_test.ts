@@ -122,3 +122,88 @@ Deno.test("invalid model selection and provider outage escalate without invented
     );
   }
 });
+
+Deno.test("split exact FAQs in user order, deduplicate and refer only missing parts", async () => {
+  const ride: Article = {
+    ...schedule,
+    id: "ride",
+    topic: "transport",
+    answer: "Xe 15:00",
+    questions: ["Giờ xe?"],
+  };
+  for (
+    const [text, staff] of [
+      ["Giờ xe? Lịch giải hôm nay？Giờ xe?", false],
+      ["Giờ xe?\nLịch giải hôm nay? Tôi ngồi đâu?", true],
+    ] as const
+  ) {
+    let calls = 0;
+    const result = await answerPublic({
+      articles: [schedule, ride],
+      text,
+      clubId: "alpha",
+      locale: "vi",
+      now,
+      select: () => {
+        calls++;
+        return Promise.resolve(null);
+      },
+    });
+    check(
+      !calls && result.needsStaff === staff && result.sources.map((s) =>
+            s.id
+          ).join() === "ride,day1" &&
+        result.text.startsWith(ride.answer + "\n\n" + schedule.answer),
+    );
+  }
+});
+
+Deno.test("long multi-intent response keeps only intact articles and offers staff", async () => {
+  const first = { ...schedule, answer: "x".repeat(3000) };
+  const second = {
+    ...schedule,
+    id: "ride",
+    questions: ["Giờ xe?"],
+    answer: "y".repeat(2000),
+  };
+  const result = await ask("Lịch giải hôm nay? Giờ xe?", [first, second]);
+  check(
+    result.text.length <= 4096 && result.needsStaff &&
+      result.sources.length === 1 && result.text.startsWith(first.answer) &&
+      !result.text.includes("yyyy"),
+  );
+});
+
+Deno.test("ambiguous follow-up uses only a current single schedule reference", async () => {
+  const row = (id: string, event: string, question: string): Article => ({
+    ...schedule,
+    id,
+    schedule: { id: event, startTime: "2099-01-01T10:00:00Z" },
+    questions: [question],
+    answer: id,
+  });
+  const start = row("start", "A", "Flight A?");
+  const price = row("price", "A", "Giá?");
+  const other = row("other", "B", "Giá?");
+  const articles = [start, price, other];
+  for (
+    const [id, version, expected] of [["start", 2, "price"], ["start", 1, ""], [
+      "foreign",
+      2,
+      "",
+    ]] as const
+  ) {
+    const result = await answerPublic({
+      articles,
+      clubId: "alpha",
+      text: "Giá?",
+      locale: "vi",
+      now,
+      previous: { id, version },
+    });
+    check(
+      (result.sources[0]?.id ?? "") === expected &&
+        result.needsStaff === !expected,
+    );
+  }
+});
