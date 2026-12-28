@@ -44,7 +44,7 @@ try {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 107 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 108 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);
@@ -66,7 +66,9 @@ try {
       console.log("PASS rejected old activation and rolled back", version);
       start = version;
     }
-    apply(files.slice(start));
+    // Separate scheduler activation gates come after the final worker definition.
+    apply([...files.slice(start,105), ...files.slice(107)]);
+    apply(files.slice(105,107));
     console.log("PASS targeted sequence", files.length - superseded.length);
     for (const [index, reason] of [[105,"conflicting daily job"],[106,"conflicting arrival expiry job"]]) {
       try {
@@ -78,6 +80,9 @@ try {
     }
     console.log("PASS duplicate activations rejected");
     console.log(sql(String.raw`\i tests/assistant/chain-check.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/daily-retry.pg17.sql`));
+    const { dailyRace } = await import("./daily-race.mjs");
+    await dailyRace({ sql, env, port, password });
   } else if (process.argv[2] === "--campaign") {
     console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
     const {raceCampaigns} = await import("./campaign-race.mjs");
