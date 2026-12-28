@@ -27,6 +27,21 @@ export type BuyinReceiptSnapshot = {
   starting_stack: number | null;
 };
 
+// Before the first movement the server can confirm a request but not a payment.
+export function isPendingRegistrationRequest(receipt: BuyinReceiptSnapshot | null) {
+  return receipt?.status === "pending" && receipt.payment_state === "unverified"
+    && receipt.received_amount === null && receipt.receipt_code === null && (receipt.total_pay ?? 0) > 0;
+}
+
+export function partialRegistrationAmounts(receipt: BuyinReceiptSnapshot | null, registrationId: string) {
+  return receipt?.payment_state === "partial" && receipt.status === "pending"
+    && receipt.registration_id === registrationId && receipt.receipt_code === null
+    && receipt.received_amount != null && receipt.received_amount > 0 && Number.isSafeInteger(receipt.received_amount)
+    && receipt.remaining_amount != null && receipt.remaining_amount > 0 && Number.isSafeInteger(receipt.remaining_amount)
+    && Number.isSafeInteger(receipt.total_pay) && receipt.received_amount + receipt.remaining_amount === receipt.total_pay
+    ? { received: receipt.received_amount, remaining: receipt.remaining_amount } : null;
+}
+
 export type BuyinReceiptLookup =
   | { registrationId: string; receiptCode?: never }
   | { receiptCode: string; registrationId?: never };
