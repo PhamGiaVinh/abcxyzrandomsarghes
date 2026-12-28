@@ -376,6 +376,7 @@ export function useStandaloneHandInput(tournamentId: string) {
   // A final mic transcript can arrive after a local manual write, before React
   // has rendered the new actor. Mark the boundary when the writer acquires it.
   const manualActionGenerationRef = useRef(0);
+  const voiceRepair = useRef<null|((cmd:import("@/lib/trackerVoice/streetEdit").StreetEdit)=>boolean)>(null);
   const pendingSpeechUndo = useRef<null|(()=>boolean)>(null);
   const [speechUndoAvailable,setSpeechUndoAvailable] = useState(false);
   const handSubmitGuardRef = useRef(createSingleFlightGuard());
@@ -4478,7 +4479,7 @@ export function useStandaloneHandInput(tournamentId: string) {
     currentStreet,
     streetLabel: STREET_LABELS[currentStreet],
     actions,
-    manualActionGenerationRef, pendingSpeechUndo, setSpeechUndoAvailable,
+    manualActionGenerationRef, voiceRepair, pendingSpeechUndo, setSpeechUndoAvailable,
     communityCards,
     setCommunityCards,
     usedCards,

@@ -589,6 +589,17 @@ export function TrackerRacetrack({
         const anchor = seatAnchor(seat.seatNumber);
         if (!anchor || seat.isEmpty || seat.isFolded || !seat.committed) return null;
         const sharedPuck = trackerBetPoint({ l: anchor.left, t: anchor.top }, portrait);
+        // Keep the chip and its amount clear of the action label and lower gold rail.
+        if (unified && !portrait && betChips) {
+          if (anchor.top > 80) {
+            sharedPuck.l = anchor.left < 50 ? 33 : 67;
+            sharedPuck.t = 68;
+          }
+          if (anchor.top < 20 && anchor.left !== 50) {
+            sharedPuck.l = anchor.left < 50 ? 35 : 65;
+            sharedPuck.t = 30;
+          }
+        }
         const puck = unified ? { left: sharedPuck.l, top: sharedPuck.t } : betPuckPosition(anchor);
         if (betChips) {
           return (

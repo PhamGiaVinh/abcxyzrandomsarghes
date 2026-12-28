@@ -227,6 +227,43 @@ describe("TrackerVoicePanel", () => {
     } finally {vi.unstubAllEnvs();}
   });
 
+  it.each([["sửa preflop, seat 5 call",""],["sửa preflop","seat 5 call"]])("routes %s to repair instead of the next player",async(first,second)=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const current=vi.fn(()=>true);
+      const validate=vi.fn();
+      render(<TrackerVoicePanel compact turnAssist confirmOnly hook={{...hookFixture(),voiceRepair:{current}}}
+        providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      await act(async()=>provider.emit(first,{final:true,id:"edit"}));
+      if(second)await act(async()=>provider.emit(second,{final:true,id:"edit2"}));
+      expect(current).toHaveBeenCalledWith(expect.objectContaining({seat:5,street:"preflop",type:"call"}));
+      expect(validate).not.toHaveBeenCalled();
+    }finally{vi.unstubAllEnvs();}
+  });
+
+  it("does not redirect a folded seat call to the next player before a spoken correction",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const current=vi.fn(()=>true),validate=vi.fn();
+      const base=hookFixture();
+      const hook={...base,voiceRepair:{current},players:[base.actorPlayer!,{...base.actorPlayer!,seat_number:5}],
+        actions:[{seat_number:5,player_id:"p5",display_name:"Five",amount:0,action_type:"fold",street:"preflop",action_order:1}]} as StandaloneHandInput;
+      render(<TrackerVoicePanel compact turnAssist confirmOnly hook={hook}
+        providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      await act(async()=>provider.emit("seat five call",{final:true,id:"held"}));
+      await screen.findByText(/đã Fold/);
+      await act(async()=>provider.emit("sửa preflop seat five call",{final:true,id:"repair"}));
+      expect(current).toHaveBeenCalledOnce();
+      expect(validate).not.toHaveBeenCalled();
+    }finally{vi.unstubAllEnvs();}
+  });
+
   it("V3 resolves empty seat nine to seat five after broken retries",async()=>{
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
