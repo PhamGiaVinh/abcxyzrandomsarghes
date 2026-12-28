@@ -4,6 +4,7 @@
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; tour uuid:=gen_random_uuid();
  slot uuid:=gen_random_uuid(); ref text; j uuid; reg uuid; meal uuid; result jsonb;
+ first_kind text; deadline timestamptz; later timestamptz; offer jsonb; expired jsonb;
  sent bigint:=floor(extract(epoch FROM statement_timestamp()));
 BEGIN
  SELECT reference_code INTO STRICT ref FROM public.tournament_registrations WHERE club_id=a AND status='confirmed';
@@ -16,6 +17,42 @@ BEGIN
  meal:=(public.assistant_fnb_quote(a,111,81,ref,501,sent,'[{"menu_item_id":"91000000-0000-4000-8000-000000000003","qty":2}]')->>'id')::uuid;
  reg:=(public.assistant_register_quote(a,111,81,tour,502,sent)->>'id')::uuid;
  j:=(public.assistant_journey_quote(a,111,81,503,sent,ARRAY[slot])->>'id')::uuid;
+ RESET ROLE;
+ -- Roll back each synthetic clock change before testing the real partial outcome.
+ FOREACH first_kind IN ARRAY ARRAY['ride','registration','food','tie'] LOOP
+   BEGIN
+     deadline:=clock_timestamp()+interval '1 minute';
+     later:=deadline+interval '1 minute';
+     UPDATE public.assistant_journeys SET expires_at=CASE WHEN first_kind IN ('ride','tie') THEN deadline ELSE later END WHERE id=j;
+     UPDATE public.assistant_registration_quotes SET expires_at=CASE WHEN first_kind IN ('registration','tie') THEN deadline ELSE later END WHERE id=reg;
+     UPDATE public.assistant_fnb_quotes SET expires_at=CASE WHEN first_kind IN ('food','tie') THEN deadline ELSE later END WHERE id=meal;
+     SET LOCAL ROLE service_role;
+     offer:=public.assistant_bundle_preview(a,111,81,j,reg,meal);
+     IF (offer->>'expires')::timestamptz IS DISTINCT FROM deadline OR
+       public.assistant_bundle_status(a,111,81,j)->'preview' IS DISTINCT FROM offer
+     THEN RAISE EXCEPTION 'wrong earliest deadline %',first_kind; END IF;
+     RESET ROLE;
+     UPDATE public.assistant_bundles SET expires_at=statement_timestamp() WHERE journey=j AND expires_at=deadline;
+     IF NOT FOUND THEN RAISE EXCEPTION 'missing stored deadline %',first_kind; END IF;
+     SET LOCAL ROLE service_role;
+     expired:=jsonb_build_object('id',j,'status','EXPIRED');
+     result:=public.assistant_bundle_status(a,111,81,j);
+     IF result->'result' IS DISTINCT FROM expired OR result#>'{preview,food,seatNumber}' IS NOT NULL
+       OR result#>'{preview,food,tableNumber}' IS NOT NULL
+       OR public.assistant_bundle_confirm(a,111,81,j) IS DISTINCT FROM expired
+       OR public.assistant_bundle_confirm(a,111,81,j) IS DISTINCT FROM expired
+     THEN RAISE EXCEPTION 'expired bundle replay %',first_kind; END IF;
+     RESET ROLE;
+     IF EXISTS(SELECT FROM public.tournament_registrations WHERE tournament_id=tour)
+       OR EXISTS(SELECT FROM public.assistant_fnb_quotes WHERE id=meal AND order_id IS NOT NULL)
+       OR EXISTS(SELECT FROM public.assistant_inventory WHERE id=slot AND reserved<>0)
+       OR EXISTS(SELECT FROM public.assistant_journeys x WHERE x.id=j AND x.result IS NOT NULL)
+     THEN RAISE EXCEPTION 'expired bundle wrote an order %',first_kind; END IF;
+     RAISE SQLSTATE 'ZX091';
+   EXCEPTION WHEN SQLSTATE 'ZX091' THEN NULL;
+   END;
+ END LOOP;
+ SET LOCAL ROLE service_role;
  IF meal IS NULL OR reg IS NULL OR j IS NULL OR public.assistant_bundle_preview(a,111,81,j,reg,meal) IS NULL
  THEN RAISE EXCEPTION 'missing combined preview'; END IF;
  IF public.assistant_keep_journey(a,111,81,j,504,505,50,sent,'vi') THEN RAISE EXCEPTION 'premature keep'; END IF;

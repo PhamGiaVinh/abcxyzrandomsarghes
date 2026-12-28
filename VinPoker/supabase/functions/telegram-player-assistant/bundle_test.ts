@@ -156,6 +156,20 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   enabled = true;
   await send({ callback_query: { ...cb, from: { ...from, id: 82 } } });
   if (writes) throw Error("early write");
+  result = { id, status: "EXPIRED" };
+  await send({ callback_query: cb });
+  if (
+    writes || !text.includes("Hết hạn") || !text.includes("/book") ||
+    text.includes("VND") || text.includes("Tea") ||
+    markup.inline_keyboard.length
+  ) {
+    throw Error("expired bundle still actionable or missing recovery");
+  }
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (writes || !text.includes("/book") || text.includes("🪑")) {
+    throw Error("expired lookup");
+  }
+  result = null;
   await send({ callback_query: cb });
   if (!text.includes("/bundle " + id)) throw Error("recovery");
   await send({ message: { ...message, text: "/bundle " + id } });
