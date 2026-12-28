@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp, usage=false, cost=false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -84,6 +84,11 @@ export async function httpFixture(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    if (usage) {
+      const { usageHttp } = await import("./usage-http.mjs");
+      await usageHttp({ sql, root, owner: player, other: sign("authenticated","91000000-0000-4000-8000-000000000002") });
+      return;
+    }
     const runWebhook = (...args) =>
       spawnSync("deno", [
         "run",

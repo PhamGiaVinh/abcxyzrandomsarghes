@@ -32,7 +32,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -90,6 +90,16 @@ COMMIT;
     const { raceFood, operationsWithoutAssistant } = await import("./food-race.mjs");
     await raceFood({ sql, port, env, password });
     await operationsWithoutAssistant({ sql, port, env, password });
+  } else if (process.argv[2] === "--usage-http") {
+    sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql
+\i supabase/migrations/20270129000029_assistant_inventory_admin.sql
+\i tests/assistant/service-usage.pg17.sql
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+ nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$$;`);
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,usage:true});
   } else if (process.argv[2] === "--booking-owner-http") {
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

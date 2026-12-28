@@ -551,13 +551,14 @@ function Usage({ item }: { item: Slot }) {
         setRows(list);
       }
     } catch {
+      setRows(undefined);
       setMessage("Chưa xác minh được kết quả. Tải lại danh sách để đối chiếu trước khi thử lại.");
     } finally {
       setBusy(false);
     }
   }
   return <fieldset disabled={busy} className="space-y-2 text-sm">
-    <button className={action} type="button" onClick={() => request()}>Đối chiếu {label}</button>
+    <button className={action} type="button" onClick={() => request()}>{message && !rows ? "Tải lại danh sách" : "Đối chiếu " + label}</button>
     {message && <p role="alert">{message}</p>}
     {rows?.length === 0 && <p>Không có đơn đủ điều kiện trong khung giờ này. Phòng nhiều đêm chỉ ghi ở đêm đầu.</p>}
     {rows?.map((r) => <div key={r.order} className="space-y-2 break-all border-t border-white/10 py-2">
