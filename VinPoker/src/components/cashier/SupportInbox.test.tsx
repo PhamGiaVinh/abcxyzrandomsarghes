@@ -1,0 +1,138 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import SupportInbox from "./SupportInbox";
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+const clubs = [{ id: "a", name: "Club A" }, { id: "b", name: "Club B" }];
+const ticket = {
+  id: "12345678-0000-4000-8000-000000000001",
+  openedAt: "2026-12-01T01:00:00Z",
+  locale: "vi",
+  state: "waiting",
+  mine: false,
+  sources: [],
+};
+const ok = (data: unknown) => ({ data, error: null });
+beforeEach(() => {
+  rpc.mockReset();
+});
+it("only loads text after taking a ticket, reuses request on retry and clears when changing club", async () => {
+  let mine = false, attempt = 0;
+  rpc.mockImplementation(async (name, args) => {
+    if (name === "assistant_inbox") {
+      return ok(
+        args.p_club === "a"
+          ? [{ ...ticket, mine, state: mine ? "assigned" : "waiting" }]
+          : [],
+      );
+    }
+    if (name === "assistant_case_action") {
+      mine = true;
+      return ok(null);
+    }
+    if (name === "assistant_case_messages") {
+      return ok([{
+        direction: "customer",
+        text: "Lịch giải?",
+        state: "received",
+        at: ticket.openedAt,
+      }]);
+    }
+    if (name === "assistant_staff_send") {
+      return ++attempt === 1 ? { error: { message: "private" } } : ok("queued");
+    }
+    throw Error(name);
+  });
+  render(<SupportInbox clubs={clubs} />);
+  fireEvent.click(await screen.findByText(/12345678/));
+  expect(rpc.mock.calls.some(([n]) => n === "assistant_case_messages")).toBe(
+    false,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Nhận phiếu" }));
+  await screen.findByText("Lịch giải?");
+  const box = screen.getByRole("textbox");
+  fireEvent.change(box, { target: { value: "Xin chào" } });
+  fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("private")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
+  await waitFor(() => expect(box).toHaveValue(""));
+  const sends = rpc.mock.calls.filter(([n]) => n === "assistant_staff_send");
+  expect(sends).toHaveLength(2);
+  expect(sends[0][1]).toEqual({
+    p_club: "a",
+    p_case: ticket.id,
+    p_text: "Xin chào",
+    p_request: expect.any(String),
+  });
+  expect(sends[0][1]).toEqual(sends[1][1]);
+  fireEvent.change(box, { target: { value: "Bản nháp" } });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+  expect(screen.queryByText("Lịch giải?")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await screen.findByText("Không có phiếu đang mở.");
+});
+it("removes case content on permission loss and never shows server details", async () => {
+  let denied = false;
+  rpc.mockImplementation(async (name) =>
+    denied ? { error: { message: "private" } } : ok(
+      name === "assistant_inbox"
+        ? [{ ...ticket, mine: true, state: "assigned" }]
+        : [{
+          direction: "customer",
+          text: "Sensitive",
+          state: "received",
+          at: ticket.openedAt,
+        }],
+    )
+  );
+  render(<SupportInbox clubs={clubs} />);
+  fireEvent.click(await screen.findByText(/12345678/));
+  await screen.findByText("Sensitive");
+  denied = true;
+  fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Sensitive")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+});
+it("discards a delayed response after a different case opens", async () => {
+  const other = { ...ticket, id: "87654321-0000-4000-8000-000000000002" };
+  let resolve!: (value: unknown) => void;
+  const late = new Promise((done) => {
+    resolve = done;
+  });
+  rpc.mockImplementation(async (name, args) => {
+    if (name === "assistant_inbox") {
+      return ok(
+        [ticket, other].map((t) => ({ ...t, mine: true, state: "assigned" })),
+      );
+    }
+    return args.p_case === ticket.id ? late : ok([{
+      direction: "customer",
+      text: "Current",
+      state: "received",
+      at: ticket.openedAt,
+    }]);
+  });
+  render(<SupportInbox clubs={clubs} />);
+  fireEvent.click(await screen.findByText(/12345678/));
+  await waitFor(() =>
+    expect(rpc).toHaveBeenCalledWith("assistant_case_messages", {
+      p_club: "a",
+      p_case: ticket.id,
+    })
+  );
+  fireEvent.click(screen.getByText(/87654321/));
+  await screen.findByText("Current");
+  resolve(
+    ok([{
+      direction: "customer",
+      text: "Previous",
+      state: "received",
+      at: ticket.openedAt,
+    }]),
+  );
+  await late;
+  expect(screen.queryByText("Previous")).toBeNull();
+  expect(screen.getByText("Current")).toBeVisible();
+});

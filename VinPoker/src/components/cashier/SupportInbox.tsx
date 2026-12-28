@@ -1,0 +1,454 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Inbox, MessageSquare, RefreshCw, Send } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { z } from "zod";
+
+type Club = { id: string; name: string };
+const ticketSchema = z.object({
+  id: z.string().uuid(),
+  openedAt: z.string().datetime({ offset: true }),
+  locale: z.string(),
+  state: z.enum(["waiting", "assigned"]),
+  mine: z.boolean(),
+});
+type Ticket = z.infer<typeof ticketSchema>;
+const labels = {
+  received: "Đã nhận",
+  queued: "Chờ gửi",
+  sending: "Đang gửi",
+  accepted: "Telegram đã nhận",
+  unknown: "Chưa rõ kết quả · cần kiểm tra",
+  suppressed: "Đã chặn gửi",
+};
+const messageSchema = z.object({
+  at: z.string().datetime({ offset: true }),
+  direction: z.enum(["staff", "customer"]),
+  state: z.enum([
+    "received",
+    "queued",
+    "sending",
+    "accepted",
+    "unknown",
+    "suppressed",
+  ]),
+  text: z.string(),
+});
+type Message = z.infer<typeof messageSchema>;
+type Operation = "inbox" | "case_action" | "case_messages" | "staff_send";
+async function call(op: Operation, args: Record<string, string>) {
+  const client = supabase as unknown as {
+    rpc: (
+      name: string,
+      args: Record<string, string>,
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+  };
+  const { data, error } = await client.rpc("assistant_" + op, args);
+  if (error) throw Error("support unavailable");
+  return data;
+}
+const date = new Intl.DateTimeFormat("vi-VN", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export default function SupportInbox({ clubs }: { clubs: Club[] }) {
+  const [chosen, setChosen] = useState("");
+  const club = clubs.find((c) => c.id === chosen) ?? clubs[0];
+  if (!club) return null;
+  return (
+    <section
+      className="min-w-0 space-y-4 [font-family:Inter,system-ui,sans-serif]"
+      aria-label="Hộp thư CSKH"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-xl font-semibold">
+          <Inbox className="text-primary" size={22} />Hộp thư CSKH
+        </h2>
+        <select
+          aria-label="Câu lạc bộ"
+          value={club.id}
+          onChange={(e) => setChosen(e.target.value)}
+          className="h-11 max-w-full rounded-md border border-input bg-card px-3 text-sm"
+        >
+          {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </header>
+      <Queue key={club.id} club={club.id} />
+    </section>
+  );
+}
+
+function Queue({ club }: { club: string }) {
+  const [tickets, setTickets] = useState<Ticket[] | null>(null);
+  const [selected, setSelected] = useState("");
+  const [messages, setMessages] = useState<Message[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<"return" | "close" | null>(null);
+  const seq = useRef(0);
+  const acting = useRef(false);
+  const ticket = tickets?.find((t) => t.id === selected);
+  const refresh = useCallback(async () => {
+    const version = ++seq.current;
+    try {
+      const list = ticketSchema.array().parse(
+        await call("inbox", { p_club: club }),
+      );
+      if (version !== seq.current) return;
+      const current = list.find((t) => t.id === selected);
+      const thread = current?.mine && current.state === "assigned"
+        ? messageSchema.array().parse(
+          await call("case_messages", { p_club: club, p_case: selected }),
+        )
+        : null;
+      if (version !== seq.current) return;
+      setTickets(list);
+      setMessages(thread);
+      setError("");
+      if (!current) setSelected("");
+    } catch {
+      if (version !== seq.current) return;
+      setTickets(null);
+      setMessages(null);
+      setSelected("");
+      setConfirm(null);
+      setError(
+        "Không tải được hộp thư. Kiểm tra kết nối và quyền CSKH rồi thử lại.",
+      );
+    }
+  }, [club, selected]);
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => {
+      if (!acting.current && !document.hidden) void refresh();
+    }, 10000);
+    const focus = () => {
+      if (!acting.current) void refresh();
+    };
+    window.addEventListener("focus", focus);
+    return () => {
+      seq.current++;
+      clearInterval(timer);
+      window.removeEventListener("focus", focus);
+    };
+  }, [refresh]);
+  async function act(action: "take" | "return" | "close") {
+    if (acting.current || !ticket) return;
+    acting.current = true;
+    setBusy(true);
+    seq.current++;
+    try {
+      await call("case_action", {
+        p_club: club,
+        p_case: ticket.id,
+        p_action: action,
+      });
+      setMessages(null);
+      if (action !== "take") setSelected("");
+      await refresh();
+    } catch {
+      setMessages(null);
+      setTickets(null);
+      setSelected("");
+      setError(
+        "Không thể cập nhật phiếu. Hãy làm mới để kiểm tra người phụ trách và trạng thái gửi.",
+      );
+    } finally {
+      setBusy(false);
+      acting.current = false;
+      setConfirm(null);
+    }
+  }
+  return (
+    <Card className="min-w-0 overflow-hidden">
+      <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          {tickets
+            ? (
+              <>
+                <span>
+                  Chờ nhận{" "}
+                  <b className="ml-1 text-primary">
+                    {tickets.filter((t) => t.state === "waiting").length}
+                  </b>
+                </span>
+                <span className="text-muted-foreground">
+                  Của tôi{" "}
+                  <b className="ml-1 text-foreground">
+                    {tickets.filter((t) => t.mine).length}
+                  </b>
+                </span>
+              </>
+            )
+            : !error && "Đang tải…"}
+        </div>
+        <Button
+          disabled={busy}
+          variant="outline"
+          onClick={() => void refresh()}
+        >
+          <RefreshCw size={15} />Làm mới
+        </Button>
+      </div>
+      {error && <p role="alert" className="p-4 text-sm">{error}</p>}
+      {tickets && (
+        <div className="grid min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <div className="max-h-52 overflow-auto border-b p-2 lg:max-h-[65vh] lg:border-b-0 lg:border-r">
+            {!tickets.length && (
+              <p className="p-3 text-sm text-muted-foreground">
+                Không có phiếu đang mở.
+              </p>
+            )}
+            {tickets.map((t) => (
+              <button
+                key={t.id}
+                disabled={busy}
+                aria-pressed={selected === t.id}
+                onClick={() => {
+                  if (selected !== t.id) {
+                    seq.current++;
+                    setSelected(t.id);
+                    setMessages(null);
+                    setConfirm(null);
+                  }
+                }}
+                className="block w-full rounded-lg border border-transparent p-3 text-left text-sm hover:bg-muted aria-pressed:border-primary/40 aria-pressed:bg-primary/10"
+              >
+                <span className="flex justify-between gap-2">
+                  <b>#{t.id.slice(0, 8)}</b>
+                  <span className="text-xs uppercase text-muted-foreground">
+                    {t.locale}
+                  </span>
+                </span>
+                <span className="mt-1 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
+                  <span>
+                    {t.mine
+                      ? "Của tôi"
+                      : t.state === "waiting"
+                      ? "Chờ nhận"
+                      : "Đã phân công"}
+                  </span>
+                  {date.format(new Date(t.openedAt))}
+                </span>
+              </button>
+            ))}
+          </div>
+          {!ticket
+            ? (
+              <div className="grid min-h-44 place-content-center justify-items-center gap-3 p-5 text-center text-sm text-muted-foreground">
+                <MessageSquare size={26} />Chọn một phiếu để xem chi tiết.
+              </div>
+            )
+            : (
+              <div className="min-w-0 space-y-4 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <b>Phiếu #{ticket.id.slice(0, 8)}</b>
+                  {ticket.state === "waiting"
+                    ? (
+                      <Button
+                        disabled={busy}
+                        onClick={() => void act("take")}
+                      >
+                        Nhận phiếu
+                      </Button>
+                    )
+                    : (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => setConfirm("return")}
+                        >
+                          Trả về hàng chờ
+                        </Button>
+                        {ticket.mine && (
+                          <Button
+                            disabled={busy}
+                            variant="secondary"
+                            onClick={() => setConfirm("close")}
+                          >
+                            Đóng phiếu
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                </div>
+                {confirm && (
+                  <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
+                    <p>
+                      {confirm === "close"
+                        ? "Đóng phiếu và cho phép bot trả lời lại?"
+                        : "Trả phiếu về hàng chờ?"}{" "}
+                      Tin chưa gửi và bản nháp sẽ bị hủy.
+                    </p>
+                    <div className="flex gap-2">
+                      <Button disabled={busy} onClick={() => void act(confirm)}>
+                        Xác nhận
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setConfirm(null)}
+                      >
+                        Hủy
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {!ticket.mine
+                  ? (
+                    <p className="text-sm text-muted-foreground">
+                      {ticket.state === "waiting"
+                        ? "Khách đã yêu cầu gặp lễ tân. Nhận phiếu để trả lời khách."
+                        : "Nhân viên khác đang xử lý phiếu này."}
+                    </p>
+                  )
+                  : messages
+                  ? (
+                    <Thread
+                      key={ticket.id}
+                      club={club}
+                      ticket={ticket.id}
+                      messages={messages}
+                      disabled={busy || !!confirm}
+                      refresh={refresh}
+                    />
+                  )
+                  : <p>Đang tải tin nhắn…</p>}
+              </div>
+            )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Thread(
+  { club, ticket, messages, disabled, refresh }: {
+    club: string;
+    ticket: string;
+    messages: Message[];
+    disabled: boolean;
+    refresh: () => Promise<void>;
+  },
+) {
+  const [draft, setDraft] = useState("");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [sending, setSending] = useState(false);
+  const pending = useRef<{ id: string; text: string } | null>(null);
+  const lock = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages.length]);
+  async function send() {
+    const text = draft.trim();
+    if (disabled || !text || lock.current) return;
+    lock.current = true;
+    setSending(true);
+    setNotice("");
+    setError("");
+    try {
+      if (pending.current?.text !== text) {
+        pending.current = { id: crypto.randomUUID(), text };
+      }
+      const result = await call("staff_send", {
+        p_club: club,
+        p_case: ticket,
+        p_request: pending.current.id,
+        p_text: text,
+      });
+      const state = messageSchema.shape.state.exclude(["received"]).parse(
+        result,
+      );
+      pending.current = null;
+      setNotice(state === "queued" ? "Đã xếp vào hàng gửi" : labels[state]);
+      setDraft("");
+      if (active.current) {
+        await refresh();
+        setNotice("");
+      }
+    } catch {
+      setError(
+        "Chưa xác định kết quả. Kiểm tra lịch sử hoặc thử lại với nội dung cũ.",
+      );
+      if (active.current) await refresh();
+    } finally {
+      lock.current = false;
+      setSending(false);
+    }
+  }
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Bạn đang phụ trách · Bot tạm dừng
+      </p>
+      <div
+        role="log"
+        ref={log}
+        className="max-h-[42vh] min-h-32 space-y-3 overflow-y-auto rounded-lg bg-background/60 p-3"
+      >
+        {!messages.length && (
+          <p className="text-sm text-muted-foreground">
+            Chưa có tin nhắn mới từ khi nhận phiếu.
+          </p>
+        )}
+        {messages.map((m, i) => (
+          <div
+            key={i}
+            className={"w-fit max-w-[90%] rounded-xl px-3 py-2 text-sm " +
+              (m.direction === "staff"
+                ? "ml-auto bg-primary/10"
+                : "bg-secondary")}
+          >
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {m.text}
+            </p>
+            <div className="mt-1 text-xs text-muted-foreground">
+              {m.direction === "staff" ? "Nhân viên" : "Khách"} ·{" "}
+              {date.format(new Date(m.at))} · {labels[m.state]}
+            </div>
+          </div>
+        ))}
+      </div>
+      <Textarea
+        aria-label="Tin nhắn trả lời"
+        value={draft}
+        maxLength={4096}
+        disabled={sending || disabled}
+        placeholder="Nhập tin nhắn cho khách…"
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setNotice("");
+        }}
+      />
+      {error && <p role="alert" className="text-sm text-destructive">{error}
+      </p>}
+      <div className="flex items-center justify-between gap-2">
+        <span role="status" className="text-xs text-muted-foreground">
+          {notice}
+        </span>
+        <Button
+          disabled={disabled || sending || !draft.trim()}
+          onClick={() => void send()}
+        >
+          <Send size={16} />
+          {sending ? "Đang lưu…" : "Gửi"}
+        </Button>
+      </div>
+    </>
+  );
+}

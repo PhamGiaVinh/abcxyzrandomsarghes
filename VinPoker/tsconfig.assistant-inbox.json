@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.app.json","include":["src/vite-env.d.ts","src/components/cashier/SupportInbox*.tsx","src/test/setup.ts"]}
