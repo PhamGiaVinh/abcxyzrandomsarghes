@@ -1,0 +1,39 @@
+import {fireEvent,render,screen} from "@testing-library/react";
+import {expect,it,vi,beforeEach} from "vitest";
+import {ShiftProposal} from "./ShiftProposal";
+const rpc=vi.hoisted(()=>vi.fn());
+vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc}}));
+const club=crypto.randomUUID(), day="2030-01-01",dealer=crypto.randomUUID();
+const start=day+"T21:00:00+07:00",end="2030-01-02T03:00:00+07:00";
+const payload={p_club_id:club,p_work_date:day,p_solver_version:"test",p_params:{},p_assignments:[
+  {dealer_id:dealer,template_id:crypto.randomUUID(),scheduled_start_at:start,scheduled_end_at:end,
+    role:"Dealer",score:null,reason:{reasons:[]}},
+]};
+const initial={club_id:club,work_date:day,revision:0};
+const saved={...initial,id:crypto.randomUUID(),actor:crypto.randomUUID(),solver:"test",zone:"Asia/Ho_Chi_Minh",
+ revision:1,created_at:start,roster:[{id:dealer,full_name:"Test Dealer",role:"Dealer",label:"Night",starts:start,ends:end}]};
+beforeEach(()=>rpc.mockReset());
+it("submits a single scoped proposal and never calls the publication or notification path",async()=>{
+ rpc.mockResolvedValueOnce({data:initial}).mockImplementationOnce(async(_,args)=>({data:{...saved,id:args.p_request}}));
+ render(<ShiftProposal payload={payload} disabled={false}/>);
+ expect(rpc).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByText(/Đề xuất phân ca/));
+ const save=await screen.findByText(/Lưu đề xuất từ/);
+ fireEvent.click(save);fireEvent.click(save);
+ await screen.findByText(/Test Dealer/);
+ expect(screen.getByText(/Đã lưu đề xuất/)).toBeDisabled();
+ expect(rpc).toHaveBeenCalledTimes(2);
+ expect(rpc).toHaveBeenLastCalledWith("assistant_propose_shifts",{...payload,p_expected:0,p_request:expect.any(String)});
+});
+it("requires a refresh after a lost reply and drops prior club state",async()=>{
+ rpc.mockResolvedValueOnce({data:initial}).mockRejectedValueOnce(Error("offline")).mockResolvedValueOnce({data:saved});
+ const view=render(<ShiftProposal payload={payload} disabled={false}/>);
+ fireEvent.click(screen.getByText(/Đề xuất phân ca/));
+ fireEvent.click(await screen.findByText(/Lưu đề xuất từ/));
+ await screen.findByRole("alert");
+ expect(screen.queryByText(/Lưu đề xuất từ/)).toBeNull();
+ fireEvent.click(screen.getByText("Tải lại đề xuất"));
+ await screen.findByText(/Test Dealer/);
+ view.rerender(<ShiftProposal payload={{...payload,p_club_id:crypto.randomUUID()}} disabled={false}/>);
+ expect(screen.queryByText(/Test Dealer/)).toBeNull();
+});

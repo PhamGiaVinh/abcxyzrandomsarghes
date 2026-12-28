@@ -1,3 +1,4 @@
+import { ShiftProposal } from "./ShiftProposal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarRange, Sparkles, SlidersHorizontal, UserPlus, AlertTriangle, Undo2, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -739,6 +740,14 @@ export default function ShiftPlannerV2Tab({
           )}
         </div>
       </div>
+
+      {live && clubIds.length === 1 && clubId && !readOnly && data?.clubId === clubId &&
+        data.workDate === workDate && effectiveDraft && (
+          <ShiftProposal
+            payload={buildSaveRunPayload(clubId, workDate, effectiveDraft, buildRunParamsExtra({ demandOverrides, finalDesignations }))}
+            disabled={busy || loading || finalDesignationBlockers.length > 0}
+          />
+        )}
 
       {/* Week strip */}
       <WeekStrip
