@@ -5,5 +5,5 @@ CREATE FUNCTION public.is_club_admin(uuid,uuid) RETURNS boolean LANGUAGE sql AS 
 CREATE FUNCTION public.is_club_dealer_control(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$
  SELECT $1='91000000-0000-4000-8000-000000000003' AND $2='92000000-0000-4000-8000-000000000001'
 $$;
-\i supabase/migrations/20270129000063_assistant_shift_proposals.sql
-\i supabase/migrations/20270129000064_assistant_shift_reviews.sql
+\i supabase/pending-migrations/20270129000063_assistant_shift_proposals.sql
+\i supabase/pending-migrations/20270129000064_assistant_shift_reviews.sql

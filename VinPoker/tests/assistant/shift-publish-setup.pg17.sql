@@ -17,6 +17,6 @@ BEGIN
  UPDATE public.dealer_shift_assignments SET status='published' WHERE run_id=$1;
  RETURN jsonb_build_object('run_id',$1,'outcome','published','count',1);
 END $$;
-\i supabase/migrations/20270129000065_assistant_shift_publication.sql
-\i supabase/migrations/20270129000066_assistant_shift_receipt.sql
-\i supabase/migrations/20270129000067_assistant_schedule_writer_lock.sql
+\i supabase/pending-migrations/20270129000065_assistant_shift_publication.sql
+\i supabase/pending-migrations/20270129000066_assistant_shift_receipt.sql
+\i supabase/pending-migrations/20270129000067_assistant_schedule_writer_lock.sql

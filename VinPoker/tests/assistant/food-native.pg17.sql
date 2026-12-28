@@ -32,7 +32,7 @@ CREATE TABLE public.fnb_stock_movements(club_id uuid,ingredient_id uuid,delta nu
  balance_after numeric,ref_type text,ref_id uuid,actor uuid,details jsonb);
 \i supabase/migrations/20270128000304_fnb_cancel_snapshot_cost_v1.sql
 COMMIT;
-\i supabase/migrations/20270129000098_assistant_food_price_guard.sql
+\i supabase/pending-migrations/20270129000098_assistant_food_price_guard.sql
 BEGIN;
 -- Time window scoped to this transaction, avoiding edits to native timestamps.
 CREATE TEMP TABLE digest_window(club_id uuid,report jsonb);

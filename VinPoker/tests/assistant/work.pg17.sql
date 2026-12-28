@@ -1,5 +1,5 @@
 \i tests/assistant/owner.pg17.sql
-\i supabase/migrations/20270129000073_assistant_work_measurement.sql
+\i supabase/pending-migrations/20270129000073_assistant_work_measurement.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-4;
  ticket uuid; sample uuid:=gen_random_uuid(); r jsonb;
@@ -28,7 +28,7 @@ BEGIN
  RAISE EXCEPTION 'period overlap'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END $$;
 SELECT 'PASS scoped median, missing evidence, negative savings, rework, sample replay and period';
-\i supabase/migrations/20270129000074_assistant_verified_cases.sql
+\i supabase/pending-migrations/20270129000074_assistant_verified_cases.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
  t timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'; r jsonb; v uuid;
@@ -51,9 +51,9 @@ BEGIN
 END $$;
 SELECT 'PASS confirmed case, overlapping resolutions and handoff excluded, explicit effort and rework';
 
-\i supabase/migrations/20270129000071_assistant_cost_controls.sql
-\i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
-\i supabase/migrations/20270129000117_assistant_link_case_costs.sql
+\i supabase/pending-migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/pending-migrations/20270129000116_assistant_model_cost_snapshot.sql
+\i supabase/pending-migrations/20270129000117_assistant_link_case_costs.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-4;
  ticket uuid; r jsonb; original jsonb; call_id uuid:='5c463257-6552-850b-bdb8-7cfed315a797';

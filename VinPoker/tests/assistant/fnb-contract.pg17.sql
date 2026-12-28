@@ -13,9 +13,9 @@ BEGIN
  FROM public.fnb_menu_items i JOIN jsonb_array_elements($5) l ON i.id::text=l->>'menu_item_id';
  RETURN jsonb_build_object('status','ok','order_id',oid);
 END $$;
-\i supabase/migrations/20270129000031_assistant_fnb_quotes.sql
+\i supabase/pending-migrations/20270129000031_assistant_fnb_quotes.sql
 CREATE FUNCTION public.is_club_owner(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$
  SELECT EXISTS(SELECT FROM public.clubs WHERE owner_id=$1 AND id=$2)
 $$;
 CREATE FUNCTION public.is_club_fnb(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
-\i supabase/migrations/20270129000032_assistant_fnb_status.sql
+\i supabase/pending-migrations/20270129000032_assistant_fnb_status.sql

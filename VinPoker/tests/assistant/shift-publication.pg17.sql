@@ -32,7 +32,7 @@ BEGIN
 END $$;
 SELECT 'PASS manual draft, stale revision, inactive template, mismatch rollback, publication replay';
 
-\i supabase/migrations/20270129000119_assistant_shift_activity.sql
+\i supabase/pending-migrations/20270129000119_assistant_shift_activity.sql
 BEGIN;
 DO $$
 DECLARE v public.assistant_shift_proposals; d date:=current_date-15; lo timestamptz;

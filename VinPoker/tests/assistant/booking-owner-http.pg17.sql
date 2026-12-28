@@ -2,8 +2,8 @@
 -- Synthetic F&B timestamps. Quote schema and reporting functions from source.
 CREATE TABLE public.fnb_orders(id uuid PRIMARY KEY,club_id uuid,client_request_id text,
  paid_at timestamptz, shipped_at timestamptz, cancelled_at timestamptz);
-\i supabase/migrations/20270129000031_assistant_fnb_quotes.sql
-\i supabase/migrations/20270129000033_assistant_food_digest.sql
+\i supabase/pending-migrations/20270129000031_assistant_fnb_quotes.sql
+\i supabase/pending-migrations/20270129000033_assistant_food_digest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  lo timestamptz; hi timestamptz; rid uuid; qid uuid; oid uuid; food jsonb;

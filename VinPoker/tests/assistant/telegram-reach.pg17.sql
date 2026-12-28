@@ -1,7 +1,7 @@
 -- Synthetic marketing contract, isolated from the other owner scenarios.
 CREATE TABLE public.marketing_posts(id uuid PRIMARY KEY,club_id uuid);
 CREATE TABLE public.post_channel_status(post_id uuid,club_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
-\i supabase/migrations/20270129000083_assistant_telegram_reach.sql
+\i supabase/pending-migrations/20270129000083_assistant_telegram_reach.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

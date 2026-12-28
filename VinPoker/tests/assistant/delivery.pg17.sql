@@ -1,5 +1,5 @@
-\i supabase/migrations/20270129000011_assistant_identity.sql
-\i supabase/migrations/20270129000018_assistant_owner_delivery.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; job jsonb; binding uuid;

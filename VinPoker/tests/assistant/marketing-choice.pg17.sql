@@ -1,4 +1,4 @@
-\i supabase/migrations/20270129000084_assistant_marketing_choices.sql
+\i supabase/pending-migrations/20270129000084_assistant_marketing_choices.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; link uuid;

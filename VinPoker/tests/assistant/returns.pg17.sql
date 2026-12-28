@@ -1,12 +1,12 @@
 \i tests/assistant/owner.pg17.sql
-\i supabase/migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
 ALTER TABLE IF EXISTS public.tournament_entries RENAME TO fixture_entries;
 ALTER TABLE IF EXISTS public.tournament_registrations RENAME TO fixture_registrations;
 CREATE TABLE public.tournament_entries(id uuid DEFAULT gen_random_uuid(),tournament_id uuid,player_id uuid,checked_in_at timestamptz);
 CREATE TABLE public.tournament_registrations(id uuid,club_id uuid,player_id uuid);
 CREATE TABLE public.assistant_fnb_quotes(id uuid,binding uuid,registration_id uuid,order_id uuid,confirmed_at timestamptz);
 CREATE TABLE public.fnb_orders(id uuid,club_id uuid,client_request_id text,paid_at timestamptz,shipped_at timestamptz,cancelled_at timestamptz);
-\i supabase/migrations/20270129000093_assistant_returns.sql
+\i supabase/pending-migrations/20270129000093_assistant_returns.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

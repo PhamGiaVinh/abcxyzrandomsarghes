@@ -1248,3 +1248,18 @@ vp-delivery-FBe8Fw (Owner) and vp-delivery-UPaQ60 (Ops).
 Full Vite build with both report flags passed in 66s, existing chunk warnings.
 vp-build-2764790d0-d5f189 with adjacent SHA256 index. Synthetic data only.
 No production release, physical device tests or UAT.
+
+### Pending migration placement · base c5a9f8430
+The 127 new 20270129 AI SQL files belong to supabase/pending-migrations.
+All 127 blobs moved unchanged (R100). No active Floor catalog or CI edits.
+Do not apply this directory in filename order. In the isolated runner only,
+17 and 48 are negative rollback cases, 111 replaces 85 before 86, and
+106/107 are separate activation checks after the other definitions. The
+archived-schema run excludes scheduler activation. Promotion requires separate
+review of exact targets, current ledger, dependencies, rollback and owner approval.
+Local check-migration-control, its 10 contract tests, check-migration-catalog
+and promotion --static passed. No live ledger input or production validation.
+260 explicit SQL references resolved. PG17 --migration-chain passed 124
+targeted migrations in vp-ai-00-ffHJuK. --archived-schema passed in
+vp-ai-00-07urUB including native Cashier, Floor, re-entry, Dealer, concurrent
+waiver and partial bundle recovery. Evidence under D:/wt/vp-ai-deno-cache.

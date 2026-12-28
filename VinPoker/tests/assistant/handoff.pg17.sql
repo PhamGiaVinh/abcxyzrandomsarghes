@@ -1,6 +1,6 @@
 \i tests/assistant/dispatch.pg17.sql
-\i supabase/migrations/20270129000009_assistant_support_handoff.sql
-\i supabase/migrations/20270129000010_assistant_staff_replies.sql
+\i supabase/pending-migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/pending-migrations/20270129000010_assistant_staff_replies.sql
 INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000002');
 INSERT INTO public.club_cashiers(club_id,user_id) VALUES
  ('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000002');

@@ -1,5 +1,5 @@
-\i supabase/migrations/20270129000027_assistant_journey_options.sql
-\i supabase/migrations/20270129000022_assistant_registration_options.sql
+\i supabase/pending-migrations/20270129000027_assistant_journey_options.sql
+\i supabase/pending-migrations/20270129000022_assistant_registration_options.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
 BEGIN
@@ -14,17 +14,17 @@ BEGIN
 END $$;
 
 ALTER TABLE public.club_settings ADD COLUMN timezone text;
-\i supabase/migrations/20270129000001_assistant_public_knowledge.sql
-\i supabase/migrations/20270129000002_assistant_faq_visibility.sql
-\i supabase/migrations/20270129000003_assistant_reply_outbox.sql
-\i supabase/migrations/20270129000004_assistant_reply_context.sql
-\i supabase/migrations/20270129000005_assistant_clarifications.sql
-\i supabase/migrations/20270129000006_assistant_pending_question.sql
-\i supabase/migrations/20270129000007_assistant_club_calendar.sql
-\i supabase/migrations/20270129000008_assistant_support_consent.sql
-\i supabase/migrations/20270129000009_assistant_support_handoff.sql
-\i supabase/migrations/20270129000075_assistant_feedback_invitation.sql
-\i supabase/migrations/20270129000115_assistant_ops_calendar.sql
+\i supabase/pending-migrations/20270129000001_assistant_public_knowledge.sql
+\i supabase/pending-migrations/20270129000002_assistant_faq_visibility.sql
+\i supabase/pending-migrations/20270129000003_assistant_reply_outbox.sql
+\i supabase/pending-migrations/20270129000004_assistant_reply_context.sql
+\i supabase/pending-migrations/20270129000005_assistant_clarifications.sql
+\i supabase/pending-migrations/20270129000006_assistant_pending_question.sql
+\i supabase/pending-migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/pending-migrations/20270129000008_assistant_support_consent.sql
+\i supabase/pending-migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/pending-migrations/20270129000075_assistant_feedback_invitation.sql
+\i supabase/pending-migrations/20270129000115_assistant_ops_calendar.sql
 INSERT INTO public.club_settings(club_id,timezone) VALUES ('92000000-0000-4000-8000-000000000001','Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
 SELECT set_config('request.jwt.claim.sub',owner_id::text,false) FROM public.clubs WHERE id='92000000-0000-4000-8000-000000000001';

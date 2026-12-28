@@ -1,9 +1,9 @@
-\i supabase/migrations/20270129000090_assistant_case_followups.sql
+\i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
 ALTER TABLE public.club_settings ADD COLUMN timezone text;
-\i supabase/migrations/20270129000013_assistant_owner_support.sql
-\i supabase/migrations/20270129000014_assistant_activity.sql
-\i supabase/migrations/20270129000091_assistant_followup_digest.sql
-\i supabase/migrations/20270129000092_assistant_transcript_erasure.sql
+\i supabase/pending-migrations/20270129000013_assistant_owner_support.sql
+\i supabase/pending-migrations/20270129000014_assistant_activity.sql
+\i supabase/pending-migrations/20270129000091_assistant_followup_digest.sql
+\i supabase/pending-migrations/20270129000092_assistant_transcript_erasure.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

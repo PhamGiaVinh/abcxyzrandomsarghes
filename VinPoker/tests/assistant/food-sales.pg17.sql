@@ -3,7 +3,7 @@ ALTER TABLE public.fnb_orders ADD COLUMN subtotal_vnd bigint, ADD COLUMN is_comp
  ADD COLUMN status text, ADD COLUMN paid_by uuid, ADD COLUMN cancelled_by uuid, ADD COLUMN payment_method text DEFAULT 'cash';
 CREATE TABLE public.fnb_order_events(id uuid DEFAULT gen_random_uuid(),order_id uuid,club_id uuid,
  action text,old_status text,new_status text,actor uuid);
-\i supabase/migrations/20270129000097_assistant_food_sales.sql
+\i supabase/pending-migrations/20270129000097_assistant_food_sales.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';

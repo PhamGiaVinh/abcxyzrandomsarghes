@@ -14,9 +14,9 @@ BEGIN
  updated_at=clock_timestamp() WHERE id=p_post_id;
  RETURN '{"status":"ok"}';
 END $$;
-\i supabase/migrations/20270129000057_assistant_campaign_review.sql
+\i supabase/pending-migrations/20270129000057_assistant_campaign_review.sql
 CREATE TABLE public.club_marketers(club_id uuid,user_id uuid,PRIMARY KEY(club_id,user_id));
-\i supabase/migrations/20270129000059_assistant_campaign_delegation.sql
+\i supabase/pending-migrations/20270129000059_assistant_campaign_delegation.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; owner_id_a uuid:='91000000-0000-4000-8000-000000000001';
  other_actor uuid:='91000000-0000-4000-8000-000000000002'; post uuid:=gen_random_uuid(); manual uuid:=gen_random_uuid();
@@ -79,7 +79,7 @@ BEGIN
  PERFORM set_config('test.claim',claimed::text,false);
 END $$;
 CREATE TABLE public.post_channel_status(post_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
-\i supabase/migrations/20270129000060_assistant_campaign_attempts.sql
+\i supabase/pending-migrations/20270129000060_assistant_campaign_attempts.sql
 \if :{?private_http}
 \i tests/assistant/private-http.pg17.sql
 \else
@@ -99,7 +99,7 @@ BEGIN
  IF public.assistant_campaign_can_send(post,claimed,'telegram','TEST-B',payload) THEN RAISE EXCEPTION 'transferred'; END IF;
 END $$;
 SELECT 'PASS campaign direct scheduling guard, actor, content, target, compliance rollback, decision replay and dispatch scope';
-\i supabase/migrations/20270129000058_assistant_campaign_history.sql
+\i supabase/pending-migrations/20270129000058_assistant_campaign_history.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
  post uuid:=current_setting('test.post')::uuid; other_post uuid:=gen_random_uuid(); v jsonb; cursor_id uuid; r uuid;
@@ -197,5 +197,5 @@ BEGIN
 END $$;
 SELECT 'PASS scoped delegation, no self-approval, stale revoke, membership removal, owner transfer and live dispatch authority';
 ALTER TABLE public.post_channel_status ADD COLUMN club_id uuid;
-\i supabase/migrations/20270129000061_assistant_campaign_reconciliation.sql
+\i supabase/pending-migrations/20270129000061_assistant_campaign_reconciliation.sql
 \endif

@@ -70,8 +70,8 @@ BEGIN
 END $$;
 SELECT 'PASS mapped bot tour, terminal, open, paid waiting, immutable event fees, incomplete price, denied cashier and foreign owner, closure drift and reopening';
 
-\i supabase/migrations/20270129000102_assistant_bot_fees.sql
-\i supabase/migrations/20270129000110_assistant_order_fees.sql
+\i supabase/pending-migrations/20270129000102_assistant_bot_fees.sql
+\i supabase/pending-migrations/20270129000110_assistant_order_fees.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001';

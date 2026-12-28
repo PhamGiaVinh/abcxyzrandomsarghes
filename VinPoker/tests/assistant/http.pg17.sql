@@ -1,5 +1,5 @@
 \i tests/assistant/knowledge.pg17.sql
-\i supabase/migrations/20270129000003_assistant_reply_outbox.sql
+\i supabase/pending-migrations/20270129000003_assistant_reply_outbox.sql
 UPDATE public.tournaments SET status='scheduled' WHERE id='93000000-0000-4000-8000-000000000001';
 INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,status) VALUES
 ('93000000-0000-4000-8000-000000000002','92000000-0000-4000-8000-000000000002','Test','2099-01-01 16:00Z',100,'scheduled');
@@ -20,9 +20,9 @@ SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','pric
  'schedule',ARRAY['Price?'],'200 TEST',now()+interval '1 day',
  '93000000-0000-4000-8000-000000000003','2099-01-01 13:00Z');
 RESET ROLE;
-\i supabase/migrations/20270129000004_assistant_reply_context.sql
-\i supabase/migrations/20270129000005_assistant_clarifications.sql
-\i supabase/migrations/20270129000006_assistant_pending_question.sql
+\i supabase/pending-migrations/20270129000004_assistant_reply_context.sql
+\i supabase/pending-migrations/20270129000005_assistant_clarifications.sql
+\i supabase/pending-migrations/20270129000006_assistant_pending_question.sql
 
 -- Validate context boundaries before HTTP, rolling back all test messages.
 BEGIN;
@@ -71,8 +71,8 @@ ROLLBACK;
 SELECT 'PASS pending scope, receipt, cancellation, expiry and supersession';
 
 ALTER TABLE public.club_settings ADD COLUMN timezone text;
-\i supabase/migrations/20270129000007_assistant_club_calendar.sql
-\i supabase/migrations/20270129000008_assistant_support_consent.sql
+\i supabase/pending-migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/pending-migrations/20270129000008_assistant_support_consent.sql
 INSERT INTO public.club_settings(club_id,timezone) VALUES
  ('92000000-0000-4000-8000-000000000002','Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
@@ -109,12 +109,12 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS stale calendar day suppressed';
-\i supabase/migrations/20270129000009_assistant_support_handoff.sql
-\i supabase/migrations/20270129000010_assistant_staff_replies.sql
-\i supabase/migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/pending-migrations/20270129000010_assistant_staff_replies.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
 -- Local PostgREST sets request.jwt.claims. Preserve the SQL-only fixture fallback.
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
  nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
-\i supabase/migrations/20270129000075_assistant_feedback_invitation.sql
+\i supabase/pending-migrations/20270129000075_assistant_feedback_invitation.sql

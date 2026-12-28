@@ -25,11 +25,11 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
   public.seat_draw_receipts, public.seat_assignment_history TO postgres;
 \i supabase/migrations/20270128000044_floor_seat_ticket_read_v1.sql
 
-\i supabase/migrations/20270129000011_assistant_identity.sql
-\i supabase/migrations/20270129000019_assistant_registration_status.sql
-\i supabase/migrations/20270129000020_assistant_ticket.sql
-\i supabase/migrations/20270129000103_assistant_collection_evidence.sql
-\i supabase/migrations/20270129000104_cashier_registration_evidence.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000019_assistant_registration_status.sql
+\i supabase/pending-migrations/20270129000020_assistant_ticket.sql
+\i supabase/pending-migrations/20270129000103_assistant_collection_evidence.sql
+\i supabase/pending-migrations/20270129000104_cashier_registration_evidence.sql
 
 -- Synthetic F&B contract only. Original seat proof below uses the Floor reader.
 CREATE TABLE public.fnb_settings(club_id uuid PRIMARY KEY,guest_order_enabled boolean);
@@ -39,9 +39,9 @@ CREATE FUNCTION public.fnb_guest_lookup(text) RETURNS jsonb LANGUAGE sql AS $$
  SELECT jsonb_build_object('status','ok','private',$1,'items',jsonb_build_array(jsonb_build_object(
  'id','91000000-0000-4000-8000-000000000003','name','Tea','price_vnd',20000,'internal',true)))
 $$;
-\i supabase/migrations/20270129000030_assistant_fnb_menu.sql
+\i supabase/pending-migrations/20270129000030_assistant_fnb_menu.sql
 \i tests/assistant/fnb-contract.pg17.sql
-\i supabase/migrations/20270129000056_assistant_kitchen_review.sql
+\i supabase/pending-migrations/20270129000056_assistant_kitchen_review.sql
 BEGIN;
 DO $$
 DECLARE
@@ -347,22 +347,22 @@ BEGIN
 END $$;
 \if :{?food_http}
 COMMIT;
-\i supabase/migrations/20270129000021_assistant_registration_quotes.sql
-\i supabase/migrations/20270129000023_assistant_reentry.sql
-\i supabase/migrations/20270129000025_assistant_journey.sql
-\i supabase/migrations/20270129000026_assistant_journey_status.sql
-\i supabase/migrations/20270129000034_assistant_bundle.sql
-\i supabase/migrations/20270129000035_assistant_bundle_selection.sql
-\i supabase/migrations/20270129000036_assistant_bundle_food_validation.sql
-\i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
-\i supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql
-\i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
-\i supabase/migrations/20270129000042_assistant_journey_cancel.sql
-\i supabase/migrations/20270129000045_assistant_arrivals.sql
-\i supabase/migrations/20270129000046_assistant_arrival_withdraw.sql
-\i supabase/migrations/20270129000047_assistant_arrival_privacy.sql
-\i supabase/migrations/20270129000049_assistant_service_cancellations.sql
-\i supabase/migrations/20270129000050_assistant_service_receipts.sql
+\i supabase/pending-migrations/20270129000021_assistant_registration_quotes.sql
+\i supabase/pending-migrations/20270129000023_assistant_reentry.sql
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000026_assistant_journey_status.sql
+\i supabase/pending-migrations/20270129000034_assistant_bundle.sql
+\i supabase/pending-migrations/20270129000035_assistant_bundle_selection.sql
+\i supabase/pending-migrations/20270129000036_assistant_bundle_food_validation.sql
+\i supabase/pending-migrations/20270129000037_assistant_bundle_registration_conflict.sql
+\i supabase/pending-migrations/20270129000043_assistant_bundle_confirmation_scope.sql
+\i supabase/pending-migrations/20270129000044_assistant_bundle_cancel.sql
+\i supabase/pending-migrations/20270129000042_assistant_journey_cancel.sql
+\i supabase/pending-migrations/20270129000045_assistant_arrivals.sql
+\i supabase/pending-migrations/20270129000046_assistant_arrival_withdraw.sql
+\i supabase/pending-migrations/20270129000047_assistant_arrival_privacy.sql
+\i supabase/pending-migrations/20270129000049_assistant_service_cancellations.sql
+\i supabase/pending-migrations/20270129000050_assistant_service_receipts.sql
 -- Local PostgREST sets request.jwt.claims. Preserve the SQL-only fixture fallback.
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
@@ -377,6 +377,6 @@ FROM public.assistant_inventory;
 ROLLBACK;
 SELECT 'T181-T195 verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
 \i tests/assistant/registration.pg17.sql
-\i supabase/migrations/20270129000022_assistant_registration_options.sql
+\i supabase/pending-migrations/20270129000022_assistant_registration_options.sql
 \i tests/assistant/bundle.pg17.sql
 \endif

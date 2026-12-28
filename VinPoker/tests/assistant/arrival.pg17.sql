@@ -1,4 +1,4 @@
-\i supabase/migrations/20270129000055_assistant_ride_manifest.sql
+\i supabase/pending-migrations/20270129000055_assistant_ride_manifest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
  sent bigint:=floor(extract(epoch FROM now())); ride uuid; slot_id uuid; old_link uuid; draft uuid; first_id uuid; second_id uuid; v jsonb;

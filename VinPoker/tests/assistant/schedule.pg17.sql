@@ -1,4 +1,4 @@
-\i supabase/migrations/20270129000016_assistant_daily_schedule.sql
+\i supabase/pending-migrations/20270129000016_assistant_daily_schedule.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  owner_id_test uuid:='91000000-0000-4000-8000-000000000001';

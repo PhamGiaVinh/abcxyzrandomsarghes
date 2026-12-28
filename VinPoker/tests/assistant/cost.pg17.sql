@@ -1,6 +1,6 @@
 \i tests/assistant/owner.pg17.sql
-\i supabase/migrations/20270129000071_assistant_cost_controls.sql
-\i supabase/migrations/20270129000072_assistant_cost_report.sql
+\i supabase/pending-migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/pending-migrations/20270129000072_assistant_cost_report.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:=gen_random_uuid();
  x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid(); d date; v jsonb;

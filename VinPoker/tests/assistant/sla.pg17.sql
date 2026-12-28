@@ -1,6 +1,6 @@
 \i tests/assistant/owner.pg17.sql
-\i supabase/migrations/20270129000078_assistant_sla.sql
-\i supabase/migrations/20270129000079_assistant_sla_destinations.sql
+\i supabase/pending-migrations/20270129000078_assistant_sla.sql
+\i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid; r jsonb; v public.assistant_sla_rules;
 BEGIN

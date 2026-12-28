@@ -3,15 +3,15 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 INSERT INTO public.club_settings(club_id,timezone) VALUES
  ('92000000-0000-4000-8000-000000000001','Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
-\i supabase/migrations/20270129000013_assistant_owner_support.sql
-\i supabase/migrations/20270129000118_assistant_assignment_history.sql
-\i supabase/migrations/20270129000014_assistant_activity.sql
-\i supabase/migrations/20270129000015_assistant_feedback.sql
-\i supabase/migrations/20270129000068_assistant_quality.sql
-\i supabase/migrations/20270129000069_assistant_faq_review.sql
-\i supabase/migrations/20270129000075_assistant_feedback_invitation.sql
-\i supabase/migrations/20270129000076_assistant_invitation_cohort.sql
-\i supabase/migrations/20270129000077_assistant_timing.sql
+\i supabase/pending-migrations/20270129000013_assistant_owner_support.sql
+\i supabase/pending-migrations/20270129000118_assistant_assignment_history.sql
+\i supabase/pending-migrations/20270129000014_assistant_activity.sql
+\i supabase/pending-migrations/20270129000015_assistant_feedback.sql
+\i supabase/pending-migrations/20270129000068_assistant_quality.sql
+\i supabase/pending-migrations/20270129000069_assistant_faq_review.sql
+\i supabase/pending-migrations/20270129000075_assistant_feedback_invitation.sql
+\i supabase/pending-migrations/20270129000076_assistant_invitation_cohort.sql
+\i supabase/pending-migrations/20270129000077_assistant_timing.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -66,7 +66,7 @@ BEGIN
  IF has_table_privilege('authenticated','public.assistant_owner_support_days','SELECT') THEN RAISE EXCEPTION 'table access'; END IF;
 END $$;
 SELECT 'PASS owner-only support snapshot, missing zone, cutoff, backlog, uncertainty and source IDs';
-\i supabase/migrations/20270129000070_assistant_answer_reviews.sql
+\i supabase/pending-migrations/20270129000070_assistant_answer_reviews.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;

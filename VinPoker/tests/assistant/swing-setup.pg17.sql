@@ -13,13 +13,13 @@ ALTER TABLE public.clubs ADD COLUMN status text DEFAULT 'approved', ADD COLUMN o
 CREATE TABLE public.dealer_schedule_runs(id uuid PRIMARY KEY,club_id uuid,work_date date,status text,published_at timestamptz);
 CREATE TABLE public.dealer_shift_assignments(id uuid PRIMARY KEY,club_id uuid,run_id uuid,dealer_id uuid,
  work_date date,scheduled_start_at timestamptz,scheduled_end_at timestamptz,status text);
-\i supabase/migrations/20270129000011_assistant_identity.sql
-\i supabase/migrations/20270129000062_assistant_staff_shifts.sql
-\i supabase/migrations/20270129000063_assistant_shift_proposals.sql
-\i supabase/migrations/20270129000064_assistant_shift_reviews.sql
-\i supabase/migrations/20270129000065_assistant_shift_publication.sql
-\i supabase/migrations/20270129000066_assistant_shift_receipt.sql
-\i supabase/migrations/20270129000067_assistant_schedule_writer_lock.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000062_assistant_staff_shifts.sql
+\i supabase/pending-migrations/20270129000063_assistant_shift_proposals.sql
+\i supabase/pending-migrations/20270129000064_assistant_shift_reviews.sql
+\i supabase/pending-migrations/20270129000065_assistant_shift_publication.sql
+\i supabase/pending-migrations/20270129000066_assistant_shift_receipt.sql
+\i supabase/pending-migrations/20270129000067_assistant_schedule_writer_lock.sql
 
 -- Persist a manual draft across the contention and retry sessions.
 INSERT INTO public.dealer_schedule_runs VALUES(

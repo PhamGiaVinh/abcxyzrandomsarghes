@@ -1,6 +1,6 @@
 \i tests/assistant/owner-http.pg17.sql
-\i supabase/migrations/20270129000082_assistant_support_corrections.sql
-\i supabase/migrations/20270129000120_assistant_owner_period.sql
+\i supabase/pending-migrations/20270129000082_assistant_support_corrections.sql
+\i supabase/pending-migrations/20270129000120_assistant_owner_period.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:='2024-05-01';
  z text:='Asia/Ho_Chi_Minh'; r jsonb; lo timestamptz:=(d+time '06:00') AT TIME ZONE z;

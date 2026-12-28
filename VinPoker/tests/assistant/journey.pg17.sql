@@ -1,21 +1,21 @@
 \i tests/assistant/identity.pg17.sql
 RESET ROLE;
-\i supabase/migrations/20270129000025_assistant_journey.sql
-\i supabase/migrations/20270129000026_assistant_journey_status.sql
-\i supabase/migrations/20270129000027_assistant_journey_options.sql
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000026_assistant_journey_status.sql
+\i supabase/pending-migrations/20270129000027_assistant_journey_options.sql
 -- Minimal FK parents for the real bundle table. No registration or food RPC here.
 CREATE TABLE public.assistant_registration_quotes(id uuid PRIMARY KEY);
 CREATE TABLE public.assistant_fnb_quotes(id uuid PRIMARY KEY);
-\i supabase/migrations/20270129000034_assistant_bundle.sql
-\i supabase/migrations/20270129000042_assistant_journey_cancel.sql
-\i supabase/migrations/20270129000045_assistant_arrivals.sql
-\i supabase/migrations/20270129000046_assistant_arrival_withdraw.sql
-\i supabase/migrations/20270129000047_assistant_arrival_privacy.sql
-\i supabase/migrations/20270129000035_assistant_bundle_selection.sql
-\i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
-\i supabase/migrations/20270129000049_assistant_service_cancellations.sql
-\i supabase/migrations/20270129000050_assistant_service_receipts.sql
-\i supabase/migrations/20270129000080_assistant_room_continuity.sql
+\i supabase/pending-migrations/20270129000034_assistant_bundle.sql
+\i supabase/pending-migrations/20270129000042_assistant_journey_cancel.sql
+\i supabase/pending-migrations/20270129000045_assistant_arrivals.sql
+\i supabase/pending-migrations/20270129000046_assistant_arrival_withdraw.sql
+\i supabase/pending-migrations/20270129000047_assistant_arrival_privacy.sql
+\i supabase/pending-migrations/20270129000035_assistant_bundle_selection.sql
+\i supabase/pending-migrations/20270129000044_assistant_bundle_cancel.sql
+\i supabase/pending-migrations/20270129000049_assistant_service_cancellations.sql
+\i supabase/pending-migrations/20270129000050_assistant_service_receipts.sql
+\i supabase/pending-migrations/20270129000080_assistant_room_continuity.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';

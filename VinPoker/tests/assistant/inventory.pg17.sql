@@ -1,7 +1,7 @@
 \i tests/assistant/identity.pg17.sql
 RESET ROLE;
-\i supabase/migrations/20270129000025_assistant_journey.sql
-\i supabase/migrations/20270129000029_assistant_inventory_admin.sql
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000029_assistant_inventory_admin.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
  u uuid:='91000000-0000-4000-8000-000000000001'; resource_id uuid:=gen_random_uuid();

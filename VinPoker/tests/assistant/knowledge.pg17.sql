@@ -9,8 +9,8 @@ END $$;
 \i supabase/pending-tests/cashier_tour_disposable_baseline.sql
 -- Match 20260505200127 soft deletion omitted from the Cashier fixture.
 ALTER TABLE public.tournaments ADD COLUMN deleted_at timestamptz;
-\i supabase/migrations/20270129000001_assistant_public_knowledge.sql
-\i supabase/migrations/20270129000002_assistant_faq_visibility.sql
+\i supabase/pending-migrations/20270129000001_assistant_public_knowledge.sql
+\i supabase/pending-migrations/20270129000002_assistant_faq_visibility.sql
 INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000001');
 INSERT INTO public.clubs(id,owner_id,name,region,status) VALUES
  ('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001','AI TEST A','HCM','approved'),

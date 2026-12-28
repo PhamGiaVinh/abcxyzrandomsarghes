@@ -1,5 +1,5 @@
 \i tests/assistant/journey-help.pg17.sql
-\i supabase/migrations/20270129000026_assistant_journey_status.sql
+\i supabase/pending-migrations/20270129000026_assistant_journey_status.sql
 RESET ROLE;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; j uuid;
@@ -77,10 +77,10 @@ BEGIN
 END $$;
 SELECT 'PASS separate relinked journey transcripts, consent replay, new staff claim';
 
-\i supabase/migrations/20270129000045_assistant_arrivals.sql
-\i supabase/migrations/20270129000049_assistant_service_cancellations.sql
-\i supabase/migrations/20270129000052_assistant_keep_journey.sql
-\i supabase/migrations/20270129000054_assistant_keep_preview.sql
+\i supabase/pending-migrations/20270129000045_assistant_arrivals.sql
+\i supabase/pending-migrations/20270129000049_assistant_service_cancellations.sql
+\i supabase/pending-migrations/20270129000052_assistant_keep_journey.sql
+\i supabase/pending-migrations/20270129000054_assistant_keep_preview.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; j uuid; ts bigint:=floor(extract(epoch FROM now()));
 BEGIN

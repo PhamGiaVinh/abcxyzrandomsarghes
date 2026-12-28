@@ -1,8 +1,8 @@
 \i tests/assistant/owner-http.pg17.sql
 \i supabase/migrations/20270115000003_cashier_tour_money_v1.sql
-\i supabase/migrations/20270129000021_assistant_registration_quotes.sql
-\i supabase/migrations/20270129000024_assistant_registration_digest.sql
-\i supabase/migrations/20270129000101_assistant_tour_sources.sql
+\i supabase/pending-migrations/20270129000021_assistant_registration_quotes.sql
+\i supabase/pending-migrations/20270129000024_assistant_registration_digest.sql
+\i supabase/pending-migrations/20270129000101_assistant_tour_sources.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; u uuid:='91000000-0000-4000-8000-000000000001';
  t uuid:='93000000-0000-4000-8000-000000000001'; d date:=current_date-10;
@@ -33,8 +33,8 @@ BEGIN
  THEN RAISE EXCEPTION 'registration attribution'; END IF;
 END $$;
 SELECT 'PASS two registrations, one player, one bot reentry, settled and late receipts';
-\i supabase/migrations/20270129000025_assistant_journey.sql
-\i supabase/migrations/20270129000028_assistant_booking_digest.sql
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000028_assistant_booking_digest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-11;
  lo timestamptz; link uuid; summary jsonb; movement uuid; room uuid:=gen_random_uuid(); ride uuid:=gen_random_uuid();

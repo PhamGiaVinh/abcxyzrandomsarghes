@@ -1,13 +1,13 @@
-\i supabase/migrations/20270129000023_assistant_reentry.sql
-\i supabase/migrations/20270129000025_assistant_journey.sql
-\i supabase/migrations/20270129000034_assistant_bundle.sql
-\i supabase/migrations/20270129000035_assistant_bundle_selection.sql
-\i supabase/migrations/20270129000036_assistant_bundle_food_validation.sql
-\i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
-\i supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql
-\i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
-\i supabase/migrations/20270129000080_assistant_room_continuity.sql
-\i supabase/migrations/20270129000081_assistant_split_room_guard.sql
+\i supabase/pending-migrations/20270129000023_assistant_reentry.sql
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000034_assistant_bundle.sql
+\i supabase/pending-migrations/20270129000035_assistant_bundle_selection.sql
+\i supabase/pending-migrations/20270129000036_assistant_bundle_food_validation.sql
+\i supabase/pending-migrations/20270129000037_assistant_bundle_registration_conflict.sql
+\i supabase/pending-migrations/20270129000043_assistant_bundle_confirmation_scope.sql
+\i supabase/pending-migrations/20270129000044_assistant_bundle_cancel.sql
+\i supabase/pending-migrations/20270129000080_assistant_room_continuity.sql
+\i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

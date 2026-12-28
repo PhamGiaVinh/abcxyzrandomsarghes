@@ -49,14 +49,14 @@ try {
     });
     run(process.execPath, ["scripts/ops/restore-schema-test-baseline.mjs"], undefined, true);
     const { readdirSync } = await import("node:fs");
-    const files = readdirSync(join(root, "supabase/migrations"))
+    const files = readdirSync(join(root, "supabase/pending-migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 114 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 127 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     files[84] = files.splice(110,1)[0];
     const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
-    sql(selected.map(name => "\\i supabase/migrations/" + name).join("\n"),db);
+    sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
     for (const mode of ["off","on","priced","waiver"]) {
       console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
@@ -68,16 +68,16 @@ try {
     await archivedBookingRace({sql:q=>sql(q,db).trim(),env,password,port});
   } else if (process.argv[2] === "--migration-chain") {
     const { readdirSync } = await import("node:fs");
-    const files = readdirSync(join(root, "supabase/migrations"))
+    const files = readdirSync(join(root, "supabase/pending-migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 114 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 127 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);
     // Both original, separately gated cron scripts fail on PostgreSQL 17.
     // Reproduce that failure and check rollback before testing their replacements.
     const superseded = [17,48];
-    const apply = names => sql(names.map(name => "\\i supabase/migrations/" + name).join("\n"));
+    const apply = names => sql(names.map(name => "\\i supabase/pending-migrations/" + name).join("\n"));
     let start = 0;
     for (const version of superseded) {
       apply(files.slice(start,version-1));
@@ -129,13 +129,13 @@ try {
     await httpFixture({root,password,port,sql,journey:true});
   } else if (process.argv[2] === "--recovery") {
     // Only the journey wrapper is available in the standalone inventory fixture.
-    const source = readFileSync(join(root,"supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql"),"utf8");
+    const source = readFileSync(join(root,"supabase/pending-migrations/20270129000043_assistant_bundle_confirmation_scope.sql"),"utf8");
     const end = source.indexOf("ALTER FUNCTION public.assistant_register_confirm(");
     if (end < 0) throw Error("missing journey wrapper boundary");
     sql(String.raw`\i tests/assistant/journey.pg17.sql
 ${source.slice(0,end)}
 COMMIT;
-\i supabase/migrations/20270129000081_assistant_split_room_guard.sql`);
+\i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql`);
     const { recovery } = await import("./recovery.mjs");
     await recovery({ sql, port, env, password });
   } else if (process.argv[2] === "--journey") {
@@ -192,7 +192,7 @@ RESET ROLE;
     await operationsWithoutAssistant({ sql, port, env, password });
   } else if (process.argv[2] === "--usage-http") {
     sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql
-\i supabase/migrations/20270129000029_assistant_inventory_admin.sql
+\i supabase/pending-migrations/20270129000029_assistant_inventory_admin.sql
 \i tests/assistant/service-usage.pg17.sql
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',

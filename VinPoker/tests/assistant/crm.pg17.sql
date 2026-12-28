@@ -1,6 +1,6 @@
 \i tests/assistant/handoff.pg17.sql
-\i supabase/migrations/20270129000011_assistant_identity.sql
-\i supabase/migrations/20270129000012_assistant_customer.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000012_assistant_customer.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';

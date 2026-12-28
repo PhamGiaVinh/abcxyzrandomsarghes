@@ -1,7 +1,7 @@
 \i tests/assistant/knowledge.pg17.sql
 RESET ROLE;
 INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000002');
-\i supabase/migrations/20270129000011_assistant_identity.sql
+\i supabase/pending-migrations/20270129000011_assistant_identity.sql
 SET ROLE authenticated;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

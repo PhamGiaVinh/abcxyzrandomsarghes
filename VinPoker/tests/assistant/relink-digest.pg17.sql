@@ -1,9 +1,9 @@
 \i tests/assistant/booking-owner-http.pg17.sql
-\i supabase/migrations/20270129000034_assistant_bundle.sql
-\i supabase/migrations/20270129000038_assistant_journey_help.sql
-\i supabase/migrations/20270129000039_assistant_journey_reply_binding.sql
-\i supabase/migrations/20270129000040_assistant_journey_case_rotation.sql
-\i supabase/migrations/20270129000041_assistant_relink_digest.sql
+\i supabase/pending-migrations/20270129000034_assistant_bundle.sql
+\i supabase/pending-migrations/20270129000038_assistant_journey_help.sql
+\i supabase/pending-migrations/20270129000039_assistant_journey_reply_binding.sql
+\i supabase/pending-migrations/20270129000040_assistant_journey_case_rotation.sql
+\i supabase/pending-migrations/20270129000041_assistant_relink_digest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid; snap public.assistant_owner_support_days; v jsonb;
 BEGIN

@@ -1,4 +1,4 @@
-\i supabase/migrations/20270129000096_assistant_effort_receipt.sql
+\i supabase/pending-migrations/20270129000096_assistant_effort_receipt.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; receipt jsonb; principal text;
