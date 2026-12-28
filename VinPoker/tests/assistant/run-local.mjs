@@ -52,6 +52,12 @@ try {
     await raceJourneys({ sql, port, env, password });
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
+  } else if (process.argv[2] === "--journey-help-http") {
+    console.log(sql(String.raw`\i tests/assistant/journey-help-http.pg17.sql`));
+    const tripHelp=sql("SELECT id FROM public.assistant_journeys WHERE request_id=99").trim();
+    if(!/^[a-f0-9-]{36}$/.test(tripHelp)) throw Error("missing journey");
+    const {httpFixture}=await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,tripHelp});
   } else if (process.argv[2] === "--journey-help") {
     console.log(sql(String.raw`\i tests/assistant/journey-help.pg17.sql`));
   } else if (process.argv[2] === "--booking-owner-http") {

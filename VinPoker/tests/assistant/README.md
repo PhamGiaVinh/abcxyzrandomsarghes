@@ -398,3 +398,14 @@ preserved reservations on synthetic partial results. 43 cached Deno
 tests passed across journeyHelp, journey, booking, bundle, support and
 serverWebhook. Telegram intercepted, no live channels or production.
 Integrated PostgREST intake and staff UAT still pending.
+
+### VP-AI-05 / journey handoff over HTTP
+Run `node tests/assistant/run-local.mjs --journey-help-http` with the local HTTP prerequisites.
+PostgreSQL 17 and PostgREST, synthetic JWT and intercepted grammY only.
+A full ride leaves the room reserved. Concurrent confirmation of the support prompt
+creates one ticket and one acknowledgement. A fresh bot process and authenticated
+staff inbox check the failed ride ID, exclude the confirmed room ID, and deliver
+one staff reply. The local auth.uid fixture reads PostgREST JWT claims.
+Evidence on this machine: %LOCALAPPDATA%/Temp/vp-ai-00-WtebnT (passed).
+Earlier wDOTaM stopped at inbox 403 with the SQL-only identity fixture.
+No live Telegram delivery, browser UAT, or production changes.

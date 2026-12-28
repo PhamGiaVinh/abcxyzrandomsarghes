@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false, food },
+  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false, food, tripHelp },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -91,7 +91,7 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        food ? "localFood.ts" : journey
+        tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
           ? "localJourney.ts"
           : registration
           ? "localRegistration.ts"
@@ -106,10 +106,23 @@ export async function httpFixture(
         env: {
           ...env,
           FIXTURE_TOKEN: token,
-          FIXTURE_PLAYER: args.includes("--pair") ? player : "",
+          FIXTURE_PLAYER: args.includes("--pair") || tripHelp ? player : "",
         },
         encoding: "utf8",
       });
+    if(tripHelp){
+      function check(...args){
+        const r=runWebhook(tripHelp,...args);
+        if(r.status!==0) throw Error((r.stderr||"handoff failed").replaceAll(token,"[hidden]").replaceAll(player,"[hidden]"));
+      }
+      check();
+      const ticket=sql("SELECT id FROM public.assistant_support_cases WHERE bot_id=112").trim();
+      if(!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("expected one ticket");
+      const orders=sql("SELECT value->>'id' FROM public.assistant_journeys, lateral jsonb_array_elements(result->'orders') WHERE request_id=99 ORDER BY value->>'kind'").trim().split(/\r?\n/);
+      check(ticket,...orders);
+      console.log("PASS partial journey consent, double-click, staff inbox and reply after restart");
+      return;
+    }
     if(food){
       const check=(...args)=>{
         const result=runWebhook(...args);
