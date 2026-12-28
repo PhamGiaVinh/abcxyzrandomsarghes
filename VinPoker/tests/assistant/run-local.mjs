@@ -70,6 +70,33 @@ try {
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
   } else if (process.argv[2] === "--shift-proposals") {
     console.log(sql(String.raw`\i tests/assistant/shift-proposals.pg17.sql`));
+    const args = sql("SELECT quote_literal(club_id)||','||quote_literal(work_date)||','||quote_literal(id)||',4' FROM public.assistant_shift_proposals WHERE revision=4").trim();
+    const manager = n => "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-00000000000"+n+"'; ";
+    const approve = "SELECT public.assistant_review_shifts("+args+",'approved')->'review'->>'decision';";
+    const reject = code => manager(4)+"SET lock_timeout='500ms'; DO $$ BEGIN PERFORM public.assistant_review_shifts("+
+      args+",'rejected'); RAISE EXCEPTION 'second decision accepted'; EXCEPTION WHEN "+code+" THEN NULL; END $$;";
+    if(sql(manager(4)+"SELECT public.assistant_shift_review_state("+args.split(",").slice(0,2).join(",")+
+      ")->>'can_review';").trim()!=="true") throw Error("second manager not eligible");
+    const worker = spawn("psql", [
+      "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
+      "-U", "vp_fixture", "-d", "vp_ai_00",
+    ], { cwd: root, windowsHide: true, env: { ...env, PGPASSWORD: password }, timeout: 15000 });
+    const { once } = await import("node:events");
+    const done = once(worker,"close");
+    try {
+      const started = once(worker.stdout,"data");
+      worker.stdin.write("BEGIN; "+manager(1)+approve+"\n");
+      const [chunk] = await Promise.race([started,done.then(()=>{throw Error("owner approval failed");})]);
+      if(String(chunk).trim()!=="approved") throw Error("missing approval");
+      sql(reject("lock_not_available"));
+    } finally {
+      worker.stdin.end("COMMIT;\n");
+      if((await done)[0]!==0) throw Error("review commit failed");
+    }
+    sql(reject("insufficient_privilege"));
+    if(sql("SELECT decision FROM public.assistant_shift_reviews r JOIN public.assistant_shift_proposals p ON p.id=r.proposal_id WHERE revision=4").trim()!=="approved")
+      throw Error("wrong winning review");
+    console.log("PASS simultaneous owner approval and admin rejection, lock contention and retry");
   } else if (process.argv[2] === "--staff-http") {
     console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

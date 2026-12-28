@@ -74,3 +74,17 @@ BEGIN
  EXCEPTION WHEN serialization_failure THEN NULL; END;
 END $$;
 SELECT 'PASS overnight proposals, scope, replay, duplicate, stale revision, preserved history and publication separation';
+
+-- Competing manager sessions on revision 4. Restore the previously empty operational day.
+DELETE FROM public.dealer_schedule_runs WHERE work_date=(SELECT work_date FROM public.assistant_shift_proposals WHERE revision=3)
+ AND club_id=(SELECT club_id FROM public.assistant_shift_proposals WHERE revision=3);
+CREATE OR REPLACE FUNCTION public.is_club_admin(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$
+ SELECT $1='91000000-0000-4000-8000-000000000004' AND $2='92000000-0000-4000-8000-000000000001'
+$$;
+DO $$
+DECLARE v public.assistant_shift_proposals;
+BEGIN
+ SELECT * INTO STRICT v FROM public.assistant_shift_proposals WHERE revision=3;
+ PERFORM set_config('request.jwt.claim.sub',v.actor::text,true);
+ PERFORM public.assistant_propose_shifts(v.club_id,v.work_date,v.solver,v.params,v.assignments,3,gen_random_uuid());
+END $$;

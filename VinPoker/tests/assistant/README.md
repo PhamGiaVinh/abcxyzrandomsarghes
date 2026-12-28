@@ -605,3 +605,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-06 / manager review (base 76962122d, migration 20270129000064)
 - run-local.mjs --shift-proposals passed in isolated PG17 D:/wt/vp-ai-deno-cache/vp-ai-00-tWfuGT with synthetic schedule and role dependencies. Approval replay, conflicting decision, stale proposal, self and planner denial, rejection, preserved schedule checked.
 - ShiftProposal.test.tsx 3 passed (mock RPC, double review click), tsconfig.assistant-shifts.json --noEmit exit 0. Decision only. Publication, concurrent manager sessions, browser UAT and live delivery unverified.
+
+### VP-AI-06 / competing reviewers (base 822377e83)
+- PostgreSQL 17 run-local.mjs --shift-proposals exit 0, D:/wt/vp-ai-deno-cache/vp-ai-00-17Qr0G. Two actual psql connections using fixture identities and role functions. Admin eligible before owner approval, concurrent rejection hit lock timeout, retry after commit refused and only approval persisted for revision 4.
+- No operational publication tested. Archived save_shift_run supersedes same-day drafts. Protect unrelated drafts before integrating and verify deployed RPC contract separately.
