@@ -346,3 +346,38 @@ it("separates immature cohorts from no repeat and shows the source pair", async 
   expect(screen.getByText("90 ngày · Chưa có khách đủ kỳ")).toBeTruthy();
   expect(screen.getByText("entry:" + id + " → food:" + id)).toBeTruthy();
 });
+
+const saleSource = {
+  order: crypto.randomUUID(), payment: crypto.randomUUID(), cancel: crypto.randomUUID(),
+  amount: 120000, sale: false,
+};
+const saleReport = { sales: 0, reversals: 120000, review: [], sources: [saleSource] };
+it("shows prior-day collection separately from the reversal, with receipt IDs", async () => {
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, foodSales: saleReport } });
+  load();
+  await screen.findByText("Đã thu · 0 ₫");
+  expect(screen.getByText("Giảm trừ do hủy · 120.000 ₫")).toBeTruthy();
+  expect(screen.getByText("Thu kỳ trước · " + saleSource.payment)).toBeTruthy();
+  expect(screen.getByText("Hủy trong kỳ · " + saleSource.cancel)).toBeTruthy();
+});
+it("withholds both amounts for unresolved orders", async () => {
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, foodSales: {
+    sales: null, reversals: null, review: [id], sources: [],
+  } } });
+  load();
+  await screen.findByText("Chưa công bố tổng · 1 đơn cần đối soát");
+  expect(screen.queryByText(/Đã thu ·/)).toBeNull();
+});
+it.each([
+  { ...saleReport, sales: 120000 },
+  { ...saleReport, reversals: 240000, sources: [saleSource, saleSource] },
+  { ...saleReport, review: [id] },
+])("isolates invalid money from the rest of the support snapshot", async (foodSales) => {
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, foodSales } });
+  load();
+  await screen.findByText("Chưa đối soát được doanh thu F&B do bot tạo.");
+  expect(screen.queryByText(/Giảm trừ do hủy ·/)).toBeNull();
+});

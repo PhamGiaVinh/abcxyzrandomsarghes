@@ -79,7 +79,8 @@ COMMIT;
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
-    console.log(sql(String.raw`\i tests/assistant/effort-receipt.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/effort-receipt.pg17.sql
+\i tests/assistant/food-sales.pg17.sql`));
   } else if (process.argv[2] === "--shift-proposals") {
     console.log(sql(String.raw`\i tests/assistant/shift-proposals.pg17.sql`));
     const args = sql("SELECT quote_literal(club_id)||','||quote_literal(work_date)||','||quote_literal(id)||',4' FROM public.assistant_shift_proposals WHERE revision=4").trim();

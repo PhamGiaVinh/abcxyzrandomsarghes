@@ -1,3 +1,4 @@
+import FoodSales from "./OwnerSupportDayFoodSales";
 import Queue from "./OwnerSupportDayQueue";
 import {Timing,timingSchema} from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
@@ -231,6 +232,7 @@ const schema = z.object({
   returns: returnsSchema.optional(),
   cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
+  foodSales: z.unknown().optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
   invitations: z.object({sent:events,unknown:events,confirmed:events,unresolved:events,rated:events}).refine(i=>{
@@ -532,6 +534,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           {report.food
             ? <FoodSummary food={report.food} />
             : <p>Chưa có dữ liệu gọi món</p>}
+          <FoodSales value={report.foodSales} />
           <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
           {report.registrations
             ? (
