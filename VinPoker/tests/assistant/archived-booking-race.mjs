@@ -21,6 +21,22 @@ export async function archivedBookingRace({sql,env,password,port}) {
   assert.ok(preview);
   const first=service+`SELECT public.assistant_journey_confirm(${peer(81)},'${ride}')`;
   const second=service+`SELECT public.assistant_bundle_confirm(${peer(82)},'${journey}')`;
+  // Exercise the all-available path before replaying the same preview under contention.
+  const [full,replay,totals]=sql(`BEGIN; ${second}; ${second}; RESET ROLE;
+    SELECT count(*), (SELECT sum(reserved) FROM public.assistant_inventory),
+      (SELECT count(*) FROM public.cashier_buyin_movements)
+    FROM public.tournament_registrations WHERE player_id=(
+      SELECT actor FROM public.assistant_links WHERE chat=82 AND revoked_at IS NULL);
+    ROLLBACK;`).split(/\r?\n/);
+  const receipt=JSON.parse(full);
+  assert.deepEqual(JSON.parse(replay),receipt);
+  assert.equal(receipt.status,"CONFIRMED");
+  assert.equal(receipt.registration.status,"pending");
+  assert.equal(receipt.services.confirmed_total,1080000);
+  assert.deepEqual(receipt.services.orders.map(o=>o.kind).sort(),["ride","room"]);
+  assert.equal(new Set(receipt.services.orders.map(o=>o.id)).size,2);
+  assert.equal(totals,"1|3|0");
+  console.log("PASS full registration, two-night room and ride with duplicate confirmation");
   const overlap=overlappingTransactions({sql,env,password,port,archive:true});
   const [a,b]=await overlap(first+";",second+";");
   const result=b.read();
@@ -107,5 +123,33 @@ export async function archivedBookingRace({sql,env,password,port}) {
   assert.equal(report.registrations.bot.length,2);
   assert.equal(report.registrations.players.length,2);
   assert.deepEqual(report.registrations.paid,[]);
+  // The old partial receipt remains immutable. Rebook only the missing ride.
+  const before=sql(`SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.tournament_registrations r`);
+  const alternate=sql(staff+`SELECT public.assistant_inventory_save('${club}',gen_random_uuid(),
+    'ride','Airport later',now()+interval '26 hours',1,95000,0)->>'id'`);
+  const fresh=JSON.parse(sql(service+`SELECT public.assistant_journey_quote(
+    ${peer(82)},920,${sent},'{${alternate}}')`));
+  assert.notEqual(fresh.id,journey);
+  assert.equal(fresh.orders.length,1);
+  assert.equal(fresh.orders[0].kind,"ride");
+  assert.equal(fresh.orders[0].price,95000);
+  const confirmRide=service+`SELECT public.assistant_journey_confirm(${peer(82)},'${fresh.id}')`;
+  const status=chat=>service+`SELECT public.assistant_journey_status(${peer(chat)},'${fresh.id}')`;
+  assert.equal(sql(status(81)),"");
+  assert.equal(JSON.parse(sql(status(82))).status,"AWAITING_CONFIRMATION");
+  assert.equal(sql(`SELECT reserved FROM public.assistant_inventory WHERE id='${alternate}'`),"0");
+  sql(confirmRide); // Discard the response and recover from a fresh psql connection.
+  const recovered=JSON.parse(sql(status(82)));
+  assert.equal(recovered.status,"CONFIRMED");
+  assert.equal(recovered.confirmed_total,95000);
+  assert.equal(recovered.orders.length,1);
+  assert.equal(recovered.orders[0].id,fresh.orders[0].id);
+  assert.deepEqual(JSON.parse(sql(confirmRide)),recovered);
+  assert.deepEqual(JSON.parse(sql(second)),kept);
+  assert.equal(sql("SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.tournament_registrations r"),before);
+  assert.equal(sql("SELECT count(*),sum(reserved),bool_and(reserved=capacity) FROM public.assistant_inventory"),"4|4|t");
+  assert.equal(sql("SELECT count(*) FROM public.cashier_buyin_movements"),"0");
+  assert.deepEqual(JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE business_day=current_date")),report);
+  console.log("PASS ride-only replacement and lost receipt recovery preserve room, registrations and snapshot");
   console.log("PASS archived concurrent ride vs bundle, two room nights, pending registration, partial receipt replay and owner reconciliation");
 }
