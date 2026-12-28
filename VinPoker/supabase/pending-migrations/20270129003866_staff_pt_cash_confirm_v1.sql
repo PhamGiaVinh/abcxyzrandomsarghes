@@ -1,5 +1,17 @@
 -- Cash for non-dealer staff comes from the separate fund. No drawer movement.
 BEGIN;
+-- The PT421 base writer checked membership only before waiting.
+-- Require the reviewed 20270128000311 definition, including the post-lock check.
+DO $prerequisite$
+BEGIN
+  IF md5(replace(pg_get_functiondef(
+    to_regprocedure('public.pay_staff_pt_balance(uuid,text,text,text,text)')
+  ), E'\r', '')) IS DISTINCT FROM 'd0cd74272e21d935bed69ff070d4e15d' THEN
+    RAISE EXCEPTION 'staff_pt_cash_requires_reviewed_311';
+  END IF;
+END;
+$prerequisite$;
+
 CREATE FUNCTION public.confirm_staff_pt_cash_v1(
   p_actor_id uuid, p_club_id uuid, p_staff_id uuid, p_request_id uuid,
   p_expected_vnd bigint, p_expected_minutes integer
