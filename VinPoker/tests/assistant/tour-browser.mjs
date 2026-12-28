@@ -72,6 +72,15 @@ export async function tourBrowserTest({ root, sql, owner, other }) {
     await amount.waitFor();
     const detail = page.getByText("Rake từng lượt · 12 ₫ · Phí dịch vụ · 5 ₫");
     await detail.waitFor();
+    for (const [width, height] of [[390, 844], [820, 1180], [1440, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const field of [amount, detail, fees]) {
+        await field.scrollIntoViewIfNeeded();
+        const box = await field.boundingBox();
+        assert.ok(box && box.height > 0 && box.x >= 0 && box.x + box.width <= width,
+          "Expected visible fee field at " + width);
+      }
+    }
     await page.getByText("Xem phí khi đóng đăng ký").click();
     await page.getByText("Rake toàn giải · 52 ₫").waitFor();
     console.log(sql(String.raw`\i tests/assistant/tour-refund.pg17.sql`));

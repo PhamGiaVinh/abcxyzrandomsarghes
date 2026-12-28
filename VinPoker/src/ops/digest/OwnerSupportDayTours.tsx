@@ -72,6 +72,13 @@ function BotFees({ onDenied, club, day, revision, tour, ids }: Scope & { tour: s
           (row.rake !== null) !== hasFees || (row.serviceFee !== null) !== hasFees) {
         throw Error("Invalid fee evidence");
       }
+      // Validate the server totals only. Never substitute a client estimate.
+      if (detailed && hasFees) {
+        for (const key of ["rake", "serviceFee"] as const) {
+          const sum = row.orders.reduce((n, order) => n + (order[key] ?? 0), 0);
+          if (sum !== row[key]) throw Error("Inconsistent fee evidence");
+        }
+      }
       setResult(row);
     } catch {
       setResult("failed");
