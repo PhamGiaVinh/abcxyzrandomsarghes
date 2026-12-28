@@ -1,5 +1,6 @@
 import {
   bookingSupportLine,
+  costLine,
   createOwnerRuntime,
   effortLine,
   reachLines,
@@ -239,4 +240,24 @@ Deno.test("booking help counts journeys separately from orders", () => {
   if (!bookingSupportLine(row, 3).includes("Chưa có dữ liệu")) {
     throw Error("more journeys than orders");
   }
+});
+
+Deno.test("Owner distinguishes missing, empty, held and settled cost", () => {
+  const empty = { calls: 0, settled: 0, actual: null, held: "0" };
+  const pending = { ...empty, calls: 1, held: "300" };
+  const zero = { ...empty, calls: 1, settled: 1, actual: "0" };
+  if (
+    !costLine().includes("Chưa có dữ liệu") ||
+    !costLine(empty).includes("Chưa ghi nhận") ||
+    !costLine(pending).includes(
+      "Chưa có chi phí xác minh · Đang giữ 0,000300 USD",
+    ) ||
+    !costLine(zero).endsWith("0,000000 USD") ||
+    costLine({ ...pending, held: "0" }) !== costLine() ||
+    costLine({ ...zero, actual: "-1" }) !== costLine() ||
+    costLine({ ...zero, actual: null }) !== costLine() ||
+    !effortLine({ cases: 1, samples: 2, savedSeconds: -24.5 }).startsWith(
+      "Tốn thêm ước tính · 24,5",
+    )
+  ) throw new Error("incorrect cost or effort");
 });

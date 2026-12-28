@@ -18,6 +18,23 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
 \i supabase/migrations/20270129000117_assistant_link_case_costs.sql
 \i supabase/migrations/20270129000123_assistant_bundle_digest.sql
+\i supabase/migrations/20270129000124_assistant_digest_model_costs.sql
+DO $$
+DECLARE data jsonb:='{"currency":"USD","unit":"micros","calls":[]}';
+ item jsonb:=jsonb_build_object('request',gen_random_uuid(),'reserved','300','actual',NULL);
+BEGIN
+ IF has_function_privilege('authenticated','public.assistant_digest_model_costs(jsonb)','EXECUTE')
+ OR has_function_privilege('service_role','public.assistant_digest_model_costs(jsonb)','EXECUTE')
+ OR public.assistant_digest_model_costs('{}') IS NOT NULL
+ OR public.assistant_digest_model_costs(data) IS DISTINCT FROM '{"calls":0,"settled":0,"actual":null,"held":"0"}'::jsonb
+ OR public.assistant_digest_model_costs(jsonb_set(data,'{calls}',jsonb_build_array(item))) IS DISTINCT FROM
+   '{"calls":1,"settled":0,"actual":null,"held":"300"}'::jsonb
+ OR public.assistant_digest_model_costs(jsonb_set(data,'{calls}',jsonb_build_array(item,item))) IS NOT NULL
+ OR public.assistant_digest_model_costs(jsonb_set(data,'{calls}',jsonb_build_array(item-'actual'))) IS NOT NULL
+ OR public.assistant_digest_model_costs(jsonb_set(data,'{calls}',jsonb_build_array(item||'{"actual":"0"}'))) IS DISTINCT FROM
+   '{"calls":1,"settled":1,"actual":"0","held":"0"}'::jsonb
+ THEN RAISE EXCEPTION 'owner cost aggregate mismatch'; END IF;
+END $$;
 DO $$
 DECLARE fresh uuid; quote_id uuid; sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();

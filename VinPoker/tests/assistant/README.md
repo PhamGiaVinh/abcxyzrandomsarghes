@@ -1074,3 +1074,10 @@ VINPOKER_OPS_BROWSER=1 VINPOKER_NATIVE_BROWSER=1 --booking-owner-http passed wit
 ### Daily AI cost evidence (f2fd10816)
 Both Owner screens show settled USD and outstanding reservations separately. The mean covers only the opening concierge calls linked to verified resolved AI cases. Require full, unique case coverage with matching event IDs and settled charges. Round the mean half up to one micro USD. Exclude unrelated calls, staff work and follow-up costs. No inference about total cost per conversation.
 Two new assertions failed before wiring. 99 Vitest cases passed including zero settled cost, rounding, duplicate attribution, missing settlement and scope checks. Scoped TypeScript and Ops boundary passed. VINPOKER_OPS_BROWSER=1 VINPOKER_NATIVE_BROWSER=1 --booking-owner-http checked synthetic data via isolated PostgreSQL and PostgREST, one 125 micro USD charge, one 300 micro USD hold, both request IDs and exact case, cashier denial. Chromium evidence D:/wt/vp-ai-deno-cache/vp-reach-ZVP5Q2/costs-{390,820,1440}.png. Full local build with both Owner flags passed in 64s D:/wt/vp-ai-deno-cache/vp-build-f2fd10816-84ef60 with adjacent SHA256 index. Existing chunk size warnings. No provider billing verification, production release or UAT.
+
+### Owner private digest · migration 20270129000124
+Local PG17/PostgREST with simulated Telegram, base b0b0ab2a4 plus this change.
+Deno ownerRuntime_test.ts 9/9, --booking-owner-http and --migration-chain (121 targeted migrations) passed.
+Frozen revision only. Two calls, one reconciled at 125 USD micros and one holding 300 micros.
+No request identifiers in the message. Negative savings display extra work. Missing data,
+empty calls and settled zero remain distinct. No provider invoice check, live delivery or UAT.

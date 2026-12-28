@@ -117,6 +117,7 @@ export function createOwnerRuntime(
         ...reachLines(job.telegramReach, job.privateCampaigns),
         ...returnLines(job.returns),
         effortLine(job.effort),
+        costLine(job.modelCosts),
         "Trả lời từ kho tri thức: " + count(job.answers),
         "Khách xác nhận đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
@@ -136,13 +137,16 @@ export function createOwnerRuntime(
           ? [
             "Hành trình kết hợp · Đủ " + count(job.bundles.confirmed) +
             " · Một phần " + count(job.bundles.partial) + " · Cần kiểm tra " +
-            count(job.bundles.review) + " · Hết hạn " + count(job.bundles.expired) +
+            count(job.bundles.review) + " · Hết hạn " +
+            count(job.bundles.expired) +
             " · Đã hủy " + count(job.bundles.cancelled),
           ]
           : []),
         ...(job.bundles?.undated > 0
-          ? ["Thiếu thời điểm xử lý · " + count(job.bundles.undated) +
-            " hành trình toàn CLB chưa phân bổ theo ngày"]
+          ? [
+            "Thiếu thời điểm xử lý · " + count(job.bundles.undated) +
+            " hành trình toàn CLB chưa phân bổ theo ngày",
+          ]
           : []),
         usageLine(job.serviceUsage),
         ...(job.cancellations
@@ -311,6 +315,29 @@ export function returnLines(
   ];
 }
 
+export function costLine(
+  row?: { calls: number; settled: number; actual: string | null; held: string },
+) {
+  const label = "Chi phí AI · ";
+  const valid = (v: unknown) =>
+    typeof v === "string" && /^(0|[1-9][0-9]{0,31})$/.test(v);
+  if (
+    !row || !Number.isSafeInteger(row.calls) ||
+    !Number.isSafeInteger(row.settled) || row.settled < 0 ||
+    row.calls < row.settled || !valid(row.held) ||
+    (row.held === "0") !== (row.calls === row.settled) ||
+    (row.settled === 0 ? row.actual !== null : !valid(row.actual))
+  ) return label + "Chưa có dữ liệu xác minh";
+  if (!row.calls) return label + "Chưa ghi nhận lượt gọi";
+  const usd = (value: string) => {
+    const digits = value.padStart(7, "0");
+    return digits.slice(0, -6) + "," + digits.slice(-6) + " USD";
+  };
+  return label + "Đã đối soát " + row.settled + "/" + row.calls + " lượt · " +
+    (row.actual === null ? "Chưa có chi phí xác minh" : usd(row.actual)) +
+    (row.held === "0" ? "" : " · Đang giữ " + usd(row.held));
+}
+
 export function effortLine(
   row?: { cases: number; samples: number; savedSeconds: number | null },
 ) {
@@ -321,7 +348,8 @@ export function effortLine(
     typeof row.savedSeconds !== "number" ||
     !Number.isSafeInteger(2 * row.savedSeconds)
   ) return label + "Chưa đủ dữ liệu";
-  return label + row.savedSeconds.toLocaleString("vi-VN") + " giây · " +
+  return (row.savedSeconds < 0 ? "Tốn thêm ước tính · " : label) +
+    Math.abs(row.savedSeconds).toLocaleString("vi-VN") + " giây · " +
     row.cases + " phiếu · " + row.samples +
     " mẫu trong 30 ngày trước ngày báo cáo (đã trừ xử lý và sửa sai)";
 }

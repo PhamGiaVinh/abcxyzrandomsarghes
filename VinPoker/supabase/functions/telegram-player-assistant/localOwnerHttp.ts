@@ -74,7 +74,9 @@ if (Deno.args.includes("--bookings")) {
       "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 1 đơn lên xe",
     ) ||
     digest.includes("USAGE-TEST-") ||
-    !digest.includes("Tiết kiệm ước tính · -24,5 giây · 1 phiếu · 2 mẫu") ||
+    !digest.includes("Tốn thêm ước tính · 24,5 giây · 1 phiếu · 2 mẫu") ||
+    !digest.includes("Chi phí AI · Đã đối soát 1/2 lượt · 0,000125 USD · Đang giữ 0,000300 USD") ||
+    digest.includes("7e8d59b2") || digest.includes("987:1") ||
     !digest.includes("7 ngày · 1/1 khách · 100%") ||
     !digest.includes("90 ngày · Chưa có khách đủ kỳ") ||
     /(?:entry|food):[0-9a-f]{8}-/i.test(digest) ||
