@@ -16,6 +16,7 @@ export function isTourCashierBuildEnabled(value: unknown): boolean {
 }
 
 export const OPS_TOUR_CASHIER_ENABLED = isTourCashierBuildEnabled(import.meta.env.VITE_OPS_TOUR_CASHIER);
+export function isCashierManualBankEnabled(value:unknown=import.meta.env.VITE_OPS_CASHIER_MANUAL_BANK_V1):boolean{return value==='true';}
 
 /**
  * Floor Table Control V3 is dark unless the build supplies one exact approved
