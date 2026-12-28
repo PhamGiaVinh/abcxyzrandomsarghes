@@ -163,6 +163,35 @@ BEGIN
   -- Each mutation runs in a subtransaction. Verify both personal and Telegram
   -- readers, then roll back the synthetic drift before the next case.
   RESET ROLE;
+  -- Extra T191 variants. Identical destinations must not identify two moves.
+  FOR variant IN 1..3 LOOP
+    BEGIN
+      IF variant=1 THEN
+        INSERT INTO public.seat_assignment_history(tournament_id,entry_id,player_id,to_table_id,to_table_number,
+          to_seat_number,reason,draw_type,actor_user_id,metadata)
+        SELECT tournament_id,entry_id,player_id,to_table_id,to_table_number,to_seat_number,
+          reason,draw_type,actor_user_id,metadata FROM public.seat_assignment_history WHERE entry_id=entry;
+      ELSE
+        UPDATE public.seat_assignment_history SET metadata=metadata-'receipt_code',
+          created_at=created_at+CASE WHEN variant=2 THEN interval '1 microsecond' ELSE interval '0' END
+          WHERE entry_id=entry;
+        IF variant=3 THEN
+          UPDATE public.tournament_seats SET created_at=created_at-interval '1 microsecond' WHERE id=seat;
+        END IF;
+      END IF;
+      SET LOCAL ROLE authenticated;
+      result:=public.assistant_my_registration(club,rid);
+      IF result->>'seat' IS DISTINCT FROM 'review' OR result ?| ARRAY['seatNumber','tableNumber']
+        THEN RAISE EXCEPTION 'ambiguous web proof %',variant; END IF;
+      RESET ROLE;
+      SET LOCAL ROLE service_role;
+      result:=public.assistant_ticket(club,111,81,ref,sent);
+      IF result->>'seat' IS DISTINCT FROM 'review' OR result ?| ARRAY['seatNumber','tableNumber']
+        THEN RAISE EXCEPTION 'ambiguous Telegram proof %',variant; END IF;
+      RAISE SQLSTATE 'ZX001';
+    EXCEPTION WHEN SQLSTATE 'ZX001' THEN NULL;
+    END;
+  END LOOP;
   FOR probe IN 186..195 LOOP
     BEGIN
       CASE probe
