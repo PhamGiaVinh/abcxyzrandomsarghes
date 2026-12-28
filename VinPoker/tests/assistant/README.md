@@ -61,3 +61,26 @@ production credentials are configured here.
   Never release them to the queue automatically.
 * Rollback stops the worker and revokes all three service_role RPC grants.
   Keep the table for reconciliation.
+
+### VP-AI-01 HTTP integration
+
+Run `node tests/assistant/run-local.mjs --http` with PostgreSQL 17,
+PostgREST 14.1 and Deno 2.8 on PATH. Cache localHttp.ts with
+`deno cache --frozen localHttp.ts` in the assistant function directory first.
+Requires free loopback ports 56483 (PG), 56484 (PostgREST) and 56485 (Deno).
+Use an isolated machine. The runner creates ephemeral local credentials,
+checks anonymous denial, and stops the two servers. No project key is used.
+
+Two synthetic clubs share the same inbound chat and question, with distinct
+bot IDs and scheduled hours. Exercise a real webhook socket, private RPCs,
+duplicate updates, two workers, disable before intake and after enqueue,
+missing webhook secret, replay, and final SQL receipt reconciliation.
+Telegram sendMessage is intercepted by a grammY transformer. Deno network
+permissions are limited to the two local HTTP endpoints. The fixture grants
+only the needed tournament columns to the local service role.
+
+The runtime switch gates new work. It does not cancel a send already in
+flight. While off, HTTP 503 permits upstream retries. This does not prove
+continuity of Cashier, Dealer Swing, Tournament or F&B on a running deployment.
+The hosted Supabase gateway, production RLS, bot initialization, live Telegram,
+model inference, scheduler and owner UAT are outside this test.

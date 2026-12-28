@@ -1,0 +1,30 @@
+// Bind in server code only. The URL and credentials come from trusted config.
+export function createClubTransport(origin: string, token: string) {
+  const base = new URL(origin);
+  const local = base.protocol === "http:" && base.hostname === "127.0.0.1";
+  if (
+    (!local && base.protocol !== "https:") || base.username || base.password ||
+    base.pathname !== "/" || base.search || base.hash || !token.trim()
+  ) throw Error("invalid server configuration");
+  return async (path: string, init: RequestInit) => {
+    const target = new URL(path, base);
+    const route = target.pathname;
+    const read = route === "/rest/v1/tournaments" && init.method === "GET";
+    const rpc =
+      /^\/rest\/v1\/rpc\/assistant_(read_faq|queue_reply|claim_reply|finish_reply)$/
+        .test(route) && init.method === "POST";
+    if (target.origin !== base.origin || (!read && !rpc)) {
+      throw Error("unexpected server route");
+    }
+    if (local) target.pathname = route.slice("/rest/v1".length);
+    const headers = new Headers(init.headers);
+    headers.set("Authorization", "Bearer " + token);
+    if (!local) headers.set("apikey", token);
+    return await fetch(target, {
+      ...init,
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+  };
+}

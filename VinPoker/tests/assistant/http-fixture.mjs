@@ -1,0 +1,102 @@
+import { createHmac, randomBytes } from "node:crypto";
+import { spawn, spawnSync } from "node:child_process";
+import { join } from "node:path";
+
+export async function httpFixture({ root, password, port, sql }) {
+  const secret = randomBytes(32).toString("hex");
+  const encode = (obj) =>
+    Buffer.from(JSON.stringify(obj)).toString("base64url");
+  const body = encode({ alg: "HS256", typ: "JWT" }) + "." +
+    encode({ role: "service_role", exp: Math.floor(Date.now() / 1000) + 120 });
+  const token = body + "." +
+    createHmac("sha256", secret).update(body).digest("base64url");
+  const env = Object.fromEntries(
+    [
+      "Path",
+      "PATH",
+      "SystemRoot",
+      "TEMP",
+      "TMP",
+      "DENO_DIR",
+      "USERPROFILE",
+      "HOME",
+    ]
+      .filter((key) => process.env[key]).map((key) => [key, process.env[key]]),
+  );
+  const server = spawn("postgrest", [], {
+    cwd: root,
+    windowsHide: true,
+    stdio: "ignore",
+    env: {
+      ...env,
+      PGRST_DB_URI: "postgres://vp_fixture:" + password + "@127.0.0.1:" + port +
+        "/vp_ai_00",
+      PGRST_SERVER_HOST: "127.0.0.1",
+      PGRST_SERVER_PORT: "56484",
+      PGRST_JWT_SECRET: secret,
+      PGRST_DB_ANON_ROLE: "anon",
+      PGRST_DB_SCHEMAS: "public",
+      PGRST_DB_POOL: "4",
+    },
+  });
+  const closed = new Promise((resolve) => {
+    server.on("close", resolve);
+    server.on("error", () => resolve(-1));
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 80; i++) {
+      if (server.exitCode !== null) throw Error("PostgREST stopped");
+      try {
+        const r = await fetch("http://127.0.0.1:56484/rpc/assistant_read_faq", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: "92000000-0000-4000-8000-000000000001",
+          }),
+          redirect: "error",
+          signal: AbortSignal.timeout(500),
+        });
+        await r.text();
+        if (r.status === 401 || r.status === 403) {
+          ready = true;
+          break;
+        }
+        if (r.ok) throw Error("unexpected anonymous access");
+      } catch (e) {
+        if (e.message === "unexpected anonymous access") throw e;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    const result = spawnSync("deno", [
+      "run",
+      "--cached-only",
+      "--frozen",
+      "--allow-env",
+      "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
+      "localHttp.ts",
+    ], {
+      cwd: join(root, "supabase/functions/telegram-player-assistant"),
+      windowsHide: true,
+      timeout: 30000,
+      env: { ...env, FIXTURE_TOKEN: token },
+      encoding: "utf8",
+    });
+    if (result.status !== 0) {
+      throw Error(
+        (result.stderr || "Deno failed").replaceAll(token, "[hidden]"),
+      );
+    }
+    const receipts = sql(
+      "SELECT event_key,state,message_id FROM public.assistant_replies ORDER BY event_key;",
+    ).trim().split(/\r?\n/);
+    if (receipts.join() !== "220:1|accepted|21,221:1|accepted|22") {
+      throw Error("receipt reconciliation failed");
+    }
+    console.log(result.stdout.trim(), "and reconciled receipts");
+  } finally {
+    server.kill();
+    await closed;
+  }
+}

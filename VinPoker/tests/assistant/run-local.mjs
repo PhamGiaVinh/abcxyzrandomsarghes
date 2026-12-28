@@ -39,7 +39,11 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--dispatch") {
+  if (process.argv[2] === "--http") {
+    console.log(sql(String.raw`\i tests/assistant/http.pg17.sql`));
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql});
+  } else if (process.argv[2] === "--dispatch") {
     console.log(sql(String.raw`\i tests/assistant/dispatch.pg17.sql`));
     const club = "'92000000-0000-4000-8000-000000000001'";
     const claim = "SELECT public.assistant_claim_reply(" + club + ",117)->>'key';";
