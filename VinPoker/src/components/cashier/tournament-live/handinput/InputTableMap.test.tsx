@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InputTableMap } from "./InputTableMap";
 
@@ -45,4 +45,22 @@ describe("InputTableMap", () => {
     expect(screen.getByRole("button", { name: /Bàn 5.*2 cảnh báo cần Floor xử lý/i })).toBeVisible();
     expect(screen.getByRole("button", { name: /Bàn 6/i })).not.toHaveTextContent("cảnh báo");
   });
+});
+
+it("warns about cached counts while offline and keeps the table visible", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  try {
+    render(<InputTableMap tables={[{id:"a",physicalTableId:"a",tournamentTableId:"b",
+      name:"Bàn 2",tableNumber:2,playerCount:2,hasLiveHand:false}]} activeTableId={null} onSelect={vi.fn()}/>);
+    expect(screen.queryByRole("status")).toBeNull();
+    online.mockReturnValue(false);
+    act(() => { window.dispatchEvent(new Event("offline")); });
+    expect(screen.getByRole("status")).toHaveTextContent("Mất kết nối");
+    expect(screen.getByText("2 người chơi")).toBeVisible();
+    online.mockReturnValue(true);
+    act(() => { window.dispatchEvent(new Event("online")); });
+    expect(screen.queryByRole("status")).toBeNull();
+  } finally {
+    online.mockRestore();
+  }
 });
