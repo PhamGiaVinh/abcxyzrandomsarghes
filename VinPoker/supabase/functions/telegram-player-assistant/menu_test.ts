@@ -82,3 +82,124 @@ Deno.test("menu requires private player, enabled channel and verified seat", asy
     replies[1].includes("Tea")
   ) throw Error("menu");
 });
+Deno.test("food cart validates quote and private confirmation, retry after lost response", async () => {
+  const bot = new Bot("fixture", {
+    botInfo: {
+      id: 12,
+      is_bot: true,
+      first_name: "Fixture",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const from = { id: 81, is_bot: false, language_code: "vi" },
+    chat = { type: "private", id: 81 },
+    date = Math.floor(Date.now() / 1000);
+  const item = crypto.randomUUID(),
+    id = crypto.randomUUID(),
+    order = crypto.randomUUID();
+  let update = 0, text = "", bad = true, lost = true;
+  let rows: { callback_data: string }[][] = [];
+  const calls: string[] = [];
+  bot.api.config.use((_prev, _method, payload) => {
+    const p = JSON.parse(JSON.stringify(payload));
+    if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
+    if (p.text) text = p.text;
+    return Promise.resolve({ ok: true, result: true }) as never;
+  });
+  const handle = createServerWebhook({
+    bot,
+    clubId: "a",
+    secret: "fixture",
+    menuEnabled: () => true,
+    foodOrdersEnabled: () => true,
+  }, (path, init) => {
+    const p = JSON.parse(String(init.body)), op = path.split("_").at(-1)!;
+    calls.push(op);
+    if (p.p_chat !== 81 || p.p_bot !== 12 || p.p_club !== "a") {
+      throw Error("scope");
+    }
+    if (op === "menu") {
+      return Promise.resolve(
+        Response.json({
+          tableNumber: 7,
+          seatNumber: 4,
+          items: [{ id: item, name: "Tea", price: 20000 }],
+        }),
+      );
+    }
+    if (
+      op === "quote" && p.p_lines.length === 1 && p.p_lines[0].qty === 2 &&
+      p.p_lines[0].menu_item_id === item && p.p_request === 10
+    ) {
+      return Promise.resolve(Response.json({
+        id,
+        tableNumber: 7,
+        seatNumber: 4,
+        method: "cash",
+        currency: "VND",
+        total: bad ? 1 : 40000,
+        expires: new Date(Date.now() + 60000).toISOString(),
+        lines: [{ name: "Tea", price: 20000, menu_item_id: item, qty: 2 }],
+      }));
+    }
+    if (op === "confirm" && p.p_quote === id) {
+      if (lost) return Promise.reject(Error("lost"));
+      return Promise.resolve(
+        Response.json({ order, quote: id, method: "cash", total: 40000 }),
+      );
+    }
+    throw Error("unexpected");
+  });
+  const send = (data: object) =>
+    handle(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+        body: JSON.stringify({ update_id: ++update, ...data }),
+      }),
+    );
+  const click = (i: number, j: number, actor = from) =>
+    send({
+      callback_query: {
+        id: "q",
+        from: actor,
+        data: rows[i][j].callback_data,
+        message: {
+          from: { id: 12, is_bot: true },
+          message_id: 10,
+          chat,
+          date,
+          reply_markup: { inline_keyboard: rows },
+        },
+      },
+    });
+  await send({
+    message: { from, chat, date, message_id: 9, text: "/menu VINREG12345678" },
+  });
+  await click(0, 1);
+  await click(0, 1);
+  await click(1, 0);
+  if (rows.length !== 2 || !text.includes("Hỏi nhân viên")) {
+    throw Error("bad quote");
+  }
+  bad = false;
+  await click(1, 0);
+  if (!text.includes("40,000 VND") || !text.includes("Ghế 4")) {
+    throw Error("preview");
+  }
+  await click(0, 0, { ...from, id: 82 });
+  await click(0, 0);
+  if (text.includes(order) || !text.includes("Hỏi nhân viên")) {
+    throw Error("lost");
+  }
+  lost = false;
+  await click(0, 0);
+  if (
+    !text.includes(order) || calls.join() !== "menu,quote,quote,confirm,confirm"
+  ) throw Error("confirm");
+});

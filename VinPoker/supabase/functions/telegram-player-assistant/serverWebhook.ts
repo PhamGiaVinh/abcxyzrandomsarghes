@@ -25,6 +25,7 @@ export function createServerWebhook(
     & {
       registrationEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
+      foodOrdersEnabled?: () => boolean;
       menuEnabled?: () => boolean;
       journeyEnabled?: () => boolean;
     },
@@ -47,6 +48,7 @@ export function createServerWebhook(
     config.bot,
     config.clubId,
     config.menuEnabled ?? (() => false),
+    config.foodOrdersEnabled ?? (() => false),
     request,
   );
   bindBooking(

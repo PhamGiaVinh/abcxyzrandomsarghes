@@ -38,9 +38,12 @@ CREATE FUNCTION public.fnb_guest_lookup(text) RETURNS jsonb LANGUAGE sql AS $$
  'id','91000000-0000-4000-8000-000000000003','name','Tea','price_vnd',20000,'internal',true)))
 $$;
 \i supabase/migrations/20270129000030_assistant_fnb_menu.sql
+\i tests/assistant/fnb-contract.pg17.sql
 BEGIN;
 DO $$
 DECLARE
+  cart jsonb:='[{"menu_item_id":"91000000-0000-4000-8000-000000000003","qty":2,"price":1}]';
+  offer jsonb; food_id uuid; receipt jsonb;
   tour uuid; club uuid; player uuid; owner_actor uuid; other_actor uuid;
   physical uuid := gen_random_uuid(); logical uuid := gen_random_uuid();
   session_id uuid := gen_random_uuid(); entry uuid := gen_random_uuid();
@@ -136,12 +139,36 @@ BEGIN
   OR has_function_privilege('service_role','public.assistant_fnb_destination(uuid,uuid,uuid)','EXECUTE')
   THEN RAISE EXCEPTION 'menu scope'; END IF;
   RESET ROLE;
+  INSERT INTO public.fnb_menu_items VALUES('91000000-0000-4000-8000-000000000003',club,'Tea',20000,true);
+  SET LOCAL ROLE service_role;
+  offer:=public.assistant_fnb_quote(club,111,81,ref,7,sent,cart);
+  food_id:=(offer->>'id')::uuid;
+  IF offer->>'total' IS DISTINCT FROM '40000' OR offer ? 'tokenId'
+  OR public.assistant_fnb_quote(club,111,81,ref,7,sent,cart) IS DISTINCT FROM offer
+  OR public.assistant_fnb_quote(club,111,81,ref,8,sent,cart||cart) IS NOT NULL
+  OR public.assistant_fnb_confirm(club,111,82,food_id) IS NOT NULL THEN RAISE EXCEPTION 'quote scope'; END IF;
+  RESET ROLE;
+  UPDATE public.fnb_menu_items SET price_vnd=21000;
+  IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL THEN RAISE EXCEPTION 'price drift'; END IF;
+  UPDATE public.fnb_menu_items SET price_vnd=20000;
+  UPDATE public.assistant_fnb_quotes SET expires_at=now() WHERE id=food_id;
+  IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL THEN RAISE EXCEPTION 'expired'; END IF;
+  SET LOCAL ROLE service_role;
+  food_id:=(public.assistant_fnb_quote(club,111,81,ref,9,sent,cart)->>'id')::uuid;
+  receipt:=public.assistant_fnb_confirm(club,111,81,food_id);
+  IF receipt->>'order' IS NULL OR public.assistant_fnb_confirm(club,111,81,food_id) IS DISTINCT FROM receipt
+  THEN RAISE EXCEPTION 'receipt'; END IF;
+  food_id:=(public.assistant_fnb_quote(club,111,81,ref,10,sent,cart)->>'id')::uuid;
+  RESET ROLE;
+  IF food_id IS NULL OR (SELECT count(*) FROM public.fnb_orders)<>1 THEN RAISE EXCEPTION 'duplicate'; END IF;
   UPDATE public.fnb_settings SET guest_order_enabled=false;
   IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'guest disabled'; END IF;
   UPDATE public.fnb_settings SET guest_order_enabled=true;
   UPDATE public.tournament_entries SET seat_id=gen_random_uuid() WHERE id=entry;
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'old seat accepted'; END IF;
+  IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL OR (SELECT count(*) FROM public.fnb_orders)<>1
+  THEN RAISE EXCEPTION 'order after move'; END IF;
   IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'moved guest'; END IF;
   UPDATE public.tournament_entries SET seat_id=seat WHERE id=entry;
   UPDATE public.table_sessions SET closed_at=now() WHERE id=session_id;

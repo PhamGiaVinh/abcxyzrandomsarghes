@@ -318,3 +318,14 @@ tables are synthetic contracts, not a full F&B deployment. Deno menu,
 serverWebhook and booking tests 5 passed (intercepted). /menu plus
 registration reference requires menuEnabled. No order creation yet.
 Revalidate destination, active pricing and inventory at confirmation.
+
+### VP-AI-05 / seat-bound cash order quote and confirm
+Base 8d26b6b75 + migration 31. Local PG17 run-local.mjs vp-ai-00-8eU1lG
+verified server pricing, duplicate items, changed price, expired offer,
+wrong chat, retry and moved seat. Downstream guest writer is a synthetic
+contract, not the deployed F&B catalog. Deno menu, booking and webhook
+tests 6 passed with intercepted API including bad totals and lost response.
+Requires menuEnabled + foodOrdersEnabled, both disabled by default.
+Cash only, one cart per 12-item page. No payment assertion. Real F&B
+stock and order validation, combined journeys, fulfillment after seat
+changes, Owner attribution and end-to-end HTTP still need verification.
