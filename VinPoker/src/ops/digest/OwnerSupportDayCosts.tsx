@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { z } from "zod";
 
-const names = {club:"Toàn CLB",concierge:"CSKH",staff:"Nhân viên",owner:"Chủ CLB",marketing:"Marketing"};
+import { names, usd } from "./OwnerSupportDaySnapshotCosts";
+export { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
 type Dept = keyof typeof names;
 const count = z.number().int().nonnegative().safe();
 const money = z.string().regex(/^\d+$/);
@@ -24,10 +25,6 @@ const reportSchema = z.object({
     row.business_day.slice(0,7)===r.day.slice(0,7) && row.business_day<=r.day);
 });
 type Rows=z.infer<typeof reportSchema>["monthToDate"];
-function usd(value:bigint){
-  const digits=value.toString().padStart(7,"0");
-  return digits.slice(0,-6)+","+digits.slice(-6)+" USD";
-}
 function micros(input:string){
   if(!/^\d{1,10}([.,]\d{1,6})?$/.test(input))return null;
   const [whole,fraction=""]=input.split(/[.,]/);
@@ -125,56 +122,4 @@ export default function Costs({club,day}:{club:string;day:string}){
       </>}
     </>}
   </section>;
-}
-
-const snapshot = z.object({
-  currency: z.literal("USD"),
-  unit: z.literal("micros"),
-  links: z.record(z.string().uuid(), z.object({
-    caseId: z.string().uuid(),
-    event: z.string().regex(/^\d+:\d+$/),
-  })).optional(),
-  calls: z.array(z.object({
-    request: z.string().uuid(),
-    dept: z.enum(["concierge", "staff", "owner", "marketing"]),
-    model: z.string().min(1).max(128),
-    reserved: z.string().regex(/^[1-9]\d{0,15}$/),
-    actual: z.string().regex(/^(0|[1-9]\d{0,15})$/).nullable(),
-  })).refine(rows => new Set(rows.map(row => row.request)).size === rows.length),
-});
-
-export function SnapshotCosts({ value, closed = [], verified = {} }: {
-  value: unknown;
-  closed?: string[];
-  verified?: Record<string, string>;
-}) {
-  const parsed = snapshot.safeParse(value);
-  if (!parsed.success) return <p>Chi phí AI của bản này chưa có dữ liệu xác minh.</p>;
-  const { calls, links } = parsed.data;
-  const staffCases = new Set(closed);
-  function attribution(request: string) {
-    const link = links?.[request];
-    if (!link) return "Chưa gắn phiếu";
-    const label = verified[link.caseId] === link.event ? "Phiếu AI" :
-      staffCases.has(link.caseId) ? "Phiếu nhân viên" : null;
-    return label ? label + " · " + link.caseId + " · Sự kiện " + link.event : "Chưa gắn phiếu";
-  }
-  if (!calls.length) return <p>Chi phí AI · Chưa ghi nhận lượt gọi trong kỳ.</p>;
-  const settled = calls.filter(row => row.actual !== null);
-  const actual = settled.reduce((sum, row) => sum + BigInt(row.actual!), 0n);
-  const held = calls.reduce((sum, row) => row.actual === null ? sum + BigInt(row.reserved) : sum, 0n);
-  return <details className="rounded-xl bg-white/5 p-3">
-    <summary className="cursor-pointer">Chi phí AI khi lập bản này · {settled.length}/{calls.length} lượt đã đối soát</summary>
-    <p>Đã đối soát · {settled.length ? usd(actual) : "Chưa có dữ liệu"}</p>
-    <p>Đang giữ · {usd(held)}</p>
-    <p>Ngày ghi nhận là ngày bắt đầu giữ ngân sách.</p>
-    <ul className="break-all text-sm">
-      {calls.map(row => <li key={row.request}>
-        {names[row.dept]} · {row.model} · {row.actual === null
-          ? "Đang giữ " + usd(BigInt(row.reserved))
-          : "Đã đối soát " + usd(BigInt(row.actual))} · {row.request}
-        {row.dept === "concierge" && <p>{attribution(row.request)}</p>}
-      </li>)}
-    </ul>
-  </details>;
 }

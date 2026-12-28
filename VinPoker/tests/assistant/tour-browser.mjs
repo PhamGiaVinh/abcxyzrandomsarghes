@@ -154,6 +154,20 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
           assert.equal(await reach.evaluate(el=>[el,...el.querySelectorAll("ul")].some(n=>n.scrollWidth>n.clientWidth)),false);
           await reach.screenshot({path:join(reachDir,"reach-"+width+".png")});
         }
+        const costs=page.getByText("Chi phí AI khi lập bản này · 1/2 lượt đã đối soát",{exact:true}).locator("..");
+        await costs.locator("summary").click();
+        for(const line of ["Đã đối soát · 0,000125 USD","Đang giữ · 0,000300 USD",
+          "Chi phí lượt gọi đầu tiên · 0,000125 USD/phiếu AI"]){
+          await costs.getByText(line,{exact:true}).waitFor();
+        }
+        const costText=await costs.innerText();
+        for(const call of snapshot.modelCosts.calls)assert.ok(costText.includes(call.request));
+        assert.ok(costText.includes(Object.keys(snapshot.verifiedCases)[0]));
+        for(const width of [390,820,1440]){
+          await page.setViewportSize({width,height:900});
+          assert.equal(await costs.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+          await costs.screenshot({path:join(reachDir,"costs-"+width+".png")});
+        }
         const measure=page.getByText("Xem thời gian xử lý",{exact:true});
         await measure.click();
         const estimate=page.getByText("Tốn thêm 24,5 giây",{exact:true});
@@ -171,6 +185,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
         await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
         assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
         assert.equal(await reach.count(),0);
+        assert.equal(await costs.count(),0);
         assert.equal(await page.getByText("Tài khoản Telegram tương tác",{exact:true}).count(),0);
         assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_work_report",200],["assistant_work_report",403]]);
         console.log("PASS Ops support, sources, 390/820/1440 and cashier denial");

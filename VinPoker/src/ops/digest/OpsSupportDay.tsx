@@ -1,3 +1,4 @@
+import { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
 import { effortLabel, kinds, levels, shift, verifyWork, type Props as WorkScope } from "./ownerWorkEvidence";
 import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
@@ -21,6 +22,7 @@ const snapshot = z.object({
   activity:z.object({contacts:events, answers:events}).optional(),
   opened:count, closed:count, waiting:count, assigned:count, backlog:count,
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
+  modelCosts:z.unknown().optional(),
   bundles:z.unknown().optional(),
   feedback:feedbackSchema.optional(),
   verifiedCases:z.record(ids.element,events.element).optional(),
@@ -80,6 +82,8 @@ function Report({club,day}:Props) {
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
       <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
+      <SnapshotCosts value={report.modelCosts} verified={report.verifiedCases}
+        closed={report.sources.closed.filter(id=>!report.closedForRelink?.includes(id))}/>
       <Effort club={club} day={day} revision={report.revision} verified={report.verifiedCases}
         ids={[...report.sources.closed.filter(id=>!report.closedForRelink?.includes(id)),...Object.keys(report.verifiedCases ?? {})]}
         onDenied={()=>{setReport(undefined);setError("Chỉ chủ CLB có quyền xem báo cáo này.");}}/>

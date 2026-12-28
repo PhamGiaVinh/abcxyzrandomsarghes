@@ -124,6 +124,9 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
       endExclusive:"2026-08-10T06:00:00+07:00",activity:{contacts:["111:81"],answers:[]},
       privateCampaigns:{accepted:[club,repeat],accounts:[club],responded:[repeat]},
       telegramReach:{privateReplies:[],privatePeers:[],channelPosts:[club]},
+      modelCosts:{currency:"USD",unit:"micros",calls:[
+        {request:repeat,dept:"concierge",model:"local",reserved:"300",actual:"125"}],
+        links:{[repeat]:{caseId:club,event:"111:81"}}},
       verifiedCases:{[club]:"111:81"},
       feedback:{resolved:["111:81"],unresolved:[],ratings:{"111:81":5},csat:5},
       registrations:{created:[club],players:[club],bot:[club],paid:[],movements:[],reentries:[]},
@@ -145,6 +148,7 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     expect(screen.getByText("Phản hồi trực tiếp · 1 tài khoản · 100%")).toBeTruthy();
     expect(screen.getByText("Tài khoản được bot trả lời riêng · 0")).toBeTruthy();
     expect(screen.getByText("Bài tiếp thị đã đăng lên nhóm hoặc kênh · 1")).toBeTruthy();
+    expect(screen.getByText("Chi phí lượt gọi đầu tiên · 0,000125 USD/phiếu AI")).toBeTruthy();
     const sample={id:club,locale:"vi",kind:"faq",complexity:2,handling:60,rework:40,
       n:2,samples:[crypto.randomUUID(),crypto.randomUUID()],median:75.5,saved:-24.5};
     const work={club,day:date,revision:4,from:"2026-07-10",until:"2026-08-08",cases:[sample],savedSeconds:-24.5};

@@ -72,3 +72,26 @@ it("only attributes a verified AI case with its exact source event", () => {
   expect(screen.getByText("Phiếu AI · "+caseId+" · Sự kiện 987:1")).toBeTruthy();
   expect(screen.getByText("Đã đối soát · 0,000125 USD")).toBeTruthy();
 });
+it("averages only unambiguous settled initiating requests on verified cases",()=>{
+  const a=crypto.randomUUID(),b=crypto.randomUUID(),staff=crypto.randomUUID();
+  const verified={[a]:"987:1",[b]:"987:2"};
+  const make=(actual:string|null)=>({request:crypto.randomUUID(),dept:"concierge",model:"local",reserved:"300",actual});
+  const calls=[make("125"),make("0"),make("200"),make(null)];
+  const links={
+    [calls[0].request]:{caseId:a,event:verified[a]},
+    [calls[1].request]:{caseId:b,event:verified[b]},
+    [calls[2].request]:{caseId:staff,event:"987:3"},
+  };
+  const value={currency:"USD",unit:"micros",calls,links};
+  const show=(input:unknown)=><SnapshotCosts value={input} verified={verified} closed={[staff]}/>;
+  const view=render(show(value));
+  expect(screen.getByText("Đã đối soát · 0,000325 USD")).toBeTruthy();
+  expect(screen.getByText("Đang giữ · 0,000300 USD")).toBeTruthy();
+  expect(screen.getByText("Chi phí lượt gọi đầu tiên · 0,000063 USD/phiếu AI")).toBeTruthy();
+  expect(screen.getByText(/Đã đối soát 2\/2 phiếu AI/)).toBeTruthy();
+  view.rerender(show({...value,links:{...links,[calls[3].request]:links[calls[0].request]}}));
+  expect(screen.queryByText(/USD\/phiếu AI/)).toBeNull();
+  view.rerender(show({...value,calls:calls.map((c,i)=>i?c:{...c,actual:null})}));
+  expect(screen.getByText(/Đã đối soát 1\/2 phiếu AI/)).toBeTruthy();
+  expect(screen.queryByText(/USD\/phiếu AI/)).toBeNull();
+});
