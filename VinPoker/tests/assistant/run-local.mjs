@@ -39,7 +39,9 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--crm") {
+  if (process.argv[2] === "--owner") {
+    console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql`));
+  } else if (process.argv[2] === "--crm") {
     console.log(sql(String.raw`\i tests/assistant/crm.pg17.sql`));
   } else if (process.argv[2] === "--identity") {
     console.log(sql(String.raw`\i tests/assistant/identity.pg17.sql`));
