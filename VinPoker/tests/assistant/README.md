@@ -1263,3 +1263,19 @@ and promotion --static passed. No live ledger input or production validation.
 targeted migrations in vp-ai-00-ffHJuK. --archived-schema passed in
 vp-ai-00-07urUB including native Cashier, Floor, re-entry, Dealer, concurrent
 waiver and partial bundle recovery. Evidence under D:/wt/vp-ai-deno-cache.
+
+### Native operations with AI data unavailable · base 40180bc4f
+PG17 --archived-schema D:/wt/vp-ai-deno-cache/vp-ai-00-IJanDM loaded 122
+selected pending migrations without scheduler activation. A second connection
+held AccessExclusiveLock on all 54 public assistant tables before and after the
+native transaction. No link or ticket calls in isolated mode. Checked native
+tournament creation, registration, cash, Floor move, Dealer Swing and break.
+One applied movement for the exact club, tournament, player and registration.
+One active seat in the destination session, one active and a cancelled draw receipt.
+After release the original archived modes and race suites passed.
+Shared locker regressions passed. --food-native %LOCALAPPDATA%/Temp/vp-ai-00-3m3eIQ
+tested walk-in payment, cancellation, reporting and Cashier with 21 locked tables
+on the separate F&B fixture. --swing-isolation D:/wt/vp-ai-deno-cache/vp-ai-00-XUbGWm
+confirmed prior schedule delete lock timeout and post-release recovery.
+Synthetic records, isolated archive and native routines. No production outage,
+live kill-switch exercise or device UAT.

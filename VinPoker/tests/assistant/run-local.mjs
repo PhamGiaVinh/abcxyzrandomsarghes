@@ -58,6 +58,17 @@ try {
     const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
+    const { withAssistantLocks } = await import("./assistant-locks.mjs");
+    await withAssistantLocks({sql:q=>sql(q,db),port,env,password},
+      ["links","registration_quotes","replies","shift_publications","owner_support_days"], (check,count)=>{
+        const output=sql(String.raw`SET lock_timeout='2s';
+SET statement_timeout='15s';
+SET fixture.bot='isolated';
+\i tests/assistant/archived-floor.pg17.sql`,db);
+        if(!output.includes("PASS native stack without AI")) throw Error("missing isolated native assertions");
+        check();
+        console.log("PASS native Tournament, Cashier, Floor and Dealer Swing with locked assistant tables",count);
+      });
     for (const mode of ["off","on","priced","waiver"]) {
       console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
         String.raw`\i tests/assistant/archived-floor.pg17.sql`,db));

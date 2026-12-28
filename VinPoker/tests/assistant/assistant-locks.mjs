@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 export async function withAssistantLocks({ sql, port, env, password }, required, run) {
   const { spawn } = await import("node:child_process");
   const { once } = await import("node:events");
+  const archived = env.PGDATABASE === "vinpoker_ops_ai_archive" && env.PGUSER === "postgres";
   const locker = spawn("psql", ["-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1",
-    "-p",port,"-U","vp_fixture","-d","vp_ai_00"], {
+    "-p",port,"-U",archived?"postgres":"vp_fixture","-d",archived?"vinpoker_ops_ai_archive":"vp_ai_00"], {
     windowsHide:true, timeout:30000, env:{...env,PGPASSWORD:password},
   });
   const done = once(locker, "close");

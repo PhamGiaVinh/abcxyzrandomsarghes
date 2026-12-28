@@ -218,6 +218,22 @@ BEGIN
  END;
  PERFORM set_config('request.jwt.claim.sub',guest::text,true);
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',guest)::text,true);
+ IF scenario='isolated' THEN
+   RESET ROLE;
+   IF (SELECT count(*) FROM public.tournament_seats WHERE entry_id=src.entry_id AND is_active)<>1
+   OR NOT EXISTS(SELECT FROM public.tournament_seats s JOIN public.tournament_tables tt ON tt.id=s.tournament_table_id
+     WHERE s.entry_id=src.entry_id AND s.player_id=guest AND s.is_active AND s.seat_number=3
+     AND tt.id=dst.id AND tt.tournament_id=tour AND tt.table_session_id=dst.table_session_id)
+   OR (SELECT count(*) FROM public.cashier_buyin_movements WHERE registration_id=reg)<>1
+   OR NOT EXISTS(SELECT FROM public.cashier_buyin_movements m JOIN public.tournament_registrations tr ON tr.id=m.registration_id
+     WHERE tr.id=reg AND tr.player_id=guest AND tr.club_id=cid AND tr.tournament_id=tour
+     AND m.club_id=cid AND m.tournament_id=tour AND m.amount=first_price AND m.applied_amount=first_price)
+   OR (SELECT count(*) FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NULL)<>1
+   OR NOT EXISTS(SELECT FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NOT NULL)
+   THEN RAISE EXCEPTION 'isolated registration, payment or seat mismatch'; END IF;
+   PERFORM set_config('fixture.isolation','verified',true);
+   RETURN;
+ END IF;
  r:=public.assistant_my_registration(cid,reg);
  IF (r @> jsonb_build_object('seat','current','payment','confirmed','collection','matched','tableNumber',dst.table_number,'seatNumber',3))
  IS NOT TRUE THEN RAISE EXCEPTION 'read %',r; END IF;
@@ -327,7 +343,8 @@ SELECT current_setting('fixture.bot')='contest' AS contest \gset
 \if :contest
 COMMIT;
 \else
+SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
 SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
-SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket';
+SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket' WHERE current_setting('fixture.bot')<>'isolated';
 \endif
