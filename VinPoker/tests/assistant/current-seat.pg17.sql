@@ -219,6 +219,18 @@ COMMIT;
 \i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
 \i supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql
 \i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
+\i supabase/migrations/20270129000042_assistant_journey_cancel.sql
+\i supabase/migrations/20270129000045_assistant_arrivals.sql
+\i supabase/migrations/20270129000046_assistant_arrival_withdraw.sql
+\i supabase/migrations/20270129000047_assistant_arrival_privacy.sql
+\i supabase/migrations/20270129000049_assistant_service_cancellations.sql
+\i supabase/migrations/20270129000050_assistant_service_receipts.sql
+-- Local PostgREST sets request.jwt.claims. Preserve the SQL-only fixture fallback.
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+ nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$$;
+
 INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
 VALUES('92000000-0000-4000-8000-000000000001',gen_random_uuid(),'room','Twin',now()+interval '1 day',1,500);
 SELECT public.assistant_journey_quote(club_id,111,81,99,floor(extract(epoch FROM statement_timestamp()))::bigint,ARRAY[id]) IS NOT NULL

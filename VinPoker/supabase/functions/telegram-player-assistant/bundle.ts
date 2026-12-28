@@ -192,6 +192,9 @@ function resultText(v: Offer, result: Outcome, code: string) {
   if (lines.length < 2 && result.services?.status !== "EXPIRED") {
     throw Error("services");
   }
+  if (lines.join("\n").length > 3500) {
+    lines.splice(0, lines.length, "/journey " + v.id);
+  }
   if (v.registration) {
     const r = result.registration;
     if (r?.status === "NEEDS_REVIEW") lines.push("🏆 " + w[3]);
@@ -200,16 +203,24 @@ function resultText(v: Offer, result: Outcome, code: string) {
       (v.registration.reentry ? /^REENTRY-[A-Z0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/)
         .test(r.reference) &&
       r.total === v.registration.total
-    ) lines.push("🏆 " + w[4], "/ticket " + r.reference);
-    else throw Error("registration");
+    ) {
+      lines.push(
+        "🏆 " + w[4] + " · " + BigInt(r.total).toLocaleString("en-US") + " VND",
+        "/ticket " + r.reference,
+      );
+    } else throw Error("registration");
   }
   if (v.food) {
     const f = result.food;
     if (f?.status === "NEEDS_REVIEW") lines.push("F&B · " + w[3]);
     else if (
       f?.quote === v.food.id && uuid.test(f.order) && f.total === v.food.total
-    ) lines.push("F&B · " + w[4], "/food " + f.quote);
-    else throw Error("food");
+    ) {
+      lines.push(
+        "F&B · " + w[4] + " · " + f.total.toLocaleString("en-US") + " VND",
+        "/food " + f.quote,
+      );
+    } else throw Error("food");
   }
   return lines.join("\n") + helpLink(result.status, v.id);
 }

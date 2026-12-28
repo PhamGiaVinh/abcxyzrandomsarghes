@@ -116,6 +116,7 @@ function Panel({ club }: { club: string }) {
   return (
     <section className="space-y-3 border-t border-white/15 pt-4">
       <h3 className="font-semibold">Phòng và xe dành cho khách đặt qua bot</h3>
+      {!draft && !busy && <CancellationQueue club={club} refresh={()=>setRows(undefined)} />}
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         {!draft && (
           <div className="flex flex-wrap items-end gap-2">
@@ -382,4 +383,98 @@ function Arrivals({ item }: { item: Slot }) {
       ))}
     </div>
   );
+}
+
+const cancellation = z.object({
+  id: z.string().uuid(),
+  journey: z.string().uuid(),
+  club: z.string(),
+  requested: z.string().datetime({ offset: true }),
+  kind: z.enum(["room", "ride"]),
+  label: z.string().min(1).max(120),
+  start: z.number().positive(),
+  units: z.number().int().positive(),
+  price: z.number().int().nonnegative(),
+});
+type Cancellation = z.infer<typeof cancellation>;
+
+function CancellationQueue({ club, refresh }: { club: string; refresh: () => void }) {
+  const [queue, setQueue] = useState<Cancellation[]>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [choice, setChoice] = useState<{id:string; approve:boolean}>();
+  const [ref, setRef] = useState("");
+  const [checked, setChecked] = useState(false);
+  function choose(id: string, approve: boolean) {
+    setChoice({id,approve});
+    setChecked(false);
+    setRef("");
+    setNotice("");
+  }
+  async function loadQueue() {
+    setChoice(undefined);
+    setQueue(undefined);
+    setBusy(true);
+    setNotice("");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const r = await supabase.rpc("assistant_service_cancel_queue" as never, { p_club: club } as never);
+      const rows = cancellation.array().parse(r.data);
+      if (r.error || rows.some(x=>x.club!==club || !Number.isFinite(new Date(x.start*1000).getTime()))) throw Error();
+      setQueue(rows);
+    } catch {
+      setNotice("Không tải được yêu cầu hủy.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const ready = checked && /^[A-Za-z0-9][A-Za-z0-9._/-]{2,79}$/.test(ref);
+  async function decide() {
+    if (!choice || busy || (choice.approve && !ready)) return;
+    setBusy(true);
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const r = await supabase.rpc("assistant_service_cancel_decide" as never, {
+        p_club: club, p_order: choice.id, p_approve: choice.approve,
+        p_clearance_ref: choice.approve ? ref : null,
+      } as never);
+      if (r.error || r.data !== (choice.approve ? "CANCELLED" : "DECLINED")) throw Error();
+      setQueue(queue?.filter(x=>x.id!==choice.id));
+      setNotice(choice.approve ? "Đã hủy và trả chỗ vào tồn. Không phát sinh hoàn tiền." : "Đã từ chối hủy. Đơn vẫn còn hiệu lực.");
+    } catch {
+      setQueue(undefined);
+      setNotice("Chưa xác minh được kết quả. Tải lại yêu cầu và kiểm tra tồn trước khi xử lý tiếp.");
+    } finally {
+      setChoice(undefined);
+      setBusy(false);
+      refresh();
+    }
+  }
+  return <fieldset disabled={busy} className="space-y-3">
+    <button type="button" className={action} onClick={loadQueue}>Xem yêu cầu hủy phòng và xe</button>
+    {notice && <p role="status">{notice}</p>}
+    {queue?.length===0 && <p>Không có yêu cầu chờ duyệt.</p>}
+    {queue?.map(x=><article key={x.id} className="space-y-2 rounded-xl border border-white/10 p-3">
+      <strong>{x.label} · {x.units} {x.kind==="room"?"đêm":"chuyến"} · {price(x.price)}</strong>
+      <p>Bắt đầu {display(new Date(x.start*1000).toISOString())}</p>
+      <p>Khách yêu cầu lúc {display(x.requested)}</p>
+      <p className="break-all text-xs">Đơn {x.id} · Hành trình {x.journey}</p>
+      {choice?.id!==x.id ? <div className="flex flex-wrap gap-2">
+        <button type="button" className={action} onClick={()=>choose(x.id,true)}>Kiểm tra điều kiện hủy</button>
+        <button type="button" className={action} onClick={()=>choose(x.id,false)}>Từ chối</button>
+      </div> : <>
+        {choice.approve ? <>
+          <p>Chỉ hủy toàn bộ đơn này. Nếu có tiền cọc, khoản phải thu, phí hủy hoặc cần hoàn tiền, chuyển thu ngân kiểm tra.</p>
+          <label className="block">Mã đối soát
+            <input className={field} value={ref} maxLength={80} onChange={e=>setRef(e.target.value)} />
+          </label>
+          <label className="block"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/> Tôi đã kiểm tra chính sách cho phép hủy và đơn không có nghĩa vụ tài chính.</label>
+        </> : <p>Giữ nguyên đơn và từ chối yêu cầu của khách?</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={action} disabled={choice.approve&&!ready} onClick={decide}>{choice.approve?"Xác nhận hủy đơn":"Xác nhận từ chối"}</button>
+          <button type="button" className={action} onClick={()=>setChoice(undefined)}>Quay lại</button>
+        </div>
+      </>}
+    </article>)}
+  </fieldset>;
 }

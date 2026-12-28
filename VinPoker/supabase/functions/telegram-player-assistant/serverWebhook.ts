@@ -1,3 +1,4 @@
+import { bindServiceCancellation } from "./serviceCancellation.ts";
 import { bindArrival } from "./arrival.ts";
 import { bindJourneyHelp } from "./journeyHelp.ts";
 import { bindBundle } from "./bundle.ts";
@@ -53,6 +54,12 @@ export function createServerWebhook(
     config.clubId,
     config.menuEnabled ?? (() => false),
     config.foodOrdersEnabled ?? (() => false),
+    request,
+  );
+  bindServiceCancellation(
+    config.bot,
+    config.clubId,
+    config.journeyEnabled ?? (() => false),
     request,
   );
   bindArrival(

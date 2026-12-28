@@ -139,6 +139,22 @@ export async function httpFixture(
       const journeyId=check(food,"--bundle");
       if(!/^[a-f0-9-]{36}$/.test(journeyId))throw Error("invalid journey ID");
       if(sql("SELECT b.journey,b.result->>'status',i.reserved FROM public.assistant_bundles b CROSS JOIN public.assistant_inventory i WHERE b.result->>'status'='CONFIRMED';").trim()!==journeyId+"|CONFIRMED|1") throw Error("bundle state");
+      const room=sql("SELECT result#>>'{services,orders,0,id}' FROM public.assistant_bundles WHERE result->>'status'='CONFIRMED';").trim();
+      check("--request-room",journeyId,room);
+      async function cancellation(op,args){
+        const r=await fetch("http://127.0.0.1:56484/rpc/assistant_service_cancel_"+op,{
+          method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+player},
+          body:JSON.stringify({p_club:"92000000-0000-4000-8000-000000000001",...args}),redirect:"error"
+        });
+        if(!r.ok)throw Error("owner cancellation "+r.status);
+        return r.json();
+      }
+      const requests=await cancellation("queue",{});
+      if(requests.length!==1||requests[0].id!==room||requests[0].journey!==journeyId)throw Error("queue mismatch");
+      if(await cancellation("decide",{p_order:room,p_approve:true,p_clearance_ref:"TEST-543"})!=="CANCELLED")throw Error("decision");
+      check("--review-room",journeyId,room);
+      if(sql("SELECT reserved FROM public.assistant_inventory;").trim()!=="0")throw Error("room not released");
+      console.log("PASS Telegram cancellation request, owner decision and bundle recovery");
       sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL;");
       check("--closed",id);
       const safe=sql("SET ROLE service_role; SELECT (r#>>'{result,status}')='CONFIRMED' AND NOT ((r#>'{preview,food}') ?| ARRAY['seatNumber','tableNumber']) FROM public.assistant_bundle_status('92000000-0000-4000-8000-000000000001',111,81,'"+journeyId+"') r;").trim();

@@ -60,6 +60,60 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(winner.read().status,"CONFIRMED");
   assert.deepEqual(winner.read(),late.read());
   assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
+  const room=a.read().orders.find(o=>o.kind==="room").id;
+  const request=(chat,submit)=>`SET ROLE service_role; SELECT public.assistant_service_cancel_request(${club},411,${chat},'${room}',floor(extract(epoch FROM now()))::bigint,${submit});`;
+  assert.equal(sql(request(82,true)).trim(),"");
+  assert.equal(JSON.parse(sql(request(81,false))).state,"PREVIEW");
+  assert.equal(sql("SELECT count(*) FROM public.assistant_service_cancellations").trim(),"0");
+  const [ask,retry]=await overlap(request(81,true),request(81,true));
+  assert.equal(ask.read().state,"REQUESTED");
+  assert.deepEqual(retry.read(),ask.read());
+  const auth=`SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001';`;
+  const approve=`SELECT to_json(public.assistant_service_cancel_decide(${club},'${room}',true,'TEST-123'));`;
+  const queue=JSON.parse(sql(auth+` SELECT public.assistant_service_cancel_queue(${club});`));
+  assert.equal(queue.length,1);
+  assert.equal(queue[0].units,2);
+  assert.equal(queue[0].id,room);
+  sql(auth+` DO $$ BEGIN
+    BEGIN PERFORM public.assistant_service_cancel_decide(${club},'${room}',true,NULL);
+    RAISE EXCEPTION 'missing evidence'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+    BEGIN PERFORM public.assistant_service_cancel_decide(${club},'${room}',true,'TEST-123');
+    RAISE EXCEPTION 'foreign approval'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END $$;`);
+  // Simulate inventory drift in a rolled-back transaction; no partial release.
+  sql(`BEGIN;
+    UPDATE public.assistant_inventory SET reserved=0 WHERE id=(SELECT id FROM public.assistant_inventory
+      WHERE club_id=${club} AND kind='room' ORDER BY starts_at DESC LIMIT 1);
+    ${auth}
+    DO $check$ BEGIN
+      BEGIN PERFORM public.assistant_service_cancel_decide(${club},'${room}',true,'TEST-123');
+      RAISE EXCEPTION 'inconsistent stock accepted'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+    END $check$;
+    RESET ROLE;
+    DO $check$ BEGIN
+      IF (SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club})<>6
+      OR (SELECT state FROM public.assistant_service_cancellations WHERE order_id='${room}')<>'REQUESTED'
+      THEN RAISE EXCEPTION 'partial release'; END IF;
+    END $check$; ROLLBACK;`);
+  const [decision,replay]=await overlap(auth+approve,auth+approve);
+  assert.equal(decision.read(),"CANCELLED");
+  assert.equal(replay.read(),"CANCELLED");
+  const current=JSON.parse(sql(cmd("status",a.read().id)));
+  assert.equal(current.active_total,80);
+  assert.equal(current.orders.find(o=>o.id===room).cancellation,"CANCELLED");
+  assert.deepEqual(JSON.parse(sql(first)),current);
+  assert.deepEqual(JSON.parse(sql(`SELECT result FROM public.assistant_journeys WHERE id='${a.read().id}';`)),a.read());
+  assert.equal(sql(`SELECT array_agg(reserved ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"{3,2,2}");
+  const retained=winner.read().orders.find(o=>o.kind==="room").id;
+  assert.equal(JSON.parse(sql(request(82,true).replace(room,retained))).state,"REQUESTED");
+  assert.equal(sql(auth+`SELECT public.assistant_service_cancel_decide(${club},'${retained}',false,NULL);`).trim(),"DECLINED");
+  const denied=JSON.parse(sql(cmd("status",winner.read().id,82)));
+  assert.equal(denied.active_total,1081);
+  assert.equal(denied.orders.find(o=>o.id===retained).cancellation,"DECLINED");
+  assert.equal(JSON.parse(sql(auth+`SELECT public.assistant_service_cancel_queue(${club});`)).length,0);
+  console.log("PASS inventory drift rolls back and declined cancellation retains the booking");
+  console.log("PASS two concurrent requests and approvals release two room nights once and retain the ride");
   for(const [chat,order] of [[81,a.read()],[82,winner.read()]]){
     const ticket=order.orders.find(o=>o.kind==="ride").id;
     const draft=sql(`SET ROLE service_role; SELECT public.assistant_arrival_preview(${club},411,${chat},'${ticket}',300,
@@ -73,7 +127,7 @@ export async function raceJourneys({ sql, port, env, password }) {
     assert.equal(one.read(),true);
     assert.equal(two.read(),chat===82);
     assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ticket}';`).trim(),"0");
-    assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
+    assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"7");
   }
   console.log("PASS unlink and arrival confirmation in both lock orders");
   console.log("PASS cancel-first, confirm-first, wrong chat and bundled quote guard");

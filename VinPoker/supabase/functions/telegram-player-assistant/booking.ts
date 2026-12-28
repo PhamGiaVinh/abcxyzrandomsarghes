@@ -241,7 +241,7 @@ export function bindBooking(
     }
     const lines = receipt(result, id, q.from.language_code || "vi");
     if (
-      !result || result.id !== id ||
+      !result || result.id !== id || lines.join("\n").length > 3900 ||
       lines.length === 1 && !["EXPIRED", "CANCELLED"].includes(result.status)
     ) {
       await ctx.reply("/journey " + id, { protect_content: true });

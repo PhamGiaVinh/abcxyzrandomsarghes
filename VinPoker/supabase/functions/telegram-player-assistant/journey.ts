@@ -1,3 +1,4 @@
+import { cancellationLabel } from "./serviceCancellation.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -73,7 +74,7 @@ export function receipt(value: unknown, id: string, code: string) {
     v.currency !== "VND" || !Array.isArray(v.orders) || !v.orders.length ||
     v.orders.length > 32
   ) return [c[5]];
-  let amount = 0, booked = 0;
+  let amount = 0, booked = 0, released = 0;
   const lines: string[] = [], ids = new Set<string>();
   for (const o of v.orders) {
     if (
@@ -86,9 +87,20 @@ export function receipt(value: unknown, id: string, code: string) {
       amount += o.price;
       booked++;
     } else if (o.status !== "NEEDS_REVIEW") return [c[5]];
+    const change = o.cancellation === undefined
+      ? null
+      : cancellationLabel(o.cancellation, code);
+    if (o.cancellation !== undefined && (!change || o.status !== "CONFIRMED")) {
+      return [c[5]];
+    }
+    if (o.cancellation === "CANCELLED") released += o.price;
     lines.push(
-      o.label + " · " + c[o.status === "CONFIRMED" ? 2 : 3] + "\n" + o.id +
-        (o.kind === "ride" && o.status === "CONFIRMED"
+      o.label + " · " + (change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
+        o.id + (o.status === "CONFIRMED" && !change
+          ? "\n/cancelservice " + o.id
+          : "") +
+        (o.kind === "ride" && o.status === "CONFIRMED" &&
+            o.cancellation !== "CANCELLED"
           ? "\n/arrival " + o.id
           : ""),
     );
@@ -100,9 +112,16 @@ export function receipt(value: unknown, id: string, code: string) {
     : "PARTIALLY_CONFIRMED";
   if (
     v.status !== status || !Number.isSafeInteger(amount) ||
-    amount !== v.confirmed_total
+    amount !== v.confirmed_total ||
+    ((released > 0 || v.active_total !== undefined) &&
+      v.active_total !== amount - released)
   ) return [c[5]];
-  return [...lines, c[4] + " · " + amount.toLocaleString("en-US") + " VND"];
+  return [
+    ...lines,
+    c[4] + " · " +
+    Number(v.active_total ?? v.confirmed_total).toLocaleString("en-US") +
+    " VND",
+  ];
 }
 
 export function bindJourney(
@@ -147,7 +166,7 @@ export function bindJourney(
       );
     }
     while (lines.length) {
-      await ctx.reply(lines.splice(0, 12).join("\n"), {
+      await ctx.reply(lines.splice(0, 9).join("\n"), {
         protect_content: true,
       });
     }

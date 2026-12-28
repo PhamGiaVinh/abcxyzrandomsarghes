@@ -107,3 +107,24 @@ it("shows player ETA conflicts only for the selected pickup and clears stale dat
   await screen.findByRole("alert");
   expect(screen.queryByText("VN123")).toBeNull();
 });
+
+it("checks cancellation clearance before releasing an order and resets on club change", async () => {
+  rpc.mockClear();
+  const order = {id:crypto.randomUUID(), journey:crypto.randomUUID(), club:"a", requested:slot.starts_at,kind:"room",label:"Suite",start:4070995200,units:2,price:1000};
+  rpc.mockResolvedValueOnce({data:[order]}).mockResolvedValueOnce({data:"CANCELLED"});
+  const view=render(<Inventory club="a"/>);
+  click("Xem yêu cầu hủy phòng và xe");
+  await screen.findByText(/Suite/);
+  click("Kiểm tra điều kiện hủy");
+  click("Xác nhận hủy đơn");
+  expect(rpc).toHaveBeenCalledTimes(1);
+  set("Mã đối soát","TEST-001");
+  fireEvent.click(screen.getByRole("checkbox"));
+  click("Xác nhận hủy đơn");
+  await screen.findByText(/Đã hủy và trả chỗ/);
+  expect(rpc).toHaveBeenLastCalledWith("assistant_service_cancel_decide",{
+    p_club:"a",p_order:order.id,p_approve:true,p_clearance_ref:"TEST-001"
+  });
+  view.rerender(<Inventory club="b"/>);
+  expect(screen.queryByText(/Đã hủy và trả chỗ/)).toBeNull();
+});

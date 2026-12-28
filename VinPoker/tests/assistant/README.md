@@ -518,3 +518,23 @@ tsconfig.assistant-link --noEmit passed. No browser or physical device UAT.
 20270129000048 is separately gated pg_cron activation, not applied or runtime
 tested. Local PG17 has no pg_cron. Verify job catalog, role, command and three
 successful ticks after approval. No release or real notifications.
+
+VP-AI-05 / individual confirmed service cancellation, from b0cb887e5.
+Migrations 20270129000049 and 50 belong together. Private /cancelservice
+<order UUID> previews one confirmed room (all nights) or ride. The player
+confirms a request only. The owner checks policy and absence of financial
+obligations manually, records a clearance reference and approves or declines.
+The server checks role, club, binding, future slots and stock. It does not
+independently verify the external reference. No auto-approval or refunds.
+One terminal decision per service; disputed decisions require staff review.
+Original receipts and booking snapshots are retained. Active amounts in
+Telegram concern rooms/rides only. Owner cancellation KPI still pending.
+Local D:/wt/vp-ai-deno-cache evidence: vp-ai-00-4F9YGF --journey PG17
+concurrent double request/approval, inventory drift rollback, declined order,
+two nights restored once, unchanged ride. Tns1SJ had a test SQL delimiter error.
+--food-http uZcbdW synthetic owner JWT and guest writer, intercepted Telegram:
+tampered prompt rejected, duplicate click, owner queue/decision via PostgREST,
+room released, food retained after restart. 903lKS identified missing F&B
+amount on combined receipt. Deno booking/bundle/journey 4/4 including six
+locales. OwnerSupportDayInventory.test.tsx 5/5 and assistant-owner typecheck.
+No live Telegram, production catalog, device UAT or financial reconciliation.

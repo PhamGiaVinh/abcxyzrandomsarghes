@@ -58,6 +58,63 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
+if (Deno.args[0] === "--request-room" || Deno.args[0] === "--review-room") {
+  const [, journey, order] = Deno.args;
+  const lookup = { message: { ...message, text: "/bundle " + journey } };
+  await send(101, lookup);
+  if (
+    !text.includes("Twin") || !text.includes("/food ") ||
+    !text.includes("40,000 VND")
+  ) throw Error("missing bundle service");
+  if (Deno.args[0] === "--review-room") {
+    if (
+      !text.includes("Đã hủy") || text.includes("/cancelservice") ||
+      text.includes("500 VND")
+    ) throw Error("stale booking");
+    console.log(order);
+    Deno.exit(0);
+  }
+  if (!text.includes("/cancelservice " + order)) throw Error("missing action");
+  await send(102, {
+    message: { ...message, message_id: 100, text: "/cancelservice " + order },
+  });
+  if (
+    !text.includes("Twin") || !text.includes("500 VND") || !text.includes(order)
+  ) throw Error("wrong preview");
+  const callback_query = {
+    from,
+    id: "cancel",
+    data: rows[0][0].callback_data,
+    message: {
+      chat,
+      date,
+      from: { id: 111, is_bot: true },
+      message_id: 101,
+      text,
+      reply_markup: { inline_keyboard: rows },
+    },
+  };
+  await send(103, {
+    callback_query: {
+      ...callback_query,
+      message: { ...callback_query.message, text: "changed" },
+    },
+  });
+  await send(104, lookup);
+  if (!text.includes("/cancelservice " + order)) {
+    throw Error("accepted changed prompt");
+  }
+  await Promise.all([
+    send(105, { callback_query }),
+    send(106, { callback_query }),
+  ]);
+  await send(107, lookup);
+  if (!text.includes("Chờ CLB duyệt hủy") || !text.includes("500 VND")) {
+    throw Error("request missing");
+  }
+  console.log(order);
+  Deno.exit(0);
+}
 const closed = Deno.args[0] === "--closed";
 let quote = Deno.args[1];
 if (!closed) {
