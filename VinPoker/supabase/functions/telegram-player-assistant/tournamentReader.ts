@@ -1,4 +1,4 @@
-import type { ScheduleReader } from "./schedule.ts";
+import { calendarStatuses, type ScheduleReader } from "./schedule.ts";
 
 // The caller supplies a server-scoped GET transport. No credentials in the bot.
 export function tournamentReader(
@@ -10,7 +10,7 @@ export function tournamentReader(
       club_id: "eq." + clubId,
       id: "eq." + id,
       deleted_at: "is.null",
-      status: "eq.scheduled",
+      status: "in.(" + calendarStatuses.join(",") + ")",
       limit: "2",
     });
     const response = await get("/rest/v1/tournaments?" + query);
@@ -20,7 +20,8 @@ export function tournamentReader(
     const event = rows[0];
     if (
       event?.club_id !== clubId || event.id !== id ||
-      event.status !== "scheduled" || event.deleted_at !== null ||
+      !calendarStatuses.some((status) => status === event.status) ||
+      event.deleted_at !== null ||
       typeof event.start_time !== "string"
     ) return null;
     return event;

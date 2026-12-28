@@ -939,3 +939,9 @@ Isolated PostgreSQL 17, PostgREST, Deno, synthetic Cashier and intercepted Teleg
 - --trip-loss-http PASS D:/wt/vp-ai-deno-cache/vp-ai-00-Io4vWP. Remove ride capacity after preview. Confirm room booked, ride needs review without arrival action. Book a later ride separately. Recover both receipts after restart, preserve one registration and two nights, consume one replacement seat.
 - --trip-http PASS D:/wt/vp-ai-deno-cache/vp-ai-00-BueEPb. Available ride, double confirmation and restart.
 Replacement is a separate journey. No automatic resolution of the original review, natural-language schedule step, live Telegram, production or UAT coverage in these runs.
+
+### VP-AI-05 / 01 — calendar to booking (base 9fd5179f7)
+The archived tournaments_ops_status_check excludes scheduled. Migration 115 and both Telegram schedule checks now accept upcoming and registering with approved matching future start. This does not open registration for upcoming. Rollback by restoring publish from 001 and read from 007 with their original grants and reverting the matching reader changes.
+- Deno frozen check localFood.ts and schedule_test.ts + calendar_test.ts, 40 passed including rejected live/active and six languages.
+- PostgreSQL 17 / PostgREST / Deno, synthetic data and intercepted Telegram. Both trips ask for tomorrow in Vietnamese, require an approved Main TEST at 16:30 Asia/Ho_Chi_Minh in registering state and an accepted reply before /register. --trip-http PASS vp-ai-00-koDqw3 and --trip-loss-http PASS vp-ai-00-a7VBqE under D:/wt/vp-ai-deno-cache.
+- --archived-schema exit 0 (vp-ai-00-EHGjEC). Separate from HTTP fixture which supplies column SELECT for service_role. Verify deployed privileges before rollout. No live messaging, UAT or production changes.

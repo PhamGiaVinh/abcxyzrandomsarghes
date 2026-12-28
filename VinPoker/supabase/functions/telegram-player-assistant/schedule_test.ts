@@ -38,6 +38,14 @@ Deno.test("club scoped schedule accepts equivalent timestamps", async () => {
   });
   if (reply.text !== "12:00") throw Error("schedule missing");
 });
+Deno.test("Ops pre-start states retain the verified schedule", async () => {
+  for (const status of ["upcoming", "registering"]) {
+    const reply = await verifySchedule(input, answer, () =>
+      Promise.resolve({ ...row, status })
+    );
+    if (reply.text !== "12:00") throw Error(status);
+  }
+});
 Deno.test("missing, changed, cancelled, deleted, foreign and stale schedules require staff", async () => {
   for (
     const candidate of [
@@ -45,6 +53,8 @@ Deno.test("missing, changed, cancelled, deleted, foreign and stale schedules req
       { ...row, club_id: "B" },
       { ...row, id: "X" },
       { ...row, status: "cancelled" },
+      { ...row, status: "live" },
+      { ...row, status: "active" },
       { ...row, deleted_at: start },
       { ...row, start_time: "2026-12-28T06:00:00Z" },
     ]
@@ -80,7 +90,7 @@ Deno.test("read only one club and scheduled tournament through PostgREST", async
     if (
       url.pathname !== "/rest/v1/tournaments" || p.get("club_id") !== "eq.A" ||
       p.get("id") !== "eq.T" || p.get("deleted_at") !== "is.null" ||
-      p.get("status") !== "eq.scheduled" ||
+      p.get("status") !== "in.(scheduled,upcoming,registering)" ||
       p.get("select") !== "id,club_id,start_time,status,deleted_at"
     ) throw Error("query scope");
     return Promise.resolve(Response.json([row]));

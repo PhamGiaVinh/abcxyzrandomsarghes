@@ -1,5 +1,7 @@
 import { answerPublic, type Article } from "./publicKnowledge.ts";
 
+export const calendarStatuses = ["scheduled", "upcoming", "registering"] as const;
+
 export type ScheduleReader = (clubId: string, id: string) => Promise<
   {
     id: string;
@@ -41,7 +43,8 @@ export async function verifySchedule(
       if (
         !current || current.club_id !== input.clubId ||
         current.id !== binding.id || current.deleted_at !== null ||
-        current.status !== "scheduled" || instant(current.start_time) !== start
+        !calendarStatuses.some((status) => status === current.status) ||
+        instant(current.start_time) !== start
       ) return fallback();
     } catch {
       return fallback();

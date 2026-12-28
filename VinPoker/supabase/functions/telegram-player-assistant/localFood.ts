@@ -24,7 +24,10 @@ bot.api.config.use((_prev, method, payload) => {
     throw Error("unprotected reply");
   }
   if (p.text) text = p.text;
-  return Promise.resolve({ ok: true, result: true }) as never;
+  return Promise.resolve({
+    ok: true,
+    result: method === "sendMessage" ? { message_id: 123, chat: { id: p.chat_id } } : true,
+  }) as never;
 });
 const tripMode = ["--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
 const app = createCustomerRuntime({
@@ -122,6 +125,11 @@ if (tripMode) {
       throw Error("missing recovered identifiers " + text.slice(0, 350));
     }
     Deno.exit(0);
+  }
+  await say("Lịch giải ngày mai?");
+  if (await app.dispatchOne() !== "accepted" ||
+    !/Main TEST · \d{4}-\d\d-\d\d 16:30 Asia\/Ho_Chi_Minh/.test(text)) {
+    throw Error("missing approved calendar " + text);
   }
   await say("/register");
   if (!text.includes("Main TEST") && !JSON.stringify(rows).includes("Main TEST")) {
