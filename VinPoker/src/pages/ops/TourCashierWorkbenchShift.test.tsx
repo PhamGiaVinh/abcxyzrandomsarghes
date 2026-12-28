@@ -496,9 +496,9 @@ describe("closed Cashier shift correction", () => {
     expect(b.getByRole('button',{name:'Ghi nhận tiền mặt'})).toBeDisabled();
   });
 
-  it("keeps a rejected cash warning through the list refresh and clears it on the next selection", async () => {
+  it.each(["registration_not_pending", "amount_exceeds_remaining"])("keeps a rejected cash warning through the list refresh and clears it on the next selection for %s", async (error) => {
     prepareCash(async ({ p_intent }) => ({
-      data: { ok: true, status: "rejected", intent: p_intent, result: { ok: false, error: "registration_not_pending" } },
+      data: { ok: true, status: "rejected", intent: p_intent, result: { ok: false, error } },
       error: null,
     }));
     render(<TourCashierWorkbench />);
@@ -508,10 +508,10 @@ describe("closed Cashier shift correction", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ghi nhận tiền mặt" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const next = await row();
-    const warning = screen.getByText(/Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
+    const warning = screen.getByText(error==='amount_exceeds_remaining' ? /Số tiền vượt phần còn phải thu. Không thu lại tiền/ : /Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
     expect(warning).toBeVisible();
     expect(warning).toHaveAttribute("role", "alert");
-    expect(screen.queryByText(/registration_not_pending|Đã xác minh khoản thu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/registration_not_pending|amount_exceeds_remaining|Đã xác minh khoản thu/)).not.toBeInTheDocument();
     expect(mock.rpc.mock.calls.filter(([name]) => name === "resolve_cashier_cash_buyin_intent_v1")).toHaveLength(1);
     fireEvent.click(next);
     expect(warning).not.toBeInTheDocument();
@@ -1107,6 +1107,24 @@ describe("closed Cashier shift correction", () => {
     fireEvent.click(within(screen.getByLabelText('Chọn tour phục vụ')).getByRole('button',{name:/Tour A/}));
     expect(row).toBeInTheDocument();expect(screen.getByRole('button',{name:'Chờ tại quầy · 1'})).toBeVisible();
     expect(screen.queryByText('Chưa đọc được danh sách; bấm Làm mới để thử lại.')).toBeNull();
+  });
+
+  it('keeps a funding review warning when reading a previous cash request without recording again', async () => {
+    prepareCash(async () => ({data:null,error:null}));
+    const command = {workflow:'v04_funding_v2' as const, actor_id:mock.auth.user.id, club_id:cashClub, tournament_id:cashTour,
+      buyin_intent_id:'e1120000-0000-4000-8000-000000000006', amount:100000, request_id:'e1120000-0000-4000-8000-000000000007'};
+    persistCashPaymentIntent(localStorage, command);
+    const fallback = mock.rpc.getMockImplementation()!;
+    const rpc = 'resolve_cashier_funding_cash_intent_v2';
+    mock.rpc.mockImplementation((name:string,args:Record<string,unknown>) => name === rpc
+      ? Promise.resolve({data:{ok:true,status:'rejected',intent:command,result:{ok:false,error:'intent_requires_review'}},error:null})
+      : fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Kiểm tra khoản thu trước'}));
+    const warning = await screen.findByText(/Báo giá cần đối chiếu. Không thu lại tiền/);
+    expect(warning).toHaveAttribute('role','alert');
+    expect(screen.queryByText(/intent_requires_review|Đã xác minh khoản thu/)).toBeNull();
+    expect(mock.rpc.mock.calls.filter(([name]) => name === rpc)).toEqual([[rpc,{p_intent:command,p_action:'read'}]]);
   });
 
   it('recovers a manual incoming bank command without a till and retries only its original journal payload',async()=>{
