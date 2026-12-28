@@ -381,3 +381,13 @@ it.each([
   await screen.findByText("Chưa đối soát được doanh thu F&B do bot tạo.");
   expect(screen.queryByText(/Giảm trừ do hủy ·/)).toBeNull();
 });
+
+it("shows the verified room and ride scope on service-aware revisions", async () => {
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, returnScope: "services", returns: {
+    "7": [{ first: "room:" + id, repeat: "ride:" + crypto.randomUUID() }], "30": [], "90": [],
+  } } });
+  load();
+  await screen.findByText(/nhận phòng và lên xe có chứng từ/);
+  expect(screen.getByText("7 ngày · 1/1 khách · 100%")).toBeTruthy();
+});

@@ -137,3 +137,30 @@ it("checks cancellation clearance before releasing an order and resets on club c
   view.rerender(<Inventory club="b"/>);
   expect(screen.queryByText(/Đã hủy và trả chỗ/)).toBeNull();
 });
+
+it("requires owner confirmation and matches the actual room receipt", async () => {
+  const start = "2024-01-02T10:00:00Z", order = crypto.randomUUID();
+  const row = { order, club: "a", slot: slot.id, kind: "room", start, used: null, receipt: null };
+  const used = "2024-01-02T11:15:00.000Z";
+  rpc.mockResolvedValueOnce({ data: [{ ...slot, starts_at: start }] })
+    .mockResolvedValueOnce({ data: [row] })
+    .mockResolvedValueOnce({ data: { ...row, used, receipt: "HOTEL-7" } });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    render(<Inventory club="a" />);
+    set("Từ ngày (UTC)", "2024-01-01");
+    click("Xem 7 ngày");
+    await screen.findByText("Twin");
+    click("Đối chiếu nhận phòng");
+    await screen.findByText("Đơn " + order);
+    set("Giờ thực tế (UTC)", "2024-01-02T11:15");
+    set("Mã chứng từ nội bộ", "hotel-7");
+    click("Xác nhận khách đã nhận phòng");
+    expect(rpc.mock.calls.at(-1)?.[0]).toBe("assistant_usage_orders");
+    click("Xác nhận khách đã nhận phòng");
+    await screen.findByText(/Đã nhận phòng · 2024-01-02 11:15 UTC · HOTEL-7/);
+    expect(rpc).toHaveBeenLastCalledWith("assistant_verify_usage", {
+      p_club: "a", p_slot: slot.id, p_order: order, p_used: used, p_receipt: "HOTEL-7",
+    });
+  } finally { confirm.mockRestore(); }
+});

@@ -5,7 +5,12 @@ const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
-if(name==="assistant_inventory_list")return {data:[]};
+const slotId="12345678-1111-4111-8111-000000000001",start="2024-01-02T10:00:00Z";
+const visit={slot:slotId,club:"a",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
+if(name==="assistant_inventory_list")return {data:p.p_from.startsWith("2024-01-01")?[{
+ id:slotId,resource:crypto.randomUUID(),club_id:"a",kind:"room",label:"Twin",capacity:1,reserved:1,price:100,revision:1,starts_at:start}]:[]};
+if(name==="assistant_usage_orders")return {data:[{...visit,used:null,receipt:null}]};
+if(name==="assistant_verify_usage")return {data:{...visit,used:p.p_used,receipt:p.p_receipt}};
 if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resource:p.p_resource,club_id:p.p_club,kind:p.p_kind,label:p.p_label,starts_at:new Date(p.p_start).toISOString(),reserved:0,capacity:p.p_capacity,price:p.p_price,revision:1}};
 if(name==="assistant_correct_support_day") latest=p.p_expected+1; const version=p.p_revision||latest; const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
 if(name==="assistant_effort_receipt")return {data:{
@@ -128,7 +133,16 @@ return {data:{day:"2026-12-01",foodSales:{sales:0,reversals:120000,review:[],sou
         path: path.join(out, width + ".png"),
         fullPage: true,
       });
+      await page.getByLabel("Từ ngày (UTC)").fill("2024-01-01");
       await page.getByRole("button",{name:"Xem 7 ngày"}).click();
+      await page.getByRole("button",{name:"Đối chiếu nhận phòng"}).click();
+      await page.getByLabel("Giờ thực tế (UTC)").fill("2024-01-02T10:45");
+      await page.getByLabel("Mã chứng từ nội bộ").fill("TEST-123");
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("usage overflow");
+      await page.screenshot({path:path.join(out,"usage-"+width+".png")});
+      page.once("dialog",d=>d.accept());
+      await page.getByRole("button",{name:"Xác nhận khách đã nhận phòng"}).click();
+      await page.getByText(/Đã nhận phòng · 2024-01-02 10:45 UTC · TEST-123/).waitFor();
       await page.getByRole("button",{name:"Thêm dịch vụ"}).click();
       await page.getByLabel("Tên dịch vụ").fill("Phòng hai giường");
       await page.getByLabel("Bắt đầu (UTC)").fill("2099-01-02T10:00");

@@ -276,7 +276,7 @@ export function returnLines(
   groups?: Record<string, { eligible: number; returned: number }>,
 ) {
   return [
-    "Khách quay lại · Check-in giải và đơn bot đã thu, giao món. Mỗi nhóm vừa đủ kỳ.",
+    "Khách quay lại · Tính theo dịch vụ đã xác minh. Xem phạm vi từng bản trên web.",
     ...["7", "30", "90"].map((key) => {
       const prefix = key + " ngày · ";
       const row = groups?.[key];

@@ -182,6 +182,7 @@ function Panel({ club }: { club: string }) {
                 Đã đặt {s.reserved}/{s.capacity} · Còn {s.capacity - s.reserved}
               </p>
               {s.kind === "ride" && s.reserved > 0 && <Arrivals item={s} />}
+              {s.reserved > 0 && Date.parse(s.starts_at) <= Date.now() && <Usage item={s} />}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -496,5 +497,81 @@ function CancellationQueue({ club, refresh }: { club: string; refresh: () => voi
         </div>
       </>}
     </article>)}
+  </fieldset>;
+}
+
+const usageRow = z.object({
+  club: z.string(), slot: z.string().uuid(), order: z.string().uuid(),
+  kind: z.enum(["room", "ride"]), start: z.string().datetime({ offset: true }),
+  used: z.string().datetime({ offset: true }).nullable(),
+  receipt: z.string().regex(/^[A-Z0-9][A-Z0-9._/-]{2,79}$/).nullable(),
+}).refine((r) => (r.used === null) === (r.receipt === null));
+type UsageRow = z.infer<typeof usageRow>;
+
+function Usage({ item }: { item: Slot }) {
+  const [rows, setRows] = useState<UsageRow[]>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const label = item.kind === "room" ? "nhận phòng" : "lên xe";
+  function matches(row: UsageRow) {
+    return row.club === item.club_id && row.slot === item.id && row.kind === item.kind &&
+      Date.parse(row.start) === Date.parse(item.starts_at);
+  }
+  async function request(order?: string, form?: FormData) {
+    if (busy) return;
+    const scope = { p_club: item.club_id, p_slot: item.id };
+    const receipt = String(form?.get("receipt") ?? "").trim().toUpperCase();
+    const time = Date.parse(String(form?.get("used") ?? "") + "Z");
+    if (order) {
+      if (!Number.isFinite(time) || time < Date.parse(item.starts_at) || time > Date.now() ||
+        !/^[A-Z0-9][A-Z0-9._/-]{2,79}$/.test(receipt)) {
+        setMessage("Kiểm tra giờ sử dụng và mã chứng từ.");
+        return;
+      }
+      if (!window.confirm("Xác nhận khách đã " + label + " cho đơn " + order + " lúc " +
+        display(new Date(time).toISOString()) + " theo chứng từ " + receipt + "? Không thể ghi đè.")) return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      if (order) {
+        const result = await supabase.rpc("assistant_verify_usage" as never, {
+          ...scope, p_order: order, p_receipt: receipt, p_used: new Date(time).toISOString(),
+        } as never);
+        const saved = usageRow.parse(result.data);
+        if (result.error || !matches(saved) || saved.order !== order || !saved.used ||
+          Date.parse(saved.used) !== time || saved.receipt !== receipt) throw Error();
+        setRows((prev) => prev?.map((r) => r.order === order ? saved : r));
+      } else {
+        setRows(undefined);
+        const result = await supabase.rpc("assistant_usage_orders" as never, scope as never);
+        const list = usageRow.array().parse(result.data);
+        if (result.error || !list.every(matches) || new Set(list.map((r) => r.order)).size !== list.length) throw Error();
+        setRows(list);
+      }
+    } catch {
+      setMessage("Chưa xác minh được kết quả. Tải lại danh sách để đối chiếu trước khi thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <fieldset disabled={busy} className="space-y-2 text-sm">
+    <button className={action} type="button" onClick={() => request()}>Đối chiếu {label}</button>
+    {message && <p role="alert">{message}</p>}
+    {rows?.length === 0 && <p>Không có đơn đủ điều kiện trong khung giờ này. Phòng nhiều đêm chỉ ghi ở đêm đầu.</p>}
+    {rows?.map((r) => <div key={r.order} className="space-y-2 break-all border-t border-white/10 py-2">
+      <p>Đơn {r.order}</p>
+      {r.used ? <p>Đã {label} · {display(r.used)} · {r.receipt}</p> :
+        <form className="space-y-2" onSubmit={(e) => {
+          e.preventDefault();
+          void request(r.order, new FormData(e.currentTarget));
+        }}>
+          <label className="block">Giờ thực tế (UTC)<input className={field} required type="datetime-local" name="used" /></label>
+          <label className="block">Mã chứng từ nội bộ<input className={field} required minLength={3} maxLength={80} name="receipt" /></label>
+          <p>Không nhập thông tin cá nhân. Xác nhận này không ghi nhận thanh toán.</p>
+          <button className={primary} type="submit">Xác nhận khách đã {label}</button>
+        </form>}
+    </div>)}
   </fieldset>;
 }

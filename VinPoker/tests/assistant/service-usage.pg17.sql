@@ -1,0 +1,51 @@
+\i supabase/migrations/20270129000099_assistant_service_usage.sql
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; owner_test uuid:='91000000-0000-4000-8000-000000000001';
+ d date:='2024-11-01'; t timestamptz; l uuid; j uuid:=gen_random_uuid(); ids uuid[]; slots uuid[]; orders jsonb; r jsonb;
+BEGIN
+ SELECT (d+time '06:00') AT TIME ZONE timezone INTO STRICT t FROM public.club_settings WHERE club_id=a;
+ SELECT id INTO STRICT l FROM public.assistant_links WHERE club_id=a;
+ SELECT array_agg(gen_random_uuid()),array_agg(gen_random_uuid()) INTO ids,slots FROM generate_series(1,5);
+ INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,reserved,price)
+ SELECT slots[n],a,gen_random_uuid(),CASE WHEN n=1 THEN 'room' ELSE 'ride' END,'TEST',
+ t-CASE WHEN n=1 THEN interval '7 days' ELSE interval '0' END,1,1,100 FROM generate_series(1,5) n;
+ SELECT jsonb_agg(jsonb_build_object('id',ids[n],'resource',i.resource,'kind',i.kind,'status','CONFIRMED',
+ 'slots',jsonb_build_array(jsonb_build_object('id',i.id,'start',extract(epoch FROM i.starts_at)))))
+ INTO orders FROM generate_series(1,5) n JOIN public.assistant_inventory i ON i.id=slots[n];
+ INSERT INTO public.assistant_journeys(id,binding,request_id,slots,quote,expires_at,result)
+ VALUES(j,l,990,slots,'{}',t,jsonb_build_object('orders',orders,'checked_at',t-interval '9 days'));
+ INSERT INTO public.assistant_service_cancellations(order_id,journey) VALUES(ids[3],j);
+ INSERT INTO public.assistant_service_cancellations(order_id,journey,state,decided_at,decided_by,clearance_ref)
+ VALUES(ids[4],j,'CANCELLED',now(),owner_test,'TEST');
+ IF has_function_privilege('service_role','public.assistant_verify_usage(uuid,uuid,uuid,timestamptz,text)','EXECUTE')
+ THEN RAISE EXCEPTION 'bot verification'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ BEGIN PERFORM public.assistant_verify_usage(a,slots[1],ids[1],t,'A01'); RAISE EXCEPTION 'wrong actor';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',owner_test::text,true);
+ BEGIN PERFORM public.assistant_verify_usage(a,slots[2],ids[2],t-interval '1 second','CAR'); RAISE EXCEPTION 'early';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.assistant_verify_usage(a,slots[2],ids[2],now()+interval '1 hour','CAR'); RAISE EXCEPTION 'future';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ BEGIN PERFORM public.assistant_verify_usage('92000000-0000-4000-8000-000000000002',slots[1],ids[1],t,'ROOM');
+ RAISE EXCEPTION 'wrong club'; EXCEPTION WHEN no_data_found THEN NULL; END;
+ FOR n IN 3..4 LOOP
+   IF public.assistant_usage_orders(a,slots[n]) IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'cancelled listed'; END IF;
+   BEGIN PERFORM public.assistant_verify_usage(a,slots[n],ids[n],t,'CAR'); RAISE EXCEPTION 'cancelled';
+   EXCEPTION WHEN no_data_found THEN NULL; END;
+ END LOOP;
+ r:=public.assistant_verify_usage(a,slots[1],ids[1],t-interval '7 days','room-01');
+ IF r IS DISTINCT FROM public.assistant_verify_usage(a,slots[1],ids[1],t-interval '7 days','ROOM-01')
+ THEN RAISE EXCEPTION 'retry'; END IF;
+ PERFORM public.assistant_verify_usage(a,slots[2],ids[2],t,'CAR-01');
+ BEGIN PERFORM public.assistant_verify_usage(a,slots[5],ids[5],t,'CAR-01'); RAISE EXCEPTION 'duplicate';
+ EXCEPTION WHEN unique_violation THEN NULL; END;
+ r:=public.assistant_owner_support(a,d);
+ IF r->>'returnScope' IS DISTINCT FROM 'services' OR r#>>'{returns,7,0,first}' IS DISTINCT FROM 'room:'||ids[1]::text
+ OR r#>>'{returns,7,0,repeat}' IS DISTINCT FROM 'ride:'||ids[2]::text OR r::text LIKE '%CAR-01%'
+ THEN RAISE EXCEPTION 'attribution mismatch %',r->'returns'; END IF;
+END $$;
+COMMIT;
+SELECT 'PASS verified room and ride cohort, grants, cutoff, replay, cancellation and unique receipts';
