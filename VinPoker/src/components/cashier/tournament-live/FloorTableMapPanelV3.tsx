@@ -186,6 +186,7 @@ function ScopedFloorTableMapPanelV3({
   const closeRosterReady = !v3.fastBustEnabled || (!loadError && (!loading || rosterReady));
   const actionIsCurrent = pendingActionScope === selectedWriteScope && !loadError
     && (!loading || (v3.fastBustEnabled && rosterReady && pendingTableAction === "close"));
+  const checkingBreak = pendingTableAction === "break" && pendingActionScope === selectedWriteScope && loading && !loadError;
   const tableActionIsCurrent = v3.fastBustEnabled && pendingTableAction === "close"
     ? pendingActionScope === selectedSessionScope && selectedTable?.seats.length === 0
     : actionIsCurrent;
@@ -387,6 +388,13 @@ function ScopedFloorTableMapPanelV3({
       setPendingTableAction(null);
     }
   }, [pendingTableAction, tableActionIsCurrent, v3.fastBustEnabled]);
+
+  useEffect(() => {
+    if (pendingTableAction === "break" && loadError) {
+      setPendingTableAction(null);
+      setBreakPlan(null);
+    }
+  }, [pendingTableAction, loadError]);
 
   // Other people's operations may change the table revision while Floor confirms
   // this exact seat. Only a different seat/session/actor retires that intent.
@@ -966,7 +974,7 @@ function ScopedFloorTableMapPanelV3({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={pendingTableAction !== null && tableActionIsCurrent} onOpenChange={(open) => { if (!open) setPendingTableAction(null); }}>
+      <AlertDialog open={pendingTableAction !== null && (tableActionIsCurrent || checkingBreak)} onOpenChange={(open) => { if (!open) setPendingTableAction(null); }}>
         <AlertDialogContent className="operations-typography box-border max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-y-auto rounded-xl p-4 sm:p-6">
           <AlertDialogHeader>
             <AlertDialogTitle>{pendingTableAction === "break" ? "Đóng và chuyển toàn bộ người chơi?" : "Đóng bàn trống?"}</AlertDialogTitle>
@@ -978,6 +986,7 @@ function ScopedFloorTableMapPanelV3({
           </AlertDialogHeader>
           {pendingTableAction === "break" && (
             <div className="min-w-0 space-y-2" aria-live="polite">
+              {checkingBreak && <p className="text-sm text-muted-foreground">Đang kiểm tra lại phiên bàn…</p>}
               {v3.redrawSeatLockEnabled ? (
                 <>
                   {breakPlanLoading && <p className="text-sm text-muted-foreground">Đang lập phương án chuyển…</p>}
@@ -1006,7 +1015,7 @@ function ScopedFloorTableMapPanelV3({
               <AlertDialogAction
                 data-ops-action="floor.tables.break_v3"
                 className="min-h-12"
-                disabled={busy || !selectedTable || (v3.redrawSeatLockEnabled && !breakPlan?.complete)}
+                disabled={busy || !actionIsCurrent || !selectedTable || (v3.redrawSeatLockEnabled && !breakPlan?.complete)}
                  onClick={async (event) => {
                    event.preventDefault();
                    if (!actionIsCurrent || !selectedTable) return;
