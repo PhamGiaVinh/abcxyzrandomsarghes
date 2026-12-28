@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp, usage=false, tourBrowser=false, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, ticketMode, tripHelp, usage=false, tourBrowser=false, cost=false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -149,6 +149,31 @@ export async function httpFixture(
         if(result.status!==0) throw Error((result.stderr||"food fixture failed").replaceAll(token,"[hidden]"));
         return result.stdout.trim();
       };
+      if (ticketMode) {
+        const ticket = (state, n) => check("--ticket", food, state, String(n));
+        sql(String.raw`\i tests/assistant/ticket-partial.pg17.sql`);
+        check("--ticket", "VINREGWAIT0001", "partial", "898");
+        sql(`INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
+          direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
+          SELECT club_id,tournament_id,registration_id,shift_id,'in','cash','buyin',600000,600000,actor_id,'ticket-balance'
+          FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
+        check("--ticket", "VINREGWAIT0001", "waiting", "899");
+        ticket("original", 901);
+        sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
+        ticket("review", 902);
+        sql(String.raw`\i tests/assistant/ticket-proof.pg17.sql`);
+        const prior = active => sql(`UPDATE public.tournament_seats SET is_active=${active}
+          WHERE id=(SELECT seat_id FROM public.seat_draw_receipts WHERE receipt_code='TEST-SEAT')`);
+        prior(true);
+        ticket("review", 903);
+        prior(false);
+        ticket("moved", 904);
+        sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL");
+        ticket("review", 905);
+        ticket("other", 906);
+        console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, unrelated chat");
+        return;
+      }
       if (keepBundle) {
         const id=sql("SELECT journey FROM public.assistant_bundles").trim();
         const receipt=()=>sql("SELECT result FROM public.assistant_bundles").trim();

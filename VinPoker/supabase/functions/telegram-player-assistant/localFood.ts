@@ -58,6 +58,35 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
+if (Deno.args[0] === "--ticket") {
+  const [, code, state, update] = Deno.args;
+  const id = state === "other" ? 82 : 81;
+  await send(Number(update), {
+    message: {
+      ...message,
+      message_id: Number(update),
+      from: { ...from, id },
+      chat: { ...chat, id },
+      text: "/ticket " + code,
+    },
+  });
+  const expected = new Map([
+    ["partial", "Đã thanh toán một phần."],
+    ["waiting", "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm."],
+    ["original", "Đã xác nhận đăng ký.\nBàn 7 · Ghế 4"],
+    ["moved", "Đã xác nhận đăng ký.\nBàn 7 · Ghế 6"],
+    [
+      "review",
+      "Đã xác nhận đăng ký.\nChưa xác minh được ghế. Vui lòng hỏi thu ngân.",
+    ],
+    [
+      "other",
+      "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký.",
+    ],
+  ]);
+  if (text !== expected.get(state)) throw Error("ticket mismatch " + state);
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--pending-keep") {
   const [, id, order] = Deno.args;
   const command = (n: number, text: string) =>
