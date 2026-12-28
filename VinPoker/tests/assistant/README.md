@@ -15,3 +15,11 @@ events to original movements, checks pending paid state and verifies
 authenticated role filtering. The event table and its policy are local test
 objects only. The baseline simulates unavailable tables. This does not
 validate real seat assignments, linked Supabase state or live delivery.
+
+After restart the runner also installs the operator function extracted from
+the V3 Floor contract and applies the unchanged seat reader migration 44.
+Its catalog guard verifies the function body. The synthetic session fixture
+exercises both readers with a current seat and rejects a missing assignment
+proof, a foreign owner, a player, a moved entry and a closed session.
+This exercises the real read RPC on synthetic rows, not the live seating
+writer or a player-facing API. The synthetic seat changes are rolled back.

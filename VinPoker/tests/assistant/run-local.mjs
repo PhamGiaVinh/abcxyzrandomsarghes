@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, writeFileSync, unlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -42,6 +42,16 @@ try {
   console.log(sql(String.raw`\i tests/assistant/cashier-events.pg17.sql`));
   ctl("restart");
   console.log(sql(String.raw`\i tests/assistant/verify-events.pg17.sql`));
+  // Load the exact operator check from source. Migration 44 independently
+  // verifies its catalog fingerprint before it creates either reader.
+  const contract = readFileSync(join(root, "supabase/migrations/20270113000011_floor_table_control_v3_final_contract.sql"), "utf8");
+  const operators = contract.match(/CREATE OR REPLACE FUNCTION floor_private\.floor_table_v3_actor_is_tournament_operator\([\s\S]*?\$\$;/g);
+  if (operators?.length !== 1) throw Error("floor operator contract changed");
+  console.log(sql([
+    "CREATE SCHEMA floor_private;",
+    operators[0],
+    String.raw`\i tests/assistant/current-seat.pg17.sql`,
+  ].join("\n")));
 } finally {
   ctl("stop");
 }
