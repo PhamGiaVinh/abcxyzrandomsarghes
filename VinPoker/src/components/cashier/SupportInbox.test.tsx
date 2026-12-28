@@ -152,3 +152,22 @@ it("discards a delayed response after a different case opens", async () => {
   expect(screen.queryByText("Previous")).toBeNull();
   expect(screen.getByText("Current")).toBeVisible();
 });
+
+it.each([
+  ["vi", "Xin chào"], ["en", "Hello"], ["zh-CN", "您好"],
+  ["ja", "こんにちは"], ["ko", "안녕하세요"], ["th", "สวัสดี"],
+])("prepares a reviewed first reply in %s without sending or replacing text", async (locale, start) => {
+  rpc.mockImplementation(async name => name === "assistant_inbox"
+    ? ok([{ ...ticket, mine: true, state: "assigned", locale }])
+    : ok([]));
+  render(<SupportInbox clubs={clubs} />);
+  fireEvent.click(await screen.findByText(/12345678/));
+  const button = await screen.findByRole("button", { name: /Soạn lời chào/ });
+  fireEvent.click(button);
+  const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+  expect(box.value.startsWith(start)).toBe(true);
+  fireEvent.change(box, { target: { value: "Custom" } });
+  expect(screen.queryByRole("button", { name: /Soạn lời chào/ })).toBeNull();
+  expect(box.value).toBe("Custom");
+  expect(rpc.mock.calls.some(([name]) => name === "assistant_staff_send")).toBe(false);
+});

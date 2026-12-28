@@ -8,7 +8,7 @@ export const useAuth=()=>({user:{id:'test-agent'},loading:false,isAdmin:false,ro
 const clubs=[{id:"a",name:"CLB TEST A"},{id:"b",name:"CLB TEST B"}];
 const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,sources:[]};
 let shared=true;
-const messages=[{direction:"customer",text:"Chào bạn, mình muốn kiểm tra lịch xe đón sân bay chiều nay.",state:"received",at:ticket.openedAt}];
+const messages=innerWidth===390?[]:[{direction:"customer",text:"Chào bạn, mình muốn kiểm tra lịch xe đón sân bay chiều nay.",state:"received",at:ticket.openedAt}];
 const query={select(){return this},in(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){ok({data:clubs,error:null})}};
 export const supabase={from:()=>query,rpc:async(name,args)=>{
  const ok=data=>({data,error:null});
@@ -102,6 +102,13 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByText("#15482397", { exact: true }).click();
       await page.getByRole("button", { name: "Nhận phiếu" }).click();
+      const greeting = page.getByRole("button", { name: /Soạn lời chào/ });
+      await page.getByRole("textbox").waitFor();
+      if (width === 390) {
+        await greeting.click();
+        if (!(await page.getByRole("textbox").inputValue()).startsWith("Xin chào")) throw Error("draft");
+        await page.screenshot({path:path.join(out, "390-greeting.png"),fullPage:true});
+      } else if (await greeting.count()) throw Error("unexpected greeting");
       const view = page.getByRole("button", { name: "Xem hồ sơ hỗ trợ" });
       await view.click();
       const total = page.getByText("124", { exact: true });

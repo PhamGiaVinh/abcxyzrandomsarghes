@@ -1778,3 +1778,13 @@ Deno cached frozen replyWorker, support, webhook and serverWebhook 59/59
 passed. Checked protected delivery without feedback buttons across waiting,
 declined and unbound replies. Simulated Telegram only. No new transcript
 storage or change to consent. Staff still need to initiate the exchange.
+
+### VP-AI-02 — Staff first contact in the ticket language
+Parent f3f2114a9. Six failing tests before implementation. SupportInbox
+Vitest 9/9 and tsc --noEmit -p tsconfig.assistant-inbox.json passed. Only
+an empty assigned thread and empty composer offer an editable greeting in
+one of six supported locales. No automatic send. Local esbuild Chromium
+harness tests/assistant/inbox-ui.local.cjs passed at 390 (draft), 820 and
+1440 (existing message). Evidence D:/wt/vp-ai-deno-cache/vp-inbox-CGdZ0P.
+Mock RPC and browser viewports only. No full app build, physical devices,
+real messages or production activation.

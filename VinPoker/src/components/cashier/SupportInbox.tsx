@@ -315,6 +315,7 @@ function Queue({ club }: { club: string }) {
                       key={ticket.id}
                       club={club}
                       ticket={ticket.id}
+                      locale={ticket.locale}
                       messages={messages}
                       disabled={busy || !!confirm}
                       refresh={refresh}
@@ -329,8 +330,18 @@ function Queue({ club }: { club: string }) {
   );
 }
 
+const greetings = new Map([
+  ["vi", "Xin chào, mình là nhân viên lễ tân. Bạn cần mình hỗ trợ việc gì?"],
+  ["en", "Hello, this is the front desk. How can I help you?"],
+  ["zh-CN", "您好，我是前台工作人员。请问有什么可以帮您？"],
+  ["ja", "こんにちは。フロントのスタッフです。ご用件をお聞かせください。"],
+  ["ko", "안녕하세요. 프런트 직원입니다. 무엇을 도와드릴까요?"],
+  ["th", "สวัสดีค่ะ ทีมงานต้อนรับยินดีให้บริการ ต้องการให้ช่วยเรื่องอะไรคะ"],
+]);
+
 function Thread(
-  { club, ticket, messages, disabled, refresh }: {
+  { club, ticket, locale, messages, disabled, refresh }: {
+    locale: string;
     club: string;
     ticket: string;
     messages: Message[];
@@ -338,6 +349,7 @@ function Thread(
     refresh: () => Promise<void>;
   },
 ) {
+  const greeting = greetings.get(locale);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -426,6 +438,20 @@ function Thread(
           </div>
         ))}
       </div>
+      {greeting && !messages.length && !draft && (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 self-start"
+          disabled={sending || disabled}
+          onClick={() => {
+            setDraft(greeting);
+            setNotice("");
+          }}
+        >
+          Soạn lời chào · {locale}
+        </Button>
+      )}
       <Textarea
         aria-label="Tin nhắn trả lời"
         value={draft}
