@@ -1,0 +1,53 @@
+-- Exercise the complete installed stack with distinct owners and a single opt-in.
+INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000001'),('91000000-0000-4000-8000-000000000002');
+INSERT INTO public.clubs(id,owner_id,name,region,status) VALUES
+ ('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001','AI TEST A','HCM','approved'),
+ ('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000002','AI TEST B','HCM','approved');
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; u uuid:='91000000-0000-4000-8000-000000000001';
+ zone_name text;
+BEGIN
+ IF (SELECT count(*) FROM cron.job)<>2 OR EXISTS (
+   SELECT FROM cron.job WHERE schedule<>'*/5 * * * *' OR NOT active OR username<>current_user OR database<>current_database())
+ THEN RAISE EXCEPTION 'job mismatch'; END IF;
+ SELECT name INTO STRICT zone_name FROM pg_timezone_names WHERE name LIKE 'Etc/GMT%'
+ AND extract(hour FROM statement_timestamp() AT TIME ZONE name) BETWEEN 8 AND 18 LIMIT 1;
+ INSERT INTO public.club_settings(club_id,timezone) SELECT id,zone_name FROM public.clubs
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES(a,u,111,81,now()-interval '1 hour');
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ PERFORM public.assistant_daily_schedule(a,true);
+ RESET ROLE;
+ SET LOCAL ROLE service_role;
+ PERFORM public.assistant_owner_subscribe(a,222,81,true,1001);
+ RESET ROLE;
+END $$;
+-- Execute precisely the stored commands, without pg_cron or external dispatch.
+SELECT command FROM cron.job ORDER BY jobid
+\gexec
+SELECT command FROM cron.job ORDER BY jobid
+\gexec
+SELECT command FROM cron.job ORDER BY jobid
+\gexec
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; snap jsonb; job_data jsonb; due date;
+BEGIN
+ IF (SELECT count(*) FROM public.assistant_owner_support_days)<>1 THEN RAISE EXCEPTION 'daily snapshot count'; END IF;
+ SELECT report,business_day INTO STRICT snap,due FROM public.assistant_owner_support_days WHERE club_id=a;
+ IF due IS DISTINCT FROM (SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1
+   FROM public.club_settings WHERE club_id=a) THEN RAISE EXCEPTION 'wrong operating day'; END IF;
+ IF snap#>'{registrations,seatCheck,states}' IS DISTINCT FROM '{}'::jsonb OR
+    snap#>'{serviceUsage,orders}' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'missing snapshots'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ BEGIN PERFORM public.assistant_owner_support(a,due); RAISE EXCEPTION 'other owner read';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ RESET ROLE;
+ SET LOCAL ROLE service_role;
+ job_data:=public.assistant_owner_claim(a,222);
+ IF job_data IS NULL OR job_data->>'day' IS DISTINCT FROM due::text OR job_data#>>'{seatCheck,waiting}' IS DISTINCT FROM '0'
+ OR job_data#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0' OR public.assistant_owner_claim(a,222) IS NOT NULL
+ THEN RAISE EXCEPTION 'unexpected delivery %',job_data; END IF;
+END $$;
+SELECT 'PASS three simulated ticks, daily snapshot, no cross-club access, one owner delivery claim';

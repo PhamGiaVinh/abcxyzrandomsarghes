@@ -21,9 +21,10 @@ function run(program, args, input, client = false) {
   if (result.status !== 0) throw Error(program + " failed: " + (result.stderr ?? "").replaceAll(password, "[hidden]"));
   return result.stdout;
 }
+const clusterOwner = process.argv[2] === "--migration-chain" ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
-  "-U", "vp_fixture", "-d", db,
+  "-U", clusterOwner, "-d", db,
 ], query, true);
 const ctl = action => run("pg_ctl", ["-D", data, "-w", "-l", join(dir, "postgres.log"), action]);
 if (!run("initdb", ["--version"]).includes(" 17.")) throw Error("PostgreSQL 17 required");
@@ -31,15 +32,53 @@ console.log("Isolated evidence:", dir);
 const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
-  run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
+  "--encoding=UTF8", "--locale=C", ...(["--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--campaign") {
+  if (process.argv[2] === "--migration-chain") {
+    const { readdirSync } = await import("node:fs");
+    const files = readdirSync(join(root, "supabase/migrations"))
+      .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
+    if (files.length < 107 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+      throw Error("Unexpected migration gap or version collision");
+    }
+    sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);
+    // Both original, separately gated cron scripts fail on PostgreSQL 17.
+    // Reproduce that failure and check rollback before testing their replacements.
+    const superseded = [17,48];
+    const apply = names => sql(names.map(name => "\\i supabase/migrations/" + name).join("\n"));
+    let start = 0;
+    for (const version of superseded) {
+      apply(files.slice(start,version-1));
+      const old = files[version-1];
+      try {
+        apply([old]);
+        throw Error("expected ambiguous activation in " + old);
+      } catch (error) {
+        if (!error.message.includes('column reference "job" is ambiguous')) throw error;
+      }
+      if (sql("SELECT count(*) FROM cron.job;").trim() !== "0") throw Error("activation rollback");
+      console.log("PASS rejected old activation and rolled back", version);
+      start = version;
+    }
+    apply(files.slice(start));
+    console.log("PASS targeted sequence", files.length - superseded.length);
+    for (const [index, reason] of [[105,"conflicting daily job"],[106,"conflicting arrival expiry job"]]) {
+      try {
+        apply([files[index]]);
+        throw Error("unexpected activation replay");
+      } catch (error) {
+        if (!error.message.includes(reason)) throw error;
+      }
+    }
+    console.log("PASS duplicate activations rejected");
+    console.log(sql(String.raw`\i tests/assistant/chain-check.pg17.sql`));
+  } else if (process.argv[2] === "--campaign") {
     console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
     const {raceCampaigns} = await import("./campaign-race.mjs");
     await raceCampaigns({sql,port,env,password});
