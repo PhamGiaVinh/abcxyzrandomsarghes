@@ -134,7 +134,70 @@ function FoodSummary({ food }: { food: z.infer<typeof foodSchema> }) {
     ))}
   </>;
 }
+const cancellationLabels = {
+  opening: "Chờ từ ngày trước",
+  received: "Yêu cầu hủy mới",
+  approved: "Đã duyệt hủy",
+  declined: "Đã từ chối hủy",
+  pending: "Còn chờ lúc 06:00",
+  nights: "Đêm phòng trả vào tồn",
+  rides: "Chỗ xe trả vào tồn",
+};
+type Metric = keyof typeof cancellationLabels;
+const cancellationKeys = Object.keys(cancellationLabels) as Metric[];
+const itemSchema = z.object({
+  journey: ids.element,
+  carried: z.boolean(),
+  outcome: z.enum(["REQUESTED","CANCELLED","DECLINED"]),
+  kind: z.enum(["room","ride"]),
+  units: z.number().int().min(1).max(32),
+}).refine((o) => o.kind === "room" || o.units === 1);
+function contribution(key: Metric, o: z.infer<typeof itemSchema>): number {
+  switch (key) {
+    case "opening": return Number(o.carried);
+    case "received": return Number(!o.carried);
+    case "approved": return Number(o.outcome === "CANCELLED");
+    case "declined": return Number(o.outcome === "DECLINED");
+    case "pending": return Number(o.outcome === "REQUESTED");
+    case "nights": return o.outcome === "CANCELLED" && o.kind === "room" ? o.units : 0;
+    case "rides": return Number(o.outcome === "CANCELLED" && o.kind === "ride");
+  }
+}
+const cancellationSchema = z.object({
+  counts: z.object({
+    opening: count, received: count, approved: count, declined: count,
+    pending: count, nights: count, rides: count,
+  }),
+  orders: z.record(ids.element, itemSchema),
+}).refine((v) => cancellationKeys.every((k) =>
+  Object.values(v.orders).reduce((sum,o) => sum + contribution(k,o),0) === v.counts[k]
+));
+function CancellationSummary({ value }: { value: z.infer<typeof cancellationSchema> }) {
+  return <>
+    <p className="text-sm text-emerald-100/80">
+      Chờ từ ngày trước + yêu cầu mới − đã duyệt − đã từ chối = còn chờ.
+      Một đơn có thể gồm nhiều đêm phòng. Duyệt hủy không xác nhận hoàn tiền.
+    </p>
+    {cancellationKeys.map(k => (
+      <details key={k} className="border-t border-white/10">
+        <summary className="cursor-pointer py-3">
+          <strong className="float-right pl-2 tabular-nums">{value.counts[k]}</strong>
+          {cancellationLabels[k]}
+        </summary>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {Object.entries(value.orders).filter(([,o]) => contribution(k,o)>0).map(([id,o]) =>
+            <li key={id} className="py-1">
+              Đơn {id} · {o.units} {o.kind === "room" ? "đêm phòng" : "chỗ xe"}
+              <br />Hành trình {o.journey}
+            </li>
+          )}
+        </ul>
+      </details>
+    ))}
+  </>;
+}
 const schema = z.object({
+  cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
   bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
@@ -315,6 +378,10 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           {report.bookings
             ? <BookingSummary value={report.bookings} />
             : <p>Chưa có dữ liệu đặt dịch vụ</p>}
+          <h3 className="pt-3 font-semibold">Yêu cầu hủy phòng và xe</h3>
+          {report.cancellations
+            ? <CancellationSummary value={report.cancellations} />
+            : <p>Chưa có dữ liệu hủy phòng và xe</p>}
           <h3 className="pt-3 font-semibold">Gọi món qua bot</h3>
           {report.food
             ? <FoodSummary food={report.food} />

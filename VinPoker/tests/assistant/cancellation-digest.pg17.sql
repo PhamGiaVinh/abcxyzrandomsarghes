@@ -1,0 +1,61 @@
+\i tests/assistant/relink-digest.pg17.sql
+\i supabase/migrations/20270129000045_assistant_arrivals.sql
+\i supabase/migrations/20270129000049_assistant_service_cancellations.sql
+\i supabase/migrations/20270129000051_assistant_cancellation_digest.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
+ other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
+ snap public.assistant_owner_support_days; v jsonb; lo timestamptz; hi timestamptz; binding_id uuid;
+ j uuid:=gen_random_uuid(); orders uuid[]; payload jsonb; n integer; state_name text; opened timestamptz; decided timestamptz;
+BEGIN
+ SELECT * INTO STRICT snap FROM public.assistant_owner_support_days WHERE club_id=a AND revision=3;
+ lo:=(snap.report->>'start')::timestamptz;
+ hi:=(snap.report->>'endExclusive')::timestamptz;
+ SELECT id INTO STRICT binding_id FROM public.assistant_links WHERE club_id=a;
+ SELECT array_agg(gen_random_uuid()) INTO orders FROM generate_series(1,6);
+ SELECT jsonb_agg(jsonb_build_object('id',orders[i],'kind',CASE WHEN i=1 THEN 'room' ELSE 'ride' END,
+ 'status','CONFIRMED','slots',CASE WHEN i=1 THEN '[{},{}]'::jsonb ELSE '[{}]'::jsonb END))
+ INTO payload FROM generate_series(1,6) i;
+ INSERT INTO public.assistant_journeys(id,binding,request_id,slots,quote,expires_at,result)
+ VALUES(j,binding_id,905,'{}','{}',lo,jsonb_build_object('orders',payload,'checked_at',lo-interval '2 days'));
+ FOR n IN 1..6 LOOP
+   opened:=CASE WHEN n IN (1,5) THEN lo-interval '1 day' WHEN n=6 THEN hi ELSE lo END;
+   decided:=CASE n WHEN 1 THEN lo WHEN 2 THEN hi-interval '1 second' WHEN 3 THEN hi
+     WHEN 4 THEN lo+interval '1 hour' WHEN 5 THEN lo-interval '1 second' END;
+   state_name:=CASE WHEN n=6 THEN 'REQUESTED' WHEN n=4 THEN 'DECLINED' ELSE 'CANCELLED' END;
+   INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at,state,decided_at,decided_by,clearance_ref)
+   VALUES(orders[n],j,opened,state_name,decided,CASE WHEN decided IS NOT NULL THEN actor END,
+     CASE WHEN state_name='CANCELLED' THEN 'TEST-CLEARANCE' END);
+ END LOOP;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+ VALUES('92000000-0000-4000-8000-000000000002',actor,112,81,lo) RETURNING id INTO other_link;
+ INSERT INTO public.assistant_journeys(id,binding,request_id,slots,quote,expires_at,result)
+ VALUES(other_j,other_link,906,'{}','{}',lo,jsonb_build_object('orders',jsonb_build_array(
+ jsonb_build_object('id',other_order,'status','CONFIRMED','kind','ride','slots','[{}]'::jsonb)),'checked_at',lo));
+ INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at)
+ VALUES(other_order,other_j,lo);
+ INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
+ VALUES(a,snap.business_day,4,snap.report||'{"revision":4}'::jsonb) RETURNING report INTO v;
+ IF v#>'{cancellations,counts}' IS DISTINCT FROM '{"opening":1,"received":3,"approved":2,"declined":1,"pending":1,"nights":2,"rides":1}'::jsonb
+ OR v->'cancellations'->'orders'->(orders[3]::text)->>'outcome' IS DISTINCT FROM 'REQUESTED'
+ OR v->'cancellations'->'orders'->(orders[1]::text)->>'journey' IS DISTINCT FROM j::text
+ OR v->'bookings' IS DISTINCT FROM snap.report->'bookings' OR v::text LIKE '%TEST-CLEARANCE%'
+ OR EXISTS(SELECT FROM public.assistant_owner_support_days WHERE revision<4 AND report ? 'cancellations')
+ THEN RAISE EXCEPTION 'cancellation cutoff, custody or snapshot'; END IF;
+ IF has_function_privilege('service_role','public.assistant_claim_with_relinks(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'claim grants'; END IF;
+ BEGIN
+   INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at) VALUES(missing,j,lo);
+   INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
+   VALUES(a,snap.business_day,5,v||'{"revision":5}'::jsonb) RETURNING report INTO payload;
+   IF payload ? 'cancellations' OR payload->'bookings' IS DISTINCT FROM v->'bookings'
+   THEN RAISE EXCEPTION 'incomplete source reported as valid'; END IF;
+   RAISE EXCEPTION 'rollback synthetic missing receipt' USING ERRCODE='P0501';
+ EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ IF public.assistant_owner_support(a,snap.business_day) IS DISTINCT FROM v
+ OR public.assistant_owner_support(a,current_date-44)#>>'{cancellations,counts,pending}' IS DISTINCT FROM '0'
+ THEN RAISE EXCEPTION 'owner cancellation read'; END IF;
+END $$;
+SELECT 'PASS midnight-spanning queue, 06:00 boundaries, inventory units and original attribution';

@@ -91,6 +91,17 @@ export function createOwnerRuntime(
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
+        ...(job.cancellations
+          ? [
+            "Hủy phòng và xe · Tồn đầu " + count(job.cancellations.opening) +
+            " · Mới " + count(job.cancellations.received) + " · Duyệt " +
+            count(job.cancellations.approved) + " · Từ chối " +
+            count(job.cancellations.declined) + " · Còn chờ " +
+            count(job.cancellations.pending),
+            "Đã trả vào tồn: " + count(job.cancellations.nights) +
+            " đêm phòng · " + count(job.cancellations.rides) + " chỗ xe",
+          ]
+          : ["Hủy phòng và xe · Chưa có dữ liệu"]),
         "F&B · Bot tạo " + count(job.foodCreated) + " đơn · Đã thu " +
         count(job.foodPaid) + " · Đã giao " + count(job.foodShipped) +
         " · Đã hủy " + count(job.foodCancelled),
@@ -98,8 +109,10 @@ export function createOwnerRuntime(
         "CSAT: " +
         (typeof job.csat === "number" ? job.csat + "/5" : "Chưa có điểm"),
         "Phiếu mở: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
-        "Đóng do đổi liên kết: " + (job.closedForRelink == null
-          ? "Chưa có dữ liệu" : count(job.closedForRelink)),
+        "Đóng do đổi liên kết: " +
+        (job.closedForRelink == null
+          ? "Chưa có dữ liệu"
+          : count(job.closedForRelink)),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),

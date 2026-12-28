@@ -57,6 +57,7 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
   rpc.mockResolvedValueOnce({ data });
   load();
   await screen.findByText("1 giờ 1 phút");
+  expect(screen.getByText("Chưa có dữ liệu hủy phòng và xe")).toBeTruthy();
   expect(screen.getByText("Chưa có dữ liệu đóng do đổi liên kết")).toBeTruthy();
   expect(screen.getByText("Chưa có điểm hài lòng")).toBeTruthy();
   expect(rpc).toHaveBeenCalledWith("assistant_owner_support", {
@@ -151,4 +152,30 @@ it("traces a relink closure without changing customer feedback", async () => {
   expect(row.textContent).toContain("1");
   expect(screen.getAllByText(ticket)).toHaveLength(2);
   expect(screen.getByText(/Đã giải quyết · 0/)).toBeTruthy();
+});
+
+it("reconciles cancellation sources, released nights and outstanding requests", async () => {
+  const order = crypto.randomUUID(), ride = crypto.randomUUID(), journey = crypto.randomUUID();
+  const cancellations = {
+    counts: {opening:1, received:1, approved:1, declined:0, pending:1, nights:2, rides:0},
+    orders: {
+      [order]: {journey, carried:true, outcome:"CANCELLED", kind:"room", units:2},
+      [ride]: {journey, carried:false, outcome:"REQUESTED", kind:"ride", units:1},
+    },
+  };
+  const view=render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,cancellations}});
+  load();
+  await screen.findByText("Đêm phòng trả vào tồn");
+  expect(screen.getByText("Đêm phòng trả vào tồn").textContent).toContain("2");
+  expect(screen.getByText("Còn chờ lúc 06:00").textContent).toContain("1");
+  expect(screen.getAllByText(new RegExp(order))).toHaveLength(3);
+  expect(screen.getAllByText(new RegExp(ride))).toHaveLength(2);
+  view.rerender(panel('b'));
+  rpc.mockResolvedValueOnce({data:{...data,cancellations:{
+    ...cancellations, counts:{...cancellations.counts,nights:1},
+  }}});
+  load();
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Đêm phòng trả vào tồn")).toBeNull();
 });

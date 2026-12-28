@@ -538,3 +538,8 @@ room released, food retained after restart. 903lKS identified missing F&B
 amount on combined receipt. Deno booking/bundle/journey 4/4 including six
 locales. OwnerSupportDayInventory.test.tsx 5/5 and assistant-owner typecheck.
 No live Telegram, production catalog, device UAT or financial reconciliation.
+
+### VP-AI-05 | Owner cancellation reporting (base a62d2559f, migration 51)
+- Local PostgreSQL 17 + PostgREST, synthetic JWT and intercepted grammY, run-local.mjs --booking-owner-http. Runs D:/wt/vp-ai-deno-cache/vp-ai-00-ywReRL and vp-ai-00-mi5dny. Final run passed including second club exclusion and missing receipt suppression.
+- Revision 4 retains prior snapshots and booking attribution. Checked opening queue, requests, approvals, declines, closing queue at 06:00, released room nights and rides. Private Telegram reports aggregates only.
+- OwnerSupportDay Vitest 7 passed, assistant-owner typecheck passed, Deno ownerRuntime 1 passed and localOwnerHttp checked. No production, real delivery, device UAT or independent financial clearance verification.

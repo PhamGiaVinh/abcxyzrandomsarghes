@@ -61,7 +61,7 @@ try {
   } else if (process.argv[2] === "--journey-help") {
     console.log(sql(String.raw`\i tests/assistant/journey-help.pg17.sql`));
   } else if (process.argv[2] === "--booking-owner-http") {
-    console.log(sql(String.raw`\i tests/assistant/relink-digest.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
   } else if (process.argv[2] === "--owner-http") {
