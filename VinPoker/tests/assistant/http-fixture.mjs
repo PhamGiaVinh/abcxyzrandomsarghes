@@ -150,14 +150,19 @@ export async function httpFixture(
         return result.stdout.trim();
       };
       if (ticketMode) {
+        const web = process.env.VINPOKER_NATIVE_BROWSER === "1"
+          ? (await import("./ticket-web.mjs")).webReceipt(sql) : null;
         const ticket = (state, n) => check("--ticket", food, state, String(n));
         sql(String.raw`\i tests/assistant/ticket-partial.pg17.sql`);
+        await web?.("VINREGWAIT0001", "partial", 400000, 600000);
         check("--ticket", "VINREGWAIT0001", "partial", "898");
         sql(`INSERT INTO public.cashier_buyin_movements(club_id,tournament_id,registration_id,shift_id,
           direction,method,purpose,amount,applied_amount,actor_id,idempotency_key)
           SELECT club_id,tournament_id,registration_id,shift_id,'in','cash','buyin',600000,600000,actor_id,'ticket-balance'
           FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
         check("--ticket", "VINREGWAIT0001", "waiting", "899");
+        await web?.("VINREGWAIT0001", "paid_waiting_seat", 1000000, 0);
+        await web?.(food, "confirmed", 1000000, null);
         ticket("original", 901);
         sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
         ticket("review", 902);
@@ -173,11 +178,21 @@ export async function httpFixture(
           SELECT m.club_id,m.tournament_id,m.registration_id,m.shift_id,'in','cash','buyin',1,1,m.actor_id,'ticket-excess'
           FROM public.cashier_buyin_movements m JOIN public.tournament_registrations r ON r.id=m.registration_id
           WHERE r.status='confirmed' AND m.club_id='92000000-0000-4000-8000-000000000001' LIMIT 1`);
+        await web?.(food, "unverified", 1000001, null, true);
         ticket("excess-current", 905);
         sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL");
         ticket("excess", 907);
         ticket("other", 908);
-        console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, excess collection, unrelated chat");
+        sql(`INSERT INTO public.cashier_refund_requests(club_id,tournament_id,registration_id,amount,reason,requested_by)
+          SELECT club_id,tournament_id,registration_id,1000000,'TEST refund',actor_id
+          FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
+        await web?.("VINREGWAIT0001", "unverified", 1000000, null, true);
+        check("--ticket", "VINREGWAIT0001", "hold", "909");
+        sql(`UPDATE public.cashier_refund_requests SET status='paid',paid_at=now(),paid_by=requested_by
+          WHERE registration_id=(SELECT registration_id FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial')`);
+        await web?.("VINREGWAIT0001", "refunded", 1000000, null);
+        check("--ticket", "VINREGWAIT0001", "refunded", "910");
+        console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, excess collection, unrelated chat, refund states");
         return;
       }
       if (keepBundle) {

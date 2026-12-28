@@ -72,6 +72,8 @@ if (Deno.args[0] === "--ticket") {
   });
   const expected = new Map([
     ["partial", "Đã thanh toán một phần."],
+    ["hold", "Cần thu ngân kiểm tra. Không chuyển thêm tiền."],
+    ["refunded", "Đã hoàn tiền."],
     ["waiting", "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm."],
     ["original", "Đã xác nhận đăng ký.\nBàn 7 · Ghế 4"],
     [

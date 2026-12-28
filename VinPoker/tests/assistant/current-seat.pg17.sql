@@ -29,6 +29,7 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
 \i supabase/migrations/20270129000019_assistant_registration_status.sql
 \i supabase/migrations/20270129000020_assistant_ticket.sql
 \i supabase/migrations/20270129000103_assistant_collection_evidence.sql
+\i supabase/migrations/20270129000104_cashier_registration_evidence.sql
 
 -- Synthetic F&B contract only. Original seat proof below uses the Floor reader.
 CREATE TABLE public.fnb_settings(club_id uuid PRIMARY KEY,guest_order_enabled boolean);
@@ -94,6 +95,13 @@ BEGIN
   INSERT INTO public.tournament_registrations(club_id,tournament_id,player_id,buy_in,total_pay,reference_code,status,source_entry_id)
   VALUES(club,tour,player,1000000,1000000,'REENTRY-12345678','cancelled',gen_random_uuid());
   SET LOCAL ROLE service_role;
+  IF has_function_privilege('anon','public.cashier_registration_evidence_v1(uuid,uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('authenticated','public.cashier_registration_evidence_v1(uuid,uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('service_role','public.assistant_registration_status(uuid,uuid,uuid)','EXECUTE')
+    OR public.cashier_registration_evidence_v1(club,tour,other_actor,rid) IS NOT NULL
+    OR public.cashier_registration_evidence_v1(gen_random_uuid(),tour,player,rid) IS NOT NULL
+    OR public.cashier_registration_evidence_v1(club,gen_random_uuid(),player,rid) IS NOT NULL
+  THEN RAISE EXCEPTION 'cashier evidence actor, club, tournament or grants'; END IF;
   IF public.assistant_ticket(club,111,81,'REENTRY-12345678',sent)->>'registration' IS DISTINCT FROM 'cancelled'
   THEN RAISE EXCEPTION 'T216 wrong entry'; END IF;
   IF public.assistant_ticket(club,111,81,ref,sent)->>'payment' IS DISTINCT FROM 'paid_waiting_seat'
