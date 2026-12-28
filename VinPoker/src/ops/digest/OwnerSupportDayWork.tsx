@@ -67,8 +67,11 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
   const [editor, setEditor] = useState("");
   const lock = useRef(false);
   const sample = editor === "sample";
-  async function run(form?: FormData) {
-    if (lock.current || !from || !until || from > until || until >= day) return;
+  const [frozen, setFrozen] = useState(false);
+  async function run(form?: FormData, receipt = false) {
+    if (lock.current || (receipt ? !!form : !from || !until || from > until || until >= day)) return;
+    const start = receipt ? shift(day, -30) : from;
+    const end = receipt ? shift(day, -1) : until;
     const id = sample ? String(form?.get("reference") ?? "").trim() : editor;
     if (
       form &&
@@ -83,6 +86,8 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
       !window.confirm("Lưu số đo cho " + id + "? Không thể ghi đè sau khi lưu.")
     ) return;
     lock.current = true;
+    setFrozen(receipt);
+    if (receipt) setEditor("");
     setBusy(true);
     setError("");
     setNotice("");
@@ -107,15 +112,18 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         setEditor("");
       }
       const { data, error } = await supabase.rpc(
-        "assistant_work_report" as never,
+        (receipt ? "assistant_effort_receipt" : "assistant_work_report") as never,
         {
           p_club: club,
           p_day: day,
           p_revision: revision,
-          p_from: from,
-          p_until: until,
+          ...(receipt ? {} : { p_from: from, p_until: until }),
         } as never,
       );
+      if (receipt && !error && data === null) {
+        setNotice("Chưa có số liệu bản tin được Telegram xác nhận tiếp nhận cho phiên bản này.");
+        return;
+      }
       const r = schema.parse(data);
       const keys = new Set(r.cases.map((c) => c.id));
       const total = r.cases.length && r.cases.every((c) => c.saved !== null)
@@ -123,7 +131,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         : null;
       if (
         error || r.club !== club || r.day !== day || r.revision !== revision ||
-        r.from !== from || r.until !== until ||
+        r.from !== start || r.until !== end ||
         keys.size !== r.cases.length || keys.size !== ids.length ||
         ids.some((id) => !keys.has(id)) ||
         r.savedSeconds !== total
@@ -190,23 +198,25 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
         >
           Đối chiếu thời gian
         </button>
+        <button type="button" className={button} onClick={() => run(undefined, true)}>
+          Xem số liệu bản tin Telegram
+        </button>
         {notice && <p role="status" className="break-all">{notice}</p>}
         {error && <p role="alert">{error}</p>}
         {report && (
           <>
+            {frozen && <p>Bản tin Telegram · {report.from} đến {report.until} · Số liệu tại lúc lập bản tin</p>}
             <strong className="block">
               {report.savedSeconds === null
                 ? "Chưa đủ số đo để ước tính"
                 : "Tiết kiệm ước tính · " +
                   report.savedSeconds.toLocaleString("vi-VN") + " giây"}
             </strong>
-            <button
-              type="button"
-              className={button}
-              onClick={() => setEditor("sample")}
-            >
-              Thêm mẫu trước khi dùng AI
-            </button>
+            {!frozen && (
+              <button type="button" className={button} onClick={() => setEditor("sample")}>
+                Thêm mẫu trước khi dùng AI
+              </button>
+            )}
             {report.cases.map((c) => (
               <div key={c.id} className="break-words rounded-lg bg-white/5 p-3">
                 <p>{verified?.[c.id] ? "AI · Tin "+verified[c.id] : "Nhân viên"} · {c.id} · {c.locale}</p>
@@ -232,7 +242,7 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
                         : <p>Thiếu mẫu phù hợp</p>}
                     </>
                   )
-                  : (
+                  : frozen ? <p>Chưa có số đo khi lập bản tin</p> : (
                     <button
                       type="button"
                       className={button}

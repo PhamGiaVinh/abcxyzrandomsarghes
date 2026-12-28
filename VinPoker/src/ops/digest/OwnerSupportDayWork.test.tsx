@@ -79,3 +79,29 @@ it("retains source identity for retry after lost save and reloads matched report
     confirm.mockRestore();
   }
 });
+
+it("reads the accepted Telegram calculation independently of the live dates and disables editing", async () => {
+  rpc.mockResolvedValueOnce({ data: report });
+  render(<Work {...scope} ids={[id]} />);
+  fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+  fireEvent.change(screen.getByLabelText("Mẫu từ ngày"), { target: { value: "2026-11-08" } });
+  fireEvent.click(screen.getByText("Xem số liệu bản tin Telegram"));
+  await screen.findByText(/Tiết kiệm ước tính · -24,5/);
+  expect(screen.getByText(/Telegram · 2026-11-01 đến 2026-11-30/)).toBeTruthy();
+  expect(screen.queryByText("Thêm mẫu trước khi dùng AI")).toBeNull();
+  expect(rpc).toHaveBeenCalledWith("assistant_effort_receipt", {
+    p_club: scope.club, p_day: scope.day, p_revision: 1,
+  });
+  rpc.mockResolvedValueOnce({ data: null });
+  fireEvent.click(screen.getByText("Xem số liệu bản tin Telegram"));
+  await screen.findByText(/Chưa có số liệu bản tin/);
+  expect(screen.queryByText(sample)).toBeNull();
+});
+it("rejects an effort receipt from a different revision", async () => {
+  rpc.mockResolvedValueOnce({ data: { ...report, revision: 2 } });
+  render(<Work {...scope} ids={[id]} />);
+  fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+  fireEvent.click(screen.getByText("Xem số liệu bản tin Telegram"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(sample)).toBeNull();
+});

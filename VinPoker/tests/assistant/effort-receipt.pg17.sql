@@ -1,5 +1,7 @@
+\i supabase/migrations/20270129000096_assistant_effort_receipt.sql
+BEGIN;
 DO $$
-DECLARE receipt jsonb; principal text;
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; receipt jsonb; principal text;
 BEGIN
  FOREACH principal IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
    IF has_function_privilege(principal,'public.assistant_compute_work(uuid,date,integer,date,date)','EXECUTE')
@@ -23,5 +25,22 @@ BEGIN
     (receipt->>'from')::date,(receipt->>'until')::date);
    RAISE EXCEPTION 'non-owner read';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN
+   PERFORM public.assistant_effort_receipt(a,(receipt->>'day')::date,4);
+   RAISE EXCEPTION 'non-owner read delivery';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ d:=(receipt->>'day')::date;
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,120,NULL,d-1,'vi');
+ IF (public.assistant_work_report(a,d,4,d-30,d-1)->>'savedSeconds')::numeric IS DISTINCT FROM -9
+ OR public.assistant_effort_receipt(a,d,4) IS DISTINCT FROM receipt
+ OR public.assistant_effort_receipt(a,d,3) IS NOT NULL
+ OR public.assistant_effort_receipt(a,d-1,4) IS NOT NULL
+ THEN RAISE EXCEPTION 'frozen evidence mismatch'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_owner_deliveries SET state='unknown',message_id=NULL WHERE club_id=a AND business_day=d AND revision=4;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_effort_receipt(a,d,4) IS NOT NULL THEN RAISE EXCEPTION 'unknown exposed as accepted'; END IF;
 END $$;
+ROLLBACK;
 SELECT 'PASS effort receipt, sample IDs, role grants and non-owner denial';

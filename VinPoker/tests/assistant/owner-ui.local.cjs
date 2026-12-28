@@ -8,6 +8,10 @@ let latest=1; export const supabase={rpc:async(name,p)=>{
 if(name==="assistant_inventory_list")return {data:[]};
 if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resource:p.p_resource,club_id:p.p_club,kind:p.p_kind,label:p.p_label,starts_at:new Date(p.p_start).toISOString(),reserved:0,capacity:p.p_capacity,price:p.p_price,revision:1}};
 if(name==="assistant_correct_support_day") latest=p.p_expected+1; const version=p.p_revision||latest; const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+if(name==="assistant_effort_receipt")return {data:{
+ club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
+ cases:ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
+ n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5})),savedSeconds:-245}};
 return {data:{day:"2026-12-01",privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
@@ -86,6 +90,13 @@ return {data:{day:"2026-12-01",privateCampaigns:{accepted:ids.slice(5,8),account
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
       await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();
+      await page.getByText(/Thời gian tiết kiệm ·/).click();
+      await page.getByRole("button",{name:"Xem số liệu bản tin Telegram"}).click();
+      await page.getByText("Tiết kiệm ước tính · -245 giây").waitFor();
+      await page.getByText(/Trung vị 75.5 giây/).first().click();
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("effort overflow");
+      await page.screenshot({path:path.join(out,"effort-"+width+".png")});
+      await page.getByText(/Thời gian tiết kiệm ·/).click();
       await page.getByText("Điều chỉnh báo cáo CSKH").click();
       await page.getByLabel("Lý do điều chỉnh").selectOption("late_event");
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("correction overflow");
