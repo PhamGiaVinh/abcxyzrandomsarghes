@@ -41,6 +41,7 @@ async function checkBundles(page, root, evidence) {
 }
 
 export async function tourBrowserTest({ root, sql, owner, other, bundles=false }) {
+  const ops = bundles && process.env.VINPOKER_OPS_BROWSER === "1";
   const snapshot = bundles ? JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001' AND revision=4;")) : null;
   const day = bundles ? snapshot.day : sql("SELECT current_date-8;").trim();
   const app = await build({
@@ -49,7 +50,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
       contents: `
         import {createRoot} from "react-dom/client";
         import {MemoryRouter} from "react-router-dom";
-        import Dashboard from "./src/ops/digest/OwnerSupportDay";
+        import Dashboard from "./src/ops/digest/${ops ? "OpsSupportDay" : "OwnerSupportDay"}";
         createRoot(document.getElementById("root")).render(<MemoryRouter>
           <Dashboard club="92000000-0000-4000-8000-000000000001" day="${day}"/>
         </MemoryRouter>);
@@ -66,11 +67,15 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
     plugins: [{
       name: "loopback",
       setup(b) {
-        b.onResolve({ filter: /^@\/integrations\/supabase\/client$/ }, () => ({ path: "local", namespace: "local" }));
+        if (ops) {
+          b.onResolve({filter:/^@\/ops\/auth\/OpsAuthProvider$/},()=>({path:"identity",namespace:"identity"}));
+          b.onLoad({filter:/.*/,namespace:"identity"},()=>({contents:'export const useOpsAuth=()=>({user:{id:"fixture"},verificationRevision:1,loading:false});'}));
+        }
+        b.onResolve({ filter: ops ? /^@\/integrations\/supabase\/opsClient$/ : /^@\/integrations\/supabase\/client$/ }, () => ({ path: "local", namespace: "local" }));
         b.onLoad({ filter: /.*/, namespace: "local" }, () => ({
           resolveDir: root, contents: `
             import { createClient } from "@supabase/supabase-js";
-            export const supabase = createClient(location.origin, "fixture", {
+            export const ${ops ? "opsClient" : "supabase"} = createClient(location.origin, "fixture", {
               auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
             });
           `,
@@ -105,6 +110,17 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
     await page.getByText("Xem báo cáo CSKH").click();
     if(bundles) {
       await checkBundles(page, root, snapshot.bundles);
+      if (ops) {
+        await page.getByText("Tài khoản Telegram tương tác",{exact:true}).waitFor();
+        actor = other;
+        await page.getByText("Xem báo cáo CSKH").click();
+        await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
+        assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
+        assert.equal(await page.getByText("Tài khoản Telegram tương tác",{exact:true}).count(),0);
+        assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_owner_support",403]]);
+        console.log("PASS Ops support, sources, 390/820/1440 and cashier denial");
+        return;
+      }
       await page.getByText("Xem bản trước").click();
       await page.getByText("Về bản mới nhất").waitFor();
       assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);

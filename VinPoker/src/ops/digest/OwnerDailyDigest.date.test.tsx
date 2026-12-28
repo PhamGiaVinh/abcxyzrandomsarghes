@@ -4,9 +4,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
+const state = vi.hoisted(() => ({ support:vi.fn(), owner:false, read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
+vi.mock("@/ops/auth/OpsAuthProvider",()=>({useOpsAuth:()=>({user:state.user,loading:false,verificationRevision:1})}));
+vi.mock("@/integrations/supabase/opsClient",()=>({opsClient:{rpc:state.support}}));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user, isClubOwner: true, loading: false }) }));
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({ useOpsCapabilities: () => ({
+  scope:[{club_id:"10000000-0000-4000-8000-000000000001",can_owner:state.owner}],
   moduleClubIds: () => ["10000000-0000-4000-8000-000000000001"],
   clubs: [{ id: "10000000-0000-4000-8000-000000000001", name: "TEST A" }], loading: false,
 }) }));
@@ -102,4 +105,33 @@ it("rejects impossible request and artifact dates at the existing read boundary"
   await expect(loadOwnerDailyDigestReport({ getLatest: state.read }, { clubId: club, reportDate: "2026-02-31" })).rejects.toThrow("OWNER_DIGEST_DATE_MALFORMED");
   expect(state.read).not.toHaveBeenCalled();
   expect(() => parseOwnerDailyDigestArtifact(artifact("2026-02-31"))).toThrow("OWNER_DIGEST_DATE_MALFORMED");
+});
+
+it("Ops restricts support by selected club and clears old evidence on denial", async()=>{
+  vi.stubEnv("VITE_ASSISTANT_OWNER","true");
+  try {
+    const date="2026-08-09";
+    const initial=mount("ops",date);
+    await screen.findByLabelText("Ngày báo cáo");
+    expect(screen.queryByText("Xem báo cáo CSKH")).toBeNull();
+    initial.unmount();
+    state.owner=true;
+    mount("ops",date);
+    const show=await screen.findByText("Xem báo cáo CSKH");
+    expect(state.support).not.toHaveBeenCalled();
+    const row={day:date,revision:4,timezone:"Asia/Ho_Chi_Minh",start:date+"T06:00:00+07:00",
+      endExclusive:"2026-08-10T06:00:00+07:00",activity:{contacts:["111:81"],answers:[]},
+      opened:1,closed:0,waiting:1,assigned:0,backlog:1,
+      sources:{opened:[club],closed:[],waiting:[club],assigned:[]}};
+    state.support.mockResolvedValueOnce({data:row});
+    fireEvent.click(show);
+    await screen.findByText("Tài khoản Telegram tương tác");
+    expect(state.support).toHaveBeenCalledWith("assistant_owner_support",{p_club:club,p_day:date});
+    for(const response of [{data:{...row,day:"2026-08-08"}},{data:{...row,backlog:2}},{error:{code:"42501"}}]){
+      state.support.mockResolvedValueOnce(response);
+      fireEvent.click(show);
+      await screen.findByRole("alert");
+      expect(screen.queryByText("Tài khoản Telegram tương tác")).toBeNull();
+    }
+  }finally{state.owner=false;vi.unstubAllEnvs();}
 });
