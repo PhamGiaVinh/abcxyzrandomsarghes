@@ -4,6 +4,7 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
  ('92000000-0000-4000-8000-000000000001','Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
 \i supabase/migrations/20270129000013_assistant_owner_support.sql
+\i supabase/migrations/20270129000118_assistant_assignment_history.sql
 \i supabase/migrations/20270129000014_assistant_activity.sql
 \i supabase/migrations/20270129000015_assistant_feedback.sql
 \i supabase/migrations/20270129000068_assistant_quality.sql

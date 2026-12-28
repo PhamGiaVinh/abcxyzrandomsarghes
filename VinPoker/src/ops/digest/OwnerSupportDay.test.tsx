@@ -553,3 +553,25 @@ it.each(["valid", "busted", "old", "unknown", "extra", "missing", "wrongBot"])("
     expect(screen.queryByText(/Đã thu đủ, đang chờ ghế/)).toBeNull();
   }
 });
+
+const carried = { id:"9007199254740993", ticket:id, actor:id, action:"take", carried:true, at:"2026-12-01T05:59:59+07:00" };
+it("shows prior custody separately from current actions in club time", async () => {
+  const assignments = [carried, {...carried,id:"9007199254740994",action:"return",at:data.start,carried:false}];
+  rpc.mockResolvedValueOnce({data:{...data,assignments}});
+  render(panel());
+  load();
+  fireEvent.click(await screen.findByText("Lịch sử giao việc · 1 thao tác trong kỳ"));
+  expect(screen.getByText("Đã nhận từ kỳ trước")).toBeTruthy();
+  expect(screen.getByText(/06:00:00.*9007199254740994/)).toBeTruthy();
+});
+it.each([
+  [carried,carried],
+  [{...carried,ticket:crypto.randomUUID()}],
+  [{...carried,at:data.endExclusive,carried:false}],
+  [{...carried,action:"close"}],
+].map(assignments=>({assignments})))("rejects inconsistent assignment evidence %#", async ({assignments}) => {
+  rpc.mockResolvedValueOnce({data:{...data,assignments}});
+  render(panel());
+  load();
+  await screen.findByRole("alert");
+});

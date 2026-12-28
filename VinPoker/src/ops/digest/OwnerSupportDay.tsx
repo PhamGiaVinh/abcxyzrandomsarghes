@@ -20,6 +20,41 @@ const keys = Object.keys(labels) as Array<keyof typeof labels>;
 const count = z.number().int().nonnegative();
 const ids = z.array(z.string().uuid());
 const stamp = z.string().datetime({ offset: true });
+const assignmentSchema = z.array(z.object({
+  id: z.string().regex(/^[1-9]\d*$/),
+  ticket: z.string().uuid(),
+  actor: z.string().uuid(),
+  action: z.enum(["take", "return", "close"]),
+  at: stamp,
+  carried: z.boolean(),
+}));
+
+function AssignmentHistory({ rows, zone }: {
+  rows?: z.infer<typeof assignmentSchema>;
+  zone: string;
+}) {
+  if (!rows) return <p>Chưa có lịch sử giao việc cho bản này.</p>;
+  let clock: Intl.DateTimeFormat;
+  try {
+    clock = new Intl.DateTimeFormat("vi-VN", {
+      timeZone: zone, dateStyle: "short", timeStyle: "medium",
+    });
+  } catch {
+    return <p>Chưa xác minh được múi giờ giao việc.</p>;
+  }
+  const actions = {take: "Nhận phiếu", return: "Trả phiếu", close: "Đóng phiếu"};
+  return <details className="rounded-xl bg-white/5 p-3">
+    <summary className="cursor-pointer">Lịch sử giao việc · {rows.filter(row => !row.carried).length} thao tác trong kỳ</summary>
+    <ol className="max-h-72 overflow-auto text-sm">
+      {rows.map(row => <li key={row.id} className="border-t border-white/10 py-2">
+        <strong>{row.carried ? "Đã nhận từ kỳ trước" : actions[row.action]}</strong>
+        <p>{clock.format(new Date(row.at))} · Sự kiện {row.id}</p>
+        <p className="break-all">Phiếu · {row.ticket}</p>
+        <p className="break-all">Người thao tác · {row.actor}</p>
+      </li>)}
+    </ol>
+  </details>;
+}
 const activityLabels = {
   contacts: "Tài khoản Telegram tương tác với bot",
   answers: "Tin trả lời từ kho tri thức",
@@ -386,6 +421,7 @@ const schema = z.object({
     q.answers + q.offers + q.clarifications === q.events.length &&
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
   followups: z.record(ids.element,ids.element).optional(),
+  assignments: assignmentSchema.optional(),
   modelCosts: z.unknown().optional(),
   privateCampaigns: z.object({accepted:ids,accounts:ids,responded:ids}).refine(c=>{
     const sent=new Set(c.accepted);
@@ -429,6 +465,13 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.assignments || (() => {
+    const tickets = new Set([...r.sources.closed, ...r.sources.waiting, ...r.sources.assigned]);
+    const lo = Date.parse(r.start), hi = Date.parse(r.endExclusive);
+    return new Set(r.assignments.map(row => row.id)).size === r.assignments.length &&
+      r.assignments.every(row => tickets.has(row.ticket) && Date.parse(row.at) < hi &&
+        (row.carried ? row.action === "take" && Date.parse(row.at) < lo : Date.parse(row.at) >= lo));
+  })()) &&
   (!r.timing || (() => {
     const removed = new Set(r.closedForRelink ?? []);
     const opened = new Set(r.sources.opened.filter(id=>!removed.has(id)));
@@ -609,6 +652,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           <p className="text-sm text-emerald-100/80">
             Mở từng mục để xem mã phiếu hoặc mã yêu cầu gửi tin.
           </p>
+          <AssignmentHistory key={"assignments-" + report.revision} rows={report.assignments} zone={report.timezone} />
           {keys.map((k) => (
             <details key={k} className="border-t border-white/10">
               <summary className="cursor-pointer py-3">
