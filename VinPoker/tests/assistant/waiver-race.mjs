@@ -22,13 +22,41 @@ export async function waiverRace({sql,env,password}) {
       SET LOCAL ROLE service_role;
       SELECT coalesce(public.assistant_register_confirm('${club}',111,${peer},'${quote}')->>'total','declined');`;
   };
-  for (const commit of [false,true]) {
+  const tour=sql("SELECT id FROM public.tournaments");
+  const sent="ceil(extract(epoch FROM clock_timestamp()))::bigint";
+  const previous=sql("INSERT INTO auth.users(id) VALUES(gen_random_uuid()) RETURNING id");
+  const next=sql("INSERT INTO auth.users(id) VALUES(gen_random_uuid()) RETURNING id");
+  const binding=sql(`INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+    VALUES('${club}','${previous}',111,83,now()-interval '20 seconds') RETURNING id`);
+  assert.equal(sql(`SET ROLE service_role;
+    SELECT public.assistant_register_quote('${club}',111,83,'${tour}',83,${sent})->>'total'`),"105000");
+  const relink = `BEGIN;
+    DO $pair$
+    DECLARE challenge uuid; proof uuid;
+    BEGIN
+      SET LOCAL request.jwt.claim.sub='${previous}';
+      SET LOCAL ROLE authenticated;
+      IF public.assistant_unlink('${club}','${binding}') IS NOT TRUE THEN RAISE EXCEPTION 'unlink'; END IF;
+      SET LOCAL request.jwt.claim.sub='${next}';
+      challenge:=public.assistant_link_start('${club}');
+      RESET ROLE;
+      SET LOCAL ROLE service_role;
+      proof:=public.assistant_pair('${club}',111,83,challenge);
+      RESET ROLE;
+      SET LOCAL ROLE authenticated;
+      IF public.assistant_link_confirm('${club}',proof) IS NULL THEN RAISE EXCEPTION 'relink'; END IF;
+      RESET ROLE;
+    END $pair$;
+    SELECT 'paired';`;
+  for (const action of ["undo-link","change-link","undo-waiver","take-waiver"]) {
+    const switching=action.endsWith("link");
+    const commit=!action.startsWith("undo");
     const first=open("waiver_first"), second=open("waiver_second");
     try {
-      first.child.stdin.write(command(81)+"\n");
+      first.child.stdin.write((switching?relink:command(81))+"\n");
       for(let i=0;i<200 && !first.read();i++) await delay(25);
-      assert.equal(first.read(),"105000");
-      second.child.stdin.end(command(82)+"\n"+(commit?"COMMIT":"ROLLBACK")+";\n");
+      assert.equal(first.read(),switching?"paired":"105000");
+      second.child.stdin.end(command(switching?83:82)+"\n"+(commit?"COMMIT":"ROLLBACK")+";\n");
       let blocked=false;
       for(let i=0;i<30 && !blocked;i++) {
         blocked=sql(`SELECT EXISTS(SELECT FROM pg_stat_activity a JOIN pg_stat_activity b
@@ -44,10 +72,21 @@ export async function waiverRace({sql,env,password}) {
       for(const {child} of [first,second]) if(!child.stdin.writableEnded) child.stdin.end("ROLLBACK;\n");
       await Promise.all([first.done,second.done]);
     }
+    if(switching) {
+      assert.equal(sql("SELECT actor FROM public.assistant_links WHERE chat=83 AND revoked_at IS NULL"),commit?next:previous);
+      if(commit) {
+        assert.equal(sql(command(83)+"COMMIT;"),"declined");
+        assert.equal(sql(`SET ROLE service_role;
+          SELECT public.assistant_register_quote('${club}',111,83,'${tour}',84,${sent})->>'total'`),"105000");
+        assert.equal(sql(`SELECT l.actor FROM public.assistant_registration_quotes q JOIN public.assistant_links l
+          ON l.id=q.binding WHERE q.request_id=84`),next);
+        console.log("PASS blocked confirmation after unlink rollback and account replacement");
+      }
+    }
     assert.equal(sql(`SELECT free_rake_used,(SELECT count(*) FROM public.tournament_registrations),
       (SELECT count(*) FROM public.assistant_registration_quotes WHERE registration_id IS NOT NULL),
       (SELECT count(*) FROM public.cashier_buyin_movements) FROM public.tournaments`),
-      commit?"1|1|1|0":"0|0|0|0");
+      action==="take-waiver"?"1|1|1|0":"0|0|0|0");
   }
   console.log("PASS overlapping waiver confirmations, rollback recovery and unique committed registration");
 }
