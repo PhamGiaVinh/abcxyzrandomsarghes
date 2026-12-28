@@ -65,7 +65,8 @@ if (!closed) {
   if (!text.includes("Tea") || !text.includes("Ghế 4") || rows.length !== 2) {
     throw Error("menu");
   }
-  const joint = Deno.args[1] === "--bundle";
+  const cancel = Deno.args[1] === "--cancel";
+  const joint = cancel || Deno.args[1] === "--bundle";
   function click(i: number, j: number) {
     return {
       callback_query: {
@@ -74,7 +75,7 @@ if (!closed) {
         data: rows[i][j].callback_data,
         message: {
           ...message,
-          message_id: joint ? 21 : 10,
+          message_id: cancel ? 19 : joint ? 21 : 10,
           text,
           from: { id: 111, is_bot: true },
           reply_markup: { inline_keyboard: rows },
@@ -98,6 +99,31 @@ if (!closed) {
       throw Error("missing bundle");
     }
     const accept = click(0, 0), id = accept.callback_query.data.slice(7);
+    if (cancel) {
+      await send(31, {
+        message: { ...message, message_id: 23, text: "/bundle " + id },
+      });
+      const decline = click(1, 0);
+      await send(32, decline);
+      if (!text.includes("Đã hủy báo giá")) throw Error("cancel");
+      await send(33, accept);
+      if (!text.includes("Đã hủy báo giá")) throw Error("stale accept");
+      await send(34, confirm);
+      if (text !== "/bundle " + id) throw Error("old food confirmation");
+      for (
+        const lookup of ["/bundle " + id, "/food " + quote, "/journey " + id]
+      ) {
+        text = "";
+        await send(35 + lookup.length, {
+          message: { ...message, message_id: 30 + lookup.length, text: lookup },
+        });
+        if (!text.includes("Đã hủy báo giá")) {
+          throw Error("cancelled lookup " + lookup.split(" ")[0]);
+        }
+      }
+      console.log(id);
+      Deno.exit(0);
+    }
     await send(31, confirm);
     if (text !== "/bundle " + id) {
       throw Error("standalone food accepted after grouping");

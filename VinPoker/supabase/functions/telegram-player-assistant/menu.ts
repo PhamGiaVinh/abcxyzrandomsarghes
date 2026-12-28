@@ -406,6 +406,16 @@ export function foodStatus(
   v: Record<string, unknown> | null,
   code: keyof typeof states,
 ) {
+  if (v?.status === "quote_cancelled") {
+    return {
+      vi: "Đã hủy báo giá. Chưa tạo đơn món.",
+      en: "Quote cancelled. No food order placed.",
+      ja: "見積もりを取り消しました。料理の注文はありません。",
+      ko: "견적이 취소되었습니다. 음식 주문이 접수되지 않았습니다.",
+      th: "ยกเลิกใบเสนอราคาแล้ว ยังไม่ได้สั่งอาหาร",
+      "zh-CN": "报价已取消，未下餐饮订单。",
+    }[code];
+  }
   const i = [
     "pending",
     "paid",

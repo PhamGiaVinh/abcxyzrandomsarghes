@@ -133,9 +133,12 @@ export async function httpFixture(
       if(!/^[a-f0-9-]{36}$/.test(id))throw Error("food quote");
       const row=sql("SELECT q.id, o.subtotal_vnd, o.guest_seat, o.status FROM public.assistant_fnb_quotes q JOIN public.fnb_orders o ON o.id=q.order_id;").trim();
       if(row!==id+"|40000|4|pending")throw Error("receipt mismatch");
+      const cancelled=check(food,"--cancel");
+      if(sql("SELECT b.journey,b.result->>'status',i.reserved FROM public.assistant_bundles b CROSS JOIN public.assistant_inventory i;").trim()!==cancelled+"|CANCELLED|0") throw Error("cancelled bundle");
+      sql("SELECT public.assistant_journey_quote(club_id,111,81,100,floor(extract(epoch FROM statement_timestamp()))::bigint,ARRAY[id]) FROM public.assistant_inventory;");
       const journeyId=check(food,"--bundle");
       if(!/^[a-f0-9-]{36}$/.test(journeyId))throw Error("invalid journey ID");
-      if(sql("SELECT b.journey,b.result->>'status',i.reserved FROM public.assistant_bundles b CROSS JOIN public.assistant_inventory i;").trim()!==journeyId+"|CONFIRMED|1") throw Error("bundle state");
+      if(sql("SELECT b.journey,b.result->>'status',i.reserved FROM public.assistant_bundles b CROSS JOIN public.assistant_inventory i WHERE b.result->>'status'='CONFIRMED';").trim()!==journeyId+"|CONFIRMED|1") throw Error("bundle state");
       sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL;");
       check("--closed",id);
       const safe=sql("SET ROLE service_role; SELECT (r#>>'{result,status}')='CONFIRMED' AND NOT ((r#>'{preview,food}') ?| ARRAY['seatNumber','tableNumber']) FROM public.assistant_bundle_status('92000000-0000-4000-8000-000000000001',111,81,'"+journeyId+"') r;").trim();

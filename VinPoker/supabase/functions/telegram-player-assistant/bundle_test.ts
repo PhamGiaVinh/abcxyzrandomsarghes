@@ -80,6 +80,11 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if (path.endsWith("bundle_status")) {
       return Promise.resolve(Response.json({ preview, result }));
     }
+    if (path.endsWith("bundle_cancel")) {
+      writes++;
+      result = { id, status: "CANCELLED" };
+      return Promise.resolve(Response.json(result));
+    }
     if (!path.endsWith("bundle_confirm")) throw Error("route");
     writes++;
     result = {
@@ -136,7 +141,17 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   await send({
     callback_query: { ...cb, message: { ...cb.message, text: "changed" } },
   });
+  const decline = {
+    ...cb,
+    data: cb.message.reply_markup.inline_keyboard[1][0].callback_data,
+  };
+  if (decline.data !== "bun_no:" + id) throw Error("cancel target");
+  await send({
+    callback_query: { ...decline, message: { ...cb.message, text: "changed" } },
+  });
+  await send({ callback_query: { ...decline, from: { ...from, id: 82 } } });
   enabled = false;
+  await send({ callback_query: decline });
   await send({ callback_query: cb });
   enabled = true;
   await send({ callback_query: { ...cb, from: { ...from, id: 82 } } });
@@ -148,4 +163,15 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     Number(writes) !== 1 || !text.includes("/ticket REENTRY-12345678") ||
     !text.includes("F&B · Cần nhân viên") || !text.includes(room.id)
   ) throw Error("result");
+  await send({ callback_query: decline });
+  if (Number(writes) !== 1 || !text.includes("REENTRY-12345678")) {
+    throw Error("partial reversed");
+  }
+  result = null;
+  await send({ callback_query: decline });
+  await send({ callback_query: cb });
+  if (
+    Number(writes) !== 2 || !text.includes("/bundle " + id) ||
+    text.includes("REENTRY-12345678")
+  ) throw Error("stale callback");
 });

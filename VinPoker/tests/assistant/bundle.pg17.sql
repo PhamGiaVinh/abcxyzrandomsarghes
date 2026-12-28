@@ -5,6 +5,7 @@
 \i supabase/migrations/20270129000036_assistant_bundle_food_validation.sql
 \i supabase/migrations/20270129000037_assistant_bundle_registration_conflict.sql
 \i supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql
+\i supabase/migrations/20270129000044_assistant_bundle_cancel.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -46,6 +47,8 @@ BEGIN
  UPDATE public.assistant_inventory SET capacity=0 WHERE id=slot1;
  SET LOCAL ROLE service_role;
  res:=public.assistant_bundle_confirm(a,111,81,jid);
+ IF public.assistant_bundle_cancel(a,111,81,jid) IS DISTINCT FROM res
+ OR public.assistant_bundle_cancel(a,111,82,jid) IS NOT NULL THEN RAISE EXCEPTION 'cancel after partial'; END IF;
  IF public.assistant_bundle_status(a,111,81,jid)->'result' IS DISTINCT FROM res THEN RAISE EXCEPTION 'receipt read'; END IF;
  IF res->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR res#>>'{registration,status}' IS DISTINCT FROM 'pending'
  OR res#>>'{services,confirmed_total}' IS DISTINCT FROM '500'

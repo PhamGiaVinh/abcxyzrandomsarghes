@@ -462,3 +462,14 @@ yLjpfE rechecked the shared concurrency helper with the isolated journey
 fixture through migration 42. Deno booking, bundle, menu and registration
 tests 8/8. Synthetic guest writer and function-only reentry fixture remain.
 No production catalog verification, real Telegram or live transaction.
+
+VP-AI-05 / pending bundle cancellation from c88b5a399. Migration 20270129000044.
+Local PG17 --reentry vp-ai-00-qnHdqT observed cancel holding the journey
+lock while confirm waited. Stale registration and room actions could not
+write. A partially confirmed bundle returned its original receipt.
+--food-http vp-ai-00-MwtqrQ checked /bundle recovery buttons, cancellation,
+old confirmations, /food and /journey status, zero reserved and immediate
+replacement quote/confirmation. OUL6n7 lacked migration 26 in this fixture.
+Evidence under D:/wt/vp-ai-deno-cache. Intercepted Telegram, synthetic guest
+writer and isolated Cashier reentry function. Deno bundle/menu tests 4/4.
+No refund, post-confirmation cancellation, real messaging or production DDL.

@@ -209,6 +209,16 @@ try {
       if(preview.read().id!==journey||stale.read().status!=="BUNDLED"||stale.read().id!==journey||
         sql(`SELECT registration_id IS NULL FROM public.assistant_registration_quotes WHERE id='${registration}';`).trim()!=="t")
         throw Error("concurrent standalone registration");
+      const [cancel,late]=await overlap(
+        `SET ROLE service_role; SELECT public.assistant_bundle_cancel('${club}',111,81,'${journey}');`,
+        `SET ROLE service_role; SELECT public.assistant_bundle_confirm('${club}',111,81,'${journey}');`
+      );
+      if(cancel.read().status!=="CANCELLED" || JSON.stringify(cancel.read())!==JSON.stringify(late.read()) ||
+        sql(`SELECT public.assistant_register_confirm('${club}',111,81,'${registration}')->>'status',
+          public.assistant_journey_confirm('${club}',111,81,'${journey}')->>'status',
+          (SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id='${club}');`).trim()!=="BUNDLED|CANCELLED|0")
+        throw Error("cancelled bundle replay");
+      console.log("PASS cancellation blocked simultaneous bundle confirm and stale standalone callbacks");
       console.log("PASS standalone confirmation waited for bundle assembly and did not register");
     }
     const confirm = "public.assistant_register_confirm('" + club + "',111,81,'" + quote + "')";

@@ -186,6 +186,7 @@ type Outcome = {
 function resultText(v: Offer, result: Outcome, code: string) {
   const w = words[language(code)];
   if (result?.id !== v.id) throw Error("id");
+  if (result.status === "CANCELLED") return receipt(result, v.id, code)[0];
   if (result.status === "EXPIRED") return w[5];
   const lines = receipt(result.services, v.id, code);
   if (lines.length < 2 && result.services?.status !== "EXPIRED") {
@@ -253,6 +254,9 @@ export function bindBundle(
         text = state.result
           ? resultText(state.preview, state.result, code)
           : summary(state.preview, code);
+        if (!state.result && allowed(state.preview, flags)) {
+          button = "bundle:" + arg;
+        }
       } else if (
         !extra.length &&
         /^(register|reentry|food|register\+food|reentry\+food)$/.test(arg)
@@ -285,13 +289,19 @@ export function bindBundle(
     await ctx.reply(text, {
       protect_content: true,
       reply_markup: button
-        ? { inline_keyboard: [[{ text: w[1], callback_data: button }]] }
+        ? {
+          inline_keyboard: [[{ text: w[1], callback_data: button }], [{
+            text: copy[language(code)][6],
+            callback_data: "bun_no:" + button.slice(7),
+          }]],
+        }
         : undefined,
     });
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
-    if (!q.data.startsWith("bundle:")) return next();
+    const cancel = q.data.startsWith("bun_no:");
+    if (!cancel && !q.data.startsWith("bundle:")) return next();
     const id = q.data.slice(7);
     if (
       !available(flags) || !uuid.test(id) || !m || m.chat.type !== "private" ||
@@ -312,7 +322,8 @@ export function bindBundle(
       if (!state.result && summary(state.preview, code) !== m.text) {
         throw Error();
       }
-      const outcome = state.result ?? await rpc("confirm", m.chat.id, args);
+      const outcome = state.result ??
+        await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
       text = resultText(state.preview, outcome, code);
     } catch {
       await ctx.reply(words[language(code)][2] + "\n/bundle " + id, {
