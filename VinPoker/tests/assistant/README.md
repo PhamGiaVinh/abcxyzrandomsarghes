@@ -1513,3 +1513,7 @@ localHttp and customerMain typechecks passed. Isolated PG17/PostgREST --http
 vp-ai-00-idAPEX delivered both schedule and seat questions once despite duplicate
 updates. No automated reply while assigned. One accepted staff reply with
 concurrent dispatch and replay. Synthetic Telegram only, no production change.
+
+### VP-AI-04 / 02 — Private ticket routing
+Revision introducing this entry, parent 204d90d16. Regression reproduced for incomplete references, ambiguous receipts and public reentry questions. Tested examples of malformed codes return guidance without lookup or forwarding. Assigned staff still receive ordinary schedule and seat questions once.
+Deno 2.8.0 frozen check localHttp.ts + customerMain.ts and 28 tests (ticket, webhook, customerMain, serverWebhook) passed. Isolated run-local.mjs --http passed with PostgreSQL 17, PostgREST and simulated Telegram, evidence D:/wt/vp-ai-deno-cache/vp-ai-00-iLAiPF. No live channel, production or UAT claim.

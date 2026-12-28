@@ -173,7 +173,17 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       if (await worker.dispatchOne() !== "empty" || sent.length) {
         throw Error("bot spoke during assignment");
       }
-      console.log("PASS assigned inbound, retry and silent AI");
+      body.message.text = "Tôi ngồi ghế nào? VINREG12345";
+      body.update_id = 9;
+      body.message.message_id = 34;
+      const guidance = await webhook(new Request(endpoint, {
+        method: "POST", headers: incoming.headers, body: JSON.stringify(body),
+      }));
+      if (!guidance.ok || Number(sent.length) !== 1 || !sent[0].includes("/ticket") ||
+          sent[0].includes("12345") || await worker.dispatchOne() !== "empty") {
+        throw Error("partial ticket entered staff or public routing");
+      }
+      console.log("PASS assigned inbound, retry and private ticket guidance");
       continue;
     }
     if (

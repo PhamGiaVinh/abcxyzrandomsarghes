@@ -1,3 +1,11 @@
+import { containsTicketMaterial } from "./ticket.ts";
+
+Deno.test("public reentry questions remain eligible for support", () => {
+  for (const question of ["Reentry 2 times?", "Reentry 2026", "Re-entry fees?"]) {
+    if (containsTicketMaterial(question)) throw Error("public question blocked");
+  }
+});
+
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
 Deno.test("private ticket uses server evidence only", async () => {
@@ -135,9 +143,19 @@ Deno.test("private ticket uses server evidence only", async () => {
     { ...receipt, has_protected_content: false },
     { ...receipt, message_id: 9999 },
     { ...receipt, text: receipt.text + "\n/ticket REENTRY-12345678" },
+    { ...receipt, text: receipt.text + "\nREENTRY-123" },
     { ...receipt, text: "VINREG12345678" },
   ]) {
     if (await ask(parent) !== ticketText("vi", undefined)) throw Error("ambiguous ticket");
+  }
+  for (const malformed of [
+    "Tôi ngồi bàn nào? VINREG12345", "REENTRY-1234", "vinreg 12345678",
+    "VINREG12 345678", "REENTRY–1234567", "ＶＩＮＲＥＧ１２３４",
+    "VIN\u200bREG12345678", "VINREG12345678Check my seat",
+  ]) {
+    if (await ask(receipt, malformed) !== ticketText("vi", undefined)) {
+      throw Error("malformed code should not fall back to the parent ticket");
+    }
   }
   if (Number(calls) !== 10) throw Error("unexpected lookup");
   for (const question of ["Tôi ngồi bàn nào?", "Have I paid?", "我的座位在哪里？",

@@ -19,10 +19,16 @@ const statusQuestions = [
   /^(?:ที่นั่งของฉันอยู่ที่ไหน|ฉันนั่งโต๊ะไหน|ชำระเงินแล้วหรือยัง|ตรวจสอบการลงทะเบียน)$/u,
 ];
 
+// Broader than lookup on purpose. Never repair or guess a private reference.
+export function containsTicketMaterial(text: string) {
+  const visible = text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  return /VIN\s*REG|REENTRY\s*[-‐‑‒–—−]|REENTRY\s+(?=[A-Z0-9]{6})(?=[A-Z0-9]*\d)[A-Z0-9]+/i.test(visible);
+}
+
 export function ticketReference(command: string) {
   const direct = /^(?:\/ticket\s+)?((?:VINREG|REENTRY-)[A-Z0-9]{8})$/i.exec(command);
   if (direct) return direct[1].toUpperCase();
-  const codes = command.match(/(?:VINREG|REENTRY-)[A-Z0-9]{8}/gi);
+  const codes = command.match(/(?<![A-Z0-9_])(?:VINREG|REENTRY-)[A-Z0-9]{8}(?![A-Z0-9_])/gi);
   if (codes?.length !== 1 || command.length > 180) return;
   if (isTicketQuestion(command.replace(codes[0], " "))) return codes[0].toUpperCase();
 }
@@ -38,10 +44,11 @@ export function isTicketQuestion(command: string) {
 // A receipt can repeat the same reference in its heading and command.
 // Never infer a ticket from a free-form mention or an ambiguous receipt.
 export function receiptReference(text: string) {
-  const refs = new Set(text.match(/(?:VINREG|REENTRY-)[A-Z0-9]{8}/gi)?.map((s) => s.toUpperCase()));
-  if (refs.size !== 1) return;
   const line = /^\/ticket ((?:VINREG|REENTRY-)[A-Z0-9]{8})$/m.exec(text);
-  return line?.[1];
+  if (!line) return;
+  const rest = text.replace(/(?:VINREG|REENTRY-)[A-Z0-9]{8}(?![A-Z0-9_])/gi,
+    (ref) => ref.toUpperCase() === line[1] ? "" : ref);
+  if (!containsTicketMaterial(rest)) return line[1];
 }
 
 const copy = {

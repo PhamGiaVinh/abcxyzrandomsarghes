@@ -1,4 +1,4 @@
-import { isTicketQuestion, receiptReference, ticketReference, ticketText } from "./ticket.ts";
+import { containsTicketMaterial, isTicketQuestion, receiptReference, ticketReference, ticketText } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -150,7 +150,7 @@ export function createCustomerWebhook(config: Config) {
       : undefined;
     if (
       receipt || /^\/ticket\b/i.test(command) ||
-      /(?:VINREG|REENTRY-)[A-Z0-9]{8}/i.test(command)
+      containsTicketMaterial(command)
     ) {
       if (config.ticketEnabled?.() !== true) return;
       const ref = receipt ?? ticketReference(command);
