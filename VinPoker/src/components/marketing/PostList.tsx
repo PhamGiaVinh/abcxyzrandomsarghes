@@ -1,3 +1,4 @@
+import { CampaignDelivery } from "./CampaignReviewDelivery";
 import { CampaignReview, CampaignReviewHistory } from "./CampaignReview";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -129,9 +130,9 @@ const ClubPosts = ({ clubId, refreshKey, onChanged }: Props) => {
   if (posts.length === 0) {
     return (
       <Card>
-        <CardContent className="flex items-center justify-between py-6 text-sm text-muted-foreground">
+        <CardContent className="flex flex-wrap items-center justify-between gap-2 py-6 text-sm text-muted-foreground">
           {t("marketing.list.empty")}
-          {clubId && <CampaignReviewHistory club={clubId} />}
+          {clubId && <><CampaignDelivery club={clubId} /><CampaignReviewHistory club={clubId} /></>}
           <Button variant="ghost" size="sm" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />{t("marketing.list.refresh")}</Button>
         </CardContent>
       </Card>
@@ -143,6 +144,7 @@ const ClubPosts = ({ clubId, refreshKey, onChanged }: Props) => {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap justify-end gap-2">
+        <CampaignDelivery club={clubId} />
         <CampaignReviewHistory club={clubId} />
         <Button variant="ghost" size="sm" onClick={load}><RefreshCw className="mr-1.5 h-4 w-4" />{t("marketing.list.refresh")}</Button>
       </div>

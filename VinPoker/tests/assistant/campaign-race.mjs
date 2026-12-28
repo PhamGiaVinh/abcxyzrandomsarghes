@@ -81,4 +81,36 @@ export async function raceCampaigns(context) {
   assert.equal(sql(claim() + attempt(true)).trim(),"false");
   assert.equal(sql("SELECT count(*) FROM public.assistant_campaign_attempts").trim(),"1");
   console.log("PASS concurrent main and follow-up reservations, no replay on lost receipt or new claim");
+  const attemptId = sql("SELECT attempt_id FROM public.assistant_campaign_attempts").trim();
+  const review = outcome => `${as(owner)} SELECT to_json(public.assistant_campaign_review_delivery(${club},
+    '${attemptId}','${outcome}','TEST-123'));`;
+  const list = history => JSON.parse(sql(`${as(owner)} SELECT public.assistant_campaign_delivery_list(${club},${history});`));
+  assert.equal(list(false).items[0].ready,false);
+  assert.equal(sql(review("partial")).trim(),"false");
+  sql(`UPDATE public.assistant_campaign_attempts SET attempted_at=now()-interval '10 minutes';
+    UPDATE public.assistant_campaign_attempts SET followup_at=now()-interval '8 minutes';`);
+  assert.equal(list(false).items[0].ready,false);
+  sql(`UPDATE public.assistant_campaign_attempts SET attempted_at=now();
+    UPDATE public.assistant_campaign_attempts SET followup_at=now()-interval '8 minutes';
+    UPDATE public.assistant_campaign_attempts SET attempted_at=now()-interval '10 minutes';`);
+  assert.equal(list(false).items[0].ready,true);
+  const [left,right] = await overlap(review("partial"),review("absent"));
+  assert.equal(left.read(),true);
+  assert.equal(right.read(),false);
+  assert.equal(sql(review("partial")).trim(),"true");
+  assert.equal(list(false).items.length,0);
+  assert.equal(list(true).items[0].outcome,"partial");
+  sql(`INSERT INTO public.post_channel_status(post_id,channel,club_id,status,sent_at,external_message_id)
+    VALUES('${id}','telegram',${club},'sent',now(),'late-receipt');`);
+  const late = list(true).items[0];
+  assert.equal(late.receipt,"late-receipt");
+  assert.equal(late.outcome,"partial");
+  assert.equal(sql(claim()+attempt(false)).trim(),"false");
+  sql(`${as(manager)} DO $$ BEGIN
+    BEGIN PERFORM public.assistant_campaign_delivery_list(${club},true);
+    RAISE EXCEPTION 'foreign history'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN PERFORM public.assistant_campaign_review_delivery(${club},'${attemptId}','partial','TEST-123');
+    RAISE EXCEPTION 'foreign review'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    END $$;`);
+  console.log("PASS owner reconciliation grace period, concurrent conflict, replay, late receipt and restricted staff");
 }

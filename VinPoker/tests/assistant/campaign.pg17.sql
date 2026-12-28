@@ -192,3 +192,5 @@ END $$;
 SELECT 'PASS scoped delegation, no self-approval, stale revoke, membership removal, owner transfer and live dispatch authority';
 CREATE TABLE public.post_channel_status(post_id uuid,channel text,status text,sent_at timestamptz,external_message_id text);
 \i supabase/migrations/20270129000060_assistant_campaign_attempts.sql
+ALTER TABLE public.post_channel_status ADD COLUMN club_id uuid;
+\i supabase/migrations/20270129000061_assistant_campaign_reconciliation.sql
