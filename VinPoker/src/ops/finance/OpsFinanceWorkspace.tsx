@@ -8,7 +8,6 @@ import {
 } from "@/ops/finance/financeReadAdapter";
 import { FinanceWorkspaceView } from "@/ops/finance/FinanceWorkspaceView";
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
-import { OPS_CASHIER_MUTATIONS_ENABLED } from "@/ops/opsMutations";
 import CashierCashflowPanel from "./CashierCashflowPanel";
 import TourRevenuePanel from "./TourRevenuePanel";
 import { startLiveReportRefresh } from "@/lib/liveReportRefresh";
@@ -70,7 +69,7 @@ export default function OpsFinanceWorkspace() {
     />
     {clubId && !capabilities.loading && !capabilities.scopeError && <TourRevenuePanel key={clubId} clubId={clubId} />}
     {clubId && !capabilities.loading && !capabilities.scopeError && state.clubId === clubId && state.summary
-      && OPS_CASHIER_MUTATIONS_ENABLED && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
+      && <CashierCashflowPanel key={`${clubId}:${range.from}:${range.to}`} clubId={clubId} range={range} />}
   </>);
 }
 
