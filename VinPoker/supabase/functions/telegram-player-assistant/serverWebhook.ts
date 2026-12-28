@@ -1,24 +1,33 @@
+import { bindRegistration } from "./registration.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createCustomerWebhook } from "./webhook.ts";
 import { tournamentReader } from "./tournamentReader.ts";
 
 // Only bind to an authenticated, fixed-origin server transport.
 export function createServerWebhook(
-  config: Omit<
-    Parameters<typeof createCustomerWebhook>[0],
-    | "loadArticles"
-    | "readSchedule"
-    | "enqueueOnce"
-    | "readContext"
-    | "readPending"
-    | "decideSupport"
-    | "routeInbound"
-    | "pair"
-    | "feedback"
-    | "ticket"
-  >,
+  config:
+    & Omit<
+      Parameters<typeof createCustomerWebhook>[0],
+      | "loadArticles"
+      | "readSchedule"
+      | "enqueueOnce"
+      | "readContext"
+      | "readPending"
+      | "decideSupport"
+      | "routeInbound"
+      | "pair"
+      | "feedback"
+      | "ticket"
+    >
+    & { registrationEnabled?: () => boolean },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
+  bindRegistration(
+    config.bot,
+    config.clubId,
+    config.registrationEnabled ?? (() => false),
+    request,
+  );
   return createCustomerWebhook({
     ...config,
     enqueueOnce:

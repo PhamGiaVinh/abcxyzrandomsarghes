@@ -1,0 +1,197 @@
+import type { Bot } from "grammy";
+import { language } from "./publicKnowledge.ts";
+
+const copy = {
+  vi: [
+    "Đăng ký lần đầu",
+    "Phí CLB",
+    "Phí dịch vụ",
+    "Tổng",
+    "Hết hạn",
+    "Xác nhận đăng ký",
+    "Chưa giữ ghế. Chưa thu tiền.",
+    "Không thể xác nhận. Kiểm tra liên kết và yêu cầu báo giá mới.",
+    "Mã đăng ký",
+    "Kiểm tra thanh toán và ghế bằng",
+  ],
+  en: [
+    "Initial registration",
+    "Club fee",
+    "Service fee",
+    "Total",
+    "Expires",
+    "Confirm registration",
+    "No seat held or payment taken.",
+    "Unable to confirm. Check your link and request a new quote.",
+    "Registration code",
+    "Check payment and seat with",
+  ],
+  ja: [
+    "初回登録",
+    "クラブ料金",
+    "サービス料",
+    "合計",
+    "有効期限",
+    "登録を確定",
+    "席の確保・決済はまだです。",
+    "連携を確認し、見積もりを再取得してください。",
+    "登録番号",
+    "支払いと座席の確認",
+  ],
+  ko: [
+    "최초 등록",
+    "클럽 수수료",
+    "서비스 수수료",
+    "합계",
+    "만료",
+    "등록 확인",
+    "좌석 확보 및 결제 전입니다.",
+    "연결을 확인하고 새 견적을 요청하세요.",
+    "등록 번호",
+    "결제 및 좌석 확인",
+  ],
+  th: [
+    "ลงทะเบียนครั้งแรก",
+    "ค่าคลับ",
+    "ค่าบริการ",
+    "รวม",
+    "หมดอายุ",
+    "ยืนยันลงทะเบียน",
+    "ยังไม่กันที่นั่งหรือเก็บเงิน",
+    "โปรดตรวจสอบบัญชีที่เชื่อมและขอราคาใหม่",
+    "รหัสลงทะเบียน",
+    "ตรวจสอบการชำระเงินและที่นั่งด้วย",
+  ],
+  "zh-CN": [
+    "首次报名",
+    "俱乐部费用",
+    "服务费",
+    "合计",
+    "有效期至",
+    "确认报名",
+    "尚未留座或收款。",
+    "请检查账号绑定并重新获取报价。",
+    "报名编号",
+    "查询付款和座位",
+  ],
+};
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const amount = (v: unknown) => typeof v === "string" && /^\d{1,19}$/.test(v);
+function date(ms: number) {
+  return new Date(ms).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+}
+
+export function bindRegistration(
+  bot: Bot,
+  club: string,
+  enabled: () => boolean,
+  request: (path: string, init: RequestInit) => Promise<Response>,
+) {
+  async function rpc(
+    op: "quote" | "confirm",
+    chat: number,
+    args: Record<string, unknown>,
+  ) {
+    if (enabled() !== true) return null;
+    const r = await request("/rest/v1/rpc/assistant_register_" + op, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_club: club,
+        p_chat: chat,
+        p_bot: bot.botInfo.id,
+        ...args,
+      }),
+    });
+    if (!r.ok) throw Error("registration unavailable");
+    return r.json();
+  }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message;
+    if (!/^\/register\b/i.test(m.text.trim())) return next();
+    if (
+      m.chat.type !== "private" || m.from.id !== m.chat.id ||
+      m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 ||
+      !Number.isSafeInteger(m.message_id) || m.message_id <= 0 ||
+      !Number.isSafeInteger(m.date)
+    ) return;
+    const c = copy[language(m.from.language_code || "vi")];
+    const tour = m.text.trim().split(/\s+/);
+    const q = tour.length === 2 && tour[0] === "/register" && uuid.test(tour[1])
+      ? await rpc("quote", m.chat.id, {
+        p_tour: tour[1],
+        p_request: m.message_id,
+        p_sent: m.date,
+      })
+      : null;
+    if (
+      !q || typeof q.id !== "string" || !uuid.test(q.id) ||
+      typeof q.name !== "string" || !q.name.trim() || q.name.length > 200 ||
+      !Number.isFinite(q.start) || !Number.isFinite(Date.parse(q.expires)) ||
+      ![q.buyIn, q.rake, q.fee, q.total].every(amount) ||
+      BigInt(q.total) <= 0n ||
+      BigInt(q.buyIn) + BigInt(q.rake) + BigInt(q.fee) !== BigInt(q.total)
+    ) {
+      await ctx.reply(c[7], { protect_content: true });
+      return;
+    }
+    const money = (v: string) => BigInt(v).toLocaleString("en-US") + " VND";
+    const text = [
+      c[0] + " · " + q.name.replace(/[\r\n]/g, " "),
+      date(q.start * 1000),
+      "Buy-in · " + money(q.buyIn),
+      c[1] + " · " + money(q.rake),
+      c[2] + " · " + money(q.fee),
+      c[3] + " · " + money(q.total),
+      c[4] + " · " + date(Date.parse(q.expires)),
+      c[6],
+    ].join("\n");
+    await ctx.reply(text, {
+      protect_content: true,
+      link_preview_options: { is_disabled: true },
+      reply_markup: {
+        inline_keyboard: [[{
+          text: c[5],
+          callback_data: "vp_confirm:" + q.id,
+        }]],
+      },
+    });
+  });
+  bot.on("callback_query:data", async (ctx, next) => {
+    const q = ctx.callbackQuery, m = q.message;
+    if (!q.data.startsWith("vp_confirm:")) return next();
+    const id = q.data.slice(11);
+    if (
+      !uuid.test(id) || !m || m.chat.type !== "private" ||
+      m.from?.id !== bot.botInfo.id || q.from.is_bot !== false ||
+      m.chat.id !== q.from.id ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 ||
+      !Number.isSafeInteger(m.message_id) || m.message_id <= 0 ||
+      !m.reply_markup?.inline_keyboard.some((row) =>
+        row.some((b) => "callback_data" in b && b.callback_data === q.data)
+      )
+    ) return;
+    if (enabled() !== true) {
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      return;
+    }
+    const c = copy[language(q.from.language_code || "vi")];
+    const r = await rpc("confirm", m.chat.id, { p_quote: id });
+    const text = r && /^VINREG[A-Z0-9]{8}$/.test(r.reference) &&
+        ["pending", "confirmed"].includes(r.status)
+      ? c[8] + " · " + r.reference + "\n" + c[9] + "\n/ticket " + r.reference
+      : c[7];
+    await ctx.answerCallbackQuery().catch(() => undefined);
+    try {
+      await ctx.editMessageText(text, {
+        reply_markup: { inline_keyboard: [] },
+      });
+    } catch (e) {
+      if (
+        !(e instanceof Error && e.message.includes("message is not modified"))
+      ) throw Error("receipt unavailable");
+    }
+  });
+}

@@ -217,3 +217,13 @@ The server limits eligibility to the prior business day from 07:00 club
 time. A missed day needs manual review. Stop the process to disable sending.
 Inspect sending and unknown receipts before any recovery. Never retry an
 ambiguous send automatically.
+
+### Initial registration in a private customer chat
+
+The runtime requires an explicit registrationEnabled callback. It defaults
+to off. For isolated tests run node tests/assistant/run-local.mjs --register-http
+with the --http dependencies. The test sends /register followed by a synthetic
+tournament UUID, presses the returned button twice concurrently and checks
+that both edits report the single committed Cashier reference. The grammY
+transport is intercepted. Prices are shown in VND and times in UTC. No
+payment or seat is promised. Re-entry requires a separate operation.

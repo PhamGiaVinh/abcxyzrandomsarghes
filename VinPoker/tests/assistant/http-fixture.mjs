@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false },
+  { root, password, port, sql, owner: ownerMode = false, registration },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -54,15 +54,24 @@ export async function httpFixture(
     for (let i = 0; i < 80; i++) {
       if (server.exitCode !== null) throw Error("PostgREST stopped");
       try {
-        const r = await fetch("http://127.0.0.1:56484/rpc/assistant_read_faq", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            p_club: "92000000-0000-4000-8000-000000000001",
-          }),
-          redirect: "error",
-          signal: AbortSignal.timeout(500),
-        });
+        const r = await fetch(
+          "http://127.0.0.1:56484/rpc/" +
+            (registration
+              ? "assistant_register_confirm"
+              : "assistant_read_faq"),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...(registration
+                ? { p_chat: 81, p_bot: 12, p_quote: registration }
+                : {}),
+              p_club: "92000000-0000-4000-8000-000000000001",
+            }),
+            redirect: "error",
+            signal: AbortSignal.timeout(500),
+          },
+        );
         await r.text();
         if (r.status === 401 || r.status === 403) {
           ready = true;
@@ -82,7 +91,11 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        ownerMode ? "localOwnerHttp.ts" : "localHttp.ts",
+        registration
+          ? "localRegistration.ts"
+          : ownerMode
+          ? "localOwnerHttp.ts"
+          : "localHttp.ts",
         ...args,
       ], {
         cwd: join(root, "supabase/functions/telegram-player-assistant"),
@@ -95,6 +108,27 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if (registration) {
+      const result = runWebhook(registration);
+      if (result.status !== 0) {
+        throw Error(
+          (result.stderr || "registration failed").replaceAll(
+            token,
+            "[hidden]",
+          ),
+        );
+      }
+      const ref = sql(
+        "SELECT reference_code FROM public.tournament_registrations WHERE player_id='91000000-0000-4000-8000-000000000001' AND club_id='92000000-0000-4000-8000-000000000002';",
+      ).trim();
+      if (!/^VINREG[A-F0-9]{8}$/.test(ref) || result.stdout.trim() !== ref) {
+        throw Error("registration receipt mismatch");
+      }
+      console.log(
+        "PASS concurrent private Telegram confirmation and Cashier receipt",
+      );
+      return;
+    }
     if (ownerMode) {
       const result = runWebhook();
       if (result.status !== 0) {

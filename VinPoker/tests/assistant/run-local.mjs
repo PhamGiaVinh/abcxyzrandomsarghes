@@ -174,6 +174,11 @@ try {
     if(sql("SET ROLE service_role; SELECT "+confirm+"->>'reference';").trim()!==reference||
       sql("SELECT count(*),max(t.free_rake_used) FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id WHERE t.club_id='"+club+"' AND r.used_free_rake;").trim()!=="2|2")
       throw Error("race conservation");
+    if(process.argv[2]==="--register-http"){
+      const registration=sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute'); SELECT id FROM public.tournaments WHERE club_id='92000000-0000-4000-8000-000000000002';").trim();
+      const {httpFixture}=await import("./http-fixture.mjs");
+      await httpFixture({root,password,port,sql,registration});
+    }
     console.log("PASS concurrent confirm, retry and one additional free-rake slot");
   }
 } finally {
