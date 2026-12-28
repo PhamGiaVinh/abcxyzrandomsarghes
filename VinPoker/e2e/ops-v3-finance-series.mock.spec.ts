@@ -64,6 +64,16 @@ async function installMockOpsSession(page: Page, requests: string[], malformedFi
     if (path.endsWith("/rpc/get_my_ops_capability_scope")) return json(operatorScope);
     if (path.endsWith("/rpc/get_my_ops_global_capability")) return json([{ is_super_admin: false }]);
     if (path.endsWith("/clubs")) return json([{ id: clubId, name: "CODEX CONTROL TEST CLUB" }]);
+    if (path.endsWith("/rpc/cashier_cashflow_range_v1")) {
+      const body = request.postDataJSON();
+      expect(body).toEqual({ p_club_id: clubId, p_from: expect.any(String), p_to: expect.any(String) });
+      return json({
+        ok: true, club_id: clubId, from: body.p_from, to: body.p_to,
+        cash_flow: { cash_in: 0, cash_out: 0, bank_in: 0, bank_out: 0, unallocated_bank: 0 },
+        unmatched_verified_bank: 0, closed_shift_variance: 12345, drawer_adjustments: 0,
+        entry_allocation: { prize_delta: 0, fees_delta: 0, unclassified_entries: 0 },
+      });
+    }
     if (path.endsWith("/rpc/get_club_finance_summary")) {
       if (malformedFinance) return json({ revenue: { total: 0 } });
       return json({
@@ -117,10 +127,12 @@ test("Finance renders only the server summary and stays responsive", async ({ pa
 
   await expect(page.getByRole("heading", { name: "Tài chính & Đối soát" })).toBeVisible();
   await expect(page.getByText("1.000.000 ₫")).toBeVisible();
+  await expect(page.getByText("Chênh lệch két đã chốt").locator("..").locator("strong")).toHaveText("12.345 VND");
   await expect(page.getByText(/không hiển thị số 0 giả/u)).toBeVisible();
   await expect(page.locator('[data-ops-action="finance.refresh"]')).toBeVisible();
   await expectResponsive(page);
   expect([...new Set(requests.filter((request) => /^POST /u.test(request)))].sort()).toEqual([
+    "POST /rest/v1/rpc/cashier_cashflow_range_v1",
     "POST /rest/v1/rpc/get_club_finance_summary",
     "POST /rest/v1/rpc/get_owner_tour_rake_live_v1",
     "POST /rest/v1/rpc/get_my_ops_capability_scope",
