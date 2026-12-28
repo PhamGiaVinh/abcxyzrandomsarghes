@@ -2,7 +2,9 @@ import { createHmac, randomBytes } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-export async function httpFixture({ root, password, port, sql }) {
+export async function httpFixture(
+  { root, password, port, sql, owner: ownerMode = false },
+) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -80,7 +82,7 @@ export async function httpFixture({ root, password, port, sql }) {
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        "localHttp.ts",
+        ownerMode ? "localOwnerHttp.ts" : "localHttp.ts",
         ...args,
       ], {
         cwd: join(root, "supabase/functions/telegram-player-assistant"),
@@ -93,6 +95,25 @@ export async function httpFixture({ root, password, port, sql }) {
         },
         encoding: "utf8",
       });
+    if (ownerMode) {
+      const result = runWebhook();
+      if (result.status !== 0) {
+        throw Error(
+          (result.stderr || "owner fixture failed").replaceAll(
+            token,
+            "[hidden]",
+          ),
+        );
+      }
+      const receipt = sql(
+        "SELECT bot,state,message_id FROM public.assistant_owner_deliveries;",
+      ).trim();
+      if (receipt !== "117|accepted|42") throw Error("owner receipt mismatch");
+      console.log(
+        "PASS private opt-in, overlapping scheduled sends, restart and stored receipt",
+      );
+      return;
+    }
     const pairing = runWebhook("--pair");
     if (pairing.status !== 0) {
       throw Error(

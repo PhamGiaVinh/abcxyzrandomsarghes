@@ -190,3 +190,30 @@ delivery, one binding, actor resolution and immediate revocation. The HTTP
 fixture adapts auth.uid() to PostgREST claims in the disposable database.
 Telegram delivery is intercepted by grammY. This does not exercise hosted
 Auth, a real Telegram account, or the browser.
+
+### Internal daily Telegram delivery
+
+Run node tests/assistant/run-local.mjs --owner-http with the same local
+dependencies as --http. The fixture invokes the scheduled callback directly
+against loopback PostgREST and isolated PG17. It recreates the service and
+races two instances, checks a single stored Telegram receipt and intercepts
+all Telegram calls. It does not run pg_cron, start a live bot or test a
+process reboot.
+
+ownerMain.ts is a separate long-running Deno process per club, with
+--unstable-cron. It needs a dedicated private bot, VP_OWNER_ENABLED=true,
+VP_OWNER_CLUB, VP_OWNER_BOT_ID, VP_CUSTOMER_BOT_ID, VP_OWNER_WEBHOOK_SECRET,
+VP_OWNER_BOT_TOKEN, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from trusted
+server configuration. Never use client variables for credentials. Restrict
+network permissions to loopback port 8091, Telegram and the approved backend.
+Expose only /telegram/owner through HTTPS. Keep customer credentials separate.
+Production activation needs CRITICAL approval. No webhook is registered by
+this entry point.
+
+After owner account linking and daily schedule opt-in, send /daily_on in
+the dedicated private chat. Use /daily_off to stop. The internal worker
+polls at minutes 1,6,...,56 after the database schedule at 0,5,...,55.
+The server limits eligibility to the prior business day from 07:00 club
+time. A missed day needs manual review. Stop the process to disable sending.
+Inspect sending and unknown receipts before any recovery. Never retry an
+ambiguous send automatically.
