@@ -1,3 +1,4 @@
+import { bindMenu } from "./menu.ts";
 import { bindBooking } from "./booking.ts";
 import { bindJourney } from "./journey.ts";
 import { bindRegistration } from "./registration.ts";
@@ -24,6 +25,7 @@ export function createServerWebhook(
     & {
       registrationEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
+      menuEnabled?: () => boolean;
       journeyEnabled?: () => boolean;
     },
   request: (path: string, init: RequestInit) => Promise<Response>,
@@ -40,6 +42,12 @@ export function createServerWebhook(
     config.reentryEnabled ?? (() => false),
     request,
     "reentry",
+  );
+  bindMenu(
+    config.bot,
+    config.clubId,
+    config.menuEnabled ?? (() => false),
+    request,
   );
   bindBooking(
     config.bot,

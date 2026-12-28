@@ -309,3 +309,12 @@ node tests/assistant/owner-ui.local.cjs passed esbuild/Chromium fixture
 390, 820, 1440 px; D:/wt/vp-ai-deno-cache/vp-owner-QUQQzW. Mock RPC,
 not physical devices or integrated web DB test. No full production build,
 flag activation, deployment or UAT.
+
+### VP-AI-05 / seat-bound F&B menu
+Base 2cb94c59e + migration 30. PG17 run-local.mjs vp-ai-00-bC4f3K
+passed Floor seat proof, moved guest denial, chat, guest enablement and
+menu field filtering alongside Cashier regression. Guest lookup and QR
+tables are synthetic contracts, not a full F&B deployment. Deno menu,
+serverWebhook and booking tests 5 passed (intercepted). /menu plus
+registration reference requires menuEnabled. No order creation yet.
+Revalidate destination, active pricing and inventory at confirmation.

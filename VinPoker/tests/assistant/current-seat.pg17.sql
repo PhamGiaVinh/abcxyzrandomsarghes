@@ -28,6 +28,16 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
 \i supabase/migrations/20270129000011_assistant_identity.sql
 \i supabase/migrations/20270129000019_assistant_registration_status.sql
 \i supabase/migrations/20270129000020_assistant_ticket.sql
+
+-- Synthetic F&B contract only. Original seat proof below uses the Floor reader.
+CREATE TABLE public.fnb_settings(club_id uuid PRIMARY KEY,guest_order_enabled boolean);
+CREATE TABLE public.fnb_table_qr_tokens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),club_id uuid,table_ref uuid,
+ token text,is_active boolean DEFAULT true,revoked_at timestamptz);
+CREATE FUNCTION public.fnb_guest_lookup(text) RETURNS jsonb LANGUAGE sql AS $$
+ SELECT jsonb_build_object('status','ok','private',$1,'items',jsonb_build_array(jsonb_build_object(
+ 'id','91000000-0000-4000-8000-000000000003','name','Tea','price_vnd',20000,'internal',true)))
+$$;
+\i supabase/migrations/20270129000030_assistant_fnb_menu.sql
 BEGIN;
 DO $$
 DECLARE
@@ -95,6 +105,9 @@ BEGIN
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'ticket_proof_missing' THEN RAISE EXCEPTION 'missing proof %',result; END IF;
   RESET ROLE;
+  INSERT INTO public.fnb_settings VALUES(club,true);
+  INSERT INTO public.fnb_table_qr_tokens(club_id,table_ref,token) VALUES(club,physical,'fixture');
+  IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'missing floor proof'; END IF;
   INSERT INTO public.seat_assignment_history(tournament_id,entry_id,player_id,to_table_id,to_table_number,
     to_seat_number,reason,draw_type,actor_user_id,metadata)
     VALUES(tour,entry,player,physical,7,4,'move','manual',owner_actor,
@@ -115,9 +128,21 @@ BEGIN
   IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'player used Floor authority'; END IF;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   RESET ROLE;
+  SET LOCAL ROLE service_role;
+  result:=public.assistant_fnb_menu(club,111,81,ref,sent);
+  IF result IS DISTINCT FROM '{"tableNumber":7,"seatNumber":4,"items":[{"id":"91000000-0000-4000-8000-000000000003","name":"Tea","price":20000}]}'::jsonb
+  OR public.assistant_fnb_menu(club,111,82,ref,sent) IS NOT NULL
+  OR public.assistant_fnb_menu(club,111,81,ref,sent-300) IS NOT NULL
+  OR has_function_privilege('service_role','public.assistant_fnb_destination(uuid,uuid,uuid)','EXECUTE')
+  THEN RAISE EXCEPTION 'menu scope'; END IF;
+  RESET ROLE;
+  UPDATE public.fnb_settings SET guest_order_enabled=false;
+  IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'guest disabled'; END IF;
+  UPDATE public.fnb_settings SET guest_order_enabled=true;
   UPDATE public.tournament_entries SET seat_id=gen_random_uuid() WHERE id=entry;
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);
   IF result->>'error' IS DISTINCT FROM 'ticket_not_current' THEN RAISE EXCEPTION 'old seat accepted'; END IF;
+  IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'moved guest'; END IF;
   UPDATE public.tournament_entries SET seat_id=seat WHERE id=entry;
   UPDATE public.table_sessions SET closed_at=now() WHERE id=session_id;
   IF public.assistant_my_registration(club,rid) IS NOT NULL THEN RAISE EXCEPTION 'owner read personal'; END IF;
