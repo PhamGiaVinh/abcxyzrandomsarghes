@@ -1640,3 +1640,6 @@ Parent d55a2508f. Ops omitted the invitation cohort before the change. Shared va
 
 ### VP-AI-07 — Trace staff handoff latency on both digest routes
 Parent de98c4849. Red regressions for absent Ops timing and duplicate take/request evidence. Shared source membership check excludes relink closures. Unique event and receipt checks follow migrations 09/10 and timing 77. OwnerSupportDay and OwnerDailyDigest.date 109 passed. After tightening missing source guard, scoped tsc and four affected cases passed. Chromium owner-restore.local.cjs passed on both routes at 390/820/1440 including opening the Ops 65-second reply receipt. Synthetic roles and RPC, no production UAT.
+
+### VP-AI-07 — Owner Telegram invitation outcome rates
+Parent 0f4189364. Two red Deno regressions before adding sent-cohort percentages for confirmed, unresolved and unanswered invitations. No percentages for an empty denominator. Frozen owner runtime and service 25/25. Disposable PG17 node tests/assistant/run-local.mjs --booking-owner-http passed (vp-ai-00-rSm4xx), including exact Telegram text 1/2 confirmed, 0/2 unresolved and 1/2 unanswered, receipt and replay checks through PostgREST. Synthetic data and intercepted Telegram, no live delivery or UAT.

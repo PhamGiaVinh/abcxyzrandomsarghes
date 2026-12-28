@@ -128,7 +128,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Chờ gửi 2 · Chờ biên nhận 1 · Chưa rõ kết quả 1 · Đã chặn 1") ||
     digest.includes("987:") ||
     !digest.includes("Phiếu AI được khách xác nhận đủ điều kiện đo: 1") ||
-    !digest.includes("Lời mời phản hồi trong ngày: 2 · Trả lời trước 06:00: 1 (50%) · Đã giải quyết: 1 · Chưa giải quyết: 0 · Chưa trả lời: 1") ||
+    !digest.includes("Lời mời phản hồi trong ngày: 2 · Trả lời trước 06:00: 1 (50%) · Đã giải quyết: 1 (50%) · Chưa giải quyết: 0 (0%) · Chưa trả lời: 1 (50%)") ||
     !/Tồn đầu ngày: \d+ · Còn tồn lúc 06:00: \d+ · Trong đó từ trước ngày báo cáo: \d+/.test(digest) ||
     !digest.includes("Bản 4") || !digest.includes("CSAT · 4/5 · 1 lượt đánh giá") ||
     !digest.includes(

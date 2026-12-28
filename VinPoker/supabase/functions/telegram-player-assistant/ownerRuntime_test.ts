@@ -302,7 +302,7 @@ Deno.test("owner separates verified work from the invitation cohort", () => {
   if (
     !line.includes("đủ điều kiện đo: 3") ||
     !line.includes("Trả lời trước 06:00: 2 (66,7%)") ||
-    !line.includes("Chưa giải quyết: 1 · Chưa trả lời: 1") ||
+    !line.includes("Đã giải quyết: 1 (33,3%) · Chưa giải quyết: 1 (33,3%) · Chưa trả lời: 1 (33,3%)") ||
     !line.includes("chưa rõ có gửi lời mời: 2")
   ) throw Error("mixed feedback cohorts");
 });
@@ -314,7 +314,7 @@ Deno.test("owner never turns missing coverage into zero or silence into success"
     throw Error("empty denominator");
   }
   const silence = resolutionLine(0, 0, { ...empty, sent: 2 });
-  if (!silence.includes("Đã giải quyết: 0") || !silence.includes("Chưa trả lời: 2")) {
+  if (!silence.includes("Đã giải quyết: 0") || !silence.includes("Chưa trả lời: 2 (100%)")) {
     throw Error("silent customer counted as resolved");
   }
   for (const invalid of [undefined, { ...empty, confirmed: 1 }, { ...empty, unknown: -1 }]) {

@@ -466,15 +466,16 @@ export function resolutionLine(
     confirmed + unresolved > sent
   ) return missing;
   const decisions = confirmed + unresolved;
-  const rate = sent
-    ? " (" + (100 * decisions / sent).toLocaleString("vi-VN", {
-      maximumFractionDigits: 1,
-    }) + "%)"
-    : "";
+  const share = (count: number) => sent
+    ? count + " (" + (count / sent).toLocaleString("vi-VN", {
+      style: "percent", maximumFractionDigits: 1,
+    }) + ")"
+    : String(count);
   return cases + "\nLời mời phản hồi trong ngày: " + sent +
-    " · Trả lời trước 06:00: " + decisions + rate +
-    " · Đã giải quyết: " + confirmed + " · Chưa giải quyết: " + unresolved +
-    " · Chưa trả lời: " + (sent - decisions) +
+    " · Trả lời trước 06:00: " + share(decisions) +
+    " · Đã giải quyết: " + share(confirmed) +
+    " · Chưa giải quyết: " + share(unresolved) +
+    " · Chưa trả lời: " + share(sent - decisions) +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
 }
 
