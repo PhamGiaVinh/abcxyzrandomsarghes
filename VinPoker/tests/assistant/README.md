@@ -1607,3 +1607,6 @@ Parent 3a768f5bf. Reproduced stale monthly sources after correction. Unmount per
 
 ### VP-AI-07 — Model deadline during cost reservation
 Parent 38806766e. A synthetic 5.1s reserve response exceeded the real selector timeout. Regression failed before fix, then cached frozen Deno budgetSelector_test.ts and localSelector_test.ts passed 8/8. Expired requests settle zero once before dispatch. Missing usage after dispatch still retains the hold. Mock RPC and inference only. No listener on local port 8000 for live model evaluation.
+
+### VP-AI-01/04 — Private seating questions across six locales
+Parent 1b331524c. Six additional phrasings failed the public selector isolation check before the change. Cached frozen Deno quality, ticket, webhook and conversation suites passed 150 checks after routing fix. Extended receipt assertions then passed all 8 ticket tests including protected same-chat replies, explicit references, conflicting codes and trailing cancellation. Mock Telegram transport and ticket source. No live model or production.

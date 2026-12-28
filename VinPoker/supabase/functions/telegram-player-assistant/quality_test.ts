@@ -224,10 +224,16 @@ Deno.test("approved refund policy stays readable and a separate refund request s
 });
 
 for (const [locale, question] of [
+  ["vi", "Cho mình hỏi mình ngồi ghế số mấy ạ?"],
+  ["en", "Which seat am I in?"],
+  ["zh-CN", "请问我坐哪一桌？"],
+  ["ko", "제 좌석 번호는 몇 번인가요?"],
+  ["ja", "私の席は何番ですか？"],
+  ["th", "ผมนั่งโต๊ะไหนครับ"],
   ["vi", "Tôi ngồi bàn mấy?"], ["en", "Which table am I at?"], ["zh-CN", "我在哪一桌？"],
   ["ko", "제 테이블은 몇 번인가요?"], ["ja", "私のテーブルは何番ですか？"], ["th", "ฉันนั่งโต๊ะไหน"],
 ]) {
-  Deno.test(locale + " private seating never goes to a public selector", async () => {
+  Deno.test(locale + " private seating never goes to a public selector: " + question, async () => {
     let calls = 0;
     for (const text of [question, question + "\nXYZ"]) {
       for (const questions of [[question], ["XYZ?"], ["Hours?"]]) {

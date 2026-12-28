@@ -1,5 +1,10 @@
 import { containsTicketMaterial } from "./ticket.ts";
 
+const personalSeats = [
+  "Cho mình hỏi mình ngồi ghế số mấy ạ?", "Which seat am I in?",
+  "请问我坐哪一桌？", "제 좌석 번호는 몇 번인가요?", "私の席は何番ですか？", "ผมนั่งโต๊ะไหนครับ",
+];
+
 Deno.test("public reentry questions remain eligible for support", () => {
   for (const question of ["Reentry 2 times?", "Reentry 2026", "Re-entry fees?"]) {
     if (containsTicketMaterial(question)) throw Error("public question blocked");
@@ -164,10 +169,10 @@ Deno.test("private ticket uses server evidence only", async () => {
     if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
   }
   for (const question of ["Tôi ngồi bàn mấy?", "Which table am I at?", "我在哪一桌？",
-    "제 테이블은 몇 번인가요?", "私のテーブルは何番ですか？", "ฉันนั่งโต๊ะไหน"]) {
+    "제 테이블은 몇 번인가요?", "私のテーブルは何番ですか？", "ฉันนั่งโต๊ะไหน", ...personalSeats]) {
     if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
   }
-  if (Number(calls) !== 22) throw Error("receipt lookup count");
+  if (Number(calls) !== 22 + personalSeats.length) throw Error("receipt lookup count");
 });
 import { ticketReference, ticketText } from "./ticket.ts";
 Deno.test("six locales distinguish review, refunds, prior entries and current seats", () => {
@@ -324,6 +329,16 @@ Deno.test("T184 waiting requires settled Cashier evidence in every locale", () =
       if (ticketText(locale, { ...waiting, ...patch }) !== review) {
         throw Error("unverified full payment " + locale);
       }
+    }
+  }
+});
+
+Deno.test("personal seat questions bind only an explicit single registration", () => {
+  for (const question of personalSeats) {
+    const text = question + " VINREG12345678";
+    if (ticketReference(text) !== "VINREG12345678" ||
+      ticketReference(text + " REENTRY-ABCD1234") || ticketReference(text + " cancel")) {
+      throw Error(question);
     }
   }
 });
