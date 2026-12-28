@@ -1,4 +1,5 @@
 \i supabase/migrations/20270129000121_assistant_expired_bundle_selection.sql
+\i supabase/migrations/20270129000122_assistant_bundle_component_status.sql
 \i supabase/migrations/20270129000052_assistant_keep_journey.sql
 \i supabase/migrations/20270129000053_assistant_keep_projection.sql
 \i supabase/migrations/20270129000054_assistant_keep_preview.sql
@@ -32,6 +33,8 @@ BEGIN
      IF (offer->>'expires')::timestamptz IS DISTINCT FROM deadline OR
        public.assistant_bundle_status(a,111,81,j)->'preview' IS DISTINCT FROM offer
      THEN RAISE EXCEPTION 'wrong earliest deadline %',first_kind; END IF;
+     IF (public.assistant_journey_status(a,111,81,j)->>'expires')::timestamptz IS DISTINCT FROM deadline
+     THEN RAISE EXCEPTION 'standalone service deadline mismatch %',first_kind; END IF;
      RESET ROLE;
      UPDATE public.assistant_bundles SET expires_at=statement_timestamp() WHERE journey=j AND expires_at=deadline;
      IF NOT FOUND THEN RAISE EXCEPTION 'missing stored deadline %',first_kind; END IF;
@@ -79,6 +82,15 @@ BEGIN
      IF public.assistant_journey_quote(a,111,81,604,sent,ARRAY[slot]) IS NULL
        OR public.assistant_bundle_select(a,111,81,sent,'register+food') IS NOT NULL
      THEN RAISE EXCEPTION 'ambiguous live quotes accepted %',first_kind; END IF;
+     RESET ROLE;
+     SET LOCAL ROLE service_role;
+     IF public.assistant_journey_status(a,111,81,j) IS DISTINCT FROM expired
+       OR public.assistant_journey_status(a,111,82,j) IS NOT NULL
+       OR public.assistant_journey_status(gen_random_uuid(),111,81,j) IS NOT NULL
+     THEN RAISE EXCEPTION 'service status after expiry %',first_kind; END IF;
+     IF public.assistant_bundle_cancel(a,111,81,j)->>'status' IS DISTINCT FROM 'EXPIRED'
+       OR public.assistant_fnb_status(a,111,81,meal)->>'status' IS DISTINCT FROM 'quote_expired'
+     THEN RAISE EXCEPTION 'meal revived after expiry was recorded %',first_kind; END IF;
      RESET ROLE;
      RAISE SQLSTATE 'ZX091';
    EXCEPTION WHEN SQLSTATE 'ZX091' THEN NULL;
