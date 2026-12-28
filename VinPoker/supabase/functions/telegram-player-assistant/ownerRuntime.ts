@@ -119,8 +119,9 @@ export function createOwnerRuntime(
         effortLine(job.effort),
         costLine(job.modelCosts),
         "Trả lời từ kho tri thức: " + count(job.answers),
-        "Khách xác nhận đã giải quyết: " + count(job.resolved) +
+        "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
+        resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(job.players),
         "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
@@ -441,4 +442,34 @@ export function bookingSupportLine(
   return total + " hành trình có đơn cần kiểm tra · Còn phiếu mở " + open +
     " · Chưa có phiếu " + none + " · Đã đóng hết phiếu " + closed +
     " · Thiếu dữ liệu " + missing;
+}
+
+export function resolutionLine(
+  verified: number,
+  resolved: number,
+  invitations?: Record<string, number>,
+) {
+  const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  const cases = "Phiếu AI được khách xác nhận đủ điều kiện đo: " +
+    (valid(verified) && valid(resolved) && verified <= resolved
+      ? verified
+      : "Chưa có dữ liệu");
+  const missing = cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu";
+  if (!invitations) return missing;
+  const { sent, confirmed, unresolved, unknown } = invitations;
+  if (
+    ![sent, confirmed, unresolved, unknown].every(valid) ||
+    confirmed + unresolved > sent
+  ) return missing;
+  const decisions = confirmed + unresolved;
+  const rate = sent
+    ? " (" + (100 * decisions / sent).toLocaleString("vi-VN", {
+      maximumFractionDigits: 1,
+    }) + "%)"
+    : "";
+  return cases + "\nLời mời phản hồi trong ngày: " + sent +
+    " · Trả lời trước 06:00: " + decisions + rate +
+    " · Đã giải quyết: " + confirmed + " · Chưa giải quyết: " + unresolved +
+    " · Chưa trả lời: " + (sent - decisions) +
+    (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
 }

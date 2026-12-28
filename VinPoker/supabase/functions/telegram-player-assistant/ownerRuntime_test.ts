@@ -6,6 +6,7 @@ import {
   ratingLine,
   reachLines,
   replyDeliveryLine,
+  resolutionLine,
   returnLines,
   seatLine,
   usageLine,
@@ -287,4 +288,32 @@ Deno.test("Owner bot delivery distinguishes missing, zero and inconsistent parti
     replyDeliveryLine({ ...counts, pending: -1, queued: 1 }) !==
       replyDeliveryLine()
   ) throw Error("delivery counts");
+});
+
+Deno.test("owner separates verified work from the invitation cohort", () => {
+  const line = resolutionLine(3, 4, {
+    sent: 3, confirmed: 1, unresolved: 1, unknown: 2,
+  });
+  if (
+    !line.includes("đủ điều kiện đo: 3") ||
+    !line.includes("Trả lời trước 06:00: 2 (66,7%)") ||
+    !line.includes("Chưa giải quyết: 1 · Chưa trả lời: 1") ||
+    !line.includes("chưa rõ có gửi lời mời: 2")
+  ) throw Error("mixed feedback cohorts");
+});
+
+Deno.test("owner never turns missing coverage into zero or silence into success", () => {
+  const empty = { sent: 0, confirmed: 0, unresolved: 0, unknown: 0 };
+  const zero = resolutionLine(0, 0, empty);
+  if (zero.includes("%") || !zero.includes("trong ngày: 0")) {
+    throw Error("empty denominator");
+  }
+  const silence = resolutionLine(0, 0, { ...empty, sent: 2 });
+  if (!silence.includes("Đã giải quyết: 0") || !silence.includes("Chưa trả lời: 2")) {
+    throw Error("silent customer counted as resolved");
+  }
+  for (const invalid of [undefined, { ...empty, confirmed: 1 }, { ...empty, unknown: -1 }]) {
+    const missing = resolutionLine(2, 1, invalid);
+    if (missing.split("Chưa có dữ liệu").length !== 3) throw Error("invalid totals");
+  }
 });

@@ -21,6 +21,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000124_assistant_digest_model_costs.sql
 \i supabase/pending-migrations/20270129000125_assistant_digest_rating_count.sql
 \i supabase/pending-migrations/20270129000127_assistant_reply_delivery_digest.sql
+\i supabase/pending-migrations/20270129000128_assistant_resolution_digest.sql
 DO $$
 DECLARE data jsonb:='{"currency":"USD","unit":"micros","calls":[]}';
  item jsonb:=jsonb_build_object('request',gen_random_uuid(),'reserved','300','actual',NULL);
@@ -87,6 +88,12 @@ BEGIN
  END LOOP;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  VALUES('987:1',a,101,'vi','[{"id":"hours","version":1}]',false,'accepted',lo,lo+interval '1 second',11);
+ UPDATE public.assistant_replies SET feedback_invited=true WHERE event_key='987:1';
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id,feedback_invited)
+ VALUES('987:8',a,102,'vi','[{"id":"hours","version":1}]',false,'accepted',lo,lo+interval '2 seconds',13,true);
+ IF has_function_privilege('service_role','public.assistant_claim_before_resolution(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'resolution claim grants'; END IF;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,claimed_at,finished_at,message_id)
  VALUES('987:2',a,101,'vi','[]',true,'queued',lo,NULL,NULL,NULL),
  ('987:3',a,101,'vi','[]',true,'suppressed',lo,NULL,lo,NULL),

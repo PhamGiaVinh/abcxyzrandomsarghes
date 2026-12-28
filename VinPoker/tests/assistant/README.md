@@ -1382,3 +1382,22 @@ its own fresh cluster and skips obsolete activation scripts. This run exercised
 the stages separately across WSL and Windows, including cron-proof.pg17.sql,
 not the single-host command end to end. No production activation, live
 Telegram receipt, 07:00 exact-boundary wall-clock observation or UAT.
+
+### VP-AI-07 — Verified AI work and invitation response in the private digest
+
+Revision introducing this entry, parent 4dd8bc451. Pending CRITICAL migration 128
+wraps the service-only claim for the same club/day/revision. Verified cases
+are unique event references in resolved feedback received that day. Invitation
+response counts instead use replies sent during the day with a resolution
+decision before close. Ratings alone are not resolution decisions. No case IDs
+or source events are added to the Telegram job. Legacy missing data is distinct
+from zero and a zero denominator has no percentage.
+
+- PASS isolated PG17/PostgREST --booking-owner-http vp-ai-00-H57fyn with
+  one measured AI case, two invitations, one response (50%), one silent,
+  protected aggregate delivery, grant checks and no duplicate claim.
+- PASS --migration-chain vp-ai-00-6y6QEP targeted 125 scripts, inert schedules.
+- Frozen Deno localOwnerHttp.ts typecheck passed. Owner runtime tests initially
+  stopped on grammY environment access. With --allow-env all 13 passed.
+
+No live Telegram, pg_cron rerun on 128, migration promotion or production changes.
