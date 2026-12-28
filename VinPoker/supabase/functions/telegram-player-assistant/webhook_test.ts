@@ -1,0 +1,111 @@
+import { Bot } from "grammy";
+import { createCustomerWebhook, type ReplyJob } from "./webhook.ts";
+
+function harness() {
+  const bot = new Bot("offline-test", {
+    botInfo: {
+      id: 117,
+      is_bot: true,
+      first_name: "Test",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const jobs = new Map<string, ReplyJob>();
+  let busy = false;
+  const handle = createCustomerWebhook({
+    bot,
+    clubId: "A",
+    secret: "test-only",
+    now: () => 100,
+    loadArticles: (clubId) =>
+      Promise.resolve([{
+        id: "info",
+        clubId,
+        topic: "policy",
+        locale: "en",
+        version: 2,
+        visibility: "public",
+        approvedAt: 10,
+        validFrom: 50,
+        validUntil: 150,
+        questions: ["Hours?"],
+        answer: "Open at noon",
+      }]),
+    enqueueOnce: (job) => {
+      if (busy) return Promise.reject(Error("storage unavailable"));
+      if (!jobs.has(job.key)) jobs.set(job.key, job);
+      return Promise.resolve();
+    },
+  });
+  const send = (fields: Record<string, unknown> = {}, secret = "test-only") =>
+    handle(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: {
+          "X-Telegram-Bot-Api-Secret-Token": secret,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          update_id: 200,
+          clubId: "B",
+          message: {
+            message_id: 31,
+            date: 100,
+            chat: { type: "private", id: 77 },
+            from: {
+              id: 77,
+              is_bot: false,
+              first_name: "Test",
+              language_code: "en-US",
+            },
+            text: "Hours?",
+            ...fields,
+          },
+        }),
+      }),
+    );
+  return {
+    jobs,
+    send,
+    fail(value: boolean) {
+      busy = value;
+    },
+  };
+}
+
+Deno.test("private Telegram retries queue one attributable reply, never an API call", async () => {
+  const { jobs, send } = harness();
+  const responses = await Promise.all([send(), send()]);
+  if (responses.some((r) => !r.ok) || jobs.size !== 1) {
+    throw Error("wrong delivery count");
+  }
+  const [job] = jobs.values();
+  if (
+    job.key !== "117:200" || job.clubId !== "A" || job.chatId !== 77 ||
+    job.text !== "Open at noon" ||
+    job.sources[0]?.version !== 2 || job.needsStaff ||
+    JSON.stringify(job).includes("Hours?")
+  ) throw Error("invalid reply");
+});
+Deno.test("wrong webhook, group, mismatched sender and bot messages never queue", async () => {
+  const { jobs, send } = harness();
+  if ((await send({}, "invalid")).status !== 403) {
+    throw Error("missing verification");
+  }
+  await send({ chat: { id: 77, type: "group" } });
+  await send({ from: { id: 78, is_bot: false } });
+  await send({ from: { id: 77, is_bot: true } });
+  if (jobs.size) throw Error("unsolicited response");
+});
+Deno.test("telegram retries after storage outage", async () => {
+  const { jobs, send, fail } = harness();
+  fail(true);
+  if ((await send()).status !== 503) throw Error("acknowledged lost message");
+  fail(false);
+  if (!(await send()).ok || jobs.size !== 1) throw Error("retry failed");
+});
