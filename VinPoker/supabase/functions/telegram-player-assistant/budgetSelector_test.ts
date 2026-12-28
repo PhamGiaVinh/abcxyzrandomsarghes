@@ -88,10 +88,47 @@ Deno.test("reservation ID matches the PostgreSQL owner case fixture", async () =
       id = JSON.parse(String(init.body)).p_id;
       return Promise.resolve(Response.json(false));
     },
-    () => { throw Error("unexpected inference"); },
+    () => {
+      throw Error("unexpected inference");
+    },
   );
   const [result] = await Promise.allSettled([choose(input)]);
-  if (result.status !== "rejected" || id !== "7e8d59b2-08c2-8577-acc6-fa624a57e380") {
+  if (
+    result.status !== "rejected" ||
+    id !== "7e8d59b2-08c2-8577-acc6-fa624a57e380"
+  ) {
     throw Error("cost attribution contract changed");
   }
 });
+for (const stop of ["reserve", "inference"]) {
+  Deno.test(
+    "shutdown during " + stop + " settles only incurred usage",
+    async () => {
+      let active = true, sent = 0;
+      const costs: number[] = [];
+      const select = budgetSelector("A", "12:34", rate, (path, init) => {
+        if (path.endsWith("reserve_model")) active = stop !== "reserve";
+        else costs.push(JSON.parse(String(init.body)).p_actual);
+        return Promise.resolve(Response.json(true));
+      }, () => {
+        sent++;
+        active = false;
+        return Promise.resolve(Response.json({
+          model: "fixture",
+          usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+          choices: [{
+            finish_reason: "stop",
+            message: { content: '{"indexes":[0],"needsStaff":false}' },
+          }],
+        }));
+      }, () => active);
+      await Promise.allSettled([select(input)]);
+      const expected = stop === "reserve" ? 0 : 1;
+      if (
+        sent !== expected || costs.length !== 1 || costs[0] !== expected * 2
+      ) {
+        throw Error("invalid inference count or settlement");
+      }
+    },
+  );
+}

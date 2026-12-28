@@ -189,6 +189,7 @@ export function bindBooking(
     if (!buttons?.some((b) => b.callback_data === q.data)) return;
     const c = copy[language(q.from.language_code || "vi")];
     await ctx.answerCallbackQuery().catch(() => undefined);
+    if (!enabled()) return;
     if (/^jb_(add|del):/.test(q.data)) {
       const rows = buttons.map((b) => {
         if (b.callback_data !== q.data) return [b];

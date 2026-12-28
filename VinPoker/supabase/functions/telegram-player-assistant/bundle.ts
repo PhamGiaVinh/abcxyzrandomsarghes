@@ -324,6 +324,7 @@ export function bindBundle(
       )
     ) return;
     await ctx.answerCallbackQuery().catch(() => undefined);
+    if (!available(flags)) return;
     const code = q.from.language_code || "vi", args = { p_journey: id };
     let text;
     try {

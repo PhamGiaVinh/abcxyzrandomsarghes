@@ -189,6 +189,7 @@ export function bindMenu(
       return;
     }
     await ctx.answerCallbackQuery().catch(() => undefined);
+    if (!enabled() || !orders()) return;
     if (op === "food_plus" || op === "food_minus") {
       await ctx.editMessageReplyMarkup({
         reply_markup: { inline_keyboard: [...edited, rows[rows.length - 1]] },

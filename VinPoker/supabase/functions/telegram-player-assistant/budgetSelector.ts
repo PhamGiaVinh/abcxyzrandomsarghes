@@ -37,6 +37,7 @@ export function budgetSelector(
   tariff: LocalTariff,
   rpc: Requester,
   inference: Requester = fetch,
+  enabled: () => boolean = () => true,
 ): Selector {
   const { model, maxMicros, promptNano, completionNano } = tariff;
   return localSelector(model, async (url, init) => {
@@ -64,6 +65,10 @@ export function budgetSelector(
       p_max: maxMicros,
       p_model: model,
     });
+    if (enabled() !== true) {
+      await record("settle", { p_actual: 0 });
+      throw Error("disabled before inference");
+    }
     const response = await inference(url, init);
     if (!response.ok) return response;
     const result = await response.json();

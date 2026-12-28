@@ -16,7 +16,25 @@ export function createCustomerRuntime(
   { origin, token, enabled, privateCampaignsEnabled, ...config }: Config,
 ) {
   const request = createClubTransport(origin, token);
-  const handle = createServerWebhook(config, request);
+  const active = (tool?: () => boolean) => () =>
+    enabled() === true && tool?.() === true;
+  const handle = createServerWebhook({
+    ...config,
+    modelEnabled: () => enabled() === true && (config.modelEnabled?.() ?? true),
+    registrationEnabled: active(config.registrationEnabled),
+    reentryEnabled: active(config.reentryEnabled),
+    menuEnabled: active(config.menuEnabled),
+    foodOrdersEnabled: active(config.foodOrdersEnabled),
+    bundleEnabled: active(config.bundleEnabled),
+    journeyEnabled: active(config.journeyEnabled),
+  }, (path, init) => {
+    // A webhook may have been admitted before shutdown. Preserve settlement
+    // of model usage already incurred. Worker receipts use the raw transport.
+    if (path !== "/rest/v1/rpc/assistant_settle_model" && enabled() !== true) {
+      return Promise.resolve(new Response(null, { status: 503 }));
+    }
+    return request(path, init);
+  });
   const worker = createReplyWorker(config.bot, config.clubId, request, enabled);
   const campaignsOn = () =>
     enabled() === true && privateCampaignsEnabled?.() === true;

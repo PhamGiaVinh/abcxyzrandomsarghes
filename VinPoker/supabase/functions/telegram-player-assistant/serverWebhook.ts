@@ -31,6 +31,7 @@ export function createServerWebhook(
     >
     & {
       localTariff?: LocalTariff;
+      modelEnabled?: () => boolean;
       registrationEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
       foodOrdersEnabled?: () => boolean;
@@ -96,7 +97,14 @@ export function createServerWebhook(
     select: undefined,
     selectForEvent: config.localTariff
       ? (key) =>
-        budgetSelector(config.clubId, key, config.localTariff!, request)
+        budgetSelector(
+          config.clubId,
+          key,
+          config.localTariff!,
+          request,
+          undefined,
+          config.modelEnabled,
+        )
       : undefined,
     enqueueOnce:
       createReplyWorker(config.bot, config.clubId, request).enqueueOnce,
