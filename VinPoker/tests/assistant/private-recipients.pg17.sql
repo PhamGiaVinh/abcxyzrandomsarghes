@@ -20,13 +20,20 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
 \i supabase/migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/migrations/20270129000088_assistant_private_campaign_digest.sql
+\i tests/assistant/management-setup.pg17.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
  post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
  claimed timestamptz:=current_setting('test.claim')::timestamptz;
- call_id uuid:=gen_random_uuid(); expected_calls jsonb;
+ planner uuid:='91000000-0000-4000-8000-000000000003';
+ dealer uuid:=gen_random_uuid(); template uuid:=gen_random_uuid(); proposal uuid:=gen_random_uuid();
+ work_day date; starts timestamptz; ends timestamptz; receipt jsonb; ticket uuid; effort jsonb;
+ room uuid:=gen_random_uuid(); ride uuid:=gen_random_uuid(); slots uuid[]; journey uuid; outcome jsonb;
+ room_order uuid; ride_order uuid; bookings jsonb;
+ -- Same budgetSelector vector as work.pg17.sql for initiating offer 411:1.
+ call_id uuid:='5c463257-6552-850b-bdb8-7cfed315a797'; expected_calls jsonb;
  early text; ready text; report_day date; original jsonb; corrected jsonb; request_id uuid:=gen_random_uuid();
  rev uuid; x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid(); preview jsonb; bid uuid; job jsonb; token uuid; due timestamptz; other uuid:=gen_random_uuid(); second_token uuid:=gen_random_uuid(); d date:=current_date-7; lo timestamptz;
 BEGIN
@@ -127,6 +134,62 @@ BEGIN
  UPDATE public.club_settings SET timezone=ready WHERE club_id=a;
  report_day:=(statement_timestamp() AT TIME ZONE ready)::date-1;
  lo:=(report_day+time '06:00') AT TIME ZONE ready;
+ -- Confirm a real two-night order while the ride sells out after its quote.
+ INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+ VALUES(a,room,'room','Twin',now()+interval '24 hours',1,500),
+       (a,room,'room','Twin',now()+interval '48 hours',1,500),
+       (a,ride,'ride','Airport',now()+interval '23 hours',1,80);
+ SELECT array_agg(id ORDER BY id) INTO slots FROM public.assistant_inventory WHERE club_id=a;
+ SET LOCAL ROLE service_role;
+ journey:=(public.assistant_journey_quote(a,411,82,200,ceil(extract(epoch FROM statement_timestamp()))::bigint,slots)->>'id')::uuid;
+ RESET ROLE;
+ UPDATE public.assistant_inventory SET capacity=0 WHERE resource=ride;
+ SET LOCAL ROLE service_role;
+ outcome:=public.assistant_journey_confirm(a,411,82,journey);
+ IF outcome->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR outcome->>'confirmed_total' IS DISTINCT FROM '1000'
+ OR public.assistant_journey_confirm(a,411,82,journey) IS DISTINCT FROM outcome THEN RAISE EXCEPTION 'partial journey'; END IF;
+ RESET ROLE;
+ SELECT (item->>'id')::uuid INTO STRICT room_order FROM jsonb_array_elements(outcome->'orders') item WHERE item->>'kind'='room';
+ SELECT (item->>'id')::uuid INTO STRICT ride_order FROM jsonb_array_elements(outcome->'orders') item WHERE item->>'kind'='ride';
+ UPDATE public.assistant_journeys SET result=jsonb_set(result,'{checked_at}',to_jsonb(lo)) WHERE id=journey;
+ bookings:=jsonb_build_object('rooms',jsonb_build_object(room_order,2),'rides','[]'::jsonb,
+   'review',jsonb_build_array(ride_order),'journeys',jsonb_build_object(room_order,journey,ride_order,journey));
+ -- A planner proposes a night shift. Only the reviewing manager may publish.
+ work_day:=report_day+3;
+ starts:=(work_day+time '21:00') AT TIME ZONE ready;
+ ends:=starts+interval '6 hours';
+ INSERT INTO auth.users(id) VALUES(planner);
+ INSERT INTO public.dealers(id,club_id,user_id,status) VALUES(dealer,a,v,'active');
+ INSERT INTO public.dealer_shift_templates VALUES(template,a,'Night',true,starts-interval '1 day',ends-interval '1 day');
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',planner::text,true);
+ PERFORM public.assistant_propose_shifts(a,work_day,'test','{}',jsonb_build_array(jsonb_build_object(
+   'dealer_id',dealer,'template_id',template,'role','Dealer','scheduled_start_at',starts,'scheduled_end_at',ends)),0,proposal);
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ PERFORM public.assistant_review_shifts(a,work_day,proposal,1,'approved');
+ receipt:=public.assistant_publish_shifts(a,work_day,proposal,1);
+ IF receipt->>'proposal_id' IS DISTINCT FROM proposal::text OR receipt->>'run_id' IS NULL
+ OR public.assistant_publish_shifts(a,work_day,proposal,1) IS DISTINCT FROM receipt THEN RAISE EXCEPTION 'publication'; END IF;
+ RESET ROLE;
+ -- Place synthetic evidence inside the period handled by the real daily worker.
+ UPDATE public.assistant_shift_reviews SET reviewed_at=lo WHERE proposal_id=proposal;
+ UPDATE public.assistant_shift_publications SET published_at=lo+interval '1 hour' WHERE proposal_id=proposal;
+ PERFORM public.assistant_queue_reply(a,'411:1',81,'vi','[]',true);
+ job:=public.assistant_claim_reply(a,411);
+ PERFORM public.assistant_finish_reply(a,'411:1',(job->>'attempt')::uuid,10);
+ PERFORM public.assistant_support_decision(a,'411:2',81,11,10,'vi',true);
+ SELECT id INTO STRICT ticket FROM public.assistant_support_cases WHERE club_id=a AND decision_key='411:2';
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_case_action(a,ticket,'take');
+ PERFORM public.assistant_case_action(a,ticket,'close');
+ RESET ROLE;
+ UPDATE public.assistant_support_cases SET opened_at=lo,closed_at=lo+interval '2 hours' WHERE id=ticket;
+ UPDATE public.assistant_case_events SET happened_at=lo+CASE WHEN action='take' THEN interval '10 minutes'
+ ELSE interval '2 hours' END WHERE case_id=ticket;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_record_work(a,ticket,'faq',2,50,10,NULL,NULL);
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,120,NULL,report_day-1,'vi');
+ RESET ROLE;
  SET LOCAL ROLE service_role;
  IF public.assistant_campaign_begin_send(post,claimed,'telegram','TEST-B',payload||'{"body":"edited"}',false)
  THEN RAISE EXCEPTION 'edited group post reserved'; END IF;
@@ -148,7 +211,22 @@ BEGIN
  IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'duplicate scheduled report'; END IF;
  SET LOCAL ROLE authenticated;
  original:=public.assistant_support_version(a,report_day,1);
- IF original#>'{modelCosts,calls}' IS DISTINCT FROM expected_calls THEN RAISE EXCEPTION 'pending cost scope'; END IF;
+ effort:=public.assistant_work_report(a,report_day,1,report_day-30,report_day-1);
+ IF effort#>>'{cases,0,id}' IS DISTINCT FROM ticket::text OR (effort->>'savedSeconds')::numeric IS DISTINCT FROM 60
+ OR original#>'{sources,closed}' IS DISTINCT FROM jsonb_build_array(ticket)
+ OR original#>>'{assignments,0,action}' IS DISTINCT FROM 'take'
+ OR original#>>'{assignments,1,action}' IS DISTINCT FROM 'close'
+ OR original#>>'{assignments,1,ticket}' IS DISTINCT FROM ticket::text
+ OR original#>>'{assignments,1,actor}' IS DISTINCT FROM u::text
+ OR jsonb_array_length(original->'shiftActivity') IS DISTINCT FROM 2
+ OR original#>>'{shiftActivity,0,action}' IS DISTINCT FROM 'approved'
+ OR original#>>'{shiftActivity,0,proposal}' IS DISTINCT FROM proposal::text
+ OR original#>>'{shiftActivity,1,action}' IS DISTINCT FROM 'published'
+ OR original#>>'{shiftActivity,1,run}' IS DISTINCT FROM receipt->>'run_id'
+ THEN RAISE EXCEPTION 'management receipt mismatch'; END IF;
+ IF original->'bookings' IS DISTINCT FROM bookings
+ OR original#>'{modelCosts,links}' IS DISTINCT FROM jsonb_build_object(call_id,jsonb_build_object('caseId',ticket,'event','411:1'))
+ OR original#>'{modelCosts,calls}' IS DISTINCT FROM expected_calls THEN RAISE EXCEPTION 'pending cost scope'; END IF;
  IF original->'privateCampaigns' IS DISTINCT FROM jsonb_build_object('accepted',jsonb_build_array(token),
   'accounts',jsonb_build_array(token),'responded',jsonb_build_array(token))
  OR (original->>'start')::timestamptz IS DISTINCT FROM lo
@@ -156,6 +234,16 @@ BEGIN
  THEN RAISE EXCEPTION 'scheduled cohort mismatch'; END IF;
  RESET ROLE;
  SET LOCAL ROLE service_role;
+ IF NOT public.assistant_owner_subscribe(a,222,81,true,701) THEN RAISE EXCEPTION 'owner subscription'; END IF;
+ job:=public.assistant_owner_claim(a,222);
+ IF (job @> jsonb_build_object('club',a,'day',report_day,'revision',1,'chat',81,'bot',222,
+    'rooms',1,'nights',2,'rides',0,'bookingReview',1,'closed',1,
+    'privateCampaigns',jsonb_build_object('accepted',1,'accounts',1,'responded',1),
+    'effort',jsonb_build_object('savedSeconds',60,'cases',1,'samples',1))) IS NOT TRUE
+ OR job ?| ARRAY['assignments','modelCosts','shiftActivity','sources']
+ THEN RAISE EXCEPTION 'owner delivery mismatch %',job; END IF;
+ IF NOT public.assistant_owner_finish(a,222,(job->>'attempt')::uuid,702)
+ THEN RAISE EXCEPTION 'owner receipt'; END IF;
  IF NOT public.assistant_settle_model(a,call_id,225) THEN RAISE EXCEPTION 'late cost'; END IF;
  RESET ROLE;
  -- Reconcile a late receipt from a second send to the same linked person.
@@ -163,7 +251,12 @@ BEGIN
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '3 hours' WHERE attempt=second_token;
  SET LOCAL ROLE authenticated;
  corrected:=public.assistant_correct_support_day(a,report_day,1,request_id,'reconciliation');
- IF corrected#>'{modelCosts,calls}' IS DISTINCT FROM jsonb_set(expected_calls,'{0,actual}',to_jsonb('225'::text))
+ IF corrected->'bookings' IS DISTINCT FROM bookings
+ OR corrected#>'{modelCosts,links}' IS DISTINCT FROM original#>'{modelCosts,links}'
+ OR corrected->'shiftActivity' IS DISTINCT FROM original->'shiftActivity'
+ OR corrected->'assignments' IS DISTINCT FROM original->'assignments'
+ OR public.assistant_work_report(a,report_day,2,report_day-30,report_day-1)-'revision' IS DISTINCT FROM effort-'revision'
+ OR corrected#>'{modelCosts,calls}' IS DISTINCT FROM jsonb_set(expected_calls,'{0,actual}',to_jsonb('225'::text))
  OR corrected#>'{privateCampaigns,accepted}' IS DISTINCT FROM
     (SELECT jsonb_agg(k ORDER BY k) FROM unnest(ARRAY[token,second_token]) k)
  OR corrected#>'{privateCampaigns,accounts}' IS DISTINCT FROM jsonb_build_array(token)
@@ -172,7 +265,14 @@ BEGIN
  OR public.assistant_support_version(a,report_day,2) IS DISTINCT FROM corrected
  OR public.assistant_correct_support_day(a,report_day,1,request_id,'reconciliation') IS DISTINCT FROM corrected
  THEN RAISE EXCEPTION 'campaign correction mismatch'; END IF;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_owner_claim(a,222) IS NOT NULL THEN RAISE EXCEPTION 'resent after correction'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS(SELECT FROM public.assistant_owner_deliveries d0 JOIN public.assistant_delivery_effort e USING(attempt)
+   WHERE d0.club_id=a AND d0.business_day=report_day AND d0.revision=1 AND d0.message_id=702
+     AND d0.state='accepted' AND e.evidence=effort) THEN RAISE EXCEPTION 'delivery evidence drift'; END IF;
 END $$;
 ROLLBACK;
+SELECT 'PASS shared owner revision for approved shift, publication, partial booking, staff actions, work and linked charge';
 SELECT 'PASS 06/07 daily gate, late cost settlement, group excluded, accepted receipts, unique account, immutable revision and replay';
 SELECT 'PASS private audience, second approval, withdrawal before claim, receipt replay, failed and unknown';
