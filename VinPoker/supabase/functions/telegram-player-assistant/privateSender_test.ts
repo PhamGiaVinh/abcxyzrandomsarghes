@@ -167,3 +167,20 @@ Deno.test("schedule abort interrupts idle wait", async () => {
   await done;
   if (calls !== 1) throw Error("unexpected poll");
 });
+
+Deno.test("a stopped claim does not halt the next scheduled delivery", async () => {
+  const stopped = fixture("late"), next = fixture("due");
+  const work = [stopped, next];
+  const results: string[] = [];
+  await pollPrivateSchedule(async () => {
+    const task = work.shift();
+    if (!task) return "disabled";
+    const result = await task.run();
+    results.push(result);
+    return result;
+  }, new AbortController().signal, () => Promise.resolve());
+  if (results.join() !== "suppressed,accepted" || stopped.check().sent ||
+    stopped.check().finish || next.check().sent !== 1 || next.check().finish !== "accepted") {
+    throw Error("stop affected another delivery");
+  }
+});

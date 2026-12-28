@@ -133,9 +133,9 @@ export async function racePrivateStop(context, stopFirst) {
     ${club},411,'${job.attempt}',81,'${job.body.replaceAll("'","''")}')),'null'::json);`;
   const [first,second] = stopFirst ? await overlap(stop,authorize) : await overlap(authorize,stop);
   assert.equal(first.read(),true);
-  assert.equal(second.read(),stopFirst ? null : true);
+  assert.equal(second.read(),stopFirst ? false : true);
   assert.equal(sql(claim).trim(),"");
-  assert.equal(sql(authorize).trim(),"null");
+  assert.equal(sql(authorize).trim(),stopFirst ? "false" : "null");
   assert.equal(sql(stop).trim(),"true");
   const finish = `${worker} SELECT public.assistant_private_finish(${club},'${job.attempt}','accepted',701);`;
   assert.equal(sql(finish).trim(),stopFirst ? "f" : "t");

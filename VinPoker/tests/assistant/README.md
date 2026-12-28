@@ -1571,3 +1571,11 @@ Parent f92c4a149, migration 131. Two separate disposable PG17 fixtures with five
 - run-local.mjs --private-stop-first passed at D:/wt/vp-ai-deno-cache/vp-ai-00-hB4vae. Stop suppressed five, authorization returned null and the simulated acceptance was rejected.
 - run-local.mjs --private-authorize-first passed at D:/wt/vp-ai-deno-cache/vp-ai-00-h50Kl0. One prior authorization retained its simulated receipt and four were suppressed.
 This closes the parallel SQL check left open in the previous entry. No Telegram delivery, production or UAT.
+
+### VP-AI-06 — Continue scheduled polling after a verified owner stop
+Parent 2261adb86. Pending migration 132 after 126 and 131. Previous stop-first evidence showed null, which the sender treats as an authorization outage. The wrapper returns false only for a matching suppressed claim with the batch stop timestamp. No extra authorization path. Wrong club, bot, chat, attempt and ambiguous replays remain null.
+27 Deno tests passed (privateSender and customerMain), including mocked suppression followed by a scheduled acceptance and independent outage isolation. PG17 disposable evidence under D:/wt/vp-ai-deno-cache/:
+- vp-ai-00-GYIeMV --private-stop-first observed blocking, false on stop and replay, zero accepted.
+- vp-ai-00-F3kJ5l --private-authorize-first observed blocking, one authorized, null on replay.
+- vp-ai-00-gOEB7E --private-http PostgREST opt-out, timeout, lost authorization response, restart and Owner counts.
+Simulated providers. No live Telegram, production or UAT.

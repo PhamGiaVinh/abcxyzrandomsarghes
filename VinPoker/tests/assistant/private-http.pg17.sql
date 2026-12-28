@@ -53,6 +53,7 @@ BEGIN
  END IF;
 END $$;
 \i supabase/pending-migrations/20270129000131_assistant_private_stop.sql
+\i supabase/pending-migrations/20270129000132_assistant_private_stop_result.sql
 BEGIN;
 DO $$
 DECLARE b public.assistant_private_batches; first_id uuid:=gen_random_uuid(); second_id uuid:=gen_random_uuid();
@@ -74,7 +75,13 @@ BEGIN
  IF public.assistant_private_summary(b.club_id,b.id)->>'stopped' IS DISTINCT FROM '4'
  THEN RAISE EXCEPTION 'stop replay'; END IF;
  RESET ROLE;
- IF public.assistant_private_authorize(b.club_id,b.bot,second_id,82,'test') IS TRUE
+ IF public.assistant_private_authorize(b.club_id,b.bot,second_id,82,'test') IS DISTINCT FROM false
+ OR public.assistant_private_authorize(b.club_id,b.bot,second_id,81,'test') IS NOT NULL
+ OR public.assistant_private_authorize(b.club_id,b.bot+1,second_id,82,'test') IS NOT NULL
+ OR public.assistant_private_authorize(gen_random_uuid(),b.bot,second_id,82,'test') IS NOT NULL
+ OR public.assistant_private_authorize(b.club_id,b.bot,gen_random_uuid(),82,'test') IS NOT NULL
+ OR has_function_privilege('service_role','public.assistant_private_authorize_before_stop(uuid,bigint,uuid,bigint,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_private_authorize(uuid,bigint,uuid,bigint,text)','EXECUTE')
  OR public.assistant_private_claim(b.club_id,b.id,b.bot) IS NOT NULL
  OR (SELECT count(*) FROM public.assistant_private_recipients WHERE batch=b.id AND state='suppressed')<>4
  OR NOT EXISTS(SELECT FROM public.assistant_private_recipients WHERE attempt=first_id AND state='sending')
