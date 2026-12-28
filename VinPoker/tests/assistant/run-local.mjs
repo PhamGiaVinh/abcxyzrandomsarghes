@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -21,7 +21,8 @@ function run(program, args, input, client = false) {
   if (result.status !== 0) throw Error(program + " failed: " + (result.stderr ?? "").replaceAll(password, "[hidden]"));
   return result.stdout;
 }
-const clusterOwner = ["--archived-schema","--migration-chain"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const nativeCron = process.argv[2] === "--pg-cron";
+const clusterOwner = ["--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -36,6 +37,12 @@ try {
   "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
+}
+if (nativeCron) {
+  appendFileSync(join(data, "postgresql.conf"), [
+    "", "shared_preload_libraries='pg_cron'", "cron.database_name='vp_ai_00'",
+    "cron.use_background_workers=on", "unix_socket_directories=''", "shared_buffers=16MB", "",
+  ].join("\n"));
 }
 ctl("start");
 try {
@@ -77,14 +84,15 @@ SET fixture.bot='isolated';
     await waiverRace({sql:q=>sql(q,db).trim(),env,password});
     const { archivedBookingRace } = await import("./archived-booking-race.mjs");
     await archivedBookingRace({sql:q=>sql(q,db).trim(),env,password,port});
-  } else if (process.argv[2] === "--migration-chain") {
+  } else if (nativeCron || process.argv[2] === "--migration-chain") {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/pending-migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
     if (files.length < 127 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
-    sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);
+    const fixtureMode = nativeCron ? "\\set vp_disposable_cron 1\n" : "";
+    sql(fixtureMode + String.raw`\i tests/assistant/chain-base.pg17.sql`);
     // Both original, separately gated cron scripts fail on PostgreSQL 17.
     // Reproduce that failure and check rollback before testing their replacements.
     const superseded = [17,48];
@@ -92,6 +100,10 @@ SET fixture.bot='isolated';
     let start = 0;
     for (const version of superseded) {
       apply(files.slice(start,version-1));
+      if (nativeCron) {
+        start = version; // Obsolete activations are tested only against the inert catalog.
+        continue;
+      }
       const old = files[version-1];
       try {
         apply([old]);
@@ -117,11 +129,16 @@ SET fixture.bot='isolated';
       }
     }
     console.log("PASS duplicate activations rejected");
-    console.log(sql(String.raw`\i tests/assistant/chain-check.pg17.sql`));
-    console.log(sql(String.raw`\i tests/assistant/daily-retry.pg17.sql`));
-    console.log(sql(String.raw`\i tests/assistant/daily-gap.pg17.sql`));
-    const { dailyRace } = await import("./daily-race.mjs");
-    await dailyRace({ sql, env, port, password });
+    console.log(sql(fixtureMode + String.raw`\i tests/assistant/chain-check.pg17.sql`));
+    if (nativeCron) {
+      const { verifyCron } = await import("./pg-cron.mjs");
+      await verifyCron({ root, port, sql });
+    } else {
+      console.log(sql(String.raw`\i tests/assistant/daily-retry.pg17.sql`));
+      console.log(sql(String.raw`\i tests/assistant/daily-gap.pg17.sql`));
+      const { dailyRace } = await import("./daily-race.mjs");
+      await dailyRace({ sql, env, port, password });
+    }
   } else if (process.argv[2] === "--private-http") {
     sql(String.raw`\set private_http 1
 \i tests/assistant/campaign.pg17.sql`);

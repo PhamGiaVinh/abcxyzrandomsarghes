@@ -2,11 +2,12 @@ import { Bot } from "grammy";
 import { ownerService } from "./ownerService.ts";
 const token = Deno.env.get("FIXTURE_TOKEN");
 if (!token) throw Error("isolated test only");
+const scheduledSnapshot = Deno.args[0] === "--pg-cron";
 const trip = Deno.args[0] === "--trip-owner";
 const loseReceipt = trip && Deno.args[1] === "lost";
 const bot = new Bot("test", {
   botInfo: {
-    id: trip ? 222 : 117,
+    id: trip || scheduledSnapshot ? 222 : 117,
     is_bot: true,
     first_name: "Test",
     username: "fixture_bot",
@@ -29,6 +30,8 @@ bot.api.config.use((_prev, method, payload) => {
   ) throw Error("bad destination");
   if (trip && (payload.chat_id !== 82 || !("link_preview_options" in payload) ||
     payload.link_preview_options?.is_disabled !== true)) throw Error("unsafe owner destination");
+  if (scheduledSnapshot && (payload.chat_id !== 81 || !("protect_content" in payload) ||
+    payload.protect_content !== true)) throw Error("unprotected scheduled report");
   sent.push(String(payload.text));
   if (loseReceipt) throw Error("simulated lost Telegram response");
   return Promise.resolve({
@@ -66,6 +69,17 @@ if (trip) {
       text.includes(Deno.args[2]) || text.length > 4096
     ) throw Error("trip digest mismatch");
   }
+  Deno.exit(0);
+}
+if (scheduledSnapshot) {
+  const results = await scheduledPair();
+  const day = Deno.args[1];
+  if (
+    results.sort().join() !== "accepted,empty" || await build().tick() !== "empty" ||
+    sent.length !== 1 || !sent[0].includes(day + " · Bản 1") ||
+    !sent[0].includes("Bot tạo: 0") || !sent[0].includes("Chờ ghế 0") ||
+    !sent[0].includes("club=" + club + "&date=" + day)
+  ) throw Error("scheduled snapshot mismatch");
   Deno.exit(0);
 }
 if (await service.tick() !== "empty") throw Error("sent before opt-in");

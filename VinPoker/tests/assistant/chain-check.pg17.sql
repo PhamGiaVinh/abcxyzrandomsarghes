@@ -23,6 +23,9 @@ BEGIN
  PERFORM public.assistant_owner_subscribe(a,222,81,true,1001);
  RESET ROLE;
 END $$;
+\if :{?vp_disposable_cron}
+\i tests/assistant/cron-arrivals.pg17.sql
+\else
 -- Execute precisely the stored commands, without pg_cron or external dispatch.
 SELECT command FROM cron.job ORDER BY jobid
 \gexec
@@ -51,3 +54,4 @@ BEGIN
  THEN RAISE EXCEPTION 'unexpected delivery %',job_data; END IF;
 END $$;
 SELECT 'PASS three simulated ticks, daily snapshot, no cross-club access, one owner delivery claim';
+\endif

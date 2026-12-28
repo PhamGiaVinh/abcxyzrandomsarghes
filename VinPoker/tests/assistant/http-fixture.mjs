@@ -4,9 +4,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
 ) {
-  const realCron = ownerMode && bookingReport && process.env.VP_TEST_OWNER_CRON === "1";
+  const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -515,7 +515,7 @@ export async function httpFixture(
       return;
     }
     if (ownerMode) {
-      const result = runWebhook(...(shiftMode ? ["--staff"] : bookingReport ? ["--bookings", ...(realCron ? ["--real-cron"] : [])] : []));
+      const result = runWebhook(...(cronDay ? ["--pg-cron",cronDay] : shiftMode ? ["--staff"] : bookingReport ? ["--bookings", ...(realCron ? ["--real-cron"] : [])] : []));
       if (result.status !== 0) {
         throw Error(
           (result.stderr || "owner fixture failed").replaceAll(
@@ -537,7 +537,7 @@ export async function httpFixture(
         console.log("PASS Deno.cron owner dispatch",stamp[1]);
       }
       if (shiftMode) console.log("PASS private published shifts and concurrent webhook replay");
-      if (receipt !== "117|accepted|42") throw Error("owner receipt mismatch");
+      if (receipt !== (cronDay ? "222|accepted|42" : "117|accepted|42")) throw Error("owner receipt mismatch");
       console.log(
         "PASS private opt-in, overlapping scheduled sends, restart and stored receipt",
       );

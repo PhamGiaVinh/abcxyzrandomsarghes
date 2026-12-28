@@ -1350,3 +1350,35 @@ PostgREST token and child process time limits. It stops after one firing.
 
 This exercises actual Deno scheduling with prebuilt synthetic snapshots and
 intercepted Telegram. No pg_cron activation, live Telegram or production UAT.
+
+### VP-AI-07 / 05 — Native pg_cron through Deno dispatch
+
+Fixture revision introducing this entry, parent 95410b0d8. Disposable PostgreSQL
+17.11, private WSL copy with pg_cron 1.6.8-1.pgdg24.04+2 extracted locally
+(extension SQL version 1.6). The newer package required PG 17.12 and failed to
+load before cluster startup. No system-wide install. PG background workers,
+loopback PostgREST, actual Deno.cron, intercepted Telegram only.
+
+- Applied the targeted 124-script pending sequence in the isolated DB, excluding
+  17, 48 and 85, substituting 111 for 85 and activating 106/107 last. Seeded
+  two TEST clubs, one subscription, one expired draft and one confirmed pickup.
+- At 00:40, 00:45 and 00:50 on 2026-12-29 UTC+07 each job succeeded. The proof
+  rejected a single run before the third tick. One revision for the opted-in
+  club only, business day 2026-12-27 in Etc/GMT0, 06:00 to next 06:00, captured
+  within the first scheduled SQL execution. The other owner was denied.
+  Only the confirmed pickup survived. No failure rows.
+- Deno fired at 2026-12-28T17:46:00.028Z. Two workers competed, one accepted
+  receipt (bot 222, message 42, revision 1), no duplicate after restart.
+  Unscheduling both jobs left zero jobs and one snapshot. Cluster stopped.
+  D:/wt/vp-ai-deno-cache/cron-proof-VBhr8j.log SHA-256
+  616f492d03e2f0ba44ae27c26df10ca358e568427fd5431b6052c229e7c9f324.
+- PASS default --migration-chain regression in vp-ai-00-68FCFO with simulated
+  scheduling, rollback, isolation, retry, recovery and concurrent reads.
+
+For a single host with PG17 + compatible pg_cron, Node, PostgREST and cached
+Deno dependencies, run node tests/assistant/run-local.mjs --pg-cron as a
+non-root user with ports 56483/56484 free. Allow 17 minutes. The option uses
+its own fresh cluster and skips obsolete activation scripts. This run exercised
+the stages separately across WSL and Windows, including cron-proof.pg17.sql,
+not the single-host command end to end. No production activation, live
+Telegram receipt, 07:00 exact-boundary wall-clock observation or UAT.

@@ -11,6 +11,9 @@ END $$;
 \i supabase/migrations/20270115000003_cashier_tour_money_v1.sql
 ALTER TABLE public.club_settings ADD COLUMN timezone text;
 ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
+\if :{?vp_disposable_cron}
+CREATE EXTENSION pg_cron;
+\else
 -- Record requests without dispatching anything.
 CREATE SCHEMA cron;
 CREATE TABLE cron.job(jobid bigint GENERATED ALWAYS AS IDENTITY, jobname text UNIQUE,
@@ -20,6 +23,7 @@ CREATE FUNCTION cron.schedule_in_database(text,text,text,text,text,boolean) RETU
  INSERT INTO cron.job(jobname,schedule,command,database,username,active)
  VALUES($1,$2,$3,$4,coalesce($5,current_user),$6) RETURNING jobid
 $$;
+\endif
 ALTER TABLE public.tournaments ADD COLUMN deleted_at timestamptz;
 CREATE TABLE public.table_sessions (
   id uuid PRIMARY KEY, game_table_id uuid REFERENCES public.game_tables,
