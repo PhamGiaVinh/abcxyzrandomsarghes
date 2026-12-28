@@ -27,6 +27,18 @@ function fixture(outcome: string) {
   });
   const worker = createReplyWorker(bot, "A", (path, init) => {
     calls.push({ path, ...JSON.parse(String(init.body)) });
+    if (path.endsWith("claim_staff_reply")) {
+      return Promise.resolve(
+        Response.json({
+          state: "sending",
+          key: "10000000-0000-4000-8000-000000000001",
+          botId: outcome === "foreign" ? 11 : 117,
+          chatId: 77,
+          text: "Staff <reply>",
+          attempt: "staff-token",
+        }),
+      );
+    }
     if (path.endsWith("claim_reply")) {
       return Promise.resolve(Response.json(
         outcome === "empty"
@@ -88,4 +100,30 @@ Deno.test("empty and suppressed claims never call Telegram", async () => {
       throw Error("unexpected send");
     }
   }
+});
+
+Deno.test("staff reply uses plain text and its own receipt, never retries uncertain sends", async () => {
+  for (const outcome of ["ok", "wrong", "lost"]) {
+    const { worker, calls, sends } = fixture(outcome);
+    const result = await worker.dispatchStaffOne();
+    const payload = JSON.stringify(sends);
+    if (
+      result !== (outcome === "ok" ? "accepted" : "unknown") ||
+      sends.length !== 1 || !payload.includes("Staff <reply>") ||
+      payload.includes("parse_mode") ||
+      calls[1].path !== "/rest/v1/rpc/assistant_finish_staff_reply" ||
+      calls[1].p_attempt !== "staff-token" ||
+      calls[1].p_message !== (outcome === "ok" ? 23 : null)
+    ) throw Error("invalid staff receipt");
+  }
+});
+Deno.test("reject wrong staff bot binding before sending", async () => {
+  const { worker, sends } = fixture("foreign");
+  let rejected = false;
+  try {
+    await worker.dispatchStaffOne();
+  } catch {
+    rejected = true;
+  }
+  if (!rejected || sends.length) throw Error("wrong bot");
 });

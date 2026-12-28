@@ -23,6 +23,10 @@ export function createCustomerRuntime(
       }
       return handle(req);
     },
+    async dispatchStaffOne() {
+      if (enabled() !== true) return "disabled";
+      return await worker.dispatchStaffOne();
+    },
     async dispatchOne() {
       if (enabled() !== true) return "disabled";
       return await worker.dispatchOne();

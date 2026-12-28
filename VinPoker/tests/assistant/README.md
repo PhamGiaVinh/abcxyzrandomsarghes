@@ -169,6 +169,16 @@ inbound message is recorded once, including after replay following closure.
 A failed route check retries rather than sending customer text to a model.
 No Chatwoot sync or production transport is enabled.
 
-Open work includes staff outbound replies, inbox UI, pre-assignment summary,
+Staff replies use assistant_staff_send with the assigned case and a fresh
+request UUID per draft. Reuse that UUID for a retry of identical content.
+The private dispatchStaffOne worker reads the recipient from the case and
+checks assignment and current authorization. The transition guard suppresses
+queued replies on return or close and blocks handoff during a send. Unknown
+receipts require manual review. The message body is separate from the receipt.
+The HTTP fixture submits as a local SQL actor and then uses PostgREST for
+claim and completion with a simulated Telegram receipt. The --handoff suite
+also checks conflicting retries, revoked rights, handoff and mismatched receipts.
+
+Open work includes inbox UI, pre-assignment summary,
 payload retention/deletion and resolving intake that overlaps the transition
 between routing and bot enqueue. This test does not certify those cases.

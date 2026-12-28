@@ -26,7 +26,45 @@ export function createReplyWorker(
     if (!response.ok) throw Error("reply storage unavailable");
     return response;
   }
+  async function deliver(
+    item: { key: string; chatId: number; attempt: string },
+    text: string,
+    finish: "finish" | "finish_staff",
+  ) {
+    let message: number | null = null;
+    try {
+      const receipt = await bot.api.sendMessage(item.chatId, text, {
+        link_preview_options: { is_disabled: true },
+      });
+      if (
+        receipt.chat.id === item.chatId &&
+        Number.isSafeInteger(receipt.message_id) && receipt.message_id > 0
+      ) message = receipt.message_id;
+    } catch {
+      // Transport errors may include sensitive payloads. Never log or replay them.
+    }
+    await rpc(finish, {
+      p_key: item.key,
+      p_attempt: item.attempt,
+      p_message: message,
+    });
+    return message === null ? "unknown" : "accepted";
+  }
   return {
+    async dispatchStaffOne() {
+      const item = await (await rpc("claim_staff", { p_bot: botId })).json();
+      if (item === null) return "empty";
+      if (item?.state === "suppressed") return "suppressed";
+      if (
+        item?.state !== "sending" || item.botId !== botId ||
+        !Number.isSafeInteger(item.chatId) || item.chatId <= 0 ||
+        typeof item.key !== "string" || !item.key ||
+        typeof item.attempt !== "string" || !item.attempt ||
+        typeof item.text !== "string" || !item.text.trim() ||
+        item.text.length > 4096
+      ) throw Error("invalid staff claim");
+      return deliver(item, item.text, "finish_staff");
+    },
     async enqueueOnce(job: ReplyJob) {
       if (job.clubId !== clubId || !job.key.startsWith(botId + ":")) {
         throw Error("wrong worker");
@@ -92,24 +130,7 @@ export function createReplyWorker(
       if (fallback.locale !== item.locale || !text || text.length > 4096) {
         throw Error("invalid reply");
       }
-      let message: number | null = null;
-      try {
-        const receipt = await bot.api.sendMessage(item.chatId, text, {
-          link_preview_options: { is_disabled: true },
-        });
-        if (
-          receipt.chat.id === item.chatId &&
-          Number.isSafeInteger(receipt.message_id) && receipt.message_id > 0
-        ) message = receipt.message_id;
-      } catch {
-        // Transport errors may include sensitive payloads. Never log or replay them.
-      }
-      await rpc("finish", {
-        p_key: item.key,
-        p_attempt: item.attempt,
-        p_message: message,
-      });
-      return message === null ? "unknown" : "accepted";
+      return deliver(item, text, "finish");
     },
   };
 }

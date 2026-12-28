@@ -110,3 +110,4 @@ END $$;
 ROLLBACK;
 SELECT 'PASS stale calendar day suppressed';
 \i supabase/migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/migrations/20270129000010_assistant_staff_replies.sql

@@ -135,6 +135,28 @@ export async function httpFixture({ root, password, port, sql }) {
     console.log(
       "PASS staff received one private follow-up and no bot response",
     );
+    const send = owner + "SELECT public.assistant_staff_send(" + scope +
+      ",'b0000000-0000-4000-8000-000000000001','Support <TEST>');";
+    if (sql(send).trim() !== "queued" || sql(send).trim() !== "queued") {
+      throw Error("staff enqueue");
+    }
+    const staff = runWebhook("--staff");
+    if (staff.status !== 0) {
+      throw Error(
+        (staff.stderr || "staff dispatch failed").replaceAll(token, "[hidden]"),
+      );
+    }
+    const thread = JSON.parse(
+      sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
+    );
+    if (
+      thread.length !== 2 || thread[1].direction !== "staff" ||
+      thread[1].state !== "accepted" || thread[1].text !== "Support <TEST>" ||
+      sql(send).trim() !== "accepted"
+    ) throw Error("staff receipt mismatch");
+    console.log(
+      "PASS one staff reply, overlapping dispatch, receipt and post-send replay",
+    );
     console.log(result.stdout.trim(), "and reconciled receipts");
   } finally {
     server.kill();

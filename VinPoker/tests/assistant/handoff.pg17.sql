@@ -1,5 +1,6 @@
 \i tests/assistant/dispatch.pg17.sql
 \i supabase/migrations/20270129000009_assistant_support_handoff.sql
+\i supabase/migrations/20270129000010_assistant_staff_replies.sql
 INSERT INTO auth.users(id) VALUES ('91000000-0000-4000-8000-000000000002');
 INSERT INTO public.club_cashiers(club_id,user_id) VALUES
  ('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000002');
@@ -72,18 +73,86 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
 BEGIN
  IF public.assistant_case_messages(a,t)->0->>'text' IS DISTINCT FROM 'Test inbound'
  OR jsonb_array_length(public.assistant_case_messages(a,t))<>1 THEN RAISE EXCEPTION 'duplicate inbound'; END IF;
+ PERFORM public.assistant_staff_send(a,t,'a0000000-0000-4000-8000-000000000001','Reply one');
+ PERFORM public.assistant_staff_send(a,t,'a0000000-0000-4000-8000-000000000001','Reply one');
+ BEGIN
+ PERFORM public.assistant_staff_send(a,t,'a0000000-0000-4000-8000-000000000001','Changed');
+ RAISE EXCEPTION 'changed replay'; EXCEPTION WHEN unique_violation THEN NULL; END;
+ BEGIN
+ PERFORM public.assistant_staff_send(a,t,gen_random_uuid(),'   ');
+ RAISE EXCEPTION 'empty'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  BEGIN
  PERFORM public.assistant_case_action(a,t,'take');
  RAISE EXCEPTION 'double take'; EXCEPTION WHEN lock_not_available THEN NULL; END;
+ BEGIN
+ PERFORM public.assistant_staff_send(a,t,gen_random_uuid(),'Not assignee');
+ RAISE EXCEPTION 'owner override'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM public.assistant_set_agent(a,agent,false);
  PERFORM set_config('request.jwt.claim.sub',agent::text,true);
  BEGIN
  PERFORM public.assistant_case_messages(a,t);
  RAISE EXCEPTION 'revoked'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ BEGIN
+ PERFORM public.assistant_staff_send(a,t,gen_random_uuid(),'No takeover');
+ RAISE EXCEPTION 'wrong assignee'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+-- Revoke access but keep the assignment. Dispatch must independently check it.
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $$ BEGIN
+ IF public.assistant_claim_staff_reply('92000000-0000-4000-8000-000000000001',411)->>'state'
+ IS DISTINCT FROM 'suppressed' THEN RAISE EXCEPTION 'revoked delivery'; END IF;
+END $$;
+ROLLBACK;
+-- Restore the queued state via rollback, then exercise the transfer guard alone.
+SET ROLE authenticated;
+SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001';
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid:=current_setting('test.ticket')::uuid;
+BEGIN
  PERFORM public.assistant_case_action(a,t,'return');
  PERFORM public.assistant_case_action(a,t,'take');
+ PERFORM public.assistant_staff_send(a,t,'a0000000-0000-4000-8000-000000000002','Reply two');
+END $$;
+SET ROLE service_role;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; job jsonb;
+BEGIN
+ IF public.assistant_claim_staff_reply(a,999) IS NOT NULL THEN RAISE EXCEPTION 'foreign bot'; END IF;
+ IF public.assistant_claim_staff_reply('92000000-0000-4000-8000-000000000002',411) IS NOT NULL
+ THEN RAISE EXCEPTION 'foreign tenant delivery'; END IF;
+ job:=public.assistant_claim_staff_reply(a,411);
+ IF job->>'text' IS DISTINCT FROM 'Reply two' OR job->>'chatId' IS DISTINCT FROM '81'
+ OR public.assistant_claim_staff_reply(a,411) IS NOT NULL THEN RAISE EXCEPTION 'wrong delivery'; END IF;
+ BEGIN
+   PERFORM public.assistant_finish_staff_reply(a,(job->>'key')::uuid,gen_random_uuid(),11);
+   RAISE EXCEPTION 'wrong receipt accepted';
+ EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM<>'attempt mismatch' THEN RAISE; END IF;
+ END;
+ PERFORM set_config('test.attempt',job->>'attempt',false);
+END $$;
+SET ROLE authenticated;
+SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001';
+DO $$ BEGIN
+ PERFORM public.assistant_case_action('92000000-0000-4000-8000-000000000001',current_setting('test.ticket')::uuid,'close');
+ RAISE EXCEPTION 'closed while sending'; EXCEPTION WHEN lock_not_available THEN NULL;
+END $$;
+SET ROLE service_role;
+SELECT public.assistant_finish_staff_reply('92000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000002',current_setting('test.attempt')::uuid,NULL);
+RESET ROLE;
+DO $$ BEGIN
+ IF (SELECT array_agg(state ORDER BY request_id) FROM public.assistant_staff_outbox)
+ IS DISTINCT FROM ARRAY['suppressed','unknown'] THEN RAISE EXCEPTION 'staff outcomes'; END IF;
+END $$;
+SET ROLE authenticated;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid:=current_setting('test.ticket')::uuid;
+BEGIN
+ IF public.assistant_case_messages(a,t)->2->>'state' IS DISTINCT FROM 'unknown' THEN RAISE EXCEPTION 'missing timeline'; END IF;
  PERFORM public.assistant_case_action(a,t,'close');
 END $$;
 SET ROLE service_role;
@@ -98,6 +167,7 @@ DO $$ BEGIN
  IF (SELECT count(*) FROM public.assistant_case_events WHERE case_id=current_setting('test.ticket')::uuid)<>4
  THEN RAISE EXCEPTION 'event count'; END IF;
 END $$;
+SELECT 'PASS independent revoke and return, wrong tenant, receipt mismatch and unknown delivery';
 SELECT 'PASS scoped inbox, single responder, revocation, message replay, return and close';
 
 -- Leave one additional waiting case for two independent psql sessions.

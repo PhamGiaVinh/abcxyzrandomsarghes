@@ -9,7 +9,10 @@ if (!token) throw Error("isolated fixture required");
 
 const sent: string[] = [];
 for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
-  if (Deno.args.includes("--assigned") && i === 0) continue;
+  if (
+    (Deno.args.includes("--assigned") || Deno.args.includes("--staff")) &&
+    i === 0
+  ) continue;
   const clubId = "92000000-0000-4000-8000-00000000000" + (i + 1);
   const bot = new Bot("offline", {
     botInfo: {
@@ -29,6 +32,9 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       method !== "sendMessage" || !("text" in payload) ||
       typeof payload.text !== "string"
     ) throw Error("unexpected API");
+    if (!("chat_id" in payload) || payload.chat_id !== 77) {
+      throw Error("wrong chat");
+    }
     sent.push(payload.text);
     return Promise.resolve({
       ok: true,
@@ -66,6 +72,21 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         }),
       });
     };
+    if (Deno.args.includes("--staff")) {
+      if (await worker.dispatchStaffOne() !== "disabled") {
+        throw Error("disabled staff transport");
+      }
+      enabled = true;
+      const states = await Promise.all([
+        worker.dispatchStaffOne(),
+        worker.dispatchStaffOne(),
+      ]);
+      if (
+        states.sort().join() !== "accepted,empty" || sent.length !== 1 ||
+        sent[0] !== "Support <TEST>" || await worker.dispatchOne() !== "empty"
+      ) throw Error("staff delivery");
+      continue;
+    }
     if (Deno.args.includes("--assigned")) {
       enabled = true;
       const incoming = update();
