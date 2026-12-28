@@ -670,3 +670,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / elapsed handoff times (base 21302de4d)
 - Migration 20270129000077. PG17 isolated --owner D:/wt/vp-ai-deno-cache/vp-ai-00-uHhGIc exit 0. First take despite subsequent return, prior-day case closed after 26 hours, accepted receipt at 61s, cutoff exclusion. Relinks use the snapshot exclusion list; fixture lacks the separate relink trigger.
 - OwnerSupportDay Vitest 14 passed and tsconfig.assistant-owner.json --noEmit exit 0. Shows elapsed medians with source IDs and measured coverage. Opened cohort for pickup/first staff receipt, closed cohort for closure. No service-hours SLA, real customer delivery or browser UAT proven.
+
+### VP-AI-07 / first staff response SLA (base b369fea36)
+- Migration 20270129000078. --sla isolated PostgreSQL 17 D:/wt/vp-ai-deno-cache/vp-ai-00-9CKALq exit 0. Tested Friday overnight to Monday, exact closing boundary, policy version at intake, missing policy, single route, wrong club and accepted reply exclusion.
+- OwnerSupportDay Vitest 15 passed and tsconfig.assistant-owner.json --noEmit exit 0. On-demand queue reports current pending/late by department and unknown separately. Mock UI. Policy and routing RPCs only, no configuration UI yet. Single weekly time window per department, equal endpoints mean 24 hours, minimum one hour, no holiday exceptions. No live alert delivery or production verification.

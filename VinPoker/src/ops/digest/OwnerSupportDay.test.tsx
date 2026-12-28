@@ -258,3 +258,14 @@ it("shows measured coverage and rejects an unsupported first response",async()=>
  load();
  await screen.findByRole("alert");
 });
+it("shows live overdue and unknown separately and clears on club switch",async()=>{
+ const late={id,dept:"cashier",revision:1,zone:data.timezone,opened_at:data.start,due:data.endExclusive,overdue:true};
+ rpc.mockResolvedValueOnce({data:{club:"a",asOf:data.generatedAt,pending:[late,
+ {...late,id:crypto.randomUUID(),due:null,overdue:null,revision:null,zone:null}]}});
+ const view=render(panel());
+ fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+ await screen.findByText(/Quá hạn · 1 .*Chưa xác định hạn · 1/);
+ expect(screen.getByText(/Thu ngân · 1 quá hạn · 2 đang chờ/)).toBeTruthy();
+ view.rerender(panel("b"));
+ expect(screen.queryByText(/Thu ngân · 1 quá hạn/)).toBeNull();
+});

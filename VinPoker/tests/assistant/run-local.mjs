@@ -160,6 +160,8 @@ try {
     console.log(sql(String.raw`\i tests/assistant/cost-http.pg17.sql`));
     const {httpFixture}=await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,cost:true});
+  } else if (process.argv[2] === "--sla") {
+    console.log(sql(String.raw`\i tests/assistant/sla.pg17.sql`));
   } else if (process.argv[2] === "--work") {
     console.log(sql(String.raw`\i tests/assistant/work.pg17.sql`));
   } else if (process.argv[2] === "--cost") {

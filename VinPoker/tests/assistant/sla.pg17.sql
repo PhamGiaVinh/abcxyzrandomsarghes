@@ -1,0 +1,34 @@
+\i tests/assistant/owner.pg17.sql
+\i supabase/migrations/20270129000078_assistant_sla.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; t uuid; r jsonb; v public.assistant_sla_rules;
+BEGIN
+ SELECT id INTO STRICT t FROM public.assistant_support_cases WHERE decision_key='422:2';
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ IF public.assistant_sla_rule(a,'support',NULL,NULL,NULL,NULL,NULL,NULL)->>'revision' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'initial'; END IF;
+ PERFORM public.assistant_sla_rule(a,'support',0,ARRAY[1,2,3,4,5],'22:00','02:00',90,true);
+ PERFORM public.assistant_sla_rule(a,'cashier',0,ARRAY[1,2,3,4,5,6,7],'00:00','00:00',5,true);
+ BEGIN PERFORM public.assistant_sla_rule(a,'support',0,ARRAY[1],'22:00','02:00',1,true);
+ RAISE EXCEPTION 'stale'; EXCEPTION WHEN serialization_failure THEN NULL; END;
+ IF public.assistant_sla_queue(a)#>>'{pending,0,due}' IS NOT NULL THEN RAISE EXCEPTION 'retroactive'; END IF;
+ RESET ROLE;
+ SELECT * INTO STRICT v FROM public.assistant_sla_rules WHERE dept='support';
+ IF public.assistant_sla_due('2026-12-05 01:30+07',v) IS DISTINCT FROM '2026-12-07 23:00+07'::timestamptz
+ OR public.assistant_sla_due('2026-12-05 00:30+07',v) IS DISTINCT FROM '2026-12-05 02:00+07'::timestamptz THEN RAISE EXCEPTION 'overnight'; END IF;
+ UPDATE public.assistant_sla_rules SET effective_at=now()-interval '10 days';
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_sla_rule(a,'cashier',1,ARRAY[1],'08:00','17:00',30,false);
+ PERFORM public.assistant_sla_route(a,t,'cashier');
+ IF public.assistant_sla_route(a,t,'support') THEN RAISE EXCEPTION 'route overwritten'; END IF;
+ r:=public.assistant_sla_queue(a);
+ IF r#>>'{pending,0,revision}' IS DISTINCT FROM '1' OR r#>>'{pending,0,overdue}' IS DISTINCT FROM 'true'
+ OR r#>>'{pending,0,dept}' IS DISTINCT FROM 'cashier' THEN RAISE EXCEPTION 'route or deadline %',r; END IF;
+ BEGIN PERFORM public.assistant_sla_queue(gen_random_uuid()); RAISE EXCEPTION 'foreign club';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ RESET ROLE;
+ INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
+ VALUES(gen_random_uuid(),t,gen_random_uuid(),now()-interval '1 hour','accepted',now()-interval '1 minute',1);
+ IF public.assistant_sla_queue(a)->'pending' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'already answered'; END IF;
+END $$;
+SELECT 'PASS overnight, weekend, cutoff, policy history, department, tenant and accepted receipt';
