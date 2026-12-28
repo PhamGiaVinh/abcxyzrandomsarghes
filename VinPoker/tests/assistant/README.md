@@ -1223,3 +1223,14 @@ Deno customerMain, customerRuntime, privateSender and replyWorker tests passed
 storage errors after send for customer only, staff only and both. One send per
 peer, healthy queue polled again, no failed queue replay, redacted diagnostics.
 No database changes, external messages, supervisor rollout or UAT.
+
+### Owner reply delivery at cutoff · base 1afaababa
+Migration 20270129000127 partitions the existing unconfirmed bot reply cohort
+queued during the operating day. Preserve exact event keys in the frozen report,
+release only counts to private Telegram. Not an all-time backlog or live status.
+OwnerRuntime 11/11 and PG17/PostgREST --booking-owner-http passed in
+D:/wt/vp-ai-deno-cache/vp-ai-00-HbaBKU. Revision 4 matched two queued, one
+awaiting acknowledgement, one unknown and one suppressed. Claims and receipts
+at 06:00 excluded from prior day state. Historical revisions remain unchanged.
+--migration-chain passed 124 targeted migrations. Simulated Telegram, no UAT
+or production. Web continues to show the original combined unconfirmed list.

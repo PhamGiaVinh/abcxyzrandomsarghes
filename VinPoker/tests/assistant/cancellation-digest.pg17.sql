@@ -20,6 +20,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000123_assistant_bundle_digest.sql
 \i supabase/migrations/20270129000124_assistant_digest_model_costs.sql
 \i supabase/migrations/20270129000125_assistant_digest_rating_count.sql
+\i supabase/migrations/20270129000127_assistant_reply_delivery_digest.sql
 DO $$
 DECLARE data jsonb:='{"currency":"USD","unit":"micros","calls":[]}';
  item jsonb:=jsonb_build_object('request',gen_random_uuid(),'reserved','300','actual',NULL);
@@ -86,6 +87,13 @@ BEGIN
  END LOOP;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  VALUES('987:1',a,101,'vi','[{"id":"hours","version":1}]',false,'accepted',lo,lo+interval '1 second',11);
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,claimed_at,finished_at,message_id)
+ VALUES('987:2',a,101,'vi','[]',true,'queued',lo,NULL,NULL,NULL),
+ ('987:3',a,101,'vi','[]',true,'suppressed',lo,NULL,lo,NULL),
+ ('987:4',a,101,'vi','[]',true,'unknown',lo,lo,lo,NULL),
+ ('987:5',a,101,'vi','[]',true,'accepted',lo,lo,hi,12),
+ ('987:6',a,101,'vi','[]',true,'sending',lo,hi,NULL,NULL),
+ ('987:7',a,101,'vi','[]',true,'sending',hi,hi,NULL,NULL);
  -- Fixed request from budgetSelector for TEST A and 987:1, plus unrelated usage.
  INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,started_at,settled_at)
  VALUES('7e8d59b2-08c2-8577-acc6-fa624a57e380',a,'concierge','local',snap.business_day,250,125,lo,lo+interval '1 second'),
@@ -113,6 +121,9 @@ BEGIN
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
+ IF v#>'{replyDelivery,sources}' IS DISTINCT FROM '{"987:2":"queued","987:3":"suppressed","987:4":"unknown","987:5":"pending","987:6":"queued"}'::jsonb
+ OR v#>'{replyDelivery,counts}' IS DISTINCT FROM '{"total":5,"queued":2,"pending":1,"unknown":1,"suppressed":1}'::jsonb
+ OR snap.report ? 'replyDelivery' THEN RAISE EXCEPTION 'delivery cutoff %',v->'replyDelivery'; END IF;
  IF v#>'{bundles,counts}' IS DISTINCT FROM '{"undated":1,"confirmed":1,"partial":1,"review":0,"expired":2,"cancelled":1}'::jsonb
    OR (SELECT count(*) FROM jsonb_each(v#>'{bundles,sources}'))<>5 OR snap.report ? 'bundles' OR v#>>'{bundles,undatedSources,0}' IS DISTINCT FROM fresh::text
  THEN RAISE EXCEPTION 'combined outcome cohort %',v#>'{bundles,counts}'; END IF;

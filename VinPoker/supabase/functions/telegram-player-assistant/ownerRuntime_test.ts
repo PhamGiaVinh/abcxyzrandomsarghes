@@ -5,6 +5,7 @@ import {
   effortLine,
   ratingLine,
   reachLines,
+  replyDeliveryLine,
   returnLines,
   seatLine,
   usageLine,
@@ -275,4 +276,15 @@ Deno.test("Owner CSAT requires the matching sample size", () => {
     ]
       .some((line) => line !== "CSAT · Chưa đủ dữ liệu")
   ) throw Error("rating coverage");
+});
+
+Deno.test("Owner bot delivery distinguishes missing, zero and inconsistent partitions", () => {
+  const counts = { queued: 0, pending: 0, unknown: 0, suppressed: 0, total: 0 };
+  if (
+    !replyDeliveryLine(counts).includes("Chờ gửi 0") ||
+    !replyDeliveryLine().includes("Chưa có dữ liệu") ||
+    replyDeliveryLine({ ...counts, pending: 1 }) !== replyDeliveryLine() ||
+    replyDeliveryLine({ ...counts, pending: -1, queued: 1 }) !==
+      replyDeliveryLine()
+  ) throw Error("delivery counts");
 });

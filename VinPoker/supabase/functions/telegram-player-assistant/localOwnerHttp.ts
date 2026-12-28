@@ -69,6 +69,8 @@ if (
 if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   if (
+    !digest.includes("Chờ gửi 2 · Chờ biên nhận 1 · Chưa rõ kết quả 1 · Đã chặn 1") ||
+    digest.includes("987:") ||
     !digest.includes("Bản 4") || !digest.includes("CSAT · 4/5 · 1 lượt đánh giá") ||
     !digest.includes(
       "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 1 đơn lên xe",

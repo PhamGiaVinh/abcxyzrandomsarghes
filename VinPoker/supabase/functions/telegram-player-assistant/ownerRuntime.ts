@@ -172,6 +172,7 @@ export function createOwnerRuntime(
           : count(job.closedForRelink)),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
+        replyDeliveryLine(job.replyDelivery),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
         "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
         encodeURIComponent(club) + "&date=" + job.day,
@@ -312,6 +313,27 @@ export function returnLines(
         }) + "%";
     }),
   ];
+}
+
+export function replyDeliveryLine(
+  row?: {
+    queued: number;
+    pending: number;
+    unknown: number;
+    suppressed: number;
+    total: number;
+  },
+) {
+  const label = "Tin bot trong ngày lúc 06:00 · ";
+  if (
+    !row ||
+    ![row.queued, row.pending, row.unknown, row.suppressed, row.total].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+    row.queued + row.pending + row.unknown + row.suppressed !== row.total
+  ) return label + "Chưa có dữ liệu";
+  return label + "Chờ gửi " + row.queued + " · Chờ biên nhận " + row.pending +
+    " · Chưa rõ kết quả " + row.unknown + " · Đã chặn " + row.suppressed;
 }
 
 export function ratingLine(score: unknown, samples: unknown) {
