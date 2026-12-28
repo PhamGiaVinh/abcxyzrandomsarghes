@@ -156,7 +156,11 @@ function BlockedState({ reason }: { reason: string }) {
     <div className="flex min-h-64 flex-col items-center justify-center rounded-3xl border border-amber-300/20 bg-amber-300/8 px-5 text-center">
       <AlertTriangle className="h-8 w-8 text-amber-200" />
       <p className="mt-3 font-semibold text-white">Tài chính tạm khóa</p>
-      <p className="mt-2 max-w-lg text-sm leading-6 text-[#b9c8c0]">RPC server thiếu, lỗi hoặc trả sai contract. Không dùng fallback phía trình duyệt.</p>
+      <p className="mt-2 max-w-lg text-sm leading-6 text-[#b9c8c0]">
+        {reason === "FINANCE_RECEIPT_PRICE_UNAVAILABLE"
+          ? "Có lượt mua đã thanh toán nhưng thiếu giá tại thời điểm mua. Hãy kiểm tra chứng từ của các giải trong kỳ trước khi xem lại báo cáo."
+          : "RPC server thiếu, lỗi hoặc trả sai contract. Không dùng fallback phía trình duyệt."}
+      </p>
       <p className="mt-2 font-mono text-xs text-amber-200">{reason}</p>
     </div>
   );
