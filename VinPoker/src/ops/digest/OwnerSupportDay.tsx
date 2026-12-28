@@ -240,6 +240,18 @@ const schema = z.object({
   }).refine(q => q.resolved + q.unresolved <= q.answers &&
     q.answers + q.offers + q.clarifications === q.events.length &&
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
+  telegramReach: z.object({
+    privatePeers: events,
+    privateReplies: events,
+    channelPosts: ids,
+  }).refine(r => {
+    const sent = new Set(r.privateReplies);
+    return sent.size === r.privateReplies.length &&
+      new Set(r.channelPosts).size === r.channelPosts.length &&
+      new Set(r.privatePeers).size === r.privatePeers.length &&
+      Boolean(sent.size) === Boolean(r.privatePeers.length) &&
+      r.privatePeers.every(id => sent.has(id));
+  }).optional(),
   activity: activity.optional(),
   revision: z.number().int().positive(),
   correctionReason: z.enum(["late_event","reconciliation","source_fix"]).optional(),
@@ -601,6 +613,27 @@ function Snapshot({ club, day }: { club: string; day: string }) {
             </section>
           )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
+          <section className="space-y-2 border-t border-white/10 pt-3">
+            <h3 className="font-semibold">Telegram · Tin riêng và bài đăng</h3>
+            {report.telegramReach ? <>
+              <p className="text-sm text-emerald-100/80">
+                Tính theo thời điểm Telegram xác nhận gửi. Một tài khoản chỉ tính một lần trong ngày.
+                Chưa có dữ liệu đọc tin hoặc số người xem bài đăng.
+              </p>
+              {([
+                ["Tài khoản được bot trả lời riêng", report.telegramReach.privatePeers],
+                ["Tin trả lời riêng đã gửi", report.telegramReach.privateReplies],
+                ["Bài tiếp thị đã đăng lên nhóm hoặc kênh", report.telegramReach.channelPosts],
+              ] as const).map(([label, refs]) => (
+                <details key={label}>
+                  <summary className="cursor-pointer py-2">{label} · {refs.length}</summary>
+                  <ul className="max-h-44 overflow-auto break-all text-xs">
+                    {refs.map(ref => <li key={ref}>{ref}</li>)}
+                  </ul>
+                </details>
+              ))}
+            </> : <p>Bản này chưa có thống kê gửi tin Telegram.</p>}
+          </section>
           {report.activity
             ? (
               <>

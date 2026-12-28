@@ -294,3 +294,17 @@ it("requires a reason and preserves read-only history after correction", async (
   fireEvent.click(screen.getByText("Về bản mới nhất"));
   await screen.findByText("Điều chỉnh báo cáo CSKH");
 });
+
+it("separates Telegram posts, unique peers and receipts and rejects untraceable peers", async () => {
+  const telegramReach = {privatePeers:["881:1"],privateReplies:["881:1","881:2"],channelPosts:[id]};
+  const view = render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,telegramReach}});
+  load();
+  await screen.findByText("Tài khoản được bot trả lời riêng · 1");
+  expect(screen.getByText("Tin trả lời riêng đã gửi · 2")).toBeTruthy();
+  expect(screen.getByText("Bài tiếp thị đã đăng lên nhóm hoặc kênh · 1")).toBeTruthy();
+  view.rerender(panel("b"));
+  rpc.mockResolvedValueOnce({data:{...data,telegramReach:{...telegramReach,privatePeers:["881:3"]}}});
+  load();
+  await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
+});
