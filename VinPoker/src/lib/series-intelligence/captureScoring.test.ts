@@ -15,6 +15,7 @@ const CLUB = "11111111-1111-1111-1111-111111111111";
 const EV = "11111111-1111-1111-1111-111111111111";
 
 const snap = (o: Partial<ForecastSnapshot> = {}): ForecastSnapshot => ({
+  forecast_input_payload: null,
   id: "snap-1",
   club_id: CLUB,
   event_id: EV,
