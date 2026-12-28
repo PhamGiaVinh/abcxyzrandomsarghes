@@ -179,3 +179,14 @@ it("reconciles cancellation sources, released nights and outstanding requests", 
   await screen.findByRole("alert");
   expect(screen.queryByText("Đêm phòng trả vào tồn")).toBeNull();
 });
+it("keeps an unrated answer separate from confirmed resolutions", async () => {
+  rpc.mockResolvedValueOnce({data:{...data,quality:{vi:{
+    answers:1,offers:0,clarifications:0,resolved:0,unresolved:0,
+    medianMs:800,timed:1,events:["882:1"],
+  }}}});
+  render(panel());
+  load();
+  await screen.findByText("Chất lượng theo ngôn ngữ");
+  expect(screen.getByText(/Chưa xác nhận · 1/)).toBeTruthy();
+  expect(screen.getByText(/800 ms/)).toBeTruthy();
+});

@@ -6,6 +6,7 @@ INSERT INTO public.club_settings(club_id,timezone) VALUES
 \i supabase/migrations/20270129000013_assistant_owner_support.sql
 \i supabase/migrations/20270129000014_assistant_activity.sql
 \i supabase/migrations/20270129000015_assistant_feedback.sql
+\i supabase/migrations/20270129000068_assistant_quality.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -44,6 +45,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,current_date+1);
  RAISE EXCEPTION 'future'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
  r:=public.assistant_owner_support(a,d);
+ IF r->'quality' IS DISTINCT FROM '{"vi":{"answers":1,"offers":1,"clarifications":0,"resolved":1,"unresolved":0,"medianMs":2500,"timed":2,"events":["882:1","882:2"]}}'::jsonb THEN RAISE EXCEPTION 'quality scope or timing'; END IF;
  IF r->'feedback' IS DISTINCT FROM '{"resolved":["882:1"],"unresolved":[],"ratings":{"882:1":4},"csat":4}'::jsonb THEN RAISE EXCEPTION 'feedback'; END IF;
  IF r->'activity' IS DISTINCT FROM '{"contacts":["882:1","882:3"],"answers":["882:1"],"offers":["882:2"],"clarifications":[],"decisions":[],"unconfirmed":["882:3"]}'::jsonb THEN RAISE EXCEPTION 'activity scope or receipt boundary'; END IF;
  IF r IS NULL OR NOT (r @> '{"opened":1,"closed":1,"backlog":1,"waiting":1,"assigned":0,"oldestWaitingSeconds":3600}'::jsonb)

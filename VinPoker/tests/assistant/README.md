@@ -622,3 +622,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 - Pre-fix PG17 vp-ai-00-XSBZ2s reproduced lock_not_available on dealer_schedule_runs with a different club writing. Interrupted observation sk5UTK excluded. Expanded two-way run-local.mjs --shift-proposals exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-ieTz0i.
 - Separate psql transactions: manual draft held versus publication and publication held versus manual insert. Other club succeeds both ways. Same club fails fast even across dates by design to protect overnight shifts. Existing same-day draft, receipt recovery, reviewer race and rollback assertions passed.
 - Synthetic schedule RPCs and roles. New triggers on both operational tables require CRITICAL review, catalog and load checks. Publication requires READ COMMITTED. No production or real notification test.
+
+### VP-AI-07 / language quality in Owner support snapshots (base e5ad6be50)
+- Migration 20270129000068, isolated PG17 --owner exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-mNA5UI. Confirmed event IDs, answer/offer split, resolution, 2500ms median, exclusion of other club and cutoff. Trigger follows activity capture. Prior snapshots unchanged.
+- OwnerSupportDay.test.tsx 8 passed including unrated answer. tsconfig.assistant-owner.json --noEmit exit 0. Mocked UI transport, no live browser or Telegram. Median measures queue to accepted send only. This measures customer feedback by reply locale, not answer accuracy, model cost or inference latency.
