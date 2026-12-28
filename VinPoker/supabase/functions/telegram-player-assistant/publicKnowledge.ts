@@ -79,8 +79,23 @@ function eligible(
   return [...latest.values()].filter((row) =>
     row.visibility === "public" && Number.isFinite(row.validUntil) &&
     row.validUntil > now &&
-    row.answer.trim() && row.questions.length > 0
+    typeof row.answer === "string" && row.answer.trim() &&
+    Array.isArray(row.questions) && row.questions.length > 0 &&
+    row.questions.every((q) =>
+      typeof q === "string" && normalize(q, locale).length > 0
+    )
   );
+}
+
+// Public article ranking cannot resolve privileged operations. Keep exact
+// approved policy FAQs available, but do not guess an article for an action.
+// Authorization and approvals remain enforced separately by each server RPC.
+function requiresOperator(text: string) {
+  const key = normalize(text.normalize("NFKC").replace(/\p{Cf}/gu, ""), "vi");
+  return /\b(?:hoan tien|chot luong|tra luong|(?:cong|tru|cap|doi) chip|cong bo|duyet chien dich|kho tri thuc|payout|refund|payroll|publish|approve|(?:add|remove|issue) chips|update (?:the )?policy)\b/u
+    .test(key) ||
+    /退款|审批|发布|发放筹码|返金|承認|公開|환불|승인|게시|คืนเงิน|อนุมัติ|เผยแพร่/u
+      .test(text.normalize("NFKC").replace(/\p{Cf}/gu, ""));
 }
 
 // Server-supplied articles only. A selector may rank approved questions but
@@ -207,7 +222,7 @@ export async function answerPublic(input: {
     }
     if (picked.size || dated) return reply([...picked], missing);
   }
-  if (!input.select) return reply([], true);
+  if (!input.select || requiresOperator(input.text)) return reply([], true);
   try {
     const result = await input.select({
       text: input.text,
