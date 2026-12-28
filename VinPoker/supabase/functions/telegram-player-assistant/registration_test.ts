@@ -62,6 +62,7 @@ for (const modeName of ["register", "reentry"] as const) {
         secret,
         clubId: "A",
         now: () => now,
+        ticketEnabled: () => mode === "success",
         registrationEnabled: () => enabled && modeName === "register",
         reentryEnabled: () => enabled && modeName === "reentry",
       }, (path, init) => {
@@ -140,12 +141,20 @@ for (const modeName of ["register", "reentry"] as const) {
           modeName === "register" ? "VINREG12345678" : "REENTRY-12345678",
         )
       ) throw Error("receipt");
+      if (!edits.at(-1)?.includes("/ticket ")) throw Error("missing lookup");
+      mode = "ticket-off";
+      await send({ callback_query: cb });
+      const offline = edits.at(-1) ?? "";
+      if (
+        offline.includes("/ticket") || !offline.includes("12345678") ||
+        !offline.includes("thu ngân")
+      ) throw Error("offline lookup");
       mode = "expired";
       await send({ callback_query: cb });
       if (edits.at(-1)?.includes("12345678")) throw Error("expired");
       enabled = false;
       await send({ callback_query: cb });
-      if (Number(calls.length) !== 4) throw Error("disabled");
+      if (Number(calls.length) !== 5) throw Error("disabled");
       enabled = true;
       mode = "revoke-on-ack";
       await send({ callback_query: cb });

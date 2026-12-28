@@ -1,3 +1,4 @@
+import { cashierLookup } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
@@ -88,6 +89,7 @@ export function bindRegistration(
   request: (path: string, init: RequestInit) => Promise<Response>,
   mode: "register" | "reentry" = "register",
   now: () => number = Date.now,
+  ticketEnabled?: () => boolean,
 ) {
   const reentry = mode === "reentry";
   const pick = reentry ? "vp_repick:" : "vp_pick:",
@@ -273,7 +275,10 @@ export function bindRegistration(
           r.reference,
         ) &&
         ["pending", "confirmed"].includes(r.status)
-      ? c[8] + " · " + r.reference + "\n" + c[9] + "\n/ticket " + r.reference
+      ? c[8] + " · " + r.reference + "\n" +
+        (ticketEnabled?.() === true
+          ? c[9] + "\n/ticket " + r.reference
+          : cashierLookup[language(q.from.language_code || "vi")])
       : c[7];
     try {
       await ctx.editMessageText(text, {

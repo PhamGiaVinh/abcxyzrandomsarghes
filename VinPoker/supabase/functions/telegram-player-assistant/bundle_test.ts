@@ -51,6 +51,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       lines: [{ name: "Tea", qty: 2, price: 20000 }],
     },
   };
+  let tickets = true;
   let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
   let markup = { inline_keyboard: [] as { callback_data: string }[][] };
@@ -64,6 +65,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     bot,
     clubId: "a",
     secret: "fixture",
+    ticketEnabled: () => tickets,
     journeyEnabled: () => true,
     bundleEnabled: () => true,
     reentryEnabled: () => true,
@@ -189,6 +191,16 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     Number(writes) !== 1 || !text.includes("/ticket REENTRY-12345678") ||
     !text.includes("F&B · Cần nhân viên") || !text.includes(room.id)
   ) throw Error("result");
+  tickets = false;
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (
+    text.includes("/ticket") || !text.includes("REENTRY-12345678") ||
+    !text.includes("thu ngân")
+  ) throw Error("offline lookup");
+  await send({ message: { ...message, text: "/bundle" } });
+  if (
+    text.includes("/bundle register") || !text.includes("/bundle reentry+food")
+  ) throw Error("disabled menu item");
   await send({ callback_query: decline });
   if (Number(writes) !== 1 || !text.includes("REENTRY-12345678")) {
     throw Error("partial reversed");

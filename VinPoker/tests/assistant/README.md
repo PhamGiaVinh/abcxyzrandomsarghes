@@ -1152,3 +1152,12 @@ Deno customerMain, customerRuntime, pairing, ticket, webhook and serverWebhook
 and intercepted Telegram. PG17/PostgREST --http and --ticket-http passed locally
 under %LOCALAPPDATA%/Temp/vp-ai-00-F579H3 and vp-ai-00-1IAOFr respectively.
 No live environment change, Telegram send, deployment or UAT.
+
+### Registration guidance under independent controls · base 77eaac91e
+Three failures before wiring. Registration, re-entry and combined receipts keep
+the registration reference and offer cashier guidance when TICKET is off.
+Six locale strings, Vietnamese callback regression checks. Bundle help offers
+only currently enabled combinations. Deno registration, bundle and ticket tests
+8/8 passed. Isolated PG17/PostgREST --register-http passed with synthetic Telegram
+under %LOCALAPPDATA%/Temp/vp-ai-00-CX7cUZ including concurrent receipt replay.
+No live messages, language UAT or production change.

@@ -48,6 +48,7 @@ export function createServerWebhook(
     request,
     "register",
     config.now,
+    config.ticketEnabled,
   );
   bindRegistration(
     config.bot,
@@ -56,6 +57,7 @@ export function createServerWebhook(
     request,
     "reentry",
     config.now,
+    config.ticketEnabled,
   );
   bindMenu(
     config.bot,

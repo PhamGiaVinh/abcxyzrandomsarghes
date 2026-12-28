@@ -1,3 +1,4 @@
+import { cashierLookup } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -69,6 +70,7 @@ const words = {
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 type Flags = Partial<
   Record<
+    | "ticketEnabled"
     | "bundleEnabled"
     | "journeyEnabled"
     | "registrationEnabled"
@@ -183,7 +185,7 @@ type Outcome = {
   registration?: { status: string; reference: string; total: string };
   food?: { status?: string; quote: string; order: string; total: number };
 };
-function resultText(v: Offer, result: Outcome, code: string) {
+function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
   const w = words[language(code)];
   if (result?.id !== v.id) throw Error("id");
   if (result.status === "CANCELLED") return receipt(result, v.id, code)[0];
@@ -206,7 +208,9 @@ function resultText(v: Offer, result: Outcome, code: string) {
     ) {
       lines.push(
         "🏆 " + w[4] + " · " + BigInt(r.total).toLocaleString("en-US") + " VND",
-        "/ticket " + r.reference,
+        flags.ticketEnabled?.() === true
+          ? "/ticket " + r.reference
+          : r.reference + "\n" + cashierLookup[language(code)],
       );
     } else throw Error("registration");
   }
@@ -256,8 +260,20 @@ export function bindBundle(
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = m.from.language_code || "vi", w = words[language(code)];
-    const help = w[0] +
-      "\n/bundle register\n/bundle reentry\n/bundle food\n/bundle register+food\n/bundle reentry+food";
+    const register = flags.registrationEnabled?.() === true;
+    const reentry = flags.reentryEnabled?.() === true;
+    const food = flags.foodOrdersEnabled?.() === true &&
+      flags.menuEnabled?.() === true;
+    const choices = [
+      ...(register ? ["register"] : []),
+      ...(reentry ? ["reentry"] : []),
+      ...(food ? ["food"] : []),
+      ...(register && food ? ["register+food"] : []),
+      ...(reentry && food ? ["reentry+food"] : []),
+    ];
+    const help = choices.length
+      ? [w[0], ...choices.map((kind) => "/bundle " + kind)].join("\n")
+      : w[3];
     let text = help, button = "";
     try {
       if (!extra.length && uuid.test(arg)) {
@@ -265,7 +281,7 @@ export function bindBundle(
         if (!state || state.preview?.id !== arg) throw Error();
         if (!allowed(state.preview, flags)) return;
         text = state.result
-          ? resultText(state.preview, state.result, code)
+          ? resultText(state.preview, state.result, code, flags)
           : summary(state.preview, code);
         if (!state.result) {
           button = "bundle:" + arg;
@@ -274,14 +290,7 @@ export function bindBundle(
         !extra.length &&
         /^(register|reentry|food|register\+food|reentry\+food)$/.test(arg)
       ) {
-        if (
-          (arg.startsWith("register") &&
-            flags.registrationEnabled?.() !== true) ||
-          (arg.startsWith("reentry") && flags.reentryEnabled?.() !== true) ||
-          (arg.includes("food") &&
-            (flags.foodOrdersEnabled?.() !== true ||
-              flags.menuEnabled?.() !== true))
-        ) throw Error();
+        if (!choices.includes(arg)) throw Error();
         const offer = await rpc("select", m.chat.id, {
           p_kind: arg,
           p_sent: m.date,
@@ -341,7 +350,7 @@ export function bindBundle(
       const outcome = state.result ??
         await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
       if (!allowed(offer, flags)) return;
-      text = resultText(offer, outcome, code);
+      text = resultText(offer, outcome, code, flags);
     } catch {
       if (!available(flags) || (offer && !allowed(offer, flags))) return;
       await ctx.reply(words[language(code)][2] + "\n/bundle " + id, {

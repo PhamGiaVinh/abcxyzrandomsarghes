@@ -1,4 +1,13 @@
 import type { Locale } from "./publicKnowledge.ts";
+export const cashierLookup: Record<Locale, string> = {
+  vi: "Đưa mã này cho thu ngân để kiểm tra thanh toán và ghế.",
+  en: "Show this code to the cashier to check payment and seating.",
+  "zh-CN": "请向收银员出示此编号，核实付款和座位。",
+  ja: "会計スタッフにこのコードを提示し、支払い状況と座席をご確認ください。",
+  ko: "결제 상태와 좌석을 확인하려면 계산대 직원에게 이 코드를 보여 주세요.",
+  th: "แสดงรหัสนี้กับแคชเชียร์เพื่อตรวจสอบการชำระเงินและที่นั่ง",
+};
+
 const copy = {
   vi: [
     "Gửi /ticket kèm mã VINREG / REENTRY- của lượt đăng ký cần xem.",
