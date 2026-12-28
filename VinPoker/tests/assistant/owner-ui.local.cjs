@@ -198,6 +198,13 @@ return {data:{day:"2026-12-01",bundles:{
       if(await review.locator("li").count()!==3 || await review.locator("ul").evaluate(el=>el.scrollWidth>el.clientWidth))
         throw Error("journey evidence overflow or missing review");
       await review.screenshot({path:path.join(out,"review-"+width+".png")});
+      const pendingFood = page.locator("details").filter({has:page.locator("summary",{hasText:"Chưa giao và chưa hủy lúc 06:00"})});
+      await pendingFood.locator("summary").click();
+      if (await pendingFood.locator("li").count() !== 1 ||
+        await pendingFood.locator("li").innerText() !== "11111111-1111-4111-8111-000000000002" ||
+        await page.locator("summary").filter({hasText:"Trong đó đã thu tiền"}).locator("strong").innerText() !== "0" ||
+        await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error("food cutoff evidence");
+      await pendingFood.screenshot({path:path.join(out,"food-"+width+".png")});
       const food=page.locator("details").filter({has:page.locator("summary",{hasText:"Đơn F&B do bot tạo"})});
       await food.locator("summary").click();
       if(await food.locator("li").count()!==3)throw Error("food attribution");

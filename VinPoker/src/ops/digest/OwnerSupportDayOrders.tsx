@@ -184,19 +184,27 @@ export const foodSchema = z.object({
     food[key].every((id) => cohort.has(id)));
 });
 export function FoodSummary({ food }: { food: z.infer<typeof foodSchema> }) {
+  const finished = new Set([...food.shipped, ...food.cancelled]);
+  const paid = new Set(food.paid);
+  const open = food.created.filter(id => !finished.has(id));
+  const rows = [
+    { label: "Chưa giao và chưa hủy lúc 06:00", orders: open },
+    { label: "Trong đó đã thu tiền", orders: open.filter(id => paid.has(id)) },
+    ...foodKeys.map(key => ({ label: foodLabels[key], orders: food[key] })),
+  ];
   return <>
     <p className="text-sm text-emerald-100/80">
       Chỉ tính đơn bot tạo trong ngày và các mốc trước 06:00 hôm sau.
       Một đơn có thể đã thu tiền rồi hủy. Không cộng các mốc.
     </p>
-    {foodKeys.map((key) => (
-      <details key={key} className="border-t border-white/10">
+    {rows.map(({ label, orders }) => (
+      <details key={label} className="border-t border-white/10">
         <summary className="cursor-pointer py-3">
-          <strong className="float-right pl-2 tabular-nums">{food[key].length}</strong>
-          {foodLabels[key]}
+          <strong className="float-right pl-2 tabular-nums">{orders.length}</strong>
+          {label}
         </summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">
-          {food[key].map((id) => <li key={id} className="py-1 font-mono">{id}</li>)}
+          {orders.map((id) => <li key={id} className="py-1 font-mono">{id}</li>)}
         </ul>
       </details>
     ))}

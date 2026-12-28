@@ -623,3 +623,20 @@ it.each([
   expect(screen.queryByText("Thành công một phần")).toBeNull();
   expect(screen.getByText("1 giờ 1 phút")).toBeTruthy();
 });
+
+it("traces undelivered food and its paid subset once despite overlapping milestones", async () => {
+  const done = "33333333-3333-4333-8333-333333333333";
+  const unpaid = "44444444-4444-4444-8444-444444444444";
+  render(panel());
+  rpc.mockResolvedValueOnce({data: {...data, food: {
+    created: [done, id, unpaid], paid: [done, id], shipped: [done], cancelled: [done],
+  }}});
+  load();
+  await screen.findByText("Đơn F&B do bot tạo");
+  const open = screen.getByText("Chưa giao và chưa hủy lúc 06:00").closest("details")!;
+  const paid = screen.getByText("Trong đó đã thu tiền").closest("details")!;
+  expect(open.querySelector("strong")?.textContent).toBe("2");
+  expect(paid.querySelector("strong")?.textContent).toBe("1");
+  expect(Array.from(open.querySelectorAll("li"), li => li.textContent)).toEqual([id, unpaid]);
+  expect(Array.from(paid.querySelectorAll("li"), li => li.textContent)).toEqual([id]);
+});
