@@ -20,6 +20,13 @@ export const RECEIPT_CSS = `
 .fnb-receipt-copy th:last-child,.fnb-receipt-copy td:last-child{width:78px;text-align:right;font-variant-numeric:tabular-nums}
 .fnb-receipt-total{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #111;padding-top:10px;font-weight:700;font-size:15px}
 .fnb-receipt-reprint{text-align:center;font-weight:700;border:1px solid #111;padding:4px;margin:8px 0}
+.fnb-receipt-id{display:none}
+@media print{
+  .fnb-receipt-id{display:table-row}
+  .fnb-receipt-copy .fnb-receipt-id th{width:auto;text-align:left;font:10px/1.4 monospace}
+  .fnb-receipt-id th::before{content:attr(data-copy-id);white-space:pre-line}
+  .fnb-receipt-copy tbody tr{break-inside:avoid}
+}
 @media print{@page{size:80mm auto;margin:0}html,body{width:80mm;margin:0;padding:0;background:#fff}.fnb-receipt-sheet{max-width:80mm}}
 `;
 
@@ -41,7 +48,17 @@ function ReceiptCopy({ receipt, jobId,originalJobId,point,name, destination,prin
     <p>{new Date(receipt.paidAt).toLocaleString(i18n.resolvedLanguage || "vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</p>
     {receipt.tableLabel && <p>{t("fnbReceipt.location")} {receipt.tableLabel}</p>}
     {receipt.customerName && <p>{t("fnbReceipt.customer")} {receipt.customerName}</p>}
-    <table><thead><tr><th>{t("fnbReceipt.item")}</th><th>{t("fnbReceipt.quantity")}</th><th>{t("fnbReceipt.unitPrice")}</th></tr></thead><tbody>
+    <table><thead>
+      <tr><th>{t("fnbReceipt.item")}</th><th>{t("fnbReceipt.quantity")}</th><th>{t("fnbReceipt.unitPrice")}</th></tr>
+      <tr className="fnb-receipt-id" aria-hidden="true">
+        <th colSpan={3} data-copy-id={[
+          t("fnbReceipt.copyHeading", { number, count, name }),
+          reprint && t("fnbReceipt.reprintBadge"),
+          t("fnbReceipt.orderCode") + " " + receipt.orderId,
+          t("fnbPrintJob.jobCode") + " " + jobId,
+          originalJobId && t("fnbPrintJob.originalCode") + " " + originalJobId,
+        ].filter(Boolean).join("\n")} />
+      </tr></thead><tbody>
       {receipt.items.map(item => <tr key={item.id}><td>{item.name}</td><td>{item.quantity}</td><td>{formatVND(item.unitPrice)}</td></tr>)}
     </tbody></table>
     <p className="fnb-receipt-total"><span>{t("fnbReceipt.total")}</span><span>{formatVND(receipt.total)}</span></p>
