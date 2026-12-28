@@ -1,3 +1,4 @@
+import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 import { receipt } from "./journey.ts";
@@ -66,7 +67,11 @@ function line(kind: string, label: string, start: number, price: number) {
   return (kind === "room" ? "🏨 " : "🚐 ") + label + " · " + time(start) +
     " · " + price.toLocaleString("en-US") + " VND";
 }
-export function preview(v: Record<string, unknown>, selected: string[], c: string[]) {
+export function preview(
+  v: Record<string, unknown>,
+  selected: string[],
+  c: string[],
+) {
   if (
     !v || typeof v.id !== "string" || !uuid.test(v.id) ||
     v.status !== "AWAITING_CONFIRMATION" || v.currency !== "VND" ||
@@ -226,8 +231,11 @@ export function bindBooking(
       await ctx.reply("/journey " + id, { protect_content: true });
       return;
     }
-    await ctx.editMessageText([...lines, "/journey " + id].join("\n"), {
-      reply_markup: { inline_keyboard: [] },
-    });
+    await ctx.editMessageText(
+      [...lines, "/journey " + id + helpLink(result.status, id)].join("\n"),
+      {
+        reply_markup: { inline_keyboard: [] },
+      },
+    );
   });
 }

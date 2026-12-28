@@ -388,3 +388,13 @@ synthetic closure only. No claim of production catalog compatibility.
 --food-http vp-ai-00-SYNre1 passed corrected meal + room, lost response,
 closed session and receipt redaction on local PostgREST, synthetic F&B
 writer and intercepted Telegram. No live channels or production changes.
+
+### VP-AI-05 / explicit journey help
+Base 6456674e3 + migration 38. /triphelp UUID shows a private consent
+prompt. Only the original bot button shares the journey ID and review
+items. PG17 --journey-help LocalAppData/Temp/vp-ai-00-6GZNSm passed
+scope, expiry, repeated presses, staff assignment, append, unlink and
+preserved reservations on synthetic partial results. 43 cached Deno
+tests passed across journeyHelp, journey, booking, bundle, support and
+serverWebhook. Telegram intercepted, no live channels or production.
+Integrated PostgREST intake and staff UAT still pending.

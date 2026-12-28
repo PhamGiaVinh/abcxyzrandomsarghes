@@ -1,3 +1,4 @@
+import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 import { copy, preview } from "./booking.ts";
@@ -209,7 +210,7 @@ function resultText(v: Offer, result: Outcome, code: string) {
     ) lines.push("F&B · " + w[4], "/food " + f.quote);
     else throw Error("food");
   }
-  return lines.join("\n");
+  return lines.join("\n") + helpLink(result.status, v.id);
 }
 export function bindBundle(
   bot: Bot,

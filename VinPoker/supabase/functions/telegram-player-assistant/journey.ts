@@ -1,3 +1,4 @@
+import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 const words = {
@@ -124,6 +125,12 @@ export function bindJourney(
       }
     }
     const lines = receipt(value, id, m.from.language_code || "vi");
+    if (lines.length > 1) {
+      lines[lines.length - 1] += helpLink(
+        (value as { status: string }).status,
+        id,
+      );
+    }
     while (lines.length) {
       await ctx.reply(lines.splice(0, 12).join("\n"), {
         protect_content: true,

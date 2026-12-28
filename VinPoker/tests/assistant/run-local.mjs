@@ -52,6 +52,8 @@ try {
     await raceJourneys({ sql, port, env, password });
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
+  } else if (process.argv[2] === "--journey-help") {
+    console.log(sql(String.raw`\i tests/assistant/journey-help.pg17.sql`));
   } else if (process.argv[2] === "--booking-owner-http") {
     console.log(sql(String.raw`\i tests/assistant/booking-owner-http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
