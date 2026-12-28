@@ -1118,3 +1118,13 @@ Rollback of the first confirmation leaves no registration or quote receipt. Comm
 confirmation first preserves one pending registration matching reference, tournament,
 club and player. All three deny replay while quotes remain unexpired after unlink.
 Synthetic bindings, direct database RPC calls. No Telegram delivery timing or UAT.
+
+### Registration callback ordering · base 7e7d3c22e
+Before the change both register and reentry tests reproduced stale receipt delivery
+when the simulated binding was revoked during answerCallbackQuery. Acknowledge
+before server confirmation, check tool availability before RPC and on return.
+Deno registration_test.ts passed 3/3 including shutdown during acknowledgement
+and during confirmation. PG17/PostgREST --trip-switch-http passed after the change
+at D:/wt/vp-ai-deno-cache/vp-ai-00-DdaPAT. Real database, synthetic Telegram.
+No atomicity between database commit and external delivery. Revocation after
+the last server check cannot retract a message in transit. No live sends or UAT.

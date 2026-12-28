@@ -46,6 +46,12 @@ for (const modeName of ["register", "reentry"] as const) {
         now = Date.parse("2030-01-01T00:59:59Z");
       const seen: string[] = [], edits: string[] = [], calls: string[] = [];
       bot.api.config.use((_prev, method, payload) => {
+        if (method === "answerCallbackQuery" && mode === "revoke-on-ack") {
+          mode = "revoked";
+        }
+        if (method === "answerCallbackQuery" && mode === "stop-on-ack") {
+          enabled = false;
+        }
         if (method === "answerCallbackQuery" && mode === "delay") now += 1000;
         if (method === "sendMessage") seen.push(JSON.stringify(payload));
         if (method === "editMessageText") edits.push(JSON.stringify(payload));
@@ -85,10 +91,11 @@ for (const modeName of ["register", "reentry"] as const) {
         if (!path.endsWith(modeName + "_confirm") || b.p_quote !== id) {
           throw Error("wrong quote");
         }
+        if (mode === "stop-on-confirm") enabled = false;
         if (mode === "lost") throw Error("disconnected");
         return Promise.resolve(
           Response.json(
-            mode === "expired" ? null : {
+            mode === "expired" || mode === "revoked" ? null : {
               reference: modeName === "register"
                 ? "VINREG12345678"
                 : "REENTRY-12345678",
@@ -139,6 +146,30 @@ for (const modeName of ["register", "reentry"] as const) {
       enabled = false;
       await send({ callback_query: cb });
       if (Number(calls.length) !== 4) throw Error("disabled");
+      enabled = true;
+      mode = "revoke-on-ack";
+      await send({ callback_query: cb });
+      if (
+        mode.toString() !== "revoked" || !edits.at(-1)?.includes("báo giá mới")
+      ) {
+        throw Error(
+          "stale receipt after revocation during Telegram acknowledgement",
+        );
+      }
+      const previousEdits = edits.length, previousCalls = calls.length;
+      mode = "stop-on-ack";
+      await send({ callback_query: cb });
+      if (calls.length !== previousCalls || edits.length !== previousEdits) {
+        throw Error("disabled while acknowledging");
+      }
+      enabled = true;
+      mode = "stop-on-confirm";
+      await send({ callback_query: cb });
+      if (
+        calls.length !== previousCalls + 1 || edits.length !== previousEdits
+      ) {
+        throw Error("receipt after disable during commit");
+      }
       enabled = true;
       mode = "waiver";
       await send({ message: msg });

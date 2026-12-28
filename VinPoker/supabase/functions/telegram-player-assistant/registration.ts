@@ -257,11 +257,14 @@ export function bindRegistration(
       await ctx.reply(answer.text, answer.options);
       return;
     }
+    // Finish the Telegram round trip before the server locks and checks the binding.
+    await ctx.answerCallbackQuery().catch(() => undefined);
+    if (enabled() !== true) return;
     const r = await rpc("confirm", m.chat.id, { p_quote: id });
+    if (enabled() !== true) return;
     if (
       r?.status === "BUNDLED" && typeof r.id === "string" && uuid.test(r.id)
     ) {
-      await ctx.answerCallbackQuery().catch(() => undefined);
       await ctx.reply("/bundle " + r.id, { protect_content: true });
       return;
     }
@@ -272,7 +275,6 @@ export function bindRegistration(
         ["pending", "confirmed"].includes(r.status)
       ? c[8] + " · " + r.reference + "\n" + c[9] + "\n/ticket " + r.reference
       : c[7];
-    await ctx.answerCallbackQuery().catch(() => undefined);
     try {
       await ctx.editMessageText(text, {
         reply_markup: { inline_keyboard: [] },
