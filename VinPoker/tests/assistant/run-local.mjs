@@ -97,6 +97,7 @@ try {
     if(sql("SELECT decision FROM public.assistant_shift_reviews r JOIN public.assistant_shift_proposals p ON p.id=r.proposal_id WHERE revision=4").trim()!=="approved")
       throw Error("wrong winning review");
     console.log("PASS simultaneous owner approval and admin rejection, lock contention and retry");
+    console.log(sql(String.raw`\i tests/assistant/shift-publication.pg17.sql`));
   } else if (process.argv[2] === "--staff-http") {
     console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

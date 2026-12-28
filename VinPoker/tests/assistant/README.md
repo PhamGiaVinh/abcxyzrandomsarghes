@@ -609,3 +609,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-06 / competing reviewers (base 822377e83)
 - PostgreSQL 17 run-local.mjs --shift-proposals exit 0, D:/wt/vp-ai-deno-cache/vp-ai-00-17Qr0G. Two actual psql connections using fixture identities and role functions. Admin eligible before owner approval, concurrent rejection hit lock timeout, retry after commit refused and only approval persisted for revision 4.
 - No operational publication tested. Archived save_shift_run supersedes same-day drafts. Protect unrelated drafts before integrating and verify deployed RPC contract separately.
+
+### VP-AI-06 / L4 publication RPC (base 47599dc90, migration 20270129000065)
+- Isolated PG17 run-local.mjs --shift-proposals exit 0, D:/wt/vp-ai-deno-cache/vp-ai-00-moIfMg. Synthetic manual save/publish implementations and role tables. Preserved draft, stale revision refusal, inactive template, rollback of one-minute divergence and replay of one receipt passed.
+- Requires same authenticated reviewing manager, current revision and downstream manual RPC authorization. NOWAIT table locks protect legacy writers during publication and can contend across clubs. Measure impact and verify live RPC catalog/permissions before release. No UI binding, outbound notifications, production apply or browser UAT in this step.
