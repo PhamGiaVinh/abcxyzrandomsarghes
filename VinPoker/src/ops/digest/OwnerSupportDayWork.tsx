@@ -48,7 +48,7 @@ const schema = z.object({
   cases: z.array(row),
   savedSeconds: z.number().nullable(),
 });
-type Props = { club: string; day: string; revision: number; ids: string[] };
+type Props = { club: string; day: string; revision: number; ids: string[]; verified?: Record<string,string> };
 const field = "block min-h-11 w-full rounded-lg bg-slate-900 px-2";
 const button =
   "min-h-11 rounded-lg border border-emerald-300/40 px-3 disabled:opacity-50";
@@ -57,7 +57,7 @@ function shift(day: string, days: number) {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
-export default function Work({ club, day, revision, ids }: Props) {
+export default function Work({ club, day, revision, ids, verified }: Props) {
   const [from, setFrom] = useState(() => shift(day, -30));
   const [until, setUntil] = useState(() => shift(day, -1));
   const [report, setReport] = useState<z.infer<typeof schema>>();
@@ -144,7 +144,7 @@ export default function Work({ club, day, revision, ids }: Props) {
   return (
     <details className="border-t border-white/10 py-3">
       <summary className="cursor-pointer">
-        Thời gian tiết kiệm · Phiếu đã chuyển nhân viên và đóng
+        Thời gian tiết kiệm · {verified ? "Phiếu AI đủ điều kiện và phiếu nhân viên đã đóng" : "Phiếu đã chuyển nhân viên và đóng"}
       </summary>
       <p className="my-2 text-sm">
         Ước tính cập nhật riêng cho bản{" "}
@@ -209,7 +209,7 @@ export default function Work({ club, day, revision, ids }: Props) {
             </button>
             {report.cases.map((c) => (
               <div key={c.id} className="break-words rounded-lg bg-white/5 p-3">
-                <p>{c.id} · {c.locale}</p>
+                <p>{verified?.[c.id] ? "AI · Tin "+verified[c.id] : "Nhân viên"} · {c.id} · {c.locale}</p>
                 {c.kind
                   ? (
                     <>

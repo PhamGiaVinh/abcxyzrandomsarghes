@@ -28,3 +28,25 @@ BEGIN
  RAISE EXCEPTION 'period overlap'; EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
 END $$;
 SELECT 'PASS scoped median, missing evidence, negative savings, rework, sample replay and period';
+\i supabase/migrations/20270129000074_assistant_verified_cases.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-2;
+ t timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'; r jsonb; v uuid;
+BEGIN
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
+ SELECT '987:'||n,a,CASE WHEN n IN (2,3) THEN 100 ELSE 100+n END,'vi',
+ '[{"id":"hours","version":1}]',false,'accepted',t,t+interval '1 second',n FROM generate_series(1,6) n;
+ INSERT INTO public.assistant_feedback_events SELECT '987:'||n,'resolution',1,t+interval '1 minute' FROM generate_series(1,4) n;
+ INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at)
+ VALUES(a,987,104,'987:5','987:6',t+interval '2 minutes');
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ r:=public.assistant_owner_support(a,d);
+ SELECT key::uuid INTO STRICT v FROM jsonb_each_text(r->'verifiedCases');
+ IF r#>>ARRAY['verifiedCases',v::text] IS DISTINCT FROM '987:1' THEN RAISE EXCEPTION 'overlapping or handed off'; END IF;
+ IF public.assistant_work_report(a,d,1,d-9,d-3)->'savedSeconds' IS DISTINCT FROM 'null'::jsonb THEN RAISE EXCEPTION 'assumed zero'; END IF;
+ PERFORM public.assistant_record_work(a,v,'faq',2,0,5,NULL,NULL);
+ r:=public.assistant_work_report(a,d,1,d-9,d-3);
+ IF (r->>'savedSeconds')::numeric IS DISTINCT FROM 70.5 THEN RAISE EXCEPTION 'effort %',r; END IF;
+END $$;
+SELECT 'PASS confirmed case, overlapping resolutions and handoff excluded, explicit effort and rework';

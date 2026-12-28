@@ -242,7 +242,7 @@ const schema = z.object({
   assigned: count,
   opened: count,
   closed: count,
-  closedForRelink: ids.optional(),
+  closedForRelink: ids.optional(), verifiedCases: z.record(ids.element,events.element).optional(),
   uncertainStaff: count,
   backlog: count,
   oldestWaitingSeconds: count.nullable(),
@@ -254,6 +254,12 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.verifiedCases || (r.feedback && (() => {
+    const confirmed = new Set(r.feedback!.resolved);
+    const values = Object.values(r.verifiedCases);
+    return values.every(id => confirmed.has(id)) && new Set(values).size === values.length &&
+      Object.keys(r.verifiedCases).every(id => !r.sources.closed.includes(id));
+  })())) &&
   (!r.faqReview || (r.feedback && (() => {
     const unresolved = new Set(r.feedback!.unresolved);
     return r.faqReview.every(row => row.events.every(id => unresolved.has(id)));
@@ -467,7 +473,15 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                 new Set(report.faqReview.flatMap(row => row.events)).size}</p>
             </section>
           )}
-          <Work key={"work:"+report.revision} club={club} day={day} revision={report.revision} ids={report.sources.closed.filter(id=>!report.closedForRelink?.includes(id))} />
+          {report.verifiedCases && <details>
+            <summary className="cursor-pointer py-2">Phiếu AI được khách xác nhận đủ điều kiện đo · {Object.keys(report.verifiedCases).length}</summary>
+            <p>Chỉ tính câu trả lời có một nguồn, được xác nhận trong ngày. Loại các xác nhận chồng thời gian và trường hợp chuyển nhân viên trước giờ chốt.</p>
+            <ul className="break-all text-xs">{Object.entries(report.verifiedCases).map(([id,event])=>
+              <li key={id}>{id} · Tin {event}</li>)}</ul>
+          </details>}
+          <Work key={"work:"+report.revision} club={club} day={day} revision={report.revision}
+            verified={report.verifiedCases} ids={[...report.sources.closed.filter(id=>!report.closedForRelink?.includes(id)),
+              ...Object.keys(report.verifiedCases ?? {})]} />
           <AnswerReview key={report.revision} club={club} ids={[...new Set([
             ...(report.feedback?.unresolved ?? []), ...(report.activity?.answers ?? []),
           ])]} />

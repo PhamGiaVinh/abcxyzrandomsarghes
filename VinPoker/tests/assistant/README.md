@@ -658,3 +658,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / owner effort controls (base 0c936c083)
 - OwnerSupportDay and OwnerSupportDayWork Vitest 14 passed. tsconfig.assistant-owner.json --noEmit exit 0. Checked negative result, reference changes, rejecting totals that omit rework, missing baseline and same-source retry after lost save.
 - Mock transport only. Default period 30 preceding days, editable. Manual samples require an original UUID. Covers closed staff handoffs only, not AI-only cases. No production changes, browser UAT or real measurements.
+
+### VP-AI-07 / customer-confirmed FAQ effort (base 9d8344f44)
+- Migration 20270129000074. PG17 isolated --work exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-Pw6hFP. Four positive confirmations, excluded two overlapping votes and one later handoff. One verified case required explicit handling and rework. Median 75.5 minus 0 and 5 yielded 70.5 seconds. Old snapshot unchanged.
+- Vitest OwnerSupportDay and OwnerSupportDayWork 15 passed, tsconfig.assistant-owner.json --noEmit exit 0. Synthetic DB and mock UI. New snapshots only, single-source confirmed replies grouped by distinct non-overlapping resolution windows per peer. Conservative estimate subset, not a complete intent or reopened-case classifier. No live data or production deployment.

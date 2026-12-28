@@ -224,3 +224,15 @@ it("recovers an immutable human verdict without replaying a lost response",async
     expect(screen.queryByText("Thiếu thông tin")).toBeNull();
   } finally {confirm.mockRestore();}
 });
+it("links verified case IDs to positive customer confirmations only",async()=>{
+ const event="882:1";
+ rpc.mockResolvedValueOnce({data:{...data,verifiedCases:{[id]:event},feedback:{...data.feedback,resolved:[event]}}})
+ .mockResolvedValueOnce({data:{...data,verifiedCases:{[id]:event}}});
+ const view=render(panel());
+ load();
+ await screen.findByText(/đủ điều kiện đo · 1/);
+ expect(screen.getByText(/Phiếu AI đủ điều kiện và phiếu nhân viên/)).toBeTruthy();
+ view.rerender(panel("b"));
+ load();
+ await screen.findByRole("alert");
+});
