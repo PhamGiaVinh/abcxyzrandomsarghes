@@ -99,6 +99,10 @@ const cancelledId = cancel.callback_query.data.slice(6);
 if (
   cancel.callback_query.data !== "jb_no:" + stale.callback_query.data.slice(6)
 ) throw Error("cancel target");
+const wrongCancel = structuredClone(cancel);
+wrongCancel.callback_query.message.text += " changed";
+await send(99, wrongCancel);
+if (text !== "/journey " + cancelledId) throw Error("changed cancellation accepted");
 await send(6, cancel);
 if (!text.includes("Đã hủy báo giá")) throw Error("cancel receipt");
 const cancelledText = text;

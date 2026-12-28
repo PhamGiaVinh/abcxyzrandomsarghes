@@ -132,6 +132,8 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(0, { ...from, id: 82 });
   const quote = text;
   await click(0, from, quote.replace("3 VND", "4 VND"));
+  await click(1, from, quote.replace("3 VND", "4 VND"));
+  if (calls.includes("cancel") || text !== "/journey " + id) throw Error("changed cancellation");
   linked = false;
   await click(0, from, quote);
   if (calls.includes("confirm")) throw Error("unverified confirmation");
@@ -146,11 +148,15 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await click(0);
   if (String(text) !== "/journey " + id) throw Error("recovery");
   recovered = true;
+  const buttons = markup;
+  await click(1, from, quote);
+  if (calls.includes("cancel") || !text.includes("1 VND")) throw Error("stale cancel after partial");
+  markup = buttons;
   await click(0, from, quote);
   if (!text.includes("1 VND")) throw Error("replay did not recover receipt");
   await send({ message: { ...message, text: "/journey " + id } });
   if (
     !text.includes("1 VND") || !text.includes(orders[1].id) ||
-    calls.join() !== "options,quote,quote,status,status,status,confirm,status,confirm,status,status"
+    calls.join() !== "options,quote,quote,status,status,status,status,confirm,status,confirm,status,status,status"
   ) throw Error("receipt " + calls.join());
 });

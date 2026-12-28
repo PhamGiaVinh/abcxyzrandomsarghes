@@ -236,22 +236,18 @@ export function bindBooking(
     const args = { p_journey: id };
     let result;
     try {
-      if (cancel) {
-        result = await rpc("cancel", m.chat.id, args);
+      // Both actions target the exact displayed quote. Once decided, even a
+      // late click on the opposite button only retrieves the stored receipt.
+      const state = await rpc("status", m.chat.id, args);
+      if (state?.id !== id) throw Error("unavailable quote");
+      if (state.status === "AWAITING_CONFIRMATION") {
+        const slots = state.orders.flatMap((order: { slots: { id: string }[] }) =>
+          order.slots.map(slot => slot.id)
+        );
+        if (preview(state, slots, c).text !== m.text) throw Error("changed quote");
+        result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
       } else {
-        // Replays read the stored receipt. The confirmation RPC still checks
-        // binding, expiry and inventory under lock at the point of mutation.
-        const state = await rpc("status", m.chat.id, args);
-        if (state?.id !== id) throw Error("unavailable quote");
-        if (state.status === "AWAITING_CONFIRMATION") {
-          const slots = state.orders.flatMap((order: { slots: { id: string }[] }) =>
-            order.slots.map(slot => slot.id)
-          );
-          if (preview(state, slots, c).text !== m.text) throw Error("changed quote");
-          result = await rpc("confirm", m.chat.id, args);
-        } else {
-          result = state;
-        }
+        result = state;
       }
     } catch {
       result = null;

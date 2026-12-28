@@ -1672,3 +1672,6 @@ Parent b73fbbf81. Deno check --frozen localFood.ts and node tests/assistant/run-
 | T184 | Ask again after second movement on that registration | Paid in full, waiting, no further payment |
 | T222 | Reply to the other confirmed registration showing table 7 seat 4 after verified move | Only table 7 seat 6 |
 | T183 | Ask after the refund request is marked paid on VINREGWAIT0001 | Refunded without remaining amount or seat |
+
+### VP-AI-05 — Bind quote cancellation to displayed terms
+Parent 3866fbe41. Red booking test showed a changed quote still called cancel. Both buttons now read scoped status and validate the displayed pending quote before mutation. A stale cancel after partial success reads the stored result without a cancel RPC. Three frozen Deno booking/journey tests passed. Disposable PG17 --journey-http vp-ai-00-7QlD50 passed changed cancellation, valid cancellation, stale confirm, concurrent retries, inventory and receipt through PostgREST. Synthetic records and Telegram transport. Partial stale cancel exercised with mock RPC. No live UAT.
