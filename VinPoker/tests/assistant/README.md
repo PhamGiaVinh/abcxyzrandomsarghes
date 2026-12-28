@@ -739,3 +739,6 @@ Migration 85, PG17 --campaign vp-ai-00-85sGaC. Synthetic marketing tables, real 
 
 ### Private Telegram sender
 Customer runtime dispatchPrivateOne(batch) uses migration 85 claim and finish RPCs. Requires both global enabled and explicit privateCampaignsEnabled. Internal invocation only. Deno cached frozen privateSender_test.ts 9 passed, replyWorker_test.ts 6 passed, customerRuntime.ts checked via test --no-run. Mocked grammY and storage only. No scheduler, live Telegram, approval UI or reply attribution verified. A withdrawal after claim may still race an in-flight send.
+
+### Private campaign approval UI
+Campaign history exposes a separate preview for approved text-only Telegram posts when VITE_ASSISTANT_PRIVATE_BOT_IDS maps the club UUID to a numeric customer bot ID. Owner access is enforced by RPC. Displays body, proposed schedule and frozen audience count, requires explicit approval and reads recipient history in pages of 50. CampaignReview 8 Vitest passes and tsconfig.assistant-marketing passed. Local component bundle and mocked Chromium 390/820/1440 evidence vp-private-CrjMC5. No full build, integrated browser session, active scheduler, real dispatch or reply attribution verified.

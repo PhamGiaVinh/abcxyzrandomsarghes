@@ -1,3 +1,4 @@
+import { PrivateCampaign } from "./CampaignReviewPrivate";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
@@ -143,6 +144,8 @@ function HistoryDialog({club, close}: {club:string; close:()=>void}) {
             {r.snapshot.media.map((url,i) => <p className="break-all" key={i}>{url}</p>)}
             {Object.entries(r.snapshot.targets).map(([channel,target]) =>
               <p key={channel}><strong>{channel}</strong> · {target}</p>)}
+            {r.approved && r.snapshot.targets.telegram && r.snapshot.media.length===0 &&
+              <PrivateCampaign club={club} review={r.id} body={r.snapshot.body} schedule={fmt(r.send_at)}/>}
             <p>Lịch đề xuất {fmt(r.send_at)}</p>
             <p>Phiên bản {fmt(r.revision)} · Hạn duyệt {fmt(r.expires_at)}</p>
             <div className="space-y-1 break-all text-xs text-muted-foreground">

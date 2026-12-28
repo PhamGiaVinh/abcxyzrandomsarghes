@@ -61,3 +61,36 @@ it("does not show a delayed first club history on switching clubs",async()=>{
  await screen.findByText("Chưa có quyết định.");
  expect(screen.queryByText("Test campaign")).toBeNull();
 });
+
+import {PrivateCampaign} from "./CampaignReviewPrivate";
+it("requires separate private approval and reads back recipient status",async()=>{
+  vi.stubEnv("VITE_ASSISTANT_PRIVATE_BOT_IDS",JSON.stringify({[club]:411}));
+  try {
+    const batch=crypto.randomUUID();
+    const item={batch,body:snapshot.body,recipients:1};
+    const receipt={binding:crypto.randomUUID(),revision:3,state:"suppressed"};
+    rpc.mockResolvedValueOnce({data:item}).mockResolvedValueOnce({data:null})
+      .mockResolvedValueOnce({data:true}).mockResolvedValueOnce({data:[receipt]});
+    render(<PrivateCampaign club={club} review={id} body={snapshot.body} schedule="08:00"/>);
+    expect(rpc).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Xem trước tin riêng"));
+    const approve=await screen.findByText("Duyệt gửi tin riêng");
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Lịch dự kiến 08:00")).toBeTruthy();
+    fireEvent.click(approve);
+    await screen.findByText(/Đã loại khỏi lượt gửi/);
+    expect(rpc).toHaveBeenCalledWith("assistant_private_approve",{p_club:club,p_batch:batch});
+    expect(screen.queryByText("Duyệt gửi tin riêng")).toBeNull();
+  }finally{vi.unstubAllEnvs();}
+});
+it("rejects changed content before private approval",async()=>{
+  vi.stubEnv("VITE_ASSISTANT_PRIVATE_BOT_IDS",JSON.stringify({[club]:411}));
+  try {
+    rpc.mockResolvedValueOnce({data:{batch:crypto.randomUUID(),body:"changed",recipients:1}});
+    render(<PrivateCampaign club={club} review={id} body={snapshot.body} schedule="08:00"/>);
+    fireEvent.click(screen.getByText("Xem trước tin riêng"));
+    await screen.findByRole("alert");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Duyệt gửi tin riêng")).toBeNull();
+  }finally{vi.unstubAllEnvs();}
+});
