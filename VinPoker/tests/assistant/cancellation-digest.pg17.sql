@@ -6,8 +6,11 @@
 ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/migrations/20270129000093_assistant_returns.sql
 \i supabase/migrations/20270129000094_assistant_owner_returns.sql
+\i supabase/migrations/20270129000073_assistant_work_measurement.sql
+\i supabase/migrations/20270129000074_assistant_verified_cases.sql
+\i supabase/migrations/20270129000095_assistant_owner_effort.sql
 DO $$
-DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
+DECLARE measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
  snap public.assistant_owner_support_days; v jsonb; lo timestamptz; hi timestamptz; binding_id uuid;
  j uuid:=gen_random_uuid(); orders uuid[]; payload jsonb; n integer; state_name text; opened timestamptz; decided timestamptz;
@@ -38,6 +41,9 @@ BEGIN
  jsonb_build_object('id',other_order,'status','CONFIRMED','kind','ride','slots','[{}]'::jsonb)),'checked_at',lo));
  INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at)
  VALUES(other_order,other_j,lo);
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
+ VALUES('987:1',a,101,'vi','[{"id":"hours","version":1}]',false,'accepted',lo,lo+interval '1 second',11);
+ INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute');
  INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at)
  VALUES('93000000-0000-4000-8000-000000000001',actor,1,'online','seated',lo-interval '7 days');
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
@@ -61,6 +67,13 @@ BEGIN
  EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ SELECT key::uuid INTO STRICT measured FROM jsonb_each_text(v->'verifiedCases') WHERE value='987:1';
+ PERFORM public.assistant_record_work(a,measured,'faq',2,60,40,NULL,NULL);
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,60,NULL,snap.business_day-30,'vi');
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,91,NULL,snap.business_day-1,'vi');
+ PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,900,NULL,snap.business_day-31,'vi');
+ IF (public.assistant_work_report(a,snap.business_day,4,snap.business_day-30,snap.business_day-1)->>'savedSeconds')::numeric IS DISTINCT FROM -24.5
+ THEN RAISE EXCEPTION 'owner effort mismatch'; END IF;
  IF public.assistant_owner_support(a,snap.business_day) IS DISTINCT FROM v
  OR public.assistant_owner_support(a,current_date-44)#>>'{cancellations,counts,pending}' IS DISTINCT FROM '0'
  THEN RAISE EXCEPTION 'owner cancellation read'; END IF;

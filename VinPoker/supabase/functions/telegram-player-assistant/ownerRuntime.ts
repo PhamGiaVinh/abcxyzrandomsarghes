@@ -116,6 +116,7 @@ export function createOwnerRuntime(
         "Tài khoản Telegram tương tác: " + count(job.contacts),
         ...reachLines(job.telegramReach, job.privateCampaigns),
         ...returnLines(job.returns),
+        effortLine(job.effort),
         "Trả lời từ kho tri thức: " + count(job.answers),
         "Khách xác nhận đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
@@ -291,4 +292,19 @@ export function returnLines(
         }) + "%";
     }),
   ];
+}
+
+export function effortLine(
+  row?: { cases: number; samples: number; savedSeconds: number | null },
+) {
+  const label = "Tiết kiệm ước tính · ";
+  if (
+    !row || !Number.isSafeInteger(row.cases) || row.cases < 1 ||
+    !Number.isSafeInteger(row.samples) || row.samples < 1 ||
+    typeof row.savedSeconds !== "number" ||
+    !Number.isSafeInteger(2 * row.savedSeconds)
+  ) return label + "Chưa đủ dữ liệu";
+  return label + row.savedSeconds.toLocaleString("vi-VN") + " giây · " +
+    row.cases + " phiếu · " + row.samples +
+    " mẫu trong 30 ngày trước ngày báo cáo (đã trừ xử lý và sửa sai)";
 }

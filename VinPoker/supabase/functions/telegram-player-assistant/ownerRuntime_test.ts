@@ -1,4 +1,9 @@
-import { createOwnerRuntime, reachLines, returnLines } from "./ownerRuntime.ts";
+import {
+  createOwnerRuntime,
+  effortLine,
+  reachLines,
+  returnLines,
+} from "./ownerRuntime.ts";
 import { Bot } from "grammy";
 
 function fixture(outcome: string) {
@@ -168,4 +173,17 @@ Deno.test("return digest distinguishes empty, missing, invalid and observed zero
       throw Error("invalid");
     }
   }
+});
+
+Deno.test("no savings estimate without measured cases and matching references", () => {
+  const measured = { cases: 1, samples: 2, savedSeconds: 0 };
+  for (
+    const value of [undefined, { ...measured, samples: 0 }, {
+      ...measured,
+      cases: 0,
+    }, { ...measured, savedSeconds: null }]
+  ) {
+    if (!effortLine(value).includes("Chưa đủ dữ liệu")) throw Error("missing");
+  }
+  if (!effortLine(measured).includes("0 giây")) throw Error("zero");
 });

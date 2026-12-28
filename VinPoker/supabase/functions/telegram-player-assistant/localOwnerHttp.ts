@@ -70,6 +70,7 @@ if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   if (
     !digest.includes("Bản 4") ||
+    !digest.includes("Tiết kiệm ước tính · -24,5 giây · 1 phiếu · 2 mẫu") ||
     !digest.includes("7 ngày · 1/1 khách · 100%") ||
     !digest.includes("90 ngày · Chưa có khách đủ kỳ") ||
     /(?:entry|food):[0-9a-f]{8}-/i.test(digest) ||
