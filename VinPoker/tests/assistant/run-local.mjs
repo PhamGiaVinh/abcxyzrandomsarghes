@@ -50,6 +50,17 @@ try {
     sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,journey:true});
+  } else if (process.argv[2] === "--recovery") {
+    // Only the journey wrapper is available in the standalone inventory fixture.
+    const source = readFileSync(join(root,"supabase/migrations/20270129000043_assistant_bundle_confirmation_scope.sql"),"utf8");
+    const end = source.indexOf("ALTER FUNCTION public.assistant_register_confirm(");
+    if (end < 0) throw Error("missing journey wrapper boundary");
+    sql(String.raw`\i tests/assistant/journey.pg17.sql
+${source.slice(0,end)}
+COMMIT;
+\i supabase/migrations/20270129000081_assistant_split_room_guard.sql`);
+    const { recovery } = await import("./recovery.mjs");
+    await recovery({ sql, port, env, password });
   } else if (process.argv[2] === "--journey") {
     console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
     const { raceJourneys } = await import("./journey-race.mjs");

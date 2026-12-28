@@ -706,3 +706,9 @@ Local PostgreSQL 17 --owner, vp-ai-00-w3lV4D, tenant-access.pg17.sql. Synthetic 
 - T301–340 in groups of four per table in SQL array order. First check RLS enabled, then denied table and column grants for anon, authenticated and service_role respectively. These are catalog checks.
 - T341–346 owner B denied A report, inbox, agent revocation, case assignment, messages and claiming A ticket under B. T347–348 cashier with inbox access denied self-grant and owner report. T349–350 owner A denied B inbox and report.
 - Additional ownership transition after staff take. Former owner loses report, previous delegation loses messages, new owner can read report. Owning both clubs must not mix their inboxes.
+
+### T351–T390 journey recovery
+Run node tests/assistant/run-local.mjs --recovery with local PG17. Evidence vp-ai-00-Y8NaBk, all 40 cases passed. Uses the journey portion of 43 plus 80 and 81 in the isolated inventory fixture. No external supplier, network proxy, payment or Telegram.
+- T351–358 ride, T359–366 one night, T367–374 two nights, T375–382 one night and ride, T383–390 two nights and ride. Each case creates fresh inventory and a fresh quote.
+- In each group, first four confirm first and last four cancel first. In order, client exits before commit, committed response discarded, concurrent duplicate, concurrent opposite action. Concurrent cases check pg_blocking_pids before releasing the first transaction. Disconnect checks pending status and zero reservations before retry.
+- Every case verifies final status, identical replay, journey ID and each stock count. Confirmations also match order IDs, contents and total against the quote and fixture prices.
