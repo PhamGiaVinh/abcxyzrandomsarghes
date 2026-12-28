@@ -8,7 +8,10 @@ export async function customerService(
 ) {
   const flag = (key: string) => () =>
     env("VP_CUSTOMER_" + key + "_ENABLED") === "true";
-  const enabled = () => env("VP_CUSTOMER_ENABLED") === "true";
+  // One service instance owns one worker lifetime. A restart needs fresh bindings.
+  const lifetime = new AbortController();
+  let started = false;
+  const enabled = () => !lifetime.signal.aborted && env("VP_CUSTOMER_ENABLED") === "true";
   if (!enabled()) return null;
   function required(key: string) {
     const value = env(key)?.trim();
@@ -75,7 +78,13 @@ export async function customerService(
         ? app.webhook(req)
         : new Response(null, { status: 404 });
     },
-    async run(signal: AbortSignal) {
+    async run(shutdown: AbortSignal) {
+      if (started) throw Error("Customer service already started");
+      started = true;
+      const close = () => lifetime.abort();
+      if (shutdown.aborted) close();
+      else shutdown.addEventListener("abort", close, { once: true });
+      const signal = lifetime.signal;
       async function replies() {
         // Keep the original dispatch order. Never reclaim an uncertain delivery.
         let customerActive = true, staffActive = true;
@@ -111,7 +120,7 @@ export async function customerService(
           }
         }
       }
-      await Promise.all([
+      const workers = [
         replies(),
         ...(campaigns()
           ? [
@@ -125,7 +134,14 @@ export async function customerService(
             }),
           ]
           : []),
-      ]);
+      ];
+      try {
+        await Promise.all(workers);
+      } finally {
+        close();
+        shutdown.removeEventListener("abort", close);
+        await Promise.allSettled(workers);
+      }
     },
   };
 }
@@ -140,10 +156,18 @@ if (import.meta.main) {
         port: 8090,
         signal: stop.signal,
       }, service.handle);
+      const shutdown = () => stop.abort();
+      const signals: Deno.Signal[] = Deno.build.os === "windows"
+        ? ["SIGINT"]
+        : ["SIGINT", "SIGTERM"];
+      for (const signal of signals) Deno.addSignalListener(signal, shutdown);
+      const workers = service.run(stop.signal);
       try {
-        await Promise.race([server.finished, service.run(stop.signal)]);
+        await Promise.race([server.finished, workers]);
       } finally {
         stop.abort();
+        await Promise.allSettled([server.finished, workers]);
+        for (const signal of signals) Deno.removeSignalListener(signal, shutdown);
       }
     }
   } catch {

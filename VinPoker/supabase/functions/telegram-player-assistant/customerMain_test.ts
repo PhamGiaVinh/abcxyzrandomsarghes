@@ -461,3 +461,64 @@ for (const broken of ["customer", "staff", "both"]) {
     }
   });
 }
+
+for (const lane of ["customer", "staff"]) {
+  for (const stage of ["claim", "send"]) {
+    Deno.test("shutdown during " + lane + " " + stage + " preserves receipt", async () => {
+      const bot = fixture(), stop = new AbortController();
+      const original = globalThis.fetch;
+      const attempt = crypto.randomUUID();
+      let sends = 0;
+      const receipts: unknown[] = [];
+      bot.api.config.use(() => {
+        sends++;
+        stop.abort();
+        return Promise.resolve({ ok: true, result: { chat: { id: 81 }, message_id: 99 } }) as never;
+      });
+      const service = await customerService(k => settings[k], () => bot);
+      if (!service) throw Error("not started");
+      try {
+        globalThis.fetch = (url, init) => {
+          const op = String(url).split("/").pop()!;
+          if (op.startsWith("assistant_claim_")) {
+            if (op.includes("staff") !== (lane === "staff")) return Promise.resolve(Response.json(null));
+            if (stage === "claim") stop.abort();
+            return Promise.resolve(Response.json({
+              state: "sending", attempt, botId: 12, chatId: 81,
+              ...(lane === "staff" ? { key: crypto.randomUUID(), text: "reply" } :
+                { key: "12:11", locale: "vi", answers: ["reply"], needsStaff: false }),
+            }));
+          }
+          const body = JSON.parse(String((init as RequestInit).body));
+          if (!op.startsWith("assistant_finish_") || body.p_attempt !== attempt) throw Error("wrong receipt");
+          receipts.push(body.p_message);
+          return Promise.resolve(new Response(null,{status:204}));
+        };
+        await service.run(stop.signal);
+        if (sends !== Number(stage === "send") || receipts.length !== 1 ||
+          receipts[0] !== (stage === "send" ? 99 : null)) throw Error("late send or lost receipt");
+        const res = await service.handle(new Request("https://fixture.invalid/telegram/customer"));
+        if (res.status !== 503) throw Error("still accepting updates");
+      } finally {
+        globalThis.fetch = original;
+      }
+    });
+  }
+}
+
+Deno.test("already stopped customer instance neither polls nor restarts", async () => {
+  const service = await customerService(k => settings[k], fixture);
+  if (!service) throw Error("not started");
+  const stop = new AbortController();
+  stop.abort();
+  let calls = 0;
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = () => { calls++; throw Error("unexpected request"); };
+    await service.run(stop.signal);
+    const [restart] = await Promise.allSettled([service.run(stop.signal)]);
+    if (calls || restart.status !== "rejected") throw Error("reused stopped bindings");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
