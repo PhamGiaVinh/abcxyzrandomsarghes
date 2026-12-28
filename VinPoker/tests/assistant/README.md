@@ -1610,3 +1610,6 @@ Parent 38806766e. A synthetic 5.1s reserve response exceeded the real selector t
 
 ### VP-AI-01/04 — Private seating questions across six locales
 Parent 1b331524c. Six additional phrasings failed the public selector isolation check before the change. Cached frozen Deno quality, ticket, webhook and conversation suites passed 150 checks after routing fix. Extended receipt assertions then passed all 8 ticket tests including protected same-chat replies, explicit references, conflicting codes and trailing cancellation. Mock Telegram transport and ticket source. No live model or production.
+
+### VP-AI-04 — Ticket outage and recovery
+Parent 5d327167f. Reproduced missing guidance on protected receipt reply during lookup outage. Deno cached frozen ticket and webhook tests passed 13/13. Expanded ticket suite passed 8/8 with actual five-second abort signal, six locale responses, transport failure, HTTP 503, malformed JSON and fresh lookup after recovery. Mock ticket RPC and Telegram. No live Floor writes, Telegram or UAT.

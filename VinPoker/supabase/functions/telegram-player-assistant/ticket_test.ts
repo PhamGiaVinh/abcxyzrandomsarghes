@@ -36,6 +36,7 @@ Deno.test("private ticket uses server evidence only", async () => {
     sent.push(String(payload.text));
     return Promise.resolve({ ok: true, result: { message_id: 1 } }) as never;
   });
+  let failure = "";
   let calls = 0;
   const handle = createServerWebhook(
     { bot, clubId: "A", secret: "local", ticketEnabled: () => true },
@@ -54,6 +55,15 @@ Deno.test("private ticket uses server evidence only", async () => {
           (calls === 1 ? "REENTRY-12345678" : "VINREG12345678") ||
         b.p_sent !== 123
       ) throw Error("scope");
+      if (failure === "timeout") {
+        if (!init.signal) return Promise.resolve(Response.json(null));
+        return new Promise<Response>((_, reject) => {
+          init.signal!.addEventListener("abort", () => reject(Error("timeout")), { once: true });
+        });
+      }
+      if (failure === "offline") throw Error("transport unavailable");
+      if (failure === "unavailable") return Promise.resolve(new Response(null, { status: 503 }));
+      if (failure === "invalid") return Promise.resolve(new Response("{"));
       calls++;
       return Promise.resolve(Response.json(
         calls === 1
@@ -125,7 +135,7 @@ Deno.test("private ticket uses server evidence only", async () => {
     from: { id: 12, is_bot: true }, has_protected_content: true,
     text: "Đã đăng ký · VINREG12345678\n/ticket VINREG12345678",
   };
-  const ask = async (parent?: object, text = "Tôi ngồi bàn nào?") => {
+  const ask = async (parent?: object, text = "Tôi ngồi bàn nào?", locale = "vi") => {
     const n = sent.length;
     const res = await handle(new Request("http://localhost", {
       method: "POST",
@@ -134,7 +144,7 @@ Deno.test("private ticket uses server evidence only", async () => {
         update_id: 100 + n,
         message: {
           message_id: 100 + n, chat: receipt.chat, date: 123,
-          from: { id: 81, is_bot: false, language_code: "vi" },
+          from: { id: 81, is_bot: false, language_code: locale },
           text, reply_to_message: parent,
         },
       }),
@@ -173,8 +183,20 @@ Deno.test("private ticket uses server evidence only", async () => {
     if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
   }
   if (Number(calls) !== 22 + personalSeats.length) throw Error("receipt lookup count");
+  failure = "offline";
+  for (const locale of ["en", "zh-CN", "ja", "ko", "th"] as const) {
+    if (await ask(receipt, "Which seat am I in?", locale) !== ticketUnavailable[locale]) {
+      throw Error("wrong outage locale " + locale);
+    }
+  }
+  for (failure of ["timeout", "unavailable", "invalid"]) {
+    const answer = await ask(receipt);
+    if (answer !== ticketUnavailable.vi) throw Error("stale seat during ticket outage");
+  }
+  failure = "";
+  if (!(await ask(receipt)).includes("Ghế 8")) throw Error("lookup did not recover");
 });
-import { ticketReference, ticketText } from "./ticket.ts";
+import { ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 Deno.test("six locales distinguish review, refunds, prior entries and current seats", () => {
   for (const locale of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {
     const row = {

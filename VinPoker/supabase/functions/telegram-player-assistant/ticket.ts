@@ -1,4 +1,13 @@
 import type { Locale } from "./publicKnowledge.ts";
+export const ticketUnavailable: Record<Locale, string> = {
+  vi: "Tạm thời chưa tra cứu được vé. Vui lòng thử lại sau hoặc hỏi thu ngân.",
+  en: "Ticket lookup is temporarily unavailable. Please try again later or ask the cashier.",
+  "zh-CN": "暂时无法查询票务信息。请稍后重试或咨询收银员。",
+  ja: "現在チケットを確認できません。しばらくしてから再度お試しいただくか、会計スタッフにお尋ねください。",
+  ko: "현재 티켓을 조회할 수 없습니다. 잠시 후 다시 시도하거나 계산대 직원에게 문의해 주세요.",
+  th: "ขณะนี้ยังตรวจสอบตั๋วไม่ได้ โปรดลองอีกครั้งภายหลังหรือสอบถามแคชเชียร์",
+};
+
 export const cashierLookup: Record<Locale, string> = {
   vi: "Đưa mã này cho thu ngân để kiểm tra thanh toán và ghế.",
   en: "Show this code to the cashier to check payment and seating.",

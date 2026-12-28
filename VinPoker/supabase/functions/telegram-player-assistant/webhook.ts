@@ -1,4 +1,4 @@
-import { containsTicketMaterial, isTicketQuestion, receiptReference, ticketReference, ticketText } from "./ticket.ts";
+import { containsTicketMaterial, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -157,12 +157,17 @@ export function createCustomerWebhook(config: Config) {
       const locale = language(
         typeof from.language_code === "string" ? from.language_code : "vi",
       );
-      const status =
-        ref && config.ticket && Number.isSafeInteger(ctx.message.date)
-          ? await config.ticket(chat.id, ref, ctx.message.date)
-          : undefined;
+      let answer = ticketText(locale, undefined);
+      if (ref && config.ticket && Number.isSafeInteger(ctx.message.date)) {
+        try {
+          const status = await config.ticket(chat.id, ref, ctx.message.date);
+          answer = ticketText(locale, status);
+        } catch {
+          answer = ticketUnavailable[locale];
+        }
+      }
       if (config.ticketEnabled?.() !== true) return;
-      await ctx.reply(ticketText(locale, status), {
+      await ctx.reply(answer, {
         protect_content: true,
         disable_notification: true,
       });

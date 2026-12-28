@@ -118,6 +118,7 @@ export function createServerWebhook(
     ),
     async ticket(chat, reference, sent) {
       const r = await request("/rest/v1/rpc/assistant_ticket", {
+        signal: AbortSignal.timeout(5000),
         method: "POST",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
