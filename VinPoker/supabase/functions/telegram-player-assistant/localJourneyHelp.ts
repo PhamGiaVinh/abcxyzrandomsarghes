@@ -17,7 +17,10 @@ const bot = new Bot("fixture", {
 });
 let rows: { callback_data: string }[][] = [];
 let text = "", seq = 500;
+let active = true, stopAfterAck = false, lateEdits = 0;
 bot.api.config.use((_prev, method, payload) => {
+  if (!active && method === "editMessageText") lateEdits++;
+  if (stopAfterAck && method === "answerCallbackQuery") active = false;
   const p = JSON.parse(JSON.stringify(payload));
   if (p.reply_markup) rows = p.reply_markup.inline_keyboard;
   if (
@@ -40,7 +43,7 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
-  journeyEnabled: () => true,
+  journeyEnabled: () => active,
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
 async function send(update_id: number, data: object) {
@@ -99,7 +102,14 @@ if (!ticket) {
       },
     },
   };
-  await Promise.all([send(2114, action), send(2115, action)]);
+  stopAfterAck = true;
+  await send(2114, action);
+  if (active || lateEdits || !text.includes("Đã chuyển")) throw Error("shutdown after handoff");
+  stopAfterAck = false;
+  active = true;
+  text = "";
+  await Promise.all([send(2115, action), send(2116, action)]);
+  if (!text.includes("Đã chuyển") || !text.includes(id)) throw Error("handoff replay");
   if (
     await app.dispatchOne() !== "accepted" ||
     await app.dispatchOne() !== "empty"

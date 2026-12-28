@@ -124,6 +124,7 @@ export function bindJourneyHelp(
         });
         if (r.ok) state = await r.json();
       } catch { /* no prompt without server confirmation */ }
+      if (!enabled()) return;
       if (state !== "available") {
         const reply = state === "recorded"
           ? labels[2]
@@ -192,11 +193,12 @@ export function bindJourneyHelp(
       );
       accepted = r.ok && await r.json() === true;
     } catch { /* do not claim success after lost response */ }
+    if (!enabled()) return;
     await ctx.answerCallbackQuery({
       text: accepted ? receipt : c[3],
       show_alert: !accepted,
     }).catch(() => undefined);
-    if (accepted) {
+    if (accepted && enabled()) {
       await ctx.editMessageText(receipt + "\n" + id, {
         reply_markup: { inline_keyboard: [] },
       }).catch(() => undefined);
