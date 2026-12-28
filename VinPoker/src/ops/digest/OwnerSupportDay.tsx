@@ -173,6 +173,27 @@ function BookingReviewEvidence({ evidence }: { evidence: z.infer<typeof bookings
     </p>)}
   </div>;
 }
+function JourneySupportSummary({ value }: { value: z.infer<typeof bookings> }) {
+  if (!value.reviewEvidence || !value.review.length) return null;
+  const groups = new Map<string, string>();
+  for (const order of value.review) {
+    const journey = value.journeys[order];
+    const evidence = value.reviewEvidence[order];
+    const states = evidence && Object.values(evidence.tickets);
+    const label = !states ? "Thiếu dữ liệu" : states.includes("open") ? "Còn phiếu mở"
+      : states.length ? "Đã đóng hết phiếu" : "Chưa có phiếu";
+    groups.set(journey, groups.has(journey) && groups.get(journey) !== label ? "Thiếu dữ liệu" : label);
+  }
+  const labels = [...groups.values()];
+  return <div className="my-3 rounded-lg border border-white/10 p-3 text-sm">
+    <p className="font-semibold">{groups.size} hành trình có đơn cần kiểm tra</p>
+    <div className="my-2 grid gap-1 sm:grid-cols-2">
+      {["Còn phiếu mở", "Chưa có phiếu", "Đã đóng hết phiếu", "Thiếu dữ liệu"].map(label =>
+        <p key={label}>{label} · {labels.filter(item => item === label).length}</p>)}
+    </div>
+    <p className="text-xs">Tính đến cuối ngày vận hành. Đóng phiếu hỗ trợ không xác nhận đặt phòng hoặc xe.</p>
+  </div>;
+}
 function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
   const rooms = Object.keys(value.rooms);
   const nights = Object.values(value.rooms).reduce((sum, n) => sum + n, 0);
@@ -180,9 +201,7 @@ function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
     <p className="text-sm text-emerald-100/80">
       {nights} đêm phòng đã đặt. Tính theo ngày bot xử lý xác nhận, chưa đối soát thanh toán.
     </p>
-    {value.reviewEvidence && value.review.length > 0 && <p className="text-sm">
-      Trạng thái phiếu tính đến cuối ngày vận hành. Đóng phiếu hỗ trợ không xác nhận đặt phòng hoặc xe.
-    </p>}
+    <JourneySupportSummary value={value} />
     {([["Đơn phòng đã đặt", rooms], ["Chuyến xe đã đặt", value.rides],
       ["Đơn cần kiểm tra khi xác nhận", value.review]] as const).map(([label, orders]) => (
       <details key={label} className="border-t border-white/10">

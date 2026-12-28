@@ -28,7 +28,10 @@ if(name==="assistant_effort_receipt")return {data:{
  club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
  cases:ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
  n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5})),savedSeconds:-245}};
-return {data:{day:"2026-12-01",serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3),
+  journeys:{[ids[0]]:ids[3],[ids[1]]:ids[3],[ids[2]]:ids[4]},
+  reviewEvidence:{[ids[0]]:{kind:"ride",tickets:{[ids[5]]:"open"}},[ids[1]]:{kind:"room",tickets:{[ids[5]]:"open"}},[ids[2]]:{kind:"ride",tickets:{[ids[6]]:"closed"}}}},
+  serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);
@@ -137,6 +140,16 @@ return {data:{day:"2026-12-01",serviceUsage:{accounts:1,rooms:1,rides:0,orders:[
       await page.getByText("Bài tiếp thị đã đăng lên nhóm hoặc kênh · 1").click();
       await page.getByText("Tài khoản được bot trả lời riêng · 1").waitFor();
       await page.getByText(/Phản hồi trực tiếp · 1 tài khoản · 50%/).waitFor();
+      await page.getByText("2 hành trình có đơn cần kiểm tra").waitFor();
+      await page.getByText("Còn phiếu mở · 1").waitFor();
+      await page.getByText("Đã đóng hết phiếu · 1").waitFor();
+      const review=page.locator("details").filter({has:page.locator("summary",{hasText:"Đơn cần kiểm tra khi xác nhận"})}).last();
+      await review.locator("summary").click();
+      const closed=review.getByText(/Phiếu hỗ trợ hành trình · Đã đóng/);
+      await closed.scrollIntoViewIfNeeded();
+      if(await review.locator("li").count()!==3 || await review.locator("ul").evaluate(el=>el.scrollWidth>el.clientWidth))
+        throw Error("journey evidence overflow or missing review");
+      await review.screenshot({path:path.join(out,"review-"+width+".png")});
       const food=page.locator("details").filter({has:page.locator("summary",{hasText:"Đơn F&B do bot tạo"})});
       await food.locator("summary").click();
       if(await food.locator("li").count()!==3)throw Error("food attribution");

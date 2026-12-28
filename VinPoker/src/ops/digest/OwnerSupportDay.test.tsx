@@ -146,6 +146,21 @@ it.each(["open","closed","none","legacy"])("distinguishes ride review from journ
     else expect(screen.getByText("Phiếu hỗ trợ hành trình · " + (state==="closed"?"Đã đóng":"Đang mở") + " · " + ticket)).toBeTruthy();
   }
 });
+it("counts each journey once and keeps missing support evidence separate", async () => {
+  const [a,b,c,d,e,j,k,l,m,t,u]=Array.from({length:11},()=>crypto.randomUUID());
+  const tickets={ [t]:"closed", [u]:"open" };
+  render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,bookings:{
+    rooms:{},rides:[],review:[a,b,c,d,e],journeys:{[a]:j,[b]:j,[c]:k,[d]:l,[e]:m},
+    reviewEvidence:{[a]:{kind:"room",tickets},[b]:{kind:"ride",tickets},
+      [c]:{kind:"ride",tickets:{}},[d]:{kind:"room",tickets:{[id]:"closed"}}},
+  }}});
+  load();
+  await screen.findByText("4 hành trình có đơn cần kiểm tra");
+  for (const label of ["Còn phiếu mở","Đã đóng hết phiếu","Chưa có phiếu","Thiếu dữ liệu"]) {
+    expect(screen.getByText(label + " · 1")).toBeTruthy();
+  }
+});
 it("links one bot order to both paid and cancelled milestones", async () => {
   const foodId = "33333333-3333-4333-8333-333333333333";
   render(panel());
