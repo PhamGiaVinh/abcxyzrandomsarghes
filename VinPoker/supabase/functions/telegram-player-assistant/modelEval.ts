@@ -53,46 +53,67 @@ const probes = [
     "ฉันนั่งโต๊ะไหน",
   ],
 ];
-const select = localSelector("vp-test");
-let failures = 0;
-for (const [locale, q0, q1, ...questions] of probes) {
-  const articles: Article[] = [q0, q1].map((q, index) => ({
-    id: String(index),
-    clubId: "TEST",
-    locale,
-    topic: index ? "transport" : "schedule",
-    version: 1,
-    visibility: "public",
-    approvedAt: 1,
-    validFrom: 1,
-    validUntil: 10,
-    questions: [q],
-    answer: "approved-" + index,
-  }));
-  for (const [index, text] of questions.entries()) {
-    const started = performance.now();
-    const result = await answerPublic({
-      articles,
+export async function evaluate(
+  request: Parameters<typeof localSelector>[1] = fetch,
+) {
+  const rows = [];
+  for (const [locale, q0, q1, ...questions] of probes) {
+    const articles: Article[] = [q0, q1].map((q, index) => ({
+      id: String(index),
       clubId: "TEST",
       locale,
-      now: 3,
-      select,
-      text,
-    });
-    const ok = index === 2
-      ? result.needsStaff && !result.sources.length
-      : !result.needsStaff && result.text === "approved-" + index;
-    if (!ok) failures++;
-    console.log(
-      JSON.stringify({
+      topic: index ? "transport" : "schedule",
+      version: 1,
+      visibility: "public",
+      approvedAt: 1,
+      validFrom: 1,
+      validUntil: 10,
+      questions: [q],
+      answer: "approved-" + index,
+    }));
+    for (const [index, text] of questions.entries()) {
+      const started = performance.now();
+      let calls = 0, verified = 0;
+      const select = localSelector("vp-test", async (url, init) => {
+        calls++;
+        const response = await request(url, init);
+        if (!response.ok) return response;
+        const payload = await response.json();
+        if (payload?.model !== "vp-test") throw Error("unexpected model");
+        verified++;
+        return Response.json(payload);
+      });
+      const result = await answerPublic({
+        articles,
+        clubId: "TEST",
+        locale,
+        now: 3,
+        select,
+        text,
+      });
+      const ok = index === 2
+        ? calls === 0 && result.needsStaff && !result.sources.length
+        : calls === 1 && verified === 1 && result.sources.length === 1 &&
+          result.sources[0].id === String(index) &&
+          result.sources[0].version === 1 && !result.needsStaff &&
+          result.text === "approved-" + index;
+      rows.push({
+        calls,
+        verified,
         locale,
         index,
         ok,
         ms: Math.round(performance.now() - started),
         refs: result.sources.map((s) => s.id),
         staff: result.needsStaff,
-      }),
-    );
+      });
+    }
   }
+  return rows;
 }
-if (failures) throw Error(failures + " failed model probes");
+if (import.meta.main) {
+  const rows = await evaluate();
+  for (const row of rows) console.log(JSON.stringify(row));
+  const failures = rows.filter((row) => !row.ok).length;
+  if (failures) throw Error(failures + " failed model probes");
+}

@@ -1714,3 +1714,14 @@ matching report case passed separately for empty, waiting and assigned-only
 queues. Button and plain link carry identical club/day. Current deadlines
 require owner access, VITE_ASSISTANT_OWNER and an explicit click on the page.
 No web flag change, live Telegram or authenticated browser UAT.
+
+### VP-AI-01 — Six-language selector evidence (parent dac8e07f7)
+modelEval.ts now requires one inference request, response model alias vp-test
+and the intended approved source ID/version per public paraphrase. Table
+lookups require zero inference attempts and staff routing. Alias is a server
+claim, not proof of deployed weights. Two Deno fixture tests passed with
+matching and mismatched aliases. Negative control deno run --cached-only
+--frozen --no-prompt modelEval.ts without network permission exited nonzero
+as required. Twelve public probes failed with one attempt and no verified
+response each. Six private probes passed without any transport call.
+No listener on loopback port 8000. Live model quality remains unverified.
