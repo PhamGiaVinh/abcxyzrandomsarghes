@@ -219,6 +219,33 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   RESET ROLE;
   IF public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid])<>'{}'::jsonb THEN RAISE EXCEPTION 'pending sent to kitchen'; END IF;
+  -- Each mutation starts from the same pending order and rolls back independently.
+  FOR probe IN 293..300 LOOP
+    BEGIN
+      CASE probe
+        WHEN 293 THEN UPDATE public.fnb_orders SET guest_seat=5;
+        WHEN 294 THEN UPDATE public.fnb_orders SET table_ref=gen_random_uuid();
+        WHEN 295 THEN UPDATE public.fnb_orders SET qr_token_id=gen_random_uuid();
+        WHEN 296 THEN UPDATE public.fnb_table_qr_tokens SET revoked_at=now() WHERE club_id=club;
+        WHEN 297 THEN UPDATE public.fnb_table_qr_tokens SET is_active=false WHERE club_id=club;
+        WHEN 298 THEN UPDATE public.fnb_orders SET guest_seat=NULL;
+        WHEN 299 THEN UPDATE public.fnb_orders SET table_ref=NULL;
+        WHEN 300 THEN UPDATE public.fnb_orders SET qr_token_id=NULL;
+      END CASE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'T% no mutation',probe; END IF;
+      SET LOCAL ROLE authenticated;
+      result:=public.assistant_fnb_service_location(club,(receipt->>'order')::uuid);
+      IF result->>'destination' IS DISTINCT FROM 'review' OR result ?| ARRAY['tableNumber','seatNumber','total']
+      THEN RAISE EXCEPTION 'T% unsafe staff destination',probe; END IF;
+      SET LOCAL ROLE service_role;
+      result:=public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid);
+      IF result->>'destination' IS DISTINCT FROM 'review' OR result ?| ARRAY['tableNumber','seatNumber']
+      THEN RAISE EXCEPTION 'T% unsafe customer destination',probe; END IF;
+      RAISE SQLSTATE 'ZX003';
+    EXCEPTION WHEN SQLSTATE 'ZX003' THEN NULL;
+    END;
+  END LOOP;
+  RAISE NOTICE 'T293-T300 checked mismatched and missing order location and revoked or inactive QR';
   UPDATE public.fnb_orders SET status='paid';
   SET LOCAL ROLE authenticated;
   IF public.assistant_kitchen_review(club,ARRAY[(receipt->>'order')::uuid,gen_random_uuid()]) IS DISTINCT FROM jsonb_build_object(receipt->>'order','current')
