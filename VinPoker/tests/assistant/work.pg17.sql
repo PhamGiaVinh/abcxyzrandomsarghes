@@ -50,3 +50,31 @@ BEGIN
  IF (r->>'savedSeconds')::numeric IS DISTINCT FROM 70.5 THEN RAISE EXCEPTION 'effort %',r; END IF;
 END $$;
 SELECT 'PASS confirmed case, overlapping resolutions and handoff excluded, explicit effort and rework';
+
+\i supabase/migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
+\i supabase/migrations/20270129000117_assistant_link_case_costs.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-4;
+ ticket uuid; r jsonb; original jsonb; call_id uuid:='5c463257-6552-850b-bdb8-7cfed315a797';
+BEGIN
+ SELECT id INTO STRICT ticket FROM public.assistant_support_cases WHERE club_id=a AND offer_key='411:1';
+ SELECT report INTO STRICT original FROM public.assistant_owner_support_days
+ WHERE club_id=a AND business_day=d AND revision=1;
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,started_at,settled_at)
+ VALUES(call_id,a,'concierge','local',d,250,100,(original->>'start')::timestamptz,(original->>'start')::timestamptz);
+ INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
+ VALUES(a,d,2,original||'{"revision":2}') RETURNING report INTO r;
+ IF r#>'{modelCosts,links}' IS DISTINCT FROM jsonb_build_object(call_id,
+    jsonb_build_object('caseId',ticket,'event','411:1')) OR original ? 'modelCosts'
+ THEN RAISE EXCEPTION 'staff cost attribution'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ r:=public.assistant_work_report(a,d,2,d-7,d-1);
+ IF NOT EXISTS(SELECT FROM jsonb_array_elements(r->'cases') item
+    WHERE item->>'id'=ticket::text AND (item->>'saved')::numeric=-24.5)
+ OR (EXISTS(SELECT FROM jsonb_array_elements(r->'cases') item WHERE item->>'saved' IS NULL)
+    AND r->>'savedSeconds' IS NOT NULL)
+ THEN RAISE EXCEPTION 'mismatched work cohort'; END IF;
+END $$;
+SELECT 'PASS same closed staff case for model charge, effort and original offer';

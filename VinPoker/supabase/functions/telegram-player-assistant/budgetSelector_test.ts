@@ -77,3 +77,21 @@ Deno.test("contact details never reserve, denied requests never dispatch and mis
     ) throw Error("unsafe fallback");
   }
 });
+
+Deno.test("reservation ID matches the PostgreSQL owner case fixture", async () => {
+  let id = "";
+  const choose = budgetSelector(
+    "92000000-0000-4000-8000-000000000001",
+    "987:1",
+    rate,
+    (_, init) => {
+      id = JSON.parse(String(init.body)).p_id;
+      return Promise.resolve(Response.json(false));
+    },
+    () => { throw Error("unexpected inference"); },
+  );
+  const [result] = await Promise.allSettled([choose(input)]);
+  if (result.status !== "rejected" || id !== "7e8d59b2-08c2-8577-acc6-fa624a57e380") {
+    throw Error("cost attribution contract changed");
+  }
+});

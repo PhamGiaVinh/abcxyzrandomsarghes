@@ -31,7 +31,7 @@ if(name==="assistant_effort_receipt")return {data:{
 return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3),
   journeys:{[ids[0]]:ids[3],[ids[1]]:ids[3],[ids[2]]:ids[4]},
   reviewEvidence:{[ids[0]]:{kind:"ride",tickets:{[ids[5]]:"open"}},[ids[1]]:{kind:"room",tickets:{[ids[5]]:"open"}},[ids[2]]:{kind:"ride",tickets:{[ids[6]]:"closed"}}}},
-  modelCosts:{currency:"USD",unit:"micros",calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
+  modelCosts:{currency:"USD",unit:"micros",links:{[ids[9]]:{caseId:ids[8],event:"882:5"}},calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
   serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
@@ -111,6 +111,7 @@ return {data:{day:"2026-12-01",bookings:{rooms:{},rides:[],review:ids.slice(0,3)
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
       await page.getByText(/Chi phí AI khi lập bản này · 0\/1/).click();
       await page.getByText("Đang giữ · 0,000350 USD").waitFor();
+      await page.getByText(/Phiếu nhân viên · .* · Sự kiện 882:5/).waitFor();
       await page.getByText(/CSKH · local-test · Đang giữ/).waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("cost overflow");
       await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();

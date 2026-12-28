@@ -561,7 +561,9 @@ function Snapshot({ club, day }: { club: string; day: string }) {
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
-          <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts} />
+          <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}
+            closed={report.sources.closed.filter(id => !report.closedForRelink?.includes(id))}
+            verified={report.verifiedCases} />
           {report.correctionReason && <p>Lý do điều chỉnh · {({
             late_event: "Dữ liệu đến muộn", reconciliation: "Đối soát", source_fix: "Sửa dữ liệu nguồn",
           })[report.correctionReason]}</p>}

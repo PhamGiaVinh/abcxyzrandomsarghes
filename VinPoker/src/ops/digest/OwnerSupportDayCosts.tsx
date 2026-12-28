@@ -130,6 +130,10 @@ export default function Costs({club,day}:{club:string;day:string}){
 const snapshot = z.object({
   currency: z.literal("USD"),
   unit: z.literal("micros"),
+  links: z.record(z.string().uuid(), z.object({
+    caseId: z.string().uuid(),
+    event: z.string().regex(/^\d+:\d+$/),
+  })).optional(),
   calls: z.array(z.object({
     request: z.string().uuid(),
     dept: z.enum(["concierge", "staff", "owner", "marketing"]),
@@ -139,10 +143,22 @@ const snapshot = z.object({
   })).refine(rows => new Set(rows.map(row => row.request)).size === rows.length),
 });
 
-export function SnapshotCosts({ value }: { value: unknown }) {
+export function SnapshotCosts({ value, closed = [], verified = {} }: {
+  value: unknown;
+  closed?: string[];
+  verified?: Record<string, string>;
+}) {
   const parsed = snapshot.safeParse(value);
   if (!parsed.success) return <p>Chi phí AI của bản này chưa có dữ liệu xác minh.</p>;
-  const { calls } = parsed.data;
+  const { calls, links } = parsed.data;
+  const staffCases = new Set(closed);
+  function attribution(request: string) {
+    const link = links?.[request];
+    if (!link) return "Chưa gắn phiếu";
+    const label = verified[link.caseId] === link.event ? "Phiếu AI" :
+      staffCases.has(link.caseId) ? "Phiếu nhân viên" : null;
+    return label ? label + " · " + link.caseId + " · Sự kiện " + link.event : "Chưa gắn phiếu";
+  }
   if (!calls.length) return <p>Chi phí AI · Chưa ghi nhận lượt gọi trong kỳ.</p>;
   const settled = calls.filter(row => row.actual !== null);
   const actual = settled.reduce((sum, row) => sum + BigInt(row.actual!), 0n);
@@ -157,6 +173,7 @@ export function SnapshotCosts({ value }: { value: unknown }) {
         {names[row.dept]} · {row.model} · {row.actual === null
           ? "Đang giữ " + usd(BigInt(row.reserved))
           : "Đã đối soát " + usd(BigInt(row.actual))} · {row.request}
+        {row.dept === "concierge" && <p>{attribution(row.request)}</p>}
       </li>)}
     </ul>
   </details>;

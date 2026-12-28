@@ -14,6 +14,9 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i tests/assistant/paid-seats.pg17.sql
 \i supabase/migrations/20270129000113_assistant_booking_support.sql
 \i supabase/migrations/20270129000114_assistant_owner_booking_support.sql
+\i supabase/migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
+\i supabase/migrations/20270129000117_assistant_link_case_costs.sql
 DO $$
 DECLARE sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
@@ -64,6 +67,10 @@ BEGIN
  END LOOP;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  VALUES('987:1',a,101,'vi','[{"id":"hours","version":1}]',false,'accepted',lo,lo+interval '1 second',11);
+ -- Fixed request from budgetSelector for TEST A and 987:1, plus unrelated usage.
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,started_at,settled_at)
+ VALUES('7e8d59b2-08c2-8577-acc6-fa624a57e380',a,'concierge','local',snap.business_day,250,125,lo,lo+interval '1 second'),
+ (gen_random_uuid(),a,'concierge','local',snap.business_day,300,NULL,lo,NULL);
  INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute');
  INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at)
  VALUES('93000000-0000-4000-8000-000000000001',actor,1,'online','seated',lo-interval '7 days');
@@ -110,6 +117,10 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
  SELECT key::uuid INTO STRICT measured FROM jsonb_each_text(v->'verifiedCases') WHERE value='987:1';
+ IF v#>'{modelCosts,links}' IS DISTINCT FROM jsonb_build_object('7e8d59b2-08c2-8577-acc6-fa624a57e380',
+   jsonb_build_object('caseId',measured,'event','987:1'))
+ OR jsonb_array_length(v#>'{modelCosts,calls}') IS DISTINCT FROM 2
+ THEN RAISE EXCEPTION 'wrong case attribution'; END IF;
  PERFORM public.assistant_record_work(a,measured,'faq',2,60,40,NULL,NULL);
  PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,60,NULL,snap.business_day-30,'vi');
  PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,91,NULL,snap.business_day-1,'vi');

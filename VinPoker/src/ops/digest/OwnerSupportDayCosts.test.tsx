@@ -62,3 +62,13 @@ it("distinguishes missing, duplicate, unsettled and zero settled charges", () =>
   rerender(<SnapshotCosts value={{...base,calls:[{...call,actual:"0"}]}}/>);
   expect(screen.getByText("Đã đối soát · 0,000000 USD")).toBeTruthy();
 });
+it("only attributes a verified AI case with its exact source event", () => {
+  const request = crypto.randomUUID(), caseId = crypto.randomUUID();
+  const value = {currency:"USD", unit:"micros", links:{[request]:{caseId,event:"987:1"}},
+    calls:[{request,dept:"concierge",model:"local",reserved:"250",actual:"125"}]};
+  const {rerender} = render(<SnapshotCosts value={value} verified={{[caseId]:"987:2"}}/>);
+  expect(screen.getByText("Chưa gắn phiếu")).toBeTruthy();
+  rerender(<SnapshotCosts value={value} verified={{[caseId]:"987:1"}}/>);
+  expect(screen.getByText("Phiếu AI · "+caseId+" · Sự kiện 987:1")).toBeTruthy();
+  expect(screen.getByText("Đã đối soát · 0,000125 USD")).toBeTruthy();
+});
