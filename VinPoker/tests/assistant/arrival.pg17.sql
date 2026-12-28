@@ -34,7 +34,21 @@ BEGIN
  BEGIN
  PERFORM public.assistant_arrival_list(a,slot_id);
  RAISE EXCEPTION 'unauthorized'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ SET LOCAL ROLE service_role;
+ IF public.assistant_arrival_withdraw(a,411,82,ride,3,sent)
+ OR public.assistant_arrival_withdraw(b,411,81,ride,3,sent)
+ OR public.assistant_arrival_withdraw(a,411,81,ride,3,sent-600)
+ OR NOT public.assistant_arrival_withdraw(a,411,81,ride,3,sent)
+ OR NOT public.assistant_arrival_withdraw(a,411,81,ride,3,sent)
+ OR public.assistant_arrival_confirm(a,411,81,second_id)
+ OR public.assistant_arrival_preview(a,411,81,ride,2,sent,'VN123',now()) IS NOT NULL
+ THEN RAISE EXCEPTION 'withdrawal scope or replay'; END IF;
  RESET ROLE;
+ IF EXISTS(SELECT FROM public.assistant_arrivals WHERE id IN (first_id,second_id))
+ OR (SELECT count(*) FROM public.assistant_arrival_withdrawals)<>1 THEN RAISE EXCEPTION 'withdrawal storage'; END IF;
+ second_id:=(public.assistant_arrival_preview(a,411,81,ride,4,sent,'VN124',now())->>'id')::uuid;
+ IF second_id IS NULL OR NOT public.assistant_arrival_confirm(a,411,81,second_id)
+ OR public.assistant_arrival_withdraw(a,411,81,ride,3,sent) THEN RAISE EXCEPTION 'old withdrawal'; END IF;
  UPDATE public.assistant_links SET revoked_at=now() WHERE bot=411;
  IF EXISTS(SELECT FROM public.assistant_journeys j WHERE j.request_id=5 AND
  (public.assistant_journey_confirm(a,411,81,j.id) IS NOT NULL OR public.assistant_journey_status(a,411,81,j.id) IS NOT NULL))

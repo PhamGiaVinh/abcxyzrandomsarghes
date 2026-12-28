@@ -9,6 +9,7 @@ CREATE TABLE public.assistant_fnb_quotes(id uuid PRIMARY KEY);
 \i supabase/migrations/20270129000034_assistant_bundle.sql
 \i supabase/migrations/20270129000042_assistant_journey_cancel.sql
 \i supabase/migrations/20270129000045_assistant_arrivals.sql
+\i supabase/migrations/20270129000046_assistant_arrival_withdraw.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';

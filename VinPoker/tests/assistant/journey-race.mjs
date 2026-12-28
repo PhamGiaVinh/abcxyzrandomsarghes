@@ -29,6 +29,20 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(JSON.parse(sql(cmd("cancel",bundled))).status,"BUNDLED");
   assert.equal(JSON.parse(sql(cmd("status",bundled))).status,"AWAITING_CONFIRMATION");
   const [a,b]=await overlap(first,second);
+  const ride=a.read().orders.find(o=>o.kind==="ride").id;
+  const scope=club+",411,81,";
+  for(const n of [201,203]){
+    const draft=sql(`SET ROLE service_role; SELECT public.assistant_arrival_preview(${scope}'${ride}',${n},
+      floor(extract(epoch FROM now()))::bigint,'VN123',now())->>'id';`).trim();
+    assert.match(draft,/^[0-9a-f-]{36}$/);
+    const approve=`SET ROLE service_role; SELECT to_json(public.assistant_arrival_confirm(${scope}'${draft}'));`;
+    const withdraw=`SET ROLE service_role; SELECT to_json(public.assistant_arrival_withdraw(${scope}'${ride}',${n+1},floor(extract(epoch FROM now()))::bigint));`;
+    const [one,two]=n===201?await overlap(withdraw,approve):await overlap(approve,withdraw);
+    assert.equal(one.read(),true);
+    assert.equal(two.read(),n===203);
+    assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ride}';`).trim(),"0");
+  }
+  console.log("PASS flight withdrawal vs approval under both lock orders");
   const last=quote(82,104);
   if(last)throw Error("inventory exhausted");
 

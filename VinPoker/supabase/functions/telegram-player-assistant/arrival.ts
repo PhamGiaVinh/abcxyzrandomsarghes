@@ -39,6 +39,38 @@ const copy = {
     "到达时间等于或晚于接送时间，请联系俱乐部。",
   ],
 };
+const withdrawal = {
+  vi: [
+    "Gỡ thông tin chuyến bay khỏi lịch đón? Đơn xe vẫn giữ nguyên.",
+    "Ngừng chia sẻ",
+    "Đã gỡ thông tin chuyến bay. Đơn xe vẫn giữ nguyên.",
+  ],
+  en: [
+    "Remove flight details from the pickup list? Your ride stays booked.",
+    "Stop sharing",
+    "Flight details removed. Your ride stays booked.",
+  ],
+  ja: [
+    "送迎リストからフライト情報を削除しますか？送迎予約は維持されます。",
+    "共有を停止",
+    "フライト情報を削除しました。送迎予約は維持されます。",
+  ],
+  ko: [
+    "픽업 목록에서 항공편 정보를 삭제할까요? 차량 예약은 유지됩니다.",
+    "공유 중지",
+    "항공편 정보를 삭제했습니다. 차량 예약은 유지됩니다.",
+  ],
+  th: [
+    "ลบข้อมูลเที่ยวบินออกจากรายการรับผู้โดยสารหรือไม่ การจองรถยังคงเดิม",
+    "หยุดแชร์",
+    "ลบข้อมูลเที่ยวบินแล้ว การจองรถยังคงเดิม",
+  ],
+  "zh-CN": [
+    "从接送名单中移除航班信息？车辆预订将保留。",
+    "停止分享",
+    "航班信息已移除，车辆预订已保留。",
+  ],
+};
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 function validDate(s: string) {
   if (
@@ -83,6 +115,19 @@ export function bindArrival(
     ) return;
     const c = copy[language(m.from.language_code || "vi")],
       flight = raw?.toUpperCase();
+    if (uuid.test(id) && flight === "CLEAR" && !eta && !rest.length) {
+      const w = withdrawal[language(m.from.language_code || "vi")];
+      await ctx.reply(w[0] + "\n" + id, {
+        protect_content: true,
+        reply_markup: {
+          inline_keyboard: [[{
+            text: w[1],
+            callback_data: "uneta:" + m.message_id + ":" + id,
+          }]],
+        },
+      });
+      return;
+    }
     const v = uuid.test(id) &&
         /^(?=[A-Z0-9]{0,1}[A-Z])[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(flight) &&
         validDate(eta) && !rest.length
@@ -102,7 +147,8 @@ export function bindArrival(
     ) {
       await ctx.reply(
         c[2] + "\n/arrival " + (uuid.test(id) ? id : "<ID>") +
-          " VN123 YYYY-MM-DDTHH:mm+07:00",
+          " VN123 YYYY-MM-DDTHH:mm+07:00" +
+          (uuid.test(id) ? "\n/arrival " + id + " clear" : ""),
         { protect_content: true },
       );
       return;
@@ -125,8 +171,17 @@ export function bindArrival(
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
-    if (!q.data.startsWith("eta:")) return next();
-    const id = q.data.slice(4);
+    const remove = q.data.startsWith("uneta:");
+    if (!remove && !q.data.startsWith("eta:")) return next();
+    const [requestId, id, ...extra] = remove
+      ? q.data.slice(6).split(":")
+      : ["", q.data.slice(4)];
+    if (
+      extra.length ||
+      remove &&
+        (!/^[1-9]\d{0,15}$/.test(requestId) ||
+          !Number.isSafeInteger(Number(requestId)))
+    ) return;
     if (
       !enabled() || !uuid.test(id) || !m || m.chat.type !== "private" ||
       m.chat.id !== q.from.id || q.from.is_bot !== false ||
@@ -136,13 +191,37 @@ export function bindArrival(
       )
     ) return;
     const c = copy[language(q.from.language_code || "vi")];
+    if (remove) {
+      if (!Object.values(withdrawal).some((w) => m.text === w[0] + "\n" + id)) {
+        return;
+      }
+      const ok = await rpc("withdraw", m.chat.id, {
+        p_ride: id,
+        p_request: Number(requestId),
+        p_sent: m.date,
+      }) === true;
+      const w = withdrawal[language(q.from.language_code || "vi")];
+      await ctx.answerCallbackQuery({ text: ok ? w[2] : c[2], show_alert: !ok })
+        .catch(() => undefined);
+      if (ok) {
+        await ctx.editMessageText(w[2] + "\n" + id, {
+          reply_markup: { inline_keyboard: [] },
+        }).catch(() => undefined);
+      }
+      return;
+    }
     const ok = await rpc("confirm", m.chat.id, { p_id: id }) === true;
     await ctx.answerCallbackQuery({ text: ok ? c[1] : c[2], show_alert: !ok })
       .catch(() => undefined);
     if (ok) {
-      await ctx.editMessageText(m.text + "\n" + c[1], {
-        reply_markup: { inline_keyboard: [] },
-      }).catch(() => undefined);
+      const ride = m.text?.split("\n")[2];
+      await ctx.editMessageText(
+        m.text + "\n" + c[1] +
+          (ride && uuid.test(ride) ? "\n/arrival " + ride + " clear" : ""),
+        {
+          reply_markup: { inline_keyboard: [] },
+        },
+      ).catch(() => undefined);
     }
   });
 }

@@ -489,3 +489,16 @@ fixed by moving unlink assertions after the ETA checks. Deno journey, booking,
 bundle 3/3 and localJourney type check. OwnerSupportDayInventory 4/4,
 tsconfig.assistant-owner --noEmit. Pending staff delegation, retention
 and removal for flight data, real device UAT and release review.
+
+VP-AI-05 flight sharing withdrawal from 86afc52a8, migration 20270129000046.
+Private /arrival <ride-order-uuid> clear prompts for confirmation. The active
+binding can remove arrival drafts and confirmed flight details for that ride.
+A withdrawal marker retains journey/ride/request IDs and time to prevent
+replays. Does not delete Telegram messages, backups or reservation records.
+Local D:/wt/vp-ai-deno-cache/vp-ai-00-wMhNv3 --journey tested both lock
+orders for concurrent confirm/withdraw, expiry, role scope and reshare.
+--journey-http mIoPcX used synthetic PostgREST owner JWT, restarted bot and
+intercepted Telegram to verify changed prompt rejection, double-click and
+owner list refresh. K4dZe2 initially failed a menu-only fixture prerequisite
+on restart. No live dispatch or production migration. Automatic expiry of
+stored drafts and data handling after unlink still require separate work.

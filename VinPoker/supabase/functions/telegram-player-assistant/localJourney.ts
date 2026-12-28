@@ -48,8 +48,8 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
-await send(1, { message });
-if (rows.length !== 4) throw Error("missing inventory");
+if (Deno.args[0] !== "--withdraw") await send(1, { message });
+
 function click(i: number) {
   return {
     callback_query: {
@@ -65,6 +65,34 @@ function click(i: number) {
     },
   };
 }
+if (Deno.args[0] === "--withdraw") {
+  const ride = Deno.args[1];
+  await send(21, {
+    message: {
+      ...message,
+      message_id: 19,
+      text: "/arrival " + ride + " clear",
+    },
+  });
+  const remove = click(0);
+  remove.callback_query.message.message_id = 20;
+  remove.callback_query.message.text = text;
+  if (!remove.callback_query.data.startsWith("uneta:")) {
+    throw Error("missing withdrawal consent");
+  }
+  const altered = {
+    ...remove.callback_query,
+    message: { ...remove.callback_query.message, text: "different ride" },
+  };
+  await send(22, { callback_query: altered });
+  if (!text.includes("Gỡ thông tin chuyến bay")) throw Error("changed consent");
+  await Promise.all([send(23, remove), send(24, remove)]);
+  if (!text.includes("Đã gỡ thông tin chuyến bay")) {
+    throw Error("withdrawal failed");
+  }
+  Deno.exit(0);
+}
+if (rows.length !== 4) throw Error("missing inventory");
 for (let i = 0; i < 4; i++) await send(i + 2, click(i));
 const stale = click(0), cancel = click(1);
 const cancelledId = cancel.callback_query.data.slice(6);
