@@ -1517,3 +1517,7 @@ concurrent dispatch and replay. Synthetic Telegram only, no production change.
 ### VP-AI-04 / 02 — Private ticket routing
 Revision introducing this entry, parent 204d90d16. Regression reproduced for incomplete references, ambiguous receipts and public reentry questions. Tested examples of malformed codes return guidance without lookup or forwarding. Assigned staff still receive ordinary schedule and seat questions once.
 Deno 2.8.0 frozen check localHttp.ts + customerMain.ts and 28 tests (ticket, webhook, customerMain, serverWebhook) passed. Isolated run-local.mjs --http passed with PostgreSQL 17, PostgREST and simulated Telegram, evidence D:/wt/vp-ai-deno-cache/vp-ai-00-iLAiPF. No live channel, production or UAT claim.
+
+### VP-AI-04 / T184 — Waiting for seat with settled payment
+Revision introducing this entry, parent 9c170c64a. Reproduced a false full-payment response with a nonzero remaining amount. Require matched collection, positive received amount, zero balance and waiting seat. Missing or inconsistent evidence now prompts Cashier review without asking for payment.
+29 Deno tests passed (ticket, webhook, customerMain, serverWebhook), including six locales. Isolated run-local.mjs --ticket-http passed with PostgreSQL 17 and PostgREST, simulated Telegram, evidence D:/wt/vp-ai-deno-cache/vp-ai-00-jaHERe. Covered partial to settled, seat movement, missing proof, refund and unrelated chat. No live payment, production, browser or UAT claim.

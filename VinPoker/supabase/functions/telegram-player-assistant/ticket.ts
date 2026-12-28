@@ -162,7 +162,12 @@ export function ticketText(locale: Locale, value: unknown) {
         (r.collection === "unverified" && r.payment === "unverified")
       )
     ) return c[10];
-    if (r.payment === "paid_waiting_seat" && r.seat === "waiting") return c[2];
+    if (r.payment === "paid_waiting_seat") {
+      return r.seat === "waiting" && r.collection === "matched" &&
+          r.remaining === "0" && receiptAmount(r.received)
+        ? c[2]
+        : c[10];
+    }
     if (r.payment === "partial") {
       if (r.collection == null) return c[3];
       const received = receiptAmount(r.received);

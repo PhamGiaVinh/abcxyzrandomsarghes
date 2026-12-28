@@ -55,6 +55,7 @@ Deno.test("private ticket uses server evidence only", async () => {
           ? {
             registration: "pending",
             payment: "paid_waiting_seat",
+            collection: "matched", received: "1000000", remaining: "0",
             seat: "waiting",
             seatNumber: 8,
             tableNumber: 9,
@@ -184,6 +185,7 @@ Deno.test("six locales distinguish review, refunds, prior entries and current se
           registration: "pending",
           seat: "waiting",
           payment: "paid_waiting_seat",
+          collection: "matched", received: "1000000", remaining: "0",
         },
         { registration: "pending", payment: "partial", seat: "unverified" },
         { registration: "pending", payment: "unverified", seat: "unverified" },
@@ -299,5 +301,25 @@ Deno.test("status requests accept one re-entry reference without authorizing mut
     "Where is my seat? VINREG12345678X",
   ]) {
     if (ticketReference(text)) throw Error(text);
+  }
+});
+
+Deno.test("T184 waiting requires settled Cashier evidence in every locale", () => {
+  const waiting = {
+    registration: "pending", payment: "paid_waiting_seat", seat: "waiting",
+    collection: "matched", received: "1000000", remaining: "0",
+  };
+  for (const locale of ["vi", "en", "zh-CN", "ja", "ko", "th"] as const) {
+    const review = ticketText(locale, { ...waiting, collection: "review" });
+    if (ticketText(locale, waiting) === review) throw Error("valid receipt rejected");
+    for (const patch of [
+      { remaining: "600000" }, { remaining: null }, { remaining: 0 },
+      { received: "0" }, { received: undefined }, { received: "-1" },
+      { collection: undefined }, { seat: "current" },
+    ]) {
+      if (ticketText(locale, { ...waiting, ...patch }) !== review) {
+        throw Error("unverified full payment " + locale);
+      }
+    }
   }
 });
