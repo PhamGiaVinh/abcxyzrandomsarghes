@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 async function request(
-  op: "case_followup" | "my_sharing" | "share_customer" | "customer",
+  op: "closed_transcripts" | "erase_transcript" | "case_followup" | "my_sharing" | "share_customer" | "customer",
   args: Record<string, string | boolean>,
 ) {
   const { data, error } = await supabase.rpc(
@@ -75,6 +75,47 @@ export function TicketConsent(
       </Button>
     </section>
   );
+}
+
+const closedTickets = z.array(z.object({
+  ticket:z.string().uuid(),closed_at:z.string().datetime({offset:true}),
+})).max(20);
+
+export function TranscriptRemoval({club,binding}:{club:string;binding:string}) {
+  const [items,setItems]=useState<z.infer<typeof closedTickets>>();
+  const [selected,select]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [message,notify]=useState("");
+  async function run(ticket?:string) {
+    setBusy(true);
+    notify("");
+    const args={p_club:club,p_binding:binding};
+    try {
+      if(ticket){
+        if(await request("erase_transcript",{...args,p_ticket:ticket})!==true) throw Error();
+        setItems(undefined);
+        notify("Đã xóa nội dung phiếu #"+ticket.slice(0,8)+" khỏi VinPoker.");
+      } else {
+        setItems(closedTickets.parse(await request("closed_transcripts",args)));
+      }
+    } catch {
+      setItems(undefined);
+      notify("Chưa xác minh được kết quả. Hãy tải lại danh sách phiếu.");
+    } finally { select(""); setBusy(false); }
+  }
+  return <section className="space-y-2 border-t pt-3 text-sm">
+    <Button type="button" variant="outline" disabled={busy} onClick={()=>run()}>Quản lý nội dung phiếu đã đóng</Button>
+    {message && <p role="status">{message}</p>}
+    {items && <p>{items.length ? "Tối đa 20 phiếu gần nhất đủ điều kiện xóa." : "Chưa có phiếu đủ điều kiện xóa."}</p>}
+    {items?.map(({ticket,closed_at})=><div key={ticket} className="space-y-2">
+      <p>Phiếu #{ticket.slice(0,8)} · Đóng {new Date(closed_at).toLocaleString("vi-VN")}</p>
+      {selected===ticket ? <>
+        <p>Xóa vĩnh viễn nội dung trao đổi của bạn và nhân viên trên VinPoker. Tin trong Telegram, lịch sử xử lý và chứng từ vẫn được giữ.</p>
+        <Button type="button" variant="destructive" disabled={busy} onClick={()=>run(ticket)}>Xác nhận xóa nội dung</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={()=>select("")}>Bỏ qua</Button>
+      </> : <Button type="button" variant="outline" disabled={busy} onClick={()=>select(ticket)}>Xóa nội dung #{ticket.slice(0,8)}</Button>}
+    </div>)}
+  </section>;
 }
 
 const followup = z.object({

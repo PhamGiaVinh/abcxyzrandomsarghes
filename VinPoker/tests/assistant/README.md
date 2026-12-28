@@ -759,3 +759,7 @@ Migration 89 wraps the existing service-only owner claim. Counts come from the e
 
 ### T437–445 explicit case continuation
 Migrations 90–91. PG17 --crm vp-ai-00-3uJawf with reduced buffer settings after initdb memory failure. T437 wrong actor, T438 foreign club, T439 wrong predecessor, T440 no implicit link, T441 replay, T442 separate sharing, T443 preserved closure, T444 unlink, T445 synthetic 06:00 attribution checked by assertion. TelegramLink 3 and OwnerSupportDay 19 Vitest checks, scoped TypeScript passed. Only existing new tickets can be marked as continuing the most recently closed issue during a single active binding. Counted on confirmation day. No automatic classifier or transcript sharing. Browser layouts and live flow pending.
+
+### T446–460 SLA and scoped transcript erasure
+PG17 --sla vp-ai-00-MWwM7q adds T446 exact opening, T447 weekend close, T448 one second before close, T449 disabled rule, T450 route preserves assignee. PG17 --crm vp-ai-00-Oo8CEC followup.pg17.sql adds T451 active case, T452 queued, T453 sending, T454 foreign actor, T455 club, T456 binding, T457 closed case removal, T458 replay, T459 other case retained, T460 receipt and audit preserved. Assertions inside rolled-back scenarios.
+Migration 92 deletes only selected closed ticket customer/staff message bodies on an active matching link. No Telegram deletion, account deletion or backup purge. Latest 20 eligible tickets listed. TelegramLink 4 Vitest tests and scoped TypeScript passed. Browser verification, full build and production approval remain pending.

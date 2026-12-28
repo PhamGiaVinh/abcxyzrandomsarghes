@@ -109,3 +109,21 @@ it("links a new request only after the customer confirms the previous ticket",as
     expect(screen.getByText(/Chưa chia sẻ/)).toBeTruthy();
   } finally {vi.unstubAllEnvs();}
 });
+
+it("requires a separate confirmation before removing one closed transcript",async()=>{
+  vi.stubEnv("VITE_ASSISTANT_BOTS",'{"a":"fixture_bot"}');
+  try {
+    mock.rpc.mockReset();
+    for(const data of [binding,[{ticket:token,closed_at:new Date().toISOString()}],true])
+      mock.rpc.mockResolvedValueOnce({data});
+    render(<TelegramLink clubId="a"/>);
+    await click("Quản lý nội dung phiếu đã đóng");
+    await click("Xóa nội dung #11111111");
+    await click("Bỏ qua");
+    expect(mock.rpc).toHaveBeenCalledTimes(2);
+    await click("Xóa nội dung #11111111");
+    await click("Xác nhận xóa nội dung");
+    expect(mock.rpc).toHaveBeenLastCalledWith("assistant_erase_transcript",{p_club:"a",p_binding:binding,p_ticket:token});
+    await screen.findByText(/Đã xóa nội dung phiếu/);
+  } finally {vi.unstubAllEnvs();}
+});

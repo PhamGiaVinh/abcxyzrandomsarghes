@@ -3,6 +3,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/migrations/20270129000013_assistant_owner_support.sql
 \i supabase/migrations/20270129000014_assistant_activity.sql
 \i supabase/migrations/20270129000091_assistant_followup_digest.sql
+\i supabase/migrations/20270129000092_assistant_transcript_erasure.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -36,6 +37,40 @@ BEGIN
  RESET ROLE;
  IF NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE id=old_id AND state='closed' AND closed_at=stamp)
  OR (SELECT count(*) FROM public.assistant_case_followups)<>1 THEN RAISE EXCEPTION 'T443 history'; END IF;
+ DECLARE rid uuid:=gen_random_uuid();
+ BEGIN
+ INSERT INTO public.assistant_case_inbound(event_key,case_id) VALUES('422:901',old_id),('422:902',new_id);
+ INSERT INTO public.assistant_case_content VALUES('422:901','old'),('422:902','keep');
+ INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor) VALUES(rid,old_id,agent);
+ INSERT INTO public.assistant_staff_content VALUES(rid,'reply');
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_erase_transcript(a,link,new_id) THEN RAISE EXCEPTION 'T451 active'; END IF;
+ IF public.assistant_erase_transcript(a,link,old_id) THEN RAISE EXCEPTION 'T452 queued'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_staff_outbox SET state='sending' WHERE request_id=rid;
+ IF public.assistant_erase_transcript(a,link,old_id) THEN RAISE EXCEPTION 'T453 sending'; END IF;
+ UPDATE public.assistant_staff_outbox SET state='accepted',message_id=777,finished_at=now() WHERE request_id=rid;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',agent::text,true);
+ IF public.assistant_erase_transcript(a,link,old_id) OR public.assistant_closed_transcripts(a,link)<>'[]'::jsonb
+ THEN RAISE EXCEPTION 'T454 foreign actor'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ IF public.assistant_erase_transcript(gen_random_uuid(),link,old_id) THEN RAISE EXCEPTION 'T455 club'; END IF;
+ IF public.assistant_erase_transcript(a,gen_random_uuid(),old_id) THEN RAISE EXCEPTION 'T456 binding'; END IF;
+ IF public.assistant_closed_transcripts(a,link)#>>'{0,ticket}' IS DISTINCT FROM old_id::text
+ OR NOT public.assistant_erase_transcript(a,link,old_id) THEN RAISE EXCEPTION 'T457 erase'; END IF;
+ IF NOT public.assistant_erase_transcript(a,link,old_id) OR public.assistant_closed_transcripts(a,link)<>'[]'::jsonb
+ THEN RAISE EXCEPTION 'T458 replay'; END IF;
+ RESET ROLE;
+ IF EXISTS(SELECT FROM public.assistant_case_content WHERE event_key='422:901')
+ OR EXISTS(SELECT FROM public.assistant_staff_content WHERE request_id=rid)
+ OR NOT EXISTS(SELECT FROM public.assistant_case_content WHERE event_key='422:902')
+ THEN RAISE EXCEPTION 'T459 isolation'; END IF;
+ IF NOT EXISTS(SELECT FROM public.assistant_staff_outbox WHERE request_id=rid AND message_id=777)
+ OR NOT EXISTS(SELECT FROM public.assistant_case_inbound WHERE event_key='422:901')
+ OR NOT EXISTS(SELECT FROM public.assistant_transcript_erased WHERE ticket=old_id AND inbound_count=1 AND outbound_count=1)
+ THEN RAISE EXCEPTION 'T460 evidence'; END IF;
+ END;
  UPDATE public.assistant_links SET revoked_at=now() WHERE id=link;
  SET LOCAL ROLE authenticated;
  IF public.assistant_case_followup(a,link,new_id) IS NOT NULL THEN RAISE EXCEPTION 'T444 unlink'; END IF;

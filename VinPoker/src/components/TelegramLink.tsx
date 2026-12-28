@@ -1,4 +1,4 @@
-import {TicketConsent} from "./CustomerSupport";
+import {TicketConsent, TranscriptRemoval} from "./CustomerSupport";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -106,7 +106,7 @@ function Panel({ clubId, bot }: Props & { bot: string }) {
                 ? "Hủy liên kết với bot của CLB này? VinPoker sẽ ngừng cho bot tra cứu thông tin cá nhân và gỡ thông tin chuyến bay đã chia sẻ qua liên kết này. Đơn xe vẫn giữ nguyên."
                 : "Đã liên kết Telegram"}
             </p>
-            {!confirm && <><TicketConsent club={clubId} binding={binding}/><MarketingChoice key={binding} club={clubId} binding={binding}/></>}
+            {!confirm && <><TicketConsent club={clubId} binding={binding}/><TranscriptRemoval key={"erase:"+binding} club={clubId} binding={binding}/><MarketingChoice key={binding} club={clubId} binding={binding}/></>}
             {confirm
               ? (
                 <div className="flex gap-2">
