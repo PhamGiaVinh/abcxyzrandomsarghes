@@ -62,6 +62,8 @@ try {
       console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
         String.raw`\i tests/assistant/archived-floor.pg17.sql`,db));
     }
+    const { waiverRace } = await import("./waiver-race.mjs");
+    await waiverRace({sql:q=>sql(q,db).trim(),env,password});
   } else if (process.argv[2] === "--migration-chain") {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))

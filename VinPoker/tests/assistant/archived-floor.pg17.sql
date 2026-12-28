@@ -19,8 +19,8 @@ DECLARE
  tour uuid; reg uuid; physical uuid; r jsonb; src record; dst record;
  scenario text:=current_setting('fixture.bot');
  via_bot boolean:=scenario IN ('on','priced','waiver');
- rake_cost integer:=CASE WHEN scenario IN ('priced','waiver') THEN 12000 ELSE 0 END;
- service_cost integer:=CASE WHEN scenario IN ('priced','waiver') THEN 5000 ELSE 0 END;
+ rake_cost integer:=CASE WHEN scenario IN ('priced','waiver','contest') THEN 12000 ELSE 0 END;
+ service_cost integer:=CASE WHEN scenario IN ('priced','waiver','contest') THEN 5000 ELSE 0 END;
  first_price integer:=100000+service_cost+CASE WHEN scenario='waiver' THEN 0 ELSE rake_cost END;
  second_price integer:=100000+service_cost+rake_cost; q jsonb;
  ref text; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
@@ -40,6 +40,22 @@ BEGIN
  tour:=(r->>'tournament_id')::uuid;
  IF tour IS NULL THEN RAISE EXCEPTION 'create %',r; END IF;
  RESET ROLE;
+ IF scenario='contest' THEN
+   DECLARE competitor uuid:=gen_random_uuid();
+   BEGIN
+     UPDATE public.tournaments SET free_rake_enabled=true,free_rake_slots=1 WHERE id=tour;
+     INSERT INTO auth.users(id) VALUES(competitor);
+     INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+       VALUES(cid,guest,111,81,statement_timestamp()-interval '20 seconds'),
+             (cid,competitor,111,82,statement_timestamp()-interval '20 seconds');
+     SET LOCAL ROLE service_role;
+     FOR peer IN 81..82 LOOP
+       q:=public.assistant_register_quote(cid,111,peer,tour,peer,sent);
+       IF q->>'total' IS DISTINCT FROM '105000' THEN RAISE EXCEPTION 'missing waiver'; END IF;
+     END LOOP;
+     RETURN;
+   END;
+ END IF;
  PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
  SET LOCAL ROLE service_role;
  IF via_bot THEN
@@ -307,6 +323,11 @@ BEGIN
    END;
  END IF;
 END $$;
+SELECT current_setting('fixture.bot')='contest' AS contest \gset
+\if :contest
+COMMIT;
+\else
 SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
 SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket';
+\endif
