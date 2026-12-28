@@ -139,6 +139,42 @@ try {
       operators[0],
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
+    const club = "92000000-0000-4000-8000-000000000001";
+    const quote = sql(`
+      INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+      VALUES('${club}','91000000-0000-4000-8000-000000000002',111,81,now()-interval '1 minute');
+      UPDATE public.tournaments SET free_rake_slots=2 WHERE club_id='${club}';
+      SELECT public.assistant_register_quote('${club}',111,81,id,99,floor(extract(epoch FROM now()))::bigint)->>'id'
+      FROM public.tournaments WHERE club_id='${club}';
+    `).trim();
+    if(!/^[a-f0-9-]{36}$/.test(quote)) throw Error("missing race quote");
+    const confirm = "public.assistant_register_confirm('" + club + "',111,81,'" + quote + "')";
+    const worker = spawn("psql", [
+      "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
+      "-U", "vp_fixture", "-d", "vp_ai_00",
+    ], { cwd: root, windowsHide: true, env: { ...env, PGPASSWORD: password }, timeout: 15000 });
+    const done = new Promise((resolve, reject) => {
+      worker.on("error", reject);
+      worker.on("close", resolve);
+    });
+    let reference;
+    try {
+      const {once}=await import("node:events");
+      const started=once(worker.stdout,"data");
+      worker.stdin.write("BEGIN; SET ROLE service_role; SELECT "+confirm+"->>'reference';\n");
+      const [chunk]=await Promise.race([started,done.then(()=>{throw Error("first confirmation failed")})]);
+      reference=String(chunk).trim();
+      if(!/^VINREG[A-F0-9]{8}$/.test(reference))throw Error("unexpected reference");
+      sql("SET ROLE service_role; SET lock_timeout='250ms'; DO $$ BEGIN PERFORM "+confirm+
+        "; RAISE EXCEPTION 'duplicate did not serialize'; EXCEPTION WHEN lock_not_available THEN NULL; END $$;");
+    } finally {
+      worker.stdin.end("COMMIT;\n");
+      if(await done!==0)throw Error("confirmation commit");
+    }
+    if(sql("SET ROLE service_role; SELECT "+confirm+"->>'reference';").trim()!==reference||
+      sql("SELECT count(*),max(t.free_rake_used) FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id WHERE t.club_id='"+club+"' AND r.used_free_rake;").trim()!=="2|2")
+      throw Error("race conservation");
+    console.log("PASS concurrent confirm, retry and one additional free-rake slot");
   }
 } finally {
   ctl("stop");
