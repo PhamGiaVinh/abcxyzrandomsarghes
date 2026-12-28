@@ -26,6 +26,26 @@ export async function customerService(
     ![customer, owner].every((n) => Number.isSafeInteger(n) && n > 0) ||
     !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(clubId)
   ) throw Error("invalid customer configuration");
+  const modelEnabled = flag("MODEL");
+  function readTariff() {
+    const model = required("VP_CUSTOMER_MODEL_NAME");
+    function rate(key: string) {
+      const raw = required("VP_CUSTOMER_MODEL_" + key);
+      if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+        throw Error("invalid local tariff");
+      }
+      return Number(raw);
+    }
+    const maxMicros = rate("MAX_MICROS");
+    const promptNano = rate("PROMPT_NANO");
+    const completionNano = rate("COMPLETION_NANO");
+    if (
+      !/^[A-Za-z0-9_./:-]{1,128}$/.test(model) || !maxMicros ||
+      (!promptNano && !completionNano)
+    ) throw Error("invalid local tariff");
+    return { model, maxMicros, promptNano, completionNano };
+  }
+  const localTariff = modelEnabled() ? readTariff() : undefined;
   const bot = makeBot(required("VP_CUSTOMER_BOT_TOKEN"));
   await bot.init();
   if (bot.botInfo.id !== customer) throw Error("wrong customer bot");
@@ -37,6 +57,8 @@ export async function customerService(
     clubId,
     secret,
     enabled,
+    localTariff,
+    modelEnabled,
     registrationEnabled: flag("REGISTRATION"),
     reentryEnabled: flag("REENTRY"),
     menuEnabled: flag("MENU"),

@@ -114,3 +114,135 @@ Deno.test(
     }
   },
 );
+
+const rates = {
+  ...settings,
+  VP_CUSTOMER_MODEL_ENABLED: "true",
+  VP_CUSTOMER_MODEL_NAME: "local/fixture",
+  VP_CUSTOMER_MODEL_MAX_MICROS: "9",
+  VP_CUSTOMER_MODEL_PROMPT_NANO: "101",
+  VP_CUSTOMER_MODEL_COMPLETION_NANO: "500",
+};
+Deno.test("reject invalid local pricing before starting Telegram", async () => {
+  for (
+    const override of [
+      { MAX_MICROS: "0" },
+      { PROMPT_NANO: "-1" },
+      { MAX_MICROS: "1e4" },
+      { NAME: "bad name" },
+      { COMPLETION_NANO: "9007199254740992" },
+      { PROMPT_NANO: "0", COMPLETION_NANO: "0" },
+    ]
+  ) {
+    const env: Record<string, string> = { ...rates };
+    for (const [k, v] of Object.entries(override)) {
+      env["VP_CUSTOMER_MODEL_" + k] = v;
+    }
+    const [r] = await Promise.allSettled([
+      customerService((k) => env[k], fixture),
+    ]);
+    if (r.status !== "rejected" || !String(r.reason).includes("tariff")) {
+      throw Error("accepted invalid rate");
+    }
+  }
+});
+for (const mode of ["off", "denied", "allowed"]) {
+  Deno.test("customer FAQ model " + mode, async () => {
+    const env: Record<string, string> = mode === "off" ? settings : rates;
+    const app = await customerService((k) => env[k], fixture);
+    if (!app) throw Error("no service");
+    const original = globalThis.fetch;
+    const calls: string[] = [];
+    let source = "", id = "", queued = false;
+    try {
+      globalThis.fetch = async (url, init) => {
+        const params = JSON.parse(String((init as RequestInit).body));
+        if (String(url) === "http://127.0.0.1:8000/v1/chat/completions") {
+          if (
+            params.model !== "local/fixture" ||
+            new Headers((init as RequestInit).headers).has("authorization")
+          ) throw Error("model");
+          calls.push("model");
+          return Response.json({
+            model: params.model,
+            usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+            choices: [{
+              finish_reason: "stop",
+              message: {
+                content: JSON.stringify({ indexes: [0], needsStaff: false }),
+              },
+            }],
+          });
+        }
+        const path = String(url).split("assistant_").pop();
+        if (params.p_club !== club) throw Error("club");
+        if (path === "route_inbound") return Response.json(false);
+        if (path === "read_faq") {
+          return Response.json([{
+            id: "a",
+            version: 1,
+            clubId: club,
+            locale: "vi",
+            topic: "transport",
+            visibility: "public",
+            questions: ["Xe đưa đón?"],
+            answer: "Có xe",
+            approvedAt: 1,
+            validFrom: 1,
+            validUntil: Date.now() + 60000,
+          }]);
+        }
+        if (path === "reserve_model") {
+          if (params.p_max !== 9 || params.p_dept !== "concierge") {
+            throw Error("rate");
+          }
+          id = params.p_id;
+          calls.push("reserve");
+          return Response.json(mode === "allowed");
+        }
+        if (path === "settle_model") {
+          if (!id || id !== params.p_id || params.p_actual !== 2) {
+            throw Error("cost");
+          }
+          calls.push("settle");
+          return Response.json(true);
+        }
+        if (path === "queue_reply") {
+          queued = params.p_staff === (mode !== "allowed");
+          source = params.p_sources[0]?.id ?? "";
+          return new Response(null, { status: 204 });
+        }
+        throw Error("unexpected " + path);
+      };
+      const response = await app.handle(
+        new Request("https://fixture.invalid/telegram/customer", {
+          method: "POST",
+          headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+          body: JSON.stringify({
+            update_id: 1,
+            message: {
+              chat: { type: "private", id: 2 },
+              from: { id: 2, is_bot: false, language_code: "vi" },
+              text: "Có xe đón ở sân bay không?",
+            },
+          }),
+        }),
+      );
+      if (
+        response.status !== 204 || calls.join() !== (mode === "off"
+            ? ""
+            : mode === "denied"
+            ? "reserve"
+            : "reserve,model,settle") ||
+        !queued || source !== (mode === "allowed" ? "a" : "")
+      ) {
+        throw Error(
+          "unexpected " + response.status + " " + calls.join() + " source=" +
+            source,
+        );
+      }
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+}
