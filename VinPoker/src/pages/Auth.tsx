@@ -17,6 +17,7 @@ import TosAgreementModal from "@/components/TosAgreementModal";
 import { BackButton } from "@/components/BackButton";
 import { playSuccess, playError } from "@/lib/sound";
 import { DocumentRedirect } from "@/components/DocumentRedirect";
+import { digestReturnTarget } from "@/lib/digestNavigation";
 import { safeOpsDocumentTarget } from "@/ops/auth/opsSharedSessionNavigation";
 
 const Auth = () => {
@@ -35,11 +36,13 @@ const Auth = () => {
     displayName: z.string().trim().min(1).max(60).optional(),
   });
 
-  const opsReturnTarget = safeOpsDocumentTarget(searchParams.get("next"));
+  const next = searchParams.get("next");
+  const opsReturnTarget = safeOpsDocumentTarget(next);
+  const report = digestReturnTarget(next);
 
   if (loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (user) {
-    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to="/account" replace />;
+    return opsReturnTarget ? <DocumentRedirect to={opsReturnTarget} preserveCurrentLocation={false} /> : <Navigate to={report ?? "/account"} replace />;
   }
 
   const signIn = async () => {
@@ -59,7 +62,7 @@ const Auth = () => {
       window.location.assign(opsReturnTarget);
       return;
     }
-    nav("/");
+    nav(report ?? "/", { replace: Boolean(report) });
   };
 
   const signUp = async () => {

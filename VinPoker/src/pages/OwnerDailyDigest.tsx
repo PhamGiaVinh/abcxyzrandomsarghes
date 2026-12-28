@@ -1,3 +1,4 @@
+import { digestLoginUrl } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
 import { useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -98,7 +99,7 @@ export default function OwnerDailyDigest() {
 
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {
-    return <Navigate to="/auth?next=%2Fclub%2Fadmin%2Fdaily-digest" replace />;
+    return <Navigate to={digestLoginUrl(searchParams)} replace />;
   }
   if (!authorized) return <Navigate to="/" replace />;
 

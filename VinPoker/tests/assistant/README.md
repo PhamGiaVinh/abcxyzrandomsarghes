@@ -1431,3 +1431,18 @@ PASS 17 cached frozen ownerRuntime tests including 4096/4097 boundary and
 large counts. Frozen ownerMain and localOwnerHttp typechecks passed. PASS
 --booking-owner-http vp-ai-00-BtssSw with isolated PG17, PostgREST and intercepted
 Telegram. No external delivery, physical device UAT or production change.
+
+### VP-AI-07 — Keep the Telegram report scope through primary login
+
+Revision introducing this section, parent da1f48670. Three failing sign-in
+navigation cases reproduced before the fix. The digest carries only club/date
+through login. A canonical digest target survives password sign-in and an
+already-restored session. Ops document routing remains separate. The destination
+still resolves authorized clubs and validates dates before reading a report.
+PASS 36 tests in OwnerDigestLogin, Auth.opsReturn, OwnerDailyDigest.date,
+opsSharedSessionNavigation and ownerDailyDigestClubSelection (Vitest/jsdom,
+mocked auth). TypeScript via tsconfig.app options with the affected pages,
+test and dependencies returned zero diagnostics. Vite build with Owner and
+Daily enabled locally passed in 128s with large chunk warning. Build evidence
+C:/Users/Lenovo/AppData/Local/Temp/vp-build-da1f48670-e1aaab/assets/digestNavigation-DlIUlHM1.js.
+No real login, physical devices, deployment, or change to server grants.
