@@ -32,7 +32,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -75,6 +75,16 @@ COMMIT;
     await httpFixture({root,password,port,sql,tripHelp});
   } else if (process.argv[2] === "--journey-help") {
     console.log(sql(String.raw`\i tests/assistant/journey-help.pg17.sql`));
+  } else if (process.argv[2] === "--swing-isolation") {
+    sql(String.raw`\i tests/assistant/swing-setup.pg17.sql`);
+    const { withAssistantLocks } = await import("./assistant-locks.mjs");
+    const required = ["links","shift_reads","shift_proposals","shift_reviews","shift_publications"];
+    await withAssistantLocks({sql,port,env,password}, required, () => {
+      sql(String.raw`\i tests/assistant/swing-isolation.pg17.sql`);
+    });
+    console.log("PASS operator, worker, replay, session binding, schedule writes and atomic delete timeout under locks");
+    sql(String.raw`\i tests/assistant/swing-recovery.pg17.sql`);
+    console.log("PASS manual draft cleanup after lock release with no AI workers");
   } else if (process.argv[2] === "--food-native") {
     console.log(sql(String.raw`\i tests/assistant/food-native.pg17.sql`));
     const { raceFood, operationsWithoutAssistant } = await import("./food-race.mjs");
