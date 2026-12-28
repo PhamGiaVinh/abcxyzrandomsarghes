@@ -17,7 +17,14 @@ import {
 } from "@/ops/digest/ownerDailyDigestReadAdapter";
 
 export default function OwnerDailyDigest() {
-  const { user, isAdmin, isClubAdmin, isClubOwner, loading } = useAuth();
+  const auth = useAuth();
+  const key = JSON.stringify([auth.user?.id, auth.isAdmin, auth.isClubAdmin, auth.isClubOwner, auth.loading]);
+  return <AccountDigest key={key} auth={auth} />;
+}
+
+// Discard club choices and report data before rendering a different account.
+function AccountDigest({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  const { user, isAdmin, isClubAdmin, isClubOwner, loading } = auth;
   const [searchParams, setSearchParams] = useSearchParams();
   const authorized = isAdmin || isClubOwner || isClubAdmin;
   const [redirectReady, setRedirectReady] = useState(false);
@@ -39,7 +46,7 @@ export default function OwnerDailyDigest() {
   }, [authorized, loading]);
 
   useEffect(() => {
-    if (!user || !authorized) return;
+    if (loading || !user || !authorized) return;
     let current = true;
     setClubsLoading(true);
     setClubsError(false);
@@ -58,7 +65,7 @@ export default function OwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [authorized, user]);
+  }, [authorized, loading, user]);
 
   const requestedClubId = searchParams.get("club");
   const selectedClub = useMemo(

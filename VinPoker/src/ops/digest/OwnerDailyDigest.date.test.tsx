@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { Profiler } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ support:vi.fn(), owner:false, read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
-vi.mock("@/ops/auth/OpsAuthProvider",()=>({useOpsAuth:()=>({user:state.user,loading:false,verificationRevision:1})}));
+const state = vi.hoisted(() => ({ support:vi.fn(), verification:1, owner:false, read: vi.fn(), clubs: vi.fn(), user: { id: "owner" } }));
+vi.mock("@/ops/auth/OpsAuthProvider",()=>({useOpsAuth:()=>({user:state.user,loading:false,verificationRevision:state.verification})}));
 vi.mock("@/integrations/supabase/opsClient",()=>({opsClient:{rpc:state.support}}));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: state.user, isClubOwner: true, loading: false }) }));
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({ useOpsCapabilities: () => ({
@@ -30,6 +31,8 @@ function artifact(date: string, clubId = club) {
   copy.club_id = clubId; copy.content_payload.business_date = date; return copy;
 }
 beforeEach(() => {
+  state.user = { id: "owner" };
+  state.verification = 1;
   state.read.mockReset().mockImplementation(async ({ clubId, reportDate }) => artifact(reportDate ?? "2026-08-10", clubId));
   state.clubs.mockReset().mockResolvedValue([{ id: club, name: "TEST A" }, { id: original.OWNER_DIGEST_TEST_CLUB_B, name: "TEST B" }]);
 });
@@ -180,4 +183,75 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
       expect(screen.queryByText("Tài khoản Telegram tương tác")).toBeNull();
     }
   }finally{state.owner=false;vi.unstubAllEnvs();}
+});
+
+it.each(["primary", "ops"] as const)("%s clears the previous owner's digest on the first account-switch commit", async kind => {
+  const commits: boolean[] = [];
+  const view = () => (
+    <MemoryRouter initialEntries={[`/daily-digest?club=${club}&date=2026-08-09`]}>
+      <Profiler id="digest" onRender={() => {
+        if (state.user.id === "next-owner") {
+          commits.push(Boolean(document.querySelector('a[href*="/club/admin/finance"]')));
+        }
+      }}>
+        {kind === "primary" ? <OwnerDailyDigest /> : <OpsOwnerDailyDigest />}
+      </Profiler>
+    </MemoryRouter>
+  );
+  const { rerender } = render(view());
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  state.read.mockResolvedValueOnce(null);
+  state.user = { id: "next-owner" };
+  rerender(view());
+  expect(commits[0]).toBe(false);
+  await screen.findByText("Chưa có báo cáo cho ngày này");
+  expect(state.read).toHaveBeenCalledTimes(2);
+  expect(commits).not.toContain(true);
+});
+
+it.each(["primary", "ops"] as const)("%s ignores a late response after switching owners on the same day", async kind => {
+  let finishOld!: (value: unknown) => void;
+  state.read.mockReturnValueOnce(new Promise(resolve => { finishOld = resolve; })).mockResolvedValueOnce(null);
+  const view = () => (
+    <MemoryRouter initialEntries={[`/daily-digest?club=${club}&date=2026-08-09`]}>
+      {kind === "primary" ? <OwnerDailyDigest /> : <OpsOwnerDailyDigest />}
+    </MemoryRouter>
+  );
+  const { rerender } = render(view());
+  await waitFor(() => expect(state.read).toHaveBeenCalledTimes(1));
+  state.user = { id: "next-owner" };
+  rerender(view());
+  await screen.findByText("Chưa có báo cáo cho ngày này");
+  await act(async () => { finishOld(artifact("2026-08-09")); });
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+  expect(state.read).toHaveBeenCalledTimes(2);
+});
+
+it("rechecks access to the linked club without falling back to the next owner's club", async () => {
+  const view = () => <MemoryRouter initialEntries={[`/daily-digest?club=${club}&date=2026-08-09`]}>
+    <OwnerDailyDigest />
+  </MemoryRouter>;
+  const { rerender } = render(view());
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  state.clubs.mockResolvedValueOnce([{ id: original.OWNER_DIGEST_TEST_CLUB_B, name: "TEST B" }]);
+  state.user = { id: "owner-b" };
+  rerender(view());
+  await screen.findByText("Bạn không có quyền xem CLB này");
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "CLB đang xem" })).toHaveValue("");
+  expect(state.read).toHaveBeenCalledTimes(1);
+});
+
+it("rechecks the same Ops user's report after renewed verification", async () => {
+  const view = () => <MemoryRouter initialEntries={["/ops/daily-digest?date=2026-08-09"]}>
+    <OpsOwnerDailyDigest />
+  </MemoryRouter>;
+  const { rerender } = render(view());
+  await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
+  state.verification++;
+  state.read.mockResolvedValueOnce(null);
+  rerender(view());
+  expect(screen.queryByRole("link", { name: "Đối chiếu tài chính ngày này" })).toBeNull();
+  await screen.findByText("Chưa có báo cáo cho ngày này");
+  expect(state.read).toHaveBeenCalledTimes(2);
 });

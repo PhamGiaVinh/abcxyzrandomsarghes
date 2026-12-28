@@ -1446,3 +1446,20 @@ test and dependencies returned zero diagnostics. Vite build with Owner and
 Daily enabled locally passed in 128s with large chunk warning. Build evidence
 C:/Users/Lenovo/AppData/Local/Temp/vp-build-da1f48670-e1aaab/assets/digestNavigation-DlIUlHM1.js.
 No real login, physical devices, deployment, or change to server grants.
+
+### VP-AI-07 — Account-scoped daily report state
+
+Revision introducing this section, parent a84ad5c7b. Before correction, React
+Profiler observed the previous finance link in the first render after an owner
+switch on both routes. Ops also retained an in-flight read on the same club/day.
+Remount report state on identity changes, primary role/loading changes and Ops
+verification revision changes. The original requested club remains explicit.
+No server permission changes.
+
+PASS 40 Vitest cases across five navigation/digest files, then 21/21 in the
+expanded date suite including two further cases for denied club and verification
+renewal. Mocked accounts and jsdom. tsconfig.owner-digest.json --noEmit passed.
+Vite with local Owner/Daily flags succeeded in 66 seconds, large chunk warning.
+C:/Users/Lenovo/AppData/Local/Temp/vp-build-a84ad5c7b-31d49e/assets contains
+OpsOwnerDailyDigest-BzDBXr5E.js and OwnerDailyDigest-CzGEBwma.js.
+No live account switch, physical-device UAT or production deployment.

@@ -1,3 +1,4 @@
+import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
 import OpsSupportDay from "./OpsSupportDay";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -11,6 +12,12 @@ import {
 import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
+  const { user, loading, verificationRevision } = useOpsAuth();
+  if (!user || loading) return null;
+  return <AccountDigest key={JSON.stringify([user.id, verificationRevision])} />;
+}
+
+function AccountDigest() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const capabilities = useOpsCapabilities();
