@@ -39,7 +39,12 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--journey") {
+  if (process.argv[2] === "--journey-http") {
+    console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
+    sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,journey:true});
+  } else if (process.argv[2] === "--journey") {
     console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
     const { raceJourneys } = await import("./journey-race.mjs");
     await raceJourneys({ sql, port, env, password });

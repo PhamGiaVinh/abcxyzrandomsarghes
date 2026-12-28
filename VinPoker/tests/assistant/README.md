@@ -271,3 +271,13 @@ items, rejecting wrong total and wrong sender, lost confirmation and
 UTC, 120s menu freshness, quote valid 5 minutes. No end-to-end PostgREST
 or live Telegram proof for booking. Inventory admin, pagination, F&B,
 Cashier coordination, staff follow-up and Owner attribution still pending.
+
+### VP-AI-05 / actual customer transport
+Base 5070d90cb. Run node tests/assistant/run-local.mjs --journey-http
+with local PG17, PostgREST 14 and cached Deno. Red vp-ai-00-fuH1W9:
+customer transport rejected the menu. Green vp-ai-00-CzKR4D after
+allowing the four explicit customer journey RPCs. Deno type check passed.
+On loopback the webhook selected ride + two nights, submitted the same
+confirmation concurrently, and fetched /journey. One persisted journey
+for that binding, total 1081 synthetic VND and reserved sum 3 -> 6.
+Telegram API intercepted. No supplier payment, live transport or UAT.

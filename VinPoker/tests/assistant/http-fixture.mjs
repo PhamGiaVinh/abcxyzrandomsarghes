@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, registration },
+  { root, password, port, sql, owner: ownerMode = false, registration, journey = false },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -91,7 +91,9 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        registration
+        journey
+          ? "localJourney.ts"
+          : registration
           ? "localRegistration.ts"
           : ownerMode
           ? "localOwnerHttp.ts"
@@ -108,6 +110,14 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if (journey) {
+      const result = runWebhook();
+      if (result.status !== 0) throw Error((result.stderr || "journey failed").replaceAll(token, "[hidden]"));
+      const record = sql("SELECT j.id, j.result->>'status', j.result->>'confirmed_total', (SELECT sum(reserved) FROM public.assistant_inventory) FROM public.assistant_journeys j JOIN public.assistant_links l ON l.id=j.binding WHERE l.bot=12;").trim();
+      if (record !== result.stdout.trim() + "|CONFIRMED|1081|6") throw Error("journey reconciliation");
+      console.log("PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST");
+      return;
+    }
     if (registration) {
       const result = runWebhook(registration);
       if (result.status !== 0) {
