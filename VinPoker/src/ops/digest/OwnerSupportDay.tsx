@@ -1,3 +1,4 @@
+import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
@@ -121,89 +122,6 @@ const activity = z.object({
       unique.has(id)
     ) && (!messages.length || a.contacts.length > 0);
 });
-const regLabels = {
-  players: "Người chơi riêng biệt",
-  created: "Lượt đăng ký đã tạo",
-  bot: "Lượt do bot tạo",
-  reentries: "Lượt đăng ký lại",
-  paid: "Lượt thu đủ trước hoàn tiền",
-  movements: "Chứng từ thu",
-};
-const regKeys = Object.keys(regLabels) as Array<keyof typeof regLabels>;
-const registrationSchema = z.object({
-  players: ids,
-  created: ids,
-  bot: ids,
-  botTours: z.unknown().optional(),
-  seatCheck: z.unknown().optional(),
-  reentries: ids,
-  paid: ids,
-  movements: ids,
-}).refine((r) => {
-  const cohort = new Set(r.created);
-  return regKeys.every((k) =>
-    new Set(r[k]).size === r[k].length &&
-    (k === "movements" || r[k].every((id) => cohort.has(id)))
-  );
-});
-const seatLabels = {
-  waiting: "Đã thu đủ, đang chờ ghế",
-  review: "Cần kiểm tra ghế hoặc thanh toán",
-  seated: "Có ghế đã xác minh",
-  refunded: "Đã hoàn tiền",
-  closed: "Lượt chơi đã kết thúc, giải đã đóng hoặc đăng ký đã hủy",
-};
-const seatCheckSchema = z.object({
-  asOf: stamp, botPaid: ids,
-  states: z.record(ids.element, z.enum(["waiting", "review", "seated", "refunded", "closed"])),
-});
-
-function PaidSeats({ registrations, zone }: { registrations: z.infer<typeof registrationSchema>; zone: string }) {
-  const parsed = seatCheckSchema.safeParse(registrations.seatCheck);
-  const unavailable = <p>Chưa có dữ liệu đối chiếu ghế cho nhóm thu đủ.</p>;
-  if (!parsed.success) return unavailable;
-  const { states, botPaid, asOf } = parsed.data;
-  const bot = new Set(registrations.bot);
-  const expected = new Set(registrations.paid.filter(id => bot.has(id)));
-  if (Object.keys(states).length !== registrations.paid.length ||
-      registrations.paid.some(id => !states[id]) ||
-      botPaid.some(id => !expected.delete(id)) || expected.size) return unavailable;
-  let checked;
-  try {
-    checked = new Intl.DateTimeFormat("vi-VN", {
-      dateStyle: "short", timeStyle: "short", timeZone: zone,
-    }).format(new Date(asOf));
-  } catch { return unavailable; }
-  return <section className="space-y-1">
-    <h4 className="font-semibold">Đối chiếu ghế của các lượt thu đủ trước 06:00</h4>
-    <p>Kiểm tra lúc {checked} ({zone}). Số qua bot đã nằm trong tổng số lượt thu đủ.</p>
-    {(["botPaid", ...Object.keys(seatLabels)] as Array<"botPaid" | keyof typeof seatLabels>).map(key => {
-      const rows = key === "botPaid" ? botPaid : registrations.paid.filter(id => states[id] === key);
-      const title = key === "botPaid" ? "Thu đủ qua bot" : seatLabels[key];
-      return <details key={key} className="border-t border-white/10">
-        <summary className="cursor-pointer py-2">{title} · {rows.length}</summary>
-        <ul className="max-h-44 overflow-auto break-all text-xs">
-          {rows.map(id => <li key={id} className="py-1">{id}{bot.has(id) && " · Qua bot"}</li>)}
-        </ul>
-      </details>;
-    })}
-  </section>;
-}
-const bookings = z.object({
-  rooms: z.record(ids.element, z.number().int().min(1).max(32)),
-  rides: ids,
-  review: ids,
-  journeys: z.record(ids.element, ids.element),
-  reviewEvidence: z.record(ids.element,z.object({
-    kind: z.enum(["room","ride"]), tickets: z.record(ids.element,z.enum(["open","closed"])),
-  })).optional(),
-}).refine((b) => {
-  const orders = [...Object.keys(b.rooms), ...b.rides, ...b.review];
-  return orders.length === new Set(orders).size &&
-    orders.length === Object.keys(b.journeys).length &&
-    orders.every((id) => Boolean(b.journeys[id]));
-});
-
 const usageSchema = z.object({
   rooms: count, rides: count, accounts: count,
   orders: z.array(z.object({
@@ -233,97 +151,6 @@ function DailyUsage({ value, start, end }: { value: unknown; start: string; end:
         {o.kind === "room" ? "Nhận phòng" : "Lên xe"} · {o.used} · {o.first ? "Lần đầu trong ngày" : "Đã tính khách"} · Đơn {o.id} · Hành trình {o.journey}
       </p>)}
     </details>}
-  </>;
-}
-function BookingReviewEvidence({ evidence }: { evidence: z.infer<typeof bookings>["reviewEvidence"][string] }) {
-  const tickets = Object.entries(evidence.tickets);
-  return <div className="mt-1 break-words">
-    <p>{evidence.kind === "ride" ? "Xe" : "Phòng"} chưa được xác nhận khi đặt.</p>
-    {tickets.length === 0 && <p>Chưa ghi nhận phiếu hỗ trợ hành trình khi chốt ngày.</p>}
-    {tickets.map(([ticket,state]) => <p className="break-all" key={ticket}>
-      Phiếu hỗ trợ hành trình · {state === "closed" ? "Đã đóng" : "Đang mở"} · {ticket}
-    </p>)}
-  </div>;
-}
-function JourneySupportSummary({ value }: { value: z.infer<typeof bookings> }) {
-  if (!value.reviewEvidence || !value.review.length) return null;
-  const groups = new Map<string, string>();
-  for (const order of value.review) {
-    const journey = value.journeys[order];
-    const evidence = value.reviewEvidence[order];
-    const states = evidence && Object.values(evidence.tickets);
-    const label = !states ? "Thiếu dữ liệu" : states.includes("open") ? "Còn phiếu mở"
-      : states.length ? "Đã đóng hết phiếu" : "Chưa có phiếu";
-    groups.set(journey, groups.has(journey) && groups.get(journey) !== label ? "Thiếu dữ liệu" : label);
-  }
-  const labels = [...groups.values()];
-  return <div className="my-3 rounded-lg border border-white/10 p-3 text-sm">
-    <p className="font-semibold">{groups.size} hành trình có đơn cần kiểm tra</p>
-    <div className="my-2 grid gap-1 sm:grid-cols-2">
-      {["Còn phiếu mở", "Chưa có phiếu", "Đã đóng hết phiếu", "Thiếu dữ liệu"].map(label =>
-        <p key={label}>{label} · {labels.filter(item => item === label).length}</p>)}
-    </div>
-    <p className="text-xs">Tính đến cuối ngày vận hành. Đóng phiếu hỗ trợ không xác nhận đặt phòng hoặc xe.</p>
-  </div>;
-}
-function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
-  const rooms = Object.keys(value.rooms);
-  const nights = Object.values(value.rooms).reduce((sum, n) => sum + n, 0);
-  return <>
-    <p className="text-sm text-emerald-100/80">
-      {nights} đêm phòng đã đặt. Tính theo ngày bot xử lý xác nhận, chưa đối soát thanh toán.
-    </p>
-    <JourneySupportSummary value={value} />
-    {([["Đơn phòng đã đặt", rooms], ["Chuyến xe đã đặt", value.rides],
-      ["Đơn cần kiểm tra khi xác nhận", value.review]] as const).map(([label, orders]) => (
-      <details key={label} className="border-t border-white/10">
-        <summary className="cursor-pointer py-3">
-          <strong className="float-right pl-2 tabular-nums">{orders.length}</strong>
-          {label}
-        </summary>
-        <ul className="max-h-44 overflow-auto break-all text-xs">
-          {orders.map((id) => <li key={id} className="py-1">
-            Đơn {id} {value.rooms[id] && ("· " + value.rooms[id] + " đêm")}
-            <br />Hành trình {value.journeys[id]}
-            {value.review.includes(id) && value.reviewEvidence?.[id] &&
-              <BookingReviewEvidence evidence={value.reviewEvidence[id]} />}
-          </li>)}
-        </ul>
-      </details>
-    ))}
-  </>;
-}
-const foodLabels = {
-  created: "Đơn F&B do bot tạo",
-  paid: "Đã thu tiền",
-  shipped: "Đã giao món",
-  cancelled: "Đã hủy đơn",
-};
-const foodKeys = Object.keys(foodLabels) as Array<keyof typeof foodLabels>;
-const foodSchema = z.object({
-  created: ids, paid: ids, shipped: ids, cancelled: ids,
-}).refine((food) => {
-  const cohort = new Set(food.created);
-  return foodKeys.every((key) => new Set(food[key]).size === food[key].length &&
-    food[key].every((id) => cohort.has(id)));
-});
-function FoodSummary({ food }: { food: z.infer<typeof foodSchema> }) {
-  return <>
-    <p className="text-sm text-emerald-100/80">
-      Chỉ tính đơn bot tạo trong ngày và các mốc trước 06:00 hôm sau.
-      Một đơn có thể đã thu tiền rồi hủy. Không cộng các mốc.
-    </p>
-    {foodKeys.map((key) => (
-      <details key={key} className="border-t border-white/10">
-        <summary className="cursor-pointer py-3">
-          <strong className="float-right pl-2 tabular-nums">{food[key].length}</strong>
-          {foodLabels[key]}
-        </summary>
-        <ul className="max-h-44 overflow-auto break-all text-xs">
-          {food[key].map((id) => <li key={id} className="py-1 font-mono">{id}</li>)}
-        </ul>
-      </details>
-    ))}
   </>;
 }
 const cancellationLabels = {
@@ -438,20 +265,7 @@ const schema = z.object({
     topic: z.enum(["schedule","policy","menu","transport","room"]),
     events: events.min(1).refine(list => new Set(list).size === list.length),
   })).optional(),
-  feedback: z.object({
-    resolved: events,
-    unresolved: events,
-    ratings: z.record(events.element, z.number().int().min(1).max(5)),
-    csat: z.number().min(1).max(5).nullable(),
-  }).refine((f) => {
-    const votes = [...f.resolved, ...f.unresolved],
-      stars = Object.values(f.ratings);
-    if (new Set(votes).size !== votes.length) return false;
-    if (!stars.length) return f.csat === null;
-    return f.csat !== null &&
-      Math.round(100 * stars.reduce((a, b) => a + b, 0) / stars.length) /
-            100 === f.csat;
-  }).optional(),
+  feedback: feedbackSchema.optional(),
   quality: z.record(z.enum(["vi","en","zh-CN","ja","ko","th"]), z.object({
     answers: count, offers: count, clarifications: count, resolved: count, unresolved: count,
     medianMs: count.nullable(), timed: count, events,
@@ -782,21 +596,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                     setError("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.");
                   }}
                 />
-                {regKeys.map((k) => (
-                  <details key={k} className="border-t border-white/10">
-                    <summary className="cursor-pointer py-3">
-                      <strong className="float-right pl-2 tabular-nums">
-                        {report.registrations[k].length}
-                      </strong>
-                      {regLabels[k]}
-                    </summary>
-                    <ul className="max-h-44 overflow-auto break-all text-xs">
-                      {report.registrations[k].map((id) => (
-                        <li key={id} className="py-1 font-mono">{id}</li>
-                      ))}
-                    </ul>
-                  </details>
-                ))}
+                <RegistrationSources value={report.registrations} />
               </>
             )
             : <p>Bản báo cáo này chưa có dữ liệu đăng ký.</p>}

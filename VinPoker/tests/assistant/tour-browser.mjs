@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 async function checkBundles(page, root, evidence) {
   const require = createRequire(import.meta.url);
   const config = require("tailwindcss/loadConfig")(join(root, "tailwind.config.ts"));
-  config.content = ["src/ops/digest/OwnerSupportDay*.tsx"];
+  config.content = ["src/ops/digest/OwnerSupportDay*.tsx","src/ops/digest/OpsSupportDay.tsx"];
   const css = await require("postcss")([require("tailwindcss")(config)])
     .process(readFileSync(join(root, "src/index.css"), "utf8"), { from: "src/index.css" });
   await page.addStyleTag({content:css.css});
@@ -112,6 +112,25 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
       await checkBundles(page, root, snapshot.bundles);
       if (ops) {
         await page.getByText("Tài khoản Telegram tương tác",{exact:true}).waitFor();
+        for (const [label,refs] of [
+          ["Khách xác nhận đã giải quyết", snapshot.feedback.resolved],
+          ["Khách báo chưa giải quyết", snapshot.feedback.unresolved],
+          ["Lượt do bot tạo", snapshot.registrations.bot],
+          ["Đơn phòng đã đặt", Object.keys(snapshot.bookings.rooms)],
+          ["Chuyến xe đã đặt", snapshot.bookings.rides],
+          ["Đơn F&B do bot tạo", snapshot.food.created],
+        ]) {
+          const summary=page.locator("summary").filter({hasText:label});
+          await summary.click();
+          const section=summary.locator("..");
+          assert.equal(await summary.locator("strong").innerText(),String(refs.length));
+          assert.equal(await section.locator("li").count(),refs.length);
+          for(const ref of refs) assert.equal(await section.locator("li").filter({hasText:ref}).count(),1);
+          for(const width of [390,820,1440]){
+            await page.setViewportSize({width,height:900});
+            assert.equal(await section.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+          }
+        }
         actor = other;
         await page.getByText("Xem báo cáo CSKH").click();
         await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();

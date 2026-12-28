@@ -121,13 +121,28 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     expect(state.support).not.toHaveBeenCalled();
     const row={day:date,revision:4,timezone:"Asia/Ho_Chi_Minh",start:date+"T06:00:00+07:00",
       endExclusive:"2026-08-10T06:00:00+07:00",activity:{contacts:["111:81"],answers:[]},
+      feedback:{resolved:["111:81"],unresolved:[],ratings:{"111:81":5},csat:5},
+      registrations:{created:[club],players:[club],bot:[club],paid:[],movements:[],reentries:[]},
+      bookings:{rooms:{[club]:2},rides:[],review:[],journeys:{[club]:club}},
+      food:{created:[club],paid:[],shipped:[],cancelled:[]},
       opened:1,closed:0,waiting:1,assigned:0,backlog:1,
       sources:{opened:[club],closed:[],waiting:[club],assigned:[]}};
     state.support.mockResolvedValueOnce({data:row});
     fireEvent.click(show);
     await screen.findByText("Tài khoản Telegram tương tác");
+    for(const label of ["Khách xác nhận đã giải quyết","Lượt do bot tạo","Đơn F&B do bot tạo"]){
+      const detail=screen.getByText(label).closest("details");
+      expect(detail?.querySelector("strong")).toHaveTextContent("1");
+      expect(detail?.querySelector("li")).toHaveTextContent(label.startsWith("Khách")?"111:81":club);
+    }
+    expect(screen.getByText(/2 đêm phòng đã đặt/)).toBeTruthy();
     expect(state.support).toHaveBeenCalledWith("assistant_owner_support",{p_club:club,p_day:date});
-    for(const response of [{data:{...row,day:"2026-08-08"}},{data:{...row,backlog:2}},{error:{code:"42501"}}]){
+    for(const response of [
+      {data:{...row,feedback:{...row.feedback,unresolved:["111:81"]}}},
+      {data:{...row,bookings:{...row.bookings,journeys:{}}}},
+      {data:{...row,registrations:{...row.registrations,bot:[crypto.randomUUID()]}}},
+      {data:{...row,food:{...row.food,paid:[crypto.randomUUID()]}}},
+      {data:{...row,day:"2026-08-08"}},{data:{...row,backlog:2}},{error:{code:"42501"}}]){
       state.support.mockResolvedValueOnce(response);
       fireEvent.click(show);
       await screen.findByRole("alert");
