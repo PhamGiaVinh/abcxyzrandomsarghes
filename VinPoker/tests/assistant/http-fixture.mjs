@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp },
+  { root, password, port, sql, owner: ownerMode = false, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, tripHelp },
 ) {
   const secret = randomBytes(32).toString("hex");
   const encode = (obj) =>
@@ -237,7 +237,7 @@ export async function httpFixture(
       return;
     }
     if (ownerMode) {
-      const result = runWebhook(...(bookingReport ? ["--bookings"] : []));
+      const result = runWebhook(...(shiftMode ? ["--staff"] : bookingReport ? ["--bookings"] : []));
       if (result.status !== 0) {
         throw Error(
           (result.stderr || "owner fixture failed").replaceAll(
@@ -249,9 +249,11 @@ export async function httpFixture(
       const receipt = sql(
         "SELECT bot,state,message_id FROM public.assistant_owner_deliveries;",
       ).trim();
+      if(shiftMode && sql("SELECT count(*) FROM public.assistant_shift_reads WHERE command=31 AND cardinality(assignments)=2;").trim()!=="1") throw Error("shift audit");
       if (bookingReport && sql("SELECT revision FROM public.assistant_owner_deliveries;").trim() !== "4") {
         throw Error("wrong booking revision");
       }
+      if (shiftMode) console.log("PASS private published shifts and concurrent webhook replay");
       if (receipt !== "117|accepted|42") throw Error("owner receipt mismatch");
       console.log(
         "PASS private opt-in, overlapping scheduled sends, restart and stored receipt",

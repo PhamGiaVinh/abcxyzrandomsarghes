@@ -35,6 +35,7 @@ export function startOwnerService() {
       secret,
       enabled,
       customerBot,
+      shiftsEnabled: () => Deno.env.get("VP_STAFF_SHIFTS_ENABLED") === "true",
     });
     // Poll after the five-minute DB snapshot tick. Late snapshots are picked up next run.
     const scheduled = Deno.cron(

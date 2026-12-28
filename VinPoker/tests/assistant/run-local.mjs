@@ -32,7 +32,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", "vp_fixture", "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(process.argv[2] === "--campaign" ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--campaign","--staff-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -68,6 +68,10 @@ try {
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
+  } else if (process.argv[2] === "--staff-http") {
+    console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql`));
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,owner:true,staff:true});
   } else if (process.argv[2] === "--owner-http") {
     console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

@@ -2,12 +2,13 @@ import type { Bot } from "grammy";
 
 // Dedicated internal bot per club. Only webhook may be exposed publicly.
 export function createOwnerRuntime(
-  { bot, club, secret, enabled, customerBot }: {
+  { bot, club, secret, enabled, shiftsEnabled, customerBot }: {
     bot: Bot;
     club: string;
     secret: string;
     enabled: () => boolean;
     customerBot: number;
+    shiftsEnabled?: () => boolean;
   },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
@@ -17,7 +18,7 @@ export function createOwnerRuntime(
     customerBot <= 0 || customerBot === id
   ) throw Error("owner configuration");
   async function rpc(
-    op: "claim" | "finish" | "subscribe",
+    op: "claim" | "finish" | "subscribe" | "shifts",
     args: Record<string, unknown> = {},
   ) {
     const response = await request("/rest/v1/rpc/assistant_owner_" + op, {
@@ -43,8 +44,41 @@ export function createOwnerRuntime(
         !Number.isSafeInteger(update?.update_id) ||
         m?.chat?.type !== "private" || !Number.isSafeInteger(m.chat.id) ||
         m.chat.id <= 0 || m.from?.id !== m.chat.id || m.from.is_bot !== false ||
-        m.forward_origin || !["/daily_on", "/daily_off"].includes(m.text)
+        m.forward_origin ||
+        !["/daily_on", "/daily_off", "/shifts"].includes(m.text)
       ) return new Response(null, { status: 204 });
+      if (m.text === "/shifts") {
+        if (!shiftsEnabled?.() || !Number.isSafeInteger(m.date)) {
+          return new Response(null, { status: 204 });
+        }
+        let v;
+        try {
+          v = await rpc("shifts", {
+            p_customer_bot: customerBot,
+            p_chat: m.chat.id,
+            p_command: m.message_id,
+            p_sent: m.date,
+          });
+        } catch {
+          return new Response(null, { status: 503 });
+        }
+        if (v?.duplicate === true || !enabled() || !shiftsEnabled()) {
+          return new Response(null, { status: 204 });
+        }
+        let reply =
+          "Không xác minh được lịch. Kiểm tra liên kết VinPoker và quyền dealer tại CLB.";
+        try {
+          if (
+            v?.club === club && v.bot === id && v.chat === m.chat.id &&
+            v.command === m.message_id
+          ) {
+            reply = shiftText(v);
+          }
+        } catch { /* never display incomplete data */ }
+        await bot.api.sendMessage(m.chat.id, reply, { protect_content: true })
+          .catch(() => undefined);
+        return new Response(null, { status: 204 });
+      }
       const on = m.text === "/daily_on";
       try {
         const saved = await rpc("subscribe", {
@@ -143,4 +177,49 @@ export function createOwnerRuntime(
       return message === null ? "unknown" : "accepted";
     },
   };
+}
+
+function shiftText(
+  v: {
+    zone: string;
+    from: string;
+    through: string;
+    shifts: { start: string; end: string; state: string }[];
+  },
+) {
+  const states = new Map([
+    ["published", "Đã công bố"],
+    ["confirmed", "Đã xác nhận"],
+    ["checked_in", "Đã vào ca"],
+    ["closed", "Đã kết ca"],
+  ]);
+  if (
+    !v.zone ||
+    ![v.from, v.through].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) ||
+    !Array.isArray(v.shifts)
+  ) throw Error();
+  const fmt = new Intl.DateTimeFormat("vi-VN", {
+    timeZone: v.zone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const lines = [
+    "Lịch dealer · " + v.from + " – " + v.through + " · " + v.zone,
+  ];
+  for (const s of v.shifts) {
+    const state = states.get(s.state);
+    if (!state || !(Date.parse(s.end) > Date.parse(s.start))) throw Error();
+    lines.push(
+      fmt.format(new Date(s.start)) + " → " + fmt.format(new Date(s.end)) +
+        " · " + state,
+    );
+  }
+  if (!v.shifts.length) lines.push("Chưa có ca đã công bố trong khoảng này.");
+  const text = lines.join("\n");
+  return text.length <= 3900
+    ? text
+    : "Lịch có nhiều ca. Mở VinPoker để xem đầy đủ.";
 }

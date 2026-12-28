@@ -20,7 +20,10 @@ const sent: string[] = [];
 bot.api.config.use((_prev, method, payload) => {
   if (
     method !== "sendMessage" || !("text" in payload) ||
-    !("chat_id" in payload) || payload.chat_id !== 81
+    !("chat_id" in payload) ||
+    (payload.chat_id !== 81 &&
+      !(payload.chat_id === 82 && "protect_content" in payload &&
+        payload.protect_content === true))
   ) throw Error("bad destination");
   sent.push(String(payload.text));
   return Promise.resolve({
@@ -35,6 +38,7 @@ const build = () =>
     secret: "local",
     enabled: () => true,
     customerBot: 111,
+    shiftsEnabled: () => Deno.args.includes("--staff"),
     origin: "http://127.0.0.1:56484",
     token,
   });
@@ -79,4 +83,35 @@ if (Deno.args.includes("--bookings")) {
       digest.replace(club, ""),
     )
   ) throw Error("booking totals or source disclosure");
+}
+
+if (Deno.args.includes("--staff")) {
+  const query = (type: string) =>
+    build().webhook(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },
+        body: JSON.stringify({
+          update_id: 32,
+          message: {
+            date: Math.floor(Date.now() / 1000),
+            message_id: 31,
+            chat: { id: 82, type },
+            from: { id: 82, is_bot: false },
+            text: "/shifts",
+          },
+        }),
+      }),
+    );
+  await query("group");
+  if (sent.length !== 2) throw Error("group disclosure");
+  const responses = await Promise.all([query("private"), query("private")]);
+  if (
+    Number(sent.length) !== 3 || !sent[2].includes("09:00") ||
+    !sent[2].includes("17:00") ||
+    !sent[2].includes("Đã vào ca") || !sent[2].includes("Đã xác nhận") ||
+    sent[2].split("\n").length !== 3
+  ) {
+    throw Error("personal published shifts " + JSON.stringify({statuses: responses.map(r=>r.status),count:sent.length,lines:sent[2]?.split("\n").length,time:sent[2]?.includes("09:00")}));
+  }
 }
