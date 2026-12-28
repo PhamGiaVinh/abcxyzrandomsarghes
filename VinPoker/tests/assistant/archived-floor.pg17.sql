@@ -6,6 +6,9 @@ DO $$ BEGIN
  OR EXISTS(SELECT FROM pg_extension WHERE extname='pg_net')
  OR EXISTS(SELECT FROM public.clubs) THEN RAISE EXCEPTION 'empty local archive required'; END IF;
 END $$;
+-- Empty local Vault exercises the missing notification configuration path.
+CREATE SCHEMA vault;
+CREATE VIEW vault.decrypted_secrets AS SELECT NULL::text AS name,NULL::text AS decrypted_secret WHERE false;
 CREATE SCHEMA IF NOT EXISTS net;
 CREATE FUNCTION net.http_post(url text,body jsonb DEFAULT '{}',params jsonb DEFAULT '{}',
  headers jsonb DEFAULT '{}',timeout_milliseconds integer DEFAULT 1000)
@@ -66,6 +69,7 @@ BEGIN
  -- No assistant link, dispatcher or scheduler required by native dealer operations.
  <<dealer_test>>
  DECLARE
+   relief uuid:=gen_random_uuid(); incoming uuid; outgoing record;
    dealer uuid:=gen_random_uuid(); shift_id_test uuid:=gen_random_uuid();
    check_key uuid:=gen_random_uuid(); attendance uuid; first_result jsonb;
    request_key text:='open_manual_'||staff::text||'_'||gen_random_uuid()::text;
@@ -106,6 +110,35 @@ BEGIN
        AND status='assigned' AND released_at IS NULL)
      OR (SELECT count(*) FROM floor_private.dealer_initial_assign_receipts a WHERE a.request_key=dealer_test.request_key AND a.result=first_result)<>1
    THEN RAISE EXCEPTION 'assignment or receipt mismatch'; END IF;
+   -- Simulate a due assignment. Only the native worker writes the rotation and break.
+   INSERT INTO public.club_settings(club_id,auto_swing_enabled) VALUES(cid,true)
+     ON CONFLICT(club_id) DO UPDATE SET auto_swing_enabled=true;
+   INSERT INTO public.dealers(id,club_id,user_id,full_name,status)
+     VALUES(relief,cid,NULL,'TEST relief','active');
+   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+   SET LOCAL ROLE authenticated;
+   r:=public.operator_check_in_dealer_v1(relief,cid,shift_id_test,gen_random_uuid());
+   IF r->>'outcome' IS DISTINCT FROM 'checked_in' THEN RAISE EXCEPTION 'relief checkin %',r; END IF;
+   RESET ROLE;
+   SELECT id INTO STRICT incoming FROM public.dealer_attendance WHERE dealer_id=relief AND current_state='available';
+   UPDATE public.dealer_assignments SET assigned_at=now()-interval '35 minutes',swing_due_at=now()
+     WHERE id=(first_result->>'assignment_id')::uuid RETURNING id,version,swing_due_at INTO STRICT outgoing;
+   IF outgoing.swing_due_at IS NULL OR outgoing.swing_due_at>now() THEN RAISE EXCEPTION 'not due'; END IF;
+   PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+   SET LOCAL ROLE service_role;
+   r:=public.worker_perform_swing(dst.game_table_id,dst.table_session_id,outgoing.id,30,true,15,60,outgoing.version,incoming,0);
+   IF r->>'outcome' IS DISTINCT FROM 'swung' THEN RAISE EXCEPTION 'rotation %',r; END IF;
+   RESET ROLE;
+   IF (SELECT count(*) FROM public.dealer_assignments WHERE club_id=cid AND released_at IS NULL)<>1
+     OR NOT EXISTS(SELECT FROM public.dealer_assignments WHERE club_id=cid AND dealer_id=relief
+       AND table_id=dst.game_table_id AND table_session_id=dst.table_session_id
+       AND status='assigned' AND released_at IS NULL AND swing_due_at>now())
+     OR NOT EXISTS(SELECT FROM public.dealer_assignments WHERE id=outgoing.id AND released_at IS NOT NULL)
+   THEN RAISE EXCEPTION 'rotation mismatch'; END IF;
+   IF (SELECT count(*) FROM public.dealer_breaks WHERE assignment_id=outgoing.id AND break_end IS NULL
+       AND expected_duration_minutes>=15)<>1
+     OR NOT EXISTS(SELECT FROM public.dealer_attendance WHERE id=attendance AND current_state='on_break')
+   THEN RAISE EXCEPTION 'missing dealer rest'; END IF;
    PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
  END;
  PERFORM set_config('request.jwt.claim.sub',guest::text,true);
@@ -129,4 +162,4 @@ BEGIN
  THEN RAISE EXCEPTION 'linked ticket mismatch'; END IF;
 END $$;
 ROLLBACK;
-SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt and linked ticket';
+SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket';
