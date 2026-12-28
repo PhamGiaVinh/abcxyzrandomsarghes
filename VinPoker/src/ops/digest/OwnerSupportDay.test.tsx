@@ -15,6 +15,14 @@ const data = {
     unconfirmed: [],
   },
   feedback: { resolved: [], unresolved: [], ratings: {}, csat: null },
+  registrations: {
+    players: [],
+    created: [],
+    bot: [],
+    reentries: [],
+    paid: [],
+    movements: [],
+  },
   revision: 1,
   day,
   timezone: "Asia/Ho_Chi_Minh",
@@ -69,9 +77,16 @@ it("ignores delayed results and rejects inconsistent totals or unavailable repor
   await act(async () => finish({ data }));
   expect(screen.queryByText(id)).toBeNull();
   for (
-    const response of [{ data: { ...data, waiting: 0 } }, {
-      data: { ...data, day: "2026-11-30" },
-    }, { error: { code: "22023" } }]
+    const response of [
+      {
+        data: { ...data, registrations: { ...data.registrations, bot: [id] } },
+      },
+      { data: { ...data, waiting: 0 } },
+      {
+        data: { ...data, day: "2026-11-30" },
+      },
+      { error: { code: "22023" } },
+    ]
   ) {
     rpc.mockResolvedValueOnce(response);
     load();

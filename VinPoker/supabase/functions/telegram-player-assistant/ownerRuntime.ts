@@ -83,6 +83,11 @@ export function createOwnerRuntime(
         "Trả lời từ kho tri thức: " + count(job.answers),
         "Khách xác nhận đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
+        "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
+        " · Người chơi: " + count(job.players),
+        "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
+        count(job.reentries),
+        "Thu đủ trước hoàn tiền: " + count(job.paidOrders),
         "CSAT: " +
         (typeof job.csat === "number" ? job.csat + "/5" : "Chưa có điểm"),
         "Phiếu mở: " + count(job.opened) + " · Đã đóng: " + count(job.closed),

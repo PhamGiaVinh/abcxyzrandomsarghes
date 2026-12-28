@@ -41,7 +41,31 @@ const activity = z.object({
       unique.has(id)
     ) && (!messages.length || a.contacts.length > 0);
 });
+const regLabels = {
+  players: "Người chơi riêng biệt",
+  created: "Lượt đăng ký đã tạo",
+  bot: "Lượt do bot tạo",
+  reentries: "Lượt đăng ký lại",
+  paid: "Lượt thu đủ trước hoàn tiền",
+  movements: "Chứng từ thu",
+};
+const regKeys = Object.keys(regLabels) as Array<keyof typeof regLabels>;
+const registrationSchema = z.object({
+  players: ids,
+  created: ids,
+  bot: ids,
+  reentries: ids,
+  paid: ids,
+  movements: ids,
+}).refine((r) => {
+  const cohort = new Set(r.created);
+  return regKeys.every((k) =>
+    new Set(r[k]).size === r[k].length &&
+    (k === "movements" || r[k].every((id) => cohort.has(id)))
+  );
+});
 const schema = z.object({
+  registrations: registrationSchema.optional(),
   feedback: z.object({
     resolved: events,
     unresolved: events,
@@ -193,6 +217,33 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </ul>
             </details>
           ))}
+          <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
+          {report.registrations
+            ? (
+              <>
+                <p className="text-sm text-emerald-100/80">
+                  Tính các lượt tạo trong ngày, kể cả lượt đã hủy. Mỗi người
+                  chơi có một mã đăng ký đại diện. Khoản thu tính đến 06:00,
+                  chưa trừ hoàn tiền.
+                </p>
+                {regKeys.map((k) => (
+                  <details key={k} className="border-t border-white/10">
+                    <summary className="cursor-pointer py-3">
+                      <strong className="float-right pl-2 tabular-nums">
+                        {report.registrations[k].length}
+                      </strong>
+                      {regLabels[k]}
+                    </summary>
+                    <ul className="max-h-44 overflow-auto break-all text-xs">
+                      {report.registrations[k].map((id) => (
+                        <li key={id} className="py-1 font-mono">{id}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </>
+            )
+            : <p>Bản báo cáo này chưa có dữ liệu đăng ký.</p>}
           {report.feedback && (
             <section className="space-y-2 rounded-xl border border-white/10 p-3">
               <h3 className="font-semibold">Phản hồi về câu trả lời của bot</h3>

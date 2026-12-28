@@ -51,6 +51,11 @@ function fixture(outcome: string) {
         waiting: 1,
         uncertain: 0,
         contacts: 3,
+        orders: 2,
+        players: 1,
+        botOrders: 1,
+        reentries: 1,
+        paidOrders: 1,
         answers: 4,
         resolved: 2,
         unresolved: 0,
@@ -95,7 +100,8 @@ Deno.test("owner report gates private commands and records mismatched receipt as
     }
     if (
       await runtime.dispatch() !== (mode === "lost" ? "unknown" : "accepted") ||
-      sends.length !== 2 || !sends[1].includes("date=2026-12-01") ||
+      sends.length !== 2 || !sends[1].includes("Bot tạo: 1") ||
+      !sends[1].includes("date=2026-12-01") ||
       sends[1].includes("null")
     ) throw Error("digest");
   }
