@@ -700,3 +700,9 @@ PG17 local --reentry, current-seat.pg17.sql with synthetic guest writer and owne
 - Existing assertions T271 missing Floor proof, T272 menu scope, T273 quote scope, T274 price change, T275 expiry, T276 receipt, T277 duplicate, T278 player status, T279 staff location without total, T280 wrong staff, T281 pending excluded from kitchen, T282 paid kitchen location, T283 unauthorized kitchen.
 - T284 guest ordering disabled, T285 confirmation after move, T286 menu after move, T287 staff stale seat, T288 player stale seat, T289 kitchen review, T290 shipped excluded from kitchen, T291 shipped status without location, T292 unlink.
 - Added T293–T300 independently roll back mutations to one pending order. Both staff and customer must receive review without table or seat. T293 changed seat, T294 changed table, T295 changed QR reference, T296 revoked QR, T297 inactive QR, T298 missing seat, T299 missing table, T300 missing QR reference.
+
+### T301–T350 support access
+Local PostgreSQL 17 --owner, vp-ai-00-w3lV4D, tenant-access.pg17.sql. Synthetic identities, rolled back. No production role or live JWT verification.
+- T301–340 in groups of four per table in SQL array order. First check RLS enabled, then denied table and column grants for anon, authenticated and service_role respectively. These are catalog checks.
+- T341–346 owner B denied A report, inbox, agent revocation, case assignment, messages and claiming A ticket under B. T347–348 cashier with inbox access denied self-grant and owner report. T349–350 owner A denied B inbox and report.
+- Additional ownership transition after staff take. Former owner loses report, previous delegation loses messages, new owner can read report. Owning both clubs must not mix their inboxes.

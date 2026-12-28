@@ -137,3 +137,4 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS timing cohort, cutoff and accepted staff receipt';
+\i tests/assistant/tenant-access.pg17.sql
