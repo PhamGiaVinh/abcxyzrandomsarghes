@@ -39,19 +39,23 @@ try {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  console.log(sql(String.raw`\i tests/assistant/cashier-events.pg17.sql`));
-  ctl("restart");
-  console.log(sql(String.raw`\i tests/assistant/verify-events.pg17.sql`));
-  // Load the exact operator check from source. Migration 44 independently
-  // verifies its catalog fingerprint before it creates either reader.
-  const contract = readFileSync(join(root, "supabase/migrations/20270113000011_floor_table_control_v3_final_contract.sql"), "utf8");
-  const operators = contract.match(/CREATE OR REPLACE FUNCTION floor_private\.floor_table_v3_actor_is_tournament_operator\([\s\S]*?\$\$;/g);
-  if (operators?.length !== 1) throw Error("floor operator contract changed");
-  console.log(sql([
-    "CREATE SCHEMA floor_private;",
-    operators[0],
-    String.raw`\i tests/assistant/current-seat.pg17.sql`,
-  ].join("\n")));
+  if (process.argv[2] === "--knowledge") {
+    console.log(sql(String.raw`\i tests/assistant/knowledge.pg17.sql`));
+  } else {
+    console.log(sql(String.raw`\i tests/assistant/cashier-events.pg17.sql`));
+    ctl("restart");
+    console.log(sql(String.raw`\i tests/assistant/verify-events.pg17.sql`));
+    // Load the exact operator check from source. Migration 44 independently
+    // verifies its catalog fingerprint before it creates either reader.
+    const contract = readFileSync(join(root, "supabase/migrations/20270113000011_floor_table_control_v3_final_contract.sql"), "utf8");
+    const operators = contract.match(/CREATE OR REPLACE FUNCTION floor_private\.floor_table_v3_actor_is_tournament_operator\([\s\S]*?\$\$;/g);
+    if (operators?.length !== 1) throw Error("floor operator contract changed");
+    console.log(sql([
+      "CREATE SCHEMA floor_private;",
+      operators[0],
+      String.raw`\i tests/assistant/current-seat.pg17.sql`,
+    ].join("\n")));
+  }
 } finally {
   ctl("stop");
 }

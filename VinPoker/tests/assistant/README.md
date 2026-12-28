@@ -23,3 +23,19 @@ exercises both readers with a current seat and rejects a missing assignment
 proof, a foreign owner, a player, a moved entry and a closed session.
 This exercises the real read RPC on synthetic rows, not the live seating
 writer or a player-facing API. The synthetic seat changes are rolled back.
+
+## VP-AI-01 ? Approved knowledge
+
+Run `node tests/assistant/run-local.mjs --knowledge` under the same isolated
+conditions. It loads the disposable baseline plus the deleted_at column from
+20260505200127, then tests the new FAQ migration only. Actor identity is
+simulated via a local auth.uid fixture. The Cashier fixture does not model
+scheduled status, so scheduled publication still needs a matching schema test.
+The webhook tests inject a PostgREST transport and do not exercise live HTTP.
+
+The publication RPC is owner-only. Use expected revision 0 to create and the
+last accepted revision to replace or withdraw a locale. The server reads the
+latest revision only, then checks the source again before queuing. Do not
+enable delivery without revalidating pending jobs at dispatch. To disable the
+DB interface, revoke the publication grant from authenticated and the reader
+grant from service_role while preserving the revision table.

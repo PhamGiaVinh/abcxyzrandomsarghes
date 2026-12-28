@@ -17,25 +17,29 @@ function harness() {
   });
   const jobs = new Map<string, ReplyJob>();
   let busy = false;
+  let withdrawn = false;
+  let reads = 0;
   const handle = createCustomerWebhook({
     bot,
     clubId: "A",
     secret: "test-only",
     now: () => 100,
     loadArticles: (clubId) =>
-      Promise.resolve([{
-        id: "info",
-        clubId,
-        topic: "policy",
-        locale: "en",
-        version: 2,
-        visibility: "public",
-        approvedAt: 10,
-        validFrom: 50,
-        validUntil: 150,
-        questions: ["Hours?"],
-        answer: "Open at noon",
-      }]),
+      Promise.resolve(
+        withdrawn && reads++ > 0 ? [] : [{
+          id: "info",
+          clubId,
+          topic: "policy",
+          locale: "en",
+          version: 2,
+          visibility: "public",
+          approvedAt: 10,
+          validFrom: 50,
+          validUntil: 150,
+          questions: ["Hours?"],
+          answer: "Open at noon",
+        }],
+      ),
     enqueueOnce: (job) => {
       if (busy) return Promise.reject(Error("storage unavailable"));
       if (!jobs.has(job.key)) jobs.set(job.key, job);
@@ -70,6 +74,9 @@ function harness() {
       }),
     );
   return {
+    withdrawAfterRead() {
+      withdrawn = true;
+    },
     jobs,
     send,
     fail(value: boolean) {
@@ -108,4 +115,14 @@ Deno.test("telegram retries after storage outage", async () => {
   if ((await send()).status !== 503) throw Error("acknowledged lost message");
   fail(false);
   if (!(await send()).ok || jobs.size !== 1) throw Error("retry failed");
+});
+
+Deno.test("withdrawn FAQ during selection cannot enter the queue", async () => {
+  const { send, jobs, withdrawAfterRead } = harness();
+  withdrawAfterRead();
+  await send();
+  const job = jobs.get("117:200");
+  if (!job?.needsStaff || job.sources.length || job.text.includes("noon")) {
+    throw Error("stale answer");
+  }
 });

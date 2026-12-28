@@ -52,8 +52,11 @@ export function createCustomerWebhook(config: Config) {
         : "vi",
       select: config.select,
     });
+    const current = selected.sources.length
+      ? await config.loadArticles(clubId)
+      : [];
     const answer = await verifySchedule(
-      { articles, clubId, now: now() },
+      { articles: current, clubId, now: now() },
       selected,
       config.readSchedule,
     );
