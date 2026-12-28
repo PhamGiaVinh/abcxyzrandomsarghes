@@ -3,6 +3,7 @@ import {
   costLine,
   createOwnerRuntime,
   effortLine,
+  queueLine,
   ratingLine,
   reachLines,
   replyDeliveryLine,
@@ -315,5 +316,34 @@ Deno.test("owner never turns missing coverage into zero or silence into success"
   for (const invalid of [undefined, { ...empty, confirmed: 1 }, { ...empty, unknown: -1 }]) {
     const missing = resolutionLine(2, 1, invalid);
     if (missing.split("Chưa có dữ liệu").length !== 3) throw Error("invalid totals");
+  }
+});
+
+Deno.test("owner backlog keeps old work distinct from fresh requests", () => {
+  const queue = { opening: 4, backlog: 3, carried: 2, oldestSeconds: 90060 };
+  const line = queueLine(queue, 2, 3, 1, 2);
+  if (
+    !line.includes("Tồn đầu ngày: 4 · Còn tồn lúc 06:00: 3") ||
+    !line.includes("từ trước ngày báo cáo: 2") ||
+    !line.includes("25 giờ 1 phút")
+  ) throw Error("case cohort mismatch");
+  if (!queueLine({ ...queue, oldestSeconds: 59 }, 2, 3, 1, 2).includes("dưới 1 phút")) {
+    throw Error("waiting time rounded away");
+  }
+  if (queueLine({ ...queue, oldestSeconds: null }, 2, 3, 0, 3).includes("lâu nhất")) {
+    throw Error("assigned cases counted as waiting");
+  }
+});
+
+Deno.test("owner queue excludes missing and impossible totals", () => {
+  const queue = { opening: 4, backlog: 3, carried: 2, oldestSeconds: null };
+  for (const bad of [undefined, { ...queue, opening: 5 }, { ...queue, carried: 0 },
+    { ...queue, carried: 4 }, { ...queue, backlog: 2 }]) {
+    if (!queueLine(bad, 2, 3, 1, 2).includes("Chưa đủ dữ liệu")) {
+      throw Error("invalid queue shown");
+    }
+  }
+  if (!queueLine(queue, 2, 3, 1, 2).includes("Chờ nhận lâu nhất: Chưa có dữ liệu")) {
+    throw Error("missing age became zero");
   }
 });

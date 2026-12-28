@@ -1401,3 +1401,21 @@ from zero and a zero denominator has no percentage.
   stopped on grammY environment access. With --allow-env all 13 passed.
 
 No live Telegram, pg_cron rerun on 128, migration promotion or production changes.
+
+### VP-AI-07 — Closing queue and carry-over in the private digest
+
+Revision introducing this section, parent e1f4715bc. Pending CRITICAL migration
+129 uses the claimed revision's source sets. Each case is either waiting,
+assigned or closed at cutoff. Opening excludes new cases and carried excludes
+new cases from the two pending states. Repeated assignments do not create new
+cases. Longest wait uses the stored waiting duration, not the time since opening.
+Absent or inconsistent source sets omit the queue aggregate. No case IDs sent.
+
+- PASS --booking-owner-http vp-ai-00-uqc587 (local PG17/PostgREST, simulated
+  Telegram). Includes returned case waiting 3600 seconds, prior case closed,
+  synthetic carry-over, missing and overlapping sources, bad totals, grants,
+  revision 4 digest and receipt.
+- PASS --migration-chain vp-ai-00-ZSzqgA, 126 selected scripts, inert cron.
+- Frozen Deno localOwnerHttp.ts typecheck and 15 ownerRuntime tests passed.
+
+No live delivery, native scheduler rerun for 129, production apply or UAT.

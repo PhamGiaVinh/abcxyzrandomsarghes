@@ -166,7 +166,8 @@ export function createOwnerRuntime(
         " · Đã hủy " + count(job.foodCancelled),
         "Một đơn có thể qua nhiều mốc. Không cộng các mốc F&B.",
         ratingLine(job.csat, job.ratingCount),
-        "Phiếu mở: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
+        queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
+        "Phiếu mở mới: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
         "Đóng do đổi liên kết: " +
         (job.closedForRelink == null
           ? "Chưa có dữ liệu"
@@ -472,4 +473,33 @@ export function resolutionLine(
     " · Đã giải quyết: " + confirmed + " · Chưa giải quyết: " + unresolved +
     " · Chưa trả lời: " + (sent - decisions) +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
+}
+
+export function queueLine(
+  queue: Record<string, number | null> | undefined,
+  opened: number,
+  closed: number,
+  waiting: number,
+  assigned: number,
+) {
+  const missing = "Tồn phiếu lúc 06:00 · Chưa đủ dữ liệu";
+  if (!queue) return missing;
+  const { opening, backlog, carried, oldestSeconds } = queue;
+  const valid = (n: number | null): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (
+    !valid(opening) || !valid(backlog) || !valid(carried) ||
+    ![opened, closed, waiting, assigned].every(valid) ||
+    backlog !== waiting + assigned || opening + opened !== closed + backlog ||
+    carried > Math.min(opening, backlog) || backlog - carried > opened
+  ) return missing;
+  const summary = "Tồn đầu ngày: " + opening + " · Còn tồn lúc 06:00: " +
+    backlog + " · Trong đó từ trước ngày báo cáo: " + carried;
+  if (waiting === 0) return summary;
+  if (!valid(oldestSeconds)) return summary + "\nChờ nhận lâu nhất: Chưa có dữ liệu";
+  const minutes = Math.floor(oldestSeconds / 60);
+  const duration = minutes === 0 ? "dưới 1 phút" : minutes < 60
+    ? minutes + " phút"
+    : Math.floor(minutes / 60) + " giờ " + (minutes % 60) + " phút";
+  return summary + "\nChờ nhận lâu nhất lúc 06:00: " + duration;
 }

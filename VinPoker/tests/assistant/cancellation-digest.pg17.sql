@@ -22,6 +22,22 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000125_assistant_digest_rating_count.sql
 \i supabase/pending-migrations/20270129000127_assistant_reply_delivery_digest.sql
 \i supabase/pending-migrations/20270129000128_assistant_resolution_digest.sql
+\i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql
+DO $$
+DECLARE r jsonb;
+BEGIN
+ SELECT report INTO STRICT r FROM public.assistant_owner_support_days
+ WHERE club_id='92000000-0000-4000-8000-000000000001' AND business_day=current_date-4 AND revision=1;
+ IF public.assistant_queue_counts(r) IS DISTINCT FROM '{"opening":1,"backlog":1,"carried":0,"oldestSeconds":3600}'::jsonb
+ OR public.assistant_queue_counts(r-'sources') IS NOT NULL
+ OR public.assistant_queue_counts(jsonb_set(r,'{sources,waiting}',r#>'{sources,closed}')) IS NOT NULL
+ OR public.assistant_queue_counts(jsonb_set(r,'{backlog}','2')) IS NOT NULL
+ OR has_function_privilege('service_role','public.assistant_claim_before_queue(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'queue scope or source mismatch'; END IF;
+ r:=jsonb_set(jsonb_set(r,'{sources,opened}','[]'),'{opened}','0');
+ IF public.assistant_queue_counts(r) IS DISTINCT FROM '{"opening":2,"backlog":1,"carried":1,"oldestSeconds":3600}'::jsonb
+ THEN RAISE EXCEPTION 'carry-over mismatch'; END IF;
+END $$;
 DO $$
 DECLARE data jsonb:='{"currency":"USD","unit":"micros","calls":[]}';
  item jsonb:=jsonb_build_object('request',gen_random_uuid(),'reserved','300','actual',NULL);
