@@ -114,3 +114,38 @@ export async function raceCampaigns(context) {
     END $$;`);
   console.log("PASS owner reconciliation grace period, concurrent conflict, replay, late receipt and restricted staff");
 }
+
+// One fresh private-http audience per ordering. No provider is contacted.
+export async function racePrivateStop(context, stopFirst) {
+  const { sql } = context;
+  const overlap = overlappingTransactions(context);
+  const club = "'92000000-0000-4000-8000-000000000001'";
+  const owner = "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001';";
+  const worker = "SET ROLE service_role;";
+  const batch = sql("SELECT id FROM public.assistant_private_batches WHERE bot=411").trim();
+  assert.match(batch, /^[a-f0-9-]{36}$/);
+  const claim = `${worker} SELECT public.assistant_private_claim(${club},'${batch}',411);`;
+  const job = JSON.parse(sql(claim));
+  assert.match(job.attempt, /^[a-f0-9-]{36}$/);
+  assert.equal(job.chat,81);
+  const stop = `${owner} SELECT to_json(public.assistant_private_stop(${club},'${batch}'));`;
+  const authorize = `${worker} SELECT coalesce(to_json(public.assistant_private_authorize(
+    ${club},411,'${job.attempt}',81,'${job.body.replaceAll("'","''")}')),'null'::json);`;
+  const [first,second] = stopFirst ? await overlap(stop,authorize) : await overlap(authorize,stop);
+  assert.equal(first.read(),true);
+  assert.equal(second.read(),stopFirst ? null : true);
+  assert.equal(sql(claim).trim(),"");
+  assert.equal(sql(authorize).trim(),"null");
+  assert.equal(sql(stop).trim(),"true");
+  const finish = `${worker} SELECT public.assistant_private_finish(${club},'${job.attempt}','accepted',701);`;
+  assert.equal(sql(finish).trim(),stopFirst ? "f" : "t");
+  const summary = JSON.parse(sql(`${owner} SELECT public.assistant_private_summary(${club},'${batch}');`));
+  assert.equal(summary.stopped,stopFirst ? 5 : 4);
+  assert.equal(summary.accepted,stopFirst ? 0 : 1);
+  assert.equal(summary.total,5);
+  assert.equal(sql(`SELECT count(*) FROM public.assistant_private_recipients WHERE batch='${batch}'
+    AND finished_at IS NOT NULL AND ((state='suppressed' AND authorized_at IS NULL AND message_id IS NULL)
+    OR (state='accepted' AND authorized_at IS NOT NULL AND message_id=701 AND attempt='${job.attempt}'));`).trim(),"5");
+  console.log("PASS observed blocking, stop replay, authorization replay and receipt conservation",
+    stopFirst ? "stop first" : "authorization first");
+}

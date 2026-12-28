@@ -139,6 +139,11 @@ SET fixture.bot='isolated';
       const { dailyRace } = await import("./daily-race.mjs");
       await dailyRace({ sql, env, port, password });
     }
+  } else if (["--private-stop-first","--private-authorize-first"].includes(process.argv[2])) {
+    sql(String.raw`\set private_http 1
+\i tests/assistant/campaign.pg17.sql`);
+    const {racePrivateStop} = await import("./campaign-race.mjs");
+    await racePrivateStop({sql,port,env,password},process.argv[2] === "--private-stop-first");
   } else if (process.argv[2] === "--private-http") {
     sql(String.raw`\set private_http 1
 \i tests/assistant/campaign.pg17.sql`);
