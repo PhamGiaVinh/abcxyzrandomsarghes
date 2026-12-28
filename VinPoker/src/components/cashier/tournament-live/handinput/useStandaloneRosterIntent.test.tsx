@@ -1109,7 +1109,7 @@ it("refreshes visible picker counts and catches up on reconnect", async () => {
   await tick(5000);
   expect(reads).toBe(before);
   online.mockReturnValue(true);
-  window.dispatchEvent(new Event("online"));
+  act(() => { window.dispatchEvent(new Event("online")); });
   await tick(0);
   expect(shown()).toBe(0);
   h.unmount();
@@ -1141,7 +1141,7 @@ it("recovers picker when a pending poll fails during disconnection", async () =>
   await tick(10000);
   expect(reads).toBe(2);
   online.mockReturnValue(true);
-  window.dispatchEvent(new Event("online"));
+  act(() => { window.dispatchEvent(new Event("online")); });
   await tick(0);
   expect(h.result.current.tableLoadState).toBe("ready");
   expect(h.result.current.tableLoadError).toBeFalsy();
