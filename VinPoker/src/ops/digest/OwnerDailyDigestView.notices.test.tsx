@@ -24,3 +24,17 @@ it("renders no warning section when the snapshot has no notices", async () => {
     state={{ kind: "ready", report: { ...report, warningCodes: [], actionCodes: [] } }} />);
   expect(screen.queryByRole("region", { name: "Lưu ý trong báo cáo" })).toBeNull();
 });
+
+it("describes the server window beside Finance without inventing one for legacy reports", async () => {
+  const report = await loadOwnerDailyDigestReport(ownerDailyDigestFixtureSource, { clubId: OWNER_DIGEST_TEST_CLUB_A });
+  if (!report) throw new Error("missing fixture");
+  const props = { clubName: "TEST", refreshing: false, onRefresh() {} };
+  const { rerender } = render(<OwnerDailyDigestView {...props} state={{ kind: "ready", report: {
+    ...report, effectiveTimezone: "Asia/Ho_Chi_Minh",
+    windowStartUtc: "2026-09-02T23:00:00Z", windowEndUtc: "2026-09-03T23:00:00Z",
+  } }} />);
+  expect(screen.getByRole("link", { name: "Đối chiếu tài chính ngày này" }))
+    .toHaveAccessibleDescription(/06:00 03\/09\/2026.*06:00 04\/09\/2026.*Asia\/Ho_Chi_Minh.*F&B/);
+  rerender(<OwnerDailyDigestView {...props} state={{ kind: "ready", report }} />);
+  expect(screen.queryByText(/06:00/)).not.toBeInTheDocument();
+});

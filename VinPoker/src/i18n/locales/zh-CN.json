@@ -1,5 +1,7 @@
 {
   "ownerDigest": {
+    "reportPeriod": "报告周期",
+    "financeScope": "财务按越南当地自然日统计。仅当俱乐部启用相应选项时才计入餐饮收入。",
     "ai": {
       "title": "AI分析",
       "review": "AI可能出错。决策前请核对来源；暂估金额尚未结算。",

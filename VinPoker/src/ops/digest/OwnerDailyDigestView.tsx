@@ -43,12 +43,18 @@ export function OwnerDailyDigestView({
   onReportDateChange?: (value: string | null) => void;
   ai?: { authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const current = state.kind === "ready" ? state.report : null;
   const [denied, setDenied] = useState<OwnerDailyDigestReport | null>(null);
   const onAccessLost = useCallback(() => setDenied(current), [current]);
   const accessLost = current !== null && current === denied;
   const report = accessLost ? null : current;
+  const periodFormat = report?.effectiveTimezone && report.windowStartUtc && report.windowEndUtc
+    ? new Intl.DateTimeFormat(i18n?.resolvedLanguage || "vi", {
+        timeZone: report.effectiveTimezone, day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      })
+    : null;
   useEffect(() => {
     const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
     window.addEventListener("focus", revalidate);
@@ -123,7 +129,18 @@ export function OwnerDailyDigestView({
         <>
           <OwnerDigestMetricGrid report={report} />
           {ai && <OwnerDigestAiPanel report={report} {...ai} onAccessLost={onAccessLost} />}
+          {periodFormat && report.windowStartUtc && report.windowEndUtc && (
+            <p id="owner-digest-period" className="break-words text-sm text-[#b9c8c0]">
+              {t("ownerDigest.reportPeriod", "Kỳ báo cáo")}{" "}
+              <time dateTime={report.windowStartUtc}>{periodFormat.format(Date.parse(report.windowStartUtc))}</time>
+              {" – "}
+              <time dateTime={report.windowEndUtc}>{periodFormat.format(Date.parse(report.windowEndUtc))}</time>
+              {" "}({report.effectiveTimezone}).{" "}
+              {t("ownerDigest.financeScope", "Tài chính tính theo ngày lịch tại Việt Nam. Doanh thu F&B chỉ được cộng khi CLB bật tùy chọn này.")}
+            </p>
+          )}
           <a
+            aria-describedby={periodFormat ? "owner-digest-period" : undefined}
             href={`/club/admin/finance?${new URLSearchParams({ club: report.clubId, from: report.reportDate, to: report.reportDate })}`}
             className="inline-flex min-h-11 items-center rounded-xl border border-emerald-300/20 px-4 text-sm text-emerald-200"
           >
