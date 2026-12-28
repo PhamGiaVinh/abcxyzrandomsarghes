@@ -1,3 +1,4 @@
+import { bindJourney } from "./journey.ts";
 import { bindRegistration } from "./registration.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createCustomerWebhook } from "./webhook.ts";
@@ -19,7 +20,11 @@ export function createServerWebhook(
       | "feedback"
       | "ticket"
     >
-    & { registrationEnabled?: () => boolean; reentryEnabled?: () => boolean },
+    & {
+      registrationEnabled?: () => boolean;
+      reentryEnabled?: () => boolean;
+      journeyEnabled?: () => boolean;
+    },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
   bindRegistration(
@@ -34,6 +39,12 @@ export function createServerWebhook(
     config.reentryEnabled ?? (() => false),
     request,
     "reentry",
+  );
+  bindJourney(
+    config.bot,
+    config.clubId,
+    config.journeyEnabled ?? (() => false),
+    request,
   );
   return createCustomerWebhook({
     ...config,

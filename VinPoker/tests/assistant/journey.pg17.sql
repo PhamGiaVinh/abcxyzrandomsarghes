@@ -1,6 +1,7 @@
 \i tests/assistant/identity.pg17.sql
 RESET ROLE;
 \i supabase/migrations/20270129000025_assistant_journey.sql
+\i supabase/migrations/20270129000026_assistant_journey_status.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -21,10 +22,14 @@ BEGIN
  IF q IS NULL OR (q->>'total')::bigint<>1080 OR jsonb_array_length(q->'orders')<>2 OR
  public.assistant_journey_quote(a,411,81,2,sent,ids) IS DISTINCT FROM q THEN RAISE EXCEPTION 'quote %',q; END IF;
  j:=(q->>'id')::uuid;
+ IF public.assistant_journey_status(a,411,81,j) IS DISTINCT FROM q
+ OR public.assistant_journey_status(a,411,82,j) IS NOT NULL
+ OR public.assistant_journey_status(b,411,81,j) IS NOT NULL THEN RAISE EXCEPTION 'preview read'; END IF;
  IF public.assistant_journey_confirm(a,411,82,j) IS NOT NULL THEN RAISE EXCEPTION 'wrong chat'; END IF;
  other:=public.assistant_journey_quote(a,411,81,3,sent,ids[1:1]);
  IF public.assistant_journey_confirm(a,411,81,(other->>'id')::uuid)->>'status' IS DISTINCT FROM 'CONFIRMED' THEN RAISE EXCEPTION 'ride'; END IF;
  r:=public.assistant_journey_confirm(a,411,81,j);
+ IF public.assistant_journey_status(a,411,81,j) IS DISTINCT FROM r THEN RAISE EXCEPTION 'recovery'; END IF;
  IF r->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR r->>'confirmed_total' IS DISTINCT FROM '1000'
  OR public.assistant_journey_confirm(a,411,81,j) IS DISTINCT FROM r THEN RAISE EXCEPTION 'partial %',r; END IF;
  RESET ROLE;
@@ -38,9 +43,11 @@ BEGIN
  q:=public.assistant_journey_quote(a,411,81,5,sent,ids);
  j:=(q->>'id')::uuid;
  UPDATE public.assistant_journeys SET expires_at=now() WHERE id=j;
+ IF public.assistant_journey_status(a,411,81,j)->>'status' IS DISTINCT FROM 'EXPIRED'
+ OR EXISTS(SELECT FROM public.assistant_journeys WHERE id=j AND result IS NOT NULL) THEN RAISE EXCEPTION 'read mutated'; END IF;
  IF public.assistant_journey_confirm(a,411,81,j)->>'status' IS DISTINCT FROM 'EXPIRED'
  OR (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'expired'; END IF;
  UPDATE public.assistant_links SET revoked_at=now() WHERE revoked_at IS NULL;
- IF public.assistant_journey_confirm(a,411,81,j) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
+ IF public.assistant_journey_confirm(a,411,81,j) IS NOT NULL OR public.assistant_journey_status(a,411,81,j) IS NOT NULL THEN RAISE EXCEPTION 'revoked'; END IF;
 END $$;
 SELECT 'journey passed';

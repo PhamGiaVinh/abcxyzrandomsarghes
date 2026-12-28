@@ -1,0 +1,56 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import assert from "node:assert/strict";
+
+export async function raceJourneys({ sql, port, env, password }) {
+  const club = "'92000000-0000-4000-8000-000000000001'";
+  const slots = sql(`
+    INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+    SELECT ${club}, ('91000000-0000-4000-8000-00000000000'||i)::uuid,411,80+i,now()-interval '1 minute'
+    FROM generate_series(1,2) i;
+    SELECT array_agg(id ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};
+  `).trim();
+  const quote = chat => sql(`SET ROLE service_role;
+    SELECT public.assistant_journey_quote(${club},411,${chat},101,floor(extract(epoch FROM now()))::bigint,'${slots}')->>'id';`).trim();
+  const confirm = chat => `SET ROLE service_role; SELECT public.assistant_journey_confirm(${club},411,${chat},'${quote(chat)}');`;
+  const first = confirm(81), second = confirm(82);
+  function client(name) {
+    const child = spawn("psql", ["-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1",
+      "-p", port, "-U", "vp_fixture", "-d", "vp_ai_00"],
+      { windowsHide: true, timeout: 20000, env: { ...env, PGPASSWORD: password, PGAPPNAME: name } });
+    let output = "";
+    child.stdout.on("data", chunk => { output += chunk; });
+    const done = once(child, "close");
+    return { child, done, read: () => JSON.parse(output) };
+  }
+  const a = client("journeyA"), b = client("journeyB");
+  try {
+    const ready = once(a.child.stdout, "data");
+    a.child.stdin.write("BEGIN; " + first + "\n");
+    await Promise.race([ready, a.done.then(() => { throw Error("first confirmation failed"); })]);
+    b.child.stdin.end(second + "\n");
+    const blocked = sql(`DO $$ BEGIN
+      FOR i IN 1..100 LOOP
+        PERFORM pg_stat_clear_snapshot();
+        IF EXISTS (SELECT FROM pg_stat_activity a, pg_stat_activity b WHERE a.application_name='journeyA'
+          AND b.application_name='journeyB' AND a.pid=ANY(pg_blocking_pids(b.pid))) THEN RETURN; END IF;
+        PERFORM pg_sleep(0.03);
+      END LOOP;
+      RAISE EXCEPTION 'no overlapping inventory lock';
+    END $$; SELECT 1;`);
+    assert.equal(blocked.trim(), "1");
+  } finally {
+    a.child.stdin.end("COMMIT;\n");
+    if (!b.child.stdin.writableEnded) b.child.stdin.end();
+    const results = await Promise.all([a.done, b.done]);
+    for (const [code] of results) assert.equal(code, 0);
+  }
+  assert.equal(a.read().status, "CONFIRMED");
+  assert.equal(a.read().confirmed_total, 1081);
+  assert.equal(b.read().status, "NEEDS_REVIEW");
+  assert.equal(b.read().confirmed_total, 0);
+  assert.deepEqual(JSON.parse(sql(first)), a.read());
+  assert.deepEqual(JSON.parse(sql(second)), b.read());
+  assert.equal(sql(`SELECT array_agg(reserved ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};`).trim(), "{2,2,2}");
+  console.log("PASS observed blocked confirmation, last ride and two nights sold once, both receipts replayed");
+}

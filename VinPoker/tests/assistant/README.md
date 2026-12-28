@@ -250,3 +250,13 @@ fixed 24h room nights, no pre-confirmation hold. Confirmed totals are
 reservations only, never payment receipts. Remaining work includes concurrent
 clients, event attribution, inventory UI, Telegram selection, staff recovery,
 F&B and Cashier coordination. No external supplier, production or UAT.
+
+### VP-AI-05 / concurrent confirmations and receipt recovery
+Base 571ed911d, migrations 25-26. PG17 --journey evidence vp-ai-00-13zjd5
+in D:/wt/vp-ai-deno-cache. Two linked players, observed pg_blocking_pids
+before commit, exactly one purchase of remaining ride + both nights, both
+replays stable. Read-only status checked before and after confirmation,
+expiry without mutation, wrong chat/club and revocation. Deno cached tests
+journey_test, registration_test and serverWebhook_test passed (7). Journey
+coverage in Deno is renderer only. /journey UUID opt-in, not activated.
+Live chat, end-to-end transport, inventory selection and attribution pending.
