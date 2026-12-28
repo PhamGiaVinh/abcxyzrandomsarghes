@@ -131,6 +131,29 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
             assert.equal(await section.evaluate(el=>el.scrollWidth>el.clientWidth),false);
           }
         }
+        const reach=page.getByText("Telegram · Tin riêng và bài đăng",{exact:true}).locator("..");
+        await reach.getByText("3 tin được Telegram xác nhận gửi · 2 tài khoản VinPoker",{exact:true}).waitFor();
+        await reach.getByText("Phản hồi trực tiếp · 1 tài khoản · 50%",{exact:true}).waitFor();
+        const {privateCampaigns:campaign,telegramReach:channel}=snapshot;
+        for(const [title,refs] of [
+          ["Mã lượt gửi",campaign.accepted],
+          ["Lượt gửi đầu tiên mỗi tài khoản",campaign.accounts],
+          ["Lượt gửi có phản hồi đầu tiên",campaign.responded],
+          ["Tài khoản được bot trả lời riêng · "+channel.privatePeers.length,channel.privatePeers],
+          ["Tin trả lời riêng đã gửi · "+channel.privateReplies.length,channel.privateReplies],
+          ["Bài tiếp thị đã đăng lên nhóm hoặc kênh · "+channel.channelPosts.length,channel.channelPosts],
+        ]){
+          const trigger=reach.getByText(title,{exact:true});
+          await trigger.click();
+          assert.deepEqual(await trigger.locator("..").locator("li").allTextContents(),refs);
+        }
+        const reachDir=mkdtempSync(join(tmpdir(),"vp-reach-"));
+        console.log(reachDir);
+        for(const width of [390,820,1440]){
+          await page.setViewportSize({width,height:900});
+          assert.equal(await reach.evaluate(el=>[el,...el.querySelectorAll("ul")].some(n=>n.scrollWidth>n.clientWidth)),false);
+          await reach.screenshot({path:join(reachDir,"reach-"+width+".png")});
+        }
         const measure=page.getByText("Xem thời gian xử lý",{exact:true});
         await measure.click();
         const estimate=page.getByText("Tốn thêm 24,5 giây",{exact:true});
@@ -147,6 +170,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
         await measure.click();
         await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
         assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
+        assert.equal(await reach.count(),0);
         assert.equal(await page.getByText("Tài khoản Telegram tương tác",{exact:true}).count(),0);
         assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_work_report",200],["assistant_work_report",403]]);
         console.log("PASS Ops support, sources, 390/820/1440 and cashier denial");

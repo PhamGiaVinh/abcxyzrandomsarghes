@@ -1,3 +1,4 @@
+import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
 import { effortLabel, kinds, levels, shift, verifyWork, type Props as WorkScope } from "./ownerWorkEvidence";
 import { feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import { useState } from "react";
@@ -16,6 +17,7 @@ const labels = {
 const keys = Object.keys(labels) as (keyof typeof labels)[];
 const snapshot = z.object({
   day:z.string(), revision:count.positive(), timezone:z.string().min(1), start:stamp, endExclusive:stamp,
+  ...reachFields,
   activity:z.object({contacts:events, answers:events}).optional(),
   opened:count, closed:count, waiting:count, assigned:count, backlog:count,
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
@@ -77,6 +79,7 @@ function Report({club,day}:Props) {
         <summary className="cursor-pointer py-3"><strong className="float-right pl-2 tabular-nums">{refs?.length ?? "—"}</strong><span>{label}</span></summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
+      <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
       <Effort club={club} day={day} revision={report.revision} verified={report.verifiedCases}
         ids={[...report.sources.closed.filter(id=>!report.closedForRelink?.includes(id)),...Object.keys(report.verifiedCases ?? {})]}
         onDenied={()=>{setReport(undefined);setError("Chỉ chủ CLB có quyền xem báo cáo này.");}}/>
