@@ -139,6 +139,17 @@ try {
       operators[0],
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
+    if(process.argv[2]==="--reentry"){
+      // Function-only fixture. Production migration guards are not run or changed.
+      const source=readFileSync(join(root,"supabase/migrations/20270128000115_cashier_server_priced_reentry_v1.sql"),"utf8");
+      const fn=source.slice(source.indexOf("CREATE FUNCTION public.cashier_create_app_reentry_v1"),source.lastIndexOf("COMMIT;"));
+      if(!fn.startsWith("CREATE FUNCTION"))throw Error("missing reentry contract");
+      console.log(sql([
+        "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('role',auth.role()) $$;",
+        fn,
+        String.raw`\i tests/assistant/reentry.pg17.sql`
+      ].join("\n")));
+    }
     const club = "92000000-0000-4000-8000-000000000001";
     const quote = sql(`
       INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)

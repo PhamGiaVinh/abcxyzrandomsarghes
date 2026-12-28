@@ -227,3 +227,16 @@ tournament from up to eight eligible choices, presses the returned button twice 
 that both edits report the single committed Cashier reference. The grammY
 transport is intercepted. Prices are shown in VND and times in UTC. No
 payment or seat is promised. Re-entry requires a separate operation.
+
+### Re-entry
+
+Use /reentry in a linked private chat. The separate reentryEnabled switch
+defaults off. The menu checks the latest busted entry, registration window,
+active seats and existing registrations. The quote includes the source entry
+and full fees. Confirmation compares the server price snapshot again.
+
+node tests/assistant/run-local.mjs --reentry uses the function body from 115
+in a disposable PG17 fixture with synthetic auth and registration closure.
+This is not a catalog test of 115, 233 or the full Floor dependency chain.
+Require the reviewed Cashier deployment and closed-window guard on target
+before enabling the consumer.

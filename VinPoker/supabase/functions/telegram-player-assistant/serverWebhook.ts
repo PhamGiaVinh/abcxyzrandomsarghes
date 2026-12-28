@@ -19,7 +19,7 @@ export function createServerWebhook(
       | "feedback"
       | "ticket"
     >
-    & { registrationEnabled?: () => boolean },
+    & { registrationEnabled?: () => boolean; reentryEnabled?: () => boolean },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
   bindRegistration(
@@ -27,6 +27,13 @@ export function createServerWebhook(
     config.clubId,
     config.registrationEnabled ?? (() => false),
     request,
+  );
+  bindRegistration(
+    config.bot,
+    config.clubId,
+    config.reentryEnabled ?? (() => false),
+    request,
+    "reentry",
   );
   return createCustomerWebhook({
     ...config,

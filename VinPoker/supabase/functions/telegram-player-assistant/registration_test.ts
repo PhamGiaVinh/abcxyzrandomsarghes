@@ -1,124 +1,142 @@
 import { createServerWebhook } from "./serverWebhook.ts";
 import { Bot } from "grammy";
-Deno.test("registration gates quote and retries the same confirmation after lost receipt", async () => {
-  const bot = new Bot("fixture", {
-    botInfo: {
-      id: 12,
-      is_bot: true,
-      first_name: "Fixture",
-      username: "fixture_bot",
-      can_join_groups: false,
-      can_read_all_group_messages: false,
-      supports_inline_queries: false,
-      can_connect_to_business: false,
-      has_main_web_app: false,
-    },
-  });
-  const tour = crypto.randomUUID(),
-    id = crypto.randomUUID(),
-    secret = "fixture";
-  const from = { id: 81, is_bot: false, language_code: "vi" },
-    chat = { type: "private", id: 81 };
-  const msg = {
-    from,
-    chat,
-    message_id: 9,
-    date: 123,
-    text: "/register " + tour,
-  };
-  const button = "vp_confirm:" + id;
-  const message = {
-    ...msg,
-    from: { id: 12, is_bot: true },
-    message_id: 10,
-    reply_markup: {
-      inline_keyboard: [[{ callback_data: button, text: "ok" }]],
-    },
-  };
-  const cb = { id: "query", data: button, from, message };
-  let enabled = false, mode = "lost";
-  const seen: string[] = [], edits: string[] = [], calls: string[] = [];
-  bot.api.config.use((_prev, method, payload) => {
-    if (method === "sendMessage") seen.push(JSON.stringify(payload));
-    if (method === "editMessageText") edits.push(JSON.stringify(payload));
-    return Promise.resolve({ ok: true, result: true }) as never;
-  });
-  const handle = createServerWebhook({
-    bot,
-    secret,
-    clubId: "A",
-    registrationEnabled: () => enabled,
-  }, (path, init) => {
-    const b = JSON.parse(String(init.body));
-    if (b.p_club !== "A" || b.p_bot !== 12 || b.p_chat !== 81) {
-      throw Error("scope");
-    }
-    calls.push(path);
-    if (
-      path.endsWith("register_quote") && b.p_tour === tour &&
-      b.p_request === 9 && b.p_sent === 123
-    ) {
-      return Promise.resolve(
-        Response.json({
-          id,
-          name: "Main",
-          start: 1893456000,
-          expires: "2030-01-01T01:00:00Z",
-          total: "1100000",
-          buyIn: "1000000",
-          rake: "100000",
-          fee: "0",
-        }),
-      );
-    }
-    if (!path.endsWith("register_confirm") || b.p_quote !== id) {
-      throw Error("wrong quote");
-    }
-    if (mode === "lost") throw Error("disconnected");
-    return Promise.resolve(
-      Response.json(
-        mode === "expired" ? null : {
-          reference: "VINREG12345678",
-          total: "1100000",
-          status: "pending",
+for (const modeName of ["register", "reentry"] as const) {
+  Deno.test(
+    modeName +
+      " registration gates quote and retries the same confirmation after lost receipt",
+    async () => {
+      const bot = new Bot("fixture", {
+        botInfo: {
+          id: 12,
+          is_bot: true,
+          first_name: "Fixture",
+          username: "fixture_bot",
+          can_join_groups: false,
+          can_read_all_group_messages: false,
+          supports_inline_queries: false,
+          can_connect_to_business: false,
+          has_main_web_app: false,
         },
-      ),
-    );
-  });
-  const send = (data: object) =>
-    handle(
-      new Request("http://localhost", {
-        method: "POST",
-        headers: { "X-Telegram-Bot-Api-Secret-Token": secret },
-        body: JSON.stringify({ update_id: 11, ...data }),
-      }),
-    );
-  await send({ message: msg });
-  enabled = true;
-  await send({ message: { ...msg, chat: { ...chat, type: "group" } } });
-  await send({ callback_query: { ...cb, from: { ...from, id: 82 } } });
-  await send({
-    callback_query: { ...cb, data: "vp_confirm:" + crypto.randomUUID() },
-  });
-  if (calls.length) throw Error("unauthorized");
-  await send({ message: msg });
-  if (
-    !seen.at(-1)?.includes(button) || !seen.at(-1)?.includes("Main") ||
-    !seen.at(-1)?.includes("protect_content")
-  ) throw Error("preview");
-  if ((await send({ callback_query: cb })).status !== 503 || edits.length) {
-    throw Error("lost receipt");
-  }
-  mode = "success";
-  await send({ callback_query: cb });
-  if (!edits.at(-1)?.includes("VINREG12345678")) throw Error("receipt");
-  mode = "expired";
-  await send({ callback_query: cb });
-  if (edits.at(-1)?.includes("VINREG")) throw Error("expired");
-  enabled = false;
-  await send({ callback_query: cb });
-  if (Number(calls.length) !== 4) throw Error("disabled");
-});
+      });
+      const tour = crypto.randomUUID(),
+        id = crypto.randomUUID(),
+        secret = "fixture";
+      const from = { id: 81, is_bot: false, language_code: "vi" },
+        chat = { type: "private", id: 81 };
+      const msg = {
+        from,
+        chat,
+        message_id: 9,
+        date: 123,
+        text: "/" + modeName + " " + tour,
+      };
+      const button =
+        (modeName === "register" ? "vp_confirm:" : "vp_reconfirm:") + id;
+      const message = {
+        ...msg,
+        from: { id: 12, is_bot: true },
+        message_id: 10,
+        reply_markup: {
+          inline_keyboard: [[{ callback_data: button, text: "ok" }]],
+        },
+      };
+      const cb = { id: "query", data: button, from, message };
+      let enabled = false, mode = "lost";
+      const seen: string[] = [], edits: string[] = [], calls: string[] = [];
+      bot.api.config.use((_prev, method, payload) => {
+        if (method === "sendMessage") seen.push(JSON.stringify(payload));
+        if (method === "editMessageText") edits.push(JSON.stringify(payload));
+        return Promise.resolve({ ok: true, result: true }) as never;
+      });
+      const handle = createServerWebhook({
+        bot,
+        secret,
+        clubId: "A",
+        registrationEnabled: () => enabled && modeName === "register",
+        reentryEnabled: () => enabled && modeName === "reentry",
+      }, (path, init) => {
+        const b = JSON.parse(String(init.body));
+        if (b.p_club !== "A" || b.p_bot !== 12 || b.p_chat !== 81) {
+          throw Error("scope");
+        }
+        calls.push(path);
+        if (
+          path.endsWith(modeName + "_quote") && b.p_tour === tour &&
+          b.p_request === 9 && b.p_sent === 123
+        ) {
+          return Promise.resolve(
+            Response.json({
+              id,
+              name: "Main",
+              start: 1893456000,
+              expires: "2030-01-01T01:00:00Z",
+              total: "1100000",
+              buyIn: "1000000",
+              rake: "100000",
+              fee: "0",
+            }),
+          );
+        }
+        if (!path.endsWith(modeName + "_confirm") || b.p_quote !== id) {
+          throw Error("wrong quote");
+        }
+        if (mode === "lost") throw Error("disconnected");
+        return Promise.resolve(
+          Response.json(
+            mode === "expired" ? null : {
+              reference: modeName === "register"
+                ? "VINREG12345678"
+                : "REENTRY-12345678",
+              total: "1100000",
+              status: "pending",
+            },
+          ),
+        );
+      });
+      const send = (data: object) =>
+        handle(
+          new Request("http://localhost", {
+            method: "POST",
+            headers: { "X-Telegram-Bot-Api-Secret-Token": secret },
+            body: JSON.stringify({ update_id: 11, ...data }),
+          }),
+        );
+      await send({ message: msg });
+      enabled = true;
+      await send({ message: { ...msg, chat: { ...chat, type: "group" } } });
+      await send({ callback_query: { ...cb, from: { ...from, id: 82 } } });
+      await send({
+        callback_query: {
+          ...cb,
+          data: (modeName === "register" ? "vp_confirm:" : "vp_reconfirm:") +
+            crypto.randomUUID(),
+        },
+      });
+      if (calls.length) throw Error("unauthorized");
+      await send({ message: msg });
+      if (
+        !seen.at(-1)?.includes(button) || !seen.at(-1)?.includes("Main") ||
+        !seen.at(-1)?.includes("protect_content")
+      ) throw Error("preview");
+      if ((await send({ callback_query: cb })).status !== 503 || edits.length) {
+        throw Error("lost receipt");
+      }
+      mode = "success";
+      await send({ callback_query: cb });
+      if (
+        !edits.at(-1)?.includes(
+          modeName === "register" ? "VINREG12345678" : "REENTRY-12345678",
+        )
+      ) throw Error("receipt");
+      mode = "expired";
+      await send({ callback_query: cb });
+      if (edits.at(-1)?.includes("12345678")) throw Error("expired");
+      enabled = false;
+      await send({ callback_query: cb });
+      if (Number(calls.length) !== 4) throw Error("disabled");
+    },
+  );
+}
 Deno.test("selection is private and cannot confirm before a quote", async () => {
   const bot = new Bot("test", {
     botInfo: {

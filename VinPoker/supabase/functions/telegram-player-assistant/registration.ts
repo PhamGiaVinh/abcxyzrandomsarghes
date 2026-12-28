@@ -86,14 +86,35 @@ export function bindRegistration(
   club: string,
   enabled: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  mode: "register" | "reentry" = "register",
 ) {
+  const reentry = mode === "reentry";
+  const pick = reentry ? "vp_repick:" : "vp_pick:",
+    confirm = reentry ? "vp_reconfirm:" : "vp_confirm:";
+  const command = "/" + mode;
+  function words(code: string) {
+    const locale = language(code);
+    const labels = [...copy[locale]];
+    if (reentry) {
+      labels[0] = {
+        vi: "Đăng ký lại",
+        en: "Re-entry",
+        ja: "リエントリー",
+        ko: "재참가",
+        th: "ลงทะเบียนซ้ำ",
+        "zh-CN": "重新报名",
+      }[locale];
+      labels[5] = labels[0] + " · " + labels[5];
+    }
+    return labels;
+  }
   async function rpc(
     op: "options" | "quote" | "confirm",
     chat: number,
     args: Record<string, unknown>,
   ) {
     if (enabled() !== true) return null;
-    const r = await request("/rest/v1/rpc/assistant_register_" + op, {
+    const r = await request("/rest/v1/rpc/assistant_" + mode + "_" + op, {
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
@@ -137,7 +158,7 @@ export function bindRegistration(
         reply_markup: {
           inline_keyboard: [[{
             text: c[5],
-            callback_data: "vp_confirm:" + q.id,
+            callback_data: confirm + q.id,
           }]],
         },
       },
@@ -145,7 +166,7 @@ export function bindRegistration(
   }
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message;
-    if (!/^\/register\b/i.test(m.text.trim())) return next();
+    if (m.text.trim().split(/\s+/)[0].toLowerCase() !== command) return next();
     if (
       m.chat.type !== "private" || m.from.id !== m.chat.id ||
       m.from.is_bot !== false || m.forward_origin ||
@@ -153,8 +174,8 @@ export function bindRegistration(
       !Number.isSafeInteger(m.message_id) || m.message_id <= 0 ||
       !Number.isSafeInteger(m.date)
     ) return;
-    const c = copy[language(m.from.language_code || "vi")];
-    if (m.text.trim() === "/register") {
+    const c = words(m.from.language_code || "vi");
+    if (m.text.trim() === command) {
       const locale = language(m.from.language_code || "vi");
       const choices = await rpc("options", m.chat.id, { p_sent: m.date });
       if (
@@ -184,7 +205,7 @@ export function bindRegistration(
                 Array.from(t.name.replace(/[\r\n]/g, " ")).slice(0, 35).join(
                   "",
                 ),
-              callback_data: "vp_pick:" + t.id,
+              callback_data: pick + t.id,
             }],
           ),
         },
@@ -192,7 +213,7 @@ export function bindRegistration(
       return;
     }
     const tour = m.text.trim().split(/\s+/);
-    const q = tour.length === 2 && tour[0] === "/register" && uuid.test(tour[1])
+    const q = tour.length === 2 && tour[0] === command && uuid.test(tour[1])
       ? await rpc("quote", m.chat.id, {
         p_tour: tour[1],
         p_request: m.message_id,
@@ -204,9 +225,9 @@ export function bindRegistration(
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
-    const selecting = q.data.startsWith("vp_pick:");
-    if (!selecting && !q.data.startsWith("vp_confirm:")) return next();
-    const id = q.data.slice(selecting ? 8 : 11);
+    const selecting = q.data.startsWith(pick);
+    if (!selecting && !q.data.startsWith(confirm)) return next();
+    const id = q.data.slice(selecting ? pick.length : confirm.length);
     if (
       !uuid.test(id) || !m || m.chat.type !== "private" ||
       m.from?.id !== bot.botInfo.id || q.from.is_bot !== false ||
@@ -221,7 +242,7 @@ export function bindRegistration(
       await ctx.answerCallbackQuery().catch(() => undefined);
       return;
     }
-    const c = copy[language(q.from.language_code || "vi")];
+    const c = words(q.from.language_code || "vi");
     if (selecting) {
       const quote = await rpc("quote", m.chat.id, {
         p_tour: id,
@@ -235,7 +256,10 @@ export function bindRegistration(
       return;
     }
     const r = await rpc("confirm", m.chat.id, { p_quote: id });
-    const text = r && /^VINREG[A-Z0-9]{8}$/.test(r.reference) &&
+    const text = r &&
+        (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(
+          r.reference,
+        ) &&
         ["pending", "confirmed"].includes(r.status)
       ? c[8] + " · " + r.reference + "\n" + c[9] + "\n/ticket " + r.reference
       : c[7];
