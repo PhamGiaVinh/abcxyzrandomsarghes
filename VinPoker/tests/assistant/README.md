@@ -1279,3 +1279,17 @@ on the separate F&B fixture. --swing-isolation D:/wt/vp-ai-deno-cache/vp-ai-00-X
 confirmed prior schedule delete lock timeout and post-release recovery.
 Synthetic records, isolated archive and native routines. No production outage,
 live kill-switch exercise or device UAT.
+
+### VP-AI-04 / 05 — Follow a bundle registration through Cashier and a table move
+
+Revision is the commit introducing this section (parent 04f640293). Local PG17 + PostgREST
++ Deno, simulated Telegram, synthetic clubs, cash and seat history. Frozen localFood.ts check passed.
+- PASS `--trip-http` (D:/wt/vp-ai-deno-cache/vp-ai-00-Xp4ip4). Follow the bot-created Main TEST
+  reference from unverified through two Cashier RPC installments with same-key retries.
+  Ticket shows 400,000 received and 700,000 remaining, then paid and waiting, then table 8
+  seat 4 and seat 6. Other chat denied. Exactly two movements totaling 1,100,000 VND
+  received and applied. Original bundle receipt unchanged and three inventory units reserved.
+- PASS `--service-http` (D:/wt/vp-ai-deno-cache/vp-ai-00-yqlxxn). Regression for shared
+  seat fixture including duplicate food confirmation, move, kitchen review and unlink.
+
+No real payment, native Floor seat assignment, external delivery, UAT or production claim.

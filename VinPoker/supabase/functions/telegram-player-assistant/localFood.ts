@@ -222,6 +222,8 @@ if (Deno.args[0] === "--ticket") {
     },
   });
   const expected = new Map([
+    ["trip-unpaid", "Chưa xác minh được thanh toán."],
+    ["trip-partial", "Đã thanh toán một phần.\nĐã nhận 400,000 VND\nCòn thiếu 700,000 VND"],
     ["partial", "Đã thanh toán một phần.\nĐã nhận 400,000 VND\nCòn thiếu 600,000 VND"],
     ["hold", "Cần thu ngân kiểm tra. Không chuyển thêm tiền."],
     ["refunded", "Đã hoàn tiền."],

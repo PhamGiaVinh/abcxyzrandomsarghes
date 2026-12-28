@@ -348,6 +348,40 @@ export async function httpFixture(
         if(receipt()!==before || sql(`SELECT count(*),(SELECT sum(reserved) FROM public.assistant_inventory)
           FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id
           WHERE t.name='Main TEST'`).trim()!=="1|3") throw Error("duplicated trip");
+        const ref=result.registration.reference;
+        if(!/^VINREG[A-Z0-9]{8}$/.test(ref)) throw Error("invalid registration reference");
+        check("--ticket",ref,"trip-unpaid","1100");
+        for(const amount of [400000,700000]){
+          sql(`DO $$
+          DECLARE rid uuid; cashier uuid; req uuid:=gen_random_uuid(); payment jsonb;
+          BEGIN
+            SELECT r.id,c.owner_id INTO STRICT rid,cashier FROM public.tournament_registrations r
+              JOIN public.tournaments t ON t.id=r.tournament_id AND t.club_id=r.club_id
+              JOIN public.clubs c ON c.id=r.club_id
+              JOIN public.assistant_links l ON l.actor=r.player_id AND l.club_id=r.club_id
+              WHERE t.name='Main TEST' AND r.reference_code='${ref}' AND r.total_pay=1100000
+                AND l.chat=81 AND l.bot=111 AND l.revoked_at IS NULL;
+            PERFORM set_config('request.jwt.claim.role','authenticated',true);
+            PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
+            payment:=public.cashier_record_cash_buyin_v1(rid,${amount},req);
+            IF ${amount===400000?"payment->>'payment_state' IS DISTINCT FROM 'partial'":"payment->>'seating_state' IS DISTINCT FROM 'waiting'"}
+              THEN RAISE EXCEPTION 'unexpected installment %',payment; END IF;
+            payment:=public.cashier_record_cash_buyin_v1(rid,${amount},req);
+            IF payment->>'already_recorded' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'retry failed'; END IF;
+          END $$;`);
+          check("--ticket",ref,...(amount===400000?["trip-partial","1101"]:["waiting","1102"]));
+        }
+        sql(`SET fixture.service_reference='${ref}';\n\\i tests/assistant/service-seat.pg17.sql`);
+        check("--ticket",ref,"service","1103");
+        sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
+        check("--ticket",ref,"service-moved","1104");
+        check("--ticket",ref,"other","1105");
+        check("--recover-trip",id,ref,...result.services.orders.map(o=>o.id));
+        if(receipt()!==before || sql(`SELECT count(*),sum(m.amount)::bigint,sum(m.applied_amount)::bigint,
+          (SELECT sum(reserved) FROM public.assistant_inventory)
+          FROM public.cashier_buyin_movements m JOIN public.tournament_registrations r ON r.id=m.registration_id
+          WHERE r.reference_code='${ref}'`).trim()!=="2|1100000|1100000|3") throw Error("trip reconciliation");
+        console.log("PASS webhook registration selection, Cashier installments and retries, protected ticket and move");
         console.log("PASS webhook registration selection, two nights, ride, double confirm and restarted lookup");
         return;
       }

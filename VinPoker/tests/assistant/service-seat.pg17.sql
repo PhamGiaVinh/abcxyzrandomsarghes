@@ -6,7 +6,7 @@ DECLARE club uuid; tour uuid; player uuid; owner_actor uuid; rid uuid;
 BEGIN
  SELECT r.id,r.club_id,r.tournament_id,r.player_id,c.owner_id INTO STRICT rid,club,tour,player,owner_actor
  FROM public.tournament_registrations r JOIN public.clubs c ON c.id=r.club_id
- WHERE r.reference_code='VINREGWAIT0001' AND r.status='pending';
+ WHERE r.reference_code=coalesce(current_setting('fixture.service_reference',true),'VINREGWAIT0001') AND r.status='pending';
  UPDATE public.tournament_registrations SET status='confirmed' WHERE id=rid;
   INSERT INTO public.game_tables(id,club_id,table_number) VALUES(physical,club,8);
   INSERT INTO public.table_sessions VALUES(session_id,physical,tour,club,NULL);
