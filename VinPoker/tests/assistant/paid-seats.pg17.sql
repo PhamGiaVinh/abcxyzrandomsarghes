@@ -12,6 +12,7 @@ ALTER TABLE public.seat_assignment_history ADD COLUMN created_at timestamptz DEF
 \i supabase/migrations/20270129000103_assistant_collection_evidence.sql
 \i supabase/migrations/20270129000104_cashier_registration_evidence.sql
 \i supabase/migrations/20270129000105_assistant_paid_seats.sql
+\i supabase/migrations/20270129000112_assistant_busted_seat_digest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  t uuid; rid uuid; lo timestamptz; link uuid; n integer; desk uuid:=gen_random_uuid();

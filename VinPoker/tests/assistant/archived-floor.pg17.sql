@@ -248,6 +248,17 @@ BEGIN
        OR (SELECT count(*) FROM public.cashier_buyin_movements WHERE tournament_id=tour)<>2
        OR NOT EXISTS(SELECT FROM public.tournament_entries WHERE id=src.entry_id AND status='busted' AND current_stack=0)
        THEN RAISE EXCEPTION 'replay changed first entry or duplicated payment'; END IF;
+     -- Capture the live TEST cohort in a synthetic reporting window.
+     INSERT INTO public.assistant_owner_support_days(club_id,business_day,report)
+     VALUES(cid,current_date,jsonb_build_object('start',now()-interval '1 hour','endExclusive',now()+interval '1 hour',
+       'timezone','Asia/Ho_Chi_Minh','revision',1))
+     RETURNING report->'registrations' INTO r;
+     IF jsonb_array_length(r->'created') IS DISTINCT FROM 2 OR jsonb_array_length(r->'players') IS DISTINCT FROM 1
+       OR r->'reentries' IS DISTINCT FROM jsonb_build_array(second_reg)
+       OR r->'bot' IS DISTINCT FROM r->'paid' OR jsonb_array_length(r->'paid') IS DISTINCT FROM 2
+       OR r#>'{seatCheck,botPaid}' IS DISTINCT FROM r->'paid'
+       OR r#>'{seatCheck,states}' IS DISTINCT FROM jsonb_build_object(reg::text,'closed',second_reg::text,'seated')
+       THEN RAISE EXCEPTION 'owner cohort mismatch %',r; END IF;
      PERFORM set_config('fixture.reentry','verified',true);
    END;
  END IF;

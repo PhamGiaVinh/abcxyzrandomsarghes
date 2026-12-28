@@ -496,10 +496,11 @@ it.each(["bot", "event"])("clears the entire support report on denied %s fee acc
   expect(screen.queryByText("Đăng ký giải")).toBeNull();
 });
 
-it.each(["valid", "old", "unknown", "extra", "missing", "wrongBot"])("checks the paid registration seat partition · %s", async mode => {
+it.each(["valid", "busted", "old", "unknown", "extra", "missing", "wrongBot"])("checks the paid registration seat partition · %s", async mode => {
   render(panel());
   const second = crypto.randomUUID();
   const states: Record<string, string> = { [id]: "waiting", [second]: "seated" };
+  if (mode === "busted") states[id] = "closed";
   if (mode === "unknown") states[id] = "pending";
   if (mode === "extra") states[crypto.randomUUID()] = "review";
   if (mode === "missing") delete states[second];
@@ -508,7 +509,10 @@ it.each(["valid", "old", "unknown", "extra", "missing", "wrongBot"])("checks the
     seatCheck: mode === "old" ? undefined : { asOf: data.generatedAt, states, botPaid: [mode === "wrongBot" ? second : id] },
   } } });
   load();
-  if (mode === "valid") {
+  if (mode === "busted") {
+    await screen.findByText("Lượt chơi đã kết thúc, giải đã đóng hoặc đăng ký đã hủy · 1");
+    expect(screen.getByText("Có ghế đã xác minh · 1")).toBeTruthy();
+  } else if (mode === "valid") {
     fireEvent.click(await screen.findByText("Đã thu đủ, đang chờ ghế · 1"));
     expect(screen.getByText("Thu đủ qua bot · 1")).toBeTruthy();
     expect(screen.getByText("Có ghế đã xác minh · 1")).toBeTruthy();

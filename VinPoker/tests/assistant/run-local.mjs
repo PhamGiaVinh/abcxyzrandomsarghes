@@ -51,7 +51,7 @@ try {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 111 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 112 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     files[84] = files.splice(110,1)[0];
@@ -66,7 +66,7 @@ try {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/migrations"))
       .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 111 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
+    if (files.length < 112 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
       throw Error("Unexpected migration gap or version collision");
     }
     sql(String.raw`\i tests/assistant/chain-base.pg17.sql`);

@@ -79,7 +79,7 @@ const seatLabels = {
   review: "Cần kiểm tra ghế hoặc thanh toán",
   seated: "Có ghế đã xác minh",
   refunded: "Đã hoàn tiền",
-  closed: "Giải đã đóng hoặc đăng ký đã hủy",
+  closed: "Lượt chơi đã kết thúc, giải đã đóng hoặc đăng ký đã hủy",
 };
 const seatCheckSchema = z.object({
   asOf: stamp, botPaid: ids,
