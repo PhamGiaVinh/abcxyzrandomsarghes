@@ -1,0 +1,133 @@
+import { createServerWebhook } from "./serverWebhook.ts";
+import { Bot } from "grammy";
+Deno.test("book private menu, quote integrity, lost confirmation and read recovery", async () => {
+  const bot = new Bot("fixture", {
+    botInfo: {
+      id: 12,
+      is_bot: true,
+      first_name: "Fixture",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const from = { id: 81, is_bot: false, language_code: "vi" },
+    chat = { type: "private", id: 81 },
+    date = Math.floor(Date.now() / 1000);
+  const id = crypto.randomUUID(),
+    slots = ["room", "ride"].map((kind, i) => ({
+      kind,
+      label: kind,
+      id: crypto.randomUUID(),
+      price: i + 1,
+      start: date + 86400,
+    }));
+  const orders = slots.map((s) => ({
+    ...s,
+    id: crypto.randomUUID(),
+    slots: [s],
+    status: s.kind === "room" ? "CONFIRMED" : "NEEDS_REVIEW",
+  }));
+  let enabled = false,
+    bad = true,
+    update = 1,
+    markup = { inline_keyboard: [] as { callback_data: string }[][] },
+    text = "";
+  const calls: string[] = [];
+  bot.api.config.use((_prev, method, payload) => {
+    const p = JSON.parse(JSON.stringify(payload));
+    if (p.reply_markup) markup = p.reply_markup;
+    if (p.text) text = p.text;
+    return Promise.resolve({ ok: true, result: true }) as never;
+  });
+  const handle = createServerWebhook({
+    bot,
+    secret: "fixture",
+    clubId: "A",
+    journeyEnabled: () => enabled,
+  }, (path, init) => {
+    const b = JSON.parse(String(init.body)), op = path.split("_").at(-1)!;
+    if (b.p_bot !== 12 || b.p_chat !== 81 || b.p_club !== "A") {
+      throw Error("scope");
+    }
+    calls.push(op);
+    if (op === "options") return Promise.resolve(Response.json(slots));
+    if (
+      op === "quote" && b.p_request === 10 &&
+      b.p_slots.join() === slots.map((s) => s.id).join()
+    ) {
+      return Promise.resolve(
+        Response.json({
+          id,
+          orders,
+          currency: "VND",
+          status: "AWAITING_CONFIRMATION",
+          expires: new Date(Date.now() + 60000).toISOString(),
+          total: bad ? 4 : 3,
+        }),
+      );
+    }
+    if (op === "confirm" && b.p_journey === id) {
+      return Promise.reject(Error("lost"));
+    }
+    if (op === "status" && b.p_journey === id) {
+      return Promise.resolve(
+        Response.json({
+          id,
+          orders,
+          currency: "VND",
+          status: "PARTIALLY_CONFIRMED",
+          confirmed_total: 1,
+        }),
+      );
+    }
+    throw Error("unexpected request");
+  });
+  const send = (data: object) =>
+    handle(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+        body: JSON.stringify({ update_id: update++, ...data }),
+      }),
+    );
+  const message = { from, chat, date, message_id: 9, text: "/book" };
+  const click = (i: number, actor = from) =>
+    send({
+      callback_query: {
+        from: actor,
+        id: "q",
+        data: markup.inline_keyboard[i][0].callback_data,
+        message: {
+          ...message,
+          message_id: 10,
+          from: { id: 12, is_bot: true },
+          reply_markup: markup,
+        },
+      },
+    });
+  await send({ message });
+  enabled = true;
+  await send({ message: { ...message, chat: { ...chat, type: "group" } } });
+  await send({ message });
+  await click(0);
+  await click(1);
+  await click(2);
+  if (markup.inline_keyboard.length !== 3 || calls.join() !== "options,quote") {
+    throw Error("invalid total");
+  }
+  bad = false;
+  await click(2);
+  if (!text.includes("3 VND") || !text.includes(id)) throw Error("preview");
+  await click(0, { ...from, id: 82 });
+  await click(0);
+  if (String(text) !== "/journey " + id) throw Error("recovery");
+  await send({ message: { ...message, text } });
+  if (
+    !text.includes("1 VND") || !text.includes(orders[1].id) ||
+    calls.join() !== "options,quote,quote,confirm,status"
+  ) throw Error("receipt " + calls.join());
+});

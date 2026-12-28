@@ -2,6 +2,7 @@
 RESET ROLE;
 \i supabase/migrations/20270129000025_assistant_journey.sql
 \i supabase/migrations/20270129000026_assistant_journey_status.sql
+\i supabase/migrations/20270129000027_assistant_journey_options.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  b uuid:='92000000-0000-4000-8000-000000000002';
@@ -18,6 +19,10 @@ BEGIN
  IF public.assistant_journey_quote(a,411,81,1,sent,array_append(ids,(SELECT id FROM public.assistant_inventory WHERE club_id=b))) IS NOT NULL
  THEN RAISE EXCEPTION 'foreign slot'; END IF;
  SET LOCAL ROLE service_role;
+ IF jsonb_array_length(public.assistant_journey_options(a,411,81,sent)) IS DISTINCT FROM 3
+ OR public.assistant_journey_options(a,411,82,sent) IS NOT NULL
+ OR public.assistant_journey_options(b,411,81,sent) IS NOT NULL
+ OR public.assistant_journey_options(a,411,81,sent-300) IS NOT NULL THEN RAISE EXCEPTION 'menu scope'; END IF;
  q:=public.assistant_journey_quote(a,411,81,2,sent,ids);
  IF q IS NULL OR (q->>'total')::bigint<>1080 OR jsonb_array_length(q->'orders')<>2 OR
  public.assistant_journey_quote(a,411,81,2,sent,ids) IS DISTINCT FROM q THEN RAISE EXCEPTION 'quote %',q; END IF;
@@ -32,6 +37,7 @@ BEGIN
  IF public.assistant_journey_status(a,411,81,j) IS DISTINCT FROM r THEN RAISE EXCEPTION 'recovery'; END IF;
  IF r->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR r->>'confirmed_total' IS DISTINCT FROM '1000'
  OR public.assistant_journey_confirm(a,411,81,j) IS DISTINCT FROM r THEN RAISE EXCEPTION 'partial %',r; END IF;
+ IF public.assistant_journey_options(a,411,81,sent) IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'sold out'; END IF;
  RESET ROLE;
  IF (SELECT sum(reserved) FROM public.assistant_inventory)<>3 THEN RAISE EXCEPTION 'capacity'; END IF;
  UPDATE public.assistant_inventory SET capacity=2 WHERE club_id=a;

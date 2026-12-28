@@ -260,3 +260,14 @@ expiry without mutation, wrong chat/club and revocation. Deno cached tests
 journey_test, registration_test and serverWebhook_test passed (7). Journey
 coverage in Deno is renderer only. /journey UUID opt-in, not activated.
 Live chat, end-to-end transport, inventory selection and attribution pending.
+
+### VP-AI-05 / room and ride selection
+Base 1368147cb + migration 27. PG17 --journey vp-ai-00-fnubul passed
+menu scope, stale request, sold-out filtering and prior race checks.
+Deno cached booking_test, journey_test, registration_test, serverWebhook_test
+8 passed. Intercepted grammY and mock RPCs cover /book, selecting both
+items, rejecting wrong total and wrong sender, lost confirmation and
+/journey partial receipt. Opt-in only. First 8 available slots per type,
+UTC, 120s menu freshness, quote valid 5 minutes. No end-to-end PostgREST
+or live Telegram proof for booking. Inventory admin, pagination, F&B,
+Cashier coordination, staff follow-up and Owner attribution still pending.

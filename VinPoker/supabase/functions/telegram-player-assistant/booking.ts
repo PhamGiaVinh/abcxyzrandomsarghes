@@ -1,0 +1,233 @@
+import type { Bot } from "grammy";
+import { language } from "./publicKnowledge.ts";
+import { receipt } from "./journey.ts";
+const copy = {
+  vi: [
+    "Chọn từng đêm phòng hoặc chuyến xe",
+    "Xem giá",
+    "Chưa giữ chỗ. Có thể chỉ đặt được một phần.",
+    "Xác nhận đặt",
+    "Thử lại /book hoặc liên hệ nhân viên.",
+    "Hết hạn",
+  ],
+  en: [
+    "Choose room nights or rides",
+    "Get quote",
+    "No hold. Some items may fail.",
+    "Confirm booking",
+    "Retry /book or contact staff.",
+    "Expires",
+  ],
+  ja: [
+    "宿泊日・送迎を選択",
+    "見積もり",
+    "未確保。一部のみ予約される場合があります。",
+    "予約確定",
+    "/book またはスタッフへ",
+    "有効期限",
+  ],
+  ko: [
+    "숙박일 또는 차량 선택",
+    "견적",
+    "미확정. 일부만 예약될 수 있습니다.",
+    "예약 확정",
+    "/book 또는 직원에게 문의",
+    "만료",
+  ],
+  th: [
+    "เลือกคืนที่พักหรือรถ",
+    "ดูราคา",
+    "ยังไม่กันที่ อาจจองได้บางส่วน",
+    "ยืนยันการจอง",
+    "ลอง /book หรือติดต่อเจ้าหน้าที่",
+    "หมดอายุ",
+  ],
+  "zh-CN": [
+    "选择住宿日期或接送",
+    "查看报价",
+    "尚未保留，可能仅部分预订成功。",
+    "确认预订",
+    "请重试 /book 或联系员工",
+    "有效期至",
+  ],
+};
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const money = (n: number) => Number.isSafeInteger(n) && n >= 0;
+function time(t: number) {
+  if (!Number.isFinite(t) || t <= 0 || t > 253402300799) throw Error("date");
+  return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") +
+    " UTC";
+}
+function line(kind: string, label: string, start: number, price: number) {
+  if (
+    !["room", "ride"].includes(kind) || typeof label !== "string" ||
+    !label.trim() || label.length > 120 || /[\n\r]/.test(label) || !money(price)
+  ) throw Error("item");
+  return (kind === "room" ? "🏨 " : "🚐 ") + label + " · " + time(start) +
+    " · " + price.toLocaleString("en-US") + " VND";
+}
+function preview(v: Record<string, unknown>, selected: string[], c: string[]) {
+  if (
+    !v || typeof v.id !== "string" || !uuid.test(v.id) ||
+    v.status !== "AWAITING_CONFIRMATION" || v.currency !== "VND" ||
+    !Array.isArray(v.orders) || typeof v.expires !== "string" ||
+    Date.parse(v.expires) <= Date.now()
+  ) throw Error("quote");
+  const pending = new Set(selected), lines: string[] = [];
+  let total = 0;
+  for (const order of v.orders) {
+    let subtotal = 0;
+    if (!Array.isArray(order.slots) || !order.slots.length) {
+      throw Error("empty");
+    }
+    for (const slot of order.slots) {
+      if (!pending.delete(slot.id)) throw Error("selection");
+      lines.push(line(order.kind, order.label, slot.start, slot.price));
+      subtotal += slot.price;
+    }
+    if (subtotal !== order.price) throw Error("subtotal");
+    total += subtotal;
+  }
+  if (!money(total) || total !== v.total || pending.size || !lines.length) {
+    throw Error("total");
+  }
+  return {
+    text: [
+      ...lines,
+      "Σ " + total.toLocaleString("en-US") + " VND",
+      c[2],
+      c[5] + " " + time(Date.parse(v.expires) / 1000),
+      "/journey " + v.id,
+    ].join("\n"),
+    reply_markup: {
+      inline_keyboard: [[{ text: c[3], callback_data: "jb_ok:" + v.id }]],
+    },
+  };
+}
+export function bindBooking(
+  bot: Bot,
+  club: string,
+  enabled: () => boolean,
+  request: (path: string, init: RequestInit) => Promise<Response>,
+) {
+  async function rpc(op: string, chat: number, args: Record<string, unknown>) {
+    if (!enabled()) throw Error("disabled");
+    const r = await request("/rest/v1/rpc/assistant_journey_" + op, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_bot: bot.botInfo.id,
+        p_chat: chat,
+        p_club: club,
+        ...args,
+      }),
+    });
+    if (!r.ok) throw Error("unavailable");
+    return r.json();
+  }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message;
+    if (m.text.trim().toLowerCase() !== "/book") return next();
+    if (
+      !enabled() || m.chat.type !== "private" || m.chat.id !== m.from.id ||
+      m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
+    ) return;
+    const c = copy[language(m.from.language_code || "vi")];
+    let rows;
+    try {
+      const list = await rpc("options", m.chat.id, { p_sent: m.date });
+      if (!Array.isArray(list) || !list.length || list.length > 16) {
+        throw Error("menu");
+      }
+      rows = list.map((s, i) => {
+        if (!uuid.test(s.id)) throw Error("id");
+        return [{
+          text: "○ " + (i + 1) + " " + line(s.kind, s.label, s.start, s.price),
+          callback_data: "jb_add:" + s.id,
+        }];
+      });
+      rows.push([{ text: c[1], callback_data: "jb_quote" }]);
+    } catch {
+      await ctx.reply(c[4], { protect_content: true });
+      return;
+    }
+    await ctx.reply(
+      [c[0], ...rows.slice(0, -1).map((row) => row[0].text.slice(2))].join(
+        "\n",
+      ),
+      { protect_content: true, reply_markup: { inline_keyboard: rows } },
+    );
+  });
+  bot.on("callback_query:data", async (ctx, next) => {
+    const q = ctx.callbackQuery, m = q.message;
+    if (!q.data.startsWith("jb_")) return next();
+    if (
+      !enabled() || !m || m.chat.type !== "private" ||
+      m.chat.id !== q.from.id || q.from.is_bot !== false ||
+      m.from?.id !== bot.botInfo.id || !Number.isSafeInteger(m.message_id) ||
+      m.message_id <= 0
+    ) return;
+    const buttons = m.reply_markup?.inline_keyboard.flat().filter((b) =>
+      "callback_data" in b
+    );
+    if (!buttons?.some((b) => b.callback_data === q.data)) return;
+    const c = copy[language(q.from.language_code || "vi")];
+    await ctx.answerCallbackQuery().catch(() => undefined);
+    if (/^jb_(add|del):/.test(q.data)) {
+      const rows = buttons.map((b) => {
+        if (b.callback_data !== q.data) return [b];
+        const add = q.data.startsWith("jb_add:");
+        return [{
+          text: (add ? "✓ " : "○ ") + b.text.slice(2),
+          callback_data: (add ? "jb_del:" : "jb_add:") + q.data.slice(7),
+        }];
+      });
+      await ctx.editMessageReplyMarkup({
+        reply_markup: { inline_keyboard: rows },
+      });
+      return;
+    }
+    if (q.data === "jb_quote") {
+      const slots = buttons.filter((b) => b.callback_data.startsWith("jb_del:"))
+        .map((b) => b.callback_data.slice(7));
+      if (!slots.length) return;
+      let offer;
+      try {
+        offer = preview(
+          await rpc("quote", m.chat.id, {
+            p_sent: m.date,
+            p_request: m.message_id,
+            p_slots: slots,
+          }),
+          slots,
+          c,
+        );
+      } catch {
+        await ctx.reply(c[4], { protect_content: true });
+        return;
+      }
+      await ctx.editMessageText(offer.text, {
+        reply_markup: offer.reply_markup,
+      });
+      return;
+    }
+    const id = q.data.slice(6);
+    if (!q.data.startsWith("jb_ok:") || !uuid.test(id)) return;
+    const result = await rpc("confirm", m.chat.id, { p_journey: id }).catch(
+      () => null,
+    );
+    const lines = receipt(result, id, q.from.language_code || "vi");
+    if (
+      !result || result.id !== id ||
+      lines.length === 1 && result.status !== "EXPIRED"
+    ) {
+      await ctx.reply("/journey " + id, { protect_content: true });
+      return;
+    }
+    await ctx.editMessageText([...lines, "/journey " + id].join("\n"), {
+      reply_markup: { inline_keyboard: [] },
+    });
+  });
+}

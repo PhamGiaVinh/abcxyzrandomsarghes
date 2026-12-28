@@ -1,3 +1,4 @@
+import { bindBooking } from "./booking.ts";
 import { bindJourney } from "./journey.ts";
 import { bindRegistration } from "./registration.ts";
 import { createReplyWorker } from "./replyWorker.ts";
@@ -39,6 +40,12 @@ export function createServerWebhook(
     config.reentryEnabled ?? (() => false),
     request,
     "reentry",
+  );
+  bindBooking(
+    config.bot,
+    config.clubId,
+    config.journeyEnabled ?? (() => false),
+    request,
   );
   bindJourney(
     config.bot,
