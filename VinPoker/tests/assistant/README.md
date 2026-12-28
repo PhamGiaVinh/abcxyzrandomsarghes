@@ -1757,3 +1757,14 @@ or beside a public question, with and without a matching FAQ. Assert staff
 referral, no selector dispatch, and only the separate public answer retained.
 Phrase recognition is partial. No new matrix IDs, live model, staff delivery
 or policy publication evidence claimed. Server approvals remain required.
+
+### VP-AI-02 — Mixed policy request through support inbox
+Parent 3130ea694. Isolated PostgreSQL 17 and PostgREST --http passed at
+D:/wt/vp-ai-deno-cache/vp-ai-00-OAfmKx. Supersedes 883VgM after separating
+two synthetic update IDs and checking every FAQ version before and after.
+Club B schedule plus policy change returned 16:00 UTC and a support offer.
+Duplicate acceptance created one waiting inbox case with start v1. The
+initial inbox contains source metadata only. After assignment the repeated
+policy request, seat and schedule messages each appeared once. One staff
+reply accepted despite overlapping workers. FAQ versions unchanged.
+Simulated Telegram and local roles, no live delivery or browser UAT.

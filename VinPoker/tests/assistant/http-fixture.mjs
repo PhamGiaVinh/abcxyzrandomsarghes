@@ -588,6 +588,11 @@ export async function httpFixture(
       );
     }
     console.log("PASS signed local pairing race and revocation");
+    const faqVersions = () => sql(
+      "SELECT jsonb_agg(to_jsonb(v) ORDER BY to_jsonb(v)) FROM public.assistant_faq_versions v;",
+    ).trim();
+    const approved = faqVersions();
+    if (!approved || !JSON.parse(approved).length) throw Error("missing FAQ fixture");
     const result = runWebhook();
     if (result.status !== 0) {
       throw Error(
@@ -623,6 +628,11 @@ export async function httpFixture(
     const owner =
       "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001'; ";
     const scope = "'92000000-0000-4000-8000-000000000002','" + ticket + "'";
+    const inbox = JSON.parse(sql(owner +
+      "SELECT public.assistant_inbox('92000000-0000-4000-8000-000000000002');"));
+    if (inbox.length !== 1 || inbox[0].id !== ticket || inbox[0].state !== "waiting" ||
+      inbox[0].sources.length !== 1 || inbox[0].sources[0].id !== "start" ||
+      inbox[0].sources[0].version !== 1) throw Error("mixed request inbox evidence");
     sql(owner + "SELECT public.assistant_case_action(" + scope + ",'take');");
     const assigned = runWebhook("--assigned");
     if (assigned.status !== 0) {
@@ -634,11 +644,11 @@ export async function httpFixture(
       sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
     );
     if (
-      messages.length !== 2 || messages[0].text !== "Start?" || messages[1].text !== "Tôi ngồi bàn nào?" ||
+      messages.length !== 3 || messages[2].text !== "Sửa nội quy CLB" || messages[0].text !== "Start?" || messages[1].text !== "Tôi ngồi bàn nào?" ||
       sql("SELECT count(*) FROM public.assistant_replies;").trim() !== "10"
     ) throw Error("delivery routing mismatch");
     console.log(
-      "PASS assigned staff received schedule and seat questions once each without bot interruption",
+      "PASS mixed FAQ handoff, assigned staff received policy, schedule and seat questions once each without bot interruption",
     );
     const send = owner + "SELECT public.assistant_staff_send(" + scope +
       ",'b0000000-0000-4000-8000-000000000001','Support <TEST>');";
@@ -655,14 +665,15 @@ export async function httpFixture(
       sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
     );
     if (
-      thread.length !== 3 || thread[2].direction !== "staff" ||
-      thread[2].state !== "accepted" || thread[2].text !== "Support <TEST>" ||
+      thread.length !== 4 || thread[3].direction !== "staff" ||
+      thread[3].state !== "accepted" || thread[3].text !== "Support <TEST>" ||
       sql(send).trim() !== "accepted"
     ) throw Error("staff receipt mismatch");
     console.log(
       "PASS one staff reply, overlapping dispatch, receipt and post-send replay",
     );
-    console.log(result.stdout.trim(), "and reconciled receipts");
+    if (faqVersions() !== approved) throw Error("FAQ changed during support");
+    console.log(result.stdout.trim(), "and reconciled receipts, FAQ unchanged");
   } finally {
     server.kill();
     await closed;

@@ -155,7 +155,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       enabled = true;
       const incoming = update();
       const body = await incoming.json();
-      for (const [index, question] of ["Start?", "Tôi ngồi bàn nào?"].entries()) {
+      for (const [index, question] of ["Start?", "Tôi ngồi bàn nào?", "Sửa nội quy CLB"].entries()) {
         body.message.text = question;
         body.update_id = 7 + index;
         body.message.message_id = 32 + index;
@@ -174,8 +174,8 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         throw Error("bot spoke during assignment");
       }
       body.message.text = "Tôi ngồi ghế nào? VINREG12345";
-      body.update_id = 9;
-      body.message.message_id = 34;
+      body.update_id = 10;
+      body.message.message_id = 35;
       const guidance = await webhook(new Request(endpoint, {
         method: "POST", headers: incoming.headers, body: JSON.stringify(body),
       }));
@@ -251,7 +251,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         const [index, text] of [
           "Chưa có thông tin",
           "Không",
-          "Cần hỗ trợ",
+          "Start?\nSửa nội quy CLB",
           "Có",
         ].entries()
       ) {
@@ -286,6 +286,9 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
           : index === 3
           ? "đã ghi nhận"
           : "gặp lễ tân";
+        if (index === 2 && !sent.at(-1)?.startsWith("16:00 UTC")) {
+          throw Error("public schedule missing from mixed handoff");
+        }
         if (!sent.at(-1)?.toLowerCase().includes(expected)) {
           throw Error("unexpected support outcome");
         }
