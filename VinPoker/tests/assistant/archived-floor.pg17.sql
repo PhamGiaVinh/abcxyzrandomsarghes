@@ -56,13 +56,58 @@ BEGIN
  SELECT t.id,t.table_session_id,s.revision,s.control_epoch,p.entry_id INTO STRICT src
  FROM public.tournament_tables t JOIN public.table_sessions s ON s.id=t.table_session_id
  JOIN public.tournament_seats p ON p.tournament_table_id=t.id AND p.is_active WHERE t.tournament_id=tour;
- SELECT t.id,t.table_session_id,s.revision,s.control_epoch,t.table_number INTO STRICT dst
+ SELECT t.id,t.table_session_id,s.revision,s.control_epoch,t.table_number,t.game_table_id INTO STRICT dst
  FROM public.tournament_tables t JOIN public.table_sessions s ON s.id=t.table_session_id
  WHERE t.tournament_id=tour AND t.id<>src.id;
  SET LOCAL ROLE authenticated;
  r:=public.move_player_seat_v4(src.entry_id,src.id,src.table_session_id,dst.id,dst.table_session_id,3,
    src.revision,dst.revision,src.control_epoch,dst.control_epoch,'TEST move',gen_random_uuid());
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'move %',r; END IF;
+ -- No assistant link, dispatcher or scheduler required by native dealer operations.
+ <<dealer_test>>
+ DECLARE
+   dealer uuid:=gen_random_uuid(); shift_id_test uuid:=gen_random_uuid();
+   check_key uuid:=gen_random_uuid(); attendance uuid; first_result jsonb;
+   request_key text:='open_manual_'||staff::text||'_'||gen_random_uuid()::text;
+   due timestamptz:=now()+interval '35 minutes';
+ BEGIN
+   INSERT INTO public.dealer_shifts(id,club_id,tour_name,start_time,end_time)
+     VALUES(shift_id_test,cid,'AI isolated TEST','00:00','23:59');
+   INSERT INTO public.dealers(id,club_id,user_id,full_name,status)
+     VALUES(dealer,cid,NULL,'TEST dealer','active');
+   SET LOCAL ROLE authenticated;
+   first_result:=public.operator_check_in_dealer_v1(dealer,cid,shift_id_test,check_key);
+   IF first_result->>'outcome' IS DISTINCT FROM 'checked_in' OR
+      public.operator_check_in_dealer_v1(dealer,cid,shift_id_test,check_key) IS DISTINCT FROM first_result
+   THEN RAISE EXCEPTION 'checkin %',first_result; END IF;
+   RESET ROLE;
+   SELECT id INTO STRICT attendance FROM public.dealer_attendance WHERE dealer_id=dealer AND current_state='available';
+   PERFORM set_config('request.jwt.claims','{"role":"service_role"}',true);
+   SET LOCAL ROLE service_role;
+   BEGIN
+     PERFORM public.worker_assign_dealer_to_session_v1(cid,dst.game_table_id,dst.table_session_id,attendance,due,request_key);
+     RAISE EXCEPTION 'automatic assignment accepted while disabled';
+   EXCEPTION WHEN raise_exception THEN
+     IF SQLERRM<>'AUTO_SWING_OFF' THEN RAISE; END IF;
+   END;
+   PERFORM set_config('request.headers',jsonb_build_object(
+     'x-vinpoker-dealer-intent','manual','x-vinpoker-dealer-actor',staff)::text,true);
+   first_result:=public.worker_assign_dealer_to_session_v1(cid,dst.game_table_id,dst.table_session_id,attendance,due,request_key);
+   IF first_result->>'outcome' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'assignment %',first_result; END IF;
+   IF public.worker_assign_dealer_to_session_v1(cid,dst.game_table_id,dst.table_session_id,attendance,due,request_key)
+     IS DISTINCT FROM first_result THEN RAISE EXCEPTION 'changed assignment replay'; END IF;
+   IF public.worker_assign_dealer_to_session_v1(cid,dst.game_table_id,src.table_session_id,attendance,due,request_key)
+     ->>'outcome' IS DISTINCT FROM 'idempotency_mismatch' THEN RAISE EXCEPTION 'session conflict'; END IF;
+   RESET ROLE;
+   PERFORM set_config('request.headers','{}',true);
+   IF (SELECT count(*) FROM public.dealer_assignments WHERE club_id=cid)<>1
+     OR NOT EXISTS(SELECT FROM public.dealer_assignments WHERE club_id=cid AND dealer_id=dealer
+       AND table_id=dst.game_table_id AND table_session_id=dst.table_session_id
+       AND status='assigned' AND released_at IS NULL)
+     OR (SELECT count(*) FROM floor_private.dealer_initial_assign_receipts a WHERE a.request_key=dealer_test.request_key AND a.result=first_result)<>1
+   THEN RAISE EXCEPTION 'assignment or receipt mismatch'; END IF;
+   PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
+ END;
  PERFORM set_config('request.jwt.claim.sub',guest::text,true);
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',guest)::text,true);
  r:=public.assistant_my_registration(cid,reg);
@@ -84,4 +129,4 @@ BEGIN
  THEN RAISE EXCEPTION 'linked ticket mismatch'; END IF;
 END $$;
 ROLLBACK;
-SELECT 'PASS native Cashier payment and Floor move, unique proof and linked ticket';
+SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt and linked ticket';
