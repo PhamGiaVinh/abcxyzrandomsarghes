@@ -11,6 +11,7 @@ export function createReplyWorker(
   bot: Bot,
   clubId: string,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  enabled: () => boolean = () => true,
 ) {
   if (!bot.isInited() || !clubId.trim()) throw Error("missing bot binding");
   const botId = bot.botInfo.id;
@@ -35,6 +36,8 @@ export function createReplyWorker(
   ) {
     let message: number | null = null;
     try {
+      // Close claimed work without a success receipt if disabled during the RPC.
+      if (enabled() !== true) throw Error("dispatch disabled");
       const receipt = await bot.api.sendMessage(item.chatId, text, {
         ...(buttons ? { reply_markup: buttons } : {}),
         protect_content: true,

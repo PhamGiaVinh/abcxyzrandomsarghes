@@ -32,6 +32,16 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   rerender(<MemoryRouter><QueryClientProvider client={client}><FnbKitchenDisplay/></QueryClientProvider></MemoryRouter>);
   expect(badge()).toHaveTextContent('0');
  });
+ it("renders ordinary kitchen tickets without contacting the assistant",async()=>{
+  h.error=false;
+  h.data=[{...staleOrder,club_id:"20000000-0000-4000-8000-000000000001",client_request_id:"counter:test",table_label:"Walk in"}];
+  h.rpc.mockRejectedValue(new Error("assistant offline"));
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<MemoryRouter><QueryClientProvider client={client}><FnbKitchenDisplay/></QueryClientProvider></MemoryRouter>);
+  await screen.findByText("Walk in");
+  expect(screen.getByText(/TEST item/)).toBeInTheDocument();
+  expect(h.rpc).not.toHaveBeenCalled();
+ });
  it("alerts the kitchen when the original seat is no longer verified without issuing a second order", async()=>{
   h.error=false;
   const club="20000000-0000-4000-8000-000000000001";

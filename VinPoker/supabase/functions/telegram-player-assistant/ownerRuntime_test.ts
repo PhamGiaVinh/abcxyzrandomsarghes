@@ -37,6 +37,7 @@ function fixture(outcome: string) {
     calls.push(path);
     if (args.p_club !== club || args.p_bot !== 117) throw Error("scope");
     if (path.endsWith("claim")) {
+      if (outcome === "halt") enabled = false;
       return Promise.resolve(Response.json({
         club,
         name: "TEST",
@@ -68,7 +69,7 @@ function fixture(outcome: string) {
     }
     if (
       path.endsWith("finish") &&
-      args.p_message !== (outcome === "lost" ? null : 4)
+      args.p_message !== (outcome === "ok" ? 4 : null)
     ) throw Error("receipt");
     return Promise.resolve(Response.json(true));
   });
@@ -137,4 +138,13 @@ Deno.test("owner separates channel posts, unavailable and empty campaigns", () =
       )
     ) throw Error("missing");
   }
+});
+
+Deno.test("owner halt after claim closes attempt without sending", async () => {
+  const { runtime, calls, sends, enable } = fixture("halt");
+  enable();
+  if (
+    await runtime.dispatch() !== "unknown" || sends.length ||
+    calls.length !== 2 || !calls[1].endsWith("finish")
+  ) throw Error("halt");
 });

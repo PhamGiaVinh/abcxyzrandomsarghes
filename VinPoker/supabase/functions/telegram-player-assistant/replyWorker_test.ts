@@ -25,7 +25,9 @@ function fixture(outcome: string) {
       result: { chat: { id: outcome === "wrong" ? 9 : 77 }, message_id: 23 },
     }) as never;
   });
+  let enabled = true;
   const worker = createReplyWorker(bot, "A", (path, init) => {
+    if (outcome === "halt") enabled = false;
     calls.push({ path, ...JSON.parse(String(init.body)) });
     if (path.endsWith("claim_staff_reply")) {
       return Promise.resolve(
@@ -57,7 +59,7 @@ function fixture(outcome: string) {
       ));
     }
     return Promise.resolve(new Response(null, { status: 204 }));
-  });
+  }, () => enabled);
   return { worker, calls, sends };
 }
 Deno.test("outbox stores references only and dispatches current plain text", async () => {
@@ -140,5 +142,15 @@ Deno.test("only direct FAQ answers offer separate resolution and rating controls
           (mode === "faq")
       ) throw Error("feedback controls");
     }
+  }
+});
+
+Deno.test("disable after claim closes customer and staff attempts without sending", async () => {
+  for (const method of ["dispatchOne", "dispatchStaffOne"] as const) {
+    const { worker, calls, sends } = fixture("halt");
+    if (
+      await worker[method]() !== "unknown" || sends.length ||
+      calls.length !== 2 || calls[1].p_message !== null
+    ) throw Error(method);
   }
 });

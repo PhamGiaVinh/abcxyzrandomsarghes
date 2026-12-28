@@ -17,7 +17,7 @@ export function createCustomerRuntime(
 ) {
   const request = createClubTransport(origin, token);
   const handle = createServerWebhook(config, request);
-  const worker = createReplyWorker(config.bot, config.clubId, request);
+  const worker = createReplyWorker(config.bot, config.clubId, request, enabled);
   const campaignsOn = () =>
     enabled() === true && privateCampaignsEnabled?.() === true;
   const dispatch = createPrivateSender(
