@@ -415,3 +415,37 @@ it.each(["missing", "empty", "duplicate", "cutoff", "total"])("checks usage evid
   load();
   await screen.findByText(mode === "empty" ? "0 tài khoản · 0 đơn nhận phòng · 0 đơn lên xe" : "Chưa có dữ liệu sử dụng phòng và xe");
 });
+
+it.each(["final", "denied", "open", "wrong", "missing"])("reads closed tournament fees separately · %s", async mode => {
+  render(panel());
+  const second = crypto.randomUUID();
+  const tour = crypto.randomUUID();
+  const bot = [id, second];
+  rpc.mockResolvedValueOnce({ data: { ...data, registrations: {
+    ...data.registrations, created: bot, bot, botTours: mode === "missing" ? { [id]: tour } : { [id]: tour, [second]: tour },
+  } } });
+  load();
+  if (mode === "missing") {
+    await screen.findByText("Chưa có liên kết đăng ký với giải.");
+    expect(screen.queryByText("Xem phí khi đóng đăng ký")).toBeNull();
+    return;
+  }
+  fireEvent.click(await screen.findByText(/2 lượt qua bot/));
+  const snapshot = {
+    tournamentId: mode === "wrong" ? second : tour, name: "Main", eventDay: day, provisional: false,
+    paidBuys: 4, uniquePlayers: 3, waitingSeatBuys: 0, refundedBuys: 0, unavailableBuys: 0,
+    rake: 125000, serviceFee: 0, platformFee: 100, collected: 900000, registrationClosedAt: data.endExclusive,
+  };
+  rpc.mockResolvedValueOnce(mode === "denied" ? { error: {} } : { data: mode === "open" ?
+    { status: "buy_open", canExport: false } : { status: "final", canExport: true, snapshot,
+      capturedAt: data.endExclusive, registrationClosedAt: data.endExclusive } });
+  fireEvent.click(screen.getByText("Xem phí khi đóng đăng ký"));
+  if (mode === "final") {
+    await screen.findByText("Rake toàn giải · 125.000 ₫");
+    expect(screen.getByText("Phí dịch vụ toàn giải · 0 ₫")).toBeTruthy();
+  } else {
+    await screen.findByText(mode === "open" ? /Giải còn mở/ : /Không đọc được bản chốt/);
+    expect(screen.queryByText(/Rake toàn giải/)).toBeNull();
+  }
+  expect(rpc).toHaveBeenLastCalledWith("get_tour_revenue_buy_close_v1", { p_tournament_id: tour });
+});

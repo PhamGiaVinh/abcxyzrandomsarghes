@@ -1,3 +1,4 @@
+import BotTours from "./OwnerSupportDayTours";
 import FoodSales from "./OwnerSupportDayFoodSales";
 import Queue from "./OwnerSupportDayQueue";
 import {Timing,timingSchema} from "./OwnerSupportDayTiming";
@@ -61,6 +62,7 @@ const registrationSchema = z.object({
   players: ids,
   created: ids,
   bot: ids,
+  botTours: z.unknown().optional(),
   reentries: ids,
   paid: ids,
   movements: ids,
@@ -579,6 +581,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
                   chơi có một mã đăng ký đại diện. Khoản thu tính đến 06:00,
                   chưa trừ hoàn tiền.
                 </p>
+                <BotTours key={report.revision} bot={report.registrations.bot} sources={report.registrations.botTours} />
                 {regKeys.map((k) => (
                   <details key={k} className="border-t border-white/10">
                     <summary className="cursor-pointer py-3">

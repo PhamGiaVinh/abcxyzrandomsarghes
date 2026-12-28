@@ -7,17 +7,25 @@ const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
 const slotId="12345678-1111-4111-8111-000000000001",start="2024-01-02T10:00:00Z";
 const visit={slot:slotId,club:"a",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
+const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+if(name==="get_tour_revenue_buy_close_v1" && p.p_tournament_id===ids[8]){
+  const registrationClosedAt="2026-12-01T15:10:00Z";
+  return {data:{status:"final",canExport:true,registrationClosedAt,capturedAt:registrationClosedAt,
+    snapshot:{tournamentId:ids[8],name:"Main Event",eventDay:"2026-12-01",registrationClosedAt,provisional:false,
+      paidBuys:20,uniquePlayers:15,waitingSeatBuys:0,refundedBuys:0,unavailableBuys:0,
+      rake:125000,serviceFee:0,platformFee:500,collected:2000000}}};
+}
 if(name==="assistant_inventory_list")return {data:p.p_from.startsWith("2024-01-01")?[{
  id:slotId,resource:crypto.randomUUID(),club_id:"a",kind:"room",label:"Twin",capacity:1,reserved:1,price:100,revision:1,starts_at:start}]:[]};
 if(name==="assistant_usage_orders")return {data:[{...visit,used:null,receipt:null}]};
 if(name==="assistant_verify_usage")return {data:{...visit,used:p.p_used,receipt:p.p_receipt}};
 if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resource:p.p_resource,club_id:p.p_club,kind:p.p_kind,label:p.p_label,starts_at:new Date(p.p_start).toISOString(),reserved:0,capacity:p.p_capacity,price:p.p_price,revision:1}};
-if(name==="assistant_correct_support_day") latest=p.p_expected+1; const version=p.p_revision||latest; const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+if(name==="assistant_correct_support_day") latest=p.p_expected+1; const version=p.p_revision||latest;
 if(name==="assistant_effort_receipt")return {data:{
  club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
  cases:ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
  n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5})),savedSeconds:-245}};
-return {data:{day:"2026-12-01",serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+return {data:{day:"2026-12-01",serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);
@@ -95,6 +103,9 @@ return {data:{day:"2026-12-01",serviceUsage:{accounts:1,rooms:1,rides:0,orders:[
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
       await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();
+      await page.getByText(/7 lượt qua bot/).click();
+      await page.getByText("Xem phí khi đóng đăng ký").click();
+      await page.getByText("Rake toàn giải · 125.000 ₫").waitFor();
       await page.getByText("Đơn đã sử dụng · 1").click();
       await page.getByText(/Lần đầu trong ngày · Đơn/).waitFor();
       await page.getByText("Đơn đã đối soát · 1").click();

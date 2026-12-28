@@ -2,6 +2,7 @@
 \i supabase/migrations/20270115000003_cashier_tour_money_v1.sql
 \i supabase/migrations/20270129000021_assistant_registration_quotes.sql
 \i supabase/migrations/20270129000024_assistant_registration_digest.sql
+\i supabase/migrations/20270129000101_assistant_tour_sources.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; u uuid:='91000000-0000-4000-8000-000000000001';
  t uuid:='93000000-0000-4000-8000-000000000001'; d date:=current_date-10;
@@ -25,6 +26,7 @@ BEGIN
  IF summary->'created' IS DISTINCT FROM jsonb_build_array(first_id,second_id)
  OR summary->'players' IS DISTINCT FROM jsonb_build_array(first_id)
  OR summary->'bot' IS DISTINCT FROM jsonb_build_array(second_id)
+ OR summary->'botTours' IS DISTINCT FROM jsonb_build_object(second_id::text,t)
  OR summary->'paid' IS DISTINCT FROM jsonb_build_array(second_id)
  OR summary->'reentries' IS DISTINCT FROM jsonb_build_array(second_id)
  OR summary->'movements' IS DISTINCT FROM jsonb_build_array(movement)
