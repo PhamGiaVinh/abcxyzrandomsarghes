@@ -81,6 +81,7 @@ it("ignores delayed results and rejects inconsistent totals or unavailable repor
       {
         data: { ...data, registrations: { ...data.registrations, bot: [id] } },
       },
+      { data: { ...data, bookings: { rooms: { [id]: 2 }, rides: [id], review: [], journeys: { [id]: id } } } },
       { data: { ...data, waiting: 0 } },
       {
         data: { ...data, day: "2026-11-30" },
@@ -113,4 +114,15 @@ it("reads opt-in before changing it and clears it on club switch", async () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+it("separates room orders and nights and shows journey evidence", async () => {
+  const ref = "22222222-2222-4222-8222-222222222222";
+  render(panel());
+  rpc.mockResolvedValueOnce({data: {...data, bookings: {
+    rooms: {[id]: 2}, rides: [], review: [], journeys: {[id]: ref},
+  }}});
+  load();
+  await screen.findByText(/2 đêm phòng đã đặt/);
+  expect(screen.getByText("Đơn phòng đã đặt").textContent).toContain("1");
+  expect(screen.getByText(new RegExp(ref))).toBeTruthy();
 });

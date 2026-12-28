@@ -281,3 +281,12 @@ On loopback the webhook selected ride + two nights, submitted the same
 confirmation concurrently, and fetched /journey. One persisted journey
 for that binding, total 1081 synthetic VND and reserved sum 3 -> 6.
 Telegram API intercepted. No supplier payment, live transport or UAT.
+
+### VP-AI-05 / service booking snapshot
+Base 22e878308 + 20270129000028. PG17 --registration-digest isolated
+vp-ai-00-nYJae3 passed synthetic order attribution, room count vs nights,
+partial outcome, exclusive 06:00 boundary and unchanged earlier snapshot.
+OwnerSupportDay.test.tsx 4 passed. ownerRuntime_test.ts 1 passed with
+intercepted aggregate payload. Review means at confirmation time, not
+current backlog. Bookings are not revenue. New owner claim still needs
+integrated delivery proof. No physical device, production or UAT proof.

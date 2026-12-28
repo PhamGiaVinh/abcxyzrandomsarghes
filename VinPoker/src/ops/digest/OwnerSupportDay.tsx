@@ -64,7 +64,44 @@ const registrationSchema = z.object({
     (k === "movements" || r[k].every((id) => cohort.has(id)))
   );
 });
+const bookings = z.object({
+  rooms: z.record(ids.element, z.number().int().min(1).max(32)),
+  rides: ids,
+  review: ids,
+  journeys: z.record(ids.element, ids.element),
+}).refine((b) => {
+  const orders = [...Object.keys(b.rooms), ...b.rides, ...b.review];
+  return orders.length === new Set(orders).size &&
+    orders.length === Object.keys(b.journeys).length &&
+    orders.every((id) => Boolean(b.journeys[id]));
+});
+
+function BookingSummary({ value }: { value: z.infer<typeof bookings> }) {
+  const rooms = Object.keys(value.rooms);
+  const nights = Object.values(value.rooms).reduce((sum, n) => sum + n, 0);
+  return <>
+    <p className="text-sm text-emerald-100/80">
+      {nights} đêm phòng đã đặt. Tính theo ngày bot xử lý xác nhận, chưa đối soát thanh toán.
+    </p>
+    {([["Đơn phòng đã đặt", rooms], ["Chuyến xe đã đặt", value.rides],
+      ["Đơn cần kiểm tra khi xác nhận", value.review]] as const).map(([label, orders]) => (
+      <details key={label} className="border-t border-white/10">
+        <summary className="cursor-pointer py-3">
+          <strong className="float-right pl-2 tabular-nums">{orders.length}</strong>
+          {label}
+        </summary>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {orders.map((id) => <li key={id} className="py-1">
+            Đơn {id} {value.rooms[id] && ("· " + value.rooms[id] + " đêm")}
+            <br />Hành trình {value.journeys[id]}
+          </li>)}
+        </ul>
+      </details>
+    ))}
+  </>;
+}
 const schema = z.object({
+  bookings: bookings.optional(),
   registrations: registrationSchema.optional(),
   feedback: z.object({
     resolved: events,
@@ -217,6 +254,10 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </ul>
             </details>
           ))}
+          <h3 className="pt-3 font-semibold">Đặt dịch vụ qua bot</h3>
+          {report.bookings
+            ? <BookingSummary value={report.bookings} />
+            : <p>Chưa có dữ liệu đặt dịch vụ</p>}
           <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
           {report.registrations
             ? (

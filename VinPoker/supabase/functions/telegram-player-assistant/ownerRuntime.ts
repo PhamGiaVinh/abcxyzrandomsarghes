@@ -88,6 +88,9 @@ export function createOwnerRuntime(
         "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
         count(job.reentries),
         "Thu đủ trước hoàn tiền: " + count(job.paidOrders),
+        "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
+        " đêm · Chuyến xe: " + count(job.rides),
+        "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
         "CSAT: " +
         (typeof job.csat === "number" ? job.csat + "/5" : "Chưa có điểm"),
         "Phiếu mở: " + count(job.opened) + " · Đã đóng: " + count(job.closed),

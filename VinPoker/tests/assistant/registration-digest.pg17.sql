@@ -30,3 +30,29 @@ BEGIN
  THEN RAISE EXCEPTION 'registration attribution'; END IF;
 END $$;
 SELECT 'PASS two registrations, one player, one bot reentry, settled and late receipts';
+\i supabase/migrations/20270129000025_assistant_journey.sql
+\i supabase/migrations/20270129000028_assistant_booking_digest.sql
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-11;
+ lo timestamptz; link uuid; summary jsonb; room uuid:=gen_random_uuid(); ride uuid:=gen_random_uuid();
+ failed uuid:=gen_random_uuid(); j uuid:=gen_random_uuid(); payload jsonb;
+BEGIN
+ SELECT (d+time '06:00') AT TIME ZONE timezone INTO STRICT lo FROM public.club_settings WHERE club_id=a;
+ SELECT id INTO STRICT link FROM public.assistant_links WHERE club_id=a;
+ payload:=jsonb_build_object('checked_at',lo,'orders',jsonb_build_array(
+ jsonb_build_object('id',room,'kind','room','status','CONFIRMED','slots','[{},{}]'::jsonb),
+ jsonb_build_object('id',ride,'kind','ride','status','CONFIRMED','slots','[{}]'::jsonb),
+ jsonb_build_object('id',failed,'kind','ride','status','NEEDS_REVIEW','slots','[{}]'::jsonb)));
+ INSERT INTO public.assistant_journeys(id,binding,request_id,slots,quote,expires_at,result)
+ VALUES(j,link,1,'{}','{}',lo,payload),
+ (gen_random_uuid(),link,2,'{}','{}',lo,payload||jsonb_build_object('checked_at',lo+interval '1 day')),
+ (gen_random_uuid(),link,3,'{}','{}',lo,'{"status":"EXPIRED"}');
+ SET LOCAL ROLE authenticated;
+ summary:=public.assistant_owner_support(a,d)->'bookings';
+ IF summary IS DISTINCT FROM jsonb_build_object('rooms',jsonb_build_object(room::text,2),
+ 'rides',jsonb_build_array(ride),'review',jsonb_build_array(failed),
+ 'journeys',jsonb_build_object(room::text,j,ride::text,j,failed::text,j))
+ THEN RAISE EXCEPTION 'booking attribution'; END IF;
+ IF public.assistant_owner_support(a,d+1) ? 'bookings' THEN RAISE EXCEPTION 'rewrote prior snapshot'; END IF;
+END $$;
+SELECT 'PASS room nights, ride, review, source mapping, cutoff and historical revision';
