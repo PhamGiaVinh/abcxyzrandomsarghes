@@ -329,3 +329,14 @@ Requires menuEnabled + foodOrdersEnabled, both disabled by default.
 Cash only, one cart per 12-item page. No payment assertion. Real F&B
 stock and order validation, combined journeys, fulfillment after seat
 changes, Owner attribution and end-to-end HTTP still need verification.
+
+### VP-AI-05 / service location after ordering
+Base 3a95933a7 + migration 32. PG17 LocalAppData/Temp/vp-ai-00-AoWF9C
+run-local.mjs verified scope, pending, stale seat hidden after move, terminal
+status, unlink and private staff response. Synthetic F&B writer and role
+helpers, real local assistant and Floor readers. 50 Vitest cases across
+ServiceLocation, FnbMutationOutcome and FnbQueueReadError, 6 Deno cases
+menu_test and serverWebhook_test, tsc -p tsconfig.assistant-food.json passed.
+Staff lookup is manual, result clears after 15s. Original payment and
+shipping remain unchanged. /food uses quote ID. No actual Telegram, physical
+device, full build, real F&B catalog or production acceptance.

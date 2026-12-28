@@ -33,6 +33,34 @@ export function bindMenu(
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
   bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message, [cmd, id, ...extra] = m.text.trim().split(/\s+/);
+    if (cmd.toLowerCase() !== "/food") return next();
+    if (
+      !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
+      m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
+    ) return;
+    const code = language(m.from.language_code || "vi");
+    let text = food[code][2];
+    if (uuid.test(id) && !extra.length) {
+      try {
+        const r = await request("/rest/v1/rpc/assistant_fnb_status", {
+          method: "POST",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_club: club,
+            p_chat: m.chat.id,
+            p_bot: bot.botInfo.id,
+            p_quote: id,
+          }),
+        });
+        if (r.ok) text = foodStatus(await r.json(), code);
+      } catch { /* keep the uncertainty message */ }
+    }
+    await ctx.reply(text, { protect_content: true });
+  });
+  bot.on("message:text", async (ctx, next) => {
     const m = ctx.message, [cmd, ref, ...extra] = m.text.trim().split(/\s+/);
     if (cmd.toLowerCase() !== "/menu") return next();
     if (
@@ -233,6 +261,7 @@ export function bindMenu(
           ...lines,
           "Σ " + total.toLocaleString("en-US") + " VND",
           "⏳ " + new Date(v.expires).toISOString(),
+          "/food " + v.id,
         ].join("\n"),
         {
           reply_markup: {
@@ -249,11 +278,12 @@ export function bindMenu(
         !v || v.quote !== id || !uuid.test(v.order) || v.method !== "cash" ||
         !Number.isSafeInteger(v.total) || v.total < 0
       ) {
-        await ctx.reply(w[2], { protect_content: true });
+        await ctx.reply(w[2] + "\n/food " + id, { protect_content: true });
         return;
       }
       await ctx.editMessageText(
-        w[3] + " " + v.order + "\n" + v.total.toLocaleString("en-US") + " VND",
+        w[3] + " " + v.order + "\n" + v.total.toLocaleString("en-US") +
+          " VND\n/food " + id,
         { reply_markup: { inline_keyboard: [] } },
       );
     }
@@ -304,3 +334,99 @@ const food = {
     "现金订单已创建，付款未核实",
   ],
 };
+const states = {
+  vi: [
+    "Đang chờ thanh toán",
+    "Đã thanh toán",
+    "Đã giao",
+    "Đã hủy",
+    "Đơn hết hạn",
+    "Báo giá chưa đặt",
+    "Báo giá hết hạn",
+    "Liên hệ nhân viên để xác minh vị trí.",
+  ],
+  en: [
+    "Payment pending",
+    "Paid",
+    "Delivered",
+    "Cancelled",
+    "Order expired",
+    "Quote only",
+    "Quote expired",
+    "Check location with staff.",
+  ],
+  ja: [
+    "支払待ち",
+    "支払済み",
+    "配達済み",
+    "キャンセル済み",
+    "注文期限切れ",
+    "見積のみ",
+    "見積期限切れ",
+    "受取場所をスタッフに確認してください。",
+  ],
+  ko: [
+    "결제 대기",
+    "결제 완료",
+    "전달 완료",
+    "취소",
+    "주문 만료",
+    "견적만 생성",
+    "견적 만료",
+    "직원에게 위치를 확인하세요.",
+  ],
+  th: [
+    "รอชำระ",
+    "ชำระแล้ว",
+    "ส่งแล้ว",
+    "ยกเลิก",
+    "คำสั่งซื้อหมดอายุ",
+    "ใบเสนอราคาเท่านั้น",
+    "ใบเสนอราคาหมดอายุ",
+    "ยืนยันตำแหน่งกับพนักงาน",
+  ],
+  "zh-CN": [
+    "待付款",
+    "已付款",
+    "已送达",
+    "已取消",
+    "订单已过期",
+    "仅报价",
+    "报价已过期",
+    "请向员工核实位置。",
+  ],
+};
+export function foodStatus(
+  v: Record<string, unknown> | null,
+  code: keyof typeof states,
+) {
+  const i = [
+    "pending",
+    "paid",
+    "shipped",
+    "cancelled",
+    "expired",
+    "quoted",
+    "quote_expired",
+  ].indexOf(String(v?.status));
+  if (!v || i < 0 || typeof v.status !== "string") return food[code][2];
+  const s = states[code];
+  if (i >= 5) return s[i];
+  if (
+    typeof v.order !== "string" || !uuid.test(v.order) ||
+    typeof v.total !== "number" || !Number.isSafeInteger(v.total) || v.total < 0
+  ) return food[code][2];
+  const lines = [s[i], v.order, v.total.toLocaleString("en-US") + " VND"];
+  const c = labels[code];
+  if (i < 2) {
+    lines.push(
+      v.destination === "current" &&
+        [v.tableNumber, v.seatNumber].every((x) =>
+          typeof x === "number" && Number.isSafeInteger(x) && x > 0
+        )
+        ? c[0] + " " + v.tableNumber + " · " + c[1] + " " + v.seatNumber
+        : s[7],
+    );
+  }
+  return lines.join("\n");
+}

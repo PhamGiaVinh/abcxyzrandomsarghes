@@ -1,3 +1,4 @@
+import { ServiceLocation } from "@/components/fnb/ServiceLocation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Check, Clock } from "lucide-react";
@@ -48,9 +49,13 @@ export function KitchenTicket({ order, onChanged, onCancelled, label }: { order:
   return (
     <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:gap-[1vmin] sm:rounded-[1.4vmin] sm:p-[1.6vmin]">
       <div className="flex items-center justify-between gap-3 sm:gap-[1vmin]">
-        <div className="min-w-0 break-words text-base font-bold leading-tight text-foreground sm:text-[max(1rem,2.4vmin)]">
-          {label || order.table_label || "Khách lẻ"}{order.guest_seat ? ` · Ghế ${order.guest_seat}` : ""}
-        </div>
+        {order.client_request_id?.startsWith("assistant:") ? (
+          <ServiceLocation club={order.club_id} order={order.id} status={order.status} />
+        ) : (
+          <div className="min-w-0 break-words text-base font-bold leading-tight text-foreground sm:text-[max(1rem,2.4vmin)]">
+            {label || order.table_label || "Khách lẻ"}{order.guest_seat ? ` · Ghế ${order.guest_seat}` : ""}
+          </div>
+        )}
         <div className={`flex shrink-0 items-center gap-1 text-xs tabular-nums sm:gap-[0.5vmin] sm:text-[max(0.75rem,1.8vmin)] ${ageColor}`}>
           <Clock className="h-4 w-4 sm:h-[1.8vmin] sm:w-[1.8vmin]" /> {mins}′
         </div>

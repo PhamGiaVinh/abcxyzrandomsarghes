@@ -1,3 +1,4 @@
+import { ServiceLocation } from "@/components/fnb/ServiceLocation";
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -123,10 +124,14 @@ function ServeQueue({ clubId, canServe, busyId, onPay }: {
       {orders.map((o) => (
         <Card key={o.id} className="p-4 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="text-base font-semibold truncate">
-              {tableName(o.table_ref) ?? "Bàn"}{o.guest_seat ? ` · Ghế ${o.guest_seat}` : ""}
-              {o.customer_name ? ` · ${o.customer_name}` : ""}
-            </div>
+            {o.client_request_id?.startsWith("assistant:") ? (
+              <ServiceLocation club={o.club_id} order={o.id} status={o.status} />
+            ) : (
+              <div className="text-base font-semibold truncate">
+                {tableName(o.table_ref) ?? "Bàn"}{o.guest_seat ? ` · Ghế ${o.guest_seat}` : ""}
+                {o.customer_name ? ` · ${o.customer_name}` : ""}
+              </div>
+            )}
             <div className="font-mono text-lg font-semibold shrink-0">{formatVND(o.subtotal_vnd)}</div>
           </div>
           <div className="text-sm text-muted-foreground">

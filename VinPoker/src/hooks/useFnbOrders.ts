@@ -10,7 +10,7 @@ export type FnbOrderItem = {
   qty: number; unit_price_snapshot: number; line_status: FnbOrderStatus;
 };
 export type FnbOrder = {
-  id: string; club_id: string; status: FnbOrderStatus; source: string;
+  id: string; club_id: string; client_request_id?: string; status: FnbOrderStatus; source: string;
   table_label: string | null; customer_name: string | null; note: string | null;
   subtotal_vnd: number; cogs_vnd: number;
   created_at: string; paid_at: string | null;

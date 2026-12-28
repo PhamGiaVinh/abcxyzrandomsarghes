@@ -161,6 +161,22 @@ BEGIN
   food_id:=(public.assistant_fnb_quote(club,111,81,ref,10,sent,cart)->>'id')::uuid;
   RESET ROLE;
   IF food_id IS NULL OR (SELECT count(*) FROM public.fnb_orders)<>1 THEN RAISE EXCEPTION 'duplicate'; END IF;
+  SET LOCAL ROLE service_role;
+  result:=public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid);
+  IF (result @> '{"status":"pending","destination":"current","tableNumber":7,"seatNumber":4,"total":40000}') IS NOT TRUE
+  OR public.assistant_fnb_status(club,111,82,(receipt->>'quote')::uuid) IS NOT NULL
+  OR public.assistant_fnb_status(club,111,81,food_id)->>'status' IS DISTINCT FROM 'quoted'
+  THEN RAISE EXCEPTION 'food status'; END IF;
+  SET LOCAL ROLE authenticated;
+  result:=public.assistant_fnb_service_location(club,(receipt->>'order')::uuid);
+  IF result->>'destination' IS DISTINCT FROM 'current' OR result ? 'total' THEN RAISE EXCEPTION 'staff location'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',other_actor::text,true);
+  BEGIN
+    PERFORM public.assistant_fnb_service_location(club,(receipt->>'order')::uuid);
+    RAISE EXCEPTION 'wrong staff'; EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
+  RESET ROLE;
   UPDATE public.fnb_settings SET guest_order_enabled=false;
   IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'guest disabled'; END IF;
   UPDATE public.fnb_settings SET guest_order_enabled=true;
@@ -170,6 +186,13 @@ BEGIN
   IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL OR (SELECT count(*) FROM public.fnb_orders)<>1
   THEN RAISE EXCEPTION 'order after move'; END IF;
   IF public.assistant_fnb_menu(club,111,81,ref,sent) IS NOT NULL THEN RAISE EXCEPTION 'moved guest'; END IF;
+  result:=public.assistant_fnb_service_location(club,(receipt->>'order')::uuid);
+  IF result->>'destination' IS DISTINCT FROM 'review' OR result ?| ARRAY['seatNumber','tableNumber'] THEN RAISE EXCEPTION 'stale staff seat'; END IF;
+  result:=public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid);
+  IF result->>'destination' IS DISTINCT FROM 'review' OR result ? 'seatNumber' THEN RAISE EXCEPTION 'stale player seat'; END IF;
+  UPDATE public.fnb_orders SET status='shipped';
+  result:=public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid);
+  IF result->>'status' IS DISTINCT FROM 'shipped' OR result ? 'destination' THEN RAISE EXCEPTION 'shipped'; END IF;
   UPDATE public.tournament_entries SET seat_id=seat WHERE id=entry;
   UPDATE public.table_sessions SET closed_at=now() WHERE id=session_id;
   IF public.assistant_my_registration(club,rid) IS NOT NULL THEN RAISE EXCEPTION 'owner read personal'; END IF;
@@ -177,6 +200,7 @@ BEGIN
   result:=public.assistant_my_registration(club,rid);
   IF result->>'seat' IS DISTINCT FROM 'review' OR result ? 'seatNumber' THEN RAISE EXCEPTION 'closed session leaked'; END IF;
   PERFORM public.assistant_unlink(club,binding);
+  IF public.assistant_fnb_status(club,111,81,(receipt->>'quote')::uuid) IS NOT NULL THEN RAISE EXCEPTION 'food unlink'; END IF;
   IF public.assistant_linked_registration(club,111,81,binding,rid) IS NOT NULL THEN RAISE EXCEPTION 'stale link'; END IF;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   result := public.get_current_floor_seat_ticket_v1(tour,entry,seat);

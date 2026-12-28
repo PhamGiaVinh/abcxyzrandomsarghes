@@ -203,3 +203,26 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     !text.includes(order) || calls.join() !== "menu,quote,quote,confirm,confirm"
   ) throw Error("confirm");
 });
+import { foodStatus } from "./menu.ts";
+Deno.test("receipt omits stale seats for moved guests and closed orders", () => {
+  const v = {
+    order: crypto.randomUUID(),
+    total: 40000,
+    status: "pending",
+    destination: "current",
+    tableNumber: 7,
+    seatNumber: 4,
+  };
+  for (const code of ["vi", "en", "ko", "ja", "th", "zh-CN"] as const) {
+    if (!foodStatus(v, code).endsWith(" 4")) throw Error("current");
+    for (
+      const patch of [{ destination: "review" }, { status: "shipped" }, {
+        status: "cancelled",
+      }, { status: "expired" }]
+    ) {
+      if (foodStatus({ ...v, ...patch }, code).endsWith(" 4")) {
+        throw Error("old seat");
+      }
+    }
+  }
+});
