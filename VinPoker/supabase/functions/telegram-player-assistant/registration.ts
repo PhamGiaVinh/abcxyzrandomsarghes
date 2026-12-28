@@ -87,6 +87,7 @@ export function bindRegistration(
   enabled: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
   mode: "register" | "reentry" = "register",
+  now: () => number = Date.now,
 ) {
   const reentry = mode === "reentry";
   const pick = reentry ? "vp_repick:" : "vp_pick:",
@@ -132,7 +133,8 @@ export function bindRegistration(
     if (
       !q || typeof q.id !== "string" || !uuid.test(q.id) ||
       typeof q.name !== "string" || !q.name.trim() || q.name.length > 200 ||
-      !Number.isFinite(q.start) || !Number.isFinite(Date.parse(q.expires)) ||
+      !Number.isFinite(q.start) || typeof q.expires !== "string" ||
+      !(Date.parse(q.expires) > now()) ||
       ![q.buyIn, q.rake, q.fee, q.total].every(amount) ||
       BigInt(q.total) <= 0n ||
       BigInt(q.buyIn) + BigInt(q.rake) + BigInt(q.fee) !== BigInt(q.total)
@@ -250,8 +252,8 @@ export function bindRegistration(
         p_request: 2 ** 32 + ctx.update.update_id,
         p_sent: m.date,
       });
-      const answer = preview(quote, c);
       await ctx.answerCallbackQuery().catch(() => undefined);
+      const answer = preview(quote, c);
       await ctx.reply(answer.text, answer.options);
       return;
     }

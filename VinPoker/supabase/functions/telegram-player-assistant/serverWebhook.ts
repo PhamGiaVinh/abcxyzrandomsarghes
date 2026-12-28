@@ -46,6 +46,8 @@ export function createServerWebhook(
     config.clubId,
     config.registrationEnabled ?? (() => false),
     request,
+    "register",
+    config.now,
   );
   bindRegistration(
     config.bot,
@@ -53,6 +55,7 @@ export function createServerWebhook(
     config.reentryEnabled ?? (() => false),
     request,
     "reentry",
+    config.now,
   );
   bindMenu(
     config.bot,

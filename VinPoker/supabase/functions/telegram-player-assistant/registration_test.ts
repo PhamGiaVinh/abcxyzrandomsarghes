@@ -41,9 +41,12 @@ for (const modeName of ["register", "reentry"] as const) {
         },
       };
       const cb = { id: "query", data: button, from, message };
-      let enabled = false, mode = "lost";
+      let enabled = false,
+        mode = "lost",
+        now = Date.parse("2030-01-01T00:59:59Z");
       const seen: string[] = [], edits: string[] = [], calls: string[] = [];
       bot.api.config.use((_prev, method, payload) => {
+        if (method === "answerCallbackQuery" && mode === "delay") now += 1000;
         if (method === "sendMessage") seen.push(JSON.stringify(payload));
         if (method === "editMessageText") edits.push(JSON.stringify(payload));
         return Promise.resolve({ ok: true, result: true }) as never;
@@ -52,6 +55,7 @@ for (const modeName of ["register", "reentry"] as const) {
         bot,
         secret,
         clubId: "A",
+        now: () => now,
         registrationEnabled: () => enabled && modeName === "register",
         reentryEnabled: () => enabled && modeName === "reentry",
       }, (path, init) => {
@@ -62,7 +66,8 @@ for (const modeName of ["register", "reentry"] as const) {
         calls.push(path);
         if (
           path.endsWith(modeName + "_quote") && b.p_tour === tour &&
-          b.p_request === 9 && b.p_sent === 123
+          b.p_request === (mode === "delay" ? 2 ** 32 + 11 : 9) &&
+          b.p_sent === 123
         ) {
           return Promise.resolve(
             Response.json({
@@ -70,9 +75,9 @@ for (const modeName of ["register", "reentry"] as const) {
               name: "Main",
               start: 1893456000,
               expires: "2030-01-01T01:00:00Z",
-              total: "1100000",
+              total: mode === "waiver" ? "1000000" : "1100000",
               buyIn: "1000000",
-              rake: "100000",
+              rake: mode === "waiver" ? "0" : "100000",
               fee: "0",
             }),
           );
@@ -134,6 +139,49 @@ for (const modeName of ["register", "reentry"] as const) {
       enabled = false;
       await send({ callback_query: cb });
       if (Number(calls.length) !== 4) throw Error("disabled");
+      enabled = true;
+      mode = "waiver";
+      await send({ message: msg });
+      const waived = seen.at(-1);
+      if (
+        !waived?.includes("Phí CLB · 0 VND") ||
+        !waived.includes("Tổng · 1,000,000 VND") || !waived.includes(button)
+      ) throw Error("waiver preview");
+      mode = "expired";
+      await send({ callback_query: cb });
+      if (
+        !edits.at(-1)?.includes("báo giá mới") ||
+        edits.at(-1)?.includes("/ticket")
+      ) throw Error("stale fee");
+      mode = "delay";
+      const pick = (modeName === "register" ? "vp_pick:" : "vp_repick:") + tour;
+      const before = seen.length;
+      await send({
+        callback_query: {
+          ...cb,
+          data: pick,
+          message: {
+            ...message,
+            reply_markup: {
+              inline_keyboard: [[{ callback_data: pick, text: "Main" }]],
+            },
+          },
+        },
+      });
+      if (
+        seen.length !== before + 1 || seen.at(-1)?.includes(button) ||
+        !seen.at(-1)?.includes("báo giá mới")
+      ) throw Error("expired during acknowledgement");
+      mode = "expired";
+      for (const delay of [1000, 2000]) {
+        now = Date.parse("2030-01-01T00:59:59Z") + delay;
+        const count = seen.length;
+        await send({ message: msg });
+        if (
+          seen.length !== count + 1 || seen.at(-1)?.includes(button) ||
+          !seen.at(-1)?.includes("báo giá mới")
+        ) throw Error("expired quote actionable");
+      }
     },
   );
 }
