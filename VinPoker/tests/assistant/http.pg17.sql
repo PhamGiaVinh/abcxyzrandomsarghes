@@ -69,3 +69,42 @@ DO $$ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS pending scope, receipt, cancellation, expiry and supersession';
+
+ALTER TABLE public.club_settings ADD COLUMN timezone text;
+\i supabase/migrations/20270129000007_assistant_club_calendar.sql
+INSERT INTO public.club_settings(club_id,timezone) VALUES
+ ('92000000-0000-4000-8000-000000000002','Asia/Ho_Chi_Minh')
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+BEGIN;
+INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,status) VALUES
+ ('93000000-0000-4000-8000-000000000004','92000000-0000-4000-8000-000000000002','Midnight',
+ ((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh',100,'scheduled');
+SET LOCAL ROLE authenticated;
+SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000002','midnight','vi',0,
+ 'schedule',ARRAY['Midnight?'],'Midnight · {{club_start}}',now()+interval '2 days',
+ '93000000-0000-4000-8000-000000000004',((now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date+1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh');
+COMMIT;
+DO $$
+DECLARE b uuid:='92000000-0000-4000-8000-000000000002'; item jsonb;
+BEGIN
+ SELECT a INTO item FROM jsonb_array_elements(public.assistant_read_faq(b)) a WHERE a->>'id'='midnight';
+ IF item->'schedule'->>'dayOffset' IS DISTINCT FROM '1' OR item->>'answer' NOT LIKE '%00:00 Asia/Ho_Chi_Minh'
+ THEN RAISE EXCEPTION 'midnight'; END IF;
+ UPDATE public.club_settings SET timezone='Invalid/Area' WHERE club_id=b;
+ IF jsonb_array_length(public.assistant_read_faq(b))<>1 THEN RAISE EXCEPTION 'invalid zone'; END IF;
+ UPDATE public.club_settings SET timezone='Asia/Ho_Chi_Minh' WHERE club_id=b;
+END $$;
+SELECT 'PASS calendar local midnight and invalid zone';
+
+BEGIN;
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE b uuid:='92000000-0000-4000-8000-000000000002'; job jsonb;
+BEGIN
+ -- A yesterday request for the day after tomorrow no longer matches.
+ PERFORM public.assistant_queue_reply(b,'221:90',77,'vi','[{"id":"midnight","version":1,"dayOffset":2}]',false);
+ job:=public.assistant_claim_reply(b,221);
+ IF job->>'state' IS DISTINCT FROM 'suppressed' THEN RAISE EXCEPTION 'day rollover'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS stale calendar day suppressed';

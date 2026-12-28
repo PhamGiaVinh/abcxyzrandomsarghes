@@ -111,6 +111,21 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       if (!source.ok || await source.json() !== null) {
         throw Error("foreign context");
       }
+      const req = update();
+      const data = await req.json();
+      data.update_id = 2;
+      data.message.text = "Lịch giải ngày mai?";
+      const response = await webhook(
+        new Request(endpoint, {
+          method: "POST",
+          headers: req.headers,
+          body: JSON.stringify(data),
+        }),
+      );
+      if (
+        !response.ok || await worker.dispatchOne() !== "accepted" ||
+        !/^Midnight · [0-9-]+ 00:00 Asia\/Ho_Chi_Minh$/.test(sent.at(-1) ?? "")
+      ) throw Error("calendar");
     } else {
       const req = update();
       const data = await req.json();

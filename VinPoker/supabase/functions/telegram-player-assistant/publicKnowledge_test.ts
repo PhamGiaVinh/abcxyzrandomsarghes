@@ -11,6 +11,12 @@ const schedule: Article = {
   approvedAt: now - 200,
   validFrom: now,
   validUntil: now + 10000,
+  schedule: {
+    id: "main",
+    calendar: true,
+    startTime: "2026-12-28T19:00:00+07:00",
+    dayOffset: 0,
+  },
   questions: ["Lịch giải hôm nay?"],
   answer: "Main Event · Flight 1A · 19:00",
 };
@@ -163,6 +169,8 @@ Deno.test("long multi-intent response keeps only intact articles and offers staf
   const second = {
     ...schedule,
     id: "ride",
+    topic: "transport" as const,
+    schedule: undefined,
     questions: ["Giờ xe?"],
     answer: "y".repeat(2000),
   };

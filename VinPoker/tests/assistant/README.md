@@ -121,3 +121,15 @@ window. A newer queue entry, changed option or cancellation prevents reuse.
 An explicit reply to a different message does not inherit this question.
 Use the complete tournament name. No fuzzy flight selection is attempted.
 The HTTP fixture now checks five delivery receipts and resolves Flight B.
+
+VP-AI-01 calendar adds positions 13-18 per language. These cover local today,
+tomorrow across New Year, sorting with fees excluded, past events, missing
+timezone and nonpublic/foreign articles. The server reads club_settings.timezone
+and uses the club calendar date at midnight, independently of Owner reporting.
+For daily lists publish one schedule FAQ per event per locale containing the
+literal {{club_start}} once, e.g. Main Event - {{club_start}}. The server
+renders the bound start time and zone, then checks the relative day again at
+claim. Static fee FAQs are excluded. The answer shows up to five events and
+offers staff assistance for overflow. The HTTP fixture now reconciles six
+receipts, including local midnight, and separately checks invalid zones and
+rollover suppression. Missing timezone settings disable calendar templates.

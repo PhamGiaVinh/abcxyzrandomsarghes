@@ -2,6 +2,8 @@
 \i supabase/migrations/20270129000003_assistant_reply_outbox.sql
 \i supabase/migrations/20270129000004_assistant_reply_context.sql
 \i supabase/migrations/20270129000005_assistant_clarifications.sql
+\i supabase/migrations/20270129000006_assistant_pending_question.sql
+\i supabase/migrations/20270129000007_assistant_club_calendar.sql
 SET ROLE authenticated;
 SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','hours','vi',2,
  'policy',ARRAY['Hours?'],'16:00',now()+interval '1 day');

@@ -1,3 +1,4 @@
+import { calendarMatches } from "./calendar.ts";
 import { type Clarification, clarificationText } from "./clarification.ts";
 const handoff = {
   vi: "Mình cần lễ tân kiểm tra thêm. Bạn muốn gặp lễ tân không?",
@@ -19,7 +20,12 @@ export type Article = {
   validFrom: number;
   validUntil: number;
   questions: string[];
-  schedule?: { id: string; startTime: string };
+  schedule?: {
+    id: string;
+    startTime: string;
+    calendar?: boolean;
+    dayOffset?: number;
+  };
   answer: string;
 };
 
@@ -114,7 +120,13 @@ export async function answerPublic(input: {
         : {}),
       ...(clarification ? { clarification } : {}),
       text: clarification ? clarificationText(clarification, locale) : render(),
-      sources: included.map(({ id, version }) => ({ id, version })),
+      sources: included.map(({ id, version, schedule, topic }) => ({
+        id,
+        version,
+        ...(topic === "schedule" && schedule?.calendar
+          ? { dayOffset: schedule.dayOffset }
+          : {}),
+      })),
     };
   };
   const key = normalize(input.text, locale);
@@ -122,6 +134,10 @@ export async function answerPublic(input: {
     return reply([], true);
   }
   const rows = eligible(input.articles, input.clubId, locale, input.now);
+  const calendar = calendarMatches(key, locale, rows, input.now);
+  if (calendar !== undefined) {
+    return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
+  }
   const matches = rows.filter((row) =>
     row.questions.some((q) => normalize(q, locale) === key)
   );
@@ -170,7 +186,18 @@ export async function answerPublic(input: {
   if (parts.length > 1) {
     const picked = new Set<Article>();
     let missing = false;
+    let dated = false;
     for (const part of parts) {
+      const events = calendarMatches(part, locale, rows, input.now);
+      if (events !== undefined) {
+        dated = true;
+        if (!events.length) missing = true;
+        for (const event of events) {
+          if (picked.size < 5 || picked.has(event)) picked.add(event);
+          else missing = true;
+        }
+        continue;
+      }
       const hits = rows.filter((row) =>
         row.questions.some((q) => normalize(q, locale) === part)
       );
@@ -178,7 +205,7 @@ export async function answerPublic(input: {
       else if (picked.size < 5 || picked.has(hits[0])) picked.add(hits[0]);
       else missing = true;
     }
-    if (picked.size) return reply([...picked], missing);
+    if (picked.size || dated) return reply([...picked], missing);
   }
   if (!input.select) return reply([], true);
   try {
