@@ -3,7 +3,7 @@ import FoodSales from "./OwnerSupportDayFoodSales";
 import Queue from "./OwnerSupportDayQueue";
 import {Timing,timingSchema} from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
-import Costs from "./OwnerSupportDayCosts";
+import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
 import AnswerReview from "./OwnerSupportDayReview";
 import Inventory from "./OwnerSupportDayInventory";
 import { useState } from "react";
@@ -386,6 +386,7 @@ const schema = z.object({
     q.answers + q.offers + q.clarifications === q.events.length &&
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
   followups: z.record(ids.element,ids.element).optional(),
+  modelCosts: z.unknown().optional(),
   privateCampaigns: z.object({accepted:ids,accounts:ids,responded:ids}).refine(c=>{
     const sent=new Set(c.accepted);
     return sent.size===c.accepted.length && c.responded.length<=c.accounts.length &&
@@ -560,6 +561,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
+          <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts} />
           {report.correctionReason && <p>Lý do điều chỉnh · {({
             late_event: "Dữ liệu đến muộn", reconciliation: "Đối soát", source_fix: "Sửa dữ liệu nguồn",
           })[report.correctionReason]}</p>}

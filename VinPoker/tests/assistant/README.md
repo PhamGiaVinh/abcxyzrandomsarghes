@@ -957,3 +957,9 @@ Deno frozen check localFood.ts and --service-http PASS. Isolated evidence D:/wt/
 - Changed group body rejected at reservation. Approved payload reserved and synthetic group channel receipt recorded inside the reporting period. Only the accepted private attempt appears in revision 1, with one distinct account and one respondent.
 - Two fixture time zones exercise the 06 and 07 local hours, no early or duplicate build. Verified 06–06 boundaries. Reconciled another receipt for the same actor, checked both attempt IDs in revision 2, one account and respondent, unchanged revision 1 and idempotent correction.
 - No actual scheduler clock wait, Telegram send or production access. Shift publication, assignments, orders, time and cost still need reconciliation together in this journey.
+
+### VP-AI-07 — versioned Owner model costs (base ec7f3919e)
+Migration 116 captures per-request reserved and actual USD millionths by club and assigned business day on support report insert. Historical reports without evidence stay unknown. Existing live monthly view remains separate. Roll back capture by dropping only the new trigger and reverting the UI, retaining all versions.
+- --campaign PASS vp-ai-00-etCKCJ. Late settlement of 225 against 350 held appears on correction only, adjacent day and other club excluded. --archived-schema PASS vp-ai-00-OhUVju (111 selected migrations, scheduler activations excluded).
+- Owner TypeScript project passed. 65 Vitest tests passed. Owner UI esbuild + intercepted Chromium at 390/820/1440 passed including historical navigation and overflow, vp-owner-RcW2UW. Evidence roots D:/wt/vp-ai-deno-cache.
+- Synthetic costs and browser RPCs. No per-case attribution from model request IDs alone, live billing, full app build, physical devices or production deployment asserted.

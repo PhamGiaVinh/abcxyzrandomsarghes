@@ -1,5 +1,6 @@
 import {fireEvent,render,screen} from "@testing-library/react";
 import {beforeEach,expect,it,vi} from "vitest";
+import { SnapshotCosts } from "./OwnerSupportDayCosts";
 import OwnerSupportDay from "./OwnerSupportDay";
 const rpc=vi.hoisted(()=>vi.fn());
 vi.mock("@/integrations/supabase/client",()=>({supabase:{rpc}}));
@@ -47,4 +48,17 @@ it("rejects duplicate request attribution",async()=>{
   open();
   await screen.findByRole("alert");
   expect(screen.queryByText(/Từ đầu tháng/)).toBeNull();
+});
+
+it("distinguishes missing, duplicate, unsettled and zero settled charges", () => {
+  const call = {request:crypto.randomUUID(), dept:"owner", model:"test", reserved:"300", actual:null};
+  const base = {currency:"USD", unit:"micros"};
+  const {rerender} = render(<SnapshotCosts value={undefined}/>);
+  expect(screen.getByText(/chưa có dữ liệu xác minh/)).toBeTruthy();
+  rerender(<SnapshotCosts value={{...base,calls:[call,call]}}/>);
+  expect(screen.getByText(/chưa có dữ liệu xác minh/)).toBeTruthy();
+  rerender(<SnapshotCosts value={{...base,calls:[call]}}/>);
+  expect(screen.getByText("Đã đối soát · Chưa có dữ liệu")).toBeTruthy();
+  rerender(<SnapshotCosts value={{...base,calls:[{...call,actual:"0"}]}}/>);
+  expect(screen.getByText("Đã đối soát · 0,000000 USD")).toBeTruthy();
 });

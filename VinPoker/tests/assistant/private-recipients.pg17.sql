@@ -16,6 +16,8 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/migrations/20270129000014_assistant_activity.sql
 \i supabase/migrations/20270129000016_assistant_daily_schedule.sql
 \i supabase/migrations/20270129000018_assistant_owner_delivery.sql
+\i supabase/migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/migrations/20270129000116_assistant_model_cost_snapshot.sql
 \i supabase/migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/migrations/20270129000088_assistant_private_campaign_digest.sql
 BEGIN;
@@ -24,6 +26,7 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000001'; v uuid:='91000000-0000-4000-8000-000000000002';
  post uuid:=current_setting('test.post')::uuid; payload jsonb:=current_setting('test.payload')::jsonb;
  claimed timestamptz:=current_setting('test.claim')::timestamptz;
+ call_id uuid:=gen_random_uuid(); expected_calls jsonb;
  early text; ready text; report_day date; original jsonb; corrected jsonb; request_id uuid:=gen_random_uuid();
  rev uuid; x uuid:=gen_random_uuid(); y uuid:=gen_random_uuid(); preview jsonb; bid uuid; job jsonb; token uuid; due timestamptz; other uuid:=gen_random_uuid(); second_token uuid:=gen_random_uuid(); d date:=current_date-7; lo timestamptz;
 BEGIN
@@ -135,22 +138,33 @@ BEGIN
  VALUES(post,'telegram','sent',lo+interval '30 minutes','TEST-GROUP-1');
  UPDATE public.assistant_private_recipients SET finished_at=lo WHERE attempt=token;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 hour' WHERE attempt=token;
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,started_at)
+ VALUES(call_id,a,'concierge','local-test',report_day,350,lo),
+ (gen_random_uuid(),a,'concierge','local-test',report_day-1,999,lo-interval '1 second'),
+ (gen_random_uuid(),'92000000-0000-4000-8000-000000000002','staff','other',report_day,999,lo);
+ expected_calls:=jsonb_build_array(jsonb_build_object('request',call_id,'dept','concierge','model','local-test',
+  'reserved','350','actual',NULL));
  IF public.assistant_run_daily()<>1 THEN RAISE EXCEPTION 'missing scheduled report'; END IF;
  IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'duplicate scheduled report'; END IF;
  SET LOCAL ROLE authenticated;
  original:=public.assistant_support_version(a,report_day,1);
+ IF original#>'{modelCosts,calls}' IS DISTINCT FROM expected_calls THEN RAISE EXCEPTION 'pending cost scope'; END IF;
  IF original->'privateCampaigns' IS DISTINCT FROM jsonb_build_object('accepted',jsonb_build_array(token),
   'accounts',jsonb_build_array(token),'responded',jsonb_build_array(token))
  OR (original->>'start')::timestamptz IS DISTINCT FROM lo
  OR (original->>'endExclusive')::timestamptz IS DISTINCT FROM lo+interval '24 hours'
  THEN RAISE EXCEPTION 'scheduled cohort mismatch'; END IF;
  RESET ROLE;
+ SET LOCAL ROLE service_role;
+ IF NOT public.assistant_settle_model(a,call_id,225) THEN RAISE EXCEPTION 'late cost'; END IF;
+ RESET ROLE;
  -- Reconcile a late receipt from a second send to the same linked person.
  UPDATE public.assistant_private_recipients SET finished_at=lo+interval '2 hours' WHERE attempt=second_token;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '3 hours' WHERE attempt=second_token;
  SET LOCAL ROLE authenticated;
  corrected:=public.assistant_correct_support_day(a,report_day,1,request_id,'reconciliation');
- IF corrected#>'{privateCampaigns,accepted}' IS DISTINCT FROM
+ IF corrected#>'{modelCosts,calls}' IS DISTINCT FROM jsonb_set(expected_calls,'{0,actual}',to_jsonb('225'::text))
+ OR corrected#>'{privateCampaigns,accepted}' IS DISTINCT FROM
     (SELECT jsonb_agg(k ORDER BY k) FROM unnest(ARRAY[token,second_token]) k)
  OR corrected#>'{privateCampaigns,accounts}' IS DISTINCT FROM jsonb_build_array(token)
  OR corrected#>'{privateCampaigns,responded}' IS DISTINCT FROM jsonb_build_array(token)
@@ -160,5 +174,5 @@ BEGIN
  THEN RAISE EXCEPTION 'campaign correction mismatch'; END IF;
 END $$;
 ROLLBACK;
-SELECT 'PASS 06/07 daily gate, group excluded, accepted receipts, unique account, immutable revision and replay';
+SELECT 'PASS 06/07 daily gate, late cost settlement, group excluded, accepted receipts, unique account, immutable revision and replay';
 SELECT 'PASS private audience, second approval, withdrawal before claim, receipt replay, failed and unknown';
