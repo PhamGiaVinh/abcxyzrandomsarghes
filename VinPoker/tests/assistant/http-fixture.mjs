@@ -186,7 +186,7 @@ export async function httpFixture(
       const receipt = sql(
         "SELECT bot,state,message_id FROM public.assistant_owner_deliveries;",
       ).trim();
-      if (bookingReport && sql("SELECT revision FROM public.assistant_owner_deliveries;").trim() !== "2") {
+      if (bookingReport && sql("SELECT revision FROM public.assistant_owner_deliveries;").trim() !== "3") {
         throw Error("wrong booking revision");
       }
       if (receipt !== "117|accepted|42") throw Error("owner receipt mismatch");

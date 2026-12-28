@@ -65,7 +65,8 @@ if (
 if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   if (
-    !digest.includes("Bản 2") ||
+    !digest.includes("Bản 3") ||
+    !digest.includes("Đóng do đổi liên kết: 1") ||
     !digest.includes("Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 1") ||
     !digest.includes("Đơn cần kiểm tra khi xác nhận: 1") ||
     !digest.includes("F&B · Bot tạo 3 đơn · Đã thu 2 · Đã giao 1 · Đã hủy 1") ||

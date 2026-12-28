@@ -163,6 +163,7 @@ const schema = z.object({
   assigned: count,
   opened: count,
   closed: count,
+  closedForRelink: ids.optional(),
   uncertainStaff: count,
   backlog: count,
   oldestWaitingSeconds: count.nullable(),
@@ -174,6 +175,10 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.closedForRelink || (
+    new Set(r.closedForRelink).size === r.closedForRelink.length &&
+    r.closedForRelink.every((id) => r.sources.closed.includes(id))
+  )) &&
   r.backlog === r.waiting + r.assigned &&
   (r.waiting === 0) === (r.oldestWaitingSeconds === null) &&
   keys.every((k) =>
@@ -290,6 +295,22 @@ function Snapshot({ club, day }: { club: string; day: string }) {
               </ul>
             </details>
           ))}
+          {report.closedForRelink ? (
+            <details className="border-t border-white/10">
+              <summary className="cursor-pointer py-3">
+                <strong className="float-right tabular-nums">
+                  {report.closedForRelink.length}
+                </strong>
+                Trong đó, đóng do đổi liên kết
+              </summary>
+              <ul className="max-h-44 overflow-auto break-all text-xs">
+                {report.closedForRelink.map((id) => (
+                  <li key={id} className="py-1 font-mono">{id}</li>
+                ))}
+              </ul>
+            </details>
+          ) : <p>Chưa có dữ liệu đóng do đổi liên kết</p>}
+          <p className="text-xs">Số phiếu đóng không thể hiện số yêu cầu khách xác nhận đã giải quyết.</p>
           <h3 className="pt-3 font-semibold">Đặt dịch vụ qua bot</h3>
           {report.bookings
             ? <BookingSummary value={report.bookings} />

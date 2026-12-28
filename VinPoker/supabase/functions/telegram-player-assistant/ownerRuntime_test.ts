@@ -108,6 +108,7 @@ Deno.test("owner report gates private commands and records mismatched receipt as
       !sends[1].includes("date=2026-12-01") ||
       !sends[1].includes("1 đơn · 2 đêm · Chuyến xe: 3") ||
       !sends[1].includes("khi xác nhận: 4") ||
+      !sends[1].includes("Đóng do đổi liên kết: Chưa có dữ liệu") ||
       sends[1].includes("null")
     ) throw Error("digest");
   }

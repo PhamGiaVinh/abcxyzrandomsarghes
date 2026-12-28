@@ -98,6 +98,8 @@ export function createOwnerRuntime(
         "CSAT: " +
         (typeof job.csat === "number" ? job.csat + "/5" : "Chưa có điểm"),
         "Phiếu mở: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
+        "Đóng do đổi liên kết: " + (job.closedForRelink == null
+          ? "Chưa có dữ liệu" : count(job.closedForRelink)),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),

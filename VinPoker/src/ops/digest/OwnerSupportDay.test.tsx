@@ -57,6 +57,7 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
   rpc.mockResolvedValueOnce({ data });
   load();
   await screen.findByText("1 giờ 1 phút");
+  expect(screen.getByText("Chưa có dữ liệu đóng do đổi liên kết")).toBeTruthy();
   expect(screen.getByText("Chưa có điểm hài lòng")).toBeTruthy();
   expect(rpc).toHaveBeenCalledWith("assistant_owner_support", {
     p_club: "a",
@@ -81,6 +82,7 @@ it("ignores delayed results and rejects inconsistent totals or unavailable repor
       {
         data: { ...data, registrations: { ...data.registrations, bot: [id] } },
       },
+      { data: { ...data, closedForRelink: [id] } },
       { data: { ...data, bookings: { rooms: { [id]: 2 }, rides: [id], review: [], journeys: { [id]: id } } } },
       { data: { ...data, food: { created: [], paid: [id], shipped: [], cancelled: [] } } },
       { data: { ...data, waiting: 0 } },
@@ -137,4 +139,16 @@ it("links one bot order to both paid and cancelled milestones", async () => {
   await screen.findByText("Đơn F&B do bot tạo");
   expect(screen.getAllByText(foodId)).toHaveLength(3);
   expect(screen.getByText("Đã giao món").textContent).toContain("0");
+});
+it("traces a relink closure without changing customer feedback", async () => {
+  const ticket = "22222222-2222-4222-8222-222222222222";
+  render(panel());
+  rpc.mockResolvedValueOnce({data: {...data, closed: 1,
+    sources: {...data.sources, closed: [ticket]}, closedForRelink: [ticket],
+  }});
+  load();
+  const row = await screen.findByText("Trong đó, đóng do đổi liên kết");
+  expect(row.textContent).toContain("1");
+  expect(screen.getAllByText(ticket)).toHaveLength(2);
+  expect(screen.getByText(/Đã giải quyết · 0/)).toBeTruthy();
 });

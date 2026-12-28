@@ -429,3 +429,12 @@ Fresh consent on a different binding now closes the previous journey ticket
 with closed_for_relink, without inventing a staff action. The existing digest
 counts closures, including these, so do not use that count as resolved cases.
 In-flight staff sends require retrying consent after delivery settles. No live UAT.
+
+VP-AI-05 / Owner reporting, migration 20270129000041 from a15c71b00.
+--booking-owner-http now creates synthetic revision 3. PG17/PostgREST and
+intercepted grammY evidence D:/wt/vp-ai-deno-cache/vp-ai-00-4L2Oc6.
+Authenticated web RPC and Telegram claim agree on one relink closure.
+Prior revision 2 unchanged, newly generated empty day returns [], feedback
+unchanged. Earlier DSpGoz stopped on obsolete revision 2 receipt expectation.
+OwnerSupportDay.test.tsx 6 passed, ownerRuntime_test.ts 1 passed,
+tsconfig.assistant-owner.json --noEmit passed. No device or live delivery UAT.
