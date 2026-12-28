@@ -156,6 +156,8 @@ try {
   } else if (process.argv[2] === "--schedule") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql
 \i tests/assistant/schedule.pg17.sql`));
+  } else if (process.argv[2] === "--cost") {
+    console.log(sql(String.raw`\i tests/assistant/cost.pg17.sql`));
   } else if (process.argv[2] === "--owner") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql`));
   } else if (process.argv[2] === "--crm") {

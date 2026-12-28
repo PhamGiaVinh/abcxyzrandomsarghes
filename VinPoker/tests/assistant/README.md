@@ -634,3 +634,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 ### VP-AI-07 / human source verdict (base 11fd006cd)
 - Migration 20270129000070, isolated PG17 --owner exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-OSPBHi. Owner reads original revision, decision retry, conflicting decision refused, offer and staff denied, unchanged daily report.
 - OwnerSupportDay.test.tsx 11 passed after scoping source-list assertion to exclude new dropdown. Lost response recovered via read. tsconfig.assistant-owner.json --noEmit exit 0. Synthetic DB and mock transport only. Verdict covers content of cited sources per answer. No original customer question stored or relevance score inferred. No production apply.
+
+### VP-AI-07 / model cost controls (base 6a212ad89)
+- Migrations 20270129000071/72. PG17 isolated --cost exit 0 D:/wt/vp-ai-deno-cache/vp-ai-00-3zGqJk. Synthetic integer USD millionths. Tested missing and stale caps, department and club ceilings, scope, duplicate reservation, unknown spend vs zero, immutable settlement, excess cost capture and request IDs.
+- Monthly caps recur, changes effective immediately. Business day starts 06:00 club time. Actual fees may exceed estimates and then block further spend. Unknown fees retain reservation for the original month. Live report through selected date uses current settlement state. No provider connection, UI, live billing, parallel load or provider reconciliation verified.
