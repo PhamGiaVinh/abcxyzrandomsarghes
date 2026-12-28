@@ -1,5 +1,6 @@
 \i supabase/migrations/20270129000025_assistant_journey.sql
 \i supabase/migrations/20270129000034_assistant_bundle.sql
+\i supabase/migrations/20270129000035_assistant_bundle_selection.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -18,7 +19,12 @@ BEGIN
  jid:=(public.assistant_journey_quote(a,111,81,2,sent,ARRAY[slot1,slot2])->>'id')::uuid;
  IF public.assistant_bundle_preview(a,111,82,jid,rid,NULL) IS NOT NULL OR
  public.assistant_bundle_confirm(a,111,81,jid) IS NOT NULL THEN RAISE EXCEPTION 'scope or early write'; END IF;
- preview:=public.assistant_bundle_preview(a,111,81,jid,rid,NULL);
+ IF public.assistant_bundle_select(a,111,81,sent,'register+food') IS NOT NULL
+ OR public.assistant_bundle_select(a,111,81,sent-500,'register') IS NOT NULL
+ OR public.assistant_bundle_select(a,111,81,sent,'reentry') IS NOT NULL THEN RAISE EXCEPTION 'wrong selection'; END IF;
+ preview:=public.assistant_bundle_select(a,111,81,sent,'register');
+ IF public.assistant_bundle_status(a,111,81,jid)->'preview' IS DISTINCT FROM preview
+ OR public.assistant_bundle_status(a,111,82,jid) IS NOT NULL THEN RAISE EXCEPTION 'preview read'; END IF;
  IF preview#>>'{registration,total}' IS DISTINCT FROM '1100000' OR preview#>>'{services,total}' IS DISTINCT FROM '580'
  OR preview IS DISTINCT FROM public.assistant_bundle_preview(a,111,81,jid,rid,NULL)
  OR public.assistant_bundle_confirm(a,111,82,jid) IS NOT NULL THEN RAISE EXCEPTION 'preview'; END IF;
@@ -27,6 +33,7 @@ BEGIN
  UPDATE public.assistant_inventory SET capacity=0 WHERE id=slot1;
  SET LOCAL ROLE service_role;
  res:=public.assistant_bundle_confirm(a,111,81,jid);
+ IF public.assistant_bundle_status(a,111,81,jid)->'result' IS DISTINCT FROM res THEN RAISE EXCEPTION 'receipt read'; END IF;
  IF res->>'status' IS DISTINCT FROM 'PARTIALLY_CONFIRMED' OR res#>>'{registration,status}' IS DISTINCT FROM 'pending'
  OR res#>>'{services,confirmed_total}' IS DISTINCT FROM '500'
  OR res IS DISTINCT FROM public.assistant_bundle_confirm(a,111,81,jid) THEN RAISE EXCEPTION 'partial booking %',res; END IF;

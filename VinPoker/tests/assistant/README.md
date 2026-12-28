@@ -362,3 +362,16 @@ ride. After the ride sold out, the room and pending registration survived,
 replay kept one of each, revocation prevented access. Bundle status means
 request creation only. Still need customer bundle controls, reentry and
 food bundle tests, support resolution, real F&B catalog and UAT.
+
+### VP-AI-05 / private combined confirmation
+Base b8632e01d + migration 35. Enable bundleEnabled and journeyEnabled
+plus each component's gate in a private test runtime. Obtain unconfirmed
+/book and registration or menu quotes, then /bundle register, reentry,
+food, register+food or reentry+food. /bundle UUID reads saved status.
+PG17 LocalAppData/Temp/vp-ai-00-xtXX8a verified scoped selection and
+partial replay. --food-http vp-ai-00-h0uDEF ran PostgREST combined
+room (seeded quote) + cash meal confirmation, recovery, one reserved unit
+and separate order from preceding standalone test. Deno 11 cases including
+simulated reentry + food, altered preview, flag change and response loss.
+Intercepted Telegram, synthetic guest writer. No live provider, combined
+Cashier reentry runtime proof, production activation or device UAT.

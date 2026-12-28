@@ -1,3 +1,4 @@
+import { bindBundle } from "./bundle.ts";
 import { bindMenu } from "./menu.ts";
 import { bindBooking } from "./booking.ts";
 import { bindJourney } from "./journey.ts";
@@ -27,6 +28,7 @@ export function createServerWebhook(
       reentryEnabled?: () => boolean;
       foodOrdersEnabled?: () => boolean;
       menuEnabled?: () => boolean;
+      bundleEnabled?: () => boolean;
       journeyEnabled?: () => boolean;
     },
   request: (path: string, init: RequestInit) => Promise<Response>,
@@ -51,6 +53,7 @@ export function createServerWebhook(
     config.foodOrdersEnabled ?? (() => false),
     request,
   );
+  bindBundle(config.bot, config.clubId, config, request);
   bindBooking(
     config.bot,
     config.clubId,

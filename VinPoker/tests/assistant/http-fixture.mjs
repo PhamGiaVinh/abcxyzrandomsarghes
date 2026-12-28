@@ -120,9 +120,11 @@ export async function httpFixture(
       if(!/^[a-f0-9-]{36}$/.test(id))throw Error("food quote");
       const row=sql("SELECT q.id, o.subtotal_vnd, o.guest_seat, o.status FROM public.assistant_fnb_quotes q JOIN public.fnb_orders o ON o.id=q.order_id;").trim();
       if(row!==id+"|40000|4|pending")throw Error("receipt mismatch");
+      const journeyId=check(food,"--bundle");
+      if(sql("SELECT b.journey,b.result->>'status',i.reserved FROM public.assistant_bundles b CROSS JOIN public.assistant_inventory i;").trim()!==journeyId+"|CONFIRMED|1") throw Error("bundle state");
       sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL;");
       check("--closed",id);
-      if(sql("SELECT count(*) FROM public.fnb_orders;").trim()!=="1")throw Error("duplicate");
+      if(sql("SELECT count(*) FROM public.fnb_orders;").trim()!=="2")throw Error("duplicate");
       console.log("PASS food quote, concurrent confirmation, private recovery after restart and closed session");
       return;
     }

@@ -1,0 +1,326 @@
+import type { Bot } from "grammy";
+import { language } from "./publicKnowledge.ts";
+import { copy, preview } from "./booking.ts";
+import { receipt } from "./journey.ts";
+
+const words = {
+  vi: [
+    "Tạo một báo giá /book và một báo giá cho mỗi dịch vụ muốn ghép. Chưa xác nhận riêng. Nếu có nhiều báo giá, chờ báo giá cũ hết hạn.",
+    "Xác nhận cả hành trình",
+    "Chưa xác minh được. Kiểm tra lại hoặc liên hệ nhân viên trước khi đặt lại.",
+    "Cần nhân viên kiểm tra",
+    "Đã tạo yêu cầu, chưa xác minh thanh toán",
+    "Hết hạn",
+    "Đăng ký mới",
+    "Tiền mặt",
+  ],
+  en: [
+    "Prepare one /book quote and one per extra service. Do not confirm separately. Wait for old quotes to expire.",
+    "Confirm all",
+    "Unverified. Check with staff before rebooking.",
+    "Staff review needed",
+    "Request created, payment unverified",
+    "Expired",
+    "First entry",
+    "Cash",
+  ],
+  ja: [
+    "/book と各サービスの見積を一つずつ作成。個別に確定せず、古い見積の期限切れをお待ちください。",
+    "一括確定",
+    "再予約前にスタッフに確認してください。",
+    "要確認",
+    "申込済み・支払い未確認",
+    "期限切れ",
+    "初回登録",
+    "現金",
+  ],
+  ko: [
+    "/book 및 서비스별 견적을 하나씩 만드세요. 개별 확정하지 말고 기존 견적 만료를 기다리세요.",
+    "일괄 확정",
+    "다시 예약하기 전 직원에게 확인하세요.",
+    "직원 확인 필요",
+    "신청 완료, 결제 미확인",
+    "만료",
+    "첫 등록",
+    "현금",
+  ],
+  th: [
+    "สร้างราคา /book และบริการละหนึ่งรายการ อย่ายืนยันแยก รอราคาเก่าหมดอายุ",
+    "ยืนยันทั้งหมด",
+    "สอบถามพนักงานก่อนจองซ้ำ",
+    "ให้พนักงานตรวจสอบ",
+    "สร้างคำขอแล้ว ยังไม่ยืนยันการชำระเงิน",
+    "หมดอายุ",
+    "ลงทะเบียนครั้งแรก",
+    "เงินสด",
+  ],
+  "zh-CN": [
+    "请先获取一份 /book 报价和各项服务的单份报价。不要单独确认，请等待旧报价过期。",
+    "确认全部",
+    "再次预订前请咨询员工。",
+    "需要员工核实",
+    "已申请，付款未核实",
+    "已过期",
+    "首次报名",
+    "现金",
+  ],
+};
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+type Flags = Partial<
+  Record<
+    | "bundleEnabled"
+    | "journeyEnabled"
+    | "registrationEnabled"
+    | "reentryEnabled"
+    | "menuEnabled"
+    | "foodOrdersEnabled",
+    () => boolean
+  >
+>;
+type Offer = {
+  id: string;
+  expires: string;
+  services: { orders: { slots: { id: string }[] }[]; total: number };
+  registration?: {
+    id: string;
+    reentry: boolean;
+    name: string;
+    start: number;
+    total: string;
+  };
+  food?: {
+    id: string;
+    tableNumber: number;
+    seatNumber: number;
+    currency: string;
+    method: string;
+    total: number;
+    lines: { name: string; qty: number; price: number }[];
+  };
+};
+const available = (f: Flags) =>
+  f.bundleEnabled?.() === true && f.journeyEnabled?.() === true;
+function allowed(v: Offer, f: Flags) {
+  const r = v?.registration;
+  return available(f) && !!(r || v?.food) &&
+    (!r ||
+      (r.reentry ? f.reentryEnabled?.() : f.registrationEnabled?.()) ===
+        true) &&
+    (!v.food || f.menuEnabled?.() === true && f.foodOrdersEnabled?.() === true);
+}
+const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
+const name = (s: string) =>
+  typeof s === "string" && s.trim() && s.length <= 200 && !/[\r\n]/.test(s);
+export function summary(v: Offer, code: string) {
+  const locale = language(code), w = words[locale], s = v.services;
+  const ids = s.orders.flatMap((o) => o.slots.map((x) => x.id));
+  if (!ids.every((id) => uuid.test(id)) || ids.length > 32) {
+    throw Error("slots");
+  }
+  const base = preview(
+    { ...s, id: v.id, expires: v.expires },
+    ids,
+    copy[locale],
+  );
+  const lines = [base.text.split("\nΣ ")[0]];
+  let total = BigInt(s.total);
+  const r = v.registration;
+  if (r) {
+    if (
+      !uuid.test(r.id) || typeof r.reentry !== "boolean" || !name(r.name) ||
+      !positive(Math.floor(r.start)) || !/^\d{1,19}$/.test(r.total) ||
+      BigInt(r.total) <= 0n
+    ) throw Error("registration");
+    lines.push(
+      (r.reentry ? "Re-entry" : w[6]) + " · " + r.name + " · " +
+        BigInt(r.total).toLocaleString("en-US") + " VND",
+      new Date(r.start * 1000).toISOString(),
+    );
+    total += BigInt(r.total);
+  }
+  const food = v.food;
+  if (food) {
+    if (
+      !uuid.test(food.id) || food.method !== "cash" ||
+      food.currency !== "VND" || !positive(food.tableNumber) ||
+      !positive(food.seatNumber) || !food.lines.length
+    ) throw Error("food");
+    lines.push(
+      "F&B · " + w[7] + " · 🪑 " + food.tableNumber + " / " + food.seatNumber,
+    );
+    let amount = 0;
+    for (const l of food.lines) {
+      if (
+        !name(l.name) || !positive(l.qty) || !Number.isSafeInteger(l.price) ||
+        l.price < 0
+      ) throw Error("line");
+      amount += l.qty * l.price;
+      lines.push(
+        l.qty + " × " + l.name + " · " + l.price.toLocaleString("en-US") +
+          " VND",
+      );
+    }
+    if (!Number.isSafeInteger(amount) || amount !== food.total) {
+      throw Error("amount");
+    }
+    total += BigInt(amount);
+  }
+  lines.push(
+    "Σ " + total.toLocaleString("en-US") + " VND",
+    copy[locale][2],
+    "⏳ " + v.expires,
+    "/bundle " + v.id,
+  );
+  const text = lines.join("\n");
+  if (text.length > 4000) throw Error("too long");
+  return text;
+}
+type Outcome = {
+  id: string;
+  status: string;
+  services?: { status: string };
+  registration?: { status: string; reference: string; total: string };
+  food?: { status?: string; quote: string; order: string; total: number };
+};
+function resultText(v: Offer, result: Outcome, code: string) {
+  const w = words[language(code)];
+  if (result?.id !== v.id) throw Error("id");
+  if (result.status === "EXPIRED") return w[5];
+  const lines = receipt(result.services, v.id, code);
+  if (lines.length < 2 && result.services?.status !== "EXPIRED") {
+    throw Error("services");
+  }
+  if (v.registration) {
+    const r = result.registration;
+    if (r?.status === "NEEDS_REVIEW") lines.push("🏆 " + w[3]);
+    else if (
+      r &&
+      (v.registration.reentry ? /^REENTRY-[A-Z0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/)
+        .test(r.reference) &&
+      r.total === v.registration.total
+    ) lines.push("🏆 " + w[4], "/ticket " + r.reference);
+    else throw Error("registration");
+  }
+  if (v.food) {
+    const f = result.food;
+    if (f?.status === "NEEDS_REVIEW") lines.push("F&B · " + w[3]);
+    else if (
+      f?.quote === v.food.id && uuid.test(f.order) && f.total === v.food.total
+    ) lines.push("F&B · " + w[4], "/food " + f.quote);
+    else throw Error("food");
+  }
+  return lines.join("\n");
+}
+export function bindBundle(
+  bot: Bot,
+  club: string,
+  flags: Flags,
+  request: (path: string, init: RequestInit) => Promise<Response>,
+) {
+  async function rpc(op: string, chat: number, args: object) {
+    if (!available(flags)) throw Error("disabled");
+    const r = await request("/rest/v1/rpc/assistant_bundle_" + op, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        p_club: club,
+        p_bot: bot.botInfo.id,
+        p_chat: chat,
+        ...args,
+      }),
+    });
+    if (!r.ok) throw Error("unavailable");
+    return r.json();
+  }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message, [cmd, arg, ...extra] = m.text.trim().split(/\s+/);
+    if (cmd.toLowerCase() !== "/bundle") return next();
+    if (
+      !available(flags) || m.chat.type !== "private" ||
+      m.from.id !== m.chat.id || m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
+    ) return;
+    const code = m.from.language_code || "vi", w = words[language(code)];
+    const help = w[0] +
+      "\n/bundle register\n/bundle reentry\n/bundle food\n/bundle register+food\n/bundle reentry+food";
+    let text = help, button = "";
+    try {
+      if (!extra.length && uuid.test(arg)) {
+        const state = await rpc("status", m.chat.id, { p_journey: arg });
+        if (!state || state.preview?.id !== arg) throw Error();
+        text = state.result
+          ? resultText(state.preview, state.result, code)
+          : summary(state.preview, code);
+      } else if (
+        !extra.length &&
+        /^(register|reentry|food|register\+food|reentry\+food)$/.test(arg)
+      ) {
+        if (
+          (arg.startsWith("register") &&
+            flags.registrationEnabled?.() !== true) ||
+          (arg.startsWith("reentry") && flags.reentryEnabled?.() !== true) ||
+          (arg.includes("food") &&
+            (flags.foodOrdersEnabled?.() !== true ||
+              flags.menuEnabled?.() !== true))
+        ) throw Error();
+        const offer = await rpc("select", m.chat.id, {
+          p_kind: arg,
+          p_sent: m.date,
+        });
+        if (
+          offer && allowed(offer, flags) &&
+          Boolean(offer.food) === arg.includes("food") &&
+          Boolean(offer.registration) === (arg !== "food") &&
+          Boolean(offer.registration?.reentry) === arg.startsWith("reentry")
+        ) {
+          text = summary(offer, code);
+          button = "bundle:" + offer.id;
+        }
+      }
+    } catch {
+      text = w[2];
+    }
+    await ctx.reply(text, {
+      protect_content: true,
+      reply_markup: button
+        ? { inline_keyboard: [[{ text: w[1], callback_data: button }]] }
+        : undefined,
+    });
+  });
+  bot.on("callback_query:data", async (ctx, next) => {
+    const q = ctx.callbackQuery, m = q.message;
+    if (!q.data.startsWith("bundle:")) return next();
+    const id = q.data.slice(7);
+    if (
+      !available(flags) || !uuid.test(id) || !m || m.chat.type !== "private" ||
+      m.chat.id !== q.from.id || q.from.is_bot !== false ||
+      m.from?.id !== bot.botInfo.id ||
+      !m.reply_markup?.inline_keyboard.flat().some((b) =>
+        "callback_data" in b && b.callback_data === q.data
+      )
+    ) return;
+    await ctx.answerCallbackQuery().catch(() => undefined);
+    const code = q.from.language_code || "vi", args = { p_journey: id };
+    let text;
+    try {
+      const state = await rpc("status", m.chat.id, args);
+      if (state?.preview?.id !== id || !allowed(state.preview, flags)) {
+        throw Error();
+      }
+      if (!state.result && summary(state.preview, code) !== m.text) {
+        throw Error();
+      }
+      const outcome = state.result ?? await rpc("confirm", m.chat.id, args);
+      text = resultText(state.preview, outcome, code);
+    } catch {
+      await ctx.reply(words[language(code)][2] + "\n/bundle " + id, {
+        protect_content: true,
+      });
+      return;
+    }
+    await ctx.editMessageText(text + "\n/bundle " + id, {
+      reply_markup: { inline_keyboard: [] },
+    });
+  });
+}

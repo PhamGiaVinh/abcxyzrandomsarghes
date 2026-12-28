@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 import { receipt } from "./journey.ts";
-const copy = {
+export const copy = {
   vi: [
     "Chọn từng đêm phòng hoặc chuyến xe",
     "Xem giá",
@@ -66,7 +66,7 @@ function line(kind: string, label: string, start: number, price: number) {
   return (kind === "room" ? "🏨 " : "🚐 ") + label + " · " + time(start) +
     " · " + price.toLocaleString("en-US") + " VND";
 }
-function preview(v: Record<string, unknown>, selected: string[], c: string[]) {
+export function preview(v: Record<string, unknown>, selected: string[], c: string[]) {
   if (
     !v || typeof v.id !== "string" || !uuid.test(v.id) ||
     v.status !== "AWAITING_CONFIRMATION" || v.currency !== "VND" ||

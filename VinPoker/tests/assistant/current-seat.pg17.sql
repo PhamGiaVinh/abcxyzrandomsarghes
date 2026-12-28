@@ -209,6 +209,14 @@ BEGIN
 END $$;
 \if :{?food_http}
 COMMIT;
+\i supabase/migrations/20270129000021_assistant_registration_quotes.sql
+\i supabase/migrations/20270129000025_assistant_journey.sql
+\i supabase/migrations/20270129000034_assistant_bundle.sql
+\i supabase/migrations/20270129000035_assistant_bundle_selection.sql
+INSERT INTO public.assistant_inventory(club_id,resource,kind,label,starts_at,capacity,price)
+VALUES('92000000-0000-4000-8000-000000000001',gen_random_uuid(),'room','Twin',now()+interval '1 day',1,500);
+SELECT public.assistant_journey_quote(club_id,111,81,99,floor(extract(epoch FROM statement_timestamp()))::bigint,ARRAY[id]) IS NOT NULL
+FROM public.assistant_inventory;
 \else
 ROLLBACK;
 SELECT 'Verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';

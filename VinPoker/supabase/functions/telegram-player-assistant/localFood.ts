@@ -33,6 +33,8 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
+  bundleEnabled: () => true,
+  journeyEnabled: () => true,
   menuEnabled: () => true,
   foodOrdersEnabled: () => true,
 });
@@ -63,6 +65,7 @@ if (!closed) {
   if (!text.includes("Tea") || !text.includes("Ghế 4") || rows.length !== 2) {
     throw Error("menu");
   }
+  const joint = Deno.args[1] === "--bundle";
   function click(i: number, j: number) {
     return {
       callback_query: {
@@ -71,7 +74,8 @@ if (!closed) {
         data: rows[i][j].callback_data,
         message: {
           ...message,
-          message_id: 10,
+          message_id: joint ? 21 : 10,
+          text,
           from: { id: 111, is_bot: true },
           reply_markup: { inline_keyboard: rows },
         },
@@ -85,6 +89,27 @@ if (!closed) {
   quote = confirm.callback_query.data.slice("food_ok:".length);
   if (!text.includes("40,000 VND") || !text.includes("/food " + quote)) {
     throw Error("quote");
+  }
+  if (joint) {
+    await send(30, {
+      message: { ...message, message_id: 22, text: "/bundle food" },
+    });
+    if (!text.includes("40,500 VND") || !text.includes("Twin")) {
+      throw Error("missing bundle");
+    }
+    const accept = click(0, 0), id = accept.callback_query.data.slice(7);
+    await send(31, accept);
+    if (!text.includes("/food " + quote) || !text.includes("Twin")) {
+      throw Error("bundle acknowledgment");
+    }
+    await send(32, {
+      message: { ...message, message_id: 24, text: "/bundle " + id },
+    });
+    if (!text.includes("/food " + quote) || !text.includes("Twin")) {
+      throw Error("bundle recovery");
+    }
+    console.log(id);
+    Deno.exit(0);
   }
   const fetchReal = globalThis.fetch;
   let dropped = 0;
