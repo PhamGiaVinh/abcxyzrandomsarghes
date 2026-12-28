@@ -77,9 +77,9 @@ COMMIT;
     console.log(sql(String.raw`\i tests/assistant/journey-help.pg17.sql`));
   } else if (process.argv[2] === "--food-native") {
     console.log(sql(String.raw`\i tests/assistant/food-native.pg17.sql`));
-    const { raceFood, ordinaryFoodWithoutAssistant } = await import("./food-race.mjs");
+    const { raceFood, operationsWithoutAssistant } = await import("./food-race.mjs");
     await raceFood({ sql, port, env, password });
-    await ordinaryFoodWithoutAssistant({ sql, port, env, password });
+    await operationsWithoutAssistant({ sql, port, env, password });
   } else if (process.argv[2] === "--booking-owner-http") {
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

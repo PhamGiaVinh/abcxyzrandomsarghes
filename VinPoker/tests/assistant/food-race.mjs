@@ -79,7 +79,7 @@ export async function raceFood(context) {
 
 // Hold exclusive locks on assistant data in a separate connection. A normal
 // cashier transaction must complete before the locks are released.
-export async function ordinaryFoodWithoutAssistant({ sql, port, env, password }) {
+export async function operationsWithoutAssistant({ sql, port, env, password }) {
   const { spawn } = await import("node:child_process");
   const { once } = await import("node:events");
   const locker = spawn("psql", ["-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1",
@@ -89,21 +89,28 @@ export async function ordinaryFoodWithoutAssistant({ sql, port, env, password })
   const done = once(locker, "close");
   try {
     const ready = once(locker.stdout,"data");
+    const tables = sql(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace
+      AND relkind IN ('r','p') AND relname ~ '^assistant_' ORDER BY relname;`).trim().split(/\r?\n/);
+    for (const name of tables) assert.match(name,/^assistant_[a-z0-9_]+$/);
+    for (const key of ["links","registration_quotes","fnb_quotes","owner_support_days"])
+      assert.ok(tables.includes("assistant_"+key));
     locker.stdin.write(`BEGIN;
-      LOCK TABLE public.assistant_links,public.assistant_fnb_quotes,
-        public.assistant_owner_support_days IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE ${tables.map(name=>"public."+name).join(",")} IN ACCESS EXCLUSIVE MODE;
       SELECT pg_backend_pid();\n`);
     const [chunk] = await Promise.race([ready,done.then(()=>{throw Error("failed to hold assistant tables");})]);
     const pid = Number(chunk.toString().trim());
     assert.ok(Number.isSafeInteger(pid) && pid>0);
     const check = () => assert.equal(sql(`SELECT count(*) FROM pg_locks
       WHERE pid=${pid} AND granted AND mode='AccessExclusiveLock'
-      AND relation IN ('public.assistant_links'::regclass,'public.assistant_fnb_quotes'::regclass,
-        'public.assistant_owner_support_days'::regclass);`).trim(),"3");
+      AND relation IN (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace
+        AND relkind IN ('r','p') AND relname ~ '^assistant_');`).trim(),String(tables.length));
     check();
     sql(String.raw`\i tests/assistant/food-isolation.pg17.sql`);
     check();
     console.log("PASS walk-in payment, cancellation and native report while assistant tables unavailable");
+    sql(String.raw`\i tests/assistant/cashier-isolation.pg17.sql`);
+    check();
+    console.log("PASS registration, partial payment, retry and seating recovery with locked assistant tables",tables.length);
   } finally {
     locker.stdin.end("ROLLBACK;\n");
     assert.equal((await done)[0],0);
