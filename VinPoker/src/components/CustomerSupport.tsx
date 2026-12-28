@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+
+async function request(
+  op: "my_sharing" | "share_customer" | "customer",
+  args: Record<string, string | boolean>,
+) {
+  const { data, error } = await supabase.rpc(
+    ("assistant_" + op) as never,
+    args as never,
+  );
+  if (error) throw error;
+  return data as unknown;
+}
+
+const sharing = z.object({ ticket: z.string().uuid(), shared: z.boolean() });
+export function TicketConsent(
+  { club, binding }: { club: string; binding: string },
+) {
+  const [state, setState] = useState<z.infer<typeof sharing> | null>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function check(change: boolean) {
+    setBusy(true);
+    setFailed(false);
+    const args = { p_club: club, p_binding: binding };
+    try {
+      if (change && state) {
+        const ok = await request("share_customer", {
+          ...args,
+          p_ticket: state.ticket,
+          p_share: !state.shared,
+        });
+        if (ok !== true) throw Error();
+      }
+      setState(sharing.nullable().parse(await request("my_sharing", args)));
+    } catch {
+      setState(undefined);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-live="polite" className="space-y-2 border-t pt-3">
+      {failed && (
+        <p>
+          Chưa xác minh được quyền chia sẻ. Vui lòng kiểm tra lại.
+        </p>
+      )}
+      {state === null && <p>Chưa có phiếu mở sau khi liên kết.</p>}
+      {state
+        ? (
+          <>
+            <p>
+              Phiếu #{state.ticket.slice(0, 8)} ·{" "}
+              {state.shared ? "Đang chia sẻ" : "Chưa chia sẻ"}
+            </p>
+            <p>
+              Chỉ nhân viên phụ trách phiếu này được xem tổng lượt đăng ký, đăng
+              ký lại, đăng ký đã xác nhận và số phiếu hỗ trợ tại CLB. Quyền xem
+              kết thúc khi bạn dừng chia sẻ hoặc phiếu đóng.
+            </p>
+            <Button disabled={busy} onClick={() => check(true)}>
+              {state.shared ? "Dừng chia sẻ" : "Chia sẻ cho phiếu này"}
+            </Button>
+          </>
+        )
+        : null}
+      <Button variant="outline" disabled={busy} onClick={() => check(false)}>
+        Kiểm tra phiếu hỗ trợ
+      </Button>
+    </section>
+  );
+}
+
+const count = z.number().int().nonnegative();
+const summary = z.object({
+  registrations: count,
+  reentries: count,
+  confirmed: count,
+  cases: count,
+  open: count,
+});
+const labels = {
+  registrations: "Tổng lượt đăng ký (kể cả đã hủy)",
+  reentries: "Trong đó đăng ký lại",
+  confirmed: "Đăng ký đã xác nhận",
+  cases: "Phiếu từ khi liên kết",
+  open: "Phiếu đang mở",
+};
+export function CustomerSummary(
+  { club, ticket }: { club: string; ticket: string },
+) {
+  const [data, setData] = useState<z.infer<typeof summary> | null>();
+  const [busy, setBusy] = useState(false);
+  const generation = useRef(0);
+  useEffect(() => {
+    function clear() {
+      generation.current++;
+      setData(undefined);
+      setBusy(false);
+    }
+    document.addEventListener("visibilitychange", clear);
+    window.addEventListener("blur", clear);
+    return () => {
+      generation.current++;
+      document.removeEventListener("visibilitychange", clear);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  useEffect(() => {
+    if (data) {
+      const timer = setTimeout(() => setData(undefined), 10000);
+      return () => clearTimeout(timer);
+    }
+  }, [data]);
+  async function read() {
+    const id = ++generation.current;
+    setBusy(true);
+    setData(undefined);
+    try {
+      const value = summary.nullable().parse(
+        await request("customer", { p_club: club, p_ticket: ticket }),
+      );
+      if (id === generation.current) setData(value);
+    } catch {
+      if (id === generation.current) setData(null);
+    } finally {
+      if (id === generation.current) setBusy(false);
+    }
+  }
+  return (
+    <section className="space-y-2 text-sm" aria-live="polite">
+      <Button
+        variant="outline"
+        disabled={busy}
+        onClick={data ? () => setData(undefined) : read}
+      >
+        {data ? "Ẩn hồ sơ" : "Xem hồ sơ hỗ trợ"}
+      </Button>
+      {data === null && (
+        <p>Không thể xem hồ sơ. Kiểm tra quyền và sự đồng ý của khách.</p>
+      )}
+      {data && (
+        <>
+          <dl className="rounded-lg bg-muted p-3">
+            {(Object.keys(labels) as Array<keyof typeof labels>).map((key) => (
+              <div className="flex justify-between gap-2" key={key}>
+                <dt>{labels[key]}</dt>
+                <dd className="font-semibold tabular-nums">{data[key]}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs">
+            Tự ẩn sau 10 giây. Trạng thái đăng ký không xác nhận thanh toán hoặc
+            ghế.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

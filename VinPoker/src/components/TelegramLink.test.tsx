@@ -17,7 +17,21 @@ const click = async (name: string) => {
 };
 it("pairs and revokes only within the selected club, clears challenge on account switch", async () => {
   vi.stubEnv("VITE_ASSISTANT_BOTS", '{"a":"fixture_bot"}');
-  for (const data of [null, token, binding, true, token, null]) {
+  for (
+    const data of [
+      null,
+      token,
+      binding,
+      { ticket: token, shared: false },
+      true,
+      { ticket: token, shared: true },
+      true,
+      { ticket: token, shared: false },
+      true,
+      token,
+      null,
+    ]
+  ) {
     mock.rpc.mockResolvedValueOnce({ data, error: null });
   }
   const panel = () => <TelegramLink clubId="a" />;
@@ -32,6 +46,16 @@ it("pairs and revokes only within the selected club, clears challenge on account
     p_club: "a",
     p_code: binding,
   });
+  await click("Kiểm tra phiếu hỗ trợ");
+  await click("Chia sẻ cho phiếu này");
+  expect(mock.rpc).toHaveBeenCalledWith("assistant_share_customer", {
+    p_club: "a",
+    p_binding: binding,
+    p_ticket: token,
+    p_share: true,
+  });
+  await click("Dừng chia sẻ");
+  await screen.findByText("Chia sẻ cho phiếu này");
   await click("Hủy liên kết");
   await click("Xác nhận hủy");
   expect(mock.rpc).toHaveBeenCalledWith("assistant_unlink", {

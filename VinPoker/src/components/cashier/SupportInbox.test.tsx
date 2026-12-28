@@ -38,6 +38,15 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
         at: ticket.openedAt,
       }]);
     }
+    if (name === "assistant_customer") {
+      return ok({
+        registrations: 12,
+        reentries: 2,
+        confirmed: 8,
+        cases: 3,
+        open: 1,
+      });
+    }
     if (name === "assistant_staff_send") {
       return ++attempt === 1 ? { error: { message: "private" } } : ok("queued");
     }
@@ -50,6 +59,12 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
   );
   fireEvent.click(await screen.findByRole("button", { name: "Nhận phiếu" }));
   await screen.findByText("Lịch giải?");
+  fireEvent.click(screen.getByText("Xem hồ sơ hỗ trợ"));
+  await screen.findByText("12");
+  expect(rpc).toHaveBeenCalledWith("assistant_customer", {
+    p_club: "a",
+    p_ticket: ticket.id,
+  });
   const box = screen.getByRole("textbox");
   fireEvent.change(box, { target: { value: "Xin chào" } });
   fireEvent.click(screen.getByRole("button", { name: "Gửi" }));
@@ -68,6 +83,7 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
   expect(sends[0][1]).toEqual(sends[1][1]);
   fireEvent.change(box, { target: { value: "Bản nháp" } });
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "b" } });
+  expect(screen.queryByText("12")).toBeNull();
   expect(screen.queryByText("Lịch giải?")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
   await screen.findByText("Không có phiếu đang mở.");

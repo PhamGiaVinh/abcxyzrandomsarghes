@@ -7,11 +7,17 @@ const mock = `
 export const useAuth=()=>({user:{id:'test-agent'},loading:false,isAdmin:false,rolesLoading:false});
 const clubs=[{id:"a",name:"CLB TEST A"},{id:"b",name:"CLB TEST B"}];
 const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,sources:[]};
+let shared=true;
 const messages=[{direction:"customer",text:"Chào bạn, mình muốn kiểm tra lịch xe đón sân bay chiều nay.",state:"received",at:ticket.openedAt}];
 const query={select(){return this},in(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){ok({data:clubs,error:null})}};
 export const supabase={from:()=>query,rpc:async(name,args)=>{
  const ok=data=>({data,error:null});
  if(name==="cashier_club_ids")return ok(["a","b"]);
+ if(name==="assistant_customer"){
+  if(!shared)return ok(null);
+  shared=false;
+  return ok({registrations:124,reentries:21,confirmed:103,cases:8,open:1});
+ }
  if(name==="assistant_inbox")return ok(args.p_club==="b"||ticket.state==="closed"?[]:[{...ticket}]);
  if(name==="assistant_case_action"){
  ticket.mine=args.p_action==="take";ticket.state=ticket.mine?"assigned":args.p_action==="close"?"closed":"waiting";return ok(null)}
@@ -96,6 +102,23 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByText("#15482397", { exact: true }).click();
       await page.getByRole("button", { name: "Nhận phiếu" }).click();
+      const view = page.getByRole("button", { name: "Xem hồ sơ hỗ trợ" });
+      await view.click();
+      const total = page.getByText("124", { exact: true });
+      await total.waitFor();
+      if (
+        await page.evaluate(() =>
+          document.documentElement.scrollWidth > innerWidth
+        )
+      ) throw Error("customer overflow");
+      await page.screenshot({
+        path: path.join(out, width + "-customer.png"),
+        fullPage: true,
+      });
+      await page.getByRole("button", { name: "Ẩn hồ sơ" }).click();
+      await view.click();
+      await page.getByText(/Không thể xem hồ sơ/).waitFor();
+      if (await total.count()) throw Error("stale summary");
       await page.getByRole("textbox").fill(
         "Mình sẽ kiểm tra với lễ tân. Bạn dự kiến đến lúc mấy giờ?",
       );

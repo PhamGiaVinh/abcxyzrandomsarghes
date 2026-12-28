@@ -1,3 +1,4 @@
+import {TicketConsent} from "./CustomerSupport";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
@@ -105,6 +106,7 @@ function Panel({ clubId, bot }: Props & { bot: string }) {
                 ? "Dừng quyền tra cứu cá nhân qua bot của CLB này?"
                 : "Đã liên kết Telegram"}
             </p>
+            {!confirm && <TicketConsent club={clubId} binding={binding}/>}
             {confirm
               ? (
                 <div className="flex gap-2">

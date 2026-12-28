@@ -1,3 +1,4 @@
+import {CustomerSummary} from "../CustomerSupport";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Inbox, MessageSquare, RefreshCw, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -396,6 +397,7 @@ function Thread(
       <p className="text-xs text-muted-foreground">
         Bạn đang phụ trách · Bot tạm dừng
       </p>
+      {!disabled && <CustomerSummary key={club+ticket} club={club} ticket={ticket}/>}
       <div
         role="log"
         ref={log}
