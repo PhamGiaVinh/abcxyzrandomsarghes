@@ -575,3 +575,24 @@ it.each([
   load();
   await screen.findByRole("alert");
 });
+const publication = {proposal:id,workDate:"2026-12-05",revision:4,actor:id,action:"published",at:data.start,run:crypto.randomUUID()};
+it("counts a publication separately from a previous-day decision", async () => {
+  rpc.mockResolvedValueOnce({data:{...data,shiftActivity:[publication]}});
+  render(panel());
+  load();
+  fireEvent.click(await screen.findByText("Lịch làm việc · 0 duyệt · 0 từ chối · 1 công bố"));
+  expect(screen.getByText("Ngày làm việc · 05/12/2026 · Bản 4")).toBeTruthy();
+  expect(screen.getByText("Lịch đã công bố · "+publication.run)).toBeTruthy();
+});
+it.each([
+  [publication,publication],
+  [{...publication,run:null}],
+  [{...publication,at:data.endExclusive}],
+  [{...publication,action:"rejected",run:null},publication],
+  [{...publication,action:"approved",revision:3,run:null},publication],
+].map(shiftActivity=>({shiftActivity})))("rejects invalid shift receipts %#",async ({shiftActivity})=>{
+  rpc.mockResolvedValueOnce({data:{...data,shiftActivity}});
+  render(panel());
+  load();
+  await screen.findByRole("alert");
+});

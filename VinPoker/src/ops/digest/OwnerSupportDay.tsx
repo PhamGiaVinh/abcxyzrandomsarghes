@@ -20,6 +20,41 @@ const keys = Object.keys(labels) as Array<keyof typeof labels>;
 const count = z.number().int().nonnegative();
 const ids = z.array(z.string().uuid());
 const stamp = z.string().datetime({ offset: true });
+const shiftActivity = z.array(z.object({
+  proposal: z.string().uuid(),
+  workDate: z.string().date(),
+  revision: z.number().int().positive(),
+  action: z.enum(["approved", "rejected", "published"]),
+  actor: z.string().uuid(),
+  at: stamp,
+  run: z.string().uuid().nullable(),
+}).refine(row => (row.action === "published") === (row.run !== null)));
+
+function ShiftHistory({ rows, zone }: { rows?: z.infer<typeof shiftActivity>; zone: string }) {
+  if (!rows) return <p>Chưa có dữ liệu duyệt lịch cho bản này.</p>;
+  let clock: Intl.DateTimeFormat;
+  try {
+    clock = new Intl.DateTimeFormat("vi-VN", {
+      timeZone: zone, dateStyle: "short", timeStyle: "medium",
+    });
+  } catch {
+    return <p>Chưa xác minh được múi giờ duyệt lịch.</p>;
+  }
+  const actions = {approved:"Đã duyệt", rejected:"Từ chối", published:"Đã công bố"};
+  return <details className="rounded-xl bg-white/5 p-3">
+    <summary className="cursor-pointer">Lịch làm việc · {rows.filter(r => r.action === "approved").length} duyệt · {rows.filter(r => r.action === "rejected").length} từ chối · {rows.filter(r => r.action === "published").length} công bố</summary>
+    <ol className="max-h-72 overflow-auto text-sm">
+      {rows.map(row => <li key={row.proposal + row.action} className="border-t border-white/10 py-2">
+        <strong>{actions[row.action]} · {clock.format(new Date(row.at))}</strong>
+        <p>Ngày làm việc · {row.workDate.split("-").reverse().join("/")} · Bản {row.revision}</p>
+        <p className="break-all">Đề xuất · {row.proposal}</p>
+        {row.run && <p className="break-all">Lịch đã công bố · {row.run}</p>}
+        <p className="break-all">Người thao tác · {row.actor}</p>
+      </li>)}
+    </ol>
+  </details>;
+}
+
 const assignmentSchema = z.array(z.object({
   id: z.string().regex(/^[1-9]\d*$/),
   ticket: z.string().uuid(),
@@ -421,6 +456,7 @@ const schema = z.object({
     q.answers + q.offers + q.clarifications === q.events.length &&
     q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
   followups: z.record(ids.element,ids.element).optional(),
+  shiftActivity: shiftActivity.optional(),
   assignments: assignmentSchema.optional(),
   modelCosts: z.unknown().optional(),
   privateCampaigns: z.object({accepted:ids,accounts:ids,responded:ids}).refine(c=>{
@@ -465,6 +501,28 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.shiftActivity || (() => {
+    const decisions = new Map<string, string>();
+    const published = new Set<string>();
+    const runs = new Set<string>();
+    const versions = new Map<string, string>();
+    return r.shiftActivity.every(row => {
+      const version = row.workDate + "/" + row.revision;
+      if (versions.has(row.proposal) && versions.get(row.proposal) !== version) return false;
+      versions.set(row.proposal, version);
+      const at = Date.parse(row.at);
+      if (!(at >= Date.parse(r.start) && at < Date.parse(r.endExclusive))) return false;
+      if (row.run) {
+        if (runs.has(row.run) || published.has(row.proposal) || decisions.get(row.proposal) === "rejected") return false;
+        runs.add(row.run);
+        published.add(row.proposal);
+      } else {
+        if (decisions.has(row.proposal) || published.has(row.proposal)) return false;
+        decisions.set(row.proposal, row.action);
+      }
+      return true;
+    });
+  })()) &&
   (!r.assignments || (() => {
     const tickets = new Set([...r.sources.closed, ...r.sources.waiting, ...r.sources.assigned]);
     const lo = Date.parse(r.start), hi = Date.parse(r.endExclusive);
@@ -652,6 +710,7 @@ function Snapshot({ club, day }: { club: string; day: string }) {
           <p className="text-sm text-emerald-100/80">
             Mở từng mục để xem mã phiếu hoặc mã yêu cầu gửi tin.
           </p>
+          <ShiftHistory key={"shifts-" + report.revision} rows={report.shiftActivity} zone={report.timezone} />
           <AssignmentHistory key={"assignments-" + report.revision} rows={report.assignments} zone={report.timezone} />
           {keys.map((k) => (
             <details key={k} className="border-t border-white/10">
