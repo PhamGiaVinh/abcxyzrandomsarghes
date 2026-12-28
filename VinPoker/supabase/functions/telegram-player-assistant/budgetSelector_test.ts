@@ -100,19 +100,24 @@ Deno.test("reservation ID matches the PostgreSQL owner case fixture", async () =
     throw Error("cost attribution contract changed");
   }
 });
-for (const stop of ["reserve", "inference"]) {
+for (const stop of ["before", "reserve", "inference", "settle"]) {
   Deno.test(
-    "shutdown during " + stop + " settles only incurred usage",
+    "model shutdown at " + stop + " suppresses selection and settles only incurred usage",
     async () => {
-      let active = true, sent = 0;
+      let active = stop !== "before", sent = 0, reservations = 0;
       const costs: number[] = [];
       const select = budgetSelector("A", "12:34", rate, (path, init) => {
-        if (path.endsWith("reserve_model")) active = stop !== "reserve";
-        else costs.push(JSON.parse(String(init.body)).p_actual);
+        if (path.endsWith("reserve_model")) {
+          reservations++;
+          if (stop === "reserve") active = false;
+        } else {
+          costs.push(JSON.parse(String(init.body)).p_actual);
+          if (stop === "settle") active = false;
+        }
         return Promise.resolve(Response.json(true));
       }, () => {
         sent++;
-        active = false;
+        if (stop === "inference") active = false;
         return Promise.resolve(Response.json({
           model: "fixture",
           usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
@@ -122,7 +127,12 @@ for (const stop of ["reserve", "inference"]) {
           }],
         }));
       }, () => active);
-      await Promise.allSettled([select(input)]);
+      const result = await select(input).catch(() => null);
+      if (result !== null) throw Error("disabled selection returned");
+      if (stop === "before") {
+        if (reservations || sent || costs.length) throw Error("disabled reservation");
+        return;
+      }
       const expected = stop === "reserve" ? 0 : 1;
       if (
         sent !== expected || costs.length !== 1 || costs[0] !== expected * 2
@@ -150,3 +160,25 @@ Deno.test("expired deadline during reservation releases unused budget", async ()
     result.status !== "rejected" || sent || costs.length !== 1 || costs[0] !== 0
   ) throw Error("expired request must settle once at zero before dispatch");
 });
+
+for (const fault of ["model", "tokens", "missing"]) {
+  Deno.test("unverified " + fault + " retains hold and suppresses valid-looking answer", async () => {
+    const actions: string[] = [];
+    const select = budgetSelector("A", "12:34", rate, (path) => {
+      actions.push(path);
+      return Promise.resolve(Response.json(true));
+    }, () => Promise.resolve(Response.json({
+      model: fault === "model" ? "other" : rate.model,
+      usage: fault === "missing" ? undefined : {
+        prompt_tokens: 5, completion_tokens: 1, total_tokens: fault === "tokens" ? 7 : 6,
+      },
+      choices: [{
+        finish_reason: "stop",
+        message: { content: '{"indexes":[0],"needsStaff":false}' },
+      }],
+    })));
+    const reason = await select(input).then(() => "", (error) => error.message);
+    if (reason !== "unverified model usage" || actions.length !== 1 ||
+      !actions[0].endsWith("reserve_model")) throw Error("unverified usage settled");
+  });
+}

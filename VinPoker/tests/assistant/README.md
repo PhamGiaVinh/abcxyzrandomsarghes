@@ -1725,3 +1725,13 @@ matching and mismatched aliases. Negative control deno run --cached-only
 as required. Twelve public probes failed with one attempt and no verified
 response each. Six private probes passed without any transport call.
 No listener on loopback port 8000. Live model quality remains unverified.
+
+### VP-AI-01 / 07 — Stop model selection without losing incurred costs
+Parent 4fcd3987d. Three red cases before the change (disabled before reserve,
+during inference and during settlement). No hold if already disabled.
+A shutdown after reserve but before dispatch settles zero. Shutdown during
+inference or settlement still records verified usage once and discards the
+selection. Wrong model, missing or inconsistent token counts keep the hold.
+Deno cached frozen budgetSelector, localSelector, serverWebhook and
+customerRuntime suites passed 22/22 with simulated dependencies. No live
+inference, database or billing claim.

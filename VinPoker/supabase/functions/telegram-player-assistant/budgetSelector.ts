@@ -60,6 +60,7 @@ export function budgetSelector(
         throw Error("cost control refused");
       }
     }
+    if (enabled() !== true) throw Error("disabled before reservation");
     await record("reserve", {
       p_dept: "concierge",
       p_max: maxMicros,
@@ -86,6 +87,7 @@ export function budgetSelector(
     const actual = Number((nano + 999n) / 1000n);
     if (!valid(actual)) throw Error("usage out of range");
     await record("settle", { p_actual: actual });
+    if (enabled() !== true) throw Error("disabled after inference");
     return Response.json(result);
   });
 }
