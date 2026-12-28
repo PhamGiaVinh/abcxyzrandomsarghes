@@ -1,6 +1,6 @@
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
- sent bigint:=floor(extract(epoch FROM now())); ride uuid; slot_id uuid; first_id uuid; second_id uuid; v jsonb;
+ sent bigint:=floor(extract(epoch FROM now())); ride uuid; slot_id uuid; old_link uuid; draft uuid; first_id uuid; second_id uuid; v jsonb;
 BEGIN
  SELECT (result#>>'{orders,0,id}')::uuid,(result#>>'{orders,0,slots,0,id}')::uuid INTO STRICT ride,slot_id
  FROM public.assistant_journeys WHERE request_id=3;
@@ -49,7 +49,28 @@ BEGIN
  second_id:=(public.assistant_arrival_preview(a,411,81,ride,4,sent,'VN124',now())->>'id')::uuid;
  IF second_id IS NULL OR NOT public.assistant_arrival_confirm(a,411,81,second_id)
  OR public.assistant_arrival_withdraw(a,411,81,ride,3,sent) THEN RAISE EXCEPTION 'old withdrawal'; END IF;
- UPDATE public.assistant_links SET revoked_at=now() WHERE bot=411;
+ SELECT id INTO STRICT old_link FROM public.assistant_links WHERE bot=411 AND chat=81 AND revoked_at IS NULL;
+ draft:=(public.assistant_arrival_preview(a,411,81,ride,5,sent,'VN125',now())->>'id')::uuid;
+ IF draft IS NULL THEN RAISE EXCEPTION 'missing draft'; END IF;
+ UPDATE public.assistant_arrivals SET proposed_at=now()-interval '10 minutes' WHERE id IN (draft,second_id);
+ IF public.assistant_arrival_confirm(a,411,81,draft) THEN RAISE EXCEPTION 'expired draft confirmed'; END IF;
+ IF public.assistant_expire_arrival_drafts()<>1 THEN RAISE EXCEPTION 'first cleanup'; END IF;
+ IF public.assistant_expire_arrival_drafts()<>0 THEN RAISE EXCEPTION 'repeated cleanup'; END IF;
+ IF NOT EXISTS(SELECT FROM public.assistant_arrivals WHERE id=second_id AND confirmed_at IS NOT NULL)
+ OR EXISTS(SELECT FROM public.assistant_arrivals WHERE id=draft) THEN RAISE EXCEPTION 'expiry scope'; END IF;
+ IF EXISTS(SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) r
+ WHERE has_function_privilege(r,'public.assistant_expire_arrival_drafts()','EXECUTE'))
+ THEN RAISE EXCEPTION 'worker exposed'; END IF;
+ draft:=(public.assistant_arrival_preview(a,411,81,ride,6,sent,'VN126',now())->>'id')::uuid;
+ IF draft IS NULL OR public.assistant_expire_arrival_drafts()<>0 THEN RAISE EXCEPTION 'fresh draft'; END IF;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_unlink(a,old_link) THEN RAISE EXCEPTION 'foreign unlink'; END IF;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ IF NOT public.assistant_unlink(a,old_link) THEN RAISE EXCEPTION 'unlink'; END IF;
+ IF public.assistant_arrival_list(a,slot_id)<>'[]'::jsonb THEN RAISE EXCEPTION 'old arrival still visible'; END IF;
+ RESET ROLE;
+ IF EXISTS(SELECT FROM public.assistant_arrivals WHERE id IN (draft,second_id))
+ THEN RAISE EXCEPTION 'arrival details retained'; END IF;
  IF EXISTS(SELECT FROM public.assistant_journeys j WHERE j.request_id=5 AND
  (public.assistant_journey_confirm(a,411,81,j.id) IS NOT NULL OR public.assistant_journey_status(a,411,81,j.id) IS NOT NULL))
  THEN RAISE EXCEPTION 'revoked'; END IF;

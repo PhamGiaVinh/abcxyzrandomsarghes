@@ -103,7 +103,7 @@ function Panel({ clubId, bot }: Props & { bot: string }) {
           <>
             <p>
               {confirm
-                ? "Dừng quyền tra cứu cá nhân qua bot của CLB này?"
+                ? "Hủy liên kết với bot của CLB này? VinPoker sẽ ngừng cho bot tra cứu thông tin cá nhân và gỡ thông tin chuyến bay đã chia sẻ qua liên kết này. Đơn xe vẫn giữ nguyên."
                 : "Đã liên kết Telegram"}
             </p>
             {!confirm && <TicketConsent club={clubId} binding={binding}/>}

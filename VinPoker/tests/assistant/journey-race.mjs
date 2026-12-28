@@ -60,6 +60,22 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(winner.read().status,"CONFIRMED");
   assert.deepEqual(winner.read(),late.read());
   assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
+  for(const [chat,order] of [[81,a.read()],[82,winner.read()]]){
+    const ticket=order.orders.find(o=>o.kind==="ride").id;
+    const draft=sql(`SET ROLE service_role; SELECT public.assistant_arrival_preview(${club},411,${chat},'${ticket}',300,
+      floor(extract(epoch FROM now()))::bigint,'VN789',now())->>'id';`).trim();
+    assert.match(draft,/^[0-9a-f-]{36}$/);
+    const binding=sql(`SELECT binding FROM public.assistant_journeys WHERE id='${order.id}';`).trim();
+    const approve=`SET ROLE service_role; SELECT to_json(public.assistant_arrival_confirm(${club},411,${chat},'${draft}'));`;
+    const unlink=`SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-00000000000${chat-80}';
+      SELECT to_json(public.assistant_unlink(${club},'${binding}'));`;
+    const [one,two]=chat===81?await overlap(unlink,approve):await overlap(approve,unlink);
+    assert.equal(one.read(),true);
+    assert.equal(two.read(),chat===82);
+    assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ticket}';`).trim(),"0");
+    assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"9");
+  }
+  console.log("PASS unlink and arrival confirmation in both lock orders");
   console.log("PASS cancel-first, confirm-first, wrong chat and bundled quote guard");
   console.log("PASS observed blocked confirmation, last ride and two nights sold once, both receipts replayed");
 }

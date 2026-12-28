@@ -502,3 +502,19 @@ intercepted Telegram to verify changed prompt rejection, double-click and
 owner list refresh. K4dZe2 initially failed a menu-only fixture prerequisite
 on restart. No live dispatch or production migration. Automatic expiry of
 stored drafts and data handling after unlink still require separate work.
+
+VP-AI-05 / unlink privacy from 3aafe0454. Migration 20270129000047 removes
+arrival payloads on revocation and filters already revoked bindings from
+refreshed lists. Does not erase historical backups, Telegram messages, old
+unlinked rows from before migration or reservations. Ship before enabling
+the new unlink notice. The database worker removes at most 500 unconfirmed
+drafts aged five minutes per call. Confirmed data has no timer here.
+Local PG17 --journey evidence under D:/wt/vp-ai-deno-cache: vp-ai-00-c7w8Sn
+reproduced old arrival visibility. Q6E4LR used a single expression for cleanup
+and readback; separate statements in FT5CIn verified cleanup, re-run, live
+draft, permissions, foreign unlink denial and reservation conservation in
+both concurrent unlink/confirm orders. TelegramLink.test.tsx passed and
+tsconfig.assistant-link --noEmit passed. No browser or physical device UAT.
+20270129000048 is separately gated pg_cron activation, not applied or runtime
+tested. Local PG17 has no pg_cron. Verify job catalog, role, command and three
+successful ticks after approval. No release or real notifications.

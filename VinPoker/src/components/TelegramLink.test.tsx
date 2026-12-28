@@ -57,6 +57,8 @@ it("pairs and revokes only within the selected club, clears challenge on account
   await click("Dừng chia sẻ");
   await screen.findByText("Chia sẻ cho phiếu này");
   await click("Hủy liên kết");
+  expect(screen.getByText(/gỡ thông tin chuyến bay.*Đơn xe vẫn giữ nguyên/)).toBeTruthy();
+  expect(mock.rpc).not.toHaveBeenCalledWith("assistant_unlink", expect.anything());
   await click("Xác nhận hủy");
   expect(mock.rpc).toHaveBeenCalledWith("assistant_unlink", {
     p_club: "a",
