@@ -115,6 +115,7 @@ export function createOwnerRuntime(
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
         ...reachLines(job.telegramReach, job.privateCampaigns),
+        ...returnLines(job.returns),
         "Trả lời từ kho tri thức: " + count(job.answers),
         "Khách xác nhận đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
@@ -268,4 +269,26 @@ export function reachLines(
     }
   } else lines.push("Chiến dịch gửi riêng · Chưa có dữ liệu");
   return lines;
+}
+
+export function returnLines(
+  groups?: Record<string, { eligible: number; returned: number }>,
+) {
+  return [
+    "Khách quay lại · Check-in giải và đơn bot đã thu, giao món. Mỗi nhóm vừa đủ kỳ.",
+    ...["7", "30", "90"].map((key) => {
+      const prefix = key + " ngày · ";
+      const row = groups?.[key];
+      if (
+        !row || !Number.isSafeInteger(row.eligible) ||
+        !Number.isSafeInteger(row.returned) || row.returned < 0 ||
+        row.returned > row.eligible
+      ) return prefix + "Chưa có dữ liệu";
+      if (!row.eligible) return prefix + "Chưa có khách đủ kỳ";
+      return prefix + row.returned + "/" + row.eligible + " khách · " +
+        (100 * row.returned / row.eligible).toLocaleString("vi-VN", {
+          maximumFractionDigits: 1,
+        }) + "%";
+    }),
+  ];
 }

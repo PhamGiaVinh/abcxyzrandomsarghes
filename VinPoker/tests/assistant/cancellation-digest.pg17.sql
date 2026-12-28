@@ -3,6 +3,9 @@
 \i supabase/migrations/20270129000049_assistant_service_cancellations.sql
 \i supabase/migrations/20270129000051_assistant_cancellation_digest.sql
 \i supabase/migrations/20270129000089_assistant_owner_reach_delivery.sql
+ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
+\i supabase/migrations/20270129000093_assistant_returns.sql
+\i supabase/migrations/20270129000094_assistant_owner_returns.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
@@ -35,6 +38,8 @@ BEGIN
  jsonb_build_object('id',other_order,'status','CONFIRMED','kind','ride','slots','[{}]'::jsonb)),'checked_at',lo));
  INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at)
  VALUES(other_order,other_j,lo);
+ INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at)
+ VALUES('93000000-0000-4000-8000-000000000001',actor,1,'online','seated',lo-interval '7 days');
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;

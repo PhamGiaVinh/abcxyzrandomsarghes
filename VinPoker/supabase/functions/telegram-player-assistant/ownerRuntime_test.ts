@@ -1,4 +1,4 @@
-import { createOwnerRuntime, reachLines } from "./ownerRuntime.ts";
+import { createOwnerRuntime, reachLines, returnLines } from "./ownerRuntime.ts";
 import { Bot } from "grammy";
 
 function fixture(outcome: string) {
@@ -147,4 +147,25 @@ Deno.test("owner halt after claim closes attempt without sending", async () => {
     await runtime.dispatch() !== "unknown" || sends.length ||
     calls.length !== 2 || !calls[1].endsWith("finish")
   ) throw Error("halt");
+});
+
+Deno.test("return digest distinguishes empty, missing, invalid and observed zero", () => {
+  const lines = returnLines({
+    "7": { eligible: 3, returned: 1 },
+    "30": { eligible: 2, returned: 0 },
+    "90": { eligible: 0, returned: 0 },
+  }).join("\n");
+  if (
+    !lines.includes("1/3 khách · 33,3%") || !lines.includes("0/2 khách · 0%") ||
+    !lines.includes("90 ngày · Chưa có khách đủ kỳ")
+  ) throw Error(lines);
+  for (
+    const value of [undefined, { "7": { eligible: 1, returned: 2 } }, {
+      "7": { eligible: 1.5, returned: 1 },
+    }]
+  ) {
+    if (!returnLines(value).join("\n").includes("7 ngày · Chưa có dữ liệu")) {
+      throw Error("invalid");
+    }
+  }
 });

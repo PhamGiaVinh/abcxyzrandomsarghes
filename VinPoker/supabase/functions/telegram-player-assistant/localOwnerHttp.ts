@@ -70,6 +70,10 @@ if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
   if (
     !digest.includes("Bản 4") ||
+    !digest.includes("7 ngày · 1/1 khách · 100%") ||
+    !digest.includes("90 ngày · Chưa có khách đủ kỳ") ||
+    /(?:entry|food):[0-9a-f]{8}-/i.test(digest) ||
+    digest.length > 4096 ||
     !digest.includes("Chiến dịch gửi riêng · 3 tin cho 2 tài khoản VinPoker") ||
     !digest.includes("Phản hồi trực tiếp trước 06:00 · 1/2 · 50%") ||
     !digest.includes(
