@@ -186,7 +186,13 @@ it("Ops restricts support by selected club and clears old evidence on denial", a
     fireEvent.click(show);
     await screen.findByText("Chưa có điểm hài lòng");
     expect(screen.queryByText(/2 sao ·/)).toBeNull();
+    const quality = {vi:{answers:1,offers:0,clarifications:0,resolved:1,unresolved:0,
+      medianMs:1000,timed:1,events:["111:81"]}};
+    const activity = {...row.activity,answers:["111:81"],offers:[],clarifications:[]};
     for(const response of [
+      {data:{...row,quality,activity:{...activity,unconfirmed:["111:81"]}}},
+      {data:{...row,quality,activity:{...activity,answers:["111:82"]}}},
+      {data:{...row,quality:{...quality,en:quality.vi},activity}},
       {data:{...row,invitations:{...row.invitations,confirmed:["111:84"]}}},
       {data:{...row,invitations:{...row.invitations,unresolved:["111:81"]}}},
       {data:{...row,timing:{...row.timing,cases:[{...row.timing.cases[0],id:repeat}]}}},

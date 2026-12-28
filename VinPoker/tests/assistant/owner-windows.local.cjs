@@ -6,12 +6,13 @@ const { build } = require("esbuild");
 
 // Input is the synthetic owner-windows.json produced by run-local.mjs --owner.
 async function run(file) {
+  const ops = process.argv.includes("--ops");
   const rows = JSON.parse(fs.readFileSync(file, "utf8"));
   assert.deepEqual(rows.map(row => row.n), [391,399,407,415,423]);
   const output = await build({
     stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
       import {createRoot} from "react-dom/client";
-      import Dashboard from "@/ops/digest/OwnerSupportDay";
+      import Dashboard from "@/ops/digest/${ops ? "OpsSupportDay" : "OwnerSupportDay"}";
       const root = createRoot(document.getElementById("root"));
       let version = 0;
       window.show = row => {
@@ -22,19 +23,21 @@ async function run(file) {
     bundle:true, write:false, minify:true, jsx:"automatic", alias:{"@":path.resolve("src")},
     define:{"import.meta.env":"{}", "process.env.NODE_ENV":'"production"'},
     plugins:[{name:"local",setup(b){
-      b.onResolve({filter:/^@\/integrations\/supabase\/client$/},()=>({path:"fixture",namespace:"mock"}));
+      b.onResolve({filter:/^@\/(integrations\/supabase\/(opsClient|client)|ops\/auth\/OpsAuthProvider)$/},()=>({path:"fixture",namespace:"mock"}));
       b.onLoad({filter:/.*/,namespace:"mock"},()=>({contents:`
         export const supabase={rpc:async(name,p)=>{
           if(name!=="assistant_owner_support" || p.p_day!==window.row.day ||
             p.p_club!=="92000000-0000-4000-8000-000000000001") throw Error("scope");
           return {data:window.row};
         }};
+        export const opsClient=supabase, useOpsAuth=()=>({user:{id:"owner"},loading:false,verificationRevision:1});
       `}));
     }}],
   });
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({viewport:{width:390,height:844},timezoneId:"UTC"});
+    const width = Number(process.env.VP_OWNER_WIDTH || 390);
+    const page = await browser.newPage({viewport:{width,height:844},timezoneId:"UTC"});
     page.setDefaultTimeout(3000);
     await page.setContent('<div id="root"></div>');
     await page.addScriptTag({content:output.outputFiles[0].text});
@@ -44,7 +47,7 @@ async function run(file) {
         await new Promise(done => requestAnimationFrame(()=>requestAnimationFrame(done)));
       }, row);
       await page.getByText("Xem báo cáo CSKH",{exact:true}).click();
-      await page.getByText(/Tin trả lời từ kho tri thức/).waitFor();
+      await page.getByText(ops ? "Trả lời từ kho tri thức" : "Tin trả lời từ kho tri thức",{exact:ops}).waitFor();
     };
     const refs = async (label, ids) => {
       const block=page.locator("summary").filter({hasText:label}).locator("..");
@@ -57,9 +60,9 @@ async function run(file) {
       const body = await page.locator("body").textContent();
       assert(body.includes(original.timezone+" · Bản 1") && body.includes(original.day));
       pass(0,"club day and zone");
-      await refs("Tài khoản Telegram tương tác với bot",["991:1","991:3"]);
+      await refs(ops ? "Tài khoản Telegram tương tác" : "Tài khoản Telegram tương tác với bot",["991:1","991:3"]);
       pass(1,"distinct peers");
-      await refs("Tin trả lời từ kho tri thức",["991:1","991:2"]);
+      await refs(ops ? "Trả lời từ kho tri thức" : "Tin trả lời từ kho tri thức",["991:1","991:2"]);
       await refs("Tin chưa xác nhận gửi thành công",["991:3"]);
       pass(2,"accepted vs unconfirmed");
       await page.locator("summary").filter({hasText:"2 câu trả lời · 0 đề nghị gặp nhân viên"}).click();
@@ -71,7 +74,7 @@ async function run(file) {
       assert(body.includes("CSAT 3,5/5 · 2 lượt chấm"));
       pass(5,"rating cohort");
       await read(following);
-      await refs("Tài khoản Telegram tương tác với bot",["991:4"]);
+      await refs(ops ? "Tài khoản Telegram tương tác" : "Tài khoản Telegram tương tác với bot",["991:4"]);
       await page.getByText("CSAT 1/5 · 1 lượt chấm").waitFor();
       pass(6,"next day");
       assert.deepEqual(reread,original);

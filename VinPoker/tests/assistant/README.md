@@ -1659,3 +1659,6 @@ Evidence D:/wt/vp-ai-deno-cache/vp-ai-00-qrpwHq. SHA-256 owner-windows.json 7835
 |T396|T404|T412|T420|T428|Rate 5 and 2 in window. CSAT 3.5/5 from two ratings.|
 |T397|T405|T413|T421|T429|Open next day. Only contact 991:4 and one 1-star rating at cutoff.|
 |T398|T406|T414|T422|T430|Insert late resolution. Reread the first day and compare full JSON and rendered text.|
+
+### VP-AI-07 — Ops T391–T430 parity and language quality
+Parent 1652a3ece. Reused the SHA-256 verified PG17 owner-windows.json from vp-ai-00-qrpwHq. Ops initially failed the zone check. Added timezone, unconfirmed event IDs and language evidence shared with primary. Chromium owner-windows.local.cjs <file> --ops passed 40 existing cases at 390, 820 and 1440 (VP_OWNER_WIDTH, ops-820.log and ops-1440.log in the evidence directory). Primary 390 passed after extraction. Vitest 109 and scoped digest tsc passed. Includes rejected overlapping, unrelated and duplicate language sources. Local RPC stub, no live Ops auth or UAT. No increase to the case count.

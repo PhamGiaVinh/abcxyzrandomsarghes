@@ -1,3 +1,4 @@
+import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
 import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
@@ -23,7 +24,8 @@ const snapshot = z.object({
   day:z.string(), revision:count.positive(), timezone:z.string().min(1), start:stamp, endExclusive:stamp,
   ...reachFields,
   replyDelivery: z.unknown().optional(),
-  activity:z.object({contacts:events, answers:events, unconfirmed:events.optional()}).optional(),
+  quality: qualitySchema.optional(),
+  activity:z.object({contacts:events, answers:events, offers:events.optional(), clarifications:events.optional(), unconfirmed:events.optional()}).optional(),
   opened:count, closed:count, waiting:count, assigned:count, backlog:count,
   sources:z.object({opened:ids,closed:ids,waiting:ids,assigned:ids}),
   modelCosts:z.unknown().optional(),
@@ -37,6 +39,7 @@ const snapshot = z.object({
   food:foodSchema.optional(),
   registrations:registrationSchema.optional(),
 }).refine(r => Date.parse(r.start)<Date.parse(r.endExclusive) &&
+  qualityMatchesSources(r.quality, r.activity) &&
   timingMatchesSources(r) &&
   keys.every(k=>r.sources[k].length===r[k] && new Set(r.sources[k]).size===r[k]) &&
   r.backlog===r.waiting+r.assigned && new Set([...r.sources.waiting,...r.sources.assigned]).size===r.backlog &&
@@ -78,10 +81,11 @@ function Report({club,day}:Props) {
     </button>
     {error && <p role="alert">{error}</p>}
     {report && <>
-      <p>Bản {report.revision} · Còn tồn {report.backlog} phiếu</p>
+      <p>{report.timezone} · Bản {report.revision} · Còn tồn {report.backlog} phiếu</p>
       {([...keys.map(k=>[labels[k],report.sources[k]] as const),
         ["Tài khoản Telegram tương tác",report.activity?.contacts] as const,
         ["Trả lời từ kho tri thức",report.activity?.answers] as const,
+        ["Tin chưa xác nhận gửi thành công",report.activity?.unconfirmed] as const,
         ["Khách xác nhận đã giải quyết",report.feedback?.resolved] as const,
         ["Khách báo chưa giải quyết",report.feedback?.unresolved] as const,
       ]).map(([label,refs])=><details key={label} className="border-t border-white/10">
@@ -89,6 +93,7 @@ function Report({club,day}:Props) {
         <ul className="max-h-44 overflow-auto break-all text-xs">{refs?.map(ref=><li key={ref}>{ref}</li>)}</ul>
       </details>)}
       {report.timing && <Timing value={report.timing} />}
+      {report.quality && <LanguageQuality quality={report.quality} />}
       <Invitations value={report.invitations} />
       <CustomerRatings feedback={report.feedback} />
       <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />

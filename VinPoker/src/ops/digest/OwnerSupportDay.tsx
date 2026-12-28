@@ -1,3 +1,4 @@
+import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
@@ -263,12 +264,7 @@ const schema = z.object({
     events: events.min(1).refine(list => new Set(list).size === list.length),
   })).optional(),
   feedback: feedbackSchema.optional(),
-  quality: z.record(z.enum(["vi","en","zh-CN","ja","ko","th"]), z.object({
-    answers: count, offers: count, clarifications: count, resolved: count, unresolved: count,
-    medianMs: count.nullable(), timed: count, events,
-  }).refine(q => q.resolved + q.unresolved <= q.answers &&
-    q.answers + q.offers + q.clarifications === q.events.length &&
-    q.timed <= q.events.length && (q.timed === 0) === (q.medianMs === null))).optional(),
+  quality: qualitySchema.optional(),
   followups: z.record(ids.element,ids.element).optional(),
   shiftActivity: shiftActivity.optional(),
   assignments: assignmentSchema.optional(),
@@ -339,16 +335,7 @@ const schema = z.object({
     const unresolved = new Set(r.feedback!.unresolved);
     return r.faqReview.every(row => row.events.every(id => unresolved.has(id)));
   })())) &&
-  (!r.quality || (r.activity && (() => {
-    const rows = Object.values(r.quality);
-    const all = rows.flatMap(q => q.events);
-    return new Set(all).size === all.length &&
-      (["answers","offers","clarifications"] as const).every(key => {
-        const source = new Set(r.activity![key]);
-        return rows.every(q => q.events.filter(id => source.has(id)).length === q[key]) &&
-          rows.reduce((sum,q) => sum + q[key],0) === source.size;
-      });
-  })())) &&
+  qualityMatchesSources(r.quality, r.activity) &&
   (!r.closedForRelink || (
     new Set(r.closedForRelink).size === r.closedForRelink.length &&
     r.closedForRelink.every((id) => r.sources.closed.includes(id))
@@ -615,25 +602,7 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
           <AnswerReview key={report.revision} club={club} ids={[...new Set([
             ...(report.feedback?.unresolved ?? []), ...(report.activity?.answers ?? []),
           ])]} />
-          {report.quality && <section className="space-y-2 border-t border-white/10 pt-3">
-            <h3 className="font-semibold">Chất lượng theo ngôn ngữ</h3>
-            <p className="text-sm text-emerald-100/80">
-              Chỉ tính tin Telegram đã nhận gửi trước 06:00. Kết quả do khách xác nhận
-              cho câu trả lời trong ngày, tính đến lúc chốt.
-            </p>
-            {!Object.keys(report.quality).length && <p>Chưa có tin đủ điều kiện.</p>}
-            {Object.entries(report.quality).map(([locale,q]) => (
-              <details key={locale} className="border-t border-white/10">
-                <summary className="cursor-pointer py-3">
-                  {new Intl.DisplayNames("vi",{type:"language"}).of(locale)} · {q.answers} câu trả lời · {q.offers} đề nghị gặp nhân viên
-                </summary>
-                <p>Hỏi thêm thông tin · {q.clarifications}</p>
-                <p>Đã giải quyết · {q.resolved} / Chưa giải quyết · {q.unresolved} / Chưa xác nhận · {q.answers-q.resolved-q.unresolved}</p>
-                <p>Thời gian trung vị từ lúc xếp hàng đến khi gửi · {q.medianMs === null ? "Chưa có dữ liệu" : q.medianMs.toLocaleString("vi-VN")+" ms"} ({q.timed} tin)</p>
-                <ul className="max-h-44 overflow-auto text-xs">{q.events.map(id => <li key={id}>{id}</li>)}</ul>
-              </details>
-            ))}
-          </section>}
+          {report.quality && <LanguageQuality quality={report.quality} />}
           <Invitations value={report.invitations} />
           {report.feedback && (
             <section className="space-y-2 rounded-xl border border-white/10 p-3">
