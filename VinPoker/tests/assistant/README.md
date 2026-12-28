@@ -1768,3 +1768,13 @@ initial inbox contains source metadata only. After assignment the repeated
 policy request, seat and schedule messages each appeared once. One staff
 reply accepted despite overlapping workers. FAQ versions unchanged.
 Simulated Telegram and local roles, no live delivery or browser UAT.
+
+### VP-AI-02 — Explain when to restate the request
+Parent c1f57efd4. The inbox exposes FAQ references and assistant_route_inbound
+routes text only after assignment. Waiting acknowledgements now explain
+that previous messages are not attached and ask guests to wait for staff
+before describing the issue again. Six locale tests failed before the change.
+Deno cached frozen replyWorker, support, webhook and serverWebhook 59/59
+passed. Checked protected delivery without feedback buttons across waiting,
+declined and unbound replies. Simulated Telegram only. No new transcript
+storage or change to consent. Staff still need to initiate the exchange.

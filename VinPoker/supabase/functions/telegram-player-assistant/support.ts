@@ -23,13 +23,12 @@ export function supportChoice(text: string, locale: Locale) {
 
 const acknowledgements = {
   waiting: {
-    vi: "Đã ghi nhận yêu cầu gặp lễ tân. Phiếu đang chờ nhân viên tiếp nhận.",
-    en:
-      "Your request is in the front desk queue. A staff member has yet to pick it up.",
-    "zh-CN": "已记录您的前台服务请求，正在等待工作人员接单。",
-    ko: "프런트 상담 요청을 접수했습니다. 직원 배정을 기다리고 있습니다.",
-    ja: "フロントへのご相談を受け付けました。担当者の対応をお待ちください。",
-    th: "บันทึกคำขอติดต่อเจ้าหน้าที่แล้ว กำลังรอเจ้าหน้าที่รับเรื่องค่ะ",
+    vi: "Đã ghi nhận yêu cầu gặp lễ tân. Phiếu chưa kèm nội dung bạn đã nhắn. Khi nhân viên nhắn cho bạn, hãy mô tả lại yêu cầu trong cuộc trò chuyện này. Đừng gửi mật khẩu hoặc mã OTP.",
+    en: "Your request is in the front desk queue. Your earlier messages aren't attached. Once a staff member messages you, please describe your request again in this chat. Never share passwords or one-time codes.",
+    "zh-CN": "您的前台服务请求已排队，未附上之前的聊天内容。收到工作人员的消息后，请在这里重新说明您的需求。请勿发送密码或验证码。",
+    ko: "프런트 상담 요청이 접수되었습니다. 이전 메시지는 첨부되지 않았습니다. 직원에게 메시지가 오면 이 채팅에서 요청 내용을 다시 알려 주세요. 비밀번호나 인증번호는 보내지 마세요.",
+    ja: "フロントへのご相談を受け付けました。以前のメッセージは添付されていません。スタッフからメッセージが届いたら、このチャットで改めてご用件をお伝えください。パスワードや認証コードは送らないでください。",
+    th: "รับคำขอติดต่อเจ้าหน้าที่แล้ว โดยไม่ได้แนบข้อความก่อนหน้านี้ เมื่อเจ้าหน้าที่ส่งข้อความมา กรุณาแจ้งเรื่องที่ต้องการอีกครั้งในแชตนี้ อย่าส่งรหัสผ่านหรือรหัส OTP",
   },
   declined: {
     vi: "Mình không tạo phiếu gặp lễ tân cho lần này.",

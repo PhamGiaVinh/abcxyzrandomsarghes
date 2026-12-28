@@ -1,7 +1,7 @@
 import { createReplyWorker } from "./replyWorker.ts";
 import { Bot } from "grammy";
 
-function fixture(outcome: string) {
+function fixture(outcome: string, locale = "en", supportOutcome?: string) {
   const bot = new Bot("test", {
     botInfo: {
       id: 117,
@@ -51,9 +51,10 @@ function fixture(outcome: string) {
             state: "sending",
             key: "117:1",
             chatId: 77,
-            locale: "en",
-            answers: ["Current"],
-            needsStaff: outcome !== "faq",
+            locale,
+            supportOutcome,
+            answers: supportOutcome ? [] : ["Current"],
+            needsStaff: !supportOutcome && outcome !== "faq",
             attempt: "token",
           },
       ));
@@ -154,3 +155,26 @@ Deno.test("disable after claim closes customer and staff attempts without sendin
     ) throw Error(method);
   }
 });
+
+for (const [locale, guidance] of [
+  ["vi", "Khi nhân viên nhắn cho bạn"],
+  ["en", "Once a staff member messages you"],
+  ["zh-CN", "收到工作人员的消息后"],
+  ["ko", "직원에게 메시지가 오면"],
+  ["ja", "スタッフからメッセージが届いたら"],
+  ["th", "เมื่อเจ้าหน้าที่ส่งข้อความมา"],
+]) {
+  Deno.test("handoff timing only on confirmed requests " + locale, async () => {
+    for (const state of ["waiting", "declined", "unbound"]) {
+      const { worker, sends } = fixture("ok", locale, state);
+      if (await worker.dispatchOne() !== "accepted" || sends.length !== 1) {
+        throw Error("delivery");
+      }
+      const [send] = sends as { payload: { text: string; protect_content: boolean; reply_markup?: unknown } }[];
+      if (!send.payload.protect_content || send.payload.reply_markup ||
+        send.payload.text.includes(guidance) !== (state === "waiting")) {
+        throw Error(state + " guidance");
+      }
+    }
+  });
+}
