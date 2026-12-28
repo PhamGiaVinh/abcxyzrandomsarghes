@@ -493,6 +493,38 @@ export async function httpFixture(
       if(!after.ok||(await after.json()).some(r=>r.ride===ride)||
         sql("SELECT count(*) FROM public.assistant_arrival_withdrawals WHERE ride='"+ride+"';").trim()!=="1")
         throw Error("withdrawal mismatch");
+      const restart = (...args) => {
+        const out = runWebhook(...args);
+        if (out.status !== 0) throw Error((out.stderr || "partial recovery failed").replaceAll(token,"[hidden]"));
+        return JSON.parse(out.stdout);
+      };
+      sql(`UPDATE public.assistant_inventory SET capacity=reserved+1 WHERE club_id='${club}';
+        INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+        VALUES('${club}','91000000-0000-4000-8000-000000000002',12,82,now()-interval '1 minute');`);
+      const [ok, no] = restart("--partial-quote");
+      const journeyId = ok.callback_query.data.slice(6);
+      if (!/^jb_ok:[a-f0-9-]{36}$/.test(ok.callback_query.data) ||
+          no.callback_query.data !== "jb_no:" + journeyId) throw Error("quote buttons");
+      const competitor = sql(`SELECT public.assistant_journey_confirm('${club}',12,82,
+        (public.assistant_journey_quote('${club}',12,82,32,floor(extract(epoch FROM now()))::bigint,
+          ARRAY['${slot}'::uuid])->>'id')::uuid)->>'status';`).trim();
+      if (competitor !== "CONFIRMED") throw Error("last ride not taken");
+      const receipt = restart("--partial-replay",JSON.stringify(ok),"35");
+      const evidence = () => sql(`SELECT jsonb_build_object(
+        'journey',(SELECT to_jsonb(j) FROM public.assistant_journeys j WHERE id='${journeyId}'),
+        'stock',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM public.assistant_inventory i),
+        'count',(SELECT count(*) FROM public.assistant_journeys));`).trim();
+      const before = evidence();
+      const {journey: saved, stock} = JSON.parse(before);
+      if (saved.result.status !== "PARTIALLY_CONFIRMED" || saved.result.confirmed_total !== 1001 ||
+          saved.result.orders.length !== 2 || !saved.result.orders.every(o=>receipt.includes(o.id)) ||
+          stock.filter(i=>i.club_id===club && i.capacity===3 && i.reserved===3).length !== 3)
+        throw Error("partial reconciliation");
+      for (const [button, seq] of [[no,"36"],[ok,"37"]]) {
+        if (restart("--partial-replay",JSON.stringify(button),seq) !== receipt || evidence() !== before)
+          throw Error("stale button changed booking or stock");
+      }
+      console.log("PASS final ride taken, room retained, stale cancel and confirm after restart preserve receipt and inventory");
       console.log("PASS private withdrawal after restart and refreshed owner list");
       console.log("PASS owner pickup list matches confirmed Telegram arrival and flags delay");
       console.log("PASS private booking, concurrent retries, stored receipt, inventory and status via PostgREST");

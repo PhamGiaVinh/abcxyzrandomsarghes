@@ -48,6 +48,14 @@ async function send(update_id: number, data: object) {
 }
 const date = Math.floor(Date.now() / 1000);
 const message = { from, chat, date, message_id: 9, text: "/book" };
+if (Deno.args[0] === "--partial-replay") {
+  const callback = JSON.parse(Deno.args[1]);
+  await send(Number(Deno.args[2]), callback);
+  if (!text.includes("Twin · Đã đặt") || !text.includes("Airport · Cần nhân viên kiểm tra") ||
+      !text.includes("1,001 VND") || text.includes("/arrival ")) throw Error("partial receipt");
+  console.log(JSON.stringify(text));
+  Deno.exit(0);
+}
 if (Deno.args[0] !== "--withdraw") await send(1, { message });
 
 function click(i: number) {
@@ -93,6 +101,18 @@ if (Deno.args[0] === "--withdraw") {
   Deno.exit(0);
 }
 if (rows.length !== 4) throw Error("missing inventory");
+if (Deno.args[0] === "--partial-quote") {
+  for (let i = 0; i < 4; i++) {
+    const choice = click(i);
+    choice.callback_query.message.message_id = 31;
+    await send(31 + i, choice);
+  }
+  const buttons = [click(0), click(1)];
+  for (const button of buttons) button.callback_query.message.message_id = 31;
+  if (!text.includes("1,081 VND")) throw Error("partial quote");
+  console.log(JSON.stringify(buttons));
+  Deno.exit(0);
+}
 for (let i = 0; i < 4; i++) await send(i + 2, click(i));
 const stale = click(0), cancel = click(1);
 const cancelledId = cancel.callback_query.data.slice(6);
