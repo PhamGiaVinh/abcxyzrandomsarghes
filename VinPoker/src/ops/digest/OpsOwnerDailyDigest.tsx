@@ -1,3 +1,4 @@
+import { useDigestHistory } from "./useDigestHistory";
 import { useOpsAuth } from "@/ops/auth/OpsAuthProvider";
 import OpsSupportDay from "./OpsSupportDay";
 import { useEffect, useState } from "react";
@@ -13,7 +14,8 @@ import { useOpsWorkspace } from "@/ops/workspace/OpsWorkspaceProvider";
 
 export default function OpsOwnerDailyDigest() {
   const { user, loading, verificationRevision } = useOpsAuth();
-  if (!user || loading) return null;
+  const { suspended } = useDigestHistory("ops");
+  if (!user || loading || suspended) return null;
   return <AccountDigest key={JSON.stringify([user.id, verificationRevision])} />;
 }
 
