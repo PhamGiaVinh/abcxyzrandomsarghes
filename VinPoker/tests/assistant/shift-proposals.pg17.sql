@@ -7,6 +7,7 @@ CREATE FUNCTION public.is_club_dealer_control(uuid,uuid) RETURNS boolean LANGUAG
  SELECT $1='91000000-0000-4000-8000-000000000003' AND $2='92000000-0000-4000-8000-000000000001'
 $$;
 \i supabase/migrations/20270129000063_assistant_shift_proposals.sql
+\i supabase/migrations/20270129000064_assistant_shift_reviews.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
  planner uuid:='91000000-0000-4000-8000-000000000003'; dealer uuid; template uuid:=gen_random_uuid();
@@ -46,14 +47,30 @@ BEGIN
  EXCEPTION WHEN serialization_failure THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  IF public.assistant_shift_proposal(a,day0) IS DISTINCT FROM v THEN RAISE EXCEPTION 'owner read'; END IF;
- PERFORM public.assistant_propose_shifts(a,day0,'test2','{}',items,1,gen_random_uuid());
+ v:=public.assistant_review_shifts(a,day0,req,1,'approved');
+ IF v#>>'{review,decision}' IS DISTINCT FROM 'approved' OR public.assistant_review_shifts(a,day0,req,1,'approved') IS DISTINCT FROM v
+ THEN RAISE EXCEPTION 'review replay'; END IF;
+ BEGIN PERFORM public.assistant_review_shifts(a,day0,req,1,'rejected'); RAISE EXCEPTION 'overwrite';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ v:=public.assistant_propose_shifts(a,day0,'test2','{}',items,1,gen_random_uuid());
+ BEGIN PERFORM public.assistant_review_shifts(a,day0,req,1,'approved'); RAISE EXCEPTION 'stale';
+ EXCEPTION WHEN serialization_failure THEN NULL; END;
+ BEGIN PERFORM public.assistant_review_shifts(a,day0,(v->>'id')::uuid,2,'approved'); RAISE EXCEPTION 'self';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ PERFORM set_config('request.jwt.claim.sub',planner::text,true);
+ BEGIN PERFORM public.assistant_review_shifts(a,day0,(v->>'id')::uuid,2,'approved'); RAISE EXCEPTION 'planner';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ req:=gen_random_uuid();
+ PERFORM public.assistant_propose_shifts(a,day0,'test3','{}',items,2,req);
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ IF public.assistant_review_shifts(a,day0,req,3,'rejected')#>>'{review,decision}' IS DISTINCT FROM 'rejected' THEN RAISE EXCEPTION 'reject'; END IF;
  RESET ROLE;
- IF (SELECT count(*) FROM public.assistant_shift_proposals)<>2
+ IF (SELECT count(*) FROM public.assistant_shift_proposals)<>3
  OR (SELECT count(*) FROM public.dealer_shift_assignments)<>count_before
  OR EXISTS(SELECT FROM public.dealer_schedule_runs WHERE work_date=day0)
  THEN RAISE EXCEPTION 'proposal affected live schedule'; END IF;
  INSERT INTO public.dealer_schedule_runs VALUES(gen_random_uuid(),a,day0,'published',now());
- BEGIN PERFORM public.assistant_propose_shifts(a,day0,'test','{}',items,2,gen_random_uuid()); RAISE EXCEPTION 'published';
+ BEGIN PERFORM public.assistant_propose_shifts(a,day0,'test','{}',items,3,gen_random_uuid()); RAISE EXCEPTION 'published';
  EXCEPTION WHEN serialization_failure THEN NULL; END;
 END $$;
 SELECT 'PASS overnight proposals, scope, replay, duplicate, stale revision, preserved history and publication separation';

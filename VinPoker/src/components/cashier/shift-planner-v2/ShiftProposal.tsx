@@ -8,6 +8,8 @@ const version = z.object({
   club_id: z.string().uuid(), work_date: z.string(), revision: z.number().int().nonnegative(),
 });
 const proposal = version.extend({
+  can_review:z.boolean().optional(),
+  review:z.object({proposal_id:z.string().uuid(),decision:z.enum(["approved","rejected"]),reviewer:z.string().uuid()}).nullish(),
   id: z.string().uuid(), actor: z.string().uuid(), solver: z.string(), zone: z.string(),
   created_at: z.string().datetime({offset:true}),
   roster: z.array(z.object({
@@ -35,7 +37,7 @@ function Panel({payload,disabled}:Props) {
     let active=true;
     async function load(){
       try {
-        const {data,error}=await supabase.rpc("assistant_shift_proposal" as never,{p_club:club,p_day:day} as never);
+        const {data,error}=await supabase.rpc("assistant_shift_review_state" as never,{p_club:club,p_day:day} as never);
         const v=version.parse(data);
         if(error || v.club_id!==club || v.work_date!==day)throw Error();
         const value=v.revision===0?null:proposal.parse(data);
@@ -48,6 +50,25 @@ function Panel({payload,disabled}:Props) {
     void load();
     return ()=>{active=false;};
   },[open,club,day,reload]);
+
+  async function review(decision:"approved"|"rejected"){
+    if(!current?.can_review || current.review || lock.current || disabled)return;
+    lock.current=true;
+    setBusy(true);
+    try{
+      const {data,error}=await supabase.rpc("assistant_review_shifts" as never,{
+        p_club:club,p_day:day,p_id:current.id,p_revision:current.revision,p_decision:decision,
+      } as never);
+      const next=proposal.parse(data);
+      if(error || next.club_id!==club || next.work_date!==day || next.id!==current.id ||
+        next.revision!==current.revision || next.review?.proposal_id!==current.id ||
+        next.review.decision!==decision)throw Error();
+      setCurrent(next);
+    }catch{
+      setCurrent(undefined);
+      setError("Chưa xác minh được quyết định. Tải lại để kiểm tra phiên bản và quyền duyệt.");
+    }finally{lock.current=false;setBusy(false);}
+  }
 
   async function submit(){
     if(current===undefined || disabled || lock.current || !payload.p_assignments.length || submitted===signature)return;
@@ -85,6 +106,11 @@ function Panel({payload,disabled}:Props) {
               <span>{fmt.format(new Date(r.starts))} → {fmt.format(new Date(r.ends))}</span>
             </li>)}
           </ul>
+          {current.review ? <p>{current.review.decision==="approved"?"Đã duyệt":"Đã từ chối"} · {current.review.reviewer}</p> :
+            current.can_review ? <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy || disabled} onClick={()=>review("approved")}>Duyệt bản {current.revision}</Button>
+              <Button size="sm" variant="outline" disabled={busy || disabled} onClick={()=>review("rejected")}>Từ chối bản {current.revision}</Button>
+            </div> : <p>Chưa có quyết định</p>}
         </> : <p>Chưa có đề xuất cho ngày này.</p>}
         <Button size="sm" disabled={disabled || busy || !payload.p_assignments.length || submitted===signature}
           onClick={submit}>{busy?"Đang lưu…":submitted===signature?"Đã lưu đề xuất":"Lưu đề xuất từ lịch đang xếp ("+payload.p_assignments.length+" ca)"}</Button>

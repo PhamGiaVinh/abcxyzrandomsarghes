@@ -37,3 +37,15 @@ it("requires a refresh after a lost reply and drops prior club state",async()=>{
  view.rerender(<ShiftProposal payload={{...payload,p_club_id:crypto.randomUUID()}} disabled={false}/>);
  expect(screen.queryByText(/Test Dealer/)).toBeNull();
 });
+it("reviews the displayed revision once without publishing",async()=>{
+ rpc.mockResolvedValueOnce({data:{...saved,can_review:true}}).mockResolvedValueOnce({data:{...saved,
+   review:{proposal_id:saved.id,reviewer:crypto.randomUUID(),decision:"approved"},can_review:false}});
+ render(<ShiftProposal payload={payload} disabled={false}/>);
+ fireEvent.click(screen.getByText(/Đề xuất phân ca/));
+ const approve=await screen.findByText("Duyệt bản 1");
+ fireEvent.click(approve);fireEvent.click(approve);
+ await screen.findByText(/Đã duyệt/);
+ expect(rpc).toHaveBeenCalledTimes(2);
+ expect(rpc).toHaveBeenLastCalledWith("assistant_review_shifts",{p_club:club,p_day:day,p_id:saved.id,p_revision:1,p_decision:"approved"});
+ expect(screen.queryByText("Từ chối bản 1")).toBeNull();
+});

@@ -601,3 +601,7 @@ No live Telegram, production catalog, device UAT or financial reconciliation.
 - Isolated PostgreSQL 17, run-local.mjs --shift-proposals, D:/wt/vp-ai-deno-cache/vp-ai-00-m42Ie5. Synthetic roles and schedule tables. Verified overnight template, owner read, two revisions, denied dealer and wrong club, invalid time, duplicate assignment, request replay/conflict, stale revision, published schedule refusal and unchanged operational schedules.
 - Vitest ShiftProposal.test.tsx 2 passed with mocked transport including double submit and lost response. TypeScript tsconfig.assistant-shifts.json --noEmit exit 0 (D:/wt/vp-ai-deno-cache/shift63-check.txt).
 - Planner draft plus manual adjustments only. No L4 approval/publication, outbound delivery, real browser UAT or production verification.
+
+### VP-AI-06 / manager review (base 76962122d, migration 20270129000064)
+- run-local.mjs --shift-proposals passed in isolated PG17 D:/wt/vp-ai-deno-cache/vp-ai-00-tWfuGT with synthetic schedule and role dependencies. Approval replay, conflicting decision, stale proposal, self and planner denial, rejection, preserved schedule checked.
+- ShiftProposal.test.tsx 3 passed (mock RPC, double review click), tsconfig.assistant-shifts.json --noEmit exit 0. Decision only. Publication, concurrent manager sessions, browser UAT and live delivery unverified.
