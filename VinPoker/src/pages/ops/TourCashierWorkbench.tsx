@@ -147,7 +147,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
   }, []);
   const mutationLock = useRef(false);
   const cashScope=JSON.stringify([user?.id,clubId,sessionReadEpoch(session),authLoading,capabilities.loading]);
-  const [cashWarning, setCashWarning] = useState<{scope: string; tour: string | null} | null>(null);
+  const [cashWarning, setCashWarning] = useState<{scope: string; tour: string | null; exceeds: boolean} | null>(null);
   useEffect(() => { setCashWarning(null); }, [cashScope, tourId]);
   const activeCashScope=useRef(cashScope);activeCashScope.current=cashScope;
   const [cashJournal,setCashJournal]=useState<{scope:string;pending:CashPaymentIntent|null;error:string|null}|null>(null);
@@ -599,8 +599,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
       });
       if(activeCashScope.current!==scope)return;
       setCashJournal({scope,pending:null,error:null});
-      if (result.status === 'rejected' && result.result.error === 'registration_not_pending') {
-        setCashWarning({scope, tour: tourId});
+      if (result.status === 'rejected' && (result.result.error === 'registration_not_pending' || result.result.error === 'amount_exceeds_remaining')) {
+        setCashWarning({scope, tour: tourId, exceeds: result.result.error === 'amount_exceeds_remaining'});
       } else if(result.status==='rejected')setError(`Khoản thu bị từ chối: ${String(result.result.error)}`);
       else setNotice(result.status==='cancelled'
         ? 'Đã đóng yêu cầu chưa ghi nhận. Không xóa hoặc hoàn khoản tiền đã thu.'
@@ -665,7 +665,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     {bootstrapError&&<p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{bootstrapError}</p>}
     {cashWarning?.scope === cashScope && cashWarning.tour === tourId && (
       <p role="alert" className="rounded-xl border border-amber-300/40 p-3 text-sm text-amber-200">
-        Quầy này chưa ghi nhận thêm tiền. Đăng ký không còn chờ thanh toán. Không thu lại tiền. Hãy kiểm tra phiếu và đối chiếu với quầy còn lại.
+        Quầy này chưa ghi nhận thêm tiền. {cashWarning.exceeds ? 'Số tiền vượt phần còn phải thu.' : 'Đăng ký không còn chờ thanh toán.'} Không thu lại tiền. Hãy kiểm tra phiếu và đối chiếu với quầy còn lại.
       </p>
     )}
     {error && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100"><AlertTriangle className="mr-2 inline h-4 w-4" />{error}</p>}

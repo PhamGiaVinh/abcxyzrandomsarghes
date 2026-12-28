@@ -568,9 +568,9 @@ describe("closed Cashier shift correction", () => {
     return registration;
   }
 
-  it('keeps the second cashier warning after refresh until another selection', async () => {
+  it.each(['registration_not_pending','amount_exceeds_remaining'])('keeps the second cashier warning after refresh until another selection for %s', async (error) => {
     prepareCash(async ({p_intent}) => ({
-      data: {ok:true, status:'rejected', intent:p_intent, result:{ok:false, error:'registration_not_pending'}},
+      data: {ok:true, status:'rejected', intent:p_intent, result:{ok:false, error}},
       error:null,
     }));
     render(<TourCashierWorkbench/>);
@@ -580,9 +580,9 @@ describe("closed Cashier shift correction", () => {
     fireEvent.click(screen.getByRole('button',{name:'Ghi nhận tiền mặt'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const next = await row();
-    const warning = screen.getByText(/Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
+    const warning = screen.getByText(error==='amount_exceeds_remaining' ? /Số tiền vượt phần còn phải thu. Không thu lại tiền/ : /Đăng ký không còn chờ thanh toán. Không thu lại tiền/);
     expect(warning).toHaveAttribute('role','alert');
-    expect(screen.queryByText(/registration_not_pending|Đã xác minh khoản thu/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/registration_not_pending|amount_exceeds_remaining|Đã xác minh khoản thu/)).not.toBeInTheDocument();
     expect(mock.rpc.mock.calls.filter(([name]) => name === 'resolve_cashier_cash_buyin_intent_v1')).toHaveLength(1);
     fireEvent.click(next);
     expect(warning).not.toBeInTheDocument();
