@@ -99,6 +99,9 @@ export default function OwnerSupportDay({ club, day }: Props) {
       {day
         ? <Snapshot key={club + ":" + day} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
+      {import.meta.env.VITE_ASSISTANT_DAILY === "true" && (
+        <DailySchedule key={club} club={club} />
+      )}
     </section>
   );
 }
@@ -142,8 +145,8 @@ function Snapshot({ club, day }: { club: string; day: string }) {
     <>
       <p className="text-sm text-emerald-100/80">
         {day}{" "}
-        · 06:00 đến 06:00 hôm sau theo giờ CLB. Lần xem đầu tiên từ 07:00 hôm
-        sau sẽ lưu báo cáo.
+        · 06:00 đến 06:00 hôm sau theo giờ CLB. Báo cáo có thể tạo từ 07:00 hôm
+        sau.
       </p>
       {!report && (
         <button
@@ -260,5 +263,59 @@ function Snapshot({ club, day }: { club: string; day: string }) {
         </>
       )}
     </>
+  );
+}
+function DailySchedule({ club }: { club: string }) {
+  const [enabled, setEnabled] = useState<boolean>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function update() {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      const { data, error } = await supabase.rpc(
+        "assistant_daily_schedule" as never,
+        {
+          p_club: club,
+          p_enabled: enabled === undefined ? null : !enabled,
+        } as never,
+      );
+      if (error || typeof data !== "boolean") throw Error();
+      setEnabled(data);
+    } catch {
+      setEnabled(undefined);
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div aria-live="polite" className="space-y-2 border-t border-white/10 pt-3">
+      <p className="text-sm text-emerald-100/80">
+        Tạo báo cáo ngày hôm trước từ 07:00 theo giờ CLB. Lịch này chỉ lưu báo
+        cáo trên web, chưa gửi Telegram.
+      </p>
+      {failed && (
+        <p role="alert">
+          Chưa xác minh được lịch. Kiểm tra quyền chủ CLB và múi giờ, rồi thử
+          lại.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={update}
+        disabled={busy}
+        className="min-h-11 rounded-xl border border-emerald-300/40 px-3 text-sm font-semibold text-emerald-200"
+      >
+        {busy
+          ? "Đang kiểm tra…"
+          : enabled === undefined
+          ? "Quản lý lịch tự động"
+          : enabled
+          ? "Tắt tạo báo cáo hằng ngày"
+          : "Bật tạo báo cáo hằng ngày"}
+      </button>
+    </div>
   );
 }

@@ -28,6 +28,7 @@ return {data:{day:"2026-12-01",activity:{contacts:["882:1"],answers:["882:1"],of
     define: {
       "process.env.NODE_ENV": '"production"',
       "import.meta.env": JSON.stringify({
+        VITE_ASSISTANT_DAILY: "true",
         VITE_ASSISTANT_OWNER: "true",
         MODE: "test",
       }),

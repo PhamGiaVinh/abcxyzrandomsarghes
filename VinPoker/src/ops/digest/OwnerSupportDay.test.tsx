@@ -79,3 +79,23 @@ it("ignores delayed results and rejects inconsistent totals or unavailable repor
     expect(screen.queryByText(id)).toBeNull();
   }
 });
+it("reads opt-in before changing it and clears it on club switch", async () => {
+  vi.stubEnv("VITE_ASSISTANT_DAILY", "true");
+  try {
+    rpc.mockResolvedValueOnce({ data: false }).mockResolvedValueOnce({
+      data: true,
+    });
+    const view = render(panel());
+    fireEvent.click(screen.getByText("Quản lý lịch tự động"));
+    fireEvent.click(await screen.findByText("Bật tạo báo cáo hằng ngày"));
+    await screen.findByText("Tắt tạo báo cáo hằng ngày");
+    expect(rpc).toHaveBeenLastCalledWith("assistant_daily_schedule", {
+      p_club: "a",
+      p_enabled: true,
+    });
+    view.rerender(panel("b"));
+    expect(screen.queryByText("Tắt tạo báo cáo hằng ngày")).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
