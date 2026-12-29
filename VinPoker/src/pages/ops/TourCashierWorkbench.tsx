@@ -1,6 +1,9 @@
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {useTournamentRegistrationGate} from '@/hooks/useTournamentRegistrationGate';
-import { useEffect, useRef, useState } from "react";
+import { TOURNAMENT_PLAY_UI_ENABLED } from '@/lib/onlinePoker/tournamentReads';
+import { TournamentResultControls } from '@/components/poker/TournamentResultControls';
+import { ControlledSatelliteTicketPanel } from '@/components/cashier/ControlledSatelliteTicketPanel';
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
 import {paidSeatReason} from '@/lib/paidSeatReason';
@@ -24,7 +27,7 @@ import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
 import CashierCashExpenseForm from '@/components/cashier/CashierCashExpenseForm';
 import CashierManualBankPanel from '@/components/cashier/CashierManualBankPanel';
 
-type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null };
+type Tour = { id: string; name: string; start_time: string | null; status: string; registration_closed_at?: string | null; operations_mode?: string | null };
 type Bucket = "counter" | "completed" | "waiting_seat" | "needs_review" | "all";
 type Row = {
   id: string; tournament_id: string; tournament_name?: string; status: "pending" | "confirmed"; player_name: string; phone: string | null; member_card_id: string | null;
@@ -180,7 +183,12 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     };
   },[cashScope,cashReady,user?.id,clubId]);
   const scanPending = useRef(false);
-  const scanner = useRef<HTMLInputElement>(null);
+  const scanner = useRef<HTMLInputElement | null>(null);
+  const attachScanner = useCallback((input: HTMLInputElement | null) => {
+    scanner.current = input;
+    // Restoring a saved tournament can mount this input mid-scan in the private ticket field.
+    if (input && input.ownerDocument.activeElement === input.ownerDocument.body) input.focus();
+  }, []);
   const cashInput = useRef<HTMLInputElement>(null);
   const closeDetail = useRef<HTMLButtonElement>(null);
   const activeTour = tours.find((tour) => tour.id === tourId) ?? null;
@@ -216,7 +224,10 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
     let active = true;
     const controller=new AbortController();
     setBootstrapReady(false);
-    let tourRead=client.from("tournaments").select("id,name,start_time,status,registration_closed_at")
+    const tournaments=client.from("tournaments");
+    let tourRead=(TOURNAMENT_PLAY_UI_ENABLED
+      ? tournaments.select("id,name,start_time,status,registration_closed_at,operations_mode")
+      : tournaments.select("id,name,start_time,status,registration_closed_at"))
       .eq("club_id",clubId).is("deleted_at",null);
     if(bookingFocus)tourRead=tourRead.eq('id',bookingFocus.tournamentId);
     void observeTrackerContextRead(Promise.all([
@@ -861,6 +872,14 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       </div>
     </section>}
 
+    {TOURNAMENT_PLAY_UI_ENABLED && cashReady && user && !bookingFocus && (
+      <ControlledSatelliteTicketPanel onPermissionDenied={capabilities.refresh} scope={cashScope} actorId={user.id} clubId={clubId}
+        activeTournamentId={activeTour?.id ?? null} onSelectTournament={changeTour} onSettled={refresh} />
+    )}
+    {TOURNAMENT_PLAY_UI_ENABLED && cashReady && bootstrapReady && user && activeTour?.operations_mode === 'satellite' && (
+      <TournamentResultControls scope={JSON.stringify([cashScope,activeTour.id])}
+        actorId={user.id} clubId={clubId} tournamentId={activeTour.id} />
+    )}
     {!tourId ? <section className="rounded-2xl border border-white/10 bg-[#101c17] p-5">
       <h2 className="text-lg font-semibold">Các tour tại {clubName}</h2>
       <p className="mt-1 text-sm text-[#a9baae]">Chọn tour một lần, quét liên tục. Hệ thống không tự đổi tour theo đồng hồ.</p>
@@ -869,7 +888,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
       <p className="mt-4 text-sm text-amber-200">Chưa phân bổ / khoản thừa toàn CLB: {issueCountLabel}. <a href="/cashier?tab=sepay_settlement" className="underline underline-offset-2">Mở đối soát SePay</a></p>
     </section> : <>
       <label className="relative block"><Search className="absolute left-4 top-3.5 h-5 w-5 text-[#9caf9f]" />
-        <input ref={scanner} autoFocus disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
+        <input ref={attachScanner} disabled={busy||!!bookingFocus} value={query} onChange={(event) => {
           requestVersion.current++; lookupSelectionVersion.current++;
           setQuery(event.target.value); setPage(0); setWorklist(null); setSelected(null);
           setCashAmount(""); scanPending.current = false;

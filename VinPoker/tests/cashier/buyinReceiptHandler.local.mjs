@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import ts from 'typescript';
 import {z} from 'zod';
-import {canReadBuyinReceipt} from '../../supabase/functions/get-buyin-receipt/access.ts';
+import {canReadBuyinReceipt,isRetiredSeatForLiveBuyin} from '../../supabase/functions/get-buyin-receipt/access.ts';
 
 /** Actual Edge code + read-only native SQL; Auth is explicitly modeled, not hosted. */
 export function createNativeReceiptHandler(sql,getCaller){
@@ -17,6 +17,7 @@ export function createNativeReceiptHandler(sql,getCaller){
   const build={
    select(value){assert.match(value,/^[a-z_, ]+$/);columns=value;return build;},
    eq(key,value){assert.match(key,/^[a-z_]+$/);where.push(`${key}=${quote(value)}`);return build;},
+   in(key,values){assert.equal(key,'status');assert.deepEqual(Array.from(values),['issued','printed']);where.push("status IN ('issued','printed')");return build;},
    is(key,value){assert.match(key,/^[a-z_]+$/);assert.equal(value,null);where.push(`${key} IS NULL`);return build;},
    order(key,{ascending}){assert.match(key,/^[a-z_]+$/);order=` ORDER BY ${key} ${ascending?'ASC':'DESC'}`;return build;},
    limit(value){assert.equal(value,1);limit=' LIMIT 1';return build;},
@@ -33,7 +34,7 @@ export function createNativeReceiptHandler(sql,getCaller){
  const source=readFileSync('supabase/functions/get-buyin-receipt/index.ts','utf8').replace(/import\s+[\s\S]*?from\s+"[^"]+";/g,'');
  runInNewContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText,{
   createClient:(_url,key)=>key==='ANON'?{auth:{getUser:async()=>({data:{user:{id:getCaller()}},error:null})}}:admin,
-  z,canReadBuyinReceipt,retryFetch:()=>{throw Error('external fetch forbidden');},
+  z,canReadBuyinReceipt,isRetiredSeatForLiveBuyin,retryFetch:()=>{throw Error('external fetch forbidden');},
   handleOptions:()=>null,corsHeaders:()=>({}),jsonResp:(_req,body,status=200)=>new Response(JSON.stringify(body),{status}),
   parseBody:async(req,schema)=>{const result=schema.safeParse(await req.json());return result.success?{ok:true,data:result.data}:{ok:false,response:new Response('',{status:400})};},
   Deno:{env:{get:key=>({SUPABASE_URL:'http://local.invalid',SUPABASE_ANON_KEY:'ANON',SUPABASE_SERVICE_ROLE_KEY:'SERVICE'}[key])},serve:fn=>{handler=fn;}},console,

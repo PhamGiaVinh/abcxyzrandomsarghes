@@ -23,6 +23,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.1
 import { retryFetch } from "../_shared/retry.ts";
 import { parseBody, z } from "../_shared/validate.ts";
 import { corsHeaders, handleOptions, jsonResp } from "../_shared/cors.ts";
+import { handleTournamentAction } from "../_shared/pokerRuntime/tournamentActions.ts";
 import { buildLog, newCid, now } from "./log.ts";
 import {
   applyAction, createHand, shuffledDeck, cryptoRng32,
@@ -43,6 +44,21 @@ type LogDone = (outcome: string, extra?: Record<string, unknown>) => void;
 
 // ── request schema (discriminated by op) ────────────────────────────────────
 const IdemKey = z.string().min(8).max(200);
+const Epoch = z.string().regex(/^[1-9][0-9]*$/).max(19);
+const TournamentExpectation = z.object({
+  tableId: z.string().uuid(), entryId: z.string().uuid(), entryEpoch: Epoch,
+  runtimeEpoch: Epoch, tableEpoch: Epoch, roundNo: Epoch, leaseEpoch: Epoch,
+}).strict();
+const TournamentActionFields = {
+  handId: z.string().uuid(),
+  expectedActorId: z.string().uuid(),
+  expectedStateVersion: z.number().int().min(0).max(2147483646),
+  seat: z.number().int().min(1).max(10),
+  type: z.enum(["fold", "check", "call", "bet", "raise", "allin"]),
+  amount: z.string().regex(/^(0|[1-9][0-9]*)$/).optional(),
+  idempotencyKey: IdemKey,
+};
+
 const Body = z.discriminatedUnion("op", [
   // Keep-warm ping (fast-path): authenticated no-op — answered right after auth, BEFORE the
   // admin client / dark-switch, so it does zero Postgres IO. Static 8-byte body; strictly
@@ -61,6 +77,14 @@ const Body = z.discriminatedUnion("op", [
   z.object({ op: z.literal("transfer_host"), tableId: z.string().uuid(), toUserId: z.string().uuid() }),
   z.object({ op: z.literal("leave_open_table"), tableId: z.string().uuid() }),
   z.object({ op: z.literal("rebuy_open"), tableId: z.string().uuid(), amount: z.string().regex(/^[1-9][0-9]*$/), idempotencyKey: IdemKey }),
+  z.object({ op: z.literal("tournament_start_hand"), expectedActorId: z.string().uuid(), tableId: z.string().uuid(),
+    sessionId: z.string().uuid(), runtimeEpoch: Epoch, tableEpoch: Epoch, leaseEpoch: Epoch, requestId: z.string().uuid(), expectedHandNo: Epoch }).strict(),
+  z.object({ op: z.literal("tournament_submit_action"), ...TournamentActionFields,
+    idempotencyKey: IdemKey.max(128), tournament: TournamentExpectation }).strict(),
+  z.object({ op: z.literal("get_tournament_action_receipt"), ...TournamentActionFields,
+    idempotencyKey: IdemKey.max(128), tournament: TournamentExpectation }).strict(),
+  z.object({ op: z.literal("tournament_legal_actions"), expectedActorId: z.string().uuid(),
+    handId: z.string().uuid(), tournament: TournamentExpectation }).strict(),
   z.object({
     op: z.literal("submit_action"), handId: z.string().uuid(),
     seat: z.number().int().min(1).max(10),
@@ -131,10 +155,19 @@ Deno.serve(async (req) => {
 
     const admin = createClient(url, serviceKey, { global: { fetch: retryFetch } });
 
+    if (body.op === "get_tournament_action_receipt") {
+      return await handleTournamentAction(admin, userClient, uid, body, json, logDone);
+    }
+
     // Dark switch: any error / missing object => disabled => refuse.
     if (!(await isEnabled(admin))) { logDone("disabled", { http: 403 }); return json({ error: "online poker is disabled" }, 403); }
 
     switch (body.op) {
+      case "tournament_start_hand":
+      case "tournament_submit_action":
+      case "tournament_legal_actions":
+        return await handleTournamentAction(admin, userClient, uid, body, json, logDone);
+
       case "claim_daily_chips": return await rpcPassthrough(userClient, "op_claim_daily_chips", {}, json, (o) => logDone(o));
       // P0.2: get_my_hole_cards is the most sensitive endpoint — NEVER inspect/log its
       // data; logData:false forces a generic ok/error outcome only.

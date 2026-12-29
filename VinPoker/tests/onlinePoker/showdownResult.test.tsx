@@ -24,6 +24,7 @@ const showdownResult: PublicHandResult = {
 };
 
 describe('ShowdownResult — announces the server settlement (Bug B render)', () => {
+  it('uses the controlled server waiting message instead of promising an imminent hand',()=>{render(<ShowdownResult result={showdownResult} handNo={3} seats={seats} nextHandLabel="Giải đang tạm dừng."/>);expect(screen.getByText('Giải đang tạm dừng.')).toBeInTheDocument();expect(screen.queryByText('Ván tiếp theo sẽ bắt đầu sau giây lát…')).not.toBeInTheDocument();});
   it('shows the winner name, pot awarded, the Showdown label and the refund', () => {
     render(<ShowdownResult result={showdownResult} handNo={3} seats={seats} mySeat={2} bb="50" />);
     expect(screen.getByText(/Kết quả ván #3/)).toBeInTheDocument();

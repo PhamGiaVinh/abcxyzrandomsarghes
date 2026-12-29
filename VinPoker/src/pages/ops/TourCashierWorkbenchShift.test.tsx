@@ -1,8 +1,10 @@
+vi.mock('@/lib/onlinePoker/tournamentReads',async original=>({...await original<typeof import('@/lib/onlinePoker/tournamentReads')>(),get TOURNAMENT_PLAY_UI_ENABLED(){return mock.satelliteEnabled;}}));
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {persistCashPaymentIntent} from '@/lib/cashPaymentIntent';
 
 const mock = vi.hoisted(() => ({
+  satelliteEnabled: false,
   rpc: vi.fn(),
   refundReadFn: vi.fn(),
   bootstrapFailure:'' as ''|'toursNull'|'closedNull'|'hangTours',
@@ -56,7 +58,7 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => {
       return query;
     },
   };
-  return { useSupabaseClient: () => client };
+  return { useSupabaseClient: () => client, useSupabaseBackendScope: () => 'http://localhost' };
 });
 vi.mock("@/ops/auth/OpsCapabilityProvider", () => ({
   useOpsCapabilities: () => ({
@@ -102,6 +104,7 @@ function prepareCash(reply:(args:Record<string,unknown>)=>Promise<{data:unknown;
 
 describe("closed Cashier shift correction", () => {
   beforeEach(() => {
+    mock.satelliteEnabled = false;
     mock.manualBank=false;
     mock.bootstrapFailure='';mock.bootstrapSignals=[];
     mock.tours = [];
@@ -1043,4 +1046,35 @@ describe("closed Cashier shift correction", () => {
     ]);
   });
 
+  it('preserves focus in the private ticket field when the scanner mounts', async () => {
+    prepareCash(async () => ({data:null,error:null}));
+    mock.satelliteEnabled = true;
+    render(<TourCashierWorkbench/>);
+    const ticket = screen.getByLabelText('Mã vé riêng');
+    ticket.focus();
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(document.activeElement).toBe(ticket);
+  });
+  it('keeps ticket controls and reads off when the pilot is disabled',async()=>{
+    prepareCash(async()=>({data:null,error:null}));
+    render(<TourCashierWorkbench/>);
+    await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+    expect(screen.queryByLabelText('Mã vé riêng')).toBeNull();
+    expect(mock.rpc.mock.calls.some(([name])=>String(name).startsWith('op_satellite_'))).toBe(false);
+  });
+  it.each([[true,'satellite',true],[true,'regular',false],[false,'satellite',false]] as const)(
+    'gates Satellite result reads by flag %s and active tournament mode %s',async(enabled,mode,expected)=>{
+      prepareCash(async()=>({data:null,error:null}));
+      mock.satelliteEnabled=enabled;
+      Object.assign(mock.tours[0],{operations_mode:mode});
+      render(<TourCashierWorkbench/>);
+      await screen.findByRole('button',{name:/TEST-CASH-PLAYER/});
+      const calls=mock.rpc.mock.calls.filter(([name])=>name==='op_tournament_get_result_controls_v1');
+      expect(calls.length>0).toBe(expected);
+      // A ticket can target a regular tournament, even when the source was a Satellite.
+      expect(!!screen.queryByRole('region',{name:'Đổi vé Satellite'})).toBe(enabled);
+      if(expected)expect(calls[0][1]).toEqual({
+        p_expected_actor_id:mock.auth.user.id,p_expected_club_id:cashClub,p_tournament_id:cashTour,
+      });
+    });
 });

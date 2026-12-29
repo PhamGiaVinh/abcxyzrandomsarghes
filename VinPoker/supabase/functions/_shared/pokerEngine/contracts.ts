@@ -23,7 +23,7 @@
 
 import type {
   ActionType, Action, Card, HandEvent, HandEventType, HandState, LegalActions,
-  SeatStatus, Street,
+  SeatStatus, Street, TournamentBlindPlacement,
 } from './types.ts';
 import { legalActions } from './betting.ts';
 import { toPublicView, toPrivateView } from './views.ts';
@@ -161,6 +161,8 @@ export interface WireHandConfig {
   buttonSeat: number;
   sb: ChipString;
   bb: ChipString;
+  bigBlindAnte?: { amount: ChipString; priority: 'blinds_first' | 'ante_first'; seat?: number };
+  blindPlacement?: TournamentBlindPlacement;
   schemaVersion: number;
 }
 
@@ -200,6 +202,7 @@ export interface WirePublicSeat {
   stack: ChipString;
   committed: ChipString;
   totalCommitted: ChipString;
+  anteCommitted?: ChipString;
   status: SeatStatus;
   hasActedThisRound: boolean;
   canRaise: boolean;
@@ -249,6 +252,7 @@ function wireSeat(s: PublicSeat): WirePublicSeat {
     stack: chipToString(s.stack),
     committed: chipToString(s.committed),
     totalCommitted: chipToString(s.totalCommitted),
+    ...(s.anteCommitted !== undefined ? { anteCommitted: chipToString(s.anteCommitted) } : {}),
     status: s.status,
     hasActedThisRound: s.hasActedThisRound,
     canRaise: s.canRaise,
@@ -265,6 +269,18 @@ function wirePublicFromView(view: PublicHandState): WirePublicHandState {
       buttonSeat: view.config.buttonSeat,
       sb: chipToString(view.config.sb),
       bb: chipToString(view.config.bb),
+      ...(view.config.blindPlacement ? { blindPlacement: {
+        buttonSeat: view.config.blindPlacement.buttonSeat,
+        sbSeat: view.config.blindPlacement.sbSeat,
+        bbSeat: view.config.blindPlacement.bbSeat,
+        deadButton: view.config.blindPlacement.deadButton,
+        deadSb: view.config.blindPlacement.deadSb,
+      } } : {}),
+      ...(view.config.bigBlindAnte ? { bigBlindAnte: {
+        amount: chipToString(view.config.bigBlindAnte.amount),
+        priority: view.config.bigBlindAnte.priority,
+        seat: view.config.bigBlindAnte.seat,
+      } } : {}),
       schemaVersion: view.config.schemaVersion,
     },
     street: view.street,

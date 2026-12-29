@@ -57,6 +57,8 @@ export interface SeatState {
   stack: bigint;           // chips currently behind
   committed: bigint;       // chips put in on the CURRENT street (metadata)
   totalCommitted: bigint;  // chips put in across ALL streets (side-pot math)
+  /** Dead big-blind ante, included in totalCommitted but NEVER in committed/call sizing. */
+  anteCommitted?: bigint;
   status: SeatStatus;
   hasActedThisRound: boolean;
   /** Right to RAISE this round. Cleared for already-acted seats by a sub-min all-in (no-reopen rule). */
@@ -100,6 +102,8 @@ export interface HandConfig {
   buttonSeat: number;
   sb: bigint;
   bb: bigint;
+  /** Locked tournament policy. createHand resolves the payer from the live BB. */
+  bigBlindAnte?: { amount: bigint; priority: 'blinds_first' | 'ante_first'; seat?: number };
   /** STATE-SHAPE version (NOT a CAS counter). Bump when the HandState JSON shape changes. */
   schemaVersion: number;
   /**
@@ -151,6 +155,7 @@ export interface HandState {
 export type HandEventType =
   | 'hand_started'
   | 'blinds_posted'
+  | 'ante_posted'
   | 'hole_cards_dealt'   // PUBLIC: announces dealing only, carries NO cards
   | 'action'
   | 'street_advanced'
