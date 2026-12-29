@@ -3255,3 +3255,38 @@ Real grammY update handling and reply worker, simulated PostgREST, claims
 and protected Telegram sends. Verifies the queue RPC arguments and
 receipts, not persistence, external models, UAT or live channel delivery.
 No migration. Edge rollout still requires approval.
+
+### VP-AI-01 / 03 / 07 · Two-club topic switches through owner receipt · 17f7a4fc8
+
+Run node tests/assistant/run-local.mjs --topic-http with PostgreSQL 17,
+PostgREST and the frozen Deno cache. Uses only synthetic disposable data.
+Previous conversation_test.ts references 2683881b3 and ef5f246d8 retained.
+
+| Locale | Select Flight B | Switch to transport |
+| --- | --- | --- |
+| vi | T007 | T012 |
+| en | T037 | T042 |
+| zh-CN | T067 | T072 |
+| ko | T097 | T102 |
+| ja | T127 | T132 |
+| th | T157 | T162 |
+
+Both clubs use the same chat IDs and tournament names. The opening alias
+is Price? in all languages, with localized follow-up questions. A returns
+100 TEST / 15:00 UTC+7, B returns the indexed 200 TEST / 16:00 UTC+7.
+The customer runtime handles each update twice, including three positive
+votes per club. Only changed topics produce intake IDs. The worker sends
+24 protected replies per club. topic-digest.pg17.sql checks accepted rows,
+FAQ source revisions and feedback, then shifts only the test bot events
+and votes back 24 hours to exercise the preceding operating day. The
+daily function is invoked twice. B's snapshot matches six distinct intake
+IDs to the original sources, three verified and three open, with 12 peers.
+A fresh internal bot process delivers B's summary once across two ticks.
+
+Evidence D:/wt/vp-ai-deno-cache/vp-followup-150/topic-http-20261229151725.log
+SHA256 B23FC2D0C6786A33D12841988517955DAA7153175858778B549EB0608F0164CF.
+Stopped cluster vp-ai-00-kKWH6e. Earlier attempt stopped before results
+under the shared 30-second timeout. Only this mode now allows 210 seconds.
+Local PostgreSQL, PostgREST and bot runtime, simulated Telegram updates,
+receipts and time. Fixture schema and manual scheduler invocation. No
+external model, live channel, production change or UAT claimed.
