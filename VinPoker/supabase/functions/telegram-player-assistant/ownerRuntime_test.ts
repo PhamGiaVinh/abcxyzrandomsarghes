@@ -910,7 +910,7 @@ Deno.test("morning brief shows verified outcomes, effort, work and orders before
   enable();
   await runtime.dispatch();
   const [brief] = sends[0].split("Lời mời phản hồi trong ngày");
-  for (const item of ["Tài khoản Telegram tương tác: 3", "đủ điều kiện đo: 1",
+  for (const item of ["Tài khoản có tin CSKH xếp hàng: 3", "đủ điều kiện đo: 1",
     "Tốn thêm ước tính · 2 phút", "Chờ nhận: 1 · Đang xử lý: 0",
     "Lượt đăng ký tạo trong ngày (kể cả hủy): 2", "Bot tạo: 1 · Tổng re-entry:",
     "Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 3"]) {
@@ -1052,6 +1052,19 @@ Deno.test("lookup totals omit impossible account counts without losing the owner
   }
 });
 
+Deno.test("support acceptance counts distinct peers even without private lookup evidence", async () => {
+  for (const supportAccepted of [2, 0, undefined, null, -1, 4, 1.5, "2"]) {
+    const { runtime, sends, enable } = fixture("ok", { contacts: 3, answers: 0, supportAccepted });
+    enable();
+    await runtime.dispatch();
+    const shown = supportAccepted === 2 || supportAccepted === 0;
+    if (!sends[0]?.includes("Tài khoản có tin CSKH xếp hàng: 3") ||
+      sends[0].includes("Telegram đã nhận phản hồi CSKH cho") !== shown ||
+      (shown && !sends[0].includes("phản hồi CSKH cho " + supportAccepted + " tài khoản")) ||
+      sends[0].includes("Chỉ tra cứu 0")) throw Error("incorrect support cohort");
+  }
+});
+
 Deno.test("served Telegram peers union is distinct from linked accounts and queued contacts", async () => {
   const good = { supportOnly: 1, lookupOnly: 2, both: 1 };
   for (const telegramServed of [good, undefined, { ...good, both: -1 }, { ...good, both: 1.5 },
@@ -1097,7 +1110,7 @@ Deno.test("owner reminder totals stay separate from contacts and never include s
       ? "Telegram nhận 0 · Chặn 0 · Chưa rõ 0 · Đang xử lý lúc 06:00 0"
       : "Chưa đủ dữ liệu";
     if (!sends[0]?.includes("Lời nhắc lịch giải · " + expected) ||
-      !sends[0].includes("Tài khoản Telegram tương tác: 2") || sends[0].includes(good.id) || sends[0].length > 4096) {
+      !sends[0].includes("Tài khoản có tin CSKH xếp hàng: 2") || sends[0].includes(good.id) || sends[0].length > 4096) {
       throw Error("incorrect reminder coverage");
     }
   }

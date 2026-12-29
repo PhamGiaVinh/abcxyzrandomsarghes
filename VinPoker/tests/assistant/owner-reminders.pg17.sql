@@ -55,6 +55,8 @@ BEGIN
        CASE WHEN i=4 THEN hi-interval '1 microsecond' ELSE hi END,500+i);
    END IF;
  END LOOP;
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
+ VALUES('422:20',a,920,'vi','[]',true,'accepted',20,hi-interval '1 minute',hi);
 END $$;
 SELECT public.assistant_run_daily();
 DO $$
@@ -70,6 +72,13 @@ BEGIN
  SET LOCAL ROLE service_role;
  IF public.assistant_owner_claim(a,333) IS NOT NULL THEN RAISE EXCEPTION 'wrong bot'; END IF;
  job:=public.assistant_owner_claim(a,222);
+ IF job->>'supportAccepted' IS DISTINCT FROM '4' OR job->>'contacts' IS DISTINCT FROM '5'
+ OR job ? 'telegramServed' OR job ? 'privateLookups' OR strpos(job::text,'422:')>0
+ OR jsonb_array_length(snap->'supportAccepted') IS DISTINCT FROM 4
+ OR EXISTS (SELECT FROM jsonb_array_elements_text(snap->'supportAccepted') k
+   WHERE k NOT IN ('422:12','422:13','422:14','422:15'))
+ OR has_function_privilege('service_role','public.assistant_claim_before_support_accepted(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'support accepted peers, cutoff, grants or source leak'; END IF;
  IF job->'slaAtClose' IS DISTINCT FROM '{"cashier":{"late":2,"within":1,"unrated":0,"replied":1},
     "support":{"late":0,"within":0,"unrated":1,"replied":0}}'::jsonb
  OR job->'slaAtClose' IS DISTINCT FROM snap#>'{slaAtClose,counts}'

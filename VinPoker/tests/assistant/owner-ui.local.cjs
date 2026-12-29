@@ -97,6 +97,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
   roomAllotment:{capacity:3,reserved:1,matched:true,percent:33.3,slots:[
     {id:ids[12],capacity:3,reserved:1,orders:[ids[10]],start:"2026-12-01T18:00:00Z"}]},
   roomNightsUsed:[{proof:ids[11],order:ids[10],slot:ids[12],start:"2026-12-01T18:00:00Z"}],
+  supportAccepted:["882:1"],
   slaAtClose:{counts:{cashier:{late:2,within:1,unrated:0,replied:1},support:{late:0,within:0,unrated:4,replied:0}},
     cases:ids.slice(0,8).map((id,i)=>({id,dept:i<4?"cashier":"support",opened:"2026-12-01T11:00:00Z",
       revision:i<4?1:null,due:i>=4?null:i===2?"2026-12-01T23:00:00Z":"2026-12-01T13:00:00Z",
@@ -195,6 +196,17 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--support-accepted")) {
+        const block = page.getByRole("region", { name: "Phản hồi CSKH qua Telegram" });
+        await block.getByText("Telegram đã nhận phản hồi CSKH cho 1 tài khoản", {exact:true}).waitFor();
+        await block.getByText("Mã phản hồi đại diện").click();
+        await block.getByText("882:1", { exact:true }).waitFor();
+        if (await block.evaluate(el => el.scrollWidth > el.clientWidth)) throw Error("accepted layout");
+        await block.screenshot({path:path.join(out,"support-"+width+".png")});
+        console.log("PASS support acceptance",width,out);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--sla-cutoff")) {
         const block=page.getByRole("heading",{name:"Hạn phản hồi lúc 06:00",exact:true}).locator("..");
         await block.getByText("Thu ngân · 2 quá hạn · 3 chờ phản hồi",{exact:true}).click();

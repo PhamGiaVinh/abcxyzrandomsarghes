@@ -160,11 +160,16 @@ export function createOwnerRuntime(
         ? ["Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + served.supportOnly +
           " · Chỉ tra cứu " + served.lookupOnly + " · Cả hai " + served.both]
         : [];
+      const support = job.supportAccepted;
+      if (!served && count(support) !== "—" && count(job.contacts) !== "—" &&
+          support <= job.contacts && (count(job.answers) === "—" || job.answers === 0 || support > 0)) {
+        servedLines.push("Telegram đã nhận phản hồi CSKH cho " + support + " tài khoản");
+      }
       const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         ...servedLines,
-        (servedLines.length ? "Tài khoản có tin CSKH xếp hàng: " : "Tài khoản Telegram tương tác: ") + count(job.contacts),
+        "Tài khoản có tin CSKH xếp hàng: " + count(job.contacts),
         ...lookupLines,
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +

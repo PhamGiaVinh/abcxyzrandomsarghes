@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const accepted = next.pop();
+      if (accepted !== "20270130000032_assistant_support_accepted.sql") throw Error("Unexpected support acceptance migration");
       const outbound = next.pop();
       if (outbound !== "20270130000031_assistant_outbound_handoff.sql") throw Error("Unexpected outbound handoff migration");
       const directTurn = next.pop();
@@ -209,7 +211,11 @@ try {
           'public.assistant_reminder_authorize(uuid,bigint,uuid)'::regprocedure) ORDER BY proname`,db);
       const beforeOutbound = outboundDefinitions();
       sql("\\i supabase/pending-migrations/" + outbound,db);
+      const beforeAccepted = claimDefinition();
+      sql("\\i supabase/pending-migrations/" + accepted,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + accepted,db);
+        if (claimDefinition() !== beforeAccepted) throw Error("Support acceptance rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + outbound,db);
         if (outboundDefinitions() !== beforeOutbound) throw Error("Outbound rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + directTurn,db);

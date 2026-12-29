@@ -295,7 +295,30 @@ const servedSchema = z.object({
 });
 
 function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
-  if (report.telegramServed === undefined) return null;
+  if (report.telegramServed === undefined) {
+    if (report.supportAccepted === undefined) return null;
+    const peers = events.safeParse(report.supportAccepted);
+    const a = report.activity;
+    const accepted = a && new Set([...a.answers, ...a.offers, ...a.decisions, ...a.clarifications]);
+    if (!peers.success || !a || !accepted || peers.data.length > a.contacts.length ||
+      Boolean(peers.data.length) !== Boolean(accepted.size) ||
+      new Set(peers.data).size !== peers.data.length || peers.data.some(id => !accepted.has(id))) {
+      return <p>Tài khoản CSKH · Cần đối soát mã sự kiện.</p>;
+    }
+    return <section aria-label="Phản hồi CSKH qua Telegram" className="space-y-2 rounded-lg border border-white/10 p-3">
+      <h4 className="font-semibold">Telegram đã nhận phản hồi CSKH cho {peers.data.length} tài khoản</h4>
+      <p className="text-sm text-emerald-100/80">
+        Mỗi tài khoản chỉ tính một lần trước giờ chốt. Chưa đủ dữ liệu để gộp các lượt tra cứu riêng.
+        Telegram nhận tin chưa có nghĩa khách đã đọc.
+      </p>
+      <details>
+        <summary className="cursor-pointer py-2">Mã phản hồi đại diện</summary>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {peers.data.map(id => <li key={id} className="py-1 font-mono">{id}</li>)}
+        </ul>
+      </details>
+    </section>;
+  }
   const parsed = servedSchema.safeParse(report.telegramServed);
   const lookups = lookupSchema.safeParse(report.privateLookups);
   const a = report.activity;
@@ -577,6 +600,7 @@ const schema = z.object({
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
   telegramServed: z.unknown().optional(),
+  supportAccepted: z.unknown().optional(),
   reminderDelivery: z.unknown().optional(),
   slaAtClose: z.unknown().optional(),
   privateLookups: z.unknown().optional(),
