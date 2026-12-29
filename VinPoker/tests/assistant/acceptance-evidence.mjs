@@ -1,0 +1,115 @@
+// Offline reconciliation only. No DB connections, test replay or UAT status writes.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import Papa from "papaparse";
+
+const [root, output] = process.argv.slice(2);
+assert(root && output, "Supply the local evidence root and a NEW output CSV path");
+const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+const matrix = Papa.parse(read("acceptance.csv"), { header: true, skipEmptyLines: true });
+assert.deepEqual(matrix.errors, []);
+assert.equal(matrix.data.length, 500);
+const pins = JSON.parse(read("acceptance-evidence.json"));
+const files = new Map();
+for (const [path, sha] of Object.entries(pins)) {
+  const data = readFileSync(join(root, path));
+  assert.equal(createHash("sha256").update(data).digest("hex"), sha, path);
+  files.set(path, data.toString("utf8"));
+}
+
+const records = new Map();
+function add(id, path, pointer, layer, shared = "") {
+  assert.match(id, /^T\d{3}$/);
+  assert(!records.has(id), "Duplicate " + id);
+  records.set(id, { path, pointer, layer, shared });
+}
+function log(prefix, checks) {
+  const paths = [...files.keys()].filter(path => path.split("/").at(-1).startsWith(prefix));
+  assert.equal(paths.length, 1, prefix);
+  for (const check of checks) assert(files.get(paths[0]).includes(check), check);
+  return paths[0];
+}
+const topic = log("thread-web-", ["PASS 52 accepted events, 12 intake IDs", "PASS owner delivery once, 12 peers"]);
+const handoff = log("archived-owner-", ["PASS T489-T500 12 consented handoffs, 12 refusals",
+  "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]);
+const faq = log("faq-current-", ["ok | 295 passed | 0 failed"]);
+let suite;
+for (const [index, line] of files.get(faq).split(/\r?\n/).entries()) {
+  const header = line.match(/^running \d+ tests? from \.\/(\w+_test\.ts)$/);
+  if (header) suite = header[1];
+  const id = line.match(/^(T\d{3}) /)?.[1];
+  if (!id) continue;
+  const n = Number(id.slice(1));
+  assert(n >= 1 && n <= 180 || n >= 461 && n <= 500, id);
+  assert.match(line, / \.\.\. ok \([^)]+\)$/, id);
+  const slot = (n - 1) % 30 + 1;
+  const switched = n <= 180 && [7, 12].includes(slot);
+  const expected = switched ? "conversation_test.ts" : matrix.data[n - 1]["Tệp kiểm thử"].split(" + ")[0];
+  assert.equal(suite, expected, id);
+  if (n <= 180) assert(line.split(" ").includes(matrix.data[n - 1]["Điều kiện TEST"].split(" ")[0]), id);
+  add(id, faq, "L" + (index + 1), "Deno", switched ? topic : n >= 489 ? handoff : "");
+}
+assert.equal(records.size, 220);
+
+// Eight distinct assertions per frozen Owner day. Check actual outputs independently of SQL.
+const days = [
+  ["Asia/Ho_Chi_Minh", "2024-01-02", "2024-01-01T23:00Z", 24],
+  ["Asia/Kathmandu", "2024-01-02", "2024-01-02T00:15Z", 24],
+  ["Pacific/Kiritimati", "2024-01-02", "2024-01-01T16:00Z", 24],
+  ["America/New_York", "2024-03-09", "2024-03-09T11:00Z", 23],
+  ["America/New_York", "2024-11-02", "2024-11-02T10:00Z", 25],
+];
+function checkWindow({ n, original: r, reread, following: next }, i, path) {
+  assert.equal(n, 391 + i * 8);
+  const [zone, date, start, hours] = days[i];
+  function check(offset, field, actual, expected) {
+    const id = "T" + (n + offset);
+    assert.deepEqual(actual, expected, id + " " + field);
+    add(id, path, "[" + i + "] " + field, "PG17 · đối chiếu lại số liệu");
+  }
+  const hi = Date.parse(start) + hours * 3600000;
+  check(0, "original.start/endExclusive", [r.timezone, r.day, Date.parse(r.start), Date.parse(r.endExclusive)],
+    [zone, date, Date.parse(start), hi]);
+  check(1, "original.activity.contacts", r.activity.contacts, ["991:1", "991:3"]);
+  check(2, "original.activity.answers/unconfirmed", [r.activity.answers, r.activity.unconfirmed], [["991:1", "991:2"], ["991:3"]]);
+  check(3, "original.quality.vi", r.quality, {vi: {answers:2, offers:0, clarifications:0, resolved:1,
+    unresolved:0, medianMs:2500, timed:2, events:["991:1", "991:2"]}});
+  check(4, "original.invitations", r.invitations, {sent:["991:1","991:2","991:5"], unknown:[],
+    confirmed:["991:1"], unresolved:[], rated:["991:1","991:5"]});
+  check(5, "original.feedback", r.feedback, {resolved:["991:1"], unresolved:[], ratings:{"991:1":5,"991:5":2}, csat:3.5});
+  check(6, "following.activity.contacts/feedback", [next.day, Date.parse(next.start), next.activity.contacts, next.feedback],
+    [new Date(Date.parse(date) + 86400000).toISOString().slice(0,10), hi, ["991:4"],
+      {resolved:[], unresolved:["991:2"], ratings:{"991:2":1}, csat:1}]);
+  check(7, "reread = original", reread, r);
+}
+
+for (const [path, text] of files) {
+  if (!path.endsWith(".json")) continue;
+  const rows = JSON.parse(text);
+  if (path.endsWith("/owner-windows.json")) {
+    assert.equal(rows.length, days.length);
+    rows.forEach((row, i) => checkWindow(row, i, path));
+    continue;
+  }
+  for (const [key, row] of Object.entries(rows)) {
+    const id = Array.isArray(rows) ? "T" + row.n : key;
+    assert(row != null && JSON.stringify(row) !== "{}", id);
+    add(id, path, Array.isArray(rows) ? "[" + key + "]" : key, "PG17 · bằng chứng đã lưu");
+  }
+}
+assert.equal(records.size, 500);
+const result = matrix.data.map((row, i) => {
+  const id = "T" + String(i + 1).padStart(3, "0");
+  assert.equal(row["Mã"], id);
+  const {path, pointer, layer, shared} = records.get(id);
+  const ref = row["Tham chiếu bằng chứng"];
+  if (path.endsWith(".json")) assert(path.endsWith(ref), id);
+  assert(row.UAT?.trim(), id);
+  return { ...row, "Lớp bằng chứng":layer, "Tệp":path, "Vị trí":pointer,
+    "SHA256":pins[path], "Bằng chứng nhóm":shared, "SHA256 nhóm":pins[shared] ?? "" };
+});
+writeFileSync(output, "\uFEFF" + Papa.unparse(result, {escapeFormulae:true}), {flag:"wx"});
+console.log("Evidence references", result.length, "shared supplements", result.filter(r=>r["Bằng chứng nhóm"]).length,
+  "UAT", Object.fromEntries(Object.entries(Object.groupBy(result, r=>r.UAT)).map(([key, rows])=>[key, rows.length])));
