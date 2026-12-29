@@ -3138,3 +3138,35 @@ Evidence host D:/wt/vp-ai-deno-cache/ with logs under vp-followup-150/
 
 No hosted migration or messaging, live device acceptance, production
 backlog sizing, independent review or release approval claimed.
+
+### VP-AI-07 · New Telegram requests still open at cutoff · 6b64cca24
+
+Pending 20270130000006 after the queue wrappers and intake snapshot.
+Frozen intake → original ticket → all same-day tickets sharing that root.
+Any waiting/assigned ticket keeps the request open. Closed tickets are
+not a customer verification. Older backlog and unclassified intakes do
+not contribute to the known open total. Snapshots without links stay
+unclassified for the handoff split. Telegram receives counts only.
+
+Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ (20261229):
+- PG17 run-local.mjs --crm, handoff-crm-20261229144341.log,
+  vp-ai-00-DtX0ld/crm-checks.json (25 observations). Real snapshot,
+  reopened ticket and historical revision. Synthetic closed report,
+  incomplete evidence and non-root link. Delivery stub unused.
+- PG17 --migration-chain, handoff-chain-20261229144412.log.
+  Rollback/function restoration, reapply, private grants, simulated
+  scheduler, owner claim, isolation and retries. Fixture schema.
+- Deno ownerRuntime_test.ts 44 passed with simulated Telegram
+  (handoff-owner-20261229144522.log). OwnerSupportDay.test.tsx 150
+  passed (handoff-ui-20261229144806.log). Owner tsconfig noEmit passed.
+- owner-ui.local.cjs --intake with mocked RPC, Chromium 390/820/1440
+  (handoff-browser-20261229144725.log). Screens under
+  D:/wt/vp-ai-deno-cache/vp-owner-0qqZ3X/handoff-{width}.png.
+- Owner and daily flags on for local Vite build only, output
+  D:/wt/vp-ai-deno-cache/vp-build-6b64cca24-b7c2fd,
+  OwnerDailyDigest-DrWSJ_Nz.js contains the new headline. Adjacent
+  .log and .sha256 index of 1478 files. Index SHA256
+  408D7AD5DCDA66216A6A4CCCE8E9C05C3FC59D7FB838249353AC63082D35FEDA.
+
+No hosted migration, live Telegram delivery, real device UAT or release.
+The total covers independent Telegram requests only.
