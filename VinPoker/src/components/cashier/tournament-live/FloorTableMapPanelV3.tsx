@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AlertTriangle, ArrowRightLeft, Loader2, LockKeyhole, Plus, RadioTower, RefreshCw, RotateCcw, Shuffle, UnlockKeyhole, UserRoundMinus, UserRoundX, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
@@ -189,7 +190,14 @@ function ScopedFloorTableMapPanelV3({
   const tableActionIsCurrent = v3.fastBustEnabled && pendingTableAction === "close"
     ? pendingActionScope === selectedSessionScope && selectedTable?.seats.length === 0
     : actionIsCurrent;
-  const bustActionIsCurrent = pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
+  // A revision alone may be unrelated. Retire the intent when its seat identity changes.
+  const bustSeatChanged = v3.fastBustEnabled && pendingBustSeat !== null && (
+    !selectedSeat || pendingBustSeat.seatId !== selectedSeat.seatId
+    || pendingBustSeat.playerId !== selectedSeat.playerId
+    || pendingBustSeat.seatNumber !== selectedSeat.seatNumber
+    || pendingBustSeat.seatEntryId !== selectedSeat.seatEntryId
+  );
+  const bustActionIsCurrent = !bustSeatChanged && pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
     && !loadError && (v3.fastBustEnabled || !loading);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
@@ -390,7 +398,22 @@ function ScopedFloorTableMapPanelV3({
 
   // Other people's operations may change the table revision while Floor confirms
   // this exact seat. Only a different seat/session/actor retires that intent.
+  useEffect(() => { if (bustSeatChanged) setPendingBustSeat(null); }, [bustSeatChanged]);
   useEffect(() => { setPendingBustSeat(null); }, [selectedSeatNumber, selectedTableId, selectedSessionScope]);
+  useEffect(() => {
+    if (!v3.fastBustEnabled || !pendingBustSeat) return;
+    // A frozen tab can paint the old confirmation before the roster refresh completes.
+    const dismiss = () => flushSync(() => setPendingBustSeat(null));
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") dismiss();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("freeze", dismiss);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("freeze", dismiss);
+    };
+  }, [pendingBustSeat, v3.fastBustEnabled]);
 
   useEffect(() => {
     setMoveTarget(null); setMoveOpen(false); setRestoreTarget(null);
