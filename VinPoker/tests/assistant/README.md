@@ -1920,3 +1920,13 @@ revision 4 empty opened list produced 0 in SQL and intercepted Telegram.
 and simulated cron. Both under C:/Users/Lenovo/AppData/Local/Temp.
 Deno frozen cached ownerRuntime and ownerService 32/32. No combined AI
 denominator, live delivery, production catalog validation or release.
+
+### VP-AI-07 | Handoff source pairs | parent 251b9874b
+Pending 135 stores private ticket/root + offer and consent keys per snapshot
+revision. No text, direct client access, historical backfill or new owner
+payload. Null pair means unresolved evidence. This does not establish an
+all-request denominator. Isolated PG17 under D:/wt/vp-ai-deno-cache:
+--crm vp-ai-00-k7ufy1 passed two tickets sharing a root, mismatched chat
+withheld on later day, prior pair preserved and authenticated SELECT denied.
+--migration-chain vp-ai-00-gulmJ8 passed targeted 132 (existing exclusions,
+simulated cron), concurrent owner reads and recovery. No production changes.

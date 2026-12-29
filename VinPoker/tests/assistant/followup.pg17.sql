@@ -5,6 +5,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000091_assistant_followup_digest.sql
 \i supabase/pending-migrations/20270129000092_assistant_transcript_erasure.sql
 \i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
+\i supabase/pending-migrations/20270129000135_assistant_handoff_evidence.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -89,12 +90,23 @@ BEGIN
  stamp:=((current_date-4)+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
  UPDATE public.assistant_support_cases SET opened_at=stamp,closed_at=stamp+interval '1 hour' WHERE id=old_id;
  UPDATE public.assistant_support_cases SET opened_at=stamp+interval '2 hours' WHERE id=new_id;
+ UPDATE public.assistant_replies r SET queued_at=c.opened_at-interval '1 minute',
+   finished_at=CASE WHEN r.event_key=c.offer_key THEN c.opened_at-interval '30 seconds' END
+ FROM public.assistant_support_cases c WHERE c.id IN (old_id,new_id) AND r.event_key=c.offer_key;
+ UPDATE public.assistant_replies r SET queued_at=c.opened_at
+ FROM public.assistant_support_cases c WHERE c.id IN (old_id,new_id) AND r.event_key=c.decision_key;
  UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '3 hours' WHERE ticket=new_id;
  SET LOCAL ROLE authenticated;
  v:=public.assistant_owner_support(a,current_date-4);
  IF v->'staffRequestRoots' IS DISTINCT FROM jsonb_build_object(old_id::text,old_id,new_id::text,old_id)
  THEN RAISE EXCEPTION 'explicit reopening counted as a new request'; END IF;
  RESET ROLE;
+ IF (SELECT count(*) FROM public.assistant_handoff_evidence WHERE club_id=a AND business_day=current_date-4
+   AND revision=1 AND request_id=old_id AND ((ticket=old_id AND offer_key='422:1' AND decision_key='422:2')
+   OR (ticket=new_id AND offer_key='422:101' AND decision_key='422:102')))<>2
+ OR has_table_privilege('authenticated','public.assistant_handoff_evidence','SELECT')
+ THEN RAISE EXCEPTION 'handoff evidence mapping or privacy'; END IF;
+ UPDATE public.assistant_replies SET chat_id=83 WHERE event_key='422:102';
  UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '24 hours' WHERE ticket=new_id;
  SET LOCAL ROLE authenticated;
  IF public.assistant_owner_support(a,current_date-4) IS DISTINCT FROM v
@@ -107,6 +119,12 @@ BEGIN
  v:=public.assistant_owner_support(a,current_date-3);
  IF v->'staffRequestRoots' IS DISTINCT FROM jsonb_build_object(old_id::text,old_id,new_id::text,new_id)
  THEN RAISE EXCEPTION 'same chat merged before explicit confirmation'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS (SELECT FROM public.assistant_handoff_evidence WHERE club_id=a AND business_day=current_date-3
+    AND ticket=new_id AND offer_key IS NULL AND decision_key IS NULL)
+ OR NOT EXISTS (SELECT FROM public.assistant_handoff_evidence WHERE club_id=a AND business_day=current_date-4
+    AND ticket=new_id AND decision_key='422:102' AND request_id=old_id)
+ THEN RAISE EXCEPTION 'foreign chat accepted or prior evidence mutated'; END IF;
 END $$;
 ROLLBACK;
 SELECT 'PASS T437-T444 explicit followup, consent and closure preservation';
