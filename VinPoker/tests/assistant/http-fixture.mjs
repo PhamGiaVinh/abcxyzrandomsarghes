@@ -494,6 +494,7 @@ export async function httpFixture(
         check("--trip-owner","send",ref);
         check("--trip-owner","restart",ref);
         if(receipts()!=="1|unknown|0|t,2|accepted|42|t") throw Error("owner receipt mismatch");
+        console.log(sql(String.raw`\i tests/assistant/lookup-receipts.pg17.sql`));
         console.log("PASS protected trip revisions, lost response, correction and no replay after both restarts");
         console.log("PASS Owner trip sources, cutoff and isolation across clubs");
         console.log("PASS webhook registration selection, Cashier installments and retries, protected ticket and move");

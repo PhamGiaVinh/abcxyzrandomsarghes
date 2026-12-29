@@ -7,7 +7,7 @@ import { bindMenu, readFoodStatus } from "./menu.ts";
 import { bindBooking } from "./booking.ts";
 import { bindRegistration } from "./registration.ts";
 import { createReplyWorker } from "./replyWorker.ts";
-import { createCustomerWebhook } from "./webhook.ts";
+import { createCustomerWebhook, type LookupRecorder } from "./webhook.ts";
 import { tournamentReader } from "./tournamentReader.ts";
 
 // Only bind to an authenticated, fixed-origin server transport.
@@ -29,8 +29,10 @@ export function createServerWebhook(
       | "campaignReaction"
       | "ticket"
       | "mealReceipt"
+      | "recordLookup"
     >
     & {
+      lookupMetricsEnabled?: () => boolean;
       localTariff?: LocalTariff;
       modelEnabled?: () => boolean;
       registrationEnabled?: () => boolean;
@@ -41,6 +43,22 @@ export function createServerWebhook(
     },
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
+  const recordLookup: LookupRecorder = async (ctx, kind, response) => {
+    if (config.lookupMetricsEnabled?.() !== true) return;
+    const sent = ctx.message?.date ?? ctx.callbackQuery?.message?.date;
+    if (!Number.isSafeInteger(sent) || !Number.isSafeInteger(ctx.update.update_id) ||
+      response?.chat?.type !== "private" || response.chat.id !== ctx.from?.id ||
+      !Number.isSafeInteger(response.message_id) || response.message_id < 1) return;
+    try {
+      await request("/rest/v1/rpc/assistant_lookup_accepted", {
+        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: config.clubId, p_bot: config.bot.botInfo.id, p_chat: response.chat.id,
+          p_sent: sent, p_update: ctx.update.update_id, p_message: response.message_id, p_kind: kind,
+        }),
+      });
+    } catch { /* Never resend an accepted Telegram reply on a metrics failure. */ }
+  };
   bindRegistration(
     config.bot,
     config.clubId,
@@ -64,7 +82,7 @@ export function createServerWebhook(
     config.clubId,
     config.menuEnabled ?? (() => false),
     config.foodOrdersEnabled ?? (() => false),
-    request,
+    request, recordLookup,
   );
   bindServiceCancellation(
     config.bot,
@@ -90,10 +108,11 @@ export function createServerWebhook(
     config.clubId,
     config.journeyEnabled ?? (() => false),
     request,
-    config.bundleEnabled,
+    config.bundleEnabled, recordLookup,
   );
   return createCustomerWebhook({
     ...config,
+    recordLookup,
     select: undefined,
     selectForEvent: config.localTariff
       ? (key) =>

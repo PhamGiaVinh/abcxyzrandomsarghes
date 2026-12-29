@@ -72,6 +72,7 @@ if (trip) {
     const text = sent[0];
     if (
       !text.includes(loseReceipt ? " · Bản 1\n" : " · Bản 2\n") ||
+      !text.includes("Tra cứu riêng đã ghi nhận · 1 tài khoản · Vé 15 · Món 0 · Hành trình 0") ||
       !text.includes("Bot tạo: 1 · Tổng re-entry:") ||
       !text.includes("Trong đó qua bot: 1\n") ||
       (loseReceipt ? !/Chờ ghế [1-9]\d*/.test(text) : !/Có ghế [1-9]\d* · Chờ ghế \d+/.test(text)) ||

@@ -128,6 +128,43 @@ function AssignmentHistory({ rows, zone }: {
     </ol>
   </details>;
 }
+const lookupLabels = {
+  accounts: "Tài khoản VinPoker đã liên kết",
+  ticket: "Vé và ghế thi đấu",
+  food: "Đơn món",
+  journey: "Hành trình phòng và xe",
+};
+const lookupSchema = z.object({ accounts: ids.min(1), ticket: ids, food: ids, journey: ids })
+  .refine(({ accounts, ticket, food, journey }) => {
+    const all = new Set([...ticket, ...food, ...journey]);
+    return all.size === ticket.length + food.length + journey.length &&
+      new Set(accounts).size === accounts.length && accounts.every(id => all.has(id));
+  });
+
+function PrivateLookups({ value }: { value: unknown }) {
+  if (value === undefined) return null;
+  const parsed = lookupSchema.safeParse(value);
+  if (!parsed.success) return <p>Tra cứu riêng · Cần đối soát mã sự kiện.</p>;
+  const data = parsed.data;
+  return <section aria-label="Tra cứu riêng" className="space-y-2 rounded-lg border border-white/10 p-3">
+    <h4 className="font-semibold">Tra cứu riêng đã ghi nhận</h4>
+    <p className="text-sm text-emerald-100/80">
+      Mỗi tài khoản có một mã đại diện. Các lượt bên dưới đã được Telegram nhận.
+      Khách có thể đã hỏi đáp ở mục khác. Không cộng các lượt này vào số yêu cầu đã giải quyết.
+    </p>
+    {(Object.keys(lookupLabels) as (keyof typeof lookupLabels)[]).map(key =>
+      <details key={key} className="border-t border-white/10">
+        <summary className="cursor-pointer py-3">
+          <strong className="float-right pl-2 tabular-nums">{data[key].length}</strong>
+          {lookupLabels[key]}
+        </summary>
+        <ul className="max-h-44 overflow-auto break-all text-xs">
+          {data[key].map(id => <li key={id} className="py-1 font-mono">{id}</li>)}
+        </ul>
+      </details>)}
+  </section>;
+}
+
 const activityLabels = {
   contacts: "Tài khoản Telegram tương tác với bot",
   answers: "Tin trả lời từ kho tri thức",
@@ -493,6 +530,7 @@ const schema = z.object({
   quality: qualitySchema.optional(),
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
+  privateLookups: z.unknown().optional(),
   directTurns: z.unknown().optional(),
   intakeHandoffs: z.record(ids.element, ids.element).optional(),
   staffRequestRoots: z.record(ids.element, ids.element).optional(),
@@ -939,6 +977,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
             </section>
           )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
+          <PrivateLookups value={report.privateLookups} />
           <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
           <OwnerReach privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
           {report.activity

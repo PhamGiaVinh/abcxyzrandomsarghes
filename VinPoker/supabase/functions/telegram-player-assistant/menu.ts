@@ -1,3 +1,4 @@
+import type { LookupRecorder } from "./webhook.ts";
 import { serviceReply } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -30,7 +31,7 @@ export async function readFoodStatus(
   request: (path: string, init: RequestInit) => Promise<Response>,
   club: string, botId: number, chat: number, id: string, code: keyof typeof food,
 ) {
-  let text = food[code][2];
+  let text = food[code][2], recorded = false;
   if (uuid.test(id)) {
     try {
       const r = await request("/rest/v1/rpc/assistant_fnb_status", {
@@ -44,10 +45,14 @@ export async function readFoodStatus(
           p_quote: id,
         }),
       });
-      if (r.ok) text = foodStatus(await r.json(), code);
+      if (r.ok) {
+        const value = await r.json();
+        recorded = isFoodReceipt(value);
+        text = foodStatus(value, code);
+      }
     } catch { /* keep the uncertainty message */ }
   }
-  return text;
+  return { text, recorded };
 }
 
 export function bindMenu(
@@ -56,6 +61,7 @@ export function bindMenu(
   enabled: () => boolean,
   orders: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  recordLookup: LookupRecorder,
 ) {
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message, inherited = serviceReply(ctx, "food");
@@ -67,8 +73,11 @@ export function bindMenu(
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = language(m.from.language_code || "vi");
-    const text = await readFoodStatus(request, club, bot.botInfo.id, m.chat.id, extra.length ? "" : id, code);
-    if (enabled()) await ctx.reply(text, { protect_content: true, disable_notification: true });
+    const { text, recorded } = await readFoodStatus(request, club, bot.botInfo.id, m.chat.id, extra.length ? "" : id, code);
+    if (enabled()) {
+      const response = await ctx.reply(text, { protect_content: true, disable_notification: true });
+      if (recorded) await recordLookup(ctx, "food", response);
+    }
   });
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message, [cmd, ref, ...extra] = m.text.trim().split(/\s+/);

@@ -33,7 +33,7 @@ bot.api.config.use((_prev, method, payload) => {
   if (p.text) text = p.text;
   return Promise.resolve({
     ok: true,
-    result: method === "sendMessage" ? { message_id: 123, chat: { id: p.chat_id } } : true,
+    result: method === "sendMessage" ? { message_id: 123, chat: { id: p.chat_id, type: "private" } } : true,
   }) as never;
 });
 const tripMode = ["--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
@@ -45,6 +45,7 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000001",
   secret: "fixture",
   enabled: () => true,
+  lookupMetricsEnabled: () => true,
   ticketEnabled: () => true,
   registrationEnabled: () => registrationEnabled,
   bundleEnabled: () => true,

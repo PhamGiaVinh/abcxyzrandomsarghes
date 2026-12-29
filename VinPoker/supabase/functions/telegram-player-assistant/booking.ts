@@ -1,3 +1,4 @@
+import type { LookupRecorder } from "./webhook.ts";
 import { serviceReply } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
@@ -130,6 +131,7 @@ export function bindBooking(
   enabled: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
   bundleEnabled = () => false,
+  recordLookup?: LookupRecorder,
 ) {
   async function rpc(op: string, chat: number, args: Record<string, unknown>) {
     if (!enabled()) throw Error("disabled");
@@ -196,11 +198,13 @@ export function bindBooking(
         m.from.language_code,
       );
     }
+    const hasOrders = lines.length > 1;
     while (lines.length && enabled()) {
-      await ctx.reply(lines.splice(0, 8).join("\n"), {
+      const response = await ctx.reply(lines.splice(0, 8).join("\n"), {
         disable_notification: true,
         protect_content: true,
       });
+      if (hasOrders && !lines.length) await recordLookup?.(ctx, "journey", response);
     }
   });
   bot.on("message:text", async (ctx, next) => {

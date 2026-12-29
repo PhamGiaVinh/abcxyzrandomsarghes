@@ -61,6 +61,17 @@ BEGIN
  VALUES('422:2',a,82,'vi','[]',false,'accepted',12,now()-interval '3 days',now()-interval '3 days','422:1','waiting');
  INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at)
  VALUES(a,422,82,'422:1','422:2',now()-interval '3 days') RETURNING id INTO old_ticket;
+ -- Two historical bindings for one account and one for a second account.
+ WITH links AS (
+   INSERT INTO public.assistant_links(club_id,actor,bot,chat,created_at,confirmed_at,revoked_at)
+   SELECT a,CASE WHEN n=3 THEN owner_a ELSE agent END,721,900+n,
+     now()-interval '25 hours'+n*interval '5 minutes',now()-interval '25 hours'+n*interval '5 minutes',
+     now()-interval '25 hours'+n*interval '5 minutes'+interval '4 minutes'
+   FROM generate_series(1,3) n RETURNING id,chat,confirmed_at
+ )
+ INSERT INTO public.assistant_lookup_receipts(club_id,binding,bot,update_id,message_id,kind,recorded_at)
+ SELECT a,id,721,chat,chat+100,CASE chat WHEN 901 THEN 'ticket' WHEN 902 THEN 'food' ELSE 'journey' END,
+   confirmed_at+interval '1 minute' FROM links;
  SET LOCAL ROLE authenticated;
  PERFORM public.assistant_case_action(a,old_ticket,'take','0');
 END $$;

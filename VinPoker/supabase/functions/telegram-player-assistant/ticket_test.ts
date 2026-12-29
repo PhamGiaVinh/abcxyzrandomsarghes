@@ -488,3 +488,49 @@ Deno.test("Final Day seating uses only the separate server proof in all six loca
     }
   }
 });
+
+Deno.test("count only accepted linked lookups and do not resend on a metrics outage", async () => {
+  const bot = new Bot("fixture", { botInfo: {
+    id: 12, is_bot: true, first_name: "Test", username: "fixture_bot", can_join_groups: false,
+    can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false,
+    has_main_web_app: false,
+  } });
+  const writes: unknown[] = [];
+  const chat = { id: 81, type: "private" };
+  let seq = 0, replies = 0;
+  bot.api.config.use(() => {
+    replies++;
+    return Promise.resolve({ ok: true, result: {
+      chat: seq === 2 ? { ...chat, id: 99 } : chat, message_id: seq === 3 ? 0 : 22,
+    } }) as never;
+  });
+  const handle = createServerWebhook({
+    bot, clubId: "A", secret: "fixture", ticketEnabled: () => true, menuEnabled: () => true,
+    lookupMetricsEnabled: () => seq !== 1,
+  }, (path, init) => {
+    if (path.endsWith("assistant_lookup_accepted")) {
+      writes.push(JSON.parse(String(init.body)));
+      throw Error("metrics unavailable");
+    }
+    if (path.endsWith("assistant_fnb_status")) return Promise.resolve(Response.json({
+      status: "shipped", order: crypto.randomUUID(), total: 100,
+    }));
+    return Promise.resolve(Response.json(seq === 4 ? null : {
+      registration: "pending", payment: "unverified", collection: "unverified",
+    }));
+  });
+  for (seq = 1; seq <= 6; seq++) {
+    const res = await handle(new Request("http://localhost", {
+      method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+      body: JSON.stringify({ update_id: seq, message: {
+        date: 100, message_id: seq, chat, from: { id: 81, is_bot: false },
+        text: seq === 6 ? "/food " + crypto.randomUUID() : "/ticket VINREG12345678",
+      } }),
+    }));
+    if (!res.ok) throw Error("lookup receipt failure leaked to webhook");
+  }
+  const expected = ["ticket","food"].map((p_kind,i) => ({
+    p_club: "A", p_bot: 12, p_chat: 81, p_sent: 100, p_update: 5 + i, p_message: 22, p_kind,
+  }));
+  if (replies !== 6 || JSON.stringify(writes) !== JSON.stringify(expected)) throw Error("private receipt scope");
+});

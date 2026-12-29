@@ -23,6 +23,7 @@ export function createCustomerRuntime(
     feedbackEnabled: enabled,
     campaignTrackingEnabled: active(privateCampaignsEnabled),
     modelEnabled: () => enabled() === true && (config.modelEnabled?.() ?? true),
+    lookupMetricsEnabled: active(config.lookupMetricsEnabled),
     ticketEnabled: active(config.ticketEnabled),
     pairEnabled: active(config.pairEnabled),
     registrationEnabled: active(config.registrationEnabled),

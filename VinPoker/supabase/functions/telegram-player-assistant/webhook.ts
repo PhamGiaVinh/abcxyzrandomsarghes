@@ -21,7 +21,11 @@ export type ReplyJob = Awaited<ReturnType<typeof answerPublic>> & {
   createdAt: number;
 };
 
+export type LookupRecorder = (ctx: Context, kind: "ticket" | "food" | "journey",
+  response: { message_id: number; chat: { id: number; type: string } }) => Promise<void>;
+
 type Config = {
+  recordLookup?: LookupRecorder;
   bot: Bot;
   secret: string;
   clubId: string;
@@ -37,7 +41,7 @@ type Config = {
   feedbackEnabled?: () => boolean;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
   menuEnabled?: () => boolean;
-  mealReceipt?: (chat: number, quote: string, locale: Locale) => Promise<string>;
+  mealReceipt?: (chat: number, quote: string, locale: Locale) => Promise<{ text: string; recorded: boolean }>;
   ticketEnabled?: () => boolean;
   pairEnabled?: () => boolean;
   ticket?: (chat: number, reference: string, sent: number) => Promise<unknown>;
@@ -82,17 +86,24 @@ export function createCustomerWebhook(config: Config) {
     const enabled = kind === "ticket" ? config.ticketEnabled : config.menuEnabled;
     if (enabled?.() !== true || typeof sent !== "number" || !Number.isSafeInteger(sent)) return true;
     const locale = language(ctx.from?.language_code || "vi");
-    let answer: string;
+    let answer: string, found = false;
     if (kind === "ticket" && config.ticket) {
       try {
-        answer = ticketPayment(locale, await config.ticket(chat, id, sent));
+        const value = await config.ticket(chat, id, sent);
+        found = !!value && typeof value === "object" && "registration" in value;
+        answer = ticketPayment(locale, value);
       } catch {
         answer = ticketUnavailable[locale];
       }
     } else if (kind === "food" && config.mealReceipt) {
-      answer = await config.mealReceipt(chat, id, locale);
+      const meal = await config.mealReceipt(chat, id, locale);
+      answer = meal.text;
+      found = meal.recorded;
     } else return true;
-    if (enabled()) await ctx.reply(answer, { protect_content: true, disable_notification: true });
+    if (enabled()) {
+      const response = await ctx.reply(answer, { protect_content: true, disable_notification: true });
+      if (found) await config.recordLookup?.(ctx, kind === "ticket" ? "ticket" : "food", response);
+    }
     return true;
   }
   bot.on("callback_query:data", async (ctx) => {
@@ -217,10 +228,11 @@ export function createCustomerWebhook(config: Config) {
       const locale = language(
         typeof from.language_code === "string" ? from.language_code : "vi",
       );
-      let answer = ticketText(locale, undefined);
+      let answer = ticketText(locale, undefined), found = false;
       if (ref && config.ticket && Number.isSafeInteger(ctx.message.date)) {
         try {
           const status = await config.ticket(chat.id, ref, ctx.message.date);
+          found = !!status && typeof status === "object" && "registration" in status;
           const question = receipt ? command : command.replace(new RegExp(ref, "i"), " ");
           answer = ticketText(locale, status, isRefundQuestion(question));
         } catch {
@@ -228,10 +240,11 @@ export function createCustomerWebhook(config: Config) {
         }
       }
       if (config.ticketEnabled?.() !== true) return;
-      await ctx.reply(answer, {
+      const response = await ctx.reply(answer, {
         protect_content: true,
         disable_notification: true,
       });
+      if (found) await config.recordLookup?.(ctx, "ticket", response);
       return;
     }
     if (uuid.test(command) && command.length === 36) return;

@@ -19,4 +19,7 @@ BEGIN
  IF snap#>>ARRAY['registrations','seatCheck','states',rid::text] IS DISTINCT FROM 'waiting'
  OR snap#>'{registrations,seatCheck,botPaid}' IS DISTINCT FROM jsonb_build_array(rid)
  THEN RAISE EXCEPTION 'missing paid waiting trip'; END IF;
+ IF jsonb_array_length(snap#>'{privateLookups,ticket}') IS DISTINCT FROM 15
+ OR jsonb_array_length(snap#>'{privateLookups,accounts}') IS DISTINCT FROM 1
+ THEN RAISE EXCEPTION 'missing private receipts in frozen report, count %', (SELECT count(*) FROM public.assistant_lookup_receipts); END IF;
 END $$;

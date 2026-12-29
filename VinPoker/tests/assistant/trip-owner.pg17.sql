@@ -30,6 +30,7 @@ BEGIN
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(club,due,2,span) RETURNING report INTO report_data;
  IF report_data#>>ARRAY['registrations','seatCheck','states',rid::text] IS DISTINCT FROM 'seated'
+ OR report_data->'privateLookups' IS DISTINCT FROM prior->'privateLookups'
  THEN RAISE EXCEPTION 'missing seated trip'; END IF;
  registrations:=report_data->'registrations';
  bookings:=report_data->'bookings';
@@ -50,6 +51,7 @@ BEGIN
  OR (report_data#>'{registrations,created}' ? rid::text) IS NOT FALSE
  OR (report_data#>'{registrations,paid}' ? rid::text) IS NOT FALSE
  OR (report_data#>'{registrations,movements}' ?| ARRAY[payments->>0,payments->>1]) IS NOT FALSE
+ OR report_data ? 'privateLookups'
  THEN RAISE EXCEPTION 'cross-club trip source'; END IF;
  SET LOCAL ROLE service_role;
  IF public.assistant_owner_claim(club,111) IS NOT NULL THEN RAISE EXCEPTION 'player bot claim'; END IF;
@@ -59,6 +61,7 @@ BEGIN
  IF (job @> '{"revision":2,"chat":82,"botOrders":1,"rooms":1,"nights":2,"rides":1,"seatCheck":{"botPaid":1}}') IS NOT TRUE
  OR job#>>'{seatCheck,seated}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='seated')
  OR job#>>'{seatCheck,waiting}' IS DISTINCT FROM (SELECT count(*)::text FROM jsonb_each_text(registrations#>'{seatCheck,states}') WHERE value='waiting')
+ OR job->'privateLookups' IS DISTINCT FROM '{"accounts":1,"ticket":15,"food":0,"journey":0}'::jsonb
  OR job::text LIKE '%'||rid::text||'%'
  OR public.assistant_owner_claim(club,222) IS NOT NULL
  THEN RAISE EXCEPTION 'owner claim mismatch %',job; END IF;

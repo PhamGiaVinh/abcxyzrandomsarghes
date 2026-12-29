@@ -290,6 +290,22 @@ async function run(browser, width, root, local, mode = "owner") {
       await botGroup.locator('li').last().click({ trial: true });
       await botGroup.screenshot({ path: join(out, "bot-" + width + ".png") });
     }
+    if (local?.archivedOwner) {
+      const source = responses[0].data.privateLookups;
+      assert.equal(source.accounts.length, 2);
+      assert.deepEqual(new Set(source.accounts), new Set([...source.ticket, ...source.journey]));
+      const lookups = page.getByRole("region", { name: "Tra cứu riêng", exact: true });
+      for (const [i, key] of ["accounts", "ticket", "food", "journey"].entries()) {
+        const row = lookups.locator("details").nth(i);
+        await row.locator("summary").click();
+        assert.deepEqual(await row.locator("li").allTextContents(), source[key]);
+        await row.locator("summary").click();
+      }
+      await lookups.locator("summary").first().click();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await lookups.screenshot({ path: join(out, "lookups-" + width + ".png") });
+      console.log("PASS private lookup receipt sources", width);
+    }
     denied = true;
     await page.getByText("Xem hạn phản hồi hiện tại").click();
     await page.getByText(

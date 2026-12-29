@@ -140,10 +140,18 @@ export function createOwnerRuntime(
       const [verified, ...survey] = resolutionLine(
         job.verifiedCases, job.resolved, job.invitationCounts,
       ).split("\n");
+      const lookups = job.privateLookups;
+      const lookupCount = lookups?.ticket + lookups?.food + lookups?.journey;
+      const lookupLines = lookups && [lookups.ticket, lookups.food, lookups.journey, lookupCount, lookups.accounts]
+          .every(n => Number.isSafeInteger(n) && n >= 0) && lookups.accounts > 0 && lookups.accounts <= lookupCount
+        ? ["Tra cứu riêng đã ghi nhận · " + lookups.accounts + " tài khoản · Vé " + lookups.ticket +
+          " · Món " + lookups.food + " · Hành trình " + lookups.journey]
+        : [];
       const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
+        ...lookupLines,
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),

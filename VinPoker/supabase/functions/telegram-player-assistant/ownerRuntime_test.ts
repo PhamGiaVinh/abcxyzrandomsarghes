@@ -994,3 +994,16 @@ Deno.test("no bot orders differs from bot orders with no paid registrations", as
       sends[0].includes("0/0 lượt") || sends[0].includes("Ghế qua bot ·")) throw Error("empty bot denominator");
   }
 });
+
+Deno.test("lookup totals omit impossible account counts without losing the owner summary", async () => {
+  const valid = { ticket: 2, food: 1, journey: 0, accounts: 2 };
+  for (const privateLookups of [valid, undefined, { ...valid, accounts: 4 }, { ...valid, food: -1 },
+    { ...valid, accounts: 0 }, { ...valid, journey: "1" }]) {
+    const { runtime, sends, enable } = fixture("ok", { privateLookups });
+    enable();
+    await runtime.dispatch();
+    if (!sends[0]?.includes("CSKH") || sends[0].includes("Tra cứu riêng") !== (privateLookups === valid)) {
+      throw Error("invalid lookup counts");
+    }
+  }
+});

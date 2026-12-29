@@ -62,6 +62,7 @@ export async function customerService(
     enabled,
     localTariff,
     modelEnabled,
+    lookupMetricsEnabled: flag("LOOKUP_METRICS"),
     ticketEnabled: flag("TICKET"),
     pairEnabled: flag("PAIR"),
     registrationEnabled: flag("REGISTRATION"),
