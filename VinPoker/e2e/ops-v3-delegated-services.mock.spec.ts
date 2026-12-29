@@ -100,7 +100,7 @@ for (const [entry, destination] of [
     await page.goto(entry + "?club=" + clubId + "&t=" + tournamentId);
     await expect(page.getByRole("heading", { name: "Operational destination" })).toBeVisible();
     await expect(page).toHaveURL(url => url.pathname === destination &&
-      url.search === (destination === "/fnb/kitchen" ? "?club=" + clubId : ""));
+      url.search === (destination === "/fnb/kitchen" || destination === "/marketing" ? "?club=" + clubId : ""));
     expect(observedRequests.filter(request => /^(POST|PUT|PATCH|DELETE) /u.test(request) && !request.includes("/rpc/get_my_ops_"))).toEqual([]);
   });
 }

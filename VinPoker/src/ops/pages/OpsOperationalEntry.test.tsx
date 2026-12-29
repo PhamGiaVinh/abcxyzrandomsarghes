@@ -35,7 +35,7 @@ function mount(id: OpsModuleId, path = getOpsModule(id).route) {
 describe("operational module document entry", () => {
   it.each([
     ["cashier", "/cashier"], ["tracker", "/tracker"], ["dealer-control", "/dealer-swing"],
-    ["fnb", "/fnb/hub"], ["marketing", "/marketing"], ["chip-ops", "/chip-ops"],
+    ["fnb", "/fnb/hub"], ["marketing", "/marketing?club=club-a"], ["chip-ops", "/chip-ops"],
     ["accountant", "/accountant"], ["series", "/club/admin/series-intelligence"],
   ] as const)("opens %s through its existing operational document", (id, target) => {
     mount(id); expect(replace).toHaveBeenCalledOnce();
