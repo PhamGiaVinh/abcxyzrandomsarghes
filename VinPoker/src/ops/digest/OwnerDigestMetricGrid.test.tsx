@@ -5,6 +5,15 @@ import { ownerDailyDigestFixtureSource, OWNER_DIGEST_TEST_CLUB_A } from "./owner
 import { parseOwnerDailyDigestArtifact } from "./ownerDailyDigestReadAdapter";
 
 afterEach(cleanup);
+it("labels registrations as people rather than tournament entries", async () => {
+  const report = parseOwnerDailyDigestArtifact(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A }));
+  report.registrations = 1;
+  report.entries = 2;
+  const { container } = render(<OwnerDigestMetricGrid report={report} />);
+  expect(container.querySelector("#owner-digest-metric-registrations dt")?.textContent).toBe("Người đăng ký");
+  expect(container.querySelector("#owner-digest-metric-registrations dd")?.textContent).toBe("1");
+  expect(container.querySelector("#owner-digest-metric-entries dd")?.textContent).toBe("2");
+});
 it("keeps unavailable money distinct from a true zero and exposes the service-fee citation", async () => {
   const report = parseOwnerDailyDigestArtifact(await ownerDailyDigestFixtureSource.getLatest({ clubId: OWNER_DIGEST_TEST_CLUB_A }));
   report.rakeAmount = null;

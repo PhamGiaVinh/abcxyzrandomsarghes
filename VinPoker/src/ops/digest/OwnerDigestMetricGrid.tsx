@@ -19,7 +19,7 @@ export function OwnerDigestMetricGrid({ report }: { report: OwnerDailyDigestRepo
     } : metric;
   });
   const operations: MetricProps[] = [
-    { metricKey: "registrations", label: "Đăng ký", value: formatCount(report.registrations), icon: TicketCheck },
+    { metricKey: "registrations", label: "Người đăng ký", value: formatCount(report.registrations), icon: TicketCheck },
     { metricKey: "attendance", label: "Người tham dự", value: formatCount(report.attendance), icon: UserCheck },
     { metricKey: "entries", label: "Entries", value: formatCount(report.entries), icon: UsersRound },
     { metricKey: "staff", label: "Nhân sự", value: formatCount(report.staffCount), icon: BriefcaseBusiness },
