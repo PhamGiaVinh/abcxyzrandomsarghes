@@ -3100,3 +3100,41 @@ closing-20261229142741.log and vp-ai-00-6ERMNz.
 No live Telegram updates, physical device UAT, hosted DB, Edge or flag
 activation. A before-close pending registration still requires a staff
 decision. The test does not authorize collecting it after the flight ends.
+
+### VP-AI-07 · outstanding registrations at flight closure (ae6623af4)
+
+Critical candidate 20270130000005 after 004, owner snapshot and delivery
+chain through 157. Preserve past versions. The paired rollback removes only
+the new capture hook and wrapper and restores the previous service reader.
+Check target definitions, version collision, ACL and rollback before release.
+
+This is the pending backlog for ended, nondeleted flights of the same club
+and event as of capture. It includes older orders and can include activity
+after the reporting day. Do not sum it across days, infer missing payments,
+issue collection instructions or change native Cashier status. The web panel
+shows IDs and recognized references only to the Owner. Internal Telegram
+gets aggregate counts. Missing historical fields remain unavailable.
+
+Evidence host D:/wt/vp-ai-deno-cache/ with logs under vp-followup-150/
+- flight-review-20261229143339.log and vp-followup-150/vp-ai-00-TmQw8N.
+  Pinned archive, node tests/assistant/run-local.mjs --staff-food-http.
+  Native close with concurrent confirmations and a mock clock zone for the
+  morning schedule. Two pending bot orders, zero creations in the earlier
+  business day. Owner read, guest denial, stored reference and registration
+  checks, prior versions, aggregate-only claim, replay and rollback/reapply.
+- flight-ui-20261229143538.log, OwnerSupportDay 142/142 Vitest.
+  tsconfig.assistant-owner.json noEmit exited 0. flight-owner-20261229143532.log,
+  frozen cached ownerRuntime_test.ts 43/43 Deno. Earlier focused failures
+  demonstrated the absence of the new field in both renderers.
+- node tests/assistant/owner-ui.local.cjs --flight-review, Chromium mocked
+  RPC, expanded panel and overflow checks at 390, 820 and 1440. Images
+  vp-owner-tTnNDa/flight-review-{390,820,1440}.png use two sample orders
+  with one attributed to the bot, separate from the database fixture.
+- Vite build with VITE_ASSISTANT_OWNER and VITE_ASSISTANT_DAILY true,
+  5960 modules, 70 seconds, chunk-size warning. vp-build-ae6623af4-a64d1b
+  contains OwnerDailyDigestView-Ct6DWNLp.js with the alert. Adjacent .log
+  and .sha256 index of 1478 files. Index SHA256
+  4E02C024A143B9913FF62ADD1C61D45A41B661BDEF9828BFBA07FCE724592C4E.
+
+No hosted migration or messaging, live device acceptance, production
+backlog sizing, independent review or release approval claimed.
