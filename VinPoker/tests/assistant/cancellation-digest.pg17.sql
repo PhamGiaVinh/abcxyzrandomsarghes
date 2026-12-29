@@ -165,6 +165,14 @@ BEGIN
  IF v#>'{bundles,counts}' IS DISTINCT FROM '{"undated":1,"confirmed":1,"partial":1,"review":0,"expired":2,"cancelled":1}'::jsonb
    OR (SELECT count(*) FROM jsonb_each(v#>'{bundles,sources}'))<>5 OR snap.report ? 'bundles' OR v#>>'{bundles,undatedSources,0}' IS DISTINCT FROM fresh::text
  THEN RAISE EXCEPTION 'combined outcome cohort %',v#>'{bundles,counts}'; END IF;
+ IF jsonb_array_length(v#>'{registrations,created}') IS DISTINCT FROM 6 OR
+    jsonb_array_length(v#>'{registrations,players}') IS DISTINCT FROM 1 OR
+    jsonb_array_length(v#>'{registrations,reentries}') IS DISTINCT FROM 0 OR
+    (SELECT array_agg(r.reference_code::text ORDER BY r.reference_code)
+     FROM public.tournament_registrations r WHERE r.club_id=a
+     AND (v#>'{registrations,paid}') ? r.id::text)
+    IS DISTINCT FROM ARRAY['SEAT-TEST-1','SEAT-TEST-2','SEAT-TEST-3','SEAT-TEST-4','SEAT-TEST-5']
+ THEN RAISE EXCEPTION 'registration cutoff cohort mismatch'; END IF;
  IF snap.report#>'{registrations,seatCheck}' IS NOT NULL OR
     jsonb_array_length(v#>'{registrations,seatCheck,botPaid}') IS DISTINCT FROM 2 OR
     (SELECT array_agg(value ORDER BY value) FROM jsonb_each_text(v#>'{registrations,seatCheck,states}'))

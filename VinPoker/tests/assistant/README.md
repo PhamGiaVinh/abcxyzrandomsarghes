@@ -1840,3 +1840,13 @@ and ownerService passed 28/28 including the large message guard and 82
 orders from 50 players, 16 reentries, 61 paid, 54 seated, 7 waiting.
 Separate missing-snapshot test passed. Simulated delivery and synthetic
 counts only, no change to financial computation or live UAT.
+
+### VP-AI-07 — Registration rates through PostgREST, parent 10c397f7a
+Isolated PG17 run-local.mjs --booking-owner-http passed, evidence
+D:/wt/vp-ai-deno-cache/vp-ai-00-bLZtOB. Deno check --frozen localOwnerHttp.ts
+passed. SQL asserted one player, six registrations, zero reentries and exact
+paid references SEAT-TEST-1 through 5. Payment 6 at the exclusive 06:00 end
+did not enter the prior day. Revision 4 intercepted owner message displayed
+six first entries, three bot entries, 5/6 gross paid (83.3%), one seated and
+one waiting (20% each). Remaining paid records were review, refunded and
+closed. Synthetic transactions, simulated Telegram, no production or UAT.
