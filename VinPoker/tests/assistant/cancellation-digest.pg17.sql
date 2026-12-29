@@ -24,6 +24,9 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000128_assistant_resolution_digest.sql
 \i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql
 \i supabase/pending-migrations/20270129000130_assistant_food_work.sql
+\i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
+\i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
+\i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -49,6 +52,16 @@ BEGIN
  OR public.assistant_queue_counts(jsonb_set(r,'{backlog}','2')) IS NOT NULL
  OR has_function_privilege('service_role','public.assistant_claim_before_queue(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'queue scope or source mismatch'; END IF;
+ DECLARE x text:=r#>>'{sources,opened,0}'; y text:=r#>>'{sources,closed,0}'; pair jsonb;
+ BEGIN
+   pair:=r||jsonb_build_object('opened',2,'sources',(r->'sources')||
+     jsonb_build_object('opened',jsonb_build_array(x,y)));
+   IF public.assistant_queue_counts(pair||jsonb_build_object('staffRequestRoots',jsonb_build_object(x,y,y,y)))->>'staffRequests' IS DISTINCT FROM '1'
+   OR public.assistant_queue_counts(pair||jsonb_build_object('staffRequestRoots',jsonb_build_object(x,x,y,y)))->>'staffRequests' IS DISTINCT FROM '2'
+   OR public.assistant_queue_counts(pair||jsonb_build_object('staffRequestRoots',jsonb_build_object(x,y,y,x))) ? 'staffRequests'
+   OR public.assistant_queue_counts(pair||jsonb_build_object('staffRequestRoots',jsonb_build_object(x,y))) ? 'staffRequests'
+   THEN RAISE EXCEPTION 'staff request count mismatch'; END IF;
+ END;
  r:=jsonb_set(jsonb_set(r,'{sources,opened}','[]'),'{opened}','0');
  IF public.assistant_queue_counts(r) IS DISTINCT FROM '{"opening":2,"backlog":1,"carried":1,"oldestSeconds":3600}'::jsonb
  THEN RAISE EXCEPTION 'carry-over mismatch'; END IF;
@@ -159,6 +172,9 @@ BEGIN
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
  VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
+ IF v#>'{sources,opened}' IS DISTINCT FROM '[]'::jsonb OR v->'staffRequestRoots' IS DISTINCT FROM '{}'::jsonb
+ OR public.assistant_queue_counts(v)->>'staffRequests' IS DISTINCT FROM '0'
+ THEN RAISE EXCEPTION 'revision 4 staff request mismatch %, %',v->'opened',public.assistant_queue_counts(v); END IF;
  IF v#>'{replyDelivery,sources}' IS DISTINCT FROM '{"987:2":"queued","987:3":"suppressed","987:4":"unknown","987:5":"pending","987:6":"queued"}'::jsonb
  OR v#>'{replyDelivery,counts}' IS DISTINCT FROM '{"total":5,"queued":2,"pending":1,"unknown":1,"suppressed":1}'::jsonb
  OR snap.report ? 'replyDelivery' THEN RAISE EXCEPTION 'delivery cutoff %',v->'replyDelivery'; END IF;

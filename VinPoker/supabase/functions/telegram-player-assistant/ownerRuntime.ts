@@ -534,7 +534,11 @@ export function queueLine(
     backlog !== waiting + assigned || opening + opened !== closed + backlog ||
     carried > Math.min(opening, backlog) || backlog - carried > opened
   ) return missing;
-  const summary = "Tồn đầu ngày: " + opening + " · Còn tồn lúc 06:00: " +
+  const distinct = queue.staffRequests;
+  const requests = valid(distinct) && distinct <= opened && !!distinct === !!opened
+    ? String(distinct) : "Chưa có dữ liệu";
+  const summary = "Yêu cầu riêng biệt trong phiếu mở mới: " + requests +
+    "\nTồn đầu ngày: " + opening + " · Còn tồn lúc 06:00: " +
     backlog + " · Trong đó từ trước ngày báo cáo: " + carried;
   if (waiting === 0) return summary;
   if (!valid(oldestSeconds)) return summary + "\nChờ nhận lâu nhất: Chưa có dữ liệu";

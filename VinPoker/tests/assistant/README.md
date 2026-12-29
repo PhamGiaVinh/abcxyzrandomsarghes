@@ -1906,3 +1906,17 @@ owner-ui.local.cjs 390/820/1440 passed after disambiguating the opened
 ticket selector. 18 tickets, 17 roots and 8 outstanding tickets.
 C:/Users/Lenovo/AppData/Local/Temp/vp-owner-bPokRf. Component build only,
 no live migration, authenticated UAT or combined AI/staff denominator.
+
+### VP-AI-07 — Distinct staff requests in the Telegram digest
+Parent ce74bdf13. Pending migration 134 extends 129 with aggregate counts
+from the same revision of 133 used on web. Legacy, incomplete or cyclic
+maps omit the count. No ticket IDs sent. Roll back by dropping the wrapper
+and renaming assistant_queue_before_roots(jsonb) to assistant_queue_counts.
+Isolated PG17 --booking-owner-http initially failed on missing count. After
+fixing UUID validation and distinguishing the older one-ticket fixture from
+the scheduled day, vp-ai-00-z9ao7x passed. SQL pairs produced 1 or 2 roots,
+revision 4 empty opened list produced 0 in SQL and intercepted Telegram.
+--migration-chain vp-ai-00-nDAzXb passed targeted 131 with existing exclusions
+and simulated cron. Both under C:/Users/Lenovo/AppData/Local/Temp.
+Deno frozen cached ownerRuntime and ownerService 32/32. No combined AI
+denominator, live delivery, production catalog validation or release.

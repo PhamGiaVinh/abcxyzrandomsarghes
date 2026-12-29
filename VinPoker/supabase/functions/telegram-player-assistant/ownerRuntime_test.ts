@@ -551,3 +551,16 @@ Deno.test("staff backlog and unanswered invitations are not total AI cases", asy
   }
   if (text.includes("AI tự giải quyết: 119/156")) throw Error("false denominator");
 });
+
+Deno.test("distinct staff requests are bounded by tickets and independent of backlog", () => {
+  const queue = { opening: 4, backlog: 3, carried: 2, oldestSeconds: 120 };
+  for (const staffRequests of [null, 0, 1, 2, 3, 1.5]) {
+    const line = queueLine({ ...queue, staffRequests }, 2, 3, 1, 2);
+    const expected = staffRequests === 1 || staffRequests === 2
+      ? String(staffRequests) : "Chưa có dữ liệu";
+    if (!line.startsWith("Yêu cầu riêng biệt trong phiếu mở mới: " + expected + "\n") ||
+      !line.includes("Còn tồn lúc 06:00: 3")) throw Error("staff cohort");
+  }
+  const empty = queueLine({ ...queue, staffRequests: 0, carried: 3 }, 0, 1, 1, 2);
+  if (!empty.includes("phiếu mở mới: 0\n")) throw Error("zero new requests");
+});
