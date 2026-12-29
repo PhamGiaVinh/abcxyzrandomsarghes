@@ -561,7 +561,7 @@ const GroupChatScope = () => {
             <Trash2 className="w-4 h-4" />
           </Button>
         )}
-        <ThreadFind history={scrollRef} messages={msgs}/>
+        <ThreadFind history={scrollRef} paging={{ more: hasMore && !busy && !loadError, busy: olderLoading, failed: olderError, load: loadOlder }} messages={msgs}/>
       </div>
 
       {/* Messages */}

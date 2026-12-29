@@ -1,5 +1,12 @@
 {
   "threadFind": {
+    "extend": "Search earlier messages",
+    "scanning": "Searching earlier messages…",
+    "stop": "Stop",
+    "retry": "Could not load messages · Retry",
+    "continue": "Continue searching",
+    "end": "Start of conversation reached",
+
     "open": "Search conversation",
     "loaded": "Search loaded messages",
     "older": "Older match",

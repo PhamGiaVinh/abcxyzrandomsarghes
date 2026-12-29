@@ -105,6 +105,24 @@ describe('GroupChat scoped reads',()=>{
   await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'OLDER PAGE'}],error:null}));
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();expect(screen.getByText('OLDER PAGE')).toBeTruthy();
  });
+ it('stops searching while an old page is pending and never jumps on its late response',async()=>{
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  const jump=vi.fn();
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:jump});
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
+  render(view());await screen.findByText('CURRENT PAGE 0');
+  fireEvent.click(screen.getByRole('button',{name:'threadFind.open'}));
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'archive'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.click(await screen.findByText('threadFind.stop'));
+  await act(async()=>older.resolve({data:[{...page()[0],id:'older',content:'ARCHIVE MATCH'}],error:null}));
+  await screen.findByText('ARCHIVE MATCH');
+  expect(document.querySelector('[data-found]')).toBeNull();
+  expect(jump).not.toHaveBeenCalled();
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(document.querySelector('[data-found]')).toHaveTextContent('ARCHIVE MATCH');
+ });
  it('keeps a failed older page retryable instead of marking history exhausted',async()=>{
   const normal=h.read.getMockImplementation()!;let attempts=0;
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at

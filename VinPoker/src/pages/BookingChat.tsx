@@ -356,7 +356,7 @@ const ScopedBookingChat = () => {
       <button onClick={() => nav(-1)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2">
         <ArrowLeft className="w-4 h-4" /> {t("bookingChat.back")}
       </button>
-      <ThreadFind key={chat.id} history={scrollRef} messages={messages}/>
+      <ThreadFind key={chat.id} history={scrollRef} paging={{ more, busy: page === "busy", failed: page === "failed", load: loadOlder }} messages={messages}/>
       </div>
 
       <Card className="p-3 gradient-card border-primary/30 mb-2">

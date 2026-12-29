@@ -1,5 +1,12 @@
 {
   "threadFind": {
+    "extend": "이전 메시지 검색",
+    "scanning": "검색 중…",
+    "stop": "중지",
+    "retry": "불러오지 못했습니다 · 다시 시도",
+    "continue": "계속 검색",
+    "end": "대화의 시작입니다",
+
     "open": "대화 검색",
     "loaded": "불러온 메시지 검색",
     "older": "이전 결과",
