@@ -1298,6 +1298,12 @@
     "youPrefix": "あなた: ",
     "unarchive": "アーカイブ解除"
   },
+  "dmResume": {
+    "failed": "未受信のメッセージがある可能性があります。",
+    "retry": "再読み込み",
+    "disconnected": "リアルタイム更新が中断されました。",
+    "loading": "同期中…"
+  },
   "directChat": {
     "older": "以前のメッセージ",
     "retryOlder": "再読み込み",

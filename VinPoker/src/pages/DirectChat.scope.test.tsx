@@ -2,7 +2,7 @@ import { FEATURES } from "@/lib/featureFlags";
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({actor:'actor-a',session:{access_token:'session-a'},realtime:null as null|((event:{new:unknown})=>void),users:{'actor-a':{id:'actor-a'},'new-scope':{id:'new-scope'}} as Record<string,{id:string}>,recipient:'person-a',read:vi.fn(),write:vi.fn(),upload:vi.fn(),error:vi.fn(),nav:vi.fn()}));
+const h=vi.hoisted(()=>({actor:'actor-a',session:{access_token:'session-a'},status:null as null|((status:string)=>void),realtime:null as null|((event:{new:unknown})=>void),users:{'actor-a':{id:'actor-a'},'new-scope':{id:'new-scope'}} as Record<string,{id:string}>,recipient:'person-a',read:vi.fn(),write:vi.fn(),upload:vi.fn(),error:vi.fn(),nav:vi.fn()}));
 vi.mock('react-router-dom',async()=>{const actual=await vi.importActual<typeof import('react-router-dom')>('react-router-dom');return {...actual,useParams:()=>({userId:h.recipient}),useNavigate:()=>h.nav};});
 const translate=(key:string)=>key;
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:translate,i18n:{language:'vi'}})}));
@@ -11,11 +11,11 @@ vi.mock('sonner',()=>({toast:{error:h.error}}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  storage:{from:()=>({upload:h.upload,getPublicUrl:(path:string)=>({data:{publicUrl:`https://test.invalid/${path}`}})})},
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
-  select:()=>q,eq:(key:string,value:string)=>{filters[key]=value;return q;},order:(key:string,o:{ascending:boolean})=>{filters.order=(filters.order||"")+key+":"+o.ascending+";";return q;},or:(v:string)=>{filters.or=v;return q;},limit:(n:number)=>{filters.limit=String(n);return q;},abortSignal:(signal:AbortSignal)=>{initialSignals.push(signal);return q;},
+  select:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},order:(key:string,o:{ascending:boolean})=>{filters.order=(filters.order||"")+key+":"+o.ascending+";";return q;},or:(v:string)=>{filters.or=v;return q;},limit:(n:number)=>{filters.limit=String(n);return q;},abortSignal:(signal:AbortSignal)=>{initialSignals.push(signal);return q;},
   insert:(value:unknown)=>{action='insert';values=value;return q;},update:(v:unknown)=>{values=v;action='update';return q;},
   maybeSingle:()=>h.read(table,filters),single:()=>h.write(table,action,filters,values),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
- };return q;},channel:()=>{const c={on:(_event:unknown,_filter:unknown,callback:(event:{new:unknown})=>void)=>{h.realtime=callback;return c;},subscribe:()=>c};return c;},removeChannel:vi.fn(),
+ };return q;},channel:()=>{const c={on:(_event:unknown,_filter:unknown,callback:(event:{new:unknown})=>void)=>{h.realtime=callback;return c;},subscribe:(callback:(status:string)=>void)=>{h.status=callback;return c;}};return c;},removeChannel:vi.fn(),
 }}));
 import DirectChat from './DirectChat';
 const initialSignals:AbortSignal[]=[];
@@ -26,11 +26,100 @@ describe('DirectChat scope and read failures',()=>{
   sessionStorage.clear();
   initialSignals.length=0;
   Object.defineProperty(HTMLElement.prototype,'scrollTo',{configurable:true,value:vi.fn()});
-  h.actor='actor-a';h.session={access_token:'session-a'};h.realtime=null;h.recipient='person-a';h.read.mockReset().mockImplementation((table,filters)=>({data:table==='profiles'?{display_name:filters.user_id}:table==='direct_chats'?{id:'chat-a'}:[{id:'message-a',sender_id:'person-a',kind:'text',content:'PRIVATE OLD MESSAGE',created_at:'2026-10-18T00:00:00Z'}],error:null}));
+  h.actor='actor-a';h.session={access_token:'session-a'};h.realtime=null;h.status=null;h.recipient='person-a';h.read.mockReset().mockImplementation((table,filters)=>({data:table==='profiles'?{display_name:filters.user_id}:table==='direct_chats'?{id:'chat-a'}:[{id:'message-a',sender_id:'person-a',kind:'text',content:'PRIVATE OLD MESSAGE',created_at:'2026-10-18T00:00:00Z'}],error:null}));
   h.write.mockReset().mockResolvedValue({data:null,error:null});h.error.mockReset();h.nav.mockReset();
   h.upload.mockReset().mockResolvedValue({data:null,error:null});
  });
 
+ const row=(n:number)=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),chat_id:'chat-a',sender_id:'person-a',kind:'text',content:'Resume '+n,created_at:'2026-10-18T00:00:00.123456Z'});
+ it('recovers two missed pages after subscribe and merges a simultaneous echo in server order',async()=>{
+  const normal=h.read.getMockImplementation()!,pending=deferred();
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters)
+   :!filters.since?{data:[row(1)]}:filters.or?{data:[row(2),row(1)]}:pending.promise);
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'my draft'}});
+  await act(async()=>{h.status!('SUBSCRIBED');h.realtime!({new:row(62)});});
+  await act(async()=>pending.resolve({data:Array.from({length:61},(_,i)=>row(62-i))}));
+  await screen.findByText('Resume 2');
+  expect(screen.getAllByText(/^Resume /).map(node=>node.textContent)).toEqual(Array.from({length:62},(_,i)=>'Resume '+(i+1)));
+  const requests=h.read.mock.calls.filter(([table,filters])=>table==='direct_messages'&&filters.since);
+  expect(requests).toHaveLength(2);
+  expect(requests[1][1].or).toContain('id.lt.'+row(3).id);
+  expect(screen.getByRole('textbox')).toHaveValue('my draft');
+ });
+ it('rejects a wrong-thread event and keeps visible history while a failed resume is retried',async()=>{
+  const normal=h.read.getMockImplementation()!;let failed=true;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters)
+    :!filters.since?{data:[row(1)]}:failed?{error:{message:'offline'}}:{data:[row(2),row(1)]});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  await act(async()=>{h.realtime!({new:{...row(5),chat_id:'different'}});window.dispatchEvent(new Event('online'));});
+  expect(screen.queryByText('Resume 5')).toBeNull();
+  const retry=await screen.findByRole('button',{name:'dmResume.retry'});
+  expect(screen.getByText('Resume 1')).toBeVisible();
+  failed=false;fireEvent.click(retry);
+  await screen.findByText('Resume 2');
+  expect(screen.queryByText('dmResume.failed')).toBeNull();
+ });
+ it('keeps the interruption visible after a successful manual fetch until realtime actually returns',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:filters.since?[row(2),row(1)]:[row(1)]});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  act(()=>h.status!('CHANNEL_ERROR'));
+  fireEvent.click(await screen.findByRole('button',{name:'dmResume.retry'}));
+  await screen.findByText('Resume 2');
+  expect(screen.getByText('dmResume.disconnected')).toBeVisible();
+  await act(async()=>h.status!('SUBSCRIBED'));
+  expect(screen.queryByText('dmResume.disconnected')).toBeNull();
+  expect(screen.getAllByText('Resume 2')).toHaveLength(1);
+ });
+ it('keeps a reader on the old page with a new message prompt on reconnect',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:filters.since?[row(2),row(1)]:[row(1)]});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  const area=(await screen.findByText('Resume 1')).closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{clientHeight:{value:420},scrollHeight:{value:1800}});
+  area.scrollTop=500;fireEvent.scroll(area);
+  await act(async()=>h.status!('SUBSCRIBED'));
+  await screen.findByText('Resume 2');
+  expect(area.scrollTop).toBe(500);
+  fireEvent.click(screen.getByRole('button',{name:'directChat.newMessages'}));
+  expect(area.scrollTop).toBe(1800);
+ });
+ it('does not acknowledge a live insert while missing pages are still being recovered',async()=>{
+  const normal=h.read.getMockImplementation()!,pending=deferred();
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):filters.since?pending.promise:{data:[row(1)]});
+  let notify!: (entries:{isIntersecting:boolean}[])=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(callback:typeof notify){notify=callback}
+    observe(){}
+    disconnect(){}
+  });
+  try{
+    render(<MemoryRouter><DirectChat/></MemoryRouter>);
+    await screen.findByText('Resume 1');
+    await act(async()=>{h.status!('SUBSCRIBED');h.realtime!({new:row(3)});notify([{isIntersecting:true}]);});
+    expect(h.write).not.toHaveBeenCalled();
+    await act(async()=>pending.resolve({data:[row(3),row(2),row(1)]}));
+    await screen.findByText('Resume 2');
+    await act(async()=>notify([{isIntersecting:true}]));
+    expect(h.write).toHaveBeenCalledTimes(1);
+  }finally{vi.unstubAllGlobals();}
+ });
+ it('ignores late recovery after a session change',async()=>{
+  const normal=h.read.getMockImplementation()!,pending=deferred();
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):filters.since?pending.promise:{data:[row(1)]});
+  const view=()=> <MemoryRouter><DirectChat/></MemoryRouter>;
+  const mounted=render(view());await screen.findByText('Resume 1');
+  await act(async()=>h.status!('SUBSCRIBED'));
+  const signal=initialSignals.at(-1)!;
+  h.session={access_token:'session-two'};mounted.rerender(view());
+  expect(signal.aborted).toBe(true);
+  await act(async()=>pending.resolve({data:[row(9)]}));
+  expect(screen.queryByText('Resume 9')).toBeNull();
+ });
  it('searches across tied pages until the first matching message, without sending the term or writing a receipt',async()=>{
   const normal=h.read.getMockImplementation()!;
   const history=Array.from({length:501},(_,n)=>({chat_id:'chat-a',id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),sender_id:'person-a',kind:'text',content:n===82?'Đổi lịch trực':'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));
@@ -353,7 +442,7 @@ describe('DirectChat scope and read failures',()=>{
  it('does not duplicate a persisted message when realtime delivers the same insert twice',async()=>{
   render(<MemoryRouter><DirectChat/></MemoryRouter>);await screen.findByText('PRIVATE OLD MESSAGE');
   await waitFor(()=>expect(h.realtime).not.toBeNull());
-  const message={id:'message-b',sender_id:'person-a',kind:'text',content:'NEW PRIVATE MESSAGE',created_at:'2026-10-18T00:01:00Z'};
+  const message={chat_id:'chat-a',id:'message-b',sender_id:'person-a',kind:'text',content:'NEW PRIVATE MESSAGE',created_at:'2026-10-18T00:01:00Z'};
   await act(async()=>{h.realtime!({new:message});h.realtime!({new:message});});
   expect(screen.getAllByText('NEW PRIVATE MESSAGE')).toHaveLength(1);
  });
