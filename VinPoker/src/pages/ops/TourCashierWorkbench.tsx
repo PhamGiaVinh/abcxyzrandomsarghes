@@ -1,3 +1,4 @@
+import CashierIntentWorkbench from '@/ops/cashier/CashierIntentWorkbench';
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import {parseBookingCashierTarget,type BookingCashierTarget} from '@/lib/bookingCashierTarget';
@@ -665,6 +666,8 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
     {issuesError && <p role="alert" className="rounded-xl border border-rose-300/30 bg-rose-950/30 p-3 text-sm text-rose-100">{issuesError} Mở Đối soát SePay để kiểm tra trước khi xử lý.</p>}
     {notice && <p role="status" className="rounded-xl border border-emerald-300/30 bg-emerald-950/30 p-3 text-sm text-emerald-100"><Check className="mr-2 inline h-4 w-4" />{notice}</p>}
     {tourId && worklist && !worklist.enabled && <p role="status" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Cashier V1 chưa được owner bật tại CLB này. Không nhận buy-in mới; ca và yêu cầu hoàn cũ vẫn có thể xử lý an toàn.</p>}
+    {clubId && tourId && !bookingFocus && !invalidBooking && <CashierIntentWorkbench
+      key={JSON.stringify([cashScope,tourId])} clubId={clubId} tournamentId={tourId} refreshToken={revision}/>}
     {issues?.sepay_unavailable && <p role="alert" className="rounded-xl border border-amber-300/30 bg-amber-950/20 p-3 text-sm text-amber-100">Kênh quét SePay đang lỗi. Không xác nhận chuyển khoản bằng ảnh; kiểm tra Đối soát SePay trước khi thu phần còn thiếu.</p>}
 
     <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-[#101c17] p-3 text-sm">
