@@ -1012,3 +1012,39 @@ it("keeps pending flight work separate from daily registration sales", async () 
     view.unmount();
   }
 });
+
+it.each(["waiting","assigned","closed","missing","duplicate","child","conflict","legacy"])(
+  "counts a new handoff once and excludes old tickets · %s", async variant => {
+    const root = crypto.randomUUID(), next = crypto.randomUUID(), other = crypto.randomUUID();
+    const req = crypto.randomUUID(), second = crypto.randomUUID();
+    const waiting = variant === "waiting" ? [id,next] : [id];
+    const assigned = variant === "assigned" ? [next] : [];
+    const closed = [root,other,...(waiting.length === 1 && !assigned.length ? [next] : []),
+      ...(variant === "conflict" ? [id] : [])];
+    const links = {[req]:root,[second]:other};
+    rpc.mockResolvedValueOnce({data:{ ...data, opened:3, closed:closed.length, assigned:assigned.length,
+      waiting:waiting.length, backlog:waiting.length+assigned.length,
+      activity:{...data.activity,offers:["882:2","882:3"],unconfirmed:["882:4"]},
+      sources:{...data.sources,opened:[root,next,other],waiting,assigned,closed},
+      staffRequestRoots:{[root]:root,[next]:root,[other]:other},
+      standaloneCases:{[req]:{source:"882:2",outcome:"staff"},[second]:{source:"882:3",outcome:"staff"},
+        [crypto.randomUUID()]:{source:"882:1",outcome:"open"},[crypto.randomUUID()]:{source:"882:4",outcome:"unknown"}},
+      intakeHandoffs:variant==="legacy"?undefined:variant==="missing"?{[req]:root}:
+        variant==="duplicate"?{...links,[second]:root}:variant==="child"?{...links,[req]:next}:links,
+    }});
+    render(panel());
+    load();
+    await screen.findByText("4 yêu cầu độc lập qua Telegram");
+    if (!["waiting","assigned","closed"].includes(variant)) {
+      expect(screen.getByText("Trạng thái sau chuyển · Chưa đủ dữ liệu")).toBeTruthy();
+      expect(screen.queryByText(/Yêu cầu mới còn mở đã xác định/)).toBeNull();
+      return;
+    }
+    expect(screen.getByText("Yêu cầu mới còn mở đã xác định · "+(variant==="closed"?1:2))).toBeTruthy();
+    fireEvent.click(screen.getByText("Đã chuyển nhân viên · 2 (50%)"));
+    expect(screen.getAllByText("Phiếu gốc · Đã đóng").map(el => el.textContent)).toEqual([
+      "Phiếu gốc · Đã đóng"+root, "Phiếu gốc · Đã đóng"+other,
+    ]);
+    expect(screen.getByText("Phiếu tiếp nối · "+
+      (variant==="closed"?"Đã đóng":variant==="waiting"?"Chờ nhận":"Đang xử lý")).textContent).toContain(next);
+  });

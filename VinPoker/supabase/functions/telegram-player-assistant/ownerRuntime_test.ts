@@ -816,3 +816,23 @@ Deno.test("open flight work is independent of yesterday's registrations and has 
       sends[0].includes("VINREG12345678")) throw Error(label);
   }
 });
+
+Deno.test("new open requests exclude old backlog, unknowns and unproven handoff counts", async () => {
+  for (const [pending, done, ok] of [[1, 2, true], [0, 3, true], [null, 3, false],
+    [2, 2, false], [3, 0, false], [-1, 4, false]] as const) {
+    const { runtime, sends, enable } = fixture("ok", {
+      opened: 4, closed: 3, waiting: 1, assigned: 1, verifiedCases: 0, resolved: 0,
+      queue: { opening: 1, backlog: 2, carried: 0, oldestSeconds: 60, staffRequests: 3,
+        intakeTotal: 6, intakeVerified: 0, intakeStaff: 3, intakeOpen: 2, intakeUnknown: 1,
+        intakeStaffOpen: pending, intakeStaffClosed: done },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const digest = sends.join("\n");
+    const label = "Yêu cầu mới còn mở đã xác định: ";
+    if (ok ? !digest.includes(label + (2 + pending)) ||
+      !digest.includes("Trong nhóm đã chuyển: Còn mở " + pending + " · Đã đóng " + done)
+      : digest.includes(label) || !digest.includes("Trạng thái sau chuyển: Chưa đủ dữ liệu"))
+      throw Error("incorrect open workload");
+  }
+});

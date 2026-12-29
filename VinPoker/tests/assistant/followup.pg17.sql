@@ -13,6 +13,12 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 -- Only the relink marker from 040 is needed in this isolated CRM fixture.
 ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean NOT NULL DEFAULT false;
 \i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
+-- CRM fixture has no delivery worker. Only the queue reader is exercised here.
+CREATE FUNCTION public.assistant_owner_claim(uuid,bigint) RETURNS jsonb LANGUAGE sql AS 'SELECT NULL::jsonb';
+\i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql
+\i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
+\i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
+\i supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql
 BEGIN;
 \i tests/assistant/support-checks.pg17.sql
 DO $$
@@ -130,6 +136,17 @@ BEGIN
  IS DISTINCT FROM '[{"source":"422:1","outcome":"staff"}]'::jsonb
  THEN RAISE EXCEPTION 'reopened standalone handoff'; END IF;
  RESET ROLE;
+ IF v->'intakeHandoffs' IS DISTINCT FROM jsonb_build_object((SELECT key FROM jsonb_each(v->'standaloneCases')),old_id)
+ OR (public.assistant_queue_counts(v) @> '{"intakeStaff":1,"intakeStaffOpen":1,"intakeStaffClosed":0}') IS NOT TRUE
+ OR public.assistant_queue_counts(v-'intakeHandoffs') ? 'intakeStaffOpen'
+ OR public.assistant_queue_counts(jsonb_set(v,'{intakeHandoffs}','{}')) ? 'intakeStaffOpen'
+ OR public.assistant_queue_counts(jsonb_set(v,'{intakeHandoffs}',jsonb_build_object(
+   (SELECT key FROM jsonb_each(v->'standaloneCases')),new_id))) ? 'intakeStaffOpen'
+ THEN RAISE EXCEPTION 'handoff evidence mismatch %',public.assistant_queue_counts(v); END IF;
+ IF (public.assistant_queue_counts(v||jsonb_build_object('waiting',0,'assigned',0,'closed',2,'backlog',0,
+   'sources',v->'sources'||jsonb_build_object('waiting','[]'::jsonb,'assigned','[]'::jsonb,
+   'closed',jsonb_build_array(old_id,new_id)))) @> '{"intakeStaffOpen":0,"intakeStaffClosed":1}') IS NOT TRUE
+ THEN RAISE EXCEPTION 'closed followup counted twice'; END IF;
  IF (SELECT count(*) FROM public.assistant_handoff_evidence WHERE club_id=a AND business_day=current_date-4
    AND revision=1 AND request_id=old_id AND ((ticket=old_id AND offer_key='422:1' AND decision_key='422:2')
    OR (ticket=new_id AND offer_key='422:101' AND decision_key='422:102')))<>2

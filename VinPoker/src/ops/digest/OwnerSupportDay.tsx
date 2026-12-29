@@ -149,19 +149,55 @@ const intakeSchema = z.record(ids.element, z.object({
   source: events.element,
   outcome: z.enum(["verified", "staff", "open", "unknown"]),
 }));
-function StandaloneCases({ cases }: { cases: z.infer<typeof intakeSchema> }) {
-  const entries = Object.entries(cases);
+function handoffStatus(report: z.infer<typeof schema>) {
+  const { intakeHandoffs: links, standaloneCases: cases, staffRequestRoots: roots, sources } = report;
+  if (!links || !cases || !roots) return;
+  const staff = Object.keys(cases).filter(id => cases[id].outcome === "staff");
+  if (Object.keys(links).length !== staff.length || new Set(Object.values(links)).size !== staff.length ||
+    !staff.every(id => links[id] && roots[links[id]] === links[id])) return;
+  const states = new Map<string, string>();
+  for (const [items, label] of [[sources.waiting, "Chờ nhận"], [sources.assigned, "Đang xử lý"],
+    [sources.closed, "Đã đóng"]] as const) {
+    for (const ticket of items) {
+      if (states.has(ticket)) return;
+      states.set(ticket, label);
+    }
+  }
+  const groups = new Map<string, string[]>();
+  for (const [ticket, root] of Object.entries(roots)) {
+    if (!states.has(ticket)) return;
+    if (!groups.has(root)) groups.set(root, []);
+    if (ticket === root) groups.get(root)!.unshift(ticket);
+    else groups.get(root)!.push(ticket);
+  }
+  const open = staff.filter(id => groups.get(links[id])!.some(t => states.get(t) !== "Đã đóng")).length;
+  return { open, closed: staff.length - open, links, groups, states };
+}
+function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
+  const entries = Object.entries(report.standaloneCases!);
+  const status = handoffStatus(report);
+  const pending = entries.filter(([, row]) => row.outcome === "open").length;
   const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
   return <section className="my-3 rounded-xl border border-white/10 p-3">
     <strong>{entries.length} yêu cầu độc lập qua Telegram</strong>
     <p className="text-sm">Tính theo mã yêu cầu bắt đầu trong ngày, chốt lúc 06:00. Không gồm tin trả lời theo luồng, lượt làm rõ hay phiếu tiếp nối đã xác nhận.</p>
+    {status ? <div className="my-2 rounded-lg bg-white/5 p-2 text-sm">
+      <strong>Yêu cầu mới còn mở đã xác định · {pending + status.open}</strong>
+      <p>Phía AI còn {pending} · Nhân viên còn {status.open}</p>
+      <p>Trong nhóm đã chuyển, {status.closed} yêu cầu đã đóng hết phiếu.</p>
+    </div> : entries.some(([, row]) => row.outcome === "staff") &&
+      <p>Trạng thái sau chuyển · Chưa đủ dữ liệu</p>}
     {Object.entries(outcomeLabels).map(([key, label]) => {
       const rows = entries.filter(([, row]) => row.outcome === key);
       const summary = label + " · " + rows.length + " (" + percent.format(rows.length / entries.length) + ")";
       return rows.length ? <details key={key}>
         <summary className="cursor-pointer py-2">{summary}</summary>
-        <ul className="max-h-40 overflow-auto break-all text-xs">
-          {rows.map(([id, row]) => <li key={id}>Yêu cầu {id} · Nguồn {row.source}</li>)}
+        <ul className="max-h-56 space-y-2 overflow-auto text-xs [overflow-wrap:anywhere]">
+          {rows.map(([id, row]) => <li key={id}>Yêu cầu {id} · <span className="whitespace-nowrap">Nguồn {row.source}</span>
+            {status && row.outcome === "staff" && status.groups.get(status.links[id])?.map(ticket =>
+              <p key={ticket} className="mt-1">{ticket === status.links[id] ? "Phiếu gốc" : "Phiếu tiếp nối"} · {status.states.get(ticket)}
+                <span className="block text-white/75">{ticket}</span></p>)}
+          </li>)}
         </ul>
       </details> : <p key={key} className="py-2">{summary}</p>;
     })}
@@ -427,6 +463,7 @@ const schema = z.object({
   feedback: feedbackSchema.optional(),
   quality: qualitySchema.optional(),
   standaloneCases: intakeSchema.optional(),
+  intakeHandoffs: z.record(ids.element, ids.element).optional(),
   staffRequestRoots: z.record(ids.element, ids.element).optional(),
   openCategories: z.unknown().optional(),
   staffReopen7: z.unknown().optional(),
@@ -661,7 +698,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
             <strong className="text-xl">
               {report.backlog} phiếu còn tồn lúc 06:00
             </strong>
-            {report.standaloneCases && <StandaloneCases cases={report.standaloneCases} />}
+            {report.standaloneCases && <StandaloneCases report={report} />}
             {report.staffRequestRoots ? <details>
               <summary className="cursor-pointer py-2">
                 {report.opened} phiếu mở trong ngày · {new Set(Object.values(report.staffRequestRoots)).size} yêu cầu riêng biệt

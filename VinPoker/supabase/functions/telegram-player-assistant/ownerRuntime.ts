@@ -135,13 +135,15 @@ export function createOwnerRuntime(
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
           bundles.cancelled, bundles.undated].every((n) => Number.isSafeInteger(n) && n >= 0);
+      const intake = intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned);
       const summary = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
         resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
-        ...intakeLines(job.queue, job.verifiedCases, job.opened),
-        "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
+        ...intake,
+        intake.length ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
+          "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
         "",
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
         " · Đã đóng: " + count(job.closed),
@@ -614,6 +616,8 @@ function intakeLines(
   queue: Record<string, number | null> | undefined,
   verifiedCases: number,
   opened: number,
+  closed: number,
+  backlog: number,
 ): string[] {
   if (!queue) return [];
   const { intakeTotal: total, intakeVerified: verified, intakeStaff: staff,
@@ -626,11 +630,18 @@ function intakeLines(
     !valid(verifiedCases) || verified > verifiedCases || !valid(staffRequests) ||
     !valid(opened) || staff > staffRequests || staffRequests > opened
   ) return [];
+  const { intakeStaffOpen: pending, intakeStaffClosed: done } = queue;
+  const tracked = valid(pending) && valid(done) && pending + done === staff &&
+    valid(backlog) && pending <= backlog && backlog === queue.backlog && valid(closed) && done <= closed;
   const part = (n: number) => n + " (" + percentage(n, total) + ")";
   return [
     "Yêu cầu độc lập qua Telegram: " + total + " · Chốt lúc 06:00",
     "AI giải quyết có xác nhận: " + part(verified) + " · Chuyển nhân viên: " + part(staff),
     "Còn mở phía AI: " + part(open) + " · Chưa phân loại: " + part(unknown),
+    ...(tracked ? [
+      "Trong nhóm đã chuyển: Còn mở " + pending + " · Đã đóng " + done,
+      "Yêu cầu mới còn mở đã xác định: " + (open + pending) + " (AI và nhân viên)",
+    ] : staff ? ["Trạng thái sau chuyển: Chưa đủ dữ liệu"] : []),
   ];
 }
 

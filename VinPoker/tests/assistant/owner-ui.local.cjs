@@ -3,6 +3,7 @@ const { chromium } = require("playwright");
 const esbuild = require("esbuild");
 const root = process.cwd();
 const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
+const intakeMode = process.argv.includes("--intake");
 const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
 if(name==="assistant_owner_period"){
@@ -68,7 +69,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
   serviceUsage:{accounts:1,rooms:1,rides:2,roomAccounts:1,rideAccounts:1,bothServices:1,orders:[
     {id:ids[0],journey:ids[1],kind:"room",first:true,firstOfKind:true,used:"2026-12-01T12:00:00Z"},
     {id:ids[2],journey:ids[1],kind:"ride",first:false,firstOfKind:true,used:"2026-12-01T13:00:00Z"},
-    {id:ids[3],journey:ids[4],kind:"ride",first:false,firstOfKind:false,used:"2026-12-01T14:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{history:{[ids[2]]:{assignment:ids[13],receipt:ids[14],at:"2026-12-01T09:00:00Z"}},asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",verifiedCases:{[slotId]:"882:1"},standaloneCases:{[ids[1]]:{source:"882:1",outcome:"verified"}},openCategories:Object.fromEntries(ids.slice(0,8).map((id,i)=>[id,i===1?null:{kind:i===0||i===3?"complaint":"support",event:String(201+i)}])),staffReopen7:{eligible:[prior[0],prior[1]],reopened:{[prior[0]]:ids[0]},unobserved:[prior[2]]},staffRequestRoots:Object.fromEntries(ids.map((id,i)=>[id,i<2?prior[0]:id])),opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+    {id:ids[3],journey:ids[4],kind:"ride",first:false,firstOfKind:false,used:"2026-12-01T14:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:${intakeMode?'["882:2"]':'[]'},decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{history:{[ids[2]]:{assignment:ids[13],receipt:ids[14],at:"2026-12-01T09:00:00Z"}},asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",verifiedCases:{[slotId]:"882:1"},standaloneCases:{[ids[1]]:{source:"882:1",outcome:"verified"}${intakeMode?', [ids[4]]:{source:"882:2",outcome:"staff"}},intakeHandoffs:{[ids[4]]:ids[8]}':'}'},openCategories:Object.fromEntries(ids.slice(0,8).map((id,i)=>[id,i===1?null:{kind:i===0||i===3?"complaint":"support",event:String(201+i)}])),staffReopen7:{eligible:[prior[0],prior[1]],reopened:{[prior[0]]:ids[0]},unobserved:[prior[2]]},staffRequestRoots:Object.fromEntries(ids.map((id,i)=>[id,i<2?prior[0]:${intakeMode?'i===2?ids[8]:':''}id])),opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);
@@ -157,6 +158,19 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (intakeMode) {
+        const block=page.getByText("2 yêu cầu độc lập qua Telegram").locator("..");
+        await block.getByText("Yêu cầu mới còn mở đã xác định · 1").waitFor();
+        await block.getByText("Đã chuyển nhân viên · 1 (50%)").click();
+        await block.getByText(/Phiếu gốc · Đã đóng/).waitFor();
+        await block.getByText(/Phiếu tiếp nối · Chờ nhận/).waitFor();
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
+          await block.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("handoff overflow");
+        await block.screenshot({path:path.join(out,"handoff-"+width+".png")});
+        console.log("PASS intake handoff",width);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--flight-review")) {
         const review=page.getByText("Lượt đấu đã kết thúc · 2 đăng ký cần kiểm tra · Bot tạo 1");
         await review.click();

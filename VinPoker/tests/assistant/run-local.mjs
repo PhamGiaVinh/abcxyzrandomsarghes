@@ -246,6 +246,18 @@ SET fixture.bot='isolated';
     files[84] = files.splice(110,1)[0];
     apply([...files.slice(start,105), ...files.slice(107)]);
     apply(files.slice(105,107));
+    const handoffs = "supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql";
+    const queueDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)");
+    const beforeHandoffs = queueDefinition();
+    sql("\\i " + handoffs);
+    sql("\\i " + handoffs.replace("/2027", "/ROLLBACK_2027"));
+    if (queueDefinition() !== beforeHandoffs ||
+      sql("SELECT to_regprocedure('public.assistant_snapshot_intake_handoffs()') IS NULL").trim() !== "t")
+      throw Error("handoff rollback mismatch");
+    sql("\\i " + handoffs);
+    if (sql("SELECT bool_or(has_function_privilege(actor,fn,'EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) actor CROSS JOIN unnest(ARRAY['public.assistant_queue_counts(jsonb)','public.assistant_snapshot_intake_handoffs()','public.assistant_queue_before_intake_handoffs(jsonb)']) fn").trim() !== "f")
+      throw Error("internal handoff helper exposed");
+    console.log("PASS intake handoff rollback, reapply and privileges");
     console.log("PASS targeted sequence", files.length - superseded.length);
     for (const [index, reason] of [[105,"conflicting daily job"],[106,"conflicting arrival expiry job"]]) {
       try {
