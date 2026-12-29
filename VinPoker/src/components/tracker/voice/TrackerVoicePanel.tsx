@@ -1184,6 +1184,8 @@ export function TrackerVoicePanel({
     setStatusMessage(null);
     const acceptFinalEvent = (finalEvent: VoiceTranscriptEvent, receivedAt: number) => {
       if (!isCurrent()) return;
+      const segment = captureGeneration.current;
+      const sameCapture = () => isCurrent() && segment === captureGeneration.current;
       const eventScope = runtimeScopeRef.current;
       const eventTurn = turnRef.current;
       const eventStep = handStepRef.current;
@@ -1209,11 +1211,11 @@ export function TrackerVoicePanel({
       // Read the new server version only after the last spoken reveal has a receipt.
       const refresh = async () => {
         if (pendingReveal && !(await pendingReveal)) return undefined;
-        if (!isCurrent() || runtimeScopeRef.current !== eventScope) return undefined;
+        if (!sameCapture() || runtimeScopeRef.current !== eventScope) return undefined;
         return refreshRuntimeRef.current();
       };
       void refresh().then((freshRuntime) => {
-        if (freshRuntime === undefined || !isCurrent() || runtimeScopeRef.current !== eventScope
+        if (freshRuntime === undefined || !sameCapture() || runtimeScopeRef.current !== eventScope
           || eventStep !== handStepRef.current || (!pendingReveal && eventTurn !== turnRef.current)) return;
         if (!freshRuntime) {
           setValidationState("error");
@@ -1335,8 +1337,10 @@ export function TrackerVoicePanel({
               return;
             }
             handsFreeActionCommitRef.current = null;
+            const segment = captureGeneration.current;
+            const scope = runtimeScopeRef.current;
             void pendingActionCommit().then((committed) => {
-              if (committed) acceptFinalEvent(finalEvent, receivedAt);
+              if (committed && segment === captureGeneration.current && scope === runtimeScopeRef.current) acceptFinalEvent(finalEvent, receivedAt);
             });
             return;
           }

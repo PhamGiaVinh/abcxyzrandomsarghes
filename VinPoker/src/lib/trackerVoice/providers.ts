@@ -423,10 +423,12 @@ export class GeminiCaptureBoundary {
     const offset = typeof start==="string" && /^\d+(?:\.\d+)?s$/.test(start)
       ? Number(start.slice(0,-1))*16000 : NaN;
     const valid = offset>=this.cutoff && offset<this.samples;
-    if (confirmed) this.timed=valid;
+    // A delayed final from before the last tap still proves timestamp support.
+    if (confirmed) this.timed=offset>=0 && offset<this.samples;
     if (!this.cutoff) return true;
-    // Do not merge nested or interim text whose start cannot be attributed.
-    return valid && !partial && (content.inputTranscription as {text?:string})?.text?.trim()===confirmed;
+    // Transcribe Live emits only the confirmed text, even with an accompanying interim.
+    // Reject partial-only frames and any additional untimed nested confirmations.
+    return valid && !!confirmed && (content.inputTranscription as {text?:string})?.text?.trim()===confirmed;
   }
 }
 export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionProvider {
