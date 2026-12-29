@@ -138,6 +138,12 @@ BEGIN
 END $$;
 ROLLBACK;
 SELECT 'PASS timing cohort, cutoff and accepted staff receipt';
+-- Downstream fixtures still install their own subset of migrations.
+\if :{?current_handoff}
+\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
+\i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
+\i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql
+\endif
 \i tests/assistant/tenant-access.pg17.sql
 \i tests/assistant/owner-boundaries.pg17.sql
 \i tests/assistant/telegram-reach.pg17.sql

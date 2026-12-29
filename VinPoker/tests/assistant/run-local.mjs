@@ -34,7 +34,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm","--owner"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -362,11 +362,19 @@ $$;`);
   } else if (process.argv[2] === "--owner-period") {
     console.log(sql(String.raw`\i tests/assistant/owner-period.pg17.sql`));
   } else if (process.argv[2] === "--owner") {
-    const output = sql(String.raw`\i tests/assistant/owner.pg17.sql
+    const output = sql(String.raw`\set current_handoff 1
+\i tests/assistant/owner.pg17.sql
 SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows w;`);
     const marker = output.lastIndexOf("WINDOWS=");
     if (marker < 0) throw Error("missing owner windows");
-    console.log(output.slice(0, marker));
+    const tenantMarker = output.lastIndexOf("TENANT=",marker);
+    if (tenantMarker < 0) throw Error("missing tenant observations");
+    const end = output.indexOf("\n",tenantMarker);
+    const tenant = JSON.parse(output.slice(tenantMarker + 7, end));
+    if (tenant?.length !== 50 || tenant.some((row,i) => row.n !== i + 301 || !row.probe || !row.observed))
+      throw Error("incomplete tenant observations");
+    writeFileSync(join(dir,"tenant-checks.json"),JSON.stringify(tenant,null,2),{flag:"wx"});
+    console.log(output.slice(0, tenantMarker) + output.slice(end, marker));
     const windows = JSON.parse(output.slice(marker + 8));
     const file = join(dir, "owner-windows.json");
     writeFileSync(file, JSON.stringify(windows), {flag:"wx"});

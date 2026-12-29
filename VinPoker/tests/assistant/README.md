@@ -2271,3 +2271,45 @@ Evidence below in D:/wt/vp-ai-deno-cache.
   vp-ntfs-8e352ad65be24f399c7c8489a3a50b02,
   vp-ntfs-c36c68606b284e4db98999c9d1f5f317 and
   vp-ntfs-b2545f5cbcb648f7b0fffe7e172fb019.
+
+### VP-AI-07 | T001–T500 acceptance index and handoff revalidation | parent 4582e3bb3
+
+[Acceptance matrix in Vietnamese](acceptance.csv) maps 500 IDs to the
+fixture, action, required processing, expected user outcome, test source,
+runner, test layer, evidence reference and UAT status. IDs are assertions,
+often in a shared test. Expected UI behavior is a verification target.
+Neither an index entry nor the presence of a source file proves execution.
+Source paths are relative to tests/assistant for PG17 or
+supabase/functions/telegram-player-assistant for Deno. Use the -- option
+with node tests/assistant/run-local.mjs. Deno refers to deno test --frozen
+in the bot directory with the permissions in the corresponding evidence
+entry. Reuse earlier tests only after checking dependency changes.
+
+- Import-Csv checked sequential unique IDs, group boundaries and existence
+  of 17 test files. All 500 UAT cells remain unverified. Historical entries
+  are pointers, not fresh passes. T231–270 points to scenario documentation
+  pending a per-ID artifact. No attempt to count supplemental variants twice.
+- VP-AI-02, VP-AI-07, T431, T344 and T346 lookups had no live references.
+  T344 and T346 previously used the old handoff API. --owner now installs
+  145, 147 and 148 before the tenant cases. Nested historical fixtures retain
+  their original API and do not generate the new tenant evidence.
+- First isolated run vp-ai-00-dSPgnA failed on the temporary evidence SELECT
+  under the test identity. Reset role after the assertions to export the
+  result as the fixture owner. No changes to production roles or grants.
+- PG17 --owner passed under D:/wt/vp-ai-deno-cache/vp-ai-00-5tbN60.
+  tenant-checks.json contains T301–340 (10 RLS flags and 30 direct grants
+  checks) and T341–350 (10 actual denials with SQLSTATE 42501).
+  SHA-256 C86F6BF99E065B968BFA1E6580A9F948B48EA82814CD021E517D192B738ABD9F.
+  Additional assertions verify stale supervisor return, restricted metadata,
+  rejected close/send after ownership transfer, suppression of the previously
+  queued reply and a valid return by the new owner.
+- T391–430 came from the shared --owner fixture. Compared owner-windows.json
+  with the matrix for five windows including 23h and 25h days, distinct
+  accounts, answers, quality, surveys, next-day and immutable snapshots.
+  SHA-256 3084CCA09BAA6898B537D1B2A8973445402A6385884BAF6D63895BB58857E900.
+  Local synthetic role changes and data only. No new full-system, Telegram,
+  production or device UAT claims. The ten catalog tables alone do not
+  verify all L0–L5, marketing approval or privacy requirements.
+- In-place compression of both stopped PG clusters preserved SHA-256 indexes
+  vp-ntfs-602f4af2a58f4755a9303a12633a8384 and
+  vp-ntfs-b6e8f960bd9847918d8fbde7827dc8e2.
