@@ -76,6 +76,7 @@ DO $$ DECLARE bad int; BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
+\ir booking_media_rehearsal.sql
 UPDATE booking_chats SET status='closed' WHERE id=u(51);
 SET ROLE authenticated;
 DO $$ BEGIN IF EXISTS (SELECT FROM storage.objects) THEN RAISE EXCEPTION 'closed'; END IF; END $$;
