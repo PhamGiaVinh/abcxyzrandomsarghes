@@ -419,6 +419,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     ...large,
     privateLookups: { ticket: n, food: n, journey: n, accounts: n },
     telegramServed: { supportOnly: 0, both: n, lookupOnly: n },
+    reminderDelivery: { accepted: n, suppressed: n, unknown: n, pending: n },
     queue: { ...large.queue, intakeStaffOpen: n, intakeStaffClosed: 0,
       complaints: n, waitingComplaints: n, unclassified: n, reopenEligible: n, reopened: n, reopenExcluded: n },
     botSeats: { seated: 0, waiting: n, review: 0, closed: 0, refunded: 0 },
@@ -436,6 +437,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     "Chờ ghế " + n + " · Cần kiểm tra " + n,
     "đăng ký cần kiểm tra · Bot tạo " + n,
     "Tin nhân viên chưa rõ kết quả: " + n,
+    "Lời nhắc lịch giải · Telegram nhận " + n + " · Chặn " + n + " · Chưa rõ " + n + " · Đang xử lý lúc 06:00 " + n,
     "Yêu cầu độc lập qua Telegram: " + 4 * n,
     "Khiếu nại còn mở lúc 06:00 · " + n,
     "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
@@ -1063,6 +1065,26 @@ Deno.test("served Telegram peers union is distinct from linked accounts and queu
     if (!sends[0]?.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản") ||
       sends[0].includes("Telegram đã nhận phản hồi cho") !== (telegramServed === good) ||
       (telegramServed === good && !sends[0].includes(line))) throw Error("invalid served union");
+  }
+});
+
+Deno.test("owner reminder totals stay separate from contacts and never include source ids", async () => {
+  const good = { accepted: 3, suppressed: 2, unknown: 1, pending: 4, id: "private-source-id" };
+  const empty = { accepted: 0, suppressed: 0, unknown: 0, pending: 0 };
+  for (const reminderDelivery of [good, empty, undefined, { ...good, unknown: -1 },
+    { ...good, pending: 1.5 }, { ...good, accepted: "3" }, { ...good, suppressed: null }]) {
+    const { runtime, sends, enable } = fixture("ok", { contacts: 2, reminderDelivery });
+    enable();
+    await runtime.dispatch();
+    const expected = reminderDelivery === good
+      ? "Telegram nhận 3 · Chặn 2 · Chưa rõ 1 · Đang xử lý lúc 06:00 4"
+      : reminderDelivery === empty
+      ? "Telegram nhận 0 · Chặn 0 · Chưa rõ 0 · Đang xử lý lúc 06:00 0"
+      : "Chưa đủ dữ liệu";
+    if (!sends[0]?.includes("Lời nhắc lịch giải · " + expected) ||
+      !sends[0].includes("Tài khoản Telegram tương tác: 2") || sends[0].includes(good.id) || sends[0].length > 4096) {
+      throw Error("incorrect reminder coverage");
+    }
   }
 });
 

@@ -181,6 +181,7 @@ export function createOwnerRuntime(
       const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
       const complaints = complaintLines(job.queue, job.waiting, job.assigned);
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
+      const reminders = reminderDeliveryLine(job.reminderDelivery);
       const seating = [
         "Đăng ký giải",
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
@@ -217,6 +218,7 @@ export function createOwnerRuntime(
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
           : []),
         uncertain,
+        reminders,
         "",
         ...seating,
         checkinLine(job.entryCheckins),
@@ -263,7 +265,7 @@ export function createOwnerRuntime(
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
-        ...serviceWork, bundleWork,
+        ...serviceWork, bundleWork, reminders,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
       let message = null;
@@ -410,6 +412,14 @@ export function returnLines(
         }) + "%";
     }),
   ];
+}
+
+function reminderDeliveryLine(row?: Record<string, number>) {
+  const label = "Lời nhắc lịch giải · ";
+  if (!row || ![row.accepted, row.suppressed, row.unknown, row.pending]
+    .every((n) => Number.isSafeInteger(n) && n >= 0)) return label + "Chưa đủ dữ liệu";
+  return label + "Telegram nhận " + row.accepted + " · Chặn " + row.suppressed +
+    " · Chưa rõ " + row.unknown + " · Đang xử lý lúc 06:00 " + row.pending;
 }
 
 export function replyDeliveryLine(

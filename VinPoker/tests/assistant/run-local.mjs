@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const ownerReminders = next.pop();
+      if (ownerReminders !== "20270130000028_assistant_owner_reminders.sql") throw Error("Unexpected owner reminder migration");
       const recovery = next.pop();
       if (recovery !== "20270130000027_assistant_reminder_recovery.sql") throw Error("Unexpected reminder recovery");
       const reminderReport = next.pop();
@@ -191,7 +193,11 @@ try {
       const claimReminder = () => sql("SELECT pg_get_functiondef('public.assistant_reminder_claim(uuid,bigint)'::regprocedure)",db);
       const originalReminder = claimReminder();
       sql("\\i supabase/pending-migrations/" + recovery,db);
+      const beforeOwnerReminders = claimDefinition();
+      sql("\\i supabase/pending-migrations/" + ownerReminders,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerReminders,db);
+        if (claimDefinition() !== beforeOwnerReminders) throw Error("Owner reminder rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + recovery,db);
         if (claimReminder() !== originalReminder) throw Error("Reminder claim rollback drift");
       };
@@ -203,6 +209,7 @@ try {
         const { httpFixture } = await import("./http-fixture.mjs");
         await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"reminder",archivedOwner});
         console.log(sql("\\i tests/assistant/reminder-report.pg17.sql",db));
+        console.log(sql("\\i tests/assistant/owner-reminders.pg17.sql",db));
         // Compete with a receipt writer. Its uncommitted send must be skipped,
         // then become unknown after a simulated disconnect rolls the writer back.
         sql(`INSERT INTO public.assistant_reminders(binding,registration,command,sent_at,starts_at,locale,
