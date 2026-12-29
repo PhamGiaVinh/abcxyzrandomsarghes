@@ -113,7 +113,22 @@
       "requestLeave": "Request leave"
     },
     "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "Could not load your work schedule.", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
+    "week": {
+      "title": "Weekly schedule",
+      "totalHours": "Scheduled hours",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "No shift",
+      "leave": "Leave",
+      "onCall": "On call",
+      "today": "Today",
+      "hint": "Select a day to request a shift or time off.",
+      "days": "Shift days",
+      "prevWeek": "Previous week",
+      "nextWeek": "Next week",
+      "prevDay": "Previous day",
+      "nextDay": "Next day"
+    },
     "careers": {
       "title": "Careers & Training",
       "heroSmall": "Grow your career with",

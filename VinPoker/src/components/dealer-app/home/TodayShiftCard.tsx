@@ -1,7 +1,8 @@
+import { AttendanceTimes } from "../AttendanceTimes";
 import { useTranslation } from "react-i18next";
 import { Moon } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { formatHm, shiftTimeLabel, shiftHours, isOvernightShift } from "@/lib/dealerApp/selectors";
+import { shiftTimeLabel, shiftHours, isOvernightShift } from "@/lib/dealerApp/selectors";
 import { DEALER_GOLD } from "@/lib/dealerApp/constants";
 import { ShiftStatusBadge } from "../ShiftStatusBadge";
 import { ShiftActionButton } from "../ShiftActionButton";
@@ -11,10 +12,6 @@ import type { DealerShiftView } from "@/types/dealerApp";
 export function TodayShiftCard({ shift }: { shift: DealerShiftView }) {
   const { t } = useTranslation();
   const overnight = isOvernightShift(shift);
-  const markers = [
-    [t("dealer.home.clockIn"), shift.checkedInAt],
-    [t("dealer.home.clockOut"), shift.checkedOutAt],
-  ] as const;
   const meta = [
     shift.gameType,
     shift.tableName,
@@ -49,13 +46,7 @@ export function TodayShiftCard({ shift }: { shift: DealerShiftView }) {
           </span>
         ))}
       </div>
-      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        {markers.map(([label, at]) => at && Number.isFinite(Date.parse(at)) ?
-          <div key={label} className="mt-2 flex items-baseline gap-2">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd><time className="font-semibold tabular-nums" dateTime={at}>{formatHm(at)}</time></dd>
-          </div> : null)}
-      </dl>
+      <AttendanceTimes shift={shift} />
       <ShiftActionButton shift={shift} className="mt-3" />
     </Card>
   );

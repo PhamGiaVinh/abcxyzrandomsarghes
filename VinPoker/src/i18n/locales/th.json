@@ -113,7 +113,22 @@
       "requestLeave": "ขอลา"
     },
     "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "โหลดตารางงานไม่สำเร็จ", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
+    "week": {
+      "title": "ตารางรายสัปดาห์",
+      "totalHours": "ชั่วโมงตามตาราง",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "ไม่มีกะ",
+      "leave": "ลา",
+      "onCall": "รอเรียก",
+      "today": "วันนี้",
+      "hint": "เลือกวันที่เพื่อขอลงกะหรือลา",
+      "days": "วันทำงาน",
+      "prevWeek": "สัปดาห์ก่อน",
+      "nextWeek": "สัปดาห์ถัดไป",
+      "prevDay": "วันก่อน",
+      "nextDay": "วันถัดไป"
+    },
     "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },

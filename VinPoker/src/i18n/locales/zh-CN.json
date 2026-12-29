@@ -113,7 +113,22 @@
       "requestLeave": "请假"
     },
     "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "无法加载工作排班。", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
+    "week": {
+      "title": "每周排班",
+      "totalHours": "计划工时",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "暂无排班",
+      "leave": "休假",
+      "onCall": "待命",
+      "today": "今天",
+      "hint": "选择日期以申请排班或休假。",
+      "days": "排班天数",
+      "prevWeek": "上周",
+      "nextWeek": "下周",
+      "prevDay": "前一天",
+      "nextDay": "后一天"
+    },
     "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
