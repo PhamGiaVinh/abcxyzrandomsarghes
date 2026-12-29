@@ -3080,6 +3080,11 @@
     "restricted": "注文は作成できます。会計、取消、返金にはレジ権限が必要です。"
   },
   "fnbCart": {
+    "review": "注文を確認",
+    "unavailable": "販売終了",
+    "changed": "変更後",
+    "update": "商品を更新",
+    "remove": "削除",
     "search": "メニューを検索",
     "noMatch": "該当する商品がありません。",
     "jump": "注文を見る · {{count}} 点",

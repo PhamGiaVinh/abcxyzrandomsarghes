@@ -3076,6 +3076,11 @@
     "restricted": "주문 생성은 가능합니다. 결제, 취소 및 환불에는 계산대 권한이 필요합니다."
   },
   "fnbCart": {
+    "review": "주문 확인",
+    "unavailable": "판매 중지",
+    "changed": "변경 사항",
+    "update": "메뉴 갱신",
+    "remove": "삭제",
     "search": "메뉴 검색",
     "noMatch": "일치하는 메뉴가 없습니다.",
     "jump": "주문 보기 · {{count}}개",
