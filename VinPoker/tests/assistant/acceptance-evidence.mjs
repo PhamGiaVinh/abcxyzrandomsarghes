@@ -31,10 +31,12 @@ function log(prefix, checks) {
   for (const check of checks) assert(files.get(paths[0]).includes(check), check);
   return paths[0];
 }
-const topic = log("thread-web-", ["PASS 52 accepted events, 12 intake IDs", "PASS owner delivery once, 12 peers"]);
-const handoff = log("archived-owner-", ["PASS T489-T500 12 consented handoffs, 12 refusals",
+const topic = log("thread-web-", ["PASS 52 accepted events, 12 intake IDs", "PASS owner delivery once, 12 peers",
+  "PASS owner intake costs, six sources, late adjustment, protected prior version at 390/820/1440",
+  "PASS per-intake costs, no hold, historical evidence and rollback"]);
+const handoff = log("schedule-archive-", ["PASS T489-T500 12 consented handoffs, 12 refusals",
   "PASS 12 protected staff deliveries", "12 linked receipts and zero AI resolutions"]);
-const faq = log("faq-current-", ["ok | 295 passed | 0 failed"]);
+const faq = log("faq-current-", ["ok | 301 passed | 0 failed"]);
 let suite;
 for (const [index, line] of files.get(faq).split(/\r?\n/).entries()) {
   const header = line.match(/^running \d+ tests? from \.\/(\w+_test\.ts)$/);
