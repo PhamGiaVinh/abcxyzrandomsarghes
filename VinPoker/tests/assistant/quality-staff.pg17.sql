@@ -11,7 +11,9 @@ BEGIN
      OR (messages->1 @> jsonb_build_object('direction','customer','state','received','text','Detail T'||c.probe)) IS NOT TRUE
    THEN RAISE EXCEPTION 'timeline mismatch T%',c.probe; END IF;
    IF c.probe<>499 THEN
-     PERFORM public.assistant_case_action(c.club_id,c.id,CASE WHEN c.probe=500 THEN 'return' ELSE 'close' END);
+     PERFORM public.assistant_case_action(c.club_id,c.id,CASE WHEN c.probe=500 THEN 'return' ELSE 'close' END,
+       (SELECT item->>'actionRevision' FROM jsonb_array_elements(public.assistant_inbox(c.club_id)) item
+        WHERE item->>'id'=c.id::text));
    END IF;
    RESET ROLE;
  END LOOP;
@@ -19,14 +21,12 @@ END $$;
 -- The earlier 422 ticket was waiting at the prior cutoff. Its take today
 -- must not change the closed day's waiting count.
 DO $$
-DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb;
- old_ticket uuid; shift_by interval:=interval '24 hours'; c record; bucket text;
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; shift_by interval:=interval '24 hours';
 BEGIN
- IF current_database()<>'vp_ai_00' OR current_user<>'vp_fixture' OR inet_server_port()<>56483
+ IF (current_database(),current_user) NOT IN (('vp_ai_00','vp_fixture'),('vinpoker_ops_ai_archive','postgres'))
+ OR inet_server_port()<>56483
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR EXISTS(SELECT FROM pg_extension WHERE extname='pg_net')
  THEN RAISE EXCEPTION 'disposable PG17 only'; END IF;
- SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
- SELECT id INTO STRICT old_ticket FROM public.assistant_support_cases WHERE decision_key='422:2';
  INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
  VALUES(a,'91000000-0000-4000-8000-000000000001',721,87,clock_timestamp());
  SET LOCAL ROLE authenticated;
@@ -44,7 +44,19 @@ BEGIN
  WHERE case_id IN (SELECT id FROM public.assistant_support_cases WHERE bot_id=721);
  UPDATE public.assistant_replies SET queued_at=queued_at-shift_by,claimed_at=claimed_at-shift_by,finished_at=finished_at-shift_by
  WHERE event_key LIKE '721:%';
+END $$;
+-- A scheduled tick starts in a new statement after the opt-in was committed.
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb;
+ old_ticket uuid; c record; bucket text; failure text;
+BEGIN
+ SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
+ SELECT id INTO STRICT old_ticket FROM public.assistant_support_cases WHERE decision_key='422:2';
  PERFORM public.assistant_run_daily();
+ IF current_database()='vinpoker_ops_ai_archive' THEN
+   SELECT error_code INTO failure FROM public.assistant_daily_failures WHERE club_id=a AND business_day=d;
+   IF FOUND THEN RAISE EXCEPTION 'daily tick failed %',failure; END IF;
+ END IF;
  SELECT report INTO STRICT snap FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d;
  IF (snap#>'{sources,waiting}' ? old_ticket::text) IS NOT TRUE OR snap#>'{sources,opened}' ? old_ticket::text
  THEN RAISE EXCEPTION 'carryover mismatch'; END IF;

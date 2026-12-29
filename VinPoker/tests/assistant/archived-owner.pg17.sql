@@ -1,0 +1,68 @@
+-- Empty, schema-only PG17 clone. No external requests, scheduled jobs or production data.
+BEGIN;
+DO $$ BEGIN
+ IF current_database()<>'vinpoker_ops_ai_archive' OR current_user<>'postgres'
+ OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR inet_server_port()<>56483
+ OR current_setting('server_version_num')::int NOT BETWEEN 170000 AND 179999
+ OR EXISTS(SELECT FROM pg_extension WHERE extname IN ('pg_net','pg_cron'))
+ OR EXISTS(SELECT FROM public.clubs) THEN RAISE EXCEPTION 'empty local archive required'; END IF;
+END $$;
+CREATE SCHEMA vault;
+CREATE VIEW vault.decrypted_secrets AS SELECT NULL::text AS name,NULL::text AS decrypted_secret WHERE false;
+CREATE SCHEMA IF NOT EXISTS net;
+CREATE FUNCTION net.http_post(url text,body jsonb DEFAULT '{}',params jsonb DEFAULT '{}',
+ headers jsonb DEFAULT '{}',timeout_milliseconds integer DEFAULT 1000)
+ RETURNS bigint LANGUAGE sql AS 'SELECT 1::bigint';
+-- PostgREST 14 populates request.jwt.claims. Preserve direct SQL test identities too.
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $auth$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+   nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$auth$;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
+ owner_a uuid:='91000000-0000-4000-8000-000000000001'; owner_b uuid:='91000000-0000-4000-8000-000000000003';
+ agent uuid:='91000000-0000-4000-8000-000000000002'; zone_name text; old_ticket uuid;
+BEGIN
+ INSERT INTO auth.users(id) VALUES(owner_a),(agent),(owner_b);
+ INSERT INTO public.clubs(id,owner_id,name,region,status) VALUES
+ (a,owner_a,'AI TEST A','TEST','approved'),(b,owner_b,'AI TEST B','TEST','approved');
+ SELECT name INTO STRICT zone_name FROM pg_timezone_names WHERE name LIKE 'Etc/GMT%'
+ AND extract(hour FROM statement_timestamp() AT TIME ZONE name) BETWEEN 9 AND 16 LIMIT 1;
+ INSERT INTO public.club_settings(club_id,timezone) VALUES(a,zone_name),(b,zone_name)
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+ -- Same day, distinct V1 totals. Only the owning account may read each artifact.
+ INSERT INTO public.owner_daily_digest_reports(artifact_id,event_id,club_id,business_date,generated_at,
+   expires_at,freshness_state,money_state,registrations,attendance,entries,staff_count,
+   rake_retained_vnd,fnb_net_revenue_vnd,pending_liabilities_vnd,payroll_provisional_vnd,content_sha256)
+ SELECT gen_random_uuid(),gen_random_uuid(),id,(now() AT TIME ZONE zone_name)::date-1,now(),
+   now()+interval '1 day','FRESH','PROVISIONAL',CASE WHEN id=a THEN 137 ELSE 283 END,91,96,6,
+   200000,120000,0,50000,encode(sha256(id::text::bytea),'hex') FROM public.clubs WHERE id IN (a,b);
+ INSERT INTO public.club_cashiers(club_id,user_id) VALUES(a,agent);
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',owner_a::text,true);
+ IF public.get_latest_owner_daily_digest_artifact(a)#>>'{content_payload,metrics,registrations}' IS DISTINCT FROM '137'
+ OR public.get_latest_owner_daily_digest_artifact(b) IS NOT NULL THEN RAISE EXCEPTION 'owner_a V1 isolation'; END IF;
+ PERFORM public.assistant_set_agent(a,agent,true);
+ IF (SELECT array_agg(club_id) FROM public.list_owner_daily_digest_clubs()) IS DISTINCT FROM ARRAY[a]
+ THEN RAISE EXCEPTION 'owner A scope'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',owner_b::text,true);
+ IF public.get_latest_owner_daily_digest_artifact(b)#>>'{content_payload,metrics,registrations}' IS DISTINCT FROM '283'
+ OR public.get_latest_owner_daily_digest_artifact(a) IS NOT NULL THEN RAISE EXCEPTION 'owner_b V1 isolation'; END IF;
+ IF (SELECT array_agg(club_id) FROM public.list_owner_daily_digest_clubs()) IS DISTINCT FROM ARRAY[b]
+ THEN RAISE EXCEPTION 'owner B scope'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',agent::text,true);
+ IF public.get_latest_owner_daily_digest_artifact(a) IS NOT NULL
+ OR public.get_latest_owner_daily_digest_artifact(b) IS NOT NULL THEN RAISE EXCEPTION 'agent V1 isolation'; END IF;
+ IF EXISTS(SELECT FROM public.list_owner_daily_digest_clubs()) THEN RAISE EXCEPTION 'cashier granted digest'; END IF;
+ RESET ROLE;
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
+ VALUES('422:1',a,82,'vi','[]',true,'accepted',10,now()-interval '3 days',now()-interval '3 days');
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at,offer_key,support_outcome)
+ VALUES('422:2',a,82,'vi','[]',false,'accepted',12,now()-interval '3 days',now()-interval '3 days','422:1','waiting');
+ INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at)
+ VALUES(a,422,82,'422:1','422:2',now()-interval '3 days') RETURNING id INTO old_ticket;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_case_action(a,old_ticket,'take','0');
+END $$;
+COMMIT;
+SELECT 'PASS archived digest scope for two separate owners and one excluded cashier';

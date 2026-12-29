@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -44,7 +44,7 @@ export async function httpFixture(
     stdio: "ignore",
     env: {
       ...env,
-      PGRST_DB_URI: staffFoodDir
+      PGRST_DB_URI: staffFoodDir || archivedOwner
         ? "postgres://postgres:" + password + "@127.0.0.1:" + port + "/vinpoker_ops_ai_archive"
         : "postgres://vp_fixture:" + password + "@127.0.0.1:" + port +
         "/vp_ai_00",
@@ -174,9 +174,9 @@ export async function httpFixture(
             WHERE d.bot=723 AND d.state='accepted' AND d.message_id>0`));
           const { default: checkRoute } = await import("./owner-route.local.cjs");
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
-            destination, ...receipt,
+            destination, ...receipt, archivedOwner,
             read: async (method, payload, denied) => {
-              if (!["assistant_support_version","assistant_sla_queue"].includes(method)) throw Error("unexpected RPC");
+              if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),

@@ -5,7 +5,8 @@ BEGIN
  FOR n IN 1..2 LOOP
    a:=('92000000-0000-4000-8000-00000000000'||n)::uuid;
    SET LOCAL ROLE authenticated;
-   PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+   PERFORM set_config('request.jwt.claim.sub',CASE WHEN current_database()='vinpoker_ops_ai_archive' AND n=2
+     THEN '91000000-0000-4000-8000-000000000003' ELSE '91000000-0000-4000-8000-000000000001' END,true);
    inbox:=public.assistant_inbox(a);
    RESET ROLE;
    FOR i IN 489..500 LOOP
@@ -37,15 +38,19 @@ SELECT 'PASS T489-T500 12 consented handoffs, 12 refusals, exact sources, no ear
 
 -- Only the separately granted cashier acts on the consented cases.
 DO $$
-DECLARE c record; req uuid;
+DECLARE c record; req uuid; assignment text;
 BEGIN
  FOR c IN SELECT id,club_id,chat_id-9000 AS probe FROM public.assistant_support_cases WHERE bot_id=721 LOOP
    req:=gen_random_uuid();
    SET LOCAL ROLE authenticated;
    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
-   PERFORM public.assistant_case_action(c.club_id,c.id,'take');
+   PERFORM public.assistant_case_action(c.club_id,c.id,'take','0');
+   SELECT item->>'actionRevision' INTO STRICT assignment FROM jsonb_array_elements(public.assistant_inbox(c.club_id)) item
+     WHERE item->>'id'=c.id::text AND item->>'mine'='true';
+   IF public.assistant_staff_send(c.club_id,c.id,req,'Desk T'||c.probe,'0') IS DISTINCT FROM 'stale'
+   THEN RAISE EXCEPTION 'stale assignment accepted'; END IF;
    FOR attempt IN 1..2 LOOP
-     IF public.assistant_staff_send(c.club_id,c.id,req,'Desk T'||c.probe) IS DISTINCT FROM 'queued'
+     IF public.assistant_staff_send(c.club_id,c.id,req,'Desk T'||c.probe,assignment) IS DISTINCT FROM 'queued'
      THEN RAISE EXCEPTION 'staff enqueue T%',c.probe; END IF;
    END LOOP;
    RESET ROLE;

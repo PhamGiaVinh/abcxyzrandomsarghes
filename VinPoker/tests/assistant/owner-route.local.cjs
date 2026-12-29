@@ -75,7 +75,7 @@ async function run(browser, width, root, local, mode = "owner") {
     ? path + "?club=" + club + "&date=" + reportDay + "&supportRevision=" +
       revision
     : target;
-  const responses = [];
+  const responses = [], scopeReads = [], artifactReads = [];
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
@@ -131,6 +131,30 @@ async function run(browser, width, root, local, mode = "owner") {
     }
     if (p === "/auth/v1/user") return send(account);
     if (p === "/rest/v1/clubs") return send([{ id: club }]);
+    if (
+      local?.archivedOwner && p === "/rest/v1/rpc/list_owner_daily_digest_clubs"
+    ) {
+      const result = await local.read(
+        "list_owner_daily_digest_clubs",
+        {},
+        false,
+      );
+      scopeReads.push(result);
+      return send(result.data, result.status);
+    }
+    if (
+      local?.archivedOwner &&
+      p === "/rest/v1/rpc/get_latest_owner_daily_digest_artifact"
+    ) {
+      const payload = req.postDataJSON();
+      const result = await local.read(
+        "get_latest_owner_daily_digest_artifact",
+        payload,
+        false,
+      );
+      artifactReads.push({ payload, status: result.status, data: result.data });
+      return send(result.data, result.status);
+    }
     if (p === "/rest/v1/rpc/list_owner_daily_digest_clubs") {
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
@@ -156,7 +180,10 @@ async function run(browser, width, root, local, mode = "owner") {
   try {
     if (local) assert.equal(local.destination, scoped + "#support-day");
     await page.goto(
-      origin + (local?.destination ?? destination + "#support-day"),
+      origin +
+        (mode === "owner" && local
+          ? local.destination
+          : destination + "#support-day"),
     );
     await page.locator('input[type="email"]:visible').fill(user.email);
     assert.equal(new URL(page.url()).searchParams.get("next"), destination);
@@ -173,11 +200,21 @@ async function run(browser, width, root, local, mode = "owner") {
       assert.equal(await page.locator("#support-day").count(), 0);
       assert.equal(logins, 1);
       assert.deepEqual(calls, []);
+      if (local?.archivedOwner && mode === "foreign") {
+        assert.deepEqual(scopeReads.map((r) => r.data.map((c) => c.club_id)), [[
+          club,
+        ]]);
+        assert.deepEqual(artifactReads, []);
+      }
       console.log("PASS no support read", mode);
       return;
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
+    if (local?.archivedOwner) {
+      await page.locator("dd").filter({ hasText: /^137$/ }).waitFor();
+      assert.equal(await page.locator("dd").filter({ hasText: /^283$/ }).count(), 0);
+    }
     if (local) {
       await page.getByText("3 phiếu còn tồn lúc 06:00", { exact: true })
         .click();
@@ -254,6 +291,21 @@ async function run(browser, width, root, local, mode = "owner") {
       ["assistant_sla_queue", { p_club: club }],
       ["assistant_sla_queue", { p_club: club }],
     ]);
+    if (local?.archivedOwner) {
+      assert.deepEqual(scopeReads.map((r) => r.data.map((c) => c.club_id)), [[
+        club,
+      ]]);
+      const artifact = artifactReads[0].data;
+      assert.equal(artifact.club_id, club);
+      assert.equal(artifact.schema_version, 1);
+      assert.equal(artifact.content_payload.metrics.registrations, 137);
+      assert.equal(artifact.content_payload.money_state, "PROVISIONAL");
+      assert.deepEqual(artifactReads, [{
+        payload: { p_club_id: club, p_business_date: reportDay },
+        status: 200,
+        data: artifact,
+      }]);
+    }
     assert.deepEqual(errors, []);
     console.log(
       "PASS compiled digest link, sign-in, revision, queue and 403 clearing",
@@ -285,6 +337,7 @@ async function checkRoute(directory, local) {
       await run(browser, 390, root, null, "unconfirmed");
       await run(browser, 390, root, null, "foreign");
     }
+    if (local?.archivedOwner) await run(browser, 390, root, local, "foreign");
     for (const width of [390, 820, 1440]) {
       await run(browser, width, root, local);
     }
