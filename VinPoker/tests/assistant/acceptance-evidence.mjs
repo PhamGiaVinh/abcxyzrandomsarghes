@@ -4,6 +4,13 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import Papa from "papaparse";
+import { checkTransactions, checkRecovery, checkJourney, checkTenant, checkCrm, checkSla } from "./acceptance-checks.mjs";
+
+const validators = new Map([
+  ["transactions-checks.json",checkTransactions], ["recovery-checks.json",checkRecovery],
+  ["journey-checks.json",checkJourney], ["tenant-checks.json",checkTenant],
+  ["crm-checks.json",checkCrm], ["sla-checks.json",checkSla],
+]);
 
 const [root, output] = process.argv.slice(2);
 assert(root && output, "Supply the local evidence root and a NEW output CSV path");
@@ -95,12 +102,18 @@ for (const [path, text] of files) {
     rows.forEach((row, i) => checkWindow(row, i, path));
     continue;
   }
+  const name = path.split("/").at(-1);
+  const validate = validators.get(name);
+  assert(validate, "Unexpected or duplicate evidence file " + name);
+  validate(rows);
+  validators.delete(name);
   for (const [key, row] of Object.entries(rows)) {
     const id = Array.isArray(rows) ? "T" + row.n : key;
     assert(row != null && JSON.stringify(row) !== "{}", id);
-    add(id, path, Array.isArray(rows) ? "[" + key + "]" : key, "PG17 · bằng chứng đã lưu");
+    add(id, path, Array.isArray(rows) ? "[" + key + "]" : key, "PG17 · đối chiếu kết quả đã lưu");
   }
 }
+assert.equal(validators.size, 0);
 assert.equal(records.size, 500);
 const result = matrix.data.map((row, i) => {
   const id = "T" + String(i + 1).padStart(3, "0");
