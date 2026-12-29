@@ -1,3 +1,4 @@
+import {useLocation,useNavigate} from 'react-router-dom';
 import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {ThreadFind} from './ThreadFind';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -51,7 +52,17 @@ export function WorkChat(props:Props){
 function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const {t}=useTranslation();
   const [rooms,setRooms]=useState<Room[]>([]);
-  const [selected,select]=useState('');
+  const location=useLocation(),navigate=useNavigate();
+  const [visit,setVisit]=useState<{key:string;token:string;from:string;top:number}>();
+  const list=useRef<HTMLDivElement>(null);
+  const selected=visit&&location.state?.workVisit===visit.token?visit.key:undefined;
+  function open(key:string,button:HTMLButtonElement){
+    // Only an opaque handle goes into browser history. The room stays in this workspace.
+    const token=crypto.randomUUID();
+    setVisit({key,token,from:location.key,top:button.getBoundingClientRect().top});
+    navigate({pathname:location.pathname,search:location.search,hash:location.hash},
+      {state:{...location.state,workVisit:token},preventScrollReset:true});
+  }
   const [error,setError]=useState(false);
   const [tick,update]=useState(0);
   const [retry,reload]=useState(0);
@@ -59,7 +70,24 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const positions=useRef(new Map<string,Position>());
   const drafts=useRef(new Map<string,Draft>());
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
-  useEffect(()=>{select("")},[section]);
+  useLayoutEffect(()=>{setVisit(undefined)},[section]);
+  const restored=useRef<string>();
+  const returning=visit?.from===location.key;
+  const rowIndex=returning?visible.findIndex(room=>room.key===visit?.key):-1;
+  useLayoutEffect(()=>{
+    if(!returning){restored.current=undefined;return}
+    if(!visit||rowIndex<0||restored.current===visit.token)return;
+    const row=list.current?.children[rowIndex] as HTMLButtonElement|undefined;
+    if(!row)return;
+    row.focus({preventScroll:true});
+    const frame=requestAnimationFrame(()=>{
+      if(!row.isConnected)return;
+      restored.current=visit.token;
+      const diff=row.getBoundingClientRect().top-visit.top;
+      if(Math.abs(diff)>1)window.scrollBy(0,diff);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[returning,visit,rowIndex]);
   const current=visible.find(r=>r.key===selected);
   const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   useEffect(()=>{
@@ -72,7 +100,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         if(!alive||inboxVersion.current!==generation)return;
         for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
         for(const key of positions.current.keys())if(!rows.some(r=>r.key===key))positions.current.delete(key);
-        select(key=>rows.some(r=>r.key===key)?key:'');
+        setVisit(v=>rows.some(r=>r.key===v?.key)?v:undefined);
         setRooms(rows);setError(false);update(n=>n+1);
       }catch(cause){
         if(!alive||generation!==inboxVersion.current)return;
@@ -81,7 +109,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         // Hide all content. Keep unsent text in this actor/club instance only
         // until a successful inbox read revalidates writable rooms.
         if(!(cause instanceof TemporaryWorkError)){
-          select('');
+          setVisit(undefined);
           drafts.current.clear();positions.current.clear();
         }
       }
@@ -104,9 +132,9 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
     clubName={clubName} denied={()=>{
       inboxVersion.current++;
       drafts.current.delete(current.key);positions.current.delete(current.key);
-      setRooms([]);select('');setError(true);
-    }} positions={positions.current} drafts={drafts.current} back={()=>select('')}/>;
-  return <>{beforeRooms}<div className="divide-y">{visible.map(r=><button key={r.key} onClick={()=>select(r.key)}
+      setRooms([]);setVisit(undefined);setError(true);
+    }} positions={positions.current} drafts={drafts.current} back={()=>navigate(-1)}/>;
+  return <>{beforeRooms}<div data-work-inbox ref={list} className="divide-y">{visible.map(r=><button key={r.key} onClick={e=>open(r.key,e.currentTarget)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
     <span className="min-w-0 flex-1"><strong className="block truncate">{label(r)}</strong>
