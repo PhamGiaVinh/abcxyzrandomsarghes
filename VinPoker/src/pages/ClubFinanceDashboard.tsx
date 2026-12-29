@@ -1,3 +1,4 @@
+import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,7 @@ import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
 import {financeBusinessToday, financeReadErrorKey} from '@/lib/financeSummaryRead';
 import {startLiveReportRefresh} from '@/lib/liveReportRefresh';
 import {
-  PAYROLL_STATUS_META, AGING_BUCKETS, margin, formatPct, formatVndShort,
+  PAYROLL_STATUS_META, AGING_BUCKETS, formatVndShort,
   type PayrollStatusKey,
 } from "@/lib/clubFinance";
 import { Card } from "@/components/ui/card";
@@ -23,7 +24,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter,
 } from "@/components/ui/table";
 import {
-  Coins, Users, TrendingUp, Clock, ShieldCheck, Download, RefreshCw,
+  Coins, Users, Clock, ShieldCheck, Download, RefreshCw,
   Building2, PieChart as PieChartIcon, AlertCircle, Trophy,
 } from "lucide-react";
 import {
@@ -61,7 +62,7 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, clubs, summary, reload, updatedAt } = useClubFinanceSummary({ from, to, clubFilter });
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -205,13 +206,11 @@ const ClubFinanceDashboard = () => {
         </div>
       ) : (
         <>
-          {/* KPI row */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            <Kpi icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu ghi nhận" value={formatVND(summary.revenue.total)} hint="Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính." accent="text-primary" />
+          <ReportFreshness loading={loading} updatedAt={updatedAt} />
+          <FinanceCards scope={JSON.stringify([clubFilter, from, to, summary.perClub.map(c => c.clubId).sort()])}
+            summary={summary} recordedCost={summary.perClub.length ? summary.perClub.reduce((sum, row) => sum + row.cost, 0) : null} />
+          <div key={JSON.stringify([clubFilter, from, to])} className="grid gap-3 sm:grid-cols-3">
             <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
-            <Kpi icon={<TrendingUp className="w-3.5 h-3.5" />} label="Còn lại sau chi phí" value={formatVND(summary.net)} hint={summary.revenue.total > 0
-              ? `biên ${formatPct(margin(summary.net, summary.revenue.total))} · theo số đã ghi nhận`
-              : "Chưa xác định biên · doanh thu bằng hoặc dưới 0"} accent="text-primary" highlight />
             <Kpi icon={<Clock className="w-3.5 h-3.5" />} label="Lương ghi nhận chưa trả" value={formatVND(summary.unpaidTotal)} hint="các kỳ trong báo cáo" accent="text-warning" />
             <Kpi icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Đã đối soát" value={formatVND(summary.reconciledTotal)} hint="hoàn tất" accent="text-success" />
           </div>

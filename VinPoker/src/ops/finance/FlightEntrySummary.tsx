@@ -33,7 +33,9 @@ export function FlightEntrySummary({clubId,tournamentId,revision}:Props) {
         if(response.data===null){setData(null);return;}
         const value=summary.parse(response.data);
         if(value.clubId!==clubId||value.tournamentId!==tournamentId)throw Error("SCOPE_MISMATCH");
-        setData(value);
+        setData(previous => previous && previous !== "error" &&
+          previous.clubId === clubId && previous.tournamentId === tournamentId &&
+          Date.parse(previous.asOf) > Date.parse(value.asOf) ? previous : value);
       }catch{
         if(!abort.signal.aborted)setData("error");
       }finally{clearTimeout(timeout);}
@@ -53,7 +55,7 @@ export function FlightEntrySummary({clubId,tournamentId,revision}:Props) {
         {!values?<p>{t("flightKpi.unknown")}</p>:<dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(["buys","firstEntries","reentries","uniquePlayers"] as const).map(k=>
             <div key={k}><dt className="text-xs text-[#d4bbb1]">{t("flightKpi."+k)}</dt>
-            <dd className="text-xl font-semibold tabular-nums"><MetricValue value={values[k]}/></dd></div>)}
+            <dd className="text-xl font-semibold tabular-nums"><MetricValue value={values[k]} live={{amount:values[k], scope:[clubId,tournamentId,data.eventId,group,k].join(":")}}/></dd></div>)}
         </dl>}
       </div>;
     })}

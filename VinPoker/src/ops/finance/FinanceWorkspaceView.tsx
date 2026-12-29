@@ -1,9 +1,11 @@
+import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { AlertTriangle, Calculator, RefreshCw, Scale, ShieldCheck } from "lucide-react";
 import type { FinanceRange, FinanceSummaryRead } from "@/ops/finance/financeReadAdapter";
 
 export function FinanceWorkspaceView({
   clubName,
+  updatedAt,
   range,
   summary,
   loading,
@@ -11,6 +13,7 @@ export function FinanceWorkspaceView({
   onRefresh,
 }: {
   clubName: string;
+  updatedAt?: number;
   range: FinanceRange;
   summary: FinanceSummaryRead | null;
   loading: boolean;
@@ -19,7 +22,7 @@ export function FinanceWorkspaceView({
 }) {
   return (
     <div className="min-w-0 space-y-4">
-      <header className="vb-masthead vb-work flex flex-wrap items-start justify-between gap-3">
+      <header className="vb-masthead vb-work max-[701px]:!bg-cover max-[701px]:!bg-center flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d8bc85]">
             <Scale className="h-4 w-4" /> Báo cáo CLB
@@ -37,7 +40,7 @@ export function FinanceWorkspaceView({
             className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084] disabled:opacity-50"
             aria-label="Làm mới Tài chính & Đối soát"
           >
-            <RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+            <RefreshCw className={loading ? "h-4 w-4 motion-safe:animate-spin" : "h-4 w-4"} />
           </button>
         </div>
       </header>
@@ -55,12 +58,9 @@ export function FinanceWorkspaceView({
         <BlockedState reason="FINANCE_SUMMARY_RPC_UNAVAILABLE" />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-[#e6c084]/20 bg-[#e6c084]/20 min-[375px]:grid-cols-2 xl:grid-cols-4">
-            <Metric label="Doanh thu tạm tính" value={summary.revenue.total} tone="emerald" />
-            <Metric label="Lương đã lưu" value={summary.cost.payrollNet} tone="ivory" />
-            <Metric label="Chi phí CLB" value={summary.cost.clubExpenses} tone="amber" />
-            <Metric label="Còn lại sau chi phí" value={summary.net} tone={summary.net >= 0 ? "emerald" : "red"} />
-          </div>
+          <div className="text-[#d9c3b7]"><ReportFreshness loading={loading} updatedAt={updatedAt} /></div>
+          <FinanceCards scope={JSON.stringify([clubName, range.from, range.to])} summary={summary}
+            recordedCost={summary.cost.payrollNet + summary.cost.fnbCogs + summary.cost.compCogs + summary.cost.clubExpenses} />
           <div className="grid gap-3 lg:grid-cols-2">
             <Breakdown title="Nguồn thu" rows={[
               ["Rake", summary.revenue.rake],
@@ -117,21 +117,6 @@ export function FinanceWorkspaceView({
           </div>
         </>
       )}
-    </div>
-  );
-}
-
-function Metric({ label, value, tone }: { label: string; value: number; tone: "emerald" | "ivory" | "amber" | "red" }) {
-  const toneClass = {
-    emerald: "text-[#58d6ac]",
-    ivory: "text-[#f2ece6]",
-    amber: "text-[#f6b954]",
-    red: "text-[#ff8077]",
-  }[tone];
-  return (
-    <div className="min-w-0 bg-[#191215] p-3 sm:p-4">
-      <span className="text-xs text-[#c7b4aa]">{label}</span>
-      <span className={`mt-1 block break-words text-base font-bold sm:text-xl ${toneClass}`}><MetricValue value={formatMoney(value)} /></span>
     </div>
   );
 }

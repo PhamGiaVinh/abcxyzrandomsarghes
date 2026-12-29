@@ -13,7 +13,7 @@ export interface ClubFinanceSummary {
     rake:number; rakeActual:number; rakeExpected:number; rakeVariance:number;
     rakeOnline:number; rakeOffline:number; rakeReentry:number; serviceFee:number; total:number; fnb:number;
   };
-  cost: {payrollNet:number; payrollGross:number; adjustments:number; fnbCogs:number; compCogs:number};
+  cost: {payrollNet:number; payrollGross:number; adjustments:number; fnbCogs:number; compCogs:number; clubExpenses?:number};
   net:number; statusTotals:Record<PayrollStatusKey,number>; unpaidTotal:number; reconciledTotal:number;
   staffLive?:FinanceStaffLive;
   dealerLive?:FinanceDealerLive;
@@ -43,7 +43,7 @@ function parseSummary(value:unknown,query:FinanceQuery) {
       stakingArchive:r.stakingArchive??0,payoutFees:r.payoutFees,rake:r.rake,rakeActual:r.rakeActual??r.rake,
       rakeExpected:r.rakeExpected??r.rake,rakeVariance:r.rakeVariance??0,rakeOnline:r.rakeOnline??0,
       rakeOffline:r.rakeOffline??0,rakeReentry:r.rakeReentry??0,serviceFee:r.serviceFee??0,total:r.total,fnb:r.fnb??0},
-    cost:{payrollNet:c.payrollNet,payrollGross:c.payrollGross,adjustments:c.adjustments,fnbCogs:c.fnbCogs??0,compCogs:c.compCogs??0},
+    cost:{payrollNet:c.payrollNet,payrollGross:c.payrollGross,adjustments:c.adjustments,fnbCogs:c.fnbCogs??0,compCogs:c.compCogs??0,clubExpenses:c.clubExpenses},
     net,statusTotals,aging,unpaidTotal:financeNumber(data.unpaidTotal,'unpaidTotal'),reconciledTotal:financeNumber(data.reconciledTotal,'reconciledTotal'),
     fnbAvailable:Object.prototype.hasOwnProperty.call(r,'fnb')&&Object.prototype.hasOwnProperty.call(c,'fnbCogs')&&Object.prototype.hasOwnProperty.call(c,'compCogs'),
     ...(Object.prototype.hasOwnProperty.call(data,'staffLive')?{staffLive:parseFinanceStaffLive(data.staffLive)}:{}),
@@ -64,6 +64,7 @@ function parseSummary(value:unknown,query:FinanceQuery) {
 
 /** RPC-only, read-only. A failed canonical read is not a client-calculated balance. */
 export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
+  updatedAt?: number;
   loading: boolean;
   error: string | null;
   clubs: {id: string; name: string}[];
@@ -75,7 +76,7 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
   const scope=JSON.stringify([from,to,clubFilter,user?.id,isAdmin,financeSessionReadEpoch(session),authLoading]);
   const context=useMemo(()=>({scope}),[scope]);
   const active=useRef<typeof context|null>(null); const generation=useRef(0);
-  const [state,setState]=useState<{context:typeof context|null; loading:boolean; error:string|null; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
+  const [state,setState]=useState<{updatedAt?:number;context:typeof context|null; loading:boolean; error:string|null; clubs:{id:string;name:string}[]; summary:ClubFinanceSummary|null}>
     ({context:null,loading:true,error:null,clubs:[],summary:null});
   const load=useCallback(async()=>{
     if(active.current!==context) return;
@@ -94,7 +95,7 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
       if(error && ['PGRST202','42883'].includes(error.code)) throw new Error('Chưa có contract báo cáo UTC+7. Cần cập nhật backend trước khi tải báo cáo.');
       if(error) throw error;
       const parsed=parseSummary(data,{from,to,clubFilter});
-      if(current()) setState({context,loading:false,error:null,...parsed});
+      if(current()) setState({context,loading:false,error:null,updatedAt:Date.now(),...parsed});
     } catch(error) {
       const message=error instanceof Error?error.message:
         error&&typeof error==='object'&&'message' in error&&typeof error.message==='string'?error.message:'Lỗi tải dữ liệu tài chính';
@@ -106,6 +107,6 @@ export function useClubFinanceSummary({from,to,clubFilter}:FinanceQuery): {
     const stop=startLiveReportRefresh(load);
     return()=>{stop();if(active.current===context) active.current=null;};
   },[context,load]);
-  const visible=state.context===context?state:{loading:true,error:null,clubs:[],summary:null};
-  return {loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload:load};
+  const visible=state.context===context?state:{updatedAt:undefined,loading:true,error:null,clubs:[],summary:null};
+  return {updatedAt:visible.updatedAt,loading:visible.loading,error:visible.error,clubs:visible.clubs,summary:visible.summary,reload:load};
 }

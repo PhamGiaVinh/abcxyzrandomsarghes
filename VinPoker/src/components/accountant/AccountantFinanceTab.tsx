@@ -1,7 +1,6 @@
-import { MetricValue } from "@/components/ui/MetricValue";
-import type React from "react";
+import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Coins, ReceiptText, TrendingUp, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, ReceiptText } from "lucide-react";
 import { formatVND } from "@/lib/format";
 import { useFinanceSummaryRpcOnly } from "@/hooks/accountant/useFinanceSummaryRpcOnly";
 import { Button } from "@/components/ui/button";
@@ -67,16 +66,9 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
         </Card>
       ) : s ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <BigCard icon={Coins} label="Doanh thu ghi nhận" value={formatVND(s.revenue.total)} tone="text-primary" />
-            <BigCard
-              icon={Wallet}
-              label="Chi phí ghi nhận"
-              value={formatVND(s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses)}
-              tone="text-foreground"
-            />
-            <BigCard icon={TrendingUp} label="Còn lại (tạm tính)" value={formatVND(s.net)} tone={s.net >= 0 ? "text-primary" : "text-destructive"} />
-          </div>
+          <ReportFreshness loading={q.isFetching} updatedAt={q.dataUpdatedAt} />
+          <FinanceCards scope={JSON.stringify([clubId, from, to])} summary={s}
+            recordedCost={s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses} />
 
           <div className="grid gap-3 lg:grid-cols-2">
             <Card className="p-4 border-border bg-card space-y-2">
@@ -102,28 +94,6 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
         </>
       ) : null}
     </div>
-  );
-}
-
-function BigCard({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  tone: string;
-}) {
-  return (
-    <Card className="p-4 border-border bg-card">
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Icon className="w-3.5 h-3.5 text-primary" />
-        {label}
-      </div>
-      <div className={`mt-1 text-xl break-words font-display font-bold tabular-nums ${tone}`}><MetricValue value={value} /></div>
-    </Card>
   );
 }
 
