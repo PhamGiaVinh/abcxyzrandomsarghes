@@ -24,8 +24,9 @@ function run(program, args, input, client = false, childEnv = env) {
 }
 const nativeCron = process.argv[2] === "--pg-cron";
 const staffFoodHttp = process.argv[2] === "--staff-food-http";
+const archivedOff = process.argv[2] === "--archived-off";
 const archivedOwner = process.argv[2] === "--archived-owner-http";
-const clusterOwner = ["--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const clusterOwner = ["--archived-off","--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -83,7 +84,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-off","--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -96,7 +97,7 @@ if (nativeCron) {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (archivedOwner || process.argv[2] === "--archived-schema" || staffFoodHttp) archive: {
+  if (archivedOff || archivedOwner || process.argv[2] === "--archived-schema" || staffFoodHttp) archive: {
     const db = "vinpoker_ops_ai_archive";
     sql("CREATE DATABASE " + db, "postgres");
     Object.assign(env, {
@@ -105,6 +106,26 @@ try {
     });
     run(process.execPath, ["scripts/ops/restore-schema-test-baseline.mjs"], undefined, true);
     const { base: selected, extensions: next, activations } = loadSequence();
+    if (archivedOff) {
+      const native = phase => {
+        const output = sql("SET track_functions='all'; SET lock_timeout='2s'; SET statement_timeout='15s'; SET fixture.bot='" + phase +
+          "';\n\\i tests/assistant/archived-floor.pg17.sql",db);
+        if (output.trim() !== "PASS native stack without AI") throw Error("Missing native checks " + phase);
+      };
+      native("native_baseline");
+      console.log("PASS native Tournament, Cashier, Floor, Dealer Swing and F&B before assistant migrations");
+      const all = [...selected, ...next];
+      sql(all.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      const { withAssistantLocks } = await import("./assistant-locks.mjs");
+      await withAssistantLocks({sql:q=>sql(q,db),port,env,password},
+        ["links","registration_quotes","replies","shift_publications","owner_support_days","lookup_receipts"],
+        (check,count) => {
+          native("native_release");
+          check();
+          console.log("PASS native operations, move replay, corrected seat and receipt after",all.length,"migrations,",count,"assistant tables locked");
+        });
+      break archive;
+    }
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
     if (archivedOwner) {

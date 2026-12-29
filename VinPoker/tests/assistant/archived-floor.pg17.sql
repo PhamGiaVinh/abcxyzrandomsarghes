@@ -146,7 +146,7 @@ BEGIN
  r:=public.move_player_seat_v4(src.entry_id,src.id,src.table_session_id,dst.id,dst.table_session_id,3,
    src.revision,dst.revision,src.control_epoch,dst.control_epoch,'TEST move',move_request);
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'move %',r; END IF;
- IF scenario IN ('staff_food_before','staff_food') THEN
+ IF scenario IN ('staff_food_before','staff_food','native_baseline','native_release') THEN
    IF public.move_player_seat_v4(src.entry_id,src.id,src.table_session_id,dst.id,dst.table_session_id,3,
      src.revision,dst.revision,src.control_epoch,dst.control_epoch,'TEST move',move_request) IS DISTINCT FROM r
    THEN RAISE EXCEPTION 'move replay'; END IF;
@@ -158,7 +158,7 @@ BEGIN
        AND s.is_active AND s.tournament_table_id=dst.id AND s.table_session_id=dst.table_session_id
        AND x.table_id=dst.game_table_id AND e.seat_number=3 AND s.seat_number=3
        AND e.current_stack=20000 AND s.chip_count=20000
-       AND (e.table_id IS NOT DISTINCT FROM dst.game_table_id)=(scenario='staff_food'))
+       AND (e.table_id IS NOT DISTINCT FROM dst.game_table_id)=(scenario IN ('staff_food','native_release')))
    THEN RAISE EXCEPTION 'move entry, table, session, stack or receipt mismatch %',scenario; END IF;
    IF scenario='staff_food_before' THEN
      PERFORM set_config('fixture.mismatch','verified',true);
@@ -243,7 +243,7 @@ BEGIN
  END;
  PERFORM set_config('request.jwt.claim.sub',guest::text,true);
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',guest)::text,true);
- IF scenario='isolated' THEN
+ IF scenario IN ('isolated','native_baseline','native_release') THEN
    RESET ROLE;
    IF (SELECT count(*) FROM public.tournament_seats WHERE entry_id=src.entry_id AND is_active)<>1
    OR NOT EXISTS(SELECT FROM public.tournament_seats s JOIN public.tournament_tables tt ON tt.id=s.tournament_table_id
@@ -256,7 +256,7 @@ BEGIN
    OR (SELECT count(*) FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NULL)<>1
    OR NOT EXISTS(SELECT FROM public.seat_draw_receipts WHERE entry_id=src.entry_id AND cancelled_at IS NOT NULL)
    THEN RAISE EXCEPTION 'isolated registration, payment or seat mismatch'; END IF;
-   -- The caller holds exclusive locks on all assistant tables. Use the
+   -- No AI calls in either native comparison. Use the
    -- archived counter RPCs and real line transitions, not prebuilt orders.
    DECLARE
      tea uuid:=gen_random_uuid(); meal uuid:=gen_random_uuid();
@@ -264,10 +264,12 @@ BEGIN
    BEGIN
      INSERT INTO public.fnb_menu_items(id,club_id,name,price_vnd,tracks_inventory)
        VALUES(tea,cid,'TEST tea',15000,false),(meal,cid,'TEST meal',35000,false);
-     IF cardinality(public.assistant_fnb_available(cid,jsonb_build_array(
-       jsonb_build_object('menu_item_id',tea,'qty',2),
-       jsonb_build_object('menu_item_id',meal,'qty',1)),true)) IS DISTINCT FROM 2
-     THEN RAISE EXCEPTION 'untracked counter items unavailable'; END IF;
+     IF scenario='isolated' THEN
+       IF cardinality(public.assistant_fnb_available(cid,jsonb_build_array(
+         jsonb_build_object('menu_item_id',tea,'qty',2),
+         jsonb_build_object('menu_item_id',meal,'qty',1)),true)) IS DISTINCT FROM 2
+       THEN RAISE EXCEPTION 'untracked counter items unavailable'; END IF;
+     END IF;
      items:=jsonb_build_array(jsonb_build_object('menu_item_id',tea,'qty',2),
        jsonb_build_object('menu_item_id',meal,'qty',1));
      SET LOCAL ROLE authenticated;
@@ -304,6 +306,10 @@ BEGIN
      OR (SELECT count(*) FROM public.fnb_order_events WHERE order_id=oid AND action='shipped')<>1
      THEN RAISE EXCEPTION 'counter receipts'; END IF;
    END;
+   IF scenario IN ('native_baseline','native_release') AND EXISTS(
+     SELECT FROM pg_stat_xact_user_functions
+     WHERE schemaname='public' AND funcname ~ '^assistant_' AND calls>0)
+   THEN RAISE EXCEPTION 'unexpected assistant function in native path'; END IF;
    PERFORM set_config('fixture.isolation','verified',true);
    RETURN;
  END IF;
@@ -420,5 +426,5 @@ SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_
 SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
 SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
-SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket' WHERE current_setting('fixture.bot') NOT IN ('isolated','staff_food_before');
+SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket' WHERE current_setting('fixture.bot') NOT IN ('isolated','native_baseline','native_release','staff_food_before');
 \endif
