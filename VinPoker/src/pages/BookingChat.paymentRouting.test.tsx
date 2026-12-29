@@ -21,7 +21,12 @@ vi.mock('@/hooks/useAuth',()=>({useAuth:()=>h.auth}));
 vi.mock('react-router-dom',()=>({useNavigate:()=>h.nav,useParams:()=>({tournamentId:h.tour}),
   useSearchParams:()=>[new URLSearchParams(h.receptionist?{asReceptionist:h.chat}:{})],Navigate:()=>null,
   Link:({to,children,...props}:{to:string;children:React.ReactNode})=><a href={to} {...props}>{children}</a>}));
-vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
+const language=vi.hoisted(()=>({code:'vi'}));
+vi.mock('react-i18next',async()=>{
+  const locales=import.meta.glob('../i18n/locales/*.json',{eager:true,import:'default'}) as Record<string,{bookingDesk:Record<string,string>}>;
+  return {useTranslation:()=>({t:(key:string)=>key.startsWith('bookingDesk.')
+    ?locales['../i18n/locales/'+language.code+'.json'].bookingDesk[key.slice('bookingDesk.'.length)]:key})};
+});
 vi.mock('@/lib/notifySound',()=>({playNotifySound:vi.fn()}));
 vi.mock('@/lib/compressImage',()=>({compressImage:(...args:unknown[])=>h.compress(...args)}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
@@ -51,7 +56,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
 }}));
 import BookingChat from './BookingChat';
 const reg=(id:string,reference:string)=>({id,reference_code:reference,player_id:h.player,tournament_id:h.tour,club_id:h.club,status:'pending',committed_at:'2026-10-20T01:00:00Z'});
-beforeEach(()=>{HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write.mockClear();h.read.mockClear();h.chatTour='';h.registrationError=false;h.tourReply=null;h.closeReply=null;
+beforeEach(()=>{language.code='vi';HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write.mockClear();h.read.mockClear();h.chatTour='';h.registrationError=false;h.tourReply=null;h.closeReply=null;
   h.archivedAt=null;h.compress.mockReset();h.compress.mockImplementation(async(file:File)=>file);h.upload.mockReset();h.upload.mockResolvedValue({error:null});
   h.mutationFilters.mockClear();h.messageReply=null;
   h.personal=false;h.history.mockReset();h.receptionist=true;h.chatMissing=false;h.rpc.mockReset();
@@ -325,5 +330,33 @@ it.each(['denied','empty','repeat'])('clears a previously readable thread after 
  expect(screen.queryByText('Original 0')).toBeNull();
  expect(screen.queryByText('Original 121')).toBeNull();
  expect(await screen.findByText('bookingSupport.unavailable')).toBeVisible();
+ expect(h.write).not.toHaveBeenCalled();
+});
+
+it.each(['en','ja','ko','zh-CN','th','vi'])('shows registration state and legacy warning in %s without changing targets',async code=>{
+ language.code=code;
+ const messages=await import('../i18n/locales/'+code+'.json');
+ const desk=messages.default.bookingDesk;
+ h.registrations=['pending','confirmed','cancelled','rejected'].map((status,i)=>({
+   ...reg('b1150000-0000-4000-8000-00000000001'+(i+1),'REF-'+i),status
+ }));
+ render(<BookingChat/>);
+ expect(await screen.findByText(desk.legacy)).toBeVisible();
+ expect(screen.getByText(desk.safety)).toBeVisible();
+ for(const [i,status] of ['pending','confirmed','cancelled','rejected'].entries()){
+   expect(screen.getByText('REF-'+i+' · '+desk[status])).toBeVisible();
+ }
+ const links=screen.getAllByRole('link').filter(a=>a.getAttribute('href')?.includes('bookingRegistration='));
+ links.forEach((link,i)=>expect(link).toHaveAccessibleName(desk.cashier+' · REF-'+i));
+ expect(screen.getByRole('button',{name:desk.send})).toBeDisabled();
+});
+it('updates a visible booking failure in place on a language change',async()=>{
+ h.chatTour='other';
+ const view=render(<BookingChat/>);
+ expect(await screen.findByRole('alert')).toHaveTextContent('Không xác minh được cuộc trò chuyện');
+ const reads=h.read.mock.calls.length;
+ language.code='en';view.rerender(<BookingChat/>);
+ expect(screen.getByRole('alert')).toHaveTextContent('Could not verify this conversation');
+ expect(h.read).toHaveBeenCalledTimes(reads);
  expect(h.write).not.toHaveBeenCalled();
 });
