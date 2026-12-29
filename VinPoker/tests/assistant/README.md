@@ -2604,3 +2604,20 @@ Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
   The fixture replaces 85 with 111 and checks rollback of 17 and 48. Inert
   cron catalog only. No live Telegram, production apply, activation or UAT.
   Retain CRITICAL approval for the exact revision and deployment scope.
+
+### VP-AI-07 · compact Owner report and receipt bounds · 81552e842
+
+- Deno 2.8 frozen cached ownerRuntime_test.ts. Reproduced two omissions
+  on overflow and two inconsistent registration subsets before fixes.
+  All 38 tests passed after changes. Details fit by whole group after
+  reserving the summary and revision link. The oversized fixture checks
+  CSAT, campaign delivery and direct response together in one private send.
+- For ten registrations with eight via bot and seven fully collected,
+  four bot collections are inconsistent, five are possible. Invalid
+  intersections hide the dependent seat breakdown. The independent
+  collection rate still displays. Missing totals cannot imply zero subsets.
+- PG17 + PostgREST with intercepted Telegram, --booking-owner-http,
+  D:/wt/vp-ai-deno-cache/vp-followup-150/vp-ai-00-V3xHCs passed. Includes
+  T301–350 and T391–430 SQL assertions, scheduled delivery, overlap,
+  restart, booking and verified usage. No migration changes, real sends,
+  production or device UAT. CRITICAL release approval still required.
