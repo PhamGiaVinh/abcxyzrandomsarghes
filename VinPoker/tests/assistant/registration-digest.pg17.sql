@@ -33,6 +33,38 @@ BEGIN
  THEN RAISE EXCEPTION 'registration attribution'; END IF;
 END $$;
 SELECT 'PASS two registrations, one player, one bot reentry, settled and late receipts';
+
+-- A payment made at cutoff belongs to the next cash window, but the
+-- registration itself must not be counted as a new order on that day.
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
+ d date:=current_date-10; prior jsonb; following jsonb; receipt uuid; next_order uuid;
+BEGIN
+ SELECT id INTO STRICT next_order FROM public.tournament_registrations
+ WHERE club_id=a AND reference_code='TEST3';
+ SELECT m.id INTO STRICT receipt FROM public.cashier_buyin_movements m
+ JOIN public.tournament_registrations r ON r.id=m.registration_id AND r.club_id=m.club_id
+ WHERE m.club_id=a AND r.reference_code='TEST1' AND m.applied_amount=100
+ AND m.direction='in' AND m.purpose='buyin';
+ SET LOCAL ROLE authenticated;
+ prior:=public.assistant_owner_support(a,d);
+ following:=public.assistant_owner_support(a,d+1);
+ IF following#>'{registrations,created}' IS DISTINCT FROM jsonb_build_array(next_order)
+ OR following#>'{registrations,paid}' IS DISTINCT FROM '[]'::jsonb
+ OR following#>'{registrations,movements}' IS DISTINCT FROM '[]'::jsonb
+ OR (prior#>'{registrations,movements}') ? receipt::text
+ OR public.assistant_owner_support(a,d) IS DISTINCT FROM prior
+ THEN RAISE EXCEPTION 'late receipt crossed registration cohorts'; END IF;
+ RESET ROLE;
+ IF NOT EXISTS (SELECT FROM public.cashier_buyin_movements WHERE id=receipt AND club_id=a
+   AND created_at=(prior->>'endExclusive')::timestamptz
+   AND created_at=(following->>'start')::timestamptz
+   AND created_at<(following->>'endExclusive')::timestamptz)
+ THEN RAISE EXCEPTION 'cash receipt missing at boundary'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS next cash window includes the receipt, neither registration cohort reassigns it';
 \i supabase/pending-migrations/20270129000025_assistant_journey.sql
 \i supabase/pending-migrations/20270129000028_assistant_booking_digest.sql
 DO $$

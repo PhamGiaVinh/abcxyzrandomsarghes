@@ -141,7 +141,7 @@ export function createOwnerRuntime(
         "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
         count(job.reentries) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
-        "Thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
+        "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
         (job.orders > 0 && Number.isFinite(paid) ? " (" + registrationRate(paid, job.orders) + ")" : ""),
         seatLine(job.seatCheck, paid, job.botOrders),
         "",

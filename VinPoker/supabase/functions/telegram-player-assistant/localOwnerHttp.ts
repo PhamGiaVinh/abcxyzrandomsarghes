@@ -158,7 +158,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Chưa giao và chưa hủy lúc 06:00: 1 · Trong đó đã thu 0") ||
     !digest.includes("Lượt đăng ký tạo trong ngày (kể cả hủy): 6 · Người chơi: 1") ||
     !digest.includes("Bot tạo: 3 · Tổng re-entry: 0 · Lần đầu: 6") ||
-    !digest.includes("Thu đủ trước 06:00, chưa trừ hoàn tiền: 5 (83,3%)") ||
+    !digest.includes("Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: 5 (83,3%)") ||
     !digest.includes("Trong nhóm thu đủ · Có ghế 20% · Chờ ghế 20%") ||
     !digest.includes("Trong đó qua bot: 2") ||
     !digest.includes(

@@ -1850,3 +1850,14 @@ did not enter the prior day. Revision 4 intercepted owner message displayed
 six first entries, three bot entries, 5/6 gross paid (83.3%), one seated and
 one waiting (20% each). Remaining paid records were review, refunded and
 closed. Synthetic transactions, simulated Telegram, no production or UAT.
+
+### VP-AI-07 — Distinguish payment time from order cohort
+Parent 3cdc80f1d. PG17 --registration-digest vp-ai-00-XTy1JV and
+--booking-owner-http vp-ai-00-i0D2zI under D:/wt/vp-ai-deno-cache passed.
+Two consecutive snapshots and a cashier movement at their shared boundary.
+The movement falls in the second time interval. It does not count towards
+either registration funnel because the order was created on the first day
+and paid after its exclusive cutoff. Original snapshot unchanged. This
+does not verify any separate financial statement. Updated the owner label
+and intercepted Telegram assertion. Deno ownerRuntime/ownerService 29/29.
+Isolated data only, no production activity.

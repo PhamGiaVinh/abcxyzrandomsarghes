@@ -498,7 +498,8 @@ Deno.test("owner registration rates use orders then paid, never people", async (
     });
     enable();
     if (await runtime.dispatch() !== "accepted") throw Error("missing digest");
-    const line = sends[0].split("\n").find(s => s.startsWith("Thu đủ trước"));
+    const line = sends[0].split("\n").find(s => s.startsWith("Trong các lượt tạo trong ngày, thu đủ trước"));
+    if (!line) throw Error("missing registration cohort label");
     if (orders === 82) {
       for (const text of ["Lần đầu: 66", "61 (74,4%)", "Có ghế 88,5% · Chờ ghế 11,5%"]) {
         if (!sends[0].includes(text)) throw Error(text);
