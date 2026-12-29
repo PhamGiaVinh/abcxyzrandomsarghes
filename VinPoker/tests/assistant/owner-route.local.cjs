@@ -104,7 +104,8 @@ async function run(browser, width, root, local, mode = "owner") {
   page.setDefaultTimeout(10000);
   const calls = [], errors = [];
   page.on("pageerror", (e) => errors.push(e.name));
-  let denied = false, logins = 0;
+  let denied = false, logins = 0, disconnected = false;
+  const attempts = [];
   await context.route("**/*", async (route) => {
     const req = route.request(), url = new URL(req.url());
     const p = url.pathname;
@@ -183,7 +184,16 @@ async function run(browser, width, root, local, mode = "owner") {
       const method = p.split("/").pop();
       calls.push([method, req.postDataJSON()]);
       if (local) {
+        if (disconnected && method==="assistant_inbox") return route.abort("internetdisconnected");
         const result = await local.read(method, req.postDataJSON(), denied);
+        if (local.retry && method==="assistant_staff_send") {
+          attempts.push({args:req.postDataJSON(),result});
+          if (attempts.length===1 && result.status===200 && result.data==="queued") {
+            disconnected=true;
+            return route.abort("connectionreset");
+          }
+        }
+        if (result.status===204) return route.fulfill({headers,status:204});
         responses.push(result);
         return send(result.data, result.status);
       }
@@ -394,6 +404,40 @@ async function run(browser, width, root, local, mode = "owner") {
         }
         assert.deepEqual(errors,[]);
         console.log("PASS report to scoped waiting case, exact selection, no claim or thread read",width);
+        // Only mutate the disposable ticket after all three read-only viewport checks.
+        if(local.retry && width===1440){
+          await page.setViewportSize({width:390,height:900});
+          await inbox.getByRole("button",{name:"Nhận phiếu",exact:true}).click();
+          const box=inbox.getByRole("textbox");
+          const submit=inbox.getByRole("button",{name:"Gửi",exact:true});
+          await box.fill(local.retry.text);
+          await submit.click();
+          await inbox.getByText(/Mất kết nối/).waitFor();
+          assert.equal(await box.count(),0);
+          assert.equal(await inbox.getByRole("log").count(),0);
+          assert.equal(await inbox.getByText(waiting.id,{exact:true}).count(),0);
+          assert.equal(attempts.length,1);
+          const expected=[{ticket:waiting.id,request:attempts[0].args.p_request,actor:id,state:"queued",club}];
+          assert.deepEqual(local.retry.queued(),expected);
+          await inbox.screenshot({path:join(out,"lost-receipt.png")});
+          disconnected=false;
+          await inbox.getByRole("button",{name:"Làm mới",exact:true}).click();
+          await inbox.getByText(/Chưa xác định kết quả/).waitFor();
+          const reply=inbox.getByRole("log").getByText(local.retry.text,{exact:true});
+          await reply.waitFor();
+          assert.equal(await box.inputValue(),local.retry.text);
+          assert.equal(attempts.length,1);
+          await submit.click();
+          await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Tin nhắn trả lời"]')?.value==="");
+          await submit.waitFor();
+          assert.equal(attempts.length,2);
+          assert.deepEqual(attempts[0],attempts[1]);
+          assert.deepEqual(local.retry.queued(),expected);
+          assert.equal(await reply.count(),1);
+          assert.deepEqual(errors,[]);
+          await inbox.screenshot({path:join(out,"replayed-receipt.png")});
+          console.log("PASS compiled inbox lost commit response, offline refresh, same request replay, one PG outbox row");
+        }
         return;
       }
       const source = responses[0].data.privateLookups;

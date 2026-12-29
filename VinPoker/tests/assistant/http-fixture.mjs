@@ -179,18 +179,32 @@ export async function httpFixture(
             JOIN public.assistant_support_cases c ON c.club_id=d.club_id AND c.decision_key='422:2'
             WHERE d.bot=723 AND d.state='accepted' AND d.message_id>0`));
           const { default: checkRoute } = await import("./owner-route.local.cjs");
+          const retry = archivedOwner && process.env.VINPOKER_INBOX_RETRY==="1";
+          const retryText = "Offline receipt TEST 500";
+          const queued = () => JSON.parse(sql(`SELECT coalesce(json_agg(json_build_object(
+            'ticket',o.case_id,'request',o.request_id,'actor',o.actor,'state',o.state,'club',c.club_id)), '[]')
+            FROM public.assistant_staff_outbox o JOIN public.assistant_staff_content m USING(request_id)
+            JOIN public.assistant_support_cases c ON c.id=o.case_id WHERE m.body='Offline receipt TEST 500'`));
+          if (retry && queued().length) throw Error("expected clean retry fixture");
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             destination, ...receipt, archivedOwner,
+            retry: retry ? {queued,text:retryText} : null,
             read: async (method, payload, denied) => {
-              if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
+              const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
+              if (replyCall) {
+                if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
+                  (method==="assistant_case_action" && payload.p_action!=="take") ||
+                  (method==="assistant_staff_send" && payload.p_text!==retryText)) throw Error("unexpected reply scope");
+              } else if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),
                 headers:{"Content-Type":"application/json",Authorization:"Bearer "+sign("authenticated",actor)},
               });
-              return {status:result.status, data:await result.json()};
+              return {status:result.status, data:result.status===204 ? null : await result.json()};
             },
           });
+          if (retry && queued().length!==1) throw Error("missing or duplicate browser reply");
         }
         if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")
           throw Error("case opened before consent");
