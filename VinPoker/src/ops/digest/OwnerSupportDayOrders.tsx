@@ -164,6 +164,11 @@ const seatLabels = {
   refunded: "Đã hoàn tiền",
   closed: "Lượt chơi đã kết thúc, giải đã đóng hoặc đăng ký đã hủy",
 };
+const botSeatLabels = {
+  waiting: "Chờ ghế", review: "Cần kiểm tra", seated: "Có ghế",
+  refunded: "Đã hoàn", closed: "Đã kết thúc hoặc hủy",
+} satisfies Record<keyof typeof seatLabels, string>;
+const seatKeys = Object.keys(seatLabels) as Array<keyof typeof seatLabels>;
 function SeatHistory({ history, paid, asOf }: { history: unknown; paid: string[]; asOf: string }) {
   const parsed = z.record(ids.element, z.object({
     assignment: ids.element, receipt: ids.element, at: stamp,
@@ -210,10 +215,35 @@ export function PaidSeats({ registrations, zone }: { registrations: z.infer<type
   return <section className="space-y-1">
     <h4 className="font-semibold">Đối chiếu ghế của các lượt thu đủ trước 06:00</h4>
     <p>Kiểm tra lúc {checked} ({zone}). Số qua bot đã nằm trong tổng số lượt thu đủ.</p>
+    <section aria-label="Đăng ký do bot tạo" className="my-3 space-y-1 rounded-xl border border-emerald-300/20 bg-emerald-300/5 p-3">
+      <h5 className="font-semibold text-emerald-200">Đăng ký do bot tạo</h5>
+      {bot.size === 0 ? <p>Không có lượt đăng ký do bot tạo.</p> : <>
+        <p className="tabular-nums">Thu đủ trước 06:00 · {botPaid.length}/{bot.size} lượt ({(botPaid.length / bot.size).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 })})</p>
+        <p className="text-sm">Tính cả lượt đã hủy, chưa trừ hoàn tiền.</p>
+        {botPaid.length > 0 && <details>
+          <summary className="cursor-pointer py-3">
+            <span>Thu đủ qua bot · {botPaid.length}</span>
+            <span className="block text-sm text-amber-200">
+              Chờ ghế {botPaid.filter(id => states[id] === "waiting").length} · Cần kiểm tra {botPaid.filter(id => states[id] === "review").length}
+            </span>
+          </summary>
+          {seatKeys.map(key => {
+            const rows = botPaid.filter(id => states[id] === key);
+            return <div key={key} className="border-t border-white/10 py-2">
+              <p className="font-medium">{botSeatLabels[key]} · {rows.length}</p>
+              {rows.length > 0 && <ul className="max-h-44 overflow-auto break-all font-mono text-xs">
+                {rows.map(id => <li key={id} className="py-1">{id}</li>)}
+              </ul>}
+            </div>;
+          })}
+        </details>}
+      </>}
+    </section>
+    <h5 className="pt-2 font-semibold">Toàn CLB · {registrations.paid.length} lượt thu đủ</h5>
     {registrations.paid.length > 0 && <SeatHistory history={parsed.data.history} paid={registrations.paid} asOf={asOf} />}
-    {(["botPaid", ...Object.keys(seatLabels)] as Array<"botPaid" | keyof typeof seatLabels>).map(key => {
-      const rows = key === "botPaid" ? botPaid : registrations.paid.filter(id => states[id] === key);
-      const title = key === "botPaid" ? "Thu đủ qua bot" : seatLabels[key];
+    {seatKeys.map(key => {
+      const rows = registrations.paid.filter(id => states[id] === key);
+      const title = seatLabels[key];
       return <details key={key} className="border-t border-white/10">
         <summary className="cursor-pointer py-2">{title} · {rows.length}</summary>
         <ul className="max-h-44 overflow-auto break-all text-xs">

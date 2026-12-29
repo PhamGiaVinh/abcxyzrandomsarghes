@@ -560,6 +560,7 @@ it.each(["valid", "busted", "old", "unknown", "extra", "missing", "wrongBot"])("
   } else {
     await screen.findByText(/Chưa có dữ liệu đối chiếu ghế/);
     expect(screen.queryByText(/Đã thu đủ, đang chờ ghế/)).toBeNull();
+    expect(screen.queryByRole("region", {name:"Đăng ký do bot tạo"})).toBeNull();
   }
 });
 
@@ -1191,3 +1192,37 @@ it.each(["linked","pending","duplicate","duplicate-opening","wrong-bot","cross-c
     }
   },
 );
+
+it("groups paid bot registrations by state and excludes other channels and later payments", async () => {
+  rpc.mockClear();
+  const [waiting, desk, unpaid] = Array.from({ length: 3 }, () => crypto.randomUUID());
+  rpc.mockResolvedValueOnce({data:{...data, registrations:{
+    ...data.registrations, created:[id, waiting, desk, unpaid], players:[id],
+    bot:[id, waiting, unpaid], paid:[id, waiting, desk],
+    seatCheck:{asOf:data.generatedAt, states:{[id]:"seated",[waiting]:"waiting",[desk]:"waiting"}, botPaid:[waiting,id]},
+  }}});
+  render(panel());
+  load();
+  const group = within(await screen.findByRole("region", {name:"Đăng ký do bot tạo"}));
+  expect(group.getByText("Thu đủ trước 06:00 · 2/3 lượt (66,7%)")).toBeTruthy();
+  expect(group.getByText("Chờ ghế 1 · Cần kiểm tra 0")).toBeTruthy();
+  fireEvent.click(group.getByText("Thu đủ qua bot · 2"));
+  const rows = group.getAllByRole("listitem");
+  expect(rows.map(row => row.textContent)).toEqual([waiting,id]);
+  expect(group.getByText("Chờ ghế · 1").parentElement?.textContent).toContain(waiting);
+  expect(group.getByText("Có ghế · 1").parentElement?.textContent).toContain(id);
+  expect(screen.getByText("Đã thu đủ, đang chờ ghế · 2")).toBeTruthy();
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+
+it.each([0,1])("distinguishes no bot orders from zero collected with %i bot orders", async count => {
+  rpc.mockResolvedValueOnce({data:{...data, registrations:{
+    ...data.registrations, created:[id], bot:count ? [id] : [],
+    seatCheck:{asOf:data.generatedAt,states:{},botPaid:[]},
+  }}});
+  render(panel());
+  load();
+  const group = within(await screen.findByRole("region", {name:"Đăng ký do bot tạo"}));
+  expect(group.getByText(count ? "Thu đủ trước 06:00 · 0/1 lượt (0%)" : "Không có lượt đăng ký do bot tạo.")).toBeTruthy();
+  expect(group.queryByText(/0\/0/)).toBeNull();
+});

@@ -249,6 +249,27 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
     await page.getByText("Xem báo cáo CSKH").click();
     if(bundles) {
       await checkBundles(page, root, snapshot.bundles);
+      const seats = page.getByRole("region", {name:"Đăng ký do bot tạo"});
+      await seats.getByText("Thu đủ trước 06:00 · 2/3 lượt (66,7%)", {exact:true}).waitFor();
+      await seats.getByText("Chờ ghế 1 · Cần kiểm tra 0", {exact:true}).waitFor();
+      await seats.getByText("Thu đủ qua bot · 2", {exact:true}).click();
+      const ids = JSON.parse(sql("SELECT jsonb_object_agg(reference_code,id) FROM public.tournament_registrations WHERE club_id='92000000-0000-4000-8000-000000000001' AND reference_code LIKE 'SEAT-TEST-%'"));
+      for (const [label, expected] of [["Chờ ghế",[ids["SEAT-TEST-2"]]],["Có ghế",[ids["SEAT-TEST-1"]]],
+        ["Cần kiểm tra",[]],["Đã hoàn",[]],["Đã kết thúc hoặc hủy",[]]]) {
+        const block = seats.getByText(label+" · "+expected.length, {exact:true}).locator("..");
+        await block.waitFor();
+        assert.deepEqual(await block.locator("li").allTextContents(),expected);
+      }
+      assert.equal(await seats.locator("li").count(),2);
+      await page.getByText("Toàn CLB · 5 lượt thu đủ", {exact:true}).waitFor();
+      const seatDir=mkdtempSync(join(tmpdir(),"vp-bot-seats-"));
+      console.log(seatDir);
+      for (const width of [390,820,1440]) {
+        await page.setViewportSize({width,height:900});
+        assert.equal(await seats.evaluate(el=>[el,...el.querySelectorAll("li")].some(n=>n.scrollWidth>n.clientWidth || n.getBoundingClientRect().right>innerWidth)),false);
+        await seats.screenshot({path:join(seatDir,"seats-"+width+".png")});
+      }
+      console.log("PASS bot paid 2/3, one waiting and one seated matched to exact registration IDs at 390/820/1440");
       const delivery=page.getByText("Tin bot chưa xác nhận lúc 06:00 · 5",{exact:true}).locator("..");
       const deliveryDir=mkdtempSync(join(tmpdir(),"vp-delivery-"));
       console.log(deliveryDir);
@@ -343,6 +364,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
         assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
         assert.equal(await delivery.count(),0);
         assert.equal(await reach.count(),0);
+        assert.equal(await seats.count(),0);
         assert.equal(await costs.count(),0);
         assert.equal(await page.getByText("Tài khoản Telegram tương tác",{exact:true}).count(),0);
         assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_work_report",200],["assistant_work_report",403]]);
@@ -351,13 +373,16 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       }
       await page.getByText("Xem bản trước").click();
       await page.getByText("Về bản mới nhất").waitFor();
+      assert.equal(await seats.count(),0);
       assert.equal(await delivery.count(),0);
       assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
       await page.getByText("Về bản mới nhất").click();
       await page.getByRole("region",{name:"Hành trình kết hợp"}).waitFor();
       actor = other;
+      await seats.getByText("Thu đủ trước 06:00 · 2/3 lượt (66,7%)").waitFor();
       await page.getByText("Xem bản trước").click();
-      await page.getByText("Chỉ chủ CLB có quyền xem báo cáo này.").waitFor();
+      await page.getByText("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.").waitFor();
+      assert.equal(await seats.count(),0);
       assert.equal(await page.getByRole("region",{name:"Hành trình kết hợp"}).count(),0);
       assert.deepEqual(calls,[["assistant_owner_support",200],["assistant_support_version",200],["assistant_owner_support",200],["assistant_support_version",403]]);
       assert.equal(await delivery.count(),0);

@@ -22,6 +22,8 @@ const user = {
   app_metadata: {},
   user_metadata: {},
 };
+const registrations = Array.from({ length: 7 }, (_, i) =>
+  "94000000-0000-4000-8000-00000000000" + (i + 1));
 const snap = {
   revision: 2,
   day,
@@ -52,6 +54,16 @@ const snap = {
     unconfirmed: [],
   },
   feedback: { resolved: [], unresolved: [], ratings: {}, csat: null },
+  registrations: {
+    created: registrations, players: registrations.slice(0, 4), reentries: registrations.slice(4),
+    paid: registrations.slice(0, 6), bot: [...registrations.slice(0, 5), registrations[6]],
+    movements: [],
+    seatCheck: {
+      asOf: "2026-12-02T07:00:00+07:00", botPaid: registrations.slice(0, 5),
+      states: Object.fromEntries(["waiting", "review", "seated", "refunded", "closed", "waiting"]
+        .map((state, i) => [registrations[i], state])),
+    },
+  },
 };
 const queue = {
   club,
@@ -268,6 +280,16 @@ async function run(browser, width, root, local, mode = "owner") {
       state: "hidden",
     });
     await page.screenshot({ path: join(out, "queue-" + width + ".png") });
+    const botGroup = page.getByRole("region", { name: "Đăng ký do bot tạo" });
+    if (!local) {
+      await botGroup.getByText("Thu đủ trước 06:00 · 5/6 lượt (83,3%)").waitFor();
+      await botGroup.getByText("Chờ ghế 1 · Cần kiểm tra 1").waitFor();
+      await botGroup.getByText("Thu đủ qua bot · 5").click();
+      assert.deepEqual(await botGroup.locator("li").allTextContents(), registrations.slice(0, 5));
+      await botGroup.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await botGroup.locator('li').last().click({ trial: true });
+      await botGroup.screenshot({ path: join(out, "bot-" + width + ".png") });
+    }
     denied = true;
     await page.getByText("Xem hạn phản hồi hiện tại").click();
     await page.getByText(
@@ -276,6 +298,7 @@ async function run(browser, width, root, local, mode = "owner") {
     await page.locator("#support-day").waitFor({ state: "detached" });
     assert.equal(await page.locator("[data-owner-digest-report]").count(), 0);
     assert.equal(await page.locator("#daily-digest-club").count(), 0);
+    assert.equal(await botGroup.count(), 0);
     assert.equal(
       await page.getByText(expectedTicket, { exact: false }).count(),
       0,
