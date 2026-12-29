@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,6 +13,8 @@ import {directTextHash,readDirectTextIntent,retainDirectTextIntent,settleDirectT
 import {waitForManualPlayerResponse} from '@/lib/floorManualPlayerIntent';
 import {CHAT_ATTACHMENT_BUCKET,privateChatAttachmentReference} from '@/lib/chatAttachment';
 import {PrivateChatAttachment} from '@/components/groups/PrivateChatAttachment';
+
+const PAGE = 60;
 
 interface Message {
   id: string;
@@ -50,8 +52,15 @@ const DirectChatScope = () => {
   const draftRef=useRef(text);draftRef.current=text;
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [more,setMore]=useState(false);
+  const [paging,setPaging]=useState(false);
+  const [pageFailed,setPageFailed]=useState(false);
+  const [unseen,setUnseen]=useState(false);
+  const pageFlight=useRef<AbortController|null>(null);
+  const anchor=useRef<{height:number;top:number}|null>(null);
+  const follow=useRef(true);
   const current=useRef(true);
-  useEffect(()=>{current.current=true;return()=>{current.current=false;};},[]);
+  useEffect(()=>{current.current=true;return()=>{current.current=false;pageFlight.current?.abort();};},[]);
   const userId=user?.id;
   useEffect(()=>{
     if(!chatId||!userId)return;
@@ -67,7 +76,7 @@ const DirectChatScope = () => {
     setBusy(true);setLoadError(null);
     void (async () => {
       try {
-      const initial = await waitForManualPlayerResponse((async () => {
+      await waitForManualPlayerResponse((async () => {
       const { data: prof,error:profileError } = await supabase
         .from("profiles")
         .select("display_name, avatar_url")
@@ -116,22 +125,19 @@ const DirectChatScope = () => {
         .from("direct_messages")
         .select("*")
         .eq("chat_id", existing!.id)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .abortSignal(initialAbort.signal)
-        .limit(500);
+        .limit(PAGE+1);
       if(!active)return;
       if(messageError||!Array.isArray(m))throw messageError??new Error('messages_missing');
       setChatId(existing.id);
-      setMsgs(m as Message[]);
+      setMore(m.length>PAGE);
+      setMsgs(m.slice(0,PAGE).reverse() as Message[]);
       setBusy(false);
-      return { chatId: existing.id, isA: userId === a };
+
       })());
-      if (!active || !initial) return;
-      // Only verified visible history may advance its read marker. A timed-out
-      // open/get-or-create must first be resolved by the next explicit read.
-      await supabase.from("direct_chats")
-        .update(initial.isA ? { user_a_last_read_at: new Date().toISOString() } : { user_b_last_read_at: new Date().toISOString() })
-        .eq("id", initial.chatId);
+
       }catch {
         if(active){
           setLoadError('Không tải được cuộc trò chuyện. Hãy thử tải lại; chưa thể xác minh nội dung.');
@@ -160,9 +166,79 @@ const DirectChatScope = () => {
     return () => { supabase.removeChannel(ch); };
   }, [chatId]);
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [msgs.length]);
+  const loadOlder=async()=>{
+    const first=msgs[0];
+    if(!first||!chatId||pageFlight.current||!more)return;
+    const controller=new AbortController();
+    pageFlight.current=controller;
+    setPaging(true);
+    setPageFailed(false);
+    try {
+      // Both parts of this cursor are typed server values, never search input.
+      const {created_at:time,id}=first;
+      const {data,error}=await supabase.from("direct_messages").select("*").eq("chat_id",chatId)
+        .or(`created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`)
+        .order("created_at",{ascending:false}).order("id",{ascending:false})
+        .abortSignal(controller.signal).limit(PAGE+1);
+      if(controller.signal.aborted)return;
+      if(error||!data)throw error;
+      const rows=data.slice(0,PAGE).reverse();
+      const el=scrollRef.current;
+      if(el)anchor.current={height:el.scrollHeight,top:el.scrollTop};
+      setMore(data.length>PAGE);
+      setMsgs(prev=>{
+        const ids=new Set(prev.map(row=>row.id));
+        return [...rows.filter(row=>!ids.has(row.id)),...prev];
+      });
+    }catch{
+      if(!controller.signal.aborted)setPageFailed(true);
+    }finally{
+      pageFlight.current=null;
+      if(!controller.signal.aborted)setPaging(false);
+    }
+  };
+  const latest=msgs.at(-1);
+  const jumpToLatest=()=>{
+    const el=scrollRef.current;
+    if(el)el.scrollTop=el.scrollHeight;
+    follow.current=true;
+    setUnseen(false);
+  };
+  useLayoutEffect(()=>{
+    const el=scrollRef.current;
+    if(!el)return;
+    const before=anchor.current;
+    anchor.current=null;
+    if(before)el.scrollTop=before.top+el.scrollHeight-before.height;
+    else if(follow.current||latest?.sender_id===userId)jumpToLatest();
+    else setUnseen(true);
+  },[msgs,busy,userId,latest]);
+
+  useEffect(()=>{
+    const el=scrollRef.current;
+    const end=el?.querySelector("[data-dm-end]");
+    if(!el||!end||!chatId||!latest||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
+    const column=userId<otherId?"user_a_last_read_at":"user_b_last_read_at";
+    const time=latest.created_at;
+    let active=true,visible=false,saving=false;
+    const mark=async()=>{
+      if(!active||!visible||saving||document.visibilityState!=="visible")return;
+      saving=true;
+      try{
+        const {error}=await supabase.from("direct_chats").update(column==="user_a_last_read_at"
+          ? {user_a_last_read_at:time} : {user_b_last_read_at:time})
+          .eq("id",chatId).or(`${column}.is.null,${column}.lt.${time}`);
+        if(error)saving=false;
+      }catch{saving=false;}
+    };
+    const observer=new IntersectionObserver(([item])=>{
+      visible=item.isIntersecting;
+      if(visible)void mark();
+    },{root:el});
+    observer.observe(end);
+    document.addEventListener("visibilitychange",mark);
+    return()=>{active=false;observer.disconnect();document.removeEventListener("visibilitychange",mark);};
+  },[busy,chatId,latest,otherId,userId]);
 
   const acceptMessage = async(intent:DirectTextIntent,value:unknown)=>{
     const receipt=await matchDirectTextReceipt(intent,value);
@@ -291,10 +367,10 @@ const DirectChatScope = () => {
     <p>{loadError}</p><Button onClick={()=>setReadAttempt(attempt=>attempt+1)}>Thử tải lại cuộc trò chuyện</Button>
   </div>;
 
-  const timeLocale = i18n.language?.startsWith("zh") ? "zh-CN" : i18n.language?.startsWith("en") ? "en-US" : "vi-VN";
+  const timeLocale = i18n.resolvedLanguage || i18n.language || "vi-VN";
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col h-[calc(100vh-12rem)]">
+    <div className="max-w-2xl mx-auto flex flex-col h-[calc(100dvh-12rem)] min-h-0 px-3 rounded-2xl bg-card text-foreground dark:bg-black/80 dark:text-zinc-50">
       <div className="flex items-center gap-3 pb-3 border-b border-border">
         <Button variant="ghost" size="icon" onClick={() => nav("/inbox")}>
           <ArrowLeft className="w-5 h-5" />
@@ -308,11 +384,20 @@ const DirectChatScope = () => {
         )}
         <div>
           <div className="font-semibold">{other?.display_name ?? t("directChat.defaultUser")}</div>
-          <div className="text-[11px] text-muted-foreground">{t("directChat.directLabel")}</div>
+          <div className="text-xs text-muted-foreground">{t("directChat.directLabel")}</div>
         </div>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto py-4 space-y-2">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto py-4 space-y-2 [overflow-anchor:none]"
+        onScroll={event=>{
+          const el=event.currentTarget;
+          follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<32;
+          if(follow.current)setUnseen(false);
+        }}>
+        {more&&<Button className="mx-auto flex" variant="ghost" disabled={paging} onClick={loadOlder}>
+          {paging&&<Loader2 className="size-4 animate-spin"/>}
+          {t(pageFailed?"directChat.retryOlder":"directChat.older")}
+        </Button>}
         {msgs.length === 0 ? (
           <div className="text-center text-sm text-muted-foreground py-10">{t("directChat.noMessages")}</div>
         ) : msgs.map((m) => {
@@ -320,27 +405,29 @@ const DirectChatScope = () => {
           const isImage = m.kind === "image";
           return (
             <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[75%] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-primary text-primary-foreground" : "bg-card border border-border"}`}>
+              <div className={`max-w-[75%] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#bb1026] text-white" : "bg-zinc-800 text-zinc-50"}`}>
                 {isImage ? (
                   <PrivateChatAttachment reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
-                <div className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                <div className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-zinc-300"}`}>
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
             </div>
           );
         })}
+        <div data-dm-end className="h-px" aria-hidden="true"/>
       </div>
+      {unseen&&<Button className="mx-auto rounded-full" onClick={jumpToLatest}>{t("directChat.newMessages")}</Button>}
 
       {(pendingSend||sendError)&&<div role="alert" className="space-y-2 border-t border-border py-2 text-sm">
         <p>{sendError??(pendingState==='missing'?'Chưa tìm thấy tin nhắn đang chờ. Nhập lại đúng nội dung để gửi lại cùng mã.':'Tin nhắn chưa được xác minh. Không gửi lại bằng mã mới.')}</p>
         {pendingSend&&<Button variant="outline" disabled={sending} onClick={()=>void checkPending()}>Kiểm tra tin nhắn đang chờ</Button>}
         {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button variant="outline" disabled={sending} onClick={()=>void retryPendingImage()}>Gửi lại ảnh đang chờ</Button>}
       </div>}
-      <div className="flex gap-2 pt-3 border-t border-border">
+      <div className="flex gap-2 pt-3 pb-3 [&_input]:rounded-full [&_input]:bg-zinc-800 [&_input]:text-white [&_input]:text-base">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
         <Button
           variant="outline"
@@ -354,12 +441,12 @@ const DirectChatScope = () => {
         <Input
           value={text}
           onChange={(e) => {setText(e.target.value);if(!pendingSend||pendingState==='missing')setSendError(null);}}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
           placeholder={t("directChat.typeMsg")}
           maxLength={2000}
           disabled={sending || uploading||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')}
         />
-        <Button aria-label="Gửi tin nhắn" onClick={send} disabled={!text.trim() || sending||!!sendError||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')} className="gradient-neon text-primary-foreground border-0">
+        <Button aria-label="Gửi tin nhắn" onClick={send} disabled={!text.trim() || sending||!!sendError||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')} className="rounded-full bg-[#bb1026] text-white hover:bg-[#9e1022]">
           <Send className="w-4 h-4" />
         </Button>
       </div>
