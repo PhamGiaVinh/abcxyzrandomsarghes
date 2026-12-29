@@ -147,7 +147,7 @@ export function createOwnerRuntime(
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
-        effortLine(job.effort, job.effortCoverage),
+        effortLine(job.effort, job.effortCoverage, job),
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(orderSubset(job.players)),
         "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
@@ -476,8 +476,26 @@ export function costLine(
 export function effortLine(
   row?: { cases: number; samples: number; savedSeconds: number | null },
   coverage?: { cases: number; measured: number; missingTime: number; missingSample: number },
+  cohort?: { closed: number; closedForRelink?: number; verifiedCases?: number; resolved: number },
 ) {
   const label = "Tiết kiệm ước tính · ";
+  const cases = row?.cases ?? coverage?.cases;
+  let breakdown = "";
+  if (cohort && cases !== undefined) {
+    const { closed, closedForRelink: relink, verifiedCases: ai, resolved } = cohort;
+    // Older claims supply only the measured total. Never infer the split from feedback.
+    if (relink === undefined && ai === undefined) {
+      breakdown = "\nChưa có dữ liệu tách phiếu AI và nhân viên.";
+    } else {
+      if (relink == null || ai == null ||
+        ![closed, relink, ai, resolved, cases].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        relink > closed || ai > resolved || cases !== closed - relink + ai) {
+        return label + "Cần đối soát số phiếu";
+      }
+      breakdown = "\nTrong " + cases + " phiếu đủ điều kiện: AI " + ai +
+        " · Nhân viên " + (closed - relink);
+    }
+  }
   if (coverage !== undefined) {
     const unknown = label + "Chưa đủ dữ liệu";
     if (!coverage || row != null) return unknown;
@@ -490,7 +508,7 @@ export function effortLine(
       unknown, "Đã đo " + measured + "/" + cases + " phiếu",
       missingTime ? "Thiếu thời gian xử lý và sửa lại: " + missingTime : "",
       missingSample ? "Thiếu mẫu thủ công: " + missingSample : "",
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(" · ") + breakdown;
   }
   if (
     !row || !Number.isSafeInteger(row.cases) || row.cases < 1 ||
@@ -510,7 +528,8 @@ export function effortLine(
   return (row.savedSeconds < 0 ? "Tốn thêm ước tính · " : label) +
     duration + " · " +
     row.cases + " phiếu · " + row.samples +
-    " mẫu trong 30 ngày trước ngày báo cáo (đã trừ xử lý và sửa sai)";
+    " mẫu trong 30 ngày trước ngày báo cáo" + breakdown +
+    "\nSo với trung vị xử lý thủ công cùng loại, ngôn ngữ và độ khó, đã trừ thời gian xử lý và sửa sai.";
 }
 
 export function usageLine(

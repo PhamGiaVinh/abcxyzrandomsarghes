@@ -369,6 +369,14 @@ if (Deno.args[0] === "owner") {
       throw Error("staff digest missing " + line);
     }
   }
+  if (Deno.args.includes("--partial-effort")) {
+    const text = sent[0].text;
+    if (!text.includes("Tiết kiệm ước tính · Chưa đủ dữ liệu · Đã đo 1/10 phiếu") ||
+      !text.includes("Thiếu thời gian xử lý và sửa lại: 8 · Thiếu mẫu thủ công: 1") ||
+      !text.includes("Trong 10 phiếu đủ điều kiện: AI 0 · Nhân viên 10") ||
+      text.includes("3 phút 50 giây")) throw Error("partial effort extrapolated or omitted");
+    console.log("PASS 10 staff cases, one measured, eight missing time, one missing sample, no estimate");
+  }
   if (/Detail T|Desk T|721:|722:/.test(sent[0].text)) {
     throw Error("inbox content leaked");
   }

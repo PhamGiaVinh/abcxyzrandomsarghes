@@ -391,7 +391,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     telegramReach: { privateReplies: n, privatePeers: n, channelPosts: n },
     privateCampaigns: { accepted: n, accounts: n, responded: n },
     returns: { 7: period, 30: period, 90: period },
-    effort: { cases: n, samples: n, savedSeconds: n },
+    effort: { cases: 2 * n, samples: n, savedSeconds: n },
     modelCosts: { calls: 2 * n, settled: n, actual: "9".repeat(32), held: "9".repeat(32) },
     orders: 5 * n, players: n, botOrders: n, reentries: 4 * n, paidOrders: 5 * n,
     seatCheck: { botPaid: n, seated: n, waiting: n, review: n, closed: n, refunded: n },
@@ -860,7 +860,7 @@ Deno.test("a quiet morning can have old tickets, but no invented resolution rate
 
 Deno.test("morning brief shows verified outcomes, effort, work and orders before survey details", async () => {
   const { runtime, sends, enable } = fixture("ok", {
-    verifiedCases: 1, effort: { cases: 1, samples: 3, savedSeconds: -120 },
+    closed: 0, closedForRelink: 0, verifiedCases: 1, effort: { cases: 1, samples: 3, savedSeconds: -120 },
     invitationCounts: { sent: 5, confirmed: 2, unresolved: 1, rated: 1, unknown: 0 },
   });
   enable();
@@ -925,5 +925,41 @@ Deno.test("linked turns use one opening cohort and do not round before combining
     await runtime.dispatch();
     const line=sends[0].split("\n").find(s=>s.startsWith("Tính cả 2 lượt hỏi tiếp"));
     if(expected ? !line?.endsWith("trên 6 yêu cầu: "+expected) : !!line) throw Error("turn total");
+  }
+});
+
+Deno.test("effort explains the mixed cohort and excludes closures for relinking", async () => {
+  const { runtime, sends, enable } = fixture("ok", {
+    closed: 4, closedForRelink: 2, verifiedCases: 1,
+    effort: { cases: 3, samples: 2, savedSeconds: 120 },
+  });
+  enable();
+  await runtime.dispatch();
+  for (const part of ["Tiết kiệm ước tính · 2 phút · 3 phiếu · 2 mẫu",
+    "Trong 3 phiếu đủ điều kiện: AI 1 · Nhân viên 2", "trung vị", "30 ngày"]) {
+    if (!sends[0]?.includes(part)) throw Error(part);
+  }
+});
+
+Deno.test("effort rejects inconsistent measured and incomplete cohorts without dropping the report", async () => {
+  for (const invalid of [
+    { effort: { cases: 2, samples: 2, savedSeconds: 120 } },
+    { effortCoverage: { cases: 2, measured: 1, missingTime: 0, missingSample: 1 } },
+    { closedForRelink: 4, verifiedCases: 2 },
+    { verifiedCases: 1.5 },
+    { resolved: 0 },
+    { verifiedCases: undefined },
+    { closedForRelink: null },
+  ]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      closed: 3, closedForRelink: 1, verifiedCases: 1,
+      effort: "effortCoverage" in invalid ? undefined : { cases: 3, samples: 2, savedSeconds: 120 },
+      ...invalid,
+    });
+    enable();
+    await runtime.dispatch();
+    if (!sends[0]?.includes("Tiết kiệm ước tính · Cần đối soát số phiếu") ||
+      sends[0].includes("2 phút") || sends[0].includes("Đã đo 1/2") ||
+      !sends[0].includes("Bot đặt phòng: 1 đơn")) throw Error("inconsistent cohort");
   }
 });

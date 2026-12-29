@@ -84,5 +84,19 @@ BEGIN
          ELSE t->>'close_seconds' IS NULL END)
    THEN RAISE EXCEPTION 'receipt mismatch T%',c.probe; END IF;
  END LOOP;
+ -- Archive only. Of ten closed cases, eight lack active time. One of the
+ -- other two has no matching manual sample because the difficulty differs.
+ IF current_database()='vinpoker_ops_ai_archive' THEN
+   FOR c IN SELECT s.id,s.chat_id-9488 AS difficulty,r.locale
+     FROM public.assistant_support_cases s JOIN public.assistant_replies r ON r.event_key=s.offer_key
+     WHERE s.club_id=a AND s.bot_id=721 AND s.chat_id IN (9489,9490) LOOP
+     SET LOCAL ROLE authenticated;
+     IF NOT public.assistant_record_work(a,c.id,'other',c.difficulty::integer,60,10,NULL,NULL)
+     THEN RAISE EXCEPTION 'missing staff measurement'; END IF;
+     IF c.difficulty=1 AND NOT public.assistant_record_work(a,gen_random_uuid(),'other',1,300,NULL,d-1,c.locale)
+     THEN RAISE EXCEPTION 'missing manual sample'; END IF;
+     RESET ROLE;
+   END LOOP;
+ END IF;
 END $$;
 SELECT 'PASS owner day 12 new staff cases, 10 closed, one assigned, two waiting with carryover, 12 linked receipts and zero AI resolutions';

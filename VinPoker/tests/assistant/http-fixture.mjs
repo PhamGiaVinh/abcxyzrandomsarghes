@@ -162,7 +162,7 @@ export async function httpFixture(
       });
     if(topicSwitch){
       for(const phase of topicSwitch==="quality" ? ["offer","decision","staff","staff-owner"] : ["customer","owner"]){
-        const run = runWebhook(phase);
+        const run = runWebhook(phase, ...(archivedOwner && phase === "staff-owner" ? ["--partial-effort"] : []));
         if (run.error) throw Error("topic " + phase + " process " + run.error.code);
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
