@@ -34,6 +34,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   }));
   let stop = false, linked = true, recovered = false;
   let confirmation: unknown;
+  let scope: unknown = "standalone";
   const expires = new Date(Date.now() + 60000).toISOString();
   let enabled = false,
     bad = true,
@@ -52,6 +53,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     secret: "fixture",
     clubId: "A",
     journeyEnabled: () => enabled,
+    bundleEnabled: () => enabled,
   }, (path, init) => {
     const b = JSON.parse(String(init.body)), op = path.split("_").at(-1)!;
     if (b.p_bot !== 12 || b.p_chat !== 81 || b.p_club !== "A") {
@@ -82,7 +84,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     if (op === "status" && b.p_journey === id) {
       if (!linked) return Promise.resolve(Response.json(null));
       if (!recovered) return Promise.resolve(Response.json({
-        id, orders, currency: "VND", status: "AWAITING_CONFIRMATION", expires, total: 3,
+        id, orders, currency: "VND", status: "AWAITING_CONFIRMATION", expires, total: 3, scope,
       }));
       return Promise.resolve(
         Response.json({
@@ -150,6 +152,38 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   stop = false;
   await click(0);
   if (String(text) !== "/journey " + id) throw Error("recovery");
+  const past = calls.join();
+  if (past !== "options,quote,quote,status,status,status,status,confirm,status,confirm") throw Error("unexpected pre-recovery writes");
+  await send({ message: { ...message, text: "/journey" } });
+  if (!text || text.includes(id) || calls.join() !== past) throw Error("missing ID");
+  scope = "bundle";
+  const preBundle = calls.length;
+  await click(0, from, quote);
+  await click(1, from, quote);
+  if (calls.slice(preBundle).join() !== "status,status" || text !== "/bundle " + id) {
+    throw Error("stale standalone buttons attempted a write");
+  }
+  const resume = async (language_code = "vi") => {
+    text = "";
+    markup = { inline_keyboard: [] };
+    const start = calls.length;
+    await send({ message: { ...message, from: { ...from, language_code }, text: "/journey " + id } });
+    if (calls.slice(start).join() !== "status") throw Error("resume wrote to server");
+  };
+  for (const invalid of [undefined, "bundle", "unknown"]) {
+    scope = invalid;
+    await resume();
+    if (markup.inline_keyboard.length || text.includes("3 VND") ||
+        (scope === "bundle" && text !== "/bundle " + id)) throw Error("wrong resume scope");
+  }
+  scope = "standalone";
+  for (const locale of ["en", "ja", "ko", "zh-CN", "th", "vi"]) {
+    await resume(locale);
+    if (!text.includes("3 VND") || !text.includes(id) ||
+        markup.inline_keyboard.map(r => r[0].callback_data).join() !== "jb_ok:" + id + ",jb_no:" + id ||
+        locale === "vi" && text !== quote) throw Error("lost pending quote " + locale);
+  }
+  const beforeReceipt = calls.length;
   recovered = true;
   const buttons = markup;
   await click(1, from, quote);
@@ -160,7 +194,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   await send({ message: { ...message, text: "/journey " + id } });
   if (
     !text.includes("1 VND") || !text.includes(orders[1].id) ||
-    calls.join() !== "options,quote,quote,status,status,status,status,confirm,status,confirm,status,status,status"
+    calls.slice(beforeReceipt).join() !== "status,status,status"
   ) throw Error("receipt " + calls.join());
 
   recovered = false;

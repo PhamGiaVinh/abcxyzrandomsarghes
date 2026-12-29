@@ -5,7 +5,6 @@ import { bindJourneyHelp } from "./journeyHelp.ts";
 import { bindBundle } from "./bundle.ts";
 import { bindMenu } from "./menu.ts";
 import { bindBooking } from "./booking.ts";
-import { bindJourney } from "./journey.ts";
 import { bindRegistration } from "./registration.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createCustomerWebhook } from "./webhook.ts";
@@ -91,12 +90,7 @@ export function createServerWebhook(
     config.clubId,
     config.journeyEnabled ?? (() => false),
     request,
-  );
-  bindJourney(
-    config.bot,
-    config.clubId,
-    config.journeyEnabled ?? (() => false),
-    request,
+    config.bundleEnabled,
   );
   return createCustomerWebhook({
     ...config,

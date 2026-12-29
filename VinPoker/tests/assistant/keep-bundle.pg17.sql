@@ -3,6 +3,7 @@
 \i supabase/pending-migrations/20270129000052_assistant_keep_journey.sql
 \i supabase/pending-migrations/20270129000053_assistant_keep_projection.sql
 \i supabase/pending-migrations/20270129000054_assistant_keep_preview.sql
+\i supabase/pending-migrations/20270130000013_assistant_quote_scope.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; tour uuid:=gen_random_uuid();
  slot uuid:=gen_random_uuid(); ref text; j uuid; reg uuid; meal uuid; result jsonb;
@@ -20,6 +21,10 @@ BEGIN
  reg:=(public.assistant_register_quote(a,111,81,tour,502,sent)->>'id')::uuid;
  j:=(public.assistant_journey_quote(a,111,81,503,sent,ARRAY[slot])->>'id')::uuid;
  RESET ROLE;
+ IF public.assistant_journey_status(a,111,81,j)->>'scope' IS DISTINCT FROM 'standalone'
+ OR public.assistant_journey_status(a,111,82,j) IS NOT NULL
+ OR public.assistant_journey_status(gen_random_uuid(),111,81,j) IS NOT NULL
+ THEN RAISE EXCEPTION 'wrong standalone scope'; END IF;
  -- Roll back each synthetic clock change before testing the real partial outcome.
  FOREACH first_kind IN ARRAY ARRAY['ride','registration','food','tie'] LOOP
    BEGIN
@@ -33,7 +38,10 @@ BEGIN
      IF (offer->>'expires')::timestamptz IS DISTINCT FROM deadline OR
        public.assistant_bundle_status(a,111,81,j)->'preview' IS DISTINCT FROM offer
      THEN RAISE EXCEPTION 'wrong earliest deadline %',first_kind; END IF;
-     IF (public.assistant_journey_status(a,111,81,j)->>'expires')::timestamptz IS DISTINCT FROM deadline
+     IF public.assistant_journey_status(a,111,81,j)->>'scope' IS DISTINCT FROM 'bundle'
+     OR public.assistant_journey_status(a,111,82,j) IS NOT NULL
+     OR public.assistant_journey_status(gen_random_uuid(),111,81,j) IS NOT NULL
+     OR (public.assistant_journey_status(a,111,81,j)->>'expires')::timestamptz IS DISTINCT FROM deadline
      THEN RAISE EXCEPTION 'standalone service deadline mismatch %',first_kind; END IF;
      RESET ROLE;
      UPDATE public.assistant_bundles SET expires_at=statement_timestamp() WHERE journey=j AND expires_at=deadline;

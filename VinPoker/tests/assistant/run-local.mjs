@@ -117,14 +117,17 @@ try {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 12 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 13 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const scope = next.pop();
+      if (scope !== "20270130000013_assistant_quote_scope.sql") throw Error("Unexpected journey migration");
       const seats = next.pop();
       if (seats !== "20270130000012_assistant_bot_seat_counts.sql") throw Error("Unexpected seat migration");
       sql(next.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
       const beforeSeats = claimDefinition();
       sql("\\i supabase/pending-migrations/" + seats,db);
+      sql("\\i supabase/pending-migrations/" + scope,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
@@ -132,6 +135,7 @@ try {
         sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t",db));
       const originalEvidence = ownerEvidence();
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + scope,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + seats,db);
       if (claimDefinition() !== beforeSeats || ownerEvidence().some((row,i) => row !== originalEvidence[i]))
         throw Error("Bot seat rollback changed claim or Owner evidence");
@@ -316,7 +320,7 @@ SET fixture.bot='isolated';
       await raceStaffFood({ sql, env, port, password });
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 12 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 13 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
       const usage = next.slice(7,10);
@@ -379,6 +383,22 @@ SET fixture.bot='isolated';
     console.log(sql(String.raw`\i tests/assistant/inventory.pg17.sql`));
   } else if (process.argv[2] === "--journey-http") {
     loadJourney();
+    sql(String.raw`\i supabase/pending-migrations/20270129000122_assistant_bundle_component_status.sql`);
+    const reader = () => sql("SELECT pg_get_functiondef('public.assistant_journey_status_original(uuid,bigint,bigint,uuid)'::regprocedure)");
+    const before = reader();
+    const scope = "20270130000013_assistant_quote_scope.sql";
+    const applyScope = (prefix = "") => sql("\\i supabase/pending-migrations/" + prefix + scope);
+    applyScope();
+    try {
+      applyScope();
+      throw Error("repeat migration accepted");
+    } catch (e) {
+      if (!e.message.includes("journey quote reader drift")) throw e;
+    }
+    applyScope("ROLLBACK_");
+    if (reader() !== before) throw Error("journey quote rollback drift");
+    applyScope();
+    console.log("PASS pending quote scope, repeat rejected, rollback and reapply");
     sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,journey:true});

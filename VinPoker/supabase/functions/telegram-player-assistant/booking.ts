@@ -115,11 +115,20 @@ export function preview(
     },
   };
 }
+function restorePreview(state: Record<string, unknown>, labels: string[]) {
+  if (!Array.isArray(state.orders)) throw Error("missing orders");
+  const slots = state.orders.flatMap(order => order.slots.map((slot: { id: string }) => slot.id));
+  const offer = preview(state, slots, labels);
+  if (offer.text.length > 4096) throw Error("quote too long");
+  return offer;
+}
+
 export function bindBooking(
   bot: Bot,
   club: string,
   enabled: () => boolean,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  bundleEnabled = () => false,
 ) {
   async function rpc(op: string, chat: number, args: Record<string, unknown>) {
     if (!enabled()) throw Error("disabled");
@@ -137,6 +146,60 @@ export function bindBooking(
     if (!r.ok) throw Error("unavailable");
     return r.json();
   }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message;
+    const [command, id, ...rest] = m.text.trim().split(/\s+/);
+    if (command.toLowerCase() !== "/journey") return next();
+    if (
+      !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
+      m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
+    ) return;
+    const code = m.from.language_code || "vi";
+    let value;
+    if (uuid.test(id) && !rest.length) {
+      try {
+        value = await rpc("status", m.chat.id, { p_journey: id });
+      } catch {
+        value = null;
+      }
+    }
+    if (!enabled()) return;
+    if (value && value.id === id && value.status === "AWAITING_CONFIRMATION") {
+      if (value.scope === "bundle" && bundleEnabled()) {
+        await ctx.reply("/bundle " + id, { protect_content: true });
+        return;
+      }
+      // Older readers do not distinguish bundle components. Never offer
+      // standalone actions without an explicit server scope.
+      if (value.scope === "standalone") {
+        let offer;
+        try {
+          offer = restorePreview(value, copy[language(code)]);
+        } catch {
+          value = null;
+        }
+        if (offer) {
+          await ctx.reply(offer.text, { protect_content: true, reply_markup: offer.reply_markup });
+          return;
+        }
+      }
+    }
+    const lines = receipt(value, id, code);
+    if (lines.length > 1) {
+      lines[lines.length - 1] += helpLink(
+        value.status,
+        id,
+        value.keep_state,
+        m.from.language_code,
+      );
+    }
+    while (lines.length && enabled()) {
+      await ctx.reply(lines.splice(0, 8).join("\n"), {
+        protect_content: true,
+      });
+    }
+  });
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message;
     if (m.text.trim().toLowerCase() !== "/book") return next();
@@ -176,7 +239,7 @@ export function bindBooking(
     const q = ctx.callbackQuery, m = q.message;
     if (!q.data.startsWith("jb_")) return next();
     if (
-      !enabled() || !m || m.chat.type !== "private" ||
+      !enabled() || !m || m.forward_origin || m.chat.type !== "private" ||
       m.chat.id !== q.from.id || q.from.is_bot !== false ||
       m.from?.id !== bot.botInfo.id || !Number.isSafeInteger(m.message_id) ||
       m.message_id <= 0
@@ -238,10 +301,12 @@ export function bindBooking(
       const state = await rpc("status", m.chat.id, args);
       if (state?.id !== id) throw Error("unavailable quote");
       if (state.status === "AWAITING_CONFIRMATION") {
-        const slots = state.orders.flatMap((order: { slots: { id: string }[] }) =>
-          order.slots.map(slot => slot.id)
-        );
-        if (preview(state, slots, c).text !== m.text) throw Error("changed quote");
+        if (state.scope === "bundle") {
+          if (enabled() && bundleEnabled()) await ctx.reply("/bundle " + id, { protect_content: true });
+          return;
+        }
+        if (state.scope !== undefined && state.scope !== "standalone") throw Error("scope");
+        if (restorePreview(state, c).text !== m.text) throw Error("changed quote");
         result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
         // A concurrent action can win even when this click was a cancellation.
         // Accept the stored outcome only for the orders the guest reviewed.

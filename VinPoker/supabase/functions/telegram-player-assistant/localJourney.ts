@@ -159,7 +159,18 @@ const changed = structuredClone(action);
 changed.callback_query.message.text = text.replace("1,081 VND", "1,080 VND");
 await send(100, changed);
 if (text !== "/journey " + id) throw Error("changed quote accepted");
-await Promise.all([send(14, action), send(15, action)]);
+// Recover in a new message without the original keyboard, then race both copies.
+const original = action.callback_query.message.text;
+await send(98, { message: { ...message, message_id: 101, text: "/journey" } });
+if (!text || text.includes(id) || text.includes("VND")) throw Error("missing journey ID");
+
+rows = [];
+await send(101, { message: { ...message, message_id: 102, text: "/journey " + id } });
+if (text !== original || rows[0]?.[0]?.callback_data !== "jb_ok:" + id ||
+    rows[1]?.[0]?.callback_data !== "jb_no:" + id) throw Error("lost pending quote");
+const resumed = click(0);
+resumed.callback_query.message.message_id = 103;
+await Promise.all([send(104, resumed), send(15, action)]);
 const confirmed = text;
 if (
   !confirmed.includes("Twin") || !confirmed.includes("Airport") ||

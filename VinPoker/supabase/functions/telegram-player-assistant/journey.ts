@@ -1,6 +1,4 @@
 import { cancellationLabel } from "./serviceCancellation.ts";
-import { helpLink } from "./journeyHelp.ts";
-import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 const words = {
   vi: [
@@ -181,55 +179,4 @@ export function receipt(value: unknown, id: string, code: string) {
     Number(v.active_total ?? v.confirmed_total).toLocaleString("en-US") +
     " VND",
   ];
-}
-
-export function bindJourney(
-  bot: Bot,
-  club: string,
-  enabled: () => boolean,
-  request: (path: string, init: RequestInit) => Promise<Response>,
-) {
-  bot.on("message:text", async (ctx, next) => {
-    const m = ctx.message;
-    const [command, id, ...rest] = m.text.trim().split(/\s+/);
-    if (command.toLowerCase() !== "/journey") return next();
-    if (
-      !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
-      m.from.is_bot !== false || m.forward_origin ||
-      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
-    ) return;
-    let value: unknown;
-    if (uuid.test(id) && !rest.length) {
-      try {
-        const r = await request("/rest/v1/rpc/assistant_journey_status", {
-          method: "POST",
-          cache: "no-store",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            p_club: club,
-            p_bot: bot.botInfo.id,
-            p_chat: m.chat.id,
-            p_journey: id,
-          }),
-        });
-        if (r.ok) value = await r.json();
-      } catch {
-        value = null;
-      }
-    }
-    const lines = receipt(value, id, m.from.language_code || "vi");
-    if (lines.length > 1) {
-      lines[lines.length - 1] += helpLink(
-        (value as { status: string }).status,
-        id,
-        (value as { keep_state?: string }).keep_state,
-        m.from.language_code,
-      );
-    }
-    while (lines.length && enabled()) {
-      await ctx.reply(lines.splice(0, 8).join("\n"), {
-        protect_content: true,
-      });
-    }
-  });
 }
