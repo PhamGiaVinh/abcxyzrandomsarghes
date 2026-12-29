@@ -46,19 +46,36 @@ const BookingChat = () => {
   return <ScopedBookingChat key={JSON.stringify([user.id,sessionReadEpoch(session),isAdmin,tournamentId,params.getAll('asReceptionist')])}/>;
 };
 
+// Booking identity is resolved asynchronously. Never key a draft by the route alone.
+const bookingDrafts = new WeakMap<object, Map<string, string>>();
+
+function useBookingDraft(session: { access_token?: string } | null | undefined, key: string | null) {
+  const [edited, setEdited] = useState<{ key: string | null; text: string }>();
+  const text = edited?.key === key ? edited.text : (session && key && bookingDrafts.get(session)?.get(key)) || "";
+  function setText(value: string) {
+    setEdited({ key, text: value });
+    if (!session || !key) return;
+    const cache = bookingDrafts.get(session) ?? new Map<string, string>();
+    cache.delete(key);
+    if (value) cache.set(key, value);
+    if (cache.size > 30) cache.delete(cache.keys().next().value!);
+    bookingDrafts.set(session, cache);
+  }
+  return [text, setText] as const;
+}
+
 const ScopedBookingChat = () => {
   const { t } = useTranslation();
   const { tournamentId } = useParams();
   const [params] = useSearchParams();
   const asReceptionistChatId = params.get("asReceptionist");
   const nav = useNavigate();
-  const { user, loading: authLoading, isAdmin } = useAuth();
+  const { user, session, loading: authLoading, isAdmin } = useAuth();
   const [chat, setChat] = useState<Chat|null>(null);
   const [tournament, setTournament] = useState<Tour|null>(null);
   const [club, setClub] = useState<Club|null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [profiles, setProfiles] = useState<Record<string,Profile>>({});
-  const [text, setText] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -72,6 +89,13 @@ const ScopedBookingChat = () => {
   const [chatActionPending,setChatActionPending]=useState(false);
   const messageFlight=useRef(false);
   const [messageError,setMessageError]=useState<string|null>(null);
+  // Only restore when the send journal can reconcile an ambiguous prior submission.
+  const draftKey = FEATURES.bookingSendRecovery && !authLoading && !loading && !setupError
+    && session && user && chat && club && tournament && chat.status !== "closed" && !chat.archived_at
+    ? JSON.stringify([sessionReadEpoch(session), user.id, isAdmin, !!asReceptionistChatId,
+        club.id, tournament.id, chat.id, chat.player_id])
+    : null;
+  const [text, setText] = useBookingDraft(session, draftKey);
   const draftRef=useRef(text);draftRef.current=text;
   const chatRef=useRef(chat);chatRef.current=chat;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);

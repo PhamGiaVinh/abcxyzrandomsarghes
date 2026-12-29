@@ -72,6 +72,41 @@ describe('booking retry identity',()=>{
   });
   afterEach(()=>{sessionStorage.clear();Object.assign(FEATURES,{bookingSendRecovery:false});});
   const inserts=()=>h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert').map(row=>row[2]);
+  it('restores only unsent text in the verified room during the same session',async()=>{
+    const input=()=>screen.findByPlaceholderText('bookingChat.typeMsg');
+    const first=render(<BookingChat/>);
+    fireEvent.change(await input(),{target:{value:'PRIVATE DRAFT'}});
+    first.unmount();
+    expect(JSON.stringify(sessionStorage)).not.toContain('PRIVATE DRAFT');
+    expect(JSON.stringify(localStorage)).not.toContain('PRIVATE DRAFT');
+    const second=render(<BookingChat/>);
+    expect(await input()).toHaveValue('PRIVATE DRAFT');
+    second.unmount();
+    h.auth.session={...h.auth.session};
+    render(<BookingChat/>);
+    expect(await input()).toHaveValue('');
+    expect(inserts()).toHaveLength(0);
+  });
+  it('does not carry the reception draft to a different conversation or restore erased text',async()=>{
+    const input=()=>screen.findByPlaceholderText('bookingChat.typeMsg');
+    const first=render(<BookingChat/>);
+    fireEvent.change(await input(),{target:{value:'PRIVATE DRAFT'}});
+    first.unmount();
+    const old=h.chat;
+    try {
+      h.chat='b1150000-0000-4000-8000-000000000099';
+      const other=render(<BookingChat/>);
+      expect(await input()).toHaveValue('');
+      other.unmount();
+    } finally { h.chat=old; }
+    const back=render(<BookingChat/>);
+    expect(await input()).toHaveValue('PRIVATE DRAFT');
+    fireEvent.change(await input(),{target:{value:''}});
+    back.unmount();
+    render(<BookingChat/>);
+    expect(await input()).toHaveValue('');
+    expect(inserts()).toHaveLength(0);
+  });
   async function submit(){
     const input=await screen.findByPlaceholderText('bookingChat.typeMsg');
     fireEvent.change(input,{target:{value:'Private request'}});
@@ -84,7 +119,8 @@ describe('booking retry identity',()=>{
   }
   it('checks the exact receipt after remount, rejecting a different actor',async()=>{
     const view=render(<BookingChat/>);await submit();view.unmount();
-    render(<BookingChat/>);
+    const retry=render(<BookingChat/>);
+    expect(await screen.findByPlaceholderText('bookingChat.typeMsg')).toHaveValue('Private request');
     const receipt={...inserts()[0],created_at:new Date().toISOString()};
     h.receipt.mockReturnValueOnce({data:{...receipt,sender_id:h.player}}).mockReturnValue({data:receipt});
     fireEvent.click(await screen.findByText('bookingRetry.check'));
@@ -94,6 +130,10 @@ describe('booking retry identity',()=>{
     await screen.findByText('Private request');
     expect(h.receipt).toHaveBeenCalledWith({chat_id:h.chat,sender_id:'owner',id:receipt.id});
     expect(inserts()).toHaveLength(1);expect(sessionStorage.length).toBe(0);
+    retry.unmount();
+    render(<BookingChat/>);
+    expect(await screen.findByPlaceholderText('bookingChat.typeMsg')).toHaveValue('');
+    expect(inserts()).toHaveLength(1);
   });
   it('refuses changed text and retries the original id after missing receipt',async()=>{
     render(<BookingChat/>);const input=await submit();
