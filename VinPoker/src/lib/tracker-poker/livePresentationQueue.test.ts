@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createLivePresentationQueue, type LivePresentationSnapshot } from "./livePresentationQueue";
+import { createLivePresentationQueue, LIVE_TABLE_PACE, type LivePresentationSnapshot } from "./livePresentationQueue";
 
 afterEach(() => vi.useRealTimers());
 
@@ -90,4 +90,74 @@ it("keeps actions arriving during a deal behind the last card and presents them 
   expect(call.present).toHaveBeenCalledExactlyOnceWith(5, false);
   expect(call.deal).not.toHaveBeenCalled();
   queue.reset();
+});
+
+it.each([2, 8, 10])("presents a new %i-seat table's first bet after the last card, then catches up in order", (seatCount) => {
+  vi.useFakeTimers();
+  const queue = createLivePresentationQueue(LIVE_TABLE_PACE);
+  queue.submit(snapshot({ handId: null, actionKeys: [] }));
+  const shown: number[] = [];
+  let dealAt = -1;
+  const started = Date.now();
+  const hand = snapshot({
+    seatCount,
+    actionKeys: ["sb", "ante", "bb", ...Array.from({length: 9}, (_, i) => "a"+i)],
+    present: (count) => { if (count > 3) shown.push(count); },
+    deal: () => { dealAt = Date.now() - started; },
+  });
+  queue.submit(hand);
+  vi.advanceTimersByTime(150);
+  expect(dealAt).toBeGreaterThanOrEqual(0);
+  // The visual layer uses an 80 ms minimum duration on each card.
+  const lastCard = dealAt + (seatCount * 2 - 1) * 200 / 5 + 80;
+  vi.advanceTimersByTime(lastCard - 151);
+  expect(shown).toEqual([]);
+  vi.advanceTimersByTime(1000 - lastCard + 1);
+  expect(shown[0]).toBe(4);
+  vi.advanceTimersByTime(750);
+  expect(shown.slice(0, 9)).toEqual([4,5,6,7,8,9,10,11,12]);
+  queue.reset();
+});
+
+it("discards a live burst after Undo instead of painting stale bets", () => {
+  vi.useFakeTimers();
+  const queue = createLivePresentationQueue(LIVE_TABLE_PACE);
+  queue.submit(snapshot({ handId: null, actionKeys: [] }));
+  const hand = snapshot();
+  queue.submit(hand);
+  vi.advanceTimersByTime(300);
+  const undo = snapshot({ actionKeys: ["sb","bb","ante"] });
+  queue.submit(undo);
+  vi.runAllTimers();
+  expect(hand.present).not.toHaveBeenCalledWith(4, false);
+  expect(undo.present).toHaveBeenLastCalledWith(3, false);
+});
+
+it("waits for a render opportunity between queued actions on a busy device", () => {
+  vi.useFakeTimers();
+  const frames = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++id, callback);
+    return id;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (key: number) => frames.delete(key));
+  const queue = createLivePresentationQueue(LIVE_TABLE_PACE);
+  try {
+    queue.submit(snapshot({actionKeys: ["sb","bb","ante"]}));
+    const burst = snapshot();
+    queue.submit(burst);
+    vi.advanceTimersByTime(450);
+    expect(burst.present).toHaveBeenCalledExactlyOnceWith(4, false);
+    const pending = [...frames.values()];
+    frames.clear();
+    pending.forEach(paint => paint(performance.now()));
+    vi.advanceTimersByTime(32);
+    expect(burst.present).toHaveBeenLastCalledWith(5, false);
+    queue.reset();
+    expect(frames.size).toBe(0);
+  } finally {
+    queue.reset();
+    vi.unstubAllGlobals();
+  }
 });

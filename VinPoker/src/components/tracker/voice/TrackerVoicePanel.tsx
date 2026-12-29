@@ -1626,7 +1626,7 @@ export function TrackerVoicePanel({
       if (!isCurrent()) return false;
       if (!committed) {
         setValidationState("error");
-        setValidationError("Action không được canonical writer xác nhận. Hãy tải lại trạng thái bàn.");
+        setValidationError("Máy chủ chưa xác nhận hành động. Hãy tải lại trạng thái bàn.");
         return false;
       }
       const readBack = await refreshRuntime(after);
@@ -2938,13 +2938,13 @@ export function TrackerVoicePanel({
           )}
         {validationState === "committing" && (
           <div className="flex min-h-11 items-center justify-center gap-2 text-xs text-zinc-300">
-            <Loader2 className="h-4 w-4 animate-spin" /> Đang ghi qua canonical writer
+            <Loader2 className="h-4 w-4 animate-spin" /> Đang gửi tới máy chủ
           </div>
         )}
         {validationState === "committed" && (
           <div className="flex min-h-11 items-center justify-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-300/10 text-xs font-semibold text-emerald-200">
             <Check className="h-4 w-4" /> {confirmedHoleSeat === null
-              ? "Canonical receipt đã được Viewer/Replay nhận qua luồng hiện tại"
+              ? "Máy chủ đã xác nhận lưu"
               : `Đã xác nhận bài Ghế ${confirmedHoleSeat}`}
           </div>
         )}

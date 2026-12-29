@@ -820,7 +820,7 @@ describe("TrackerVoicePanel", () => {
     expect(await screen.findByRole("timer", { name: "Đếm ngược tự ghi action" })).toBeInTheDocument();
     expect(handleVoiceAction).not.toHaveBeenCalled();
     await waitFor(() => expect(handleVoiceAction).toHaveBeenCalledOnce(), { timeout: 3_000 });
-    expect(await screen.findByText(/Canonical receipt đã được Viewer\/Replay nhận/)).toBeInTheDocument();
+    expect(await screen.findByText(/Máy chủ đã xác nhận lưu/)).toBeInTheDocument();
   });
 
   it("commits the pending action before accepting the next spoken poker action", async () => {
@@ -1550,7 +1550,7 @@ describe("TrackerVoicePanel", () => {
     act(() => provider.emit("seat three fold", { final: true, id: "assist-final" }));
     const confirm = await screen.findByRole("button", { name: "Xác nhận action" });
     fireEvent.click(confirm);
-    expect(await screen.findByText(/Canonical receipt đã được Viewer\/Replay nhận/)).toBeInTheDocument();
+    expect(await screen.findByText(/Máy chủ đã xác nhận lưu/)).toBeInTheDocument();
     expect(handleVoiceAction).toHaveBeenCalledOnce();
     expect(handleVoiceAction.mock.calls[0][0]).toMatchObject({
       canonicalAction: "fold",
@@ -1638,7 +1638,7 @@ describe("TrackerVoicePanel", () => {
     fireEvent.click(confirm);
     expect(handleVoiceAction).toHaveBeenCalledOnce();
     resolveCommit?.(true);
-    expect(await screen.findByText(/Canonical receipt đã được Viewer\/Replay nhận/)).toBeInTheDocument();
+    expect(await screen.findByText(/Máy chủ đã xác nhận lưu/)).toBeInTheDocument();
   });
 
   it("deduplicates duplicate provider completion callbacks", async () => {
@@ -1693,7 +1693,7 @@ describe("TrackerVoicePanel", () => {
       executionMode: "assist",
     });
     fireEvent.click(confirm);
-    expect(await screen.findByText(/Canonical receipt đã được Viewer\/Replay nhận/)).toBeInTheDocument();
+    expect(await screen.findByText(/Máy chủ đã xác nhận lưu/)).toBeInTheDocument();
     expect(handleVoiceAction).toHaveBeenCalledOnce();
   });
 

@@ -170,17 +170,17 @@ it('holds a batched all-in and call until the observed new hand has finished dea
     started = true;
     await act(async () => {
       events.forEach(fn => fn({ payload: { tournamentId: 'tour', components: ['tables'] } }));
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(10);
     });
     const felt = screen.getByTestId('rendered-felt');
     expect(felt).toHaveAttribute('data-hidden-cards', 'true');
     expect(felt).toHaveAttribute('data-action', 'post_sb');
-    await act(async () => { await vi.advanceTimersByTimeAsync(1400); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(90); });
     expect(felt).toHaveAttribute('data-hidden-cards', 'false');
     expect(felt).toHaveAttribute('data-action', 'post_bb');
-    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(210); });
     expect(felt).toHaveAttribute('data-action', 'all_in');
-    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(95); });
     expect(felt).toHaveAttribute('data-action', 'call');
   } finally {
     cleanup();
