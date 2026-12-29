@@ -347,6 +347,20 @@ async function run(browser, width, root, local, mode = "owner") {
       await botGroup.screenshot({ path: join(out, "bot-" + width + ".png") });
     }
     if (local?.archivedOwner) {
+      const open=page.getByRole("region",{name:"Phiếu còn mở theo bộ phận"});
+      await open.getByText("Còn mở 3/3 phiếu tồn lúc 06:00 · Bản 1").waitFor();
+      await open.getByText("CSKH · 3 phiếu · 1 chờ nhận").click();
+      const rows=responses[1].data.openCases;
+      assert.deepEqual(rows.map(r=>r.id).sort(),[...responses[0].data.sources.waiting,...responses[0].data.sources.assigned].sort());
+      assert.deepEqual(rows.filter(r=>r.first_at===null).map(r=>r.id),[expectedTicket]);
+      assert.deepEqual((await open.locator("code").allTextContents()).sort(),rows.map(r=>r.id).sort());
+      for (const line of ["Chưa có biên nhận · Đang xử lý","Đã phản hồi · Chờ nhận","Đã phản hồi · Đang xử lý"]) {
+        await open.getByText(line,{exact:true}).waitFor();
+      }
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      await open.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+      await open.screenshot({path:join(out,"open-cases-"+width+".png")});
+      console.log("PASS three open cases, two answered, one pending, cutoff and current assignment",width);
       const source = responses[0].data.privateLookups;
       const { activity, telegramServed: peers } = responses[0].data;
       assert.equal(activity.contacts.length, 15);

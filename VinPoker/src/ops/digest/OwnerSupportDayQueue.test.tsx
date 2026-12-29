@@ -153,3 +153,48 @@ it("preserves the server's strict deadline boundary within one millisecond", asy
   await screen.findByRole("button",{name:/Quá hạn lâu nhất · Điều hành sảnh · dưới 1 phút/});
   expect(screen.getByText("Thu ngân · 0 quá hạn · 1 đang chờ")).toBeTruthy();
 });
+
+const unanswered = {id:late.id,dept:late.dept,state:"assigned",opened_at:late.opened_at,first_at:null};
+const replied = {id:oldest.id,dept:"service",state:"waiting",opened_at:oldest.opened_at,first_at:late.opened_at};
+const cutoff = {revision:2,end:"2026-12-02T06:00:00+07:00",waiting:[oldest.id],assigned:[late.id]};
+it("keeps answered cases in the open department list and filters both sections to the snapshot",async()=>{
+  const extra = {...replied,id:crypto.randomUUID(),dept:"cashier",state:"assigned"};
+  const data={club:"a",asOf,pending:[late],openCases:[unanswered,replied,extra]};
+  rpc.mockResolvedValue({data});
+  render(<Queue club="a" cutoff={cutoff}/>);
+  fireEvent.click(screen.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00"));
+  const group=await screen.findByRole("region",{name:"Phiếu còn mở theo bộ phận"});
+  expect(group.textContent).toContain("Còn mở 2/2 phiếu tồn lúc 06:00 · Bản 2");
+  expect(group.textContent).toContain("Dịch vụ · 1 phiếu · 1 chờ nhận");
+  expect(group.textContent).toContain("Thu ngân · 1 phiếu · 0 chờ nhận");
+  expect(group.textContent).toContain("Đã phản hồi · Chờ nhận");
+  expect(group.textContent).toContain("Chưa có biên nhận · Đang xử lý");
+  expect(group.textContent).toContain(replied.id);
+  expect(group.textContent).not.toContain(extra.id);
+  expect(screen.getByText(/Còn chờ phản hồi đầu tiên · 1\/2/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  const all=await screen.findByRole("region",{name:"Phiếu còn mở theo bộ phận"});
+  expect(all.textContent).toContain("Toàn CLB · 3 phiếu còn mở");
+  expect(all.textContent).toContain(extra.id);
+});
+it.each([
+  [replied],[unanswered,unanswered],[{...unanswered,dept:"service"}],
+  [unanswered,{...replied,first_at:null}],[unanswered,{...replied,first_at:"2027-01-01T00:00:00Z"}],
+  [unanswered,{...replied,first_at:"2020-01-01T00:00:00Z"}],[unanswered,{...replied,state:"closed"}],
+].map(openCases=>({openCases})))("rejects contradictory open and first-reply sets %#",async({openCases})=>{
+  rpc.mockResolvedValueOnce({data:{club:"a",asOf,pending:[late],openCases}});
+  render(<Queue club="a"/>);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/Còn mở/)).toBeNull();
+});
+it("shows a measured empty open queue only when supplied",async()=>{
+  rpc.mockResolvedValueOnce({data:{club:"a",asOf,pending:[],openCases:[]}})
+    .mockResolvedValueOnce({data:{club:"a",asOf,pending:[]}});
+  render(<Queue club="a"/>);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText("Toàn CLB · 0 phiếu còn mở");
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText("Không còn phiếu chờ phản hồi đầu tiên.");
+  expect(screen.queryByText(/Toàn CLB · 0/)).toBeNull();
+});

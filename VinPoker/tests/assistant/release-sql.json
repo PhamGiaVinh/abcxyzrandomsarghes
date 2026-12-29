@@ -182,6 +182,7 @@
   "20270130000019_assistant_staff_authorize.sql": "793cb11873f26e56756f4e039c54a8176a0a01f04a84797d66e8f413981de352",
   "20270130000020_assistant_period_served.sql": "25e59ca3938babfe01f74bc54b85637dab8af0a8670b6b31c8062e62c9306edb",
   "20270130000021_assistant_owner_paid_seats.sql": "d51ee8bc136894e6596226f2f1c2db6e272629a95c72f1ebeaa47a7f2b7ecd51",
+  "20270130000022_assistant_open_departments.sql": "b689db8e4078057135327f3ce23489337dc18a2a98bf412fce5a2fe007fc8550",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -202,5 +203,6 @@
   "ROLLBACK_20270130000018_assistant_owner_authorize.sql": "054fb782a37fe427e644b30ade98f18a6ae442360f1314a8d2309038f10fecf2",
   "ROLLBACK_20270130000019_assistant_staff_authorize.sql": "13c12ab16d6a5baa81772a70110341ac8b58c87b3c5f88e0992f7375f5a01be0",
   "ROLLBACK_20270130000020_assistant_period_served.sql": "93d6514d248efdd06d5bc76d689ccf2baed3757bf70b4fea5ede339d906f031b",
-  "ROLLBACK_20270130000021_assistant_owner_paid_seats.sql": "6eaca0ac5453eddbe82e9ca873dea9c4f31e8dd5df3fe04b0d9a18ce471812ca"
+  "ROLLBACK_20270130000021_assistant_owner_paid_seats.sql": "6eaca0ac5453eddbe82e9ca873dea9c4f31e8dd5df3fe04b0d9a18ce471812ca",
+  "ROLLBACK_20270130000022_assistant_open_departments.sql": "7b89a0a80d18228bae48bef722809effcc62345bf688473e2e25ac1b309894bd"
 }

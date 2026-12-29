@@ -10,19 +10,17 @@ export const departments = {
   security: "An ninh",
 };
 const stamp = z.string().datetime({ offset: true });
+const department = z.enum(["support","floor","cashier","tracker","service","security"]);
 const schema = z.object({
   club: z.string(),
   asOf: stamp,
+  openCases: z.array(z.object({
+    id:z.string().uuid(),dept:department,state:z.enum(["waiting","assigned"]),
+    opened_at:stamp,first_at:stamp.nullable(),
+  })).optional(),
   pending: z.array(z.object({
     id: z.string().uuid(),
-    dept: z.enum([
-      "support",
-      "floor",
-      "cashier",
-      "tracker",
-      "service",
-      "security",
-    ]),
+    dept: department,
     destinations: z.array(
       z.enum(["floor", "cashier", "tracker", "service", "security"]),
     ).optional(),
@@ -40,7 +38,23 @@ const schema = z.object({
       : c.revision !== null && !!c.zone && c.overdue !== null &&
         instant(c.due) >= instant(c.opened_at) && c.overdue === (instant(c.due) < instant(v.asOf)))
   )
-);
+).refine(v=>{
+  if (!v.openCases) return true;
+  const pending = new Map(v.pending.map(row=>[row.id,row]));
+  const seen = new Set<string>();
+  for (const row of v.openCases) {
+    if (seen.has(row.id) || instant(row.opened_at)>instant(v.asOf)) return false;
+    seen.add(row.id);
+    if (row.first_at!==null) {
+      if (instant(row.first_at)<instant(row.opened_at) || instant(row.first_at)>instant(v.asOf)) return false;
+      continue;
+    }
+    const match=pending.get(row.id);
+    if (!match || match.dept!==row.dept || instant(match.opened_at)!==instant(row.opened_at)) return false;
+    pending.delete(row.id);
+  }
+  return pending.size===0;
+});
 // Compare the server's PostgreSQL timestamps without losing sub-millisecond
 // ordering at the deadline. Nothing here depends on the device clock.
 function instant(value: string) {
@@ -82,6 +96,32 @@ function Priorities({ data, jump }: { data: QueueData; jump: (id: string) => voi
   </div>;
 }
 type Cutoff = { revision: number; end: string; waiting: string[]; assigned: string[] };
+function OpenCases({data,cutoff}:{data:QueueData;cutoff?:Cutoff}) {
+  const cases = data.openCases;
+  if (!cases) return null;
+  return <section aria-label="Phiếu còn mở theo bộ phận" className="space-y-2 rounded-xl border border-white/15 p-3">
+    <h4 className="font-semibold text-emerald-200">{cutoff
+      ? `Còn mở ${cases.length}/${cutoff.waiting.length+cutoff.assigned.length} phiếu tồn lúc 06:00 · Bản ${cutoff.revision}`
+      : `Toàn CLB · ${cases.length} phiếu còn mở`}</h4>
+    <p className="text-sm">Gồm cả phiếu đã phản hồi nhưng chưa đóng. Cập nhật {new Date(data.asOf).toLocaleString("vi-VN")} theo giờ thiết bị.</p>
+    {Object.entries(departments).map(([dept,label])=>{
+      const rows=cases.filter(c=>c.dept===dept);
+      if (!rows.length) return null;
+      return <details key={dept} className="border-t border-white/10">
+        <summary className="cursor-pointer py-3">{label} · {rows.length} phiếu · {rows.filter(c=>c.state==="waiting").length} chờ nhận</summary>
+        <ul className="max-h-72 overflow-auto text-sm">
+          {rows.map(c=><li key={c.id} className="space-y-1 border-t border-white/10 py-2">
+            <p className={c.first_at ? "" : "text-amber-200"}>{c.first_at?"Đã phản hồi":"Chưa có biên nhận"} · {c.state==="waiting"?"Chờ nhận":"Đang xử lý"}</p>
+            <p>Mở lúc {new Date(c.opened_at).toLocaleString("vi-VN")}</p>
+            {c.first_at && <p>Phản hồi đầu tiên lúc {new Date(c.first_at).toLocaleString("vi-VN")}</p>}
+            <code className="block select-all break-all text-xs">{c.id}</code>
+          </li>)}
+        </ul>
+      </details>;
+    })}
+  </section>;
+}
+
 export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
   club: string; onDenied?: () => void; cutoff?: Cutoff; showPolicy?: boolean;
 }) {
@@ -148,8 +188,9 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
       if (onlyCutoff) {
         if (!cutoff || instant(value.asOf) < instant(cutoff.end)) throw Error();
         const pending = value.pending.filter(row => tickets.has(row.id));
-        if (pending.some(row => instant(row.opened_at) >= instant(cutoff.end))) throw Error();
-        setData({ ...value, pending });
+        const openCases=value.openCases?.filter(row=>tickets.has(row.id));
+        if ((openCases ?? pending).some(row => instant(row.opened_at) >= instant(cutoff.end))) throw Error();
+        setData({ ...value, pending, openCases });
       } else setData(value);
     } catch {
       setError(true);
@@ -159,6 +200,7 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
   }
   return (
     <section className="space-y-2 border-t border-white/10 pt-3">
+      {onDenied && <p className="text-sm">Xem phiếu còn mở theo bộ phận cùng hạn phản hồi đầu tiên.</p>}
       {tickets.size > 0 && <button type="button" disabled={busy}
         className={btn + " mr-2"} onClick={() => { setNotice(""); void load(true); }}>
         Kiểm tra phản hồi của phiếu tồn lúc 06:00
@@ -180,9 +222,10 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
       )}
       {data && (
         <>
+          <OpenCases data={data} cutoff={filtered?cutoff:undefined}/>
           {filtered && cutoff && <div className="rounded-xl border border-white/10 p-3 text-sm">
             <strong>Còn chờ phản hồi đầu tiên · {data.pending.length}/{tickets.size} phiếu tồn lúc 06:00 · Bản {cutoff.revision}</strong>
-            <p>Phiếu vắng mặt có thể đã nhận phản hồi hoặc đã đóng. Số liệu lúc chốt được giữ nguyên.</p>
+            {!data.openCases && <p>Phiếu vắng mặt có thể đã nhận phản hồi hoặc đã đóng. Số liệu lúc chốt được giữ nguyên.</p>}
           </div>}
           <p>
             Phiếu mở chưa có biên nhận phản hồi đầu tiên. Cập nhật{" "}

@@ -1,6 +1,7 @@
 \i tests/assistant/owner.pg17.sql
 \i supabase/pending-migrations/20270129000078_assistant_sla.sql
 \i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql
+\i supabase/pending-migrations/20270130000022_assistant_open_departments.sql
 BEGIN;
 \i tests/assistant/support-checks.pg17.sql
 DO $$
@@ -46,6 +47,9 @@ BEGIN
  THEN RAISE EXCEPTION 'route not locked'; END IF;
  IF public.assistant_sla_route(a,t,'support') IS DISTINCT FROM false THEN RAISE EXCEPTION 'route overwritten'; END IF;
  r:=public.assistant_sla_queue(a);
+ IF r#>>'{openCases,0,id}' IS DISTINCT FROM t::text OR r#>>'{openCases,0,dept}' IS DISTINCT FROM 'cashier'
+ OR r#>>'{openCases,0,state}' IS DISTINCT FROM 'assigned' OR r#>'{openCases,0,first_at}' IS DISTINCT FROM 'null'::jsonb
+ THEN RAISE EXCEPTION 'missing open assigned cashier'; END IF;
  IF r#>>'{pending,0,revision}' IS DISTINCT FROM '1' OR r#>>'{pending,0,overdue}' IS DISTINCT FROM 'true'
  OR r#>>'{pending,0,dept}' IS DISTINCT FROM 'cashier' THEN RAISE EXCEPTION 'route or deadline %',r; END IF;
  BEGIN PERFORM public.assistant_sla_queue(gen_random_uuid()); RAISE EXCEPTION 'foreign club';
@@ -57,8 +61,13 @@ BEGIN
    '{"same":true,"state":"assigned","department":"cashier"}');
  INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
  VALUES(gen_random_uuid(),t,gen_random_uuid(),now()-interval '1 hour','accepted',now()-interval '1 minute',1);
- IF public.assistant_sla_queue(a)->'pending' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'already answered'; END IF;
+ r:=public.assistant_sla_queue(a);
+ IF r->'openCases' IS DISTINCT FROM (SELECT jsonb_build_array(jsonb_build_object(
+   'id',id,'opened_at',opened_at,'state','assigned','dept','cashier','first_at',now()-interval '1 minute'))
+   FROM public.assistant_support_cases WHERE id=t) THEN RAISE EXCEPTION 'answered open cashier or extra data %',r; END IF;
+ IF r->'pending' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'already answered'; END IF;
 END $$;
 SELECT 'SUPPORT_CHECKS='||current_setting('fixture.support_checks');
 ROLLBACK;
 SELECT 'PASS overnight, weekend, cutoff, policy history, department, tenant and accepted receipt';
+\i supabase/pending-migrations/ROLLBACK_20270130000022_assistant_open_departments.sql

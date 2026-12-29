@@ -91,6 +91,16 @@ BEGIN
  -- Archive only. Of ten closed cases, eight lack active time. One of the
  -- other two has no matching manual sample because the difficulty differs.
  IF current_database()='vinpoker_ops_ai_archive' THEN
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+   IF public.assistant_sla_queue(a) ? 'openCases' THEN RAISE EXCEPTION 'owner backlog exposed to agent'; END IF;
+   PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000003',true);
+   BEGIN
+     PERFORM public.assistant_sla_queue(a);
+     RAISE EXCEPTION 'other club owner read queue';
+   EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+   PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+   RESET ROLE;
    FOR c IN SELECT s.id,s.chat_id-9488 AS difficulty,r.locale
      FROM public.assistant_support_cases s JOIN public.assistant_replies r ON r.event_key=s.offer_key
      WHERE s.club_id=a AND s.bot_id=721 AND s.chat_id IN (9489,9490) LOOP
