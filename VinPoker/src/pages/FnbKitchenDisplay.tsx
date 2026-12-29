@@ -47,7 +47,7 @@ export default function FnbKitchenDisplay() {
   return (
     <TvChrome>
       <div className="flex h-full min-h-screen w-full flex-col gap-3 p-3 sm:gap-[2vmin] sm:px-[3vmin] sm:py-[2vmin]">
-        <div className="vb-masthead vb-work flex flex-wrap items-center justify-between gap-3 sm:gap-[2vmin]">
+        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-[2vmin]">
           <div className="flex min-w-0 items-center gap-2 sm:gap-[1.4vmin]">
             <UtensilsCrossed className="h-5 w-5 shrink-0 text-primary sm:h-[3vmin] sm:w-[3vmin]" />
             <h1 className="text-lg font-bold leading-tight text-foreground sm:text-[max(1.125rem,3.2vmin)]">Bếp · Đơn đã thu</h1>
