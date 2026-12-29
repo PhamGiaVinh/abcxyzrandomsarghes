@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const recovery = next.pop();
+      if (recovery !== "20270130000027_assistant_reminder_recovery.sql") throw Error("Unexpected reminder recovery");
       const reminderReport = next.pop();
       if (reminderReport !== "20270130000026_assistant_reminder_report.sql") throw Error("Unexpected reminder report");
       const reminders = next.pop();
@@ -186,13 +188,52 @@ try {
       sql("\\i supabase/pending-migrations/" + backlog,db);
       sql("\\i supabase/pending-migrations/" + reminders,db);
       sql("\\i supabase/pending-migrations/" + reminderReport,db);
+      const claimReminder = () => sql("SELECT pg_get_functiondef('public.assistant_reminder_claim(uuid,bigint)'::regprocedure)",db);
+      const originalReminder = claimReminder();
+      sql("\\i supabase/pending-migrations/" + recovery,db);
+      const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + recovery,db);
+        if (claimReminder() !== originalReminder) throw Error("Reminder claim rollback drift");
+      };
       if (reminderMode) {
         console.log(sql(String.raw`SET fixture.bot='reminder';
 \i tests/assistant/archived-floor.pg17.sql
-\i tests/assistant/reminder.pg17.sql`,db));
+\i tests/assistant/reminder.pg17.sql
+\i tests/assistant/reminder-recovery.pg17.sql`,db));
         const { httpFixture } = await import("./http-fixture.mjs");
         await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"reminder",archivedOwner});
         console.log(sql("\\i tests/assistant/reminder-report.pg17.sql",db));
+        // Compete with a receipt writer. Its uncommitted send must be skipped,
+        // then become unknown after a simulated disconnect rolls the writer back.
+        sql(`INSERT INTO public.assistant_reminders(binding,registration,command,sent_at,starts_at,locale,
+          enabled,state,attempt,claimed_at,authorized_at)
+          SELECT binding,registration,91000001,sent_at,starts_at,locale,true,'sending',gen_random_uuid(),
+            now()-interval '7 minutes',now()-interval '6 minutes'
+          FROM public.assistant_reminders WHERE state='accepted'`,db);
+        const worker = spawn("psql", [
+          "-X","-qAt","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p",port,"-U",clusterOwner,"-d",db,
+        ], {cwd:root,windowsHide:true,env:{...env,PGPASSWORD:password},timeout:15000});
+        const {once} = await import("node:events");
+        const done = once(worker,"close");
+        const sweep = () => sql(`SET lock_timeout='500ms';
+          SELECT public.assistant_reminder_claim(club_id,111) FROM public.tournament_registrations;
+          SELECT state FROM public.assistant_reminders WHERE command=91000001;`,db).trim();
+        try {
+          const started = once(worker.stdout,"data");
+          worker.stdin.write(`BEGIN;
+            SELECT public.assistant_reminder_finish(l.club_id,l.bot,m.attempt,'accepted',765)
+            FROM public.assistant_reminders m JOIN public.assistant_links l ON l.id=m.binding
+            WHERE m.command=91000001;\n`);
+          const [chunk] = await Promise.race([started,done.then(()=>{throw Error("receipt writer exited");})]);
+          if (String(chunk).trim()!=="t" || sweep()!=="sending") throw Error("in-flight receipt collision");
+        } finally {
+          worker.stdin.end("ROLLBACK;\n");
+          if ((await done)[0]!==0) throw Error("receipt rollback failed");
+        }
+        if (sweep()!=="unknown") throw Error("missing interrupted receipt");
+        stopRecovery();
+        if (sweep()!=="unknown") throw Error("recovery shutdown reopened a send");
+        console.log("PASS concurrent receipt, interrupted send and rollback");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + reminderReport,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + reminders,db);
         if (sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'assistant_reminder_%' AND has_function_privilege('service_role',oid,'EXECUTE')",db).trim()!=="0" ||
@@ -215,6 +256,7 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      stopRecovery();
       sql("\\i supabase/pending-migrations/ROLLBACK_" + reminderReport,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + reminders,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + backlog,db);
