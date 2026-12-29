@@ -1,7 +1,7 @@
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import {pendingGroup, prepareGroup, retainGroup, forgetGroup, confirmGroup, type PendingGroup, type GroupPayload} from "@/lib/groupSend";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,6 +87,25 @@ const GroupChatScope = () => {
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingSent = useRef(0);
 
+  // Anchor only after the first page replaces the skeleton. Incoming messages
+  // and older pages use their own scroll rules, preserving the reading position.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (busy || forbidden || loadError || !el) return;
+    el.scrollTop = el.scrollHeight;
+    const initial = el.scrollTop;
+    let cancelled = false;
+    const settle = () => {
+      if (!cancelled && el.scrollTop === initial) el.scrollTop = el.scrollHeight;
+    };
+    // Web fonts can reflow a long list after the initial scroll.
+    const frame = requestAnimationFrame(() => {
+      settle();
+      if (document.fonts) void document.fonts.ready.then(settle);
+    });
+    return () => { cancelled = true; cancelAnimationFrame(frame); };
+  }, [busy, forbidden, loadError]);
+
   const scrollToBottom = (smooth = true) => {
     requestAnimationFrame(() => {
       const el = scrollRef.current;
@@ -160,7 +179,6 @@ const GroupChatScope = () => {
       await loadProfiles(Array.from(new Set(list.map((x) => x.sender_id))), () => !cancelled && current.current);
       if(cancelled)return;
       setBusy(false);
-      scrollToBottom(false);
       })());
       }catch{
         if(!cancelled){setLoadError(true);setMsgs([]);setGroup(null);setBusy(false);cancelled=true;}

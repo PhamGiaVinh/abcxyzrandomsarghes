@@ -80,7 +80,7 @@ function FnbAdminInner() {
 
   return (
     <div className="container mx-auto max-w-5xl px-4 py-6 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold">F&amp;B · Quản trị</h1>
           <p className="text-xs text-muted-foreground">Thực đơn, kho và cài đặt cho F&amp;B của câu lạc bộ.</p>

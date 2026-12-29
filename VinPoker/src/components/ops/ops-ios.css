@@ -6,10 +6,10 @@
 
 /* The mobile workspace retains its own surfaces even in the player light theme. */
 .ops-root {
-  --ops-bg: #160508;
-  --ops-bg-soft: #20090e;
-  --ops-surface: #2b0b10;
-  --ops-surface-hi: #431016;
+  --ops-bg: #300408;
+  --ops-bg-soft: #41070c;
+  --ops-surface: #50070d;
+  --ops-surface-hi: #750b12;
   --ops-line: rgba(230, 192, 132, 0.12);
   --ops-line-strong: rgba(230, 192, 132, 0.34);
   --ops-neon: #f5c570;
@@ -24,7 +24,7 @@
   --ops-info: #38bdf8;
 
   min-height: 100vh;
-  background: radial-gradient(ellipse 100% 26rem at 50% 0, #650b14, transparent), var(--ops-bg);
+  background: radial-gradient(ellipse 100% 26rem at 50% 0, #a40c16, transparent), var(--ops-bg);
   color: var(--ops-text);
   font-family: var(--brand-font);
   -webkit-font-smoothing: antialiased;
@@ -51,7 +51,7 @@
 
 /* Elevated material card - lacquer with a fine brass rim */
 .ios-card {
-  background: linear-gradient(160deg, #350e14, var(--ops-surface));
+  background: linear-gradient(160deg, #6b0b11, var(--ops-surface));
   border: 1px solid rgba(230, 192, 132, 0.3);
   border-radius: 15px;
   box-shadow:
@@ -63,7 +63,7 @@
 
 /* Grouped inset list (iOS Settings style) */
 .ios-group {
-  background: linear-gradient(160deg, #350e14, var(--ops-surface));
+  background: linear-gradient(160deg, #6b0b11, var(--ops-surface));
   border: 1px solid rgba(230, 192, 132, 0.24);
   border-radius: 14px;
   overflow: hidden;
@@ -147,6 +147,7 @@
 
 .ops-root :is([class~="text-[#7c7079]"], [class~="text-[#73867c]"]) { color: var(--ops-muted-2); }
 .ops-root :is([class~="bg-[#07100c]"], [class~="bg-[#08120d]"], [class~="bg-[#08110c]"], [class~="bg-[#101c17]"]),
+.ops-root [class~="bg-[#191215]"],
 .ops-root [class~="bg-[#0d0913]"],
 .ops-root [class~="bg-[#050b0d]"],
 .ops-root [class~="bg-[#07050A]"],
@@ -155,7 +156,7 @@
 .ops-root [class~="bg-[#171122]"],
 .ops-root [class~="bg-[#241a0c]"],
 .ops-root [class~="bg-[#241A2C]"] {
-  background-color: rgba(43, 11, 16, 0.94) !important;
+  background-color: rgba(75, 7, 12, 0.94) !important;
 }
 .ops-root [class~="bg-[#07050A]/70"] { background-color: rgba(30, 7, 12, 0.7) !important; }
 .ops-root [class~="bg-[#0b0810]/80"] { background-color: rgba(22, 5, 8, 0.86) !important; }

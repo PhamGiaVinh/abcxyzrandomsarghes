@@ -70,7 +70,7 @@ const AccountingControl = () => {
 
   return (
     <div className="space-y-4">
-      <header className="space-y-1">
+      <header className="vb-masthead vb-work space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="font-display text-2xl text-primary">Tài chính &amp; Đối soát</h1>
           <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-400">

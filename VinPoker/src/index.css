@@ -13,10 +13,10 @@
 @layer base {
   :root {
     /* Lacquer surfaces */
-    --background: 349.4 63% 5.3%;
+    --background: 354 82% 9%;
     --foreground: 37.7 100% 93.1%;
 
-    --card: 350.6 59.3% 10.6%;
+    --card: 355 78% 16%;
     --card-foreground: 37.7 100% 93.1%;
 
     --popover: 350.3 53.6% 13.5%;
@@ -28,10 +28,10 @@
     --primary-glow: 40.9 100% 81.6%;
 
     /* Secondary surface */
-    --secondary: 352.9 61.4% 16.3%;
+    --secondary: 354 76% 21%;
     --secondary-foreground: 37.7 100% 93.1%;
 
-    --muted: 350.3 42.5% 14.3%;
+    --muted: 354 64% 18%;
     --muted-foreground: 22.5 33.9% 76.9%;
 
     --accent: 352.3 63.9% 23.9%;
@@ -69,13 +69,13 @@
     --radius: 0.875rem;
 
     --gradient-neon: linear-gradient(180deg, #ffe3a0, #f6bd5c 58%, #e7a341);
-    --gradient-felt: radial-gradient(ellipse 90% 36rem at 50% 0%, #580c16, transparent), linear-gradient(180deg, #28060c, #110608 52rem);
-    --gradient-card: linear-gradient(145deg, #3a0d13, #23090e 85%);
+    --gradient-felt: radial-gradient(ellipse 90% 36rem at 50% 0%, #91101a, transparent), linear-gradient(180deg, #51060c, #280509 52rem);
+    --gradient-card: linear-gradient(145deg, #6b0c13, #39060c 85%);
     --shadow-neon: inset 0 1px #ffefbe80, 0 2px 5px #17030366;
     --shadow-card: inset 0 1px #ffe7b40d, 0 6px 18px #1101053d;
     --brand-font: "DM Sans", "Space Grotesk", "Segoe UI", "Noto Sans SC", sans-serif;
 
-    --sidebar-background: 349.3 66.7% 8.2%;
+    --sidebar-background: 355 78% 13%;
     --sidebar-foreground: 37.7 100% 93.1%;
     --sidebar-primary: 38.3 86.9% 70%;
     --sidebar-primary-foreground: 20.6 74.5% 9.2%;
@@ -364,7 +364,7 @@
     background:
       url("./components/tracker/lotus/lotus/lotus-flourish.webp") right 1rem center / calc(var(--art-width) - 2rem) auto no-repeat,
       radial-gradient(ellipse at 80% 130%, #940e20, transparent 60%),
-      linear-gradient(110deg, #480811, #670b16 48%, #390509);
+      linear-gradient(110deg, #75070e, #ac0e19 48%, #590308);
     box-shadow: var(--shadow-card);
     overflow-wrap: anywhere;
   }
@@ -414,6 +414,10 @@
   }
   .vb-action.bg-primary:enabled:hover { filter: brightness(1.06); }
   .vb-action.bg-primary:enabled:active { filter: brightness(.94); }
+  .vb-panel.bg-card:where(:not(.vb-report-card)) {
+    background-image: var(--gradient-card);
+    box-shadow: inset 0 1px hsl(var(--primary) / .13), var(--shadow-card);
+  }
   .vb-tablist {
     background: hsl(var(--card));
     box-shadow: inset 0 0 0 1px hsl(var(--border) / .8);
@@ -425,7 +429,7 @@
   }
   .vb-selected svg { color: #ffda8f; }
   .vb-topbar, .vb-dock {
-    background-image: linear-gradient(105deg, #37060bf5, #580811f5 50%, #28050beb);
+    background-image: linear-gradient(105deg, #64050bf5, #890910f5 50%, #490309f5);
     border-color: hsl(var(--primary) / .45);
   }
   .vb-topbar { box-shadow: 0 4px 18px #11010442; }
@@ -478,7 +482,9 @@
     .vb-masthead h1 { padding-inline-end: 6rem; }
     .vb-masthead > .space-y-2 > h1, .vb-masthead > .relative > div + h1 { padding-inline-end: 0; }
     .vb-masthead.vb-work {
-      background-image: linear-gradient(105deg, #540912, #390509);
+      background-size: 5.2rem auto, auto, auto;
+      background-position: right .65rem top .7rem, center, center;
+      padding-inline-end: 6.25rem;
     }
     .vb-work h1 { padding-inline-end: 0; }
     .vb-views > :is(button, a) {
@@ -782,6 +788,18 @@
   }
 }
 
+[data-find-id][data-found] {
+  outline: 2px solid #bd7626;
+  outline-offset: -2px;
+  border-radius: 0.75rem;
+  background-color: rgb(217 155 72 / 14%);
+}
+
+/* Keep covered header actions out of keyboard navigation during a search. */
+.relative:has(> [data-thread-find]) > :not([data-thread-find]) {
+  visibility: hidden;
+}
+
 /* ==========================================================================
    Member-card printing (cashier → Cấp lại thẻ). CR80 85.6×54mm, 2 pages
    (front + back). `.card-print-only` is hidden on screen (Tailwind `hidden`);
@@ -821,14 +839,31 @@
 }
 
 
-[data-find-id][data-found] {
-  outline: 2px solid #bd7626;
-  outline-offset: -2px;
-  border-radius: 0.75rem;
-  background-color: rgb(217 155 72 / 14%);
+/* Report figures always retain their server-provided labels and period. */
+.vb-report-card.vb-panel.bg-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background-position: center;
+  background-color: #55080b;
+  border-radius: 1.25rem;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border: none;
+  box-shadow: none;
+  aspect-ratio: 1.92;
+  width: 100%;
+  min-height: 10.75rem;
+  padding: 2.8rem 7% 6%;
+  overflow-wrap: anywhere;
 }
-
-/* Keep covered header actions out of keyboard navigation during a search. */
-:has(> [data-thread-find]) > :not([data-thread-find]) {
-  visibility: hidden;
+.vb-report-card.vb-report-red { background-image: url("./assets/finance-lotus/red.webp"); }
+.vb-report-card.vb-report-black-red { background-image: url("./assets/finance-lotus/black-red.webp"); }
+.vb-report-card.vb-report-gold.bg-card { background-color: #ebba73; background-image: url("./assets/finance-lotus/gold.webp"); }
+.vb-report-card > :is(div, span) { color: #fff1ce; }
+.vb-report-card.vb-report-gold > :is(div, span) { color: #391502; }
+.vb-report-card > :is(div, span):first-child { font-weight: 650; }
+@media (min-width:640px) and (max-width:920px) {
+  .vb-report-card.sm\:col-span-2 { grid-column:span 3; }
+  .vb-report-card.sm\:col-span-2.vb-report-gold { grid-column:1 / -1; max-width: 26rem; justify-self:center; }
 }
