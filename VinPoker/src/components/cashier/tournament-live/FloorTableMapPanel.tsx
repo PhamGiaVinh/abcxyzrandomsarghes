@@ -94,7 +94,8 @@ export function FloorTableMapPanel({
   if (FEATURES.floorTableControlV3 || ["completed", "finished", "cancelled"].includes(tournament.status)) {
     return <FloorTableMapPanelV3 sessionEpoch={session ? sessionReadEpoch(session) : undefined} actorId={user?.id ?? null} tournament={tournament} refreshTrigger={refreshTrigger} onParticipationChanged={onParticipationChanged} />;
   }
-  return <FloorTableMapPanelLegacy actorId={user?.id ?? null} tournament={tournament} refreshTrigger={refreshTrigger} onParticipationChanged={onParticipationChanged} />;
+  // Retire pending reads and local action sheets before another context can use them.
+  return <FloorTableMapPanelLegacy key={JSON.stringify([user?.id, session ? sessionReadEpoch(session) : undefined, tournament.club_id, tournament.id])} actorId={user?.id ?? null} tournament={tournament} refreshTrigger={refreshTrigger} onParticipationChanged={onParticipationChanged} />;
 }
 
 function FloorTableMapPanelLegacy({

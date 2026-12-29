@@ -1,0 +1,13 @@
+# V08 — legacy Floor map context
+
+The live V3 map already receives a credential incarnation and keys its scoped component. The legacy map, selected while the V3 build rollout is off, reused one component across account, credential, club and tournament changes. Its pending load callbacks and local sheets could therefore survive a context change.
+
+Four component regressions reproduce the old behavior: an open sheet remains after same-account credential replacement, and late table replies overwrite the current map after session, actor or tournament replacement. The first attempted selectors incorrectly used table names despite numbered-card accessible labels; that invalid harness result is retained separately and is not counted as defect proof. Corrected tests use valid unnumbered legacy table fixtures and fail on the stale UI itself.
+
+Key only `FloorTableMapPanelLegacy` by actor ID, existing sessionReadEpoch, club and tournament. This retires its local state and old component's asynchronous callbacks before the new context is actionable. Preserve ordinary rerenders, all server writers, receipt recovery stores, feature flags and V3 behavior. No token is exposed in the key.
+
+The scope tests plus existing loading/occupancy and terminal read-only cases pass13 tests. Scoped app TypeScript including the component/test passes. Extend the existing Floor V2 CI test list and paths so these regressions continue to run; existing database checks remain unchanged. Full V3 contract CI supplies app typecheck/build for the affected source.
+
+Runtime qualification uses a fresh owned CS clone with two synthetic empty tours/four legacy tables. Actual `/floor`, GoTrue/AuthProvider, SDK/PostgREST and native Deno draw `get_seats` are used. The gateway admits only draw reads and rejects its mutations. Check that credential refresh closes the old sheet and that a held real A table response cannot replace B after normal tournament selection. The parent Floor scope also handles credentials, so the native refresh result is integrated behavior rather than isolated causal proof of this key change.
+
+These synthetic read fixtures do not certify opening, closing, moving, busting, chip conservation across an actual move, dealer integration, Realtime, workload, final420/421 or production. Preserve previously qualified close/Swing cases within their source scope. This change affects context handling around operational controls: keep it in Draft until the exact CRITICAL release package is ready and approved. No DB migration, Edge source deployment or flag activation is part of the source change.
