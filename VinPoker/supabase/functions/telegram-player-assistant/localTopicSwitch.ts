@@ -13,7 +13,7 @@ const config = {
   secret: "offline",
 };
 const club = (n: number) => "92000000-0000-4000-8000-00000000000" + n;
-function offline(id: number, start = 101) {
+function offline(id: number, start = 101, loseReceipt = false) {
   const bot = new Bot("offline", {
     botInfo: {
       id,
@@ -39,6 +39,7 @@ function offline(id: number, start = 101) {
     ) throw Error("unexpected delivery");
     const chat = Number(payload.chat_id), message = start + sent.length * 2;
     sent.push({ chat, message, text: String(payload.text) });
+    if (loseReceipt) throw Error("simulated lost receipt");
     return Promise.resolve({
       ok: true,
       result: { chat: { type: "private", id: chat }, message_id: message },
@@ -344,6 +345,24 @@ if (Deno.args[0] === "owner") {
   console.log(
     "PASS 12 protected staff deliveries and duplicate customer replies during takeover",
   );
+} else if (Deno.args[0] === "browser-reply") {
+  const uncertain = Deno.args[1] === "unknown";
+  const { bot, sent } = offline(721, 801, uncertain);
+  const runtime = createCustomerRuntime({ ...config, bot, clubId: club(1) });
+  const other = offline(722);
+  const foreign = createCustomerRuntime({ ...config, bot: other.bot, clubId: club(2) });
+  if (await foreign.dispatchStaffOne() !== "empty" || other.sent.length) {
+    throw Error("foreign browser dispatch");
+  }
+  const results = await Promise.all([runtime.dispatchStaffOne(), runtime.dispatchStaffOne()]);
+  const expected = uncertain ? "unknown" : "accepted";
+  if (
+    !results.includes(expected) || !results.includes("empty") ||
+    await runtime.dispatchStaffOne() !== "empty" || sent.length !== 1 ||
+    sent[0].chat !== 9500 ||
+    sent[0].text !== (uncertain ? "Unknown receipt TEST 500" : "Offline receipt TEST 500")
+  ) throw Error("browser reply dispatch " + results.join(","));
+  console.log("PASS one protected Telegram simulation, concurrent workers, foreign isolation", expected);
 } else if (Deno.args[0] === "staff-owner") {
   const { bot, sent } = offline(723);
   const owner = ownerService({

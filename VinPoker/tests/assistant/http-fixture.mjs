@@ -180,7 +180,16 @@ export async function httpFixture(
             WHERE d.bot=723 AND d.state='accepted' AND d.message_id>0`));
           const { default: checkRoute } = await import("./owner-route.local.cjs");
           const retry = archivedOwner && process.env.VINPOKER_INBOX_RETRY==="1";
-          const retryText = "Offline receipt TEST 500";
+          const retryText = "Offline receipt TEST 500", uncertainText = "Unknown receipt TEST 500";
+          const dispatch = state => {
+            const result = runWebhook("browser-reply",state);
+            if (result.status!==0) throw Error((result.stderr || "browser delivery failed").replaceAll(token,"[hidden]").slice(-800));
+            console.log(result.stdout.trim());
+            return JSON.parse(sql(`SELECT json_agg(json_build_object('request',o.request_id,'state',o.state,
+              'message',o.message_id,'finished',o.finished_at IS NOT NULL,'claimed',o.attempt IS NOT NULL))
+              FROM public.assistant_staff_outbox o JOIN public.assistant_staff_content m USING(request_id)
+              WHERE m.body IN ('Offline receipt TEST 500','Unknown receipt TEST 500')`));
+          };
           const queued = () => JSON.parse(sql(`SELECT coalesce(json_agg(json_build_object(
             'ticket',o.case_id,'request',o.request_id,'actor',o.actor,'state',o.state,'club',c.club_id)), '[]')
             FROM public.assistant_staff_outbox o JOIN public.assistant_staff_content m USING(request_id)
@@ -188,13 +197,13 @@ export async function httpFixture(
           if (retry && queued().length) throw Error("expected clean retry fixture");
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             destination, ...receipt, archivedOwner,
-            retry: retry ? {queued,text:retryText} : null,
+            retry: retry ? {queued,text:retryText,uncertainText,dispatch} : null,
             read: async (method, payload, denied) => {
               const replyCall = retry && ["assistant_case_messages","assistant_staff_send","assistant_case_action"].includes(method);
               if (replyCall) {
                 if (denied || payload.p_club!=="92000000-0000-4000-8000-000000000001" ||
                   (method==="assistant_case_action" && payload.p_action!=="take") ||
-                  (method==="assistant_staff_send" && payload.p_text!==retryText)) throw Error("unexpected reply scope");
+                  (method==="assistant_staff_send" && ![retryText,uncertainText].includes(payload.p_text))) throw Error("unexpected reply scope");
               } else if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{

@@ -437,6 +437,40 @@ async function run(browser, width, root, local, mode = "owner") {
           assert.deepEqual(errors,[]);
           await inbox.screenshot({path:join(out,"replayed-receipt.png")});
           console.log("PASS compiled inbox lost commit response, offline refresh, same request replay, one PG outbox row");
+          const accepted={request:expected[0].request,state:"accepted",message:801,finished:true,claimed:true};
+          assert.deepEqual(local.retry.dispatch("accepted"),[accepted]);
+          const reload=inbox.getByRole("button",{name:"Làm mới",exact:true});
+          await reload.click();
+          const log=inbox.getByRole("log");
+          await log.locator("div.rounded-xl").filter({hasText:local.retry.text}).getByText(/Telegram đã nhận/).waitFor();
+          await box.fill(local.retry.uncertainText);
+          await submit.click();
+          await log.getByText(local.retry.uncertainText,{exact:true}).waitFor();
+          assert.equal(attempts.length,3);
+          const uncertain=attempts[2].args;
+          assert.notEqual(uncertain.p_request,accepted.request);
+          assert.equal(uncertain.p_assignment,attempts[0].args.p_assignment);
+          assert.equal(uncertain.p_case,waiting.id);
+          const receipts=local.retry.dispatch("unknown");
+          assert.equal(receipts.length,2);
+          assert.deepEqual(receipts.find(r=>r.request===accepted.request),accepted);
+          assert.deepEqual(receipts.find(r=>r.request===uncertain.p_request),
+            {request:uncertain.p_request,state:"unknown",message:null,finished:true,claimed:true});
+          await reload.click();
+          await log.getByText(/Chưa rõ kết quả · cần kiểm tra/).waitFor();
+          assert.equal(await log.getByText(local.retry.uncertainText,{exact:true}).count(),1);
+          await inbox.screenshot({path:join(out,"staff-receipts.png")});
+          for(const [args,state] of [[attempts[0].args,"accepted"],[uncertain,"unknown"]]){
+            assert.deepEqual(await local.read("assistant_staff_send",args,false),{status:200,data:state});
+          }
+          const queue=await local.read("assistant_sla_queue",{p_club:club},false);
+          assert.equal(queue.status,200);
+          assert.ok(waiting.first_at);
+          assert.deepEqual(queue.data.openCases.find(r=>r.id===waiting.id),{...waiting,state:"assigned"});
+          assert.deepEqual(queue.data.pending.map(r=>r.id),[expectedTicket]);
+          assert.deepEqual(await local.read("assistant_support_version",calls[0][1],false),responses[0]);
+          assert.deepEqual(errors,[]);
+          console.log("PASS accepted and unknown receipts, replay, unchanged first response and immutable Owner revision");
         }
         return;
       }
