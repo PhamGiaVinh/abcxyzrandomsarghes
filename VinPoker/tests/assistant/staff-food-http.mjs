@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { overlappingTransactions } from "./journey-race.mjs";
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { build } from "esbuild";
+import { chromium } from "playwright";
+
+export async function staffFood({ root, sql, dir, asUser }) {
+  const origin = "http://127.0.0.1:56484";
+  const [club, proprietor, staff, guest, binding, ticket, reply, menu, table] = sql(`
+    SELECT c.id,c.owner_id,r.actor,l.actor,l.id,t.id,r.request_id,m.id,g.game_table_id
+    FROM public.clubs c JOIN public.assistant_links l ON l.club_id=c.id AND l.chat=81
+    JOIN public.assistant_support_cases t ON t.club_id=c.id AND t.chat_id=l.chat
+    JOIN public.assistant_staff_outbox r ON r.case_id=t.id AND r.state='accepted'
+    JOIN public.fnb_menu_items m ON m.club_id=c.id AND m.name='TEST tea'
+    JOIN public.tournament_seats s ON s.player_id=l.actor AND s.is_active
+    JOIN public.tournament_tables g ON g.id=s.tournament_table_id;`).split("|");
+  for (const id of [club, proprietor, staff, guest, binding, ticket, reply, menu, table]) assert.match(id, /^[0-9a-f-]{36}$/);
+  const call = async (user, name, body) => fetch(origin + "/rpc/" + name, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(8000),
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + asUser(user) },
+    body: JSON.stringify(body),
+  });
+  async function rpc(user, name, body) {
+    const response = await call(user, name, body);
+    const row = await response.json();
+    assert.ok(response.ok, name + " HTTP " + response.status + " " + row?.code + " " + row?.message);
+    assert.ok(!row?.error, name + " " + row?.error);
+    return row;
+  }
+  assert.equal(new Set([proprietor, staff, guest]).size,3);
+  const require = createRequire(import.meta.url);
+  const config = require("tailwindcss/loadConfig")(join(root,"tailwind.config.ts"));
+  config.content = ["src/components/CustomerSupport.tsx","src/components/fnb/OrderEntryPanel.tsx",
+    "src/ops/digest/OwnerSupportDayFoodSales.tsx","src/components/ui/{button,card,input,select,label}.tsx"];
+  const css = await require("postcss")([require("tailwindcss")(config)])
+    .process(readFileSync("src/index.css","utf8"),{from:"src/index.css"});
+  const bundle = await build({
+    stdin:{resolveDir:root,loader:"tsx",contents:`
+      import {createRoot} from "react-dom/client";
+      import {TicketConsent} from "./src/components/CustomerSupport";
+      import FoodSales from "./src/ops/digest/OwnerSupportDayFoodSales";
+      import {fnbCreateWrite} from "./src/lib/fnbCreateIntent";
+      import {supabase} from "@/integrations/supabase/client";
+      const root = createRoot(document.getElementById("root"));
+      import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
+      import {OrderEntryPanel} from "./src/components/fnb/OrderEntryPanel";
+      window.showCounter = () => root.render(<QueryClientProvider client={new QueryClient()}>
+        <OrderEntryPanel clubId="${club}" submitting={false} resetKey={0} onSubmit={o=>{
+          window.writeIntent = fnbCreateWrite({actorId:"${staff}",clubId:"${club}",backend:location.origin,
+            requestId:o.client_request_id,operation:"order",payload:{source:"counter",
+            table:o.table_label,customer:o.customer_name,note:o.note,table_ref:o.table_ref,player_ref:o.player_ref,
+            lines:o.items.map(({menu_item_id,qty})=>({menu_item_id,qty}))}});
+        }}/>
+      </QueryClientProvider>);
+      window.showTicket = () => root.render(<TicketConsent club="${club}" binding="${binding}"/>);
+      window.showReport = async args => {
+        const {data,error} = await supabase.rpc("assistant_support_version",args);
+        if (error) throw Error(error.code);
+        root.render(<FoodSales value={data.foodSales} assisted={data.assistedFoodSales}/>);
+      };
+    `},
+    bundle:true,write:false,jsx:"automatic",define:{"process.env.NODE_ENV":'"production"',"import.meta.env":"{}"},
+    plugins:[{name:"local-client",setup(b){
+      b.onResolve({filter:/\/useAuth$/},()=>({path:"user",namespace:"test-user"}));
+      b.onLoad({filter:/.*/,namespace:"test-user"},()=>({contents:`export const useAuth=()=>({user:{id:"${staff}"},loading:false});`}));
+      b.onResolve({filter:/^@\/integrations\/supabase\/client$/},()=>({path:"client",namespace:"fixture"}));
+      b.onLoad({filter:/.*/,namespace:"fixture"},()=>({resolveDir:root,contents:`
+        import {createClient} from "@supabase/supabase-js";
+        export const supabase=createClient(location.origin,"local-test",{
+          auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+      `}));
+    }}],
+  });
+  const browser=await chromium.launch({headless:true});
+  try {
+    async function screen(user, width, allowed) {
+      const page=await browser.newPage({viewport:{width,height:900}});
+      page.setDefaultTimeout(8000);
+      await page.route("**/*",async route=>{
+        const req=route.request(), url=new URL(req.url());
+        if(url.origin!==origin) return route.abort();
+        if(req.isNavigationRequest()) return route.fulfill({contentType:"text/html",body:'<div id="root"></div>'});
+        if(req.method()==="GET" && user===staff && /^\/rest\/v1\/fnb_(categories|menu_items|ingredients)$/.test(url.pathname)){
+          const read=await fetch(origin+url.pathname.slice(8)+url.search,{
+            redirect:"error",headers:{Authorization:"Bearer "+asUser(user)}});
+          return route.fulfill({status:read.status,contentType:"application/json",body:await read.text()});
+        }
+        const name=url.pathname.split("/").at(-1);
+        if(!allowed.includes(name)) return route.abort();
+        const response=await call(user,name,req.postDataJSON());
+        return route.fulfill({status:response.status,contentType:"application/json",body:await response.text()});
+      });
+      await page.goto(origin);
+      await page.addStyleTag({content:css.css});
+      await page.addScriptTag({content:bundle.outputFiles[0].text});
+      return page;
+    }
+    const targets=await rpc(staff,"fnb_list_link_targets",{p_club_id:club});
+    if (!targets.players.length) console.log("Active seat evidence",sql(`
+      SELECT json_build_object('physical',g.status,'table',t.status,'tour',v.status,'session',z.session_type,
+        'open',z.closed_at IS NULL,'seat',s.status,'entry',e.status,'entryNo',s.entry_number=e.entry_no,
+        'seatMatches',s.id=e.seat_id,'seatTable',s.table_id=t.id,'physicalRef',t.table_id=g.id,
+        'tableMatches',e.table_id=g.id,'seatSession',s.table_session_id=z.id,'slot',s.seat_number,
+        'tourMatches',v.id=z.tournament_id,'openSessions',(SELECT count(*) FROM public.table_sessions x
+          WHERE x.game_table_id=g.id AND x.closed_at IS NULL))
+      FROM public.tournament_seats s JOIN public.tournament_entries e ON e.id=s.entry_id
+      JOIN public.tournament_tables t ON t.id=s.tournament_table_id JOIN public.game_tables g ON g.id=t.game_table_id
+      JOIN public.table_sessions z ON z.id=t.table_session_id JOIN public.tournaments v ON v.id=t.tournament_id
+      WHERE s.is_active`));
+    assert.ok(targets.players.some(p=>p.player_id===guest && p.table_id===table && p.seat_number===3),
+      "expected live seat 3, unavailable players " + targets.unavailable_player_count);
+    const counter=await screen(staff,1440,["fnb_list_link_targets"]);
+    await counter.evaluate(()=>window.showCounter());
+    await counter.getByRole("button",{name:/TEST tea/}).first().click({clickCount:2});
+    await counter.getByText("— Không chọn —").click();
+    await counter.getByRole("option",{name:/#3$/}).click();
+    await counter.screenshot({path:join(dir,"cashier.png"),fullPage:true});
+    await counter.getByRole("button",{name:/Tạo đơn & thu tiền/}).click();
+    const {name,args}=await counter.evaluate(()=>window.writeIntent);
+    assert.equal(args.p_player_ref,guest);
+    assert.equal(args.p_table_ref,table);
+    assert.deepEqual(args.p_lines,[{menu_item_id:menu,qty:2}]);
+    const owner=await screen(proprietor,820,["assistant_support_version"]);
+    const created=await rpc(staff,name,args);
+    const order=created.order_id;
+    assert.equal(created.subtotal_vnd,30000);
+    assert.equal((await rpc(staff,name,args)).order_id,order);
+    assert.equal((await rpc(staff,"fnb_mark_paid",{p_order_id:order})).status,"ok");
+    assert.equal((await rpc(staff,"fnb_mark_shipped",{p_order_id:order})).all_shipped,true);
+    console.log("PASS separate cashier, browser menu, active seat picker, staff handoff receipt, counter intent, replay, payment and delivery");
+    const scope={p_club:club,p_binding:binding,p_ticket:ticket};
+    assert.equal((await call(staff,"assistant_my_staff_food",scope)).status,403);
+    const [candidate]=await rpc(guest,"assistant_my_staff_food",scope);
+    assert.deepEqual(Object.keys(candidate).sort(),["created","linked","order"]);
+    assert.equal(candidate.order,order);
+    assert.equal(candidate.linked,false);
+    const player=await screen(guest,390,["assistant_my_sharing","assistant_my_staff_food"]);
+    await player.evaluate(()=>window.showTicket());
+    for(const label of ["Kiểm tra phiếu hỗ trợ","Đơn F&B được nhân viên hỗ trợ","Tra đơn của tôi",
+      "Chọn đơn #"+order.slice(0,8),"Đúng, ghi nhận"]) await player.getByText(label,{exact:true}).click();
+    await player.getByText(/Đã ghi nhận nguồn hỗ trợ cho đơn/).waitFor();
+    await player.screenshot({path:join(dir,"player-credit.png"),fullPage:true});
+    assert.equal((await rpc(guest,"assistant_my_staff_food",{...scope,p_order:order}))[0].linked,true);
+    assert.equal(sql("SELECT count(*) FROM public.assistant_staff_food"),"1");
+    console.log("PASS browser player confirmation, staff denied, one attribution after replay");
+    // Simulated window only. Native order, payment and ledger timestamps stay unchanged.
+    const capture = revision => {
+      const day=sql(`INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
+        VALUES('${club}',current_date,${revision},jsonb_build_object('start',now()-interval '1 hour',
+        'endExclusive',now()+interval '1 hour','timezone','Asia/Ho_Chi_Minh','revision',${revision}))
+        RETURNING business_day`);
+      return {p_club:club,p_day:day,p_revision:revision};
+    };
+    const report="assistant_support_version";
+    const version=capture(1);
+    assert.equal((await call(guest,report,version)).status,403);
+    assert.equal((await call(staff,report,version)).status,403);
+    const first=await rpc(proprietor,report,version);
+    assert.equal(first.foodSales.sales,0);
+    const group=first.assistedFoodSales;
+    assert.equal(group.sales,30000);
+    assert.equal(group.reversals,0);
+    const event=action=>sql(`SELECT id FROM public.fnb_order_events WHERE order_id='${order}' AND action='${action}'`);
+    assert.deepEqual(group.sources,[{order,ticket,reply,payment:event("paid"),sale:true,cancel:null,amount:30000}]);
+    await owner.evaluate(v=>window.showReport(v),version);
+    await owner.getByText("Đã thu · 30.000 ₫").waitFor();
+    await owner.getByText("Đơn đã đối soát · 1").click();
+    await owner.getByText("Phiếu hỗ trợ · "+ticket).waitFor();
+    await owner.screenshot({path:join(dir,"owner-sale.png"),fullPage:true});
+    assert.equal((await rpc(staff,"fnb_cancel_order",{p_order_id:order,p_reason:"TEST"})).status,"ok");
+    const second=capture(2);
+    const corrected=await rpc(proprietor,report,second);
+    assert.equal(corrected.assistedFoodSales.reversals,30000);
+    assert.equal(corrected.assistedFoodSales.sources[0].cancel,event("cancelled"));
+    assert.deepEqual(await rpc(proprietor,report,version),first);
+    await owner.evaluate(v=>window.showReport(v),second);
+    await owner.getByText("Giảm trừ do hủy · 30.000 ₫").waitFor();
+    await owner.screenshot({path:join(dir,"owner-cancellation.png"),fullPage:true});
+    console.log("PASS Owner web, guest and cashier denied, native payment and cancellation IDs, separate sources, frozen prior version");
+  } finally { await browser.close(); }
+}
+
+export async function movedSeatRace(context) {
+  const { sql } = context;
+  const [owner, player, entry, source, from, destination, to, sourceRevision, destinationRevision,
+    sourceEpoch, destinationEpoch, physical, club] = sql(`
+    SELECT c.owner_id,s.player_id,s.entry_id,t.id,x.id,d.id,y.id,x.revision,y.revision,
+      x.control_epoch,y.control_epoch,d.game_table_id,c.id
+    FROM public.tournament_seats s
+    JOIN public.tournament_tables t ON t.id=s.tournament_table_id
+    JOIN public.table_sessions x ON x.id=t.table_session_id
+    JOIN public.tournament_tables d ON d.tournament_id=t.tournament_id AND d.id<>t.id
+    JOIN public.table_sessions y ON y.id=d.table_session_id
+    JOIN public.clubs c ON c.id=y.club_id
+    WHERE s.is_active AND s.seat_number=3`).split("|");
+  const id=randomUUID();
+  const as = actor => `SET ROLE authenticated; SET request.jwt.claim.sub='${actor}';
+    SET request.jwt.claims='{"role":"authenticated","sub":"${actor}"}';`;
+  const move=(actor, seat)=>as(actor)+`SELECT public.move_player_seat_v4(
+    '${entry}','${source}','${from}','${destination}','${to}',${seat},
+    ${sourceRevision},${destinationRevision},${sourceEpoch},${destinationEpoch},'TEST replay','${id}');`;
+  assert.equal(JSON.parse(sql(move(player,4))).error,"actor_not_allowed");
+  const [a,b]=await overlappingTransactions(context)(move(owner,4),move(owner,4));
+  assert.equal(a.read().ok,true);
+  assert.deepEqual(b.read(),a.read());
+  assert.equal(JSON.parse(sql(move(owner,5))).error,"IDEMPOTENCY_CONFLICT");
+  assert.equal(sql(`SELECT count(*),sum(e.current_stack),sum(s.chip_count)
+    FROM public.tournament_entries e JOIN public.tournament_seats s ON s.entry_id=e.id
+    JOIN public.seat_draw_receipts r ON r.entry_id=e.id
+    WHERE s.is_active AND r.cancelled_at IS NULL AND e.id='${entry}' AND e.player_id='${player}'
+    AND e.seat_id=s.id AND r.seat_id=s.id AND e.table_id=r.table_id AND e.table_id='${physical}'
+    AND s.table_session_id='${to}' AND s.seat_number=4 AND e.seat_number=4 AND r.seat_number=4`),"1|20000|20000");
+  assert.equal(sql(`SELECT count(*) FROM public.tournament_seats WHERE entry_id='${entry}' AND is_active`),"1");
+  assert.equal(sql(`SELECT count(*) FROM public.seat_draw_receipts WHERE entry_id='${entry}' AND cancelled_at IS NULL`),"1");
+  const targets=JSON.parse(sql(as(owner)+`SELECT public.fnb_list_link_targets('${club}')`));
+  assert.equal(targets.players.length,1);
+  assert.equal(targets.players[0].table_id,physical);
+  assert.equal(targets.players[0].seat_number,4);
+  console.log("PASS concurrent move replay, actor denial, changed seat conflict, one active seat and ticket, stack conserved, F&B follows updated table");
+}

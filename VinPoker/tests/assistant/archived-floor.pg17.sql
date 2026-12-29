@@ -23,7 +23,7 @@ DECLARE
  service_cost integer:=CASE WHEN scenario IN ('priced','waiver','contest') THEN 5000 ELSE 0 END;
  first_price integer:=100000+service_cost+CASE WHEN scenario='waiver' THEN 0 ELSE rake_cost END;
  second_price integer:=100000+service_cost+rake_cost; q jsonb;
- ref text; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
+ move_request uuid:=gen_random_uuid(); ref text; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
 BEGIN
  INSERT INTO auth.users(id) VALUES(staff),(guest);
  INSERT INTO public.clubs(id,owner_id,name,region,status) VALUES(cid,staff,'AI Floor TEST','TEST','approved');
@@ -120,6 +120,11 @@ BEGIN
  r:=public.cashier_open_shift_v1(cid,0);
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'shift %',r; END IF;
  RESET ROLE;
+ -- Seed the F&B active-table prerequisite before Floor opens a session.
+ IF scenario IN ('staff_food_before','staff_food') THEN
+   UPDATE public.game_tables SET status='active' WHERE id IN (
+     SELECT id FROM public.game_tables WHERE club_id=cid ORDER BY table_number LIMIT 2);
+ END IF;
  FOR physical IN SELECT id FROM public.game_tables WHERE club_id=cid ORDER BY table_number LIMIT 2 LOOP
    SET LOCAL ROLE authenticated;
    r:=public.floor_open_tournament_table_v3(tour,physical,'manual',gen_random_uuid());
@@ -139,8 +144,28 @@ BEGIN
  WHERE t.tournament_id=tour AND t.id<>src.id;
  SET LOCAL ROLE authenticated;
  r:=public.move_player_seat_v4(src.entry_id,src.id,src.table_session_id,dst.id,dst.table_session_id,3,
-   src.revision,dst.revision,src.control_epoch,dst.control_epoch,'TEST move',gen_random_uuid());
+   src.revision,dst.revision,src.control_epoch,dst.control_epoch,'TEST move',move_request);
  IF r->>'ok' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'move %',r; END IF;
+ IF scenario IN ('staff_food_before','staff_food') THEN
+   IF public.move_player_seat_v4(src.entry_id,src.id,src.table_session_id,dst.id,dst.table_session_id,3,
+     src.revision,dst.revision,src.control_epoch,dst.control_epoch,'TEST move',move_request) IS DISTINCT FROM r
+   THEN RAISE EXCEPTION 'move replay'; END IF;
+   RESET ROLE;
+   IF NOT EXISTS(
+     SELECT FROM public.tournament_entries e JOIN public.tournament_seats s ON e.seat_id=s.id
+     JOIN public.seat_draw_receipts x ON x.entry_id=e.id AND x.seat_id=s.id AND x.cancelled_at IS NULL
+     WHERE e.id=src.entry_id AND e.tournament_id=tour AND e.player_id=guest AND s.player_id=guest
+       AND s.is_active AND s.tournament_table_id=dst.id AND s.table_session_id=dst.table_session_id
+       AND x.table_id=dst.game_table_id AND e.seat_number=3 AND s.seat_number=3
+       AND e.current_stack=20000 AND s.chip_count=20000
+       AND (e.table_id IS NOT DISTINCT FROM dst.game_table_id)=(scenario='staff_food'))
+   THEN RAISE EXCEPTION 'move entry, table, session, stack or receipt mismatch %',scenario; END IF;
+   IF scenario='staff_food_before' THEN
+     PERFORM set_config('fixture.mismatch','verified',true);
+     RETURN;
+   END IF;
+   SET LOCAL ROLE authenticated;
+ END IF;
  -- No assistant link, dispatcher or scheduler required by native dealer operations.
  <<dealer_test>>
  DECLARE
@@ -387,12 +412,13 @@ BEGIN
    END;
  END IF;
 END $$;
-SELECT current_setting('fixture.bot')='contest' AS contest \gset
-\if :contest
+SELECT current_setting('fixture.bot') IN ('contest','staff_food') AS keep_fixture \gset
+\if :keep_fixture
 COMMIT;
 \else
+SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_setting('fixture.mismatch',true)='verified';
 SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
 SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
-SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket' WHERE current_setting('fixture.bot')<>'isolated';
+SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket' WHERE current_setting('fixture.bot') NOT IN ('isolated','staff_food_before');
 \endif

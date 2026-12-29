@@ -22,7 +22,8 @@ function run(program, args, input, client = false, childEnv = env) {
   return result.stdout;
 }
 const nativeCron = process.argv[2] === "--pg-cron";
-const clusterOwner = ["--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const staffFoodHttp = process.argv[2] === "--staff-food-http";
+const clusterOwner = ["--staff-food-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -80,7 +81,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--staff-food-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -93,7 +94,7 @@ if (nativeCron) {
 ctl("start");
 try {
   sql("CREATE DATABASE vp_ai_00;", "postgres");
-  if (process.argv[2] === "--archived-schema") {
+  if (process.argv[2] === "--archived-schema" || staffFoodHttp) {
     const db = "vinpoker_ops_ai_archive";
     sql("CREATE DATABASE " + db, "postgres");
     Object.assign(env, {
@@ -111,6 +112,25 @@ try {
     const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
+    if (staffFoodHttp) {
+
+      const mismatch = sql(String.raw`SET fixture.bot='staff_food_before';
+\i tests/assistant/archived-floor.pg17.sql`,db);
+      if (!mismatch.includes("PASS reproduced mismatched entry")) throw Error("missing pre-fix control");
+      console.log(mismatch.trim());
+      const fix = "supabase/pending-migrations/20270130000001_floor_move_entry_table.sql";
+      const applyMove = () => sql("\\i " + fix, db);
+      applyMove();
+      try {
+        applyMove();
+        throw Error("unexpected repeated patch");
+      } catch (e) {
+        if (!e.message.includes("floor_move_entry_table_definition_drift")) throw e;
+      }
+      sql("\\i " + fix.replace("/2027", "/ROLLBACK_2027"),db);
+      applyMove();
+      console.log("PASS Floor guard, rejection of repeat apply, rollback and reapply");
+    }
     const { withAssistantLocks } = await import("./assistant-locks.mjs");
     await withAssistantLocks({sql:q=>sql(q,db),port,env,password},
       ["links","registration_quotes","replies","shift_publications","owner_support_days"], (check,count)=>{
@@ -126,10 +146,20 @@ SET fixture.bot='isolated';
       console.log("Bot registration", mode, sql("SET fixture.bot = '" + mode + "';\n" +
         String.raw`\i tests/assistant/archived-floor.pg17.sql`,db));
     }
-    const { waiverRace } = await import("./waiver-race.mjs");
-    await waiverRace({sql:q=>sql(q,db).trim(),env,password});
-    const { archivedBookingRace } = await import("./archived-booking-race.mjs");
-    await archivedBookingRace({sql:q=>sql(q,db).trim(),env,password,port});
+    if (staffFoodHttp) {
+      const { httpFixture } = await import("./http-fixture.mjs");
+      sql(String.raw`SET fixture.bot='staff_food';
+\i tests/assistant/archived-floor.pg17.sql
+\i tests/assistant/archived-staff-food.pg17.sql`, db);
+      await httpFixture({root, password, port, sql:q=>sql(q,db).trim(), staffFoodDir:dir});
+      const { movedSeatRace } = await import("./staff-food-http.mjs");
+      await movedSeatRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true});
+    } else {
+      const { waiverRace } = await import("./waiver-race.mjs");
+      await waiverRace({sql:q=>sql(q,db).trim(),env,password});
+      const { archivedBookingRace } = await import("./archived-booking-race.mjs");
+      await archivedBookingRace({sql:q=>sql(q,db).trim(),env,password,port});
+    }
   } else if (nativeCron || process.argv[2] === "--migration-chain") {
     const { readdirSync } = await import("node:fs");
     const files = readdirSync(join(root, "supabase/pending-migrations"))
