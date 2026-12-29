@@ -81,7 +81,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--staff-food-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--staff-food-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -495,6 +495,10 @@ $$;`);
     ctl("restart");
     verify();
     console.log("PASS after PG restart: uncertain reply cannot replay, daily opt-out retained");
+  } else if (process.argv[2] === "--topic-http") {
+    sql(String.raw`\i tests/assistant/topic-switch.pg17.sql`);
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,topicSwitch:true});
   } else if (process.argv[2] === "--owner-http") {
     console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

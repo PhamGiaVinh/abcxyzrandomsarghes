@@ -1,0 +1,170 @@
+// Invoked only by run-local.mjs --topic-http with ephemeral local credentials.
+import { Bot } from "grammy";
+import { createCustomerRuntime } from "./customerRuntime.ts";
+import { ownerService } from "./ownerService.ts";
+
+const token = Deno.env.get("FIXTURE_TOKEN");
+if (!token) throw Error("local fixture required");
+const config = {
+  origin: "http://127.0.0.1:56484",
+  token,
+  enabled: () => true,
+  secret: "offline",
+};
+const club = (n: number) => "92000000-0000-4000-8000-00000000000" + n;
+function offline(id: number) {
+  const bot = new Bot("offline", {
+    botInfo: {
+      id,
+      is_bot: true,
+      first_name: "Test",
+      username: "fixture_bot",
+      can_join_groups: false,
+      can_read_all_group_messages: false,
+      supports_inline_queries: false,
+      can_connect_to_business: false,
+      has_main_web_app: false,
+    },
+  });
+  const sent: { chat: number; text: string; message: number }[] = [];
+  bot.api.config.use((_prev, method, payload) => {
+    if (method === "answerCallbackQuery") {
+      return Promise.resolve({ ok: true, result: true }) as never;
+    }
+    if (
+      method !== "sendMessage" || !("chat_id" in payload) ||
+      !("text" in payload) ||
+      !("protect_content" in payload) || !payload.protect_content
+    ) throw Error("unexpected delivery");
+    const chat = Number(payload.chat_id), message = 101 + sent.length * 2;
+    sent.push({ chat, message, text: String(payload.text) });
+    return Promise.resolve({
+      ok: true,
+      result: { chat: { id: chat }, message_id: message },
+    }) as never;
+  });
+  return { bot, sent };
+}
+if (Deno.args[0] === "owner") {
+  const { bot, sent } = offline(713);
+  const owner = ownerService({
+    ...config,
+    bot,
+    club: club(2),
+    customerBot: 712,
+  });
+  if (
+    await owner.tick() !== "accepted" || await owner.tick() !== "empty" ||
+    sent.length !== 1 || sent[0].chat !== 81
+  ) {
+    throw Error("owner replay");
+  }
+  const text = sent[0].text;
+  for (
+    const line of [
+      "Yêu cầu độc lập qua Telegram: 6",
+      "AI giải quyết có xác nhận: 3 (50%)",
+      "Còn mở phía AI: 3 (50%)",
+      "Tài khoản Telegram tương tác: 12",
+      "supportRevision=1",
+    ]
+  ) {
+    if (!text.includes(line)) throw Error("missing digest field " + line);
+  }
+  if (/71[12]:|Flight B|UTC\+7/.test(text)) {
+    throw Error("raw sources in digest");
+  }
+  console.log(
+    "PASS owner delivery once, 12 peers, 6 independent requests, 3 confirmed and 3 open",
+  );
+} else if (Deno.args[0] === "customer") {
+  const examples = [
+    ["vi", "Giờ chuyến bay?"],
+    ["en", "When is the plane due?"],
+    ["zh-CN", "飞机几点到？"],
+    ["ko", "비행기 도착 시간은?"],
+    ["ja", "飛行機の到着時刻は？"],
+    ["th", "เครื่องบินถึงกี่โมง"],
+  ];
+  for (const n of [1, 2]) {
+    const { bot, sent } = offline(710 + n);
+    const runtime = createCustomerRuntime({ ...config, bot, clubId: club(n) });
+    const post = async (update: unknown) => {
+      const response = await runtime.webhook(
+        new Request("http://127.0.0.1:56485", {
+          method: "POST",
+          headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" },
+          body: JSON.stringify(update),
+        }),
+      );
+      if (!response.ok) throw Error("update failed " + response.status);
+    };
+    for (const [i, [language_code, question]] of examples.entries()) {
+      for (const choice of [false, true]) {
+        const chat = { type: "private", id: 700 + i * 2 + Number(choice) };
+        const from = { id: chat.id, is_bot: false, language_code };
+        for (
+          const [turn, text] of ["Price?", choice ? "Flight B" : question]
+            .entries()
+        ) {
+          const before = sent.length;
+          const update = {
+            update_id: 1000 + before,
+            message: {
+              chat,
+              from,
+              text,
+              message_id: 100 + before * 2,
+              date: Math.floor(Date.now() / 1000),
+            },
+          };
+          await post(update);
+          if (await runtime.dispatchOne() !== "accepted") {
+            throw Error("dispatch " + n + "/" + i + "/" + turn);
+          }
+          const answer = sent[before];
+          if (
+            answer.chat !== chat.id ||
+            (turn === 0
+              ? /TEST|UTC/.test(answer.text)
+              : answer.text !== (choice
+                ? "Flight B " + 100 * n + " TEST"
+                : language_code + " " + (14 + n) + ":00 UTC+7"))
+          ) {
+            throw Error(
+              "incorrect topic " + n + "/" + i + "/" + choice + "/" + turn,
+            );
+          }
+          await post(update);
+          if (
+            await runtime.dispatchOne() !== "empty" ||
+            sent.length !== before + 1
+          ) throw Error("duplicate reply");
+          if (turn === 1 && !choice && i % 2 === 0) {
+            const vote = {
+              update_id: 2000 + before,
+              callback_query: {
+                id: String(chat.id),
+                from,
+                data: "vp_feedback:yes",
+                chat_instance: "local",
+                message: {
+                  chat,
+                  from: bot.botInfo,
+                  message_id: answer.message,
+                  date: Math.floor(Date.now() / 1000),
+                },
+              },
+            };
+            await post(vote);
+            await post(vote);
+          }
+        }
+      }
+    }
+    console.log(
+      "PASS club " + n +
+        " six locales, 24 replies, replay and resolution callbacks",
+    );
+  }
+} else throw Error("unknown fixture phase");

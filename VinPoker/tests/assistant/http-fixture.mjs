@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -141,7 +141,7 @@ export async function httpFixture(
         "--frozen",
         "--allow-env",
         "--allow-net=127.0.0.1:56484,127.0.0.1:56485",
-        args[0]==="--trip-owner" ? "localOwnerHttp.ts" : privateCampaign ? "localPrivateCampaign.ts" : cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
+        topicSwitch ? "localTopicSwitch.ts" : args[0]==="--trip-owner" ? "localOwnerHttp.ts" : privateCampaign ? "localPrivateCampaign.ts" : cost ? "localCost.ts" : tripHelp ? "localJourneyHelp.ts" : food ? "localFood.ts" : journey
           ? "localJourney.ts"
           : registration
           ? "localRegistration.ts"
@@ -152,7 +152,7 @@ export async function httpFixture(
       ], {
         cwd: join(root, "supabase/functions/telegram-player-assistant"),
         windowsHide: true,
-        timeout: realCron ? 350000 : 30000,
+        timeout: realCron ? 350000 : topicSwitch ? 210000 : 30000,
         env: {
           ...env,
           FIXTURE_TOKEN: token,
@@ -160,6 +160,16 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(topicSwitch){
+      for(const phase of ["customer","owner"]){
+        const run = runWebhook(phase);
+        if (run.error) throw Error("topic " + phase + " process " + run.error.code);
+        if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
+        console.log(run.stdout.trim());
+        if(phase==="customer") console.log(sql(String.raw`\i tests/assistant/topic-digest.pg17.sql`));
+      }
+      return;
+    }
     if(privateCampaign){
       const batch = sql("SELECT id FROM public.assistant_private_batches WHERE bot=411").trim();
       if(!/^[a-f0-9-]{36}$/.test(batch)) throw Error("expected one private campaign");
