@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Building2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import {
   selectOwnerDailyDigestClub,
   type OwnerDailyDigestAccessibleClub,
@@ -15,7 +16,12 @@ import {
 } from "@/ops/digest/ownerDailyDigestReadAdapter";
 
 export default function OwnerDailyDigest() {
-  const { user, isAdmin, isClubAdmin, isClubOwner, loading } = useAuth();
+  const auth = useAuth();
+  return <OwnerDailyDigestSession key={`${auth.user?.id ?? "anonymous"}:${sessionReadEpoch(auth.session)}`} auth={auth} />;
+}
+
+function OwnerDailyDigestSession({ auth }: { auth: ReturnType<typeof useAuth> }) {
+  const { user, session, isAdmin, isClubAdmin, isClubOwner, loading } = auth;
   const [searchParams, setSearchParams] = useSearchParams();
   const authorized = isAdmin || isClubOwner || isClubAdmin;
   const [redirectReady, setRedirectReady] = useState(false);
@@ -56,7 +62,7 @@ export default function OwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [authorized, user]);
+  }, [authorized, user, revision]);
 
   const requestedClubId = searchParams.get("club");
   const selectedClub = useMemo(
@@ -93,7 +99,7 @@ export default function OwnerDailyDigest() {
     return () => {
       current = false;
     };
-  }, [clubsError, clubsLoading, revision, selectedClub, dateValid, readScope, reportDate]);
+  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate]);
 
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {
@@ -136,6 +142,7 @@ export default function OwnerDailyDigest() {
       ) : (
         <OwnerDailyDigestView
           clubName={selectedClub.name}
+          ai={{ authContext: session, loadSource: resolveAiSource }}
           state={!dateValid ? { kind: "error", code: "OWNER_DIGEST_DATE_MALFORMED" } : stateScope === readScope ? state : { kind: "loading" }}
           reportDate={reportDate}
           onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
@@ -165,6 +172,10 @@ async function resolveReadSource(): Promise<OwnerDailyDigestReadSource> {
   }
   const source = await import("@/ops/digest/ownerDailyDigestPrimaryRuntimeSource");
   return source.ownerDailyDigestPrimarySupabaseSource;
+}
+
+async function resolveAiSource() {
+  return (await import("@/ops/digest/ownerDailyDigestPrimaryRuntimeSource")).ownerDigestAiPrimarySource;
 }
 
 async function resolveClubScopeSource(): Promise<OwnerDailyDigestClubScopeSource> {
