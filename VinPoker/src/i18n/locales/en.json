@@ -2771,6 +2771,7 @@
     "register": "Register"
   },
   "tournamentRegister": {
+    "reentryTitle": "Re-entry",
 "cancelUnverified": "Cancellation is not verified. Reload the registration status before retrying; do not assume it was cancelled.",
     "proofUnverified": "Proof submission is not verified. Reload the registration status before retrying.",
     "title": "Register for training tournament",

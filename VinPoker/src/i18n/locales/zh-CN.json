@@ -2493,6 +2493,7 @@
     "register": "立即报名"
   },
   "tournamentRegister": {
+    "reentryTitle": "重新买入",
 "cancelUnverified": "尚未确认取消结果。重试前请重新加载报名状态，请勿认定已取消。",
     "proofUnverified": "尚未确认凭证提交结果。重试前请重新加载报名状态。",
     "title": "报名培训赛",
