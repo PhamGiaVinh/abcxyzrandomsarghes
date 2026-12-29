@@ -1571,6 +1571,13 @@
     "max10": "Ảnh tối đa 10MB",
     "defaultPlayer": "Người chơi"
   },
+  "reminders": {
+    "mark": "Đánh dấu chưa đọc cho riêng tôi",
+    "clear": "Bỏ dấu nhắc",
+    "only": "Chỉ xem tin đã đánh dấu",
+    "empty": "Không còn dấu nhắc",
+    "error": "Chưa đồng bộ được dấu nhắc."
+  },
   "chatInbox": {
     "titleAdmin": "Hộp thư đặt Stack",
     "titleUser": "Tin nhắn của tôi",

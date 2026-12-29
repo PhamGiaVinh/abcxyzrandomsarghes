@@ -1424,6 +1424,13 @@
     "max10": "最大10MBの画像",
     "defaultPlayer": "プレイヤー"
   },
+  "reminders": {
+    "mark": "自分だけ未読にする",
+    "clear": "マークを外す",
+    "only": "マークのみ",
+    "empty": "マークはありません",
+    "error": "マークを同期できませんでした。"
+  },
   "chatInbox": {
     "titleAdmin": "スタック予約ボックス",
     "titleUser": "私のメッセージ",

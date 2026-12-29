@@ -1370,6 +1370,13 @@
     "max10": "최대 이미지 크기는 10MB입니다",
     "defaultPlayer": "플레이어"
   },
+  "reminders": {
+    "mark": "나에게만 읽지 않음으로 표시",
+    "clear": "표시 삭제",
+    "only": "표시한 대화만",
+    "empty": "표시한 대화 없음",
+    "error": "표시를 동기화할 수 없습니다."
+  },
   "chatInbox": {
     "titleAdmin": "예약 대화",
     "titleUser": "내 메시지",
