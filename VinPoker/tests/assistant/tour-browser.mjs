@@ -7,13 +7,85 @@ import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
-async function checkBundles(page, root, evidence) {
+async function ownerStyles(page,root){
   const require = createRequire(import.meta.url);
   const config = require("tailwindcss/loadConfig")(join(root, "tailwind.config.ts"));
   config.content = ["src/ops/digest/OwnerSupportDay*.tsx","src/ops/digest/OpsSupportDay.tsx"];
   const css = await require("postcss")([require("tailwindcss")(config)])
     .process(readFileSync(join(root, "src/index.css"), "utf8"), { from: "src/index.css" });
   await page.addStyleTag({content:css.css});
+}
+
+async function checkMeter(page,root,sql,day,changeActor,calls){
+  await ownerStyles(page,root);
+  const out=mkdtempSync(join(tmpdir(),"vp-meter-native-"));
+  console.log(out);
+  const club="92000000-0000-4000-8000-000000000001";
+  const ledger=()=>JSON.parse(sql(`SELECT jsonb_agg(to_jsonb(c) ORDER BY request_id)
+    FROM public.assistant_model_calls c WHERE club_id='${club}' AND business_day='${day}'`));
+  const report=page.getByRole("button",{name:"Xem chi phí AI"});
+  const scope=page.getByLabel("Phạm vi chi phí");
+  const details=page.getByText("Chi tiết theo model và mã yêu cầu",{exact:true});
+  const model=page.locator("summary").filter({hasText:"CSKH · fake"});
+  const group=model.locator("..");
+  async function read(expected,verified,actual,held,input,output){
+    await report.click();
+    await details.click();
+    await model.click();
+    await group.getByText("Đã xác minh token · "+verified+"/"+expected.length+" lượt",{exact:true}).waitFor();
+    await group.getByText("Tổng đã xác minh · "+input+" vào · "+output+" ra",{exact:true}).waitFor();
+    for(const label of ["Ngày "+day,"Từ đầu tháng đến "+day]){
+      const panel=page.getByText(label,{exact:true}).locator("..");
+      await panel.getByText("Đã đối soát · "+actual+" USD",{exact:true}).waitFor();
+      await panel.getByText("Đang giữ · "+held+" USD",{exact:true}).waitFor();
+    }
+    for(const row of expected){
+      const item=group.getByText(row.request_id,{exact:true}).locator("..");
+      const price="usd-nano-v1/"+row.prompt_nano+"/"+row.completion_nano;
+      await item.getByText("Bảng giá · "+price,{exact:true}).waitFor();
+      const text=row.actual===null?"Chưa xác minh số token":row.prompt_tokens+" token vào · "+row.completion_tokens+" token ra";
+      await item.getByText(text,{exact:true}).waitFor();
+      const line=(row.actual===null?"Đang giữ":"Đã tính")+" · 0,"+String(row.actual??row.reserved).padStart(6,"0")+" USD";
+      await item.getByText(line,{exact:true}).waitFor();
+    }
+  }
+  const original=ledger();
+  assert.equal(original.length,5);
+  await read(original,4,"0,000030","0,000070",18,6);
+  await scope.selectOption("concierge");
+  await page.getByText("CSKH · 0,000100 USD mỗi tháng",{exact:true}).waitFor();
+  // Late usage releases the last hold. A second tariff applies only to a new call.
+  const pending=original.find(row=>row.actual===null);
+  const fresh="93000000-0000-4000-8000-000000000089";
+  assert.equal(sql(`SELECT public.assistant_settle_model('${club}','${pending.request_id}',7,3,2);
+    SELECT public.assistant_reserve_model('${club}','concierge','fake','${fresh}',20,101,500);
+    SELECT public.assistant_settle_model('${club}','${fresh}',2,5,1);`).trim().split(/\s+/).join(""),"ttt");
+  const updated=ledger();
+  assert.equal(updated.length,6);
+  assert.deepEqual(updated.filter(r=>r.request_id!==fresh && r.request_id!==pending.request_id),
+    original.filter(r=>r.actual!==null));
+  await read(updated,6,"0,000039","0,000000",26,9);
+  await group.getByText("0,101 USD vào · 0,5 USD ra",{exact:true}).waitFor();
+  assert.equal(await group.getByText("1 USD vào · 2 USD ra",{exact:true}).count(),5);
+  assert.equal(await group.getByText("Chưa xác minh số token").count(),0);
+  for(const [width,height] of [[390,844],[820,1180],[1440,960]]){
+    await page.setViewportSize({width,height});
+    assert.equal(await group.evaluate(el=>el.scrollWidth>el.clientWidth+1 || el.getBoundingClientRect().right>innerWidth),false);
+    await group.screenshot({path:join(out,"meter-"+width+".png")});
+  }
+  changeActor();
+  await report.click();
+  await page.getByText(/Quyền xem báo cáo đã thay đổi/).waitFor();
+  assert.equal(await page.getByText(/usd-nano-v1|mỗi tháng|Từ đầu tháng|token vào/).count(),0);
+  for(const row of updated)assert.equal(await page.getByText(row.request_id).count(),0);
+  assert.deepEqual(calls,[["assistant_cost_report",200],["assistant_budget",200],
+    ["assistant_cost_report",200],["assistant_cost_report",403]]);
+  assert.deepEqual(ledger(),updated);
+  console.log("PASS Chromium 390/820/1440, Supabase JS, PostgREST, PG17: late usage, two tariffs, owner scope and denial");
+}
+
+async function checkBundles(page, root, evidence) {
+  await ownerStyles(page,root);
   const out = mkdtempSync(join(tmpdir(),"vp-owner-native-"));
   console.log(out);
   const region = page.getByRole("region",{name:"Hành trình kết hợp"});
@@ -40,10 +112,10 @@ async function checkBundles(page, root, evidence) {
   }
 }
 
-export async function tourBrowserTest({ root, sql, owner, other, bundles=false }) {
+export async function tourBrowserTest({ root, sql, owner, other, bundles=false, meterDay }) {
   const ops = bundles && process.env.VINPOKER_OPS_BROWSER === "1";
   const snapshot = bundles ? JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001' AND revision=4;")) : null;
-  const day = bundles ? snapshot.day : sql("SELECT current_date-8;").trim();
+  const day = meterDay ?? (bundles ? snapshot.day : sql("SELECT current_date-8;").trim());
   const app = await build({
     stdin: {
       resolveDir: root, loader: "tsx",
@@ -94,7 +166,10 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
       const url = new URL(req.url());
       if (url.origin !== "http://127.0.0.1:56484") return route.abort();
       if (req.isNavigationRequest()) return route.fulfill({ contentType: "text/html", body: '<div id="root"></div>' });
-      if (!/^\/rest\/v1\/rpc\/(assistant_work_report|assistant_owner_support|assistant_support_version|assistant_bot_fees|get_tour_revenue_buy_close_v1)$/.test(url.pathname)) {
+      if (meterDay) {
+        if(!/^\/rest\/v1\/rpc\/assistant_(cost_report|budget)$/.test(url.pathname) ||
+          req.method()!=="POST" || req.postDataJSON().p_cap!=null) return route.abort();
+      } else if (!/^\/rest\/v1\/rpc\/(assistant_work_report|assistant_owner_support|assistant_support_version|assistant_bot_fees|get_tour_revenue_buy_close_v1)$/.test(url.pathname)) {
         return route.abort();
       }
       // Only replace the local gateway prefix and fixture identity. Preserve the RPC body and response.
@@ -107,6 +182,10 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false }
     });
     await page.goto("http://127.0.0.1:56484/");
     await page.addScriptTag({ content: app.outputFiles[0].text });
+    if(meterDay){
+      await checkMeter(page,root,sql,day,()=>{actor=other;},calls);
+      return;
+    }
     await page.getByText("Xem báo cáo CSKH").click();
     if(bundles) {
       await checkBundles(page, root, snapshot.bundles);

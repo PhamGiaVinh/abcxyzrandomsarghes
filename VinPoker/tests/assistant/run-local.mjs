@@ -510,14 +510,15 @@ $$;`);
   } else if (process.argv[2] === "--schedule") {
     console.log(sql(String.raw`\i tests/assistant/owner.pg17.sql
 \i tests/assistant/schedule.pg17.sql`));
-  } else if (process.argv[2] === "--cost-http") {
+  } else if (["--cost-http","--cost-browser"].includes(process.argv[2])) {
+    const browser=process.argv[2]==="--cost-browser";
     console.log(sql(String.raw`\i tests/assistant/cost-http.pg17.sql`));
     const {httpFixture}=await import("./http-fixture.mjs");
-    await httpFixture({root,password,port,sql,cost:true});
+    await httpFixture({root,password,port,sql,cost:browser?"browser":true});
     // Roll back only inside this disposable fixture after all senders exit.
     const usageLedger = () => sql("SELECT jsonb_agg(to_jsonb(c) ORDER BY request_id) FROM public.assistant_model_calls c");
     const beforeRollback = usageLedger();
-    if (JSON.parse(beforeRollback)?.length !== 5) throw Error("missing model ledger");
+    if (JSON.parse(beforeRollback)?.length !== (browser?6:5)) throw Error("missing model ledger");
     sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000008_assistant_metered_usage.sql`);
     if (usageLedger() !== beforeRollback || sql(`
       SELECT has_function_privilege('authenticated','public.assistant_cost_report(uuid,date)','EXECUTE')

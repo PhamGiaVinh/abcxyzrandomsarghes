@@ -193,6 +193,11 @@ export async function httpFixture(
       if(result.status!==0) throw Error((result.stderr||"cost fixture failed").replaceAll(token,"[hidden]").replaceAll(player,"[hidden]"));
       if(sql("SELECT count(*),count(*) FILTER(WHERE actual=0),count(*) FILTER(WHERE actual=10),sum(actual),sum(reserved) FILTER(WHERE actual IS NULL) FROM public.assistant_model_calls").trim()!=="5|1|3|30|70")
         throw Error("unexpected cost ledger");
+      if(cost==="browser"){
+        const {tourBrowserTest}=await import("./tour-browser.mjs");
+        await tourBrowserTest({sql,root,meterDay:day,owner:player,
+          other:sign("authenticated","91000000-0000-4000-8000-000000000002")});
+      }
       console.log("PASS concurrent model reservations, replay, four shutdown stages, unknown usage and owner evidence via PostgREST");
       return;
     }
