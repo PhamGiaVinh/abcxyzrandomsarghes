@@ -61,7 +61,8 @@ CREATE FUNCTION public.is_club_owner(uuid,uuid) RETURNS boolean LANGUAGE sql AS 
  SELECT EXISTS(SELECT FROM public.clubs WHERE owner_id=$1 AND id=$2)
 $$;
 CREATE FUNCTION public.is_club_fnb(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
-ALTER TABLE public.fnb_orders ADD COLUMN paid_at timestamptz, ADD COLUMN shipped_at timestamptz, ADD COLUMN cancelled_at timestamptz, ADD COLUMN is_comp boolean DEFAULT false, ADD COLUMN paid_by uuid, ADD COLUMN cancelled_by uuid;
+ALTER TABLE public.fnb_orders ADD COLUMN paid_at timestamptz, ADD COLUMN shipped_at timestamptz, ADD COLUMN cancelled_at timestamptz, ADD COLUMN is_comp boolean DEFAULT false, ADD COLUMN paid_by uuid, ADD COLUMN cancelled_by uuid,
+ ADD COLUMN created_by uuid, ADD COLUMN created_at timestamptz, ADD COLUMN player_ref uuid;
 CREATE TABLE public.fnb_order_events(id uuid DEFAULT gen_random_uuid(),order_id uuid,club_id uuid,
  action text,old_status text,new_status text,actor uuid);
 -- Disposable stand-ins for the archived marketing schema and scheduler.

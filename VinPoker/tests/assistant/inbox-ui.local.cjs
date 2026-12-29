@@ -12,6 +12,7 @@ const messages=innerWidth===390?[]:[{direction:"customer",text:"Chào bạn, mì
 const query={select(){return this},in(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){ok({data:clubs,error:null})}};
 export const supabase={from:()=>query,rpc:async(name,args)=>{
  const ok=data=>({data,error:null});
+ if(name==="assistant_my_staff_food")return ok([{order:"55555555-1111-4111-8111-000000000001",created:"2026-12-28T09:00:00Z",linked:!!args.p_order}]);
  if(name==="assistant_my_sharing")return ok({ticket:ticket.id,shared:activity,activity,revision:activity?"2":"1"});
  if(name==="assistant_share_activity"&&args.p_ticket===ticket.id&&args.p_expected==="1"){activity=true;return ok(true)}
  if(name==="assistant_share_customer"&&args.p_share===false){activity=false;return ok(true)}
@@ -178,6 +179,13 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       await page.getByText(/Chia sẻ không thay đổi lựa chọn nhận tin/).waitFor();
       if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw Error("consent overflow");
       await page.screenshot({path:path.join(out,width+"-consent.png"),fullPage:true});
+      await page.getByText("Đơn F&B được nhân viên hỗ trợ").click();
+      await page.getByText("Tra đơn của tôi").click();
+      await page.getByText("Chọn đơn #55555555").click();
+      if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)) throw Error("food overflow");
+      await page.getByText("Đơn F&B được nhân viên hỗ trợ").locator("..").screenshot({path:path.join(out,width+"-credit.png")});
+      await page.getByText("Đúng, ghi nhận").click();
+      await page.getByText(/Đã ghi nhận nguồn hỗ trợ cho đơn/).waitFor();
       await grant.click();
       await page.getByText("Đang chia sẻ thêm hoạt động tại CLB.").waitFor();
       await page.getByRole("button",{name:"Dừng chia sẻ",exact:true}).click();

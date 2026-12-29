@@ -184,6 +184,8 @@ SET fixture.bot='isolated';
       console.log(sql(String.raw`\i tests/assistant/daily-gap.pg17.sql`));
       const { dailyRace } = await import("./daily-race.mjs");
       await dailyRace({ sql, env, port, password });
+      const { raceStaffFood } = await import("./staff-food-race.mjs");
+      await raceStaffFood({ sql, env, port, password });
     }
   } else if (["--private-stop-first","--private-authorize-first"].includes(process.argv[2])) {
     sql(String.raw`\set private_http 1

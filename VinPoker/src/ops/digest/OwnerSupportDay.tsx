@@ -407,6 +407,7 @@ const schema = z.object({
   cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
   foodSales: z.unknown().optional(),
+  assistedFoodSales: z.unknown().optional(),
   roomAllotment: z.unknown().optional(),
   roomNightsUsed: z.unknown().optional(),
   serviceUsage: z.unknown().optional(),
@@ -745,7 +746,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
           {report.food
             ? <FoodSummary food={report.food} />
             : <p>Chưa có dữ liệu gọi món</p>}
-          <FoodSales value={report.foodSales} />
+          <FoodSales value={report.foodSales} assisted={report.assistedFoodSales} />
           <EntryCheckins value={report.entryCheckins} start={report.start} end={report.endExclusive} zone={report.timezone} />
           <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
           {report.registrations

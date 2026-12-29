@@ -969,3 +969,21 @@ it.each(["valid", "missing", "empty", "late", "duplicate", "mismatch", "wrong ra
   } else if (mode === "missing") await screen.findByText("Quỹ phòng · Chưa có dữ liệu đối chiếu");
   else await screen.findByText(mode === "empty" ? /Quỹ phòng đã đặt · Không có quỹ/ : /Quỹ phòng.*Cần đối chiếu/);
 });
+
+it.each(["valid", "duplicate", "missing"])("requires separate assisted F&B receipts · %s", async mode => {
+  const source = { ...saleSource, order: mode === "duplicate" ? saleSource.order : crypto.randomUUID(),
+    payment: crypto.randomUUID(), cancel: crypto.randomUUID(), ticket: crypto.randomUUID(),
+    reply: mode === "missing" ? undefined : crypto.randomUUID() };
+  render(panel());
+  rpc.mockResolvedValueOnce({ data: { ...data, foodSales: saleReport,
+    assistedFoodSales: { ...saleReport, sources: [source] } } });
+  load();
+  if (mode === "valid") {
+    await screen.findByText("Phiếu hỗ trợ · " + source.ticket);
+    expect(screen.getByText("Phản hồi nhân viên · " + source.reply)).toBeTruthy();
+    expect(screen.getAllByText("Giảm trừ do hủy · 120.000 ₫")).toHaveLength(2);
+  } else if (mode === "duplicate") {
+    await screen.findByText(/chứng từ trùng giữa hai nguồn/);
+    expect(screen.queryByText(/Giảm trừ do hủy ·/)).toBeNull();
+  } else await screen.findByText("Chưa đối soát được doanh thu F&B có AI hỗ trợ.");
+});

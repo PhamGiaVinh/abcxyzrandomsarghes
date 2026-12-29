@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { TicketConsent } from "./CustomerSupport";
 import TelegramLink from "./TelegramLink";
 const mock = vi.hoisted(() => ({ rpc: vi.fn(), user: { id: "u" } }));
 vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: mock.user }) }));
@@ -148,4 +149,26 @@ it("requires a separate, revision-bound choice for the extended profile", async 
   expect(screen.queryByText("Đang chia sẻ thêm hoạt động tại CLB.")).toBeNull();
   expect(mock.rpc.mock.calls.some(([name])=>name==="assistant_marketing_choice")).toBe(false);
   vi.unstubAllEnvs();
+});
+
+it.each([true, false])("credits only the chosen order after explicit player confirmation · %s", async valid => {
+  mock.rpc.mockReset();
+  const order = "33333333-3333-4333-8333-333333333333";
+  const row = { order, created: "2026-12-01T12:00:00Z", linked: false };
+  for (const data of [{ ticket: token, shared: false }, [row], [{ ...row, order: valid ? order : token, linked: true }]]) {
+    mock.rpc.mockResolvedValueOnce({ data, error: null });
+  }
+  render(<TicketConsent club="a" binding={binding} />);
+  await click("Kiểm tra phiếu hỗ trợ");
+  fireEvent.click(screen.getByText("Đơn F&B được nhân viên hỗ trợ"));
+  await click("Tra đơn của tôi");
+  await click("Chọn đơn #33333333");
+  await click("Bỏ qua");
+  expect(mock.rpc).toHaveBeenCalledTimes(2);
+  await click("Chọn đơn #33333333");
+  await click("Đúng, ghi nhận");
+  expect(mock.rpc).toHaveBeenLastCalledWith("assistant_my_staff_food", {
+    p_club: "a", p_ticket: token, p_binding: binding, p_order: order,
+  });
+  await screen.findByText(valid ? /Đã ghi nhận nguồn hỗ trợ/ : /Chưa xác minh được kết quả/);
 });

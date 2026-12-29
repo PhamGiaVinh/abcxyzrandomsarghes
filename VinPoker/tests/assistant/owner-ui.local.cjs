@@ -57,6 +57,8 @@ return {data:{day:"2026-12-01",privateFollowup:[
     [{entry:ids[0],tour:ids[8],at:"2026-12-01T06:00:00+07:00"},{entry:ids[1],tour:ids[8],at:"2026-12-01T07:00:00+07:00"}],
     [{entry:ids[2],tour:ids[9],at:"2026-12-02T05:59:59+07:00"}]]},
   modelCosts:{currency:"USD",unit:"micros",links:{[ids[9]]:{caseId:ids[8],event:"882:5"}},calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
+  assistedFoodSales:{sales:130000,reversals:0,review:[],sources:[
+    {order:ids[6],ticket:ids[3],reply:ids[4],payment:ids[7],sale:true,cancel:null,amount:130000}]},
   roomAllotment:{capacity:3,reserved:1,matched:true,percent:33.3,slots:[
     {id:ids[12],capacity:3,reserved:1,orders:[ids[10]],start:"2026-12-01T18:00:00Z"}]},
   roomNightsUsed:[{proof:ids[11],order:ids[10],slot:ids[12],start:"2026-12-01T18:00:00Z"}],
@@ -250,6 +252,10 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await people.getByText("Dùng cả hai dịch vụ · 1").waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("service accounts overflow");
       await people.screenshot({path:path.join(out,"service-accounts-"+width+".png")});
+      const assisted = page.getByText("Doanh thu F&B từ đơn nhân viên tạo có AI hỗ trợ").locator("..");
+      await assisted.locator("summary").click();
+      await assisted.getByText(/Phiếu hỗ trợ · /).waitFor();
+      await assisted.screenshot({path:path.join(out,"staff-food-"+width+".png")});
       const inventory = page.getByText("Quỹ phòng đã đặt · 1/3 đêm (33,3%)");
       await inventory.click();
       await inventory.locator("..").screenshot({path:path.join(out,"allotment-"+width+".png")});
@@ -260,7 +266,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await nights.locator("..").screenshot({path:path.join(out,"night-proof-"+width+".png")});
       await page.getByText("Đơn đã sử dụng · 3").click();
       await page.getByText(/Lần đầu trong ngày · Đơn/).waitFor();
-      await page.getByText("Đơn đã đối soát · 1").click();
+      await page.getByText("Doanh thu F&B từ đơn bot tạo").locator("..").getByText("Đơn đã đối soát · 1").click();
       await page.getByText(/Giảm trừ do hủy · 120.000/).waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("sales overflow");
       await page.getByText(/Thời gian tiết kiệm ·/).click();

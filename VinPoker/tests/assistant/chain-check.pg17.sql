@@ -9,6 +9,8 @@ BEGIN
    ('assistant_claim_before_nights(uuid,bigint)','none'),
    ('assistant_snapshot_room_nights()','none'),
    ('assistant_snapshot_room_allotment()','none'),
+   ('assistant_snapshot_staff_food()','none'),
+   ('assistant_my_staff_food(uuid,uuid,uuid,uuid)','authenticated'),
    ('assistant_private_authorize(uuid,bigint,uuid,bigint,text)','service_role'),
    ('assistant_private_stop(uuid,uuid)','authenticated'),
    ('assistant_private_approve_reaction(uuid,uuid)','authenticated'),
@@ -124,3 +126,4 @@ BEGIN
 END $$;
 SELECT 'PASS three simulated ticks, daily snapshot, no cross-club access, one owner delivery claim';
 \endif
+\i tests/assistant/staff-food.pg17.sql

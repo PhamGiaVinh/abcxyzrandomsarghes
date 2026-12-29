@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 async function request(
-  op: "closed_transcripts" | "erase_transcript" | "case_followup" | "my_sharing" | "share_customer" | "share_activity" | "customer",
+  op: "my_staff_food" | "closed_transcripts" | "erase_transcript" | "case_followup" | "my_sharing" | "share_customer" | "share_activity" | "customer",
   args: Record<string, string | boolean>,
 ) {
   const { data, error } = await supabase.rpc(
@@ -78,6 +78,7 @@ export function TicketConsent(
               {!state.shared && <Button type="button" variant="outline" className="h-auto whitespace-normal"
                 disabled={busy} onClick={()=>check(true,true)}>Chia sẻ kèm hoạt động tại CLB</Button>}
             </div>}
+            <FoodCredit key={club + binding + state.ticket} club={club} binding={binding} ticket={state.ticket}/>
             <Followup key={state.ticket} club={club} binding={binding} ticket={state.ticket}/>
           </>
         )
@@ -87,6 +88,60 @@ export function TicketConsent(
       </Button>
     </section>
   );
+}
+
+const staffOrders = z.array(z.object({
+  order: z.string().uuid(), created: z.string().datetime({ offset: true }), linked: z.boolean(),
+})).max(30);
+
+function FoodCredit({ club, binding, ticket }: { club: string; binding: string; ticket: string }) {
+  const [orders, show] = useState<z.infer<typeof staffOrders>>();
+  const [selected, select] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, notify] = useState("");
+  const lock = useRef(false);
+  async function load(order?: string) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    notify("");
+    select("");
+    try {
+      const rows = staffOrders.parse(await request("my_staff_food", {
+        p_club: club, p_binding: binding, p_ticket: ticket, ...(order ? { p_order: order } : {}),
+      }));
+      if (order) {
+        if (rows.length !== 1 || rows[0].order !== order || !rows[0].linked) throw Error();
+        show(previous => previous?.map(row => row.order === order ? rows[0] : row));
+        notify("Đã ghi nhận nguồn hỗ trợ cho đơn #" + order.slice(0, 8) + ".");
+      } else show(rows);
+    } catch {
+      show(undefined);
+      notify("Chưa xác minh được kết quả. Kiểm tra lại phiếu và danh sách đơn.");
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
+  return <details className="space-y-2 rounded-lg border p-3">
+    <summary className="cursor-pointer font-medium">Đơn F&B được nhân viên hỗ trợ</summary>
+    <p>Chỉ xác nhận đơn bạn đã nhờ nhân viên tạo qua phiếu này. CLB lưu liên kết giữa đơn và phiếu
+      để báo cáo hiệu quả hỗ trợ của AI. Thao tác này không đặt món, thu tiền hoặc chia sẻ hồ sơ.</p>
+    <Button type="button" variant="outline" disabled={busy} onClick={() => void load()}>Tra đơn của tôi</Button>
+    {orders?.length === 0 && <p>Chưa có đơn phù hợp với phiếu này.</p>}
+    {orders?.length === 30 && <p>Hiển thị 30 đơn gần nhất.</p>}
+    {orders?.map(row => <div key={row.order} className="space-y-1 border-t pt-2">
+      <p>#{row.order.slice(0, 8)} · {new Date(row.created).toLocaleString("vi-VN")}</p>
+      {row.linked ? <p>Đã ghi nhận</p> : selected === row.order ? <>
+        <p className="break-all">Xác nhận nguồn hỗ trợ cho đơn {row.order}?</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy} onClick={() => void load(row.order)}>Đúng, ghi nhận</Button>
+          <Button type="button" variant="outline" onClick={() => select("")}>Bỏ qua</Button>
+        </div>
+      </> : <Button type="button" variant="outline" disabled={busy} onClick={() => select(row.order)}>Chọn đơn #{row.order.slice(0, 8)}</Button>}
+    </div>)}
+    {message && <p role="status">{message}</p>}
+  </details>;
 }
 
 const closedTickets = z.array(z.object({
