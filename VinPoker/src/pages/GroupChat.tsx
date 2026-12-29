@@ -90,6 +90,21 @@ const GroupChatScope = () => {
     !!user && user.id === group?.created_by,
     () => { setText(""); setForbidden(true); setMsgs([]); });
   const scrollRef = useRef<HTMLDivElement>(null);
+  const committed = useRef(msgs);
+  const reading = useRef<{row: HTMLElement; offset: number} | null>(null);
+  useLayoutEffect(() => {
+    committed.current = msgs;
+    const anchor = reading.current;
+    const area = scrollRef.current;
+    if (!area || !anchor || olderLoading) return;
+    reading.current = null;
+    if (area.contains(anchor.row)) {
+      // Ignore rows appended below the viewport during this same render.
+      const offset = anchor.row.getBoundingClientRect().top - area.getBoundingClientRect().top;
+      area.scrollTop += offset - anchor.offset;
+    }
+  }, [msgs, olderLoading]);
+
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -125,7 +140,7 @@ const GroupChatScope = () => {
   const isNearBottom = () => {
     const el = scrollRef.current;
     if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 8;
   };
 
   const loadProfiles = async (ids: string[], accepts = () => current.current) => {
@@ -239,7 +254,9 @@ const GroupChatScope = () => {
         if(!active)return;
         const m = payload.new as Msg;
         if (m.group_id !== groupId || m.deleted_at) return;
-        const follow = isNearBottom();
+        if (committed.current.some(row => row.id === m.id && !row._optimistic)) return;
+        const follow = isNearBottom() && !olderFlight.current;
+        const previousTop = scrollRef.current?.scrollTop;
         setMsgs((prev) => {
           const idx = prev.findIndex(x => x._optimistic && x.id === m.id);
           if (idx >= 0) {
@@ -250,8 +267,14 @@ const GroupChatScope = () => {
           if (prev.find((x) => x.id === m.id)) return prev;
           return [...prev, m];
         });
-        if (follow) scrollToBottom(false);
-        else if (m.sender_id !== user.id) setNewBelow(true);
+        if (follow) {
+          requestAnimationFrame(() => {
+            const area = scrollRef.current;
+            if (!active || !area) return;
+            if (area.scrollTop === previousTop) area.scrollTop = area.scrollHeight;
+            else if (!isNearBottom() && m.sender_id !== user.id) setNewBelow(true);
+          });
+        } else if (m.sender_id !== user.id) setNewBelow(true);
         await loadProfiles([m.sender_id], () => active);
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_group_messages", filter: `group_id=eq.${groupId}` }, (payload) => {
@@ -490,14 +513,16 @@ const GroupChatScope = () => {
       ||typeof m.created_at!=='string'||!Number.isFinite(Date.parse(m.created_at))))throw error??new Error('older_messages_unavailable');
     const older = (data as Msg[]).slice().reverse();
     if (older.length === 0) { setHasMore(false); return; }
-    const anchor = (el?.scrollHeight ?? 0) - (el?.scrollTop ?? 0);
+    if (el) {
+      // Capture at commit time, not when the request started. The reader can
+      // scroll or jump to another result while a slow page is in flight.
+      const top = el.getBoundingClientRect().top;
+      const rows = el.querySelectorAll<HTMLElement>("[data-find-id]");
+      const row = Array.from(rows).find(node => node.getBoundingClientRect().bottom > top);
+      reading.current = row ? { row, offset: row.getBoundingClientRect().top - top } : null;
+    }
     setMsgs((prev) => [...older.filter(m=>!prev.some(existing=>existing.id===m.id)), ...prev]);
     void loadProfiles(Array.from(new Set(older.map((x) => x.sender_id))));
-    if(!current.current)return;
-    requestAnimationFrame(() => {
-      if(!current.current)return;
-      if (el) el.scrollTop = el.scrollHeight - anchor;
-    });
     if (older.length < PAGE) setHasMore(false);
     }catch{if(current.current)setOlderError(true);}
     finally{olderFlight.current=false;if(current.current)setOlderLoading(false);}
@@ -597,10 +622,16 @@ const GroupChatScope = () => {
       {pin.banner}
       {/* Messages */}
       <div data-thread-history ref={scrollRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2 [overflow-anchor:none]">
-        {olderLoading&&<p role="status" className="text-xs text-muted-foreground">Đang tải tin nhắn cũ…</p>}
+        {hasMore && !busy && !olderError && <div className="flex justify-center">
+          <Button type="button" variant="ghost" disabled={olderLoading} aria-busy={olderLoading}
+            className="min-h-11 h-auto whitespace-normal text-sm" onClick={()=>void loadOlder()}>
+            {olderLoading && <Loader2 aria-hidden className="mr-2 size-4 motion-safe:animate-spin" />}
+            {t(olderLoading ? "groupPaging.loading" : "directChat.older")}
+          </Button>
+        </div>}
         {olderError&&<div role="alert" className="text-sm space-y-1">
-          <p>Chưa tải được tin nhắn cũ. Nội dung hiện tại vẫn được giữ.</p>
-          <Button variant="outline" size="sm" onClick={()=>void loadOlder()} disabled={olderLoading}>Thử tải tin nhắn cũ</Button>
+          <p>{t("groupPaging.error")}</p>
+          <Button variant="outline" className="min-h-11 h-auto whitespace-normal" onClick={()=>void loadOlder()} disabled={olderLoading}>{t("directChat.retryOlder")}</Button>
         </div>}
         {busy ? (
           <div className="space-y-3">
@@ -658,7 +689,7 @@ const GroupChatScope = () => {
         )}
         <div ref={end} className="h-px" aria-hidden="true" />
       </div>
-      {newBelow && <Button className="mx-auto rounded-full" onClick={() => scrollToBottom(false)}>
+      {newBelow && <Button className="mx-auto min-h-11 h-auto whitespace-normal rounded-full" onClick={() => scrollToBottom(false)}>
         {t("directChat.newMessages")}
       </Button>}
 

@@ -1828,6 +1828,10 @@
     "attachment": "附件",
     "changed": "操作未确认。请先检查记录再重试。"
   },
+  "groupPaging": {
+    "loading": "正在加载更早的消息…",
+    "error": "无法加载更早的消息。现有消息已保留。"
+  },
   "groupChat": {
     "list": {
       "create": "创建群组",

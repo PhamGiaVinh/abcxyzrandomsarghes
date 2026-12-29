@@ -1988,6 +1988,10 @@
     "attachment": "Attachment",
     "changed": "Action unconfirmed. Check history before retrying."
   },
+  "groupPaging": {
+    "loading": "Loading earlier messages…",
+    "error": "Could not load earlier messages. Current messages are still available."
+  },
   "groupChat": {
     "list": {
       "create": "Create group",

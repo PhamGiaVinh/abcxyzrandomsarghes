@@ -1988,6 +1988,10 @@
     "attachment": "Tệp đính kèm",
     "changed": "Chưa xác nhận thao tác. Kiểm tra lịch sử trước khi thử lại."
   },
+  "groupPaging": {
+    "loading": "Đang tải tin nhắn cũ…",
+    "error": "Chưa tải được tin cũ. Các tin hiện tại vẫn được giữ."
+  },
   "groupChat": {
     "list": {
       "create": "Tạo nhóm",

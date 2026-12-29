@@ -2,7 +2,7 @@ import { FEATURES } from "@/lib/featureFlags";
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({actor:'a',group:'g-a',session:{access_token:'session-a'},users:{a:{id:'a'},b:{id:'b'}} as Record<string,{id:string}>,read:vi.fn(),write:vi.fn(),rpc:vi.fn(),upload:vi.fn(),nav:vi.fn(),error:vi.fn()}));
+const h=vi.hoisted(()=>({actor:'a',group:'g-a',insert:vi.fn(),session:{access_token:'session-a'},users:{a:{id:'a'},b:{id:'b'}} as Record<string,{id:string}>,read:vi.fn(),write:vi.fn(),rpc:vi.fn(),upload:vi.fn(),nav:vi.fn(),error:vi.fn()}));
 vi.mock('react-router-dom',async()=>({...await vi.importActual<typeof import('react-router-dom')>('react-router-dom'),useParams:()=>({groupId:h.group}),useNavigate:()=>h.nav}));
 const t=(key:string)=>key;
 vi.mock('react-i18next',()=>({useTranslation:()=>({t,i18n:{language:'vi'}})}));
@@ -20,7 +20,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
   update:(value:unknown)=>{values=value;action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
   single:()=>h.write(table,action,filters,values),maybeSingle:()=>h.read(table,filters),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
- };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:()=>c,subscribe:()=>c,send:vi.fn()};return c;},removeChannel:vi.fn(),
+ };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:(_:string,filter:{table?:string;event:string},cb:()=>void)=>{if(filter.table==='chat_group_messages'&&filter.event==='INSERT')h.insert.mockImplementation(cb);return c;},subscribe:()=>c,send:vi.fn()};return c;},removeChannel:vi.fn(),
 }}));
 import GroupChat from './GroupChat';
 const view=()=> <MemoryRouter><GroupChat/></MemoryRouter>;
@@ -71,6 +71,42 @@ describe('GroupChat scoped reads',()=>{
   expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeTruthy();
  });
  const page=()=>Array.from({length:50},(_,n)=>({id:`81100000-0000-4000-8000-${String(n+1).padStart(12,'0')}`,group_id:'g-a',sender_id:'peer',content:`CURRENT PAGE ${n}`,created_at:new Date(Date.UTC(2026,9,18,0,0,n)).toISOString()}));
+ it('keeps the visible row when history and a new message arrive together', async () => {
+  const normal=h.read.getMockImplementation()!,older=deferred();
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
+  render(view());
+  const row=(await screen.findByText('CURRENT PAGE 49')).closest<HTMLElement>('[data-find-id]')!;
+  const area=row.closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{
+    clientHeight:{get:()=>450},
+    scrollHeight:{get:()=>2000+(screen.queryByText('EARLIER')?80:0)+(screen.queryByText('INCOMING')?120:0)},
+  });
+  row.getBoundingClientRect=()=>({top:70-area.scrollTop+(screen.queryByText('EARLIER')?80:0),bottom:120-area.scrollTop+(screen.queryByText('EARLIER')?80:0)} as DOMRect);
+  area.scrollTop=65;
+  fireEvent.scroll(area);
+  await waitFor(()=>expect(h.read.mock.calls.some(([table,filters])=>table==='chat_group_messages'&&filters.before_created_at)).toBe(true));
+  await act(async()=>{
+    older.resolve({data:[{...page()[0],id:'older',content:'EARLIER'}],error:null});
+    await h.insert({new:{...page()[0],id:'incoming',content:'INCOMING'}});
+  });
+  await screen.findByText('EARLIER');
+  expect(screen.getByText('INCOMING')).toBeVisible();
+  expect(screen.getByText('directChat.newMessages')).toBeVisible();
+  await act(async()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
+  expect(row.getBoundingClientRect().top).toBe(5);
+ });
+ it('does not raise a new message prompt on a duplicate event while reading history', async () => {
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:page(),error:null}:normal(table,filters));
+  render(view());
+  const area=(await screen.findByText('CURRENT PAGE 1')).closest<HTMLElement>('[data-thread-history]')!;
+  Object.defineProperties(area,{clientHeight:{value:400},scrollHeight:{value:1800}});
+  area.scrollTop=500;
+  await act(async()=>{await h.insert({new:page()[0]});});
+  expect(screen.queryByText('directChat.newMessages')).toBeNull();
+  expect(screen.getAllByText('CURRENT PAGE 0')).toHaveLength(1);
+  expect(area.scrollTop).toBe(500);
+ });
  it('loads every same-timestamp message across a page boundary with stable ID ordering',async()=>{
   const normal=h.read.getMockImplementation()!,stamp='2026-10-18T00:00:00.123456+00:00';
   const rows=Array.from({length:55},(_,n)=>({...page()[0],id:`81100000-0000-4000-8000-${String(55-n).padStart(12,'0')}`,created_at:stamp,content:`TIED MESSAGE ${55-n}`}));
@@ -93,7 +129,7 @@ describe('GroupChat scoped reads',()=>{
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:rows,error:null}:normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');
   fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
-  await screen.findByRole('button',{name:'Thử tải tin nhắn cũ'});
+  await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(h.read.mock.calls.filter(([table])=>table==='chat_group_messages')).toHaveLength(1);
  });
  it('coalesces overlapping older-page reads and preserves current messages',async()=>{
@@ -130,7 +166,7 @@ describe('GroupChat scoped reads',()=>{
    ?++attempts===1?{data:null,error:{message:'503'}}:{data:[{...page()[0],id:'older',content:'RECOVERED OLDER'}],error:null}
    :{data:page(),error:null}):normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
-  const retry=await screen.findByRole('button',{name:'Thử tải tin nhắn cũ'});
+  const retry=await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();fireEvent.click(retry);
   await screen.findByText('RECOVERED OLDER');expect(attempts).toBe(2);
  });
@@ -150,7 +186,7 @@ describe('GroupChat scoped reads',()=>{
    ?mode==='throw'?Promise.reject(new TypeError('read failed')):{data:mode==='null'?null:[{...page()[0],group_id:'g-foreign',content:'FOREIGN MESSAGE'}],error:null}
    :{data:page(),error:null}):normal(table,filters));
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);
-  await screen.findByRole('button',{name:'Thử tải tin nhắn cũ'});
+  await screen.findByRole('button',{name:'directChat.retryOlder'});
   expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();expect(screen.queryByText('FOREIGN MESSAGE')).toBeNull();
  });
  it('bounds a hung older read without accepting its late response or duplicating reads',async()=>{
@@ -160,7 +196,7 @@ describe('GroupChat scoped reads',()=>{
   const mounted=render(view());await screen.findByText('CURRENT PAGE 0');vi.useFakeTimers();
   act(()=>{fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);});
   await act(async()=>{await vi.advanceTimersByTimeAsync(20001);});
-  expect(screen.getByRole('button',{name:'Thử tải tin nhắn cũ'})).toBeTruthy();expect(attempts).toBe(1);
+  expect(screen.getByRole('button',{name:'directChat.retryOlder'})).toBeTruthy();expect(attempts).toBe(1);
   fireEvent.scroll(mounted.container.querySelector('.overflow-y-auto')!);expect(attempts).toBe(1);
   await act(async()=>older.resolve({data:[{...page()[0],id:'late',content:'LATE TIMED OUT PAGE'}],error:null}));
   expect(screen.queryByText('LATE TIMED OUT PAGE')).toBeNull();expect(screen.getByText('CURRENT PAGE 0')).toBeTruthy();
