@@ -1,3 +1,5 @@
+import {TaskWorkspace} from './ClubTasks';
+import {FEATURES} from '@/lib/featureFlags';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
@@ -189,6 +191,7 @@ function ClubQueue({club}:{club:string}){
         {older&&<Button disabled={busy} variant="ghost" onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
         {messages.map(m=><p key={m.id} className={'w-fit max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 '+(m.guest?'bg-card':'ml-auto bg-primary text-primary-foreground')}>{m.body??t('bookingSupport.attachment')}</p>)}
       </div>
+      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
       {item.mine&&['working','waiting'].includes(item.state)&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();if(body.trim())void mutate('reply')}}>
         <textarea className="min-w-0 flex-1 rounded-xl border bg-background p-2 text-base" maxLength={2000} disabled={busy} value={body} onChange={e=>setBody(e.target.value)} aria-label={t('bookingSupport.reply')} placeholder={t('bookingSupport.reply')}/>

@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  clubTasks: false, // Pending 4834 and owner approval
   bookingSupport: false, // 20270129004833 and owner-approved pilot required
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
