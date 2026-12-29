@@ -31,9 +31,9 @@ export const LanguageSwitcher = ({ variant = "compact" }: Props) => {
 
   return (
     <Select value={current} onValueChange={change}>
-      <SelectTrigger className={variant === "compact" ? "h-9 w-[96px] text-xs" : "h-10 w-full"}>
+      <SelectTrigger className={variant === "compact" ? "h-10 w-[74px] px-1.5 text-xs sm:w-[96px] sm:px-3" : "h-10 w-full"}>
         <div className="flex items-center gap-1">
-          <Globe className="w-3.5 h-3.5" />
+          <Globe className="hidden sm:block w-3.5 h-3.5" />
           <SelectValue />
         </div>
       </SelectTrigger>

@@ -27,7 +27,7 @@ import { LogoFanButton } from "@/components/LogoFanButton";
 import { RegisteredBadge } from "@/components/RegisteredBadge";
 import { FEATURES } from "@/lib/featureFlags";
 import { canShowOwnerDailyDigestMenu } from "@/ops/digest/ownerDailyDigestMenuGate";
-import appLogo from "@/assets/app-logo.png";
+import appLogo from "@/components/tracker/lotus/lotus/seal.webp";
 
 const tabsData = [
   { to: "/", labelKey: "schedule", icon: Calendar, end: true, label: "Lịch giải" },
@@ -102,13 +102,10 @@ export const Layout = () => {
   return (
     <div
       data-viewer-shell={isViewerFocusRoute ? "rpt" : undefined}
-      className={cn(
-        "min-h-screen flex flex-col overflow-x-hidden",
-        isViewerFocusRoute && "bg-[radial-gradient(circle_at_12%_-8%,hsl(var(--viewer-neon)_/_0.12),transparent_34%),radial-gradient(circle_at_88%_22%,hsl(var(--poker-felt)_/_0.1),transparent_31%),linear-gradient(180deg,hsl(var(--background)),hsl(var(--card)_/_0.45))]",
-      )}
+      className="vb-shell min-h-screen flex flex-col overflow-x-hidden"
     >
       {!isViewerFocusRoute && (
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/85 border-b border-border/60 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <header className="vb-topbar sticky top-0 z-40 backdrop-blur-xl bg-background/85 border-b border-border/60 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="mx-auto max-w-[1400px] flex flex-wrap xl:flex-nowrap items-center justify-between gap-2 xl:gap-4 px-3 md:px-6 min-h-16 py-2">
           <div className="flex items-center gap-1.5 shrink-0">
             {/* Mobile "☰" secondary-nav menu — holds routes without a bottom-nav slot.
@@ -173,8 +170,8 @@ export const Layout = () => {
             </DropdownMenu>
 
             <NavLink to="/" className="flex items-center gap-2 shrink-0">
-              <img src={appLogo} alt={t("layout.logoAlt")} className="w-9 h-9 rounded-lg object-cover" />
-              <div className="hidden sm:block font-display font-black tracking-[0.18em] text-primary text-lg leading-none">
+              <img src={appLogo} alt={t("layout.logoAlt")} className="w-9 h-9 object-contain" />
+              <div className="hidden min-[460px]:block text-xl font-bold tracking-tight text-foreground leading-none">
                 VBacker
               </div>
             </NavLink>
@@ -188,9 +185,9 @@ export const Layout = () => {
                 end={m.end}
                 className={({ isActive }) =>
                   cn(
-                    "text-xs font-bold tracking-[0.1em] uppercase rounded-full px-2.5 py-1.5 whitespace-nowrap transition-colors",
+                    "text-[13px] font-semibold rounded-lg px-2.5 py-2 whitespace-nowrap transition-colors",
                     isActive
-                      ? "text-primary bg-primary/10 shadow-[0_0_10px_hsl(var(--primary)/0.2)]"
+                      ? "vb-selected"
                       : "text-muted-foreground hover:text-foreground hover:bg-card/60"
                   )
                 }
@@ -206,9 +203,9 @@ export const Layout = () => {
                 to="/poker"
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.1em] uppercase rounded-full px-2.5 py-1.5 whitespace-nowrap transition-colors",
+                    "inline-flex items-center gap-1.5 text-[13px] font-semibold rounded-lg px-2.5 py-2 whitespace-nowrap transition-colors",
                     isActive
-                      ? "text-primary bg-primary/10 shadow-[0_0_10px_hsl(var(--primary)/0.2)]"
+                      ? "vb-selected"
                       : "text-primary/90 hover:text-primary hover:bg-primary/10"
                   )
                 }
@@ -219,7 +216,7 @@ export const Layout = () => {
             )}
           </nav>
 
-          <div className="flex max-w-full flex-wrap items-center justify-end gap-2 md:max-w-[72%] xl:max-w-[55%]">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2 md:max-w-[72%] xl:max-w-[55%]">
             <LanguageSwitcher />
             {user && <NotificationBell />}
             {user && (
@@ -255,7 +252,7 @@ export const Layout = () => {
                     aria-label={t("layout.operations")}
                   >
                     <Wallet className="w-[18px] h-[18px] md:w-4 md:h-4 shrink-0" />
-                    <span className="hidden min-[400px]:inline">{t("layout.operationsShort")}</span>
+                    <span className="hidden min-[520px]:inline">{t("layout.operationsShort")}</span>
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-52 overflow-y-auto overscroll-contain">
@@ -413,7 +410,7 @@ export const Layout = () => {
             ) : (
               <Button
                 onClick={() => nav("/auth")}
-                className="gradient-neon text-primary-foreground border-0 font-bold tracking-wider rounded-full px-5 h-9 shadow-neon hover:opacity-90"
+                className="gradient-neon text-primary-foreground border-0 font-semibold rounded-lg px-2.5 sm:px-5 h-10 hover:opacity-90"
               >
                 {t("nav.login")}
               </Button>
@@ -443,7 +440,7 @@ export const Layout = () => {
       {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
 
       {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
-      <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+      <nav className="vb-dock fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {!isInlineRegistrationRoute && <RegisteredBadge />}
         <div className="mx-auto grid h-[68px] max-w-3xl grid-cols-5 items-stretch">
           {mobileTabsData.slice(0, 2).map((tab) => (
@@ -453,15 +450,15 @@ export const Layout = () => {
               end={tab.end}
               className={({ isActive }) =>
                 cn(
-                  "flex flex-col items-center justify-center gap-0.5 text-[10px] transition-colors",
+                  "flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors",
                   isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <span className={cn("flex items-center justify-center w-12 h-7 rounded-full transition-colors", isActive && "bg-primary/15")}>
-                    <tab.icon className={cn("w-5 h-5", isActive && "drop-shadow-[0_0_6px_hsl(var(--primary)/0.7)]")} />
+                  <span className={cn("flex items-center justify-center w-12 h-7 rounded-lg transition-colors", isActive && "vb-selected")}>
+                    <tab.icon className="w-5 h-5" />
                   </span>
                   <span className="font-medium leading-tight text-center px-0.5 line-clamp-2">{MOBILE_NAV_LABEL_KEY[tab.to] ? t(MOBILE_NAV_LABEL_KEY[tab.to]) : t(`nav.${tab.labelKey}`, tab.label)}</span>
                 </>
@@ -482,15 +479,15 @@ export const Layout = () => {
               end={tab.end}
               className={({ isActive }) =>
                 cn(
-                  "flex flex-col items-center justify-center gap-0.5 text-[10px] transition-colors",
+                  "flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors",
                   isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <span className={cn("flex items-center justify-center w-12 h-7 rounded-full transition-colors", isActive && "bg-primary/15")}>
-                    <tab.icon className={cn("w-5 h-5", isActive && "drop-shadow-[0_0_6px_hsl(var(--primary)/0.7)]")} />
+                  <span className={cn("flex items-center justify-center w-12 h-7 rounded-lg transition-colors", isActive && "vb-selected")}>
+                    <tab.icon className="w-5 h-5" />
                   </span>
                   <span className="font-medium leading-tight text-center px-0.5 line-clamp-2">{MOBILE_NAV_LABEL_KEY[tab.to] ? t(MOBILE_NAV_LABEL_KEY[tab.to]) : t(`nav.${tab.labelKey}`, tab.label)}</span>
                 </>

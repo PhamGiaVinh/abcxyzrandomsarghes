@@ -1,3 +1,4 @@
+import { MetricValue } from "@/components/ui/MetricValue";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -203,7 +204,7 @@ function MetricCard({ icon: Icon, label, value }: { icon: React.ComponentType<{ 
         <Icon className="w-3.5 h-3.5 text-primary" />
         {label}
       </div>
-      <div className="mt-1 text-lg font-bold tabular-nums text-foreground">{value}</div>
+      <div className="mt-1 text-lg font-bold tabular-nums text-foreground"><MetricValue value={value} /></div>
     </Card>
   );
 }

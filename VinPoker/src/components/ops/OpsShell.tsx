@@ -21,16 +21,16 @@ export default function OpsShell() {
     : "Chưa chọn CLB";
 
   return (
-    <div className="ops-root flex min-h-[100dvh] flex-col bg-[#030604] text-[#f2ece6]">
-      <header className="sticky top-0 z-40 border-b border-white/8 bg-[#030604]/92 px-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <div className="ops-root flex min-h-[100dvh] flex-col bg-[#160508] text-[#f2ece6]">
+      <header className="sticky top-0 z-40 border-b border-white/8 bg-[#480811]/95 px-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="mx-auto flex min-h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#91a49b]">
-              <span className="truncate text-[#d6e4dc]">{clubName}</span>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#d8bfb0]">
+              <span className="truncate text-[#fff2dc]">{clubName}</span>
               <span aria-hidden>→</span>
               <span className="truncate">{module?.title ?? "Ops"}</span>
               <span aria-hidden>→</span>
-              <span className="truncate text-emerald-300">Công việc</span>
+              <span className="truncate text-[#f5c570]">Công việc</span>
             </div>
             <div className="mt-1 flex items-center gap-2">
               <span className="text-sm font-semibold tracking-wide text-white">VINPOKER OPS</span>
@@ -45,7 +45,7 @@ export default function OpsShell() {
             <button
               type="button"
               onClick={() => navigate("/ops/select-module")}
-              className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-[#d8e4de] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c570]"
             >
               <Layers3 className="h-4 w-4" />
               <span className="hidden sm:inline">Đổi không gian</span>
@@ -54,7 +54,7 @@ export default function OpsShell() {
             <button
               type="button"
               onClick={() => navigate("/ops/account")}
-              className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#d8e4de] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-[#fff2dc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5c570]"
               aria-label="Tài khoản Ops"
             >
               <UserRound className="h-5 w-5" />

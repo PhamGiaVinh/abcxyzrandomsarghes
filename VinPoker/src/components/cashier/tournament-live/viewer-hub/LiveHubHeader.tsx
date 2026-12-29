@@ -57,8 +57,7 @@ export function LiveHubHeader({ title, clubName, clubId, subtitle, liveTableCoun
 
   if (rpt) {
     return (
-      <section className="live-event-header relative overflow-hidden rounded-[22px] border border-[hsl(var(--viewer-neon)_/_0.28)] bg-card/70 px-4 pb-4 pt-3.5 shadow-[0_24px_70px_hsl(var(--background)_/_0.42)] sm:px-5 sm:pb-5 sm:pt-4">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_0%,hsl(var(--viewer-neon)_/_0.16),transparent_40%),radial-gradient(circle_at_92%_120%,hsl(var(--poker-felt)_/_0.12),transparent_45%)]" />
+      <section className="live-event-header vb-masthead vb-work">
         <div className="relative grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -98,7 +97,7 @@ export function LiveHubHeader({ title, clubName, clubId, subtitle, liveTableCoun
                 {chips.map((chip) => (
                   <span key={chip.label} className="min-w-[78px] rounded-xl border border-border/60 bg-background/35 px-2.5 py-2 backdrop-blur-sm">
                     <span className="block text-[9px] font-bold uppercase tracking-[0.15em] text-muted-foreground">{chip.label}</span>
-                    <span className="tracker-num mt-0.5 block text-sm font-bold text-foreground">{chip.value}</span>
+                    <span className="tracker-num mt-0.5 block text-base font-bold text-success">{chip.value}</span>
                   </span>
                 ))}
               </div>
