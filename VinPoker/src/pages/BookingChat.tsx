@@ -1,3 +1,4 @@
+import { bookingImageMatches } from "@/lib/bookingMedia";
 import {threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
@@ -387,7 +388,7 @@ const ScopedBookingChat = () => {
   }
 
   async function publish(content: string, kind: "image" | "text") {
-    if (!user || !chat) return;
+    if (!user || !chat || (kind === "image" && !FEATURES.bookingPrivateUploads)) return;
     const contentHash = await directTextHash(content);
     if (!mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status === "closed") return;
     const saved = readDirectTextIntent(sessionStorage, user.id, chat.id, "booking");
@@ -430,7 +431,7 @@ const ScopedBookingChat = () => {
         setMissing(false);
         reply.clear();
         if (fileRef.current) fileRef.current.value = "";
-      } else if (missing && pending.kind === "image" && pending.attachment) {
+      } else if (FEATURES.bookingPrivateUploads && missing && pending.kind === "image" && pending.attachment) {
         await publish(pending.attachment, "image");
       }
     } catch {
@@ -462,19 +463,19 @@ const ScopedBookingChat = () => {
   };
 
   const handleImageUpload = async (raw: File) => {
-    if (!chat || !user||chat.status==='closed'||!mounted.current||messageFlight.current) return;
+    if (!FEATURES.bookingPrivateUploads || !chat || !user||chat.status==='closed'||!mounted.current||messageFlight.current) return;
     if (pending || journalError) return;
     if (!raw.type.startsWith("image/")) { toast.error(t("bookingChat.imagesOnly")); return; }
     if (raw.size > 10 * 1024 * 1024) { toast.error(t("bookingChat.max10")); return; }
     messageFlight.current=true;setUploading(true);setMessageError(null);
     try{
       const file = await compressImage(raw, { maxEdge: 1600, quality: 0.8 });
-      if(!mounted.current||chatRef.current?.status==='closed')return;
+      if(!FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
       if(!["image/jpeg","image/png"].includes(file.type)) { toast.error(t("supportImage.format")); return; }
       const ext = file.type === "image/png" ? "png" : "jpg";
       const path = `${user.id}/booking/${chat.id}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
-      if(!mounted.current||chatRef.current?.status==='closed')return;
+      if(!FEATURES.bookingPrivateUploads || !mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status==="closed") return;
       if(upErr)throw upErr;
       if (recovery) return await publish(privateChatAttachmentReference(path), "image");
       const { error: msgErr } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
@@ -646,7 +647,9 @@ const ScopedBookingChat = () => {
                 {!mine && <div className={`text-[10px] mb-0.5 ${isBot ? "text-primary font-medium" : "opacity-70"}`}>{name}</div>}
                 {reply.quote(m)}
                 {m.kind === "image" ? (
-                  <PrivateChatAttachment reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
+                  bookingImageMatches(m.content, m.sender_id, chat.id) ?
+                    <PrivateChatAttachment reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
+                    : <span className="text-xs">{t("bookingChat.unverifiedImage")}</span>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
@@ -671,7 +674,7 @@ const ScopedBookingChat = () => {
           <p>{t(missing ? pending.kind ? "bookingRetry.imageMissing" : "bookingRetry.missing" : "bookingRetry.wait")}</p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void resolvePending("check")}>{t("bookingRetry.check")}</Button>
-            {missing && pending.kind && chat.status !== "closed" &&
+            {FEATURES.bookingPrivateUploads && missing && pending.kind && chat.status !== "closed" &&
               <Button onClick={() => void resolvePending("image")}>{t("bookingRetry.image")}</Button>}
             {missing && <Button variant="ghost" onClick={() => void resolvePending("discard")}>{t("bookingRetry.discard")}</Button>}
           </div>
@@ -679,6 +682,7 @@ const ScopedBookingChat = () => {
       )}
       {messageError&&<p role="alert" className="text-sm mt-2">{t(messageError)}</p>}
       <div className="flex shrink-0 items-center gap-2 py-2">
+        {FEATURES.bookingPrivateUploads && <>
         <input
           ref={fileRef}
           type="file"
@@ -695,6 +699,7 @@ const ScopedBookingChat = () => {
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
+        </>}
         <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
           disabled={locked || chat?.status === "closed" || sending ||uploading} />

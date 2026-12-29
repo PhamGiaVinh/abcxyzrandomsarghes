@@ -1564,6 +1564,7 @@
     "syncPaid": "Đồng bộ đăng ký đã trả",
     "confirmPay": "Xác nhận thanh toán & Lệ phí tập huấn",
     "reject": "Từ chối",
+    "unverifiedImage": "Chưa xác minh được nguồn ảnh này.",
     "photoTip": "Gửi / chụp ảnh",
     "conversationClosed": "Cuộc trò chuyện đã đóng",
     "typeMsg": "Nhập tin nhắn...",

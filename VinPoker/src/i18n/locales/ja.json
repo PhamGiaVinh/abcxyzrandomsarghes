@@ -1417,6 +1417,7 @@
     "syncPaid": "支払い済みの登録を同期",
     "confirmPay": "支払いを確認し、トレーニング料金",
     "reject": "拒否",
+    "unverifiedImage": "画像の提供元を確認できませんでした。",
     "photoTip": "写真を送信/撮影",
     "conversationClosed": "会話が閉じました",
     "typeMsg": "メッセージを入力...",
