@@ -1,7 +1,8 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({id:'a',actor:'actor',dynamic:false,read:vi.fn(),rpc:vi.fn(),signals:[] as AbortSignal[],events:[] as Array<()=>void>,tables:[] as string[]}));
+const h=vi.hoisted(()=>({id:'a',actor:'actor',dynamic:false,receipt:vi.fn(),read:vi.fn(),rpc:vi.fn(),signals:[] as AbortSignal[],events:[] as Array<()=>void>,tables:[] as string[]}));
+vi.mock('@/components/tournament/seat/buyinReceipt',()=>({fetchBuyinReceipt:h.receipt}));
 vi.mock('react-router-dom',()=>({useParams:()=>({id:h.id}),useNavigate:()=>vi.fn(),useSearchParams:()=>[new URLSearchParams()],Link:({children}:{children:React.ReactNode})=><span>{children}</span>}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string,values?:{n:number}|string)=>typeof values==='string'?values:key==='tournamentDetail.registrationCount'?`Registrations ${values?.n}`:key})}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.actor?{id:h.actor}:null})}));
@@ -16,7 +17,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc:(...args:unknown[])
  abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},then:(resolve:(v:unknown)=>unknown,reject?:(v:unknown)=>unknown)=>Promise.resolve(h.read(table,filters)).then(resolve,reject)};return q;
 },channel:()=>{const channel={on:(_event:unknown,filter:{table:string},callback:()=>void)=>{h.tables.push(filter.table);h.events.push(callback);return channel;},subscribe:()=>channel};return channel;},removeChannel:vi.fn()}}));
 import TournamentDetail from './TournamentDetail';
-beforeEach(()=>{h.id='a';h.actor='actor';h.dynamic=false;h.signals=[];h.events=[];h.tables=[];h.rpc.mockReset().mockImplementation(async()=>({data:{ok:true,tournament_id:h.id,registration_count:8,source:'canonical_registration_v1'},error:null}));h.read.mockReset().mockImplementation(async(table:string,filters:Record<string,unknown>)=>({data:table==='tournaments'?{id:filters.id,name:`Tour ${filters.id}`,status:'upcoming',buy_in:100000,starting_stack:20000,start_time:'2026-10-21T10:00:00+07:00'}:null,count:0,error:null}));});
+beforeEach(()=>{h.receipt.mockReset().mockResolvedValue(queued);h.id='a';h.actor='actor';h.dynamic=false;h.signals=[];h.events=[];h.tables=[];h.rpc.mockReset().mockImplementation(async()=>({data:{ok:true,tournament_id:h.id,registration_count:8,source:'canonical_registration_v1'},error:null}));h.read.mockReset().mockImplementation(async(table:string,filters:Record<string,unknown>)=>({data:table==='tournaments'?{id:filters.id,name:`Tour ${filters.id}`,status:'upcoming',buy_in:100000,starting_stack:20000,start_time:'2026-10-21T10:00:00+07:00'}:null,count:0,error:null}));});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 it('does not replace the current tournament with a late prior tournament',async()=>{
  const normal=h.read.getMockImplementation()!;let resolve!:(v:unknown)=>void;
@@ -100,13 +101,65 @@ it('does not require an unused private legacy registration lookup',async()=>{
  render(<TournamentDetail/>);await screen.findByRole('button',{name:'tournamentDetailPage.registerTournament'});
  expect(h.read.mock.calls.some(([table,filters])=>table==='stack_registrations'&&filters.user_id)).toBe(false);
 });
+const queued = {registration_id:'reg',status:'pending',payment_state:'unverified',total_pay:560000,received_amount:null,receipt_code:null};
+const paid = {...queued,payment_state:'paid_waiting_seat',received_amount:510000,total_pay:510000,remaining_amount:0};
+function pendingRegistration(){
+ const normal=h.read.getMockImplementation()!;
+ h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'
+  ?Promise.resolve({data:{id:'reg',status:'pending'},error:null}):normal(table,filters));
+}
+it('shows the server-paid waiting seat instead of offering a second payment for a pending row',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValue(paid);
+ render(<TournamentDetail/>);
+ expect(await screen.findByText(/Đã đăng ký.*chờ xếp ghế/)).toBeTruthy();
+ expect(h.receipt).toHaveBeenCalledWith({registrationId:'reg'});
+ expect(screen.queryByRole('button',{name:/continuePayment|Hàng chờ đăng ký/})).toBeNull();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it.each([queued,{...queued,payment_state:'partial',received_amount:510000,remaining_amount:50000}])('keeps a waiting request accessible after a fresh receipt read ($payment_state)',async receipt=>{
+ pendingRegistration();h.receipt.mockResolvedValue(receipt);render(<TournamentDetail/>);
+ fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ expect(await screen.findByTestId('registration-modal')).toHaveAttribute('data-mode','register');
+ expect(h.receipt).toHaveBeenCalledTimes(2);
+});
+it('rechecks on click when a cashier has already settled the displayed request',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValueOnce(queued).mockResolvedValueOnce(paid);
+ render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('keeps an unreadable receipt out of the payment dialog and retries the read',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce(paid);
+ render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Thử tải lại phiếu/}));
+ await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it.each([{...paid,registration_id:'other'}, {...queued,payment_state:undefined}, {...paid,status:'cancelled'}])('never opens a payment for an inconsistent receipt',async receipt=>{
+ pendingRegistration();h.receipt.mockResolvedValue(receipt);render(<TournamentDetail/>);
+ await screen.findByRole('alert');expect(screen.queryByTestId('registration-modal')).toBeNull();
+ expect(screen.queryByRole('button',{name:/Hàng chờ đăng ký|continuePayment/})).toBeNull();
+});
+it('shows the refund instead of inviting another payment',async()=>{
+ pendingRegistration();h.receipt.mockResolvedValue({...paid,payment_state:'refunded'});render(<TournamentDetail/>);
+ expect(await screen.findByRole('button',{name:'Đã hoàn tiền'})).toBeDisabled();
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
+it('does not reopen a previous account payment after logout during a click',async()=>{
+ let resolve!:(v:unknown)=>void;
+ pendingRegistration();h.receipt.mockResolvedValueOnce(queued).mockReturnValueOnce(new Promise(r=>{resolve=r;}));
+ const view=render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Hàng chờ đăng ký/}));
+ h.actor='';view.rerender(<TournamentDetail/>);
+ await act(async()=>resolve(queued));
+ await screen.findByRole('button',{name:'tournamentDetailPage.registerTournament'});
+ expect(screen.queryByTestId('registration-modal')).toBeNull();
+});
 it('refreshes canonical registration status after a cashier confirmation notification',async()=>{
  const normal=h.read.getMockImplementation()!;let status='pending';
  h.read.mockImplementation((table:string,filters:Record<string,unknown>)=>table==='tournament_registrations'?Promise.resolve({data:{id:'reg',status},error:null}):normal(table,filters));
- render(<TournamentDetail/>);await screen.findByRole('button',{name:/continuePayment/});
+ render(<TournamentDetail/>);await screen.findByRole('button',{name:/Hàng chờ đăng ký/});
  const index=h.tables.indexOf('tournament_registrations');expect(index).toBeGreaterThanOrEqual(0);
  status='confirmed';await act(async()=>{h.events[index]();});
- await screen.findByRole('button',{name:/registeredCheckin/});expect(screen.queryByRole('button',{name:/continuePayment/})).toBeNull();
+ await screen.findByRole('button',{name:/registeredCheckin/});expect(screen.queryByRole('button',{name:/Hàng chờ đăng ký/})).toBeNull();
 });
 function reentryState(tour:Record<string,unknown>,pending=false){
  h.dynamic=true;const normal=h.read.getMockImplementation()!;
