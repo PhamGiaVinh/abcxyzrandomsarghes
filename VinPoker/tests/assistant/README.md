@@ -2621,3 +2621,23 @@ Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
   T301–350 and T391–430 SQL assertions, scheduled delivery, overlap,
   restart, booking and verified usage. No migration changes, real sends,
   production or device UAT. CRITICAL release approval still required.
+
+### VP-AI-01 / VP-AI-07 · six-language FAQ and escalation · 2683881b3
+
+- Reproduced privileged requests matching exact FAQ aliases, including
+  line-wrapped commands. They now offer staff help. Separate policy questions
+  can retain their own approved source. This is rule-based routing and does
+  not establish recognition of arbitrary paraphrases. Server permissions
+  and customer consent for opening a support case remain separate.
+- Second article read checks the latest approved effective public revision.
+  The stale room price test failed before the change. A newer draft alone
+  does not suppress an approved price.
+- Deno 2.8 cached frozen --allow-env from telegram-player-assistant, suites
+  conversation, calendar, services, support, publicKnowledge, schedule,
+  quality and webhook (_test.ts). 294 passed. Exactly one successful line
+  for each of T001–180 and T461–500. Prior reference 9752cd71b retained here.
+  Additional variants do not increase coverage beyond the 220 indexed IDs.
+- D:/wt/vp-ai-deno-cache/vp-qa-d0f89fdc53d24e848750bbaa3a5f3ef2/deno.txt
+  SHA-256 381C42C3927EF2AB128F040D25C75BC18BF3DD493CDF965491CABB7A963CB9A0.
+  Synthetic inputs and mocked webhook transport only. No external model,
+  live Telegram, production, or UAT. Keep the CRITICAL release gate.
