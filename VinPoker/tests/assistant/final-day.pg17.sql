@@ -26,7 +26,7 @@ BEGIN
  THEN RAISE EXCEPTION 'final mismatch % vs %',proof->'finalDay',expected; END IF;
 END $$;
 CREATE FUNCTION pg_temp.final_journey(mode_name text) RETURNS void LANGUAGE plpgsql AS $$
-DECLARE multi boolean:=mode_name<>'single'; second_flight uuid; second_reg uuid; flight record; bags uuid[]:='{}';
+DECLARE multi boolean:=mode_name IN ('SELECT_LARGEST','SUM_STACKS'); second_flight uuid; second_reg uuid; flight record; bags uuid[]:='{}';
  carry integer:=CASE mode_name WHEN 'SUM_STACKS' THEN 45000 WHEN 'SELECT_LARGEST' THEN 25000 ELSE 20000 END;
  seed integer:=carry; rev integer:=0; correction uuid:=gen_random_uuid(); held uuid:=gen_random_uuid(); part uuid; q uuid; prior jsonb; summary jsonb; sent bigint:=floor(extract(epoch FROM statement_timestamp()));
  x record; ev uuid; fin uuid; tab uuid; phys uuid; r jsonb; bag uuid; ver integer; req uuid:=gen_random_uuid();
@@ -114,6 +114,8 @@ BEGIN
    PERFORM set_config('request.headers','{}',true);
    PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',x.owner_id)::text,true);
    SET LOCAL ROLE authenticated;
+   -- Retain just the active flight for the separate connection tests.
+   IF mode_name='race' THEN RETURN; END IF;
    PERFORM public.multi_day_end_flight_v1(flight.tour,1,gen_random_uuid());
    r:=public.multi_day_record_bag_v1(flight.tour,x.player_id,'TEST-'||flight.chips,flight.chips,0,gen_random_uuid());
    PERFORM public.multi_day_seal_bag_v1(flight.tour,x.player_id,(r->>'revision')::integer,gen_random_uuid());
@@ -294,4 +296,10 @@ SELECT 'PASS two paid flights, largest, nonselected bag, pre-seat correction, st
 ROLLBACK TO start_flight;
 SELECT pg_temp.final_journey('SUM_STACKS');
 SELECT 'PASS two paid flights, sum, pre-seat correction, stale rejection, held adjustment, both tickets and Owner attribution';
+ROLLBACK TO start_flight;
+\if :{?retain_race}
+SELECT pg_temp.final_journey('race');
+COMMIT;
+\else
 ROLLBACK;
+\endif

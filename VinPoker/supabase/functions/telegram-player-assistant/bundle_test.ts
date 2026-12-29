@@ -52,6 +52,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     },
   };
   const selections: number[] = [];
+  let recovered: unknown;
   let tickets = true;
   let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
@@ -70,6 +71,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     journeyEnabled: () => true,
     bundleEnabled: () => true,
     reentryEnabled: () => true,
+    registrationEnabled: () => recovered !== undefined,
     menuEnabled: () => true,
     foodOrdersEnabled: () => enabled,
   }, (path, init) => {
@@ -85,7 +87,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     }
     if (p.p_journey !== id) throw Error("id");
     if (path.endsWith("bundle_status")) {
-      return Promise.resolve(Response.json({ preview, result }));
+      return Promise.resolve(Response.json(recovered ?? { preview, result }));
     }
     if (path.endsWith("bundle_cancel")) {
       writes++;
@@ -254,6 +256,75 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     Number(writes) !== 1 || !text.includes("/ticket REENTRY-12345678") ||
     !text.includes("F&B · Cần nhân viên") || !text.includes(room.id)
   ) throw Error("result");
+  const ride = {
+    ...room,
+    kind: "ride",
+    label: "Airport TEST",
+    price: 80000,
+    slots: [{ ...room.slots[0], price: 80000 }],
+  };
+  const closedFlight = {
+    preview: {
+      id,
+      services: { ...preview.services, orders: [ride], total: 80000 },
+      registration: { ...preview.registration, reentry: false, total: "100000" },
+    },
+    result: {
+      id,
+      status: "PARTIALLY_CONFIRMED",
+      services: {
+        id,
+        status: "CONFIRMED",
+        currency: "VND",
+        confirmed_total: 80000,
+        orders: [{ ...ride, status: "CONFIRMED" }],
+      },
+      registration: { status: "NEEDS_REVIEW" },
+    },
+  };
+  recovered = closedFlight;
+  for (const [language_code, heading, registration] of [
+    ["vi", "Hành trình được xác nhận một phần", "Đăng ký giải chưa được xác nhận"],
+    ["en", "Partially confirmed", "Tournament registration is unconfirmed"],
+    ["zh-CN", "行程已部分确认", "赛事报名尚未确认"],
+    ["ja", "一部のみ確定しました", "大会への登録は未確定です"],
+    ["ko", "일부만 확정되었습니다", "대회 등록이 확정되지 않았습니다"],
+    ["th", "ยืนยันบางรายการแล้ว", "ยังไม่ได้ยืนยันการลงทะเบียนแข่งขัน"],
+  ]) {
+    text = "";
+    await send({ message: { ...message, from: { ...from, language_code }, text: "/bundle " + id } });
+    if (!text.startsWith(heading) || !text.includes(registration) ||
+      !text.includes("/arrival " + ride.id) || !text.includes("80,000 VND") ||
+      !text.includes("/triphelp " + id) || !text.includes("/tripkeep " + id) ||
+      text.includes("/ticket") || text.includes("100,000") || Number(writes) !== 1) {
+      throw Error("unclear partial receipt " + language_code);
+    }
+  }
+  const rides = Array.from({ length: 24 }, () => ({
+    ...ride,
+    id: crypto.randomUUID(),
+    label: "Airport TEST ".repeat(8),
+    slots: [{ ...ride.slots[0], id: crypto.randomUUID() }],
+  }));
+  recovered = {
+    preview: {
+      ...closedFlight.preview,
+      services: { ...closedFlight.preview.services, orders: rides, total: 24 * 80000 },
+    },
+    result: {
+      ...closedFlight.result,
+      services: {
+        ...closedFlight.result.services,
+        orders: rides.map((order) => ({ ...order, status: "CONFIRMED" })),
+        confirmed_total: 24 * 80000,
+      },
+    },
+  };
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (text.length > 4000 || !text.includes("/journey " + id) ||
+    !text.includes("Đăng ký giải chưa được xác nhận") || !text.includes("/triphelp " + id) ||
+    Number(writes) !== 1) throw Error("long receipt lost recovery instructions");
+  recovered = undefined;
   const original = result as {
     services: { orders: typeof room[] };
     registration: object;

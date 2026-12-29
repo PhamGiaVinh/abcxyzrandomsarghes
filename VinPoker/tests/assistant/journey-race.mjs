@@ -167,7 +167,7 @@ export function overlappingTransactions({ sql, port, env, password, archive=fals
     const done = once(child, "close");
     return { child, done, read: () => JSON.parse(output) };
   }
-  return async function overlap(first,second) {
+  return async function overlap(first,second,{rollbackFirst=false}={}) {
     const a = client("journeyA"), b = client("journeyB");
     try {
       const ready = once(a.child.stdout, "data");
@@ -185,7 +185,7 @@ export function overlappingTransactions({ sql, port, env, password, archive=fals
       END $$; SELECT 1;`);
       assert.equal(blocked.trim(), "1");
     } finally {
-      a.child.stdin.end("COMMIT;\n");
+      a.child.stdin.end(rollbackFirst ? "ROLLBACK;\n" : "COMMIT;\n");
       if (!b.child.stdin.writableEnded) b.child.stdin.end();
       const results = await Promise.all([a.done, b.done]);
       for (const [code] of results) assert.equal(code, 0);

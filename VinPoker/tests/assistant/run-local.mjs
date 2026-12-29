@@ -192,7 +192,10 @@ SET fixture.bot='isolated';
       verifyGuard(false);
       sql("\\i " + guard,db);
       verifyGuard(true);
-      console.log(sql(String.raw`\i tests/assistant/final-day.pg17.sql`,db));
+      console.log(sql(String.raw`\set retain_race true
+\i tests/assistant/final-day.pg17.sql`,db));
+      const { flightCloseRace } = await import("./flight-close-race.mjs");
+      await flightCloseRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true});
     } else {
       const { waiverRace } = await import("./waiver-race.mjs");
       await waiverRace({sql:q=>sql(q,db).trim(),env,password});

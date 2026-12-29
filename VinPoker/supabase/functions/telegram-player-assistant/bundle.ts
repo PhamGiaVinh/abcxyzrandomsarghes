@@ -67,6 +67,33 @@ const words = {
     "现金",
   ],
 };
+const partialReceipt = {
+  vi: [
+    "Hành trình được xác nhận một phần",
+    "Đăng ký giải chưa được xác nhận. Hãy hỏi nhân viên trước khi đăng ký lại hoặc chuyển tiền.",
+  ],
+  en: [
+    "Partially confirmed",
+    "Tournament registration is unconfirmed. Check with staff before registering again or paying.",
+  ],
+  "zh-CN": [
+    "行程已部分确认",
+    "赛事报名尚未确认。请先联系工作人员，再决定是否重新报名或付款。",
+  ],
+  ja: [
+    "一部のみ確定しました",
+    "大会への登録は未確定です。再登録やお支払いの前にスタッフにご確認ください。",
+  ],
+  ko: [
+    "일부만 확정되었습니다",
+    "대회 등록이 확정되지 않았습니다. 재등록하거나 결제하기 전에 직원에게 확인해 주세요.",
+  ],
+  th: [
+    "ยืนยันบางรายการแล้ว",
+    "ยังไม่ได้ยืนยันการลงทะเบียนแข่งขัน โปรดสอบถามเจ้าหน้าที่ก่อนลงทะเบียนซ้ำหรือชำระเงิน",
+  ],
+};
+
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 type Flags = Partial<
   Record<
@@ -261,16 +288,15 @@ function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
   verifyOutcome(v, result);
   if (result.status === "CANCELLED") return receipt(result, v.id, code)[0];
   if (result.status === "EXPIRED") return w[5];
-  const lines = receipt(result.services, v.id, code);
-  if (lines.length < 2 && result.services?.status !== "EXPIRED") {
+  const [partial, unconfirmed] = partialReceipt[language(code)];
+  const services = receipt(result.services, v.id, code);
+  if (services.length < 2 && result.services?.status !== "EXPIRED") {
     throw Error("services");
   }
-  if (lines.join("\n").length > 3500) {
-    lines.splice(0, lines.length, "/journey " + v.id);
-  }
+  const lines: string[] = [];
   if (v.registration) {
     const r = result.registration;
-    if (r?.status === "NEEDS_REVIEW") lines.push("🏆 " + w[3]);
+    if (r?.status === "NEEDS_REVIEW") lines.push("🏆 " + unconfirmed);
     else if (
       r && (r.status === "pending" || r.status === "confirmed") &&
       (v.registration.reentry ? /^REENTRY-[A-Z0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/)
@@ -299,8 +325,12 @@ function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
       );
     } else throw Error("food");
   }
-  return lines.join("\n") +
-    helpLink(result.status, v.id, result.services?.keep_state, code);
+  const heading = result.status === "PARTIALLY_CONFIRMED" ? [partial] : [];
+  const help = helpLink(result.status, v.id, result.services?.keep_state, code);
+  const render = (details: string[]) =>
+    [...heading, ...details, ...lines].join("\n") + help;
+  const full = render(services);
+  return full.length <= 4000 ? full : render(["/journey " + v.id]);
 }
 export function bindBundle(
   bot: Bot,
