@@ -10,7 +10,7 @@ import { useTodayShift } from "@/hooks/dealer/useTodayShift";
 import { useWeeklySchedule } from "@/hooks/dealer/useWeeklySchedule";
 import { localTodayDate } from "@/lib/dealerApp/clock";
 import { weekSummary } from "@/lib/dealerApp/selectors";
-import type { DealerShiftView } from '@/types/dealerApp';
+import { matchesDealer, matchesWeek } from "@/lib/dealerApp/scheduleScope";
 import { DEALER_GOLD, DEALER_TZ_OFFSET_MINUTES } from "@/lib/dealerApp/constants";
 import { TodayShiftCard } from "./TodayShiftCard";
 import { TableArrivalCard } from "./TableArrivalCard";
@@ -66,12 +66,8 @@ export function DealerHomeScreen() {
   if (linkLoading) return <HomeSkeleton />;
   if (!isDealer) return <DealerNotLinkedScreen />;
 
-  const valid = (shift: DealerShiftView) => !!dealer && shift.clubId === dealer.clubId &&
-    shift.dealerId === dealer.dealerId && !!shift.id &&
-    ["published", "confirmed", "checked_in", "closed"].includes(shift.status) &&
-    Date.parse(shift.scheduledStartAt) < Date.parse(shift.scheduledEndAt);
-  const dayFailed = day.isError || day.isPaused || (!!day.data && (!valid(day.data) || day.data.workDate !== today));
-  const weekFailed = week.isError || week.isPaused || week.data?.some(shift => !valid(shift));
+  const dayFailed = day.isError || day.isPaused || (!!day.data && (!matchesDealer(day.data, dealer) || day.data.workDate !== today));
+  const weekFailed = week.isError || week.isPaused || (week.data && !matchesWeek(week.data, dealer, today));
   const todayShift = dayFailed ? undefined : day.data;
   const weekShifts = weekFailed ? undefined : week.data;
   const summary = weekShifts && weekSummary(weekShifts, today);

@@ -113,7 +113,22 @@
       "requestLeave": "休暇申請"
     },
     "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "勤務予定を読み込めませんでした。", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
+    "week": {
+      "title": "週間シフト",
+      "totalHours": "予定時間",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "シフトなし",
+      "leave": "休暇",
+      "onCall": "待機",
+      "today": "今日",
+      "hint": "日付を選んでシフトや休暇を申請できます。",
+      "days": "勤務日数",
+      "prevWeek": "前週",
+      "nextWeek": "翌週",
+      "prevDay": "前日",
+      "nextDay": "翌日"
+    },
     "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },

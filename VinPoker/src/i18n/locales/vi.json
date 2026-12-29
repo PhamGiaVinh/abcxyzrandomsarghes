@@ -113,7 +113,22 @@
       "requestLeave": "Xin nghỉ"
     },
     "day": { "title": "Lịch ngày", "today": "Hôm nay", "tomorrow": "Ngày mai", "checkinStatus": "Trạng thái check-in", "readError": "Chưa tải được lịch làm việc.", "noShifts": "Không có ca trong ngày này" },
-    "week": { "title": "Lịch tuần", "totalHours": "Tổng giờ tuần này", "remaining": "Còn {{h}}h để đạt mục tiêu", "daysShort": "ngày", "off": "Off", "leave": "Nghỉ phép", "onCall": "On-call", "today": "Hôm nay", "hint": "Bạn có thể đề xuất đổi ca hoặc xin nghỉ trong mục Lịch ngày." },
+    "week": {
+      "title": "Lịch tuần",
+      "totalHours": "Giờ theo lịch",
+      "remaining": "Còn {{h}}h để đạt mục tiêu",
+      "daysShort": "ngày",
+      "off": "Chưa có ca",
+      "leave": "Nghỉ phép",
+      "onCall": "Trực chờ",
+      "today": "Hôm nay",
+      "hint": "Chọn một ngày để đăng ký ca hoặc xin nghỉ.",
+      "days": "Ngày có ca",
+      "prevWeek": "Tuần trước",
+      "nextWeek": "Tuần sau",
+      "prevDay": "Ngày trước",
+      "nextDay": "Ngày sau"
+    },
     "careers": {
       "title": "Tuyển dụng & Đào tạo",
       "heroSmall": "Phát triển sự nghiệp cùng",

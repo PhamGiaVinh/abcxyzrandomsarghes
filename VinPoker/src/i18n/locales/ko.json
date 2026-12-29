@@ -113,7 +113,22 @@
       "requestLeave": "휴가 신청"
     },
     "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "근무 일정을 불러오지 못했습니다.", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
+    "week": {
+      "title": "주간 일정",
+      "totalHours": "예정 시간",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "근무 없음",
+      "leave": "휴가",
+      "onCall": "대기",
+      "today": "오늘",
+      "hint": "날짜를 선택해 근무 또는 휴가를 신청하세요.",
+      "days": "근무 일수",
+      "prevWeek": "이전 주",
+      "nextWeek": "다음 주",
+      "prevDay": "이전 날",
+      "nextDay": "다음 날"
+    },
     "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
     "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
