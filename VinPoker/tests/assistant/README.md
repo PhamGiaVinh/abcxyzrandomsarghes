@@ -3524,3 +3524,13 @@ Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ with Deno 2.8.0, PG
 - --service-http resume-service-20261229190529.log vp-ai-00-q2US4d. Two lost confirmation responses recovered via status. Replayed the original callback after synthetic payment and after moving from seat 4 to 6. Order, quote and lines identical. Kitchen changed from current to review and no old seat appeared on refreshed receipt. Unlink blocked lookup and stale quote.
 - --food-http resume-food-20261229190505.log vp-ai-00-gPQOJB. Quote cancellation, restart, room cancellation and closed table. Bundled and standalone lookups matched on the same paid meal with no stale destination.
 - --keep-bundle-http resume-keep-bundle-20261229190601.log vp-ai-00-mc2EMm. Partial trip retained registration and meal once after ride loss. No live payment, real Telegram delivery, production activation or owner UAT.
+
+### VP-AI-04 / 05 · current registration on bundle lookup · 617da6cde7047a8889a5d5e8f1876c8764f54d27
+
+Bundle confirmation and private replay use assistant_quote_ticket from pending 20270130000014 when ticket lookup is enabled. Verify quote, exact reference and first entry versus re-entry before showing ticketText. A missing or inconsistent receipt asks for verification. Disabled ticket lookup retains the cashier referral. Refresh by opening /bundle again. Existing messages remain static. No new migration.
+
+Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ with Deno 2.8, PG17, PostgREST14, synthetic Cashier, Telegram intercepted.
+- food-receipt-20261229191018.log reproduced stale registration status. food-receipt-20261229191333.log passed 8 tests including wrong reference, wrong entry mode, unrecorded quote and lookup shutdown. Deno lint, offline localFood check and both Node syntax checks passed.
+- --trip-http resume-trip-20261229191102.log exposed a fixture delivery count conflict. Moved the additional lookup after the existing multilingual assertions. resume-trip-20261229191153.log vp-ai-00-6y18F5 passed five exact ticket comparisons. Unverified, 400000 received with 700000 remaining, paid waiting, table 8 seat 4, then seat 6. Six-language waiting probes, owner correction and restart checks passed.
+- --trip-loss-http resume-trip-loss-20261229191223.log vp-ai-00-n35Law recovered partial trip and replacement ride. --keep-bundle-http resume-keep-bundle-20261229191245.log vp-ai-00-LXFleg retained meal and registration once. --trip-switch-http resume-trip-switch-20261229191307.log vp-ai-00-ADcgF2 denied the obsolete preview after account change and return.
+- No production changes, real Telegram, real settlement or owner UAT.
