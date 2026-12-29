@@ -1934,6 +1934,12 @@
     "send": "送信"
   },
   "clubTasks": {
+    "openTasks": "未完了",
+    "myTasks": "自分のタスク",
+    "overdue": "期限切れ",
+    "toReview": "要確認",
+    "findTask": "番号・担当者・内容で検索",
+    "noMatch": "このグループに該当するタスクはありません。",
     "recipientChanged": "担当者情報が変更されました。担当者を選び直し、内容を確認してください。",
     "title": "クラブのタスク",
     "failed": "読み込み失敗",

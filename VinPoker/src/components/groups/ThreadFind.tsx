@@ -1,3 +1,4 @@
+import {foldChatSearch as fold} from '@/lib/chatSearch';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +9,6 @@ type Props = {
   messages: readonly { id: string; content?: string | null; kind?: string }[];
 };
 
-const fold = (value: string) => value.toLowerCase().normalize("NFD")
-  .replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").normalize("NFC");
 const control = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted disabled:opacity-40";
 
 function findRow(history: Props["history"], id: string) {

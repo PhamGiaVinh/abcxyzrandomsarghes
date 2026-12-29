@@ -1930,6 +1930,12 @@
     "send": "보내기"
   },
   "clubTasks": {
+    "openTasks": "진행 중",
+    "myTasks": "내 작업",
+    "overdue": "기한 초과",
+    "toReview": "검토 대기",
+    "findTask": "번호, 담당자, 내용으로 검색",
+    "noMatch": "이 그룹에 일치하는 작업이 없습니다.",
     "recipientChanged": "담당자 정보가 변경되었습니다. 담당자를 다시 선택하고 내용을 확인하세요.",
     "title": "클럽 업무",
     "failed": "업무 로드 실패",

@@ -1,3 +1,5 @@
+import {Clock3,Search} from 'lucide-react';
+import {foldChatSearch} from '@/lib/chatSearch';
 import {useInboxReadLane} from "@/hooks/useInboxReadLane";
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -143,7 +145,7 @@ function ScopedTasks({club,booking,origin}:WorkspaceProps){
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
-      {data.tasks.map(task=><TaskRow key={task.id+':'+task.revision} task={task} run={run} people={data.people}/>)}
+      {data.tasks.length>0&&<TaskList tasks={data.tasks} people={data.people} run={run}/>}
     </>}
   </fieldset>;
 }
@@ -207,10 +209,57 @@ function LeadSettings({people,run}:Controls){
         {label(p.leads.includes(dept)?'revoke':'grant')}</Button></div>)}
   </details>;
 }
-function TaskRow({people,run,task}:Controls&{task:Task}){
+function taskCode(task:Task){return 'TASK-'+String(task.code).padStart(6,'0')}
+function taskKey(task:Task){return task.id+':'+task.revision}
+function TaskList({tasks,people,run}:Controls&{tasks:Task[]}){
+  const label=useLabels();
+  const [query,setQuery]=useState('');
+  const [filter,choose]=useState('openTasks');
+  const notes=useRef(new Map<string,string>());
+  useLayoutEffect(()=>{
+    const allowed=new Set(tasks.filter(t=>t.mine&&t.state==='working').map(taskKey));
+    for(const key of notes.current.keys())if(!allowed.has(key))notes.current.delete(key);
+  },[tasks]);
+  const now=Date.now(); // Display only. The board refreshes every 15 seconds.
+  const overdue=(task:Task)=>!!task.due&&Date.parse(task.due)<now&&['assigned','accepted','working','help'].includes(task.state);
+  const match=foldChatSearch(query.trim());
+  const found=match?tasks.filter(task=>foldChatSearch([
+    taskCode(task),task.name,task.description,label(task.dept)
+  ].join(' ')).includes(match)):tasks;
+  const open=found.filter(task=>task.state!=='closed');
+  const groups:Record<string,Task[]>={
+    openTasks:open,
+    myTasks:open.filter(task=>task.mine),
+    overdue:open.filter(overdue),
+    help:open.filter(task=>task.state==='help'),
+    ...(tasks.some(task=>task.manager)?{toReview:open.filter(task=>task.manager&&['finished','verified'].includes(task.state))}:{}),
+    closed:found.filter(task=>task.state==='closed')
+  };
+  const active=groups[filter]?filter:'openTasks';
+  return <section className="min-w-0 space-y-3" aria-label={label('title')}>
+    <label className="flex min-h-11 items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-primary">
+      <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden/>
+      <input type="search" className="min-w-0 flex-1 bg-transparent text-base outline-none" autoComplete="off"
+        aria-label={label('findTask')} placeholder={label('findTask')} value={query} onChange={e=>setQuery(e.target.value)}/>
+    </label>
+    <div className="flex flex-wrap gap-1.5">
+      {Object.entries(groups).map(([key,rows])=><button type="button" key={key} aria-pressed={active===key}
+        className="flex min-h-11 max-w-full items-center gap-2 rounded-xl border px-2.5 text-sm font-medium hover:bg-muted aria-pressed:border-primary aria-pressed:bg-[#841226] aria-pressed:text-white"
+        onClick={()=>choose(key)}>{label(key)} <span className="tabular-nums">{rows.length}</span></button>)}
+    </div>
+    {!groups[active].length&&<p role="status" className="py-3 text-sm text-muted-foreground">{label('noMatch')}</p>}
+    {groups[active].map(task=><TaskRow key={taskKey(task)} task={task} people={people} run={run}
+      late={overdue(task)} notes={notes.current}/>)}
+  </section>;
+}
+function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;notes:Map<string,string>}){
+  const {i18n}=useTranslation();
+  const format=(value:string)=>Number.isFinite(Date.parse(value))?
+    new Date(value).toLocaleString(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}):'—';
+  const proof=task.history.at(-1)?.evidence;
   const label=useLabels();
   const [chosen,choose]=useState<Board['people'][number]>();
-  const [evidence,setEvidence]=useState('');
+  const [evidence,setEvidence]=useState(()=>notes.get(taskKey(task))??'');
   const actions:Record<string,string[]>={assigned:['accept'],accepted:['start'],working:['help','finish'],help:['resume']};
   const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
   const targets=people.filter(p=>p.dept===task.dept&&p.id!==task.member);
@@ -224,13 +273,19 @@ function TaskRow({people,run,task}:Controls&{task:Task}){
       p_user:to?.user??null,p_dept:to?.dept??null,p_evidence:action==='finish'?evidence.trim()||null:null
     },to?()=>choose(undefined):undefined);
   };
-  return <article className="space-y-2 border-t pt-3 [overflow-wrap:anywhere]">
-    <div className="text-xs text-muted-foreground">TASK-{String(task.code).padStart(6,'0')} · {label(task.dept)} · {label(task.priority)}</div>
-    <h3 className="whitespace-pre-wrap font-medium">{task.description}</h3>
+  return <article className="space-y-2 border-t py-3 [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+      <span className="font-medium tabular-nums text-muted-foreground">{taskCode(task)} · {label(task.dept)}</span>
+      <span className={task.priority==='urgent'?'font-bold text-red-700 dark:text-red-300':'font-semibold text-primary'}>{label(task.priority)}</span>
+    </div>
+    <h3 className="whitespace-pre-wrap font-semibold">{task.description}</h3>
     <p className="text-sm">{task.name||label('unavailable')} · {label(task.state)}</p>
-    {task.due&&<time className="block text-sm">{label('due')} · {new Date(task.due).toLocaleString()}</time>}
-    {next.includes('finish')&&<input className={field} maxLength={500} value={evidence} placeholder={label('evidence')} aria-label={label('evidence')} onChange={e=>setEvidence(e.target.value)}/>}
-    <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} onClick={()=>void act(action)}>{label(action)}</Button>)}
+    {task.due&&<time dateTime={task.due} className={'flex items-center gap-1.5 text-sm '+(late?'font-medium text-red-700 dark:text-red-300':'text-muted-foreground')}>
+      <Clock3 aria-hidden className="size-4 shrink-0"/>{label(late?'overdue':'due')} · {format(task.due)}
+    </time>}
+    {task.state==='finished'&&proof&&<p className="rounded-lg bg-muted p-2 text-sm">{label('evidence')} · {proof}</p>}
+    {next.includes('finish')&&<input className={field} maxLength={500} value={evidence} placeholder={label('evidence')} aria-label={label('evidence')} onChange={e=>{const text=e.target.value;setEvidence(text);if(text)notes.set(taskKey(task),text);else notes.delete(taskKey(task))}}/>}
+    <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} className="h-auto min-h-11 max-w-full whitespace-normal" variant={action==='help'?'outline':'default'} onClick={()=>void act(action)}>{label(action)}</Button>)}
       {task.manager&&actions[task.state]&&targets.length>0&&<>
         <select className={field} aria-label={label('transfer')} value={recipient?.id??''} onChange={e=>choose(targets.find(p=>p.id===e.target.value))}>
           <option value="">{label('transfer')}</option>{targets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
@@ -238,8 +293,15 @@ function TaskRow({people,run,task}:Controls&{task:Task}){
         {recipient&&<Button variant="outline" onClick={()=>void act('transfer')}>{label('transfer')}</Button>}
       </>}
     </div>
-    <details className="text-sm"><summary>{label('history')}</summary>
-      {task.history.map((h,i)=><p key={i}>{new Date(h.at).toLocaleString()} · {label(h.action)} · {people.find(p=>p.user===h.actor)?.name??h.actor.slice(0,8)} {h.evidence}</p>)}
+    <details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 text-muted-foreground">{label('history')}</summary>
+      <ol className="ml-1 space-y-3 border-l border-primary/40 pl-4">
+        {task.history.map((h,i)=><li key={i} className="relative">
+          <span aria-hidden className="absolute -left-[21px] top-1.5 size-2 rounded-full bg-primary"/>
+          <p className="font-medium">{label(h.action)} · {people.find(p=>p.user===h.actor)?.name??h.actor.slice(0,8)}</p>
+          <time dateTime={h.at} className="text-xs text-muted-foreground">{format(h.at)}</time>
+          {h.evidence&&<p>{label('evidence')} · {h.evidence}</p>}
+        </li>)}
+      </ol>
     </details>
   </article>;
 }

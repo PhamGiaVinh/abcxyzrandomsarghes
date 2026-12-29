@@ -1934,6 +1934,12 @@
     "send": "发送"
   },
   "clubTasks": {
+    "openTasks": "未关闭",
+    "myTasks": "我的任务",
+    "overdue": "已逾期",
+    "toReview": "待审核",
+    "findTask": "按编号、负责人或内容搜索",
+    "noMatch": "此组没有匹配的任务。",
     "recipientChanged": "接收人信息已变更。请重新选择接收人并核对内容。",
     "title": "俱乐部任务",
     "failed": "无法加载任务",

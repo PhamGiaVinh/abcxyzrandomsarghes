@@ -2093,6 +2093,12 @@
     "send": "Send"
   },
   "clubTasks": {
+    "openTasks": "Open",
+    "myTasks": "My tasks",
+    "overdue": "Overdue",
+    "toReview": "Review",
+    "findTask": "Find by code, assignee or text",
+    "noMatch": "No matching tasks in this group.",
     "recipientChanged": "The recipient has changed. Select the recipient again and review the details.",
     "title": "Club tasks",
     "failed": "Tasks unavailable",
