@@ -2586,3 +2586,21 @@ Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
 - --food-http vp-ai-00-tJegHg passed concurrent confirmation, restart,
   closed session, cancellation request, Owner decision and recovery.
 - No live Telegram or device UAT. Production and CRITICAL gates unchanged.
+
+### VP-AI-07 · invitation ratings in Owner delivery · 4c5f8d424
+
+- Migration 155 reads the selected club, day and revision. Counts of ratings
+  for invitations sent that day are independent of CSAT by day of vote.
+  Missing historical rating evidence stays unavailable. No changes to old
+  snapshots, schedules, authorization or delivery retries.
+- Deno 2.8 cached frozen ownerRuntime_test.ts passed 35 tests including zero,
+  missing and inadmissible shares and Telegram message size.
+- Isolated PG17 under D:/wt/vp-ai-deno-cache/vp-followup-150/ with synthetic data.
+  --booking-owner-http vp-ai-00-WWLxpA passed PostgREST and intercepted
+  Telegram revision 4 with 1/2 rated (50%), 4/5 from one vote, count-only
+  invitation data, malformed/duplicate/overlapping sources rejected in SQL.
+  T391–430 SQL window checks included. No additional UAT IDs claimed.
+- --migration-chain vp-ai-00-3b3sfP passed 152 selected scripts through 155.
+  The fixture replaces 85 with 111 and checks rollback of 17 and 48. Inert
+  cron catalog only. No live Telegram, production apply, activation or UAT.
+  Retain CRITICAL approval for the exact revision and deployment scope.
