@@ -3849,3 +3849,9 @@ VP-AI-02 lookup returned no live references. Evidence under D:/wt/vp-ai-deno-cac
 - outbound-20261229223304.log reproduced two stale sends. outbound-20261229223335.log 52 Deno tests passed. Customer entry typecheck and production file lint passed. Three existing require-await findings in privateSender_test.ts schedule fixtures remain. Release inventory two checks passed with 188 staged scripts.
 - outbound-archive-20261229223411.log --archived-reminder PG17 and PostgREST loopback vp-ai-00-eWBh0m. Both handoff orders, restricted helper grants, recovery release, same-day digest and rollback restoring both previous authorization definitions. Telegram intercepted. No hosted DB, real send or owner UAT.
 - SHA-256 pairs matched before and after compressing five stopped test clusters in place. Manifests under D:/wt/vp-ai-deno-cache/vp-ntfs-63a4ea546ba34583927a15022f03173c and vp-ntfs-063ab3cbd5f84a7b897cd5c47e6a2c27.
+
+### VP-AI-01 · Concierge nhiều câu trong cùng tin · 236d109d56a491a2a31907f26a6688aa145b9fbd
+
+- Tách thêm câu tại dấu chấm trước khoảng trắng, dấu chấm CJK, dấu chấm than và chấm phẩy. Giữ tên TP.HCM và số thập phân. Kiểm tra sáu ngôn ngữ, câu chưa biết và yêu cầu hoàn tiền kèm FAQ. Phần chưa giải quyết chỉ mời gặp nhân viên.
+- Deno cục bộ, dữ liệu giả, grammY offline. Bằng chứng tại D:/wt/vp-ai-deno-cache/vp-followup-150/. Trước sửa multi-qa-20261229223731.log có 6 lỗi mới. Sau sửa multi-qa-20261229223740.log đạt 252/252 ở 10 bộ liên quan. Sau khi thêm hai ca về số thập phân và webhook lặp, multi-qa-20261229223814.log đạt 28/28 ở hai bộ thay đổi, có ca trùng lần trước. Lint đạt 3 tệp.
+- Chưa thử Telegram thật, UAT hoặc production. Không thay đổi kết quả ma trận T001–T500.
