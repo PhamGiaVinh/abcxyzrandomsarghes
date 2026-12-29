@@ -41,6 +41,45 @@ export function CustomerRatings({ feedback }: { feedback?: z.infer<typeof feedba
   </section>;
 }
 
+const flightReviewSchema = z.object({
+  asOf: stamp,
+  items: z.array(z.object({
+    registration: ids.element, tour: ids.element, endedAt: stamp,
+    reference: z.string().regex(/^(VINREG|REENTRY-)[A-Z0-9]{8}$/).nullable(), bot: z.boolean(),
+  })),
+});
+
+export function FlightReview({ value, zone }: { value: unknown; zone: string }) {
+  const parsed = flightReviewSchema.safeParse(value);
+  const missing = <p>Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu</p>;
+  if (!parsed.success) return missing;
+  const { asOf, items } = parsed.data;
+  if (new Set(items.map(i => i.registration)).size !== items.length ||
+    items.some(i => !(Date.parse(i.endedAt) <= Date.parse(asOf)))) return missing;
+  let time;
+  try {
+    time = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: zone });
+  } catch { return missing; }
+  if (!items.length) return <p>Không còn đăng ký chờ ở các lượt đấu đã kết thúc · {time.format(new Date(asOf))}</p>;
+  return <details className="rounded-lg border border-amber-400/40 px-3">
+    <summary className="cursor-pointer py-3 font-medium">
+      Lượt đấu đã kết thúc · {items.length} đăng ký cần kiểm tra · Bot tạo {items.filter(i => i.bot).length}
+    </summary>
+    <p className="text-sm">Đơn còn chờ lúc {time.format(new Date(asOf))} ({zone}), kể cả đơn từ ngày trước.
+      {" "}Nhờ thu ngân đối chiếu trạng thái hiện tại và chứng từ. Không yêu cầu khách chuyển thêm tiền.</p>
+    <ol className="max-h-72 divide-y divide-white/10 overflow-auto text-sm">
+      {items.map(item => <li key={item.registration} className="space-y-1 py-3">
+        <p>Kết thúc {time.format(new Date(item.endedAt))} · {item.bot ? "Bot tạo" : "Chưa xác minh do bot tạo"}</p>
+        {item.reference && <strong className="font-mono">{item.reference}</strong>}
+        <dl className="break-all text-xs">
+          <dt>Mã đăng ký</dt><dd className="font-mono">{item.registration}</dd>
+          <dt>Mã giải</dt><dd className="font-mono">{item.tour}</dd>
+        </dl>
+      </li>)}
+    </ol>
+  </details>;
+}
+
 const checkinSchema = z.object({
   people: z.number().int().nonnegative(),
   visits: z.number().int().nonnegative(),

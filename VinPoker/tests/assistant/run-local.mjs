@@ -196,6 +196,15 @@ SET fixture.bot='isolated';
 \i tests/assistant/final-day.pg17.sql`,db));
       const { flightCloseRace } = await import("./flight-close-race.mjs");
       await flightCloseRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true});
+      const review = "supabase/pending-migrations/20270130000005_assistant_flight_review.sql";
+      const originalClaim = sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      sql("\\i " + review,db);
+      console.log(sql(String.raw`\i tests/assistant/flight-review.pg17.sql`,db));
+      sql("\\i " + review.replace("/2027", "/ROLLBACK_2027"),db);
+      if (sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db) !== originalClaim)
+        throw Error("flight review rollback mismatch");
+      sql("\\i " + review,db);
+      console.log(sql(String.raw`\i tests/assistant/flight-review.pg17.sql`,db));
     } else {
       const { waiverRace } = await import("./waiver-race.mjs");
       await waiverRace({sql:q=>sql(q,db).trim(),env,password});

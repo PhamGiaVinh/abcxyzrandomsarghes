@@ -2,7 +2,7 @@ import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSu
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
-import { EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
+import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
@@ -413,6 +413,7 @@ const schema = z.object({
   serviceUsage: z.unknown().optional(),
   bundles: z.unknown().optional(),
   bookings: bookings.optional(),
+  flightReview: z.unknown().optional(),
   entryCheckins: z.unknown().optional(),
   registrations: registrationSchema.optional(),
   invitations: invitationSchema.optional(),
@@ -749,6 +750,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
           <FoodSales value={report.foodSales} assisted={report.assistedFoodSales} />
           <EntryCheckins value={report.entryCheckins} start={report.start} end={report.endExclusive} zone={report.timezone} />
           <h3 className="pt-3 font-semibold">Đăng ký giải</h3>
+          <FlightReview value={report.flightReview} zone={report.timezone} />
           {report.registrations
             ? (
               <>

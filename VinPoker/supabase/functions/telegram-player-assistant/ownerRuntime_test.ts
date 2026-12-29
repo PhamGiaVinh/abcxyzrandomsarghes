@@ -802,3 +802,17 @@ Deno.test("allotment distinguishes missing, zero and unmatched confirmed orders"
     }
   }
 });
+
+Deno.test("open flight work is independent of yesterday's registrations and has no private identifiers", async () => {
+  for (const [flightReview, label] of [
+    [{ pending: 2, bot: 1, reference: "VINREG12345678" }, "2 đăng ký cần kiểm tra · Bot tạo 1"],
+    [{ pending: 0, bot: 0 }, "Không còn đăng ký chờ ở các lượt đấu đã kết thúc"],
+    [{ pending: 1, bot: 2 }, "Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu"],
+    [undefined, "Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu"],
+  ] as const) {
+    const { runtime, sends, enable } = fixture("ok", { orders: 0, flightReview });
+    enable();
+    if (await runtime.dispatch() !== "accepted" || !sends[0].includes(label) ||
+      sends[0].includes("VINREG12345678")) throw Error(label);
+  }
+});

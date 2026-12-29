@@ -167,6 +167,7 @@ export function createOwnerRuntime(
         (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
         seatLine(job.seatCheck, paid, botOrders, job.orders),
         checkinLine(job.entryCheckins),
+        flightReviewLine(job.flightReview),
         "",
         "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
@@ -483,6 +484,14 @@ function percentage(part: number, total: number) {
   return (part / total).toLocaleString("vi-VN", {
     style: "percent", maximumFractionDigits: 1,
   });
+}
+
+function flightReviewLine(row?: { pending: number; bot: number }) {
+  if (!row || !Number.isSafeInteger(row.pending) || !Number.isSafeInteger(row.bot) ||
+    row.bot < 0 || row.bot > row.pending) return "Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu";
+  if (!row.pending) return "Không còn đăng ký chờ ở các lượt đấu đã kết thúc";
+  return "Lượt đấu đã kết thúc · " + row.pending + " đăng ký cần kiểm tra · Bot tạo " +
+    row.bot + ". Tính lúc lập báo cáo, kể cả đơn cũ. Xem mã trên web.";
 }
 
 export function checkinLine(row?: { people: number; visits: number }) {

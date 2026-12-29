@@ -987,3 +987,28 @@ it.each(["valid", "duplicate", "missing"])("requires separate assisted F&B recei
     expect(screen.queryByText(/Giảm trừ do hủy ·/)).toBeNull();
   } else await screen.findByText("Chưa đối soát được doanh thu F&B có AI hỗ trợ.");
 });
+
+it("keeps pending flight work separate from daily registration sales", async () => {
+  const item = { registration: id, tour: "22222222-2222-4222-8222-222222222222",
+    reference: "VINREG12345678", bot: true, endedAt: data.start };
+  const other = { ...item, registration: "33333333-3333-4333-8333-333333333333", bot: false, reference: null };
+  for (const [items, label] of [
+    [[item, other], "2 đăng ký cần kiểm tra · Bot tạo 1"],
+    [[], "Không còn đăng ký chờ ở các lượt đấu đã kết thúc"],
+    [[item, item], "Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu"],
+    [[{ ...item, endedAt: "2026-12-03T08:00:00Z" }], "Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu"],
+    [undefined, "Đăng ký sau khi kết thúc lượt đấu · Chưa có dữ liệu"],
+  ] as const) {
+    rpc.mockResolvedValueOnce({ data: { ...data, flightReview: items && { items, asOf: data.generatedAt } } });
+    const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
+    const row = await screen.findByText(label, { exact: false });
+    if (items?.length === 2 && items[1] === other) {
+      fireEvent.click(row);
+      expect(screen.getByText("VINREG12345678")).toBeInTheDocument();
+      expect(screen.getByText(other.registration)).toBeInTheDocument();
+      expect(screen.getByText(/Không yêu cầu khách chuyển thêm tiền/)).toBeInTheDocument();
+    } else expect(screen.queryByText("VINREG12345678")).not.toBeInTheDocument();
+    view.unmount();
+  }
+});

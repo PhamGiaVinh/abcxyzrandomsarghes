@@ -53,6 +53,9 @@ return {data:{day:"2026-12-01",privateFollowup:[
   reviewEvidence:{[ids[0]]:{kind:"ride",tickets:{[ids[5]]:"open"}},[ids[1]]:{kind:"room",tickets:{[ids[5]]:"open"}},[ids[2]]:{kind:"ride",tickets:{[ids[6]]:"closed"}}}},
   shiftActivity:[{proposal:ids[5],actor:ids[6],workDate:"2026-12-05",revision:4,at:"2026-12-01T12:00:00Z",action:"published",run:ids[7]}],
   assignments:[{id:"101",ticket:ids[3],actor:ids[5],action:"take",carried:false,at:"2026-12-01T12:00:00Z"}],
+  flightReview:{asOf:"2026-12-02T00:00:00Z",items:[
+    {registration:ids[1],tour:ids[8],reference:"VINREG12345678",bot:true,endedAt:"2026-12-01T10:00:00Z"},
+    {registration:ids[2],tour:ids[8],reference:null,bot:false,endedAt:"2026-12-01T10:00:00Z"}]},
   entryCheckins:{people:2,visits:3,groups:[
     [{entry:ids[0],tour:ids[8],at:"2026-12-01T06:00:00+07:00"},{entry:ids[1],tour:ids[8],at:"2026-12-01T07:00:00+07:00"}],
     [{entry:ids[2],tour:ids[9],at:"2026-12-02T05:59:59+07:00"}]]},
@@ -154,6 +157,20 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--flight-review")) {
+        const review=page.getByText("Lượt đấu đã kết thúc · 2 đăng ký cần kiểm tra · Bot tạo 1");
+        await review.click();
+        const block=review.locator("..");
+        await block.getByText("VINREG12345678").waitFor();
+        await block.getByText(/Không yêu cầu khách chuyển thêm tiền/).waitFor();
+        await block.getByText("11111111-1111-4111-8111-000000000002").waitFor();
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
+          await block.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("flight review overflow");
+        await block.screenshot({path:path.join(out,"flight-review-"+width+".png")});
+        console.log("PASS flight review",width);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--range")) {
         const range=page.locator("details").filter({hasText:"Tổng hợp CSKH theo kỳ"}).first();
         await range.locator("summary").first().click();
