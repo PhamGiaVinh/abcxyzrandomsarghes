@@ -3170,3 +3170,31 @@ Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ (20261229):
 
 No hosted migration, live Telegram delivery, real device UAT or release.
 The total covers independent Telegram requests only.
+
+### VP-AI-07 · Quiet day versus unavailable intake · cccd9d840
+
+Pending 20270130000007 after 006. Daily Telegram and web report zero
+independent intakes only with complete empty activity, verified-case
+and staff-root evidence. Existing backlog remains visible. No rate on
+an empty cohort. No snapshot rewrites or cross-channel total inferred.
+Untracked activity and missing evidence remain unavailable.
+
+Evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/ (20261229):
+- PG17 run-local.mjs --migration-chain, empty-chain-20261229145306.log.
+  Simulated ticks, persisted daily snapshot, service claim with five zero
+  counts, original function restoration, reapply and internal grants.
+- PG17 --owner-period, empty-period-20261229145400.log. Daily and monthly
+  zero, incomplete and unknown days, correction and source overlap.
+- Deno ownerRuntime_test.ts 45 passed with simulated transport
+  (empty-owner-20261229145444.log). OwnerSupportDay and Period Vitest
+  157 + 24 passed (empty-ui-20261229145515.log). Owner noEmit passed.
+- owner-ui.local.cjs --empty-intake, empty-browser-20261229145555.log.
+  Mock RPC in Chromium with three old tickets and zero new intakes.
+  D:/wt/vp-ai-deno-cache/vp-owner-tpjqZW/empty-{390,820,1440}.png.
+- Vite build with local owner and daily flags, D:/wt/vp-ai-deno-cache/
+  vp-build-cccd9d840-41be92, OwnerDailyDigest-w-mkdwQH.js. Adjacent log
+  and SHA256 index (1478 files) with index digest
+  D9E62D7F8E2B94B90EAE69FA63C7A96FE835328D21FB4EFC8E300878834449F3.
+
+Fixture schemas and local views only. No hosted migrations, external
+messages, live device UAT or release.
