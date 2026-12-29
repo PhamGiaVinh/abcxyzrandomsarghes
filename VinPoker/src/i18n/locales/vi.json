@@ -1,5 +1,13 @@
 {
-  "threadActions": { "send": "Gửi tin nhắn" },
+  "threadActions": {
+    "send": "Gửi tin nhắn",
+    "unconfirmed": "Chưa xác minh được tin đã gửi.",
+    "check": "Kiểm tra lại",
+    "missing": "Chưa tìm thấy tin. Gửi lại đúng nội dung ban đầu hoặc hủy lần gửi đang chờ.",
+    "cancel": "Hủy lần gửi",
+    "confirm": "Tin cũ vẫn có thể đến. Hủy kiểm tra và bỏ tệp đang chờ?",
+    "blocked": "Không đọc được mã tin đang chờ. Đã tạm dừng gửi."
+  },
   "supportImage": {"open":"Mở ảnh","title":"Ảnh đặt chỗ","hint":"Chỉ dùng ảnh để hỗ trợ khách. Kiểm tra giao dịch tại Thu ngân trước khi xác nhận thanh toán.","unavailable":"Không mở được ảnh. Có thể quyền xem đã thay đổi hoặc ảnh cũ chưa được chuyển sang kho riêng.","format":"Hãy chọn ảnh JPG hoặc PNG."},
   "bookingSeen": {"unread":"{{count}} tin chưa đọc","unclaimed":"Chưa có người phụ trách. Chọn “Nhận xử lý” để xử lý yêu cầu này."},
   "inboxSummary": {"groups":"Nhóm","totals":"{{count}} tin chưa đọc · {{conversations}} cuộc trò chuyện","attachment":"Tệp đính kèm"},

@@ -1,3 +1,4 @@
+import {pendingGroup, prepareGroup, retainGroup, forgetGroup, confirmGroup, type PendingGroup, type GroupPayload} from "@/lib/groupSend";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams, Link } from "react-router-dom";
@@ -312,8 +313,49 @@ const GroupChatScope = () => {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const [pending, setPending] = useState<PendingGroup | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const lastPayload = useRef<GroupPayload | null>(null);
+  const locked = blocked || !!pending && !missing;
+  useEffect(() => {
+    if (busy || !user || !groupId || !group || forbidden || loadError) return;
+    try { setPending(pendingGroup(user.id, groupId)); }
+    catch { setBlocked(true); }
+  }, [user?.id, groupId, group?.id, busy, forbidden, loadError]);
+
+  const accept = async (intent: PendingGroup, row: Parameters<typeof confirmGroup>[1]) => {
+    const result = await confirmGroup(intent, row);
+    if (!current.current) return;
+    forgetGroup(intent);
+    setMsgs(previous => previous.some(m => m.id === result.id)
+      ? previous.map(m => m.id === result.id ? result : m) : [...previous, result]);
+    setPending(null);
+    setMissing(false);
+    lastPayload.current = null;
+    if ((result.content ?? "") === text.trim()) setText("");
+    clearPending();
+  };
+
+  const checkReceipt = async () => {
+    if (!pending || !user || !groupId || sendingRef.current || forbidden || !current.current) return;
+    sendingRef.current = true;
+    setSending(true);
+    setMissing(false);
+    try {
+      const {data, error} = await waitForManualPlayerResponse(Promise.resolve(supabase.from("chat_group_messages")
+        .select("*").eq("group_id", groupId).eq("sender_id", user.id).eq("id", pending.messageId).maybeSingle()));
+      if (!current.current) return;
+      if (error) throw error;
+      if (data === null) setMissing(true);
+      else await accept(pending, data);
+    } catch { if (current.current) toast.error(t("threadActions.unconfirmed")); }
+    finally { sendingRef.current = false; if (current.current) setSending(false); }
+  };
+
   const send = async () => {
     if (!user || !groupId || busy || forbidden || loadError || !group || sendingRef.current || !current.current) return;
+    if (locked) return;
     const trimmed = text.trim();
     if (!trimmed && !pendingFile) return;
     if (trimmed.length > MAX_LEN) { toast.error(t("groupChat.chat.textTooLong", { n: MAX_LEN })); return; }
@@ -328,7 +370,16 @@ const GroupChatScope = () => {
     let tempId:string|null=null;
     try {
 
-    if (pendingFile) {
+    const saved = pendingGroup(user.id, groupId);
+    if (pending && !saved) { setBlocked(true); return; }
+    if (saved && (!missing || saved.messageId !== pending?.messageId)) {
+      setPending(saved);
+      setMissing(false);
+      return;
+    }
+    if (saved && lastPayload.current?.attachment_url) {
+      ({attachment_url, attachment_type, attachment_name, attachment_size} = lastPayload.current);
+    } else if (pendingFile && !saved) {
       const isImg = pendingFile.type.startsWith("image/");
       const ext = pendingFile.name.split(".").pop() ?? "bin";
       const path = `${user.id}/groups/${groupId}/${crypto.randomUUID()}.${ext}`;
@@ -349,36 +400,35 @@ const GroupChatScope = () => {
       attachment_size = pendingFile.size;
     }
 
-    tempId = crypto.randomUUID();
-    const optimistic: Msg = {
-      id: tempId,
-      group_id: groupId,
-      sender_id: user.id,
-      content: trimmed || null,
-      created_at: new Date().toISOString(),
+    tempId = saved?.messageId ?? crypto.randomUUID();
+    const payload: GroupPayload = {
+      id: tempId, group_id: groupId, sender_id: user.id, content: trimmed || null,
       attachment_url, attachment_type, attachment_name, attachment_size,
-      _optimistic: true,
     };
-    setMsgs((prev) => [...prev, optimistic]);
-    scrollToBottom();
-
-    const { error } = await supabase.from("chat_group_messages").insert({
-      id: tempId,
-      group_id: groupId,
-      sender_id: user.id,
-      content: trimmed || null,
-      attachment_url, attachment_type, attachment_name, attachment_size,
-    });
-    if(!current.current)return;
-    if (error) {
-      setMsgs((prev) => prev.filter((m) => m.id !== tempId || !m._optimistic));
-      setText(trimmed);
-      toast.error(error.message);
-    }else {setText('');clearPending();}
-    }catch{
-      if(current.current){
-        if(tempId)setMsgs(prev=>prev.filter(m=>m.id!==tempId||!m._optimistic));
-        toast.error('Chưa xác minh được tin nhắn đã gửi. Giữ nội dung; kiểm tra nhóm trước khi gửi lại.');
+    const intent = await prepareGroup(payload);
+    if (!current.current) return;
+    if (saved && saved.contentHash !== intent.contentHash) {
+      toast.error(t("threadActions.missing"));
+      return;
+    }
+    retainGroup(intent);
+    lastPayload.current = payload;
+    setMissing(false);
+    setMsgs(prev => prev.some(m => m.id === tempId) ? prev : [...prev, {
+      ...payload, created_at: new Date().toISOString(), _optimistic: true,
+    }]);
+    scrollToBottom(false);
+    const {data, error} = await waitForManualPlayerResponse(Promise.resolve(
+      supabase.from("chat_group_messages").insert(payload).select("*").single()));
+    if (!current.current) return;
+    if (error) throw error;
+    await accept(intent, data);
+    } catch {
+      if (current.current) {
+        try { setPending(pendingGroup(user.id, groupId)); }
+        catch { setBlocked(true); }
+        if (tempId) setMsgs(prev => prev.filter(m => m.id !== tempId || !m._optimistic));
+        toast.error(t("threadActions.unconfirmed"));
       }
     }finally{sendingRef.current=false;if(current.current)setSending(false);}
   };
@@ -601,11 +651,22 @@ const GroupChatScope = () => {
               <div className="text-xs font-semibold truncate">{pendingFile.name}</div>
               <div className="text-[10px] text-muted-foreground">{(pendingFile.size / 1024).toFixed(1)} KB</div>
             </div>
-            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={clearPending}><X className="w-4 h-4" /></Button>
+            <Button size="icon" variant="ghost" className="h-7 w-7" disabled={sending || !!pending} onClick={clearPending}><X className="w-4 h-4" /></Button>
           </div>
         </div>
       )}
 
+      {(pending || blocked) && <div role="status" className="flex max-h-[30dvh] flex-wrap items-center gap-2 overflow-y-auto px-3 py-2 text-sm">
+        <p>{t(blocked ? "threadActions.blocked" : missing ? "threadActions.missing" : "threadActions.unconfirmed")}</p>
+        {pending && !blocked && <Button variant="outline" disabled={sending} onClick={checkReceipt}>{t("threadActions.check")}</Button>}
+        {missing && pending && !blocked && <Button variant="ghost" disabled={sending} onClick={() => {
+          if (sendingRef.current || !window.confirm(t("threadActions.confirm"))) return;
+          try {
+            forgetGroup(pending);
+            setPending(null); setMissing(false); lastPayload.current = null; clearPending();
+          } catch { setBlocked(true); }
+        }}>{t("threadActions.cancel")}</Button>}
+      </div>}
       {/* Input */}
       <div className="p-3 border-t border-border/40 bg-card/40 rounded-b-xl">
         <div className="flex gap-2 items-end">
@@ -616,7 +677,7 @@ const GroupChatScope = () => {
             accept="image/*,application/pdf,application/zip,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain"
             onChange={(e) => handleFilePick(e.target.files?.[0] ?? null)}
           />
-          <Button variant="ghost" size="icon" className="size-11 shrink-0 dark:text-[#edcb94]" onClick={() => fileInputRef.current?.click()} title={t("groupChat.chat.attachTitle")} disabled={sending || busy || !group}>
+          <Button variant="ghost" size="icon" className="size-11 shrink-0 dark:text-[#edcb94]" onClick={() => fileInputRef.current?.click()} title={t("groupChat.chat.attachTitle")} disabled={!!pending || blocked || sending || busy || !group}>
             <Paperclip className="w-4 h-4" />
           </Button>
           <textarea
@@ -634,7 +695,7 @@ const GroupChatScope = () => {
             rows={1}
             className={threadField}
           />
-          <Button className={threadSend} onClick={send} disabled={sending || busy || !group || (!text.trim() && !pendingFile)} size="icon" aria-label={t("threadActions.send")}>
+          <Button className={threadSend} onClick={send} disabled={locked || sending || busy || !group || (!text.trim() && !pendingFile)} size="icon" aria-label={t("threadActions.send")}>
             {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
         </div>
