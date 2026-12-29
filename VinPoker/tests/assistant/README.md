@@ -3665,3 +3665,14 @@ Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150. Local PG17, PostgREST, De
 - --journey-help-http staff-journey-20261229202835.log vp-ai-00-ATrEZn. Original binding revoked after claim, same chat linked again, old attempt denied, unknown receipt and no replay. Valid partial journey handoff after restart passed.
 - --http staff-http-20261229202904.log vp-ai-00-50kFAT. Concurrent staff dispatch, one receipt and replay, assignment changes, FAQ isolation and stale calendar checks.
 - --archived-owner-http staff-archive-20261229202944.log vp-ai-00-wZ5pJe. Pinned cashier-live-catalog-44958496021 with prior exclusions, 176 scripts and two inert scheduler activations. T489–T500 and rollback through 012. Compiled Owner fixture vp-build-served159, local Temp/vp-owner-route-l8xs9s at 390/820/1440. Follow-up --quality-http staff-quality-20261229203101.log vp-ai-00-fQeot7 also tested removal and regrant of cashier access after claim. Twelve staff receipts and zero AI resolutions. No UAT.
+
+### VP-AI-07 · Period Telegram accounts · 34e8fb63b
+
+Install 20270130000020_assistant_period_served.sql after 019 and reload the PostgREST schema. The paired rollback restores the prior reader. Web accepts missing served evidence. The authenticated wrapper uses the existing owner check and exact source revisions. It deduplicates accepted support and private lookup replies by Telegram chat within a club. Receipt coverage counts only days with positive lookup evidence. Neither unique people nor read receipts are measured. No verified private evidence means the combined KPI is unavailable.
+
+Local synthetic evidence under D:/wt/vp-ai-deno-cache/vp-followup-150 with prior archive exclusions. No live messaging, production changes or owner UAT.
+
+- period-served-20261229203502.log eight failures before UI. period-served-20261229203702.log 32 passed. Both release-order checks passed.
+- period-pg-20261229203532.log missing KPI before SQL. period-pg-20261229203624.log PG17 passed week, month, custom, correction, duplicate evidence, gaps, owner scope and rollback.
+- period-browser-20261229203720.log Chromium fixture Temp/vp-owner-L5oR8Q. period-build-20261229203751.log owner typecheck and loopback Vite build Temp/vp-build-period177 passed with chunk and browserslist warnings.
+- period-archive-20261229203857.log stale request count after added read. period-archive-20261229203956.log passed on cashier-live-catalog-44958496021, 177 scripts with two isolated scheduler definitions, rollback through 012. PG17, PostgREST and compiled Owner route Temp/vp-owner-route-OuuYrd at 390/820/1440 matched the 14 daily accounts (11 support only, 2 lookup only, 1 shared), cleared report after 403 and rejected foreign scope.
