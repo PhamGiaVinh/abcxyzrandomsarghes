@@ -2527,6 +2527,7 @@
     "register": "登録する"
   },
   "tournamentRegister": {
+    "reentryTitle": "リエントリー",
 "cancelUnverified": "キャンセル結果を確認できません。再試行する前に登録状況を再読み込みしてください。キャンセル済みとは限りません。",
     "proofUnverified": "証明書の送信を確認できません。再試行前に登録状況を再読み込みしてください。",
     "title": "トレーニングトーナメントに登録",

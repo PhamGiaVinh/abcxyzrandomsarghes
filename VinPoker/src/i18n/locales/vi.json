@@ -2805,6 +2805,7 @@
     "register": "Đăng ký"
   },
   "tournamentRegister": {
+    "reentryTitle": "Mua lại",
 "cancelUnverified": "Chưa xác minh được kết quả hủy. Hãy tải lại trạng thái đăng ký trước khi thử lại; chưa kết luận đã hủy.",
     "proofUnverified": "Chưa xác minh được việc gửi chứng từ. Hãy tải lại trạng thái đăng ký trước khi thử lại.",
     "title": "Đăng ký giải tập huấn",
