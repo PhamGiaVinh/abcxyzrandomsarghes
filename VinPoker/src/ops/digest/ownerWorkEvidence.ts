@@ -10,7 +10,7 @@ export const kinds = {
 export const locales = ["vi", "en", "zh-CN", "ja", "ko", "th"] as const;
 export const levels = ["Đơn giản", "Trung bình", "Phức tạp"];
 export const uuid = z.string().uuid();
-const seconds = z.number().int().nonnegative();
+const seconds = z.number().int().nonnegative().max(2147483647);
 const row = z.object({
   id: uuid,
   locale: z.enum(locales),
@@ -21,7 +21,7 @@ const row = z.object({
   rework: seconds.nullable(),
   n: z.number().int().positive().nullable(),
   samples: z.array(uuid).nullable(),
-  median: z.number().positive().nullable(),
+  median: z.number().min(1).max(2147483647).nullable(),
   saved: z.number().nullable(),
 }).refine((c) => {
   if (
@@ -33,7 +33,8 @@ const row = z.object({
     return c.n === null && c.median === null && c.saved === null;
   }
   return c.n === c.samples.length && new Set(c.samples).size === c.n &&
-    c.median !== null &&
+    // The median of integer seconds is integral for odd counts.
+    c.median !== null && Number.isInteger(c.median * (c.n % 2 ? 1 : 2)) &&
     c.handling !== null && c.rework !== null &&
     c.saved === c.median - c.handling - c.rework;
 });
@@ -54,6 +55,20 @@ export function shift(day: string, days: number) {
 }
 export function verifyWork(data:unknown, {club,day,revision,ids}:Props, start:string, end:string) {
   const r = schema.parse(data);
+  // assistant_compute_work joins every case to one reference set per group.
+  const references = new Map<string, string>();
+  const owners = new Map<string, string>();
+  for (const c of r.cases) {
+    if (c.kind === null) continue;
+    const group = JSON.stringify([c.kind, c.locale, c.complexity]);
+    const signature = JSON.stringify([c.median, c.samples?.slice().sort()]);
+    if (references.has(group) && references.get(group) !== signature) throw Error();
+    references.set(group, signature);
+    for (const sample of c.samples ?? []) {
+      if (owners.has(sample) && owners.get(sample) !== group) throw Error();
+      owners.set(sample, group);
+    }
+  }
   const keys = new Set(r.cases.map((c) => c.id));
   const total = r.cases.length && r.cases.every((c) => c.saved !== null)
     ? r.cases.reduce((s, c) => s + c.saved!, 0)

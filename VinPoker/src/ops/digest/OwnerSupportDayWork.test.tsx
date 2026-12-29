@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import Work from "./OwnerSupportDayWork";
+import { verifyWork } from "./ownerWorkEvidence";
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 const id = crypto.randomUUID(), sample = crypto.randomUUID();
@@ -109,7 +110,7 @@ it("rejects an effort receipt from a different revision", async () => {
 it("distinguishes missing staff time from missing reference samples without extrapolation",async()=>{
   const missingTime = {...row,id:crypto.randomUUID(),kind:null,complexity:null,handling:null,rework:null,
     n:null,samples:null,median:null,saved:null};
-  const missingSample = {...row,id:crypto.randomUUID(),n:null,samples:null,median:null,saved:null};
+  const missingSample = {...row,id:crypto.randomUUID(),locale:"en",n:null,samples:null,median:null,saved:null};
   rpc.mockResolvedValueOnce({data:{...base,cases:[row,missingTime,missingSample],savedSeconds:null}});
   render(<Work {...scope} ids={[id,missingTime.id,missingSample.id]}/>);
   fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
@@ -118,4 +119,28 @@ it("distinguishes missing staff time from missing reference samples without extr
   expect(screen.getByText("Thiếu thời gian xử lý và sửa lại · 1 phiếu")).toBeTruthy();
   expect(screen.getByText("Thiếu mẫu thủ công phù hợp · 1 phiếu")).toBeTruthy();
   expect(screen.queryByText(/Tốn thêm/)).toBeNull();
+});
+
+const second = crypto.randomUUID();
+function verifyPair(patch: Record<string, unknown>) {
+  const other = { ...row, id: second, ...patch };
+  return verifyWork({
+    ...base, cases: [row, other],
+    savedSeconds: other.saved === null ? null : row.saved + other.saved,
+  }, { ...scope, ids: [id, second] }, base.from, base.until);
+}
+it("allows reuse of the same reference group across cases regardless of sample order", () => {
+  expect(verifyPair({ samples: [...row.samples].reverse(), handling: 20, saved: 15.5 }).savedSeconds).toBe(-9);
+});
+it.each([
+  { locale: "en" },
+  { kind: "ride" },
+  { complexity: 2 },
+  { samples: [sample, crypto.randomUUID()] },
+  { n: null, samples: null, median: null, saved: null },
+  { median: 76, saved: -24 },
+  { locale: "ja", samples: [crypto.randomUUID()], n: 1 },
+  { locale: "ja", samples: [crypto.randomUUID(), crypto.randomUUID()], median: 75.25, saved: -24.75 },
+])("rejects inconsistent reference evidence %j", patch => {
+  expect(() => verifyPair(patch)).toThrow();
 });
