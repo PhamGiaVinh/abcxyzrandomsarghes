@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import i18n from "@/i18n";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import FnbAdmin from "./FnbAdmin";
@@ -84,4 +85,26 @@ it.each(["","?club=gone","?club=a&club=b","?club="])("requires explicit selectio
   expect(screen.queryByText(/order-/)).toBeNull();
   expect(screen.getByRole("combobox")).toBeVisible();
   expect(h.rpc).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["en", "Menu", "New order", "No cash orders waiting."],
+  ["zh-CN", "菜单", "新建订单", "没有待收现金的订单。"],
+  ["ja", "メニュー", "新規注文", "現金回収待ちの注文はありません。"],
+  ["ko", "메뉴", "새 주문", "현금 수금 대기 주문이 없습니다."],
+  ["th", "เมนู", "สร้างออเดอร์", "ไม่มีออเดอร์รอเก็บเงินสด"],
+])("localizes the current club without mutating orders (%s)", async (locale, menu, create, empty) => {
+  h.role="can_owner";
+  try {
+    await act(async () => { await i18n.changeLanguage(locale); });
+    mount(FnbAdmin);
+    mount(FnbCounter);
+    mount(FnbServe);
+    expect(screen.getByRole("tab", { name: menu })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: create })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText(empty)).toBeVisible();
+    expect(h.rpc).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => { await i18n.changeLanguage("vi"); });
+  }
 });

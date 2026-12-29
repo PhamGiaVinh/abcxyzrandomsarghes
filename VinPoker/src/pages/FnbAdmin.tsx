@@ -1,3 +1,4 @@
+import { BookOpen, LayoutGrid, Carrot, CookingPot, PackagePlus, ClipboardCheck, Users, ChartColumn, QrCode, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useFnbVenue } from "@/hooks/useFnbVenue";
 import { FnbVenuePicker } from "@/components/fnb/FnbVenuePicker";
@@ -51,7 +52,7 @@ function FnbAdminInner() {
       <div className="container mx-auto max-w-5xl px-4 py-6">
         <Card>
           <CardContent className="py-6 text-sm text-muted-foreground">
-            Bạn chưa sở hữu câu lạc bộ F&amp;B nào.
+            {t("fnbVenue.empty")}
           </CardContent>
         </Card>
       </div>
@@ -69,24 +70,24 @@ function FnbAdminInner() {
     <div className="container mx-auto max-w-5xl px-4 py-6 space-y-4">
       <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold">F&amp;B · Quản trị</h1>
-          <p className="text-xs text-muted-foreground">Thực đơn, kho và cài đặt cho F&amp;B của câu lạc bộ.</p>
+          <h1 className="text-lg font-semibold">F&amp;B · {t("fnbVenue.admin")}</h1>
+          <p className="text-xs text-muted-foreground">{t("fnbVenue.adminHint")}</p>
         </div>
         <FnbVenuePicker clubs={clubs} activeClub={activeClub} setClubId={setClubId} />
       </div>
 
       <Tabs key={JSON.stringify([user?.id, activeClub])} defaultValue="menu" className="w-full">
-        <TabsList className="flex-wrap h-auto">
-          <TabsTrigger value="menu">Thực đơn</TabsTrigger>
-          <TabsTrigger value="category">Danh mục</TabsTrigger>
-          {FEATURES.fnbInventory && <TabsTrigger value="ingredient">Nguyên liệu</TabsTrigger>}
-          {FEATURES.fnbInventory && <TabsTrigger value="recipe">Công thức</TabsTrigger>}
-          {FEATURES.fnbInventory && <TabsTrigger value="stockin">Nhập kho</TabsTrigger>}
-          {FEATURES.fnbInventory && <TabsTrigger value="stocktake">Kiểm kho</TabsTrigger>}
-          <TabsTrigger value="staff">Nhân sự</TabsTrigger>
-          {FEATURES.fnbTableLink && <TabsTrigger value="report">Báo cáo</TabsTrigger>}
-          {FEATURES.fnbGuestOrder && <TabsTrigger value="qr">QR bàn</TabsTrigger>}
-          <TabsTrigger value="settings">Cài đặt</TabsTrigger>
+        <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-5 gap-1 [&>button]:min-h-11 [&>button]:h-full [&>button]:min-w-0 [&>button]:gap-2 [&>button]:whitespace-normal [&>button]:px-2 [&>button]:text-sm [&>button]:[overflow-wrap:anywhere] [&>button[data-state=active]]:bg-[#841226] [&>button[data-state=active]]:text-white">
+          <TabsTrigger value="menu"><BookOpen aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.menu")}</TabsTrigger>
+          <TabsTrigger value="category"><LayoutGrid aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.category")}</TabsTrigger>
+          {FEATURES.fnbInventory && <TabsTrigger value="ingredient"><Carrot aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.ingredient")}</TabsTrigger>}
+          {FEATURES.fnbInventory && <TabsTrigger value="recipe"><CookingPot aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.recipe")}</TabsTrigger>}
+          {FEATURES.fnbInventory && <TabsTrigger value="stockin"><PackagePlus aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.stockin")}</TabsTrigger>}
+          {FEATURES.fnbInventory && <TabsTrigger value="stocktake"><ClipboardCheck aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.stocktake")}</TabsTrigger>}
+          <TabsTrigger value="staff"><Users aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.staff")}</TabsTrigger>
+          {FEATURES.fnbTableLink && <TabsTrigger value="report"><ChartColumn aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.report")}</TabsTrigger>}
+          {FEATURES.fnbGuestOrder && <TabsTrigger value="qr"><QrCode aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.qr")}</TabsTrigger>}
+          <TabsTrigger value="settings"><Settings2 aria-hidden className="size-4 shrink-0" />{t("fnbWorkspace.settings")}</TabsTrigger>
         </TabsList>
         <TabsContent value="menu" className="mt-4">
           <MenuManager clubId={activeClub} clubName={activeClubName} />
