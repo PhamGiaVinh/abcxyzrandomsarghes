@@ -3325,3 +3325,9 @@ Evidence under D:/wt/vp-ai-deno-cache/.
 - Chromium owner-ui.local.cjs --meter passed 390/820/1440, mocked RPC, external requests blocked. vp-followup-150/meter-browser-20261229154159.log and vp-owner-xxUG9V/meter-{390,820,1440}.png. Synthetic 2/3 coverage, 6 input and 2 output tokens, 10 micros settled, 70 held.
 - Vite local build with VITE_ASSISTANT_OWNER and VITE_ASSISTANT_DAILY enabled. vp-build-f197b5046-255fd7, tariff identity present in OwnerDailyDigest-CfUcTmU2.js. Adjacent .log and .sha256 index of 1478 files, index SHA256 1B170A6C762E21E132605024A0379BEDCEB99CE66BD83CE1074A06F12FD8B8AF.
 - PostgreSQL to HTTP evidence for the underlying RPC is separate above. No connected browser UAT, production DB, provider billing or production deployment.
+
+### VP-AI-07 | Connected Owner cost reader | 0113a8de5
+
+Run node tests/assistant/run-local.mjs --cost-browser for the previously missing connected component check. Reuses the metered Deno and PG17 cost fixture, adds Chromium with Supabase JS talking to PostgREST 14 on loopback. Test transport replaces gateway prefix and local actor only. Read-only browser RPCs, synthetic inference, identities and rates. The late settlement and new tariff are applied in the disposable database through the metered functions.
+
+Evidence D:/wt/vp-ai-deno-cache/vp-followup-150/, meter-native-20261229154617.log, vp-ai-00-A2Tfgq and vp-meter-native-9u20H5/meter-{390,820,1440}.png. Day and month initially matched 30 USD micros settled, 70 held, 4/5 known token pairs. After a late 7 micros settlement and a new tariff charging 2 micros, refresh showed 39 settled, 0 held and 26 input/9 output tokens. All six request IDs, amounts and price versions matched database rows. Non-owner reload returned 403, previous receipts and cap disappeared. Rollback preserved all six rows. This covers OwnerSupportDay with app styles, not full login, real billing, hosted deployment or human UAT.
