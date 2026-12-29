@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { FEATURES } from "@/lib/featureFlags";
 import { FlightEntrySummary } from "./FlightEntrySummary";
 import { MetricValue } from "@/components/ui/MetricValue";
@@ -6,9 +7,14 @@ import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext
 import { Button } from "@/components/ui/button";
 import { finalTourRevenueCsv, loadFinalTourRevenue, loadLiveTourRevenue, type FinalTourRevenue, type LiveTourRevenue } from "./tourRevenueRead";
 
-const money = (n: number | null) => n === null ? "Chưa đủ dữ liệu" : `${new Intl.NumberFormat("vi-VN").format(n)} đ`;
 
 export default function TourRevenuePanel({ clubId }: { clubId: string }) {
+  const { t, i18n } = useTranslation();
+  const money = (n: number | null) => n === null ? t("rakePanel.missing")
+    : new Intl.NumberFormat(i18n.language).format(n) + (i18n.language === "vi" ? " đ" : " VND");
+  const [offline, setOffline] = useState(() => !navigator.onLine);
+  const [syncing, setSyncing] = useState(false);
+  const [stale, setStale] = useState(false);
   const client = useSupabaseClient();
   const selectId = useId();
   const [live, setLive] = useState<LiveTourRevenue | null>(null);
@@ -25,6 +31,14 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
     ?? current?.tours.find(t => t.paidBuys > 0) ?? current?.tours[0];
   const tourId = tour?.tournamentId;
   const closeMarker = tour?.registrationClosedAt;
+  // Server asOf is statement_timestamp(), independent of activity and the device clock.
+  useEffect(() => {
+    setStale(false);
+    if (!current?.asOf) return;
+    const timer = window.setTimeout(() => setStale(true), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [clubId, current?.asOf]);
+
   // Discard late results before rendering a new selection or close cycle.
   useLayoutEffect(() => {
     setExporting(false);
@@ -37,15 +51,19 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
 
   useEffect(() => {
     let active = true, busy = false, refreshPending = false;
-    setLive(null); setError(false);
+    setLive(null); setError(false); setSyncing(false);
+    let slowRead: number | undefined;
     const load = async () => {
       if (busy || !active) return;
       busy = true;
+      slowRead = window.setTimeout(() => setSyncing(true), 800);
       try {
         const result = await loadLiveTourRevenue(client, clubId);
         if (active) { setLive(previous => previous?.clubId === clubId && Date.parse(previous.asOf) > Date.parse(result.asOf) ? previous : result); setError(false); }
       } catch { if (active) { setLive(null); setError(true); } }
       finally {
+        window.clearTimeout(slowRead);
+        if (active) setSyncing(false);
         busy = false;
         if (active && refreshPending) {
           refreshPending = false;
@@ -58,6 +76,8 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
       if (busy) refreshPending = true;
       else refresh();
     };
+    const disconnect = () => setOffline(true);
+    const reconnect = () => { setOffline(false); onChange(); };
     void load();
     const channel = client.channel(`owner-tour-revenue:${clubId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "tournament_registrations", filter: `club_id=eq.${clubId}` }, onChange)
@@ -66,13 +86,16 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
     const timer = window.setInterval(refresh, 5_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", onChange);
+    window.addEventListener("offline", disconnect);
+    window.addEventListener("online", reconnect);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", onChange);
+      window.clearTimeout(slowRead);
+      window.removeEventListener("offline", disconnect);
+      window.removeEventListener("online", reconnect);
       void client.removeChannel(channel);
     };
   }, [client, clubId, revision]);
@@ -90,7 +113,7 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
 
   const official = final?.id === tourId ? final : null;
   const exportReport = async () => {
-    if (!tourId || !closeMarker || !official?.report?.canExport || exporting) return;
+    if (offline || !tourId || !closeMarker || !official?.report?.canExport || exporting) return;
     const request = ++exportRequest.current;
     setExporting(true); setExportError(false); setDownload(null);
     try {
@@ -108,44 +131,50 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
     finally { if (request === exportRequest.current) setExporting(false); }
   };
 
-  return <section aria-labelledby={`${selectId}-heading`} className="mt-5 min-w-0 rounded-2xl border border-white/10 bg-[#191215] p-4 sm:p-5">
+  return <section aria-labelledby={`${selectId}-heading`} className="mt-5 min-w-0 rounded-2xl border border-white/10 bg-gradient-to-br from-[#361317] via-[#1f1013] to-[#160f12] p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0"><h2 id={`${selectId}-heading`} className="text-balance font-semibold text-white">Rake theo giải</h2>
-        <p className="mt-1 text-pretty text-sm text-[#c7b4aa]">Tạm thu theo buy đã thanh toán, gồm buy đang chờ xếp chỗ. Chốt báo cáo khi đóng buy; tổng hợp ngày theo ngày giải diễn ra.</p></div>
-      <Button variant="outline" className="min-h-11" onClick={() => setRevision(v => v + 1)}>Làm mới rake</Button>
+      <div className="min-w-0"><h2 id={`${selectId}-heading`} className="text-balance font-semibold text-white">{t("rakePanel.title")}</h2>
+        <p className="mt-1 text-pretty text-sm text-[#c7b4aa]">{t("rakePanel.info")}</p></div>
+      <Button variant="outline" disabled={offline} className="h-auto min-h-11 rounded-lg whitespace-normal" onClick={() => setRevision(v => v + 1)}>{t("rakePanel.refresh")}</Button>
     </div>
-    {error ? <p role="alert" className="mt-3 text-sm text-amber-200">Không tải được rake. Hãy làm mới để kiểm tra lại.</p>
-      : !current ? <p role="status" className="mt-3 text-sm text-[#c7b4aa]">Đang tải rake…</p>
-        : !tour ? <p className="mt-3 text-sm text-[#c7b4aa]">CLB chưa có giải. Làm mới sau khi tạo giải.</p> : <>
-          <label htmlFor={selectId} className="mt-4 block text-sm text-[#c7b4aa]">Giải cần xem</label>
+    {(offline || (current && (stale || syncing))) && <div role="status" className="mt-2 text-sm text-amber-200">
+      {offline ? t("rakePanel.offline") : stale ? t("rakePanel.stale") : t("rakePanel.sync")}
+    </div>}
+    {error ? <p role="alert" className="mt-3 text-sm text-amber-200">{t("rakePanel.error")}</p>
+      : !current ? !offline && <p role="status" className="mt-3 text-sm text-[#c7b4aa]">{t("rakePanel.loading")}</p>
+        : !tour ? <p className="mt-3 text-sm text-[#c7b4aa]">{t("rakePanel.empty")}</p> : <>
+          <label htmlFor={selectId} className="mt-4 block text-sm text-[#c7b4aa]">{t("rakePanel.select")}</label>
           <select id={selectId} value={tour.tournamentId} disabled={exporting} onChange={e => setSelectedId(e.target.value)}
             className="mt-1 min-h-11 w-full min-w-0 rounded-lg border border-white/20 bg-[#191215] px-3 text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]">
             {current.tours.map(t => <option key={t.tournamentId} value={t.tournamentId}>{t.name}</option>)}
           </select>
           <p className="mt-2 break-words text-sm text-white">{tour.name}</p>
-          <p className="mt-1 text-xs text-[#c7b4aa]">Ngày giải: {tour.eventDay ?? "Chưa xác định"}</p>
-          <p className="mt-2 text-xs text-[#c7b4aa]">Tự cập nhật · kiểm tra lại mỗi 5 giây · {new Date(current.asOf).toLocaleTimeString("vi-VN")}</p>
-          <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {([ ["Rake tạm thu", money(tour.rake), tour.rake, money], ["Phí dịch vụ tạm thu", money(tour.serviceFee), tour.serviceFee, money],
-              ["Buy đã thu", String(tour.paidBuys), tour.paidBuys], ["Người chơi duy nhất", String(tour.uniquePlayers), tour.uniquePlayers] ] as const).map(([label, value, amount, format]) =>
-              <div key={label} className="min-w-0 rounded-xl border border-white/10 p-3"><dt className="text-xs text-[#c7b4aa]">{label}</dt><dd className="mt-1 break-words font-semibold tabular-nums text-white">{amount === null ? value : <MetricValue value={value} live={{scope:clubId+":"+tour.tournamentId, amount, format}} />}</dd></div>)}
+          <p className="mt-1 text-xs text-[#c7b4aa]">{t("rakePanel.date")}: {tour.eventDay ?? t("rakePanel.unknown")}</p>
+          <p className="mt-2 text-xs text-[#c7b4aa]">
+            {!offline && !stale && !syncing && <>{t("rakePanel.auto")} · </>}
+            <time dateTime={current.asOf}>{new Date(current.asOf).toLocaleString(i18n.language)}</time>
+          </p>
+          <dl className="mt-4 grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 lg:grid-cols-4">
+            {([ [t("rakePanel.rake"), money(tour.rake), tour.rake, money], [t("rakePanel.service"), money(tour.serviceFee), tour.serviceFee, money],
+              [t("rakePanel.buys"), String(tour.paidBuys), tour.paidBuys], [t("rakePanel.players"), String(tour.uniquePlayers), tour.uniquePlayers] ] as const).map(([label, value, amount, format]) =>
+              <div key={label} className="min-w-0 rounded-xl border border-white/10 bg-black/15 p-3"><dt className="text-xs text-[#c7b4aa]">{label}</dt><dd className="mt-1 break-words font-semibold tabular-nums text-white">{amount === null ? value : <MetricValue value={value} live={{scope:clubId+":"+tour.tournamentId, amount, format}} />}</dd></div>)}
           </dl>
           {FEATURES.ownerFlightEntrySummary && <FlightEntrySummary
             key={clubId+":"+tour.tournamentId} clubId={clubId} tournamentId={tour.tournamentId} revision={current.asOf}/>}
-          {tour.waitingSeatBuys > 0 && <p className="mt-3 text-sm text-amber-200">{tour.waitingSeatBuys} buy đã thu đang chờ xếp chỗ.</p>}
-          {tour.unavailableBuys > 0 && <p role="alert" className="mt-3 text-sm text-amber-200">{tour.unavailableBuys} buy chưa đủ dữ liệu để phân bổ phí. Chưa thể chốt số rake.</p>}
+          {tour.waitingSeatBuys > 0 && <p className="mt-3 text-sm text-amber-200">{t("rakePanel.waiting", { n: tour.waitingSeatBuys })}</p>}
+          {tour.unavailableBuys > 0 && <p role="alert" className="mt-3 text-sm text-amber-200">{t("rakePanel.incomplete", { n: tour.unavailableBuys })}</p>}
           <div className="mt-4 border-t border-white/10 pt-4">
-            <p className="text-sm text-[#c7b4aa]">{tour.buyState === "open" ? "Đang mở buy · số tạm thu có thể thay đổi."
-              : tour.buyState === "terminal" ? "Giải đã kết thúc hoặc bị hủy; chưa có snapshot đóng buy để xuất báo cáo chốt."
-              : official?.report?.canExport ? `Đã chốt khi đóng buy · rake ${money(official.report.snapshot?.rake ?? null)} · phí dịch vụ ${money(official.report.snapshot?.serviceFee ?? null)}.`
-                : official?.error ? "Chưa tải được báo cáo chốt. Hãy làm mới."
-                  : !official ? "Đang kiểm tra báo cáo chốt…" : "Đã đóng buy nhưng chưa có báo cáo chốt đủ dữ liệu để xuất."}</p>
-            <Button variant="outline" className="mt-3 min-h-11 max-w-full whitespace-normal" disabled={tour.buyState !== "closed" || !official?.report?.canExport || exporting} onClick={() => { void exportReport(); }}>
-              {exporting ? "Đang tải báo cáo…" : "Xuất báo cáo rake đã chốt"}
+            <p className="text-sm text-[#c7b4aa]">{tour.buyState === "open" ? t("rakePanel.open")
+              : tour.buyState === "terminal" ? t("rakePanel.terminal")
+              : official?.report?.canExport ? t("rakePanel.final", { rake: money(official.report.snapshot?.rake ?? null), fee: money(official.report.snapshot?.serviceFee ?? null) })
+                : official?.error ? t("rakePanel.failure")
+                  : !official ? t("rakePanel.checking") : t("rakePanel.unavailable")}</p>
+            <Button variant="outline" className="mt-3 h-auto min-h-11 max-w-full rounded-lg whitespace-normal" disabled={offline || tour.buyState !== "closed" || !official?.report?.canExport || exporting} onClick={() => { void exportReport(); }}>
+              {exporting ? t("rakePanel.downloading") : t("rakePanel.export")}
             </Button>
             {download?.tourId === tourId && <a className="mt-3 block w-fit max-w-full break-words text-sm text-emerald-200 underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]"
-              href={download.url} download={`rake-${tourId}.csv`}>Tải lại file CSV đã chuẩn bị</a>}
-            {exportError && <p role="alert" className="mt-2 text-sm text-amber-200">Chưa xuất được báo cáo đã chốt. Hãy làm mới và thử lại.</p>}
+              href={download.url} download={`rake-${tourId}.csv`}>{t("rakePanel.retry")}</a>}
+            {exportError && <p role="alert" className="mt-2 text-sm text-amber-200">{t("rakePanel.exportError")}</p>}
           </div>
         </>}
   </section>;

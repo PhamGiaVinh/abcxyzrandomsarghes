@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ live: vi.fn(), final: vi.fn(), notify: [] as Array<() => void>, remove: vi.fn(), client: {} }));
@@ -222,4 +223,55 @@ it("does not enable export for an earlier close that arrives on the first read",
   render(<TourRevenuePanel clubId="club-a"/>);
   await screen.findByText(/Chưa tải được báo cáo chốt/);
   expect(screen.getByRole("button",{name:"Xuất báo cáo rake đã chốt"})).toBeDisabled();
+});
+
+it.each([
+  ["en","Tournament rake"],["ko","대회별 레이크"],["ja","大会別レーキ"],
+  ["zh-CN","各赛事抽水"],["th","เรคตามการแข่งขัน"],["vi","Rake theo giải"]
+])("localizes the rake panel and selected tournament in %s",async (language,heading)=>{
+  try {
+    await i18n.changeLanguage(language);
+    render(<TourRevenuePanel clubId="club-a" />);
+    await screen.findByRole("combobox");
+    expect(screen.getByRole("heading")).toHaveTextContent(heading);
+    expect(document.body.textContent).not.toMatch(/rakePanel\.|{{/);
+    if(language!=="vi") expect(document.body.textContent).not.toMatch(/Làm mới|đang|tạm thu|báo cáo/i);
+  } finally { cleanup(); await i18n.changeLanguage("vi"); }
+});
+it("marks frozen revisions stale and recovers only on a fresh reading",async()=>{
+  vi.useFakeTimers();
+  render(<TourRevenuePanel clubId="club-a" />);
+  await act(async()=>{});
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  await act(async()=>{await vi.advanceTimersByTimeAsync(16000)});
+  expect(screen.getByText(/Dữ liệu có thể đã cũ/)).toBeVisible();
+  mock.live.mockResolvedValue({...payload(),asOf:"2026-10-29T09:28:20Z"});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(5000)});
+  expect(screen.queryByText(/Dữ liệu có thể đã cũ/)).toBeNull();
+});
+it("indicates offline and resync without discarding the previous amount",async()=>{
+  vi.useFakeTimers();
+  render(<TourRevenuePanel clubId="club-a" />);
+  await act(async()=>{});
+  fireEvent(window,new Event("offline"));
+  expect(screen.getByText(/Mất kết nối/)).toBeVisible();
+  expect(screen.getByText("90.000 đ")).toBeVisible();
+  mock.live.mockReturnValueOnce(new Promise(()=>{}));
+  fireEvent(window,new Event("online"));
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1200)});
+  expect(screen.getByText(/Đang đồng bộ/)).toBeVisible();
+});
+
+it("requires a connection to request an official snapshot",async()=>{
+  mock.live.mockResolvedValue({ ...payload(), tours:[closedTour] });
+  mock.final.mockResolvedValue(finalRecord);
+  render(<TourRevenuePanel clubId="club-a" />);
+  const button = await screen.findByRole("button",{name:"Xuất báo cáo rake đã chốt"});
+  await waitFor(()=>expect(button).toBeEnabled());
+  fireEvent(window,new Event("offline"));
+  expect(button).toBeDisabled();
+  fireEvent.click(button);
+  expect(mock.final).toHaveBeenCalledTimes(1);
+  fireEvent(window,new Event("online"));
+  await waitFor(()=>expect(button).toBeEnabled());
 });
