@@ -35,6 +35,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
 \i supabase/pending-migrations/20270129000155_assistant_invitation_rating_digest.sql
 \i supabase/pending-migrations/20270129000156_assistant_seat_history.sql
+\i supabase/pending-migrations/20270129000157_assistant_entry_checkins.sql
 DO $$
 DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
 BEGIN
@@ -121,6 +122,8 @@ END $$;
 DO $$
 DECLARE fresh uuid; quote_id uuid; sid uuid; oid uuid; kind_name text; visit timestamptz; measured uuid; a uuid:='92000000-0000-4000-8000-000000000001'; actor uuid:='91000000-0000-4000-8000-000000000001';
  other_link uuid; other_j uuid:=gen_random_uuid(); other_order uuid:=gen_random_uuid(); missing uuid:=gen_random_uuid();
+ check_a uuid:=gen_random_uuid(); check_b uuid:=gen_random_uuid(); check_c uuid:=gen_random_uuid();
+ check_tour uuid:='93000000-0000-4000-8000-000000000001'; guest uuid:=gen_random_uuid(); foreign_tour uuid:=gen_random_uuid();
  snap public.assistant_owner_support_days; v jsonb; lo timestamptz; hi timestamptz; binding_id uuid;
  j uuid:=gen_random_uuid(); orders uuid[]; payload jsonb; n integer; state_name text; opened timestamptz; decided timestamptz;
 BEGIN
@@ -189,6 +192,18 @@ BEGIN
  INSERT INTO public.assistant_feedback_events VALUES('987:1','resolution',1,lo+interval '1 minute'),('987:1','rating',4,lo+interval '2 minutes');
  INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at)
  VALUES('93000000-0000-4000-8000-000000000001',actor,1,'online','seated',lo-interval '7 days');
+ -- Check-ins have their own window, independent of purchase and seat dates.
+ INSERT INTO public.tournaments(id,club_id,name,start_time,buy_in,status)
+ VALUES(foreign_tour,'92000000-0000-4000-8000-000000000002','TEST CHECKIN B',lo,100,'scheduled');
+ INSERT INTO public.tournament_entries(id,tournament_id,player_id,entry_no,source,status,checked_in_at)
+ VALUES(check_a,check_tour,actor,2,'online','busted',lo),
+ (check_b,check_tour,actor,3,'online','seated',hi-interval '1 microsecond'),
+ (check_c,check_tour,guest,1,'manual','finished',lo+interval '2 hours'),
+ (gen_random_uuid(),check_tour,guest,2,'manual','seated',hi),
+ (gen_random_uuid(),check_tour,guest,3,'manual','cancelled',lo),
+ (gen_random_uuid(),foreign_tour,guest,1,'manual','seated',lo);
+ INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status,checked_in_at,registration_id)
+ SELECT check_tour,guest,4,'online','seated',lo,id FROM public.tournament_registrations WHERE reference_code='TEST2';
  -- Synthetic combined outcomes. A later cancellation of an expired quote
  -- must not move the original expiry to a different operating day.
  FOR n IN 1..9 LOOP
@@ -232,6 +247,14 @@ BEGIN
      AND (v#>'{registrations,paid}') ? r.id::text)
     IS DISTINCT FROM ARRAY['SEAT-TEST-1','SEAT-TEST-2','SEAT-TEST-3','SEAT-TEST-4','SEAT-TEST-5']
  THEN RAISE EXCEPTION 'registration cutoff cohort mismatch'; END IF;
+ IF snap.report ? 'entryCheckins' OR ((v->'entryCheckins')-'groups') IS DISTINCT FROM '{"people":2,"visits":3}'::jsonb
+ OR NOT EXISTS(SELECT FROM jsonb_array_elements(v#>'{entryCheckins,groups}') g WHERE g=jsonb_build_array(
+   jsonb_build_object('entry',check_a,'tour',check_tour,'at',lo),
+   jsonb_build_object('entry',check_b,'tour',check_tour,'at',hi-interval '1 microsecond')))
+ OR NOT EXISTS(SELECT FROM jsonb_array_elements(v#>'{entryCheckins,groups}') g WHERE g=jsonb_build_array(
+   jsonb_build_object('entry',check_c,'tour',check_tour,'at',lo+interval '2 hours')))
+ OR has_function_privilege('service_role','public.assistant_claim_before_checkins(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'entry check-in window, re-entry, actor, club or grants'; END IF;
  IF v#>'{registrations,seatCheck,history}' IS DISTINCT FROM (
    SELECT jsonb_object_agg(e.registration_id,jsonb_build_object('assignment',h.id,'receipt',d.id,'at',h.created_at))
    FROM public.seat_draw_receipts d JOIN public.tournament_entries e ON e.id=d.entry_id
@@ -264,6 +287,7 @@ BEGIN
  THEN RAISE EXCEPTION 'claim grants'; END IF;
  BEGIN
    UPDATE public.table_sessions SET closed_at=now() WHERE club_id=a;
+   UPDATE public.tournament_entries SET checked_in_at=NULL WHERE id IN (check_a,check_b,check_c);
    INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at) VALUES(missing,j,lo);
    INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
    VALUES(a,snap.business_day,5,v||'{"revision":5}'::jsonb) RETURNING report INTO payload;
@@ -272,6 +296,8 @@ BEGIN
      LATERAL jsonb_each_text(d.report#>'{registrations,seatCheck,states}') s
      WHERE d.club_id=a AND d.revision=4 AND s.value='seated')
    THEN RAISE EXCEPTION 'new seat evidence changed historical report'; END IF;
+   IF payload->'entryCheckins' IS DISTINCT FROM '{"people":0,"visits":0,"groups":[]}'::jsonb
+   THEN RAISE EXCEPTION 'stale check-in proof in corrected revision'; END IF;
    IF payload#>'{registrations,seatCheck,history}' IS DISTINCT FROM v#>'{registrations,seatCheck,history}'
    THEN RAISE EXCEPTION 'closed session lost prior assignment'; END IF;
    UPDATE public.seat_assignment_history SET metadata=metadata-'destination_session_id';
@@ -319,6 +345,8 @@ BEGIN
      SET LOCAL ROLE service_role;
      IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
      payload:=public.assistant_owner_claim(a,117);
+     IF payload->'entryCheckins' IS DISTINCT FROM '{"people":2,"visits":3}'::jsonb
+     THEN RAISE EXCEPTION 'check-in count or disclosure'; END IF;
      IF payload#>>'{seatCheck,historyVerified}' IS DISTINCT FROM '1' OR payload->'seatCheck' ? 'history'
      THEN RAISE EXCEPTION 'seat history count or redaction'; END IF;
      IF payload->'invitationCounts' IS DISTINCT FROM '{"sent":2,"confirmed":1,"unresolved":0,"unknown":0,"rated":1}'::jsonb

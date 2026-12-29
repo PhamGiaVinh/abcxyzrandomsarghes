@@ -872,3 +872,37 @@ it.each(["closed", "old", "outside", "duplicate", "future"])("distinguishes hist
     expect(screen.queryByText(new RegExp(proof.receipt))).toBeNull();
   }
 });
+
+it.each(["valid", "empty", "historical", "duplicate", "late", "early", "people", "visits", "emptyGroup"])(
+  "checks entry check-in evidence independently of registration counts · %s", async mode => {
+    render(panel());
+    const first = { entry: crypto.randomUUID(), tour: id, at: data.start };
+    const second = { entry: mode === "duplicate" ? first.entry : crypto.randomUUID(), tour: crypto.randomUUID(),
+      at: mode === "late" ? data.endExclusive : mode === "early" ? "2026-11-30T22:59:59Z" : "2026-12-01T22:59:59.999999Z" };
+    const third = { entry: crypto.randomUUID(), tour: id, at: data.start };
+    const entryCheckins = mode === "historical" ? undefined : mode === "empty"
+      ? { people: 0, visits: 0, groups: [] }
+      : { people: mode === "people" ? 1 : 2, visits: mode === "visits" ? 2 : 3,
+        groups: mode === "emptyGroup" ? [[first, second, third], []] : [[first, second], [third]] };
+    rpc.mockResolvedValueOnce({ data: { ...data, entryCheckins } });
+    load();
+    if (mode === "valid") {
+      fireEvent.click(await screen.findByText("Check-in giải trong ngày · 2 người · 3 lượt"));
+      expect(screen.getByText("Người chơi 1 · 2 lượt")).toBeTruthy();
+      expect(screen.getByText("Người chơi 2 · 1 lượt")).toBeTruthy();
+      const links = screen.getAllByText(/ · Xem mã$/);
+      expect(links).toHaveLength(3);
+      [first, second, third].forEach((row, index) => {
+        fireEvent.click(links[index]);
+        const item = links[index].closest("details");
+        expect(item?.open).toBe(true);
+        expect(item?.textContent).toContain(row.tour);
+        expect(item?.textContent).toContain(row.entry);
+      });
+    } else {
+      await screen.findByText(mode === "empty" ? "Check-in giải · Chưa ghi nhận lượt hợp lệ" : "Check-in giải · Chưa có dữ liệu");
+      expect(screen.queryByText(new RegExp(first.entry))).toBeNull();
+    }
+    expect(screen.getByText("Đăng ký giải")).toBeTruthy();
+  },
+);

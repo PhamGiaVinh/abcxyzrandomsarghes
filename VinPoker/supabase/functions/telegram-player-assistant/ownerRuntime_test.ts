@@ -1,5 +1,6 @@
 import {
   bookingSupportLine,
+  checkinLine,
   costLine,
   createOwnerRuntime,
   effortLine,
@@ -756,5 +757,14 @@ Deno.test("owner declines a report without an exact day and revision", async () 
     enable();
     const result = await runtime.dispatch().catch(e => e.message);
     if (result !== "invalid owner job" || sends.length) throw Error("ambiguous digest");
+  }
+});
+
+Deno.test("check-ins count people separately from entries without inferring attendance from purchases", () => {
+  if (checkinLine({people: 2, visits: 3}) !== "Check-in giải trong ngày · 2 người · 3 lượt") throw Error("scope");
+  if (!checkinLine({people: 0, visits: 0}).includes("Chưa ghi nhận")) throw Error("empty");
+  for (const row of [undefined, {people: 2, visits: 1}, {people: 0, visits: 2}, {people: 1, visits: 1.5},
+    {people: -1, visits: 1}, {people: 1, visits: Number.MAX_SAFE_INTEGER + 1}]) {
+    if (!checkinLine(row).includes("Chưa có dữ liệu")) throw Error("bad check-ins");
   }
 });

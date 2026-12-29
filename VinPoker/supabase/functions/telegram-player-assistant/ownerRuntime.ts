@@ -157,6 +157,7 @@ export function createOwnerRuntime(
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
         (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
         seatLine(job.seatCheck, paid, botOrders, job.orders),
+        checkinLine(job.entryCheckins),
         "",
         "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
@@ -461,6 +462,15 @@ function percentage(part: number, total: number) {
   return (part / total).toLocaleString("vi-VN", {
     style: "percent", maximumFractionDigits: 1,
   });
+}
+
+export function checkinLine(row?: { people: number; visits: number }) {
+  if (!row || !Number.isSafeInteger(row.people) || !Number.isSafeInteger(row.visits) ||
+    row.people < 0 || row.people > row.visits || (row.people === 0 && row.visits !== 0)) {
+    return "Check-in giải · Chưa có dữ liệu";
+  }
+  if (!row.people) return "Check-in giải · Chưa ghi nhận lượt hợp lệ";
+  return "Check-in giải trong ngày · " + row.people + " người · " + row.visits + " lượt";
 }
 
 export function seatLine(

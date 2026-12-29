@@ -41,6 +41,47 @@ export function CustomerRatings({ feedback }: { feedback?: z.infer<typeof feedba
   </section>;
 }
 
+const checkinSchema = z.object({
+  people: z.number().int().nonnegative(),
+  visits: z.number().int().nonnegative(),
+  groups: z.array(z.array(z.object({ entry: ids.element, tour: ids.element, at: stamp })).min(1)),
+});
+
+export function EntryCheckins({ value, start, end, zone }: {
+  value: unknown; start: string; end: string; zone: string;
+}) {
+  const parsed = checkinSchema.safeParse(value);
+  const missing = <p>Check-in giải · Chưa có dữ liệu</p>;
+  if (!parsed.success) return missing;
+  const { groups, people, visits } = parsed.data;
+  const entries = groups.flat();
+  const lo = Date.parse(start), hi = Date.parse(end);
+  if (groups.length !== people || entries.length !== visits ||
+      new Set(entries.map(row => row.entry)).size !== visits ||
+      entries.some(({ at }) => !(Date.parse(at) >= lo && Date.parse(at) < hi))) return missing;
+  if (!people) return <p>Check-in giải · Chưa ghi nhận lượt hợp lệ</p>;
+  let time;
+  try {
+    time = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: zone });
+  } catch { return missing; }
+  return <details className="border-t border-white/10">
+    <summary className="cursor-pointer py-3">Check-in giải trong ngày · {people} người · {visits} lượt</summary>
+    <p className="text-sm">Theo giờ check-in ({zone}), kể cả khi đăng ký ngày khác. Mỗi người tính một lần. Loại lượt đã hủy hoặc có đăng ký không khớp.</p>
+    <ol className="max-h-56 overflow-auto break-all text-sm">
+      {groups.map((group, index) => <li key={group[0].entry} className="py-2">
+        <strong>Người chơi {index + 1} · {group.length} lượt</strong>
+        {group.map(row => <details key={row.entry} className="pl-2">
+          <summary className="cursor-pointer py-3 tabular-nums">{time.format(new Date(row.at))} · Xem mã</summary>
+          <dl className="space-y-1 pb-2 text-xs">
+            <dt>Mã giải</dt><dd className="font-mono">{row.tour}</dd>
+            <dt>Mã lượt chơi</dt><dd className="font-mono">{row.entry}</dd>
+          </dl>
+        </details>)}
+      </li>)}
+    </ol>
+  </details>;
+}
+
 const regLabels = {
   players: "Người chơi riêng biệt",
   created: "Lượt đăng ký đã tạo",

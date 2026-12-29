@@ -181,6 +181,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: 5 (83,3%)") ||
     !digest.includes("Trong nhóm thu đủ · Có ghế 20% · Chờ ghế 20%") ||
     !digest.includes("Có chứng từ từng xếp ghế: 1/5 lượt thu đủ") ||
+    !digest.includes("Check-in giải trong ngày · 2 người · 3 lượt") ||
     !digest.includes("Trong đó qua bot: 2") ||
     !digest.includes(
       "trong 5 lượt thu đủ · Có ghế 1 · Chờ ghế 1 · Cần kiểm tra 1 · Đã hoàn 1 · Đã đóng/hủy 1",
