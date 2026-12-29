@@ -282,6 +282,7 @@ const ScopedBookingChat = () => {
     try{
       const file = await compressImage(raw, { maxEdge: 1600, quality: 0.8 });
       if(!mounted.current||chatRef.current?.status==='closed')return;
+      if(!["image/jpeg","image/png"].includes(file.type)) { toast.error(t("supportImage.format")); return; }
       const ext = file.type === "image/png" ? "png" : "jpg";
       const path = `${user.id}/booking/${chat.id}/${crypto.randomUUID()}.${ext}`;
       const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
