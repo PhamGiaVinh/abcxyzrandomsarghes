@@ -2898,3 +2898,30 @@ Local evidence under D:/wt/vp-ai-deno-cache, synthetic clubs, no external sends.
   chunk warning, OwnerDailyDigest-CnUlhBYV.js label verified. Signed-out
   entry vp-entry-P53svM passed at those widths. Real device UAT, production
   deployment and external hotel inventory reconciliation remain unverified.
+
+### VP-AI-07 • staff-assisted F&B • 410c5a421
+
+Pending 162. Separate Owner web group for cash orders explicitly attributed by
+the linked player on an assigned handoff. The player sees up to 30 recent
+eligible orders with time and ID. Requires exact club, binding, player_ref,
+staff creator and an accepted staff response during the assignment before
+creation. No automatic inference from timing alone. Unlinked orders and
+unconfirmed assistance remain outside this cohort. No changes to cash,
+profile consent or Telegram payloads. Attribution can arrive after the
+business day, so an existing snapshot requires the normal correction flow.
+Cancellation reduces reported sales separately and does not attest a refund.
+
+Evidence in D:/wt/vp-ai-deno-cache with generated data:
+- vp-followup-150/staff-food-162-20261229132657.log and vp-ai-00-e8RBPH
+  under the same folder. PG17 migration chain 159 scripts, grants, actor
+  and tenant, missing event, separate reversal day, conflicting source prefix,
+  two overlapping authenticated confirmations and retry, unlink wins against
+  pending credit. Synthetic F&B schema and scheduler, no external dispatch.
+- Scoped owner/link typechecks and Vitest 141 + 7 passed. Mock RPC Chromium
+  vp-inbox-tThwA1/{width}-credit.png and vp-owner-1dYFLJ/staff-food-{width}.png
+  at 390/820/1440. Vite vp-build-staff-food-348fb8c9 with synthetic key,
+  loopback, Owner and Daily flags, 5960 modules and chunk size warning.
+  Both labels found. Signed-out route vp-entry-XpKRfV passed at three widths.
+- Open: actual cashier-created order through linked player web confirmation
+  and Owner end-to-end, signed-in device UAT, production approval and apply.
+  Room and ride revenue still need independent ledger evidence.
