@@ -1,4 +1,18 @@
 {
+  "staffFund": {
+    "title": "Part-time staff · Non-dealers",
+    "source": "Separate fund · No vault or cashier drawer entry",
+    "invalid": "Data unverified. Check with the club owner before paying.",
+    "stale": "Check permissions and balance before paying.",
+    "unknown": "Outcome unknown. Check the receipt before handing out more cash.",
+    "missing": "No receipt found. Retry only if cash was handed over once.",
+    "paid": "Recorded",
+    "minutes": "{{n}} min",
+    "confirm": "Confirm cash handed over",
+    "review": "Review",
+    "empty": "No outstanding PT balance.",
+    "refresh": "Refresh balances"
+  },
   "ptReview": {
     "vault": "Club vault · PT dealer",
     "match": "Match the vault voucher after payment. The cashier drawer is unaffected.",

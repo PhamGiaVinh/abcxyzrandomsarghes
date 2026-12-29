@@ -1,3 +1,5 @@
+import { StaffPtFund } from "@/components/accountant/StaffPtFund";
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import { PtCashSources } from '@/components/accountant/PtCashSources';
 import { PayrollDelegation } from '@/components/cashier/PayrollDelegation';
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
@@ -34,7 +36,7 @@ import StaffSalaryChot from "./StaffSalaryChot";
  * from empty data. Every write keeps its server-side gate; the UI is presentation only.
  */
 export default function AccountantDashboard() {
-  const { loading, authError, user, isAdmin } = useAuth();
+  const { loading, authError, user, session, isAdmin } = useAuth();
   const source = staffSalarySource();
   const access = useOperationalCapabilities();
   const gateOk = !loading && !access.loading && !access.error && !!user && access.allows("accountant");
@@ -162,7 +164,12 @@ export default function AccountantDashboard() {
 
             {salaryView === "staff" ? (
               activeClub && staffAvailable ? (
-                <StaffSalaryChot embedded scopedClubId={activeClub.id} />
+                <>
+                  {FEATURES.staffPtFund && FEATURES.ptStatementDelegation && FEATURES.ptCashSources && FEATURES.payrollDelegation &&
+                    <StaffPtFund key={JSON.stringify([activeClub.id,user.id,sessionReadEpoch(session)])}
+                      club={activeClub.id} clubName={activeClub.name} actor={user.id} epoch={sessionReadEpoch(session)}/>}
+                  <StaffSalaryChot embedded scopedClubId={activeClub.id} />
+                </>
               ) : (
                 <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
               )
