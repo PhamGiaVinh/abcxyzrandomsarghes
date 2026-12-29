@@ -1,6 +1,13 @@
 import type { Bot } from "grammy";
 import type { createClubTransport } from "./clubTransport.ts";
 
+// Begin before requesting a two-minute lease. Reserve the last 30 seconds
+// for the Telegram request (20s timeout) and transport overhead.
+export function inSendWindow(started: number) {
+  const elapsed = Date.now() - started;
+  return elapsed >= 0 && elapsed < 90000;
+}
+
 // Only the webhook context is guarded. A staff outbox send uses the bot's
 // independent API client and must still work during a takeover.
 export function bindDirectTurn(
@@ -20,12 +27,12 @@ export function bindDirectTurn(
       if (!r.ok) throw Error("direct turn unavailable");
       return await r.json();
     };
-    let lease: string | undefined, deadline = 0;
+    let lease: string | undefined, started = 0;
     const silent = new Error("staff handling chat");
     async function reserve() {
       if (!enabled()) throw silent;
       if (!lease) {
-        deadline = Date.now() + 90000;
+        started = Date.now();
         const result = await rpc("begin");
         if (result === null) throw silent;
         if (typeof result !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(result)) {
@@ -33,7 +40,7 @@ export function bindDirectTurn(
         }
         lease = result;
       }
-      if (!enabled() || Date.now() >= deadline) throw silent;
+      if (!enabled() || !inSendWindow(started)) throw silent;
     }
     try {
       // Reserve before handling buttons or private commands. Withdrawal must

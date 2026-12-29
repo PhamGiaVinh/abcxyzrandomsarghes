@@ -75,6 +75,10 @@ function fixture(outcome: string) {
       );
     }
     if (path.endsWith("/assistant_private_authorize")) {
+      if (outcome === "expired") {
+        const resumed = Date.now() + 120000;
+        Date.now = () => resumed;
+      }
       if (
         args.p_bot !== 117 || args.p_attempt !== attempt ||
         args.p_chat !== 77 || args.p_body !== "approved"
@@ -142,6 +146,16 @@ for (
     }
   });
 }
+Deno.test("do not dispatch a campaign after sleeping through its handoff reservation", async () => {
+  const clock = Date.now;
+  const f = fixture("expired");
+  try {
+    if (await f.run() !== "failed" || f.check().sent || f.check().finish !== "failed") {
+      throw Error("campaign sent after reservation expired");
+    }
+  } finally { Date.now = clock; }
+});
+
 Deno.test("schedule spaces consecutive claims and exits on disable", async () => {
   const states = [
     "accepted",

@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const outbound = next.pop();
+      if (outbound !== "20270130000031_assistant_outbound_handoff.sql") throw Error("Unexpected outbound handoff migration");
       const directTurn = next.pop();
       if (directTurn !== "20270130000030_assistant_direct_turn.sql") throw Error("Unexpected customer turn migration");
       const slaCutoff = next.pop();
@@ -202,7 +204,14 @@ try {
       const beforeSlaCutoff = claimDefinition();
       sql("\\i supabase/pending-migrations/" + slaCutoff,db);
       sql("\\i supabase/pending-migrations/" + directTurn,db);
+      const outboundDefinitions = () => sql(`SELECT pg_get_functiondef(oid) FROM pg_proc
+        WHERE oid IN ('public.assistant_private_authorize(uuid,bigint,uuid,bigint,text)'::regprocedure,
+          'public.assistant_reminder_authorize(uuid,bigint,uuid)'::regprocedure) ORDER BY proname`,db);
+      const beforeOutbound = outboundDefinitions();
+      sql("\\i supabase/pending-migrations/" + outbound,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + outbound,db);
+        if (outboundDefinitions() !== beforeOutbound) throw Error("Outbound rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + directTurn,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + slaCutoff,db);
         if (claimDefinition() !== beforeSlaCutoff) throw Error("SLA snapshot rollback drift");

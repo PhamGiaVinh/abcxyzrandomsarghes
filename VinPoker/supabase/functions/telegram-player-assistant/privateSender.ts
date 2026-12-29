@@ -1,4 +1,5 @@
 import { type Bot, GrammyError } from "grammy";
+import { inSendWindow } from "./directTurn.ts";
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const positive = (n: unknown): n is number =>
@@ -50,6 +51,7 @@ export function createPrivateSender(
     let state = "unknown";
     let message: number | null = null;
     let authorized = false;
+    const started = Date.now();
     if (enabled()) {
       const decision = await rpc("authorize", {
         p_bot: bot.botInfo.id,
@@ -63,7 +65,7 @@ export function createPrivateSender(
       }
       authorized = true;
     }
-    if (!authorized || !enabled()) {
+    if (!authorized || !enabled() || !inSendWindow(started)) {
       state = "failed";
     } else {
       try {

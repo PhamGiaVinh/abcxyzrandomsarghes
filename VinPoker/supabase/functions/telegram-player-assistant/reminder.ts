@@ -1,4 +1,5 @@
 import type { Bot } from "grammy";
+import { inSendWindow } from "./directTurn.ts";
 import { language, type Locale } from "./publicKnowledge.ts";
 
 type Requester = (path: string, init: RequestInit) => Promise<Response>;
@@ -129,11 +130,12 @@ export async function sendReminder(
     !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(job.attempt)
   ) throw Error("invalid reminder claim");
   const args = { ...scope, p_attempt: job.attempt };
+  const started = Date.now();
   const target = enabled() ? await rpc(request, "authorize", args) : undefined;
   if (target === null) return "suppressed";
   let state = "suppressed", message: number | null = null;
   if (
-    enabled() && target && Number.isSafeInteger(target.chat) &&
+    enabled() && inSendWindow(started) && target && Number.isSafeInteger(target.chat) &&
     target.chat > 0 &&
     typeof target.locale === "string" &&
     Object.hasOwn(phrases, target.locale) &&

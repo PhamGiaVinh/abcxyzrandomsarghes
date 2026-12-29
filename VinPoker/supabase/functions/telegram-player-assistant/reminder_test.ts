@@ -14,6 +14,30 @@ const botInfo = {
   can_connect_to_business: false,
   has_main_web_app: false,
 };
+Deno.test("suppress a reminder if the worker resumes after handoff reservation expiry", async () => {
+  const clock = Date.now;
+  const bot = new Bot("offline", { botInfo });
+  const attempt = crypto.randomUUID();
+  let sent = false, finished = false;
+  bot.api.config.use(() => {
+    sent = true;
+    throw Error("late reminder");
+  });
+  try {
+    const state = await sendReminder(bot, club, () => true, (path, init) => {
+      if (path.endsWith("_claim")) return Promise.resolve(Response.json({attempt}));
+      if (path.endsWith("_authorize")) {
+        Date.now = () => clock() + 120000;
+        return Promise.resolve(Response.json({chat:81, locale:"vi", start:"2027-02-01 09:00 UTC"}));
+      }
+      const args = JSON.parse(String(init.body));
+      finished = args.p_state === "suppressed" && args.p_message === null;
+      return Promise.resolve(Response.json(true));
+    });
+    check(!sent && finished && state === "suppressed");
+  } finally { Date.now = clock; }
+});
+
 function check(value: unknown) {
   if (!value) throw Error("reminder invariant");
 }

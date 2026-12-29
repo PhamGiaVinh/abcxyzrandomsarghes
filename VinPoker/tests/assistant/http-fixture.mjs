@@ -49,6 +49,9 @@ export async function httpFixture(
       sql("CREATE TABLE public.assistant_support_cases(club_id uuid,bot_id bigint,chat_id bigint,state text)");
     }
     sql(String.raw`\i supabase/pending-migrations/20270130000030_assistant_direct_turn.sql`);
+    if (privateCampaign) console.log(sql(String.raw`\i supabase/pending-migrations/20270130000025_assistant_reminders.sql
+\i supabase/pending-migrations/20270130000031_assistant_outbound_handoff.sql
+\i tests/assistant/campaign-take.pg17.sql`));
   }
   const server = spawn("postgrest", [], {
     cwd: root,
