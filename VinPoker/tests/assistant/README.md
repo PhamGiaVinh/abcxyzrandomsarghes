@@ -2814,3 +2814,31 @@ PG17 synthetic evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/.
 
 Rollback instructions in 158. No production apply, historical rewrite,
 validation of live writer coverage, or authenticated device UAT.
+
+### VP-AI-05/07 · Distinct service accounts · dc2c56739
+
+Pending 159 after 100 and 105. No same version locally or in origin/main
+2c73155af. Restore the two function bodies as described in 159 to roll back.
+Count a linked account once per type of verified usage and once overall.
+The first usage of the second kind proves overlap. A second boarding
+counts as another order only. Historical reports keep their previous totals.
+These counts do not cover unlinked passengers, companions or actual room
+nights stayed. A room check-in alone cannot prove length of stay.
+
+Synthetic evidence under D:/wt/vp-ai-deno-cache/.
+
+- vp-followup-150/vp-ai-00-WJpi9Q · PG17 --booking-owner-http with PostgREST,
+  Deno and intercepted Telegram passed. One room and two rides for the same
+  person, another ride at the exclusive upper bound, empty day, aggregate-only
+  delivery, receipt replay, cancellation, cross-club checks and concurrent usage.
+- vp-followup-150/vp-ai-00-StyxPv · --migration-chain passed with 156 selected
+  scripts, simulated cron, grant checks, retry and isolation.
+- Scoped Owner tsc passed. OwnerSupportDay.test.tsx 125/125, Deno
+  ownerRuntime_test.ts 40/40. Mock RPC Chromium 390/820/1440 passed in
+  vp-owner-nSjGRl/service-accounts-{width}.png. Scoped the browser check to
+  boarding because the same receipt can also prove overlap.
+- Local Vite with Owner and Daily enabled, synthetic key and loopback Supabase
+  built 5960 modules in 75s, chunk warning. vp-build-usage-86f1b3f1 includes
+  OwnerDailyDigest-Dd15Tt6X.js. Signed-out login and recovery redirect checks
+  passed in vp-entry-ZhbKPG at the three widths. No authenticated device UAT,
+  real channel, migration apply to production or release.
