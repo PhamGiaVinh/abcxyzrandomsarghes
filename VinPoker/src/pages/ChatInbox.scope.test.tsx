@@ -2,25 +2,26 @@ import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
-const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access_token:'test-a'},admin:false,write:vi.fn(),read:vi.fn(),search:vi.fn(),signals:[] as AbortSignal[],dmRefresh:()=>{},unread:{perChat:{},error:null as string|null,refresh:vi.fn()}}));
+const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access_token:'test-a'},work:vi.fn(),admin:false,write:vi.fn(),read:vi.fn(),search:vi.fn(),signals:[] as AbortSignal[],dmRefresh:()=>{},unread:{perChat:{},error:null as string|null,refresh:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,session:h.session,loading:false,isAdmin:h.admin,isClubAdmin:false})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/components/groups/GroupList',()=>({GroupList:()=><a href="/group/sample" onClick={event=>event.preventDefault()}>Sample group</a>}));
 vi.mock('@/components/ui/tabs',()=>({
- Tabs:({children,defaultValue}:{children:ReactNode;defaultValue:string})=><div data-selected={defaultValue}>{children}</div>,
+ Tabs:({children,defaultValue,value}:{children:ReactNode;defaultValue?:string;value?:string})=><div data-selected={value??defaultValue}>{children}</div>,
  TabsContent:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsList:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsTrigger:({children}:{children:ReactNode})=><span>{children}</span>,
 }));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
- from:(table:string)=>{let search:string|null=null,writing=false;const filters:unknown[]=[];const q={select:()=>q,order:()=>q,in:()=>q,or:()=>q,limit:()=>q,neq:()=>q,
+ rpc:h.work,from:(table:string)=>{let search:string|null=null,writing=false;const filters:unknown[]=[];const q={select:()=>q,order:()=>q,in:()=>q,or:()=>q,limit:()=>q,neq:()=>q,
   update:(payload:unknown)=>{writing=true;filters.push(payload);return q;},eq:(column:string,value:unknown)=>{filters.push([column,value]);return q;},maybeSingle:()=>q,
   ilike:(_column:string,value:string)=>{search=value;return q;},abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},
   then:(resolve:(v:unknown)=>unknown,reject:(e:unknown)=>unknown)=>Promise.resolve(writing?h.write(table,filters):search===null?h.read(table):h.search(search)).then(resolve,reject)};return q;},
  channel:(name:string)=>{const c={on:(_event:unknown,_filter:unknown,callback:()=>void)=>{if(name==='dm-inbox')h.dmRefresh=callback;return c;},subscribe:()=>c};return c;},removeChannel:vi.fn(),
 }}));
 import ChatInbox from './ChatInbox';
+import {FEATURES} from '@/lib/featureFlags';
 const booking={id:'booking-a',player_id:'actor-a',tournament_id:'tour-a',club_id:'club-a',status:'open',updated_at:'2026-10-19T00:00:00Z',archived_at:null};
 function packet(table:string){return{data:table==='booking_chats'?[booking]:table==='direct_chats'?[{id:'dm-a',user_a:'actor-a',user_b:'friend-a',last_message_at:'2026-10-19T00:00:00Z'}]:table==='profiles'?[{user_id:'friend-a',display_name:'PRIVATE FRIEND'}]:table==='chat_messages'?[{chat_id:'booking-a',content:'PRIVATE BOOKING',kind:'text'}]:table==='direct_messages'?[{chat_id:'dm-a',sender_id:'friend-a',content:'PRIVATE DM',kind:'text'}]:[],error:null};}
 function deferred(){let resolve!:(v:unknown)=>void;const promise=new Promise(r=>{resolve=r;});return{promise,resolve};}
@@ -217,6 +218,44 @@ describe('ChatInbox private account incarnation',()=>{
  });
 });
 
+describe('Inbox work and booking navigation',()=>{
+beforeEach(()=>{h.user={id:'actor-a'};h.session={access_token:'test-a'};h.admin=false;h.read.mockReset().mockImplementation(packet);h.write.mockReset()});
+it.each([false,true])('returns to the booking and its archive tab (receptionist %s)',async receptionist=>{
+  h.admin=receptionist;
+  h.read.mockImplementation(table=>table==='booking_chats'?{data:[{...booking,player_id:receptionist?'guest':'actor-a',archived_at:receptionist?'2026-10-19T00:01:00Z':null}],error:null}:packet(table));
+  const scroll=vi.spyOn(window,'scrollBy').mockImplementation(()=>{});
+  try{
+    const opened=render(view());
+    const row=(await screen.findByText('PRIVATE BOOKING')).closest('a')!;
+    vi.spyOn(row,'getBoundingClientRect').mockReturnValue({top:80} as DOMRect);
+    fireEvent.click(row);opened.unmount();
+    const back=render(view());
+    await screen.findByText('PRIVATE BOOKING');
+    expect(back.container.querySelector('[data-selected="bookings"]')).toBeTruthy();
+    expect(back.container.querySelector('[data-selected="'+(receptionist?'archived':'active')+'"]')).toBeTruthy();
+    await waitFor(()=>expect(scroll).toHaveBeenCalledWith(0,-80));
+    expect(h.write).not.toHaveBeenCalled();
+    back.unmount();
+  }finally{scroll.mockRestore()}
+});
+it('offers a separate workspace only to an actor with current club access',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{clubTasks:true,workChat:true});
+  h.work.mockReset().mockResolvedValue({data:[
+    {id:'00000000-0000-4000-8000-000000000001',name:'A'},
+    {id:'00000000-0000-4000-8000-000000000002',name:'B'}]});
+  try{
+    const mounted=render(view());
+    await screen.findByText('inboxSpaces.work');
+    expect(mounted.container.querySelector('details')).toBeNull();
+    h.work.mockResolvedValue({data:[]});
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    await waitFor(()=>expect(screen.queryByText('inboxSpaces.work')).toBeNull());
+    expect(h.work.mock.calls.every(([n])=>n==='club_task_clubs_v1')).toBe(true);
+    mounted.unmount();
+  }finally{Object.assign(FEATURES,flags)}
+});
+});
 it('returns to the selected group row once in the same session', async () => {
   const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(()=>{});
   try {

@@ -1763,6 +1763,7 @@
   },
   "supportImage": {"open":"查看图片","title":"预订图片","hint":"仅供客服参考。请先在收银台核实交易，再确认付款。","unavailable":"无法打开图片。权限可能已更改，或旧图片尚未迁移。","format":"请选择 JPG 或 PNG 图片。"},
   "bookingSeen": {"unread":"{{count}} 条未读消息","unclaimed":"尚无人负责。请接手此请求以开始处理。"},
+  "inboxSpaces": {"personal":"个人","groups":"群组","support":"支持","work":"工作","scope":"个人、群组与预订"},
   "inboxSummary": {"groups":"群聊","totals":"{{conversations}} 个会话 · {{count}} 条未读消息","attachment":"附件"},
   "workChat": {
     "title": "消息",

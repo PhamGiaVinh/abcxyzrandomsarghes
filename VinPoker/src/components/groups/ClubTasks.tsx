@@ -1,3 +1,4 @@
+import {useInboxReadLane} from "@/hooks/useInboxReadLane";
 import {useEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
@@ -28,29 +29,41 @@ function useLabels(){
   const {t}=useTranslation();
   return (key:string)=>t('clubTasks.'+key);
 }
-export function ClubTasks({chat}:{chat?:(club:string)=>React.ReactNode}){
-  const label=useLabels();
+// This hook lives inside the inbox's keyed account/session boundary.
+export function useTaskClubs(actor:string|null){
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
-  const [club,setClub]=useState('');
   const [failed,setFailed]=useState(false);
+  const {refresh}=useInboxReadLane(actor,
+    async()=>clubs.parse(await rpc('club_task_clubs_v1')),
+    rows=>{setList(rows);setFailed(false)},
+    ()=>{setList([]);setFailed(true)});
   useEffect(()=>{
-    let live=true;
-    rpc('club_task_clubs_v1').then(value=>{
-      if(!live)return;
-      const rows=clubs.parse(value);
-      setList(rows);
-      if(rows.length===1)setClub(rows[0].id);
-    }).catch(()=>{if(live)setFailed(true)});
-    return ()=>{live=false};
-  },[]);
-  if(failed)return <p role="alert">{label('failed')}</p>;
-  if(!list.length)return null;
-  return <details className="my-3 rounded-xl border bg-card p-3">
-    <summary className="cursor-pointer font-semibold">{label('title')}</summary>
-    <div className="my-2 flex flex-wrap gap-2">{list.map(c=><Button key={c.id} variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
+    if(!actor)return;
+    const check=()=>{if(!document.hidden&&navigator.onLine)void refresh()};
+    const timer=window.setInterval(check,30000);
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    return ()=>{
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange',check);
+      window.removeEventListener('online',check);
+    };
+  },[actor,refresh]);
+  return {list,failed,refresh};
+}
+
+export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:string)=>React.ReactNode}){
+  const label=useLabels();
+  const [selected,setClub]=useState('');
+  const club=list.find(c=>c.id===selected)?.id??(list.length===1?list[0].id:'');
+  return <section aria-label={label('title')} className="space-y-3">
+    <div className="flex flex-wrap gap-2">{list.map(c=>list.length===1
+      ?<h2 key={c.id} className="font-semibold [overflow-wrap:anywhere]">{c.name}</h2>
+      :<Button key={c.id} className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] aria-pressed:border-[#e6b773] aria-pressed:bg-[#841226] aria-pressed:text-white"
+          aria-pressed={club===c.id} variant="outline" onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
     {club&&chat?.(club)}
     {club&&<TaskWorkspace key={club} club={club}/>}
-  </details>;
+  </section>;
 }
 
 export function TaskWorkspace({club,booking,origin}:{club:string;booking?:string;origin?:Origin}){

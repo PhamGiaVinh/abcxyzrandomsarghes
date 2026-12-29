@@ -1,6 +1,6 @@
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
 import { WorkChat } from '@/components/groups/WorkChat';
-import { ClubTasks } from '@/components/groups/ClubTasks';
+import { ClubTasks, useTaskClubs } from '@/components/groups/ClubTasks';
 import { BookingSupport } from '@/components/groups/BookingSupport';
 import { FEATURES } from '@/lib/featureFlags';
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { useUnreadChats } from "@/hooks/useUnreadChats";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Loader2, MessageCircle, Inbox, Search, ArchiveRestore, UserSearch, Send, Users } from "lucide-react";
+import { BriefcaseBusiness, Loader2, MessageCircle, Inbox, Search, ArchiveRestore, UserSearch, Send, Users } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { GroupList } from "@/components/groups/GroupList";
@@ -34,7 +34,7 @@ function UnreadBadge({ threads }: { threads?: ThreadIndex }) {
   if (!threads) return null;
   const total = Object.values(threads).reduce((sum, thread) => sum + thread.unread, 0);
   if (!total) return null;
-  return <span className="ms-1 rounded-full bg-[#ffe0a5] px-1.5 py-0.5 text-[11px] font-bold text-[#5a0810]">
+  return <span className="rounded-full bg-[#ffe0a5] px-1.5 py-0.5 text-[11px] font-bold text-[#5a0810]">
     {total > 99 ? "99+" : total}
   </span>;
 }
@@ -48,7 +48,7 @@ const ChatInbox = () => {
 
 // Remember only the row the user opened. Never serialize the list, previews or search text.
 const inboxReturn = new WeakMap<object, {
-  epoch: number; actor: string; tab: "dm" | "groups"; href: string; top: number;
+  epoch: number; actor: string; tab: "dm" | "groups" | "bookings"; archived: boolean; href: string; top: number;
 }>();
 
 const ScopedChatInbox = () => {
@@ -59,13 +59,24 @@ const ScopedChatInbox = () => {
     const row = session && inboxReturn.get(session);
     return row && row.actor === user?.id && row.epoch === sessionReadEpoch(session) ? row : undefined;
   });
+  const work = useTaskClubs(FEATURES.clubTasks ? user?.id ?? null : null);
+  const hasWork = FEATURES.clubTasks && work.list.length > 0;
+  const [tab, setTab] = useState<string>(returnTo?.tab ?? "dm");
+  const [workVisited, setWorkVisited] = useState(false);
+  useEffect(() => {
+    if (!hasWork) {
+      setWorkVisited(false);
+      if (tab === "work") setTab("dm");
+    } else if (tab === "work") setWorkVisited(true);
+  }, [hasWork, tab]);
   const rememberThread = (event: React.MouseEvent) => {
     if (!session || !user || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = (event.target as Element).closest("a");
     const href = link?.getAttribute("href");
-    if (!link || !href || !/^\/(dm|group)\/[^/]+$/.test(href)) return;
+    if (!link || !href || !/^\/(?:dm|group|chat)\/[^/?#]+(?:\?asReceptionist=[^&/?#]+)?$/.test(href)) return;
     inboxReturn.set(session, {epoch: sessionReadEpoch(session), actor: user.id,
-      tab: href.startsWith("/dm/") ? "dm" : "groups", href, top: link.getBoundingClientRect().top});
+      tab: href.startsWith("/chat/") ? "bookings" : href.startsWith("/dm/") ? "dm" : "groups",
+      archived: link.hasAttribute("data-archived-booking"), href, top: link.getBoundingClientRect().top});
   };
   useEffect(() => {
     const root = list.current;
@@ -240,7 +251,10 @@ const ScopedChatInbox = () => {
           <h1 className="font-display text-2xl font-semibold text-[#fff2d9]">{title}</h1>
         </div>
         <div className="text-xs text-[#f5d394]">
-          {FEATURES.chatInboxSummary ? spaces && t("inboxSummary.totals", { count, conversations })
+          {tab === 'work' ? t("clubTasks.title") : FEATURES.chatInboxSummary ? spaces && <>
+            {hasWork && <span className="block">{t("inboxSpaces.scope")}</span>}
+            {t("inboxSummary.totals", { count, conversations })}
+          </>
             : t("chatInbox.bookingsCount", { n: chats.length })}
         </div>
       </div>
@@ -254,13 +268,19 @@ const ScopedChatInbox = () => {
         </div>
       )}
 
-      {FEATURES.clubTasks && <ClubTasks chat={FEATURES.workChat?club=><WorkChat club={club} actor={user.id}/>:undefined}/>}
-      <Tabs defaultValue={returnTo?.tab ?? "dm"} className="w-full">
-        <TabsList className="grid h-auto w-full grid-cols-3 [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs">
-          <TabsTrigger value="dm"><MessageCircle className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabDM")}<UnreadBadge threads={spaces?.dm} /></TabsTrigger>
-          <TabsTrigger value="groups"><Users className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("inboxSummary.groups")}<UnreadBadge threads={spaces?.group} /></TabsTrigger>
-          <TabsTrigger value="bookings"><Inbox className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabBookings")}<UnreadBadge threads={spaces?.booking} /></TabsTrigger>
+      {FEATURES.clubTasks && work.failed && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        {t("clubTasks.failed")} <Button variant="outline" onClick={() => void work.refresh()}>{t("clubTasks.retry")}</Button>
+      </div>}
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        <TabsList className={"grid h-auto w-full [&>button]:relative [&>button]:h-full [&>button]:min-h-14 [&>button]:min-w-0 [&>button]:flex-col [&>button]:gap-1 [&>button]:[overflow-wrap:anywhere] [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs " + (hasWork ? "grid-cols-4" : "grid-cols-3")}>
+          <TabsTrigger value="dm"><span className="flex min-h-5 items-center gap-1"><MessageCircle className="size-4" /><UnreadBadge threads={spaces?.dm} /></span>{t("inboxSpaces.personal")}</TabsTrigger>
+          <TabsTrigger value="groups"><span className="flex min-h-5 items-center gap-1"><Users className="size-4" /><UnreadBadge threads={spaces?.group} /></span>{t("inboxSpaces.groups")}</TabsTrigger>
+          <TabsTrigger value="bookings"><span className="flex min-h-5 items-center gap-1"><Inbox className="size-4" /><UnreadBadge threads={spaces?.booking} /></span>{t(FEATURES.bookingSupport ? "inboxSpaces.support" : "chatInbox.tabBookings")}</TabsTrigger>
+          {hasWork && <TabsTrigger value="work"><BriefcaseBusiness className="h-5 w-4"/>{t("inboxSpaces.work")}</TabsTrigger>}
         </TabsList>
+        {hasWork && (tab === "work" || workVisited) && <TabsContent forceMount value="work" className="mt-3 data-[state=inactive]:hidden">
+          <ClubTasks list={work.list} chat={FEATURES.workChat ? club => <WorkChat club={club} actor={user.id}/> : undefined}/>
+        </TabsContent>}
 
         <TabsContent value="dm" className="mt-3">
           <DirectMessagesTab userId={user.id} threads={spaces?.dm} />
@@ -301,7 +321,7 @@ const ScopedChatInbox = () => {
               <p className="text-sm text-muted-foreground">{t("chatInbox.noBookings")}</p>
             </Card>
           ) : (
-            <Tabs defaultValue="active" className="w-full">
+            <Tabs defaultValue={returnTo?.archived ? "archived" : "active"} className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="active">{t("chatInbox.tabActive", { n: active.length })}</TabsTrigger>
                 <TabsTrigger value="archived">
@@ -554,7 +574,7 @@ const Section = ({ t, title, items, tournaments, clubs, profiles, unread, userId
       const sub = t2?.name ?? t("chatInbox.defaultTournament");
       return (
         <div key={c.id} className="relative">
-          <Link to={to} className="block">
+          <Link to={to} data-archived-booking={archived ? "" : undefined} className="block">
             <Card className={`p-3 flex items-center gap-3 hover:border-primary/50 transition ${unreadHi ? "border-primary/60 bg-primary/5" : archived ? "opacity-70 border-dashed" : highlight ? "border-primary/20" : ""}`}>
               <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${unreadHi ? "gradient-neon shadow-neon" : "bg-muted"}`}>
                 <MessageCircle className={`w-5 h-5 ${unreadHi ? "text-primary-foreground" : "text-muted-foreground"}`} />
