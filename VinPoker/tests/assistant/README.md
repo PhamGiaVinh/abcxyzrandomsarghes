@@ -3290,3 +3290,12 @@ under the shared 30-second timeout. Only this mode now allows 210 seconds.
 Local PostgreSQL, PostgREST and bot runtime, simulated Telegram updates,
 receipts and time. Fixture schema and manual scheduler invocation. No
 external model, live channel, production change or UAT claimed.
+
+### VP-AI-05 | Receipt integrity after confirmation and restart | 96d5a1668
+
+Prior journey and trip evidence remains in place. Rechecked only the changed shared booking, bundle and receipt path. Local evidence root `D:/wt/vp-ai-deno-cache/vp-followup-150/`.
+
+- Deno 2.8.0 offline. A changed order ID with the same total was accepted before the fix (terms-red-20261229152225.log). Recovery also accepted inconsistent slot data (terms-recovery-red-20261229152449.log). After validation, 4 tests passed (terms-recovery-green-20261229152509.log). Booking test passed again after renaming an unused fixture parameter. Lint passed on all six touched TS files.
+- PostgreSQL 17 and PostgREST 14 isolated, synthetic data and simulated Telegram. `--journey-http` passed (terms-journey-20261229152515.log, vp-ai-00-boUuu1). Another booking took the last ride. Verified saved order IDs and UTC times for both nights and ride, retained room, stable inventory and stale button retries after restart.
+- `--trip-http` passed (terms-trip-20261229152540.log, vp-ai-00-lleTwB). Combined registration, two nights, ride, double confirm, lost reply, refreshed lookup, Owner scope and cutoff.
+- On a fresh confirmation or cancellation, compare each returned order to the server quote. On standalone recovery only the stored result is available. Validate its structure, slot uniqueness and amounts. This cannot independently establish equivalence to an unavailable earlier quote. No migration, production, live Telegram, hosted Edge or UAT evidence.
