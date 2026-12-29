@@ -2693,3 +2693,21 @@ with the flags below. Paths are relative to D:/wt/vp-ai-deno-cache/vp-followup-1
   Function-only re-entry setup, synthetic funds and kitchen, no production
   catalog activation, live channels, or device UAT. UAT remains unverified
   for every row. Keep the CRITICAL gate.
+
+### VP-AI-06/07 · Management journey to morning message · 4a921fa51
+
+Local PostgreSQL 17, Deno 2.8.0 with cached grammY, synthetic clubs.
+Run `node tests/assistant/run-local.mjs --campaign` with the same local schema fixture.
+The 14 PASS lines include campaign decision races and revision reconciliation.
+The transaction now includes 034, 123 and 124. It checks that only the cost summary
+is exported (350 USD micros held, no verified spend), then reconciles 225 micros,
+a second private receipt, the remaining buy-in and the F&B receipt on revision 2.
+Revision 1 stays unchanged and cannot be sent again after correction.
+
+Evidence: D:/wt/vp-ai-deno-cache/vp-followup-150/vp-ai-00-uu87ZN/campaign-owner.json
+lists 13 message assertions for revision 1 on fixture day 2026-12-28. The exact
+claim is piped in memory to localCampaignOwner.ts. The real Owner runtime and
+grammY run without network permission. The RPC responses are replayed and the
+protected Telegram send intercepted. SQL and Deno check the same synthetic receipt
+independently. This does not exercise a live scheduler, Telegram delivery, opening
+the report on a device, UAT or production. No additional T-series IDs counted.
