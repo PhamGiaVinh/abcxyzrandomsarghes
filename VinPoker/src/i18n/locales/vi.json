@@ -1860,6 +1860,14 @@
     "mismatch": "Nội dung khác tin đang chờ. Hãy nhập lại đúng nội dung.",
     "storage": "Không đọc được dữ liệu gửi lại. Hãy kiểm tra bộ nhớ trình duyệt."
   },
+  "groupPin": {
+    "title": "Tin ghim của nhóm",
+    "pin": "Ghim tin nhắn",
+    "replace": "Thay tin ghim",
+    "remove": "Bỏ ghim",
+    "retry": "Chưa xác minh được tin ghim. Kiểm tra lại",
+    "changed": "Tin ghim đã thay đổi. Hãy kiểm tra trước khi ghim lại."
+  },
   "threadSound": {
     "mute": "Tắt âm cuộc trò chuyện trên trình duyệt này",
     "enable": "Bật âm cuộc trò chuyện trên trình duyệt này",

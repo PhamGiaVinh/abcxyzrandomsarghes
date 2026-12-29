@@ -1,3 +1,4 @@
+import { GroupMessageActions, useGroupPin } from "@/components/groups/GroupPin";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
@@ -84,6 +85,10 @@ const GroupChatScope = () => {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreview, setPendingPreview] = useState<string | null>(null);
   const [typingUsers, setTypingUsers] = useState<Record<string, { name: string; ts: number }>>({});
+  const pin = useGroupPin(user?.id,
+    !busy && !loadError && !forbidden && group?.id === groupId ? groupId : undefined,
+    !!user && user.id === group?.created_by,
+    () => { setText(""); setForbidden(true); setMsgs([]); });
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -253,6 +258,7 @@ const GroupChatScope = () => {
         if(!active)return;
         const m = payload.new as Msg;
         if (m.deleted_at) {
+          pin.invalidate();
           setMsgs((prev) => prev.filter((x) => x.id !== m.id));
         }
       })
@@ -588,6 +594,7 @@ const GroupChatScope = () => {
         <ThreadFind history={scrollRef} paging={{ more: hasMore && !busy && !loadError, busy: olderLoading, failed: olderError, load: loadOlder }} messages={msgs}/>
       </div>
 
+      {pin.banner}
       {/* Messages */}
       <div data-thread-history ref={scrollRef} onScroll={handleScroll} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 space-y-2 [overflow-anchor:none]">
         {olderLoading&&<p role="status" className="text-xs text-muted-foreground">Đang tải tin nhắn cũ…</p>}
@@ -611,6 +618,7 @@ const GroupChatScope = () => {
           </div>
         ) : (
           msgs.map((m, i) => {
+            const pinAction = pin.action(m);
             const isMe = m.sender_id === user.id;
             const prev = msgs[i - 1];
             const showAvatar = !prev || prev.sender_id !== m.sender_id;
@@ -643,7 +651,7 @@ const GroupChatScope = () => {
                   )}
                   <span className="text-[10px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
-                {reply.action(m, false)}
+                {pinAction ? <GroupMessageActions reply={reply.action(m, false)} pin={pinAction} /> : reply.action(m, false)}
               </div>
             );
           })
