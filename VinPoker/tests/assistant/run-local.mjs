@@ -778,6 +778,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       if (keepBundle) sql(String.raw`\i tests/assistant/keep-bundle.pg17.sql`);
       const trip = process.argv[2] === "--trip-switch-http" ? "switch" : process.argv[2] === "--trip-loss-http" ? "loss" : process.argv[2] === "--trip-http";
       if (trip) sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
+      if (trip || keepBundle) sql(String.raw`\i supabase/pending-migrations/20270130000014_assistant_quote_ticket.sql`);
       await httpFixture({root,password,port,sql,food,keepBundle,trip,ticketMode: process.argv[2] === "--service-http" ? "service" : process.argv[2] === "--ticket-http"});
     } else {
     if(process.argv[2]==="--reentry" || process.argv[2]==="--reentry-http"){

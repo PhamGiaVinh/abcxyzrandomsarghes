@@ -1,5 +1,5 @@
 import { foodStatus, isFoodReceipt } from "./menu.ts";
-import { cashierLookup } from "./ticket.ts";
+import { cashierLookup, ticketText } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -260,7 +260,7 @@ function verifyOutcome(v: Offer, result: Outcome) {
 }
 async function resultText(
   v: Offer, result: Outcome, code: string, flags: Flags,
-  readMeal: (quote: string) => Promise<unknown>,
+  read: (op: "fnb_status" | "quote_ticket", args: object) => Promise<unknown>,
 ) {
   const w = words[language(code)];
   if (result?.id !== v.id) throw Error("id");
@@ -273,23 +273,6 @@ async function resultText(
     throw Error("services");
   }
   const lines: string[] = [];
-  if (v.registration) {
-    const r = result.registration;
-    if (r?.status === "NEEDS_REVIEW") lines.push("🏆 " + unconfirmed);
-    else if (
-      r && (r.status === "pending" || r.status === "confirmed") &&
-      (v.registration.reentry ? /^REENTRY-[A-Z0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/)
-        .test(r.reference) &&
-      r.total === v.registration.total
-    ) {
-      lines.push(
-        "🏆 " + w[4] + " · " + BigInt(r.total).toLocaleString("en-US") + " VND",
-        flags.ticketEnabled?.() === true
-          ? "/ticket " + r.reference
-          : r.reference + "\n" + cashierLookup[language(code)],
-      );
-    } else throw Error("registration");
-  }
   if (v.food) {
     const f = result.food;
     if (f?.status === "NEEDS_REVIEW") lines.push("F&B · " + w[3]);
@@ -298,12 +281,41 @@ async function resultText(
       v.food.method === "cash" && f.quote === v.food.id && uuid.test(f.order) &&
       f.total === v.food.total
     ) {
-      const current = await readMeal(f.quote);
+      const current = await read("fnb_status", { p_quote: f.quote });
       if (!isFoodReceipt(current) || current.order !== f.order || current.total !== f.total) {
         throw Error("inconsistent meal receipt");
       }
       lines.push("F&B · " + foodStatus(current, language(code)), "/food " + f.quote);
     } else throw Error("food");
+  }
+  if (v.registration) {
+    const r = result.registration;
+    if (r?.status === "NEEDS_REVIEW") lines.unshift("🏆 " + unconfirmed);
+    else if (
+      r && (r.status === "pending" || r.status === "confirmed") &&
+      (v.registration.reentry ? /^REENTRY-[A-Z0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/)
+        .test(r.reference) &&
+      r.total === v.registration.total
+    ) {
+      const { id, reentry } = v.registration;
+      if (!uuid.test(id) || typeof reentry !== "boolean") throw Error("quote");
+      const amount = BigInt(r.total).toLocaleString("en-US") + " VND";
+      if (flags.ticketEnabled?.() === true) {
+        const current = await read("quote_ticket", { p_quote: id, p_reentry: reentry });
+        if (!flags.ticketEnabled() || !current || typeof current !== "object" ||
+          !("reference" in current) || current.reference !== r.reference ||
+          !("ticket" in current) || !current.ticket || typeof current.ticket !== "object" ||
+          !("reentry" in current.ticket) || current.ticket.reentry !== reentry) {
+          throw Error("inconsistent registration receipt");
+        }
+        lines.unshift(
+          "🏆 " + (reentry ? "Re-entry" : w[6]) + " · " + amount,
+          ticketText(language(code), current.ticket), "/ticket " + r.reference,
+        );
+      } else {
+        lines.unshift("🏆 " + w[4] + " · " + amount, r.reference + "\n" + cashierLookup[language(code)]);
+      }
+    } else throw Error("registration");
   }
   const heading = result.status === "PARTIALLY_CONFIRMED" ? [partial] : [];
   const help = helpLink(result.status, v.id, result.services?.keep_state, code);
@@ -320,7 +332,7 @@ export function bindBundle(
 ) {
   async function rpc(op: string, chat: number, args: object) {
     if (!available(flags)) throw Error("disabled");
-    const path = op === "fnb_status" ? op : "bundle_" + op;
+    const path = op === "fnb_status" || op === "quote_ticket" ? op : "bundle_" + op;
     const r = await request("/rest/v1/rpc/assistant_" + path, {
       method: "POST",
       cache: "no-store",
@@ -437,7 +449,7 @@ export function bindBundle(
         if (!allowed(state.preview, flags)) return;
         text = state.result
           ? await resultText(state.preview, state.result, code, flags,
-            quote => rpc("fnb_status", m.chat.id, { p_quote: quote }))
+            (op, args) => rpc(op, m.chat.id, args))
           : summary(state.preview, code);
         if (!allowed(state.preview, flags)) return;
         if (!state.result) {
@@ -458,6 +470,7 @@ export function bindBundle(
     if (!available(flags)) return;
     await ctx.reply(text, {
       protect_content: true,
+      disable_notification: true,
       reply_markup: text === help && rows.length
         ? { inline_keyboard: rows }
         : keyboard(button, code),
@@ -520,7 +533,7 @@ export function bindBundle(
         await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
       if (!allowed(offer, flags)) return;
       text = await resultText(offer, outcome, code, flags,
-        quote => rpc("fnb_status", m.chat.id, { p_quote: quote }));
+        (op, args) => rpc(op, m.chat.id, args));
       if (!allowed(offer, flags)) return;
     } catch {
       if (!available(flags) || (offer && !allowed(offer, flags))) return;

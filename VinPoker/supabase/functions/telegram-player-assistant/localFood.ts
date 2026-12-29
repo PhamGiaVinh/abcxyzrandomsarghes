@@ -37,7 +37,7 @@ bot.api.config.use((_prev, method, payload) => {
   }) as never;
 });
 const tripMode = ["--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
-let registrationEnabled = tripMode || Deno.args[0] === "--kept";
+let registrationEnabled = tripMode || (Deno.args[0] === "--ticket" && !!Deno.args[4]) || Deno.args[0] === "--kept";
 const app = createCustomerRuntime({
   bot,
   token,
@@ -359,6 +359,17 @@ if (Deno.args[0] === "--ticket") {
       }
     }
     console.log("PASS receipt " + state + " vi en zh-CN ja ko th");
+  }
+  if (Deno.args[4]) {
+    const ticket = expected.get(state);
+    const before = deliveries;
+    const seq = Number(update) + 100;
+    await send(seq, { message: { ...message, message_id: seq, text: "/bundle " + Deno.args[4] } });
+    if (deliveries !== before + 1 || !text.includes(ticket + "\n/ticket " + code) ||
+      text.includes("Đã tạo yêu cầu, chưa xác minh") ||
+      (state === "service-moved" && text.includes("Bàn 8 · Ghế 4"))) {
+      throw Error("bundle mismatch " + state);
+    }
   }
   Deno.exit(0);
 }

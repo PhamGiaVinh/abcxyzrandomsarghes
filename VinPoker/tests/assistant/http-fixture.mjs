@@ -260,6 +260,7 @@ export async function httpFixture(
           if (result.stdout.trim() !== proof) throw Error("missing multilingual receipt evidence");
           console.log(proof);
         }
+        if (args[0] === "--ticket" && args[4]) console.log("PASS bundle matches ticket", args[2]);
         return result.stdout.trim();
       };
       if (ticketMode) {
@@ -448,7 +449,7 @@ export async function httpFixture(
           WHERE t.name='Main TEST'`).trim()!=="1|3") throw Error("duplicated trip");
         const ref=result.registration.reference;
         if(!/^VINREG[A-Z0-9]{8}$/.test(ref)) throw Error("invalid registration reference");
-        check("--ticket",ref,"trip-unpaid","1100");
+        check("--ticket",ref,"trip-unpaid","1100",id);
         for(const amount of [400000,700000]){
           sql(`DO $$
           DECLARE rid uuid; cashier uuid; req uuid:=gen_random_uuid(); payment jsonb;
@@ -467,7 +468,7 @@ export async function httpFixture(
             payment:=public.cashier_record_cash_buyin_v1(rid,${amount},req);
             IF payment->>'already_recorded' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'retry failed'; END IF;
           END $$;`);
-          check("--ticket",ref,...(amount===400000?["trip-partial","1101"]:["waiting","1102"]));
+          check("--ticket",ref,...(amount===400000?["trip-partial","1101"]:["waiting","1102"]),id);
         }
         const ownerTrip=(file)=>"SET fixture.trip_reference='"+ref+"';\n\\i tests/assistant/"+file+".pg17.sql";
         sql(ownerTrip("trip-owner-waiting"));
@@ -477,9 +478,9 @@ export async function httpFixture(
           FROM public.assistant_owner_deliveries ORDER BY revision`).trim().split(/\r?\n/).join(",");
         if(receipts()!=="1|unknown|0|t") throw Error("ambiguous owner receipt");
         sql(`SET fixture.service_reference='${ref}';\n\\i tests/assistant/service-seat.pg17.sql`);
-        check("--ticket",ref,"service","1103");
+        check("--ticket",ref,"service","1103",id);
         sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
-        check("--ticket",ref,"service-moved","1104");
+        check("--ticket",ref,"service-moved","1104",id);
         check("--ticket",ref,"other","1105");
         check("--recover-trip",id,ref,...result.services.orders.map(o=>o.id),"--ask-seat");
         if(receipt()!==before || sql(`SELECT count(*),sum(m.amount)::bigint,sum(m.applied_amount)::bigint,

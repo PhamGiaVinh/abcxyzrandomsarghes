@@ -56,6 +56,13 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   let recovered: unknown, liveFood: unknown;
   let stopOnRead = false;
   let tickets = true;
+  const paid = {
+    reference: "REENTRY-12345678",
+    ticket: { reentry: true, registration: "pending", payment: "paid_waiting_seat",
+      seat: "waiting", collection: "matched", remaining: "0", received: "1000" },
+  };
+  let liveTicket: unknown = paid;
+  let disableTicket = false;
   let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
   let markup = { inline_keyboard: [] as { callback_data: string }[][] };
@@ -90,6 +97,10 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if (path.endsWith("assistant_fnb_status") && p.p_quote === meal) {
       if (stopOnRead) enabled = false;
       return Promise.resolve(Response.json(liveFood));
+    }
+    if (path.endsWith("assistant_quote_ticket") && p.p_quote === preview.registration.id && p.p_reentry === true) {
+      if (disableTicket) tickets = false;
+      return Promise.resolve(Response.json(liveTicket));
     }
     if (p.p_journey !== id) throw Error("id");
     if (path.endsWith("bundle_status")) {
@@ -262,6 +273,20 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     Number(writes) !== 1 || !text.includes("/ticket REENTRY-12345678") ||
     !text.includes("F&B · Cần nhân viên") || !text.includes(room.id)
   ) throw Error("result");
+  if (!text.includes("Không cần thanh toán thêm.") || text.includes("Đã tạo yêu cầu, chưa xác minh")) {
+    throw Error("stale registration receipt");
+  }
+  for (liveTicket of [null, { state: "unrecorded" }, { ...paid, reference: "REENTRY-99999999" },
+    { ...paid, ticket: { ...paid.ticket, reentry: false } }]) {
+    await send({ message: { ...message, text: "/bundle " + id } });
+    if (!text.startsWith("Chưa xác minh") || text.includes("REENTRY-")) throw Error("wrong ticket");
+  }
+  liveTicket = paid;
+  disableTicket = true;
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (tickets || text.includes("Không cần thanh toán thêm.") || text.includes("/ticket")) throw Error("ticket shutdown");
+  tickets = true;
+  disableTicket = false;
   const ride = {
     ...room,
     kind: "ride",
