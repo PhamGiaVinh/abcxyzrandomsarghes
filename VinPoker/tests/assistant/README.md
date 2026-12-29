@@ -2711,3 +2711,29 @@ grammY run without network permission. The RPC responses are replayed and the
 protected Telegram send intercepted. SQL and Deno check the same synthetic receipt
 independently. This does not exercise a live scheduler, Telegram delivery, opening
 the report on a device, UAT or production. No additional T-series IDs counted.
+
+### VP-AI-07 · Historical seat proof · 4e8325ddf
+
+Pending 156, after 155. No same-version sibling found locally or on origin/main 2c73155af.
+For the paid registration cohort, count registrations with a matched receipt and
+seat assignment by the snapshot check time. This measures positive evidence, not
+attendance. Missing history never implies that a player is still waiting. Session
+closure does not cancel an earlier assignment. Owner web receives evidence IDs.
+Only the count is added to Telegram. Historical versions without this field stay
+unavailable. Rollback steps are in 156. No production apply or backfill.
+
+Evidence under D:/wt/vp-ai-deno-cache/ (local synthetic data).
+
+- vp-followup-150/vp-ai-00-Co1WYX · PG17 --booking-owner-http passed with PostgREST,
+  Deno and intercepted Telegram. One of five paid registrations has verified history.
+  Fixture checks closed session, missing session metadata on correction, original
+  revision preservation and redaction. The temporary DB contains synthetic data.
+- vp-followup-150/vp-ai-00-WBD8O9 · --migration-chain passed on disposable PG17 with
+  simulated cron catalog. Runner reports 153 selected scripts after exclusions
+  and replacement. Includes 156. No production scheduler or live catalog test.
+- ownerRuntime_test.ts 38/38, OwnerSupportDay.test.tsx 109/109 and
+  tsconfig.assistant-owner.json passed. vp-owner-VM8VCj · Chromium mock RPC
+  at 390, 820, 1440 passed history expansion, evidence text and width checks.
+- vp-build-seat-7b450365 · Vite build with local Owner and Daily flags passed,
+  5958 modules, history label in OwnerDailyDigestView-CD2Nzomx.js. Chunk size warning.
+  No authenticated device UAT, delivery to real Telegram, or release validation.
