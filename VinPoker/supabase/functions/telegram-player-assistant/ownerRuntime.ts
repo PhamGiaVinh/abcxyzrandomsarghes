@@ -175,50 +175,58 @@ export function createOwnerRuntime(
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
       ];
+      const requests = intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"];
+      const complaints = complaintLines(job.queue, job.waiting, job.assigned);
+      const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
+      const seating = [
+        "Đăng ký giải",
+        "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
+        (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
+        seatLine(job.seatCheck, paid, botOrders, job.orders, job.botSeats),
+      ];
+      const flight = flightReviewLine(job.flightReview);
+      const serviceWork = [
+        cancellationLine(job.cancellations),
+        foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
+        "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
+      ];
+      const bundleWork = hasBundles
+        ? "Hành trình kết hợp · Đủ " + count(bundles.confirmed) +
+          " · Một phần " + count(bundles.partial) + " · Cần kiểm tra " +
+          count(bundles.review) + " · Hết hạn " + count(bundles.expired) +
+          " · Đã hủy " + count(bundles.cancelled)
+        : "Hành trình kết hợp · Chưa có dữ liệu";
       const summary = [
         ...brief,
         "",
         ...survey,
-        ...(intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"]),
+        ...requests,
         intake.length ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
           "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
         "",
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
         " · Đã đóng: " + count(job.closed),
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
-        ...complaintLines(job.queue, job.waiting, job.assigned),
+        ...complaints,
         ...reopenLines(job.queue),
         ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
             Number.isSafeInteger(job.assigned) && job.assigned > 0
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
           : []),
-        "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
+        uncertain,
         "",
-        "Đăng ký giải",
-        "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
-        (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
-        seatLine(job.seatCheck, paid, botOrders, job.orders, job.botSeats),
+        ...seating,
         checkinLine(job.entryCheckins),
-        flightReviewLine(job.flightReview),
+        flight,
         "",
         "Dịch vụ",
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         "Quỹ phòng đã đặt: " + allotment(),
-        cancellationLine(job.cancellations),
-        foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
-        "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),
+        ...serviceWork,
         ...(job.bookingReview > 0
           ? [bookingSupportLine(job.bookingSupport, job.bookingReview)]
           : []),
-        ...(hasBundles
-          ? [
-            "Hành trình kết hợp · Đủ " + count(bundles.confirmed) +
-            " · Một phần " + count(bundles.partial) + " · Cần kiểm tra " +
-            count(bundles.review) + " · Hết hạn " +
-            count(bundles.expired) +
-            " · Đã hủy " + count(bundles.cancelled),
-          ]
-          : ["Hành trình kết hợp · Chưa có dữ liệu"]),
+        bundleWork,
         ...(hasBundles && bundles.undated > 0
           ? [
             "Thiếu thời điểm xử lý · " + count(bundles.undated) +
@@ -249,7 +257,12 @@ export function createOwnerRuntime(
       const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
         encodeURIComponent(club) + "&date=" + job.day +
         "&supportRevision=" + job.revision + "#support-day";
-      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief);
+      // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
+      const priority = [
+        requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
+        ...serviceWork, bundleWork,
+      ];
+      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
       let message = null;
       if (enabled()) {
         try {
@@ -839,7 +852,7 @@ function followupLines(day: string, cohorts: unknown): string[] {
   return lines;
 }
 
-export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = [], brief = summary.slice(0, 2)) {
+export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = [], brief = summary.slice(0, 2), priority: string[] = []) {
   // Omit the whole optional history before sacrificing today's metrics.
   if (followup.length) {
     const extended = [...summary, ...details, ...followup, link].join("\n");
@@ -848,13 +861,16 @@ export function ownerMessage(summary: string[], details: string[], link: string,
   const full = [...summary, ...details, link].join("\n");
   if (full.length <= 4096) return full;
   const footer = ["Xem báo cáo đầy đủ trên web.", link];
-  const kept = [...summary];
+  let kept = [...summary];
+  let groups = details;
   let remaining = 4096 - [...kept, ...footer].join("\n").length;
   if (remaining < 0) {
-    const compact = [...brief, ...footer].join("\n");
-    return compact.length <= 4096 ? compact : [summary[0], summary[1], ...footer].join("\n");
+    kept = [...brief];
+    groups = priority;
+    remaining = 4096 - [...kept, ...footer].join("\n").length;
+    if (remaining < 0) return [summary[0], summary[1], ...footer].join("\n");
   }
-  for (const group of details) {
+  for (const group of groups) {
     if (!group || group.length + 1 > remaining) continue;
     kept.push(group);
     remaining -= group.length + 1;

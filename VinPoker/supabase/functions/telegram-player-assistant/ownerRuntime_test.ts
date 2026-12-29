@@ -380,7 +380,7 @@ Deno.test("owner queue excludes missing and impossible totals", () => {
 Deno.test("large Owner report keeps the queue, case evidence and link in one protected send", async () => {
   const n = 1_000_000_000_000_000;
   const period = { eligible: n, returned: n };
-  const { runtime, sends, enable } = fixture("ok", {
+  const large = {
     name: "A" + "🎯".repeat(60),
     contacts: n, opened: 2 * n, closed: 2 * n, waiting: n, assigned: n,
     closedForRelink: n, uncertain: n, answers: 4 * n, resolved: n, unresolved: n,
@@ -401,7 +401,36 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     serviceUsage: { accounts: n, rooms: n, rides: n },
     cancellations: { opening: n, received: 2 * n, approved: n, declined: n, pending: n, nights: n, rides: 0 },
     foodCreated: n, foodPaid: n, foodShipped: n, foodCancelled: n, csat: 4.5, ratingCount: n,
+  };
+  const crowded = fixture("ok", {
+    ...large,
+    privateLookups: { ticket: n, food: n, journey: n, accounts: n },
+    telegramServed: { supportOnly: 0, both: n, lookupOnly: n },
+    queue: { ...large.queue, intakeStaffOpen: n, intakeStaffClosed: 0,
+      complaints: n, waitingComplaints: n, unclassified: n, reopenEligible: n, reopened: n, reopenExcluded: n },
+    botSeats: { seated: 0, waiting: n, review: 0, closed: 0, refunded: 0 },
+    flightReview: { pending: n, bot: n },
+    entryCheckins: { people: n, visits: n },
+    roomAllotment: { matched: true, capacity: n, reserved: n, percent: 100 },
+    foodCreated: 3 * n, foodPaid: 2 * n, foodWork: { open: n, paidOpen: n },
   });
+  crowded.enable();
+  if (await crowded.runtime.dispatch() !== "accepted" || crowded.sends.length !== 1) throw Error("compact send");
+  const compact = crowded.sends[0];
+  if (compact.length > 4096 || !compact.endsWith("&supportRevision=1#support-day") ||
+    !compact.includes("Xem báo cáo đầy đủ trên web.")) throw Error("compact link");
+  for (const marker of [
+    "Chờ ghế " + n + " · Cần kiểm tra " + n,
+    "đăng ký cần kiểm tra · Bot tạo " + n,
+    "Tin nhân viên chưa rõ kết quả: " + n,
+    "Yêu cầu độc lập qua Telegram: " + 4 * n,
+    "Khiếu nại còn mở lúc 06:00 · " + n,
+    "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
+    "Chưa giao và chưa hủy lúc 06:00: " + n + " · Trong đó đã thu " + n,
+    "Còn chờ " + n,
+    "Một phần " + n + " · Cần kiểm tra " + n,
+  ]) if (compact.split(marker).length !== 2) throw Error("lost or repeated " + marker);
+  const { runtime, sends, enable } = fixture("ok", large);
   enable();
   if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("receipt");
   const text = sends[0];
@@ -1022,4 +1051,13 @@ Deno.test("served Telegram peers union is distinct from linked accounts and queu
       sends[0].includes("Telegram đã nhận phản hồi cho") !== (telegramServed === good) ||
       (telegramServed === good && !sends[0].includes(line))) throw Error("invalid served union");
   }
+});
+
+Deno.test("overflow keeps the brief and whole alert groups even when one group cannot fit", () => {
+  const brief = ["CLB", "Bản 2", "Chờ nhận: 3"];
+  const link = "https://example.org/?supportRevision=2";
+  const text = ownerMessage([...brief, "x".repeat(4096)], [], link, [], brief,
+    ["Ghế\n" + "x".repeat(4096), "Đơn cần kiểm tra: 4", "F&B\nĐã thu: 2"]);
+  if (!text.startsWith(brief.join("\n")) || !text.endsWith(link) || text.length > 4096 ||
+    text.includes("Ghế") || !text.includes("Đơn cần kiểm tra: 4\nF&B\nĐã thu: 2")) throw Error("split alerts");
 });
