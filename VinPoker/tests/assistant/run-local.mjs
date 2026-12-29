@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const directTurn = next.pop();
+      if (directTurn !== "20270130000030_assistant_direct_turn.sql") throw Error("Unexpected customer turn migration");
       const slaCutoff = next.pop();
       if (slaCutoff !== "20270130000029_assistant_sla_cutoff.sql") throw Error("Unexpected SLA snapshot migration");
       const ownerReminders = next.pop();
@@ -199,7 +201,9 @@ try {
       sql("\\i supabase/pending-migrations/" + ownerReminders,db);
       const beforeSlaCutoff = claimDefinition();
       sql("\\i supabase/pending-migrations/" + slaCutoff,db);
+      sql("\\i supabase/pending-migrations/" + directTurn,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + directTurn,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + slaCutoff,db);
         if (claimDefinition() !== beforeSlaCutoff) throw Error("SLA snapshot rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerReminders,db);
@@ -818,6 +822,8 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     console.log(sql(String.raw`\i tests/assistant/identity.pg17.sql`));
   } else if (process.argv[2] === "--handoff") {
     console.log(sql(String.raw`\i tests/assistant/handoff.pg17.sql`));
+    sql(String.raw`\i supabase/pending-migrations/20270130000030_assistant_direct_turn.sql`);
+    const direct = "public.assistant_direct_begin('92000000-0000-4000-8000-000000000001',422,82)";
     const ticket = sql("SELECT id FROM public.assistant_support_cases WHERE decision_key='422:2';").trim();
     if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("no race fixture");
     const staff = "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000002'; ";
@@ -839,6 +845,8 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       worker.stdin.write("BEGIN; " + staff + "DO $$ BEGIN PERFORM " + take + "; END $$; SELECT 'assigned';\n");
       const [chunk] = await Promise.race([started, done.then(() => { throw Error("staff claim failed"); })]);
       if (String(chunk).trim() !== "assigned") throw Error("missing assignment");
+      sql("SET ROLE service_role; SET lock_timeout='250ms'; DO $$ BEGIN PERFORM "+direct+
+        "; RAISE EXCEPTION 'direct reply raced assignment'; EXCEPTION WHEN lock_not_available THEN NULL; END $$;");
       sql(second);
     } finally {
       worker.stdin.end("COMMIT;\n");
@@ -848,6 +856,23 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     if (sql("SELECT count(*) FROM public.assistant_case_events WHERE case_id='" + ticket +
       "' AND action='take';").trim() !== "1") throw Error("assignment events");
     console.log("PASS competing owner and staff take, one committed assignment");
+    if (sql("SET ROLE service_role; SELECT "+direct).trim()) throw Error("direct reply after assignment");
+    const other = direct.replace("000000000001'", "000000000002'");
+    const lease = sql("SET ROLE service_role; SELECT "+other).trim();
+    if (!lease) throw Error("other club blocked");
+    const undo = String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000030_assistant_direct_turn.sql`;
+    try {
+      sql(undo);
+      throw Error("rollback allowed during customer turn");
+    } catch (e) {
+      if (!e.message.includes("customer turns still active")) throw e;
+    }
+    if(sql("SET ROLE service_role; SELECT public.assistant_direct_end('92000000-0000-4000-8000-000000000002',422,82,'"+lease+"')").trim()!=="t")
+      throw Error("turn release");
+    sql(undo);
+    if (sql("SELECT state FROM public.assistant_support_cases WHERE id='"+ticket+"'").trim()!=="assigned")
+      throw Error("rollback changed assignment");
+    console.log("PASS concurrent direct turn waits, isolated same chat, rollback drain and assignment retention");
   } else if (process.argv[2] === "--http") {
     console.log(sql(String.raw`\i tests/assistant/http.pg17.sql
 \i tests/assistant/staff-delivery-schema.pg17.sql`));

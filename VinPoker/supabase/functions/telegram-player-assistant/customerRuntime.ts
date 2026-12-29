@@ -3,6 +3,7 @@ import { createServerWebhook } from "./serverWebhook.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createClubTransport } from "./clubTransport.ts";
 import { sendReminder } from "./reminder.ts";
+import { bindDirectTurn } from "./directTurn.ts";
 
 type Config = Parameters<typeof createServerWebhook>[0] & {
   origin: string;
@@ -19,6 +20,7 @@ export function createCustomerRuntime(
   const request = createClubTransport(origin, token);
   const active = (tool?: () => boolean) => () =>
     enabled() === true && tool?.() === true;
+  bindDirectTurn(config.bot, config.clubId, enabled, request);
   const handle = createServerWebhook({
     ...config,
     feedbackEnabled: enabled,

@@ -4,7 +4,8 @@ import { createCustomerRuntime } from "./customerRuntime.ts";
 type Env = (key: string) => string | undefined;
 export async function customerService(
   env: Env,
-  makeBot = (token: string) => new Bot(token),
+  // Direct replies start within 90s of the two-minute server reservation.
+  makeBot = (token: string) => new Bot(token, { client: { timeoutSeconds: 20 } }),
 ) {
   const flag = (key: string) => () =>
     env("VP_CUSTOMER_" + key + "_ENABLED") === "true";

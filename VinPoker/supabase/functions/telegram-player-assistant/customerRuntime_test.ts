@@ -25,6 +25,7 @@ for (const scope of ["bot", "menu", "food"]) {
         requests = 0,
         acknowledgments = 0,
         delivered = false;
+      let assigned = false;
       const quote = crypto.randomUUID(), order = crypto.randomUUID();
       bot.api.config.use((_prev, method, payload) => {
         if (method === "answerCallbackQuery") {
@@ -46,6 +47,12 @@ for (const scope of ["bot", "menu", "food"]) {
       });
       const original = globalThis.fetch;
       globalThis.fetch = (url, init) => {
+        if (String(url).endsWith("/rpc/assistant_direct_begin")) {
+          const body = JSON.parse(String((init as { body?: string })?.body));
+          if (body.p_club !== "a" || body.p_chat !== 81 || body.p_bot !== 12) throw Error("wrong scope");
+          return Promise.resolve(Response.json(assigned ? null : quote));
+        }
+        if (String(url).endsWith("/rpc/assistant_direct_end")) return Promise.resolve(Response.json(true));
         requests++;
         if (String(url).endsWith("/rpc/assistant_fnb_status") &&
             JSON.parse(String((init as { body?: string })?.body)).p_quote === quote) {
@@ -105,6 +112,9 @@ for (const scope of ["bot", "menu", "food"]) {
         }
         stop = false;
         off = "";
+        assigned = true;
+        if (!(await click(11)).ok || requests || delivered) throw Error("confirmation during takeover");
+        assigned = false;
         for (const [i, changed] of [
           shown.replace("Ghế 4", "Ghế 5"), shown.replace("40,000", "30,000"),
           shown.replace("2 ×", "1 ×"), "",
@@ -122,6 +132,52 @@ for (const scope of ["bot", "menu", "food"]) {
     },
   );
 }
+
+Deno.test("assigned chat still records withdrawal privately, resumes after return and fails closed on outage", async () => {
+  const bot = new Bot("offline", { botInfo: {
+    id: 111, is_bot: true, first_name: "Test", username: "fixture_bot",
+    can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false,
+    can_connect_to_business: false, has_main_web_app: false,
+  } });
+  const sent: string[] = [];
+  bot.api.config.use((_prev, method) => {
+    sent.push(method);
+    return Promise.resolve({ok:true,result:true}) as never;
+  });
+  const app = createCustomerRuntime({
+    bot,clubId:"a",secret:"fixture",token:"fixture",origin:"http://127.0.0.1:56484",
+    enabled:()=>true,remindersEnabled:()=>true,
+  });
+  const token = crypto.randomUUID(), original = globalThis.fetch;
+  let assigned = true, outage = false;
+  const calls: string[] = [];
+  globalThis.fetch = (url, init) => {
+    const op = String(url).split("assistant_").pop()!;
+    calls.push(op);
+    const body = JSON.parse(String((init as RequestInit).body));
+    if (op === "reminder_set") return Promise.resolve(Response.json(body.p_enabled ? "on" : "off"));
+    if (body.p_reference || body.p_text) throw Error("command leaked");
+    if (op === "direct_begin") return Promise.resolve(outage ? new Response(null,{status:503}) :
+      Response.json(assigned ? null : token));
+    if (op === "direct_end" && body.p_token === token) return Promise.resolve(Response.json(true));
+    throw Error("unexpected RPC");
+  };
+  const send = (id:number, cmd:string) => app.webhook(new Request("http://localhost", {
+    method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"fixture"},
+    body:JSON.stringify({update_id:id,message:{message_id:id,date:1710000000,
+      from:{id:81,is_bot:false},chat:{id:81,type:"private"},text:cmd+" VINREG12345678"}}),
+  }));
+  try {
+    if (!(await send(1,"/unremind")).ok || !(await send(2,"/remind30")).ok ||
+      sent.length || calls.join()!=="reminder_set,direct_begin,direct_begin") throw Error("assigned consent");
+    assigned = false;
+    if (!(await send(3,"/remind30")).ok || sent.join()!=="sendMessage" ||
+      calls.slice(-3).join()!=="direct_begin,reminder_set,direct_end") throw Error("resume");
+    outage = true;
+    if ((await send(4,"/remind30")).status!==503 || sent.join()!=="sendMessage" ||
+      calls.at(-1)!=="direct_begin") throw Error("guard outage");
+  } finally { globalThis.fetch = original; }
+});
 
 Deno.test("stop after saving feedback suppresses acknowledgement", async () => {
   const bot = new Bot("test", {
@@ -153,7 +209,9 @@ Deno.test("stop after saving feedback suppresses acknowledgement", async () => {
   });
   const original = globalThis.fetch;
   globalThis.fetch = (url) => {
-    if (!String(url).endsWith("/rpc/assistant_feedback")) throw Error("RPC");
+      if (String(url).endsWith("/rpc/assistant_direct_begin")) return Promise.resolve(Response.json(crypto.randomUUID()));
+      if (String(url).endsWith("/rpc/assistant_direct_end")) return Promise.resolve(Response.json(true));
+      if (!String(url).endsWith("/rpc/assistant_feedback")) throw Error("RPC");
     calls++;
     enabled = calls === 1;
     return Promise.resolve(Response.json(true));

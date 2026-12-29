@@ -240,11 +240,17 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       const guidance = await webhook(new Request(endpoint, {
         method: "POST", headers: incoming.headers, body: JSON.stringify(body),
       }));
-      if (!guidance.ok || Number(sent.length) !== 1 || !sent[0].includes("/ticket") ||
-          sent[0].includes("12345") || await worker.dispatchOne() !== "empty") {
+      if (!guidance.ok || sent.length || await worker.dispatchOne() !== "empty") {
         throw Error("partial ticket entered staff or public routing");
       }
-      console.log("PASS assigned inbound, retry and private ticket guidance");
+      body.message.text = "/ticket VINREG12345678";
+      body.update_id = 11;
+      body.message.message_id = 36;
+      const ticket = await webhook(new Request(endpoint, {
+        method: "POST", headers: incoming.headers, body: JSON.stringify(body),
+      }));
+      if (!ticket.ok || sent.length) throw Error("private ticket reply during assignment");
+      console.log("PASS assigned inbound, retry and silent private tickets");
       continue;
     }
     if (

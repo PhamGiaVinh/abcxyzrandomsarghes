@@ -42,6 +42,14 @@ export async function httpFixture(
     sql(String.raw`\i supabase/pending-migrations/20270130000018_assistant_owner_authorize.sql`);
   }
   if (ownerMode && !cronDay && !bookingReport && !shiftMode) console.log(sql(String.raw`\i tests/assistant/owner-authorize.pg17.sql`));
+  if (!archivedOwner && !staffFoodDir && !ownerMode) {
+    // Some single-service fixtures omit the inbox. Install just the empty
+    // handoff relation for those fixtures. --http uses the full inbox and grants.
+    if (sql("SELECT to_regclass('public.assistant_support_cases') IS NULL").trim()==="t") {
+      sql("CREATE TABLE public.assistant_support_cases(club_id uuid,bot_id bigint,chat_id bigint,state text)");
+    }
+    sql(String.raw`\i supabase/pending-migrations/20270130000030_assistant_direct_turn.sql`);
+  }
   const server = spawn("postgrest", [], {
     cwd: root,
     windowsHide: true,
@@ -880,10 +888,27 @@ export async function httpFixture(
     if (initial.state !== "waiting" || initial.actionRevision !== "0" ||
       initial.sources.length !== 1 || initial.sources[0].id !== "start" ||
       initial.sources[0].version !== 1) throw Error("mixed request inbox evidence");
+    const peer = "'"+club.p_club+"',221,77";
+    const reserve = () => sql("SET ROLE service_role; SELECT public.assistant_direct_begin("+peer+")").trim();
+    const release = (lease,chat=77) => sql("SET ROLE service_role; SELECT public.assistant_direct_end('"+
+      club.p_club+"',221,"+chat+",'"+lease+"')").trim();
+    if (sql("SELECT has_function_privilege('authenticated','public.assistant_direct_begin(uuid,bigint,bigint)','EXECUTE') OR "+
+      "has_table_privilege('service_role','public.assistant_direct_leases','SELECT')").trim()!=="f")
+      throw Error("direct turn grants");
+    const one=reserve(),two=reserve();
+    if (!one || !two || one===two || release(one,78)!=="f" || release(one)!=="t")
+      throw Error("wrong scope or mixed turn");
+    if ((await act("take",initial.actionRevision,500)).code!=="55P03" || (await readTicket()).state!=="waiting")
+      throw Error("took chat during pending direct send");
+    sql("UPDATE public.assistant_direct_leases SET expires_at=now()-interval '1 second' WHERE token='"+two+"'");
     await act("take",initial.actionRevision);
+    if (reserve()) throw Error("assigned direct lease");
     const first = await readTicket();
     if (!first.mine || first.categoryRevision !== first.actionRevision+":0") throw Error("assignment evidence");
     await act("return",first.actionRevision);
+    const again=reserve();
+    if (!again || release(again)!=="t" || release(two)!=="f") throw Error("stale or unavailable turn after return");
+    console.log("PASS direct send reservation, competing staff take, expiry, suppression and return");
     const returned = await readTicket();
     if (returned.state !== "waiting" || returned.categoryRevision !== undefined) throw Error("returned");
     for (const [action,rev] of [["take","0"],["close",null]]) {

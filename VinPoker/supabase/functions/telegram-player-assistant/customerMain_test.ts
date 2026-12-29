@@ -287,6 +287,8 @@ Deno.test("private ticket and pairing controls cover admission and late delivery
   };
   try {
     globalThis.fetch = (url) => {
+      if (String(url).endsWith("/rpc/assistant_direct_begin")) return Promise.resolve(Response.json(crypto.randomUUID()));
+      if (String(url).endsWith("/rpc/assistant_direct_end")) return Promise.resolve(Response.json(true));
       const route = String(url).split("/").pop()!;
       calls.push(route);
       if (stop) env[stop] = "false";
