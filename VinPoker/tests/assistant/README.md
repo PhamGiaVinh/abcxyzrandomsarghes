@@ -3198,3 +3198,31 @@ Evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/ (20261229):
 
 Fixture schemas and local views only. No hosted migrations, external
 messages, live device UAT or release.
+
+### VP-AI-07 · Drill down from frozen backlog to first-response queue · b8a2dd3a1
+
+Daily owner web. Open the count of known open new requests to inspect AI
+sources and open tickets grouped by intake, including continuations.
+The 06:00 staff ticket count opens a separate list of carried and newly
+opened tickets. Inconsistent status coverage suppresses comparison.
+On demand, intersect frozen ticket IDs with assistant_sla_queue for that
+club. Exclude later tickets and reject a stale clock or conflicting opening
+time. Absence from this live first-response queue does not establish closure.
+Only current destinations use existing confirmation and assistant_sla_route.
+A successful route reloads the filtered queue. No change to server or grants.
+
+Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ (20261229):
+- Owner tsconfig noEmit. Vitest OwnerSupportDay 163 passed
+  (backlog-ui-20261229150428.log), OwnerSupportDayQueue 5 passed
+  (backlog-queue-20261229150331.log). Mocks for old/current split, stale
+  cutoff, wrong tenant, denial, cancellation, route and refresh.
+- Chromium owner-ui.local.cjs --intake and --empty-intake with mocked RPC.
+  Logs backlog-browser-20261229150442.log and backlog-quiet-20261229150644.log.
+  Screens in D:/wt/vp-ai-deno-cache/vp-owner-5NuiFq/{handoff,cutoff}-{390,820,1440}.png
+  and vp-owner-4xEIw4/empty-{390,820,1440}.png.
+- Vite build with local owner and daily flags, D:/wt/vp-ai-deno-cache/
+  vp-build-b8a2dd3a1-7c1de3, OwnerDailyDigest-KR0dcfid.js. Adjacent log
+  and SHA256 index (1478 files) with index digest
+  DF38108F2DF931AEBF4648352F5FA72D2EF5919CFC63CCAD13615166D809A5B0.
+
+No hosted writes, real routing, live device UAT or production release.
