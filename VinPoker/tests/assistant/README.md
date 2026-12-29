@@ -2641,3 +2641,27 @@ Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
   SHA-256 381C42C3927EF2AB128F040D25C75BC18BF3DD493CDF965491CABB7A963CB9A0.
   Synthetic inputs and mocked webhook transport only. No external model,
   live Telegram, production, or UAT. Keep the CRITICAL release gate.
+
+### VP-AI-02 / 07 · T431–460 · 06f699fbb
+
+The previous CRM and SLA runs had grouped assertions without per-ID
+artifacts. The isolated PG17 runner now records only the compared values
+and rejects missing, duplicate, null or unexpected observations. The
+temporary SQL helper runs as caller. Use node tests/assistant/run-local.mjs
+with the flags below. Paths are relative to D:/wt/vp-ai-deno-cache/vp-followup-150/.
+
+- --crm vp-ai-00-ulQVqu/crm-checks.json covers T431–445 and T451–460.
+  SHA-256 EF8F80C0CA879BCDE4069D9221FCF072F38DDD8A94A7B68AEF6083FA8461F7B1.
+  Consent revisions 1 and 3 separated, stale choice returned 40001,
+  one followup after replay, 06:00 assigned to the new day. Sending-state
+  erasure now runs as authenticated. After denials, checked both bodies
+  and absence of an audit. An authorized repeat retained one audit, the
+  accepted receipt, inbound key and other ticket text. No bodies exported.
+- --sla vp-ai-00-sNsXxY/sla-checks.json covers T446–450.
+  SHA-256 19E7C1DDD41F12103EB4DBA29257694E1CCA64AF912706968127258B2F4296E8.
+  Local deadlines 23:30 Friday, 23:30 Monday and 23:29:59 Monday.
+  Disabled rule produced no due time. Cashier routing retained the original
+  responder. Dependency unchanged after the followup-only test refinement.
+- Synthetic, transaction-local cases. No production change, transcript
+  operation on real data, Telegram delivery, browser verification or UAT.
+  T181–230 and T271–300 still reference historical grouped test notes.
