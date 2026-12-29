@@ -1882,3 +1882,16 @@ all-request total and pending AI count remain unavailable pending a unified
 case lifecycle including reopening and silence. New regression failed before
 the change, then Deno cached frozen ownerRuntime and ownerService 31/31
 passed. Synthetic counts only. No change to server snapshots or live UAT.
+
+### VP-AI-07 — Staff ticket lineage at report cutoff
+Parent 8f8020a13. Pending 133 requires 013 and 090. Adds staffRequestRoots
+to newly inserted snapshots only. Each opened staff ticket maps to the
+earliest explicit continuation ancestor visible before cutoff. No transcript
+or chat identifiers added. Disable assistant_capture_staff_request_roots
+on public.assistant_owner_support_days for rollback. Preserve prior reports.
+PG17 --crm failed before implementation then passed vp-ai-00-FhWhLB.
+Two same-chat tickets mapped to one root after confirmation, two at exact
+cutoff. Reread unchanged after timestamp change. --migration-chain passed
+vp-ai-00-OrRbJV with existing exclusions and simulated cron. Both under
+D:/wt/vp-ai-deno-cache. Not an all-channel AI case count. UI consumption,
+longer chains, production catalog and CRITICAL approval remain outstanding.

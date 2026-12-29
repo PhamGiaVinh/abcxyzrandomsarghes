@@ -4,6 +4,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000014_assistant_activity.sql
 \i supabase/pending-migrations/20270129000091_assistant_followup_digest.sql
 \i supabase/pending-migrations/20270129000092_assistant_transcript_erasure.sql
+\i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -83,6 +84,29 @@ BEGIN
  IF public.assistant_owner_support(a,current_date-5)->'followups' IS DISTINCT FROM jsonb_build_object(new_id::text,old_id)
  OR public.assistant_owner_support(a,current_date-6)->'followups' IS DISTINCT FROM '{}'::jsonb
  THEN RAISE EXCEPTION 'T445 confirmation cutoff'; END IF;
+ RESET ROLE;
+ -- Move only these synthetic cases. Both opened during one operating day.
+ stamp:=((current_date-4)+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
+ UPDATE public.assistant_support_cases SET opened_at=stamp,closed_at=stamp+interval '1 hour' WHERE id=old_id;
+ UPDATE public.assistant_support_cases SET opened_at=stamp+interval '2 hours' WHERE id=new_id;
+ UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '3 hours' WHERE ticket=new_id;
+ SET LOCAL ROLE authenticated;
+ v:=public.assistant_owner_support(a,current_date-4);
+ IF v->'staffRequestRoots' IS DISTINCT FROM jsonb_build_object(old_id::text,old_id,new_id::text,old_id)
+ THEN RAISE EXCEPTION 'explicit reopening counted as a new request'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '24 hours' WHERE ticket=new_id;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_owner_support(a,current_date-4) IS DISTINCT FROM v
+ THEN RAISE EXCEPTION 'old request roots changed'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_support_cases SET opened_at=opened_at+interval '1 day',
+   closed_at=closed_at+interval '1 day' WHERE id IN (old_id,new_id);
+ UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '48 hours' WHERE ticket=new_id;
+ SET LOCAL ROLE authenticated;
+ v:=public.assistant_owner_support(a,current_date-3);
+ IF v->'staffRequestRoots' IS DISTINCT FROM jsonb_build_object(old_id::text,old_id,new_id::text,new_id)
+ THEN RAISE EXCEPTION 'same chat merged before explicit confirmation'; END IF;
 END $$;
 ROLLBACK;
 SELECT 'PASS T437-T444 explicit followup, consent and closure preservation';
