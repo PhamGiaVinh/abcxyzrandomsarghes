@@ -1533,6 +1533,9 @@
     "unarchive": "Unarchive"
   },
   "directChat": {
+    "older": "Earlier messages",
+    "retryOlder": "Retry earlier messages",
+    "newMessages": "New messages",
     "userNotFound": "User not found",
     "defaultUser": "User",
     "directLabel": "Direct message",
