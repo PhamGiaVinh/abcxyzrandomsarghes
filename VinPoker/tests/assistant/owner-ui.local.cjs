@@ -245,7 +245,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
           await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
           await queue.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("queue scope or overflow");
         await queue.screenshot({path:path.join(out,"cutoff-"+width+".png")});
-        await queue.getByText("Xem hạn phản hồi hiện tại").click();
+        await queue.getByRole("button",{name:"Xem hạn phản hồi hiện tại",exact:true}).click();
         await queue.getByRole("button",{name:/Quá hạn lâu nhất · CSKH · 15 phút/}).click();
         if(!await page.evaluate(()=>document.activeElement.textContent.includes("11111111-1111-4111-8111-000000000050")) ||
           await queue.evaluate(el=>el.scrollWidth>el.clientWidth)) throw Error("wrong late ticket or overflow");

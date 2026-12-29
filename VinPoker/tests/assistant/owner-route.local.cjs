@@ -490,6 +490,22 @@ async function run(browser, width, root, local, mode = "owner") {
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
             await issues.screenshot({path:join(out,"owner-unknown-"+size+".png")});
           }
+          const livePanel=page.getByRole("region",{name:"Tồn CSKH toàn CLB"});
+          assert.equal(await livePanel.count(),0);
+          await page.getByRole("button",{name:"Xem hạn phản hồi hiện tại",exact:true}).click();
+          const live=queue.data.live;
+          assert.equal(live.staff,3);
+          await livePanel.getByText("Toàn CLB · "+live.total+" yêu cầu còn mở",{exact:true}).waitFor();
+          for(const summary of await livePanel.locator("summary").all()) await summary.click();
+          assert.deepEqual((await livePanel.locator("code").allTextContents()).sort(),live.requests.map(row=>row.id).sort());
+          for(const source of ["731:1","731:2"]) assert.ok((await livePanel.innerText()).includes(source));
+          for(const size of [390,820,1440]){
+            await page.setViewportSize({width:size,height:900});
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+            await livePanel.screenshot({path:join(out,"live-backlog-"+size+".png")});
+          }
+          console.log("PASS owner live backlog, prior intake, review and staff counts",live.total,live.ai,live.review,live.staff);
+          await issues.locator("summary").click();
           await issues.getByRole("button",{name:"Tìm trong hộp thư CSKH"}).click();
           assert.equal(await search.inputValue(),waiting.id);
           assert.equal(attempts.length,3);
@@ -537,7 +553,7 @@ async function run(browser, width, root, local, mode = "owner") {
       console.log("PASS period deduplication matches daily receipts",width);
     }
     denied = true;
-    await page.getByText("Xem hạn phản hồi hiện tại").click();
+    await page.getByRole("button",{name:"Xem hạn phản hồi hiện tại",exact:true}).click();
     await page.getByText(
       "Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.",
     ).waitFor();

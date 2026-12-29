@@ -12,7 +12,15 @@ export const departments = {
 };
 const stamp = z.string().datetime({ offset: true });
 const department = z.enum(["support","floor","cashier","tracker","service","security"]);
+const count = z.number().int().nonnegative().safe();
 const schema = z.object({
+  live: z.object({
+    total:count, staff:count, ai:count, review:count,
+    requests:z.array(z.object({
+      id:z.string().uuid(),source:z.string().regex(/^[1-9]\d{0,15}:\d{1,16}$/),
+      opened_at:stamp,status:z.enum(["open","review"]),
+    })),
+  }).optional(),
   club: z.string(),
   asOf: stamp,
   unknownStaff: z.array(z.object({ticket:z.string().uuid(),request:z.string().uuid(),at:stamp})).optional(),
@@ -41,7 +49,15 @@ const schema = z.object({
         instant(c.due) >= instant(c.opened_at) && c.overdue === (instant(c.due) < instant(v.asOf)))
   )
 ).refine(v=>{
-  if (!v.openCases) return v.unknownStaff === undefined;
+  if (!v.openCases) return v.unknownStaff === undefined && v.live === undefined;
+  if (v.live) {
+    const {requests,total,ai,staff,review}=v.live;
+    if (staff!==v.openCases.length || total!==staff+ai || ai+review!==requests.length ||
+        ai!==requests.filter(row=>row.status==="open").length ||
+        new Set(requests.map(row=>row.source)).size!==requests.length ||
+        new Set(requests.map(row=>row.id)).size!==requests.length ||
+        requests.some(row=>instant(row.opened_at)>instant(v.asOf))) return false;
+  }
   if (v.unknownStaff) {
     const opened = new Map(v.openCases.map(row=>[row.id,instant(row.opened_at)]));
     const requests = new Set<string>();
@@ -114,6 +130,30 @@ function OpenInbox({club,ticket}:{club:string;ticket:string}) {
     onClick={()=>navigate("/cashier?tab=support",{state:{supportTarget:{club,ticket}}})}>
     Tìm trong hộp thư CSKH
   </button>;
+}
+function LiveBacklog({data}:{data:QueueData}) {
+  if (!data.openCases) return null;
+  if (!data.live) return <p>Chưa đủ dữ liệu để tính tổng tồn CSKH.</p>;
+  const {total,ai,staff,review,requests}=data.live;
+  return <section aria-label="Tồn CSKH toàn CLB" className="space-y-2 rounded-xl border border-emerald-300/40 p-3 text-sm">
+    <h4 className="text-lg font-semibold text-emerald-200">Toàn CLB · {total} yêu cầu còn mở</h4>
+    <p>AI · {ai} / Nhân viên · {staff}</p>
+    <p>Gồm cả yêu cầu từ ngày trước. Mỗi yêu cầu đã chuyển chỉ tính theo phiếu nhân viên còn mở bên dưới.</p>
+    <p>Cập nhật {new Date(data.asOf).toLocaleString("vi-VN")} theo giờ thiết bị.</p>
+    {(["open","review"] as const).map(status=>{
+      const rows=requests.filter(row=>row.status===status);
+      const label=status==="open" ? "AI còn mở · "+ai : "Chưa phân loại · "+review+" · Ngoài tổng";
+      return rows.length ? <details key={status}>
+        <summary className="cursor-pointer py-2">{label}</summary>
+        <ul className="max-h-64 divide-y divide-white/10 overflow-auto">
+          {rows.map(row=><li key={row.id} className="break-all py-2">
+            <p>Nguồn {row.source} · {new Date(row.opened_at).toLocaleString("vi-VN")}</p>
+            <code className="block select-all text-xs">{row.id}</code>
+          </li>)}
+        </ul>
+      </details> : <p key={status}>{label}</p>;
+    })}
+  </section>;
 }
 function UnknownStaff({data}:{data:QueueData}) {
   const routed=useInRouterContext();
@@ -239,7 +279,7 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
         const openCases=value.openCases?.filter(row=>tickets.has(row.id));
         if ((openCases ?? pending).some(row => instant(row.opened_at) >= instant(cutoff.end))) throw Error();
         const unknownStaff=value.unknownStaff?.filter(row=>tickets.has(row.ticket));
-        setData({ ...value, pending, openCases, unknownStaff });
+        setData({ ...value, pending, openCases, unknownStaff, live:undefined });
       } else setData(value);
     } catch {
       setError(true);
@@ -249,7 +289,7 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
   }
   return (
     <section className="space-y-2 border-t border-white/10 pt-3">
-      {onDenied && <p className="text-sm">Xem phiếu còn mở theo bộ phận cùng hạn phản hồi đầu tiên.</p>}
+      {onDenied && <p className="text-sm">Chọn “Xem hạn phản hồi hiện tại” để xem tổng tồn CSKH toàn CLB và phiếu theo bộ phận.</p>}
       {tickets.size > 0 && <button type="button" disabled={busy}
         className={btn + " mr-2"} onClick={() => { setNotice(""); void load(true); }}>
         Kiểm tra phản hồi của phiếu tồn lúc 06:00
@@ -271,6 +311,7 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
       )}
       {data && (
         <>
+          {!filtered && <LiveBacklog data={data}/>}
           <OpenCases data={data} cutoff={filtered?cutoff:undefined}/>
           <UnknownStaff data={data}/>
           {filtered && cutoff && <div className="rounded-xl border border-white/10 p-3 text-sm">

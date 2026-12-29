@@ -93,13 +93,32 @@ BEGIN
  IF current_database()='vinpoker_ops_ai_archive' THEN
    SET LOCAL ROLE authenticated;
    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
-   IF public.assistant_sla_queue(a) ?| ARRAY['openCases','unknownStaff'] THEN RAISE EXCEPTION 'owner backlog exposed to agent'; END IF;
+   IF public.assistant_sla_queue(a) ?| ARRAY['openCases','unknownStaff','live'] THEN RAISE EXCEPTION 'owner backlog exposed to agent'; END IF;
    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000003',true);
    BEGIN
      PERFORM public.assistant_sla_queue(a);
      RAISE EXCEPTION 'other club owner read queue';
    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+   RESET ROLE;
+   -- Historical intake, uncertain delivery and verified FAQ. Only the first remains open.
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
+   SELECT '731:'||n,a,9800+n,'vi','[{"id":"fixture","version":1}]',false,
+     CASE WHEN n=2 THEN 'unknown' ELSE 'accepted' END,now()-interval '3 days',now()-interval '2 days',
+     CASE WHEN n<>2 THEN 800+n END FROM generate_series(1,3) n;
+   INSERT INTO public.assistant_request_intake(event_key) VALUES('731:1'),('731:2'),('731:3');
+   INSERT INTO public.assistant_feedback_events(event_key,kind,value,received_at)
+     VALUES('731:3','resolution',1,now()-interval '1 day');
+   INSERT INTO public.assistant_verified_cases(event_key) VALUES('731:3');
+   SET LOCAL ROLE authenticated;
+   snap:=public.assistant_sla_queue(a)->'live';
+   IF (snap->>'staff')::int IS DISTINCT FROM 3 OR
+      (snap->>'total')::int IS DISTINCT FROM (snap->>'ai')::int+3 OR
+      (snap->'requests' @> '[{"source":"731:1","status":"open"},{"source":"731:2","status":"review"}]') IS NOT TRUE OR
+      EXISTS(SELECT FROM jsonb_array_elements(snap->'requests') x
+        WHERE x->>'source' LIKE '722:%' OR x->>'source' IN ('731:3','422:1')
+        OR x->>'source' ~ '^721:(489|49[0-9]|500)$')
+   THEN RAISE EXCEPTION 'live backlog mixed scope, verified or handed-off request'; END IF;
    RESET ROLE;
    FOR c IN SELECT s.id,s.chat_id-9488 AS difficulty,r.locale
      FROM public.assistant_support_cases s JOIN public.assistant_replies r ON r.event_key=s.offer_key

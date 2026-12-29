@@ -231,3 +231,34 @@ it("does not turn an older server response into zero unknown messages",async()=>
   fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
   await screen.findByText(/0 tin trên 0 phiếu/);
 });
+
+const aiRequest={id:crypto.randomUUID(),source:"731:1",opened_at:oldest.opened_at,status:"open"};
+const reviewRequest={...aiRequest,id:crypto.randomUUID(),source:"731:2",status:"review"};
+const live={total:3,staff:2,ai:1,review:1,requests:[aiRequest,reviewRequest]};
+const queueData={club:"a",asOf,pending:[late],openCases:[unanswered,replied]};
+it("separates all live requests from the selected cutoff and excludes unclassified requests",async()=>{
+  rpc.mockResolvedValue({data:{...queueData,live}});
+  render(<Queue club="a" cutoff={cutoff}/>);
+  fireEvent.click(screen.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00"));
+  await screen.findByText(/Còn mở 2\/2/);
+  expect(screen.queryByText(/3 yêu cầu còn mở/)).toBeNull();
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  const panel=await screen.findByRole("region",{name:"Tồn CSKH toàn CLB"});
+  for(const text of ["3 yêu cầu còn mở","AI · 1","Nhân viên · 2","Chưa phân loại · 1",aiRequest.id,reviewRequest.source])
+    expect(panel.textContent).toContain(text);
+});
+it.each([{...live,total:4},{...live,staff:0,total:1},{...live,requests:[aiRequest,aiRequest]},
+  {...live,requests:[aiRequest,{...reviewRequest,source:aiRequest.source}]},
+  {...live,requests:[aiRequest,{...reviewRequest,opened_at:"2030-01-01T00:00:00Z"}]}])("rejects inconsistent live counts or evidence %#",async bad=>{
+  rpc.mockResolvedValueOnce({data:{...queueData,live:bad}});
+  render(<Queue club="a"/>);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(/yêu cầu còn mở/)).toBeNull();
+});
+it("shows unavailable rather than inferring AI zero from a legacy staff-only response",async()=>{
+  rpc.mockResolvedValueOnce({data:queueData});
+  render(<Queue club="a"/>);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText(/Chưa đủ dữ liệu để tính tổng tồn CSKH/);
+});

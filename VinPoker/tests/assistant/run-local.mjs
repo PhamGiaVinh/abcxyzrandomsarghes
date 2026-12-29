@@ -132,6 +132,8 @@ try {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const backlog = next.pop();
+      if (backlog !== "20270130000024_assistant_live_backlog.sql") throw Error("Unexpected live backlog migration");
       const unknown = next.pop();
       if (unknown !== "20270130000023_assistant_unknown_staff.sql") throw Error("Unexpected unknown staff migration");
       const departments = next.pop();
@@ -175,6 +177,8 @@ try {
       sql("\\i supabase/pending-migrations/" + departments,db);
       const beforeUnknown = queueDefinition();
       sql("\\i supabase/pending-migrations/" + unknown,db);
+      const beforeBacklog = queueDefinition();
+      sql("\\i supabase/pending-migrations/" + backlog,db);
       const refreshEvidence = sql(String.raw`SET fixture.bot='priced'; SET fixture.check_refresh='yes';
 \i tests/assistant/archived-floor.pg17.sql`,db);
       if (!refreshEvidence.includes("PASS owner refresh after native reentry")) throw Error("Missing seat refresh check");
@@ -190,6 +194,8 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + backlog,db);
+      if (queueDefinition() !== beforeBacklog) throw Error("Live backlog rollback drift");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + unknown,db);
       if (queueDefinition() !== beforeUnknown) throw Error("Unknown staff rollback drift");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + departments,db);
