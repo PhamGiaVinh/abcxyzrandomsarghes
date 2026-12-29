@@ -58,7 +58,7 @@ function FnbServeInner() {
 
   return (
     <div className="container mx-auto max-w-2xl px-4 py-6 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2"><Bell className="w-5 h-5 text-primary" /> F&amp;B · Phục vụ</h1>
           <p className="text-xs text-muted-foreground">Đơn khách gọi qua QR, trả tiền mặt — đến bàn thu tiền rồi bấm “Đã thu”.</p>

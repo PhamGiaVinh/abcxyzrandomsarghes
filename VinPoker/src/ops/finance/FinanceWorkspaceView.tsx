@@ -55,11 +55,16 @@ export function FinanceWorkspaceView({
         <BlockedState reason="FINANCE_SUMMARY_RPC_UNAVAILABLE" />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-[#e6c084]/20 bg-[#e6c084]/20 min-[375px]:grid-cols-2 xl:grid-cols-4">
-            <Metric label="Doanh thu tạm tính" value={summary.revenue.total} tone="emerald" />
-            <Metric label="Lương đã lưu" value={summary.cost.payrollNet} tone="ivory" />
-            <Metric label="Chi phí CLB" value={summary.cost.clubExpenses} tone="amber" />
-            <Metric label="Còn lại sau chi phí" value={summary.net} tone={summary.net >= 0 ? "emerald" : "red"} />
+          <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-6">
+            <Metric art="red" label="Doanh thu tạm tính" value={summary.revenue.total} />
+            <div className="vb-report-card vb-panel bg-card vb-report-black-red min-w-0 sm:col-span-2">
+              <div className="text-xs">Lương đã lưu</div>
+              <div className="text-lg font-bold tabular-nums"><MetricValue value={formatMoney(summary.cost.payrollNet)} /></div>
+              <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-xs">
+                <span>Chi phí CLB</span><MetricValue value={formatMoney(summary.cost.clubExpenses)} />
+              </div>
+            </div>
+            <Metric art="gold" label="Còn lại sau chi phí" value={summary.net} />
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Breakdown title="Nguồn thu" rows={[
@@ -121,17 +126,11 @@ export function FinanceWorkspaceView({
   );
 }
 
-function Metric({ label, value, tone }: { label: string; value: number; tone: "emerald" | "ivory" | "amber" | "red" }) {
-  const toneClass = {
-    emerald: "text-[#58d6ac]",
-    ivory: "text-[#f2ece6]",
-    amber: "text-[#f6b954]",
-    red: "text-[#ff8077]",
-  }[tone];
+function Metric({ label, value, art }: { label: string; value: number; art: "red" | "gold" }) {
   return (
-    <div className="min-w-0 bg-[#191215] p-3 sm:p-4">
-      <span className="text-xs text-[#c7b4aa]">{label}</span>
-      <span className={`mt-1 block break-words text-base font-bold sm:text-xl ${toneClass}`}><MetricValue value={formatMoney(value)} /></span>
+    <div className={`vb-report-card vb-panel bg-card vb-report-${art} min-w-0 sm:col-span-2`}>
+      <span className="text-xs">{label}</span>
+      <span className="mt-1 block break-words text-xl font-bold tabular-nums"><MetricValue value={formatMoney(value)} /></span>
     </div>
   );
 }
