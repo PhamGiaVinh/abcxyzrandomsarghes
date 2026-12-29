@@ -1838,6 +1838,16 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
   // ─────────────────────────────────────────────────────────────────────────
 
   // Manual check-out via edge function (with pre_assigned cleanup)
+  // Checkout may release a table or assign a replacement before Realtime reaches us.
+  const refreshAfterCheckout = () => {
+    void refetchDealers();
+    void refetchCheckedOut();
+    void refetchTables();
+    void refetchAssignments();
+    void refetchSchedule();
+    void refetchBreakPool();
+  };
+
   const doCheckout = async () => {
     if (!checkoutAttendanceId) return;
     setStaleCleanupIds([]);
@@ -1873,7 +1883,7 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
     toast.success("Đã check-out dealer");
     setCheckoutOpen(false);
     onOptCheckout();
-    setTimeout(refetchDealers, 50);
+    refreshAfterCheckout();
   };
 
   const checkoutScopeError = useCallback((code: string) => {
@@ -1972,7 +1982,7 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
       }
       if (summary.failureMessage) toast.error(summary.failureMessage);
       onOptCheckout(summary.successCount);
-      setTimeout(refetchDealers, 50);
+      refreshAfterCheckout();
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -2019,7 +2029,7 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
       if (summary.failureMessage) toast.warning("Xem lý do giữ lại bên cạnh tên dealer.");
       setStaleCleanupIds(unresolvedCheckoutAttendanceIds(summary.results, scopedIds));
       onOptCheckout(summary.successCount);
-      setTimeout(refetchDealers, 50);
+      refreshAfterCheckout();
     } catch (e: any) {
       toast.error(e.message);
     } finally {
