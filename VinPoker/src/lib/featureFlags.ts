@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatReplies: false, // Requires reviewed 4843 and verified message policies.
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
   bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
   chatInboxSummary: false, // Pending 4841 and owner approval

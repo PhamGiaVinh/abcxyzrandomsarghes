@@ -1,3 +1,5 @@
+import type { TablesInsert } from "@/integrations/supabase/types";
+import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import { personalBookingReads, useBookingSeen } from "@/hooks/useBookingSeen";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -21,7 +23,7 @@ import type {Tables} from '@/integrations/supabase/types';
 
 type Registration = {id:string;player_id:string;tournament_id:string;club_id:string|null;reference_code:string;status:string;committed_at:string};
 type Chat=Tables<'booking_chats'>;
-type Message=Tables<'chat_messages'>;
+type Message=Tables<'chat_messages'> & {reply_to_id?:string|null};
 type Club=Pick<Tables<'clubs'>,'id'|'name'|'owner_id'|'address'|'bot_enabled'|'bot_qr_url'|'bot_welcome_message'>;
 type Tour={id:string;club_id:string;name:string;club:Club|null};
 type Profile={user_id:string;display_name:string|null;phone?:string|null};
@@ -65,6 +67,8 @@ const ScopedBookingChat = () => {
   const chatRef=useRef(chat);chatRef.current=chat;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const replyInput = useRef<HTMLInputElement>(null);
+  const reply = useThreadReply(messages, replyInput, scrollRef, sending || uploading || chat?.status === "closed");
   const pinned = useRef(true);
   const anchor = useRef<number | null>(null);
   const pagingRef = useRef(false);
@@ -262,11 +266,12 @@ const ScopedBookingChat = () => {
     if (!text.trim() || !chat ||chat.status==='closed'||!mounted.current||messageFlight.current) return;
     const submitted=text;messageFlight.current=true;setSending(true);setMessageError(null);
     try{
-      const { error } = await supabase.from("chat_messages").insert({
-        chat_id: chat.id, sender_id: user!.id, content: submitted.trim(), kind: "text",
+      const { error } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
+        chat_id: chat.id, sender_id: user!.id, content: submitted.trim(), kind: "text", ...replyFields(reply.id),
       });
       if(!mounted.current)return;
       if(error)throw error;
+      reply.clear();
       if(draftRef.current===submitted)setText('');
     }catch{
       if(mounted.current)setMessageError('Chưa xác minh được tin nhắn đã gửi. Giữ nội dung và kiểm tra lịch sử chat trước khi thử lại.');
@@ -289,11 +294,12 @@ const ScopedBookingChat = () => {
       const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
       if(!mounted.current||chatRef.current?.status==='closed')return;
       if(upErr)throw upErr;
-      const { error: msgErr } = await supabase.from("chat_messages").insert({
-        chat_id: chat.id, sender_id: user.id, content: privateChatAttachmentReference(path), kind: "image",
+      const { error: msgErr } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
+        chat_id: chat.id, sender_id: user.id, content: privateChatAttachmentReference(path), kind: "image", ...replyFields(reply.id),
       });
       if(!mounted.current)return;
       if(msgErr)throw msgErr;
+      reply.clear();
       if(fileRef.current)fileRef.current.value='';
     }catch{
       if(mounted.current)setMessageError('Chưa xác minh được ảnh đã gửi. Kiểm tra lịch sử chat trước khi tải lại; ảnh có thể đã được lưu.');
@@ -427,12 +433,14 @@ const ScopedBookingChat = () => {
             <div data-find-id={m.id} key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? !mine : m.sender_id===chat.player_id) ? m.id : undefined} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : isBot ? "bg-muted/60 border border-primary/20 text-foreground" : "bg-muted text-foreground"}`}>
                 {!mine && <div className={`text-[10px] mb-0.5 ${isBot ? "text-primary font-medium" : "opacity-70"}`}>{name}</div>}
+                {reply.quote(m)}
                 {m.kind === "image" ? (
                   <PrivateChatAttachment reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
               </div>
+              {chat.status !== "closed" && reply.action(m, mine)}
             </div>
           );
         })}
@@ -458,6 +466,7 @@ const ScopedBookingChat = () => {
         </div>
       )}
 
+      {chat.status !== "closed" && reply.composer}
       {messageError&&<p role="alert" className="text-sm mt-2">{messageError}</p>}
       <div className="flex gap-2 mt-2">
         <input
@@ -476,7 +485,7 @@ const ScopedBookingChat = () => {
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
-        <Input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => e.key === "Enter" && send()}
+        <Input ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
           disabled={chat?.status === "closed" || sending ||uploading} />
         <Button aria-label="Gửi tin nhắn" onClick={send} disabled={sending ||uploading|| !text.trim() || chat?.status === "closed"}>

@@ -1848,6 +1848,14 @@
     "applying": "Updating to the latest version...",
     "pleaseWait": "Please wait a moment"
   },
+  "chatReply": {
+    "reply": "Reply",
+    "replying": "Replying to",
+    "cancel": "Cancel reply",
+    "original": "Original message",
+    "attachment": "Image or file",
+    "unavailable": "Original message not loaded or unavailable"
+  },
   "threadFind": {
     "extend": "Search earlier messages",
     "scanning": "Searching earlier messages…",

@@ -1688,6 +1688,14 @@
     "applying": "正在更新到最新版本...",
     "pleaseWait": "请稍候"
   },
+  "chatReply": {
+    "reply": "回复",
+    "replying": "正在回复",
+    "cancel": "取消回复",
+    "original": "原消息",
+    "attachment": "图片或文件",
+    "unavailable": "原消息尚未加载或不可用"
+  },
   "threadFind": {
     "extend": "搜索更早的消息",
     "scanning": "正在搜索…",

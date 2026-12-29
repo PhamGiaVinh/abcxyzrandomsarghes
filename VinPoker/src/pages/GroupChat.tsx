@@ -1,3 +1,5 @@
+import type { TablesInsert } from "@/integrations/supabase/types";
+import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import {pendingGroup, prepareGroup, retainGroup, forgetGroup, confirmGroup, type PendingGroup, type GroupPayload} from "@/lib/groupSend";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
@@ -29,6 +31,7 @@ interface Group {
 }
 
 interface Msg {
+  reply_to_id?: string | null;
   id: string;
   group_id: string;
   sender_id: string;
@@ -337,6 +340,7 @@ const GroupChatScope = () => {
   const [blocked, setBlocked] = useState(false);
   const lastPayload = useRef<GroupPayload | null>(null);
   const locked = blocked || !!pending && !missing;
+  const reply = useThreadReply(msgs, inputRef, scrollRef, blocked || !!pending || sending, pending?.replyTo);
   useEffect(() => {
     if (busy || !user || !groupId || !group || forbidden || loadError) return;
     try { setPending(pendingGroup(user.id, groupId)); }
@@ -347,6 +351,7 @@ const GroupChatScope = () => {
     const result = await confirmGroup(intent, row);
     if (!current.current) return;
     forgetGroup(intent);
+    reply.clear();
     setMsgs(previous => previous.some(m => m.id === result.id)
       ? previous.map(m => m.id === result.id ? result : m) : [...previous, result]);
     setPending(null);
@@ -422,6 +427,7 @@ const GroupChatScope = () => {
     tempId = saved?.messageId ?? crypto.randomUUID();
     const payload: GroupPayload = {
       id: tempId, group_id: groupId, sender_id: user.id, content: trimmed || null,
+      ...replyFields(saved ? saved.replyTo : reply.id),
       attachment_url, attachment_type, attachment_name, attachment_size,
     };
     const intent = await prepareGroup(payload);
@@ -438,7 +444,7 @@ const GroupChatScope = () => {
     }]);
     scrollToBottom(false);
     const {data, error} = await waitForManualPlayerResponse(Promise.resolve(
-      supabase.from("chat_group_messages").insert(payload).select("*").single()));
+      supabase.from("chat_group_messages").insert<TablesInsert<"chat_group_messages">>(payload).select("*").single()));
     if (!current.current) return;
     if (error) throw error;
     await accept(intent, data);
@@ -622,6 +628,7 @@ const GroupChatScope = () => {
                   {showAvatar && !isMe && (
                     <span className="text-[10px] text-muted-foreground mb-0.5 px-1">{prof?.display_name ?? t("groupChat.chat.unknown")}</span>
                   )}
+                  {reply.quote(m)}
                   {m.attachment_url && (
                     <div className={`${m._optimistic ? "opacity-60" : ""} mb-1`}>
                       <PrivateChatAttachment reference={m.attachment_url} scope={{kind:'groups',id:groupId??''}} type={m.attachment_type ?? null} name={m.attachment_name} size={m.attachment_size} />
@@ -636,6 +643,7 @@ const GroupChatScope = () => {
                   )}
                   <span className="text-[10px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
+                {reply.action(m, false)}
               </div>
             );
           })
@@ -646,6 +654,7 @@ const GroupChatScope = () => {
         {t("directChat.newMessages")}
       </Button>}
 
+      {reply.composer}
       {/* Typing indicator */}
       {typingLabel && (
         <div className="px-4 py-1 text-[11px] text-muted-foreground italic flex items-center gap-1.5 bg-card/30">

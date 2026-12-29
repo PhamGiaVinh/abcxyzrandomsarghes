@@ -1684,6 +1684,14 @@
     "applying": "최신 버전으로 업데이트 중...",
     "pleaseWait": "잠시만 기다려 주세요"
   },
+  "chatReply": {
+    "reply": "답장",
+    "replying": "답장 중",
+    "cancel": "답장 취소",
+    "original": "원본 메시지",
+    "attachment": "이미지 또는 파일",
+    "unavailable": "원본 메시지가 로드되지 않았거나 사용할 수 없습니다"
+  },
   "threadFind": {
     "extend": "이전 메시지 검색",
     "scanning": "검색 중…",

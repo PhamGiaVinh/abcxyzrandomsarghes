@@ -1848,6 +1848,14 @@
     "applying": "Đang cập nhật phiên bản mới...",
     "pleaseWait": "Vui lòng chờ trong giây lát"
   },
+  "chatReply": {
+    "reply": "Trả lời",
+    "replying": "Đang trả lời",
+    "cancel": "Hủy trả lời",
+    "original": "Tin nhắn gốc",
+    "attachment": "Ảnh hoặc tệp",
+    "unavailable": "Tin gốc chưa tải hoặc không còn khả dụng"
+  },
   "threadFind": {
     "extend": "Tìm trong tin cũ hơn",
     "scanning": "Đang tìm tin cũ…",
