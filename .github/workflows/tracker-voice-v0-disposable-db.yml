@@ -53,6 +53,8 @@ on:
       - "VinPoker/src/components/tracker/DealerTabletCockpit*"
       - "VinPoker/src/components/tracker/DealerShotClock*"
       - "VinPoker/src/components/cashier/tournament-live/handinput/**"
+      - "VinPoker/supabase/migrations/20270128000361_tracker_voice_explicit_muck.sql"
+      - "VinPoker/supabase/rollback_voice_explicit_muck.sql"
       - "VinPoker/tests/trackerVoice/**"
   workflow_dispatch:
 
@@ -412,8 +414,28 @@ jobs:
             -f tests/trackerVoice/boardAssist.integration.sql
           psql -X -v ON_ERROR_STOP=1 -d tracker_voice_v0_runtime \
             -f tests/trackerVoice/holeCardsAssist.integration.sql
+          createdb tracker_voice_muck -T tracker_voice_v0_runtime
           psql -X -v ON_ERROR_STOP=1 -d tracker_voice_v0_runtime \
             -f tests/trackerVoice/finishAssist.integration.sql
+
+          # Exercise explicit muck on the same pre-finish state as the legacy case.
+          muck_db=(psql -X -v ON_ERROR_STOP=1 -d tracker_voice_muck)
+          finish_catalog() {
+            "${muck_db[@]}" -Atc "
+              SELECT md5(replace(pg_get_functiondef(oid), chr(13), '')),
+                     proowner, proacl, prosecdef, proconfig
+                FROM pg_proc
+               WHERE oid = 'public.commit_tracker_voice_finish_v0(uuid,uuid,uuid,uuid,text,text,text,text,text,text,text,text,text,jsonb)'::regprocedure"
+          }
+          before_muck="$(finish_catalog)"
+          "${muck_db[@]}" -f supabase/migrations/20270128000361_tracker_voice_explicit_muck.sql
+          "${muck_db[@]}" -v test_explicit_muck=1 -f tests/trackerVoice/finishAssist.integration.sql
+          "${muck_db[@]}" -f supabase/rollback_voice_explicit_muck.sql
+          after_muck="$(finish_catalog)"
+          test -n "$before_muck"
+          test "$before_muck" = "$after_muck"
+          echo "TRACKER_VOICE_EXPLICIT_MUCK_ROLLBACK_PASS"
+
           createdb tracker_voice_v0_start_runtime -T tracker_voice_v0
           psql -X -v ON_ERROR_STOP=1 -d tracker_voice_v0_start_runtime \
             -f tests/trackerStartHandAuthority/disposableDb.integration.sql
