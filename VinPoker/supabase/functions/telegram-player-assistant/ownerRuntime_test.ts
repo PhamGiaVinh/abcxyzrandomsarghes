@@ -310,6 +310,19 @@ Deno.test("owner separates verified work from the invitation cohort", () => {
   ) throw Error("mixed feedback cohorts");
 });
 
+Deno.test("rating response uses invitations, independently of votes and resolution", () => {
+  const invites = { sent: 3, confirmed: 2, unresolved: 1, unknown: 5 };
+  for (const [rated, expected] of [
+    [0, "0 (0%)"], [1, "1 (33,3%)"], [3, "3 (100%)"],
+    [4, "Chưa có dữ liệu"], [-1, "Chưa có dữ liệu"], [0.5, "Chưa có dữ liệu"],
+    [undefined, "Chưa có dữ liệu"],
+  ] as const) {
+    const line = resolutionLine(1, 7, rated === undefined ? invites : { ...invites, rated });
+    if (!line.includes("Chấm sao theo lời mời trước 06:00 · " + expected) ||
+      !line.includes("Đã giải quyết: 2 (66,7%)")) throw Error("incorrect invitation rating share");
+  }
+});
+
 Deno.test("owner never turns missing coverage into zero or silence into success", () => {
   const empty = { sent: 0, confirmed: 0, unresolved: 0, unknown: 0 };
   const zero = resolutionLine(0, 0, empty);
@@ -362,7 +375,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     name: "A" + "🎯".repeat(60),
     contacts: n, opened: 2 * n, closed: 2 * n, waiting: n, assigned: n,
     closedForRelink: n, uncertain: n, answers: 4 * n, resolved: n, unresolved: n,
-    verifiedCases: n, invitationCounts: { sent: 3 * n, confirmed: n, unresolved: n, unknown: n },
+    verifiedCases: n, invitationCounts: { sent: 3 * n, confirmed: n, unresolved: n, unknown: n, rated: n },
     queue: { opening: 2 * n, backlog: 2 * n, carried: n, oldestSeconds: 90000,
       staffRequests: n, intakeTotal: 4 * n, intakeVerified: n, intakeStaff: n, intakeOpen: n, intakeUnknown: n },
     replyDelivery: { total: 4 * n, queued: n, pending: n, unknown: n, suppressed: n },

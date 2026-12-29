@@ -33,6 +33,21 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
 \i supabase/pending-migrations/20270129000143_assistant_effort_coverage.sql
 \i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
+\i supabase/pending-migrations/20270129000155_assistant_invitation_rating_digest.sql
+DO $$
+DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
+BEGIN
+ IF public.assistant_invitation_counts(i) IS DISTINCT FROM '{"sent":2,"confirmed":1,"unresolved":0,"unknown":1,"rated":1}'::jsonb
+ OR public.assistant_invitation_counts(i-'rated') IS DISTINCT FROM '{"sent":2,"confirmed":1,"unresolved":0,"unknown":1}'::jsonb
+ OR public.assistant_invitation_counts(i||'{"rated":[]}'::jsonb)->>'rated' IS DISTINCT FROM '0'
+ OR public.assistant_invitation_counts(i||'{"rated":["77:3"]}'::jsonb) IS NOT NULL
+ OR public.assistant_invitation_counts(i||'{"rated":["77:1","77:1"]}'::jsonb) IS NOT NULL
+ OR public.assistant_invitation_counts(i||'{"rated":[null]}'::jsonb) IS NOT NULL
+ OR public.assistant_invitation_counts(i||'{"unknown":["77:1"]}'::jsonb) IS NOT NULL
+ OR public.assistant_invitation_counts(i||'{"unresolved":["77:1"]}'::jsonb) IS NOT NULL
+ OR has_function_privilege('service_role','public.assistant_invitation_counts(jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'invitation cohort evidence'; END IF;
+END $$;
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -290,6 +305,8 @@ BEGIN
      SET LOCAL ROLE service_role;
      IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
      payload:=public.assistant_owner_claim(a,117);
+     IF payload->'invitationCounts' IS DISTINCT FROM '{"sent":2,"confirmed":1,"unresolved":0,"unknown":0,"rated":1}'::jsonb
+     THEN RAISE EXCEPTION 'wrong invitation counts'; END IF;
      IF payload ? 'effort' OR payload->'effortCoverage' IS DISTINCT FROM
        jsonb_build_object('cases',1,'measured',0,'missingTime',2-stage,'missingSample',stage-1)
        OR public.assistant_owner_claim(a,117) IS NOT NULL

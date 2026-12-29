@@ -520,7 +520,7 @@ export function resolutionLine(
       : "Chưa có dữ liệu");
   const missing = cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu";
   if (!invitations) return missing;
-  const { sent, confirmed, unresolved, unknown } = invitations;
+  const { sent, confirmed, unresolved, unknown, rated } = invitations;
   if (
     ![sent, confirmed, unresolved, unknown].every(valid) ||
     confirmed + unresolved > sent
@@ -536,6 +536,8 @@ export function resolutionLine(
     " · Đã giải quyết: " + share(confirmed) +
     " · Chưa giải quyết: " + share(unresolved) +
     " · Chưa trả lời: " + share(sent - decisions) +
+    (sent ? "\nChấm sao theo lời mời trước 06:00 · " +
+      (valid(rated) && rated <= sent ? share(rated) : "Chưa có dữ liệu") : "") +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
 }
 
