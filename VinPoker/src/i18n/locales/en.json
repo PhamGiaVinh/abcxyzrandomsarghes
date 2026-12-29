@@ -1,4 +1,5 @@
 {
+  "supportImage": {"open":"Open image","title":"Booking image","hint":"Use this image for support only. Verify the transaction at the cashier before confirming payment.","unavailable":"Image unavailable. Access may have changed or an older image may still await migration.","format":"Select a JPG or PNG image."},
   "bookingSeen": {"unread":"Unread messages · {{count}}","unclaimed":"Unassigned. Accept this request to take responsibility for it."},
   "inboxSummary": {"groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
   "workChat": {

@@ -1,3 +1,4 @@
+import {BookingSupportImage} from './BookingSupportImage';
 import {personalBookingReads,useBookingSeen} from '@/hooks/useBookingSeen';
 import {TaskWorkspace} from './ClubTasks';
 import {FEATURES} from '@/lib/featureFlags';
@@ -193,7 +194,14 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
         if(pinned.current)setUnseen(false);
       }} className="max-h-[45dvh] space-y-2 overflow-y-auto rounded-lg bg-muted/40 p-2">
         {older&&<Button disabled={busy} variant="ghost" onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
-        {messages.map(m=><p key={m.id} data-booking-incoming={personalBookingReads&&m.guest?m.id:undefined} className={'w-fit max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 '+(m.guest?'bg-card':'ml-auto bg-primary text-primary-foreground')}>{m.body??t('bookingSupport.attachment')}</p>)}
+        {messages.map(m=>{
+          const image=FEATURES.bookingSupportImages && actor && m.kind==='image';
+          return <div key={m.id} data-booking-incoming={personalBookingReads&&m.guest&&m.kind!=='image'?m.id:undefined}
+            className={'w-fit max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 '+(m.guest?'bg-card':'ml-auto bg-primary text-primary-foreground')}>
+            {image&&actor ? <BookingSupportImage actor={actor} club={club} chat={item.id} message={m.id} incoming={m.guest===true}/>
+              : m.body??t('bookingSupport.attachment')}
+          </div>;
+        })}
       </div>
       {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
