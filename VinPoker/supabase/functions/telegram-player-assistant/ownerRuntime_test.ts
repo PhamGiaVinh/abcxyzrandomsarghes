@@ -593,3 +593,22 @@ Deno.test("independent requests use the frozen intake denominator, not votes or 
     }
   }
 });
+
+Deno.test("seven day staff reopenings use only fully observed roots", async () => {
+  for (const [eligible, reopened, excluded, expected] of [
+    [2, 1, 3, "1/2 (50%) · Thiếu bằng chứng: 3"],
+    [3, 0, 0, "0/3 (0%) · Thiếu bằng chứng: 0"],
+    [0, 0, 2, "Chưa đủ mẫu · Thiếu bằng chứng: 2"],
+    [1, 2, 0, null], [1, 1, -1, null], [null, 0, 0, null],
+  ] as const) {
+    const {runtime, sends, enable} = fixture("ok", {
+      queue: { reopenEligible: eligible, reopened, reopenExcluded: excluded },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const line = sends[0].split("\n").find(s => s.startsWith("Mở lại trong 7 ngày"));
+    if (expected ? line !== "Mở lại trong 7 ngày sau khi nhân viên đóng: " + expected : line) {
+      throw Error("seven day observation mismatch");
+    }
+  }
+});

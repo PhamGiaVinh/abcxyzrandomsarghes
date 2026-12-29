@@ -29,6 +29,8 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
 \i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
 \i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
+\i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
+\i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -63,6 +65,20 @@ BEGIN
    OR public.assistant_queue_counts(pair||jsonb_build_object('staffRequestRoots',jsonb_build_object(x,y,y,x))) ? 'staffRequests'
    OR public.assistant_queue_counts(pair||jsonb_build_object('staffRequestRoots',jsonb_build_object(x,y))) ? 'staffRequests'
    THEN RAISE EXCEPTION 'staff request count mismatch'; END IF;
+   DECLARE t text:=gen_random_uuid()::text; sample jsonb; current_counts jsonb;
+   BEGIN
+     sample:=pair||jsonb_build_object('staffReopen7',jsonb_build_object('eligible',jsonb_build_array(x,y),
+       'reopened',jsonb_build_object(x,t),'unobserved',jsonb_build_array(gen_random_uuid())));
+     current_counts:=public.assistant_queue_counts(sample);
+     IF current_counts IS NULL OR NOT (current_counts @> '{"reopenEligible":2,"reopened":1,"reopenExcluded":1}'::jsonb)
+       OR current_counts::text LIKE '%'||t||'%'
+       OR public.assistant_queue_counts(jsonb_set(sample,'{staffReopen7,eligible}',jsonb_build_array(x,x))) ? 'reopened'
+       OR public.assistant_queue_counts(jsonb_set(sample,'{staffReopen7,reopened}',jsonb_build_object(x,t,y,t))) ? 'reopened'
+       OR public.assistant_queue_counts(jsonb_set(sample,'{staffReopen7,unobserved}',jsonb_build_array(t))) ? 'reopened'
+       OR public.assistant_queue_counts(jsonb_set(sample,'{staffReopen7,eligible}',jsonb_build_array(y))) ? 'reopened'
+       OR has_function_privilege('service_role','public.assistant_queue_before_reopen(jsonb)','EXECUTE')
+     THEN RAISE EXCEPTION 'reopen count or privacy'; END IF;
+   END;
  END;
  r:=jsonb_set(jsonb_set(r,'{sources,opened}','[]'),'{opened}','0');
  IF public.assistant_queue_counts(r) IS DISTINCT FROM '{"opening":2,"backlog":1,"carried":1,"oldestSeconds":3600}'::jsonb
@@ -232,6 +248,7 @@ BEGIN
  DECLARE summary jsonb:=public.assistant_queue_counts(v); invalid jsonb;
  BEGIN
    IF summary IS NULL OR NOT (summary @> '{"intakeTotal":3,"intakeVerified":1,"intakeStaff":0,"intakeOpen":1,"intakeUnknown":1}'::jsonb)
+   OR NOT (summary @> '{"reopenEligible":0,"reopened":0,"reopenExcluded":0}'::jsonb)
    OR summary::text LIKE '%987:%'
    OR has_function_privilege('service_role','public.assistant_queue_before_intake(jsonb)','EXECUTE')
    OR has_function_privilege('authenticated','public.assistant_queue_counts(jsonb)','EXECUTE')
@@ -242,7 +259,8 @@ BEGIN
      jsonb_set(v,'{standaloneCases}',(v->'standaloneCases')||jsonb_build_object(gen_random_uuid()::text,
        jsonb_build_object('source','987:8','outcome','open')))
    ] LOOP
-     IF public.assistant_queue_counts(invalid) IS DISTINCT FROM public.assistant_queue_before_intake(v)
+     IF public.assistant_queue_counts(invalid) IS DISTINCT FROM (public.assistant_queue_before_intake(v)||
+       '{"reopenEligible":0,"reopened":0,"reopenExcluded":0}'::jsonb)
      THEN RAISE EXCEPTION 'unreconciled intake or lost staff backlog'; END IF;
    END LOOP;
  END;

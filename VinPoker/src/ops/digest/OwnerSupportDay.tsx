@@ -26,6 +26,36 @@ const labels = {
 const keys = Object.keys(labels) as Array<keyof typeof labels>;
 const count = z.number().int().nonnegative();
 const ids = z.array(z.string().uuid());
+const reopenSchema = z.object({
+  eligible: ids,
+  reopened: z.record(ids.element,ids.element),
+  unobserved: ids,
+}).refine(({eligible,reopened,unobserved}) => {
+  const measured = new Set(eligible);
+  const all = [...eligible, ...unobserved, ...Object.values(reopened)];
+  return new Set(all).size === all.length && Object.keys(reopened).every(id => measured.has(id));
+});
+
+function StaffReopenWindow({value}:{value:unknown}) {
+  const parsed = reopenSchema.safeParse(value);
+  if (!parsed.success) return <p>Mở lại trong 7 ngày · Chưa xác minh được dữ liệu</p>;
+  const {eligible,reopened,unobserved} = parsed.data;
+  const total = eligible.length;
+  const n = Object.keys(reopened).length;
+  const summary = total
+    ? n + "/" + total + " yêu cầu do nhân viên xử lý · " +
+      (n/total).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})
+    : "Chưa có yêu cầu do nhân viên xử lý đủ thời gian theo dõi";
+  return <details>
+    <summary className="cursor-pointer py-2">Mở lại trong 7 ngày · {summary}</summary>
+    <p className="text-sm">Chỉ tính yêu cầu đủ 168 giờ trong ngày báo cáo kể từ lần đóng đầu tiên. Khách phải xác nhận tiếp nối trước khi hết hạn. Không tính phiếu đóng do đổi liên kết.</p>
+    <p className="my-1 text-sm">Loại khỏi mẫu vì thiếu bằng chứng theo dõi liên tục · {unobserved.length}</p>
+    <ul className="max-h-40 overflow-auto break-all text-xs">
+      {eligible.map(id => <li key={id}>Phiếu gốc {id} · {reopened[id] ? "Tiếp nối "+reopened[id] : "Không ghi nhận mở lại"}</li>)}
+      {unobserved.map(id => <li key={id}>Thiếu bằng chứng theo dõi · {id}</li>)}
+    </ul>
+  </details>;
+}
 const stamp = z.string().datetime({ offset: true });
 const shiftActivity = z.array(z.object({
   proposal: z.string().uuid(),
@@ -295,6 +325,7 @@ const schema = z.object({
   quality: qualitySchema.optional(),
   standaloneCases: intakeSchema.optional(),
   staffRequestRoots: z.record(ids.element, ids.element).optional(),
+  staffReopen7: z.unknown().optional(),
   followups: z.record(ids.element,ids.element).optional(),
   shiftActivity: shiftActivity.optional(),
   assignments: assignmentSchema.optional(),
@@ -537,6 +568,9 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
                   <li key={ticket}>Phiếu {ticket} · Gốc {root}</li>)}
               </ul>
             </details> : <p>Chưa có dữ liệu yêu cầu gốc của phiếu nhân viên.</p>}
+            {report.staffReopen7 === undefined
+              ? <p>Mở lại trong 7 ngày · Bản báo cáo này chưa có dữ liệu</p>
+              : <StaffReopenWindow value={report.staffReopen7} />}
             {report.followups ? <details>
               <summary className="cursor-pointer py-2">Khách xác nhận tiếp nối phiếu cũ trong ngày · {Object.keys(report.followups).length} phiếu</summary>
               <ul className="max-h-40 overflow-auto break-all text-xs">

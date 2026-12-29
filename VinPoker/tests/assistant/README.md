@@ -1993,3 +1993,24 @@ Mock Chromium owner-ui.local.cjs vp-owner-phwWxg passed 390/820/1440.
 Space maintenance: NTFS compression of nine stopped test data directories
 under D:/wt/vp-ai-deno-cache verified identical SHA-256 manifests before
 and after, retained at vp-ntfs-255eb7b4207243ceaf21139df87d8028 there.
+
+### VP-AI-07 | Seven-day staff reopening rate | parent 9cf0ca5d8
+Pending 140 and 141. Group staff root closures by the operating day in
+which 168 hours expire. Confirmation must precede that deadline. Only
+include uninterrupted same-club/bot/chat links from opening through the
+window. Exclude relink closures and successor tickets. Show unobserved
+roots separately. Owner web discloses IDs, Telegram only counts. This is
+not an AI-only or all-channel reopening measure. No historical rewrite.
+Rollback in reverse order as documented in the migrations.
+D:/wt/vp-ai-deno-cache evidence: --crm initially failed on missing cohort,
+then vp-ai-00-GVUwLw passed seven rollback scenarios including the exact
+boundary, closure on the next day, changed chat, revocation, successor
+closure and unchanged prior read. CRM fixture uses the relink marker only.
+--booking-owner-http vp-ai-00-RARXoh passed with migration 040, malformed
+pair rejection, scoped grants, empty denominator in intercepted message.
+--migration-chain vp-ai-00-fbaHKR passed targeted 138 with existing
+exclusions, simulated cron, independent reads and rollback recovery.
+OwnerSupportDay 8 new failures then 98/98 passed. Scoped tsc and mock
+owner-ui.local.cjs vp-owner-3xlzBq 390/820/1440 passed. Deno frozen cached
+ownerRuntime and ownerService 34/34 after missing rate regression.
+No real Telegram send, production validation or owner UAT.

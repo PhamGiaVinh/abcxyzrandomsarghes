@@ -131,6 +131,7 @@ export function createOwnerRuntime(
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
         " · Đã đóng: " + count(job.closed),
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
+        ...reopenLines(job.queue),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
         ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
@@ -515,6 +516,16 @@ export function resolutionLine(
     " · Chưa giải quyết: " + share(unresolved) +
     " · Chưa trả lời: " + share(sent - decisions) +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
+}
+
+function reopenLines(queue: Record<string, number | null> | undefined): string[] {
+  if (!queue) return [];
+  const { reopenEligible: total, reopened, reopenExcluded: excluded } = queue;
+  const valid = (n: number | null): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!valid(total) || !valid(reopened) || !valid(excluded) || reopened > total) return [];
+  const rate = total ? reopened + "/" + total + " (" + percentage(reopened, total) + ")" : "Chưa đủ mẫu";
+  return ["Mở lại trong 7 ngày sau khi nhân viên đóng: " + rate + " · Thiếu bằng chứng: " + excluded];
 }
 
 function intakeLines(

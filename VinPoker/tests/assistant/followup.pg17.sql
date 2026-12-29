@@ -10,6 +10,9 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000073_assistant_work_measurement.sql
 \i supabase/pending-migrations/20270129000074_assistant_verified_cases.sql
 \i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
+-- Only the relink marker from 040 is needed in this isolated CRM fixture.
+ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean NOT NULL DEFAULT false;
+\i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -134,6 +137,57 @@ BEGIN
  OR NOT EXISTS (SELECT FROM public.assistant_handoff_evidence WHERE club_id=a AND business_day=current_date-4
     AND ticket=new_id AND decision_key='422:102' AND request_id=old_id)
  THEN RAISE EXCEPTION 'foreign chat accepted or prior evidence mutated'; END IF;
+
+ -- Move only synthetic timestamps. Each subtransaction uses a fresh day
+ -- snapshot and rolls back without touching the original immutable rows.
+ DECLARE expected jsonb; result jsonb; cutoff timestamptz;
+ BEGIN
+   stamp:=((current_date-20)+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
+   cutoff:=stamp+interval '168 hours';
+   UPDATE public.assistant_support_cases SET opened_at=stamp-interval '1 hour',closed_at=stamp WHERE id=old_id;
+   UPDATE public.assistant_case_events SET happened_at=stamp WHERE case_id=old_id AND action='close';
+   UPDATE public.assistant_support_cases SET opened_at=stamp+interval '1 hour' WHERE id=new_id;
+   UPDATE public.assistant_links SET confirmed_at=stamp-interval '2 hours',revoked_at=cutoff WHERE id=link;
+   UPDATE public.assistant_case_followups SET recorded_at=cutoff-interval '1 microsecond' WHERE ticket=new_id;
+   FOR n IN 1..7 LOOP
+     BEGIN
+       expected:='{"eligible":[],"reopened":{},"unobserved":[]}'::jsonb;
+       IF n=1 THEN
+         expected:=jsonb_build_object('eligible',jsonb_build_array(old_id),'reopened',
+           jsonb_build_object(old_id::text,new_id),'unobserved','[]'::jsonb);
+       ELSIF n=2 THEN
+         UPDATE public.assistant_case_followups SET recorded_at=cutoff WHERE ticket=new_id;
+         expected:=jsonb_set(expected,'{eligible}',jsonb_build_array(old_id));
+       ELSIF n=3 THEN
+         UPDATE public.assistant_links SET revoked_at=cutoff-interval '1 hour' WHERE id=link;
+         expected:=jsonb_set(expected,'{unobserved}',jsonb_build_array(old_id));
+       ELSIF n=4 THEN
+         UPDATE public.assistant_support_cases SET chat_id=83 WHERE id=new_id;
+         expected:=jsonb_set(expected,'{unobserved}',jsonb_build_array(old_id));
+       ELSIF n=5 THEN
+         UPDATE public.assistant_support_cases SET closed_for_relink=true WHERE id=old_id;
+       ELSIF n=6 THEN
+         UPDATE public.assistant_support_cases SET closed_at=stamp+interval '24 hours' WHERE id=old_id;
+       ELSE
+         UPDATE public.assistant_support_cases SET state='closed',closed_at=stamp+interval '2 hours' WHERE id=new_id;
+         INSERT INTO public.assistant_case_events(case_id,actor,action,happened_at)
+         VALUES(new_id,agent,'close',stamp+interval '2 hours');
+         UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '90 minutes' WHERE ticket=new_id;
+         expected:=jsonb_build_object('eligible',jsonb_build_array(old_id),'reopened',
+           jsonb_build_object(old_id::text,new_id),'unobserved','[]'::jsonb);
+       END IF;
+       SET LOCAL ROLE authenticated;
+       result:=public.assistant_owner_support(a,current_date-13)->'staffReopen7';
+       IF result IS DISTINCT FROM expected THEN RAISE EXCEPTION 'reopen cohort mismatch %',n; END IF;
+       RESET ROLE;
+       UPDATE public.assistant_links SET revoked_at=stamp WHERE id=link;
+       SET LOCAL ROLE authenticated;
+       IF public.assistant_owner_support(a,current_date-13)->'staffReopen7' IS DISTINCT FROM expected
+       THEN RAISE EXCEPTION 'reopen snapshot mutated'; END IF;
+       RAISE EXCEPTION 'restore fixture' USING ERRCODE='P0501';
+     EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
+   END LOOP;
+ END;
 END $$;
 ROLLBACK;
 SELECT 'PASS T437-T444 explicit followup, consent and closure preservation';

@@ -127,6 +127,7 @@ if (Deno.args.includes("--bookings")) {
   if (
     !digest.includes("Chờ gửi 2 · Chờ biên nhận 1 · Chưa rõ kết quả 1 · Đã chặn 1") ||
     digest.includes("987:") ||
+    !digest.includes("Mở lại trong 7 ngày sau khi nhân viên đóng: Chưa đủ mẫu · Thiếu bằng chứng: 0") ||
     !digest.includes("Yêu cầu độc lập qua Telegram: 3") ||
     !digest.includes("AI giải quyết có xác nhận: 1 (33,3%) · Chuyển nhân viên: 0 (0%)") ||
     !digest.includes("Còn mở phía AI: 1 (33,3%) · Chưa phân loại: 1 (33,3%)") ||

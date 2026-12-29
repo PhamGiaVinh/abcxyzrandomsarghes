@@ -762,3 +762,43 @@ it.each(["open","verified"])("rejects duplicated or unverifiable standalone outc
   load();
   await screen.findByRole("alert");
 });
+
+it("separates confirmed reopenings from interruptions and live staff backlog", async () => {
+  const other=crypto.randomUUID(), next=crypto.randomUUID(), lost=crypto.randomUUID();
+  rpc.mockResolvedValueOnce({data:{...data,staffReopen7:{
+    eligible:[id,other],reopened:{[id]:next},unobserved:[lost],
+  }}});
+  render(panel());
+  load();
+  await screen.findByText("Mở lại trong 7 ngày · 1/2 yêu cầu do nhân viên xử lý · 50%");
+  expect(screen.getByText("Phiếu gốc "+id+" · Tiếp nối "+next)).toBeTruthy();
+  expect(screen.getByText("Thiếu bằng chứng theo dõi · "+lost)).toBeTruthy();
+  expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
+});
+
+it("does not turn an empty observation window into a zero rate", async () => {
+  rpc.mockResolvedValueOnce({data:{...data,staffReopen7:{eligible:[],reopened:{},unobserved:[id]}}});
+  render(panel());
+  load();
+  await screen.findByText("Mở lại trong 7 ngày · Chưa có yêu cầu do nhân viên xử lý đủ thời gian theo dõi");
+  expect(screen.queryByText(/Mở lại trong 7 ngày.*0%/)).toBeNull();
+});
+
+it("shows a measured zero when no eligible request was reopened", async () => {
+  rpc.mockResolvedValueOnce({data:{...data,staffReopen7:{eligible:[id],reopened:{},unobserved:[]}}});
+  render(panel());
+  load();
+  await screen.findByText("Mở lại trong 7 ngày · 0/1 yêu cầu do nhân viên xử lý · 0%");
+});
+
+it.each(["duplicate","orphan","overlap","self","reuse"])("withholds incoherent reopen evidence %s", async kind => {
+  const other=crypto.randomUUID(), next=crypto.randomUUID();
+  const eligible=kind==="duplicate"?[id,id]:[id,other];
+  const reopened=kind==="orphan"?{[next]:crypto.randomUUID()}:kind==="reuse"?{[id]:next,[other]:next}:
+    {[id]:kind==="self"?id:next};
+  rpc.mockResolvedValueOnce({data:{...data,staffReopen7:{eligible,reopened,unobserved:kind==="overlap"?[id]:[]}}});
+  render(panel());
+  load();
+  await screen.findByText("Mở lại trong 7 ngày · Chưa xác minh được dữ liệu");
+  expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
+});
