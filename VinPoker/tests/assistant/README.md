@@ -3465,3 +3465,16 @@ Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/. No new migrations or wri
 - --booking-owner-http exited 0. booking-cohort-20261229181632.log, vp-ai-00-TEdY4A. One AI case, zero staff. Samples 60 and 91 seconds, 60 handling plus 40 rework, displayed 24.5 seconds extra. Verified sample preservation, rollback and one protected send.
 - --archived-owner-http exited 0. effort-archive-20261229181756.log, vp-ai-00-n9m3Vh. Ten closed staff tickets, zero AI. One measured, eight without active times, one without matching sample. No extrapolated total. T489–T500 and the link through scope retry at 390/820/1440 passed. Reused vp-build-access156 since web sources were unchanged. Screens vp-owner-route-GvHvbw.
 - Local PG17, PostgREST, simulated roles, login and Telegram transport. No production, real billing or UAT. Keep the worker release gate.
+
+### VP-AI-07 · Paid bot registrations and seat outcomes · 8bc571f81
+
+Pending CRITICAL migration 20270130000012_assistant_bot_seat_counts.sql after 011, SHA256 9AC9E75D07154D89737286774A243E44FF429A38F3A0AEB07D97D807B9BFB440. Reverse 012 first with ROLLBACK_20270130000012_assistant_bot_seat_counts.sql, SHA256 722EB2BBB193FD9C7E8D3ED32D3A63EAFDCCB157920083F7D43EBC43E0BA5A85. Owner worker and migration await approval. No web source changes.
+
+The protected morning report counts paid registrations created by the bot over all bot registrations created that day, including cancellations and before subtracting refunds. Payment cutoff is 06:00. The five seat outcomes use the report generation snapshot, independent of historical seat assignments. The server reconciles created, bot, paid, intersection and seat state IDs for the same club/day/revision. Only counts enter the new payload. Legacy messages lacking counts report the unavailable breakdown when there are paid bot registrations.
+
+Local logs in D:/wt/vp-ai-deno-cache/vp-followup-150/.
+
+- bot-seat-unit-20261229182059.log reproduced both missing cases. bot-seat-unit-20261229182120.log passed all 53 Deno ownerRuntime tests, including missing versus zero, subset bounds, fractions and Telegram length. Frozen localOwnerHttp.ts check and run-local.mjs syntax passed.
+- --booking-owner-http, booking-seats-20261229182216.log, vp-ai-00-X0Wv8i. Of six registrations for one player, five collected by cutoff. Two of three bot registrations paid (66.7%), one seated and one waiting. The three remaining paid registrations were review, refunded and closed. Tested duplicate and missing IDs, wrong equal-sized intersection, unknown states, grants, concurrent ticks, single delivery and rollback.
+- --archived-owner-http, botseat-archive-20261229182406.log, vp-ai-00-oxDsMs. Pinned archive plus 157 selected Jan 29 and all 12 Jan 30 scripts. Two clubs, protected delivery, incomplete time measurements, scope retry at 390/820/1440 using unchanged vp-build-access156. Rollback restored the prior claim definition and preserved snapshots, delivery and work evidence. Screens vp-owner-route-PtCVby.
+- Isolated PostgreSQL 17, PostgREST 14 and intercepted Telegram. No hosted catalog check, real sends, UAT, or production changes.
