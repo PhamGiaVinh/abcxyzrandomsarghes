@@ -2877,3 +2877,24 @@ Synthetic local evidence in D:/wt/vp-ai-deno-cache/ with PostgreSQL 17.
   Label present in OwnerDailyDigest-DCr3K_GY.js. Signed-out routing and
   recovery passed in vp-entry-2ImEMR at all three widths. No production
   apply, real channels, signed-in device UAT or release.
+### VP-AI-07 / VP-AI-05 • room allotment • f68c297b5
+
+Pending 161 after 160. Operating-day stock is limited to assistant room slots.
+Each confirmed order consumes one unit per booked night until approved cancellation.
+This measures reserved capacity only. Use separate evidence for stays and revenue.
+Frozen web details retain slot and order IDs. Delivery gets only aggregate fields.
+A discrepancy suppresses the rate. Earlier revisions have no inferred denominator.
+
+Local evidence under D:/wt/vp-ai-deno-cache, synthetic clubs, no external sends.
+- vp-followup-150/vp-ai-00-s7lRKA PG17 booking-owner HTTP, confirmed night
+  on two days, synthetic cancellation and inconsistent stock in rolled-back
+  revisions, old snapshot unchanged, claim redaction and Telegram mock.
+- vp-followup-150/vp-ai-00-jcqTwA PG17 migration chain 158 scripts,
+  trigger grants, simulated scheduler and tenant isolation.
+- Scoped tsc, 138 OwnerSupportDay tests, 42 Deno ownerRuntime tests passed.
+  Mock Chromium vp-owner-aerRjV/allotment-{width}.png at 390, 820 and 1440.
+- Local Vite in %LOCALAPPDATA%/Temp/vp-build-allotment-79e0efaa with
+  Owner and Daily enabled, synthetic key, loopback Supabase, 5960 modules,
+  chunk warning, OwnerDailyDigest-CnUlhBYV.js label verified. Signed-out
+  entry vp-entry-P53svM passed at those widths. Real device UAT, production
+  deployment and external hotel inventory reconciliation remain unverified.
