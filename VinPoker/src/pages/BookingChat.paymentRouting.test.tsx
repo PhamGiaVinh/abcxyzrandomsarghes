@@ -39,7 +39,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
         (mutation?Promise.resolve(table==='chat_messages'?(h.messageReply??{data:[],error:null}):{data:[],error:null}):answer()).then(resolve,reject)};
     return q;
   },channel:()=>{const channel={on:()=>channel,subscribe:()=>channel};return channel;},removeChannel:vi.fn(),
-  storage:{from:()=>({upload:(...args:unknown[])=>h.upload(...args),getPublicUrl:()=>({data:{publicUrl:'http://127.0.0.1/TEST-only-image.png'}})})},
+  storage:{from:(bucket:string)=>({upload:(...args:unknown[])=>h.upload(bucket,...args),getPublicUrl:()=>({data:{publicUrl:'http://127.0.0.1/TEST-only-image.png'}})})},
   rpc:(...args:unknown[])=>{const result=Promise.resolve(h.rpc(...args));return Object.assign(result,{abortSignal:()=>result});},
 }}));
 import BookingChat from './BookingChat';
@@ -117,6 +117,15 @@ describe('BookingChat canonical registration routing',()=>{
     await act(async()=>resolve(file));
     expect(h.upload).not.toHaveBeenCalled();
     expect(h.write.mock.calls.filter(([table])=>table==='chat_messages')).toHaveLength(0);
+  });
+  it('stores only a private reference in the current booking',async()=>{
+    const view=render(<BookingChat/>);await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+    await waitFor(()=>expect(h.upload).toHaveBeenCalledOnce());
+    const [bucket,path]=h.upload.mock.calls[0];
+    expect(bucket).toBe('chat-private-v1');
+    expect(path.startsWith('owner/booking/'+h.chat+'/')).toBe(true);
+    expect(h.write).toHaveBeenCalledWith('chat_messages','insert',{sender_id:'owner',chat_id:h.chat,kind:'image',content:'private-chat:v1:'+path});
   });
   it('does not publish an image message from a previous session after Storage replies late',async()=>{
     let resolve!:(value:unknown)=>void;h.upload.mockImplementation(()=>new Promise(r=>{resolve=r;}));
