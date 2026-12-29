@@ -127,3 +127,25 @@ it("requires a separate confirmation before removing one closed transcript",asyn
     await screen.findByText(/Đã xóa nội dung phiếu/);
   } finally {vi.unstubAllEnvs();}
 });
+
+it("requires a separate, revision-bound choice for the extended profile", async () => {
+  vi.stubEnv("VITE_ASSISTANT_BOTS",'{"a":"fixture_bot"}');
+  mock.rpc.mockReset();
+  for (const data of [binding,{ticket:token,shared:false,revision:"77",activity:false},
+    true,{ticket:token,shared:true,revision:"78",activity:true},true,
+    {ticket:token,shared:false,revision:"79",activity:false}]) mock.rpc.mockResolvedValueOnce({data,error:null});
+  render(<TelegramLink clubId="a"/>);
+  await click("Kiểm tra phiếu hỗ trợ");
+  await click("Chia sẻ kèm hoạt động tại CLB");
+  expect(mock.rpc).toHaveBeenCalledWith("assistant_share_activity",{
+    p_club:"a",p_binding:binding,p_ticket:token,p_expected:"77",
+  });
+  await screen.findByText("Đang chia sẻ thêm hoạt động tại CLB.");
+  await click("Dừng chia sẻ");
+  expect(mock.rpc).toHaveBeenCalledWith("assistant_share_customer",{
+    p_club:"a",p_binding:binding,p_ticket:token,p_share:false,
+  });
+  expect(screen.queryByText("Đang chia sẻ thêm hoạt động tại CLB.")).toBeNull();
+  expect(mock.rpc.mock.calls.some(([name])=>name==="assistant_marketing_choice")).toBe(false);
+  vi.unstubAllEnvs();
+});

@@ -2153,3 +2153,30 @@ Evidence in D:/wt/vp-ai-deno-cache:
 
 Local synthetic data and rolls back operational probes. No real delivery,
 production outage, physical device UAT or additional numbered cases.
+
+### VP-AI-02 | Optional per-ticket customer activity | parent a14b45611
+Pending 144 retains the basic share and read audit from 012. Extended
+consent requires a new choice by the linked account, for the open ticket
+and displayed consent revision. Only the current assignee can read it.
+Withdrawing or granting basic access again does not revive that scope.
+Marketing choice remains independent. Rollback instructions in 144.
+
+Activity includes the ticket language, first evidenced service day, distinct
+tournament check-in days (06:00 local), booked bot nights on verified
+check-ins, paid delivered bot meals and current link marketing choice.
+These are recorded activity counts, not proof of all offline visits or nights
+actually slept. Open support cases do not establish complaint status.
+Complaint classification is still outstanding. Existing ten-second display
+timeout applies. Withdrawal blocks new reads, not a live push to open screens.
+
+D:/wt/vp-ai-deno-cache evidence:
+- PG17 --customer-activity initially failed on absent scope. vp-ai-00-NJ9VP8
+  passed basic and extended grants, wrong club and actor, cross-club visit,
+  same-day repeat, permission checks, stale retry, read audit, new basic grant.
+- --migration-chain vp-ai-00-f4Ki4y passed 141 selected scripts through 144
+  with existing activation exclusions and simulated scheduler.
+- TelegramLink and SupportInbox two red tests then 14/14 passed. Scoped
+  assistant-link and assistant-inbox tsc passed. inbox-ui.local.cjs with
+  mock RPC vp-inbox-jifhOb passed 390/820/1440 for ticket consent, withdrawal
+  and inbox display after narrowing the button locator. No physical UAT,
+  production deployment or new numbered cases.

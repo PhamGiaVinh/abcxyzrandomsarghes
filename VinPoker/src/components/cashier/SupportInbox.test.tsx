@@ -40,6 +40,7 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
     }
     if (name === "assistant_customer") {
       return ok({
+        activity:{language:"ja",firstDay:"2026-10-01",attendanceDays:32,roomNights:7,meals:39,marketing:false},
         registrations: 12,
         reentries: 2,
         confirmed: 8,
@@ -61,6 +62,7 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
   await screen.findByText("Lịch giải?");
   fireEvent.click(screen.getByText("Xem hồ sơ hỗ trợ"));
   await screen.findByText("12");
+  for(const label of ["Tiếng Nhật","01/10/2026","32","7","39","Chưa đồng ý"]) expect(screen.getByText(label)).toBeTruthy();
   expect(rpc).toHaveBeenCalledWith("assistant_customer", {
     p_club: "a",
     p_ticket: ticket.id,

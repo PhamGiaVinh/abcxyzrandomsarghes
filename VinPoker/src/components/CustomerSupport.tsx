@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 
 async function request(
-  op: "closed_transcripts" | "erase_transcript" | "case_followup" | "my_sharing" | "share_customer" | "customer",
+  op: "closed_transcripts" | "erase_transcript" | "case_followup" | "my_sharing" | "share_customer" | "share_activity" | "customer",
   args: Record<string, string | boolean>,
 ) {
   const { data, error } = await supabase.rpc(
@@ -15,20 +15,24 @@ async function request(
   return data as unknown;
 }
 
-const sharing = z.object({ ticket: z.string().uuid(), shared: z.boolean() });
+const sharing = z.object({ ticket: z.string().uuid(), shared: z.boolean(),
+  revision: z.string().regex(/^\d+$/).optional(), activity: z.boolean().optional(),
+});
 export function TicketConsent(
   { club, binding }: { club: string; binding: string },
 ) {
   const [state, setState] = useState<z.infer<typeof sharing> | null>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  async function check(change: boolean) {
+  async function check(change: boolean, activity = false) {
     setBusy(true);
     setFailed(false);
     const args = { p_club: club, p_binding: binding };
     try {
       if (change && state) {
-        const ok = await request("share_customer", {
+        const ok = activity && state.revision && !state.shared
+          ? await request("share_activity", {...args,p_ticket:state.ticket,p_expected:state.revision})
+          : await request("share_customer", {
           ...args,
           p_ticket: state.ticket,
           p_share: !state.shared,
@@ -66,6 +70,14 @@ export function TicketConsent(
             <Button disabled={busy} onClick={() => check(true)}>
               {state.shared ? "Dừng chia sẻ" : "Chia sẻ cho phiếu này"}
             </Button>
+            {state.activity && <p className="font-medium">Đang chia sẻ thêm hoạt động tại CLB.</p>}
+            {(!state.shared && state.revision || state.activity) && <div className="space-y-2 rounded-lg bg-muted p-3">
+              <p>Hồ sơ mở rộng gồm ngôn ngữ của phiếu, ngày đầu sử dụng dịch vụ có ghi nhận,
+                số ngày dự giải, số đêm phòng đã đặt có nhận phòng, số đơn ăn uống đã giao qua bot
+                và lựa chọn nhận tin tiếp thị tại CLB này. Chia sẻ không thay đổi lựa chọn nhận tin.</p>
+              {!state.shared && <Button type="button" variant="outline" className="h-auto whitespace-normal"
+                disabled={busy} onClick={()=>check(true,true)}>Chia sẻ kèm hoạt động tại CLB</Button>}
+            </div>}
             <Followup key={state.ticket} club={club} binding={binding} ticket={state.ticket}/>
           </>
         )
@@ -151,7 +163,31 @@ function Followup({club,binding,ticket}:{club:string;binding:string;ticket:strin
   </div>;
 }
 const count = z.number().int().nonnegative();
+const languages = {vi:"Tiếng Việt",en:"Tiếng Anh","zh-CN":"Tiếng Trung",ja:"Tiếng Nhật",ko:"Tiếng Hàn",th:"Tiếng Thái"};
+const activitySchema = z.object({
+  language:z.enum(["vi","en","zh-CN","ja","ko","th"]).nullable(),
+  firstDay:z.string().date().nullable(), attendanceDays:count.nullable(),
+  roomNights:count, meals:count, marketing:z.boolean(),
+});
+function Activity({value}:{value:z.infer<typeof activitySchema>}) {
+  const rows = [
+    ["Ngôn ngữ của phiếu",value.language && languages[value.language]],
+    ["Ngày đầu dùng dịch vụ có ghi nhận",value.firstDay?.split("-").reverse().join("/")],
+    ["Ngày dự giải có check-in",value.attendanceDays],
+    ["Đêm đã đặt qua bot có nhận phòng",value.roomNights],
+    ["Đơn ăn uống qua bot đã thanh toán và giao",value.meals],
+    ["Nhận tin tiếp thị qua Telegram",value.marketing ? "Đã đồng ý" : "Chưa đồng ý"],
+  ] as const;
+  return <div className="space-y-1 rounded-lg bg-muted p-3">
+    <h4 className="font-semibold">Hoạt động tại CLB</h4>
+    <dl>{rows.map(([name,value])=><div key={name} className="flex flex-wrap justify-between gap-x-2 py-1">
+      <dt>{name}</dt><dd className="font-semibold tabular-nums">{value ?? "Chưa có dữ liệu"}</dd>
+    </div>)}</dl>
+    <p className="text-xs">Ngày vận hành bắt đầu lúc 06:00 theo giờ CLB. Ngày đầu tính từ lần dự giải, nhận phòng, đi xe hoặc nhận món có xác minh.</p>
+  </div>;
+}
 const summary = z.object({
+  activity: activitySchema.optional(),
   registrations: count,
   reentries: count,
   confirmed: count,
@@ -228,6 +264,7 @@ export function CustomerSummary(
               </div>
             ))}
           </dl>
+          {data.activity && <Activity value={data.activity}/>}
           <p className="text-xs">
             Tự ẩn sau 10 giây. Trạng thái đăng ký không xác nhận thanh toán hoặc
             ghế.
