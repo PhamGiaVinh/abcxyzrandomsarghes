@@ -1112,6 +1112,15 @@
     "delConfirm": "이 기사를 삭제하시겠습니까?",
     "deletedOk": "삭제되었습니다"
   },
+  "opsMenu": {
+    "play": "테이블 운영",
+    "service": "클럽 서비스",
+    "management": "관리 및 보고서",
+    "hands": "실시간 추적 · 핸드 기록",
+    "daily": "일일 보고서",
+    "cashier": "계산대",
+    "accounting": "회계 · 급여"
+  },
   "layout": {
     "logoAlt": "VBacker 로고",
     "inbox": "받은 편지함",
