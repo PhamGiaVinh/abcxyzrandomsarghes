@@ -286,6 +286,50 @@ const activity = z.object({
       unique.has(id)
     ) && (!messages.length || a.contacts.length > 0);
 });
+const servedSchema = z.object({
+  supportOnly: events,
+  lookupOnly: ids,
+  both: z.array(z.object({ support: events.element, lookup: ids.element })),
+});
+
+function ServedAccounts({ report }: { report: z.infer<typeof schema> }) {
+  if (report.telegramServed === undefined) return null;
+  const parsed = servedSchema.safeParse(report.telegramServed);
+  const lookups = lookupSchema.safeParse(report.privateLookups);
+  const a = report.activity;
+  const conflict = <p>Tài khoản Telegram · Cần đối soát mã sự kiện.</p>;
+  if (!parsed.success || !lookups.success || !a) return conflict;
+  const { supportOnly, lookupOnly, both } = parsed.data;
+  const p = lookups.data;
+  const support = [...supportOnly, ...both.map(row => row.support)];
+  const lookup = [...lookupOnly, ...both.map(row => row.lookup)];
+  const accepted = new Set([...a.answers, ...a.offers, ...a.decisions, ...a.clarifications]);
+  const receipts = new Set([...p.ticket, ...p.food, ...p.journey]);
+  if (support.length > a.contacts.length || Boolean(support.length) !== Boolean(accepted.size) ||
+    !lookup.length || new Set(support).size !== support.length || new Set(lookup).size !== lookup.length ||
+    support.some(key => !accepted.has(key)) || lookup.some(key => !receipts.has(key))) return conflict;
+  const groups = [
+    ["Chỉ CSKH", supportOnly],
+    ["Chỉ tra cứu riêng", lookupOnly],
+    ["Cả hai", both.map(row => row.support + " · " + row.lookup)],
+  ] as const;
+  return <section aria-label="Tài khoản Telegram đã có phản hồi" className="space-y-2 rounded-lg border border-white/10 p-3">
+    <h4 className="font-semibold">Telegram đã nhận phản hồi cho {supportOnly.length + lookupOnly.length + both.length} tài khoản</h4>
+    <p className="text-sm text-emerald-100/80">
+      Mỗi tài khoản Telegram chỉ tính một lần. Gồm tin CSKH xếp hàng trong ngày và được nhận trước giờ chốt,
+      cùng các lượt tra cứu riêng đã ghi nhận. Số này không cho biết khách đã đọc tin hay chưa.
+    </p>
+    {groups.map(([label, rows]) => <details key={label} className="border-t border-white/10">
+      <summary className="cursor-pointer py-3">
+        <strong className="float-right pl-2 tabular-nums">{rows.length}</strong>{label}
+      </summary>
+      <ul className="max-h-44 overflow-auto break-all text-xs">
+        {rows.map(id => <li key={id} className="py-1 font-mono">{id}</li>)}
+      </ul>
+    </details>)}
+  </section>;
+}
+
 const nightEvidence = z.array(z.object({
   proof: ids.element, order: ids.element, slot: ids.element, start: stamp,
 }));
@@ -530,6 +574,7 @@ const schema = z.object({
   quality: qualitySchema.optional(),
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
+  telegramServed: z.unknown().optional(),
   privateLookups: z.unknown().optional(),
   directTurns: z.unknown().optional(),
   intakeHandoffs: z.record(ids.element, ids.element).optional(),
@@ -977,6 +1022,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
             </section>
           )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
+          <ServedAccounts report={report} />
           <PrivateLookups value={report.privateLookups} />
           <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
           <OwnerReach privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />

@@ -1007,3 +1007,19 @@ Deno.test("lookup totals omit impossible account counts without losing the owner
     }
   }
 });
+
+Deno.test("served Telegram peers union is distinct from linked accounts and queued contacts", async () => {
+  const good = { supportOnly: 1, lookupOnly: 2, both: 1 };
+  for (const telegramServed of [good, undefined, { ...good, both: -1 }, { ...good, both: 1.5 },
+    { ...good, supportOnly: 3 }, { ...good, lookupOnly: 3 }, { ...good, lookupOnly: 0, both: 0 }]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      contacts: 3, privateLookups: { ticket: 1, food: 1, journey: 1, accounts: 2 }, telegramServed,
+    });
+    enable();
+    await runtime.dispatch();
+    const line = "Telegram đã nhận phản hồi cho 4 tài khoản · Chỉ CSKH 1 · Chỉ tra cứu 2 · Cả hai 1";
+    if (!sends[0]?.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản") ||
+      sends[0].includes("Telegram đã nhận phản hồi cho") !== (telegramServed === good) ||
+      (telegramServed === good && !sends[0].includes(line))) throw Error("invalid served union");
+  }
+});

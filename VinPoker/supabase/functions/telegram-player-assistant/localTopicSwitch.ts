@@ -371,6 +371,10 @@ if (Deno.args[0] === "owner") {
   }
   if (Deno.args.includes("--partial-effort")) {
     const text = sent[0].text;
+    if (!text.includes("Tài khoản có tin CSKH xếp hàng: 15") ||
+      !text.includes("Telegram đã nhận phản hồi cho 14 tài khoản · Chỉ CSKH 11 · Chỉ tra cứu 2 · Cả hai 1")) {
+      throw Error("wrong private and support union");
+    }
     if (!text.includes("Tra cứu riêng đã ghi nhận · 2 tài khoản · Vé 1 · Món 1 · Hành trình 1")) {
       throw Error("missing linked lookup cohort");
     }

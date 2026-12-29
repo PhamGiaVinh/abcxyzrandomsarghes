@@ -147,10 +147,21 @@ export function createOwnerRuntime(
         ? ["Tra cứu riêng đã ghi nhận · " + lookups.accounts + " tài khoản · Vé " + lookups.ticket +
           " · Món " + lookups.food + " · Hành trình " + lookups.journey]
         : [];
+      const served = job.telegramServed;
+      const total = served?.supportOnly + served?.lookupOnly + served?.both;
+      const servedLines = lookupLines.length && served &&
+          [served.supportOnly, served.lookupOnly, served.both, total, job.contacts]
+            .every(n => Number.isSafeInteger(n) && n >= 0) &&
+          served.supportOnly + served.both <= job.contacts && served.lookupOnly + served.both > 0 &&
+          served.lookupOnly + served.both <= lookupCount
+        ? ["Telegram đã nhận phản hồi cho " + total + " tài khoản · Chỉ CSKH " + served.supportOnly +
+          " · Chỉ tra cứu " + served.lookupOnly + " · Cả hai " + served.both]
+        : [];
       const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
-        "Tài khoản Telegram tương tác: " + count(job.contacts),
+        ...servedLines,
+        (servedLines.length ? "Tài khoản có tin CSKH xếp hàng: " : "Tài khoản Telegram tương tác: ") + count(job.contacts),
         ...lookupLines,
         verified,
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +

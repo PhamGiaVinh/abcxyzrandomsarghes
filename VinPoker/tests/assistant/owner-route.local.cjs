@@ -292,6 +292,19 @@ async function run(browser, width, root, local, mode = "owner") {
     }
     if (local?.archivedOwner) {
       const source = responses[0].data.privateLookups;
+      const { activity, telegramServed: peers } = responses[0].data;
+      assert.equal(activity.contacts.length, 15);
+      assert.deepEqual(activity.unconfirmed, ["422:11","422:12","422:13"]);
+      assert.ok(!JSON.stringify(peers).includes("423:14"));
+      assert.deepEqual(peers.both, [{support:"721:1489",lookup:source.ticket[0]}]);
+      assert.deepEqual(new Set(peers.lookupOnly), new Set([...source.food,...source.journey]));
+      assert.equal(peers.supportOnly.length,11);
+      const panel = page.getByRole("region", { name: "Tài khoản Telegram đã có phản hồi", exact: true });
+      await panel.getByText("Telegram đã nhận phản hồi cho 14 tài khoản").waitFor();
+      await panel.locator("summary").last().click();
+      assert.deepEqual(await panel.locator("li:visible").allTextContents(),["721:1489 · " + source.ticket[0]]);
+      await panel.screenshot({path:join(out,"served-"+width+".png")});
+      console.log("PASS 14 distinct Telegram peers and exact shared receipt", width);
       assert.equal(source.accounts.length, 2);
       assert.deepEqual(new Set(source.accounts), new Set([...source.ticket, ...source.journey]));
       const lookups = page.getByRole("region", { name: "Tra cứu riêng", exact: true });

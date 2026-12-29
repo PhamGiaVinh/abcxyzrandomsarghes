@@ -117,9 +117,11 @@ try {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 15 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 16 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const served = next.pop();
+      if (served !== "20270130000016_assistant_telegram_served.sql") throw Error("Unexpected Telegram migration");
       const lookups = next.pop();
       if (lookups !== "20270130000015_assistant_lookup_receipts.sql") throw Error("Unexpected lookup migration");
       const ticket = next.pop();
@@ -134,13 +136,15 @@ try {
       sql("\\i supabase/pending-migrations/" + scope,db);
       sql("\\i supabase/pending-migrations/" + ticket,db);
       sql("\\i supabase/pending-migrations/" + lookups,db);
+      sql("\\i supabase/pending-migrations/" + served,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
-      const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort"].map(table =>
+      const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
         sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t",db));
       const originalEvidence = ownerEvidence();
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + served,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + lookups,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + ticket,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + scope,db);
@@ -328,7 +332,7 @@ SET fixture.bot='isolated';
       await raceStaffFood({ sql, env, port, password });
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 15 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 16 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
       const usage = next.slice(7,10);
