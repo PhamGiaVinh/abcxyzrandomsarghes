@@ -1,0 +1,40 @@
+name: Accountant club scope
+on:
+  pull_request:
+    paths:
+      - 'VinPoker/src/hooks/accountant/useAccountantCapabilities*'
+      - 'VinPoker/src/pages/AccountantDashboard*'
+      - 'VinPoker/e2e/accountant-club-scope.mock.spec.ts'
+      - '.github/workflows/accountant-club-scope.yml'
+permissions:
+  contents: read
+jobs:
+  accountant-scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: VinPoker
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_PUBLISHABLE_KEY: isolated-accountant-fixture
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:4183
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx vitest run src/hooks/accountant/useAccountantCapabilities.test.tsx src/pages/AccountantDashboard.navigation.test.tsx --maxWorkers=1 --minWorkers=1
+      - run: npx tsc --noEmit -p tsconfig.app.json --pretty false
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Check open data on club and domain changes with isolated responses
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4183 --strictPort &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 1 "$PLAYWRIGHT_BASE_URL" -o /dev/null
+          npx playwright test e2e/accountant-club-scope.mock.spec.ts --project=chromium --workers=1

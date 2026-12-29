@@ -1,3 +1,5 @@
+import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
+import { observeTrackerContextRead } from "@/lib/tournament/observeTrackerContextRead";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,33 +39,42 @@ function isMissingFunction(error: any): boolean {
  * Never infer "no permission" from an empty result — that is what these states are for.
  */
 export function useAccountantCapabilities(clubId: string | null) {
-  const { user } = useAuth();
+  const { user, session, loading } = useAuth();
+  const enabled = !loading && !!user?.id && !!session?.access_token && !!clubId;
   const q = useQuery({
-    queryKey: ["accountant", "capabilities", user?.id, clubId],
-    enabled: !!user?.id && !!clubId,
-    staleTime: 60_000,
-    retry: 1,
-    queryFn: async (): Promise<AccountantCapabilities> => {
-      const { data, error } = await (supabase.rpc as any)("get_accountant_capabilities", {
-        p_club_id: clubId,
-      });
+    queryKey: ["accountant", "capabilities", user?.id, clubId, sessionReadEpoch(session)],
+    enabled,
+    gcTime: 0,
+    refetchOnWindowFocus: "always",
+    refetchInterval: 5_000,
+    retry: false,
+    queryFn: async ({ signal }): Promise<AccountantCapabilities> => {
+      if (!clubId) return { state: "forbidden", ...NONE };
+      const { data, error } = await observeTrackerContextRead(
+        supabase.rpc("get_accountant_capabilities", { p_club_id: clubId }).abortSignal(signal),
+      );
       if (error) {
         if (isMissingFunction(error)) return { state: "not_installed", ...NONE };
         if (error.code === "42501") return { state: "forbidden", ...NONE };
         return { state: "network_error", ...NONE };
       }
+      if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return { state: "network_error", ...NONE };
+      }
       return {
         state: "ok",
-        isAccountant: Boolean(data?.is_accountant),
-        payroll: Boolean(data?.payroll),
-        staff: Boolean(data?.staff),
-        expenses: Boolean(data?.expenses),
-        fnbReport: Boolean(data?.fnb_report),
-        financeSummary: Boolean(data?.finance_summary),
+        isAccountant: data.is_accountant === true,
+        payroll: data.payroll === true,
+        staff: data.staff === true,
+        expenses: data.expenses === true,
+        fnbReport: data.fnb_report === true,
+        financeSummary: data.finance_summary === true,
       };
     },
   });
 
-  const caps: AccountantCapabilities = q.data ?? { state: "loading", ...NONE };
+  const caps: AccountantCapabilities = !enabled ? { state: "loading", ...NONE }
+    : q.isError || q.isPaused ? { state: "network_error", ...NONE }
+    : q.data ?? { state: "loading", ...NONE };
   return { ...q, caps };
 }

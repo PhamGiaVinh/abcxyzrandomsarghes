@@ -7,7 +7,7 @@ const clubs = [
   { id: "10000000-0000-4000-8000-000000000012", name: "TEST Bravo", suffix: "Bravo", net: 222_000 },
 ] as const;
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 820, 390]) {
   test(`accountant switches all three populated views at ${width}px`, async ({ page }) => {
     test.skip(process.env.VITE_SUPABASE_URL !== api, "Requires isolated loopback fixtures");
     await page.setViewportSize({ width, height: 844 });
@@ -18,6 +18,7 @@ for (const width of [1440, 390]) {
     await page.addInitScript((session) => localStorage.setItem("sb-127-auth-token", JSON.stringify(session)), {
       access_token, refresh_token: "fixture-refresh", expires_at: expiry, token_type: "bearer", user,
     });
+    let expensesAllowed = true;
     let list: "both" | "empty" | "error" | "bravo" = "both";
     await page.route(`${api}/**`, async (route) => {
       const request = route.request();
@@ -38,7 +39,7 @@ for (const width of [1440, 390]) {
       if (url.pathname.endsWith("/rpc/get_my_ops_global_capability")) return json([{ is_super_admin: false }]);
       const body = request.method() === "POST" ? request.postDataJSON() : {};
       const club = clubs.find((entry) => entry.id === (body?.p_club_id ?? url.searchParams.get("club_id")?.replace(/^eq\./, "")));
-      if (url.pathname.endsWith("/rpc/get_accountant_capabilities")) return json({ is_accountant: club === clubs[1], staff: true, expenses: true, payroll: true });
+      if (url.pathname.endsWith("/rpc/get_accountant_capabilities")) return json({ is_accountant: club === clubs[1], staff: true, expenses: expensesAllowed, payroll: true });
       if (url.pathname.endsWith("/rpc/get_staff_salary_report") && club) {
         return json({ club_id: club.id, period_year: body.p_year, period_month: body.p_month, header: { status: "approved" },
           rows: [{ id: `run-${club.suffix}`, staff_id: `staff-${club.suffix}`, full_name: `Lương ${club.suffix}`,
@@ -73,6 +74,22 @@ for (const width of [1440, 390]) {
         await expect(panel.getByText(`${label} ${other.suffix}`, { exact: true })).toHaveCount(0);
       }
     }
+
+    // Bravo remains assigned. Revoke only the open expense domain.
+    await page.getByRole("main").getByRole("combobox").filter({ hasText: clubs[0].name }).click();
+    await page.getByRole("option", { name: clubs[1].name, exact: true }).click();
+    await page.getByRole("tab", { name: "Sổ chi phí", exact: true }).click();
+    const receipt = page.getByText("Chứng từ Bravo", { exact: true });
+    await expect(receipt).toBeVisible();
+    expensesAllowed = false;
+    await expect(page.getByText("Bạn chưa có quyền dùng mục này ở CLB đang chọn.")).toBeVisible();
+    await expect(receipt).toHaveCount(0);
+    await page.getByRole("tab", { name: "Bảng lương", exact: true }).click();
+    await expect(page.getByText("Lương Bravo", { exact: true })).toBeVisible();
+    await page.getByRole("main").getByRole("combobox").filter({ hasText: clubs[1].name }).click();
+    await page.getByRole("option", { name: clubs[0].name, exact: true }).click();
+    await page.getByRole("tab", { name: "Sổ chi phí", exact: true }).click();
+    await expect(page.getByText("Chứng từ Alpha", { exact: true })).toBeVisible();
 
     list = "bravo";
     await expect(page.getByText("CLB đã chọn không còn trong danh sách. Vui lòng chọn CLB khác.")).toBeVisible();
