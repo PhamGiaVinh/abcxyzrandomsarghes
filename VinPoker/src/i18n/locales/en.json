@@ -1,4 +1,14 @@
 {
+  "payAccess": {
+    "title": "Dealer payroll permissions",
+    "hint": "Accountants prepare and submit. Makers and submitters cannot approve. Only unpaid statements can be voided.",
+    "approve": "Approve, reject and lock",
+    "pay": "Prepare and confirm payment",
+    "void": "Void unpaid dealer statements",
+    "empty": "No linked accountants.",
+    "error": "Change unconfirmed. Check before retrying.",
+    "retry": "Reload payroll permissions"
+  },
   "ownerDigest": {
     "dateLabel": "Report date",
     "latest": "Latest",

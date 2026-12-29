@@ -1,3 +1,4 @@
+import { PayrollDelegation } from '@/components/cashier/PayrollDelegation';
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
@@ -132,6 +133,7 @@ export default function AccountantDashboard() {
           </TabsList>
 
           <TabsContent value="salary" className="space-y-3">
+            {FEATURES.payrollDelegation && activeClub && hasOwnerAdmin && <PayrollDelegation key={user.id+activeClub.id} actor={user.id} club={activeClub.id}/>}
             <details onToggle={event => setShowStaffSettings(event.currentTarget.open)} className="rounded-lg border border-border p-3">
               <summary className="cursor-pointer text-sm font-medium">Danh sách nhân viên và mức lương</summary>
               {showStaffSettings && (activeClub && staffAvailable
