@@ -131,6 +131,8 @@ try {
     if (archivedOwner) {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const staffCheck = next.pop();
+      if (staffCheck !== "20270130000019_assistant_staff_authorize.sql") throw Error("Unexpected staff check");
       const authorize = next.pop();
       if (authorize !== "20270130000018_assistant_owner_authorize.sql") throw Error("Unexpected delivery check");
       const consent = next.pop();
@@ -154,10 +156,11 @@ try {
       sql("\\i supabase/pending-migrations/" + served,db);
       sql("\\i supabase/pending-migrations/" + consent,db);
       sql("\\i supabase/pending-migrations/" + authorize,db);
+      sql("\\i supabase/pending-migrations/" + staffCheck,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);
       for (const name of activations) sql("\\i supabase/pending-migrations/" + name,db);
-      console.log("PASS isolated scheduler definitions after full schema", selected.length + 18, activations.length);
+      console.log("PASS isolated scheduler definitions after full schema", selected.length + 19, activations.length);
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
       const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
@@ -165,6 +168,7 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + staffCheck,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + authorize,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + consent,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + served,db);
@@ -458,7 +462,8 @@ RESET ROLE;
   } else if (process.argv[2] === "--registration-digest") {
     console.log(sql(String.raw`\i tests/assistant/registration-digest.pg17.sql`));
   } else if (process.argv[2] === "--journey-help-http") {
-    console.log(sql(String.raw`\i tests/assistant/journey-help-http.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/journey-help-http.pg17.sql
+\i tests/assistant/staff-authorize.pg17.sql`));
     const tripHelp=sql("SELECT id FROM public.assistant_journeys WHERE request_id=99").trim();
     if(!/^[a-f0-9-]{36}$/.test(tripHelp)) throw Error("missing journey");
     const {httpFixture}=await import("./http-fixture.mjs");
@@ -614,7 +619,8 @@ END $$;
       sql(String.raw`\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
 \i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
 \i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql
-\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`);
+\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql
+\i tests/assistant/staff-delivery-schema.pg17.sql`);
       if(process.env.VINPOKER_OWNER_BUILD) sql(String.raw`\i supabase/pending-migrations/20270129000078_assistant_sla.sql
 \i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:"quality"});
@@ -727,7 +733,8 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       "' AND action='take';").trim() !== "1") throw Error("assignment events");
     console.log("PASS competing owner and staff take, one committed assignment");
   } else if (process.argv[2] === "--http") {
-    console.log(sql(String.raw`\i tests/assistant/http.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/http.pg17.sql
+\i tests/assistant/staff-delivery-schema.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql});
   } else if (process.argv[2] === "--dispatch") {

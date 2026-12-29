@@ -56,3 +56,23 @@ BEGIN
    RESET ROLE;
  END LOOP;
 END $$;
+
+-- Roll back this probe so the same twelve queued messages remain available for HTTP delivery.
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; agent uuid:='91000000-0000-4000-8000-000000000002';
+ job jsonb; k uuid; token uuid; chat bigint; grantor uuid;
+BEGIN
+ SET LOCAL ROLE service_role;
+ job:=public.assistant_claim_staff_reply(a,721);
+ k:=(job->>'key')::uuid; token:=(job->>'attempt')::uuid; chat:=(job->>'chatId')::bigint;
+ IF public.assistant_authorize_staff_reply(a,721,chat,k,token) IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'missing active staff delivery'; END IF;
+ RESET ROLE;
+ DELETE FROM public.assistant_agents WHERE club_id=a AND user_id=agent RETURNING granted_by INTO STRICT grantor;
+ IF public.assistant_authorize_staff_reply(a,721,chat,k,token) THEN RAISE EXCEPTION 'removed staff'; END IF;
+ INSERT INTO public.assistant_agents(club_id,user_id,granted_by) VALUES(a,agent,grantor);
+ IF public.assistant_authorize_staff_reply(a,721,chat,k,token) THEN RAISE EXCEPTION 'restored old staff attempt'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS staff revocation and regrant after claim do not authorize an old reply';

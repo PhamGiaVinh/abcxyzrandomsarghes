@@ -38,6 +38,12 @@ export function createReplyWorker(
     try {
       // Close claimed work without a success receipt if disabled during the RPC.
       if (enabled() !== true) throw Error("dispatch disabled");
+      if (finish === "finish_staff") {
+        const approved = await rpc("authorize_staff", {
+          p_bot: botId, p_chat: item.chatId, p_key: item.key, p_attempt: item.attempt,
+        });
+        if (await approved.json() !== true || enabled() !== true) throw Error("staff delivery stopped");
+      }
       const receipt = await bot.api.sendMessage(item.chatId, text, {
         ...(buttons ? { reply_markup: buttons } : {}),
         protect_content: true,

@@ -433,6 +433,7 @@ for (const broken of ["customer", "staff", "both"]) {
               }),
           }));
         }
+        if (op === "assistant_authorize_staff_reply") return Promise.resolve(Response.json(true));
         if (!op.startsWith("assistant_finish_")) {
           throw Error("unexpected operation");
         }
@@ -490,6 +491,9 @@ for (const lane of ["customer", "staff"]) {
             }));
           }
           const body = JSON.parse(String((init as RequestInit).body));
+          if (op === "assistant_authorize_staff_reply" && lane === "staff" && body.p_attempt === attempt) {
+            return Promise.resolve(Response.json(true));
+          }
           if (!op.startsWith("assistant_finish_") || body.p_attempt !== attempt) throw Error("wrong receipt");
           receipts.push(body.p_message);
           return Promise.resolve(new Response(null,{status:204}));

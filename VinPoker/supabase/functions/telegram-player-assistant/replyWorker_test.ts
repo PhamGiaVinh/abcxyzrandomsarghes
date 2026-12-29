@@ -35,6 +35,11 @@ function fixture(outcome: string, locale = "en", supportOutcome?: string) {
   const worker = createReplyWorker(bot, "A", (path, init) => {
     if (outcome === "halt") enabled = false;
     calls.push({ path, ...JSON.parse(String(init.body)) });
+    if (path.endsWith("authorize_staff_reply")) {
+      if (outcome === "offline") throw Error("offline");
+      if (outcome === "halt-check") enabled = false;
+      return Promise.resolve(Response.json(outcome === "revoked" ? false : outcome === "invalid" ? "true" : true));
+    }
     if (path.endsWith("claim_staff_reply")) {
       return Promise.resolve(
         Response.json({
@@ -122,9 +127,11 @@ Deno.test("staff reply uses plain text and its own receipt, never retries uncert
       sends.length !== 1 || !payload.includes("Staff <reply>") ||
       !payload.includes('"protect_content":true') ||
       payload.includes("parse_mode") ||
-      calls[1].path !== "/rest/v1/rpc/assistant_finish_staff_reply" ||
-      calls[1].p_attempt !== "staff-token" ||
-      calls[1].p_message !== (outcome === "ok" ? 23 : null)
+      calls[1].path !== "/rest/v1/rpc/assistant_authorize_staff_reply" ||
+      calls[1].p_chat !== 77 || calls[1].p_bot !== 117 || calls[1].p_attempt !== "staff-token" ||
+      calls[2].path !== "/rest/v1/rpc/assistant_finish_staff_reply" ||
+      calls[2].p_attempt !== "staff-token" || calls[2].p_key !== calls[1].p_key ||
+      calls[2].p_message !== (outcome === "ok" ? 23 : null)
     ) throw Error("invalid staff receipt");
   }
 });
@@ -184,3 +191,11 @@ for (const [locale, guidance] of [
     }
   });
 }
+
+Deno.test("declined, unavailable or interrupted staff check closes without sending", async () => {
+  for (const outcome of ["revoked", "offline", "invalid", "halt-check"]) {
+    const { worker, calls, sends } = fixture(outcome);
+    if (await worker.dispatchStaffOne() !== "unknown" || sends.length || calls.length !== 3 ||
+      calls[2].path !== "/rest/v1/rpc/assistant_finish_staff_reply" || calls[2].p_message !== null) throw Error(outcome);
+  }
+});

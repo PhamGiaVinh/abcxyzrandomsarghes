@@ -1,0 +1,4 @@
+\i supabase/pending-migrations/20270129000025_assistant_journey.sql
+\i supabase/pending-migrations/20270129000038_assistant_journey_help.sql
+\i supabase/pending-migrations/20270129000039_assistant_journey_reply_binding.sql
+\i supabase/pending-migrations/20270130000019_assistant_staff_authorize.sql
