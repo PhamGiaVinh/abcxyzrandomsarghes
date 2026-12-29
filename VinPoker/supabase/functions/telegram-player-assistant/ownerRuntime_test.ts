@@ -1068,6 +1068,21 @@ Deno.test("served Telegram peers union is distinct from linked accounts and queu
   }
 });
 
+Deno.test("owner first response alert requires the complete frozen backlog", async () => {
+  const good = { cashier: { late: 2, within: 1, unrated: 1, replied: 1 },
+    support: { late: 0, within: 1, unrated: 0, replied: 0 } };
+  for (const slaAtClose of [good, undefined, { cashier: good.cashier }, { ...good, bad: good.support },
+    { ...good, support: { ...good.support, late: -1, within: 2 } }]) {
+    const { runtime, sends, enable } = fixture("ok", { waiting: 4, assigned: 2, slaAtClose });
+    enable();
+    await runtime.dispatch();
+    const expected = slaAtClose === good
+      ? "5 chờ phản hồi đầu · 2 quá hạn · 1 chưa có hạn · Thu ngân 2"
+      : "Chưa đủ dữ liệu";
+    if (!sends[0]?.includes("Hạn phản hồi lúc 06:00 · " + expected)) throw Error("SLA coverage");
+  }
+});
+
 Deno.test("owner reminder totals stay separate from contacts and never include source ids", async () => {
   const good = { accepted: 3, suppressed: 2, unknown: 1, pending: 4, id: "private-source-id" };
   const empty = { accepted: 0, suppressed: 0, unknown: 0, pending: 0 };

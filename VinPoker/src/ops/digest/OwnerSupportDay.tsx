@@ -2,6 +2,7 @@ import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSu
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import Reminders from "./OwnerSupportDayReminders";
+import SlaAtClose from "./OwnerSupportDaySla";
 import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
@@ -577,6 +578,7 @@ const schema = z.object({
   intakeUsage: z.unknown().optional(),
   telegramServed: z.unknown().optional(),
   reminderDelivery: z.unknown().optional(),
+  slaAtClose: z.unknown().optional(),
   privateLookups: z.unknown().optional(),
   directTurns: z.unknown().optional(),
   intakeHandoffs: z.record(ids.element, ids.element).optional(),
@@ -836,6 +838,8 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
           <div className="rounded-xl bg-emerald-300/10 p-4">
             <Backlog report={report} />
             <StandaloneCases report={report} />
+            <SlaAtClose value={report.slaAtClose} end={report.endExclusive} zone={report.timezone}
+              tickets={[...report.sources.waiting,...report.sources.assigned]} />
           </div>
         </>
       )}

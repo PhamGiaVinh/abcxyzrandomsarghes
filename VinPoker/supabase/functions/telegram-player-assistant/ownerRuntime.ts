@@ -182,6 +182,7 @@ export function createOwnerRuntime(
       const complaints = complaintLines(job.queue, job.waiting, job.assigned);
       const uncertain = "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain);
       const reminders = reminderDeliveryLine(job.reminderDelivery);
+      const sla = slaCutoffLine(job.slaAtClose, job.waiting, job.assigned);
       const seating = [
         "Đăng ký giải",
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
@@ -218,6 +219,7 @@ export function createOwnerRuntime(
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
           : []),
         uncertain,
+        sla,
         reminders,
         "",
         ...seating,
@@ -265,7 +267,7 @@ export function createOwnerRuntime(
       // Keep each alert with its cohort and cutoff when the daily summary alone exceeds Telegram's limit.
       const priority = [
         requests.join("\n"), ...complaints, uncertain, seating.join("\n"), flight,
-        ...serviceWork, bundleWork, reminders,
+        ...serviceWork, bundleWork, sla, reminders,
       ];
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief, priority);
       let message = null;
@@ -412,6 +414,35 @@ export function returnLines(
         }) + "%";
     }),
   ];
+}
+
+function slaCutoffLine(
+  rows: Record<string, {late:number; within:number; unrated:number; replied:number}> | undefined,
+  waiting: number,
+  assigned: number,
+) {
+  const label = "Hạn phản hồi lúc 06:00 · ";
+  const missing = label + "Chưa đủ dữ liệu";
+  const names: Record<string, string> = {
+    support: "CSKH", floor: "Điều hành sảnh", cashier: "Thu ngân",
+    service: "Dịch vụ", security: "An ninh", tracker: "Theo dõi giải",
+  };
+  const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
+  if (!rows || typeof rows !== "object" || Array.isArray(rows) ||
+    ![waiting, assigned, waiting + assigned].every(valid)) return missing;
+  let pending = 0, overdue = 0, unknown = 0, answered = 0;
+  const alerts: string[] = [];
+  for (const [dept, row] of Object.entries(rows)) {
+    if (!Object.hasOwn(names, dept) || !row ||
+      ![row.late, row.within, row.unrated, row.replied].every(valid)) return missing;
+    pending += row.late + row.within + row.unrated;
+    overdue += row.late;
+    unknown += row.unrated;
+    answered += row.replied;
+    if (row.late) alerts.push(names[dept] + " " + row.late);
+  }
+  if (pending + answered !== waiting + assigned) return missing;
+  return label + [pending + " chờ phản hồi đầu", overdue + " quá hạn", unknown + " chưa có hạn", ...alerts].join(" · ");
 }
 
 function reminderDeliveryLine(row?: Record<string, number>) {

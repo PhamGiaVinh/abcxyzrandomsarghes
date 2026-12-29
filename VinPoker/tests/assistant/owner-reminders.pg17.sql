@@ -30,12 +30,39 @@ BEGIN
  THEN RAISE EXCEPTION 'owner subscription'; END IF;
 END $$;
 RESET ROLE;
+-- Frozen SLA test. A route or receipt at exactly 06:00 is outside this day.
+DO $$
+DECLARE a uuid; u uuid; hi timestamptz; opened timestamptz; ticket uuid;
+BEGIN
+ SELECT c.id,c.owner_id,((now() AT TIME ZONE s.timezone)::date+time '06:00') AT TIME ZONE s.timezone
+ INTO STRICT a,u,hi FROM public.clubs c JOIN public.club_settings s ON s.club_id=c.id;
+ INSERT INTO public.assistant_sla_rules(club_id,dept,revision,effective_at,actor,zone,weekdays,opens,closes,minutes,enabled)
+ VALUES(a,'cashier',1,hi-interval '2 days',u,'UTC',ARRAY[1,2,3,4,5,6,7],'00:00','00:00',60,true),
+       (a,'cashier',2,hi-interval '10 minutes',u,'UTC',ARRAY[1,2,3,4,5,6,7],'00:00','00:00',360,true);
+ FOR i IN 1..5 LOOP
+   opened:=hi-CASE i WHEN 1 THEN interval '25 hours' WHEN 2 THEN interval '1 hour' ELSE interval '2 hours' END;
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)
+   VALUES('422:'||i,a,900+i,'vi','[]',true,'accepted',i,opened,opened);
+   INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at,offer_key,support_outcome)
+   VALUES('422:'||(i+10),a,900+i,'vi','[]',false,'accepted',i+10,opened,opened,'422:'||i,'waiting');
+   INSERT INTO public.assistant_support_cases(club_id,bot_id,chat_id,offer_key,decision_key,opened_at)
+   VALUES(a,422,900+i,'422:'||i,'422:'||(i+10),opened) RETURNING id INTO ticket;
+   INSERT INTO public.assistant_sla_routes(case_id,dept,actor,routed_at)
+   VALUES(ticket,'cashier',u,CASE WHEN i=3 THEN hi ELSE opened+interval '1 minute' END);
+   IF i IN (4,5) THEN
+     INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at,message_id)
+     VALUES(gen_random_uuid(),ticket,u,opened+interval '5 minutes','accepted',
+       CASE WHEN i=4 THEN hi-interval '1 microsecond' ELSE hi END,500+i);
+   END IF;
+ END LOOP;
+END $$;
 SELECT public.assistant_run_daily();
 DO $$
 DECLARE a uuid; job jsonb; snap jsonb; d date;
 BEGIN
  SELECT club_id,report,business_day INTO STRICT a,snap,d FROM public.assistant_owner_support_days;
  IF jsonb_array_length(snap->'reminderDelivery') IS DISTINCT FROM 10
+ OR has_function_privilege('service_role','public.assistant_claim_before_sla_cutoff(uuid,bigint)','EXECUTE')
  OR has_function_privilege('service_role','public.assistant_claim_before_reminders(uuid,bigint)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
  OR has_function_privilege('anon','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
@@ -43,6 +70,13 @@ BEGIN
  SET LOCAL ROLE service_role;
  IF public.assistant_owner_claim(a,333) IS NOT NULL THEN RAISE EXCEPTION 'wrong bot'; END IF;
  job:=public.assistant_owner_claim(a,222);
+ IF job->'slaAtClose' IS DISTINCT FROM '{"cashier":{"late":2,"within":1,"unrated":0,"replied":1},
+    "support":{"late":0,"within":0,"unrated":1,"replied":0}}'::jsonb
+ OR job->'slaAtClose' IS DISTINCT FROM snap#>'{slaAtClose,counts}'
+ OR jsonb_array_length(snap#>'{slaAtClose,cases}') IS DISTINCT FROM 5
+ OR EXISTS(SELECT FROM jsonb_array_elements(snap#>'{slaAtClose,cases}') x
+    WHERE (x->>'dept'='cashier' AND x->>'revision' IS DISTINCT FROM '1') OR strpos(job::text,x->>'id')>0)
+ THEN RAISE EXCEPTION 'SLA at cutoff %',job->'slaAtClose'; END IF;
  IF job->'reminderDelivery' IS DISTINCT FROM '{"accepted":1,"suppressed":2,"unknown":3,"pending":4}'::jsonb
  OR job->>'day' IS DISTINCT FROM d::text OR job->>'revision' IS DISTINCT FROM '1'
  OR job->>'chat' IS DISTINCT FROM '87' OR public.assistant_owner_claim(a,222) IS NOT NULL
@@ -50,4 +84,4 @@ BEGIN
  THEN RAISE EXCEPTION 'wrong aggregate, source leak or replay'; END IF;
 END $$;
 ROLLBACK;
-SELECT 'PASS frozen owner totals, protected source keys, subscription, wrong bot and replay';
+SELECT 'PASS frozen owner totals, SLA rules, carryover, exact cutoff, protected source keys, subscription, wrong bot and replay';

@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const slaCutoff = next.pop();
+      if (slaCutoff !== "20270130000029_assistant_sla_cutoff.sql") throw Error("Unexpected SLA snapshot migration");
       const ownerReminders = next.pop();
       if (ownerReminders !== "20270130000028_assistant_owner_reminders.sql") throw Error("Unexpected owner reminder migration");
       const recovery = next.pop();
@@ -195,7 +197,11 @@ try {
       sql("\\i supabase/pending-migrations/" + recovery,db);
       const beforeOwnerReminders = claimDefinition();
       sql("\\i supabase/pending-migrations/" + ownerReminders,db);
+      const beforeSlaCutoff = claimDefinition();
+      sql("\\i supabase/pending-migrations/" + slaCutoff,db);
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + slaCutoff,db);
+        if (claimDefinition() !== beforeSlaCutoff) throw Error("SLA snapshot rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerReminders,db);
         if (claimDefinition() !== beforeOwnerReminders) throw Error("Owner reminder rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + recovery,db);

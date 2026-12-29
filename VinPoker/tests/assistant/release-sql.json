@@ -189,6 +189,7 @@
   "20270130000026_assistant_reminder_report.sql": "0df539a88a42d9cafb3fe42f018aa8bd310f6759e46fb1b45962e7b20c6d29b7",
   "20270130000027_assistant_reminder_recovery.sql": "cdbee832daa43f2df12bf0f6e0fc09c4d0c67e35b9f6fac8b6f997ffdeffb9e5",
   "20270130000028_assistant_owner_reminders.sql": "574f8542bfa138368123055f686cc4cd65002231ba82666a47521efddbb658c6",
+  "20270130000029_assistant_sla_cutoff.sql": "83d0996ce0859527f005f130bd35cc16043ad37fb1596460e6d833ac6406bd0e",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -216,5 +217,6 @@
   "ROLLBACK_20270130000025_assistant_reminders.sql": "fc678dc478a2aae699b2e24b25cac7bceaf1f5f348e3b70ad938ec07b7b3e527",
   "ROLLBACK_20270130000026_assistant_reminder_report.sql": "cf0717a670afb550763d1bbdd16a4ecb9993f1fd5246ccaf090f8f64246b9eb4",
   "ROLLBACK_20270130000027_assistant_reminder_recovery.sql": "e7b9a9518761af0947865d78cb6ff040379d8eb7971140b9e1bfd4877cb29f00",
-  "ROLLBACK_20270130000028_assistant_owner_reminders.sql": "bb8774510e9408a519a8debb2d26e9ff083fab43d4e02ba079aff949c65107f4"
+  "ROLLBACK_20270130000028_assistant_owner_reminders.sql": "bb8774510e9408a519a8debb2d26e9ff083fab43d4e02ba079aff949c65107f4",
+  "ROLLBACK_20270130000029_assistant_sla_cutoff.sql": "9aec0fe11037d09319cc9120c81a27dded51e3c217156efb9bb39b985c0899d1"
 }

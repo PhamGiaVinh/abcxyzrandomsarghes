@@ -11,7 +11,7 @@ export const departments = {
   security: "An ninh",
 };
 const stamp = z.string().datetime({ offset: true });
-const department = z.enum(["support","floor","cashier","tracker","service","security"]);
+export const department = z.enum(["support","floor","cashier","tracker","service","security"]);
 const count = z.number().int().nonnegative().safe();
 const schema = z.object({
   live: z.object({
@@ -85,7 +85,7 @@ const schema = z.object({
 });
 // Compare the server's PostgreSQL timestamps without losing sub-millisecond
 // ordering at the deadline. Nothing here depends on the device clock.
-function instant(value: string) {
+export function instant(value: string) {
   const fraction = value.match(/\.(\d+)/)?.[1] ?? "";
   return Date.parse(value) * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
 }

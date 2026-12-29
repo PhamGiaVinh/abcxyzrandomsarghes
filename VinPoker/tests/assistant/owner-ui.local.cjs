@@ -97,6 +97,10 @@ return {data:{day:"2026-12-01",privateFollowup:[
   roomAllotment:{capacity:3,reserved:1,matched:true,percent:33.3,slots:[
     {id:ids[12],capacity:3,reserved:1,orders:[ids[10]],start:"2026-12-01T18:00:00Z"}]},
   roomNightsUsed:[{proof:ids[11],order:ids[10],slot:ids[12],start:"2026-12-01T18:00:00Z"}],
+  slaAtClose:{counts:{cashier:{late:2,within:1,unrated:0,replied:1},support:{late:0,within:0,unrated:4,replied:0}},
+    cases:ids.slice(0,8).map((id,i)=>({id,dept:i<4?"cashier":"support",opened:"2026-12-01T11:00:00Z",
+      revision:i<4?1:null,due:i>=4?null:i===2?"2026-12-01T23:00:00Z":"2026-12-01T13:00:00Z",
+      reply:i===3?ids[9]:null,at:i===3?"2026-12-01T12:00:00Z":null}))},
   reminderDelivery:["accepted","suppressed","unknown","pending"].map((state,i)=>({
     id:ids[i],state,at:"2026-12-01T17:00:00+07:00"})),
   serviceUsage:{accounts:1,rooms:1,rides:2,roomAccounts:1,rideAccounts:1,bothServices:1,orders:[
@@ -191,6 +195,18 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--sla-cutoff")) {
+        const block=page.getByRole("heading",{name:"Hạn phản hồi lúc 06:00",exact:true}).locator("..");
+        await block.getByText("Thu ngân · 2 quá hạn · 3 chờ phản hồi",{exact:true}).click();
+        await block.getByText("CSKH · 0 quá hạn · 4 chờ phản hồi",{exact:true}).click();
+        if (await block.locator("li:visible").count()!==8 ||
+          await block.evaluate(el=>[el,...el.querySelectorAll("ul")].some(node=>node.scrollWidth>node.clientWidth)))
+          throw Error("SLA layout");
+        await block.screenshot({path:path.join(out,"sla-"+width+".png")});
+        console.log("PASS SLA cutoff",width,out);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--reminders")) {
         const block = page.getByRole("heading",{name:"Lời nhắc lịch giải",exact:true}).locator("..");
         for (const group of ["Telegram đã nhận","Đã chặn gửi","Chưa rõ kết quả","Đang xử lý lúc chốt"]) {
