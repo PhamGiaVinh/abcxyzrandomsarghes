@@ -3,7 +3,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  items: [] as Array<{ id: string; title: string; body: string; is_read: boolean }>,
+  items: [] as Array<{ type?: string; id: string; title: string; body: string; is_read: boolean }>,
   unreadCount: 0,
   notify: undefined as undefined | ((row: { title: string; body: string }) => void),
   toast: vi.fn(),
@@ -75,6 +75,20 @@ describe("notification toast freshness", () => {
     await waitFor(() => expect(state.markRead).toHaveBeenCalledWith("test"));
     expect(screen.getByTestId("location")).toHaveTextContent("/tracker");
     expect(screen.getByText("Test unread")).toBeVisible();
+  });
+
+  it("distinguishes chat even when its title imitates a system notice", async () => {
+    state.items = [
+      { id:"a", type:"chat_message", title:"Thông báo chính thức", body:"Hello", is_read:false },
+      { id:"b", type:"registration_confirmed", title:"Flight B", body:"Seat 12", is_read:true },
+    ];
+    state.unreadCount = 1;
+    render(<MemoryRouter><Notifications /></MemoryRouter>);
+    expect(screen.getByText("Tin nhắn nhóm")).toBeVisible();
+    expect(screen.getByText("Đăng ký giải thành công")).toBeVisible();
+    fireEvent.mouseDown(screen.getByRole("tab", {name:"Bản tin"}), {button:0});
+    expect(screen.queryByRole("button",{name:"Đọc tất cả"})).toBeNull();
+    expect(state.markRead).not.toHaveBeenCalled();
   });
 
   it("shows page read errors with retry and blocks rejected notification navigation", async () => {
