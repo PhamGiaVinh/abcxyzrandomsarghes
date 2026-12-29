@@ -14,15 +14,18 @@
 //
 //     required = ceil(activeTables * (deal + minRest) / deal)
 //
-// e.g. 10 tables, deal 40', rest 13'  →  ceil(10 * 53/40) = ceil(13.25) = 14
+// e.g. 10 tables, deal 40', rest 15'  →  ceil(10 * 55/40) = ceil(13.75) = 14
 // (i.e. ~4 dealers always rotating/resting). The buffer is shown transparently.
 //
 // PURE + advisory only — no side effects, no money-path writes. The card reuses the
 // existing DC batch-checkout flow for any actual release.
 
 /** Reasonable fallbacks when a club's swing_config is missing a field. */
-export const DEFAULT_SWING_DURATION_MIN = 40;
-export const DEFAULT_MIN_REST_MIN = 13;
+// Mirror process-swing's default and minimum effective dealing duration.
+export const DEFAULT_SWING_DURATION_MIN = 30;
+// Mirror the planner/execute rest floor (SWING_POLICY.rest.executeMinRestFloorMinutes).
+// A staffing recommendation must not release someone the real rotation still needs.
+export const DEFAULT_MIN_REST_MIN = 15;
 
 export interface StaffingTarget {
   /** Steady-state dealers needed to keep all active tables covered with rotation. */
@@ -38,8 +41,12 @@ export function computeStaffingTarget(args: {
 }): StaffingTarget {
   const tables = Math.max(0, Math.round(args.activeTables));
   if (tables === 0) return { required: 0, buffer: 0 };
-  const deal = args.swingDurationMin && args.swingDurationMin > 0 ? args.swingDurationMin : DEFAULT_SWING_DURATION_MIN;
-  const rest = args.minRestMin != null && args.minRestMin >= 0 ? args.minRestMin : DEFAULT_MIN_REST_MIN;
+  const deal = args.swingDurationMin && args.swingDurationMin > 0
+    ? Math.max(DEFAULT_SWING_DURATION_MIN, args.swingDurationMin)
+    : DEFAULT_SWING_DURATION_MIN;
+  const rest = args.minRestMin != null && args.minRestMin >= 0
+    ? Math.max(DEFAULT_MIN_REST_MIN, args.minRestMin)
+    : DEFAULT_MIN_REST_MIN;
   const required = Math.ceil((tables * (deal + rest)) / deal);
   return { required, buffer: required - tables };
 }
