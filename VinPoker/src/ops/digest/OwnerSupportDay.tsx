@@ -1,7 +1,7 @@
 import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
-import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
+import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
@@ -497,7 +497,7 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
         throw Error();
       }
       const value = schema.parse(response.data);
-      if (value.day !== day || (version && value.revision !== version) ||
+      if (value.day !== day || !validFollowup(value) || (version && value.revision !== version) ||
         (correction && (!expected || value.revision !== expected + 1 || value.correctionReason !== correction))) throw Error();
       setHistorical(Boolean(version));
       setReason("");
@@ -735,7 +735,7 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
           )}
           <h3 className="pt-3 font-semibold">Hoạt động của bot Telegram</h3>
           <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
-          <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
+          <OwnerReach privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
           {report.activity
             ? (
               <>

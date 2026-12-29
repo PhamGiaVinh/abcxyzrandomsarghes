@@ -31,10 +31,11 @@ DO $$
 DECLARE
  a uuid:='92000000-0000-4000-8000-000000000001';
  owner_id uuid:='91000000-0000-4000-8000-000000000001';
- d date:=current_date-5;
+ d date:=current_date-12;
  lo timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
  batch1 uuid:=gen_random_uuid(); batch2 uuid:=gen_random_uuid();
  guest uuid; link_id uuid; first_id uuid; second_id uuid; rev uuid;
+ later jsonb; final_day jsonb;
  accounts uuid[]:='{}'; replies uuid[]:='{}'; cohort jsonb;
 BEGIN
  SELECT b.review INTO STRICT rev FROM public.assistant_private_batches b
@@ -65,9 +66,11 @@ BEGIN
    ELSIF i<=128 THEN
      replies:=array_append(replies,first_id);
    END IF;
-   IF i<=129 THEN
+   IF i<=132 THEN
      INSERT INTO public.assistant_private_responses VALUES(first_id,4000+i,
-       lo+CASE WHEN i=129 THEN interval '24 hours' ELSE interval '3 hours' END);
+       lo+CASE WHEN i=129 THEN interval '24 hours' WHEN i=130 THEN interval '168 hours'
+         WHEN i=131 THEN interval '168 hours' - interval '1 microsecond'
+         WHEN i=132 THEN interval '48 hours' ELSE interval '3 hours' END);
    END IF;
  END LOOP;
  SET LOCAL ROLE authenticated;
@@ -78,5 +81,17 @@ BEGIN
  OR cohort->'responded' IS DISTINCT FROM (SELECT jsonb_agg(k ORDER BY k) FROM unnest(replies) k)
  OR jsonb_array_length(cohort->'responded')*100 IS DISTINCT FROM 40*jsonb_array_length(cohort->'accounts')
  THEN RAISE EXCEPTION 'private cohort or response attribution mismatch'; END IF;
+ later:=public.assistant_owner_support(a,d+1)#>'{privateFollowup,0}';
+ final_day:=public.assistant_owner_support(a,d+7)#>'{privateFollowup,0}';
+ IF later->'complete' IS DISTINCT FROM 'false'::jsonb OR later->>'day' IS DISTINCT FROM d::text
+ OR later->'accounts' IS DISTINCT FROM cohort->'accounts'
+ OR later->'accepted' IS DISTINCT FROM cohort->'accepted'
+ OR later->'responded' IS DISTINCT FROM (SELECT jsonb_agg(k ORDER BY k) FROM unnest(replies||accounts[129]) k)
+ OR final_day->'complete' IS DISTINCT FROM 'true'::jsonb
+ OR final_day->'responded' IS DISTINCT FROM (SELECT jsonb_agg(k ORDER BY k)
+   FROM unnest(replies||ARRAY[accounts[129],accounts[131],accounts[132]]) k)
+ OR public.assistant_owner_support(a,d)->'privateCampaigns' IS DISTINCT FROM cohort
+ OR public.assistant_owner_support(a,d+9)->'privateFollowup' IS DISTINCT FROM '[]'::jsonb
+ THEN RAISE EXCEPTION 'private followup cutoff, attribution or maturity'; END IF;
 END $$;
 ROLLBACK;

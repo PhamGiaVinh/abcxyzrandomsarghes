@@ -817,3 +817,24 @@ it.each([undefined,{}, {[id]:{kind:"complaint",event:201}}])("keeps incomplete c
   await screen.findByText("Chưa đủ dữ liệu phân loại phiếu còn mở");
   expect(screen.getByText("1 giờ 1 phút")).toBeTruthy();
 });
+
+it("keeps seven-day cohorts separate from today's replies and rejects reused delivery IDs",async()=>{
+  const first=crypto.randomUUID(), second=crypto.randomUUID(), third=crypto.randomUUID();
+  const privateCampaigns={accepted:[id],accounts:[id],responded:[]};
+  const privateFollowup=[
+    {day:"2026-11-30",complete:false,accepted:[first,second],accounts:[first],responded:[second]},
+    {day:"2026-11-24",complete:true,accepted:[third],accounts:[third],responded:[]},
+  ];
+  const view=render(panel());
+  rpc.mockResolvedValueOnce({data:{...data,privateCampaigns,privateFollowup}});
+  load();
+  expect((await screen.findByText(/2026-11-30 · 1\/1 tài khoản · 100%/)).textContent).toContain("Đang theo dõi");
+  expect(screen.getByText(/2026-11-24 · 0\/1 tài khoản · 0%/).textContent).toContain("Đủ 7 ngày");
+  expect(screen.getByText(/Phản hồi trực tiếp · 0 tài khoản · 0%/)).toBeTruthy();
+  expect(screen.getByText("Phản hồi đầu tiên · "+second)).toBeTruthy();
+  view.rerender(panel("b"));
+  rpc.mockResolvedValueOnce({data:{...data,privateCampaigns,
+    privateFollowup:[privateFollowup[0],{...privateFollowup[0],day:"2026-11-29"}]}});
+  load();
+  await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
+});

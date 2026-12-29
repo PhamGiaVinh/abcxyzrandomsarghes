@@ -3,7 +3,7 @@ import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTim
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
 import { SnapshotCosts } from "./OwnerSupportDaySnapshotCosts";
-import OwnerReach, { reachFields } from "./OwnerSupportDayReach";
+import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { effortLabel, kinds, levels, shift, verifyWork, type Props as WorkScope } from "./ownerWorkEvidence";
 import { CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import { useState } from "react";
@@ -68,7 +68,7 @@ function Report({club,day}:Props) {
       if(response.error?.code==="42501") return setError("Chỉ chủ CLB có quyền xem báo cáo này.");
       if(response.error) throw Error();
       const value=snapshot.parse(response.data);
-      if(value.day!==day) throw Error();
+      if(value.day!==day || !validFollowup(value)) throw Error();
       setReport(value);
     } catch {
       setError("Chưa xác minh được báo cáo CSKH cho ngày đã chọn.");
@@ -97,7 +97,7 @@ function Report({club,day}:Props) {
       <Invitations value={report.invitations} />
       <CustomerRatings feedback={report.feedback} />
       <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
-      <OwnerReach privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
+      <OwnerReach privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
       <SnapshotCosts value={report.modelCosts} verified={report.verifiedCases}
         closed={report.sources.closed.filter(id=>!report.closedForRelink?.includes(id))}/>
       <Effort club={club} day={day} revision={report.revision} verified={report.verifiedCases}

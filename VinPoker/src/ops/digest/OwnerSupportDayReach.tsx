@@ -2,13 +2,19 @@ import { z } from "zod";
 
 const ids = z.array(z.string().uuid());
 const events = z.array(z.string().regex(/^[1-9][0-9]{0,15}:[0-9]{1,16}$/));
-export const reachFields = {
-  privateCampaigns: z.object({accepted:ids,accounts:ids,responded:ids}).refine(c=>{
+const campaign = z.object({accepted:ids,accounts:ids,responded:ids});
+function validCampaign(c: z.infer<typeof campaign>) {
     const sent=new Set(c.accepted);
     return sent.size===c.accepted.length && c.responded.length<=c.accounts.length &&
       Boolean(c.accounts.length)===Boolean(sent.size) &&
       [c.accounts,c.responded].every(list=>new Set(list).size===list.length && list.every(id=>sent.has(id)));
-  }).optional(),
+}
+
+export const reachFields = {
+  privateCampaigns: campaign.refine(validCampaign).optional(),
+  privateFollowup: z.array(campaign.extend({
+    day: z.string().date(), complete: z.boolean(),
+  }).refine(c => c.accounts.length > 0 && validCampaign(c))).max(8).optional(),
   telegramReach: z.object({
     privatePeers: events,
     privateReplies: events,
@@ -23,6 +29,20 @@ export const reachFields = {
   }).optional(),
 };
 const reachSchema = z.object(reachFields);
+
+export function validFollowup(report: z.infer<typeof reachSchema> & {day?: string}) {
+  if (!report.privateFollowup) return true;
+  if (!report.privateCampaigns || !report.day) return false;
+  const seen = new Set(report.privateCampaigns.accepted);
+  let previous = report.day;
+  return report.privateFollowup.every(c => {
+    const age = (Date.parse(report.day!) - Date.parse(c.day)) / 86400000;
+    if (c.day >= previous || !(age >= 1 && age <= 8) || c.accepted.some(id => seen.has(id))) return false;
+    c.accepted.forEach(id => seen.add(id));
+    previous = c.day;
+    return true;
+  });
+}
 
 export default function OwnerReach(report: z.infer<typeof reachSchema>) {
   return (
@@ -43,6 +63,25 @@ export default function OwnerReach(report: z.infer<typeof reachSchema>) {
             </ul>
           </details>)}
       </div> : <p>Bản này chưa có số liệu chiến dịch gửi riêng.</p>}
+      {report.privateFollowup && report.privateFollowup.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-white/10 p-3">
+          <h4 className="font-semibold">Phản hồi trong 7 ngày theo ngày gửi</h4>
+          <p className="text-sm">Mỗi ngày gửi, tính tỷ lệ tài khoản trả lời trực tiếp trong 168 giờ kể từ lúc gửi. Số liệu cập nhật đến khi chốt báo cáo. Một tài khoản có thể xuất hiện ở nhiều ngày.</p>
+          {report.privateFollowup.map(c => (
+            <details key={c.day}>
+              <summary className="cursor-pointer border-t border-white/10 py-3">
+                {c.day} · {c.responded.length}/{c.accounts.length} tài khoản · {(c.responded.length / c.accounts.length).toLocaleString("vi-VN", {style:"percent", maximumFractionDigits:1})}
+                <span className="mt-1 block text-sm text-emerald-100/80">{c.complete ? "Đủ 7 ngày" : "Đang theo dõi"}</span>
+              </summary>
+              <ul className="max-h-44 space-y-2 overflow-auto break-all text-xs leading-5">
+                {c.responded.map(id => <li key={"reply"+id}>Phản hồi đầu tiên · {id}</li>)}
+                {c.accounts.map(id => <li key={"first"+id}>Lần gửi đầu tiên · {id}</li>)}
+                {c.accepted.map(id => <li key={id}>Lượt gửi thành công · {id}</li>)}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
       {report.telegramReach ? <>
         <p className="text-sm text-emerald-100/80">
           Tính theo thời điểm Telegram xác nhận gửi. Một tài khoản chỉ tính một lần trong ngày.

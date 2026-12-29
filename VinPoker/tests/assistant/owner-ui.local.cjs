@@ -37,7 +37,10 @@ if(name==="assistant_effort_receipt")return {data:{
  club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
  cases:[{id:slotId,locale:"vi",kind:"faq",complexity:2,handling:90,rework:10,n:2,samples:ids.slice(2,4),median:100,saved:0},...ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
  n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5}))],savedSeconds:-245}};
-return {data:{day:"2026-12-01",bundles:{
+return {data:{day:"2026-12-01",privateFollowup:[
+ {day:"2026-11-30",complete:false,accepted:ids.slice(0,3),accounts:ids.slice(0,2),responded:[ids[2]]},
+ {day:"2026-11-24",complete:true,accepted:[ids[3]],accounts:[ids[3]],responded:[]}
+],bundles:{
  counts:{partial:1,review:0,confirmed:1,expired:0,cancelled:0,undated:1},
  sources:{[ids[0]]:{status:"PARTIALLY_CONFIRMED",at:"2026-12-01T06:00:00+07:00"},
  [ids[1]]:{status:"CONFIRMED",at:"2026-12-02T05:59:59+07:00"}},undatedSources:[ids[2]]
@@ -136,6 +139,20 @@ return {data:{day:"2026-12-01",bundles:{
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      const recent = page.locator("summary").filter({hasText:/2026-11-30 · 1\/2 tài khoản · 50%.*Đang theo dõi/});
+      await recent.click();
+      await page.getByText(/Phản hồi đầu tiên · .*000002$/).waitFor();
+      await page.locator("summary").filter({hasText:/2026-11-24 · 0\/1 tài khoản · 0%.*Đủ 7 ngày/}).waitFor();
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("followup overflow");
+      await page.getByText("Phản hồi trong 7 ngày theo ngày gửi").locator("..").screenshot({
+        path:path.join(out,"followup-"+width+".png")
+      });
+      await recent.click();
+      if(process.argv.includes("--followup")){
+        console.log("PASS followup",width);
+        await page.close();
+        continue;
+      }
       await page.getByText(/Chi phí AI khi lập bản này · 0\/1/).click();
       await page.getByText("Đang giữ · 0,000350 USD").waitFor();
       await page.getByText(/Phiếu nhân viên · .* · Sự kiện 882:5/).waitFor();

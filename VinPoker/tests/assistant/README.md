@@ -2379,3 +2379,31 @@ schema archive under D:/Quy-trinh-hud-scale-evidence/.
   No production, external kitchen, real messages, device UAT or live inventory.
 - Prior stopped fixture compression preserved SHA-256 pairs in sibling
   vp-ntfs-0f367d718ce2453a9bdab8159227bc9b. Check disk space before another cluster.
+
+### VP-AI-07 | Private replies over seven days | parent 789c97e4c
+
+Pending 150 after 088 appends privateFollowup to new Owner snapshots only.
+Each prior send day has its own deduplicated account and direct reply attempt
+references. Observe each accepted message in [sent, sent + 168h), clipped at
+06:00 exclusive. Complete only when the last send had 168h. Keep eight prior
+business days to allow for a short DST day. No summing distinct accounts
+across days. The original privateCampaigns field and Telegram daily headline
+remain same-day. No read receipts, button attribution or change to old snapshots.
+Rollback by disabling assistant_capture_private_followup, preserving snapshots.
+
+Evidence under D:/wt/vp-ai-deno-cache/ with synthetic records only.
+- node tests/assistant/run-local.mjs --private-http, local PG17, PostgREST
+  and stub Telegram. vp-followup-150/vp-ai-00-igtxYN failed on missing history,
+  vp-followup-150/vp-ai-00-9Wzo4Q passed after 150. private-day.pg17.sql
+  compares exact attempt sets for 400 sends to 320 accounts. 128 same-day,
+  129 at next close and 131 after maturity. Includes 168h minus 1 microsecond,
+  excludes exactly 168h. Rechecked original snapshot and empty day nine.
+- OwnerSupportDay.test.tsx initially failed to render the followup. Final
+  Vitest with OwnerDailyDigest.date.test.tsx passed 127/127 including reused
+  attempt rejection. tsconfig.assistant-owner.json noEmit passed.
+- node tests/assistant/owner-ui.local.cjs --followup built the component
+  with esbuild and Tailwind. Chromium checked expansion, IDs, maturity and
+  width at 390, 820 and 1440. vp-owner-OzP0JY/followup-*.png. Mock RPC.
+- Stopped cluster compression checks recorded 16 matching SHA-256 index
+  pairs in vp-ntfs-193052bb8ec34adb8a6060a9929fc310. Check free space before
+  heavy runs. No full production build, device UAT, DB apply or real sends.
