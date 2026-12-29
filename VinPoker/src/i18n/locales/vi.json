@@ -1512,6 +1512,30 @@
     "delConfirm": "Xoá bài viết này?",
     "deletedOk": "Đã xoá"
   },
+  "bookingDesk": {
+    "entries": "Đăng ký",
+    "setup": "Không xác minh được cuộc trò chuyện. Tải lại để kiểm tra. Không xác nhận thanh toán qua chat.",
+    "reload": "Tải lại",
+    "sendFailed": "Chưa xác minh được tin nhắn đã gửi. Giữ nội dung và kiểm tra lịch sử chat trước khi thử lại.",
+    "imageFailed": "Chưa xác minh được ảnh đã gửi. Ảnh có thể đã được lưu. Kiểm tra lịch sử trước khi tải lại.",
+    "restoreFailed": "Chưa xác minh được việc khôi phục chat. Kiểm tra trạng thái trước khi thử lại.",
+    "closeFailed": "Chưa xác minh được việc đóng chat. Tải lại để kiểm tra. Đăng ký và thanh toán vẫn giữ nguyên.",
+    "safety": "Chat không xác nhận thanh toán hoặc giữ ghế. Kiểm tra đăng ký, khoản thu và phiếu tại Thu ngân.",
+    "legacy": "Dấu xác nhận cũ trong chat không phải bằng chứng thanh toán.",
+    "failed": "Không tải được đăng ký. Chưa thể đối chiếu thanh toán. Tải lại để kiểm tra.",
+    "loading": "Đang tải đăng ký…",
+    "empty": "Chưa thấy đăng ký hiện hành cho giải này. Kiểm tra lịch sử trước khi đăng ký mới.",
+    "cashier": "Mở Cashier",
+    "reloadEntries": "Tải lại đăng ký",
+    "tournament": "Mở tour và đăng ký chuẩn",
+    "check": "Kiểm tra trạng thái chat",
+    "close": "Đóng chat (không hủy đăng ký)",
+    "send": "Gửi tin nhắn",
+    "pending": "Chờ xác nhận",
+    "confirmed": "Đã xác nhận đăng ký",
+    "cancelled": "Đã hủy đăng ký",
+    "rejected": "Đăng ký bị từ chối"
+  },
   "bookingChat": {
     "back": "Quay lại",
     "notFound": "Không tìm thấy giải tập huấn",
@@ -1520,7 +1544,7 @@
     "defaultMsg": "Tôi muốn đặt stack cho [{{name}}]",
     "receptionist": "Lễ tân · {{club}}",
     "stackBooking": "Chat đặt stack · {{club}}",
-    "playerLabel": "Người tập huấn:",
+    "playerLabel": "Người chơi",
     "status": "Trạng thái:",
     "closed": "Đã đóng",
     "active": "Đang hoạt động",
@@ -1529,7 +1553,7 @@
     "unarchive": "Bỏ lưu trữ",
     "unarchiveOk": "Đã bỏ lưu trữ",
     "botName": "🤖 Trợ lý CLB",
-    "defaultUser": "User",
+    "defaultUser": "Người dùng",
     "paymentDone": "Đã xác nhận thanh toán trước đó",
     "sysConfirmed": "✅ Lễ tân đã xác nhận booking. Bạn đã được thêm vào giải.",
     "sysRejected": "❌ Lễ tân đã từ chối yêu cầu đặt stack này.",
@@ -1545,7 +1569,7 @@
     "typeMsg": "Nhập tin nhắn...",
     "imagesOnly": "Chỉ ảnh",
     "max10": "Ảnh tối đa 10MB",
-    "defaultPlayer": "Người tập huấn"
+    "defaultPlayer": "Người chơi"
   },
   "chatInbox": {
     "titleAdmin": "Hộp thư đặt Stack",

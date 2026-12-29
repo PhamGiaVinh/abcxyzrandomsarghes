@@ -1,3 +1,4 @@
+import {threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
 import { ThreadSound } from "@/components/groups/ThreadSound";
@@ -22,7 +23,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Send, X, ImagePlus, ArchiveRestore } from "lucide-react";
+import { ArrowLeft, Loader2, Send, X, ImagePlus, ArchiveRestore, ChevronsUpDown } from "lucide-react";
 import { playNotifySound } from "@/lib/notifySound";
 import { compressImage } from "@/lib/compressImage";
 import { sessionReadEpoch } from '@/lib/sessionReadEpoch';
@@ -75,6 +76,9 @@ const ScopedBookingChat = () => {
   const chatRef=useRef(chat);chatRef.current=chat;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const infoRef=useRef<HTMLDivElement>(null);
+  const entriesRef=useRef<HTMLDivElement>(null);
+  const frame=useThreadViewport(!authLoading&&!loading&&!setupError&&!!chat&&!!club&&!!tournament);
   const replyInput = useRef<HTMLInputElement>(null);
   const recovery = FEATURES.bookingSendRecovery;
   const [pending, setPending] = useState<DirectTextIntent | null>(null);
@@ -194,12 +198,12 @@ const ScopedBookingChat = () => {
 
   useEffect(() => {
     const controller=new AbortController();
-    const deadline=window.setTimeout(()=>{controller.abort();setSetupError('Không xác minh được cuộc trò chuyện. Tải lại để kiểm tra; không xác nhận thanh toán từ chat.');setLoading(false);},15000);
+    const deadline=window.setTimeout(()=>{controller.abort();setSetupError('bookingDesk.setup');setLoading(false);},15000);
     setSetupError(null);
     void setup(controller.signal).then(()=>{
       if(!controller.signal.aborted)setLoading(false);
     }).catch(()=>{
-      if(!controller.signal.aborted){setSetupError('Không xác minh được cuộc trò chuyện. Tải lại để kiểm tra; không xác nhận thanh toán từ chat.');setLoading(false);}
+      if(!controller.signal.aborted){setSetupError('bookingDesk.setup');setLoading(false);}
     }).finally(()=>window.clearTimeout(deadline));
     return()=>{controller.abort();window.clearTimeout(deadline);};
     // Keyed outer component owns actor/session/route lifetime.
@@ -269,7 +273,7 @@ const ScopedBookingChat = () => {
       }catch{
         if(alive&&pending===controller){
           setMessages([]);lastPage.current=undefined;
-          setSetupError(t('bookingSupport.unavailable'));
+          setSetupError('bookingSupport.unavailable');
         }
       }finally{
         clearTimeout(deadline);
@@ -366,7 +370,7 @@ const ScopedBookingChat = () => {
     if (saved && (!missing || saved.messageId !== pending?.messageId ||
       (saved.kind ?? "text") !== kind || saved.contentHash !== contentHash ||
       saved.replyTo !== (reply.id ?? undefined))) {
-      setMessageError(t("bookingRetry.mismatch"));
+      setMessageError("bookingRetry.mismatch");
       return;
     }
     if (pending && !saved) throw new Error("booking_pending_changed");
@@ -406,7 +410,7 @@ const ScopedBookingChat = () => {
         await publish(pending.attachment, "image");
       }
     } catch {
-      if (mounted.current) setMessageError(t("bookingRetry.failed"));
+      if (mounted.current) setMessageError("bookingRetry.failed");
     } finally {
       messageFlight.current = false;
       if (mounted.current) setSending(false);
@@ -427,7 +431,7 @@ const ScopedBookingChat = () => {
       reply.clear();
       if(draftRef.current===submitted)setText('');
     }catch{
-      if(mounted.current)setMessageError(recovery ? t('bookingRetry.failed') : 'Chưa xác minh được tin nhắn đã gửi. Giữ nội dung và kiểm tra lịch sử chat trước khi thử lại.');
+      if(mounted.current)setMessageError(recovery ? 'bookingRetry.failed' : 'bookingDesk.sendFailed');
     }finally{
       messageFlight.current=false;if(mounted.current)setSending(false);
     }
@@ -457,7 +461,7 @@ const ScopedBookingChat = () => {
       reply.clear();
       if(fileRef.current)fileRef.current.value='';
     }catch{
-      if(mounted.current)setMessageError(recovery ? t('bookingRetry.failed') : 'Chưa xác minh được ảnh đã gửi. Kiểm tra lịch sử chat trước khi tải lại; ảnh có thể đã được lưu.');
+      if(mounted.current)setMessageError(recovery ? 'bookingRetry.failed' : 'bookingDesk.imageFailed');
     }finally{
       messageFlight.current=false;if(mounted.current)setUploading(false);
     }
@@ -479,7 +483,7 @@ const ScopedBookingChat = () => {
       setChat(current=>current?{...current,archived_at:null}:current);
       writeBusy.current=false;setChatActionPending(false);
     }catch{
-      if(mounted.current){setChatActionPending(false);setChatActionError('Chưa xác minh được việc khôi phục chat. Kiểm tra trạng thái chat trước khi thử lại.');}
+      if(mounted.current){setChatActionPending(false);setChatActionError('bookingDesk.restoreFailed');}
     }finally{window.clearTimeout(deadline);controller.abort();}
   };
 
@@ -498,57 +502,72 @@ const ScopedBookingChat = () => {
       setChat(current=>current?{...current,status:'closed'}:current);
       setChatActionPending(false);writeBusy.current=false;
     }catch{
-      if(mounted.current){setChatActionPending(false);setChatActionError('Chưa xác minh được việc đóng chat. Tải lại để kiểm tra trước khi thử tiếp; đăng ký và thanh toán không bị thay đổi.');}
+      if(mounted.current){setChatActionPending(false);setChatActionError('bookingDesk.closeFailed');}
       // Unknown outcome: no automatic second write from this mounted screen.
     }finally{window.clearTimeout(deadline);}
   };
 
   if (authLoading || loading) return <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>;
   if (!user) { nav("/auth"); return null; }
-  if(setupError)return <div role="alert" className="p-4 space-y-2"><p>{setupError}</p><Button onClick={()=>{writeBusy.current=false;setChatActionError(null);setRevision(n=>n+1);}}>Tải lại</Button></div>;
-  if(!chat||!tournament||!club)return <p role="alert">Không xác minh được cuộc trò chuyện.</p>;
+  if(setupError)return <div role="alert" className="p-4 space-y-2"><p>{t(setupError)}</p><Button onClick={()=>{writeBusy.current=false;setChatActionError(null);setRevision(n=>n+1);}}>{t('bookingDesk.reload')}</Button></div>;
+  if(!chat||!tournament||!club)return <p role="alert">{t('bookingDesk.setup')}</p>;
 
   const playerName = profiles[chat?.player_id]?.display_name ?? t("bookingChat.defaultPlayer");
   const playerPhone = profiles[chat?.player_id]?.phone;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-9rem)]">
-      <div className="relative flex shrink-0 items-center">
-      <button onClick={() => nav(-1)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2">
+    <div ref={frame} className={threadFrame+" max-lg:!mt-0 px-3 lg:p-4"}>
+      <div className="relative flex min-h-11 shrink-0 items-center">
+      <button onClick={() => nav(-1)} className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="w-4 h-4" /> {t("bookingChat.back")}
       </button>
-      <div className="ml-auto"><ThreadSound actor={user.id} space="booking" id={chat.id} /></div>
+      <button type="button" className="ml-auto min-h-11 min-w-0 px-2 text-sm font-medium text-primary" aria-controls="booking-entries"
+        onClick={()=>{
+          const info=infoRef.current,entries=entriesRef.current;
+          if(!info||!entries)return;
+          if(info.scrollTop>0){
+            info.scrollTop=0;
+          }else{
+            entries.focus({preventScroll:true});
+            info.scrollTop=entries.getBoundingClientRect().top-info.getBoundingClientRect().top-8;
+          }
+        }}>
+        {t("bookingDesk.entries")}{registrations?.length?" · "+registrations.length:""}<ChevronsUpDown className="ml-1 inline size-4" aria-hidden="true"/>
+      </button>
+      <div><ThreadSound actor={user.id} space="booking" id={chat.id} /></div>
       <ThreadFind key={chat.id} history={scrollRef} paging={{ more, busy: page === "busy", failed: page === "failed", load: loadOlder }} messages={messages}/>
       </div>
 
-      <Card className="p-3 gradient-card border-primary/30 mb-2">
+      <Card ref={infoRef} tabIndex={0} role="region" aria-label={t("bookingDesk.entries")} className="min-h-0 max-h-[42%] shrink-0 overflow-y-auto overscroll-contain p-3 gradient-card border-primary/30 mb-2 [overflow-wrap:anywhere]">
         <div className="text-xs text-muted-foreground">
           {isReceptionist ? t("bookingChat.receptionist", { club: club?.name }) : t("bookingChat.stackBooking", { club: club?.name })}
         </div>
         <div className="font-display text-lg">{tournament?.name}</div>
         {isReceptionist && (
-          <div className="text-xs text-muted-foreground mt-0.5">{t("bookingChat.playerLabel")} <span className="text-foreground font-medium">{playerName}</span>{playerPhone && ` · ${playerPhone}`}</div>
+          <div className="text-xs text-muted-foreground mt-0.5">{profiles[chat.player_id]?.display_name&&t("bookingChat.playerLabel")} <span className="text-foreground font-medium">{playerName}</span>{playerPhone && ` · ${playerPhone}`}</div>
         )}
         <div className="text-xs text-muted-foreground mt-0.5">
           {t("bookingChat.status")} <span className={chat?.status === "closed" ? "text-muted-foreground" : "text-primary"}>{chat?.status === "closed" ? t("bookingChat.closed") : t("bookingChat.active")}</span>
         </div>
         {isReceptionist && club.owner_id === user?.id && chat && tournament && <ClubPlayerPortrait
-          client={supabase} name={playerName || "người chơi"}
+          client={supabase} name={playerName}
           target={{ kind: "booking", tour: tournament.id, chat: chat.id, player: chat.player_id }} />}
         <div className="mt-2 space-y-2 text-xs">
-          <p>Chat không xác nhận tiền hoặc ghế. Đăng ký, khoản thu và phiếu được kiểm tra tại Cashier.</p>
-          {chat?.payment_confirmed&&<p className="text-muted-foreground">Chat có dấu xác nhận cũ; dấu này không phải bằng chứng thanh toán.</p>}
-          {registrationError?<p role="alert">Không tải được đăng ký. Chưa thể đối chiếu thanh toán; tải lại để kiểm tra.</p>
-            :registrations===null?<p role="status">Đang tải đăng ký…</p>
-            :registrations.length===0?<p>Không có đăng ký hiện hành đọc được trong tour này. Kiểm tra lịch sử trước khi tạo đăng ký mới.</p>
+          <p>{t('bookingDesk.safety')}</p>
+          {chat?.payment_confirmed&&<p className="text-muted-foreground">{t('bookingDesk.legacy')}</p>}
+          <div ref={entriesRef} id="booking-entries" tabIndex={-1} className="space-y-2 focus-visible:ring-1 focus-visible:ring-primary">
+          {registrationError?<p role="alert">{t('bookingDesk.failed')}</p>
+            :registrations===null?<p role="status">{t('bookingDesk.loading')}</p>
+            :registrations.length===0?<p>{t('bookingDesk.empty')}</p>
             :<ul className="space-y-2">{registrations.map(reg=><li key={reg.id} className="flex flex-wrap items-center gap-2">
-              <span className="break-all">{reg.reference_code} · {reg.status}</span>
-              {isReceptionist&&['pending','confirmed'].includes(reg.status)&&<Link className="text-primary underline" to={bookingCashierUrl(club.id,tournament.id,reg.id)}>Mở Cashier · {reg.reference_code}</Link>}
+              <span className="break-all">{reg.reference_code} · {['pending','confirmed','rejected','cancelled'].includes(reg.status)?t('bookingDesk.'+reg.status):reg.status}</span>
+              {isReceptionist&&['pending','confirmed'].includes(reg.status)&&<Link className="min-w-0 text-primary underline [overflow-wrap:anywhere]" to={bookingCashierUrl(club.id,tournament.id,reg.id)}>{t('bookingDesk.cashier')}<span className="sr-only"> · {reg.reference_code}</span></Link>}
             </li>)}</ul>}
-          {registrationError&&<Button size="sm" variant="outline" onClick={()=>setRevision(n=>n+1)}>Tải lại đăng ký</Button>}
-          {!isReceptionist&&<Link className="inline-block text-primary underline" to={`/tournament/${tournament.id}`}>Mở tour và đăng ký chuẩn</Link>}
+          {registrationError&&<Button size="sm" variant="outline" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.reloadEntries')}</Button>}
+          {!isReceptionist&&<Link className="inline-block text-primary underline" to={`/tournament/${tournament.id}`}>{t('bookingDesk.tournament')}</Link>}
+          </div>
         </div>
-        {chatActionError&&<div role="alert" className="text-sm space-y-2"><p>{chatActionError}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>Kiểm tra trạng thái chat</Button></div>}
+        {chatActionError&&<div role="alert" className="text-sm space-y-2"><p>{t(chatActionError)}</p><Button variant="outline" size="sm" onClick={()=>setRevision(n=>n+1)}>{t('bookingDesk.check')}</Button></div>}
         {chat?.archived_at && (
           <div className="mt-2 flex items-center justify-between gap-2 text-xs bg-muted/40 border border-dashed rounded-md px-2 py-1.5">
             <span className="text-muted-foreground">{t("bookingChat.archivedNote")}</span>
@@ -564,9 +583,21 @@ const ScopedBookingChat = () => {
             )}
           </div>
         )}
+        {isReceptionist && chat?.status !== "closed" && (
+          <div className="mt-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-auto min-h-11 max-w-full whitespace-normal border-destructive/40 text-destructive hover:bg-destructive/10"
+              onClick={closeConversation} disabled={chatActionPending||!!chatActionError}
+            >
+              <X className="w-4 h-4 mr-1" />{t('bookingDesk.close')}
+            </Button>
+          </div>
+        )}
       </Card>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto [overflow-anchor:none] space-y-2 px-1" onScroll={event=>{
+      <div data-thread-history ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none] space-y-2 px-1" onScroll={event=>{
         const area=event.currentTarget;
         pinned.current=area.scrollHeight-area.scrollTop-area.clientHeight<36;
         if(pinned.current)setNewBelow(false);
@@ -609,19 +640,6 @@ const ScopedBookingChat = () => {
         setNewBelow(false);
       }}>{t("bookingSupport.more")}</Button>}
 
-      {isReceptionist && chat?.status !== "closed" && (
-        <div className="mt-2 space-y-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="border-destructive/40 text-destructive hover:bg-destructive/10"
-            onClick={closeConversation} disabled={chatActionPending||!!chatActionError}
-          >
-            <X className="w-4 h-4 mr-1" />Đóng chat (không hủy đăng ký)
-          </Button>
-        </div>
-      )}
-
       {chat.status !== "closed" && reply.composer}
       {journalError && <p role="alert">{t("bookingRetry.storage")}</p>}
       {pending && !sending && !uploading && (
@@ -635,8 +653,8 @@ const ScopedBookingChat = () => {
           </div>
         </div>
       )}
-      {messageError&&<p role="alert" className="text-sm mt-2">{messageError}</p>}
-      <div className="flex gap-2 mt-2">
+      {messageError&&<p role="alert" className="text-sm mt-2">{t(messageError)}</p>}
+      <div className="flex shrink-0 items-center gap-2 py-2">
         <input
           ref={fileRef}
           type="file"
@@ -646,17 +664,17 @@ const ScopedBookingChat = () => {
         />
         <Button
           variant="outline"
-          size="icon"
+          size="icon" className="size-11 shrink-0 rounded-full"
           onClick={() => fileRef.current?.click()}
           disabled={!!pending || journalError || uploading || sending || chat?.status === "closed"}
-          title={t("bookingChat.photoTip")}
+          aria-label={t("bookingChat.photoTip")} title={t("bookingChat.photoTip")}
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
-        <Input maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
+        <Input className="h-11 min-w-0 rounded-full text-base" maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
           disabled={locked || chat?.status === "closed" || sending ||uploading} />
-        <Button aria-label="Gửi tin nhắn" onClick={send} disabled={locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>
+        <Button className="size-11 shrink-0 rounded-full p-0" aria-label={t('bookingDesk.send')} onClick={send} disabled={locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>
           <Send className="w-4 h-4" />
         </Button>
       </div>
