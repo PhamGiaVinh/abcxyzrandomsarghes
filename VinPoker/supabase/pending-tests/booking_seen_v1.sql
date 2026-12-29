@@ -35,8 +35,8 @@ DO $$ DECLARE tab text; BEGIN
  END LOOP;
 END $$;
 CREATE POLICY booking_scope ON booking_chats FOR SELECT TO authenticated USING (player_id=auth.uid() OR auth.uid()=u(11));
-\ir ../pending-migrations/20270129004838_chat_inbox_summary_v1.sql
-\ir ../pending-migrations/20270129004839_booking_seen_v1.sql
+\ir ../pending-migrations/20270129004841_chat_inbox_summary_v1.sql
+\ir ../pending-migrations/20270129004842_booking_seen_v1.sql
 INSERT INTO chat_messages SELECT u(100+i),u(51),u(61),'text','guest',now() FROM generate_series(1,61) i;
 INSERT INTO chat_messages VALUES (u(200),u(51),u(11),'text','club',now()),(u(201),u(52),u(62),'text','other',now());
 UPDATE booking_chats SET club_last_read_at=now()+interval '1 day';
@@ -84,8 +84,8 @@ DO $$ BEGIN
  IF chat_inbox_summary_v2(false)->'threads'<>'[]' THEN RAISE EXCEPTION 'guest read'; END IF;
 END $$;
 RESET ROLE;
-\ir ../pending-migrations/ROLLBACK_20270129004839_booking_seen_v1.sql
+\ir ../pending-migrations/ROLLBACK_20270129004842_booking_seen_v1.sql
 DO $$ BEGIN
- IF (SELECT count(*) FROM private.booking_seen_v1_retained_4839)<>4 OR (SELECT count(*) FROM chat_messages)<>63
+ IF (SELECT count(*) FROM private.booking_seen_v1_retained_4842)<>4 OR (SELECT count(*) FROM chat_messages)<>63
  OR (SELECT count(*) FROM private.booking_event_v1)<>1 THEN RAISE EXCEPTION 'rollback'; END IF;
 END $$;

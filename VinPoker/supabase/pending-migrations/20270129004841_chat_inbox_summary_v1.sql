@@ -3,7 +3,7 @@ BEGIN;
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '15s';
 DO $$ BEGIN
-  IF EXISTS (SELECT FROM supabase_migrations.schema_migrations WHERE version='20270129004838')
+  IF EXISTS (SELECT FROM supabase_migrations.schema_migrations WHERE version='20270129004841')
     OR to_regprocedure('public.chat_inbox_summary_v1(boolean)') IS NOT NULL
     OR EXISTS (
       SELECT FROM unnest(ARRAY['direct_chats','direct_messages','chat_group_members','chat_groups',

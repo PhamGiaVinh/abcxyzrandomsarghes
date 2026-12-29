@@ -1,9 +1,9 @@
--- Depends on 4833 and 4838. A shared club timestamp cannot identify individual readers.
+-- Depends on 4833 and 4841. A shared club timestamp cannot identify individual readers.
 BEGIN;
 SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='15s';
 DO $$ BEGIN
- IF EXISTS(SELECT FROM supabase_migrations.schema_migrations WHERE version='20270129004839')
+ IF EXISTS(SELECT FROM supabase_migrations.schema_migrations WHERE version='20270129004842')
  OR to_regclass('private.booking_seen_v1') IS NOT NULL
  OR to_regprocedure('public.booking_support_queue_v1(uuid)') IS NULL
  OR to_regprocedure('public.chat_inbox_summary_v1(boolean)') IS NULL
