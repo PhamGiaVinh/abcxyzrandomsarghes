@@ -1,3 +1,4 @@
+import { MetricValue } from "@/components/ui/MetricValue";
 import type React from "react";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Coins, ReceiptText, TrendingUp, Wallet } from "lucide-react";
@@ -121,7 +122,7 @@ function BigCard({
         <Icon className="w-3.5 h-3.5 text-primary" />
         {label}
       </div>
-      <div className={`mt-1 text-xl font-display font-black tabular-nums ${tone}`}>{value}</div>
+      <div className={`mt-1 text-xl break-words font-display font-bold tabular-nums ${tone}`}><MetricValue value={value} /></div>
     </Card>
   );
 }

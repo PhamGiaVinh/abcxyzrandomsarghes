@@ -13,7 +13,7 @@
 
 .tv-broadcast {
   --tv-brand-label-size: 1cqmin;
-  --tv-gold: #cfad65;
+  --tv-gold: #e6c084;
   --tv-line: #b99a5266;
   position: relative;
   isolation: isolate;
@@ -23,7 +23,7 @@
   width: 100%;
   height: 100cqh;
   padding: 0 2cqw;
-  background: radial-gradient(ellipse at 50% 40%, #143b1b, #071e0c 80%);
+  background: radial-gradient(ellipse at 50% 40%, #640a16, #21070a 80%);
   color: #faf6df;
   font-family: 'Barlow Condensed', 'Arial Narrow', Arial, sans-serif;
   font-variant-numeric: tabular-nums;
@@ -145,8 +145,17 @@
   aspect-ratio: 1;
   border: .55cqmin solid var(--tv-gold);
   border-radius: 50%;
-  background: radial-gradient(circle, #123719 0%, #08250f 75%);
-  box-shadow: inset 0 0 0 .5cqmin #08250f, inset 0 0 0 .65cqmin #b99a5266;
+  background: radial-gradient(circle, #46080f 0%, #1d0609 75%);
+  box-shadow: inset 0 0 0 .5cqmin #1d0609, inset 0 0 0 .65cqmin #b99a5266;
+}
+
+.tv-broadcast-dial::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: auto 32% -4%;
+  aspect-ratio: 3;
+  background: url("../../assets/lotus-crest.webp") center / contain no-repeat;
 }
 
 .tv-broadcast-ticks {
@@ -242,8 +251,8 @@
 .tv-broadcast-payouts li span {
   min-width: 4.5cqmin;
   padding: .5cqh .7cqw;
-  background: #cfad65;
-  color: #08250f;
+  background: #e6c084;
+  color: #1d0609;
   font-size: 2cqmin;
   font-weight: 800;
 }

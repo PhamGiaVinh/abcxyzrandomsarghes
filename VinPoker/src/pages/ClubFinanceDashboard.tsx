@@ -1,3 +1,4 @@
+import { MetricValue } from "@/components/ui/MetricValue";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
@@ -34,14 +35,14 @@ const todayISO = () => financeBusinessToday();
 const rangeStartISO = (days: number) => financeBusinessToday(new Date(Date.now()-(days-1)*86400000));
 const monthStartISO = () => todayISO().slice(0,7)+'-01';
 
-const REV_COLORS = { staking: "#00ff88", payout: "#1D9E75", rake: "#97C459", fnb: "#A06BE0" };
+const REV_COLORS = { staking: "#58d6ac", payout: "#7aaeff", rake: "#e6c084", fnb: "#e98974" };
 
 const tooltipStyle = {
-  background: "#16191c",
-  border: "1px solid #2a2f36",
+  background: "hsl(var(--popover))",
+  border: "1px solid hsl(var(--border))",
   borderRadius: 8,
   fontSize: 12,
-  color: "#e6e8eb",
+  color: "hsl(var(--popover-foreground))",
 } as const;
 
 const ClubFinanceDashboard = () => {
@@ -145,7 +146,7 @@ const ClubFinanceDashboard = () => {
 
   return (
     <div className="min-w-0 space-y-5 font-sans">
-      <div className="flex items-start justify-between gap-3">
+      <div className="vb-masthead vb-work flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Tài chính CLB</h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Theo dõi khoản đã ghi nhận. Lương tạm tính được tách riêng.</p>
@@ -207,12 +208,12 @@ const ClubFinanceDashboard = () => {
           {/* KPI row */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             <Kpi icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu ghi nhận" value={formatVND(summary.revenue.total)} hint="Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính." accent="text-primary" />
-            <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-[#f0997b]" />
+            <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
             <Kpi icon={<TrendingUp className="w-3.5 h-3.5" />} label="Còn lại sau chi phí" value={formatVND(summary.net)} hint={summary.revenue.total > 0
               ? `biên ${formatPct(margin(summary.net, summary.revenue.total))} · theo số đã ghi nhận`
               : "Chưa xác định biên · doanh thu bằng hoặc dưới 0"} accent="text-primary" highlight />
             <Kpi icon={<Clock className="w-3.5 h-3.5" />} label="Lương ghi nhận chưa trả" value={formatVND(summary.unpaidTotal)} hint="các kỳ trong báo cáo" accent="text-warning" />
-            <Kpi icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Đã đối soát" value={formatVND(summary.reconciledTotal)} hint="hoàn tất" accent="text-[#378ADD]" />
+            <Kpi icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Đã đối soát" value={formatVND(summary.reconciledTotal)} hint="hoàn tất" accent="text-success" />
           </div>
 
           {/* Net formula note */}
@@ -311,7 +312,7 @@ const ClubFinanceDashboard = () => {
                 <Line
                   label="Chênh lệch"
                   value={`${summary.revenue.rakeVariance >= 0 ? "+" : ""}${formatVND(summary.revenue.rakeVariance)}`}
-                  tone={summary.revenue.rakeVariance < 0 ? "#f0997b" : "#00ff88"}
+                  tone={summary.revenue.rakeVariance < 0 ? "hsl(var(--destructive))" : "hsl(var(--success))"}
                 />
               </div>
               {/* STAKING */}
@@ -331,9 +332,9 @@ const ClubFinanceDashboard = () => {
                     <Coins className="w-3.5 h-3.5" style={{ color: REV_COLORS.fnb }} /> F&amp;B (Đồ ăn / thức uống)
                   </div>
                   <Line label="Doanh thu (sau hoàn)" value={formatVND(summary.revenue.fnb)} strong />
-                  <Line label="Giá vốn (COGS)" value={formatVND(summary.cost.fnbCogs)} tone="#f0997b" />
+                  <Line label="Giá vốn (COGS)" value={formatVND(summary.cost.fnbCogs)} tone="hsl(var(--destructive))" />
                   {summary.cost.compCogs !== 0 && (
-                    <Line label="Giá vốn COMP (miễn phí)" value={formatVND(summary.cost.compCogs)} tone="#f0997b" />
+                    <Line label="Giá vốn COMP (miễn phí)" value={formatVND(summary.cost.compCogs)} tone="hsl(var(--destructive))" />
                   )}
                   <div className="h-px bg-border/50 my-1" />
                   <Line label="Doanh thu trừ COGS bán hàng" value={formatVND(summary.revenue.fnb - summary.cost.fnbCogs)} strong tone={REV_COLORS.fnb} />
@@ -353,12 +354,12 @@ const ClubFinanceDashboard = () => {
               <div className="h-[220px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={summary.trend} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#2a2f36" vertical={false} />
-                    <XAxis dataKey="key" tick={{ fontSize: 11, fill: "#8b9099" }} tickLine={false} axisLine={{ stroke: "#2a2f36" }} />
-                    <YAxis tickFormatter={(v) => formatVndShort(Number(v))} tick={{ fontSize: 11, fill: "#8b9099" }} tickLine={false} axisLine={false} width={48} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <XAxis dataKey="key" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={{ stroke: "hsl(var(--border))" }} />
+                    <YAxis tickFormatter={(v) => formatVndShort(Number(v))} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={48} />
                     <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => formatVND(Number(v))} />
-                    <Area type="monotone" dataKey="revenue" name="Doanh thu" stroke="#00ff88" fill="rgba(0,255,136,0.14)" strokeWidth={2} />
-                    <Area type="monotone" dataKey="cost" name="Chi phí đã ghi nhận" stroke="#f0997b" fill="rgba(240,153,123,0.10)" strokeWidth={2} />
+                    <Area type="monotone" dataKey="revenue" name="Doanh thu" stroke="hsl(var(--success))" fill="hsl(var(--success) / .12)" strokeWidth={2} />
+                    <Area type="monotone" dataKey="cost" name="Chi phí đã ghi nhận" stroke="hsl(var(--destructive))" fill="hsl(var(--destructive) / .10)" strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -395,9 +396,9 @@ const ClubFinanceDashboard = () => {
               <div className="h-[200px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={agingData} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#2a2f36" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#8b9099" }} tickLine={false} axisLine={{ stroke: "#2a2f36" }} />
-                    <YAxis tickFormatter={(v) => formatVndShort(Number(v))} tick={{ fontSize: 11, fill: "#8b9099" }} tickLine={false} axisLine={false} width={48} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={{ stroke: "hsl(var(--border))" }} />
+                    <YAxis tickFormatter={(v) => formatVndShort(Number(v))} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={48} />
                     <Tooltip contentStyle={tooltipStyle} formatter={(v: number) => formatVND(Number(v))} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
                     <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                       {agingData.map((a, i) => <Cell key={i} fill={a.tone} />)}
@@ -424,7 +425,7 @@ const ClubFinanceDashboard = () => {
                     return (
                       <div key={c.clubId}>
                         <div className="flex justify-between text-[11px] mb-1"><span className="truncate">{c.name}</span><span>{formatVND(c.cost)}</span></div>
-                        <div className="h-2 rounded bg-muted overflow-hidden"><div className="h-2 rounded" style={{ width: `${(Math.abs(c.cost) / costBarScale) * 100}%`, background: "#f0997b" }} /></div>
+                        <div className="h-2 rounded bg-muted overflow-hidden"><div className="h-2 rounded" style={{ width: `${(Math.abs(c.cost) / costBarScale) * 100}%`, background: "hsl(var(--destructive))" }} /></div>
                       </div>
                     );
                   })}
@@ -452,7 +453,7 @@ const ClubFinanceDashboard = () => {
                       <TableRow key={c.clubId} className={isAdmin ? "cursor-pointer" : ""} onClick={() => isAdmin && setClubFilter(c.clubId)}>
                         <TableCell className="text-sm font-medium">{c.name}</TableCell>
                         <TableCell className="text-right text-xs text-primary">{formatVND(c.revenue)}</TableCell>
-                        <TableCell className="text-right text-xs text-[#f0997b]">{formatVND(c.cost)}</TableCell>
+                        <TableCell className="text-right text-xs text-destructive">{formatVND(c.cost)}</TableCell>
                         <TableCell className="text-right text-xs font-bold">{formatVND(c.net)}</TableCell>
                       </TableRow>
                     ))}
@@ -461,7 +462,7 @@ const ClubFinanceDashboard = () => {
                     <TableRow>
                       <TableCell className="font-bold">TỔNG</TableCell>
                       <TableCell className="text-right text-primary">{formatVND(summary.revenue.total)}</TableCell>
-                      <TableCell className="text-right text-[#f0997b]">{formatVND(summary.perClub.reduce((total,club)=>total+club.cost,0))}</TableCell>
+                      <TableCell className="text-right text-destructive">{formatVND(summary.perClub.reduce((total,club)=>total+club.cost,0))}</TableCell>
                       <TableCell className="text-right font-bold">{formatVND(summary.net)}</TableCell>
                     </TableRow>
                   </TableFooter>
@@ -515,9 +516,9 @@ function Kpi({ icon, label, value, hint, accent, highlight }: {
 }) {
   return (
     <Card className={`min-w-0 p-3 sm:p-4 ${highlight ? "col-span-2 md:col-span-1 border-primary/30 bg-primary/5" : "border-border/70 bg-card"}`}>
-      <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">{icon}{label}</div>
-      <div className={`break-words text-xl font-semibold tabular-nums tracking-tight mt-2 ${accent ?? "text-foreground"}`}>{value}</div>
-      {hint && <div className="text-[10px] text-muted-foreground mt-0.5">{hint}</div>}
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon}{label}</div>
+      <div className={`break-words text-xl font-semibold tabular-nums tracking-tight mt-2 ${accent ?? "text-foreground"}`}><MetricValue value={value} /></div>
+      {hint && <div className="text-xs text-muted-foreground mt-1">{hint}</div>}
     </Card>
   );
 }

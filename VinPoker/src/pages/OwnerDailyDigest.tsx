@@ -126,15 +126,15 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-5 sm:px-5 lg:px-8 lg:py-8">
       {!clubsLoading && !clubsError && (clubs.length > 1 || (clubs.length === 1 && !selectedClub)) && (
-        <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#07100c] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <label htmlFor="daily-digest-club" className="flex items-center gap-2 text-sm font-semibold text-[#d7e3dc]">
+        <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-white/10 bg-[#191215] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <label htmlFor="daily-digest-club" className="flex items-center gap-2 text-sm font-semibold text-[#fff2dc]">
             <Building2 className="h-4 w-4 text-emerald-300" aria-hidden="true" /> CLB đang xem
           </label>
           <select
             id="daily-digest-club"
             value={selectedClub?.id ?? ""}
             onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); next.set("club", event.target.value); return next; }, { replace: true })}
-            className="min-h-11 min-w-64 rounded-xl border border-emerald-300/20 bg-[#0b1711] px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+            className="min-h-11 min-w-64 rounded-xl border border-[#e6c084]/40 bg-[#24171b] px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e6c084]"
           >
             {!selectedClub && <option value="" disabled>Chọn CLB để xem báo cáo</option>}
             {clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}
@@ -143,7 +143,7 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
       )}
 
       {clubsLoading ? (
-        <div className="h-80 animate-pulse rounded-3xl border border-white/7 bg-[#07100c]" aria-label="Đang tải danh sách CLB" />
+        <div className="h-80 animate-pulse rounded-3xl border border-white/7 bg-[#191215]" aria-label="Đang tải danh sách CLB" />
       ) : clubsError ? (
         <PageMessage title="Không tải được CLB" body="Phiên đăng nhập vẫn được giữ nguyên. Hãy thử tải lại trang sau ít phút." />
       ) : requestedClubId !== null && !selectedClub ? (
@@ -178,7 +178,7 @@ function PageMessage({ title, body }: { title: string; body: string }) {
     <section role="status" className="flex min-h-80 flex-col items-center justify-center rounded-3xl border border-amber-300/20 bg-amber-300/8 px-5 text-center">
       <ShieldCheck className="h-8 w-8 text-amber-200" aria-hidden="true" />
       <h1 className="mt-4 text-xl font-semibold text-white">{title}</h1>
-      <p className="mt-2 max-w-xl text-sm leading-6 text-[#b9c8c0]">{body}</p>
+      <p className="mt-2 max-w-xl text-sm leading-6 text-[#dacabc]">{body}</p>
     </section>
   );
 }

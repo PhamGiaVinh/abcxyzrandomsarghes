@@ -1,3 +1,4 @@
+import { MetricValue } from "@/components/ui/MetricValue";
 import "@/components/tracker/lotus/lotusViewer.css";
 import '@/components/tracker/lotus/lotusPreview.css';
 import { useEffect, useMemo, useState } from "react";
@@ -268,86 +269,57 @@ const Tournaments = () => {
   const selectFromMore = MORE_VIEWS.includes(view);
 
   return (
-    <div data-lotus-schedule={FEATURES.spectatorLotusTable && view === "livetracker" || undefined} className="space-y-8">
-      {/* Hero Section */}
-      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-background px-5 py-6 md:px-8 md:py-8">
-        {/* Decorative glow effects */}
-        <div className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-primary/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-16 w-80 h-80 rounded-full bg-primary/10 blur-[120px]" />
-
-        {/* Content */}
-        <div className="relative z-10">
-          {/* Compact title row (badge + title merged) */}
-          <div className="flex items-center gap-2 mb-1.5">
-            <Trophy className="w-4 h-4 text-primary shrink-0" />
-            <h1 className="font-display text-xl md:text-3xl tracking-[0.03em] text-primary leading-tight drop-shadow-[0_0_18px_hsl(var(--primary)/0.3)]">
-              {tr("tournamentsPage.title")}
-            </h1>
-          </div>
-
-          {/* Subtitle */}
-          <p className="text-xs md:text-sm text-muted-foreground leading-relaxed max-w-2xl mb-4">
+    <div data-lotus-schedule={FEATURES.spectatorLotusTable && view === "livetracker" || undefined} className="space-y-5">
+      <div className="vb-schedule">
+        <div className="vb-masthead">
+          <h1>{tr("tournamentsPage.title")}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
             {tr("tournamentsPage.subtitle")}
           </p>
-
-          {/* View selector — 3 primary tabs + "Khác" dropdown */}
-          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto rounded-2xl bg-card/40 border border-border/30 p-1.5 backdrop-blur-sm">
-            {PRIMARY_VIEWS.map((v) => (
-              <button
-                key={v}
-                onClick={() => { setView(v); setPage(1); }}
-                className={cn(
-                  "px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-wider uppercase rounded-full transition-all inline-flex items-center justify-center gap-1 sm:gap-1.5 leading-tight text-center",
-                  view === v
-                    ? v === "livetracker"
-                      ? "bg-success/20 text-success shadow-[0_0_12px_rgba(16,185,129,0.25)]"
-                      : "gradient-neon text-primary-foreground shadow-neon"
-                    : "text-muted-foreground hover:text-foreground hover:bg-card/70"
-                )}
-              >
-                {viewIcon(v)}
-                <span className="truncate">{viewLabel(v)}</span>
-              </button>
-            ))}
-            <Link
-              to="/documents"
-              className="px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-wider uppercase rounded-full transition-all inline-flex items-center justify-center gap-1 sm:gap-1.5 leading-tight text-center text-muted-foreground hover:text-foreground hover:bg-card/70"
+        </div>
+        <div className="vb-views">
+          {PRIMARY_VIEWS.map((v) => (
+            <button
+              key={v}
+              aria-pressed={view === v}
+              onClick={() => { setView(v); setPage(1); }}
+              className={view === v ? "vb-selected" : "hover:bg-card/70"}
             >
-              <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-              <span className="truncate">{tr("nav.documents")}</span>
-            </Link>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  className={cn(
-                    "px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold tracking-wider uppercase rounded-full transition-all inline-flex items-center justify-center gap-1 sm:gap-1.5 leading-tight",
-                    selectFromMore
-                      ? view === "livestream"
-                        ? "bg-[#ff1900]/15 text-[#ff5b3f] shadow-[0_0_12px_rgba(255,25,0,0.25)]"
-                        : "gradient-neon text-primary-foreground shadow-neon"
-                      : "text-muted-foreground hover:text-foreground hover:bg-card/70"
-                  )}
+              {viewIcon(v)}
+              <span className="truncate">{viewLabel(v)}</span>
+            </button>
+          ))}
+          <Link
+            to="/documents"
+            className="hover:bg-card/70"
+          >
+            <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <span className="truncate">{tr("nav.documents")}</span>
+          </Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                className={selectFromMore ? "vb-selected" : "hover:bg-card/70"}
+              >
+                {selectFromMore
+                  ? <><span className="inline-flex shrink-0">{viewIcon(view)}</span><span className="truncate">{viewLabel(view)}</span></>
+                  : tr("tournamentsPage.more")}
+                <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-44">
+              {MORE_VIEWS.map((v) => (
+                <DropdownMenuItem
+                  key={v}
+                  onClick={() => { setView(v); setPage(1); }}
+                  className={cn("gap-2 cursor-pointer text-xs font-bold tracking-wider uppercase", view === v && "text-primary")}
                 >
-                  {selectFromMore
-                    ? <><span className="inline-flex shrink-0">{viewIcon(view)}</span><span className="truncate">{viewLabel(view)}</span></>
-                    : tr("tournamentsPage.more")}
-                  <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="min-w-44">
-                {MORE_VIEWS.map((v) => (
-                  <DropdownMenuItem
-                    key={v}
-                    onClick={() => { setView(v); setPage(1); }}
-                    className={cn("gap-2 cursor-pointer text-xs font-bold tracking-wider uppercase", view === v && "text-primary")}
-                  >
-                    <span className="inline-flex w-4 justify-center shrink-0">{viewIcon(v)}</span>
-                    {viewLabel(v)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
+                  <span className="inline-flex w-4 justify-center shrink-0">{viewIcon(v)}</span>
+                  {viewLabel(v)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -360,9 +332,9 @@ const Tournaments = () => {
       ) : view === "packages" ? (
         <PackagesSection />
       ) : (
-      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[256px_minmax(0,1fr)] gap-5">
         <aside className="space-y-5">
-          <Card className="p-6 bg-gradient-to-br from-card/60 to-card/40 border border-border/40 backdrop-blur-sm">
+          <Card className="p-4 border-border/70 lg:p-5">
             <Collapsible open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
               <CollapsibleTrigger asChild>
                 <button
@@ -435,28 +407,10 @@ const Tournaments = () => {
               </CollapsibleContent>
             </Collapsible>
           </Card>
-
-          {/* VIP Card (sidebar small) */}
-          <Card className="relative overflow-hidden border border-primary/20 p-0 bg-gradient-to-br from-card/60 to-card/40">
-            <div className="absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-transparent pointer-events-none" />
-            <div className="aspect-[4/3] bg-gradient-to-br from-secondary/50 to-background/50 flex items-center justify-center overflow-hidden">
-              {banner?.image_url ? (
-                <img src={banner.image_url} alt={banner.title} className="w-full h-full object-cover" />
-              ) : (
-                <Trophy className="w-16 h-16 text-primary/60" />
-              )}
-            </div>
-            {(banner?.title || banner?.subtitle) && (
-              <div className="relative p-3">
-                {banner?.title && <div className="font-display font-bold">{banner.title}</div>}
-                {banner?.subtitle && <div className="text-xs text-primary mt-0.5">{banner.subtitle}</div>}
-              </div>
-            )}
-          </Card>
         </aside>
 
         {/* Right column: VIP HERO Banner + Tournament Table */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4">
           {/* Big rotating Banner Carousel */}
           {banner && (
             <Card className="relative overflow-hidden border border-primary/20 p-0 shadow-neon">
@@ -512,7 +466,7 @@ const Tournaments = () => {
           )}
 
           {view === "daily" && (
-            <div className="relative w-full lg:max-w-md">
+            <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
               <Input
                 value={searchQuery}
@@ -623,7 +577,7 @@ const Tournaments = () => {
             );
           })()
           : view === "series" ? (
-            <Card className="border border-border/40 bg-gradient-to-br from-card/60 to-card/40 overflow-hidden p-0 backdrop-blur-sm">
+            <Card className="border-border/70 overflow-hidden p-0">
               {loading ? (
                 <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : series.length === 0 ? (
@@ -657,19 +611,19 @@ const Tournaments = () => {
               )}
             </Card>
           ) : (
-            <Card className="border border-border/40 bg-gradient-to-br from-card/60 to-card/40 overflow-hidden p-0 backdrop-blur-sm">
+            <Card className="border-border/70 overflow-hidden p-0">
               {loading ? (
                 <div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
               ) : (
                 <>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="vb-tournaments w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-[11px] uppercase tracking-wider text-primary font-bold">
                           <th className="text-left px-5 py-3.5">{tr("tournamentsPage.tournamentName")}</th>
                           <th className="text-left px-3 py-3.5 hidden sm:table-cell">{tr("tournamentsPage.dateTime")}</th>
                           <th className="text-left px-3 py-3.5">{tr("tournamentsPage.buyIn")}</th>
-                          <th className="text-left px-3 py-3.5 hidden md:table-cell">{tr("tournamentsPage.players")}</th>
+                          <th className="text-left px-3 py-3.5 hidden sm:table-cell">{tr("tournamentsPage.players")}</th>
                           <th className="text-right px-5 py-3.5">{tr("tournamentsPage.action")}</th>
                         </tr>
                       </thead>
@@ -689,9 +643,9 @@ const Tournaments = () => {
                             <tr key={t.id} className="border-b border-border/60 hover:bg-muted/20 transition-colors align-top">
                               <td className="text-left px-5 py-4">
                                 <div className="flex items-start gap-3">
-                                  <span className={cn("mt-2 w-2 h-2 shrink-0 shadow-sm rounded-full", isLive ? "bg-primary animate-pulse" : "bg-primary")} />
+                                  <span className={cn("mt-2 w-2 h-2 shrink-0 shadow-sm rounded-full", isLive ? "bg-success" : "bg-muted-foreground/50")} />
                                   <div className="min-w-0">
-                                    <Link to={`/tournament/${t.id}`} className="hover:text-primary transition-colors font-serif font-extrabold">
+                                    <Link to={`/tournament/${t.id}`} className="hover:text-primary transition-colors font-semibold text-base">
                                       {t.name}
                                     </Link>
                                     <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
@@ -699,19 +653,19 @@ const Tournaments = () => {
                                     </div>
                                     {/* Mobile-only: show date, blind info, live state and players (hidden on sm+) */}
                                     <div className="sm:hidden mt-1 space-y-0.5">
-                                      <div className="text-[10px] text-muted-foreground">
+                                      <div className="text-xs text-muted-foreground">
                                         {formatShortDate(t.start_time)}, {formatTime(t.start_time)}
                                       </div>
-                                      <div className="text-[10px] text-muted-foreground">
+                                      <div className="text-xs text-muted-foreground">
                                         {tr("tournamentsPage.blindInfo", { minutes: mpl, level: closeLv })}
                                       </div>
                                       {isLive && (
-                                        <div className="text-[10px] text-primary font-bold">
+                                        <div className="text-xs text-success font-semibold">
                                           {tr("tournamentsPage.live")} · Lv {lvl} · {endsIn}
                                         </div>
                                       )}
-                                      <div className="text-[10px]">
-                                        <span className="text-primary font-bold">{t.current_players}</span>
+                                      <div className="text-xs">
+                                        <span className="text-primary font-bold"><MetricValue value={t.current_players} /></span>
                                         <span className="text-muted-foreground"> {tr("tournamentsPage.entries")}</span>
                                       </div>
                                     </div>
@@ -724,33 +678,29 @@ const Tournaments = () => {
                                   {tr("tournamentsPage.blindInfo", { minutes: mpl, level: closeLv })}
                                 </div>
                                 {isLive && (
-                                  <div className="text-[10px] text-primary mt-0.5 font-bold">
+                                  <div className="text-xs text-success mt-0.5 font-semibold">
                                     {tr("tournamentsPage.live")} · Lv {lvl} · {endsIn}
                                   </div>
                                 )}
                               </td>
                               <td className="text-left px-3 py-4 font-display font-bold whitespace-nowrap"><FomoPrice tournament={t} compact formatter={formatBuyInShort} /></td>
-                              <td className="text-left px-3 py-4 hidden md:table-cell">
-                                <span className="text-primary font-bold">{t.current_players}</span>
+                              <td className="text-left px-3 py-4 hidden sm:table-cell">
+                                <span className="text-primary font-bold"><MetricValue value={t.current_players} /></span>
                                 <span className="text-muted-foreground text-xs"> {tr("tournamentsPage.entries")}</span>
                               </td>
                               <td className="px-5 py-4 text-right">
                                 <div className="flex items-center justify-end gap-1.5">
                                   {isLive && (
-                                    <Link to={`/live/${t.id}`}>
-                                      <Button
-                                        size="sm"
-                                        className="bg-success/15 text-success border border-success/40 hover:bg-success/25 font-bold tracking-wider rounded-full px-3 h-8"
-                                        variant="ghost"
-                                      >
-                                        <Eye className="w-3.5 h-3.5 mr-1" /> <span className="hidden sm:inline">Live</span>
-                                      </Button>
-                                    </Link>
+                                    <Button asChild size="sm" variant="ghost" className="bg-success/15 text-success border border-success/40 hover:bg-success/25 font-semibold rounded-lg px-3 h-10">
+                                      <Link to={`/live/${t.id}`} aria-label={tr("tournamentsPage.live")}>
+                                        <Eye className="w-3.5 h-3.5" /> <span className="hidden lg:inline">Live</span>
+                                      </Link>
+                                    </Button>
                                   )}
                                   <Button
                                     size="sm"
                                     onClick={() => user ? setRegisterFor({ id: t.id, name: t.name }) : nav("/auth")}
-                                    className="bg-primary/15 text-primary border border-primary/40 hover:bg-primary/25 font-bold tracking-wider rounded-full px-4 h-8"
+                                    className="gradient-gold text-primary-foreground rounded-lg px-3 min-h-10 font-semibold"
                                     variant="ghost"
                                   >
                                     {tr("tournamentsPage.register")}
@@ -862,7 +812,7 @@ const LiveTrackerSection = () => {
   const STATUS_CLS: Record<string, string> = {
     registering: "bg-warning/15 text-warning border-warning/30",
     drawing: "bg-[hsl(var(--ds-active)_/_0.15)] text-[hsl(var(--ds-active))] border-[hsl(var(--ds-active)_/_0.3)]",
-    live: "bg-success/15 text-success border-success/30 animate-pulse",
+    live: "bg-success/15 text-success border-success/30",
     break: "bg-warning/15 text-warning border-warning/30",
     final_table: "bg-[hsl(var(--ds-preassign)_/_0.15)] text-[hsl(var(--ds-preassign))] border-[hsl(var(--ds-preassign)_/_0.3)]",
   };
@@ -912,7 +862,7 @@ const LiveTrackerSection = () => {
               <div className="hidden sm:flex items-center gap-4 text-xs">
                 {t.players_remaining != null && (
                   <div className="text-center">
-                    <div className="text-success font-bold text-base">{t.players_remaining}</div>
+                    <div className="text-success font-bold text-base"><MetricValue value={t.players_remaining} /></div>
                     <div className="text-muted-foreground text-[10px]">Players</div>
                   </div>
                 )}
@@ -950,7 +900,7 @@ const LiveTrackerSection = () => {
           <div className="sm:hidden mt-3 grid grid-cols-4 gap-2 text-xs text-center">
             {t.players_remaining != null && (
               <div className="rounded-md bg-muted/30 px-2 py-1.5">
-                <div className="text-success font-bold">{t.players_remaining}</div>
+                <div className="text-success font-bold"><MetricValue value={t.players_remaining} /></div>
                 <div className="text-muted-foreground text-[9px]">Players</div>
               </div>
             )}
