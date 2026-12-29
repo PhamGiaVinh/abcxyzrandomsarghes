@@ -2961,3 +2961,24 @@ and vp-ai-00-tGiE81/{cashier,player-credit,owner-sale,owner-cancellation}.png.
   catalog and collision checks, separate move paths (break and queued moves),
   multi-day qualification, device UAT and explicit release approval. This run
   used isolated components and RPCs, not the full hosted cashier shell.
+
+
+### Paid guest across table breaks and deferred moves (431891c05)
+
+Same archive and pending Floor fix as above. Node 24.15.0 with 192 MiB
+old space, PostgreSQL 17, loopback PostgREST and synthetic browser fixtures.
+Run tests/assistant/run-local.mjs --staff-food-http. Local output in
+D:/wt/vp-ai-deno-cache/vp-followup-150/seat-followup-20261229140024.log
+and vp-ai-00-iKZ0Sj under that directory. Earlier invalid blind and pot
+fixtures and the interrupted 64 MiB run do not count as passes.
+
+- Three rollback branches from the same paid entry at seat 4 passed.
+  Immediate table break, queued transfer and queued break all invalidate
+  the old ticket once and add one history row. Player and linked chat RPCs
+  agree with the authenticated cashier picker. A different chat is denied.
+- In both queued cases the old seat stays current until the destination
+  hand ends. Replaying the finish preserves both blind settlements, the
+  guest's 20,000 chips and the active total of 60,000. Breaks close source.
+- These follow-ups exercise SQL roles and RPCs, without external messaging.
+  Multi-day qualification, live catalog checks, independent review, device
+  UAT and approval for critical changes remain open.
