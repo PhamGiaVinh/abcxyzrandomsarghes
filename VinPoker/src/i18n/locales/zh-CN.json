@@ -1986,6 +1986,8 @@
     "unavailable": "人员已停用"
   },
   "bookingSupport": {
+    "find": "客户、赛事或负责人",
+    "noMatch": "此列表中没有匹配项。",
     "claimTaken": "其他同事已接手此请求。",
     "assignedToMe": "我负责的",
     "more": "新消息",

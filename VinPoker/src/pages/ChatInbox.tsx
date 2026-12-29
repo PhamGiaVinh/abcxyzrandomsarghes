@@ -220,7 +220,8 @@ const ScopedChatInbox = () => {
   const archived = filtered.filter((c) => !!c.archived_at);
   const open = active.filter((c) => c.status !== "closed");
   const closed = active.filter((c) => c.status === "closed");
-  const title = (isClubAdmin || isAdmin) ? t("chatInbox.titleAdmin") : t("chatInbox.titleUser");
+  const inSupportQueue = tab === 'bookings' && showQueue;
+  const title = inSupportQueue ? t("bookingSupport.title") : (isClubAdmin || isAdmin) ? t("chatInbox.titleAdmin") : t("chatInbox.titleUser");
   const canUnarchive = isClubAdmin || isAdmin;
 
   const unarchive = async (chatId: string) => {
@@ -262,7 +263,7 @@ const ScopedChatInbox = () => {
           <h1 className="font-display text-2xl font-semibold text-[#fff2d9]">{title}</h1>
         </div>
         <div className="text-xs text-[#f5d394]">
-          {tab === 'work' ? t("clubTasks.title") : FEATURES.chatInboxSummary ? spaces && <>
+          {inSupportQueue ? null : tab === 'work' ? t("clubTasks.title") : FEATURES.chatInboxSummary ? spaces && <>
             {hasWork && <span className="block">{t("inboxSpaces.scope")}</span>}
             {t("inboxSummary.totals", { count, conversations })}
           </>

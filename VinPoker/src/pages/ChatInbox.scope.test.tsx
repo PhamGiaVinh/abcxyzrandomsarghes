@@ -250,9 +250,12 @@ it('separates the service queue, my bookings and existing reception conversation
     fireEvent.click(screen.getByText('Open booking tab'));
     await screen.findByText('Lotus');
     await screen.findByText('bookingSupport.empty');
+    expect(screen.getByRole('heading',{level:1})).toHaveTextContent('bookingSupport.title');
+    expect(screen.queryByText('chatInbox.bookingsCount')).toBeNull();
     const bookingLinks=()=>mounted.container.querySelectorAll('a[href^="/chat/"]');
     expect(bookingLinks()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.myBookings'}));
+    expect(screen.getByRole('heading',{level:1})).toHaveTextContent('chatInbox.titleUser');
     expect(bookingLinks()).toHaveLength(1);
     expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a');
     fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.reception'}));
