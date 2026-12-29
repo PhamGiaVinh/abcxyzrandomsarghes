@@ -1,4 +1,5 @@
 {
+  "inboxSummary": {"groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
   "workChat": {
     "title": "Messages",
     "notice": "Club announcements",
@@ -1519,7 +1520,7 @@
     "archived": "Archived",
     "noMessages": "No messages yet",
     "photo": "📷 Photo",
-    "searchUsers": "Search users by display name to start a chat...",
+    "searchUsers": "Find people by name",
     "searching": "Searching...",
     "searchFail": "Search results could not be loaded. Please try again.",
     "noResultsFor": "No one matches \"{{q}}\"",

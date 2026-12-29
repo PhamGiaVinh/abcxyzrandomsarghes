@@ -1,4 +1,5 @@
 {
+  "inboxSummary": {"groups":"Nhóm","totals":"{{count}} tin chưa đọc · {{conversations}} cuộc trò chuyện","attachment":"Tệp đính kèm"},
   "workChat": {
     "title": "Tin nhắn",
     "notice": "Thông báo CLB",
@@ -1497,7 +1498,7 @@
     "titleUser": "Tin nhắn của tôi",
     "bookingsCount": "{{n}} booking",
     "tabDM": "Tin nhắn riêng",
-    "tabBookings": "Booking",
+    "tabBookings": "Đặt chỗ",
     "searchBookings": "Tìm theo tên giải, CLB hoặc người chơi…",
     "retry": "Thử lại",
     "loadFail": "Không tải được hộp thư",
@@ -1519,7 +1520,7 @@
     "archived": "Đã lưu trữ",
     "noMessages": "Chưa có tin nhắn nào",
     "photo": "📷 Ảnh",
-    "searchUsers": "Tìm người dùng theo tên hiển thị để bắt đầu trò chuyện...",
+    "searchUsers": "Tìm người theo tên",
     "searching": "Đang tìm...",
     "searchFail": "Không tải được kết quả tìm kiếm. Hãy thử lại.",
     "noResultsFor": "Không tìm thấy ai khớp \"{{q}}\"",
