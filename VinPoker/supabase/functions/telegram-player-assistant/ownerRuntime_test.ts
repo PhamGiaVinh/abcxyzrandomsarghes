@@ -635,3 +635,15 @@ Deno.test("owner dispatch identifies missing samples in the protected message", 
   if (!sends[0]?.includes("Đã đo 1/2 phiếu · Thiếu mẫu thủ công: 1") ||
     sends[0].includes("Thiếu thời gian xử lý và sửa lại")) throw Error("missing evidence notice");
 });
+
+Deno.test("morning complaint count requires consistent waiting and assigned subsets", async () => {
+  for (const pending of [1, 2, -1, 0.5]) {
+    const {runtime, sends, enable} = fixture("ok", {
+      waiting:1,assigned:1,queue:{backlog:2,complaints:1,waitingComplaints:pending,unclassified:1},
+    });
+    enable();
+    await runtime.dispatch();
+    const expected = pending === 1 ? "Khiếu nại còn mở lúc 06:00 · 1 · Chờ nhận 1 · Chưa phân loại 1" : "Chưa đủ dữ liệu phân loại phiếu còn mở";
+    if (!sends[0]?.includes(expected)) throw Error("complaints");
+  }
+});

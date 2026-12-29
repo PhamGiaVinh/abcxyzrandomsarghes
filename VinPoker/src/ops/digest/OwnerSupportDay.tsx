@@ -325,6 +325,7 @@ const schema = z.object({
   quality: qualitySchema.optional(),
   standaloneCases: intakeSchema.optional(),
   staffRequestRoots: z.record(ids.element, ids.element).optional(),
+  openCategories: z.unknown().optional(),
   staffReopen7: z.unknown().optional(),
   followups: z.record(ids.element,ids.element).optional(),
   shiftActivity: shiftActivity.optional(),
@@ -568,6 +569,7 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
                   <li key={ticket}>Phiếu {ticket} · Gốc {root}</li>)}
               </ul>
             </details> : <p>Chưa có dữ liệu yêu cầu gốc của phiếu nhân viên.</p>}
+            <OpenCategories value={report.openCategories} waiting={report.sources.waiting} assigned={report.sources.assigned} />
             {report.staffReopen7 === undefined
               ? <p>Mở lại trong 7 ngày · Bản báo cáo này chưa có dữ liệu</p>
               : <StaffReopenWindow value={report.staffReopen7} />}
@@ -819,4 +821,33 @@ function DailySchedule({ club }: { club: string }) {
       </button>
     </div>
   );
+}
+
+const classification = z.record(ids.element, z.object({
+  kind: z.enum(["support", "complaint"]),
+  event: z.string().regex(/^[1-9]\d*$/),
+}).nullable());
+
+function OpenCategories({ value, waiting, assigned }: { value: unknown; waiting: string[]; assigned: string[] }) {
+  const parsed = classification.safeParse(value);
+  const missing = <p>Chưa đủ dữ liệu phân loại phiếu còn mở</p>;
+  if (!parsed.success) return missing;
+  const entries = Object.entries(parsed.data);
+  const open = new Set([...waiting, ...assigned]);
+  const events = entries.flatMap(([, item]) => item ? [item.event] : []);
+  if (entries.length !== open.size || entries.some(([id]) => !open.has(id)) ||
+      events.length !== new Set(events).size) return missing;
+  const pending = new Set(waiting);
+  const complaints = entries.filter(([, item]) => item?.kind === "complaint");
+  return <details>
+    <summary className="cursor-pointer py-2">
+      Khiếu nại còn mở lúc 06:00 · {complaints.length} · Chờ nhận {complaints.filter(([id]) => pending.has(id)).length} · Chưa phân loại {open.size - events.length}
+    </summary>
+    <p className="text-sm">Chỉ đếm khiếu nại đã xác định. Số chưa phân loại tính trên tất cả phiếu còn mở.</p>
+    <ul className="max-h-40 overflow-auto break-all text-xs">
+      {entries.map(([id, item]) => <li key={id}>Phiếu {id} · {item
+        ? (item.kind === "complaint" ? "Khiếu nại" : "Hỗ trợ") + " · Sự kiện " + item.event
+        : "Chưa phân loại"}</li>)}
+    </ul>
+  </details>;
 }

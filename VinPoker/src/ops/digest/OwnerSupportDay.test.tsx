@@ -802,3 +802,18 @@ it.each(["duplicate","orphan","overlap","self","reuse"])("withholds incoherent r
   await screen.findByText("Mở lại trong 7 ngày · Chưa xác minh được dữ liệu");
   expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
 });
+
+it("shows complaint sources only for open cases at cutoff", async () => {
+  rpc.mockResolvedValueOnce({data:{...data,openCategories:{[id]:{kind:"complaint",event:"201"}}}});
+  render(panel());
+  load();
+  await screen.findByText("Khiếu nại còn mở lúc 06:00 · 1 · Chờ nhận 1 · Chưa phân loại 0");
+  expect(screen.getByText("Phiếu "+id+" · Khiếu nại · Sự kiện 201")).toBeTruthy();
+});
+it.each([undefined,{}, {[id]:{kind:"complaint",event:201}}])("keeps incomplete classification separate from zero (%j)", async openCategories => {
+  rpc.mockResolvedValueOnce({data:{...data,openCategories}});
+  render(panel());
+  load();
+  await screen.findByText("Chưa đủ dữ liệu phân loại phiếu còn mở");
+  expect(screen.getByText("1 giờ 1 phút")).toBeTruthy();
+});

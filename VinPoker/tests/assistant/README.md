@@ -2205,3 +2205,18 @@ Evidence under D:/wt/vp-ai-deno-cache:
   No real user, production, device UAT or new acceptance ID.
 - Eight stopped PG fixtures compressed in place. Identical before and
   after SHA-256 indexes in vp-ntfs-263061c3547945ab82df0db62cf9609a.
+
+### VP-AI-07 | Open complaints at cutoff | parent 435f1ab63
+Revision is the commit introducing 20270129000146. Local evidence under
+D:/wt/vp-ai-deno-cache. Lookup VP-AI-07 returned no reusable live result.
+- PG17 --customer-activity vp-ai-00-QKczfv used the assignment race and
+  synthetic timestamps. Verified exclusion at exactly 06:00, one waiting
+  complaint, unknown vs missing, no IDs in queue counts, changed classification
+  on revision and preservation of version one. No historical backfill.
+- --migration-chain vp-ai-00-BX1w7l passed through 146 on the isolated
+  fixture with simulated cron and existing exclusions. No production apply.
+- Four new UI tests and one Telegram test initially failed. OwnerSupportDay
+  102/102, ownerRuntime 32/32 passed after implementation. Fixed optional
+  props from schema inference and passed scoped owner tsc. Chromium mock RPC
+  owner-ui.local.cjs vp-owner-MUMUgb verified drilldown at 390/820/1440.
+  No real delivery, device UAT, production or additional acceptance ID.

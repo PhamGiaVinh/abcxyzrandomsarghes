@@ -131,6 +131,7 @@ export function createOwnerRuntime(
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
         " · Đã đóng: " + count(job.closed),
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
+        ...complaintLines(job.queue, job.waiting, job.assigned),
         ...reopenLines(job.queue),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
@@ -531,6 +532,19 @@ export function resolutionLine(
     " · Chưa giải quyết: " + share(unresolved) +
     " · Chưa trả lời: " + share(sent - decisions) +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
+}
+
+function complaintLines(queue: Record<string, number | null> | undefined, waiting: number, assigned: number): string[] {
+  const missing = ["Chưa đủ dữ liệu phân loại phiếu còn mở"];
+  if (!queue) return missing;
+  const { complaints, waitingComplaints, unclassified, backlog } = queue;
+  const valid = (n: number | null): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (!valid(complaints) || !valid(waitingComplaints) || !valid(unclassified) ||
+    !valid(waiting) || !valid(assigned) || !valid(backlog) || waiting + assigned !== backlog ||
+    waitingComplaints > waiting || waitingComplaints > complaints ||
+    complaints - waitingComplaints > assigned || unclassified + complaints > backlog) return missing;
+  return ["Khiếu nại còn mở lúc 06:00 · " + complaints + " · Chờ nhận " + waitingComplaints + " · Chưa phân loại " + unclassified];
 }
 
 function reopenLines(queue: Record<string, number | null> | undefined): string[] {
