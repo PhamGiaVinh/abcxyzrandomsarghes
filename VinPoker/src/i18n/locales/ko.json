@@ -1918,6 +1918,25 @@
     "next": "다음"
   },
   "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"참가자","unknown":"확인되지 않음"},
+  "financeFilters": {
+    "checking": "클럽 권한 확인 중…",
+    "denied": "클럽 권한을 확인할 수 없습니다. 페이지를 새로고침하세요.",
+    "intro": "기록된 금액과 예상 급여를 구분해 표시합니다.",
+    "admin": "관리자",
+    "owner": "클럽 소유자",
+    "filters": "보고서 필터",
+    "club": "클럽",
+    "all": "모든 클럽",
+    "refresh": "새로고침",
+    "export": "Excel 내보내기",
+    "days": "{{n}}일",
+    "month": "이번 달",
+    "edit": "날짜 변경",
+    "from": "시작일",
+    "to": "종료일",
+    "invalid": "두 날짜를 모두 선택하세요. 시작일은 종료일과 같거나 이전이어야 합니다.",
+    "retry": "다시 시도"
+  },
   "financeRead": {
     "forbidden": "이 클럽의 재무 보고서를 볼 권한이 없습니다.",
     "missingBackend": "서버에 필요한 보고서 버전이 없습니다. 수치를 확인할 수 없습니다.",

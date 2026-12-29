@@ -1,13 +1,14 @@
+import i18n from '@/i18n';
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),export:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
+const f=vi.hoisted(()=>({read:vi.fn(),reload:vi.fn(),error:null as string|null,export:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({isAdmin:f.admin,isClubAdmin:false,isClubOwner:true,rolesLoading:f.rolesLoading})}));
-vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn()};}}));
+vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:f.error,clubs:[],summary:f.summary,reload:f.reload};}}));
 vi.mock('@/lib/exportExcel',()=>({exportToExcel:(...args:unknown[])=>f.export(...args)}));
 vi.mock('recharts',()=>({ResponsiveContainer:()=>null,AreaChart:()=>null,Area:()=>null,XAxis:()=>null,YAxis:()=>null,CartesianGrid:()=>null,Tooltip:()=>null,PieChart:()=>null,Pie:()=>null,Cell:()=>null,BarChart:()=>null,Bar:()=>null}));
 import ClubFinanceDashboard from './ClubFinanceDashboard';
-beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
+beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.error=null;f.reload.mockClear();f.read.mockReset();f.export.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubFinanceDashboard/></MemoryRouter>);
 it('explains provisional tournament fees beside the revenue total',()=>{
@@ -124,4 +125,34 @@ it('opens the exact club and business date linked from the owner digest',()=>{
  expect(f.read).toHaveBeenLastCalledWith({from:'2026-10-12',to:'2026-10-12',clubFilter:'club-test'});
  fireEvent.click(screen.getByRole('button',{name:'7 ngày'}));
  expect(f.read).toHaveBeenLastCalledWith({from:'2026-10-26',to:'2026-11-01',clubFilter:'club-test'});
+});
+
+it('offers a safe recovery after load failure and hides technical detail and placeholders',()=>{
+ f.error='PRIVATE SQL DETAIL';
+ const {container}=mount();
+ expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('financeRead.unavailable'));
+ expect(container.textContent).not.toContain('PRIVATE SQL DETAIL');
+ expect(container.querySelector('.animate-pulse')).toBeNull();
+ expect(screen.getByRole('button',{name:'Xuất Excel'})).toBeDisabled();
+ fireEvent.click(within(screen.getByRole('alert')).getByRole('button'));
+ expect(f.reload).toHaveBeenCalledTimes(1);
+});
+it('opens the date fields on invalid dates and shows a correction instead of retrying the same range',()=>{
+ f.error='FINANCE_SUMMARY_INVALID: calendar range';
+ mount();
+ expect(screen.getByRole('alert')).toHaveTextContent('Ngày bắt đầu');
+ expect(screen.getByLabelText('Từ ngày').closest('details')).toHaveAttribute('open');
+ expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
+});
+it.each(['vi','en','ja','ko','th','zh-CN'])('localizes the report controls and date shortcuts in %s',async language=>{
+ try {
+  await i18n.changeLanguage(language);
+  mount();
+  const t=i18n.getFixedT(language);
+  for(const key of ['filters','export','edit','days','from','to'])expect(i18n.getResource(language,'translation','financeFilters.'+key)).toBeTruthy();
+  expect(screen.getByRole('region',{name:t('financeFilters.filters')})).toBeVisible();
+  expect(screen.getByRole('button',{name:t('financeFilters.export')})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:t('financeFilters.days',{n:7})}));
+  expect(f.read).toHaveBeenLastCalledWith({clubFilter:'all',from:'2026-10-26',to:'2026-11-01'});
+ } finally {cleanup();await i18n.changeLanguage('vi');}
 });

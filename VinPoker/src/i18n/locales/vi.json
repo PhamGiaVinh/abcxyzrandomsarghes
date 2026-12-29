@@ -2150,6 +2150,25 @@
     "next": "Trang sau"
   },
   "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lần đầu","reentries":"Mua lại","uniquePlayers":"Người chơi","unknown":"Chưa xác minh được lượt mua"},
+  "financeFilters": {
+    "checking": "Đang xác minh quyền CLB…",
+    "denied": "Chưa xác minh được quyền CLB. Vui lòng tải lại trang.",
+    "intro": "Theo dõi khoản đã ghi nhận. Lương tạm tính được tách riêng.",
+    "admin": "Quản trị",
+    "owner": "Chủ CLB",
+    "filters": "Bộ lọc báo cáo",
+    "club": "Câu lạc bộ",
+    "all": "Tất cả các CLB",
+    "refresh": "Làm mới",
+    "export": "Xuất Excel",
+    "days": "{{n}} ngày",
+    "month": "Tháng này",
+    "edit": "Đổi ngày",
+    "from": "Từ ngày",
+    "to": "Đến ngày",
+    "invalid": "Chọn đủ hai ngày. Ngày bắt đầu phải trước hoặc trùng ngày kết thúc.",
+    "retry": "Thử lại"
+  },
   "financeRead": {
     "missingEventStart": "Có giải đã phát sinh tiền nhưng thiếu ngày bắt đầu. Hãy xác minh ngày tổ chức của giải để xác định kỳ báo cáo.",
     "forbidden": "Bạn chưa có quyền xem báo cáo tài chính của CLB này.",

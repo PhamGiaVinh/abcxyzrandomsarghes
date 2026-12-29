@@ -1922,6 +1922,25 @@
     "next": "次へ"
   },
   "flightKpi": {"title":"フライト別参加数","scope":"支払確認済み、返金を除く","flight":"選択中のフライト","event":"イベント全体","buys":"合計","firstEntries":"初回","reentries":"リエントリー","uniquePlayers":"参加者数","unknown":"未確認"},
+  "financeFilters": {
+    "checking": "クラブの権限を確認中…",
+    "denied": "権限を確認できません。ページを再読み込みしてください。",
+    "intro": "計上済みの金額と給与見込み額を分けて表示します。",
+    "admin": "管理者",
+    "owner": "クラブオーナー",
+    "filters": "レポートの絞り込み",
+    "club": "クラブ",
+    "all": "すべてのクラブ",
+    "refresh": "更新",
+    "export": "Excel に出力",
+    "days": "{{n}}日間",
+    "month": "今月",
+    "edit": "日付を変更",
+    "from": "開始日",
+    "to": "終了日",
+    "invalid": "両方の日付を選択してください。開始日は終了日以前にしてください。",
+    "retry": "再試行"
+  },
   "financeRead": {
     "forbidden": "このクラブの財務レポートを閲覧する権限がありません。",
     "missingBackend": "サーバーに必要なレポートのバージョンがありません。数値を確認できません。",

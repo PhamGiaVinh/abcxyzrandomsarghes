@@ -2150,6 +2150,25 @@
     "next": "Next"
   },
   "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified"},
+  "financeFilters": {
+    "checking": "Checking club access…",
+    "denied": "Could not verify club access. Reload the page.",
+    "intro": "Recorded amounts are shown separately from estimated pay.",
+    "admin": "Admin",
+    "owner": "Club owner",
+    "filters": "Report filters",
+    "club": "Club",
+    "all": "All clubs",
+    "refresh": "Refresh",
+    "export": "Export to Excel",
+    "days": "{{n}} days",
+    "month": "This month",
+    "edit": "Edit dates",
+    "from": "From",
+    "to": "To",
+    "invalid": "Select both dates. The start date must be on or before the end date.",
+    "retry": "Try again"
+  },
   "financeRead": {
     "missingEventStart": "A tournament with financial activity has no start date. Verify its event date to determine the reporting period.",
     "forbidden": "You do not have permission to view this club's financial report.",
