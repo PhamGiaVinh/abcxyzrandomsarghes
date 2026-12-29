@@ -1027,6 +1027,15 @@
       "noReleaseId": "无法获取 release_request_id"
     }
   },
+  "opsMenu": {
+    "play": "牌桌运营",
+    "service": "俱乐部服务",
+    "management": "管理与报告",
+    "hands": "实时跟踪 · 牌局历史",
+    "daily": "日报",
+    "cashier": "收银台",
+    "accounting": "会计与工资单"
+  },
   "layout": {
     "logoAlt": "VBacker 标志",
     "inbox": "收件箱",

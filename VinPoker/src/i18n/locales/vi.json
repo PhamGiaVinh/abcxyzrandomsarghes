@@ -1153,6 +1153,15 @@
       "noReleaseId": "Không lấy được release_request_id"
     }
   },
+  "opsMenu": {
+    "play": "Điều hành bàn",
+    "service": "Dịch vụ CLB",
+    "management": "Quản lý và báo cáo",
+    "hands": "Theo dõi trực tiếp · Kho hand",
+    "daily": "Báo cáo ngày",
+    "cashier": "Thu ngân",
+    "accounting": "Kế toán · Bảng lương"
+  },
   "layout": {
     "logoAlt": "Logo VBacker",
     "inbox": "Hộp thư",

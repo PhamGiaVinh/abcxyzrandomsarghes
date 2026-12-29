@@ -80,7 +80,7 @@ describe('Layout unread availability',()=>{
 
 describe('Operations menu',()=>{
  it.each([
-   ['dealer-control','Dealer Swing'],['cashier','Cashier'],['tracker','Tracker'],['accountant','Kế toán · Bảng lương'],
+   ['dealer-control','Dealer Swing'],['cashier','opsMenu.cashier'],['tracker','Tracker'],['accountant','opsMenu.accounting'],
  ])('only shows the granted %s destination',async(id,title)=>{
    h.user={id:'test-actor'};
    modules.clear();
@@ -88,8 +88,40 @@ describe('Operations menu',()=>{
    render(<MemoryRouter><Layout/></MemoryRouter>);
    const trigger=screen.getByText('layout.operationsShort').closest('button')!;
    fireEvent.keyDown(trigger,{key:'Enter'});
-   expect(await screen.findByRole('menuitem',{name:title})).toBeVisible();
+   const item=await screen.findByRole('menuitem',{name:title});
+   expect(item).toBeVisible();
+   expect(item).toHaveAttribute("href",id==="dealer-control"?"/dealer-swing":"/"+id);
    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
    modules.clear();
  });
+});
+
+describe("Operations destinations", () => {
+  beforeEach(() => { h.user={id:"actor"}; modules.clear(); });
+  it("opens Series when that is the only granted destination", async () => {
+    modules.add("series");
+    render(<MemoryRouter><Layout/></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole("button",{name:"layout.operations"}),{key:"Enter"});
+    expect(await screen.findByRole("menuitem")).toHaveAttribute("href","/club/admin/series-intelligence");
+  });
+  it("highlights the single Tracker entry for hand history and hides empty sections", async () => {
+    modules.add("tracker");
+    modules.add("floor");
+    render(<MemoryRouter initialEntries={["/tracker/history?t=test"]}><Layout/></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole("button",{name:"layout.operations"}),{key:"Enter"});
+    expect(await screen.findByRole("menuitem",{name:"Tracker"})).toHaveAttribute("aria-current","page");
+    expect(screen.getAllByRole("menuitem")).toHaveLength(2);
+    expect(screen.getAllByRole("group")).toHaveLength(1);
+    expect(screen.getByRole("menuitem",{name:"Floor"})).toHaveAttribute("href","/floor");
+  });
+  it("removes the menu immediately if the last capability is lost", async () => {
+    modules.add("cashier");
+    const r=render(<MemoryRouter><Layout/></MemoryRouter>);
+    fireEvent.keyDown(screen.getByRole("button",{name:"layout.operations"}),{key:"Enter"});
+    await screen.findByRole("menuitem");
+    modules.clear();
+    r.rerender(<MemoryRouter><Layout/></MemoryRouter>);
+    expect(screen.queryByRole("menuitem")).toBeNull();
+    expect(screen.queryByRole("button",{name:"layout.operations"})).toBeNull();
+  });
 });

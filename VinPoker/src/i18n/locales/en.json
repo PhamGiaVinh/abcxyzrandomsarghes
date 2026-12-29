@@ -1153,6 +1153,15 @@
       "noReleaseId": "Could not get release_request_id"
     }
   },
+  "opsMenu": {
+    "play": "Table operations",
+    "service": "Club services",
+    "management": "Management and reports",
+    "hands": "Live tracking · Hand history",
+    "daily": "Daily report",
+    "cashier": "Cashier",
+    "accounting": "Accounting · Payroll"
+  },
   "layout": {
     "logoAlt": "VBacker logo",
     "inbox": "Inbox",

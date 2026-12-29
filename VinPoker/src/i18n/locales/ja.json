@@ -1012,6 +1012,15 @@
       "noReleaseId": "release_request_idを取得できませんでした"
     }
   },
+  "opsMenu": {
+    "play": "テーブル運営",
+    "service": "クラブサービス",
+    "management": "管理とレポート",
+    "hands": "ライブ記録・ハンド履歴",
+    "daily": "日次レポート",
+    "cashier": "レジ",
+    "accounting": "経理・給与"
+  },
   "layout": {
     "logoAlt": "VBackerのロゴ",
     "inbox": "受信箱",

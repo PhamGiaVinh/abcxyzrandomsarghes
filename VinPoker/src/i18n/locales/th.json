@@ -1012,6 +1012,15 @@
       "noReleaseId": "ไม่สามารถดึง release_request_id ได้"
     }
   },
+  "opsMenu": {
+    "play": "จัดการโต๊ะ",
+    "service": "บริการของคลับ",
+    "management": "การจัดการและรายงาน",
+    "hands": "ติดตามสด · ประวัติแฮนด์",
+    "daily": "รายงานประจำวัน",
+    "cashier": "แคชเชียร์",
+    "accounting": "บัญชี · เงินเดือน"
+  },
   "layout": {
     "logoAlt": "โลโก้ VBacker",
     "inbox": "กล่องข้อความ",
