@@ -275,3 +275,34 @@ it('removes revoked recipients as soon as the queue responds even with pending h
  expect(screen.queryByRole('combobox')).toBeNull();
  expect(screen.queryByRole('button',{name:'bookingSupport.transfer'})).toBeNull();
 });
+
+it.each(['complete','denied','repeated'])('checks intermediate support pages after a burst (%s)',async mode=>{
+ const normal=rpc.getMockImplementation()!;
+ const all=Array.from({length:174},(_,i)=>({id:club.slice(0,-3)+String(i+1).padStart(3,'0'),
+   guest:true,kind:'text',body:'Customer '+i,created_at:'2026-12-21T12:00:00Z'}));
+ let count=53;
+ rpc.mockImplementation(async(name,args)=>{
+   if(name!=='booking_support_thread_v1')return normal(name,args);
+   if(args.p_before&&mode==='denied')return {error:{code:'42501'}};
+   const end=args.p_before&&mode!=='repeated'?all.findIndex(m=>m.id===args.p_before):count;
+   return {data:all.slice(0,end).slice(-60)};
+ });
+ render(<BookingSupport actor={club}/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ fireEvent.click(await screen.findByText('Lan'));
+ const first=await screen.findByText('Customer 0');
+ const area=first.closest('[data-find-id]')!.parentElement!;
+ Object.defineProperties(area,{scrollHeight:{value:2000},clientHeight:{value:300}});
+ area.scrollTop=130;fireEvent.scroll(area);
+ count=all.length;await pollQueue();
+ if(mode==='complete'){
+   expect(Array.from(area.querySelectorAll('[data-find-id]'),el=>el.getAttribute('data-find-id'))).toEqual(all.map(m=>m.id));
+   expect(area.scrollTop).toBe(130);
+   expect(screen.getByRole('button',{name:/bookingSupport.more/})).toBeVisible();
+ }else{
+   expect(screen.queryByText('Customer 173')).toBeNull();
+   expect(screen.queryByText('Customer 0')).toBeNull();
+   expect(screen.getByRole('alert')).toBeVisible();
+ }
+ expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+});

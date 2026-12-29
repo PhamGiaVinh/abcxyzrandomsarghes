@@ -1,3 +1,4 @@
+import {bookingWindow,checkBookingPage,compareBookingRows} from '@/lib/bookingHistory';
 import { isQuiet } from "@/lib/threadSound";
 import { ThreadSound } from "@/components/groups/ThreadSound";
 import { FEATURES } from "@/lib/featureFlags";
@@ -158,7 +159,8 @@ const ScopedBookingChat = () => {
     }
   };
 
-  const loadMessages = async (chatId: string, signal: AbortSignal, before?: Message) => {
+  const lastPage=useRef<Message>();
+  const readMessages = async (chatId: string, signal: AbortSignal, before?: Message) => {
     const source = supabase.from("chat_messages").select("*").eq("chat_id",chatId);
     if (before) {
       const { created_at: time, id } = before;
@@ -167,15 +169,20 @@ const ScopedBookingChat = () => {
     const {data: msgs,error} = personalBookingReads
       ? await source.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(61).abortSignal(signal)
       : await source.order("created_at",{ascending:true});
-    if(!mounted.current || signal.aborted)return;
-    if(error||!Array.isArray(msgs)||msgs.some(m=>m.chat_id!==chatId))throw new Error('chat_messages_unavailable');
+    if(signal.aborted||error||!Array.isArray(msgs)||msgs.some(m=>m.chat_id!==chatId))throw new Error('chat_messages_unavailable');
+    return msgs;
+  };
+  const loadMessages = async (chatId:string,signal:AbortSignal,before?:Message)=>{
+    const msgs=await readMessages(chatId,signal,before);
+    if(!mounted.current||signal.aborted)return;
     if (personalBookingReads) {
-      const older = msgs.slice(0,60).reverse();
+      const older = checkBookingPage(msgs.slice(0,60).reverse(),before);
+      if(!before)lastPage.current=older.at(-1);
       if (before && scrollRef.current) anchor.current = scrollRef.current.scrollHeight-scrollRef.current.scrollTop;
       setMore(msgs.length>60);
       setMessages(current=>{
         const ids=new Set(older.map(m=>m.id));
-        return [...older,...current.filter(m=>m.chat_id===chatId && !ids.has(m.id))];
+        return [...older,...current.filter(m=>m.chat_id===chatId && !ids.has(m.id))].sort(compareBookingRows);
       });
     } else setMessages(msgs);
     const ids = Array.from(new Set(msgs.map(m => m.sender_id).filter(Boolean)));
@@ -233,13 +240,50 @@ const ScopedBookingChat = () => {
   };
 
   useEffect(() => {
-    if (!chat?.id) return;
+    if (!chat?.id||setupError||(personalBookingReads&&loading)) return;
+    const chatId=chat.id;
+    let alive=true,pending:AbortController|undefined;
+    const recover=async()=>{
+      if(!personalBookingReads||!alive||document.hidden||!navigator.onLine)return;
+      pending?.abort();
+      const controller=new AbortController();
+      pending=controller;
+      const deadline=window.setTimeout(()=>controller.abort(),15000);
+      const current=()=>alive&&pending===controller&&!controller.signal.aborted;
+      try{
+        const previous=lastPage.current;
+        const batch=await bookingWindow<Message>(previous,async before=>{
+          const msgs=await readMessages(chatId,controller.signal,before);
+          return {rows:msgs.slice(0,60).reverse(),more:msgs.length>60};
+        },current);
+        if(!batch||!current())return;
+        const {rows}=batch;
+        if(previous&&!rows.some(row=>row.id===previous.id))throw new Error('booking_missing_history');
+        if(!previous)setMore(batch.more);
+        lastPage.current=rows.at(-1);
+        setMessages(existing=>{
+          const ids=new Set(existing.map(m=>m.id));
+          const incoming=rows.filter(m=>!ids.has(m.id));
+          return incoming.length?[...existing,...incoming].sort(compareBookingRows):existing;
+        });
+      }catch{
+        if(alive&&pending===controller){
+          setMessages([]);lastPage.current=undefined;
+          setSetupError(t('bookingSupport.unavailable'));
+        }
+      }finally{
+        clearTimeout(deadline);
+        if(controller===pending)pending=undefined;
+      }
+    };
+    window.addEventListener('online',recover);
+    document.addEventListener('visibilitychange',recover);
     const ch = supabase.channel(`chat-${chat.id}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages", filter: `chat_id=eq.${chat.id}` },
         (payload) => {
-          if(!mounted.current||payload.new.chat_id!==chat.id)return;
+          if(!alive||!mounted.current||payload.new.chat_id!==chat.id)return;
           const message=payload.new as Message;
-          setMessages(prev => prev.some(row=>row.id===message.id)?prev:[...prev,message]);
+          setMessages(prev => prev.some(row=>row.id===message.id)?prev:[...prev,message].sort(compareBookingRows));
           // Play sound + mark read for messages from the other party
           if (payload.new.sender_id !== user?.id) {
             if (user && !isQuiet({ actor: user.id, space: "booking", id: chat.id })) playNotifySound();
@@ -248,14 +292,19 @@ const ScopedBookingChat = () => {
         })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "booking_chats", filter: `id=eq.${chat.id}` },
         (payload) => {
-          if(mounted.current&&payload.new.id===chat.id&&payload.new.tournament_id===chat.tournament_id
+          if(alive&&mounted.current&&payload.new.id===chat.id&&payload.new.tournament_id===chat.tournament_id
             &&payload.new.club_id===chat.club_id&&payload.new.player_id===chat.player_id)
             setChat(prev=>prev?{...prev,...payload.new}:prev);
         })
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
+      .subscribe(status=>{if(status==='SUBSCRIBED')void recover()});
+    return () => {
+      alive=false;pending?.abort();
+      window.removeEventListener('online',recover);
+      document.removeEventListener('visibilitychange',recover);
+      supabase.removeChannel(ch);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat?.id]);
+  }, [chat?.id,setupError,loading]);
 
   const loadOlder = async () => {
     if (!chat || !messages[0] || pagingRef.current) return;
@@ -301,7 +350,7 @@ const ScopedBookingChat = () => {
     if (!mounted.current || chatRef.current?.id !== intent.chatId) return;
     settleDirectTextIntent(sessionStorage, intent, "booking");
     setMessages(rows => rows.some(row => row.id === receipt.id) ? rows : [...rows, receipt]
-      .sort((a,b) => Date.parse(a.created_at)-Date.parse(b.created_at) || a.id.localeCompare(b.id)));
+      .sort(compareBookingRows));
     setPending(null);
     setMissing(false);
     if (clearText) setText("");
@@ -517,7 +566,7 @@ const ScopedBookingChat = () => {
         )}
       </Card>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-2 px-1" onScroll={event=>{
+      <div ref={scrollRef} className="flex-1 overflow-y-auto [overflow-anchor:none] space-y-2 px-1" onScroll={event=>{
         const area=event.currentTarget;
         pinned.current=area.scrollHeight-area.scrollTop-area.clientHeight<36;
         if(pinned.current)setNewBelow(false);
