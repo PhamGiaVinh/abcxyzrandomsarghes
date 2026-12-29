@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
   read: vi.fn(), rpc: vi.fn(), sound: vi.fn(), events: new Map<string, () => void>(),
 }));
 vi.mock("@/hooks/useAuth", () => ({useAuth: () => ({user: {id:h.actor}, session:null})}));
-vi.mock("@/lib/featureFlags", () => ({ FEATURES:{chatInboxSummary:true} }));
+vi.mock("@/lib/featureFlags", () => ({ FEATURES:{chatInboxSummary:true,chatThreadSound:true} }));
 vi.mock("@/lib/notifySound", () => ({playNotifySound:h.sound}));
 vi.mock("@/integrations/supabase/client", () => ({supabase:{
   rpc:h.rpc,
@@ -25,6 +25,7 @@ const id = "00000000-0000-4000-8000-000000000002";
 const latest = {sender_id:id,kind:"text",created_at:"2026-12-29T08:00:00Z",content:"quiet"};
 const threads = ["dm","group","booking"].map((space,i)=>({space,id,unread:[501,700,3][i],latest:null}));
 beforeEach(() => {
+  localStorage.clear();h.sound.mockClear();
   h.read.mockReset().mockResolvedValue({data:{actor:h.actor,threads}});
   h.rpc.mockReset().mockReturnValue({abortSignal:h.read});
 });
@@ -67,4 +68,24 @@ it("removes stale content on a failed refresh and recovers on reconnect",async()
   act(()=>{window.dispatchEvent(new Event("online"));});
   await waitFor(()=>expect(hook.result.current.error).toBeNull());
   expect(hook.result.current.spaces?.dm[id].unread).toBe(501);
+});
+
+it("silences only the chosen thread without hiding counters or suppressing a different space",async()=>{
+  localStorage.setItem("vbacker:quiet:v1:"+h.actor+":dm:"+id,"1");
+  const hook=renderHook(()=>useUnreadChats());
+  await waitFor(()=>expect(hook.result.current.count).toBe(1204));
+  async function update(dm:number,group:number){
+    const next=[{...threads[0],unread:dm},{...threads[1],unread:group},threads[2]];
+    h.read.mockResolvedValueOnce({data:{actor:h.actor,threads:next}});
+    await act(()=>hook.result.current.refresh());
+  }
+  await update(502,700);
+  expect(hook.result.current.count).toBe(1205);
+  expect(h.sound).not.toHaveBeenCalled();
+  await update(500,701);
+  await update(500,701);
+  expect(h.sound).toHaveBeenCalledTimes(1);
+  localStorage.clear();
+  await update(501,701);
+  expect(h.sound).toHaveBeenCalledTimes(2);
 });

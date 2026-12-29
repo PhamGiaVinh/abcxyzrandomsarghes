@@ -1,3 +1,5 @@
+import { isQuiet } from "@/lib/threadSound";
+import { ThreadSound } from "@/components/groups/ThreadSound";
 import { FEATURES } from "@/lib/featureFlags";
 import {
   directTextHash, matchDirectTextReceipt, readDirectTextIntent,
@@ -240,7 +242,7 @@ const ScopedBookingChat = () => {
           setMessages(prev => prev.some(row=>row.id===message.id)?prev:[...prev,message]);
           // Play sound + mark read for messages from the other party
           if (payload.new.sender_id !== user?.id) {
-            playNotifySound();
+            if (user && !isQuiet({ actor: user.id, space: "booking", id: chat.id })) playNotifySound();
             if (document.visibilityState === "visible") markRead(chat);
           }
         })
@@ -466,6 +468,7 @@ const ScopedBookingChat = () => {
       <button onClick={() => nav(-1)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2">
         <ArrowLeft className="w-4 h-4" /> {t("bookingChat.back")}
       </button>
+      <div className="ml-auto"><ThreadSound actor={user.id} space="booking" id={chat.id} /></div>
       <ThreadFind key={chat.id} history={scrollRef} paging={{ more, busy: page === "busy", failed: page === "failed", load: loadOlder }} messages={messages}/>
       </div>
 
