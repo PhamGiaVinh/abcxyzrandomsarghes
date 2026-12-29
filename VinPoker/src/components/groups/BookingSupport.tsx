@@ -104,9 +104,10 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   const [history,showHistory]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failed,setFailed]=useState(false);
-  const [changed,setChanged]=useState(false);
+  const [changed,setChanged]=useState<false|true|'claimConflict'>(false);
   const [body,setBody]=useState('');
-  const [target,setTarget]=useState('');
+  const [handoff,setHandoff]=useState<{user:string;staff:string;revision:number}>();
+  const target=handoff?.user??'';
   const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
   const retry=useRef({payload:'',key:''});
   // Memory only. Each queue instance belongs to one actor and one club.
@@ -116,7 +117,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     retry.current={payload:'',key:''};
   },[]);
   const hideQueue=useCallback((cause:unknown)=>{
-    setData(undefined);setMessages([]);setFailed(true);setTarget('');
+    setData(undefined);setMessages([]);setFailed(true);setHandoff(undefined);
     loaded.current=false;anchor.current=null;setOlder(false);
     if(!(cause instanceof TemporarySupportError)){
       drafts.current.clear();
@@ -134,16 +135,19 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
       const active=result.items.find(i=>i.id===selected);
       const writable=new Set(result.items.filter(i=>i.mine&&(i.state==='working'||i.state==='waiting')).map(i=>i.id));
       for(const key of drafts.current.keys())if(!writable.has(key))drafts.current.delete(key);
-      if(selected&&!writable.has(selected)){
-        clearReply();
-        setTarget('');
-      }
+      if(selected&&!writable.has(selected))clearReply();
+      // A manager may transfer a ticket without owning the reply draft.
+      // A new revision or a different staff link requires a fresh choice.
+      setHandoff(choice=>choice&&active&&active.revision===choice.revision&&
+        (active.mine||active.canManage)&&['working','waiting'].includes(active.state)&&
+        active.assignee!==choice.user&&result.agents.some(a=>a.enabled&&a.id===choice.staff&&a.user===choice.user)
+        ?choice:undefined);
       // Remove obsolete controls immediately, even when the thread read stalls.
       if(selected)setData(previous=>{
         const prior=previous?.items.find(i=>i.id===selected);
         if(!prior)return previous;
         return !active||prior.mine!==active.mine||prior.canManage!==active.canManage||
-          prior.state!==active.state?undefined:previous;
+          prior.assignee!==active.assignee||prior.state!==active.state?undefined:{...previous,agents:result.agents};
       });
       const page=active?thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected})):[];
       if(!mounted.current||stamp!==epoch.current)return;
@@ -169,7 +173,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     if(!visible){
       loaded.current=false;
       anchor.current=null;
-      setData(undefined);setMessages([]);setOlder(false);setTarget('');
+      setData(undefined);setMessages([]);setOlder(false);setHandoff(undefined);
       return;
     }
     mounted.current=true;
@@ -196,7 +200,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     drafts.current.delete(chat);
     retry.current=draft?.command??{payload:'',key:''};
     epoch.current++;loaded.current=false;anchor.current=null;pinned.current=true;
-    setUnseen(false);select(chat);setMessages([]);setTarget('');setBody(draft?.body??'');setChanged(false);setOlder(false);
+    setUnseen(false);select(chat);setMessages([]);setHandoff(undefined);setBody(draft?.body??'');setChanged(false);setOlder(false);
   }
   async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
     if(locked.current||(!item&&!agent))return;
@@ -213,9 +217,12 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
         if(rev!==item.revision+1)throw new Error('revision');
         retry.current={payload:'',key:''};
         if(action==='reply'){pinned.current=true;setBody('');setUnseen(false)}
-        setTarget('');
+        setHandoff(undefined);
       }
-    }catch{setChanged(true)}
+    }catch(error){
+      const conflict=action==='claim'&&typeof error==='object'&&error!==null&&'code' in error&&error.code==='40001';
+      setChanged(conflict?'claimConflict':true);
+    }
     finally{
       if(mounted.current&&document.visibilityState==='visible'&&navigator.onLine)await refresh();
       locked.current=false;setBusy(false);
@@ -239,6 +246,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   if(!data)return <p role="status">{t('bookingSupport.loading')}</p>;
   const agentName=(uid:string|null)=>data.agents.find(a=>a.user===uid)?.name;
   const recipients=data.agents.filter(a=>a.enabled&&a.user!==item?.assignee);
+  const taken=changed==='claimConflict'&&item&&!item.mine&&item.assignee&&['working','waiting'].includes(item.state);
   const pending=data.items.filter(i=>i.state!=='resolved'&&i.state!=='closed');
   const filters=['new','working','waiting'] as const;
   const mine=pending.filter(i=>i.mine);
@@ -248,7 +256,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   const button=(action:Action)=><Button disabled={busy} variant={action==='claim'?'default':'outline'}
     onClick={()=>void mutate(action)}>{t('bookingSupport.'+action)}</Button>;
   return <div className="space-y-3" aria-busy={busy}>
-    {changed&&<p role="alert" className="text-sm">{t('bookingSupport.changed')}</p>}
+    {changed&&<p role="alert" className="text-sm">{t(taken?'bookingSupport.claimTaken':'bookingSupport.changed')}</p>}
     {!item?<><div className="flex flex-wrap gap-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-2">
       <Button variant={history||filter?'ghost':'secondary'} aria-pressed={!history&&!filter} onClick={()=>{showHistory(false);setFilter(undefined)}}>{t('bookingSupport.pending')} · {pending.length}</Button>
       {(mine.length>0||filter==='mine')&&<Button variant={!history&&filter==='mine'?'secondary':'ghost'}
@@ -323,7 +331,10 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
           {item.state==='working'?button('wait'):button('resume')}
           {item.state==='resolved'&&button('close')}
           {['working','waiting'].includes(item.state)&&<>{button('resolve')}
-            {recipients.length>0&&<select className="max-w-full rounded-lg border bg-background p-2" aria-label={t('bookingSupport.transfer')} value={target} onChange={e=>setTarget(e.target.value)}>
+            {recipients.length>0&&<select className="max-w-full rounded-lg border bg-background p-2" aria-label={t('bookingSupport.transfer')} value={target} disabled={busy} onChange={e=>{
+                const next=recipients.find(a=>a.user===e.target.value);
+                setHandoff(next?{user:next.user,staff:next.id,revision:item.revision}:undefined);
+              }}>
               <option value="">{t('bookingSupport.transfer')}</option>{recipients.map(a=><option key={a.id} value={a.user}>{a.name}</option>)}
             </select>}{recipients.some(a=>a.user===target)&&button('transfer')}</>}
         </>}
