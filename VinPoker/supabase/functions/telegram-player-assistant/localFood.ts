@@ -208,7 +208,8 @@ if (tripMode) {
   for (let i = 0; i < 3; i++) await send(++seq, button("jb_add:"));
   await send(++seq, button("jb_quote"));
   button("jb_ok:");
-  await say("/bundle register");
+  await say("/bundle");
+  await send(++seq, button("bun_pick:register"));
   const expected = ["Main TEST", "Twin", "Airport TEST", "1,101,080 VND"];
   if (!expected.every((part) => text.includes(part))) {
     throw Error("incomplete bundle preview " + text.slice(0, 320));

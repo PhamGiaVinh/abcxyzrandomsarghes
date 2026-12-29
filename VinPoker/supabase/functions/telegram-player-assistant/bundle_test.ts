@@ -51,6 +51,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       lines: [{ name: "Tea", qty: 2, price: 20000 }],
     },
   };
+  const selections: number[] = [];
   let tickets = true;
   let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
@@ -77,7 +78,10 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       throw Error("scope");
     }
     if (path.endsWith("bundle_select") && p.p_kind === "reentry+food") {
-      return Promise.resolve(Response.json(preview));
+      selections.push(p.p_sent);
+      return Promise.resolve(
+        Response.json(p.p_sent === date - 121 ? null : preview),
+      );
     }
     if (p.p_journey !== id) throw Error("id");
     if (path.endsWith("bundle_status")) {
@@ -126,7 +130,66 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     message_id: 1,
     text: "/bundle reentry+food",
   };
+  const labels = new Set<string>();
+  for (const language_code of ["en", "zh-CN", "ja", "ko", "th", "vi"]) {
+    await send({
+      message: {
+        ...message,
+        from: { ...from, language_code },
+        text: "/bundle",
+      },
+    });
+    const buttons = markup.inline_keyboard.flat();
+    if (
+      buttons.map((b) => b.callback_data).join(",") !==
+        "bun_pick:reentry,bun_pick:food,bun_pick:reentry+food"
+    ) throw Error("service flags");
+    labels.add((buttons[2] as { text?: string }).text ?? "");
+  }
+  if (labels.size !== 6 || labels.has("")) throw Error("missing translations");
+  const pick = {
+    id: "pick",
+    from,
+    data: "bun_pick:reentry+food",
+    message: {
+      ...message,
+      text,
+      from: { id: 12, is_bot: true },
+      reply_markup: markup,
+    },
+  };
+  for (
+    const invalid of [
+      { ...pick, from: { ...from, id: 82 } },
+      { ...pick, data: "bun_pick:register" },
+      { ...pick, message: { ...pick.message, text: "changed" } },
+      {
+        ...pick,
+        message: { ...pick.message, forward_origin: { type: "user" } },
+      },
+    ]
+  ) await send({ callback_query: invalid });
+  enabled = false;
+  await send({ callback_query: pick });
+  enabled = true;
+  if (selections.length || writes) throw Error("unexpected quote");
+  await send({
+    callback_query: { ...pick, message: { ...pick.message, date: date - 121 } },
+  });
+  if (selections[0] !== date - 121 || !text.endsWith("/bundle") || writes) {
+    throw Error("stale menu recovery");
+  }
+  await send({ callback_query: pick });
+  if (
+    selections[1] !== date || writes || !text.includes("41,500 VND") ||
+    markup.inline_keyboard[0][0].callback_data !== "bundle:" + id ||
+    markup.inline_keyboard[1][0].callback_data !== "bun_no:" + id
+  ) throw Error("separate consent");
+  const menuPreview = text;
   await send({ message });
+  if (text !== menuPreview || selections[2] !== date) {
+    throw Error("command parity");
+  }
   if (
     !text.includes("41,500 VND") || !text.includes("Re-entry") ||
     !text.includes("Tea") || writes

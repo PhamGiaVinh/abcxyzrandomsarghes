@@ -251,15 +251,40 @@ export function bindBundle(
     if (!r.ok) throw Error("unavailable");
     return r.json();
   }
-  bot.on("message:text", async (ctx, next) => {
-    const m = ctx.message, [cmd, arg, ...extra] = m.text.trim().split(/\s+/);
-    if (cmd.toLowerCase() !== "/bundle") return next();
-    if (
-      !available(flags) || m.chat.type !== "private" ||
-      m.from.id !== m.chat.id || m.from.is_bot !== false || m.forward_origin ||
-      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
-    ) return;
-    const code = m.from.language_code || "vi", w = words[language(code)];
+  function menu(code: string) {
+    const locale = language(code), w = words[locale];
+    const [prompt, again, meal] = {
+      vi: [
+        "Chọn dịch vụ ghép với /book để xem tổng giá trước khi xác nhận.",
+        "Mua lại",
+        "Đồ ăn, thức uống",
+      ],
+      en: [
+        "Choose extras for /book to review the total before confirming.",
+        "Re-entry",
+        "Food and drinks",
+      ],
+      ja: [
+        "/book に追加するサービスを選び、確定前に合計をご確認ください。",
+        "リエントリー",
+        "お食事・飲み物",
+      ],
+      ko: [
+        "/book 에 추가할 서비스를 선택하고 확정 전에 합계를 확인하세요.",
+        "재참가",
+        "음식 및 음료",
+      ],
+      th: [
+        "เลือกบริการเสริมสำหรับ /book เพื่อดูยอดรวมก่อนยืนยัน",
+        "ลงทะเบียนซ้ำ",
+        "อาหารและเครื่องดื่ม",
+      ],
+      "zh-CN": [
+        "选择要与 /book 合并的服务，确认前请核对总价。",
+        "再次报名",
+        "餐饮",
+      ],
+    }[locale];
     const register = flags.registrationEnabled?.() === true;
     const reentry = flags.reentryEnabled?.() === true;
     const food = flags.foodOrdersEnabled?.() === true &&
@@ -272,8 +297,54 @@ export function bindBundle(
       ...(reentry && food ? ["reentry+food"] : []),
     ];
     const help = choices.length
-      ? [w[0], ...choices.map((kind) => "/bundle " + kind)].join("\n")
+      ? [w[0], prompt, ...choices.map((kind) => "/bundle " + kind)].join("\n")
       : w[3];
+    const rows = choices.map((kind) => [{
+      text: kind.split("+").map((k) =>
+        k === "food" ? meal : k === "register" ? w[6] : again
+      ).join(" + "),
+      callback_data: "bun_pick:" + kind,
+    }]);
+    return { help, rows, choices };
+  }
+  async function select(
+    chat: number,
+    sent: number,
+    kind: string,
+    code: string,
+  ) {
+    if (!menu(code).choices.includes(kind)) return;
+    const offer = await rpc("select", chat, { p_kind: kind, p_sent: sent });
+    if (!available(flags) || !menu(code).choices.includes(kind)) return;
+    if (
+      !offer || !allowed(offer, flags) ||
+      Boolean(offer.food) !== kind.includes("food") ||
+      Boolean(offer.registration) !== (kind !== "food") ||
+      Boolean(offer.registration?.reentry) !== kind.startsWith("reentry")
+    ) throw Error("selection");
+    return { text: summary(offer, code), button: "bundle:" + offer.id };
+  }
+  function keyboard(button: string, code: string) {
+    const w = words[language(code)];
+    return button
+      ? {
+        inline_keyboard: [[{ text: w[1], callback_data: button }], [{
+          text: copy[language(code)][6],
+          callback_data: "bun_no:" + button.slice(7),
+        }]],
+      }
+      : undefined;
+  }
+  bot.on("message:text", async (ctx, next) => {
+    const m = ctx.message, [cmd, arg, ...extra] = m.text.trim().split(/\s+/);
+    if (cmd.toLowerCase() !== "/bundle") return next();
+    if (
+      !available(flags) || m.chat.type !== "private" ||
+      m.from.id !== m.chat.id || m.from.is_bot !== false || m.forward_origin ||
+      !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
+    ) return;
+    const code = m.from.language_code || "vi", w = words[language(code)];
+    const { help, rows } = menu(code);
     let text = help, button = "";
     try {
       if (!extra.length && uuid.test(arg)) {
@@ -290,20 +361,10 @@ export function bindBundle(
         !extra.length &&
         /^(register|reentry|food|register\+food|reentry\+food)$/.test(arg)
       ) {
-        if (!choices.includes(arg)) throw Error();
-        const offer = await rpc("select", m.chat.id, {
-          p_kind: arg,
-          p_sent: m.date,
-        });
-        if (
-          offer && allowed(offer, flags) &&
-          Boolean(offer.food) === arg.includes("food") &&
-          Boolean(offer.registration) === (arg !== "food") &&
-          Boolean(offer.registration?.reentry) === arg.startsWith("reentry")
-        ) {
-          text = summary(offer, code);
-          button = "bundle:" + offer.id;
-        }
+        const selected = await select(m.chat.id, m.date, arg, code);
+        if (!selected) return;
+        text = selected.text;
+        button = selected.button;
       }
     } catch {
       text = w[2];
@@ -311,23 +372,20 @@ export function bindBundle(
     if (!available(flags)) return;
     await ctx.reply(text, {
       protect_content: true,
-      reply_markup: button
-        ? {
-          inline_keyboard: [[{ text: w[1], callback_data: button }], [{
-            text: copy[language(code)][6],
-            callback_data: "bun_no:" + button.slice(7),
-          }]],
-        }
-        : undefined,
+      reply_markup: text === help && rows.length
+        ? { inline_keyboard: rows }
+        : keyboard(button, code),
     });
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
     const cancel = q.data.startsWith("bun_no:");
-    if (!cancel && !q.data.startsWith("bundle:")) return next();
+    const pick = q.data.startsWith("bun_pick:");
+    if (!pick && !cancel && !q.data.startsWith("bundle:")) return next();
     const id = q.data.slice(7);
     if (
-      !available(flags) || !uuid.test(id) || !m || m.chat.type !== "private" ||
+      !available(flags) || (!pick && !uuid.test(id)) || !m ||
+      m.forward_origin || m.chat.type !== "private" ||
       m.chat.id !== q.from.id || q.from.is_bot !== false ||
       m.from?.id !== bot.botInfo.id ||
       !m.reply_markup?.inline_keyboard.flat().some((b) =>
@@ -337,6 +395,31 @@ export function bindBundle(
     await ctx.answerCallbackQuery().catch(() => undefined);
     if (!available(flags)) return;
     const code = q.from.language_code || "vi", args = { p_journey: id };
+    if (pick) {
+      const kind = q.data.slice(9);
+      if (
+        m.text !== menu(code).help || !Number.isSafeInteger(m.date) ||
+        m.date <= 0
+      ) return;
+      let selected;
+      try {
+        // The server checks the original menu timestamp against the active link.
+        selected = await select(m.chat.id, m.date, kind, code);
+      } catch {
+        if (available(flags) && menu(code).choices.includes(kind)) {
+          await ctx.reply(words[language(code)][2] + "\n/bundle", {
+            protect_content: true,
+          });
+        }
+        return;
+      }
+      if (selected && available(flags) && menu(code).choices.includes(kind)) {
+        await ctx.editMessageText(selected.text, {
+          reply_markup: keyboard(selected.button, code),
+        });
+      }
+      return;
+    }
     let text;
     let offer: Offer | undefined;
     try {
