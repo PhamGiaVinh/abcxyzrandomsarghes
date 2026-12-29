@@ -2568,3 +2568,21 @@ Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
   passed. Ambiguous quotes still require a fresh unique selection.
 - No live Telegram, production data, UAT, release or schema changes.
   Keep the CRITICAL gate. This is incremental evidence, not 500-case signoff.
+
+### Phase 05 bundle receipt consistency — 0592bfcd2
+
+- Cached frozen Deno 2.8 bundle_test.ts and booking_test.ts passed. Nine
+  conflicting responses exercised by the webhook fixture include refund,
+  incorrect terminal state, wrong journey/order, changed slot time, invalid
+  meal method/status and mismatched overall status. No extra confirmation.
+- Synthetic PG17/PostgREST 14 runs below use intercepted Telegram under
+  D:/wt/vp-ai-deno-cache/vp-followup-150/. No DB changes to deploy.
+- --trip-http vp-ai-00-nHcUE1 passed registration, two nights, ride,
+  double confirm and restart before the keep-only fixture flag correction.
+- --keep-bundle-http vp-ai-00-nLpYXL initially missed actions because
+  registration was off. Updated only the local harness to assert silence
+  first, then enable registration. vp-ai-00-blZSu5 passed lost ride,
+  preserving registration and meal once, pending cancellation and stock.
+- --food-http vp-ai-00-tJegHg passed concurrent confirmation, restart,
+  closed session, cancellation request, Owner decision and recovery.
+- No live Telegram or device UAT. Production and CRITICAL gates unchanged.
