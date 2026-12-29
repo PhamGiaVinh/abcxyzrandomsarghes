@@ -1977,6 +1977,7 @@
     "unavailable": "Nhân viên không còn hoạt động"
   },
   "bookingSupport": {
+    "assignedToMe": "Tôi phụ trách",
     "more": "Tin mới",
     "title": "Hỗ trợ CLB",
     "unavailable": "Không thể xác minh quyền truy cập.",

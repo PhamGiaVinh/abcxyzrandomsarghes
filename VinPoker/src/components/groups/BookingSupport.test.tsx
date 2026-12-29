@@ -147,3 +147,52 @@ it('clears drafts if access is denied between two successful reads',async()=>{
   fireEvent.click(await screen.findByText('chatInbox.retry'));
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
+
+it('filters unresolved requests by assignment or phase without changing the queue',async()=>{
+  const normal=rpc.getMockImplementation()!;
+  rpc.mockImplementation(async(name,args)=>{
+    const result=await normal(name,args);
+    if(name==='booking_support_queue_v1'){
+      result.data.items.push({...result.data.items[0],id:other,mine:true,state:'waiting',guest:'Hà'});
+    }
+    return result;
+  });
+  render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  await screen.findByText('Lan');
+  fireEvent.click(screen.getByRole('button',{name:/bookingSupport.assignedToMe/}));
+  expect(screen.queryByText('Lan')).toBeNull();
+  expect(screen.getByText('Hà')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:/bookingSupport.new/}));
+  expect(screen.getByText('Lan')).toBeVisible();
+  expect(screen.queryByText('Hà')).toBeNull();
+  expect(rpc.mock.calls).toHaveLength(2);
+});
+it('finds older text without sending the query or triggering a booking command',async()=>{
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+  const normal=rpc.getMockImplementation()!;
+  const recent=Array.from({length:60},(_,i)=>({
+    id:club.slice(0,-3)+String(i+10).padStart(3,'0'),guest:true,kind:'text',body:'Hello '+i,created_at:'2026-12-21T12:00:00Z'
+  }));
+  rpc.mockImplementation(async(name,args)=>{
+    if(name==='booking_support_thread_v1')return {data:args.p_before?
+      [{id:club,guest:true,kind:'text',body:'Đặt hai suất',created_at:'2026-12-21T09:00:00Z'}]:recent};
+    return normal(name,args);
+  });
+  render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByText('Hello 59');
+  fireEvent.click(screen.getByLabelText('threadFind.open'));
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'dat hai suat'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Đặt hai suất'));
+  expect(document.querySelector('[data-found] time')).toHaveAttribute('datetime','2026-12-21T09:00:00Z');
+  expect(rpc.mock.calls.at(-1)).toEqual(['booking_support_thread_v1',{p_club:club,p_chat:club,p_before:recent[0].id}]);
+  expect(JSON.stringify(rpc.mock.calls)).not.toContain('dat hai suat');
+  expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+  fireEvent.click(screen.getByText('River'));
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByText('Đặt hai suất')).toBeNull();
+});
