@@ -1,4 +1,5 @@
 {
+  "flightKpi": {"title":"フライト別参加数","scope":"支払確認済み、返金を除く","flight":"選択中のフライト","event":"イベント全体","buys":"合計","firstEntries":"初回","reentries":"リエントリー","uniquePlayers":"参加者数","unknown":"未確認"},
   "ownerDigest": {
     "dateLabel": "レポートの日付",
     "latest": "最新のレポート",

@@ -1,4 +1,5 @@
 {
+  "flightKpi": {"title":"จำนวนตามไฟลต์","scope":"ยืนยันชำระแล้ว ไม่รวมคืนเงิน","flight":"ไฟลต์ที่เลือก","event":"ทั้งรายการ","buys":"รวม","firstEntries":"ครั้งแรก","reentries":"เข้าใหม่","uniquePlayers":"ผู้เล่น","unknown":"ยังไม่ยืนยัน"},
   "ownerDigest": {
     "dateLabel": "วันที่รายงาน",
     "latest": "รายงานล่าสุด",

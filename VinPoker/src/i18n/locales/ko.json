@@ -1,4 +1,5 @@
 {
+  "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"참가자","unknown":"확인되지 않음"},
   "ownerDigest": {
     "dateLabel": "보고서 날짜",
     "latest": "최신 보고서",

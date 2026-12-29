@@ -1,3 +1,5 @@
+import { FEATURES } from "@/lib/featureFlags";
+import { FlightEntrySummary } from "./FlightEntrySummary";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { useEffect, useId, useRef, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
@@ -116,6 +118,8 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
               ["Buy đã thu", String(tour.paidBuys)], ["Người chơi duy nhất", String(tour.uniquePlayers)] ].map(([label, value]) =>
               <div key={label} className="min-w-0 rounded-xl border border-white/10 p-3"><dt className="text-xs text-[#c7b4aa]">{label}</dt><dd className="mt-1 break-words font-semibold tabular-nums text-white"><MetricValue key={tour.tournamentId} value={value} /></dd></div>)}
           </dl>
+          {FEATURES.ownerFlightEntrySummary && <FlightEntrySummary
+            key={clubId+":"+tour.tournamentId} clubId={clubId} tournamentId={tour.tournamentId} revision={current.asOf}/>}
           {tour.waitingSeatBuys > 0 && <p className="mt-3 text-sm text-amber-200">{tour.waitingSeatBuys} buy đã thu đang chờ xếp chỗ.</p>}
           {tour.unavailableBuys > 0 && <p role="alert" className="mt-3 text-sm text-amber-200">{tour.unavailableBuys} buy chưa đủ dữ liệu để phân bổ phí. Chưa thể chốt số rake.</p>}
           <div className="mt-4 border-t border-white/10 pt-4">
