@@ -1,4 +1,18 @@
 {
+  "staffFund": {
+    "title": "Lương PT ngoài dealer",
+    "source": "Quỹ riêng · Không trừ két CLB hoặc ngăn kéo thu ngân",
+    "invalid": "Chưa xác minh được dữ liệu. Đối chiếu với Chủ CLB trước khi chi.",
+    "stale": "Kiểm tra lại quyền và số dư trước khi chi.",
+    "unknown": "Chưa rõ kết quả. Kiểm tra biên nhận trước khi giao thêm tiền.",
+    "missing": "Chưa tìm thấy biên nhận. Chỉ xác nhận lại nếu đã giao tiền một lần.",
+    "paid": "Đã ghi nhận",
+    "minutes": "{{n}} phút",
+    "confirm": "Xác nhận đã chi tiền mặt",
+    "review": "Xem phiếu",
+    "empty": "Không có khoản PT cần chi.",
+    "refresh": "Đọc lại số dư"
+  },
   "ptReview": {
     "vault": "Két CLB · Dealer PT",
     "match": "Sau khi chi, đối soát với phiếu xuất két. Không trừ ngăn kéo Thu ngân.",
