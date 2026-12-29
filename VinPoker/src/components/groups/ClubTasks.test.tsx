@@ -21,8 +21,8 @@ it('requires a reviewed blank draft, never sends customer text or attachments an
  fireEvent.click(screen.getByRole('checkbox'));
  fireEvent.click(button);fireEvent.click(button);
  await screen.findByText('clubTasks.saved');
- expect(rpc.mock.calls.filter(([n])=>n==='club_task_create_v1')).toEqual([['club_task_create_v1',{
-  p_club:club,p_booking:booking,p_member:club,p_description:'Review capacity',p_priority:'normal',p_due:null,p_request:expect.any(String)
+ expect(rpc.mock.calls.filter(([n])=>n==='club_task_create_v2')).toEqual([['club_task_create_v2',{
+  p_club:club,p_booking:booking,p_reviewed:true,p_key:null,p_seq:null,p_user:booking,p_dept:'service',p_member:club,p_description:'Review capacity',p_priority:'normal',p_due:null,p_request:expect.any(String)
  }]]);
  await waitFor(()=>expect(box.value).toBe(''));
 });
@@ -53,7 +53,7 @@ it('requires another review when a booking task changes after approval',async()=
   fireEvent.change(screen.getByRole('textbox'),{target:{value:'Different instruction'}});
   expect(screen.getByRole('checkbox')).not.toBeChecked();
   fireEvent.click(screen.getByText('clubTasks.assign'));
-  expect(rpc.mock.calls.some(([n])=>n==='club_task_create_v1')).toBe(false);
+  expect(rpc.mock.calls.some(([n])=>n==='club_task_create_v2')).toBe(false);
 });
 it('removes the review and selected recipient when a staff record is linked to someone else',async()=>{
   await approved();
@@ -77,7 +77,7 @@ it('bounds a hung task command and preserves the ID on a manual retry',async()=>
     send();
     await act(async()=>{await vi.advanceTimersByTimeAsync(12000)});
     expect(screen.getByText('clubTasks.changed')).toBeVisible();
-    const commands=()=>rpc.mock.calls.filter(([n])=>n==='club_task_create_v1');
+    const commands=()=>rpc.mock.calls.filter(([n])=>n==='club_task_create_v2');
     expect(commands()).toHaveLength(1);
     await act(async()=>{send()});
     expect(commands()).toHaveLength(2);
@@ -94,4 +94,46 @@ it('hides stale tasks if a board refresh never completes',async()=>{
     expect(screen.queryByDisplayValue('Review capacity')).toBeNull();
     expect(screen.getByText('clubTasks.retry')).toBeVisible();
   }finally{view.unmount();vi.useRealTimers()}
+});
+
+it.each([true,false])('binds the recipient and keeps booking review out of work or manual creation (work=%s)',async work=>{
+ render(<TaskWorkspace club={club} origin={work?{room:'dept:service',seq:12}:undefined}/>);
+ fireEvent.click(await screen.findByText('clubTasks.create'));
+ fireEvent.change(screen.getByRole('textbox'),{target:{value:'Check seats'}});
+ fireEvent.change(screen.getByLabelText('clubTasks.recipient'),{target:{value:club}});
+ fireEvent.click(screen.getByText('clubTasks.assign'));
+ await screen.findByText('clubTasks.saved');
+ expect(rpc.mock.calls[1]).toEqual(['club_task_create_v2',expect.objectContaining({
+  p_member:club,p_user:booking,p_dept:'service',p_booking:null,p_reviewed:false,
+  p_key:work?'dept:service':null,p_seq:work?12:null,
+ })]);
+});
+it('drops a reviewed choice on a server recipient conflict without reassigning automatically',async()=>{
+ await approved();
+ rpc.mockResolvedValueOnce({error:{code:'40001',message:'task_recipient_changed'}});
+ fireEvent.click(screen.getByText('clubTasks.assign'));
+ await screen.findByText('clubTasks.recipientChanged');
+ expect(screen.getByLabelText('clubTasks.recipient')).toHaveValue('');
+ expect(screen.getByRole('checkbox')).not.toBeChecked();
+ expect(screen.getByRole('textbox')).toHaveValue('Review capacity');
+ expect(rpc.mock.calls.filter(([n])=>n==='club_task_create_v2')).toHaveLength(1);
+});
+it('requires a new transfer selection when the same staff id now represents another account',async()=>{
+ const task={id:club,code:1,description:'Check seats',priority:'normal',dept:'service',member:booking,name:'Mai',due:null,revision:1,state:'assigned',mine:false,manager:true,history:[]};
+ const current={...data,tasks:[task]};
+ rpc.mockResolvedValueOnce({data:current});
+ render(<TaskWorkspace club={club}/>);
+ const recipient=await screen.findByRole('combobox',{name:'clubTasks.transfer'});
+ fireEvent.change(recipient,{target:{value:club}});
+ expect(screen.getByRole('button',{name:'clubTasks.transfer'})).toBeVisible();
+ const relinked={...current,people:[{...current.people[0],user:club,name:'Binh'}]};
+ rpc.mockResolvedValueOnce({data:relinked});
+ await act(async()=>{fireEvent(window,new Event('online'))});
+ expect(recipient).toHaveValue('');
+ expect(screen.queryByRole('button',{name:'clubTasks.transfer'})).toBeNull();
+ fireEvent.change(recipient,{target:{value:club}});
+ rpc.mockResolvedValueOnce({data:2});
+ fireEvent.click(screen.getByRole('button',{name:'clubTasks.transfer'}));
+ await screen.findByText('clubTasks.saved');
+ expect(rpc.mock.calls[2]).toEqual(['club_task_act_v2',expect.objectContaining({p_member:club,p_user:club,p_dept:'service',p_revision:1,p_action:'transfer'})]);
 });

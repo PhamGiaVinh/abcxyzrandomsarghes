@@ -2093,6 +2093,7 @@
     "send": "Send"
   },
   "clubTasks": {
+    "recipientChanged": "The recipient has changed. Select the recipient again and review the details.",
     "title": "Club tasks",
     "failed": "Tasks unavailable",
     "retry": "Retry",

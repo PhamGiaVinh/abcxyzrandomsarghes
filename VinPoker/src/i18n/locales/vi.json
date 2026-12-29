@@ -2093,6 +2093,7 @@
     "send": "Gửi"
   },
   "clubTasks": {
+    "recipientChanged": "Thông tin người nhận đã thay đổi. Chọn lại người nhận và kiểm tra nội dung.",
     "title": "Công việc CLB",
     "failed": "Không tải được công việc",
     "retry": "Thử tải lại",

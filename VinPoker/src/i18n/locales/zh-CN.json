@@ -1934,6 +1934,7 @@
     "send": "发送"
   },
   "clubTasks": {
+    "recipientChanged": "接收人信息已变更。请重新选择接收人并核对内容。",
     "title": "俱乐部任务",
     "failed": "无法加载任务",
     "retry": "重试",

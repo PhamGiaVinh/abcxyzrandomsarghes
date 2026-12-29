@@ -17,8 +17,8 @@ const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
 type Board=z.infer<typeof board>;
 type Task=Board['tasks'][number];
 type Origin={room:string;seq:number};
-type Command='work_task_v1'|'club_task_create_v1'|'club_task_act_v1'|'club_task_lead_v1';
-type Run=(name:Command,args:Record<string,unknown>)=>Promise<boolean>;
+type Command='club_task_create_v2'|'club_task_act_v2'|'club_task_lead_v1';
+type Run=(name:Command,args:Record<string,unknown>,resetRecipient?:()=>void)=>Promise<boolean>;
 async function rpc(name:Command|'club_task_board_v1'|'club_task_clubs_v1',args:Record<string,unknown>={}){
   const client=supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>PromiseLike<{data:unknown,error:unknown}>};
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -108,7 +108,7 @@ function ScopedTasks({club,booking,origin}:WorkspaceProps){
     return ()=>{live.current=false;epoch.current++;window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);
       window.removeEventListener('offline',refresh);window.removeEventListener('online',refresh)};
   },[club,booking]);
-  const run:Run=async(name,args)=>{
+  const run:Run=async(name,args,resetRecipient)=>{
     if(locked.current||!live.current)return false;
     locked.current=true;epoch.current++;setBusy(true);setStatus('');
     const key=JSON.stringify([club,name,args]);
@@ -119,10 +119,17 @@ function ScopedTasks({club,booking,origin}:WorkspaceProps){
         command.p_request=pending.current.get(key);
       }
       const result=await rpc(name,command);
-      if(name==='club_task_create_v1'||name==='work_task_v1')id.parse(result);
+      if(name==='club_task_create_v2')id.parse(result);
       else if(result!==(name==='club_task_lead_v1'?true:Number(args.p_revision)+1))throw new Error('task_ack');
       pending.current.delete(key);setStatus('saved');return true;
-    }catch{setStatus('changed');return false}
+    }catch(cause){
+      if(resetRecipient&&cause&&typeof cause==='object'&&'code' in cause&&cause.code==='40001'
+          &&'message' in cause&&cause.message==='task_recipient_changed'){
+        resetRecipient();
+        setStatus('recipientChanged');
+      }else setStatus('changed');
+      return false;
+    }
     finally{
       if(live.current&&!document.hidden&&navigator.onLine)await read();
       locked.current=false;setBusy(false);
@@ -161,8 +168,13 @@ function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin
       const form=e.currentTarget,fields=new FormData(form);
       if(!recipient||fields.get('member')!==recipient.id||(booking&&!reviewed))return;
       const due=String(fields.get('due'));
-      if(await run(origin?'work_task_v1':'club_task_create_v1',{p_member:fields.get('member'),p_description:String(fields.get('description')).trim(),
-        p_priority:fields.get('priority'),...(origin?{p_key:origin.room,p_seq:origin.seq}:{p_booking:booking??null}),p_due:due?new Date(due).toISOString():null})){
+      const description=String(fields.get('description')).trim();
+      if(!description)return;
+      if(await run('club_task_create_v2',{
+        p_member:recipient.id,p_user:recipient.user,p_dept:recipient.dept,p_description:description,
+        p_priority:fields.get('priority'),p_key:origin?.room??null,p_seq:origin?.seq??null,
+        p_booking:booking??null,p_reviewed:!!booking&&reviewed,p_due:due?new Date(due).toISOString():null
+      },()=>{select(undefined);setReviewed(false)})){
         form.reset();
         select(undefined);
         setReviewed(false);
@@ -176,9 +188,9 @@ function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin
       <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
       <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
       <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
-      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1" checked={reviewed&&!!recipient} disabled={!recipient}
+      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1 size-5 shrink-0 accent-primary" checked={reviewed&&!!recipient} disabled={!recipient}
         onChange={e=>setReviewed(e.target.checked)} required/>{label('review')}</label>}
-      <Button type="submit">{label('assign')}</Button>
+      <Button type="submit" className="h-auto min-h-11 whitespace-normal" disabled={!recipient||!!booking&&!reviewed}>{label('assign')}</Button>
     </form>
   </details>;
 }
@@ -197,13 +209,21 @@ function LeadSettings({people,run}:Controls){
 }
 function TaskRow({people,run,task}:Controls&{task:Task}){
   const label=useLabels();
-  const [recipient,setRecipient]=useState('');
+  const [chosen,choose]=useState<Board['people'][number]>();
   const [evidence,setEvidence]=useState('');
   const actions:Record<string,string[]>={assigned:['accept'],accepted:['start'],working:['help','finish'],help:['resume']};
   const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
   const targets=people.filter(p=>p.dept===task.dept&&p.id!==task.member);
-  const act=(action:string)=>run('club_task_act_v1',{p_task:task.id,p_revision:task.revision,p_action:action,
-    p_member:action==='transfer'?recipient:null,p_evidence:action==='finish'?evidence.trim()||null:null});
+  const recipient=chosen&&targets.find(p=>p.id===chosen.id&&p.user===chosen.user&&p.dept===chosen.dept);
+  useLayoutEffect(()=>{if(chosen&&!recipient)choose(undefined)},[chosen,recipient]);
+  const act=(action:string)=>{
+    const to=action==='transfer'?recipient:undefined;
+    if(action==='transfer'&&!to)return;
+    return run('club_task_act_v2',{
+      p_task:task.id,p_revision:task.revision,p_action:action,p_member:to?.id??null,
+      p_user:to?.user??null,p_dept:to?.dept??null,p_evidence:action==='finish'?evidence.trim()||null:null
+    },to?()=>choose(undefined):undefined);
+  };
   return <article className="space-y-2 border-t pt-3 [overflow-wrap:anywhere]">
     <div className="text-xs text-muted-foreground">TASK-{String(task.code).padStart(6,'0')} · {label(task.dept)} · {label(task.priority)}</div>
     <h3 className="whitespace-pre-wrap font-medium">{task.description}</h3>
@@ -212,10 +232,10 @@ function TaskRow({people,run,task}:Controls&{task:Task}){
     {next.includes('finish')&&<input className={field} maxLength={500} value={evidence} placeholder={label('evidence')} aria-label={label('evidence')} onChange={e=>setEvidence(e.target.value)}/>}
     <div className="flex flex-wrap gap-2">{next.map(action=><Button key={action} onClick={()=>void act(action)}>{label(action)}</Button>)}
       {task.manager&&actions[task.state]&&targets.length>0&&<>
-        <select className={field} aria-label={label('transfer')} value={recipient} onChange={e=>setRecipient(e.target.value)}>
+        <select className={field} aria-label={label('transfer')} value={recipient?.id??''} onChange={e=>choose(targets.find(p=>p.id===e.target.value))}>
           <option value="">{label('transfer')}</option>{targets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {targets.some(p=>p.id===recipient)&&<Button variant="outline" onClick={()=>void act('transfer')}>{label('transfer')}</Button>}
+        {recipient&&<Button variant="outline" onClick={()=>void act('transfer')}>{label('transfer')}</Button>}
       </>}
     </div>
     <details className="text-sm"><summary>{label('history')}</summary>
