@@ -1,3 +1,4 @@
+import { ThreadFind } from "@/components/groups/ThreadFind";
 import {pendingGroup, prepareGroup, retainGroup, forgetGroup, confirmGroup, type PendingGroup, type GroupPayload} from "@/lib/groupSend";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
 import { useEffect, useRef, useState } from "react";
@@ -537,7 +538,7 @@ const GroupChatScope = () => {
   return (
     <div ref={root} className={threadFrame}>
       {/* Header */}
-      <div className={threadHeader}>
+      <div className={threadHeader + " relative"}>
         <Button asChild variant="ghost" size="icon" className="size-11 shrink-0">
           <Link aria-label={t("groupChat.chat.back")} to="/inbox"><ArrowLeft className="w-4 h-4" /></Link>
         </Button>
@@ -560,6 +561,7 @@ const GroupChatScope = () => {
             <Trash2 className="w-4 h-4" />
           </Button>
         )}
+        <ThreadFind history={scrollRef} messages={msgs}/>
       </div>
 
       {/* Messages */}
@@ -591,7 +593,7 @@ const GroupChatScope = () => {
             const prof = profiles[m.sender_id];
             const hasText = !!(m.content && m.content.trim());
             return (
-              <div key={m.id} className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
+              <div data-find-id={m.id} key={m.id} className={`flex gap-2 ${isMe ? "flex-row-reverse" : ""}`}>
                 {showAvatar ? (
                   <Avatar className="h-7 w-7 shrink-0">
                     <AvatarImage src={prof?.avatar_url ?? undefined} />

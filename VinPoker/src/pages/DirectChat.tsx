@@ -1,3 +1,4 @@
+import { ThreadFind } from "@/components/groups/ThreadFind";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
@@ -371,7 +372,7 @@ const DirectChatScope = () => {
 
   return (
     <div ref={root} className={threadFrame}>
-      <div className={threadHeader}>
+      <div className={threadHeader + " relative"}>
         <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={t("groupChat.chat.back")} onClick={() => nav("/inbox")}>
           <ArrowLeft className="w-5 h-5" />
         </Button>
@@ -386,6 +387,7 @@ const DirectChatScope = () => {
           <div className="font-semibold truncate">{other?.display_name ?? t("directChat.defaultUser")}</div>
           <div className="text-xs text-muted-foreground">{t("directChat.directLabel")}</div>
         </div>
+        <ThreadFind history={scrollRef} messages={msgs}/>
       </div>
 
       <div data-thread-history ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-2 [overflow-anchor:none]"
@@ -404,7 +406,7 @@ const DirectChatScope = () => {
           const mine = m.sender_id === user.id;
           const isImage = m.kind === "image";
           return (
-            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div data-find-id={m.id} key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[82%] [overflow-wrap:anywhere] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#b81029] rounded-br-sm text-white" : "bg-muted dark:bg-[#302527] rounded-bl-sm"}`}>
                 {isImage ? (
                   <PrivateChatAttachment reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
