@@ -349,7 +349,7 @@ const ScopedTournamentRegisterModal = ({ tournamentId, tournamentName, open, onC
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{t("tournamentRegister.title")}</DialogTitle>
+          <DialogTitle>{t(mode === "reentry" ? "tournamentRegister.reentryTitle" : "tournamentRegister.title")}</DialogTitle>
           <DialogDescription className="text-xs">{tournamentName}</DialogDescription>
         </DialogHeader>
 

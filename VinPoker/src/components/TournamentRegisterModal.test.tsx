@@ -276,3 +276,11 @@ describe("TournamentRegisterModal payment options", () => {
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([["register", "title"], ["reentry", "reentryTitle"]] as const)(
+  "names the %s payment dialog for the active registration mode",
+  async (mode, key) => {
+    render(<TournamentRegisterModal tournamentId="tour-test" tournamentName="Tour A" open mode={mode} onClose={vi.fn()} />);
+    expect(await screen.findByText("tournamentRegister." + key)).toBeInTheDocument();
+  },
+);
