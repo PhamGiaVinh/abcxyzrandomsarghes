@@ -3467,6 +3467,11 @@
     "restricted": "Bạn có thể tạo đơn. Cần quyền thu ngân để thu tiền, hủy hoặc hoàn đơn."
   },
   "fnbCart": {
+    "review": "Kiểm tra đơn",
+    "unavailable": "Đã ngừng bán",
+    "changed": "Thông tin mới",
+    "update": "Cập nhật món",
+    "remove": "Bỏ món",
     "search": "Tìm món",
     "noMatch": "Không có món phù hợp.",
     "jump": "Xem đơn · {{count}} món",

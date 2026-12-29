@@ -3467,6 +3467,11 @@
     "restricted": "You can create orders. Cashier access is required to collect, cancel or refund."
   },
   "fnbCart": {
+    "review": "Review order",
+    "unavailable": "No longer available",
+    "changed": "Updated details",
+    "update": "Update item",
+    "remove": "Remove item",
     "search": "Search menu",
     "noMatch": "No matching items.",
     "jump": "View order · {{count}}",

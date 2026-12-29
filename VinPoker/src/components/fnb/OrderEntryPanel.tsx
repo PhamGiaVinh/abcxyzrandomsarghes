@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useFnbMenu } from "@/hooks/useFnbMenu";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFnbMenu, type FnbMenuItem } from "@/hooks/useFnbMenu";
 import { useFnbLinkTargets } from "@/hooks/useFnbLinkTargets";
 import { formatVND } from "@/lib/format";
 import { FEATURES } from "@/lib/featureFlags";
@@ -39,9 +39,10 @@ export type NewOrder = {
  * `resetKey` ONLY after a successful create → the cart clears + a fresh crid is minted for the next
  * order. A failed create keeps the same crid (the retry is idempotent on fnb_orders UNIQUE).
  */
-export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubmitComp }: {
+export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubmitComp, onInvalidateComp }: {
   clubId: string; submitting: boolean; resetKey: number;
   onSubmit: (o: NewOrder) => void;
+  onInvalidateComp?: () => void;
   onSubmitComp?: (o: NewOrder) => void;
 }) {
   const { t } = useTranslation();
@@ -72,7 +73,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
   const unresolvedTables = linkTargets?.unavailable_table_count ?? 0;
 
   const [activeCat, setActiveCat] = useState<string>("all");
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, { id: string; name: string; price_vnd: number; qty: number }>>({});
   const [table, setTable] = useState("");
   const [customer, setCustomer] = useState("");
   const [tablePick, setTablePick] = useState<string>(WALKIN);
@@ -95,17 +96,34 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
     if (p?.table_id) setTablePick(p.table_id);
   };
 
-  const add = (id: string) => setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + 1 }));
-  const dec = (id: string) => setCart((c) => {
-    const n = (c[id] ?? 0) - 1; const x = { ...c }; if (n <= 0) delete x[id]; else x[id] = n; return x;
+  // Keep what the operator saw. A refetch must never silently drop or reprice a line.
+  const active = new Map(items.map(m => [m.id, m]));
+  const lines = Object.values(cart);
+  const changes = lines.filter(line => {
+    const latest = active.get(line.id);
+    return !latest || latest.name !== line.name || latest.price_vnd !== line.price_vnd;
   });
-
-  const lines = useMemo(() => items.filter((m) => cart[m.id]), [items, cart]);
-  const subtotal = lines.reduce((s, m) => s + m.price_vnd * cart[m.id], 0);
+  const stale = new Set(changes.map(line => line.id));
+  const add = ({id, name, price_vnd}: FnbMenuItem) => {
+    if (submitting || stale.has(id)) return;
+    setCart(c => ({ ...c, [id]: { id, name, price_vnd, qty: (c[id]?.qty ?? 0) + 1 } }));
+  };
+  const remove = (id: string, all = false) => setCart(c => {
+    if (!c[id] || submitting) return c;
+    const next = { ...c };
+    if (all || c[id].qty === 1) delete next[id];
+    else next[id] = { ...c[id], qty: c[id].qty - 1 };
+    return next;
+  });
+  const accept = ({id, name, price_vnd}: FnbMenuItem) => {
+    setCart(c => c[id] && !submitting ? { ...c, [id]: { ...c[id], name, price_vnd } } : c);
+  };
+  const subtotal = lines.reduce((s, m) => s + m.price_vnd * m.qty, 0);
+  const totalLabel = changes.length ? t("fnbCart.review") : formatVND(subtotal);
   const term = menuText(query);
   const shown = items.filter(m => (activeCat === "all" || m.category_id === activeCat) &&
     (!term || menuText(m.name).includes(term)));
-  const count = lines.reduce((n, item) => n + cart[item.id], 0);
+  const count = lines.reduce((n, item) => n + item.qty, 0);
 
   const hasRealTable = FEATURES.fnbTableLink && tablePick !== WALKIN;
   const hasRealPlayer = FEATURES.fnbTableLink && playerPick !== NO_PLAYER;
@@ -120,15 +138,21 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
     note: null,
     client_request_id: crid.current,
     items: lines.map((m) => ({
-      menu_item_id: m.id, qty: cart[m.id], name_snapshot: m.name, unit_price_snapshot: m.price_vnd,
+      menu_item_id: m.id, qty: m.qty, name_snapshot: m.name, unit_price_snapshot: m.price_vnd,
     })),
     subtotal_vnd: subtotal,
     table_ref: hasRealTable ? tablePick : null,
     player_ref: hasRealPlayer ? selectedPlayer?.player_id ?? null : null,
   });
 
-  const submit = () => { if (lines.length === 0 || submitting || invalidSelectedLink || isLoading || menuError || !data) return; onSubmit(buildOrder()); };
-  const submitComp = () => { if (lines.length === 0 || submitting || invalidSelectedLink || isLoading || menuError || !data) return; onSubmitComp?.(buildOrder()); };
+  const needsReview = changes.length > 0 || isLoading || menuError || !data || invalidSelectedLink;
+  const blocked = !lines.length || submitting || needsReview;
+  useLayoutEffect(() => {
+    if (needsReview) onInvalidateComp?.();
+  }, [needsReview, onInvalidateComp]);
+
+  const submit = () => { if (blocked) return; onSubmit(buildOrder()); };
+  const submitComp = () => { if (blocked) return; onSubmitComp?.(buildOrder()); };
 
   if (isLoading) {
     return <Card className="p-5"><div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> {t("fnbCart.loading")}</div></Card>;
@@ -136,7 +160,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
   if (menuError || !data) {
     return <Card role="alert" className="space-y-3 p-5"><p>{t("fnbCart.menuError")}</p><Button variant="outline" onClick={()=>void reloadMenu()}>{t("fnbCart.menuRetry")}</Button></Card>;
   }
-  if (items.length === 0) {
+  if (!items.length && !lines.length) {
     return <Card className="p-5 text-sm text-muted-foreground">{t("fnbCart.empty")}</Card>;
   }
 
@@ -160,12 +184,12 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
         {!shown.length && <p role="status" className="py-3 text-sm text-muted-foreground">{t("fnbCart.noMatch")}</p>}
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {shown.map(m => (
-            <button key={m.id} type="button" onClick={() => add(m.id)}
+            <button key={m.id} type="button" disabled={submitting || stale.has(m.id)} onClick={() => add(m)}
               className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border bg-background/60 p-3 text-left transition-colors hover:border-primary/50 motion-reduce:transition-none">
               <span className="text-sm font-medium leading-snug [overflow-wrap:anywhere]">{m.name}</span>
               <span className="flex w-full flex-wrap items-center justify-between gap-1 text-sm font-medium tabular-nums">
                 <span className="max-w-full [overflow-wrap:anywhere]">{formatVND(m.price_vnd)}</span>
-                {cart[m.id] ? <span className="rounded-lg bg-[#841226] px-2 py-0.5 text-xs text-white">× {cart[m.id]}</span>
+                {cart[m.id] ? <span className="rounded-lg bg-[#841226] px-2 py-0.5 text-xs text-white">× {cart[m.id].qty}</span>
                   : <Plus aria-hidden className="size-4 text-primary" />}
               </span>
             </button>
@@ -174,7 +198,7 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
         {count > 0 && <Button type="button" onClick={() => heading.current?.focus()}
           className="sticky bottom-4 z-10 h-auto min-h-12 w-full flex-wrap justify-between gap-2 whitespace-normal shadow-lg lg:hidden">
           <span className="flex items-center gap-2"><ShoppingBag aria-hidden className="size-4" />{t("fnbCart.jump", { count })}</span>
-          <span className="tabular-nums">{formatVND(subtotal)}</span>
+          <span className="tabular-nums">{totalLabel}</span>
         </Button>}
       </Card>
 
@@ -256,28 +280,46 @@ export function OrderEntryPanel({ clubId, submitting, resetKey, onSubmit, onSubm
         <div className="flex-1 space-y-2 min-h-[60px]">
           {lines.length === 0 ? (
             <div className="text-xs text-muted-foreground py-6 text-center">{t("fnbCart.add")}</div>
-          ) : lines.map((m) => (
-            <div key={m.id} className="flex flex-wrap items-center gap-2 border-t py-2">
-              <div className="min-w-0 flex-1 basis-28">
-                <div className="text-sm font-medium">{m.name}</div>
-                <div className="text-sm text-muted-foreground tabular-nums">{formatVND(m.price_vnd)}</div>
+          ) : lines.map((m) => {
+            const latest = active.get(m.id);
+            if (stale.has(m.id)) return (
+              <div key={m.id} role="alert" className="space-y-2 rounded-xl border border-primary/60 bg-primary/5 p-3 text-sm">
+                <p className="font-semibold">{m.qty} × {m.name} · {formatVND(m.price_vnd)}</p>
+                <p>{latest ? <>{t("fnbCart.changed")} · {latest.name} · {formatVND(latest.price_vnd)}</> : t("fnbCart.unavailable")}</p>
+                <div className="flex flex-wrap gap-2">
+                  {latest && <Button type="button" disabled={submitting} className="min-h-11 h-auto whitespace-normal" onClick={() => accept(latest)}>
+                    {t("fnbCart.update")}
+                  </Button>}
+                  <Button type="button" variant="outline" disabled={submitting} className="min-h-11 h-auto whitespace-normal" onClick={() => remove(m.id, true)}>
+                    {t("fnbCart.remove")}
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-1">
-                <Button size="icon" variant="outline" type="button" aria-label={t("fnbCart.minus", { name: m.name })} className="size-11" onClick={() => dec(m.id)}><Minus className="w-3 h-3" /></Button>
-                <span className="min-w-6 text-center font-semibold tabular-nums">{cart[m.id]}</span>
-                <Button size="icon" variant="outline" type="button" aria-label={t("fnbCart.plus", { name: m.name })} className="size-11" onClick={() => add(m.id)}><Plus className="w-3 h-3" /></Button>
+            );
+            if (!latest) return null;
+            return (
+              <div key={m.id} className="flex flex-wrap items-center gap-2 border-t py-2">
+                <div className="min-w-0 flex-1 basis-28">
+                  <div className="text-sm font-medium">{m.name}</div>
+                  <div className="text-sm text-muted-foreground tabular-nums">{formatVND(m.price_vnd)}</div>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button size="icon" variant="outline" type="button" aria-label={t("fnbCart.minus", { name: m.name })} className="size-11" disabled={submitting} onClick={() => remove(m.id)}><Minus className="w-3 h-3" /></Button>
+                  <span className="min-w-6 text-center font-semibold tabular-nums">{m.qty}</span>
+                  <Button size="icon" variant="outline" type="button" aria-label={t("fnbCart.plus", { name: m.name })} className="size-11" disabled={submitting} onClick={() => add(latest)}><Plus className="w-3 h-3" /></Button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
         <div className="border-t border-border mt-3 pt-3 space-y-2">
-          <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="text-muted-foreground">{t("fnbCart.total")}</span><span className="font-mono font-semibold">{formatVND(subtotal)}</span></div>
-          <Button className="h-auto min-h-12 w-full whitespace-normal" disabled={lines.length === 0 || submitting || invalidSelectedLink} onClick={submit}>
+          <div className="flex flex-wrap justify-between gap-2 text-sm"><span className="text-muted-foreground">{t("fnbCart.total")}</span><span className="font-mono font-semibold">{totalLabel}</span></div>
+          <Button className="h-auto min-h-12 w-full whitespace-normal" disabled={blocked} onClick={submit}>
             {submitting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Receipt className="w-4 h-4 mr-1" />}
             {t("fnbCart.create")}
           </Button>
           {FEATURES.fnbComp && onSubmitComp && (
-            <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal border-border text-muted-foreground hover:text-foreground" disabled={lines.length === 0 || submitting || invalidSelectedLink} onClick={submitComp}>
+            <Button variant="outline" className="h-auto min-h-11 w-full whitespace-normal border-border text-muted-foreground hover:text-foreground" disabled={blocked} onClick={submitComp}>
               <Gift className="w-4 h-4 mr-1" /> {t("fnbCart.comp")}
             </Button>
           )}

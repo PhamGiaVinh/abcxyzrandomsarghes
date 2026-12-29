@@ -220,7 +220,8 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
 
         <TabsContent value="new" className="mt-4">
           <fieldset disabled={journal.blocked||journal.busy||!!journal.pending} className="min-w-0">
-            <OrderEntryPanel clubId={activeClub} submitting={creating||journal.blocked||!!journal.pending} resetKey={resetKey} onSubmit={createOrder} onSubmitComp={canPay ? handleCompClick : undefined} />
+            <OrderEntryPanel clubId={activeClub} submitting={creating||journal.blocked||!!journal.pending} resetKey={resetKey} onSubmit={createOrder} onSubmitComp={canPay ? handleCompClick : undefined}
+              onInvalidateComp={compOpen ? () => { setCompOpen(false); setCompOrder(null); setCompReason(""); } : undefined} />
           </fieldset>
         </TabsContent>
 

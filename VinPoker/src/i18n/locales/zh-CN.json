@@ -3080,6 +3080,11 @@
     "restricted": "您可以创建订单。收款、取消订单或退款需要收银权限。"
   },
   "fnbCart": {
+    "review": "核对订单",
+    "unavailable": "已停售",
+    "changed": "最新信息",
+    "update": "更新菜品",
+    "remove": "移除菜品",
     "search": "搜索菜品",
     "noMatch": "没有匹配的菜品。",
     "jump": "查看订单 · {{count}} 份",
