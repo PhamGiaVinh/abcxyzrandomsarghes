@@ -1,7 +1,7 @@
 import { FEATURES } from "@/lib/featureFlags";
 import { FlightEntrySummary } from "./FlightEntrySummary";
 import { MetricValue } from "@/components/ui/MetricValue";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 import { Button } from "@/components/ui/button";
 import { finalTourRevenueCsv, loadFinalTourRevenue, loadLiveTourRevenue, type FinalTourRevenue, type LiveTourRevenue } from "./tourRevenueRead";
@@ -24,11 +24,19 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
   const tour = current?.tours.find(t => t.tournamentId === selectedId)
     ?? current?.tours.find(t => t.paidBuys > 0) ?? current?.tours[0];
   const tourId = tour?.tournamentId;
-  useEffect(() => () => { exportRequest.current += 1; }, [clubId]);
-  useEffect(() => () => { if (download) URL.revokeObjectURL(download.url); }, [download]);
+  const closeMarker = tour?.registrationClosedAt;
+  // Discard late results before rendering a new selection or close cycle.
+  useLayoutEffect(() => {
+    setExporting(false);
+    setExportError(false);
+    setFinal(null);
+    setDownload(null);
+    return () => { exportRequest.current += 1; };
+  }, [client, clubId, tourId, closeMarker, revision]);
+  useLayoutEffect(() => () => { if (download) URL.revokeObjectURL(download.url); }, [download]);
 
   useEffect(() => {
-    let active = true, busy = false, reconnectPending = false;
+    let active = true, busy = false, refreshPending = false;
     setLive(null); setError(false);
     const load = async () => {
       if (busy || !active) return;
@@ -39,54 +47,58 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
       } catch { if (active) { setLive(null); setError(true); } }
       finally {
         busy = false;
-        if (active && reconnectPending) {
-          reconnectPending = false;
+        if (active && refreshPending) {
+          refreshPending = false;
           refresh();
         }
       }
     };
-    void load();
-    const channel = client.channel(`owner-tour-revenue:${clubId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "tournament_registrations", filter: `club_id=eq.${clubId}` }, () => { void load(); })
-      .on("postgres_changes", { event: "*", schema: "public", table: "tournaments", filter: `club_id=eq.${clubId}` }, () => { void load(); })
-      .subscribe();
     const refresh = () => { if (document.visibilityState !== "hidden") void load(); };
-    const onReconnect = () => {
-      if (busy) reconnectPending = true;
+    const onChange = () => {
+      if (busy) refreshPending = true;
       else refresh();
     };
+    void load();
+    const channel = client.channel(`owner-tour-revenue:${clubId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tournament_registrations", filter: `club_id=eq.${clubId}` }, onChange)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tournaments", filter: `club_id=eq.${clubId}` }, onChange)
+      .subscribe();
     const timer = window.setInterval(refresh, 5_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", onReconnect);
+    window.addEventListener("online", onChange);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", onReconnect);
+      window.removeEventListener("online", onChange);
       void client.removeChannel(channel);
     };
   }, [client, clubId, revision]);
 
   useEffect(() => {
     let active = true;
-    setFinal(null); setExportError(false); setDownload(null);
+
     if (tourId) void loadFinalTourRevenue(client, tourId).then(report => {
+      if (report.canExport && report.snapshot?.registrationClosedAt !== closeMarker)
+        throw new Error("TOUR_CLOSE_CHANGED");
       if (active) setFinal({ id: tourId, report, error: false });
     }).catch(() => { if (active) setFinal({ id: tourId, report: null, error: true }); });
     return () => { active = false; };
-  }, [client, clubId, tourId, tour?.registrationClosedAt, revision]);
+  }, [client, clubId, tourId, closeMarker, revision]);
 
   const official = final?.id === tourId ? final : null;
   const exportReport = async () => {
-    if (!tourId || exporting) return;
+    if (!tourId || !closeMarker || !official?.report?.canExport || exporting) return;
     const request = ++exportRequest.current;
     setExporting(true); setExportError(false); setDownload(null);
     try {
       // Always re-read the immutable server snapshot at click time.
       const report = await loadFinalTourRevenue(client, tourId);
       if (request !== exportRequest.current) return;
+      if (report.snapshot?.registrationClosedAt !== closeMarker || report.snapshot.tournamentId !== tourId ||
+          report.capturedAt !== official.report.capturedAt) throw new Error("TOUR_CLOSE_CHANGED");
       const csv = finalTourRevenueCsv(report);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       setDownload({ tourId, url });
