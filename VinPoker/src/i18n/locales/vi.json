@@ -1,5 +1,12 @@
 {
   "threadFind": {
+    "extend": "Tìm trong tin cũ hơn",
+    "scanning": "Đang tìm tin cũ…",
+    "stop": "Dừng",
+    "retry": "Chưa tải được tin cũ · Thử lại",
+    "continue": "Tìm tiếp trong tin cũ",
+    "end": "Đã đến đầu cuộc trò chuyện",
+
     "open": "Tìm trong trò chuyện",
     "loaded": "Tìm tin đã tải",
     "older": "Kết quả cũ hơn",

@@ -30,9 +30,38 @@ describe('DirectChat scope and read failures',()=>{
   h.upload.mockReset().mockResolvedValue({data:null,error:null});
  });
 
+ it('searches across tied pages until the first matching message, without sending the term or writing a receipt',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const history=Array.from({length:501},(_,n)=>({chat_id:'chat-a',id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),sender_id:'person-a',kind:'text',content:n===82?'Đổi lịch trực':'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));
+  h.read.mockImplementation((table,filters)=>{
+    if(table!=='direct_messages')return normal(table,filters);
+    const rows=filters.order==='created_at:false;id:false;'?[...history].reverse():history;
+    const cursor=filters.or?.split('id.lt.')[1]?.split(')')[0];
+    return {data:rows.filter(m=>!cursor||m.id<cursor).slice(0,+filters.limit),error:null};
+  });
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Test 501');
+  expect(screen.queryByText('Test 1')).toBeNull();
+  expect(h.write).not.toHaveBeenCalled();
+
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+  fireEvent.click(screen.getByRole('button',{name:'threadFind.open'}));
+  const input=screen.getByRole('searchbox');
+  const reads=()=>h.read.mock.calls.filter(([name])=>name==='direct_messages');
+  fireEvent.change(input,{target:{value:'doi lich truc'}});
+  expect(reads()).toHaveLength(1);
+  fireEvent.keyDown(input,{key:'Enter'});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Đổi lịch trực'),{timeout:4000});
+  expect(reads()).toHaveLength(7);
+  expect(reads().every(([,f])=>f.chat_id==='chat-a')).toBe(true);
+  expect(JSON.stringify(reads())).not.toContain('doi lich truc');
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
  it('shows 501 first, keeps tied timestamps stable and never marks a hidden page',async()=>{
   const normal=h.read.getMockImplementation()!;
-  const history=Array.from({length:501},(_,n)=>({id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),sender_id:'person-a',kind:'text',content:'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));
+  const history=Array.from({length:501},(_,n)=>({id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),chat_id:'chat-a',sender_id:'person-a',kind:'text',content:'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));
   h.read.mockImplementation((table,filters)=>{
     if(table!=='direct_messages')return normal(table,filters);
     const rows=filters.order==='created_at:false;id:false;'?[...history].reverse():history;

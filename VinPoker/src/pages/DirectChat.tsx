@@ -33,6 +33,9 @@ const DirectChat = () => {
 
 const DirectChatScope = () => {
   const { t, i18n } = useTranslation();
+  // Language changes must not reopen the thread and discard older pages.
+  const translate = useRef(t);
+  useLayoutEffect(() => { translate.current = t; }, [t]);
   const { userId: otherId } = useParams<{ userId: string }>();
   const { user, session, loading: authLoading } = useAuth();
   const nav = useNavigate();
@@ -86,7 +89,7 @@ const DirectChatScope = () => {
         .maybeSingle();
       if(!active)return;
       if(profileError)throw profileError;
-      if (!prof) { toast.error(t("directChat.userNotFound")); nav("/inbox"); return; }
+      if (!prof) { toast.error(translate.current("directChat.userNotFound")); nav("/inbox"); return; }
       setOther(prof);
 
       const [a, b] = [userId, otherId].sort();
@@ -151,7 +154,7 @@ const DirectChatScope = () => {
       }
     })();
     return()=>{active=false;initialAbort.abort();};
-  }, [userId, authLoading, otherId, nav, t,readAttempt]);
+  }, [userId, authLoading, otherId, nav, readAttempt]);
 
   useEffect(() => {
     if (!chatId) return;
@@ -177,12 +180,12 @@ const DirectChatScope = () => {
     try {
       // Both parts of this cursor are typed server values, never search input.
       const {created_at:time,id}=first;
-      const {data,error}=await supabase.from("direct_messages").select("*").eq("chat_id",chatId)
+      const {data,error}=await waitForManualPlayerResponse(supabase.from("direct_messages").select("*").eq("chat_id",chatId)
         .or(`created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`)
         .order("created_at",{ascending:false}).order("id",{ascending:false})
-        .abortSignal(controller.signal).limit(PAGE+1);
+        .abortSignal(controller.signal).limit(PAGE+1));
       if(controller.signal.aborted)return;
-      if(error||!data)throw error;
+      if(error || !Array.isArray(data) || data.some(m => m.chat_id !== chatId)) throw error;
       const rows=data.slice(0,PAGE).reverse();
       const el=scrollRef.current;
       if(el)anchor.current={height:el.scrollHeight,top:el.scrollTop};
@@ -192,10 +195,13 @@ const DirectChatScope = () => {
         return [...rows.filter(row=>!ids.has(row.id)),...prev];
       });
     }catch{
-      if(!controller.signal.aborted)setPageFailed(true);
+      if (!controller.signal.aborted) setPageFailed(true);
     }finally{
       pageFlight.current=null;
-      if(!controller.signal.aborted)setPaging(false);
+      if (!controller.signal.aborted) {
+        setPaging(false);
+        controller.abort(); // Release a timed-out request before another attempt.
+      }
     }
   };
   const latest=msgs.at(-1);
@@ -387,7 +393,7 @@ const DirectChatScope = () => {
           <div className="font-semibold truncate">{other?.display_name ?? t("directChat.defaultUser")}</div>
           <div className="text-xs text-muted-foreground">{t("directChat.directLabel")}</div>
         </div>
-        <ThreadFind history={scrollRef} messages={msgs}/>
+        <ThreadFind history={scrollRef} paging={{ more, busy: paging, failed: pageFailed, load: loadOlder }} messages={msgs}/>
       </div>
 
       <div data-thread-history ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-2 [overflow-anchor:none]"

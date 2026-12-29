@@ -1,5 +1,12 @@
 {
   "threadFind": {
+    "extend": "搜索更早的消息",
+    "scanning": "正在搜索…",
+    "stop": "停止",
+    "retry": "加载失败 · 重试",
+    "continue": "继续搜索",
+    "end": "已到对话开头",
+
     "open": "搜索对话",
     "loaded": "搜索已加载的消息",
     "older": "更早的结果",
