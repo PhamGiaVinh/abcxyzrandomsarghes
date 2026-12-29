@@ -32,6 +32,11 @@ export async function verifySchedule(
     if (article.topic !== "schedule") continue;
     const binding = article.schedule;
     if (!read || !binding?.id) return fallback();
+    // The club day can roll over between selection and enqueue while the
+    // tournament, start time and approved revision all stay unchanged.
+    if (binding.calendar
+      ? !Number.isSafeInteger(binding.dayOffset) || binding.dayOffset !== source.dayOffset
+      : source.dayOffset !== undefined) return fallback();
     const start = instant(binding.startTime);
     if (!(start > input.now)) return fallback();
     try {

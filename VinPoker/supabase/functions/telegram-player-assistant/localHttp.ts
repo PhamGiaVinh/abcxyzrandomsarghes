@@ -1,5 +1,6 @@
 import { createClubTransport } from "./clubTransport.ts";
 import { Bot } from "grammy";
+import { createServerWebhook } from "./serverWebhook.ts";
 import { createCustomerRuntime } from "./customerRuntime.ts";
 
 // Only invoked by tests/assistant/run-local.mjs --http. No Telegram network.
@@ -14,6 +15,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     i === 0
   ) continue;
   const clubId = "92000000-0000-4000-8000-00000000000" + (i + 1);
+  if (Deno.args.includes("--calendar-change") && i === 0) continue;
   const bot = new Bot("offline", {
     botInfo: {
       id: 220 + i,
@@ -32,13 +34,16 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
       method !== "sendMessage" || !("text" in payload) ||
       typeof payload.text !== "string"
     ) throw Error("unexpected API");
-    if (!("chat_id" in payload) || payload.chat_id !== 77) {
+    if (!("chat_id" in payload) || payload.chat_id !== (Deno.args.includes("--calendar-change") ? 78 : 77)) {
       throw Error("wrong chat");
+    }
+    if (Deno.args.includes("--calendar-change") && "reply_markup" in payload && payload.reply_markup) {
+      throw Error("feedback offered for a stale schedule");
     }
     sent.push(payload.text);
     return Promise.resolve({
       ok: true,
-      result: { chat: { id: 77 }, message_id: 20 + sent.length },
+      result: { chat: { id: payload.chat_id }, message_id: 20 + sent.length },
     }) as never;
   });
   let enabled = false;
@@ -74,6 +79,41 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         }),
       });
     };
+    if (Deno.args.includes("--calendar-change")) {
+      enabled = true;
+      const transport = createClubTransport(origin, token);
+      let reads = 0;
+      const receive = createServerWebhook({
+        bot: new Bot("offline", { botInfo: bot.botInfo }), clubId, secret: "offline",
+      }, async (path, init) => {
+        const response = await transport(path, init);
+        if (path !== "/rest/v1/rpc/assistant_read_faq" || ++reads !== 1) return response;
+        // Simulate an older club timezone on the first projection only.
+        const rows = await response.json();
+        const event = rows.find((row: { id: string }) => row.id === "midnight");
+        if (event?.schedule?.dayOffset !== 1) throw Error("missing day fixture");
+        event.schedule.dayOffset = 0;
+        return Response.json(rows);
+      });
+      const request = update();
+      const data = await request.json();
+      data.update_id = 97;
+      data.message.message_id = 19;
+      data.message.chat.id = data.message.from.id = 78;
+      data.message.text = "Lịch giải hôm nay?";
+      const send = () => receive(new Request(endpoint, {
+        method: "POST", headers: request.headers, body: JSON.stringify(data),
+      }));
+      const response = await send();
+      if (!response.ok || reads !== 2 || await worker.dispatchOne() !== "accepted" ||
+          !sent[0]?.includes("gặp lễ tân") || sent[0].includes("Midnight") ||
+          !(await send()).ok || await worker.dispatchOne() !== "empty" || sent.length !== 1) {
+        throw Error("calendar change needs one staff offer");
+      }
+      console.log("PASS changed calendar day, one staff offer on replay");
+      // Leave through finally so the local listener is closed.
+      continue;
+    }
     if (Deno.args.includes("--pair")) {
       enabled = true;
       const player = Deno.env.get("FIXTURE_PLAYER");
@@ -347,7 +387,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     await server.shutdown();
   }
 }
-console.log(
+if (!Deno.args.includes("--calendar-change")) console.log(
   Deno.args.includes("--pair")
     ? "PASS local identity"
     : "PASS HTTP two club schedules, duplicate webhook, concurrent workers and replay",

@@ -817,6 +817,13 @@ export async function httpFixture(
     console.log(
       "PASS one staff reply, overlapping dispatch, receipt and post-send replay",
     );
+    const changed = runWebhook("--calendar-change");
+    if (changed.status !== 0) throw Error((changed.stderr || "calendar failed").replaceAll(token, "[hidden]").slice(-800));
+    if (sql("SELECT state,needs_staff,sources,feedback_invited IS NULL FROM public.assistant_replies WHERE event_key='221:97';").trim() !== "accepted|t|[]|t" ||
+        sql("SELECT count(*) FROM public.assistant_request_intake WHERE event_key='221:97';").trim() !== "1" ||
+        sql("SELECT count(*) FROM public.assistant_support_cases;").trim() !== "1")
+      throw Error("changed calendar receipt or premature handoff");
+    console.log(changed.stdout.split(/\r?\n/)[0]);
     if (faqVersions() !== approved) throw Error("FAQ changed during support");
     console.log(result.stdout.trim(), "and reconciled receipts, FAQ unchanged");
   } finally {

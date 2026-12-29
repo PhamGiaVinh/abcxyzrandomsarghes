@@ -1,3 +1,4 @@
+import { verifySchedule } from "./schedule.ts";
 import { answerPublic, type Article } from "./publicKnowledge.ts";
 const phrases = [
   ["vi", "Hôm nay có giải nào?", "Lịch giải ngày mai?"],
@@ -58,4 +59,28 @@ for (const [group, [locale, today, tomorrow]] of phrases.entries()) {
       ) throw Error("wrong calendar selection");
     });
   }
+
+  Deno.test(locale + " rechecks the club day before queueing tomorrow's schedule", async () => {
+    const next = article("Late", "2026-12-31T18:00:00Z", 1);
+    const input = { text: tomorrow, articles: [next], clubId: "TEST", locale, now };
+    const selected = await answerPublic(input);
+    if (selected.sources[0]?.dayOffset !== 1) throw Error("missing day reference");
+    const read = () => Promise.resolve({
+      id: "Late", club_id: "TEST", start_time: next.schedule!.startTime,
+      status: "scheduled", deleted_at: null,
+    });
+    const stable = await verifySchedule(input, selected, read);
+    if (stable.needsStaff || stable.text !== next.answer) throw Error("valid schedule lost");
+    for (const schedule of [
+      { ...next.schedule!, dayOffset: 0 },
+      { ...next.schedule!, dayOffset: undefined },
+      { ...next.schedule!, calendar: false },
+    ]) {
+      const checked = await verifySchedule({
+        ...input, articles: [{ ...next, schedule }], now: Date.parse("2026-12-31T17:01:00Z"),
+      }, selected, read);
+      if (!checked.needsStaff || checked.sources.length || checked.text.includes(next.answer) ||
+        checked.locale !== locale) throw Error("stale tomorrow reply");
+    }
+  });
 }
