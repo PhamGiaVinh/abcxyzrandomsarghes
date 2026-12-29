@@ -14,6 +14,7 @@ const seq=z.number().int().positive().safe();
 const message=z.object({seq,body:z.string(),sent_at:z.string(),mine:z.boolean(),name:z.string().nullable(),request:z.string().uuid().nullable()});
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
+type Position={seq:number;offset:number;latest:number};
 type Draft={body:string;request:string};
 type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 class DeniedWorkError extends Error {}
@@ -55,6 +56,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const [tick,update]=useState(0);
   const [retry,reload]=useState(0);
   const inboxVersion=useRef(0);
+  const positions=useRef(new Map<string,Position>());
   const drafts=useRef(new Map<string,Draft>());
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
   useEffect(()=>{select("")},[section]);
@@ -69,6 +71,8 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         const rows=z.array(room).parse(await call('work_inbox_v1',{p_club:club}));
         if(!alive||inboxVersion.current!==generation)return;
         for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
+        for(const key of positions.current.keys())if(!rows.some(r=>r.key===key))positions.current.delete(key);
+        select(key=>rows.some(r=>r.key===key)?key:'');
         setRooms(rows);setError(false);update(n=>n+1);
       }catch(cause){
         if(!alive||generation!==inboxVersion.current)return;
@@ -78,7 +82,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
         // until a successful inbox read revalidates writable rooms.
         if(!(cause instanceof TemporaryWorkError)){
           select('');
-          drafts.current.clear();
+          drafts.current.clear();positions.current.clear();
         }
       }
     };
@@ -99,9 +103,9 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
     clubName={clubName} denied={()=>{
       inboxVersion.current++;
-      drafts.current.delete(current.key);
+      drafts.current.delete(current.key);positions.current.delete(current.key);
       setRooms([]);select('');setError(true);
-    }} drafts={drafts.current} back={()=>select('')}/>;
+    }} positions={positions.current} drafts={drafts.current} back={()=>select('')}/>;
   return <>{beforeRooms}<div className="divide-y">{visible.map(r=><button key={r.key} onClick={()=>select(r.key)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
@@ -111,7 +115,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   </button>)}</div></>;
 }
 
-function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+function Thread({club,clubName,channel,title,tick,drafts,back,denied,positions}:{positions:Map<string,Position>;denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
   const key=channel.key;
@@ -125,6 +129,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()
   const end=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
   const mounted=useRef(false);
   const sending=useRef(false),reading=useRef(false),pinned=useRef(true);
+  const restore=useRef<Position|undefined>(positions.get(key));
   const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
   const [paging,setPaging]=useState(false);
   const refreshQueued=useRef(false);
@@ -155,7 +160,8 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()
       // Sequences are shared across rooms. Only a matching row proves overlap.
       // Preserve older messages under the reader while the new pages arrive.
       let part=head;
-      while(!before && latest && !pinned.current && part.length===60 && part[0].seq>latest){
+      const target=restore.current?.seq??(!pinned.current?latest:undefined);
+      while(!before && target && part.length===60 && part[0].seq>target){
         part=await readPage(part[0].seq);
         if(epoch.current!==generation)return;
         pages.push(part);
@@ -178,6 +184,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()
       if(epoch.current===generation){
         if(cause instanceof DeniedWorkError){denied();return}
         refreshQueued.current=false;
+        restore.current=positions.get(key);
         setMessages([]);setOlder(false);setFailed(true);setSource(undefined);
       }
     }finally{
@@ -201,6 +208,18 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()
   useLayoutEffect(()=>{
     const el=area.current;
     if(!el||!latest)return;
+    const saved=restore.current;
+    if(saved){
+      restore.current=undefined;
+      const row=el.querySelector<HTMLElement>(`[data-find-id="${saved.seq}"]`);
+      if(row){
+        el.scrollTop+=row.getBoundingClientRect().top-el.getBoundingClientRect().top-saved.offset;
+        pinned.current=false;
+        setMore(latest>saved.latest);
+        return;
+      }
+      positions.delete(key);pinned.current=true;
+    }
     if(anchor.current!==null){el.scrollTop=el.scrollHeight-anchor.current;anchor.current=null}
     else if(pinned.current)el.scrollTop=el.scrollHeight;
     else setMore(true);
@@ -218,6 +237,23 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()
     });
     observer.observe(end.current);return ()=>{active=false;observer.disconnect()};
   },[latest,tick]);
+  function remember(el:HTMLDivElement){
+    pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;
+    if(pinned.current){positions.delete(key);setMore(false);return}
+    if(!latest)return;
+    // Track geometry only. The next mount must reload every message under current permissions.
+    const top=el.getBoundingClientRect().top;
+    // Only message rows are between the optional history button and the end sentinel.
+    const rows=el.children;
+    let lo=older?1:0,hi=rows.length-1;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(rows[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
+      else hi=mid;
+    }
+    const row=rows[lo],id=row?.getAttribute('data-find-id');
+    if(id)positions.set(key,{seq:Number(id),offset:row.getBoundingClientRect().top-top,latest:positions.get(key)?.latest??latest});
+  }
   async function send(){
     const pending=drafts.get(key);
     if(!channel.writable||sending.current||!pending?.body.trim())return;
@@ -246,9 +282,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()
         paging={{more:older,busy:paging,failed:false,load:loadOlder}}/>}
     </div>
     {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
-      <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>{
-        const el=e.currentTarget;pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;if(pinned.current)setMore(false);
-      }}>
+      <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>remember(e.currentTarget)}>
         {older&&<Button variant="ghost" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
         {messages.map(m=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
           {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
