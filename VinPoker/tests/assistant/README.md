@@ -2554,3 +2554,17 @@ Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
   passed local PG17/PostgREST and Deno checking the message and button
   against revision 4, with Telegram intercepted. No live auth, email,
   Telegram, device UAT or deployment. Keep the CRITICAL release gate.
+
+### Private bundle selection — 3b359ffb8, phase 05
+
+- Deno 2.8.0 cached frozen bundle_test.ts and booking_test.ts passed
+  (2 tests). Intercepted Telegram verifies six localized menus, feature
+  flags, original timestamp on stale callbacks, wrong sender, forwarded
+  and edited messages, explicit confirm/cancel and typed-command parity.
+- PG17 + PostgREST 14 + grammY, synthetic data, run-local.mjs --trip-http
+  passed in D:/wt/vp-ai-deno-cache/vp-followup-150/vp-ai-00-TLetGp.
+  Selected registration from /bundle with two nights and airport ride.
+  Double confirm, restart lookup, Cashier, seat move and Owner isolation
+  passed. Ambiguous quotes still require a fresh unique selection.
+- No live Telegram, production data, UAT, release or schema changes.
+  Keep the CRITICAL gate. This is incremental evidence, not 500-case signoff.
