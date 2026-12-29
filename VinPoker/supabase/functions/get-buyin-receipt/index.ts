@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
 
     const { data: tournament, error: tournamentError } = await admin
       .from("tournaments")
-      .select("id, club_id, name, starting_stack")
+      .select("id, club_id, name, starting_stack, phase")
       .eq("id", tournamentId)
       .maybeSingle();
     if (tournamentError) throw new Error(tournamentError.message);
@@ -244,6 +244,19 @@ Deno.serve(async (req) => {
       );
     }
 
+    // A Final carry has no new purchase. Its immutable seat seed can differ
+    // from both the tournament default and the player's current live stack.
+    let startingStack = numberOrNull(tournament.starting_stack);
+    if (tournament.phase === "final" && receipt && receipt.registration_id === null) {
+      const { data: seed, error: seedError } = await admin.rpc("final_receipt_seed_v1", {
+        p_receipt_id: receipt.id,
+        p_tournament_id: tournamentId,
+        p_player_id: playerId,
+      });
+      if (seedError) throw new Error(seedError.message);
+      startingStack = numberOrNull(seed);
+    }
+
     const memberName = (memberResult.data?.full_name ?? "").trim();
     const receiptName = (receipt?.display_name ?? "").trim();
     const profileName = (profileResult.data?.display_name ?? "").trim();
@@ -288,7 +301,7 @@ Deno.serve(async (req) => {
           : (receipt?.issued_at ? "issued_at" : null),
         table_number: receipt ? numberOrNull(receipt.table_number) : null,
         seat_number: receipt ? numberOrNull(receipt.seat_number) : null,
-        starting_stack: numberOrNull(tournament.starting_stack),
+        starting_stack: startingStack,
       },
     });
   } catch (error) {

@@ -175,6 +175,13 @@ describe("participation operator panel", () => {
     expect(state.invoke).not.toHaveBeenCalled();
     expect(state.from).not.toHaveBeenCalled();
   });
+  it("keeps the affected row locked when its active physical table is unnumbered", async () => {
+    state.inventory.mockResolvedValue({ data: [table({
+      table_number: null, operational_status: null, availability_status: "repair_required",
+    })], error: null });
+    render(<PlayersGroupedPanel tournament={tour("a")} refreshTrigger={0} />);
+    expect((await screen.findByText("Current a")).closest("button")).toBeDisabled();
+  });
   it("does not bust after the table has reopened with a different session", async () => {
     state.inventory.mockResolvedValueOnce({ data: [table()], error: null })
       .mockResolvedValueOnce({ data: [table({ table_session_id: "reopened" })], error: null });
