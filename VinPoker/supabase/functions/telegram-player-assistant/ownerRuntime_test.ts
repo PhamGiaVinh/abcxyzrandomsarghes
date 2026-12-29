@@ -857,3 +857,29 @@ Deno.test("a quiet morning can have old tickets, but no invented resolution rate
       text.includes("Còn mở phía AI: 0 (") || text.includes("NaN")) throw Error("quiet day");
   }
 });
+
+Deno.test("morning brief shows verified outcomes, effort, work and orders before survey details", async () => {
+  const { runtime, sends, enable } = fixture("ok", {
+    verifiedCases: 1, effort: { cases: 1, samples: 3, savedSeconds: -120 },
+    invitationCounts: { sent: 5, confirmed: 2, unresolved: 1, rated: 1, unknown: 0 },
+  });
+  enable();
+  await runtime.dispatch();
+  const [brief] = sends[0].split("Lời mời phản hồi trong ngày");
+  for (const item of ["Tài khoản Telegram tương tác: 3", "đủ điều kiện đo: 1",
+    "Tốn thêm ước tính · 2 phút", "Chờ nhận: 1 · Đang xử lý: 0",
+    "Lượt đăng ký tạo trong ngày (kể cả hủy): 2", "Bot tạo: 1 · Tổng re-entry:",
+    "Bot đặt phòng: 1 đơn · 2 đêm · Chuyến xe: 3"]) {
+    if (!brief.includes(item) || sends[0].split(item).length !== 2) throw Error(item);
+  }
+  if (!sends[0].includes("Lời mời phản hồi trong ngày: 5")) throw Error("lost survey");
+});
+
+Deno.test("oversize summary preserves the complete brief and scoped link", () => {
+  const brief = ["CLB", "Bản 1", "Chờ nhận: 12", "Bot đặt phòng: 5 đơn"];
+  const link = "https://example.org/?supportRevision=1";
+  const text = ownerMessage([...brief, "x".repeat(4096)], [], link, [], brief);
+  if (!text.startsWith(brief.join("\n")) || !text.endsWith(link) || text.length > 4096) {
+    throw Error("lost morning brief");
+  }
+});

@@ -137,11 +137,29 @@ export function createOwnerRuntime(
           bundles.cancelled, bundles.undated].every((n) => Number.isSafeInteger(n) && n >= 0);
       const intake = intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned,
         job.contacts === 0 && job.answers === 0);
-      const summary = [
+      const [verified, ...survey] = resolutionLine(
+        job.verifiedCases, job.resolved, job.invitationCounts,
+      ).split("\n");
+      const brief = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
-        resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
+        verified,
+        "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
+        count(job.assigned),
+        effortLine(job.effort, job.effortCoverage),
+        "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
+        " · Người chơi: " + count(orderSubset(job.players)),
+        "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
+        count(orderSubset(job.reentries)) + " · Lần đầu: " +
+        (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
+        "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
+        " đêm · Chuyến xe: " + count(job.rides),
+      ];
+      const summary = [
+        ...brief,
+        "",
+        ...survey,
         ...(intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"]),
         intake.length ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
           "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
@@ -151,21 +169,13 @@ export function createOwnerRuntime(
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
         ...complaintLines(job.queue, job.waiting, job.assigned),
         ...reopenLines(job.queue),
-        "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
-        count(job.assigned),
         ...(Number.isSafeInteger(job.waiting) && job.waiting > 0 ||
             Number.isSafeInteger(job.assigned) && job.assigned > 0
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
           : []),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
-        effortLine(job.effort, job.effortCoverage),
         "",
         "Đăng ký giải",
-        "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
-        " · Người chơi: " + count(orderSubset(job.players)),
-        "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
-        count(orderSubset(job.reentries)) + " · Lần đầu: " +
-        (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
         (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
         seatLine(job.seatCheck, paid, botOrders, job.orders),
@@ -173,8 +183,6 @@ export function createOwnerRuntime(
         flightReviewLine(job.flightReview),
         "",
         "Dịch vụ",
-        "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
-        " đêm · Chuyến xe: " + count(job.rides),
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         "Quỹ phòng đã đặt: " + allotment(),
         cancellationLine(job.cancellations),
@@ -219,7 +227,7 @@ export function createOwnerRuntime(
       const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
         encodeURIComponent(club) + "&date=" + job.day +
         "&supportRevision=" + job.revision + "#support-day";
-      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup));
+      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup), brief);
       let message = null;
       if (enabled()) {
         try {
@@ -729,7 +737,7 @@ function followupLines(day: string, cohorts: unknown): string[] {
   return lines;
 }
 
-export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = []) {
+export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = [], brief = summary.slice(0, 2)) {
   // Omit the whole optional history before sacrificing today's metrics.
   if (followup.length) {
     const extended = [...summary, ...details, ...followup, link].join("\n");
@@ -740,7 +748,10 @@ export function ownerMessage(summary: string[], details: string[], link: string,
   const footer = ["Xem báo cáo đầy đủ trên web.", link];
   const kept = [...summary];
   let remaining = 4096 - [...kept, ...footer].join("\n").length;
-  if (remaining < 0) return [summary[0], summary[1], ...footer].join("\n");
+  if (remaining < 0) {
+    const compact = [...brief, ...footer].join("\n");
+    return compact.length <= 4096 ? compact : [summary[0], summary[1], ...footer].join("\n");
+  }
   for (const group of details) {
     if (!group || group.length + 1 > remaining) continue;
     kept.push(group);

@@ -135,6 +135,12 @@ if (
 ) throw Error("owner dispatch");
 if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
+  const [brief] = digest.split("Lời mời phản hồi trong ngày");
+  if (!["Phiếu AI được khách xác nhận đủ điều kiện đo: 1", "Chờ nhận:",
+    "Tốn thêm ước tính · 24,5 giây", "Bot tạo: 3 · Tổng re-entry:", "Bot đặt phòng:"]
+    .every((item) => brief.includes(item) && digest.split(item).length === 2)) {
+    throw Error("missing or repeated morning metric");
+  }
   if (
     !digest.includes("Chờ gửi 2 · Chờ biên nhận 1 · Chưa rõ kết quả 1 · Đã chặn 1") ||
     digest.includes("987:") ||
