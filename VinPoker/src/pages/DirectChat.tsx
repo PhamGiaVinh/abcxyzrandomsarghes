@@ -1,3 +1,4 @@
+import {messageOrder, olderFilter} from "@/lib/chatOrder";
 import { ThreadSound } from "@/components/groups/ThreadSound";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
@@ -29,13 +30,6 @@ interface Message {
   created_at: string;
 }
 
-// Keep PostgreSQL microseconds when HTTP and Realtime use different UTC offsets.
-function messageOrder(a: Message, b: Message) {
-  const micros = (time: string) => Date.parse(time) * 1000 +
-    Number((time.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
-  return micros(a.created_at) - micros(b.created_at) || (a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
-}
-
 function mergePage(previous: Message[], rows: Message[]) {
   const seen = new Set(previous.map(row => row.id));
   const additions = rows.filter(row => {
@@ -44,14 +38,6 @@ function mergePage(previous: Message[], rows: Message[]) {
     return true;
   });
   return additions.length ? [...previous, ...additions].sort(messageOrder) : previous;
-}
-
-function olderFilter(row: Message) {
-  const {created_at: time, id} = row;
-  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ||
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(time) ||
-      !Number.isFinite(Date.parse(time))) throw new Error("invalid_message_cursor");
-  return `created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`;
 }
 
 const DirectChat = () => {

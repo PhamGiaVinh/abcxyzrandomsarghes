@@ -1995,6 +1995,9 @@
     "changed": "Action unconfirmed. Check history before retrying."
   },
   "groupPaging": {
+    "verifyTitle": "Group unavailable",
+    "retryRoom": "Retry group",
+    "verifyFailed": "Could not verify group access and recent messages. Try again when connected.",
     "loading": "Loading earlier messages…",
     "error": "Could not load earlier messages. Current messages are still available."
   },

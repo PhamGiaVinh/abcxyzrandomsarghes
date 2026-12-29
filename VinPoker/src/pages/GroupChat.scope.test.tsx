@@ -2,7 +2,7 @@ import { FEATURES } from "@/lib/featureFlags";
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({actor:'a',group:'g-a',insert:vi.fn(),session:{access_token:'session-a'},users:{a:{id:'a'},b:{id:'b'}} as Record<string,{id:string}>,read:vi.fn(),write:vi.fn(),rpc:vi.fn(),upload:vi.fn(),nav:vi.fn(),error:vi.fn()}));
+const h=vi.hoisted(()=>({actor:'a',group:'g-a',status:vi.fn(),members:vi.fn(),insert:vi.fn(),session:{access_token:'session-a'},users:{a:{id:'a'},b:{id:'b'}} as Record<string,{id:string}>,read:vi.fn(),write:vi.fn(),rpc:vi.fn(),upload:vi.fn(),nav:vi.fn(),error:vi.fn()}));
 vi.mock('react-router-dom',async()=>({...await vi.importActual<typeof import('react-router-dom')>('react-router-dom'),useParams:()=>({groupId:h.group}),useNavigate:()=>h.nav}));
 const t=(key:string)=>key;
 vi.mock('react-i18next',()=>({useTranslation:()=>({t,i18n:{language:'vi'}})}));
@@ -14,13 +14,13 @@ vi.mock('@/components/groups/MessageAttachment',()=>({MessageAttachment:()=>null
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
  rpc:h.rpc,
  from:(table:string)=>{let action='read',values:unknown;const filters:Record<string,string>={};const q={
-  select:()=>q,eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
+  select:()=>q,abortSignal:()=>q,gte:(_:string,stamp:string)=>{filters.since=stamp;return q;},eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
   or:(value:string)=>{filters.or=value;filters.before_created_at=value.match(/^created_at\.lt\.([^,]+)/)?.[1]??'';return q;},
   is:()=>q,in:()=>q,order:(key:string)=>{filters.order=filters.order?`${filters.order},${key}`:key;return q;},limit:()=>q,
   update:(value:unknown)=>{values=value;action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
   single:()=>h.write(table,action,filters,values),maybeSingle:()=>h.read(table,filters),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
- };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:(_:string,filter:{table?:string;event:string},cb:()=>void)=>{if(filter.table==='chat_group_messages'&&filter.event==='INSERT')h.insert.mockImplementation(cb);return c;},subscribe:()=>c,send:vi.fn()};return c;},removeChannel:vi.fn(),
+ };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:(_:string,filter:{table?:string;event:string},cb:()=>void)=>{if(filter.table==='chat_group_messages'&&filter.event==='INSERT')h.insert.mockImplementation(cb);if(filter.table==='chat_group_members')h.members.mockImplementation(cb);return c;},subscribe:(cb:()=>void)=>{h.status.mockImplementation(cb);return c;},send:vi.fn()};return c;},removeChannel:vi.fn(),
 }}));
 import GroupChat from './GroupChat';
 const view=()=> <MemoryRouter><GroupChat/></MemoryRouter>;
@@ -59,9 +59,9 @@ describe('GroupChat scoped reads',()=>{
   vi.useFakeTimers();const normal=h.read.getMockImplementation()!,hung=deferred();let fail=true;
   h.read.mockImplementation((name,filters)=>name===table&&fail?hung.promise:normal(name,filters));
   render(view());await act(async()=>{await vi.advanceTimersByTimeAsync(20000);});
-  expect(screen.getByRole('button',{name:'Thử tải lại nhóm'})).toBeEnabled();
+  expect(screen.getByRole('button',{name:'groupPaging.retryRoom'})).toBeEnabled();
   expect(h.write).not.toHaveBeenCalled();
-  fail=false;fireEvent.click(screen.getByRole('button',{name:'Thử tải lại nhóm'}));
+  fail=false;fireEvent.click(screen.getByRole('button',{name:'groupPaging.retryRoom'}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
   expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeTruthy();
   await act(async()=>hung.resolve(table==='chat_groups'?{data:{id:'g-a',name:'LATE OLD GROUP',created_by:'owner',is_public:false},error:null}
@@ -71,6 +71,88 @@ describe('GroupChat scoped reads',()=>{
   expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeTruthy();
  });
  const page=()=>Array.from({length:50},(_,n)=>({id:`81100000-0000-4000-8000-${String(n+1).padStart(12,'0')}`,group_id:'g-a',sender_id:'peer',content:`CURRENT PAGE ${n}`,created_at:new Date(Date.UTC(2026,9,18,0,0,n)).toISOString()}));
+ it('checks the actor directly when the membership list is truncated on open and resume', async()=>{
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?
+    (filters.user_id?{data:{user_id:'a'}}:{data:[{user_id:'other'}],count:1001}):normal(table,filters));
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  await act(async()=>{h.status('SUBSCRIBED');});
+  expect(screen.getByText('PRIVATE GROUP MESSAGE')).toBeVisible();
+  expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_members'&&filters.user_id==='a'&&filters.group_id==='g-a')).toHaveLength(2);
+ });
+ it('checks membership before any recovery read and closes the thread after offline removal',async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'GROUP DRAFT'}});
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockClear().mockImplementation((table,filters)=>table==='chat_group_members'?{data:[]}:normal(table,filters));
+  await act(async()=>window.dispatchEvent(new Event('online')));
+  await screen.findByText('groupChat.chat.forbidden');
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(h.read.mock.calls.some(([table])=>table==='chat_group_messages')).toBe(false);
+  expect(h.write).not.toHaveBeenCalled();
+ });
+ it('keeps a failed access check distinct from revocation and recovers the unsent draft on retry',async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'draft not sent'}});
+  const normal=h.read.getMockImplementation()!;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'?{data:null,error:{message:'network'}}:normal(table,filters));
+  await act(async()=>{h.status('SUBSCRIBED');});
+  expect(await screen.findByText('groupPaging.verifyFailed')).toBeVisible();
+  expect(screen.queryByText('groupChat.chat.forbidden')).toBeNull();
+  expect(screen.queryByText('PRIVATE GROUP MESSAGE')).toBeNull();
+  h.read.mockImplementation(normal);
+  fireEvent.click(screen.getByRole('button',{name:'dmResume.retry'}));
+  await screen.findByText('PRIVATE GROUP MESSAGE');
+  expect(screen.getByRole('textbox')).toHaveValue('draft not sent');
+  expect(h.write).not.toHaveBeenCalled();
+ });
+ it('replaces deleted history and merges two tied pages plus a live echo on resume', async()=>{
+  const normal=h.read.getMockImplementation()!,stamp='2026-10-18T00:00:00.123456+00:00';
+  const rows=Array.from({length:56},(_,i)=>({...page()[0],created_at:stamp,id:'81100000-0000-4000-8000-'+String(56-i).padStart(12,'0'),content:'Recovered '+(56-i)}));
+  h.read.mockImplementation((table,filters)=>table!=='chat_group_messages'?normal(table,filters):{data:!filters.since?[{...rows[55],content:'REMOVED OFFLINE',id:'old'}]:filters.or?rows.slice(50):rows.slice(0,51)});
+  render(view());await screen.findByText('REMOVED OFFLINE');
+  await act(async()=>{h.status('SUBSCRIBED');h.insert({new:rows[0]});});
+  await screen.findByText('Recovered 1');
+  expect(screen.getAllByText(/^Recovered /).map(x=>x.textContent)).toEqual(rows.slice().reverse().map(x=>x.content));
+  expect(screen.queryByText('REMOVED OFFLINE')).toBeNull();
+  expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_messages'&&filters.since)).toHaveLength(2);
+ });
+ it('does not reload group history for another member read receipt', async()=>{
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  const key={group_id:'g-a',user_id:'peer'};
+  h.read.mockClear();
+  await act(async()=>{h.members({eventType:'UPDATE',old:key,new:{...key,last_read_at:'2026-10-19T00:00:00Z'}});});
+  expect(h.read).not.toHaveBeenCalled();
+ });
+ it('rejects mixed group rows and keeps retry available on a stalled keyset',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const rows=page().reverse();
+  let mixed=true;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_messages'&&filters.since?
+    {data:mixed?[{...rows[0],group_id:'different'}]:[...rows,rows[49]]}:normal(table,filters));
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  await act(async()=>{h.status('SUBSCRIBED');});
+  expect(await screen.findByText('groupPaging.verifyFailed')).toBeVisible();
+  mixed=false;
+  await act(async()=>fireEvent.click(screen.getByRole('button',{name:'dmResume.retry'})));
+  expect(screen.getByText('groupPaging.verifyFailed')).toBeVisible();
+  expect(screen.queryByText('CURRENT PAGE 49')).toBeNull();
+  expect(h.read.mock.calls.filter(([table,filters])=>table==='chat_group_messages'&&filters.since)).toHaveLength(3);
+ });
+ it('a late page cannot reopen a group after a membership change',async()=>{
+  const normal=h.read.getMockImplementation()!,late=deferred();
+  let member=true;
+  h.read.mockImplementation((table,filters)=>table==='chat_group_members'&&!member?{data:[]}:table==='chat_group_messages'&&filters.since?late.promise:normal(table,filters));
+  render(view());await screen.findByText('PRIVATE GROUP MESSAGE');
+  await act(async()=>{h.status('SUBSCRIBED');});
+  member=false;
+  await act(async()=>{h.members();});
+  await screen.findByText('groupChat.chat.forbidden');
+  await act(async()=>late.resolve({data:page()}));
+  expect(screen.queryByText('CURRENT PAGE 0')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+ });
  it('keeps the visible row when history and a new message arrive together', async () => {
   const normal=h.read.getMockImplementation()!,older=deferred();
   h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?(filters.before_created_at?older.promise:{data:page(),error:null}):normal(table,filters));
@@ -80,6 +162,9 @@ describe('GroupChat scoped reads',()=>{
   Object.defineProperties(area,{
     clientHeight:{get:()=>450},
     scrollHeight:{get:()=>2000+(screen.queryByText('EARLIER')?80:0)+(screen.queryByText('INCOMING')?120:0)},
+  });
+  area.querySelectorAll<HTMLElement>('[data-find-id]').forEach((node,index)=>{
+    node.getBoundingClientRect=()=>({top:70+index*50-area.scrollTop,bottom:120+index*50-area.scrollTop} as DOMRect);
   });
   row.getBoundingClientRect=()=>({top:70-area.scrollTop+(screen.queryByText('EARLIER')?80:0),bottom:120-area.scrollTop+(screen.queryByText('EARLIER')?80:0)} as DOMRect);
   area.scrollTop=65;
@@ -228,7 +313,7 @@ describe('GroupChat scoped reads',()=>{
  it('treats network failure as a retryable error, not forbidden',async()=>{
   h.read.mockResolvedValueOnce({data:null,error:{message:'503 LOCAL'}});render(view());
   expect(await screen.findByRole('alert')).toBeTruthy();expect(screen.queryByText('groupChat.chat.forbidden')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Thử tải lại nhóm'}));await screen.findByText('PRIVATE GROUP MESSAGE');
+  fireEvent.click(screen.getByRole('button',{name:'groupPaging.retryRoom'}));await screen.findByText('PRIVATE GROUP MESSAGE');
  });
  it('does not show message read failure as an empty group',async()=>{
   const normal=h.read.getMockImplementation()!;h.read.mockImplementation((table,filters)=>table==='chat_group_messages'?{data:null,error:{message:'503 LOCAL'}}:normal(table,filters));
@@ -351,7 +436,7 @@ it('advances only the active member to the visible server timestamp', async () =
     expect(h.write).not.toHaveBeenCalled();
     visible(false);
     state.mockReturnValue('visible');
-    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async()=>{ document.dispatchEvent(new Event('visibilitychange')); });
     expect(h.write).not.toHaveBeenCalled();
     visible(true);
     visible(true);
