@@ -318,6 +318,7 @@ Deno.serve(async (req) => {
           if (buyin?.handled === true) {
             if (buyin.outcome === "paid_seated") { settled++; succeeded++; }
             else if (buyin.outcome === "already_recorded") succeeded++;
+            else if (buyin.outcome === "manual_receipt_requires_reconciliation") businessPending++;
             else if (buyin.outcome === "paid_waiting_seat") { waitingSeat++; businessPending++; }
             else if (buyin.outcome === "partial_received") { partial++; businessPending++; }
             else if (buyin.outcome === "surplus_received") { surplus++; businessPending++; }
@@ -333,8 +334,11 @@ Deno.serve(async (req) => {
             const { data: flagged, error: sErr } = await admin.rpc("settle_bank_transaction", {
               p_bank_transaction_id: bt.id, p_auto_confirm: false,
             });
-            if (sErr || legacySettlementState(flagged) !== "pending") failed++;
-            else businessPending++;
+            // A cashier may have linked the receipt since this batch was selected.
+            if (sErr) failed++;
+            else if (flagged?.ok === true && flagged.outcome === "manual_confirmed" && flagged.already_settled === true) succeeded++;
+            else if (legacySettlementState(flagged) === "pending") businessPending++;
+            else failed++;
             continue;
           }
         }
