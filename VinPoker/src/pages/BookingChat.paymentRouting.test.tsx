@@ -290,3 +290,40 @@ describe('BookingChat canonical registration routing',()=>{
     expect(h.write.mock.calls.some(([table,operation])=>operation==='insert'&&['booking_chats','chat_messages'].includes(table))).toBe(false);
   });
 });
+
+it('recovers missed booking pages on reconnect, keeping prior messages in database order',async()=>{
+ h.personal=true;
+ const all=Array.from({length:174},(_,i)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+   created_at:'2026-10-18T00:00:00Z',kind:'text',sender_id:h.player,content:'Catch up '+i}));
+ let count=53;
+ h.history.mockImplementation(({cursor})=>{
+   const end=cursor?all.findIndex(m=>cursor.includes(m.id)):count;
+   return {data:all.slice(0,end).slice(-61).reverse()};
+ });
+ render(<BookingChat/>);
+ const first=await screen.findByText('Catch up 0');
+ const area=first.closest('[data-find-id]')!.parentElement!;
+ Object.defineProperties(area,{scrollHeight:{value:2000},clientHeight:{value:300}});
+ area.scrollTop=130;fireEvent.scroll(area);
+ count=all.length;
+ await act(async()=>{fireEvent(window,new Event('online'))});
+ expect(area.querySelectorAll('[data-find-id]')).toHaveLength(174);
+ expect(Array.from(area.querySelectorAll('[data-find-id]'),el=>el.getAttribute('data-find-id'))).toEqual(all.map(m=>m.id));
+ expect(area.scrollTop).toBe(130);
+ expect(h.write).not.toHaveBeenCalled();
+});
+
+it.each(['denied','empty','repeat'])('clears a previously readable thread after %s recovery',async mode=>{
+ h.personal=true;
+ const rows=Array.from({length:122},(_,i)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(i+1).padStart(12,'0'),
+   created_at:'2026-10-18T00:00:00Z',kind:'text',sender_id:h.player,content:'Original '+i}));
+ h.history.mockReturnValueOnce({data:[rows[0]]}).mockReturnValueOnce({data:rows.slice(-61).reverse()})
+   .mockReturnValue(mode==='denied'?{error:{code:'42501'}}:{data:mode==='repeat'?rows.slice(-61).reverse():[]});
+ render(<BookingChat/>);
+ await screen.findByText('Original 0');
+ await act(async()=>{fireEvent(window,new Event('online'))});
+ expect(screen.queryByText('Original 0')).toBeNull();
+ expect(screen.queryByText('Original 121')).toBeNull();
+ expect(await screen.findByText('bookingSupport.unavailable')).toBeVisible();
+ expect(h.write).not.toHaveBeenCalled();
+});

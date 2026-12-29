@@ -1,3 +1,4 @@
+import {bookingWindow,checkBookingPage} from '@/lib/bookingHistory';
 import {ThreadFind} from './ThreadFind';
 import {BookingSupportImage} from './BookingSupportImage';
 import {personalBookingReads,useBookingSeen} from '@/hooks/useBookingSeen';
@@ -16,7 +17,8 @@ const queue=z.object({club:id,owner:z.boolean(),
   agents:z.array(z.object({id,user:id,name:z.string(),enabled:z.boolean()})),
   items:z.array(z.object({id,unread:z.number().int().nonnegative().optional(),guest:z.string().nullable(),tour:z.string(),revision:z.number().int().nonnegative(),
     state:z.enum(['new','working','waiting','resolved','closed']),mine:z.boolean(),assignee:id.nullable(),canManage:z.boolean()}))});
-const thread=z.array(z.object({id,request:id.nullish(),guest:z.boolean().nullable(),kind:z.string(),body:z.string().nullable(),created_at:z.string()}));
+const thread=z.array(z.object({id,request:id.nullish(),guest:z.boolean().nullable(),kind:z.string(),body:z.string().nullable(),created_at:z.string()})
+  .transform(row=>({...row,id:row.id,created_at:row.created_at})));
 type Queue=z.infer<typeof queue>;
 type Message=z.infer<typeof thread>[number];
 type Action='claim'|'wait'|'resume'|'resolve'|'close'|'reply'|'transfer';
@@ -89,7 +91,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   const findRows=useMemo(()=>messages.map(m=>({id:m.id,kind:m.kind,content:m.kind==='text'?m.body:null})),[messages]);
   const [older,setOlder]=useState(false);
   const list=useRef<HTMLDivElement>(null);
-  const anchor=useRef<number|null>(null),pinned=useRef(true),loaded=useRef(false);
+  const anchor=useRef<number|null>(null),pinned=useRef(true),lastPage=useRef<Message>();
   const [unseen,setUnseen]=useState(false);
   const lastId=messages.at(-1)?.id;
   useLayoutEffect(()=>{
@@ -118,7 +120,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   },[]);
   const hideQueue=useCallback((cause:unknown)=>{
     setData(undefined);setMessages([]);setFailed(true);setHandoff(undefined);
-    loaded.current=false;anchor.current=null;setOlder(false);
+    lastPage.current=undefined;anchor.current=null;setOlder(false);
     if(!(cause instanceof TemporarySupportError)){
       drafts.current.clear();
       clearReply();
@@ -149,8 +151,17 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
         return !active||prior.mine!==active.mine||prior.canManage!==active.canManage||
           prior.assignee!==active.assignee||prior.state!==active.state?undefined:{...previous,agents:result.agents};
       });
-      const page=active?thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected})):[];
-      if(!mounted.current||stamp!==epoch.current)return;
+      const valid=()=>mounted.current&&stamp===epoch.current;
+      const batch=active?await bookingWindow<Message>(lastPage.current,async before=>{
+        const rows=thread.parse(await request('booking_support_thread_v1',{
+          p_club:club,p_chat:selected,...(before?{p_before:before.id}:{})
+        }));
+        return {rows,more:rows.length===60};
+      },valid):{rows:[],more:false};
+      if(!batch||!valid())return;
+      const page=batch.rows;
+      if(!lastPage.current)setOlder(batch.more);
+      lastPage.current=page.at(-1);
       setData(result);setFailed(false);
       if(retry.current.key&&page.some(m=>m.request===retry.current.key)){
         const confirmed=JSON.parse(retry.current.payload).p_body;
@@ -164,14 +175,14 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
         const overlap=previous.findIndex(m=>m.id===page[0]?.id);
         return overlap>0?[...previous.slice(0,overlap),...page]:page;
       });
-      if(!loaded.current&&page.length){loaded.current=true;setOlder(page.length===60)}
+
     }catch(cause){
       if(mounted.current&&stamp===epoch.current)hideQueue(cause);
     }
   },[club,selected,clearReply,hideQueue]);
   useEffect(()=>{
     if(!visible){
-      loaded.current=false;
+      lastPage.current=undefined;
       anchor.current=null;
       setData(undefined);setMessages([]);setOlder(false);setHandoff(undefined);
       return;
@@ -179,7 +190,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     mounted.current=true;
     const check=()=>{
       if(document.visibilityState!=='visible'||!navigator.onLine){
-        epoch.current++;loaded.current=false;anchor.current=null;setOlder(false);setMessages([]);setData(undefined);setFailed(!navigator.onLine);
+        epoch.current++;lastPage.current=undefined;anchor.current=null;setOlder(false);setMessages([]);setData(undefined);setFailed(!navigator.onLine);
       }else if(!locked.current)void refresh();
     };
     check();
@@ -199,7 +210,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     const draft=drafts.current.get(chat);
     drafts.current.delete(chat);
     retry.current=draft?.command??{payload:'',key:''};
-    epoch.current++;loaded.current=false;anchor.current=null;pinned.current=true;
+    epoch.current++;lastPage.current=undefined;anchor.current=null;pinned.current=true;
     setUnseen(false);select(chat);setMessages([]);setHandoff(undefined);setBody(draft?.body??'');setChanged(false);setOlder(false);
   }
   async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
@@ -235,6 +246,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     try{
       const page=thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected,p_before:messages[0].id}));
       if(stamp===epoch.current){
+        checkBookingPage(page,messages[0]);
         if(page.length&&list.current)anchor.current=list.current.scrollHeight-list.current.scrollTop;
         setMessages([...page,...messages]);setOlder(page.length===60);
       }
@@ -304,7 +316,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
         const el=e.currentTarget;
         pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<36;
         if(pinned.current)setUnseen(false);
-      }} className="max-h-[45dvh] space-y-3 overflow-y-auto rounded-xl bg-muted/40 p-2 dark:bg-[#180e11]">
+      }} className="max-h-[45dvh] [overflow-anchor:none] space-y-3 overflow-y-auto rounded-xl bg-muted/40 p-2 dark:bg-[#180e11]">
         {older&&<Button disabled={busy} variant="ghost" onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
         {messages.map(m=>{
           const image=FEATURES.bookingSupportImages && actor && m.kind==='image';
