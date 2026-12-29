@@ -46,13 +46,17 @@ BEGIN
  WHERE event_key LIKE '721:%';
 END $$;
 -- A scheduled tick starts in a new statement after the opt-in was committed.
+SELECT current_database()='vinpoker_ops_ai_archive' AS vp_archive_ticks \gset
+\if :vp_archive_ticks
+\i tests/assistant/archive-schedule-ticks.pg17.sql
+\endif
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb;
  old_ticket uuid; c record; bucket text; failure text;
 BEGIN
  SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
  SELECT id INTO STRICT old_ticket FROM public.assistant_support_cases WHERE decision_key='422:2';
- PERFORM public.assistant_run_daily();
+ IF current_database()='vp_ai_00' THEN PERFORM public.assistant_run_daily(); END IF;
  IF current_database()='vinpoker_ops_ai_archive' THEN
    SELECT error_code INTO failure FROM public.assistant_daily_failures WHERE club_id=a AND business_day=d;
    IF FOUND THEN RAISE EXCEPTION 'daily tick failed %',failure; END IF;

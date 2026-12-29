@@ -1,3 +1,4 @@
+import { loadSequence } from "./release-order.mjs";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -103,22 +104,11 @@ try {
       SCHEMA_ARTIFACT_SHA256:"f26965f7955bcef1f087aefcddede5b1a6dca90cde44bbc577e11b89be6bd1d4",
     });
     run(process.execPath, ["scripts/ops/restore-schema-test-baseline.mjs"], undefined, true);
-    const { readdirSync } = await import("node:fs");
-    const files = readdirSync(join(root, "supabase/pending-migrations"))
-      .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 132 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
-      throw Error("Unexpected migration gap or version collision");
-    }
-    files[84] = files.splice(110,1)[0];
-    const selected = files.filter((_,i)=>![17,48,106,107].includes(i+1));
+    const { base: selected, extensions: next, activations } = loadSequence();
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
     if (archivedOwner) {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
-      const next = readdirSync(join(root, "supabase/pending-migrations"))
-        .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 16 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
-        throw Error("Unexpected Jan 30 sequence");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const served = next.pop();
       if (served !== "20270130000016_assistant_telegram_served.sql") throw Error("Unexpected Telegram migration");
@@ -138,11 +128,15 @@ try {
       sql("\\i supabase/pending-migrations/" + lookups,db);
       sql("\\i supabase/pending-migrations/" + served,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
+      sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);
+      for (const name of activations) sql("\\i supabase/pending-migrations/" + name,db);
+      console.log("PASS isolated scheduler definitions after full schema", selected.length + 16, activations.length);
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
       const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
         sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t",db));
       const originalEvidence = ownerEvidence();
+      console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + served,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + lookups,db);
@@ -254,26 +248,18 @@ SET fixture.bot='isolated';
       await archivedBookingRace({sql:q=>sql(q,db).trim(),env,password,port});
     }
   } else if (nativeCron || process.argv[2] === "--migration-chain") {
-    const { readdirSync } = await import("node:fs");
-    const files = readdirSync(join(root, "supabase/pending-migrations"))
-      .filter(name => /^20270129\d{6}_\w+\.sql$/.test(name)).sort();
-    if (files.length < 132 || files.some((file,i)=>Number(file.slice(8,14))!==i+1)) {
-      throw Error("Unexpected migration gap or version collision");
-    }
+    const { base, extensions: next, activations, excluded } = loadSequence();
     const fixtureMode = nativeCron ? "\\set vp_disposable_cron 1\n" : "";
     sql(fixtureMode + String.raw`\i tests/assistant/chain-base.pg17.sql`);
     // Both original, separately gated cron scripts fail on PostgreSQL 17.
     // Reproduce that failure and check rollback before testing their replacements.
-    const superseded = [17,48];
     const apply = names => sql(names.map(name => "\\i supabase/pending-migrations/" + name).join("\n"));
-    let start = 0;
-    for (const version of superseded) {
-      apply(files.slice(start,version-1));
-      if (nativeCron) {
-        start = version; // Obsolete activations are tested only against the inert catalog.
-        continue;
-      }
-      const old = files[version-1];
+    const remaining = [...base];
+    for (const old of excluded.slice(0,2)) {
+      const version = Number(old.slice(8,14));
+      const boundary = remaining.findIndex(file=>Number(file.slice(8,14)) > version);
+      apply(remaining.splice(0,boundary));
+      if (nativeCron) continue;
       try {
         apply([old]);
         throw Error("expected ambiguous activation in " + old);
@@ -282,12 +268,10 @@ SET fixture.bot='isolated';
       }
       if (sql("SELECT count(*) FROM cron.job;").trim() !== "0") throw Error("activation rollback");
       console.log("PASS rejected old activation and rolled back", version);
-      start = version;
     }
     // Separate scheduler activation gates come after the final worker definition.
-    files[84] = files.splice(110,1)[0];
-    apply([...files.slice(start,105), ...files.slice(107)]);
-    apply(files.slice(105,107));
+    apply(remaining);
+    apply(activations);
     const handoffs = "supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql";
     const queueDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)");
     const beforeHandoffs = queueDefinition();
@@ -309,10 +293,10 @@ SET fixture.bot='isolated';
     if (sql("SELECT bool_or(has_function_privilege(actor,fn,'EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) actor CROSS JOIN unnest(ARRAY['public.assistant_queue_counts(jsonb)','public.assistant_queue_before_empty_intake(jsonb)']) fn").trim() !== "f")
       throw Error("internal empty intake helper exposed");
     console.log("PASS empty intake rollback, reapply and privileges");
-    console.log("PASS targeted sequence", files.length - superseded.length);
-    for (const [index, reason] of [[105,"conflicting daily job"],[106,"conflicting arrival expiry job"]]) {
+    console.log("PASS targeted sequence", base.length + activations.length);
+    for (const [index, reason] of [[0,"conflicting daily job"],[1,"conflicting arrival expiry job"]]) {
       try {
-        apply([files[index]]);
+        apply([activations[index]]);
         throw Error("unexpected activation replay");
       } catch (error) {
         if (!error.message.includes(reason)) throw error;
@@ -330,10 +314,6 @@ SET fixture.bot='isolated';
       await dailyRace({ sql, env, port, password });
       const { raceStaffFood } = await import("./staff-food-race.mjs");
       await raceStaffFood({ sql, env, port, password });
-      const next = readdirSync(join(root, "supabase/pending-migrations"))
-        .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 16 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
-        throw Error("Unexpected Jan 30 sequence");
       // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
       const usage = next.slice(7,10);
       const definitions = () => queueDefinition() + sql(
