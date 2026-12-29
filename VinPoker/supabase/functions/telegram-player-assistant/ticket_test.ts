@@ -183,6 +183,22 @@ Deno.test("private ticket uses server evidence only", async () => {
     if (!(await ask(receipt, question)).includes("Ghế 8")) throw Error(question);
   }
   if (Number(calls) !== 22 + personalSeats.length) throw Error("receipt lookup count");
+  const refundQueries = [
+    ["vi", "Cho mình hỏi đã hoàn tiền chưa ạ?", "Chưa xác minh được trạng thái hoàn tiền"],
+    ["en", "Has my refund been processed?", "Refund status unverified"],
+    ["zh-CN", "请问我退款了吗？", "尚未核实退款状态"],
+    ["ja", "返金は完了していますか？", "返金状況を確認できません"],
+    ["ko", "환불이 완료됐나요?", "환불 상태를 확인할 수 없습니다"],
+    ["th", "คืนเงินแล้วหรือยังครับ", "ยังยืนยันสถานะการคืนเงินไม่ได้"],
+  ];
+  for (const [locale,question,notice] of refundQueries) {
+    for (const direct of [false,true]) {
+      const response = direct ? await ask(undefined, question+" VINREG12345678",locale)
+        : await ask(receipt,question,locale);
+      if (!response.includes(notice) || /[89]/.test(response)) throw Error("refund scope " + locale);
+    }
+  }
+  if (Number(calls) !== 34 + personalSeats.length) throw Error("refund lookup count");
   failure = "offline";
   for (const locale of ["en", "zh-CN", "ja", "ko", "th"] as const) {
     if (await ask(receipt, "Which seat am I in?", locale) !== ticketUnavailable[locale]) {
@@ -388,5 +404,17 @@ Deno.test("T183/T216 never present a cancelled re-entry or Floor clearance as a 
     ]) {
       if (label(patch) !== review) throw Error("conflicting refund evidence " + locale);
     }
+  }
+});
+
+Deno.test("refund questions are read-only and scoped to exactly one receipt", () => {
+  for (const status of ["Đã hoàn tiền chưa?", "Mình được hoàn tiền chưa?", "Where is my refund?",
+    "Check my refund status", "退款到账了吗？", "返金されましたか？", "환불됐나요?", "คืนเงินหรือยังคะ"]) {
+    if (ticketReference(status + " REENTRY-12345678") !== "REENTRY-12345678" ||
+      ticketReference(status + " REENTRY-12345678 VINREG12345678")) throw Error(status);
+  }
+  for (const request of ["Hoàn tiền cho tôi", "Refund my entry", "请给我退款", "返金してください",
+    "환불해 주세요", "ขอคืนเงิน", "Đã hoàn tiền chưa? Hủy vé giúp tôi"]) {
+    if (ticketReference(request + " VINREG12345678")) throw Error(request);
   }
 });

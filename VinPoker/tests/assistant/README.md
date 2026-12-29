@@ -2105,3 +2105,23 @@ OwnerSupportDayWork 6/6, scoped assistant-owner tsc and mock Chromium
 --migration-chain %LOCALAPPDATA%/Temp/vp-ai-00-SsHTYl passed targeted 140
 scripts through 143 with existing exclusions and simulated cron.
 No new numbered case, device UAT, live delivery or production migration.
+
+### VP-AI-01 / 04 | Private refund progress | parent 110720895
+Six languages, explicit reference or reply to a protected receipt. Only
+read through assistant_ticket. A request or Floor clearance is distinct
+from completed repayment. Without refund evidence do not present payment
+amounts, a seat, or cancellation as proof. No refund authority added.
+Explicit status phrases are supported, not unrestricted paraphrases.
+
+Three initial failures then 178/178 cached frozen Deno checks across
+ticket, quality, webhook, serverWebhook, publicKnowledge and conversation.
+Frozen localFood typecheck passed. PG17/PostgREST --ticket-http evidence
+D:/wt/vp-ai-deno-cache/vp-ai-00-3s4Vc8. 42 extra receipt questions across
+six locales and seven states (partial, waiting, moved, cancelled, requested,
+Floor cleared, refunded) with exact protected replies. Telegram simulated,
+local Cashier and Floor fixture only. No additional numbered cases, live
+messages, production migration, real refund or device UAT.
+
+Storage: NTFS compression on 20 shut down test clusters, all SHA-256 indexes
+identical before and after. Evidence retained in D:/wt/vp-ai-deno-cache/
+vp-ntfs-48ec4268232d4842927021cbcc3b84bd. No fixtures deleted.

@@ -332,6 +332,30 @@ if (Deno.args[0] === "--ticket") {
         throw Error("receipt reply mismatch " + state + " " + language_code);
       }
     }
+    const progress = [
+      ["Đã hoàn tiền chưa?", "Chưa xác minh được trạng thái hoàn tiền. Vui lòng hỏi thu ngân."],
+      ["Has my refund been issued?", "Refund status unverified. Please ask the cashier."],
+      ["退款到账了吗？", "尚未核实退款状态。请咨询收银员。"],
+      ["返金されましたか？", "返金状況を確認できません。会計スタッフにお尋ねください。"],
+      ["환불됐나요?", "환불 상태를 확인할 수 없습니다. 계산대 직원에게 문의해 주세요."],
+      ["คืนเงินหรือยังคะ", "ยังยืนยันสถานะการคืนเงินไม่ได้ โปรดสอบถามแคชเชียร์"],
+    ];
+    for (const [i, [question, unknown]] of progress.entries()) {
+      const [language_code,,,,,paid] = probes[i];
+      const [,requested,cleared,advice] = refundProbes[i];
+      const expectedRefund = state === "refunded" ? paid :
+        state === "hold" ? requested + "\n" + advice :
+        state === "cleared" ? cleared + "\n" + advice : unknown;
+      const next = 11000 + index * 10 + i;
+      text = "";
+      await send(next, {message:{
+        ...message, message_id: next, from: {...from,language_code}, text: question,
+        reply_to_message: {chat,message_id:123,from:bot.botInfo,has_protected_content:true,text:"/ticket " + code},
+      }});
+      if (deliveries !== probes.length + i + 2 || text !== expectedRefund) {
+        throw Error("refund status mismatch " + state + " " + language_code);
+      }
+    }
     console.log("PASS receipt " + state + " vi en zh-CN ja ko th");
   }
   Deno.exit(0);

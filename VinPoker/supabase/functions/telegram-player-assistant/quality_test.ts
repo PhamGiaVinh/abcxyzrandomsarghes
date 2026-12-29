@@ -275,3 +275,15 @@ for (const [locale, ...actions] of [
     }
   });
 }
+
+Deno.test("private refund progress cannot match a public FAQ or be ranked", async () => {
+  for (const [locale, text] of [["vi","Đã hoàn tiền chưa?"],["en","Has my refund been processed?"],
+    ["zh-CN","请问我退款了吗？"],["ja","返金は完了していますか？"],["ko","환불이 완료됐나요?"],["th","คืนเงินแล้วหรือยังครับ"]]) {
+    for (const questions of [[text],["XYZ"]]) {
+      let ranked = false;
+      const result = await answerPublic({...input, locale, text, articles:[{...faq,locale,questions}],
+        select:async()=>{ ranked=true;return valid; }});
+      if (ranked || result.sources.length || !result.needsStaff) throw Error(locale);
+    }
+  }
+});

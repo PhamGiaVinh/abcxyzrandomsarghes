@@ -1,4 +1,4 @@
-import { containsTicketMaterial, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
+import { containsTicketMaterial, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -165,7 +165,8 @@ export function createCustomerWebhook(config: Config) {
       if (ref && config.ticket && Number.isSafeInteger(ctx.message.date)) {
         try {
           const status = await config.ticket(chat.id, ref, ctx.message.date);
-          answer = ticketText(locale, status);
+          const question = receipt ? command : command.replace(new RegExp(ref, "i"), " ");
+          answer = ticketText(locale, status, isRefundQuestion(question));
         } catch {
           answer = ticketUnavailable[locale];
         }

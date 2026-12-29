@@ -42,12 +42,29 @@ export function ticketReference(command: string) {
   if (isTicketQuestion(command.replace(codes[0], " "))) return codes[0].toUpperCase();
 }
 
-export function isTicketQuestion(command: string) {
+const refundQuestions = [
+  /^(?:(?:cho (?:toi|minh|anh|em) hoi|vui long) )?(?:(?:toi|minh|anh|em) )?(?:(?:(?:da )?(?:duoc )?hoan tien|da nhan duoc tien hoan) chua|(?:kiem tra|tra cuu) (?:trang thai )?hoan tien)(?: a)?$/u,
+  /^(?:where is my refund|has my refund been (?:processed|issued)|have i been refunded|(?:please )?check my refund status)(?: for)?$/u,
+  /^(?:请问)?(?:我退款了吗|退款到账了吗|退款了吗|查询退款进度)$/u,
+  /^(?:返金は完了していますか|返金されましたか|返金状況を確認してください)$/u,
+  /^(?:환불이 완료됐나요|환불됐나요|환불 상태를 확인해 주세요)$/u,
+  /^คืนเงิน(?:แล้ว)?หรือยัง(?:ครับ|คะ)?$/u,
+];
+
+function matchesQuestion(command: string, patterns: RegExp[]) {
   if (command.length > 180) return false;
   const question = command.normalize("NFC")
     .toLowerCase().replace(/[?？,，:：.!。\s]+/gu, " ").trim();
   const vi = question.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d");
-  return statusQuestions.some((pattern, i) => pattern.test(i === 0 ? vi : question));
+  return patterns.some((pattern, i) => pattern.test(i === 0 ? vi : question));
+}
+
+export function isRefundQuestion(command: string) {
+  return matchesQuestion(command, refundQuestions);
+}
+
+export function isTicketQuestion(command: string) {
+  return matchesQuestion(command, statusQuestions) || isRefundQuestion(command);
 }
 
 // A receipt can repeat the same reference in its heading and command.
@@ -185,7 +202,16 @@ function receiptAmount(value: unknown) {
     ? BigInt(value).toLocaleString("en-US") + " VND"
     : null;
 }
-export function ticketText(locale: Locale, value: unknown) {
+const refundUnknown: Record<Locale,string> = {
+  vi: "Chưa xác minh được trạng thái hoàn tiền. Vui lòng hỏi thu ngân.",
+  en: "Refund status unverified. Please ask the cashier.",
+  "zh-CN": "尚未核实退款状态。请咨询收银员。",
+  ja: "返金状況を確認できません。会計スタッフにお尋ねください。",
+  ko: "환불 상태를 확인할 수 없습니다. 계산대 직원에게 문의해 주세요.",
+  th: "ยังยืนยันสถานะการคืนเงินไม่ได้ โปรดสอบถามแคชเชียร์",
+};
+
+export function ticketText(locale: Locale, value: unknown, refundOnly = false) {
   const c = copy[locale];
   if (value === undefined) return c[0];
   if (!value || typeof value !== "object") return c[1];
@@ -201,6 +227,7 @@ export function ticketText(locale: Locale, value: unknown) {
       r.collection !== "review" || r.payment !== "paid_review") return c[10];
     return (r.refund === "requested" ? status.requested : status.cleared) + "\n" + c[10];
   }
+  if (refundOnly) return refundUnknown[locale];
   if (r.registration === "cancelled" && r.refund == null) {
     return (r.reentry === true ? status.reentry : status.cancelled) + "\n" + c[10];
   }
