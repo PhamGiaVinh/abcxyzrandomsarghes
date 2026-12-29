@@ -154,6 +154,22 @@ it('rechecks on click when a cashier has already settled the displayed request',
  await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
  expect(screen.queryByTestId('registration-modal')).toBeNull();
 });
+it('refreshes the registration badge only after retrying the same receipt',async()=>{
+ pendingRegistration();
+ h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce({...paid,registration_id:'other'}).mockResolvedValueOnce(paid);
+ const refresh=vi.fn();
+ window.addEventListener('vinpoker:registration-changed',refresh);
+ try{
+  render(<TournamentDetail/>);
+  fireEvent.click(await screen.findByRole('button',{name:/Thử tải lại phiếu/}));
+  const retry=await screen.findByRole('button',{name:/Thử tải lại phiếu/});
+  expect(refresh).not.toHaveBeenCalled();
+  fireEvent.click(retry);
+  await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('registration-modal')).toBeNull();
+ }finally{window.removeEventListener('vinpoker:registration-changed',refresh);}
+});
 it('keeps an unreadable receipt out of the payment dialog and retries the read',async()=>{
  pendingRegistration();h.receipt.mockResolvedValueOnce(null).mockResolvedValueOnce(paid);
  render(<TournamentDetail/>);fireEvent.click(await screen.findByRole('button',{name:/Thử tải lại phiếu/}));

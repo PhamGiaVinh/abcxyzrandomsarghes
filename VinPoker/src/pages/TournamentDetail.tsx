@@ -53,12 +53,13 @@ function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registr
   const {t:tr}=useTranslation();
   const [state,setState]=useState<'loading'|'queue'|{paid:true;funded:boolean;applied?:number;unallocated:number}|'confirmed'|'refunded'|'unknown'>('loading');
   const generation=useRef(0);
-  const verify=useCallback(async (openIfWaiting:boolean)=>{
+  const verify=useCallback(async (action:'initial'|'retry'|'open')=>{
     const request=++generation.current;
     setState('loading');
     const receipt=await fetchBuyinReceipt({registrationId}).catch(()=>null);
     if(request!==generation.current)return;
     if(!receipt || receipt.registration_id!==registrationId)return setState('unknown');
+    if(action==='retry')window.dispatchEvent(new Event('vinpoker:registration-changed'));
     if(receipt.payment_state==='refunded'||receipt.status==='refunded')return setState('refunded');
     if(receipt.status==='confirmed'&&receipt.payment_state==='confirmed')return setState('confirmed');
     if(receipt.status!=='pending')return setState('unknown');
@@ -68,19 +69,19 @@ function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registr
     });
     if(receipt.payment_state!=='partial'&&!isPendingRegistrationRequest(receipt))return setState('unknown');
     setState('queue');
-    if(openIfWaiting)onOpen();
+    if(action==='open')onOpen();
   },[registrationId,onOpen]);
 
   useEffect(()=>{
-    void verify(false);
+    void verify('initial');
     return ()=>{generation.current++;};
   },[verify]);
 
   if(state==='unknown')return <div role="alert" className="rounded-lg bg-card p-3 text-center text-sm">
     <p>{tr('tournamentDetailPage.receiptUnknown','Chưa xác minh được thanh toán.')}</p>
-    <Button variant="outline" onClick={()=>void verify(false)}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
+    <Button variant="outline" onClick={()=>void verify('retry')}>{tr('tournamentDetailPage.retryReceipt','Thử tải lại phiếu')}</Button>
   </div>;
-  if(state==='queue')return <Button onClick={()=>void verify(true)} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
+  if(state==='queue')return <Button onClick={()=>void verify('open')} size="lg" className="w-full gradient-gold text-primary-foreground border-0">
     {tr('tournamentDetailPage.waitingRequest','Hàng chờ đăng ký · Xem chi tiết')}
   </Button>;
   const label=typeof state==='object'?tr('tournamentDetailPage.waitingSeat','Đã đăng ký · Đang chờ xếp ghế')
