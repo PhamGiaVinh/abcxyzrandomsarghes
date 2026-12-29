@@ -30,7 +30,7 @@ export function HandRepairControls({hook,disabled}:{hook:StandaloneHandInput;dis
     <Sheet open={open} onOpenChange={value=>{setOpen(value);if(!value)setVoice(null)}}>
       <SheetTrigger asChild><Button variant="secondary"><Wrench size={18}/>Sửa lỗi</Button></SheetTrigger>
       <SheetContent className="variance-ops variance-repair overflow-y-auto space-y-5">
-        <SheetHeader><SheetTitle>Sửa lỗi · {hook.tableName} · Hand #{hook.handNumber}</SheetTitle>
+        <SheetHeader className="pr-14"><SheetTitle>Sửa lỗi · {hook.tableName} · Hand #{hook.handNumber}</SheetTitle>
           <SheetDescription>Kiểm tra thao tác trước khi sửa. {hook.syncLabel}</SheetDescription>
         </SheetHeader>
         <section>
