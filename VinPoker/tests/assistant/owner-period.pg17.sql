@@ -19,6 +19,9 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270129000154_assistant_owner_range.sql
 \i supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql
 \i supabase/pending-migrations/20270130000007_assistant_empty_intake.sql
+\i supabase/pending-migrations/20270130000015_assistant_lookup_receipts.sql
+\i supabase/pending-migrations/20270130000016_assistant_telegram_served.sql
+\i supabase/pending-migrations/20270130000020_assistant_period_served.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -48,6 +51,12 @@ BEGIN
  SELECT '998:'||n,a,CASE WHEN n=1 THEN 52 ELSE 51 END,'vi','[{"id":"hours","version":1}]',false,
  'accepted',lo-n*interval '1 day',lo-n*interval '1 day'+interval '2 seconds',n+100
  FROM generate_series(0,2) n;
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+ VALUES(a,'91000000-0000-4000-8000-000000000002',111,51,lo-interval '3 days');
+ INSERT INTO public.assistant_lookup_receipts(club_id,binding,bot,update_id,message_id,kind,recorded_at)
+ SELECT a,id,bot,n,n,k,lo-offset_days*interval '1 day' FROM public.assistant_links
+ JOIN (VALUES (81,901,'ticket',2),(81,902,'ticket',0),(51,903,'food',2)) v(peer,n,k,offset_days)
+ ON chat=peer WHERE club_id=a;
  INSERT INTO public.assistant_request_intake(event_key) VALUES('998:0'),('998:1'),('998:2');
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
@@ -68,7 +77,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,d-2);
  PERFORM public.assistant_owner_support(a,d);
  r:=public.assistant_owner_period(a,d,'week');
- IF r ? 'staffReopen7' OR r->'metrics' IS DISTINCT FROM 'null'::jsonb OR r#>'{sources,1,revision}' IS DISTINCT FROM 'null'::jsonb
+ IF r ? 'served' OR r ? 'staffReopen7' OR r->'metrics' IS DISTINCT FROM 'null'::jsonb OR r#>'{sources,1,revision}' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'missing day treated as zero'; END IF;
  PERFORM public.assistant_owner_support(a,d-1);
  r:=public.assistant_owner_period(a,d,'week');
@@ -77,7 +86,13 @@ BEGIN
  RESET ROLE;
  -- Late evidence enters only the corrected revision of Tuesday.
  INSERT INTO public.assistant_feedback_events VALUES('998:1','resolution',1,lo-interval '23 hours');
+ INSERT INTO public.assistant_lookup_receipts(club_id,binding,bot,update_id,message_id,kind,recorded_at)
+ SELECT a,id,bot,904,904,'journey',lo-interval '23 hours' FROM public.assistant_links WHERE club_id=a AND chat=51;
  SET LOCAL ROLE authenticated;
+ IF public.assistant_owner_period(a,d,'week')->'served' IS DISTINCT FROM
+ '{"total":3,"supportOnly":1,"lookupOnly":1,"both":1,"days":2,"ticket":2,"food":1,"journey":0}'::jsonb
+ THEN RAISE EXCEPTION 'weekly accounts or late evidence'; END IF;
+ IF public.assistant_owner_period(a,d-1,'from:2024-04-30') ? 'served' THEN RAISE EXCEPTION 'missing receipts'; END IF;
  PERFORM public.assistant_correct_support_day(a,d-1,1,gen_random_uuid(),'source_fix');
  r:=public.assistant_owner_period(a,d,'week');
  IF r->>'from' IS DISTINCT FROM '2024-04-29' OR r#>>'{sources,1,revision}' IS DISTINCT FROM '2'
@@ -85,6 +100,7 @@ BEGIN
  OR r#>'{metrics,rooms}' IS DISTINCT FROM 'null'::jsonb OR r#>>'{metrics,opened}' IS DISTINCT FROM '0'
  OR r->'intake' IS DISTINCT FROM '{"total":3,"verified":1,"staff":0,"open":2,"unknown":0}'::jsonb
  OR r->'staffReopen7' IS DISTINCT FROM '{"eligible":3,"reopened":1,"unobserved":1}'::jsonb
+ OR r->'served' IS DISTINCT FROM '{"total":3,"supportOnly":1,"lookupOnly":1,"both":1,"days":3,"ticket":2,"food":1,"journey":1}'::jsonb
  OR r::text LIKE '%82000000-%' OR r::text LIKE '%998:%'
  THEN RAISE EXCEPTION 'week %',r; END IF;
  IF public.assistant_owner_period(a,d,'from:2024-04-29') IS DISTINCT FROM r||'{"period":"range"}'::jsonb
@@ -98,9 +114,11 @@ BEGIN
  r:=public.assistant_owner_period(a,d,'month');
  IF r->>'from' IS DISTINCT FROM '2024-05-01' OR r#>>'{metrics,contacts}' IS DISTINCT FROM '1'
  OR r#>>'{intake,total}' IS DISTINCT FROM '1' OR r#>>'{intake,open}' IS DISTINCT FROM '1'
+ OR r->'served' IS DISTINCT FROM '{"total":2,"supportOnly":1,"lookupOnly":1,"both":0,"days":1,"ticket":1,"food":0,"journey":0}'::jsonb
  OR jsonb_array_length(r->'sources') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'month'; END IF;
  RESET ROLE;
- IF has_function_privilege('authenticated','public.assistant_period_before_reopen(uuid,date,text)','EXECUTE')
+ IF has_function_privilege('authenticated','public.assistant_period_before_served(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_period_before_reopen(uuid,date,text)','EXECUTE')
  OR has_function_privilege('authenticated','public.assistant_period_before_intake(uuid,date,text)','EXECUTE')
  THEN RAISE EXCEPTION 'old reader grant'; END IF;
  SET LOCAL ROLE authenticated;
@@ -119,7 +137,7 @@ BEGIN
    SET LOCAL ROLE authenticated;
    PERFORM public.assistant_correct_support_day(a,d+1,1,gen_random_uuid(),'source_fix');
    r:=public.assistant_owner_period(a,d+1,'month');
-   IF r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2'
+   IF r ? 'served' OR r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2'
      OR r#>>'{sources,1,revision}' IS DISTINCT FROM '2'
    THEN RAISE EXCEPTION 'source repeated across days'; END IF;
    RAISE EXCEPTION 'undo simulated correction' USING ERRCODE='P0501';
@@ -158,3 +176,4 @@ BEGIN
  THEN RAISE EXCEPTION 'custom period mixed timezones'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';
+\i supabase/pending-migrations/ROLLBACK_20270130000020_assistant_period_served.sql

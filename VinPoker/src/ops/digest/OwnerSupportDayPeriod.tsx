@@ -2,7 +2,7 @@ import { useState } from "react";
 import { z } from "zod";
 
 const labels = {
-  contacts: "Tài khoản Telegram riêng biệt",
+  contacts: "Tài khoản có tin CSKH xếp hàng",
   answers: "Tin trả lời từ kho tri thức",
   verified: "Phiếu AI được khách xác nhận đủ điều kiện đo",
   opened: "Phiếu mở trong kỳ",
@@ -21,6 +21,7 @@ const intakeSchema = z.object({
 });
 const schema = z.object({
   intake: intakeSchema.optional(),
+  served: z.unknown().optional(),
   staffReopen7: z.unknown(),
   club: z.string(), period: z.enum(["week","month","range"]), from: z.string().date(), until: z.string().date(),
   sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(366),
@@ -29,6 +30,30 @@ const schema = z.object({
     registrations:count, rooms:count, rides:count, meals:count,
   }).nullable(),
 });
+const servedSchema = z.object({
+  total: measured, supportOnly: measured, lookupOnly: measured, both: measured,
+  days: measured, ticket: measured, food: measured, journey: measured,
+});
+function Served({data,contacts,days}:{data:unknown;contacts:number|null;days:number}) {
+  const value = servedSchema.safeParse(data);
+  const missing = <p className="my-2 text-sm">Chưa đủ dữ liệu để đối chiếu tài khoản đã có phản hồi.</p>;
+  if (!value.success || contacts===null) return missing;
+  const s = value.data;
+  const receipts = s.ticket+s.food+s.journey;
+  if (s.total!==s.supportOnly+s.lookupOnly+s.both || s.supportOnly+s.both>contacts ||
+      !Number.isSafeInteger(receipts) || s.days<1 || s.days>days || s.days>receipts ||
+      s.lookupOnly+s.both<1 || s.lookupOnly+s.both>receipts) return missing;
+  const n = (v:number)=>v.toLocaleString("vi-VN");
+  return <section className="my-3 rounded-xl border border-white/10 p-3">
+    <strong>{n(s.total)} tài khoản Telegram đã có phản hồi</strong>
+    <p>Chỉ CSKH {n(s.supportOnly)} · Chỉ tra cứu {n(s.lookupOnly)} · Cả hai {n(s.both)}</p>
+    <p>Tra cứu riêng · Vé {n(s.ticket)} · Món {n(s.food)} · Hành trình {n(s.journey)}</p>
+    <p className="text-sm">Có biên nhận tra cứu trong {s.days}/{days} ngày.
+      {s.days<days && " Những ngày còn lại chưa xác định được số lượt tra cứu."}</p>
+    <p className="text-sm">Mỗi tài khoản tính một lần trong kỳ. Telegram đã nhận tin, chưa biết khách đã đọc hay chưa.</p>
+  </section>;
+}
+
 function Intake({data}:{data:z.infer<typeof intakeSchema>}) {
   const rows = [
     ["AI giải quyết có xác nhận", data.verified],
@@ -145,6 +170,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
     {failed && <p role="alert">Chưa xác minh được báo cáo theo kỳ.</p>}
     {report && <>
       <strong>{date(report.from)} – {date(report.until)}</strong>
+      {report.metrics && <Served data={report.served} contacts={report.metrics.contacts} days={report.sources.length}/>}
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}

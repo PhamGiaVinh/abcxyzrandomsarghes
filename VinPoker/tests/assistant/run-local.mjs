@@ -131,6 +131,8 @@ try {
     if (archivedOwner) {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const period = next.pop();
+      if (period !== "20270130000020_assistant_period_served.sql") throw Error("Unexpected period migration");
       const staffCheck = next.pop();
       if (staffCheck !== "20270130000019_assistant_staff_authorize.sql") throw Error("Unexpected staff check");
       const authorize = next.pop();
@@ -157,10 +159,11 @@ try {
       sql("\\i supabase/pending-migrations/" + consent,db);
       sql("\\i supabase/pending-migrations/" + authorize,db);
       sql("\\i supabase/pending-migrations/" + staffCheck,db);
+      sql("\\i supabase/pending-migrations/" + period,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);
       for (const name of activations) sql("\\i supabase/pending-migrations/" + name,db);
-      console.log("PASS isolated scheduler definitions after full schema", selected.length + 19, activations.length);
+      console.log("PASS isolated scheduler definitions after full schema", selected.length + 20, activations.length);
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
       const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
@@ -168,6 +171,7 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + period,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + staffCheck,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + authorize,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + consent,db);

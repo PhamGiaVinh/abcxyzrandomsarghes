@@ -18,6 +18,7 @@ if(name==="assistant_owner_period"){
  const week=p.p_period==="week",range=p.p_period==="from:2026-11-30";
  return {data:{club:p.p_club,period:range?"range":p.p_period,from:week||range?"2026-11-30":p.p_day,until:p.p_day,
  sources:[...(week||range?[{day:"2026-11-30",revision:week?null:1}]:[]),{day:p.p_day,revision:2}],
+ served:week?undefined:{total:14,supportOnly:10,lookupOnly:2,both:2,ticket:4,food:1,journey:2,days:1},
  staffReopen7:week?undefined:{eligible:14,reopened:3,unobserved:2},
  intake:week?undefined:{total:12,verified:7,staff:3,open:1,unknown:1},
  metrics:week?null:{contacts:12,answers:15,verified:8,opened:3,closed:1,backlog:2,registrations:4,rooms:0,rides:1,meals:2}}};
@@ -479,7 +480,9 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await period.getByText(/2 phiếu không đủ dữ liệu/).waitFor();
       await period.getByText("12 yêu cầu độc lập qua Telegram").waitFor();
       await period.getByText("7 (58,3%)").waitFor();
-      await period.getByText("Tài khoản Telegram riêng biệt").waitFor();
+      await period.getByText("Tài khoản có tin CSKH xếp hàng").waitFor();
+      await period.getByText("14 tài khoản Telegram đã có phản hồi").waitFor();
+      await period.getByText("Có biên nhận tra cứu trong 1/1 ngày",{exact:false}).waitFor();
       await period.getByText("Nguồn theo ngày").click();
       await period.getByText("01/12/2026 · Bản 2").waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("period overflow");

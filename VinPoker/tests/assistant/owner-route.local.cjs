@@ -318,6 +318,16 @@ async function run(browser, width, root, local, mode = "owner") {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await lookups.screenshot({ path: join(out, "lookups-" + width + ".png") });
       console.log("PASS private lookup receipt sources", width);
+      await page.getByText("Tổng hợp CSKH theo kỳ", {exact:true}).click();
+      await page.getByLabel("Từ ngày", {exact:true}).fill(reportDay);
+      await page.getByText("Xem kỳ đã chọn", {exact:true}).click();
+      await page.getByText("14 tài khoản Telegram đã có phản hồi", {exact:true}).waitFor();
+      assert.deepEqual(responses[2].data.served, {
+        total:14,supportOnly:11,lookupOnly:2,both:1,days:1,
+        ticket:source.ticket.length,food:source.food.length,journey:source.journey.length,
+      });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      console.log("PASS period deduplication matches daily receipts",width);
     }
     denied = true;
     await page.getByText("Xem hạn phản hồi hiện tại").click();
@@ -333,8 +343,8 @@ async function run(browser, width, root, local, mode = "owner") {
       0,
     );
     if (local) {
-      assert.deepEqual(responses.map((r) => r.status), [200, 200, 403]);
-      assert.equal(responses[2].data.code, "42501");
+      assert.deepEqual(responses.map((r) => r.status), local.archivedOwner ? [200,200,200,403] : [200,200,403]);
+      assert.equal(responses.at(-1).data.code, "42501");
     }
     assert.deepEqual(calls, [
       ["assistant_support_version", {
@@ -343,6 +353,7 @@ async function run(browser, width, root, local, mode = "owner") {
         p_revision: revision,
       }],
       ["assistant_sla_queue", { p_club: club }],
+      ...(local?.archivedOwner ? [["assistant_owner_period", {p_club:club,p_day:reportDay,p_period:"from:"+reportDay}]] : []),
       ["assistant_sla_queue", { p_club: club }],
     ]);
     if (local?.archivedOwner) {
@@ -356,7 +367,7 @@ async function run(browser, width, root, local, mode = "owner") {
       assert.equal(scopeReads.length, 2);
       assert.deepEqual(scopeReads[1].data.map((c) => c.club_id), [club.slice(0, -1) + "2"]);
       assert.equal(await page.locator("[data-owner-digest-report], #support-day").count(), 0);
-      assert.equal(calls.length, 3);
+      assert.equal(calls.length, 4);
       const artifact = artifactReads[0].data;
       assert.equal(artifact.club_id, club);
       assert.equal(artifact.schema_version, 1);

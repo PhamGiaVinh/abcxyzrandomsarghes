@@ -108,5 +108,22 @@ it("rejects a server response that changes the requested range",async()=>{
   chooseRange("2026-11-29",day);
   fireEvent.click(screen.getByText("Xem kỳ đã chọn"));
   await screen.findByRole("alert");
-  expect(screen.queryByText("Tài khoản Telegram riêng biệt")).toBeNull();
+  expect(screen.queryByText("Tài khoản có tin CSKH xếp hàng")).toBeNull();
+});
+
+const served = {total:3,supportOnly:1,lookupOnly:1,both:1,ticket:2,food:1,journey:0,days:1};
+it("separates accepted accounts from queued contacts and shows lookup coverage",async()=>{
+  open({...report,served});
+  await screen.findByText("3 tài khoản Telegram đã có phản hồi");
+  expect(screen.getByText("Chỉ CSKH 1 · Chỉ tra cứu 1 · Cả hai 1")).toBeTruthy();
+  expect(screen.getByText("Tra cứu riêng · Vé 2 · Món 1 · Hành trình 0")).toBeTruthy();
+  expect(screen.getByText(/Có biên nhận tra cứu trong 1\/2 ngày/)).toBeTruthy();
+  expect(screen.getByText("Tài khoản có tin CSKH xếp hàng")).toBeTruthy();
+});
+it.each([undefined,{...served,total:4},{...served,days:3},{...served,days:0},
+  {...served,ticket:0},{...served,food:-1},{...served,both:2,total:4}])("withholds missing or contradictory delivery evidence %#",async served=>{
+  open({...report,served});
+  await screen.findByText("Chưa đủ dữ liệu để đối chiếu tài khoản đã có phản hồi.");
+  expect(screen.queryByText(/tài khoản Telegram đã có phản hồi/)).toBeNull();
+  expect(screen.getByText("Tin trả lời từ kho tri thức")).toBeTruthy();
 });
