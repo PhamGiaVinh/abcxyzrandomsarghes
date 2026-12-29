@@ -1,4 +1,11 @@
 {
+  "workChat": {
+    "title": "Tin nhắn",
+    "notice": "Thông báo CLB",
+    "empty": "Chưa có tin nhắn",
+    "write": "Viết tin nhắn",
+    "send": "Gửi"
+  },
   "clubTasks": {
     "title": "Công việc CLB",
     "failed": "Không tải được công việc",

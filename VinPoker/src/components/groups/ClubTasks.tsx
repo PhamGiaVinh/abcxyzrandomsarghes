@@ -15,7 +15,8 @@ const board=z.object({club:id,owner:z.boolean(),people:z.array(z.object({
 }))});
 type Board=z.infer<typeof board>;
 type Task=Board['tasks'][number];
-type Command='club_task_create_v1'|'club_task_act_v1'|'club_task_lead_v1';
+type Origin={room:string;seq:number};
+type Command='work_task_v1'|'club_task_create_v1'|'club_task_act_v1'|'club_task_lead_v1';
 type Run=(name:Command,args:Record<string,unknown>)=>Promise<boolean>;
 async function rpc(name:Command|'club_task_board_v1'|'club_task_clubs_v1',args:Record<string,unknown>={}){
   const result=await (supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>Promise<{data:unknown,error:unknown}>}).rpc(name,args);
@@ -27,7 +28,7 @@ function useLabels(){
   const {t}=useTranslation();
   return (key:string)=>t('clubTasks.'+key);
 }
-export function ClubTasks(){
+export function ClubTasks({chat}:{chat?:(club:string)=>React.ReactNode}){
   const label=useLabels();
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
   const [club,setClub]=useState('');
@@ -47,11 +48,12 @@ export function ClubTasks(){
   return <details className="my-3 rounded-xl border bg-card p-3">
     <summary className="cursor-pointer font-semibold">{label('title')}</summary>
     <div className="my-2 flex flex-wrap gap-2">{list.map(c=><Button key={c.id} variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
+    {club&&chat?.(club)}
     {club&&<TaskWorkspace key={club} club={club}/>}
   </details>;
 }
 
-export function TaskWorkspace({club,booking}:{club:string;booking?:string}){
+export function TaskWorkspace({club,booking,origin}:{club:string;booking?:string;origin?:Origin}){
   const label=useLabels();
   const [data,setData]=useState<Board>();
   const [error,setError]=useState(false);
@@ -91,7 +93,7 @@ export function TaskWorkspace({club,booking}:{club:string;booking?:string}){
         command.p_request=pending.current.get(key);
       }
       const result=await rpc(name,command);
-      if(name==='club_task_create_v1')id.parse(result);
+      if(name==='club_task_create_v1'||name==='work_task_v1')id.parse(result);
       else if(result!==(name==='club_task_lead_v1'?true:Number(args.p_revision)+1))throw new Error('task_ack');
       pending.current.delete(key);setStatus('saved');return true;
     }catch{setStatus('changed');return false}
@@ -101,11 +103,11 @@ export function TaskWorkspace({club,booking}:{club:string;booking?:string}){
     }
   };
   if(error)return <Button variant="outline" onClick={()=>void read()}>{label('retry')}</Button>;
-  if(!data||booking&&!data.people.length)return null;
+  if(!data||(booking||origin)&&!data.people.length)return null;
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
-    {data.people.length>0&&<CreateTask people={data.people} run={run} booking={booking}/>}
-    {!booking&&<>
+    {data.people.length>0&&<CreateTask people={data.people} run={run} booking={booking} origin={origin}/>}
+    {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
       {data.tasks.map(task=><TaskRow key={task.id+':'+task.revision} task={task} run={run} people={data.people}/>)}
@@ -114,15 +116,15 @@ export function TaskWorkspace({club,booking}:{club:string;booking?:string}){
 }
 
 type Controls={people:Board['people'];run:Run};
-function CreateTask({people,run,booking}:Controls&{booking?:string}){
+function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin?:Origin}){
   const label=useLabels();
   return <details className="rounded-xl border p-3"><summary className="cursor-pointer font-medium">{label('create')}</summary>
     <form className="mt-3 grid min-w-0 gap-2" onSubmit={async e=>{
       e.preventDefault();
       const form=e.currentTarget,fields=new FormData(form);
       const due=String(fields.get('due'));
-      if(await run('club_task_create_v1',{p_member:fields.get('member'),p_description:String(fields.get('description')).trim(),
-        p_priority:fields.get('priority'),p_booking:booking??null,p_due:due?new Date(due).toISOString():null}))form.reset();
+      if(await run(origin?'work_task_v1':'club_task_create_v1',{p_member:fields.get('member'),p_description:String(fields.get('description')).trim(),
+        p_priority:fields.get('priority'),...(origin?{p_key:origin.room,p_seq:origin.seq}:{p_booking:booking??null}),p_due:due?new Date(due).toISOString():null}))form.reset();
     }}>
       <select name="member" required className={field} aria-label={label('recipient')} defaultValue="">
         <option value="">{label('recipient')}</option>

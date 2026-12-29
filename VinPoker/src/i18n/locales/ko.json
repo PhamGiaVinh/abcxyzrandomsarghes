@@ -1,4 +1,11 @@
 {
+  "workChat": {
+    "title": "메시지",
+    "notice": "클럽 공지",
+    "empty": "메시지 없음",
+    "write": "메시지 입력",
+    "send": "보내기"
+  },
   "clubTasks": {
     "title": "클럽 업무",
     "failed": "업무 로드 실패",

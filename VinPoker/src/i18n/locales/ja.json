@@ -1,4 +1,11 @@
 {
+  "workChat": {
+    "title": "メッセージ",
+    "notice": "クラブのお知らせ",
+    "empty": "メッセージなし",
+    "write": "メッセージを入力",
+    "send": "送信"
+  },
   "clubTasks": {
     "title": "クラブのタスク",
     "failed": "読み込み失敗",

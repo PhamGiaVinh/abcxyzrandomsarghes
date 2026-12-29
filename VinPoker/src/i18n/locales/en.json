@@ -1,4 +1,11 @@
 {
+  "workChat": {
+    "title": "Messages",
+    "notice": "Club announcements",
+    "empty": "No messages yet",
+    "write": "Write a message",
+    "send": "Send"
+  },
   "clubTasks": {
     "title": "Club tasks",
     "failed": "Tasks unavailable",

@@ -1,4 +1,11 @@
 {
+  "workChat": {
+    "title": "消息",
+    "notice": "俱乐部公告",
+    "empty": "暂无消息",
+    "write": "输入消息",
+    "send": "发送"
+  },
   "clubTasks": {
     "title": "俱乐部任务",
     "failed": "无法加载任务",
