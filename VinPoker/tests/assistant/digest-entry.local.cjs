@@ -29,6 +29,13 @@ const target = "/club/admin/daily-digest?club=92000000-0000-4000-8000-0000000000
         .catch(() => { throw Error("missing login " + new URL(page.url()).pathname + " " + errors.join()); });
       if (new URL(page.url()).searchParams.get("next") !== target) throw Error("lost scope");
       await page.locator("input").first().waitFor({timeout: 5000});
+      await page.locator('a[href="/forgot-password"]').click();
+      await page.locator("#reset-email").waitFor({timeout: 5000});
+      const back = page.locator('a[href^="/auth"]').first();
+      await back.click();
+      await page.waitForURL(url => url.pathname === "/auth", {timeout: 5000});
+      if (new URL(page.url()).searchParams.get("next") !== target) throw Error("lost scope on return");
+      await page.locator("input").first().waitFor({timeout: 5000});
       if (errors.length) throw Error(errors.join());
       await page.screenshot({path: path.join(out, width + ".png")});
       console.log("PASS", width);

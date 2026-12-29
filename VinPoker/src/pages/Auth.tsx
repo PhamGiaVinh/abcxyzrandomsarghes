@@ -112,7 +112,7 @@ const Auth = () => {
             <Field label={t("auth.email")} v={email} set={setEmail} type="email" />
             <Field label={t("auth.password")} v={password} set={setPassword} type="password" />
             <div className="text-right">
-              <Link to="/forgot-password" className="text-xs text-primary hover:underline">{t("authPage.forgotPassword")}</Link>
+              <Link to="/forgot-password" state={report ? { report } : null} className="text-xs text-primary hover:underline">{t("authPage.forgotPassword")}</Link>
             </div>
             <Button onClick={signIn} disabled={submitting} className="w-full gradient-gold text-primary-foreground border-0">
               {submitting ? t("auth.processing") : t("auth.signIn")}
