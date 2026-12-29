@@ -1763,7 +1763,7 @@
   },
   "supportImage": {"open":"画像を開く","title":"予約画像","hint":"サポート用の画像です。支払いの確定前に会計で取引を確認してください。","unavailable":"画像を開けません。権限が変更されたか、過去の画像が未移行の可能性があります。","format":"JPG または PNG を選んでください。"},
   "bookingSeen": {"unread":"未読 {{count}} 件","unclaimed":"担当者がいません。対応を開始するには、この依頼を引き受けてください。"},
-  "inboxSpaces": {"personal":"個人","groups":"グループ","support":"サポート","work":"仕事","scope":"個人、グループ、予約"},
+  "inboxSpaces": {"personal":"個人","groups":"グループ","support":"サポート","work":"仕事","scope":"個人、グループ、予約","myBookings":"自分の予約","reception":"受付"},
   "inboxSummary": {"groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
   "workChat": {
     "title": "メッセージ",

@@ -8,7 +8,7 @@ vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/components/groups/GroupList',()=>({GroupList:()=><a href="/group/sample" onClick={event=>event.preventDefault()}>Sample group</a>}));
 vi.mock('@/components/ui/tabs',()=>({
- Tabs:({children,defaultValue,value}:{children:ReactNode;defaultValue?:string;value?:string})=><div data-selected={value??defaultValue}>{children}</div>,
+ Tabs:({children,defaultValue,value,onValueChange}:{children:ReactNode;defaultValue?:string;value?:string;onValueChange?:(v:string)=>void})=><div data-selected={value??defaultValue}>{onValueChange&&<button onClick={()=>onValueChange('bookings')}>Open booking tab</button>}{children}</div>,
  TabsContent:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsList:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsTrigger:({children}:{children:ReactNode})=><span>{children}</span>,
@@ -237,6 +237,41 @@ it.each([false,true])('returns to the booking and its archive tab (receptionist 
     expect(h.write).not.toHaveBeenCalled();
     back.unmount();
   }finally{scroll.mockRestore()}
+});
+it('separates the service queue, my bookings and existing reception conversations',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001';
+  h.work.mockReset().mockImplementation(async name=>name==='booking_support_clubs_v1'
+    ?{data:[{id,name:'Lotus',owner:false}]}:{data:{club:id,owner:false,agents:[],items:[]}});
+  h.read.mockImplementation(table=>table==='booking_chats'?{data:[booking,{...booking,id:'guest',player_id:'friend-a'}],error:null}:packet(table));
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('Lotus');
+    await screen.findByText('bookingSupport.empty');
+    const bookingLinks=()=>mounted.container.querySelectorAll('a[href^="/chat/"]');
+    expect(bookingLinks()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.myBookings'}));
+    expect(bookingLinks()).toHaveLength(1);
+    expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a');
+    fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.reception'}));
+    expect(bookingLinks()).toHaveLength(1);
+    expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a?asReceptionist=guest');
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('leaves a player with no work access directly in their personal bookings',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  h.work.mockReset().mockResolvedValue({data:[]});
+  const mounted=render(view());
+  try{
+    await screen.findByText('PRIVATE BOOKING');
+    expect(screen.queryByText('inboxSpaces.reception')).toBeNull();
+    expect(screen.queryByText('bookingSupport.title')).toBeNull();
+    expect(h.work.mock.calls.every(([name])=>name==='booking_support_clubs_v1')).toBe(true);
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
 });
 it('offers a separate workspace only to an actor with current club access',async()=>{
   const flags={...FEATURES};

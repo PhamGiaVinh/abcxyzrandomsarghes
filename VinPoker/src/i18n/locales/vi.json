@@ -1923,7 +1923,7 @@
   },
   "supportImage": {"open":"Mở ảnh","title":"Ảnh đặt chỗ","hint":"Chỉ dùng ảnh để hỗ trợ khách. Kiểm tra giao dịch tại Thu ngân trước khi xác nhận thanh toán.","unavailable":"Không mở được ảnh. Có thể quyền xem đã thay đổi hoặc ảnh cũ chưa được chuyển sang kho riêng.","format":"Hãy chọn ảnh JPG hoặc PNG."},
   "bookingSeen": {"unread":"{{count}} tin chưa đọc","unclaimed":"Chưa có người phụ trách. Chọn “Nhận xử lý” để xử lý yêu cầu này."},
-  "inboxSpaces": {"personal":"Cá nhân","groups":"Nhóm","support":"Hỗ trợ","work":"Công việc","scope":"Tin cá nhân, nhóm và đặt chỗ"},
+  "inboxSpaces": {"personal":"Cá nhân","groups":"Nhóm","support":"Hỗ trợ","work":"Công việc","scope":"Tin cá nhân, nhóm và đặt chỗ","myBookings":"Đặt chỗ của tôi","reception":"Lễ tân"},
   "inboxSummary": {"groups":"Nhóm","totals":"{{count}} tin chưa đọc · {{conversations}} cuộc trò chuyện","attachment":"Tệp đính kèm"},
   "workChat": {
     "title": "Tin nhắn",
