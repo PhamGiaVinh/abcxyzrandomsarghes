@@ -1,6 +1,8 @@
 {
   "rankingFinalization": {"confirm":"Finalize official results","note":"Finalize official results so Cashier can verify prize recipients.","pending":"The results request is unverified. Check the saved request.","recorded":"Official results finalized. Cashier can verify and record prize payments."},
   "ownerDigest": {
+    "reportPeriod": "Reporting period",
+    "financeScope": "Finance uses calendar days in Vietnam. F&B revenue is included only when enabled by the club.",
     "ai": {
       "title": "AI observations",
       "review": "AI can be wrong. Check the source before deciding; provisional amounts are not finalized.",
