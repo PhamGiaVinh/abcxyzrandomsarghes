@@ -148,7 +148,7 @@ const ClubFinanceDashboard = () => {
     <div className="min-w-0 space-y-5 font-sans">
       <div className="vb-masthead vb-work flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Tài chính CLB</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Tài chính &amp; Đối soát</h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Theo dõi khoản đã ghi nhận. Lương tạm tính được tách riêng.</p>
         </div>
         <Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">{isAdmin ? "Quản trị" : "Chủ CLB"}</Badge>
@@ -200,18 +200,18 @@ const ClubFinanceDashboard = () => {
       )}
 
       {!summary ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
+        <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg sm:col-span-2" />)}
         </div>
       ) : (
         <>
           {/* KPI row */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
-            <Kpi icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu ghi nhận" value={formatVND(summary.revenue.total)} hint="Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính." accent="text-primary" />
-            <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
-            <Kpi icon={<TrendingUp className="w-3.5 h-3.5" />} label="Còn lại sau chi phí" value={formatVND(summary.net)} hint={summary.revenue.total > 0
+          <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+            <Kpi art="red" icon={<Coins className="w-3.5 h-3.5" />} label="Doanh thu ghi nhận" value={formatVND(summary.revenue.total)} hint="Với giải chưa chốt, rake và phí dịch vụ vẫn là số tạm tính." accent="text-primary" />
+            <Kpi art="black-red" icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
+            <Kpi art="gold" icon={<TrendingUp className="w-3.5 h-3.5" />} label="Còn lại sau chi phí" value={formatVND(summary.net)} hint={summary.revenue.total > 0
               ? `biên ${formatPct(margin(summary.net, summary.revenue.total))} · theo số đã ghi nhận`
-              : "Chưa xác định biên · doanh thu bằng hoặc dưới 0"} accent="text-primary" highlight />
+              : "Chưa xác định biên · doanh thu bằng hoặc dưới 0"} accent="text-primary" />
             <Kpi icon={<Clock className="w-3.5 h-3.5" />} label="Lương ghi nhận chưa trả" value={formatVND(summary.unpaidTotal)} hint="các kỳ trong báo cáo" accent="text-warning" />
             <Kpi icon={<ShieldCheck className="w-3.5 h-3.5" />} label="Đã đối soát" value={formatVND(summary.reconciledTotal)} hint="hoàn tất" accent="text-success" />
           </div>
@@ -511,11 +511,11 @@ const ClubFinanceDashboard = () => {
   );
 };
 
-function Kpi({ icon, label, value, hint, accent, highlight }: {
-  icon: React.ReactNode; label: string; value: string; hint?: string; accent?: string; highlight?: boolean;
+function Kpi({ icon, label, value, hint, accent, art }: {
+  icon: React.ReactNode; label: string; value: string; hint?: string; accent?: string; art?: "red" | "gold" | "black-red";
 }) {
   return (
-    <Card className={`min-w-0 p-3 sm:p-4 ${highlight ? "col-span-2 md:col-span-1 border-primary/30 bg-primary/5" : "border-border/70 bg-card"}`}>
+    <Card className={`min-w-0 p-3 sm:p-4 ${art ? `vb-report-card vb-report-${art} sm:col-span-2` : "sm:col-span-3 border-border/70 bg-card"}`}>
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">{icon}{label}</div>
       <div className={`break-words text-xl font-semibold tabular-nums tracking-tight mt-2 ${accent ?? "text-foreground"}`}><MetricValue value={value} /></div>
       {hint && <div className="text-xs text-muted-foreground mt-1">{hint}</div>}

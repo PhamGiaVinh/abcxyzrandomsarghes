@@ -127,7 +127,7 @@ export default function SeriesIntelligence() {
   return (
     <div className="container max-w-5xl mx-auto p-4 space-y-5">
       {/* header */}
-      <div className="flex items-center gap-2">
+      <div className="vb-masthead vb-work flex items-center gap-2">
         <Button variant="ghost" size="icon" onClick={() => nav(-1)} aria-label="Quay lại">
           <ArrowLeft className="w-4 h-4" />
         </Button>

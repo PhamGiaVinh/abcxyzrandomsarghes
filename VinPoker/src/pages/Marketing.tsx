@@ -19,8 +19,10 @@ const Marketing = () => {
 
   return (
     <div className="container mx-auto max-w-5xl px-4 py-6">
-      <h1 className="mb-1 font-display text-xl text-foreground">{t("marketing.title")}</h1>
-      <p className="mb-4 text-sm text-muted-foreground">{t("marketing.subtitle")}</p>
+      <header className="vb-masthead vb-work mb-4">
+        <h1 className="mb-1 font-display text-xl text-foreground">{t("marketing.title")}</h1>
+        <p className="text-sm text-muted-foreground">{t("marketing.subtitle")}</p>
+      </header>
       <MarketingManager />
     </div>
   );
