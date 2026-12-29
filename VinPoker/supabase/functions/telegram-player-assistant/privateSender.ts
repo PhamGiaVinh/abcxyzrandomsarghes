@@ -69,6 +69,11 @@ export function createPrivateSender(
       try {
         const result = await bot.api.sendMessage(job.chat, job.body, {
           protect_content: true,
+          ...(job.reaction === true ? {
+            reply_markup: {
+              inline_keyboard: [[{ text: "👍", callback_data: "vp_like:" + job.attempt }]],
+            },
+          } : {}),
           link_preview_options: { is_disabled: true },
         });
         if (

@@ -63,7 +63,7 @@ it("does not show a delayed first club history on switching clubs",async()=>{
 });
 
 import {PrivateCampaign} from "./CampaignReviewPrivate";
-it("requires separate private approval and reads back recipient status",async()=>{
+it.each([false,true])("binds the preview reaction choice (%s) to private approval",async(reaction)=>{
   vi.stubEnv("VITE_ASSISTANT_PRIVATE_BOT_IDS",JSON.stringify({[club]:411}));
   try {
     const batch=crypto.randomUUID();
@@ -78,10 +78,13 @@ it("requires separate private approval and reads back recipient status",async()=
     const approve=await screen.findByText("Duyệt gửi tin riêng");
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Lịch dự kiến 08:00")).toBeTruthy();
+    const toggle=screen.getByRole("checkbox",{name:/Thêm nút phản hồi/});
+    expect((toggle as HTMLInputElement).checked).toBe(false);
+    if(reaction) fireEvent.click(toggle);
     fireEvent.click(approve);
     await screen.findByText(/Đã loại khỏi lượt gửi/);
     await screen.findByText(/Chưa tính được tỷ lệ/);
-    expect(rpc).toHaveBeenCalledWith("assistant_private_approve",{p_club:club,p_batch:batch});
+    expect(rpc).toHaveBeenCalledWith(reaction?"assistant_private_approve_reaction":"assistant_private_approve",{p_club:club,p_batch:batch});
     expect(screen.queryByText("Duyệt gửi tin riêng")).toBeNull();
   }finally{vi.unstubAllEnvs();}
 });

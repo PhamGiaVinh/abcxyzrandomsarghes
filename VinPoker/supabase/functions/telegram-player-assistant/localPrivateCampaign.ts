@@ -21,7 +21,18 @@ const bot = new Bot("fixture", {
   },
 });
 let sends = 0, withdrawn = false, dropped = false;
+const acks: string[] = [];
+let button = "";
 bot.api.config.use((_prev, method, payload) => {
+  if (method === "answerCallbackQuery" && "text" in payload) {
+    acks.push(String(payload.text));
+    return Promise.resolve({ ok: true, result: true }) as never;
+  }
+  if (method === "sendMessage" && "reply_markup" in payload && payload.reply_markup &&
+      "inline_keyboard" in payload.reply_markup && !sends) {
+    const key = payload.reply_markup.inline_keyboard[0][0];
+    if (key.text === "👍" && "callback_data" in key) button = key.callback_data;
+  }
   sends++;
   if (
     method !== "sendMessage" || !("chat_id" in payload) ||
@@ -174,6 +185,30 @@ try {
     ) {
       throw Error("owner delivery history");
     }
+    if (button !== "vp_like:" + rows[1].attempt) throw Error("missing approved reaction");
+    const click = async (update: number, id = 82, parent = 701, sender = id, data = button) => {
+      const response = await app.webhook(new Request("http://localhost", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": "fixture" },
+        body: JSON.stringify({
+          update_id: update,
+          callback_query: {
+            id: String(update), data, chat_instance: "test",
+            from: { id: sender, is_bot: false, language_code: "vi" },
+            message: {
+              chat: { type: "private", id }, message_id: parent, has_protected_content: true,
+              from: { id: 411, is_bot: true }, date: Math.floor(Date.now()/1000),
+            },
+          },
+        }),
+      }));
+      if (!response.ok) throw Error("reaction failed");
+    };
+    await click(820, 81);
+    await click(821, 82, 700);
+    await click(822, 82, 701, 81);
+    await click(823, 82, 701, 82, "vp_like:" + rows[2].attempt);
+    if (acks.length !== 3 || acks.some(a => a !== "Đã gửi hoặc hết hạn")) throw Error("wrong attribution");
     await reply(81, 810);
     await reply(83, 830);
     await reply(84, 840);
@@ -185,8 +220,12 @@ try {
     ) {
       throw Error("unrelated response attributed");
     }
-    await reply(82, 820);
-    await reply(82, 820);
+    await click(824);
+    await click(824);
+    if (acks[3] !== "Đã ghi nhận" || acks[4] !== "Đã gửi hoặc hết hạn" ||
+        (await summary()).responded !== 1) throw Error("reaction receipt");
+    await reply(82, 825);
+    await reply(82, 825);
     const after = await summary();
     if (
       after.batch !== batch || after.total !== 5 || after.accepted !== 1 ||

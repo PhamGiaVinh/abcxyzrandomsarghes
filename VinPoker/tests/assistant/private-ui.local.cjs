@@ -7,7 +7,7 @@ const mock = `
 const batch=crypto.randomUUID(); let approved=false,stopped=null;
 export const supabase={rpc:async(name)=>{
  if(name==="assistant_private_preview") return {data:{batch,body:"A".repeat(150),recipients:51}};
- if(name==="assistant_private_approve")return {data:approved=true};
+ if(name==="assistant_private_approve_reaction")return {data:approved=true};
  if(name==="assistant_private_stop" && approved){stopped=49;return {data:true}}
  if(name==="assistant_private_summary")return {data:{batch,stopped,total:51,accepted:2,responded:1,evidence:[crypto.randomUUID()]}};
  if(name==="assistant_private_history")return {data:approved?Array.from({length:50},(_,i)=>({binding:crypto.randomUUID(),revision:1,state:i<2?"accepted":stopped?"suppressed":"queued"})):null};
@@ -88,6 +88,10 @@ export const supabase={rpc:async(name)=>{
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByText("Xem trước tin riêng").click();
+      const reaction=page.getByRole("checkbox",{name:/Thêm nút phản hồi/});
+      if(await reaction.isChecked()) throw Error("reaction enabled by default");
+      await reaction.check();
+      await page.screenshot({path:path.join(out,"approval-"+width+".png"),fullPage:true});
       await page.getByText("Duyệt gửi tin riêng").click();
       await page.getByText(/Phản hồi trực tiếp.*50%/).click();
       await page.getByText("Mã lượt gửi có phản hồi").waitFor();

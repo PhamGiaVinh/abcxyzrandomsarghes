@@ -2434,3 +2434,36 @@ node tests/assistant/run-local.mjs, synthetic PG17 and intercepted sends.
   matched in both the snapshot and claim. No production or native cron UAT.
 - Stopped fixture compression preserved six SHA-256 index pairs under
   D:/wt/vp-ai-deno-cache/vp-ntfs-d74df99b55e8485887427d817afd7133.
+
+### VP-AI-06/07 | Approved private Telegram reactions | parent 378013bba
+
+Pending 152 is CRITICAL. Existing plain approvals stay plain. Only the owner
+can select the fixed 👍 control at private batch approval. No action URL,
+order, consent change, CSAT vote or AI resolution results from this button.
+The worker still rechecks the approved body and recipient. A protected
+private callback is scoped by bot, chat, attempt and provider message ID.
+The current consent revision must match. Button attribution expires at
+168 hours. The existing first-response key arbitrates text vs click.
+First text stores reply_id, first click stores click_update. Each attempt
+has one source. Owner day and followup use the same existing attempt refs.
+Rollout requires DB first, compatible workers before UI approval and the
+private campaign flag. Pause private workers before rollback and preserve
+approved batches and response evidence. No production changes.
+
+Evidence under D:/wt/vp-ai-deno-cache/ on local synthetic data.
+- Deno privateSender_test.ts reaction failed before implementation. Corrected
+  the fixture receipt expectation for the new mode. Frozen cached Deno tests
+  with --allow-env for privateSender, webhook, serverWebhook, customerRuntime
+  passed 31/31. Frozen check localPrivateCampaign.ts passed.
+- run-local.mjs --private-http vp-followup-150/vp-ai-00-McVgV0 PG17 and
+  PostgREST with intercepted Telegram. Checked immutable plain approval,
+  non-owner denial, linked click, replay, text, different actors, expiry,
+  unlink and Owner source. Concurrent attempts in both orders retained one
+  source. A waiting click after opt-out was rejected.
+- --migration-chain vp-followup-150/vp-ai-00-WId5u7 passed 149 scripts
+  with existing substitutions, inert scheduler and explicit grant checks.
+- Vitest CampaignReview and OwnerSupportDay passed 113/113. Both assistant
+  marketing and owner noEmit checks passed. Chromium component builds using
+  mock RPCs at 390/820/1440 in vp-private-HDli8m/approval-*.png and
+  vp-owner-edvThJ/followup-*.png. No full app build, live Telegram, device
+  UAT or release.

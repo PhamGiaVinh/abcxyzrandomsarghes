@@ -38,6 +38,7 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
   const [stats,setStats]=useState<z.infer<typeof summary>>();
   const [confirmStop,setConfirmStop]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [reaction,setReaction]=useState(false);
   const [error,setError]=useState(false);
   async function rpc(name:string,args:Record<string,unknown>){
     const result=await supabase.rpc(name as never,{p_club:club,...args} as never);
@@ -46,6 +47,7 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
   }
   async function run(action:"preview"|"approve"|"refresh"|"more"|"stop"){
     setConfirmStop(false);
+    if(action==="preview") setReaction(false);
     setBusy(true);
     setError(false);
     try {
@@ -53,7 +55,7 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
         p_review:review,p_bot:bot,
       })) : batch;
       if(!item || item.body!==body) throw Error();
-      if(action==="approve" && await rpc("assistant_private_approve",{p_batch:item.batch})!==true) throw Error();
+      if(action==="approve" && await rpc(reaction ? "assistant_private_approve_reaction" : "assistant_private_approve",{p_batch:item.batch})!==true) throw Error();
       if(action==="stop" && await rpc("assistant_private_stop",{p_batch:item.batch})!==true) throw Error();
       const more=action==="more";
       const raw=await rpc("assistant_private_history",{
@@ -86,7 +88,12 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
       <p>Lịch dự kiến {schedule}</p>
       <p className="whitespace-pre-wrap break-words rounded-lg bg-muted p-3">{batch.body}</p>
       {!rows.length ? <>
-        <p>Chỉ gửi nội dung trên. Hệ thống kiểm tra lại quyền nhận tin trước mỗi lượt gửi.</p>
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" disabled={busy} checked={reaction}
+            onChange={e=>setReaction(e.target.checked)}/>
+          Thêm nút phản hồi 👍 vào tin riêng
+        </label>
+        <p>Hệ thống kiểm tra lại quyền nhận tin trước mỗi lượt gửi.</p>
         <Button disabled={busy} onClick={()=>run("approve")}>Duyệt gửi tin riêng</Button>
         <Button disabled={busy} variant="ghost" onClick={()=>setBatch(undefined)}>Đóng xem trước</Button>
       </> : <>
@@ -102,7 +109,7 @@ function Panel({club,review,body,schedule,bot}:Props & {bot:number}) {
             Phản hồi trực tiếp · {stats.responded}/{stats.accepted} tài khoản được gửi tin ·{" "}
             {stats.accepted ? (stats.responded/stats.accepted).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1}) : "Chưa tính được tỷ lệ"}
           </summary>
-          <p>Toàn chiến dịch, mỗi tài khoản tính một lần khi trả lời trực tiếp bằng văn bản.</p>
+          <p>Mỗi tài khoản chỉ tính một lần khi trả lời tin hoặc bấm 👍 trên tin có nút phản hồi.</p>
           <p>Mã lượt gửi có phản hồi</p>
           <ul className="max-h-40 overflow-auto break-all font-mono text-xs">
             {stats.evidence.map(id=><li key={id}>{id}</li>)}

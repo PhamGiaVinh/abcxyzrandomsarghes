@@ -27,6 +27,7 @@ export function createServerWebhook(
       | "routeInbound"
       | "pair"
       | "feedback"
+      | "campaignReaction"
       | "ticket"
     >
     & {
@@ -132,6 +133,19 @@ export function createServerWebhook(
       });
       if (!r.ok) throw Error("ticket unavailable");
       return r.json();
+    },
+    async campaignReaction(chat, parent, attempt, update) {
+      const response = await request("/rest/v1/rpc/assistant_private_react", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: config.clubId, p_bot: config.bot.botInfo.id, p_chat: chat,
+          p_parent: parent, p_attempt: attempt, p_update: update,
+        }),
+      });
+      if (!response.ok) throw Error("reaction unavailable");
+      return (await response.json()) === true;
     },
     async campaignResponse(chat, parent, reply) {
       const response = await request(

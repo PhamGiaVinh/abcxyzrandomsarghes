@@ -18,6 +18,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000014_assistant_activity.sql
 \i supabase/pending-migrations/20270129000088_assistant_private_campaign_digest.sql
 \i supabase/pending-migrations/20270129000150_assistant_private_followup.sql
+\i supabase/pending-migrations/20270129000152_assistant_private_reaction.sql
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
    nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
@@ -49,8 +50,19 @@ BEGIN
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
  PERFORM public.assistant_marketing_choice(a,x,0,true);
  preview:=public.assistant_private_preview(a,rev,411);
+ PERFORM set_config('request.jwt.claim.sub',v::text,true);
+ IF public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid)
+ THEN RAISE EXCEPTION 'non-owner approved reaction'; END IF;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ BEGIN
+   IF public.assistant_private_approve(a,(preview->>'batch')::uuid) IS NOT TRUE OR
+     public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid) IS NOT FALSE
+   THEN RAISE EXCEPTION 'changed plain approval'; END IF;
+   RAISE SQLSTATE 'ZX005';
+ EXCEPTION WHEN SQLSTATE 'ZX005' THEN NULL; END;
  IF preview->>'recipients' IS DISTINCT FROM '5' OR
- public.assistant_private_approve(a,(preview->>'batch')::uuid) IS NOT TRUE THEN
+ public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid) IS NOT TRUE OR
+ public.assistant_private_approve_reaction(a,(preview->>'batch')::uuid) IS NOT TRUE THEN
    RAISE EXCEPTION 'private audience or approval';
  END IF;
 END $$;

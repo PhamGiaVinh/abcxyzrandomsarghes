@@ -54,7 +54,7 @@ export default function OwnerReach(report: z.infer<typeof reachSchema>) {
         <p>Phản hồi trực tiếp · {report.privateCampaigns.responded.length} tài khoản · {report.privateCampaigns.accounts.length
           ? (report.privateCampaigns.responded.length/report.privateCampaigns.accounts.length).toLocaleString("vi-VN",{style:"percent",maximumFractionDigits:1})
           : "Chưa tính được tỷ lệ"}</p>
-        <p className="text-sm">Mỗi tài khoản tính một lần cho các chiến dịch gửi trong ngày. Chỉ tính phản hồi văn bản trực tiếp ghi nhận trước 06:00 hôm sau.</p>
+        <p className="text-sm">Mỗi tài khoản tính một lần cho các chiến dịch gửi trong ngày. Tính trả lời trực tiếp hoặc bấm 👍 trước 06:00 hôm sau.</p>
         {(["accepted","accounts","responded"] as const).map(key=>report.privateCampaigns![key].length>0 &&
           <details key={key}>
             <summary className="cursor-pointer py-2">{({accepted:"Mã lượt gửi",accounts:"Lượt gửi đầu tiên mỗi tài khoản",responded:"Lượt gửi có phản hồi đầu tiên"})[key]}</summary>
@@ -66,7 +66,7 @@ export default function OwnerReach(report: z.infer<typeof reachSchema>) {
       {report.privateFollowup && report.privateFollowup.length > 0 && (
         <div className="space-y-2 rounded-xl border border-white/10 p-3">
           <h4 className="font-semibold">Phản hồi trong 7 ngày theo ngày gửi</h4>
-          <p className="text-sm">Mỗi ngày gửi, tính tỷ lệ tài khoản trả lời trực tiếp trong 168 giờ kể từ lúc gửi. Số liệu cập nhật đến khi chốt báo cáo. Một tài khoản có thể xuất hiện ở nhiều ngày.</p>
+          <p className="text-sm">Mỗi ngày gửi, tính tỷ lệ tài khoản trả lời hoặc bấm 👍 trong 168 giờ kể từ lúc gửi. Số liệu cập nhật đến khi chốt báo cáo. Một tài khoản có thể xuất hiện ở nhiều ngày.</p>
           {report.privateFollowup.map(c => (
             <details key={c.day}>
               <summary className="cursor-pointer border-t border-white/10 py-3">

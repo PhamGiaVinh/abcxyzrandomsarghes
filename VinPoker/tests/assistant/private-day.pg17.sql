@@ -7,8 +7,27 @@ DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:=current_date-3;
 BEGIN
  SELECT t.attempt INTO STRICT accepted FROM public.assistant_private_recipients t
  JOIN public.assistant_private_responses r ON r.attempt=t.attempt
- WHERE t.state='accepted' AND t.message_id=701 AND r.reply_id=702;
+ WHERE t.state='accepted' AND t.message_id=701 AND r.reply_id IS NULL AND r.click_update=824;
  IF (SELECT count(*) FROM public.assistant_private_responses)<>1 THEN RAISE EXCEPTION 'reply count'; END IF;
+ BEGIN
+   DELETE FROM public.assistant_private_responses WHERE attempt=accepted;
+   IF public.assistant_private_react(gen_random_uuid(),411,82,701,accepted,825)
+     OR public.assistant_private_react(a,412,82,701,accepted,825)
+     OR public.assistant_private_react(a,411,82,701,accepted,-1)
+     OR has_function_privilege('authenticated','public.assistant_private_react(uuid,bigint,bigint,bigint,uuid,bigint)','EXECUTE')
+     OR has_function_privilege('service_role','public.assistant_private_claim_before_reaction(uuid,uuid,bigint)','EXECUTE')
+     THEN RAISE EXCEPTION 'reaction scope'; END IF;
+   IF NOT public.assistant_private_response(a,411,82,701,702)
+     OR public.assistant_private_react(a,411,82,701,accepted,826)
+     THEN RAISE EXCEPTION 'click after text'; END IF;
+   DELETE FROM public.assistant_private_responses WHERE attempt=accepted;
+   UPDATE public.assistant_private_recipients SET finished_at=clock_timestamp()-interval '168 hours' WHERE attempt=accepted;
+   IF public.assistant_private_react(a,411,82,701,accepted,827) THEN RAISE EXCEPTION 'expired reaction'; END IF;
+   UPDATE public.assistant_private_recipients SET finished_at=clock_timestamp() WHERE attempt=accepted;
+   UPDATE public.assistant_links SET revoked_at=clock_timestamp() WHERE chat=82 AND bot=411;
+   IF public.assistant_private_react(a,411,82,701,accepted,828) THEN RAISE EXCEPTION 'unlinked reaction'; END IF;
+   RAISE SQLSTATE 'ZX005';
+ EXCEPTION WHEN SQLSTATE 'ZX005' THEN NULL; END;
  UPDATE public.assistant_private_recipients SET finished_at=lo WHERE finished_at IS NOT NULL;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 minute';
  INSERT INTO public.club_settings(club_id,timezone) VALUES(a,'Asia/Ho_Chi_Minh')

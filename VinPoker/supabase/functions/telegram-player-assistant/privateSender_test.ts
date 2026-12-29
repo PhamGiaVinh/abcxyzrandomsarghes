@@ -23,7 +23,13 @@ function fixture(outcome: string) {
     sent++;
     if (
       method !== "sendMessage" || !("text" in payload) ||
-      payload.text !== "approved"
+      payload.text !== "approved" ||
+      (outcome === "reaction"
+        ? !("reply_markup" in payload) ||
+          JSON.stringify(payload.reply_markup) !== JSON.stringify({
+            inline_keyboard: [[{ text: "👍", callback_data: "vp_like:" + attempt }]],
+          })
+        : "reply_markup" in payload)
     ) throw Error();
     if (outcome === "timeout") throw Error("private");
     if (outcome === "denied") {
@@ -63,6 +69,7 @@ function fixture(outcome: string) {
               attempt,
               chat: outcome === "group" ? -77 : 77,
               body: "approved",
+              ...(outcome === "reaction" ? { reaction: true } : {}),
             },
         ),
       );
@@ -99,6 +106,7 @@ for (
     invalid: "private campaign authorization unavailable",
     stop: "failed",
     ok: "accepted",
+    reaction: "accepted",
     due: "accepted",
     denied: "failed",
     wrong: "unknown",
@@ -126,7 +134,7 @@ for (
       finish !==
         (mode === "storage"
           ? "accepted"
-          : ["stop", "ok", "due", "denied", "wrong", "timeout"].includes(mode)
+          : ["stop", "ok", "reaction", "due", "denied", "wrong", "timeout"].includes(mode)
           ? expected
           : "")
     ) {

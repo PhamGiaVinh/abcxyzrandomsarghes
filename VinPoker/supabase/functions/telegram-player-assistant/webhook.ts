@@ -26,6 +26,8 @@ type Config = {
   clubId: string;
   loadArticles: (clubId: string) => Promise<Article[]>;
   enqueueOnce: (job: ReplyJob) => Promise<void>;
+  reactionEnabled?: () => boolean;
+  campaignReaction?: (chat: number, parent: number, attempt: string, update: number) => Promise<boolean>;
   campaignResponse?: (
     chat: number,
     parent: number,
@@ -72,6 +74,26 @@ export function createCustomerWebhook(config: Config) {
   }
   bot.on("callback_query:data", async (ctx) => {
     const q = ctx.callbackQuery, m = q.message;
+    if (q.data.startsWith("vp_like:")) {
+      if (
+        config.reactionEnabled?.() !== true || !config.campaignReaction ||
+        !m || m.chat.type !== "private" || m.from?.id !== ctx.me.id || !m.from.is_bot ||
+        q.from.is_bot !== false || q.from.id !== m.chat.id || m.forward_origin ||
+        m.has_protected_content !== true || !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 ||
+        !Number.isSafeInteger(m.message_id) || m.message_id <= 0 ||
+        !/^vp_like:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(q.data)
+      ) return;
+      const saved = await config.campaignReaction(
+        m.chat.id, m.message_id, q.data.slice(8), ctx.update.update_id,
+      );
+      if (config.reactionEnabled() !== true) return;
+      try {
+        await ctx.answerCallbackQuery({
+          text: feedbackAck(language(q.from.language_code || "vi"), saved),
+        });
+      } catch { /* The first interaction is already durable. */ }
+      return;
+    }
     if (
       config.feedbackEnabled?.() === false ||
       !config.feedback || !m || m.chat.type !== "private" ||

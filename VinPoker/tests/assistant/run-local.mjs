@@ -174,6 +174,8 @@ SET fixture.bot='isolated';
 \i tests/assistant/campaign.pg17.sql`);
     const {httpFixture} = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,privateCampaign:true});
+    const {raceReactions}=await import("./reaction-race.mjs");
+    await raceReactions({sql,port,env,password});
   } else if (process.argv[2] === "--campaign") {
     console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
     const {raceCampaigns} = await import("./campaign-race.mjs");
