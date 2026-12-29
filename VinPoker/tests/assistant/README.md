@@ -1810,3 +1810,13 @@ Fresh signed-out Chromium contexts at 390/820/1440 with intercepted static files
 and external HTTP blocked reached /auth with the exact TEST club and date in
 next and a visible input. Screenshots D:/wt/vp-ai-deno-cache/vp-entry-QBcisN.
 No sign-in, live Telegram, authenticated dashboard or production verification.
+
+### VP-AI-07 — Return from forgot password at 140b9ef8a
+Old build 9f7346c90 lost the digest target on return. Router state now
+carries the validated report path to both login controls in the same tab.
+No data added to recovery email destinations. Vitest ForgotPassword and
+Auth.opsReturn 6/6, scoped tsc noEmit and full Vite build passed. Synthetic
+configuration as above. D:/wt/vp-ai-deno-cache/vp-build-140b9ef8a-b4e15d
+with adjacent SHA256 index (1472 files). Chromium digest-entry.local.cjs
+390/820/1440 passed, vp-entry-Ye4ayv. No actual email, cross-device
+recovery, signup confirmation, signed-in UAT or production activation.
