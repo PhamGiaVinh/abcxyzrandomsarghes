@@ -1,4 +1,14 @@
 {
+  "payAccess": {
+    "title": "Ủy quyền lương dealer",
+    "hint": "Kế toán lập và trình. Người lập hoặc trình không tự duyệt. Quyền hủy chỉ áp dụng cho phiếu chưa chi.",
+    "approve": "Duyệt, từ chối và khóa kỳ",
+    "pay": "Chuẩn bị và xác nhận chi",
+    "void": "Hủy phiếu dealer chưa chi",
+    "empty": "Chưa có kế toán được liên kết.",
+    "error": "Chưa xác nhận thay đổi. Kiểm tra lại trước khi thử tiếp.",
+    "retry": "Tải lại quyền lương"
+  },
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",

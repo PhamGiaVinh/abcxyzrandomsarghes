@@ -1,3 +1,5 @@
+import { usePayrollActions } from './PayrollDelegation';
+import { FEATURES } from '@/lib/featureFlags';
 import { DealerShiftReviewList } from "./DealerShiftReviewList";
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from "react";
 import { startLiveReportRefresh } from '@/lib/liveReportRefresh';
@@ -373,6 +375,11 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   // ── Saved payroll state ──────────────────────────────────────────────────
   const [savedPeriodId, setSavedPeriodId] = useState<string | null>(null);
   const [payrollStatus, setPayrollStatus] = useState<string | null>(null);
+  const {rights}=usePayrollActions(activeClubId,actorId,savedPeriodId,payrollStatus);
+  const maySubmit=!FEATURES.payrollDelegation || rights?.submit===true;
+  const mayApprove=FEATURES.payrollDelegation ? rights?.approve===true : !hideApprovalActions;
+  const mayPay=FEATURES.payrollDelegation ? rights?.pay===true : !hideApprovalActions;
+  const mayReconcile=FEATURES.payrollDelegation ? rights?.reconcile===true : !hideApprovalActions;
   const [savedRecords, setSavedRecords] = useState<Record<string, SavedPayrollRecord>>({});
   const [adjustments, setAdjustments] = useState<Record<string, PayrollAdjustmentRow[]>>({});
   const [saving, setSaving] = useState(false);
@@ -662,7 +669,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
   // ── Status helpers ──────────────────────────────────────────────────────────
 
   const isLocked = ["locked", "payment_prepared", "paid", "reconciled"].includes(payrollStatus ?? "");
-  const canEditAdjustments = payrollStatus === null || payrollStatus === "draft" || payrollStatus === "rejected";
+  const canEditAdjustments = maySubmit && (payrollStatus === null || payrollStatus === "draft" || payrollStatus === "rejected");
   const isDraft = payrollStatus === "draft" || payrollStatus === null;
   const isSubmitted = payrollStatus === "submitted";
   const isApproved = payrollStatus === "approved";
@@ -1196,14 +1203,14 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
         ) : null}
 
         {/* Save button (always in toolbar) */}
-        {displayRows.length > 0 && !savedPeriodId && (
+        {maySubmit && displayRows.length > 0 && !savedPeriodId && (
           <Button size="sm" className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
             Lưu bảng lương
           </Button>
         )}
 
-        {payrollStatus === "draft" && savedPeriodId && (
+        {maySubmit && payrollStatus === "draft" && savedPeriodId && (
           <Button size="sm" className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSave} disabled={saving}>
             {saving ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Save className="w-3.5 h-3.5 mr-1" />}
             Lưu lại
@@ -1738,7 +1745,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
 
             {/* Right: actions */}
             <div className="flex flex-col gap-2 min-w-[240px]">
-              {payrollStatus === "draft" && (
+              {maySubmit && payrollStatus === "draft" && (
                 <button
                   onClick={handleSubmit}
                   className="h-8 px-3 rounded-md bg-warning hover:bg-warning text-white text-xs font-medium"
@@ -1747,7 +1754,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 </button>
               )}
               {payrollStatus === "submitted" && (
-                hideApprovalActions ? (
+                !mayApprove ? (
                   <div className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning">
                     Đã gửi — chờ chủ CLB duyệt bảng lương.
                   </div>
@@ -1777,7 +1784,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 )
               )}
               {payrollStatus === "approved" && (
-                hideApprovalActions ? (
+                !mayApprove ? (
                   <div className="rounded-md border border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
                     Đã duyệt — chờ chủ CLB khoá sổ.
                   </div>
@@ -1790,7 +1797,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                 </button>
                 )
               )}
-              {payrollStatus === "rejected" && (
+              {maySubmit && payrollStatus === "rejected" && (
                 <button
                   onClick={handleResubmit}
                   className="h-8 px-3 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium"
@@ -1798,7 +1805,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   Sửa lại và gửi duyệt
                 </button>
               )}
-              {payrollStatus === "locked" && (
+              {mayPay && payrollStatus === "locked" && (
                 <>
                   <select
                     value={paymentMethod}
@@ -1819,7 +1826,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   </button>
                 </>
               )}
-              {payrollStatus === "payment_prepared" && (
+              {mayPay && payrollStatus === "payment_prepared" && (
                 <>
                   <input
                     type="text"
@@ -1837,7 +1844,7 @@ function DealerPayrollScope({ clubIds, clubs, hideApprovalActions, showShiftRevi
                   </button>
                 </>
               )}
-              {payrollStatus === "paid" && (
+              {mayReconcile && payrollStatus === "paid" && (
                 <>
                   <input
                     type="text"
