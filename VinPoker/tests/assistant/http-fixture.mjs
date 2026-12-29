@@ -546,12 +546,27 @@ export async function httpFixture(
       const ref = sql(
         "SELECT reference_code FROM public.tournament_registrations WHERE player_id='91000000-0000-4000-8000-000000000001' AND club_id='92000000-0000-4000-8000-000000000002';",
       ).trim();
-      if (!/^VINREG[A-F0-9]{8}$/.test(ref) || result.stdout.trim() !== ref) {
+      if (!/^VINREG[A-F0-9]{8}$/.test(ref) || JSON.parse(result.stdout).ref !== ref) {
         throw Error("registration receipt mismatch");
       }
       console.log(
         "PASS concurrent private Telegram confirmation and Cashier receipt",
       );
+      sql(String.raw`\i tests/assistant/register-refund.pg17.sql`);
+      const snapshot = () => sql(`SELECT jsonb_build_object(
+        'registrations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.tournament_registrations r),
+        'quotes',(SELECT jsonb_agg(to_jsonb(q) ORDER BY id) FROM public.assistant_registration_quotes q),
+        'movements',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.cashier_buyin_movements m),
+        'refunds',(SELECT jsonb_agg(to_jsonb(f) ORDER BY id) FROM public.cashier_refund_requests f),
+        'rake',(SELECT jsonb_agg(free_rake_used ORDER BY id) FROM public.tournaments));`).trim();
+      const frozen = snapshot();
+      for (const stage of ["cancelled","revoked"]) {
+        if (stage === "revoked") sql("UPDATE public.assistant_links SET revoked_at=now() WHERE bot=12 AND chat=81 AND club_id='92000000-0000-4000-8000-000000000002'");
+        const replay = runWebhook("--replay",result.stdout.trim(),stage);
+        if (replay.status !== 0) throw Error((replay.stderr || "replay failed").replaceAll(token,"[hidden]"));
+        if (frozen !== snapshot()) throw Error("registration replay changed evidence");
+      }
+      console.log("PASS cancelled confirmation after restart, protected refund lookup and unlink without ledger changes");
       return;
     }
     if (ownerMode) {

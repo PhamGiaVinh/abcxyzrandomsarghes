@@ -1,4 +1,4 @@
-import { cashierLookup } from "./ticket.ts";
+import { cashierLookup, ticketText } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
@@ -286,15 +286,17 @@ export function bindRegistration(
       await ctx.reply("/bundle " + r.id, { protect_content: true });
       return;
     }
-    const text = r &&
+    const locale = language(q.from.language_code || "vi");
+    const text = r && typeof r.reference === "string" &&
         (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(
           r.reference,
         ) &&
-        ["pending", "confirmed"].includes(r.status)
-      ? c[8] + " · " + r.reference + "\n" +
+        ["pending", "confirmed", "cancelled"].includes(r.status)
+      ? (r.status === "cancelled" ? ticketText(locale, { registration: r.status, reentry }) + "\n" : "") +
+        c[8] + " · " + r.reference + "\n" +
         (ticketEnabled?.() === true
           ? c[9] + "\n/ticket " + r.reference
-          : cashierLookup[language(q.from.language_code || "vi")])
+          : cashierLookup[locale])
       : c[7];
     try {
       await ctx.editMessageText(text, {

@@ -17,13 +17,18 @@ const bot = new Bot("fixture", {
 });
 let markup: any, shown = "";
 const refs: string[] = [];
+let edited = "", lookup = "";
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload) {
     markup = payload.reply_markup;
     if ("text" in payload) shown = String(payload.text);
   }
   if (method === "editMessageText" && "text" in payload) {
+    edited = String(payload.text);
     refs.push(String(payload.text).match(/VINREG[A-F0-9]{8}/)?.[0] ?? "");
+  }
+  if (method === "sendMessage" && "text" in payload && "protect_content" in payload && payload.protect_content) {
+    lookup = String(payload.text);
   }
   return Promise.resolve({ ok: true, result: true }) as never;
 });
@@ -35,6 +40,7 @@ const app = createCustomerRuntime({
   secret: "fixture",
   enabled: () => true,
   registrationEnabled: () => true,
+  ticketEnabled: () => true,
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
 async function send(update_id: number, data: object) {
@@ -46,6 +52,33 @@ async function send(update_id: number, data: object) {
     }),
   );
   if (!res.ok) throw Error("update failed " + update_id);
+}
+if (Deno.args[0] === "--replay") {
+  const {data, shown, markup, ref} = JSON.parse(Deno.args[1]);
+  const revoked = Deno.args[2] === "revoked";
+  await send(5, {callback_query: {
+    id: "replay", from, data,
+    message: {chat, message_id: 3, text: shown, date: 123,
+      from: {id: 12, is_bot: true}, reply_markup: markup},
+  }});
+  if (refs.length !== 1) throw Error("missing edit");
+  if (revoked) {
+    if (refs[0] || edited.includes("/ticket") || !edited.includes("Không thể xác nhận")) {
+      throw Error("cancelled receipt after unlink");
+    }
+  } else {
+    if (refs[0] !== ref || !edited.includes("Đăng ký đã bị hủy.") ||
+      !edited.endsWith("/ticket " + ref) || edited.includes("báo giá mới")) {
+      throw Error("cancelled confirmation after refund");
+    }
+    await send(6, {message: {
+      chat, from, message_id: 5, date: Math.floor(Date.now()/1000),
+      text: "Đã thanh toán chưa?",
+      reply_to_message: {chat, message_id: 3, from: bot.botInfo, has_protected_content: true, text: edited},
+    }});
+    if (lookup !== "Đã hoàn tiền.") throw Error("refund lookup after replay");
+  }
+  Deno.exit(0);
 }
 await send(1, {
   message: {
@@ -97,4 +130,4 @@ await Promise.all(
 if (refs.length !== 2 || !refs[0] || refs[0] !== refs[1]) {
   throw Error("different receipts");
 }
-console.log(refs[0]);
+console.log(JSON.stringify({ref: refs[0], data, shown, markup}));

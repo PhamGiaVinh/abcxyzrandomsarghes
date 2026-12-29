@@ -62,7 +62,7 @@ for (const modeName of ["register", "reentry"] as const) {
         secret,
         clubId: "A",
         now: () => now,
-        ticketEnabled: () => mode === "success",
+        ticketEnabled: () => mode === "success" || mode === "cancelled",
         registrationEnabled: () => enabled && modeName === "register",
         reentryEnabled: () => enabled && modeName === "reentry",
       }, (path, init) => {
@@ -102,7 +102,7 @@ for (const modeName of ["register", "reentry"] as const) {
                 ? "VINREG12345678"
                 : "REENTRY-12345678",
               total: "1100000",
-              status: "pending",
+              status: mode.startsWith("cancelled") ? "cancelled" : "pending",
             },
           ),
         );
@@ -210,6 +210,21 @@ for (const modeName of ["register", "reentry"] as const) {
         !edits.at(-1)?.includes("báo giá mới") ||
         edits.at(-1)?.includes("/ticket")
       ) throw Error("stale fee");
+      for (const state of ["cancelled", "cancelled-off"]) {
+        mode = state;
+        for (const language_code of ["vi","en","ja","ko","zh-CN","th"]) {
+          const count = edits.length;
+          await send({ callback_query: { ...cb, from: { ...from, language_code } } });
+          const result = JSON.parse(edits.at(-1)!);
+          const ref = modeName === "register" ? "VINREG12345678" : "REENTRY-12345678";
+          if (edits.length !== count + 1 || !result.text.includes(ref) ||
+            result.text.includes("/ticket ") !== (state === "cancelled") ||
+            result.reply_markup.inline_keyboard.length !== 0 ||
+            (language_code === "vi" && (!result.text.includes("đã bị hủy") ||
+              !result.text.includes("Không chuyển thêm tiền") || result.text.includes("báo giá mới") ||
+              result.text.includes("Đã hoàn tiền")))) throw Error("stale confirmation " + language_code);
+        }
+      }
       mode = "delay";
       const pick = (modeName === "register" ? "vp_pick:" : "vp_repick:") + tour;
       const before = seen.length;

@@ -2037,3 +2037,20 @@ and a cancelled registration. Synthetic funds and permissions, intercepted
 Telegram, no real payment rails, production or UAT. No new numbered cases.
 Five stopped local clusters compressed with NTFS. Identical before/after
 SHA-256 evidence at D:/wt/vp-ai-deno-cache/vp-ntfs-5c61e16c537b4b7999cfa7969e8457c1.
+
+### VP-AI-04 | Cancelled confirmation replay | parent c2f91019b
+A confirmed quote retried after cancellation previously suggested a new
+quote. Both standalone modes now show cancellation and retain the validated
+reference, leaving the actual refund decision to the private ticket reader.
+Cached Deno registration_test and serverWebhook_test failed both modes
+before the fix and passed 8/8 after. Six locales, ticket enabled and disabled,
+removal of confirmation buttons, no inferred payout. Frozen localRegistration
+typecheck and node --check of http-fixture passed.
+PG17/PostgREST --register-http D:/wt/vp-ai-deno-cache/vp-ai-00-crdWd9
+confirmed the same initial quote concurrently, then collected and refunded
+its full price via disposable Cashier RPCs using the synthetic club owner
+with Floor permission. A new webhook process replayed the saved callback,
+read the refund via a protected reply and withheld the reference after
+unlink. Registration, quote, movement, refund and rake snapshots unchanged
+across both retries. Synthetic Telegram and local permissions only. Re-entry
+replay covered by mocked RPC here. No new acceptance IDs, production or UAT.
