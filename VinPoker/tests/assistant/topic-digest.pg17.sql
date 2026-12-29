@@ -5,9 +5,20 @@ BEGIN
  IF current_database()<>'vp_ai_00' OR current_user<>'vp_fixture' OR inet_server_port()<>56483
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR EXISTS(SELECT FROM pg_extension WHERE extname='pg_net')
  THEN RAISE EXCEPTION 'isolated cluster required'; END IF;
+ -- Reject changed source, wrong peer, stale parent and attempts to relink a duplicate.
+ BEGIN
+   PERFORM public.assistant_queue_reply(b,'712:4000',702,'en','[{"id":"other","version":1}]',false,111,151);
+   PERFORM public.assistant_queue_reply(b,'712:4001',704,'en','[{"id":"switch-air","version":1}]',false,111,151);
+   PERFORM public.assistant_queue_reply(b,'712:4000',702,'en','[{"id":"switch-air","version":1}]',false,111,151);
+   UPDATE public.assistant_replies SET finished_at=now()-interval '31 minutes' WHERE event_key='712:1005';
+   PERFORM public.assistant_queue_reply(b,'712:4002',702,'en','[{"id":"switch-air","version":1}]',false,111,151);
+   IF EXISTS(SELECT FROM public.assistant_direct_turns WHERE event_key LIKE '712:4%')
+   THEN RAISE EXCEPTION 'invalid turn attached'; END IF;
+   RAISE SQLSTATE 'P0099';
+ EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL; END;
  FOR n IN 1..2 LOOP
    IF (SELECT count(*) FROM public.assistant_replies WHERE split_part(event_key,':',1)=(710+n)::text
-     AND club_id=('92000000-0000-4000-8000-00000000000'||n)::uuid AND state='accepted')<>24
+     AND club_id=('92000000-0000-4000-8000-00000000000'||n)::uuid AND state='accepted')<>26
    OR (SELECT count(*) FROM public.assistant_request_intake WHERE split_part(event_key,':',1)=(710+n)::text)<>6
    OR (SELECT count(DISTINCT r.locale) FROM public.assistant_request_intake i JOIN public.assistant_replies r USING(event_key)
      WHERE split_part(event_key,':',1)=(710+n)::text AND r.sources='[{"id":"switch-air","version":1}]'
@@ -26,6 +37,8 @@ BEGIN
  SELECT id::uuid,club,'concierge','fixture',due-1,100,micros,now()-interval '40 hours',
   now()-interval '39 hours',1000,2000,micros,0
  FROM (VALUES
+ ('89970ff2ba9787b692dbedc83032bf67',b,7),
+ ('5832c7eaa7408f84b8025f8b46670158',b,4),
  ('8c2b0f8647a389248610b134633d0933',b,10),
  ('0db21ebe981c87a6956d3dd986ec722d',b,3),
  ('8a02f28690188659a4889f5168efb49e',b,0),
@@ -41,12 +54,19 @@ BEGIN
  IF (q @> '{"intakeTotal":6,"intakeVerified":3,"intakeStaff":0,"intakeOpen":3,"intakeUnknown":0}') IS NOT TRUE
  OR jsonb_array_length(snap#>'{activity,contacts}') IS DISTINCT FROM 12
  OR jsonb_array_length(snap#>'{activity,clarifications}') IS DISTINCT FROM 12
- OR jsonb_array_length(snap#>'{activity,answers}') IS DISTINCT FROM 12
+ OR jsonb_array_length(snap#>'{activity,answers}') IS DISTINCT FROM 14
  OR (SELECT count(*) FROM jsonb_each(snap->'standaloneCases') c
    JOIN public.assistant_request_intake i ON i.case_id::text=c.key AND i.event_key=c.value->>'source'
    JOIN public.assistant_replies r ON r.event_key=i.event_key AND r.club_id=b AND r.event_key LIKE '712:%'
    WHERE c.value->>'outcome'=CASE WHEN r.chat_id%4=0 THEN 'verified' ELSE 'open' END)<>6
  THEN RAISE EXCEPTION 'daily source or count mismatch %',q; END IF;
+ IF q->'directTurns' IS DISTINCT FROM '{"turns":2,"threads":1,"pending":0,"micros":"11"}'::jsonb
+ OR snap#>>'{directTurns,712:3000,parent}' IS DISTINCT FROM '712:1005'
+ OR snap#>>'{directTurns,712:3001,parent}' IS DISTINCT FROM '712:3000'
+ OR (SELECT count(*) FROM public.assistant_direct_turns)<>4
+ OR has_table_privilege('service_role','public.assistant_direct_turns','SELECT')
+ OR has_function_privilege('authenticated','public.assistant_queue_reply(uuid,text,bigint,text,jsonb,boolean,bigint,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'incorrect turn attribution %',q; END IF;
  IF q->'intakeUsage' IS DISTINCT FROM '{"cases":6,"verified":3,"without":4,"pending":0,
      "verifiedPending":0,"micros":"13","verifiedMicros":"10"}'::jsonb
  OR public.assistant_queue_counts(snap-'intakeUsage') ? 'intakeUsage'
@@ -66,4 +86,4 @@ BEGIN
  SELECT report INTO STRICT sample FROM public.assistant_owner_support_days WHERE club_id=b AND business_day=due;
  IF public.assistant_queue_counts(sample) IS DISTINCT FROM q THEN RAISE EXCEPTION 'late cost changed snapshot'; END IF;
 END $$;
-SELECT 'PASS 48 accepted events, 12 intake IDs across two clubs and exact six-source digest, daily replay';
+SELECT 'PASS 52 accepted events, 12 intake IDs across two clubs and exact six-source digest, daily replay';

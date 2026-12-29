@@ -17,6 +17,7 @@ export type ReplyJob = Awaited<ReturnType<typeof answerPublic>> & {
   clubId: string;
   chatId: number;
   standalone?: true;
+  thread?: { parent: number; message: number };
   createdAt: number;
 };
 
@@ -297,6 +298,13 @@ export function createCustomerWebhook(config: Config) {
     }
     await config.enqueueOnce({
       ...answer,
+      ...(previous && parent?.from?.is_bot === true && !parent.forward_origin &&
+          parent.has_protected_content === true && parent.chat.type === "private" &&
+          Number.isSafeInteger(messageId) && messageId > parent.message_id &&
+          !answer.needsStaff && answer.sources.length === 1 &&
+          answer.sources[0].id === previous.id && answer.sources[0].version === previous.version
+        ? { thread: { parent: parent.message_id, message: messageId } }
+        : {}),
       ...(!parent && (!pending || ("newTopic" in answer && answer.newTopic === true)) && !answer.clarification &&
           Number.isSafeInteger(messageId) && messageId > 0
         ? { standalone: true as const }

@@ -96,6 +96,9 @@ export function createReplyWorker(
         p_sources: job.sources,
         p_staff: job.needsStaff,
         ...(job.standalone ? { p_standalone: true } : {}),
+        ...(job.thread && !job.standalone
+          ? { p_parent_message: job.thread.parent, p_inbound_message: job.thread.message }
+          : {}),
       });
     },
     async dispatchOne() {

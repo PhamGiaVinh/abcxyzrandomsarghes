@@ -908,3 +908,22 @@ Deno.test("request costs isolate the verified subset and never count unknown usa
     if((await send({...usage,...patch})).includes("Mỗi yêu cầu:")) throw Error("bad attribution");
   }
 });
+
+Deno.test("linked turns use one opening cohort and do not round before combining", async () => {
+  for (const [turns, expected] of [
+    [{turns:2,threads:1,pending:0,micros:"8"}, "0,000004 USD"],
+    [{turns:2,threads:1,pending:1,micros:null}, "Chờ đối soát"],
+    [{turns:2,threads:1,pending:1,micros:"8"}, null],
+    [{turns:2,threads:3,pending:0,micros:"8"}, null],
+  ] as const) {
+    const { runtime, sends, enable } = fixture("ok", {
+      verifiedCases:3,resolved:3,queue:{intakeTotal:6,intakeVerified:3,intakeStaff:0,
+        intakeOpen:3,intakeUnknown:0,staffRequests:0,directTurns:turns,
+        intakeUsage:{cases:6,verified:3,without:4,pending:0,verifiedPending:0,micros:"13",verifiedMicros:"10"}},
+    });
+    enable();
+    await runtime.dispatch();
+    const line=sends[0].split("\n").find(s=>s.startsWith("Tính cả 2 lượt hỏi tiếp"));
+    if(expected ? !line?.endsWith("trên 6 yêu cầu: "+expected) : !!line) throw Error("turn total");
+  }
+});

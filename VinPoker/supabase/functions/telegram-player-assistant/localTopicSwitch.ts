@@ -69,6 +69,7 @@ if (Deno.args[0] === "owner") {
       "Không ghi nhận gọi model: 4/6 (66,7%)",
       "Mỗi yêu cầu: 0,000002 USD",
       "Mỗi yêu cầu AI đã xác nhận: 0,000003 USD",
+      "Tính cả 2 lượt hỏi tiếp cùng nguồn của 1 yêu cầu · Bình quân trên 6 yêu cầu: 0,000004 USD",
       "supportRevision=1",
     ]
   ) {
@@ -165,9 +166,26 @@ if (Deno.args[0] === "owner") {
         }
       }
     }
+    const chat = { type: "private", id: 702 };
+    let parent = sent[5].message;
+    for (const offset of [0, 1]) {
+      const follow = {
+        update_id: 3000 + offset,
+        message: {
+          chat, from: { id: chat.id, is_bot: false, language_code: "en" },
+          text: examples[1][1], message_id: 148 + 2 * offset, date: Math.floor(Date.now()/1000),
+          reply_to_message: { message_id: parent, from: bot.botInfo, chat, has_protected_content: true },
+        },
+      };
+      await post(follow);
+      if (await runtime.dispatchOne() !== "accepted") throw Error("direct turn");
+      parent = sent[24 + offset].message;
+      await post(follow);
+      if (await runtime.dispatchOne() !== "empty") throw Error("turn replay");
+    }
     console.log(
       "PASS club " + n +
-        " six locales, 24 replies, replay and resolution callbacks",
+        " six locales, 26 replies, two nested turns, replay and resolution callbacks",
     );
   }
 } else throw Error("unknown fixture phase");

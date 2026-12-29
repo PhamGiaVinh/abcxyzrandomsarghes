@@ -33,6 +33,7 @@ function harness(
     clubId: "A",
     secret: "test-only",
     now: () => 100,
+    readContext: () => Promise.resolve({id:"info",version:2}),
     loadArticles: (clubId) =>
       Promise.resolve(
         withdrawn && reads++ > 0 ? [] : [{
@@ -150,9 +151,9 @@ Deno.test("withdrawn FAQ during selection cannot enter the queue", async () => {
 });
 Deno.test("campaign analytics is scoped to a direct private reply and cannot block support", async () => {
   const calls: number[][] = [];
-  const { send, jobs } = harness(async (...args) => {
+  const { send, jobs } = harness((...args) => {
     calls.push(args);
-    throw Error("offline");
+    return Promise.reject(Error("offline"));
   });
   const parent = {
     message_id: 25,
@@ -179,4 +180,15 @@ Deno.test("campaign analytics is scoped to a direct private reply and cannot blo
   if (
     !response.ok || jobs.size !== 1 || JSON.stringify(calls) !== "[[77,25,31]]"
   ) throw Error("attribution");
+});
+
+Deno.test("only direct same-source protected replies carry a parent and child message pair",async()=>{
+  const parent={message_id:30,from:{id:117,is_bot:true},chat:{id:77,type:"private"},has_protected_content:true};
+  for(const patch of [{},{message_id:31},{forward_origin:{type:"user"}},{has_protected_content:false},
+    {chat:{id:78,type:"private"}},{from:{id:118,is_bot:true}}]){
+    const {jobs,send}=harness();
+    await send({reply_to_message:{...parent,...patch}});
+    const pair=jobs.get("117:200")?.thread;
+    if(Object.keys(patch).length ? !!pair : pair?.parent!==30 || pair.message!==31)throw Error("thread evidence");
+  }
 });

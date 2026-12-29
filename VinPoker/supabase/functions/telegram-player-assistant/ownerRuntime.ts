@@ -214,7 +214,7 @@ export function createOwnerRuntime(
         reachLines(job.telegramReach, job.privateCampaigns).join("\n"),
         costLine(job.modelCosts),
         ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
-          ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage)]
+          ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage, job.queue.directTurns)]
           : []),
         usageLine(job.serviceUsage),
         replyDeliveryLine(job.replyDelivery),
@@ -408,7 +408,7 @@ export function ratingLine(score: unknown, samples: unknown) {
 function intakeCostLine(total: number, verified: number, usage?: {
   cases: number; verified: number; without: number; pending: number;
   verifiedPending: number; micros: string | null; verifiedMicros: string | null;
-}) {
+}, linked?: { turns: number; threads: number; pending: number; micros: string | null }) {
   if (!total) return "Chi phí câu hỏi mở đầu · Không áp dụng";
   const missing = "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu";
   if (!usage || usage.cases !== total || usage.verified !== verified) return missing;
@@ -432,11 +432,21 @@ function intakeCostLine(total: number, verified: number, usage?: {
     const digits = ((BigInt(value) + n / 2n) / n).toString().padStart(7, "0");
     return digits.slice(0, -6) + "," + digits.slice(-6) + " USD";
   };
+  const extra: string[] = [];
+  if (linked && [linked.turns, linked.threads, linked.pending].every(n => Number.isSafeInteger(n) && n >= 0) &&
+    linked.threads > 0 && linked.threads <= Math.min(total, linked.turns) && linked.pending <= linked.turns &&
+    amount(linked.micros, linked.pending === 0)) {
+    const combined = micros === null || linked.micros === null
+      ? null : String(BigInt(micros) + BigInt(linked.micros));
+    extra.push("Tính cả " + linked.turns + " lượt hỏi tiếp cùng nguồn của " + linked.threads +
+      " yêu cầu · Bình quân trên " + total + " yêu cầu: " + mean(combined, total));
+  }
   return [
     "Câu hỏi mở đầu · Không ghi nhận gọi model: " + without + "/" + total +
       " (" + percentage(without, total) + ")" + (pending ? " · Chưa rõ: " + pending + "/" + total : ""),
     "Mỗi yêu cầu: " + mean(micros, total) +
       " · Mỗi yêu cầu AI đã xác nhận: " + mean(verifiedMicros, verified),
+    ...extra,
   ].join("\n");
 }
 
