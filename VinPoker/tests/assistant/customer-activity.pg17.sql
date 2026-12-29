@@ -2,6 +2,7 @@
 \i supabase/pending-migrations/20270129000012_assistant_customer.sql
 \i supabase/pending-migrations/20270129000084_assistant_marketing_choices.sql
 \i supabase/pending-migrations/20270129000144_assistant_customer_activity.sql
+\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
  u uuid:='91000000-0000-4000-8000-000000000001'; agent uuid:='91000000-0000-4000-8000-000000000002';

@@ -14,6 +14,8 @@ const ticketSchema = z.object({
   locale: z.string(),
   state: z.enum(["waiting", "assigned"]),
   mine: z.boolean(),
+  category: z.enum(["support","complaint"]).nullable().optional(),
+  categoryRevision: z.string().regex(/^\d+:\d+$/).nullable().optional(),
 });
 type Ticket = z.infer<typeof ticketSchema>;
 const labels = {
@@ -38,7 +40,7 @@ const messageSchema = z.object({
   text: z.string(),
 });
 type Message = z.infer<typeof messageSchema>;
-type Operation = "inbox" | "case_action" | "case_messages" | "staff_send";
+type Operation = "classify_case" | "inbox" | "case_action" | "case_messages" | "staff_send";
 async function call(op: Operation, args: Record<string, string>) {
   const client = supabase as unknown as {
     rpc: (
@@ -89,7 +91,10 @@ function Queue({ club }: { club: string }) {
   const [selected, setSelected] = useState("");
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [updating, setBusy] = useState(false);
+  const [classifying,setClassifying] = useState(false);
+  const [categoryWarning,warn] = useState("");
+  const busy = updating || classifying;
   const [confirm, setConfirm] = useState<"return" | "close" | null>(null);
   const seq = useRef(0);
   const acting = useRef(false);
@@ -138,8 +143,28 @@ function Queue({ club }: { club: string }) {
       window.removeEventListener("focus", focus);
     };
   }, [refresh]);
+  async function classify(category: "support" | "complaint") {
+    if (acting.current || !ticket?.mine || !ticket.categoryRevision || ticket.category === category) return;
+    acting.current = true;
+    seq.current++;
+    setClassifying(true);
+    warn("");
+    try {
+      const ok = await call("classify_case", {
+        p_club: club, p_case: ticket.id, p_category: category, p_expected: ticket.categoryRevision,
+      });
+      if (ok !== true) warn("Phiếu đã thay đổi. Kiểm tra lại phân loại hiện tại.");
+    } catch {
+      warn("Chưa nhận được xác nhận lưu. Kiểm tra lại phân loại hiện tại.");
+    } finally {
+      await refresh();
+      setClassifying(false);
+      acting.current = false;
+    }
+  }
   async function act(action: "take" | "return" | "close") {
     if (acting.current || !ticket) return;
+    warn("");
     acting.current = true;
     setBusy(true);
     seq.current++;
@@ -213,6 +238,7 @@ function Queue({ club }: { club: string }) {
                 onClick={() => {
                   if (selected !== t.id) {
                     seq.current++;
+                    warn("");
                     setSelected(t.id);
                     setMessages(null);
                     setConfirm(null);
@@ -234,6 +260,7 @@ function Queue({ club }: { club: string }) {
                       ? "Chờ nhận"
                       : "Đã phân công"}
                   </span>
+                  {t.mine && t.category === "complaint" && <b className="text-amber-500">Khiếu nại</b>}
                   {date.format(new Date(t.openedAt))}
                 </span>
               </button>
@@ -317,7 +344,11 @@ function Queue({ club }: { club: string }) {
                       ticket={ticket.id}
                       locale={ticket.locale}
                       messages={messages}
-                      disabled={busy || !!confirm}
+                      category={ticket.category}
+                      classify={ticket.categoryRevision ? classify : undefined}
+                      categoryWarning={categoryWarning}
+                      disabled={updating || !!confirm}
+                      classifying={classifying}
                       refresh={refresh}
                     />
                   )
@@ -340,7 +371,11 @@ const greetings = new Map([
 ]);
 
 function Thread(
-  { club, ticket, locale, messages, disabled, refresh }: {
+  { club, ticket, locale, messages, disabled, refresh, category, classify, categoryWarning, classifying }: {
+    category: Ticket["category"];
+    classify?: (category:"complaint"|"support") => Promise<void>;
+    categoryWarning: string;
+    classifying: boolean;
     locale: string;
     club: string;
     ticket: string;
@@ -369,7 +404,7 @@ function Thread(
   }, [messages.length]);
   async function send() {
     const text = draft.trim();
-    if (disabled || !text || lock.current) return;
+    if (disabled || classifying || !text || lock.current) return;
     lock.current = true;
     setSending(true);
     setNotice("");
@@ -409,7 +444,21 @@ function Thread(
       <p className="text-xs text-muted-foreground">
         Bạn đang phụ trách · Bot tạm dừng
       </p>
-      {!disabled && <CustomerSummary key={club+ticket} club={club} ticket={ticket}/>}
+      {classify && <fieldset className="space-y-1" disabled={disabled || sending || classifying}>
+        <legend className="text-sm font-medium">
+          {classifying ? "Đang đối chiếu phân loại…" : category ? "Phân loại phiếu" : "Chưa phân loại"}
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {(["support","complaint"] as const).map(kind =>
+            <Button key={kind} type="button" aria-pressed={category===kind}
+              variant={category===kind ? "default" : "outline"}
+              onClick={()=>void classify(kind)}>
+              {kind==="complaint" ? "Khiếu nại" : "Hỗ trợ thông thường"}
+            </Button>)}
+        </div>
+        {categoryWarning && <p role="status" className="text-sm">{categoryWarning}</p>}
+      </fieldset>}
+      {!disabled && <CustomerSummary key={club+ticket} club={club} ticket={ticket} category={category}/>}
       <div
         role="log"
         ref={log}
@@ -470,7 +519,7 @@ function Thread(
           {notice}
         </span>
         <Button
-          disabled={disabled || sending || !draft.trim()}
+          disabled={disabled || sending || classifying || !draft.trim()}
           onClick={() => void send()}
         >
           <Send size={16} />

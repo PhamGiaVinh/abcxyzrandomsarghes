@@ -173,3 +173,56 @@ it.each([
   expect(box.value).toBe("Custom");
   expect(rpc.mock.calls.some(([name]) => name === "assistant_staff_send")).toBe(false);
 });
+
+it("keeps unclassified separate from zero and reads the current ticket after a lost receipt",async()=>{
+  let category:string|null=null, revision="71:0";
+  rpc.mockImplementation(async(name,args)=>{
+    if(name==="assistant_inbox") return ok([{...ticket,state:"assigned",mine:true,category,categoryRevision:revision}]);
+    if(name==="assistant_case_messages") return ok([]);
+    if(name==="assistant_customer") return ok({registrations:2,reentries:0,confirmed:1,cases:3,open:1});
+    if(name==="assistant_classify_case"){
+      if(args.p_expected!==revision) throw Error("stale revision");
+      category=args.p_category;
+      revision="71:1";
+      if(category==="complaint") throw Error("lost response");
+      return ok(true);
+    }
+    throw Error(name);
+  });
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  fireEvent.click(await screen.findByText("Xem hồ sơ hỗ trợ"));
+  await screen.findByText("Khiếu nại đang mở · Chưa phân loại");
+  fireEvent.click(screen.getByRole("button",{name:"Khiếu nại"}));
+  await screen.findByText("Khiếu nại đang mở · 1");
+  expect(rpc).toHaveBeenCalledWith("assistant_classify_case",{p_club:"a",p_case:ticket.id,p_category:"complaint",p_expected:"71:0"});
+  fireEvent.click(screen.getByRole("button",{name:"Hỗ trợ thông thường"}));
+  await screen.findByText("Khiếu nại đang mở · 0");
+  expect(rpc.mock.calls.filter(([n])=>n==="assistant_classify_case")).toHaveLength(2);
+  expect(rpc.mock.calls.some(([n])=>n==="assistant_staff_send")).toBe(false);
+});
+
+it("removes complaint and profile after losing an assignment during classification", async () => {
+  let mine = true;
+  rpc.mockImplementation(async name => {
+    if (name === "assistant_inbox") return ok(mine
+      ? [{...ticket,mine,state:"assigned",category:"complaint",categoryRevision:"101:30"}]
+      : [ticket]);
+    if (name === "assistant_case_messages") return ok([]);
+    if (name === "assistant_customer") return ok({registrations:41,reentries:3,confirmed:10,cases:5,open:1});
+    if (name === "assistant_classify_case") {
+      mine = false;
+      return ok(false);
+    }
+    throw Error(name);
+  });
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  fireEvent.click(await screen.findByText("Xem hồ sơ hỗ trợ"));
+  await screen.findByText("Khiếu nại đang mở · 1");
+  fireEvent.click(screen.getByRole("button",{name:"Hỗ trợ thông thường"}));
+  await screen.findByRole("button",{name:"Nhận phiếu"});
+  expect(screen.queryByText(/Khiếu nại/)).toBeNull();
+  expect(screen.queryByText("41")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+});

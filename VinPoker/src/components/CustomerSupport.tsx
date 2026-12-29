@@ -202,7 +202,7 @@ const labels = {
   open: "Phiếu đang mở",
 };
 export function CustomerSummary(
-  { club, ticket }: { club: string; ticket: string },
+  { club, ticket, category }: { club: string; ticket: string; category?: "complaint" | "support" | null },
 ) {
   const [data, setData] = useState<z.infer<typeof summary> | null>();
   const [busy, setBusy] = useState(false);
@@ -264,7 +264,11 @@ export function CustomerSummary(
               </div>
             ))}
           </dl>
-          {data.activity && <Activity value={data.activity}/>}
+          {category !== undefined && data.open === 1 && <div className="space-y-1">
+            <p className="font-semibold">Khiếu nại đang mở · {category === null ? "Chưa phân loại" : category === "complaint" ? 1 : 0}</p>
+            <p className="text-xs">Chỉ tính phiếu hiện tại trên liên kết Telegram này.</p>
+          </div>}
+          {data.activity && <Activity value={data.activity}/> }
           <p className="text-xs">
             Tự ẩn sau 10 giây. Trạng thái đăng ký không xác nhận thanh toán hoặc
             ghế.

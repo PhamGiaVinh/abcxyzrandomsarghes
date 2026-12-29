@@ -6,7 +6,7 @@ const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-inbox-"));
 const mock = `
 export const useAuth=()=>({user:{id:'test-agent'},loading:false,isAdmin:false,rolesLoading:false});
 const clubs=[{id:"a",name:"CLB TEST A"},{id:"b",name:"CLB TEST B"}];
-const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,sources:[]};
+const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,sources:[],category:null,categoryRevision:"12:0"};
 let shared=true,activity=false;
 const messages=innerWidth===390?[]:[{direction:"customer",text:"Chào bạn, mình muốn kiểm tra lịch xe đón sân bay chiều nay.",state:"received",at:ticket.openedAt}];
 const query={select(){return this},in(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){ok({data:clubs,error:null})}};
@@ -22,6 +22,12 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
   return ok({activity:{language:"vi",firstDay:"2026-10-01",attendanceDays:32,roomNights:7,meals:39,marketing:false},registrations:124,reentries:21,confirmed:103,cases:8,open:1});
  }
  if(name==="assistant_inbox")return ok(args.p_club==="b"||ticket.state==="closed"?[]:[{...ticket}]);
+ if(name==="assistant_classify_case"){
+  if(!ticket.mine || args.p_case!==ticket.id || args.p_expected!==ticket.categoryRevision || args.p_club!=="a") throw Error("scope");
+  ticket.category=args.p_category;
+  ticket.categoryRevision="12:1";
+  return ok(true);
+ }
  if(name==="assistant_case_action"){
  ticket.mine=args.p_action==="take";ticket.state=ticket.mine?"assigned":args.p_action==="close"?"closed":"waiting";return ok(null)}
  if(name==="assistant_case_messages")return ok([...messages]);
@@ -118,6 +124,11 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       await view.click();
       const total = page.getByText("124", { exact: true });
       await total.waitFor();
+      await page.getByText("Khiếu nại đang mở · Chưa phân loại").waitFor();
+      const draft=await page.getByRole("textbox").inputValue();
+      await page.getByRole("button",{name:"Khiếu nại",exact:true}).click();
+      await page.getByText("Khiếu nại đang mở · 1").waitFor();
+      if (await page.getByRole("textbox").inputValue()!==draft) throw Error("lost draft");
       await page.getByText("01/10/2026",{exact:true}).waitFor();
       await page.getByText("Chưa đồng ý",{exact:true}).waitFor();
       if (

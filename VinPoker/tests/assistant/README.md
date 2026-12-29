@@ -2180,3 +2180,28 @@ D:/wt/vp-ai-deno-cache evidence:
   mock RPC vp-inbox-jifhOb passed 390/820/1440 for ticket consent, withdrawal
   and inbox display after narrowing the button locator. No physical UAT,
   production deployment or new numbered cases.
+
+### VP-AI-02 | Open complaint on an assigned ticket | parent 2752617da
+Pending 145. Only the assignee can classify an open ticket. Staff choose
+ordinary support or complaint. Unclassified is unknown. The existing
+active-ticket uniqueness rule permits at most one open ticket on this
+club, bot and Telegram chat. The consent-gated profile shows that ticket
+only, without combining accounts, channels or previous links. Classification
+is part of inbox handling and does not grant profile or marketing access.
+Reclassification appends an event linked to the exact take. No AI label.
+Rollback restores the prior inbox function and retains the private audit.
+
+Evidence under D:/wt/vp-ai-deno-cache:
+- PG17 --customer-activity vp-ai-00-TyFUVa. Wrong club, unassigned owner,
+  invalid label, concurrent conflicting writes, same-label retry, return
+  then re-take by the same agent, stale change, correction, close race,
+  event order and private grants. Two connections observed blocking.
+- --migration-chain vp-ai-00-7bpCW8 passed 142 selected migrations through
+  145 with existing exclusions and simulated cron.
+- SupportInbox initially failed on absent unknown state, then passed
+  11/11 tests including lost response and losing assignment during save.
+  Scoped inbox and link tsc passed. Chromium inbox-ui.local.cjs mock RPC
+  vp-inbox-WJ23Ul passed 390/820/1440 including draft preservation.
+  No real user, production, device UAT or new acceptance ID.
+- Eight stopped PG fixtures compressed in place. Identical before and
+  after SHA-256 indexes in vp-ntfs-263061c3547945ab82df0db62cf9609a.

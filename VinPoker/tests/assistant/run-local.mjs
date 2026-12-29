@@ -235,6 +235,8 @@ $$;`);
     await httpFixture({root,password,port,sql,usage:true});
   } else if (process.argv[2] === "--customer-activity") {
     console.log(sql(String.raw`\i tests/assistant/customer-activity.pg17.sql`));
+    const { raceCategories } = await import("./category-race.mjs");
+    await raceCategories({sql,port,env,password});
   } else if (process.argv[2] === "--booking-owner-http") {
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
