@@ -39,8 +39,17 @@ Deno.serve(async (req) => {
     target_channel: "push",
     // Reuse the durable outbox ID after unknown outcomes, never a new retry ID.
     idempotency_key: jobKey,
-    headings: { en: payload.heading, vi: payload.heading },
-    contents: { en: payload.message, vi: payload.message },
+    // Outbox entries (including retries) have no trusted sensitivity label.
+    // Keep the original title and body in the authenticated notification feed.
+    headings: { en: "VBacker" },
+    contents: {
+      en: "You have a new notification. Open the app to view it.",
+      vi: "Bạn có thông báo mới. Mở ứng dụng để xem.",
+      "zh-Hans": "你有一条新通知，请打开应用查看。",
+      ko: "새 알림이 있습니다. 앱을 열어 확인하세요.",
+      ja: "新しい通知があります。アプリを開いてご確認ください。",
+      th: "คุณมีการแจ้งเตือนใหม่ เปิดแอปเพื่อดูรายละเอียด",
+    },
   };
   if (payload.url) notification.url = payload.url;
 
