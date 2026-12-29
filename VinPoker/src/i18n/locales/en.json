@@ -1860,6 +1860,14 @@
     "mismatch": "Enter the same text as the pending message.",
     "storage": "Cannot read pending messages. Check browser storage."
   },
+  "groupPin": {
+    "title": "Pinned in this group",
+    "pin": "Pin message",
+    "replace": "Replace pinned message",
+    "remove": "Unpin",
+    "retry": "Could not verify the pin. Check again",
+    "changed": "The pin changed. Review it before trying again."
+  },
   "threadSound": {
     "mute": "Mute this chat in this browser",
     "enable": "Unmute this chat in this browser",

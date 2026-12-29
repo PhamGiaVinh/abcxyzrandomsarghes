@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  chatGroupPin: false, // Requires approved group pin migration 4844.
   chatThreadSound: false, // Browser only. Requires chatInboxSummary.
   bookingSendRecovery: false, // Verify participant receipt reads and private booking uploads before rollout.
   chatReplies: false, // Requires reviewed 4843 and verified message policies.
