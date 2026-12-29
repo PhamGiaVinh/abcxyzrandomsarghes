@@ -18,7 +18,7 @@ import { EditChipsDialog } from "./EditChipsDialog";
 import { PlayerInfoSheet } from "./PlayerInfoSheet";
 import { BustConfirmDialog } from "./BustConfirmDialog";
 import { SeatReceiptDialog } from "@/components/tournament/seat/SeatReceiptDialog";
-import type { SeatReceiptData } from "@/components/tournament/seat/SeatReceipt";
+import { useFloorReprint } from "./useFloorReprint";
 import { findFloorTableControlRow, parseFloorTableControlMode, parseFloorTableControlRevision } from "@/lib/floorTableControlMode";
 import { floorOpsErrorMessage } from "@/lib/floorOpsErrors";
 import { ManualFloorBustConfirmDialog } from "./ManualFloorBustConfirmDialog";
@@ -127,7 +127,7 @@ function FloorTableMapPanelLegacy({
   const [moveTarget, setMoveTarget] = useState<MapSeat | null>(null);
   const [editTarget, setEditTarget] = useState<MapSeat | null>(null);
   const [infoTarget, setInfoTarget] = useState<MapSeat | null>(null);
-  const [receipt, setReceipt] = useState<SeatReceiptData | null>(null);
+  const { receipt, openReceipt, closeReceipt } = useFloorReprint(actorId, tid, entryBySeat);
   const [busting, setBusting] = useState(false);
   const [redrawOpen, setRedrawOpen] = useState(false);
   const [openTableOpen, setOpenTableOpen] = useState(false);
@@ -377,20 +377,6 @@ function FloorTableMapPanelLegacy({
     setBustTarget(null);
   };
 
-  const openReceipt = (target: MapSeat | null) => {
-    if (!target) return;
-    setReceipt({
-      tournamentName: tournament.name,
-      tournamentDate: (tournament as Tournament & { start_time?: string | null }).start_time ?? null,
-      playerName: target.player_name || target.player_id.slice(0, 8),
-      tableNumber: detailTable?.table_number ?? null,
-      seatNumber: target.seat_number,
-      receiptCode: entryBySeat[target.seat_id] ?? target.seat_id,
-      startingStack: target.chip_count,
-      qrValue: entryBySeat[target.seat_id] ?? target.seat_id,
-    });
-  };
-
   return (
     <Card className="p-3 sm:p-4 space-y-3">
       {/* Sticky summary */}
@@ -597,7 +583,7 @@ function FloorTableMapPanelLegacy({
         }}
       />
 
-      <SeatReceiptDialog open={receipt !== null} onOpenChange={(v) => { if (!v) setReceipt(null); }} receipt={receipt} />
+      <SeatReceiptDialog open={receipt !== null} onOpenChange={(v) => { if (!v) closeReceipt(); }} receipt={receipt} />
     </Card>
   );
 }
