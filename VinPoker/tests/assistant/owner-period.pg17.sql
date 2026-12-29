@@ -1,6 +1,15 @@
 \i tests/assistant/owner-http.pg17.sql
 \i supabase/pending-migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/pending-migrations/20270129000120_assistant_owner_period.sql
+\i supabase/pending-migrations/20270129000073_assistant_work_measurement.sql
+\i supabase/pending-migrations/20270129000074_assistant_verified_cases.sql
+\i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
+\i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql
+\i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
+\i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
+\i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
+\i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
+\i supabase/pending-migrations/20270129000139_assistant_period_intake.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:='2024-05-01';
  z text:='Asia/Ho_Chi_Minh'; r jsonb; lo timestamptz:=(d+time '06:00') AT TIME ZONE z;
@@ -10,6 +19,7 @@ BEGIN
  SELECT '998:'||n,a,CASE WHEN n=1 THEN 52 ELSE 51 END,'vi','[{"id":"hours","version":1}]',false,
  'accepted',lo-n*interval '1 day',lo-n*interval '1 day'+interval '2 seconds',n+100
  FROM generate_series(0,2) n;
+ INSERT INTO public.assistant_request_intake(event_key) VALUES('998:0'),('998:1'),('998:2');
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
  BEGIN PERFORM public.assistant_owner_period(a,d,'week'); RAISE EXCEPTION 'nonowner';
@@ -23,20 +33,63 @@ BEGIN
  IF r->'metrics' IS DISTINCT FROM 'null'::jsonb OR r#>'{sources,1,revision}' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'missing day treated as zero'; END IF;
  PERFORM public.assistant_owner_support(a,d-1);
+ r:=public.assistant_owner_period(a,d,'week');
+ IF r#>>'{intake,open}' IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'missing weekly intake'; END IF;
+ RESET ROLE;
+ -- Late evidence enters only the corrected revision of Tuesday.
+ INSERT INTO public.assistant_feedback_events VALUES('998:1','resolution',1,lo-interval '23 hours');
+ SET LOCAL ROLE authenticated;
  PERFORM public.assistant_correct_support_day(a,d-1,1,gen_random_uuid(),'source_fix');
  r:=public.assistant_owner_period(a,d,'week');
  IF r->>'from' IS DISTINCT FROM '2024-04-29' OR r#>>'{sources,1,revision}' IS DISTINCT FROM '2'
  OR r#>>'{metrics,contacts}' IS DISTINCT FROM '2' OR r#>>'{metrics,answers}' IS DISTINCT FROM '3'
  OR r#>'{metrics,rooms}' IS DISTINCT FROM 'null'::jsonb OR r#>>'{metrics,opened}' IS DISTINCT FROM '0'
+ OR r->'intake' IS DISTINCT FROM '{"total":3,"verified":1,"staff":0,"open":2,"unknown":0}'::jsonb
+ OR r::text LIKE '%998:%'
  THEN RAISE EXCEPTION 'week %',r; END IF;
  r:=public.assistant_owner_period(a,d,'month');
  IF r->>'from' IS DISTINCT FROM '2024-05-01' OR r#>>'{metrics,contacts}' IS DISTINCT FROM '1'
+ OR r#>>'{intake,total}' IS DISTINCT FROM '1' OR r#>>'{intake,open}' IS DISTINCT FROM '1'
  OR jsonb_array_length(r->'sources') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'month'; END IF;
+ RESET ROLE;
+ IF has_function_privilege('authenticated','public.assistant_period_before_intake(uuid,date,text)','EXECUTE')
+ THEN RAISE EXCEPTION 'old reader grant'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_owner_support(a,d+1);
+ IF public.assistant_owner_period(a,d+1,'month')->'intake' IS DISTINCT FROM r->'intake'
+ THEN RAISE EXCEPTION 'empty day changed intake'; END IF;
+ RESET ROLE;
+ BEGIN
+   -- Simulate a late source correction that now puts Wednesday's already
+   -- counted request inside Thursday. Do not change either frozen report.
+   UPDATE public.assistant_replies SET queued_at=queued_at+interval '1 day',
+     finished_at=finished_at+interval '1 day' WHERE event_key='998:0';
+   SET LOCAL ROLE authenticated;
+   PERFORM public.assistant_correct_support_day(a,d+1,1,gen_random_uuid(),'source_fix');
+   r:=public.assistant_owner_period(a,d+1,'month');
+   IF r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2'
+     OR r#>>'{sources,1,revision}' IS DISTINCT FROM '2'
+   THEN RAISE EXCEPTION 'source repeated across days'; END IF;
+   RAISE EXCEPTION 'undo simulated correction' USING ERRCODE='P0501';
+ EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_owner_support(a,date '2024-06-01');
+ IF public.assistant_owner_period(a,date '2024-06-01','month')->'intake'
+ IS DISTINCT FROM '{"total":0,"verified":0,"staff":0,"open":0,"unknown":0}'::jsonb
+ THEN RAISE EXCEPTION 'empty month'; END IF;
+ RESET ROLE;
+ -- An untracked answer is not evidence for a zero.
+ INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
+ VALUES('998:3',a,51,'vi','[{"id":"hours","version":1}]',false,'accepted',lo+interval '2 days',lo+interval '49 hours',121);
+ SET LOCAL ROLE authenticated;
+ PERFORM public.assistant_owner_support(a,d+2);
+ r:=public.assistant_owner_period(a,d+2,'month');
+ IF r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'unknown day'; END IF;
  RESET ROLE;
  UPDATE public.club_settings SET timezone='Asia/Kathmandu' WHERE club_id=a;
  SET LOCAL ROLE authenticated;
- PERFORM public.assistant_owner_support(a,d+1);
- IF public.assistant_owner_period(a,d+1,'month')->'metrics' IS DISTINCT FROM 'null'::jsonb
+ PERFORM public.assistant_owner_support(a,d+3);
+ IF public.assistant_owner_period(a,d+3,'month')->'metrics' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'incompatible windows'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';

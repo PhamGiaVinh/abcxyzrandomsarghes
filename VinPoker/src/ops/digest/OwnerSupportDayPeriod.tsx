@@ -15,7 +15,12 @@ const labels = {
 };
 const keys = Object.keys(labels) as (keyof typeof labels)[];
 const count = z.number().int().safe().nonnegative().nullable();
+const measured = count.unwrap();
+const intakeSchema = z.object({
+  total: measured, verified: measured, staff: measured, open: measured, unknown: measured,
+});
 const schema = z.object({
+  intake: intakeSchema.optional(),
   club: z.string(), period: z.enum(["week","month"]), from: z.string().date(), until: z.string().date(),
   sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(31),
   metrics: z.object({
@@ -23,6 +28,24 @@ const schema = z.object({
     registrations:count, rooms:count, rides:count, meals:count,
   }).nullable(),
 });
+function Intake({data}:{data:z.infer<typeof intakeSchema>}) {
+  const rows = [
+    ["AI giải quyết có xác nhận", data.verified],
+    ["Đã chuyển nhân viên", data.staff],
+    ["Còn mở phía AI", data.open],
+    ["Chưa phân loại", data.unknown],
+  ] as const;
+  const rate = new Intl.NumberFormat("vi-VN",{style:"percent", maximumFractionDigits:1});
+  return <section className="my-3 rounded-xl bg-emerald-300/10 p-3">
+    <strong>{data.total.toLocaleString("vi-VN")} yêu cầu độc lập qua Telegram</strong>
+    {data.total > 0 && <>
+      <p className="text-sm">Tính theo kết quả lúc 06:00 sau từng ngày tiếp nhận. Tỷ lệ tính trên tổng yêu cầu trong kỳ.</p>
+      <dl>{rows.map(([label,n])=><div key={label} className="flex flex-wrap justify-between gap-2 py-1">
+        <dt>{label}</dt><dd>{n.toLocaleString("vi-VN")} ({rate.format(n/data.total)})</dd>
+      </div>)}</dl>
+    </>}
+  </section>;
+}
 const date = (day: string) => day.split("-").reverse().join("/");
 
 export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;day:string;onDenied?:()=>void}) {
@@ -47,6 +70,10 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
           value.from!==start.toISOString().slice(0,10) || value.sources.at(-1)?.day!==day ||
           value.sources.some((s,i)=>Date.parse(s.day)!==start.getTime()+i*86400000 ||
             (value.metrics!==null && s.revision===null))) throw Error();
+      const {intake,metrics} = value;
+      if (intake && (!metrics || metrics.verified===null || metrics.opened===null ||
+        intake.verified>metrics.verified || intake.staff>metrics.opened ||
+        intake.total!==intake.verified+intake.staff+intake.open+intake.unknown)) throw Error();
       setReport(value);
     } catch {
       setFailed(true);
@@ -67,6 +94,8 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
     {failed && <p role="alert">Chưa xác minh được báo cáo theo kỳ.</p>}
     {report && <>
       <strong>{date(report.from)} – {date(report.until)}</strong>
+      {report.metrics && (report.intake ? <Intake data={report.intake}/> :
+        <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics ? <dl>{keys.map(k=><div key={k} className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-2">
         <dt>{labels[k]}</dt><dd>{report.metrics?.[k]?.toLocaleString("vi-VN") ?? "Chưa có dữ liệu"}</dd>
       </div>)}</dl> : <p className="text-amber-200">{missing.length

@@ -1974,3 +1974,22 @@ missing sources, repeated events and no source keys sent. --migration-chain
 C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-StVRvx passed targeted 135
 (existing exclusions, simulated cron), parallel reads and rollback recovery.
 No live Telegram, production, model run or owner UAT.
+
+### VP-AI-07 | Week and month request mix | parent 9ca25937d
+Pending 139 pins the read to the exact daily revisions returned by 120.
+Counts reflect each opening day's cutoff, not a current backlog or all
+channels. Duplicate IDs or events across days and incomplete evidence
+suppress the mix without losing otherwise valid period metrics. A fully
+empty activity snapshot with verified and staff evidence contributes zero.
+Rollback restores 120 and its authenticated grant. No production or UAT.
+PG17 --owner-period failed on missing intake then passed including late
+feedback on Tuesday, month rollover, measured empty month, missing evidence,
+cross-day duplicate via rollback-only simulated correction and owner access.
+Final evidence D:/wt/vp-ai-deno-cache/vp-ai-00-V4TIDv. --migration-chain
+vp-ai-00-kCq8GD passed targeted 136 with existing exclusions and simulated
+cron, concurrent reads and recovery. OwnerSupportDayPeriod initially failed
+8 new cases then passed 14/14. Scoped tsconfig.assistant-owner passed.
+Mock Chromium owner-ui.local.cjs vp-owner-phwWxg passed 390/820/1440.
+Space maintenance: NTFS compression of nine stopped test data directories
+under D:/wt/vp-ai-deno-cache verified identical SHA-256 manifests before
+and after, retained at vp-ntfs-255eb7b4207243ceaf21139df87d8028 there.

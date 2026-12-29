@@ -25,3 +25,30 @@ it.each([{club:"b"},{period:"month"},{until:"2026-12-02"},{sources:report.source
   await screen.findByRole("alert");
   expect(screen.queryByText("Đơn phòng đã xác nhận")).toBeNull();
 });
+
+const intake = {total:156,verified:119,staff:29,open:8,unknown:0};
+const complete = {...report,metrics:{...report.metrics,verified:120,opened:30},intake};
+it("uses one period denominator and separates daily outcomes from closing backlog",async()=>{
+  open(complete);
+  await screen.findByText("156 yêu cầu độc lập qua Telegram");
+  for (const text of ["119 (76,3%)","29 (18,6%)","8 (5,1%)","0 (0%)","Phiếu còn tồn cuối kỳ"]) {
+    expect(screen.getByText(text)).toBeTruthy();
+  }
+});
+it("shows a measured empty period without rates",async()=>{
+  open({...complete,intake:{total:0,verified:0,staff:0,open:0,unknown:0}});
+  await screen.findByText("0 yêu cầu độc lập qua Telegram");
+  expect(screen.queryByText(/%/)).toBeNull();
+});
+it("keeps legacy metrics when request evidence is unavailable",async()=>{
+  open(report);
+  await screen.findByText("Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.");
+  expect(screen.getByText("Tin trả lời từ kho tri thức")).toBeTruthy();
+});
+it.each([{intake:{...intake,total:155}},{metrics:null},
+  {metrics:{...complete.metrics,verified:118}},{metrics:{...complete.metrics,opened:28}},
+  {intake:{...intake,unknown:-1,open:9}}])("rejects inconsistent intake %#",async change=>{
+    open({...complete,...change});
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/76,3%/)).toBeNull();
+  });
