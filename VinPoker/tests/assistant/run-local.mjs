@@ -133,6 +133,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const reminderReport = next.pop();
+      if (reminderReport !== "20270130000026_assistant_reminder_report.sql") throw Error("Unexpected reminder report");
       const reminders = next.pop();
       if (reminders !== "20270130000025_assistant_reminders.sql") throw Error("Unexpected reminder migration");
       const backlog = next.pop();
@@ -183,12 +185,15 @@ try {
       const beforeBacklog = queueDefinition();
       sql("\\i supabase/pending-migrations/" + backlog,db);
       sql("\\i supabase/pending-migrations/" + reminders,db);
+      sql("\\i supabase/pending-migrations/" + reminderReport,db);
       if (reminderMode) {
         console.log(sql(String.raw`SET fixture.bot='reminder';
 \i tests/assistant/archived-floor.pg17.sql
 \i tests/assistant/reminder.pg17.sql`,db));
         const { httpFixture } = await import("./http-fixture.mjs");
         await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"reminder",archivedOwner});
+        console.log(sql("\\i tests/assistant/reminder-report.pg17.sql",db));
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + reminderReport,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + reminders,db);
         if (sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'assistant_reminder_%' AND has_function_privilege('service_role',oid,'EXECUTE')",db).trim()!=="0" ||
             sql("SELECT count(*) FROM public.assistant_reminders WHERE state='accepted'",db).trim()!=="1") throw Error("reminder rollback");
@@ -210,6 +215,7 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + reminderReport,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + reminders,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + backlog,db);
       if (queueDefinition() !== beforeBacklog) throw Error("Live backlog rollback drift");

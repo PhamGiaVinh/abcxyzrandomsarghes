@@ -97,6 +97,8 @@ return {data:{day:"2026-12-01",privateFollowup:[
   roomAllotment:{capacity:3,reserved:1,matched:true,percent:33.3,slots:[
     {id:ids[12],capacity:3,reserved:1,orders:[ids[10]],start:"2026-12-01T18:00:00Z"}]},
   roomNightsUsed:[{proof:ids[11],order:ids[10],slot:ids[12],start:"2026-12-01T18:00:00Z"}],
+  reminderDelivery:["accepted","suppressed","unknown","pending"].map((state,i)=>({
+    id:ids[i],state,at:"2026-12-01T17:00:00+07:00"})),
   serviceUsage:{accounts:1,rooms:1,rides:2,roomAccounts:1,rideAccounts:1,bothServices:1,orders:[
     {id:ids[0],journey:ids[1],kind:"room",first:true,firstOfKind:true,used:"2026-12-01T12:00:00Z"},
     {id:ids[2],journey:ids[1],kind:"ride",first:false,firstOfKind:true,used:"2026-12-01T13:00:00Z"},
@@ -189,6 +191,18 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--reminders")) {
+        const block = page.getByRole("heading",{name:"Lời nhắc lịch giải",exact:true}).locator("..");
+        for (const group of ["Telegram đã nhận","Đã chặn gửi","Chưa rõ kết quả","Đang xử lý lúc chốt"]) {
+          await block.getByText(group+" · 1",{exact:true}).click();
+        }
+        if (await block.locator("li:visible").count() !== 4 ||
+          await block.evaluate(el => el.scrollWidth > el.clientWidth)) throw Error("Reminder receipt layout");
+        await block.screenshot({path:path.join(out,"reminders-"+width+".png")});
+        console.log("PASS reminder receipts",width,out);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--meter")) {
         await page.getByRole("button",{name:"Xem chi phí AI"}).click();
         await page.getByText("Chi tiết theo model và mã yêu cầu",{exact:true}).click();

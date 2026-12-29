@@ -1,6 +1,7 @@
 import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
+import Reminders from "./OwnerSupportDayReminders";
 import OwnerReach, { reachFields, validFollowup } from "./OwnerSupportDayReach";
 import { FlightReview, EntryCheckins, CustomerRatings, feedbackSchema, RegistrationSources, registrationSchema, bookings, foodSchema, PaidSeats, BookingSummary, FoodSummary } from "./OwnerSupportDayOrders";
 import Bundles from "./OwnerSupportDayBundles";
@@ -575,6 +576,7 @@ const schema = z.object({
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
   telegramServed: z.unknown().optional(),
+  reminderDelivery: z.unknown().optional(),
   privateLookups: z.unknown().optional(),
   directTurns: z.unknown().optional(),
   intakeHandoffs: z.record(ids.element, ids.element).optional(),
@@ -1028,6 +1030,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
           <ServedAccounts report={report} />
           <PrivateLookups value={report.privateLookups} />
           <ReplyDelivery value={report.replyDelivery} unconfirmed={report.activity?.unconfirmed} />
+          <Reminders value={report.reminderDelivery} start={report.start} end={report.endExclusive} zone={report.timezone} />
           <OwnerReach privateFollowup={report.privateFollowup} privateCampaigns={report.privateCampaigns} telegramReach={report.telegramReach} />
           {report.activity
             ? (
