@@ -7,6 +7,7 @@ import {useTournamentCorrection} from '@/lib/onlinePoker/useTournamentCorrection
 import {useTournamentRead} from '@/lib/onlinePoker/useTournamentRead';
 
 type Props={onAccessDenied?:()=>void;backend:string;actorId:string;clubId:string;activeTournamentId:string|null;subject:CorrectionSubject|null;onSelectTournament:(id:string)=>void;onSettled:()=>void};
+const reversalMessage='Đã xác minh đảo vé chưa dùng. Chứng từ gốc được giữ nguyên.';
 const amount=(v:string)=>BigInt(v).toLocaleString('vi-VN')+'đ';
 function queueSubject(r:CorrectionQueueItem):CorrectionSubject{return{ticketId:r.ticketId,targetTournamentId:r.targetTournamentId,entryId:r.entryId,recipientPlayerId:r.recipientPlayerId,recipientName:r.recipientName,targetName:r.targetName,entryPriceVnd:r.entryPriceVnd,buyInVnd:r.buyInVnd,feeVnd:r.feeVnd};}
 export function SatelliteCorrectionPanel({onAccessDenied,backend,actorId,clubId,activeTournamentId,subject,onSelectTournament,onSettled}:Props){
@@ -18,6 +19,16 @@ export function SatelliteCorrectionPanel({onAccessDenied,backend,actorId,clubId,
  const refreshQueue=read.refresh,settled=useCallback(()=>{refreshQueue();onSettled();},[refreshQueue,onSettled]);
  const control=useTournamentCorrection(client,backend,{actorId,clubId,activeTournamentId,canApprove:q?.canApprove??false,denied:read.status==='error'},settled,clearForm);
  const pending=control.journal.intent,locked=control.busy||control.journal.failed||!!pending||!q;
+ // A queue refresh temporarily retires the proof. Keep only the request id for the refreshed owner view.
+ const [reversalId,setReversalId]=useState<string|null>(null);
+ useEffect(()=>{setReversalId(null);},[backend,actorId,clubId,activeTournamentId,offset]);
+ useEffect(()=>{
+  const proof=control.outcome?.proof;
+  if(proof?.kind==='confirmed'&&proof.originalReceipt.status==='reversed')setReversalId(proof.originalReceipt.requestId);
+  else if(proof||control.busy||pending||mode||read.status==='error'||q?.canApprove===false)setReversalId(null);
+ },[control.outcome,control.busy,pending,mode,read.status,q?.canApprove]);
+ const reversalConfirmed=reversalId&&q?.canApprove&&q.items.some(item=>
+  item.targetTournamentId===activeTournamentId&&item.status==='reversed'&&item.reversalRequestId===reversalId);
  const availableSubject=q&&subject&&!q.items.some(r=>r.ticketId===subject.ticketId&&r.status==='reversed')?subject:null,selected=q?.items.find(r=>r.correctionRequestId===selectedId);
  const selection:CorrectionSelection|null=mode==='request'&&availableSubject?{subject:availableSubject,correctionRequestId:null,canApprove:false,blockedByParticipation:false}:
   mode==='approve'&&q?.canApprove&&selected?.status==='held'&&!selected.blockedByParticipation?{subject:queueSubject(selected),correctionRequestId:selected.correctionRequestId,canApprove:true,blockedByParticipation:false}:null;
@@ -37,8 +48,9 @@ export function SatelliteCorrectionPanel({onAccessDenied,backend,actorId,clubId,
    <Button type="button" variant="outline" disabled={control.busy||control.journal.failed||!q||!activeTournamentId} onClick={()=>void control.resume()}>Kiểm tra yêu cầu điều chỉnh đã lưu</Button>
   </div>}
   {control.issue&&<p role="alert" className="text-sm text-amber-200">{control.issue}</p>}
+  {!control.outcome&&reversalConfirmed&&<p role="status" className="rounded-xl border border-emerald-300/30 p-3 text-sm">{reversalMessage}</p>}
   {control.outcome&&<div role="status" className="space-y-1 rounded-xl border border-emerald-300/30 p-3 text-sm">
-   <p>{control.outcome.proof.kind==='confirmed'?(control.outcome.proof.originalReceipt.status==='held'?'Đã giữ yêu cầu điều chỉnh. Chưa đảo vé.':'Đã xác minh đảo vé chưa dùng. Chứng từ gốc được giữ nguyên.'):
+   <p>{control.outcome.proof.kind==='confirmed'?(control.outcome.proof.originalReceipt.status==='held'?'Đã giữ yêu cầu điều chỉnh. Chưa đảo vé.':reversalMessage):
     ['satellite_reversal_unsafe_after_play_or_move','satellite_reversal_after_floor_arrival'].includes(control.outcome.proof.reason)?'Server từ chối đảo vé vì entry đã chơi hoặc chuyển ghế. Yêu cầu điều chỉnh được giữ để đối soát.':'Server chưa áp dụng yêu cầu này. Kiểm tra lại vé và chứng từ trước khi xác nhận mới.'}</p>
    <p className="break-words">{control.outcome.intent.expected.targetName}</p><p className="break-all">Mã yêu cầu: {control.outcome.intent.requestId}</p>
   </div>}
