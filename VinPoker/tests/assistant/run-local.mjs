@@ -503,7 +503,14 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     const contract = readFileSync(join(root, "supabase/migrations/20270113000011_floor_table_control_v3_final_contract.sql"), "utf8");
     const operators = contract.match(/CREATE OR REPLACE FUNCTION floor_private\.floor_table_v3_actor_is_tournament_operator\([\s\S]*?\$\$;/g);
     if (operators?.length !== 1) throw Error("floor operator contract changed");
-    console.log(sql([
+    const transactionResults = [];
+    const recordTransactions = output => {
+      for (const line of output.split(/\r?\n/)) {
+        if (line.startsWith("SUPPORT_CHECKS=")) transactionResults.push(line);
+        else if (line) console.log(line);
+      }
+    };
+    recordTransactions(sql([
       "CREATE SCHEMA floor_private;",
       operators[0],
       ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http","--registration-link-race","--food-stock"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
@@ -531,7 +538,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       const source=readFileSync(join(root,"supabase/migrations/20270128000115_cashier_server_priced_reentry_v1.sql"),"utf8");
       const fn=source.slice(source.indexOf("CREATE FUNCTION public.cashier_create_app_reentry_v1"),source.lastIndexOf("COMMIT;"));
       if(!fn.startsWith("CREATE FUNCTION"))throw Error("missing reentry contract");
-      console.log(sql([
+      recordTransactions(sql([
         "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,jsonb_build_object('role',auth.role())) $$;",
         fn,
         String.raw`\i tests/assistant/reentry.pg17.sql`
@@ -613,6 +620,9 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       await httpFixture({root,password,port,sql,registration,reentryHttp});
     }
     console.log("PASS concurrent confirm, retry and one additional free-rake slot");
+    if (process.argv[2] === "--reentry") {
+      writeSupportChecks("transactions",transactionResults.join("\n"),[...supportIds(181,50),...supportIds(271,30)]);
+    }
     }
   }
 } finally {
