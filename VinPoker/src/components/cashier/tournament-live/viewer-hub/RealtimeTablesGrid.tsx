@@ -1,3 +1,4 @@
+import { markPokerSoundGesture } from '@/lib/pokerLiveSound';
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, History, Radio, Search, Users } from "lucide-react";
 import { SpectatorMiniTable } from "./SpectatorMiniTable";
@@ -42,7 +43,7 @@ export function RealtimeTablesGrid({ tournamentId, catalog, tables, freshness, l
         const table = tableById.get(summary.tableId);
         return <article key={summary.tableId} className="min-w-0 rounded-2xl border border-border/55 bg-card/55 p-3 sm:p-4 [container-type:inline-size]" aria-label={summary.name}>
         <header className="mb-3 flex items-center justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-lg font-black">{summary.name}</h3><p className="flex items-center gap-2 text-xs text-muted-foreground"><Users className="h-3.5 w-3.5" />{summary.playerCount} người chơi {table?.trackerState === "live" && <span className="inline-flex items-center gap-1 text-emerald-400"><Radio className="h-3 w-3" /> LIVE</span>}</p></div><button type="button" onClick={() => onHistory(summary.tableId)} className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-border/60 px-3 text-xs font-bold"><History className="h-4 w-4" /> Lịch sử</button></header>
-        {table ? <div className="w-full"><SpectatorMiniTable table={table} appearance={appearance} onPlayerSelect={tournamentId ? setHudPlayerId : undefined} /><button type="button" onClick={() => onView(table.tableId)} className="mt-2 min-h-11 w-full rounded-xl border border-border/60 text-sm font-semibold" aria-label={`Xem ${table.name}`}>Xem toàn bàn</button></div> : <div className="flex aspect-[1.9/1] items-center justify-center rounded-[46%] border border-dashed border-border/60 text-xs text-muted-foreground">Đang tải dữ liệu bàn…</div>}
+        {table ? <div className="w-full"><SpectatorMiniTable table={table} appearance={appearance} onPlayerSelect={tournamentId ? setHudPlayerId : undefined} /><button type="button" onClick={() => { markPokerSoundGesture('tracker'); onView(table.tableId) }} className="mt-2 min-h-11 w-full rounded-xl border border-border/60 text-sm font-semibold" aria-label={`Xem ${table.name}`}>Xem toàn bàn</button></div> : <div className="flex aspect-[1.9/1] items-center justify-center rounded-[46%] border border-dashed border-border/60 text-xs text-muted-foreground">Đang tải dữ liệu bàn…</div>}
       </article>;
       })}
     </div>}
