@@ -16,6 +16,36 @@ import { SeatReceipt, type SeatReceiptData } from "./SeatReceipt";
 import { fetchBuyinReceiptWithClient, toSeatReceiptData } from "./buyinReceiptCore";
 import { fetchFloorSeatTicketWithClient } from "./floorSeatTicketCore";
 
+async function readCashierReceipt(client: ReturnType<typeof useSupabaseClient>,
+  scope: NonNullable<SeatReceiptData["cashierScope"]>, code: string): Promise<SeatReceiptData> {
+  const { registrationId, clubId, tournamentId, historical } = scope;
+  const changed = () => new Error("Phiếu đã thay đổi hoặc chưa xác minh được. Hãy tải lại danh sách trước khi in.");
+  if (!registrationId || !clubId || !tournamentId) throw changed();
+  const ticket = await fetchBuyinReceiptWithClient(client, historical ? { receiptCode: code } : { registrationId });
+  if (!ticket || ticket.registration_id !== registrationId || ticket.status !== "confirmed"
+    || ticket.payment_state !== "confirmed" || !ticket.receipt_code?.trim()
+    || !ticket.table_number || !ticket.seat_number) throw changed();
+
+  // A paid registration can outlive its seat. Check the current worklist in this club and tournament.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const { data, error } = await client.rpc("cashier_tour_worklist_v1" as never, {
+      p_club_id: clubId, p_tournament_id: tournamentId, p_query: registrationId,
+      p_bucket: "all", p_limit: 2, p_page: 0,
+    } as never).abortSignal(controller.signal);
+    const list = data as { ok?: boolean; rows?: Record<string, unknown>[] } | null;
+    if (error || list?.ok !== true || !Array.isArray(list.rows) || list.rows.length !== 1) throw changed();
+    const row = list.rows[0];
+    if (row?.id !== registrationId || row.tournament_id !== tournamentId || row.status !== "confirmed"
+      || row.receipt_code !== ticket.receipt_code || row.receipt_is_historical !== Boolean(historical)
+      || row.table_number !== ticket.table_number || row.seat_number !== ticket.seat_number) throw changed();
+    return { ...toSeatReceiptData(ticket), cashierScope: scope, qrValue: historical ? "" : ticket.receipt_code };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,7 +73,9 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
   const exportRun = useRef<object | null>(null);
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
-  const scope = `${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const cashier = receipt?.cashierScope;
+  const requiresProof = Boolean(floorContext || cashier);
+  const scope = `${JSON.stringify(cashier)}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
@@ -64,8 +96,10 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     const receiptCode = receiptRef.current?.receiptCode;
     if (!open || !receiptCode) return dispose;
 
-    if (floorContext) {
-      void fetchFloorSeatTicketWithClient(supabase, floorContext, receiptCode).then((snapshot) => {
+    if (floorContext || cashier) {
+      const proof = floorContext ? fetchFloorSeatTicketWithClient(supabase, floorContext, receiptCode)
+        : readCashierReceipt(supabase, cashier!, receiptCode);
+      void proof.then((snapshot) => {
         if (current && currentScope.current === scope) {
           setHydratedReceipt(snapshot); setProofScope(scope);
         }
@@ -79,15 +113,16 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
       if (current && snapshot) setHydratedReceipt(toSeatReceiptData(snapshot, receiptRef.current));
     });
     return dispose;
-  }, [open, receipt?.receiptCode, supabase, scope, readRetry]);
+  }, [open, receipt?.receiptCode, supabase, scope, readRetry, cashier, floorContext]);
 
-  const displayReceipt = useMemo(() => floorContext
+  const displayReceipt = useMemo(() => requiresProof
     ? proofScope === scope ? hydratedReceipt : null
-    : hydratedReceipt ?? receipt, [hydratedReceipt, receipt, proofScope, scope, floorContext]);
+    : hydratedReceipt ?? receipt, [hydratedReceipt, receipt, proofScope, scope, requiresProof]);
 
   const verifyForExport = async (lifetime: object | null) => {
-    if (!floorContext || !receipt || !displayReceipt) return;
-    const latest = await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode);
+    if (!requiresProof || !receipt || !displayReceipt) return;
+    const latest = floorContext ? await fetchFloorSeatTicketWithClient(supabase, floorContext, receipt.receiptCode)
+      : await readCashierReceipt(supabase, cashier!, receipt.receiptCode);
     if (currentScope.current !== scope || dialogLifetime.current !== lifetime) throw new Error("Phạm vi phiếu đã thay đổi.");
     if (["receiptCode", "tableNumber", "seatNumber", "startingStack", "playerName", "tournamentName"].some((field) =>
       latest[field as keyof SeatReceiptData] !== displayReceipt[field as keyof SeatReceiptData])) {
@@ -108,7 +143,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
       toast.error(t("seatReceipt.printError"));
       return;
     }
-    if (floorContext) {
+    if (requiresProof) {
       const operation = {};
       exportRun.current = operation;
       setBusy(true);
@@ -140,7 +175,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     const operation = {};
     exportRun.current = operation;
     setBusy(true);
-    if (floorContext) {
+    if (requiresProof) {
       try { await verifyForExport(lifetime); }
       catch (cause) {
         failProof(cause, lifetime);
@@ -193,9 +228,9 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
           </DialogDescription>
         </DialogHeader>
 
-        {floorContext && proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
+        {requiresProof && proofError?.scope === scope ? <div role="alert" className="text-sm text-destructive">{proofError.message}
           <Button variant="outline" onClick={() => setReadRetry((value) => value + 1)}>Xác minh lại</Button></div>
-          : floorContext && !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu chuyển ghế…</div> : null}
+          : requiresProof && !displayReceipt ? <div role="status" className="text-sm text-muted-foreground">Đang xác minh phiếu…</div> : null}
         {displayReceipt ? (
           <div className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain py-2">
             <div className="flex justify-center">
