@@ -3806,3 +3806,12 @@ VP-AI-07 live lookup had no references. Additional tests outside the 500-case UA
 - reminder-recovery-20261229220418.log reproduced the abandoned claim on 026. Isolated cluster C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-ejiwxX.
 - reminder-recovery-20261229220525.log passed --archived-reminder on PG17, PostgREST loopback and simulated Telegram. Cluster D:/wt/vp-ai-deno-cache/vp-ai-00-CyGp57. Verified wrong scope, fresh jobs, expired claim, missing send result, duplicate prevention and late finish. A second PG connection held a finish transaction while polling. The poll skipped the lock, then classified the interrupted attempt after writer rollback. Restored RPC definition and preserved unknown and accepted evidence.
 - Release-order tests 2 passed with 184 staged scripts. No hosted changes, external sends or owner UAT.
+
+### VP-AI-07 · Owner Telegram reminder outcomes · 0de1f84c7890cb3b562c0179e19dfb75ddbb3eed
+
+Pending 20270130000028_assistant_owner_reminders.sql after 027. Reverse 028 before 027 to restore the previous claim definition. Stop the internal sender for rollout and check the actual catalog and grants. No activation or delivery permission change. The protected digest uses counts from its exact club, operating day and revision. Source receipts stay on the authenticated web report. Missing coverage is distinct from zero. Pending is a cutoff stock, not extra customers served.
+
+VP-AI-07 live lookup returned no evidence. Logs under D:/wt/vp-ai-deno-cache/vp-followup-150.
+- owner-notice-20261229220733.log reproduced the omitted group. 220743 and final owner-notice-20261229220939.log passed 59 Deno tests with mocked Telegram including compact messages, missing coverage and source redaction. Frozen ownerService typecheck and runtime/test lint passed.
+- owner-notice-pg-20261229220843.log PG17 archive on loopback C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-kJN3V6. Synthetic daily worker and owner subscription, one accepted, two suppressed, three unknown, four completed after cutoff. Verified claim scope, no receipt keys, one claim, rollback restored prior claim function. Release inventory checks 2 passed with 185 staged scripts. No external messages, hosted changes or owner UAT.
+- D:/wt/vp-ai-deno-cache/vp-ntfs-e67bc1b7861648508973b1f2bac55c01 matching before and after SHA-256 manifests for two earlier reminder builds compressed in place.
