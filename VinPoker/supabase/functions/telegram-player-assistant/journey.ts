@@ -53,9 +53,66 @@ const words = {
   ],
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+export type QuotedOrder = {
+  id: string;
+  kind: string;
+  label: string;
+  resource: string;
+  price: number;
+  slots: { id: string; start: number; price: number }[];
+};
+
+export function time(t: number) {
+  if (!Number.isFinite(t) || t <= 0 || t > 253402300799) throw Error("date");
+  return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") +
+    " UTC";
+}
+
+export function validOrderSlots(order: QuotedOrder, seen: Set<string>) {
+  if (
+    typeof order.resource !== "string" || !uuid.test(order.resource) ||
+    !["room", "ride"].includes(order.kind) || !Array.isArray(order.slots) ||
+    !order.slots.length || seen.size + order.slots.length > 32 ||
+    (order.kind === "ride" && order.slots.length !== 1)
+  ) return false;
+  let subtotal = 0;
+  for (const slot of order.slots) {
+    if (
+      !slot || typeof slot.id !== "string" || !uuid.test(slot.id) || seen.has(slot.id) ||
+      !Number.isFinite(slot.start) || slot.start <= 0 || slot.start > 253402300799 ||
+      !Number.isSafeInteger(slot.price) || slot.price < 0 || slot.price > 1e12
+    ) return false;
+    seen.add(slot.id);
+    subtotal += slot.price;
+  }
+  return subtotal === order.price;
+}
+
+// Status, cancellation and keep decisions may change. The quoted order and
+// each inventory slot must still identify the very same booking terms.
+export function verifyOrderTerms(quoted: QuotedOrder[], actual?: QuotedOrder[]) {
+  if (!Array.isArray(actual) || quoted.length !== actual.length || !quoted.length) {
+    throw Error("orders");
+  }
+  for (const [i, order] of actual.entries()) {
+    const q = quoted[i];
+    if (
+      order.id !== q.id || order.kind !== q.kind || order.label !== q.label ||
+      order.price !== q.price || order.resource !== q.resource ||
+      !Array.isArray(order.slots) || order.slots.length !== q.slots.length ||
+      !order.slots.length || order.slots.some((s, j) =>
+        s.id !== q.slots[j].id || s.start !== q.slots[j].start ||
+        s.price !== q.slots[j].price
+      )
+    ) throw Error("changed booking");
+  }
+}
+
 export function receipt(value: unknown, id: string, code: string) {
   const c = words[language(code)], v = value as Record<string, unknown>;
   if (!v || v.id !== id) return [c[5]];
+  if ((v.status === "CANCELLED" || v.status === "EXPIRED") &&
+    ("orders" in v || "confirmed_total" in v || "active_total" in v)) return [c[5]];
   if (v.status === "CANCELLED") {
     return [
       {
@@ -76,11 +133,12 @@ export function receipt(value: unknown, id: string, code: string) {
   ) return [c[5]];
   let amount = 0, booked = 0, released = 0;
   const lines: string[] = [], ids = new Set<string>();
+  const seen = new Set<string>();
   for (const o of v.orders) {
     if (
       !o || typeof o.id !== "string" || !uuid.test(o.id) || ids.has(o.id) ||
       typeof o.label !== "string" || !o.label.trim() || o.label.length > 120 ||
-      /[\r\n]/.test(o.label) || !Number.isSafeInteger(o.price) || o.price < 0
+      /[\r\n]/.test(o.label) || !validOrderSlots(o, seen)
     ) return [c[5]];
     ids.add(o.id);
     if (o.status === "CONFIRMED") {
@@ -96,7 +154,8 @@ export function receipt(value: unknown, id: string, code: string) {
     if (o.cancellation === "CANCELLED") released += o.price;
     lines.push(
       o.label + " · " + (change ?? c[o.status === "CONFIRMED" ? 2 : 3]) + "\n" +
-        o.id + (o.status === "CONFIRMED" && !change
+        o.id + "\n" + o.slots.map((s: { start: number }) => time(s.start)).join(" · ") +
+        (o.status === "CONFIRMED" && !change
           ? "\n/cancelservice " + o.id
           : "") +
         (o.kind === "ride" && o.status === "CONFIRMED" &&
@@ -168,7 +227,7 @@ export function bindJourney(
       );
     }
     while (lines.length && enabled()) {
-      await ctx.reply(lines.splice(0, 9).join("\n"), {
+      await ctx.reply(lines.splice(0, 8).join("\n"), {
         protect_content: true,
       });
     }

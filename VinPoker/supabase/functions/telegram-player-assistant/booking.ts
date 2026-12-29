@@ -1,7 +1,7 @@
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
-import { receipt } from "./journey.ts";
+import { receipt, time, validOrderSlots, verifyOrderTerms } from "./journey.ts";
 export const copy = {
   vi: [
     "Chọn từng đêm phòng hoặc chuyến xe",
@@ -60,11 +60,6 @@ export const copy = {
 };
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 const money = (n: number) => Number.isSafeInteger(n) && n >= 0;
-function time(t: number) {
-  if (!Number.isFinite(t) || t <= 0 || t > 253402300799) throw Error("date");
-  return new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ") +
-    " UTC";
-}
 function line(kind: string, label: string, start: number, price: number) {
   if (
     !["room", "ride"].includes(kind) || typeof label !== "string" ||
@@ -85,19 +80,21 @@ export function preview(
     Date.parse(v.expires) <= Date.now()
   ) throw Error("quote");
   const pending = new Set(selected), lines: string[] = [];
+  const orderIds = new Set<string>(), seen = new Set<string>();
+  if (pending.size !== selected.length || pending.size > 32 ||
+    selected.some(id => typeof id !== "string" || !uuid.test(id))) throw Error("slots");
   let total = 0;
   for (const order of v.orders) {
-    let subtotal = 0;
-    if (!Array.isArray(order.slots) || !order.slots.length) {
-      throw Error("empty");
+    if (typeof order.id !== "string" || !uuid.test(order.id) || orderIds.has(order.id)) {
+      throw Error("order id");
     }
+    orderIds.add(order.id);
+    if (!validOrderSlots(order, seen)) throw Error("slots");
     for (const slot of order.slots) {
       if (!pending.delete(slot.id)) throw Error("selection");
       lines.push(line(order.kind, order.label, slot.start, slot.price));
-      subtotal += slot.price;
     }
-    if (subtotal !== order.price) throw Error("subtotal");
-    total += subtotal;
+    total += order.price;
   }
   if (!money(total) || total !== v.total || pending.size || !lines.length) {
     throw Error("total");
@@ -246,6 +243,15 @@ export function bindBooking(
         );
         if (preview(state, slots, c).text !== m.text) throw Error("changed quote");
         result = await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
+        // A concurrent action can win even when this click was a cancellation.
+        // Accept the stored outcome only for the orders the guest reviewed.
+        if (["EXPIRED", "CANCELLED", "BUNDLED"].includes(result?.status)) {
+          if ("orders" in result || "confirmed_total" in result || "active_total" in result) {
+            throw Error("conflicting terminal state");
+          }
+        } else {
+          verifyOrderTerms(state.orders, result?.orders);
+        }
       } else {
         result = state;
       }

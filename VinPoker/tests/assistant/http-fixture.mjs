@@ -551,7 +551,10 @@ export async function httpFixture(
       const before = evidence();
       const {journey: saved, stock} = JSON.parse(before);
       if (saved.result.status !== "PARTIALLY_CONFIRMED" || saved.result.confirmed_total !== 1001 ||
-          saved.result.orders.length !== 2 || !saved.result.orders.every(o=>receipt.includes(o.id)) ||
+          saved.result.orders.length !== 2 || !saved.result.orders.every(o =>
+            receipt.includes(o.id) && o.slots.every(slot =>
+              receipt.includes(new Date(slot.start * 1000).toISOString().slice(0, 16).replace("T", " ") + " UTC")
+            )) ||
           stock.filter(i=>i.club_id===club && i.capacity===3 && i.reserved===3).length !== 3)
         throw Error("partial reconciliation");
       for (const [button, seq] of [[no,"36"],[ok,"37"]]) {

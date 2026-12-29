@@ -21,6 +21,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   const room = {
     id: crypto.randomUUID(),
     kind: "room",
+    resource: crypto.randomUUID(),
     label: "Twin",
     price: 500,
     slots: [{ id: crypto.randomUUID(), price: 500, start: date + 86400 }],

@@ -1,4 +1,15 @@
 import { receipt } from "./journey.ts";
+const roomTerms = {
+  kind: "room", resource: crypto.randomUUID(),
+  slots: [
+    { id: crypto.randomUUID(), start: 1893456000, price: 200 },
+    { id: crypto.randomUUID(), start: 1893542400, price: 300 },
+  ],
+};
+const rideTerms = {
+  kind: "ride", resource: crypto.randomUUID(),
+  slots: [{ id: crypto.randomUUID(), start: 1893459600, price: 80 }],
+};
 Deno.test("six locales, partial recovery and mismatched totals", () => {
   const id = crypto.randomUUID(),
     r = {
@@ -9,24 +20,37 @@ Deno.test("six locales, partial recovery and mismatched totals", () => {
       orders: [
         {
           id: crypto.randomUUID(),
+          ...roomTerms,
           label: "Twin",
           status: "CONFIRMED",
           price: 500,
         },
         {
           id: crypto.randomUUID(),
+          ...rideTerms,
           label: "Airport",
           status: "NEEDS_REVIEW",
           price: 80,
         },
       ],
     };
+  for (const patch of [
+    { kind: "unknown" }, { resource: null }, { slots: [] },
+    { slots: [{ ...roomTerms.slots[0], price: 499 }] },
+    { slots: [{ ...rideTerms.slots[0], price: 500 }] },
+    { slots: [{ ...roomTerms.slots[0], price: 500, start: -1 }] },
+  ]) {
+    const orders = [{ ...r.orders[0], ...patch }, r.orders[1]];
+    if (receipt({ ...r, orders }, id, "vi").length !== 1) throw Error("invalid recovery");
+  }
   const seen = new Set<string>();
   for (const locale of ["vi", "en", "ja", "ko", "th", "zh-CN"]) {
     const lines = receipt(r, id, locale);
     if (
       lines.length !== 3 || !lines[2].endsWith("500 VND") ||
-      !lines[1].includes(r.orders[1].id)
+      !lines[0].includes("2030-01-01 00:00 UTC") ||
+      !lines[0].includes("2030-01-02 00:00 UTC") ||
+      !lines[1].includes("2030-01-01 01:00 UTC") || !lines[1].includes(r.orders[1].id)
     ) throw Error(locale);
     seen.add(lines[2]);
     if (
@@ -50,7 +74,7 @@ Deno.test("room cancellation retains the ride and verifies server totals in all 
     orders: [
       {
         id: room,
-        kind: "room",
+        ...roomTerms,
         label: "Twin",
         price: 500,
         status: "CONFIRMED",
@@ -58,7 +82,7 @@ Deno.test("room cancellation retains the ride and verifies server totals in all 
       },
       {
         id: ride,
-        kind: "ride",
+        ...rideTerms,
         label: "Airport",
         price: 80,
         status: "CONFIRMED",

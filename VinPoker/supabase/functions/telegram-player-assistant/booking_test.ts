@@ -28,10 +28,12 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
   const orders = slots.map((s) => ({
     ...s,
     id: crypto.randomUUID(),
+    resource: crypto.randomUUID(),
     slots: [s],
     status: s.kind === "room" ? "CONFIRMED" : "NEEDS_REVIEW",
   }));
   let stop = false, linked = true, recovered = false;
+  let confirmation: unknown;
   const expires = new Date(Date.now() + 60000).toISOString();
   let enabled = false,
     bad = true,
@@ -39,7 +41,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     markup = { inline_keyboard: [] as { callback_data: string }[][] },
     text = "";
   const calls: string[] = [];
-  bot.api.config.use((_prev, method, payload) => {
+  bot.api.config.use((_prev, _method, payload) => {
     const p = JSON.parse(JSON.stringify(payload));
     if (p.reply_markup) markup = p.reply_markup;
     if (p.text) text = p.text;
@@ -73,6 +75,7 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
       );
     }
     if (op === "confirm" && b.p_journey === id) {
+      if (confirmation) return Promise.resolve(Response.json(confirmation));
       if (stop) enabled = false;
       return Promise.reject(Error("lost"));
     }
@@ -159,4 +162,36 @@ Deno.test("book private menu, quote integrity, lost confirmation and read recove
     !text.includes("1 VND") || !text.includes(orders[1].id) ||
     calls.join() !== "options,quote,quote,status,status,status,status,confirm,status,confirm,status,status,status"
   ) throw Error("receipt " + calls.join());
+
+  recovered = false;
+  const accepted = { id, orders, currency: "VND", status: "PARTIALLY_CONFIRMED", confirmed_total: 1 };
+  const ride = orders[1], slot = ride.slots[0];
+  for (const change of [
+    { id: crypto.randomUUID() }, { resource: crypto.randomUUID() }, { kind: "room" },
+    { label: "Other airport" }, { price: 3 }, { slots: [] },
+    { slots: [{ ...slot, start: slot.start + 60 }] },
+    { slots: [{ ...slot, id: crypto.randomUUID() }] },
+    { slots: [{ ...slot, price: 3 }] },
+  ]) {
+    confirmation = { ...accepted, orders: [orders[0], { ...ride, ...change }] };
+    markup = buttons;
+    const start = calls.length;
+    await click(0, from, quote);
+    if (calls.slice(start).join() !== "status,confirm" || text !== "/journey " + id) {
+      throw Error("unverified terms shown " + Object.keys(change));
+    }
+  }
+  for (const status of ["EXPIRED", "CANCELLED"]) {
+    confirmation = { ...accepted, status };
+    markup = buttons;
+    await click(0, from, quote);
+    if (text !== "/journey " + id) throw Error("conflicting terminal state");
+  }
+  confirmation = accepted;
+  markup = buttons;
+  await click(0, from, quote);
+  if (!text.includes("room · Đã đặt") || !text.includes("ride · Cần nhân viên kiểm tra") ||
+    !text.includes(orders[0].id) || !text.includes(ride.id) || text.includes("/arrival ")) {
+    throw Error("lost valid partial receipt");
+  }
 });

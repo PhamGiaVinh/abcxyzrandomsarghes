@@ -3,7 +3,7 @@ import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 import { copy, preview } from "./booking.ts";
-import { receipt } from "./journey.ts";
+import { type QuotedOrder, receipt, verifyOrderTerms } from "./journey.ts";
 
 const words = {
   vi: [
@@ -107,14 +107,7 @@ type Flags = Partial<
     () => boolean
   >
 >;
-type QuotedOrder = {
-  id: string;
-  kind: string;
-  label: string;
-  resource?: string;
-  price: number;
-  slots: { id: string; start: number; price: number }[];
-};
+
 type Offer = {
   id: string;
   expires: string;
@@ -246,25 +239,7 @@ function verifyOutcome(v: Offer, result: Outcome) {
   if (services.status === "EXPIRED") {
     if (services.orders) throw Error("expired orders");
   } else {
-    const quoted = v.services.orders;
-    if (
-      !Array.isArray(services.orders) ||
-      quoted.length !== services.orders.length
-    ) throw Error("orders");
-    for (const [i, order] of services.orders.entries()) {
-      const q = quoted[i];
-      if (
-        order.id !== q.id || order.kind !== q.kind || order.label !== q.label ||
-        order.price !== q.price || order.resource !== q.resource ||
-        !Array.isArray(order.slots) || order.slots.length !== q.slots.length ||
-        !order.slots.length || order.slots.some((s, j) =>
-          s.id !== q.slots[j].id || s.start !== q.slots[j].start ||
-          s.price !== q.slots[j].price
-        )
-      ) {
-        throw Error("changed booking");
-      }
-    }
+    verifyOrderTerms(v.services.orders, services.orders);
   }
   const states = [services.status];
   if (registration) {
