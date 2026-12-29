@@ -37,6 +37,7 @@ export interface NotificationRow {
   user_id: string;
   type: NotificationType;
   title: string;
+  tournamentName?: string;
   body: string;
   data: Record<string, unknown>;
   is_read: boolean;
@@ -58,10 +59,16 @@ const ROUTE_FOR: Record<NotificationType, (data: Record<string, unknown>) => str
   release_requested: () => "/staking/portfolio",
   payout_executed: () => "/staking/portfolio",
   system_announcement: (data) => {
-    if (import.meta.env.VITE_RECEPTION_DESK_V1 !== "true" || data?.kind !== "reception_shift_notice_v1") return "/";
-    const club = data.club_id;
-    return typeof club === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(club)
-      ? `/reception?club=${club}` : "/";
+    if (!data || typeof data !== "object" || Array.isArray(data)) return "/";
+    const isUuid = (value: unknown) => typeof value === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+    if (import.meta.env.VITE_RECEPTION_DESK_V1 === "true" && data.kind === "reception_shift_notice_v1") {
+      return isUuid(data.club_id) ? "/reception?club=" + data.club_id : "/";
+    }
+    if (data.kind === "registration_seat_receipt_ready_v1") {
+      return [data.club_id, data.tournament_id, data.registration_id, data.entry_id, data.receipt_id, data.event_id].every(isUuid)
+        ? `/tournament/${data.tournament_id}` : "/";
+    }
+    return "/";
   },
   schedule_updated: () => "/",
   club_schedule_updated: () => "/",
@@ -135,7 +142,39 @@ export function routeForNotification(n: Pick<NotificationRow, "type" | "data">) 
   return ROUTE_FOR[n.type]?.(n.data) ?? "/";
 }
 
-export function useNotifications(limit = 20, onNewNotification?: (notification: NotificationRow) => void) {
+function useReceiptNames(rows: NotificationRow[] | null) {
+  const [snapshot, setSnapshot] = useState<{ rows: NotificationRow[]; labeled: NotificationRow[] } | null>(null);
+  useEffect(() => {
+    if (!rows) return;
+    const receipts = rows.filter(n => n.type === "system_announcement"
+      && n.data?.kind === "registration_seat_receipt_ready_v1" && routeForNotification(n) !== "/");
+    if (!receipts.length) return;
+    const ids = [...new Set(receipts.map(n => n.data.tournament_id as string))];
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const { data, error } = await supabase.from("tournaments").select("id, club_id, name")
+          .in("id", ids).abortSignal(controller.signal);
+        if (error || !data || controller.signal.aborted) return;
+        const names = new Map(data.map(t => [t.id, t]));
+        const labeled = rows.map(n => {
+          if (!receipts.includes(n)) return n;
+          const tour = names.get(n.data.tournament_id as string);
+          return tour && tour.club_id === n.data.club_id && tour.name?.trim()
+            ? { ...n, tournamentName: tour.name.trim() } : n;
+        });
+        setSnapshot({ rows, labeled });
+      } catch {
+        // Optional labels must never prevent reading the original notification.
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [rows]);
+  return snapshot?.rows === rows ? snapshot.labeled : rows;
+}
+
+export function useNotifications(limit = 20, onNewNotification?: (notification: NotificationRow) => void, showReceiptNames = true) {
   const instanceId = useId();
   const subscriptionGeneration = useRef(0);
   const { user } = useAuth();
@@ -311,8 +350,9 @@ export function useNotifications(limit = 20, onNewNotification?: (notification: 
   }, [userId, fetchAll, isCurrentScope, actorScope]);
 
   const sameScope = snapshotScope === actorScope;
+  const labeled = useReceiptNames(sameScope && showReceiptNames ? items : null);
   const error = failure?.scope === actorScope ? failure.message : null;
-  return { items: sameScope ? items : [], unreadCount: sameScope ? unreadCount : 0, loading: loading || (Boolean(userId) && !sameScope && !error), error, markRead, markAllRead, refresh: fetchAll };
+  return { items: sameScope ? (labeled ?? items) : [], unreadCount: sameScope ? unreadCount : 0, loading: loading || (Boolean(userId) && !sameScope && !error), error, markRead, markAllRead, refresh: fetchAll };
 }
 
 export function timeAgo(iso: string) {
