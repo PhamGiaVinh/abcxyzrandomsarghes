@@ -1,6 +1,8 @@
-import {act,render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {act,render as mount,screen,fireEvent,waitFor} from '@testing-library/react';
 import {it,expect,vi,beforeEach} from 'vitest';
 import {WorkChat} from './WorkChat';
+import {MemoryRouter,useLocation,useNavigate} from 'react-router-dom';
+const render=(ui:React.ReactElement)=>mount(ui,{wrapper:MemoryRouter});
 const h=vi.hoisted(()=>({rpc:vi.fn(),removeChannel:vi.fn()}));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{...h,channel:()=>({on:()=>({subscribe:()=>({})})})}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
@@ -333,4 +335,33 @@ it.each([false,true])('restores a reading anchor only after revalidating members
       expect(screen.getByText('bookingSupport.more')).toBeVisible();
     }
   }finally{vi.unstubAllGlobals()}
+});
+
+function Navigation(){
+  const nav=useNavigate(),location=useLocation();
+  return <>
+    <button onClick={()=>nav(-1)}>System back</button>
+    <button onClick={()=>nav(1)}>System forward</button>
+    <output>{location.pathname+location.search+location.hash}</output>
+    <span data-testid="state">{JSON.stringify(location.state)}</span>
+  </>;
+}
+it('uses system back to return to the tapped row without publishing the room key',async()=>{
+  mount(<MemoryRouter initialEntries={['/staff','/staff/messages?view=exchange#work']} initialIndex={1}>
+    <Navigation/><WorkChat club="A" actor="one"/>
+  </MemoryRouter>);
+  const row=await screen.findByText('An A');
+  fireEvent.click(row);
+  await screen.findByText('Only A');
+  expect(screen.getByTestId('state').textContent).not.toContain(key);
+  fireEvent.click(screen.getByText('System back'));
+  expect(screen.getByRole('status')).toHaveTextContent('/staff/messages?view=exchange#work');
+  expect(screen.queryByText('Only A')).toBeNull();
+  await waitFor(()=>expect(screen.getByText('An A').closest('button')).toHaveFocus());
+  fireEvent.click(screen.getByText('System forward'));
+  await screen.findByText('Only A');
+  fireEvent.click(screen.getByText('An A'));
+  expect(screen.queryByText('Only A')).toBeNull();
+  fireEvent.click(screen.getByText('System back'));
+  expect(screen.getByRole('status').textContent).toBe('/staff');
 });
