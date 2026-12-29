@@ -16,6 +16,7 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
 \i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
 \i supabase/pending-migrations/20270129000142_assistant_period_reopen.sql
+\i supabase/pending-migrations/20270129000154_assistant_owner_range.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -48,11 +49,20 @@ BEGIN
  INSERT INTO public.assistant_request_intake(event_key) VALUES('998:0'),('998:1'),('998:2');
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
+ BEGIN PERFORM public.assistant_owner_period(a,d,'from:2024-04-30'); RAISE EXCEPTION 'nonowner custom';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  BEGIN PERFORM public.assistant_owner_period(a,d,'week'); RAISE EXCEPTION 'nonowner';
  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  BEGIN PERFORM public.assistant_owner_period(a,d,'year'); RAISE EXCEPTION 'invalid period';
  EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ FOREACH z IN ARRAY ARRAY['from:2024-05-02','from:2024-02-30','from:2024-4-30','from:2023-05-01','from:infinity'] LOOP
+   BEGIN PERFORM public.assistant_owner_period(a,d,z); RAISE EXCEPTION 'accepted invalid start %',z;
+   EXCEPTION WHEN invalid_parameter_value THEN NULL; END;
+ END LOOP;
+ r:=public.assistant_owner_period(a,d,'from:2023-05-02');
+ IF jsonb_array_length(r->'sources') IS DISTINCT FROM 366 OR r->'metrics' IS DISTINCT FROM 'null'::jsonb
+ OR r ? 'staffReopen7' OR r ? 'intake' THEN RAISE EXCEPTION 'range limit or gaps'; END IF;
  PERFORM public.assistant_owner_support(a,d-2);
  PERFORM public.assistant_owner_support(a,d);
  r:=public.assistant_owner_period(a,d,'week');
@@ -75,6 +85,14 @@ BEGIN
  OR r->'staffReopen7' IS DISTINCT FROM '{"eligible":3,"reopened":1,"unobserved":1}'::jsonb
  OR r::text LIKE '%82000000-%' OR r::text LIKE '%998:%'
  THEN RAISE EXCEPTION 'week %',r; END IF;
+ IF public.assistant_owner_period(a,d,'from:2024-04-29') IS DISTINCT FROM r||'{"period":"range"}'::jsonb
+ THEN RAISE EXCEPTION 'weekly and custom totals diverged'; END IF;
+ r:=public.assistant_owner_period(a,d,'from:2024-04-30');
+ IF r->>'from' IS DISTINCT FROM '2024-04-30' OR r->>'until' IS DISTINCT FROM '2024-05-01'
+ OR r#>>'{metrics,contacts}' IS DISTINCT FROM '2' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2'
+ OR r->'sources' IS DISTINCT FROM '[{"day":"2024-04-30","revision":2},{"day":"2024-05-01","revision":1}]'::jsonb
+ OR r->'intake' IS DISTINCT FROM '{"total":2,"verified":1,"staff":0,"open":1,"unknown":0}'::jsonb
+ THEN RAISE EXCEPTION 'cross-month range'; END IF;
  r:=public.assistant_owner_period(a,d,'month');
  IF r->>'from' IS DISTINCT FROM '2024-05-01' OR r#>>'{metrics,contacts}' IS DISTINCT FROM '1'
  OR r#>>'{intake,total}' IS DISTINCT FROM '1' OR r#>>'{intake,open}' IS DISTINCT FROM '1'
@@ -123,5 +141,7 @@ BEGIN
  PERFORM public.assistant_owner_support(a,d+3);
  IF public.assistant_owner_period(a,d+3,'month')->'metrics' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'incompatible windows'; END IF;
+ IF public.assistant_owner_period(a,d+3,'from:2024-05-03')->'metrics' IS DISTINCT FROM 'null'::jsonb
+ THEN RAISE EXCEPTION 'custom period mixed timezones'; END IF;
 END $$;
 SELECT 'PASS period scope, missing days, repeated account, month boundary, latest revision and timezone drift';

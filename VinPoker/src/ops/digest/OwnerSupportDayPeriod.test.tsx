@@ -10,7 +10,7 @@ const report = {club:"a",period:"week",from:"2026-11-30",until:day,
 function open(data:unknown) {
   rpc.mockResolvedValueOnce({data});
   render(<Period club="a" day={day}/>);
-  fireEvent.click(screen.getByText("Tổng hợp CSKH theo tuần và tháng"));
+  fireEvent.click(screen.getByText("Tổng hợp CSKH theo kỳ"));
   fireEvent.click(screen.getByText("Từ thứ Hai"));
 }
 it("distinguishes absent metrics and a measured zero",async()=>{
@@ -70,3 +70,43 @@ it.each([undefined,{eligible:1,reopened:2,unobserved:0},{eligible:2,reopened:1,u
     expect(screen.getByText("Phiếu đóng trong kỳ")).toBeTruthy();
   },
 );
+
+function chooseRange(from: string, until: string) {
+  fireEvent.change(screen.getByLabelText("Từ ngày"),{target:{value:from}});
+  fireEvent.change(screen.getByLabelText("Đến ngày"),{target:{value:until}});
+}
+
+it("requests the selected cross-month interval and clears stale totals on edit",async()=>{
+  rpc.mockResolvedValueOnce({data:{...complete,period:"range"}});
+  render(<Period club="a" day="2026-12-15"/>);
+  chooseRange("2026-11-30",day);
+  fireEvent.click(screen.getByText("Xem kỳ đã chọn"));
+  await screen.findByText("156 yêu cầu độc lập qua Telegram");
+  expect(rpc).toHaveBeenLastCalledWith("assistant_owner_period",{
+    p_day:day,p_club:"a",p_period:"from:2026-11-30",
+  });
+  expect(screen.getByText("30/11/2026 · Bản 1").getAttribute("href")).toBe(
+    "/club/admin/daily-digest?club=a&date=2026-11-30&supportRevision=1#support-day",
+  );
+  chooseRange(day,day);
+  expect(screen.queryByText("156 yêu cầu độc lập qua Telegram")).toBeNull();
+});
+
+it.each([["2026-12-02",day],["2025-11-30",day],["",day]])("rejects a bad custom interval %#", (from,until)=>{
+  const before=rpc.mock.calls.length;
+  render(<Period club="a" day={day}/>);
+  chooseRange(from,until);
+  const submit=screen.getByText("Xem kỳ đã chọn") as HTMLButtonElement;
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(submit);
+  expect(rpc.mock.calls.length).toBe(before);
+});
+
+it("rejects a server response that changes the requested range",async()=>{
+  rpc.mockResolvedValueOnce({data:{...report,period:"range"}});
+  render(<Period club="a" day={day}/>);
+  chooseRange("2026-11-29",day);
+  fireEvent.click(screen.getByText("Xem kỳ đã chọn"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Tài khoản Telegram riêng biệt")).toBeNull();
+});

@@ -22,8 +22,8 @@ const intakeSchema = z.object({
 const schema = z.object({
   intake: intakeSchema.optional(),
   staffReopen7: z.unknown(),
-  club: z.string(), period: z.enum(["week","month"]), from: z.string().date(), until: z.string().date(),
-  sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(31),
+  club: z.string(), period: z.enum(["week","month","range"]), from: z.string().date(), until: z.string().date(),
+  sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(366),
   metrics: z.object({
     contacts:count, answers:count, verified:count, opened:count, closed:count, backlog:count,
     registrations:count, rooms:count, rides:count, meals:count,
@@ -71,22 +71,34 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
   const [report,setReport] = useState<z.infer<typeof schema>>();
   const [busy,setBusy] = useState(false);
   const [failed,setFailed] = useState(false);
-  async function load(period:"week"|"month") {
+  const [from,setFrom] = useState(day.slice(0,8)+"01");
+  const [until,setUntil] = useState(day);
+  const span = (Date.parse(until)-Date.parse(from))/86400000;
+  const valid = span>=0 && span<=365 && from>="0001-01-01" && until<="9999-12-31";
+  function edit(setDate:(value:string)=>void, value:string) {
+    setReport(undefined);
+    setFailed(false);
+    setDate(value);
+  }
+  async function load(period:"week"|"month"|"range") {
+    const custom = period==="range";
+    if (busy || (custom && !valid)) return;
+    const end = custom ? until : day;
     setBusy(true);
     setReport(undefined);
     setFailed(false);
     try {
       const {supabase} = await import("@/integrations/supabase/client");
       const {data,error,status} = await supabase.rpc("assistant_owner_period" as never,
-        {p_club:club,p_day:day,p_period:period} as never);
+        {p_club:club,p_day:end,p_period:custom ? "from:"+from : period} as never);
       if (onDenied && (status===401 || status===403 || error?.code==="42501")) return onDenied();
       if (error) throw error;
       const value = schema.parse(data);
-      const start = new Date(day+"T00:00:00Z");
+      const start = new Date((custom ? from : day)+"T00:00:00Z");
       if (period==="month") start.setUTCDate(1);
-      else start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
-      if (value.club!==club || value.until!==day || value.period!==period ||
-          value.from!==start.toISOString().slice(0,10) || value.sources.at(-1)?.day!==day ||
+      else if (period==="week") start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+      if (value.club!==club || value.until!==end || value.period!==period ||
+          value.from!==start.toISOString().slice(0,10) || value.sources.at(-1)?.day!==end ||
           value.sources.some((s,i)=>Date.parse(s.day)!==start.getTime()+i*86400000 ||
             (value.metrics!==null && s.revision===null))) throw Error();
       const {intake,metrics} = value;
@@ -102,13 +114,33 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
   }
   const missing=report?.sources.filter(s=>s.revision===null) ?? [];
   return <details className="rounded-xl border border-white/10 p-3">
-    <summary className="cursor-pointer py-2 font-semibold">Tổng hợp CSKH theo tuần và tháng</summary>
-    <p className="text-sm">Đến hết ngày {date(day)}, theo bản mới nhất của từng ngày vận hành.</p>
+    <summary className="cursor-pointer py-2 font-semibold">Tổng hợp CSKH theo kỳ</summary>
+    <p className="text-sm">Tuần và tháng tính đến hết ngày {date(day)}. Mỗi ngày dùng bản mới nhất.</p>
     <div className="my-2 flex flex-wrap gap-2">
       {(["week","month"] as const).map(p=><button type="button" key={p} disabled={busy}
         className="min-h-11 rounded-xl border border-emerald-300/40 px-3 disabled:opacity-50"
         onClick={()=>load(p)}>{p==="week"?"Từ thứ Hai":"Từ ngày đầu tháng"}</button>)}
     </div>
+    <fieldset disabled={busy} className="my-3 min-w-0 space-y-2">
+      <legend className="text-sm font-semibold">Khoảng ngày tùy chọn</legend>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="grid min-w-0 gap-1 text-sm">Từ ngày
+          <input className="min-h-11 w-full min-w-0 rounded-xl border border-white/20 bg-black/20 px-3 [color-scheme:dark]"
+            type="date" value={from} onChange={e=>edit(setFrom,e.target.value)}/>
+        </label>
+        <label className="grid min-w-0 gap-1 text-sm">Đến ngày
+          <input className="min-h-11 w-full min-w-0 rounded-xl border border-white/20 bg-black/20 px-3 [color-scheme:dark]"
+            type="date" value={until} onChange={e=>edit(setUntil,e.target.value)}/>
+        </label>
+      </div>
+      {!valid && <p className="text-sm text-amber-200">
+        {!from || !until ? "Chọn đủ hai ngày." : span<0 ? "Ngày kết thúc phải từ ngày bắt đầu trở đi." : "Chọn tối đa 366 ngày."}
+      </p>}
+      <button type="button" disabled={!valid || busy} onClick={()=>load("range")}
+        className="min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950 disabled:opacity-50">
+        Xem kỳ đã chọn
+      </button>
+    </fieldset>
     {busy && <p>Đang tổng hợp…</p>}
     {failed && <p role="alert">Chưa xác minh được báo cáo theo kỳ.</p>}
     {report && <>
@@ -116,13 +148,19 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
       {report.metrics && <StaffReopen data={report.staffReopen7}/>}
-      {report.metrics ? <dl>{keys.map(k=><div key={k} className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-2">
+      {report.metrics ? <dl>{keys.map(k=><div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 border-b border-white/10 py-2">
         <dt>{labels[k]}</dt><dd>{report.metrics?.[k]?.toLocaleString("vi-VN") ?? "Chưa có dữ liệu"}</dd>
-      </div>)}</dl> : <p className="text-amber-200">{missing.length
+      </div>)}</dl> : <p className="max-h-44 overflow-auto text-amber-200">{missing.length
         ? "Thiếu báo cáo ngày " + missing.map(s=>date(s.day)).join(", ")
         : "Kỳ báo cáo có mốc thời gian không khớp. Cần kiểm tra từng ngày."}</p>}
       <details><summary className="cursor-pointer py-2">Nguồn theo ngày</summary>
-        <ul>{report.sources.map(s=><li key={s.day}>{date(s.day)} · {s.revision===null?"Thiếu báo cáo":"Bản "+s.revision}</li>)}</ul>
+        <ul className="max-h-64 overflow-auto">{report.sources.map(s=><li key={s.day}>
+          {s.revision===null ? <span>{date(s.day)} · Thiếu báo cáo</span> :
+            <a className="inline-flex min-h-11 items-center text-emerald-200 underline"
+              href={`/club/admin/daily-digest?club=${encodeURIComponent(club)}&date=${s.day}&supportRevision=${s.revision}#support-day`}>
+              {date(s.day)} · Bản {s.revision}
+            </a>}
+        </li>)}</ul>
       </details>
     </>}
   </details>;

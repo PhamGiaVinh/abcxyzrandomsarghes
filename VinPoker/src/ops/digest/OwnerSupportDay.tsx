@@ -433,12 +433,12 @@ function duration(seconds: number) {
   return (hours ? hours + " giờ " : "") + Math.floor(seconds % 3600 / 60) +
     " phút";
 }
-type Props = { club: string; day: string | null };
+type Props = { club: string; day: string | null; sourceRevision?: number };
 export default function OwnerSupportDay(props: Props) {
   return <OwnerPanel key={props.club} {...props} />;
 }
 
-function OwnerPanel({ club, day }: Props) {
+function OwnerPanel({ club, day, sourceRevision }: Props) {
   const [denied, setDenied] = useState(false);
   const onDenied = () => setDenied(true);
   if (denied) return <section className="my-4 p-4">
@@ -447,9 +447,9 @@ function OwnerPanel({ club, day }: Props) {
   </section>;
   return (
     <section className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
-      <h2 className="text-lg font-semibold">Chăm sóc khách hàng</h2>
+      <h2 id="support-day" className="text-lg font-semibold">Chăm sóc khách hàng</h2>
       {day
-        ? <Snapshot onDenied={onDenied} key={club + ":" + day} club={club} day={day} />
+        ? <Snapshot onDenied={onDenied} sourceRevision={sourceRevision} key={club + ":" + day + ":" + sourceRevision} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
       {day && <Queue onDenied={onDenied} key={"queue:"+club} club={club} />}
       {day && <Costs onDenied={onDenied} key={"costs:"+club+":"+day} club={club} day={day} />}
@@ -460,7 +460,7 @@ function OwnerPanel({ club, day }: Props) {
     </section>
   );
 }
-function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied: () => void }) {
+function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: string; onDenied: () => void; sourceRevision?: number }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -519,10 +519,10 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
         <button
           type="button"
           disabled={busy}
-          onClick={() => load()}
+          onClick={() => load(sourceRevision)}
           className="min-h-11 rounded-xl bg-emerald-300 px-4 font-semibold text-emerald-950"
         >
-          {busy ? "Đang tải…" : "Xem báo cáo CSKH"}
+          {busy ? "Đang tải…" : sourceRevision ? "Xem báo cáo CSKH · Bản "+sourceRevision : "Xem báo cáo CSKH"}
         </button>
       )}
       {error && <p role="alert" className="text-amber-200">{error}</p>}

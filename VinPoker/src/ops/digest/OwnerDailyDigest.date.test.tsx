@@ -324,3 +324,14 @@ it("primary preserves the requested club and day only after refreshed access suc
   expect(screen.queryByRole("link", { name: label })).toBeNull();
   expect(state.read).toHaveBeenCalledTimes(2);
 });
+
+it("binds a period link to the requested day and clears the revision on date change",async()=>{
+  vi.stubEnv("VITE_ASSISTANT_OWNER","true");
+  try {
+    mount("primary","2026-08-09&supportRevision=3#support-day");
+    await screen.findByText("Xem báo cáo CSKH · Bản 3");
+    fireEvent.change(screen.getByLabelText("Ngày báo cáo"),{target:{value:"2026-08-10"}});
+    await screen.findByText("Xem báo cáo CSKH");
+    expect(screen.queryByText("Xem báo cáo CSKH · Bản 3")).toBeNull();
+  } finally { vi.unstubAllEnvs(); }
+});

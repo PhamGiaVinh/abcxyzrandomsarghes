@@ -6,9 +6,9 @@ const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
 if(name==="assistant_owner_period"){
- const week=p.p_period==="week";
- return {data:{club:p.p_club,period:p.p_period,from:week?"2026-11-30":p.p_day,until:p.p_day,
- sources:[...(week?[{day:"2026-11-30",revision:null}]:[]),{day:p.p_day,revision:2}],
+ const week=p.p_period==="week",range=p.p_period==="from:2026-11-30";
+ return {data:{club:p.p_club,period:range?"range":p.p_period,from:week||range?"2026-11-30":p.p_day,until:p.p_day,
+ sources:[...(week||range?[{day:"2026-11-30",revision:week?null:1}]:[]),{day:p.p_day,revision:2}],
  staffReopen7:week?undefined:{eligible:14,reopened:3,unobserved:2},
  intake:week?undefined:{total:12,verified:7,staff:3,open:1,unknown:1},
  metrics:week?null:{contacts:12,answers:15,verified:8,opened:3,closed:1,backlog:2,registrations:4,rooms:0,rides:1,meals:2}}};
@@ -139,6 +139,29 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--range")) {
+        const range=page.locator("details").filter({hasText:"Tổng hợp CSKH theo kỳ"}).first();
+        await range.locator("summary").first().click();
+        await range.getByText("Từ thứ Hai").click();
+        await range.getByText("Thiếu báo cáo ngày 30/11/2026").waitFor();
+        await range.getByText("Từ ngày đầu tháng").click();
+        await range.getByText("01/12/2026 – 01/12/2026").waitFor();
+        await range.getByLabel("Từ ngày",{exact:true}).fill("2026-12-02");
+        await range.getByText(/Ngày kết thúc phải/).waitFor();
+        if (await range.getByText("Xem kỳ đã chọn").isEnabled()) throw Error("inverted range");
+        await range.getByLabel("Từ ngày",{exact:true}).fill("2026-11-30");
+        await range.getByText("Xem kỳ đã chọn").click();
+        await range.getByText("30/11/2026 – 01/12/2026").waitFor();
+        await range.getByText("7 (58,3%)").waitFor();
+        await range.getByText("Nguồn theo ngày").click();
+        await range.getByText("30/11/2026 · Bản 1").waitFor();
+        await range.getByText("01/12/2026 · Bản 2").waitFor();
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("range overflow");
+        await range.screenshot({path:path.join(out,"range-"+width+".png")});
+        console.log("PASS range",width);
+        await page.close();
+        continue;
+      }
       const recent = page.locator("summary").filter({hasText:/2026-11-30 · 1\/2 tài khoản · 50%.*Đang theo dõi/});
       await recent.click();
       await page.getByText(/Phản hồi đầu tiên · .*000002$/).waitFor();
@@ -283,7 +306,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.getByText(/500.000 ₫/).waitFor();
       await page.getByRole("button",{name:"Xác nhận lưu"}).click();
       await page.getByText(/Đã lưu Phòng hai giường/).waitFor();
-      const period = page.locator("details").filter({hasText:"Tổng hợp CSKH theo tuần và tháng"}).first();
+      const period = page.locator("details").filter({hasText:"Tổng hợp CSKH theo kỳ"}).first();
       await period.locator("summary").first().click();
       await period.getByText("Từ thứ Hai").click();
       await period.getByText("Thiếu báo cáo ngày 30/11/2026").waitFor();

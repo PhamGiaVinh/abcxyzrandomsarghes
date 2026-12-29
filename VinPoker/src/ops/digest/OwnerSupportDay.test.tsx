@@ -838,3 +838,12 @@ it("keeps seven-day cohorts separate from today's replies and rejects reused del
   load();
   await screen.findByText("Chưa xác minh được số liệu. Vui lòng thử lại.");
 });
+
+it("opens a period source at its exact revision even after a correction",async()=>{
+  rpc.mockResolvedValueOnce({data});
+  render(<OwnerSupportDay club="a" day={day} sourceRevision={1}/>);
+  fireEvent.click(screen.getByText("Xem báo cáo CSKH · Bản 1"));
+  await screen.findByText(/Bản 1 · Lịch sử/);
+  expect(rpc).toHaveBeenCalledWith("assistant_support_version",{p_club:"a",p_day:day,p_revision:1});
+  expect(screen.queryByText("Điều chỉnh báo cáo CSKH")).toBeNull();
+});

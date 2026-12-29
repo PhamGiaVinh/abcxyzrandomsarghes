@@ -77,6 +77,9 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
     [clubs, requestedClubId],
   );
   const reportDate = searchParams.get("date");
+  const revision = searchParams.get("supportRevision");
+  const supportRevision = requestedClubId && reportDate && revision &&
+    /^[1-9]\d{0,9}$/.test(revision) && Number(revision)<=2147483647 ? Number(revision) : undefined;
   const dateValid = reportDate === null || isOwnerDigestReportDate(reportDate);
   const readScope = JSON.stringify([selectedClub?.id, reportDate]);
 
@@ -124,7 +127,7 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
           <select
             id="daily-digest-club"
             value={selectedClub?.id ?? ""}
-            onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.set("club", event.target.value); return next; }, { replace: true })}
+            onChange={(event) => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); next.set("club", event.target.value); return next; }, { replace: true })}
             className="min-h-11 min-w-64 rounded-xl border border-emerald-300/20 bg-[#0b1711] px-3 text-sm font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
           >
             {!selectedClub && <option value="" disabled>Chọn CLB để xem báo cáo</option>}
@@ -151,14 +154,14 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
           clubName={selectedClub.name}
           state={!dateValid ? { kind: "error", code: "OWNER_DIGEST_DATE_MALFORMED" } : stateScope === readScope ? state : { kind: "loading" }}
           reportDate={reportDate}
-          onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
+          onReportDateChange={value => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete("supportRevision"); if (value === null) next.delete("date"); else next.set("date", value); return next; }, { replace: true })}
           refreshing={refreshing}
           environmentLabel={import.meta.env.DEV ? "TEST" : undefined}
           onRefresh={onRefresh}
         />
       )}
       {import.meta.env.VITE_ASSISTANT_OWNER === "true" && isClubOwner && user && !clubsLoading && !clubsError && selectedClub && dateValid && (
-        <OwnerSupportDay club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
+        <OwnerSupportDay sourceRevision={supportRevision} club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
       )}
     </main>
   );

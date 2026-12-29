@@ -2498,3 +2498,32 @@ Local synthetic evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/.
 - Ten stopped PG17 fixture SHA-256 index pairs matched after compression in
   D:/wt/vp-ai-deno-cache/vp-ntfs-101b023fab5b45b6b7e1ecbc76d1b5ea.
   No production access, live campaign, real Telegram or device UAT.
+
+### VP-AI-07 | Custom Owner support periods | parent a5207fad6
+
+Pending 154 extends the private reader from 120 renamed by 139, under
+the existing intake and reopen checks. assistant_owner_period accepts
+p_period = from:YYYY-MM-DD and p_day as inclusive end. The design limit
+is 366 days. Earlier week/month callers keep their existing shape.
+The primary Owner web view links to the exact support day and revision.
+Follow the link and choose the numbered support report to inspect it.
+Only the support snapshot is pinned, not the separate financial reader.
+Missing days and incompatible timezones suppress aggregate metrics.
+
+Synthetic evidence under D:/wt/vp-ai-deno-cache/.
+- node tests/assistant/run-local.mjs --owner-period on local PG17 rejected
+  the new request before 154 in vp-followup-150/vp-ai-00-bvo3oH and passed
+  in vp-followup-150/vp-ai-00-Z2gKyq. Tested 366/367 days, invalid dates,
+  owner scope, missing days, repeat peers, cross-month totals, corrections,
+  staff reopening cohort and timezone discontinuity. No annual load test.
+- After the initial Vitest process exited 134, used one threads worker and
+  a 384 MB heap. New interval test failed before the UI and passed after.
+  OwnerSupportDayPeriod, OwnerSupportDay and OwnerDailyDigest.date passed
+  153/153. tsconfig.assistant-owner.json noEmit passed. React Router future
+  flag warnings remain. No full app build or physical device UAT.
+- node tests/assistant/owner-ui.local.cjs --range built the component and
+  checked week/month, invalid bounds, custom cross-month dates, totals,
+  source revisions and overflow with mock RPCs. Chromium evidence in
+  vp-owner-OvPXGz/range-{390,820,1440}.png.
+- CRITICAL DB approval required. No deployment or production access.
+  Rollback instructions in 154.
