@@ -15,7 +15,7 @@ VinPoker/supabase/pending-migrations/20270128000357_staff_ft_payment_intent_v1.s
 VinPoker/supabase/pending-migrations/20270128000358_staff_salary_payment_report_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000359_staff_salary_closed_shift_adjustments_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000360_staff_salary_supplement_requests_v1.sql text eol=lf
-VinPoker/supabase/pending-migrations/20270128000361_staff_salary_supplement_self_reader_v1.sql text eol=lf
+VinPoker/supabase/pending-migrations/20270128000510_staff_salary_supplement_self_reader_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000362_payroll_period_table_authority_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000363_payroll_club_rpc_authority_v1.sql text eol=lf
 VinPoker/supabase/pending-migrations/20270128000364_payroll_pt_read_club_authority_v1.sql text eol=lf

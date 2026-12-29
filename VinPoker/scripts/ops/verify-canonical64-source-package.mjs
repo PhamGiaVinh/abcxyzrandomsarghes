@@ -302,12 +302,13 @@ const current=readMigrationRows([
 // Canonical IDs refer to frozen qualification inputs. Only the pending IDs may
 // identify these files in the composed tree. This is not an apply order.
 const moved=manifest.canonical64.filter(row=>row.qualifiedSource);
-assert.equal(moved.length,7);
+assert.equal(moved.length,8);
 for(const [index,row] of moved.entries()){
   const {qualifiedSource:original,retainedMigration:tracker}=row;
   assert.equal(original.head,'d61fa5825a11e330a0a1b818118b28b502202727');
   assert.equal(original.version,String(20270128000354+index));
-  assert.equal(row.version,String(20270128000501+index));
+  // 508 and 509 already identify dealer receipts. The eighth source keeps its SQL at 510.
+  assert.equal(row.version,index===7?'20270128000510':String(20270128000501+index));
   assert.equal(original.path,'VinPoker/supabase/pending-migrations/'+original.version+'_'+row.name+'.sql');
   assert.equal(row.path,original.path.replace(original.version,row.version));
   assert.equal(row.normalizedSqlSha256,original.normalizedSqlSha256,'rekey changed qualified SQL');
