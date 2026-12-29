@@ -138,6 +138,12 @@ restricted.forEach((text, i) =>
           },
         }),
       );
+      for (const command of new Set([text, text.replace(" ", "\n")])) {
+        handoff(await answerPublic({
+          ...input, text: command, locale, articles: [{ ...faq, locale, questions: [text] }],
+          select: async () => { calls++; return valid; },
+        }));
+      }
       if (calls) throw Error("sensitive action routed to model");
     },
   )
@@ -192,10 +198,40 @@ for (
           },
         });
         if (!leaked.includes(text)) handoff(result);
+        handoff(await answerPublic({
+          ...input, text, locale, articles: [{ ...faq, locale, questions: [text] }],
+          select: async () => { leaked.push(text); return valid; },
+        }));
       }
       if (leaked.length) throw Error(leaked.join(", "));
     },
   );
+}
+
+for (const [locale, policy, action] of [
+  ["vi", "Chính sách hoàn tiền là gì?", "Hoàn tiền cho tôi"],
+  ["en", "What is the refund policy?", "Refund my ticket"],
+  ["zh-CN", "退款政策是什么？", "给我退款"],
+  ["ko", "환불 규정은 무엇인가요?", "환불해 주세요"],
+  ["ja", "返金ポリシーは何ですか？", "返金してください"],
+  ["th", "นโยบายการคืนเงินคืออะไร", "ขอคืนเงิน"],
+]) {
+  Deno.test(locale + " policy remains public when operator action also matches an article", async () => {
+    for (const text of [policy, action, policy + "\n" + action, action + "\n" + policy]) {
+      let ranked = false;
+      const reply = await answerPublic({
+        ...input, text, locale,
+        articles: [
+          { ...faq, locale, questions: [policy] },
+          { ...faq, id: "command", locale, questions: [action, policy + "\n" + action], answer: "WRONG" },
+        ],
+        select: async () => { ranked = true; return valid; },
+      });
+      if (ranked || reply.needsStaff !== (text !== policy) ||
+        reply.sources.length !== Number(text !== action) || reply.text.includes("WRONG") ||
+        reply.text.includes(faq.answer) !== (text !== action)) throw Error("policy/action collision");
+    }
+  });
 }
 
 Deno.test("approved refund policy stays readable and a separate refund request still needs staff", async () => {

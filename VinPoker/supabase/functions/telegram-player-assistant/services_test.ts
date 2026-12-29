@@ -75,6 +75,7 @@ for (
   const [group, [locale, policy, rule, room, price, menu, dish, book, seat]]
     of scripts.entries()
 ) {
+  const action = ["Hoàn tiền cho tôi", "Refund my ticket", "给我退款", "환불해 주세요", "返金してください", "ขอคืนเงิน"][group];
   const scenarios: [string, string[], boolean][] = [
     [policy, ["policy"], false],
     [room + "\n" + menu, ["room", "menu"], false],
@@ -82,16 +83,18 @@ for (
     [room + "\n" + book, ["room"], true],
     [seat + "\n" + policy, ["policy"], true],
     [room, [], true],
+    [action, [], true],
+    [action + "\n" + policy, ["policy"], true],
   ];
   for (const [n, [text, expected, staff]] of scenarios.entries()) {
-    const ticket = "T" + String(group * 30 + n + 25).padStart(3, "0");
+    const ticket = n < 6 ? "T" + String(group * 30 + n + 25).padStart(3, "0") : "Operator handoff";
     Deno.test(ticket + " " + locale + " public service " + n, async () => {
-      const articles = [["policy", policy, rule], ["room", room, price], [
+      const articles = [["policy", policy, rule], ["policy", action, "WRONG"], ["room", room, price], [
         "menu",
         menu,
         dish,
       ]].map(([topic, q, answer]) => ({
-        id: topic,
+        id: q === action ? "command" : topic,
         topic,
         locale,
         clubId: "A",
@@ -164,7 +167,8 @@ for (
       );
       const job = writes[0];
       if (
-        !response.ok || reads !== 2 || writes.length !== 1 ||
+        // A pure operator request has no public source to re-read.
+        !response.ok || reads !== (text === action ? 1 : 2) || writes.length !== 1 ||
         job.p_standalone !== true || job.p_staff !== staff || job.p_locale !== locale ||
         JSON.stringify(job.p_sources) !==
           JSON.stringify(expected.map((id) => ({ id, version: 1 })))

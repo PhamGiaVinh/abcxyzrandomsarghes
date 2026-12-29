@@ -1,4 +1,4 @@
-import { answerPublic, type Article } from "./publicKnowledge.ts";
+import { answerPublic, type Article, eligiblePublicArticles } from "./publicKnowledge.ts";
 
 export const calendarStatuses = ["scheduled", "upcoming", "registering"] as const;
 
@@ -23,16 +23,12 @@ export async function verifySchedule(
 ) {
   const fallback = () =>
     answerPublic({ ...input, articles: [], locale: answer.locale, text: "" });
+  if (!answer.sources.length) return answer;
+  if (!Number.isFinite(input.now)) return fallback();
+  const currentArticles = eligiblePublicArticles(input.articles, input.clubId, answer.locale, input.now);
   for (const source of answer.sources) {
-    const matches = input.articles.filter((a) =>
-      a.clubId === input.clubId && a.locale === answer.locale &&
-      a.id === source.id && a.version === source.version
-    );
-    const article = matches[0];
-    if (
-      matches.length !== 1 || !Number.isFinite(input.now) ||
-      article.validUntil <= input.now
-    ) return fallback();
+    const article = currentArticles.find((a) => a.id === source.id && a.version === source.version);
+    if (!article) return fallback();
     if (article.topic !== "schedule") continue;
     const binding = article.schedule;
     if (!read || !binding?.id) return fallback();

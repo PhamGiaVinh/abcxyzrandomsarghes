@@ -31,6 +31,31 @@ const input = {
   now,
 };
 const answer = await answerPublic(input);
+Deno.test("a selected FAQ must still be public, approved and current at enqueue", async () => {
+  const price: Article = {
+    ...article, topic: "room", questions: ["Giá phòng?"], answer: "900 TEST", schedule: undefined,
+  };
+  const selected = await answerPublic({ ...input, articles: [price], text: price.questions[0] });
+  if (selected.text !== price.answer) throw Error("missing first read");
+  for (const articles of [
+    [{ ...price, visibility: "staff" as const }],
+    [{ ...price, approvedAt: null }],
+    [{ ...price, approvedAt: now + 1 }],
+    [{ ...price, validFrom: now + 1 }],
+    [{ ...price, validUntil: NaN }],
+    [price, { ...price, version: 2, answer: "950 TEST" }],
+    [price, { ...price, version: 2, validUntil: now }],
+  ]) {
+    const result = await verifySchedule({ ...input, articles }, selected);
+    if (!result.needsStaff || result.sources.length || result.text.includes("TEST")) {
+      throw Error("stale price retained");
+    }
+  }
+  const draft = { ...price, version: 2, approvedAt: null };
+  const current = await verifySchedule({ ...input, articles: [price, draft] }, selected);
+  if (current.text !== price.answer || current.needsStaff) throw Error("draft hid approved price");
+});
+
 Deno.test("club scoped schedule accepts equivalent timestamps", async () => {
   const reply = await verifySchedule(input, answer, (club, id) => {
     if (club !== "A" || id !== "T") throw Error("scope");

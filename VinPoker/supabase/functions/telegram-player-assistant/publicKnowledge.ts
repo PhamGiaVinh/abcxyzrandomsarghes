@@ -58,7 +58,7 @@ function normalize(text: string, locale: Locale) {
   return key;
 }
 
-function eligible(
+export function eligiblePublicArticles(
   rows: Article[],
   clubId: string,
   locale: Locale,
@@ -88,7 +88,7 @@ function eligible(
   );
 }
 
-// Public article ranking cannot resolve privileged operations. Keep exact
+// Public article ranking cannot resolve privileged operations.
 // Knowledge edits must go to staff even if an article repeats the command.
 // Authorization and approvals remain enforced separately by each server RPC.
 function requestsKnowledgeChange(text: string) {
@@ -122,6 +122,18 @@ function requiresOperator(text: string) {
     ) ||
     /คืนเงิน|เงินคืน|เพิ่มชิป|จ่ายรางวัล|จ่ายเงินเดือน|อนุมัติ|เผยแพร่/u
       .test(compact);
+}
+
+// A public policy question may contain the same words as an instruction.
+// Keep these read-only forms eligible for exact lookup only. Check the
+// entire segment so a policy prefix cannot hide an action in the same turn.
+function operatorAction(text: string) {
+  if (!requiresOperator(text)) return false;
+  const key = normalize(text.normalize("NFKC").replace(/\p{Cf}/gu, ""), "vi");
+  if (/^(?:cho (?:toi|minh) hoi )?(?:chinh sach|quy dinh|dieu kien|thu tuc|quy trinh) (?:hoan (?:lai )?tien(?: ve)?|tra thuong|chuyen khoan|doi chip)(?: la gi| nhu the nao)?$/u.test(key) ||
+    /^(?:(?:what is|what's) (?:the |your )?)?(?:ticket refund|refund|payout|chip exchange) (?:policy|rules|procedure|structure)$/u.test(key)) return false;
+  const compact = normalize(text, "en").replace(/\s+/gu, "");
+  return !/^(?:(?:退款|退钱)(?:政策|规则|流程)(?:是什么)?|(?:返金|払い戻し)(?:ポリシー|規定|手続き)(?:は何ですか|は)?|(?:환불|환급)(?:규정|정책|절차)(?:은무엇인가요|은|이뭔가요)?|(?:นโยบาย|เงื่อนไข|ขั้นตอน)(?:การ)?คืนเงิน(?:คืออะไร)?)$/u.test(compact);
 }
 
 // Server-supplied articles only. A selector may rank approved questions but
@@ -177,10 +189,12 @@ export async function answerPublic(input: {
   // Only the public parts may match approved articles. Never rank a mixed
   // request with the model, even when none of its public questions match.
   const segments = input.text.split(/[?？\n]+/u).filter(part => part.trim());
-  const publicParts = segments.filter(part => !isTicketQuestion(part) && !requestsKnowledgeChange(part));
+  const publicParts = segments.filter((part) =>
+    !isTicketQuestion(part) && !requestsKnowledgeChange(part) && !operatorAction(part)
+  );
   const excludedPart = publicParts.length !== segments.length;
   if (excludedPart && !publicParts.length) return reply([], true);
-  const rows = eligible(input.articles, input.clubId, locale, input.now);
+  const rows = eligiblePublicArticles(input.articles, input.clubId, locale, input.now);
   const calendar = excludedPart ? undefined : calendarMatches(key, locale, rows, input.now);
   if (calendar !== undefined) {
     return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
@@ -188,7 +202,11 @@ export async function answerPublic(input: {
   const exact = (question: string) => rows.filter((row) =>
     row.questions.some((q) => normalize(q, locale) === question)
   );
-  const matches = excludedPart ? [] : exact(key);
+  // Normalization joins line breaks. Never let a multi-line instruction
+  // become an exact FAQ alias or a pending tournament choice that way.
+  const joinedAction = segments.length > 1 &&
+    (operatorAction(input.text) || requestsKnowledgeChange(input.text) || isTicketQuestion(input.text));
+  const matches = excludedPart || joinedAction ? [] : exact(key);
   if (matches.length === 1) return reply(matches, false);
   const parent = input.previous && rows.find((row) =>
     row.id === input.previous?.id && row.version === input.previous.version
@@ -214,7 +232,7 @@ export async function answerPublic(input: {
   }
   if (matches.length || !rows.length) return reply([], true);
   const pending = input.pending;
-  if (!excludedPart && pending?.clubId === input.clubId && pending.locale === locale) {
+  if (!excludedPart && !joinedAction && pending?.clubId === input.clubId && pending.locale === locale) {
     const choices = pending.options.filter((option) =>
       normalize(option.name, locale) === key
     );
@@ -263,7 +281,7 @@ export async function answerPublic(input: {
     }
     if (picked.size || dated || excludedPart) return reply([...picked], missing);
   }
-  if (!input.select || requiresOperator(input.text)) return reply([], true);
+  if (joinedAction || !input.select || requiresOperator(input.text)) return reply([], true);
   try {
     const result = await input.select({
       text: input.text,
