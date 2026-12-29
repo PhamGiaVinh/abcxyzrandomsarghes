@@ -883,3 +883,28 @@ Deno.test("oversize summary preserves the complete brief and scoped link", () =>
     throw Error("lost morning brief");
   }
 });
+
+Deno.test("request costs isolate the verified subset and never count unknown usage as no model", async () => {
+  const usage = {cases:6,verified:3,without:4,pending:0,verifiedPending:0,micros:"13",verifiedMicros:"10"};
+  const send = async (intakeUsage: Record<string,unknown>) => {
+    const { runtime, sends, enable } = fixture("ok", {
+      verifiedCases:3,resolved:3,queue:{intakeTotal:6,intakeVerified:3,intakeStaff:0,
+        intakeOpen:3,intakeUnknown:0,staffRequests:0,intakeUsage},
+    });
+    enable();
+    await runtime.dispatch();
+    return sends[0];
+  };
+  const settled = await send(usage);
+  for(const label of ["Không ghi nhận gọi model: 4/6 (66,7%)","Mỗi yêu cầu: 0,000002 USD",
+    "Mỗi yêu cầu AI đã xác nhận: 0,000003 USD"]) {
+    if(!settled.includes(label)) throw Error(label);
+  }
+  const pending=await send({...usage,pending:1,micros:null});
+  if(!pending.includes("Mỗi yêu cầu: Chờ đối soát") ||
+    !pending.includes("Mỗi yêu cầu AI đã xác nhận: 0,000003 USD") ||
+    !pending.includes("Chưa rõ: 1/6")) throw Error("pending");
+  for(const patch of [{cases:7},{verified:2},{micros:"9"},{pending:1},{without:6},{verifiedPending:2}]) {
+    if((await send({...usage,...patch})).includes("Mỗi yêu cầu:")) throw Error("bad attribution");
+  }
+});

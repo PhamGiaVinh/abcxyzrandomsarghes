@@ -66,6 +66,9 @@ if (Deno.args[0] === "owner") {
       "AI giải quyết có xác nhận: 3 (50%)",
       "Còn mở phía AI: 3 (50%)",
       "Tài khoản Telegram tương tác: 12",
+      "Không ghi nhận gọi model: 4/6 (66,7%)",
+      "Mỗi yêu cầu: 0,000002 USD",
+      "Mỗi yêu cầu AI đã xác nhận: 0,000003 USD",
       "supportRevision=1",
     ]
   ) {

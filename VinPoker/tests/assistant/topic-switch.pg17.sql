@@ -13,6 +13,10 @@
 \i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
 \i supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql
 \i supabase/pending-migrations/20270130000007_assistant_empty_intake.sql
+\i supabase/pending-migrations/20270129000071_assistant_cost_controls.sql
+\i supabase/pending-migrations/20270129000072_assistant_cost_report.sql
+\i supabase/pending-migrations/20270130000008_assistant_metered_usage.sql
+\i supabase/pending-migrations/20270130000009_assistant_intake_usage.sql
 GRANT SELECT(id,club_id,start_time,status,deleted_at) ON public.tournaments TO service_role;
 DO $$
 DECLARE c uuid; event uuid; n int; lang text; title text; zone_name text;

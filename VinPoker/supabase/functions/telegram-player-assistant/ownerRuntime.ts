@@ -213,6 +213,9 @@ export function createOwnerRuntime(
         ratingLine(job.csat, job.ratingCount),
         reachLines(job.telegramReach, job.privateCampaigns).join("\n"),
         costLine(job.modelCosts),
+        ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
+          ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage)]
+          : []),
         usageLine(job.serviceUsage),
         replyDeliveryLine(job.replyDelivery),
         "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
@@ -400,6 +403,41 @@ export function ratingLine(score: unknown, samples: unknown) {
   ) return "CSAT · Chưa đủ dữ liệu";
   return "CSAT · " + score.toLocaleString("vi-VN") + "/5 · " + samples +
     " lượt đánh giá";
+}
+
+function intakeCostLine(total: number, verified: number, usage?: {
+  cases: number; verified: number; without: number; pending: number;
+  verifiedPending: number; micros: string | null; verifiedMicros: string | null;
+}) {
+  if (!total) return "Chi phí câu hỏi mở đầu · Không áp dụng";
+  const missing = "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu";
+  if (!usage || usage.cases !== total || usage.verified !== verified) return missing;
+  const { without, pending, verifiedPending, micros, verifiedMicros } = usage;
+  const amount = (value: string | null, available: boolean) => available
+    ? typeof value === "string" && /^(0|[1-9][0-9]{0,31})$/.test(value)
+    : value === null;
+  if (
+    ![without, pending, verifiedPending].every(n => Number.isSafeInteger(n) && n >= 0) ||
+    without + pending > total || verifiedPending > Math.min(verified, pending) ||
+    pending - verifiedPending > total - verified ||
+    !amount(micros, pending === 0) || !amount(verifiedMicros, verified > 0 && !verifiedPending) ||
+    (without === total && micros !== "0") ||
+    (micros !== null && verifiedMicros !== null && BigInt(verifiedMicros) > BigInt(micros)) ||
+    (verified === total && micros !== verifiedMicros)
+  ) return missing;
+  const mean = (value: string | null, count: number) => {
+    if (!count) return "Không áp dụng";
+    if (value === null) return "Chờ đối soát";
+    const n = BigInt(count);
+    const digits = ((BigInt(value) + n / 2n) / n).toString().padStart(7, "0");
+    return digits.slice(0, -6) + "," + digits.slice(-6) + " USD";
+  };
+  return [
+    "Câu hỏi mở đầu · Không ghi nhận gọi model: " + without + "/" + total +
+      " (" + percentage(without, total) + ")" + (pending ? " · Chưa rõ: " + pending + "/" + total : ""),
+    "Mỗi yêu cầu: " + mean(micros, total) +
+      " · Mỗi yêu cầu AI đã xác nhận: " + mean(verifiedMicros, verified),
+  ].join("\n");
 }
 
 export function costLine(

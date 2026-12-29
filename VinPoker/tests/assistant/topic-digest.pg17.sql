@@ -1,6 +1,6 @@
 -- Only the disposable customer events move to the preceding business day.
 DO $$
-DECLARE b uuid:='92000000-0000-4000-8000-000000000002'; n int; due date; snap jsonb; q jsonb;
+DECLARE b uuid:='92000000-0000-4000-8000-000000000002'; n int; due date; snap jsonb; q jsonb; sample jsonb; ticket text;
 BEGIN
  IF current_database()<>'vp_ai_00' OR current_user<>'vp_fixture' OR inet_server_port()<>56483
  OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR EXISTS(SELECT FROM pg_extension WHERE extname='pg_net')
@@ -20,6 +20,17 @@ BEGIN
    finished_at=finished_at-interval '24 hours' WHERE split_part(event_key,':',1) IN ('711','712');
  UPDATE public.assistant_feedback_events SET received_at=received_at-interval '24 hours'
    WHERE split_part(event_key,':',1) IN ('711','712');
+ -- Synthetic charges for 712:1001, 1005, 1009 and 711:1001 using budgetSelector IDs.
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,
+  reserved,actual,started_at,settled_at,prompt_nano,completion_nano,prompt_tokens,completion_tokens)
+ SELECT id::uuid,club,'concierge','fixture',due-1,100,micros,now()-interval '40 hours',
+  now()-interval '39 hours',1000,2000,micros,0
+ FROM (VALUES
+ ('8c2b0f8647a389248610b134633d0933',b,10),
+ ('0db21ebe981c87a6956d3dd986ec722d',b,3),
+ ('8a02f28690188659a4889f5168efb49e',b,0),
+ ('11608ed997ae8ab8aa534709c13a7ea5','92000000-0000-4000-8000-000000000001'::uuid,99)
+ ) x(id,club,micros);
  IF public.assistant_run_daily()<>1 THEN RAISE EXCEPTION 'missing daily job'; END IF;
  IF public.assistant_run_daily()<>0 THEN RAISE EXCEPTION 'duplicate daily job'; END IF;
  SET LOCAL ROLE authenticated;
@@ -36,5 +47,23 @@ BEGIN
    JOIN public.assistant_replies r ON r.event_key=i.event_key AND r.club_id=b AND r.event_key LIKE '712:%'
    WHERE c.value->>'outcome'=CASE WHEN r.chat_id%4=0 THEN 'verified' ELSE 'open' END)<>6
  THEN RAISE EXCEPTION 'daily source or count mismatch %',q; END IF;
+ IF q->'intakeUsage' IS DISTINCT FROM '{"cases":6,"verified":3,"without":4,"pending":0,
+     "verifiedPending":0,"micros":"13","verifiedMicros":"10"}'::jsonb
+ OR public.assistant_queue_counts(snap-'intakeUsage') ? 'intakeUsage'
+ OR has_function_privilege('authenticated','public.assistant_queue_counts(jsonb)','EXECUTE')
+ OR has_function_privilege('service_role','public.assistant_queue_before_usage(jsonb)','EXECUTE')
+ THEN RAISE EXCEPTION 'case costs or grants %',q; END IF;
+ SELECT key INTO STRICT ticket FROM jsonb_each(snap->'intakeUsage') WHERE value->>'source'='712:1005';
+ sample:=jsonb_set(jsonb_set(snap,ARRAY['intakeUsage',ticket,'state'],'"pending"'),
+   ARRAY['intakeUsage',ticket,'micros'],'null');
+ IF (public.assistant_queue_counts(sample)->'intakeUsage' @>
+    '{"pending":1,"micros":null,"verifiedMicros":"10"}') IS NOT TRUE
+ OR public.assistant_queue_counts(snap#-ARRAY['intakeUsage',ticket]) ? 'intakeUsage'
+ OR public.assistant_queue_counts(jsonb_set(snap,ARRAY['intakeUsage',ticket,'source'],'"711:1005"')) ? 'intakeUsage'
+ THEN RAISE EXCEPTION 'coverage mismatch'; END IF;
+ INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved)
+ VALUES('791883a0ff088328a0d8dcd3dab682f4',b,'concierge','late',due,20);
+ SELECT report INTO STRICT sample FROM public.assistant_owner_support_days WHERE club_id=b AND business_day=due;
+ IF public.assistant_queue_counts(sample) IS DISTINCT FROM q THEN RAISE EXCEPTION 'late cost changed snapshot'; END IF;
 END $$;
 SELECT 'PASS 48 accepted events, 12 intake IDs across two clubs and exact six-source digest, daily replay';

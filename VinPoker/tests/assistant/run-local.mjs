@@ -499,6 +499,12 @@ $$;`);
     sql(String.raw`\i tests/assistant/topic-switch.pg17.sql`);
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,topicSwitch:true});
+    const frozen = () => sql("SELECT report->'intakeUsage' FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' ORDER BY club_id,business_day,revision");
+    const before = frozen();
+    sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000009_assistant_intake_usage.sql`);
+    if (!before.trim() || frozen() !== before || sql("SELECT public.assistant_queue_counts(report) ? 'intakeUsage' FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage'").trim()!=="f")
+      throw Error("usage rollback changed frozen sources or exposed new counts");
+    console.log("PASS per-intake costs, no hold, historical evidence and rollback");
   } else if (process.argv[2] === "--owner-http") {
     console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
