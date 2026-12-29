@@ -2763,7 +2763,8 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
           setCheckinDealerIds([]);
         }
       }}>
-        <DialogContent>
+        {/* Release the overlay as soon as the check-in dialog closes. */}
+        {checkinOpen && <DialogContent>
           <DialogHeader><DialogTitle>Check-in thủ công</DialogTitle>
             <DialogDescription>Chọn ca và dealer sau khi trạng thái ca được xác minh. Máy chủ kiểm tra lại điều kiện khi gửi.</DialogDescription>
           </DialogHeader>
@@ -2816,7 +2817,7 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
                 : recoverableCheckinShiftIds.includes(checkinShiftId) ? "Đối chiếu yêu cầu cũ" : `Check-in (${checkinDealerIds.length})`}
             </Button>
           </DialogFooter>
-        </DialogContent>
+        </DialogContent>}
       </Dialog>
 
       {/* Batch Checkout Confirm Dialog */}
