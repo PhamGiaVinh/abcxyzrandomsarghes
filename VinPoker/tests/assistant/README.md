@@ -2925,3 +2925,39 @@ Evidence in D:/wt/vp-ai-deno-cache with generated data:
 - Open: actual cashier-created order through linked player web confirmation
   and Owner end-to-end, signed-in device UAT, production approval and apply.
   Room and ride revenue still need independent ledger evidence.
+
+### VP-AI-05 / VP-AI-07 • native staff F&B after a Floor move • 0bdff8cd9
+
+Separate CRITICAL candidate 20270130000001 with paired rollback. The archived
+move_player_seat_v2 changed seat ID and number but left tournament_entries.table_id
+behind. A real move through v4 reproduced a mismatch against the new physical
+table, ticket and session. Patch the same UPDATE in the canonical transaction,
+preserving the F&B selector, caller checks, multi-day fences, ACL and history.
+No legacy backfill. A live tournament and F&B-active physical tables are also
+needed for this test. Starting the clock alone did not enable inactive tables.
+
+Run node tests/assistant/run-local.mjs --staff-food-http with the same pinned
+SCHEMA_ARTIFACT_DIR as --archived-schema. Evidence on the local host in
+D:/wt/vp-ai-deno-cache/vp-followup-150/staff-food-http-20261229134919.log
+and vp-ai-00-tGiE81/{cashier,player-credit,owner-sale,owner-cancellation}.png.
+
+- PostgreSQL 17 schema-only restore with synthetic records. 157 selected
+  assistant scripts using the archive exclusions and substitution. Simulated
+  provider receipts, empty Vault, loopback PostgREST with fixture auth and
+  a synthetic report window. No cron activation, external sends or live data.
+- Reproduced the discrepancy before apply. Repeated apply rejected. Rollback
+  and reapply passed. Native flows with 61 assistant tables exclusively locked
+  passed, as did the off/on/priced/waiver fixtures with re-entry where enabled.
+- Three separate actors. Chromium counter component at 1440 selected two teas,
+  active seat 3 and its table. Native create, replay, payment, delivery and
+  cancellation via authenticated RPCs. Linked player confirmation at 390,
+  one attribution after replay, staff denied player data. Owner at 820 saw
+  30,000 VND collected and 30,000 VND reversal in the second snapshot, bot
+  sales zero, original unchanged. Guest and cashier denied report access.
+- Second move to seat 4 with overlapping same-key requests, wrong actor and
+  changed payload checks. One active seat and ticket, 20,000 chips conserved,
+  matching entry and F&B lookup. No claim of a customer cash refund.
+- Remaining release gates include independent critical review, current target
+  catalog and collision checks, separate move paths (break and queued moves),
+  multi-day qualification, device UAT and explicit release approval. This run
+  used isolated components and RPCs, not the full hosted cashier shell.
