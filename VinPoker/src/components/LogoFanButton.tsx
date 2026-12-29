@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AnimatePresence, motion, PanInfo } from "framer-motion";
 import { QrCode, Spade } from "lucide-react";
 
-import appLogo from "@/assets/app-logo.png";
+import appLogo from "@/components/tracker/lotus/lotus/seal.webp";
 
 interface Props {
   onQR: () => void;
@@ -123,13 +123,6 @@ export function LogoFanButton({ onQR, onPoker }: Props) {
         )}
       </AnimatePresence>
 
-      {/* Pulsing neon halo behind the logo (visual catch). Sibling, not a child —
-          the button itself is overflow-hidden so an inner ping would be clipped. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 -ml-[32px] -top-[24px] z-40 w-[64px] h-[64px] rounded-full ring-2 ring-primary/40 animate-ping"
-      />
-
       {/* Center logo (FIXED — no drag, no rotate) */}
       <motion.button
         type="button"
@@ -151,12 +144,12 @@ export function LogoFanButton({ onQR, onPoker }: Props) {
         transition={{ type: "spring", stiffness: 320, damping: 22 }}
         aria-label="Menu nhanh"
         aria-expanded={open}
-        className="absolute left-1/2 -translate-x-1/2 -ml-[32px] -top-[24px] z-50 w-[64px] h-[64px] rounded-full bg-gradient-to-b from-background to-card ring-[2.5px] ring-primary shadow-[0_0_28px_hsl(var(--primary)/0.9),0_6px_18px_rgba(0,0,0,0.6)] flex items-center justify-center overflow-hidden touch-none select-none"
+        className="absolute left-1/2 -ml-[28px] -top-[12px] z-50 w-14 h-14 rounded-full bg-gradient-to-b from-background to-card ring-1 ring-primary shadow-card flex items-center justify-center overflow-hidden touch-none select-none"
       >
         <img
           src={appLogo}
           alt="VBacker"
-          className="w-11 h-11 object-contain pointer-events-none drop-shadow-[0_0_6px_hsl(var(--primary)/0.6)]"
+          className="w-10 h-10 object-contain pointer-events-none"
           draggable={false}
         />
 

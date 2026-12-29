@@ -2,66 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
-/* PokerVN — Stitch dark design system. All colors HSL. */
-
-/* The viewer shell owns its neon identity without changing operator surfaces
-   or the optional warm theme. Keep semantic red/amber states independent. */
+/* VBacker · lacquer and champagne. Green highlights live and positive data. */
 [data-viewer-shell="rpt"] {
-  --viewer-neon: 152 100% 50%;
-  --viewer-neon-bright: 152 100% 60%;
-  --viewer-neon-deep: 152 100% 36%;
+  --viewer-neon: 138.9 84.1% 62.9%;
+  --viewer-neon-bright: 135.5 100% 77.3%;
+  --viewer-neon-deep: 144.8 77.9% 40.8%;
   --viewer-neon-ink: 210 20% 6%;
 }
 
 @layer base {
   :root {
-    /* Surfaces (#111417 base, layered) */
-    --background: 0 0% 4%;           /* #0A0A0A */
-    --foreground: 220 11% 89%;       /* #e1e2e7 */
+    /* Lacquer surfaces */
+    --background: 349.4 63% 5.3%;
+    --foreground: 37.7 100% 93.1%;
 
-    --card: 213 9% 12%;              /* #1d2023 */
-    --card-foreground: 220 11% 89%;
+    --card: 350.6 59.3% 10.6%;
+    --card-foreground: 37.7 100% 93.1%;
 
-    --popover: 210 12% 10%;
-    --popover-foreground: 220 11% 89%;
+    --popover: 350.3 53.6% 13.5%;
+    --popover-foreground: 37.7 100% 93.1%;
 
-    /* Neon green = primary (#00ff88) */
-    --primary: 152 100% 50%;         /* #00ff88 */
-    --primary-foreground: 210 20% 6%;
-    --primary-glow: 152 100% 60%;
+    /* Champagne controls, independently themed status colors */
+    --primary: 38.3 86.9% 70%;
+    --primary-foreground: 20.6 74.5% 9.2%;
+    --primary-glow: 40.9 100% 81.6%;
 
     /* Secondary surface */
-    --secondary: 213 9% 16%;         /* surface-container-high */
-    --secondary-foreground: 220 11% 89%;
+    --secondary: 352.9 61.4% 16.3%;
+    --secondary-foreground: 37.7 100% 93.1%;
 
-    --muted: 213 9% 14%;             /* surface-container-low */
-    --muted-foreground: 90 6% 65%;
+    --muted: 350.3 42.5% 14.3%;
+    --muted-foreground: 22.5 33.9% 76.9%;
 
-    --accent: 152 100% 50%;
-    --accent-foreground: 210 20% 6%;
+    --accent: 352.3 63.9% 23.9%;
+    --accent-foreground: 40.8 100% 90.2%;
 
-    --destructive: 6 100% 70%;
-    --destructive-foreground: 358 100% 21%;
+    --destructive: 4 100% 73.3%;
+    --destructive-foreground: 358.7 77% 12%;
 
-    --success: 152 100% 50%;
-    --success-foreground: 210 20% 6%;
+    --success: 138.9 84.1% 62.9%;
+    --success-foreground: 140 80.5% 8%;
 
-    --warning: 38 92% 65%;
-    --warning-foreground: 210 20% 6%;
+    --warning: 37.4 90% 64.7%;
+    --warning-foreground: 31.5 100% 7.8%;
 
-    --border: 213 9% 22%;
-    --input: 213 9% 16%;
-    --ring: 152 100% 50%;
+    --border: 26 46.9% 34.7%;
+    --input: 27 42.3% 42.2%;
+    --ring: 40.2 100% 78%;
 
-    /* Poker table identity — burgundy felt + gold rim/cards + cyan stack.
-       Kept constant across themes so the felt stays a poker table (NOT cream). */
-    --poker-felt: 354 74% 24%;
-    --poker-felt-dark: 352 80% 13%;
-    --poker-gold: 41 60% 60%;
-    --poker-stack: 188 78% 62%;
-    /* Warm-editorial accent (terracotta/rust) — desaturated for dark per dark-mode rule.
-       Used for featured/active cues in the hub chrome; cyan stays reserved for live data. */
-    --poker-accent: 14 62% 57%;
+    /* Felt, rim and stack readouts */
+    --poker-felt: 353.3 80.6% 26.3%;
+    --poker-felt-dark: 353.2 84.1% 12.4%;
+    --poker-gold: 38.3 71.8% 65.3%;
+    --poker-stack: 138.9 84.1% 62.9%;
+    --poker-accent: 36.7 66.2% 71%;
 
     /* Royal Guilloché card-back palette (dark). Brighter set lives in vinpoker-warm. */
     --poker-card-bg: #5b0f22;
@@ -74,20 +68,21 @@
 
     --radius: 0.875rem;
 
-    --gradient-neon: linear-gradient(135deg, hsl(152 100% 50%), hsl(152 100% 40%));
-    --gradient-felt: linear-gradient(180deg, hsl(210 13% 7%), hsl(210 13% 4%));
-    --gradient-card: linear-gradient(150deg, hsl(213 9% 13%) 0%, hsl(213 9% 9%) 100%);
-    --shadow-neon: 0 0 24px -4px hsl(152 100% 50% / 0.55);
-    --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.55);
+    --gradient-neon: linear-gradient(180deg, #ffe3a0, #f6bd5c 58%, #e7a341);
+    --gradient-felt: radial-gradient(ellipse 90% 36rem at 50% 0%, #580c16, transparent), linear-gradient(180deg, #28060c, #110608 52rem);
+    --gradient-card: linear-gradient(145deg, #3a0d13, #23090e 85%);
+    --shadow-neon: inset 0 1px #ffefbe80, 0 2px 5px #17030366;
+    --shadow-card: inset 0 1px #ffe7b40d, 0 6px 18px #1101053d;
+    --brand-font: "DM Sans", "Space Grotesk", "Segoe UI", "Noto Sans SC", sans-serif;
 
-    --sidebar-background: 213 9% 11%;
-    --sidebar-foreground: 220 11% 89%;
-    --sidebar-primary: 152 100% 50%;
-    --sidebar-primary-foreground: 210 20% 6%;
-    --sidebar-accent: 213 9% 16%;
-    --sidebar-accent-foreground: 220 11% 89%;
-    --sidebar-border: 213 9% 22%;
-    --sidebar-ring: 152 100% 50%;
+    --sidebar-background: 349.3 66.7% 8.2%;
+    --sidebar-foreground: 37.7 100% 93.1%;
+    --sidebar-primary: 38.3 86.9% 70%;
+    --sidebar-primary-foreground: 20.6 74.5% 9.2%;
+    --sidebar-accent: 353.8 70.9% 21.6%;
+    --sidebar-accent-foreground: 37.7 100% 93.1%;
+    --sidebar-border: 26 46.9% 34.7%;
+    --sidebar-ring: 40.2 100% 78%;
 
     /* GTO action palette */
     --gto-fold: 217 91% 60%;   /* blue */
@@ -191,12 +186,18 @@
   }
 }
 
-/* Map digits + separators to Times New Roman via unicode-range trick.
-   Letters fall through to Playfair Display. */
+/* Space Grotesk supplies missing Vietnamese glyphs. */
 @font-face {
-  font-family: 'AppDigits';
-  src: local('Times New Roman'), local('TimesNewRomanPSMT'), local('Times');
-  unicode-range: U+0030-0039, U+002C, U+002E, U+003A, U+0025, U+002B, U+002D, U+0028, U+0029, U+0020;
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin-ext.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dm-sans-latin.woff2") format("woff2");
+  font-weight: 400 900;
   font-display: swap;
 }
 
@@ -291,10 +292,10 @@
    player shell and the allocation timeline's dedicated typography unchanged. */
 .operations-typography,
 .operations-typography :where(h1, h2, h3, h4, h5, h6, input, textarea, select, button, table) {
-  font-family: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--brand-font);
 }
 .operations-typography .font-display {
-  font-family: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif !important;
+  font-family: var(--brand-font) !important;
 }
 .operations-typography .font-mono {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -303,7 +304,7 @@
 /* F&B guest menu uses self-hosted Vietnamese subsets so its customer-facing
    typography never mixes Playfair, Times, and fallback glyph metrics. */
 .fnb-guest-menu-typography {
-  font-family: 'Space Grotesk', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--brand-font);
   font-kerning: normal;
   font-optical-sizing: auto;
   letter-spacing: 0;
@@ -323,8 +324,9 @@
   html { color-scheme: dark; }
   body {
     @apply bg-background text-foreground;
-    font-family: 'AppDigits', 'Playfair Display', 'Noto Sans SC', Georgia, serif;
+    font-family: var(--brand-font);
     background: var(--gradient-felt);
+    font-variant-numeric: tabular-nums;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
   }
@@ -333,21 +335,166 @@
     line-break: strict;
   }
   h1, h2, h3 {
-    font-family: 'AppDigits', 'Playfair Display', 'Noto Sans SC', Georgia, serif;
+    font-family: var(--brand-font);
     letter-spacing: -0.01em;
     font-weight: 700;
   }
   h4, h5, h6 {
-    font-family: 'AppDigits', 'Playfair Display', 'Noto Sans SC', Georgia, serif;
+    font-family: var(--brand-font);
     font-weight: 600;
   }
   .font-display {
-    font-family: 'AppDigits', 'Playfair Display', 'Noto Sans SC', Georgia, serif !important;
+    font-family: var(--brand-font) !important;
     letter-spacing: -0.01em;
   }
   input, textarea, select, button, table {
-    font-family: 'AppDigits', 'Playfair Display', 'Noto Sans SC', Georgia, serif;
+    font-family: var(--brand-font);
   }
+}
+
+/* Shared app chrome. Ornament stays outside controls and the data area. */
+@layer components {
+  .vb-masthead {
+    --art-width: clamp(10rem, 25vw, 21rem);
+    position: relative;
+    padding: clamp(1rem, 2vw, 1.75rem);
+    padding-inline-end: var(--art-width);
+    border-radius: var(--radius);
+    border: 1px solid hsl(var(--primary) / .48);
+    background:
+      url("./components/tracker/lotus/lotus/lotus-flourish.webp") right 1rem center / calc(var(--art-width) - 2rem) auto no-repeat,
+      radial-gradient(ellipse at 80% 130%, #940e20, transparent 60%),
+      linear-gradient(110deg, #480811, #670b16 48%, #390509);
+    box-shadow: var(--shadow-card);
+    overflow-wrap: anywhere;
+  }
+  .vb-masthead h1 {
+    font-size: clamp(1.45rem, 2.5vw, 2.15rem);
+    line-height: 1.2;
+    letter-spacing: -.025em;
+    color: hsl(var(--foreground));
+    text-wrap: balance;
+  }
+  .vb-profile {
+    background: linear-gradient(95deg, #360910 50%, #540c18bb), url("./components/tracker/lotus/lotus/cloud-lotus.webp") right center / auto 110% no-repeat;
+  }
+  .vb-schedule {
+    border-radius: var(--radius);
+    border: 1px solid hsl(var(--primary) / .45);
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-card);
+  }
+  .vb-schedule .vb-masthead {
+    border: none;
+    border-radius: var(--radius) var(--radius) 0 0;
+    box-shadow: none;
+  }
+  .vb-views {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .25rem;
+    padding: .375rem;
+    border-top: 1px solid hsl(var(--border) / .75);
+  }
+  .vb-views > :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    gap: .375rem;
+    padding: .5rem 1rem;
+    border-radius: .5rem;
+    font-size: .875rem;
+    font-weight: 600;
+    max-width: 100%;
+  }
+  .vb-action.bg-primary {
+    background-image: var(--gradient-neon);
+    box-shadow: var(--shadow-neon);
+  }
+  .vb-action.bg-primary:enabled:hover { filter: brightness(1.06); }
+  .vb-action.bg-primary:enabled:active { filter: brightness(.94); }
+  .vb-tablist {
+    background: hsl(var(--card));
+    box-shadow: inset 0 0 0 1px hsl(var(--border) / .8);
+  }
+  .vb-selected, .vb-tab[data-state="active"] {
+    background: linear-gradient(180deg, #a71d2c, #700c19);
+    color: #fff2dc;
+    box-shadow: inset 0 0 0 1px #ebad5b99, inset 0 2px #ffd1a229;
+  }
+  .vb-selected svg { color: #ffda8f; }
+  .vb-topbar, .vb-dock {
+    background-image: linear-gradient(105deg, #37060bf5, #580811f5 50%, #28050beb);
+    border-color: hsl(var(--primary) / .45);
+  }
+  .vb-topbar { box-shadow: 0 4px 18px #11010442; }
+  .vb-dock { box-shadow: 0 -4px 18px #11010442; }
+  .vb-shell main { min-width: 0; }
+  .vb-shell table { font-variant-numeric: tabular-nums; }
+  .vb-shell th { font-weight: 600; }
+  .vb-tournaments th { background-color: hsl(var(--secondary) / .6); }
+  .vb-tournaments td { vertical-align: middle; }
+  .vb-tournaments td a { overflow-wrap: anywhere; }
+  .vb-views :focus-visible, .vb-shell nav a:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 1px;
+  }
+  .vb-masthead.vb-work {
+    --art-width: clamp(7rem, 16vw, 14rem);
+    padding-block: 1rem;
+  }
+  .vb-work h1 { font-size: clamp(1.25rem, 2vw, 1.65rem); }
+  @media (min-width: 640px) and (max-width: 1080px) {
+    .vb-tournaments :is(td, th) { padding-inline: .5rem; }
+    .vb-tournaments :is(td, th):nth-child(3) { min-width: 5.5rem; }
+    .vb-tournaments :is(td, th):nth-child(4) { min-width: 4.5rem; }
+    .vb-tournaments td:first-child > div { gap: .375rem; }
+    .vb-tournaments td:first-child .truncate { white-space: normal; }
+  }
+  @media (max-width: 639px) {
+    .vb-tournaments thead { @apply sr-only; }
+    .vb-tournaments tbody { display: block; }
+    .vb-tournaments tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: .625rem;
+      padding: 1rem;
+    }
+    .vb-tournaments td { padding: 0; min-width: 0; }
+    .vb-tournaments td:first-child { grid-column: 1 / -1; }
+    .vb-tournaments td:last-child > div { flex-wrap: wrap; }
+    .vb-tournaments td:last-child :is(button, a) { min-height: 44px; }
+    .vb-tournaments tr:has(td[colspan]) { display: block; }
+  }
+  @media (max-width: 700px) {
+    .vb-masthead, .vb-masthead.vb-work {
+      --art-width: 6.5rem;
+      padding-inline-end: 1rem;
+      background-position: right .4rem top .6rem, center, center;
+      background-size: 6.5rem auto, auto, auto;
+    }
+    .vb-masthead h1 { padding-inline-end: 6rem; }
+    .vb-masthead > .space-y-2 > h1, .vb-masthead > .relative > div + h1 { padding-inline-end: 0; }
+    .vb-masthead.vb-work {
+      background-image: linear-gradient(105deg, #540912, #390509);
+    }
+    .vb-work h1 { padding-inline-end: 0; }
+    .vb-views > :is(button, a) {
+      flex: 1 auto;
+      padding-inline: .625rem;
+      font-size: .8125rem;
+    }
+  }
+  :is([data-theme="vinpoker-warm"], [data-theme="claude-warm"]) :is(.vb-masthead, .vb-profile, .vb-topbar, .vb-dock) {
+    background: var(--gradient-card);
+    border-color: hsl(var(--border));
+  }
+  :is([data-theme="vinpoker-warm"], [data-theme="claude-warm"]) .vb-masthead {
+    padding-inline-end: 1rem;
+  }
+  :is([data-theme="vinpoker-warm"], [data-theme="claude-warm"]) .vb-masthead h1 { padding-inline-end: 0; }
 }
 
 @layer utilities {
@@ -373,22 +520,22 @@
   .shadow-gold { box-shadow: var(--shadow-neon); }
   .shadow-neon { box-shadow: var(--shadow-neon); }
   .shadow-card { box-shadow: var(--shadow-card); }
-  .neon-glow { box-shadow: 0 0 12px 0 hsl(121 100% 70% / 0.4); }
+  .neon-glow { box-shadow: var(--shadow-card); }
 
   /* ── Package-specific utilities ── */
   .btn-primary {
     @apply inline-flex items-center justify-center rounded-lg px-5 py-2.5 text-sm font-semibold transition-all duration-200;
-    background: linear-gradient(135deg, #10B981, #059669);
-    color: #fff;
-    box-shadow: 0 2px 12px rgba(16, 185, 129, 0.4);
+    background: var(--gradient-neon);
+    color: hsl(var(--primary-foreground));
+    box-shadow: var(--shadow-neon);
   }
   .btn-primary:hover {
-    box-shadow: 0 4px 20px rgba(16, 185, 129, 0.55);
+    box-shadow: var(--shadow-neon);
     transform: translateY(-1px);
   }
   .btn-primary:active {
     transform: translateY(0);
-    box-shadow: 0 1px 6px rgba(16, 185, 129, 0.3);
+    box-shadow: var(--shadow-neon);
   }
   .btn-primary:disabled {
     opacity: 0.5;
@@ -411,8 +558,8 @@
     font-size: 0.75rem;
     font-weight: 600;
     line-height: 1;
-    background: linear-gradient(135deg, #10B981, #059669);
-    color: #fff;
+    background: var(--gradient-neon);
+    color: hsl(var(--primary-foreground));
   }
   .text-strikethrough {
     text-decoration: line-through;
@@ -429,9 +576,9 @@
   }
 }
 
-/* Staking scope: kept for backward compat, now inherits primary (neon green) from theme */
+/* Staking scope: kept for backward compat, now inherits primary from theme */
 .staking-scope {
-  /* No override — uses global primary (neon green) for visual consistency */
+  /* No override — uses global primary for visual consistency */
 }
 
 /* ── Timer / Countdown badges ──────────────────────────────── */

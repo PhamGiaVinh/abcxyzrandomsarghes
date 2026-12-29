@@ -64,7 +64,7 @@ export const InstallPWAButton = () => {
       <button
         onClick={handleInstall}
         aria-label={t("installPwa.installAppAria")}
-        className="fixed z-50 right-3 md:right-6 bottom-[calc(88px+env(safe-area-inset-bottom))] md:bottom-6 inline-flex items-center gap-1.5 rounded-full gradient-neon text-primary-foreground border border-primary-foreground/20 shadow-neon px-3.5 h-10 text-xs font-bold tracking-wider uppercase hover:opacity-90 active:scale-95 transition-all animate-fade-in"
+        className="mx-auto mb-[calc(6rem+env(safe-area-inset-bottom))] md:mb-6 inline-flex items-center gap-2 rounded-lg border border-border bg-card px-4 min-h-11 text-sm font-semibold text-primary hover:bg-muted transition-colors"
       >
         <Download className="w-4 h-4" />
         <span>{t("installPwa.installApp")}</span>

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Loader2 } from "lucide-react";
-import appLogo from "@/assets/app-logo.png";
+import appLogo from "@/assets/lotus-crest.webp";
 import { toast } from "sonner";
 import TosAgreementModal from "@/components/TosAgreementModal";
 import { BackButton } from "@/components/BackButton";
@@ -89,17 +89,17 @@ const Auth = () => {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 py-10">
+    <div className="relative min-h-screen flex flex-col items-center justify-center px-4 py-16">
       <BackButton to="/" label={t("common.home")} className="absolute top-4 left-4" />
-      <div className="flex items-center gap-3 mb-8">
-        <img src={appLogo} alt="VBacker" className="w-12 h-12 rounded-xl object-cover shadow-gold" />
+      <div className="flex flex-col items-center text-center gap-1 mb-6">
+        <img src={appLogo} alt="VBacker" className="w-52 h-auto object-contain" />
         <div>
-          <div className="font-display text-2xl text-gold">VBacker</div>
+          <div className="font-display text-3xl font-bold text-foreground">VBacker</div>
           <div className="text-xs text-muted-foreground">{t("auth.brandTagline")}</div>
         </div>
       </div>
 
-      <Card className="w-full max-w-md gradient-card border-gold p-6 shadow-gold">
+      <Card className="w-full max-w-md gradient-card border-gold p-5 sm:p-7 shadow-card">
         <Tabs defaultValue="signin">
           <TabsList className="grid grid-cols-2 w-full">
             <TabsTrigger value="signin">{t("auth.signIn")}</TabsTrigger>
