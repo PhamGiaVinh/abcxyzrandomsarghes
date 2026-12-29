@@ -3299,3 +3299,10 @@ Prior journey and trip evidence remains in place. Rechecked only the changed sha
 - PostgreSQL 17 and PostgREST 14 isolated, synthetic data and simulated Telegram. `--journey-http` passed (terms-journey-20261229152515.log, vp-ai-00-boUuu1). Another booking took the last ride. Verified saved order IDs and UTC times for both nights and ride, retained room, stable inventory and stale button retries after restart.
 - `--trip-http` passed (terms-trip-20261229152540.log, vp-ai-00-lleTwB). Combined registration, two nights, ride, double confirm, lost reply, refreshed lookup, Owner scope and cutoff.
 - On a fresh confirmation or cancellation, compare each returned order to the server quote. On standalone recovery only the stored result is available. Validate its structure, slot uniqueness and amounts. This cannot independently establish equivalence to an unavailable earlier quote. No migration, production, live Telegram, hosted Edge or UAT evidence.
+
+### VP-AI-07 | Morning Telegram brief | 0f75355f2
+
+Owner dispatch now leads with distinct Telegram contacts, verified cases, waiting and assigned tickets, net time estimate, registrations including cancellations, bot share by count, room orders, nights and rides. The same brief stays with the scoped revision link if the mandatory sections exceed one message. Existing sources, calculations and one protected send are unchanged.
+
+Evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/. Two new cases failed first in brief-red-20261229152830.log. Deno 2.8.0 frozen offline ownerRuntime and ownerService tests passed 52/52 in brief-green-20261229152846.log. Three touched files passed lint.
+PostgreSQL 17 and PostgREST 14 `--booking-owner-http` passed in vp-ai-00-E6TZUk, brief-booking-owner-20261229152909.log. Checked revision 4, one verified case, 24.5 seconds extra work, three bot registrations among six registrations for one player, booking summary before survey without repetition, overlapping sends and restart. Synthetic records and intercepted Telegram. No production, live delivery, hosted scheduler or UAT claim.
