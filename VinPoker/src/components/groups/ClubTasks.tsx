@@ -75,13 +75,13 @@ export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:st
   </section>;
 }
 
-type WorkspaceProps={club:string;booking?:string;origin?:Origin};
+type WorkspaceProps={club:string;booking?:string;origin?:Origin;composerRef?:React.RefCallback<HTMLDetailsElement>};
 export function TaskWorkspace(props:WorkspaceProps){
   const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
   return <ScopedTasks key={scope} {...props}/>;
 }
 
-function ScopedTasks({club,booking,origin}:WorkspaceProps){
+function ScopedTasks({club,booking,origin,composerRef}:WorkspaceProps){
   const label=useLabels();
   const [data,setData]=useState<Board>();
   const [error,setError]=useState(false);
@@ -141,7 +141,7 @@ function ScopedTasks({club,booking,origin}:WorkspaceProps){
   if(!data||(booking||origin)&&!data.people.length)return null;
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
     {status&&<p role="status" className="text-sm">{label(status)}</p>}
-    {data.people.length>0&&<CreateTask people={data.people} run={run} booking={booking} origin={origin}/>}
+    {data.people.length>0&&<CreateTask composerRef={composerRef} people={data.people} run={run} booking={booking} origin={origin}/>}
     {!booking&&!origin&&<>
       {data.owner&&<LeadSettings people={data.people} run={run}/>}
       {!data.tasks.length&&<p className="text-sm text-muted-foreground">{label('empty')}</p>}
@@ -151,7 +151,7 @@ function ScopedTasks({club,booking,origin}:WorkspaceProps){
 }
 
 type Controls={people:Board['people'];run:Run};
-function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin?:Origin}){
+function CreateTask({people,run,booking,origin,composerRef}:Controls&Omit<WorkspaceProps,"club">){
   const label=useLabels();
   const [selected,select]=useState<Board['people'][number]>();
   const [reviewed,setReviewed]=useState(false);
@@ -162,7 +162,7 @@ function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin
       setReviewed(false);
     }
   },[recipient,selected]);
-  return <details className="rounded-xl border p-3"><summary className="cursor-pointer font-medium">{label('create')}</summary>
+  return <details ref={composerRef} className="rounded-xl border px-3 py-1"><summary className="min-h-11 cursor-pointer py-3 font-medium">{label('create')}</summary>
     <form className="mt-3 grid min-w-0 gap-2" onChange={e=>{
       if((e.target as HTMLInputElement).name!=='review')setReviewed(false);
     }} onSubmit={async e=>{
