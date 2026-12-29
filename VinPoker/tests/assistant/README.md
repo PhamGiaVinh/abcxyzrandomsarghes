@@ -3315,3 +3315,13 @@ Owner cost_report now returns a usage map keyed by request within the existing d
 
 Local logs in D:/wt/vp-ai-deno-cache/vp-followup-150/. Deno 2.8.0 frozen budgetSelector_test failed the new rate and token contract (meter-red-20261229153314.log) then passed 11/11 (meter-green-20261229153411.log). Lint passed on three touched TS files.
 PostgreSQL 17 and PostgREST 14, node tests/assistant/run-local.mjs --cost-http, synthetic provider. meter-cost-20261229153446.log vp-ai-00-OmAmCS passed role and tenant controls, concurrent caps, mismatched totals, same-price different-token retry, cancellation and unknown usage. Extended runner for rollback, meter-rollback-20261229153556.log vp-ai-00-wLzjY0. Owner saw three 6/2 token calls, one stopped, one unresolved. Total 30 micros settled, 70 held. Rollback preserved five rows exactly, restored old report signature and grant, disabled both metered overloads. Before operational rollback stop dispatch and reconcile outstanding reservations. Retained columns, constraint and disabled routines require a forward recovery migration rather than replaying 008.
+
+### VP-AI-07 | Owner token receipts on web | f197b5046
+
+Day and month-to-date cost reader, per model/day/department. Open AI costs, expand model and request details. The new usage map from 20270130000008 is optional for older reports. Validate exact request attribution, tariff identity, token arithmetic with one ceiling in USD micros, and compatibility with settled, held and overrun totals before rendering. Count only known token pairs, including confirmed zero usage. Missing receipts and pending usage remain distinct. No new write paths or flag changes.
+
+Evidence under D:/wt/vp-ai-deno-cache/.
+- vp-followup-150/meter-ui-red-20261229153922.log (8 red), meter-summary-red-20261229154110.log (2 red), meter-final-20261229154128.log (15 costs and 163 OwnerSupportDay passed). tsconfig.assistant-owner.json noEmit exit 0.
+- Chromium owner-ui.local.cjs --meter passed 390/820/1440, mocked RPC, external requests blocked. vp-followup-150/meter-browser-20261229154159.log and vp-owner-xxUG9V/meter-{390,820,1440}.png. Synthetic 2/3 coverage, 6 input and 2 output tokens, 10 micros settled, 70 held.
+- Vite local build with VITE_ASSISTANT_OWNER and VITE_ASSISTANT_DAILY enabled. vp-build-f197b5046-255fd7, tariff identity present in OwnerDailyDigest-CfUcTmU2.js. Adjacent .log and .sha256 index of 1478 files, index SHA256 1B170A6C762E21E132605024A0379BEDCEB99CE66BD83CE1074A06F12FD8B8AF.
+- PostgreSQL to HTTP evidence for the underlying RPC is separate above. No connected browser UAT, production DB, provider billing or production deployment.
