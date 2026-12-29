@@ -211,6 +211,15 @@ const refundUnknown: Record<Locale,string> = {
   th: "ยังยืนยันสถานะการคืนเงินไม่ได้ โปรดสอบถามแคชเชียร์",
 };
 
+const flightEnded: Record<Locale, string> = {
+  vi: "Lượt đấu này đã kết thúc. Vé này không xác nhận ghế cho ngày tiếp theo. Vui lòng hỏi nhân viên về lịch và chỗ ngồi.",
+  en: "This flight has ended. This ticket does not confirm a seat for the next day. Please ask staff about the schedule and seating.",
+  "zh-CN": "本场比赛已结束。此票不能确认下一比赛日的座位。请向工作人员查询赛程和座位。",
+  ja: "このフライトは終了しました。このチケットでは次の競技日の座席は確定しません。日程と座席はスタッフにご確認ください。",
+  ko: "이번 플라이트는 종료되었습니다. 이 티켓으로 다음 경기일의 좌석이 확정되지는 않습니다. 일정과 좌석은 직원에게 문의해 주세요.",
+  th: "การแข่งขันรอบนี้สิ้นสุดแล้ว ตั๋วนี้ไม่ได้ยืนยันที่นั่งสำหรับวันแข่งขันถัดไป กรุณาสอบถามเจ้าหน้าที่เรื่องกำหนดการและที่นั่ง",
+};
+
 export function ticketText(locale: Locale, value: unknown, refundOnly = false) {
   const c = copy[locale];
   if (value === undefined) return c[0];
@@ -234,6 +243,12 @@ export function ticketText(locale: Locale, value: unknown, refundOnly = false) {
   if (
     r.refund != null || r.seat === "review" && r.registration !== "confirmed"
   ) return c[10];
+  if (r.seat === "flight_ended") {
+    return r.registration === "confirmed" && r.payment === "confirmed" &&
+        (r.collection === "matched" || r.collection === "no_charge")
+      ? flightEnded[locale]
+      : c[10];
+  }
   if (r.registration === "pending") {
     if (r.collection === "review" || r.collection === "no_charge") return c[10];
     if (

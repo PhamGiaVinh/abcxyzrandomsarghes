@@ -155,6 +155,21 @@ SET fixture.bot='isolated';
       const { movedSeatRace } = await import("./staff-food-http.mjs");
       await movedSeatRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true});
       console.log(sql(String.raw`\i tests/assistant/seat-followup.pg17.sql`,db));
+      const flight = "supabase/pending-migrations/20270130000002_assistant_flight_end.sql";
+      const checkFlight = phase => {
+        for (const ended of ["bagging", "locked"]) {
+          sql("SET fixture.flight='" + phase + "';SET fixture.ended='" + ended + "';\n" +
+            String.raw`\i tests/assistant/flight-end.pg17.sql`,db);
+        }
+        console.log("PASS bagging and locked flight, player, Telegram, F&B and paid snapshot",phase);
+      };
+      checkFlight("before");
+      sql("\\i " + flight,db);
+      checkFlight("after");
+      sql("\\i " + flight.replace("/2027", "/ROLLBACK_2027"),db);
+      checkFlight("before");
+      sql("\\i " + flight,db);
+      checkFlight("after");
     } else {
       const { waiverRace } = await import("./waiver-race.mjs");
       await waiverRace({sql:q=>sql(q,db).trim(),env,password});

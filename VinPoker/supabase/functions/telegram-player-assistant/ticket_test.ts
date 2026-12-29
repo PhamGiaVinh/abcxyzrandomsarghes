@@ -418,3 +418,21 @@ Deno.test("refund questions are read-only and scoped to exactly one receipt", ()
     if (ticketReference(request + " VINREG12345678")) throw Error(request);
   }
 });
+
+Deno.test("ended flights never advertise a seat for the next day", () => {
+  const ended = { registration: "confirmed", collection: "matched", payment: "confirmed",
+    seat: "flight_ended", tableNumber: 345, seatNumber: 678 };
+  for (const [locale, phrase] of [
+    ["vi", "Lượt đấu này đã kết thúc"], ["en", "This flight has ended"],
+    ["zh-CN", "本场比赛已结束"], ["ja", "このフライトは終了しました"],
+    ["ko", "이번 플라이트는 종료되었습니다"], ["th", "การแข่งขันรอบนี้สิ้นสุดแล้ว"],
+  ] as const) {
+    const reply = ticketText(locale, ended);
+    if (!reply.includes(phrase) || /345|678/.test(reply)) throw Error(locale);
+    if (ticketText(locale, ended, true).includes(phrase)) throw Error("refund query");
+    const paid = { ...ended, refund: "paid", collection: "refunded", payment: "refunded" };
+    if (ticketText(locale, paid) !== ticketText(locale, { ...paid, seat: "review" })) {
+      throw Error("refund receipt lost");
+    }
+  }
+});
