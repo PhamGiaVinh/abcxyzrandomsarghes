@@ -2641,7 +2641,7 @@ export function useStandaloneHandInput(tournamentId: string) {
         markSync("error");
         return false;
       } else {
-        if (!isConfirmedActionWrite(data)) return blockForAuthoritativeReload();
+        if (!isConfirmedActionWrite(data, metadata?.voiceEventId)) return blockForAuthoritativeReload();
         metadata?.onRuntime?.(dataRecord?.voice_runtime);
         if ((data as any)?.validation?.code) {
           toast.warning(

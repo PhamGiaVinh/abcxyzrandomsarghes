@@ -167,7 +167,16 @@ describe("tracker async guards", () => {
   });
 
   it("accepts only the existing Edge success envelope and rejects malformed responses", () => {
-    expect(isConfirmedActionWrite({ status: "success", data: null })).toBe(true);
+    const success = { status: "success" };
+    expect(isConfirmedActionWrite({ ...success, data: success })).toBe(true);
+    for (const data of [null, {}, {status:"error"}, {...success,error:"stale_state_version"}, {...success,ok:false}]) {
+      expect(isConfirmedActionWrite({ ...success, data })).toBe(false);
+    }
+    const voice = {...success, data: {...success, voice_event_id:"event-1", action_id:"action-1", source:"voice"}};
+    expect(isConfirmedActionWrite(voice, "event-1")).toBe(true);
+    expect(isConfirmedActionWrite(voice, "event-2")).toBe(false);
+    expect(isConfirmedActionWrite(voice)).toBe(false);
+    expect(isConfirmedActionWrite({...success,data:success}, "event-1")).toBe(false);
     expect(isConfirmedActionWrite({ status: "success" })).toBe(false);
     expect(isConfirmedActionWrite({ ok: true })).toBe(false);
     expect(isConfirmedActionWrite("success")).toBe(false);

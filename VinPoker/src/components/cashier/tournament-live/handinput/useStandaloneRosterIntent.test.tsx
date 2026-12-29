@@ -483,6 +483,16 @@ describe("actual roster hook intent", () => {
    expect(h.result.current.actions).toEqual(actions);expect(h.result.current.players).toEqual(players);
   }finally{cleanup();vi.useRealTimers();}
  });
+ it("blocks the next turn when record_action has an empty receipt",async()=>{
+  const h=await prepareUndo(()=>null,false);
+  const previous=h.result.current.actions;
+  mock.invoke.mockResolvedValueOnce({data:{status:"success",data:null},error:null});
+  act(()=>h.result.current.handleDockAction("call"));
+  await waitFor(()=>expect(h.result.current.actionSyncBlocked).toBe(true));
+  expect(h.result.current.actions).toEqual(previous);
+  act(()=>h.result.current.handleDockAction("fold"));
+  expect(mock.invoke.mock.calls.filter(([,args])=>args.body.action==="record_action")).toHaveLength(1);
+ });
  it('does not dispatch Undo while a confirmed-action request is still in flight',async()=>{
   const h=await prepareUndo(body=>undoReceipt(body));
   let finish!:(value:unknown)=>void;const normal=mock.invoke.getMockImplementation()!;
