@@ -22,6 +22,8 @@ function harness(failedTable, deferred) {
   const context = {
     tournamentId: 'tour', seqRef: { current: 0 }, reading: { current: null }, setLoading() {},
     observeTrackerContextRead: operation => operation,
+    drawSubmitted: { current: false }, cashierReviewIds: { current: new Set() },
+    setDrawRegs() {}, setCancelTarget() {},
     setRows: rows => published.push(rows), setLastRefreshed() {}, setReadError() {},
     toast: { error: message => errors.push(message) }, useCallback: fn => fn,
     supabase: { from: table => {
@@ -47,6 +49,7 @@ for (const table of ['tournament_registrations', 'tournament_entries', 'seat_dra
 }
 test('complete reads retain canonical seating and receipt', async () => {
   const h = harness(); await h.load();
+  assert.equal(h.errors.length, 0);
   assert.equal(h.published[0][0].queueStatus, 'seated');
   assert.equal(h.published[0][0].entry_id, 'entry');
   assert.equal(h.published[0][0].receipt.receipt_code, 'ticket');
