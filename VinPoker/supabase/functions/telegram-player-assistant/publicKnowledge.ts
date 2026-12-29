@@ -188,7 +188,9 @@ export async function answerPublic(input: {
   }
   // Only the public parts may match approved articles. Never rank a mixed
   // request with the model, even when none of its public questions match.
-  const segments = input.text.split(/[?？\n]+/u).filter(part => part.trim());
+  // Keep decimals and dotted names intact. A CJK full stop needs no space.
+  const segments = input.text.split(/[?？!！。;；\r\n]+|\.(?=\s)/u)
+    .filter(part => part.trim());
   const publicParts = segments.filter((part) =>
     !isTicketQuestion(part) && !requestsKnowledgeChange(part) && !operatorAction(part)
   );

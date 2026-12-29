@@ -95,6 +95,18 @@ function harness(
   };
 }
 
+Deno.test("a partial public reply retains attribution and staff offer on retry", async () => {
+  const { jobs, send } = harness();
+  const message = { text: "Hours. Where is the shuttle!" };
+  const responses = await Promise.all([send(message), send(message)]);
+  const [job] = jobs.values();
+  if (responses.some(r => !r.ok) || jobs.size !== 1 || !job.needsStaff ||
+    !job.text.startsWith("Open at noon\n\n") || job.sources.length !== 1 ||
+    job.sources[0].id !== "info" || JSON.stringify(job).includes("shuttle")) {
+    throw Error("lost partial answer or retained original question");
+  }
+});
+
 Deno.test("private Telegram retries queue one attributable reply, never an API call", async () => {
   const { jobs, send } = harness();
   const responses = await Promise.all([send(), send()]);

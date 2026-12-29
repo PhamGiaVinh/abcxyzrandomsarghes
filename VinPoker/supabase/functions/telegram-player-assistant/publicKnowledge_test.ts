@@ -164,6 +164,44 @@ Deno.test("split exact FAQs in user order, deduplicate and refer only missing pa
   }
 });
 
+for (const [locale, ride, menu, separator, refund] of [
+  ["vi", "Giờ xe", "Thực đơn", ". ", "Hoàn tiền cho tôi"],
+  ["en", "Shuttle times", "Menu", "; ", "Refund my payment"],
+  ["zh-CN", "班车时间", "菜单", "。", "请退款"],
+  ["ja", "送迎時間", "メニュー", "！", "返金してください"],
+  ["ko", "셔틀 시간", "메뉴", ". ", "환불해 주세요"],
+  ["th", "เวลาเดินรถ", "เมนู", "! ", "ขอคืนเงิน"],
+] as const) {
+  Deno.test("sentence boundaries retain public answers and flag unresolved work " + locale, async () => {
+    const articles: Article[] = [
+      { ...schedule, locale, id: "bus", topic: "transport", questions: [ride], answer: "15:00" },
+      { ...schedule, locale, id: "food", topic: "menu", questions: [menu], answer: "🍜" },
+    ];
+    let calls = 0;
+    const query = (tail: string) => answerPublic({
+      articles, locale, clubId: "alpha", now, text: ride + separator + tail,
+      select: () => { calls++; return Promise.resolve(null); },
+    });
+    const both = await query(menu);
+    check(!both.needsStaff && both.text === "15:00\n\n🍜");
+    for (const tail of [refund, "XYZ"]) {
+      const partial = await query(tail);
+      check(partial.needsStaff && partial.text.startsWith("15:00\n\n"));
+      check(partial.sources.length === 1 && partial.sources[0].id === "bus");
+    }
+    check(calls === 0);
+  });
+}
+
+Deno.test("preserve dotted names and decimals within a multi-question turn", async () => {
+  const ride: Article = {
+    ...schedule, id: "ride", topic: "transport",
+    questions: ["Xe 1.5 tấn tại TP.HCM"], answer: "15:00",
+  };
+  const result = await ask("Xe 1.5 tấn tại TP.HCM. Lịch giải hôm nay", [schedule, ride]);
+  check(!result.needsStaff && result.sources.map(s => s.id).join() === "ride,day1");
+});
+
 Deno.test("long multi-intent response keeps only intact articles and offers staff", async () => {
   const first = { ...schedule, answer: "x".repeat(3000) };
   const second = {
