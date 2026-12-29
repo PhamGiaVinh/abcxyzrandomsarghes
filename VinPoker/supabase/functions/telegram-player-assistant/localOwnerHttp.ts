@@ -149,6 +149,9 @@ if (Deno.args.includes("--bookings")) {
     digest.length > 4096 ||
     !digest.includes("Chiến dịch gửi riêng · 3 tin cho 2 tài khoản VinPoker") ||
     !digest.includes("Phản hồi trực tiếp trước 06:00 · 1/2 · 50%") ||
+    !digest.includes("Phản hồi trực tiếp trong 7 ngày · Theo ngày gửi") ||
+    !digest.includes(" · 0/1 · 0% · Đang theo dõi") ||
+    !digest.includes(" · 1/1 · 100% · Đủ 7 ngày") ||
     !digest.includes(
       "Hủy phòng và xe · Tồn đầu 1 · Mới 3 · Duyệt 2 · Từ chối 1 · Còn chờ 1",
     ) ||

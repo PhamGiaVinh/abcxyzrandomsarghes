@@ -198,7 +198,7 @@ export function createOwnerRuntime(
       ];
       const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
         encodeURIComponent(club) + "&date=" + job.day;
-      const report = ownerMessage(summary, details, link);
+      const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup));
       let message = null;
       if (enabled()) {
         try {
@@ -625,7 +625,45 @@ function clubLabel(name: unknown) {
 }
 
 // One delivery claim has exactly one Telegram receipt. Keep related metrics together.
-export function ownerMessage(summary: string[], details: string[], link: string) {
+function followupLines(day: string, cohorts: unknown): string[] {
+  if (cohorts === undefined) return []; // Historical snapshot.
+  const invalid = ["Phản hồi 7 ngày · Chưa xác minh"];
+  if (!Array.isArray(cohorts) || cohorts.length > 8) return invalid;
+  if (!cohorts.length) return [];
+  const lines = ["", "Phản hồi trực tiếp trong 7 ngày · Theo ngày gửi"];
+  let previous = day;
+  for (const row of cohorts) {
+    if (!row || typeof row.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.day)) {
+      return invalid;
+    }
+    const at = Date.parse(row.day);
+    const age = (Date.parse(day) - at) / 86400000;
+    if (
+      !(age >= 1 && age <= 8) || row.day >= previous ||
+      new Date(at).toISOString().slice(0, 10) !== row.day ||
+      !Number.isSafeInteger(row.accounts) || row.accounts < 1 ||
+      !Number.isSafeInteger(row.responded) || row.responded < 0 ||
+      row.responded > row.accounts || typeof row.complete !== "boolean"
+    ) return invalid;
+    const percent = (row.responded / row.accounts).toLocaleString("vi-VN", {
+      style: "percent",
+      maximumFractionDigits: 1,
+    });
+    lines.push(
+      row.day + " · " + row.responded + "/" + row.accounts + " · " + percent +
+        (row.complete ? " · Đủ 7 ngày" : " · Đang theo dõi"),
+    );
+    previous = row.day;
+  }
+  return lines;
+}
+
+export function ownerMessage(summary: string[], details: string[], link: string, followup: string[] = []) {
+  // Omit the whole optional history before sacrificing today's metrics.
+  if (followup.length) {
+    const extended = [...summary, ...details, ...followup, link].join("\n");
+    if (extended.length <= 4096) return extended;
+  }
   const full = [...summary, ...details, link].join("\n");
   if (full.length <= 4096) return full;
   const compact = [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n");

@@ -2407,3 +2407,30 @@ Evidence under D:/wt/vp-ai-deno-cache/ with synthetic records only.
 - Stopped cluster compression checks recorded 16 matching SHA-256 index
   pairs in vp-ntfs-193052bb8ec34adb8a6060a9929fc310. Check free space before
   heavy runs. No full production build, device UAT, DB apply or real sends.
+
+### VP-AI-07 | Owner Telegram followup | parent ccff4d025
+
+Pending 151 after 143 and 150. The private owner claim joins the delivery
+attempt to its exact club, bot, business day and revision. It passes only
+send day, maturity and two account counts per cohort. No attempt arrays.
+The runtime keeps overlapping send days separate, reports invalid history
+as unverified, and drops optional history first at Telegram's 4096 limit.
+The full history stays on the linked web report. Earlier snapshots without
+the new field remain readable. Rollback sequence in 151. CRITICAL, no apply.
+
+Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ using
+node tests/assistant/run-local.mjs, synthetic PG17 and intercepted sends.
+- --campaign vp-ai-00-gIsa4j failed before 151. vp-ai-00-71PAV6 passed
+  after 151. Changed a synthetic response after sealing and verified the
+  original count, no attempt disclosure, grants and no correction resend.
+- ownerRuntime_test.ts initially missed the prior send day. Deno test
+  --allow-env --cached-only --frozen passed 33/33, including 129/320 and
+  131/320 as separate days, malformed inputs and 4096 character fallback.
+- --booking-owner-http vp-ai-00-Os91SO passed local PostgREST to Deno
+  with synthetic revision 4, same-day rate, incomplete and mature groups,
+  restart, one stored owner receipt and no real Telegram traffic.
+- --migration-chain vp-ai-00-CmT89e passed 148 selected scripts using
+  the existing substitutions and inert cron catalog. Empty cohort arrays
+  matched in both the snapshot and claim. No production or native cron UAT.
+- Stopped fixture compression preserved six SHA-256 index pairs under
+  D:/wt/vp-ai-deno-cache/vp-ntfs-d74df99b55e8485887427d817afd7133.

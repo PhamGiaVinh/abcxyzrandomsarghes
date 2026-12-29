@@ -23,6 +23,8 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/pending-migrations/20270129000088_assistant_private_campaign_digest.sql
 \i tests/assistant/management-setup.pg17.sql
+\i supabase/pending-migrations/20270129000150_assistant_private_followup.sql
+\i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -271,6 +273,9 @@ BEGIN
  VALUES(post,'telegram','sent',lo+interval '30 minutes','TEST-GROUP-1');
  UPDATE public.assistant_private_recipients SET finished_at=lo WHERE attempt=token;
  UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 hour' WHERE attempt=token;
+ -- Yesterday's private message receives a reply in today's window.
+ UPDATE public.assistant_private_recipients SET finished_at=lo-interval '1 hour' WHERE attempt=second_token;
+ UPDATE public.assistant_private_responses SET recorded_at=lo+interval '1 hour' WHERE attempt=second_token;
  INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,started_at)
  VALUES(call_id,a,'concierge','local-test',report_day,350,lo),
  (gen_random_uuid(),a,'concierge','local-test',report_day-1,999,lo-interval '1 second'),
@@ -314,9 +319,18 @@ BEGIN
  OR (original->>'endExclusive')::timestamptz IS DISTINCT FROM lo+interval '24 hours'
  THEN RAISE EXCEPTION 'scheduled cohort mismatch'; END IF;
  RESET ROLE;
+ IF has_function_privilege('service_role','public.assistant_claim_before_followup(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'claim privilege'; END IF;
+ -- Simulate a late change after sealing. Dispatch must read the original revision.
+ UPDATE public.assistant_private_responses SET recorded_at=lo+interval '8 days' WHERE attempt=second_token;
  SET LOCAL ROLE service_role;
  IF NOT public.assistant_owner_subscribe(a,222,81,true,701) THEN RAISE EXCEPTION 'owner subscription'; END IF;
  job:=public.assistant_owner_claim(a,222);
+ IF job->'privateFollowup' IS DISTINCT FROM jsonb_build_array(jsonb_build_object(
+   'day',report_day-1,'complete',false,'accounts',1,'responded',1))
+ OR job::text LIKE '%'||second_token::text||'%'
+ THEN RAISE EXCEPTION 'missing or unredacted frozen private followup'; END IF;
  IF (job @> jsonb_build_object('club',a,'day',report_day,'revision',1,'chat',81,'bot',222,
     'seatCheck',jsonb_build_object('botPaid',0,'waiting',0,'seated',0),
     'orders',1,'players',1,'botOrders',1,'paidOrders',0,'foodCreated',1,'foodPaid',1,'foodShipped',1,

@@ -32,6 +32,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
 \i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
 \i supabase/pending-migrations/20270129000143_assistant_effort_coverage.sql
+\i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -190,7 +191,13 @@ BEGIN
    FROM public.assistant_registration_quotes WHERE id=quote_id;
  END LOOP;
  INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
- VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,'privateCampaigns',jsonb_build_object(
+ VALUES(a,snap.business_day,4,snap.report||jsonb_build_object('revision',4,
+ 'privateFollowup',jsonb_build_array(
+   jsonb_build_object('day',snap.business_day-1,'complete',false,'accepted',orders[4:4],
+     'accounts',orders[4:4],'responded','[]'::jsonb),
+   jsonb_build_object('day',snap.business_day-7,'complete',true,'accepted',orders[5:5],
+     'accounts',orders[5:5],'responded',orders[5:5])),
+ 'privateCampaigns',jsonb_build_object(
  'accepted',orders[1:3],'accounts',orders[1:2],'responded',orders[2:2]))) RETURNING report INTO v;
  IF v#>'{sources,opened}' IS DISTINCT FROM '[]'::jsonb OR v->'staffRequestRoots' IS DISTINCT FROM '{}'::jsonb
  OR public.assistant_queue_counts(v)->>'staffRequests' IS DISTINCT FROM '0'

@@ -405,6 +405,8 @@ Deno.test("owner text preserves the complete link and summary at the Telegram li
   const available = 4096 - [...summary, "", link].join("\n").length;
   const full = ownerMessage(summary, ["a".repeat(available)], link);
   const short = ownerMessage(summary, ["a".repeat(available + 1)], link);
+  const withHistory = ownerMessage(summary, ["a".repeat(available)], link, ["7 ngày"]);
+  if (withHistory !== full) throw Error("history displaced daily metrics");
   if (full.length !== 4096 || !full.endsWith(link) ||
     short !== [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n")) {
     throw Error("digest split or truncated");
@@ -645,5 +647,36 @@ Deno.test("morning complaint count requires consistent waiting and assigned subs
     await runtime.dispatch();
     const expected = pending === 1 ? "Khiếu nại còn mở lúc 06:00 · 1 · Chờ nhận 1 · Chưa phân loại 1" : "Chưa đủ dữ liệu phân loại phiếu còn mở";
     if (!sends[0]?.includes(expected)) throw Error("complaints");
+  }
+});
+
+Deno.test("owner shows direct replies by send day without merging overlapping accounts", async () => {
+  const recent = { day: "2026-11-30", accounts: 320, responded: 129, complete: false };
+  const mature = { day: "2026-11-24", accounts: 320, responded: 131, complete: true };
+  const { runtime, enable, sends } = fixture("ok", {
+    privateCampaigns: { accepted: 400, accounts: 320, responded: 128 },
+    privateFollowup: [recent, mature],
+  });
+  enable();
+  if (await runtime.dispatch() !== "accepted" || sends.length !== 1) throw Error("dispatch");
+  for (const expected of [
+    "Phản hồi trực tiếp trước 06:00 · 128/320 · 40%",
+    "2026-11-30 · 129/320 · 40,3% · Đang theo dõi",
+    "2026-11-24 · 131/320 · 40,9% · Đủ 7 ngày",
+  ]) {
+    if (!sends[0].includes(expected)) throw Error(expected);
+  }
+  for (const invalid of [
+    [recent, recent], [mature, recent], [null], [7], "unknown",
+    [{ ...recent, responded: 321 }], [{ ...recent, complete: "false" }],
+    [{ ...recent, day: "2026-12-01" }], [{ ...recent, day: "2026-11-22" }],
+    [{ ...recent, day: "2026-11-31" }], [{ ...recent, accounts: 0, responded: 0 }],
+    [{ ...recent, day: "2026-11-30\nTEST" }],
+  ]) {
+    const bad = fixture("ok", { privateFollowup: invalid });
+    bad.enable();
+    if (await bad.runtime.dispatch() !== "accepted" ||
+        !bad.sends[0].includes("Phản hồi 7 ngày · Chưa xác minh") ||
+        bad.sends[0].includes("129/320")) throw Error("invalid followup");
   }
 });

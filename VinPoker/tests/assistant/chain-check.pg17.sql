@@ -73,6 +73,8 @@ BEGIN
  SET LOCAL ROLE service_role;
  job_data:=public.assistant_owner_claim(a,222);
  IF job_data IS NULL OR job_data->>'day' IS DISTINCT FROM due::text OR job_data#>>'{seatCheck,waiting}' IS DISTINCT FROM '0'
+ OR snap->'privateFollowup' IS DISTINCT FROM '[]'::jsonb
+ OR job_data->'privateFollowup' IS DISTINCT FROM '[]'::jsonb
  OR job_data->'foodWork' IS DISTINCT FROM '{"open":0,"paidOpen":0}'::jsonb
  OR job_data#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0' OR public.assistant_owner_claim(a,222) IS NOT NULL
  THEN RAISE EXCEPTION 'unexpected delivery %',job_data; END IF;
