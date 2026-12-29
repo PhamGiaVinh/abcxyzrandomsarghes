@@ -150,3 +150,76 @@ it("rechecks the snapshot at export click and never exports the live figure", as
   view.unmount();
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:report");
 });
+
+const closedAt="2026-10-29T09:28:00.123456Z";
+const closedTour={...tour,buyState:"closed",registrationClosedAt:closedAt};
+const finalRecord={status:"final",canExport:true,capturedAt:closedAt,snapshot:{...closedTour,provisional:false}};
+async function exportFixture(){
+  mock.live.mockResolvedValue({...payload(),tours:[closedTour]});
+  mock.final.mockResolvedValue(finalRecord);
+  const create=vi.fn(()=>"blob:one");
+  Object.defineProperty(URL,"createObjectURL",{configurable:true,value:create});
+  Object.defineProperty(URL,"revokeObjectURL",{configurable:true,value:vi.fn()});
+  const click=vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(()=>{});
+  const view=render(<TourRevenuePanel clubId="club-a"/>);
+  const button=await screen.findByRole("button",{name:"Xuất báo cáo rake đã chốt"});
+  await waitFor(()=>expect(button).toBeEnabled());
+  return {view,button,create,click};
+}
+
+it("discards an export if the selected tournament disappears before the download",async()=>{
+  const {button,create,click}=await exportFixture();
+  let done!:(v:unknown)=>void;
+  mock.final.mockReturnValueOnce(new Promise(resolve=>{done=resolve}));
+  fireEvent.click(button);
+  mock.live.mockResolvedValue({...payload(),tours:[{...tour,tournamentId:"tour-b",name:"Flight B"}]});
+  await act(async()=>{mock.notify[1]()});
+  expect(screen.getByRole("combobox")).toBeEnabled();
+  await act(async()=>done(finalRecord));
+  expect(create).not.toHaveBeenCalled();
+  expect(click).not.toHaveBeenCalled();
+});
+
+it("rejects another close of the same tournament even within the same millisecond",async()=>{
+  const {button,click}=await exportFixture();
+  mock.final.mockResolvedValueOnce({...finalRecord,snapshot:{...finalRecord.snapshot,registrationClosedAt:"2026-10-29T09:28:00.123457Z"}});
+  fireEvent.click(button);
+  await waitFor(()=>expect(screen.getByRole("alert")).toHaveTextContent("Chưa xuất được"));
+  expect(click).not.toHaveBeenCalled();
+});
+it("revokes a prepared download as soon as the same tour reopens",async()=>{
+  const {button}=await exportFixture();
+  fireEvent.click(button);
+  await screen.findByRole("link",{name:/Tải lại/});
+  mock.live.mockResolvedValue(payload());
+  await act(async()=>{mock.notify[1]()});
+  expect(screen.queryByRole("link",{name:/Tải lại/})).toBeNull();
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:one");
+});
+
+it("coalesces live registration and tournament changes during a pending read",async()=>{
+  let done!:(v:unknown)=>void;
+  mock.live.mockReturnValueOnce(new Promise(resolve=>{done=resolve}));
+  mock.live.mockResolvedValue(payload("club-a",120000));
+  render(<TourRevenuePanel clubId="club-a"/>);
+  act(()=>{mock.notify[0]();mock.notify[0]();mock.notify[1]()});
+  expect(mock.live).toHaveBeenCalledTimes(1);
+  await act(async()=>done(payload()));
+  expect(mock.live).toHaveBeenCalledTimes(2);
+  expect(screen.getByText("120.000 đ")).toBeVisible();
+});
+
+it("blocks a second capture for the same marker until it is reviewed",async()=>{
+  const {button,click}=await exportFixture();
+  mock.final.mockResolvedValueOnce({...finalRecord,capturedAt:"2026-10-29T09:29:00Z"});
+  fireEvent.click(button);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Chưa xuất được");
+  expect(click).not.toHaveBeenCalled();
+});
+it("does not enable export for an earlier close that arrives on the first read",async()=>{
+  mock.live.mockResolvedValue({...payload(),tours:[closedTour]});
+  mock.final.mockResolvedValue({...finalRecord,snapshot:{...finalRecord.snapshot,registrationClosedAt:"2026-10-29T09:27:00Z"}});
+  render(<TourRevenuePanel clubId="club-a"/>);
+  await screen.findByText(/Chưa tải được báo cáo chốt/);
+  expect(screen.getByRole("button",{name:"Xuất báo cáo rake đã chốt"})).toBeDisabled();
+});
