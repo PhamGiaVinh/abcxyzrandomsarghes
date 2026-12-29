@@ -1,4 +1,6 @@
-import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
+import { useTranslation } from "react-i18next";
+import { useFnbVenue } from "@/hooks/useFnbVenue";
+import { FnbVenuePicker } from "@/components/fnb/FnbVenuePicker";
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,15 +11,12 @@ import { formatVND } from "@/lib/format";
 import { mapFnbError } from "@/lib/fnbErrors";
 import { fnbOrderMutationOutcome, type FnbOrderMutationRpc } from "@/lib/fnbMutationOutcome";
 import { useAuth } from "@/hooks/useAuth";
-import { useFnbClubs } from "@/hooks/useFnbClubs";
 import { FnbClubReadError } from "@/components/fnb/FnbClubReadError";
 import { useFnbLinkTargets } from "@/hooks/useFnbLinkTargets";
 import { useFnbServeQueue, type FnbServeOrder } from "@/hooks/useFnbServe";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Wallet, Bell } from "lucide-react";
 
 /**
@@ -32,11 +31,9 @@ export default function FnbServe() {
 }
 
 function FnbServeInner() {
-  const { loading: authLoading, isFnbServer, isFnbCashier, isClubOwner, isAdmin, isFnb } = useAuth();
-  const { clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
-  const [clubId, setClubId] = useState("");
-  const access = useOperationalCapabilities();
-  const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
+  const { t } = useTranslation();
+  const { user, loading: authLoading } = useAuth();
+  const { clubs, activeClub, setClubId, invalid, access, error: clubError, reload: reloadClubs } = useFnbVenue("serve");
   const qc = useQueryClient();
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -44,7 +41,7 @@ function FnbServeInner() {
   const isOperator = access.allows("fnb");
 
   if (clubError) return <FnbClubReadError message={clubError} onRetry={reloadClubs} />;
-  if (access.error) return <FnbClubReadError message="Chưa xác minh được quyền F&B. Vui lòng tải lại trang." onRetry={() => window.location.reload()} />;
+  if (access.error) return <FnbClubReadError message={t("fnbVenue.error")} onRetry={() => window.location.reload()} />;
   if (authLoading || access.loading || clubs === null) {
     return <div className="container mx-auto max-w-2xl px-4 py-6 space-y-3"><Skeleton className="h-8 w-48" /><Skeleton className="h-64 w-full" /></div>;
   }
@@ -56,6 +53,11 @@ function FnbServeInner() {
   }
 
 
+  if (!activeClub) return <div className="container mx-auto max-w-xl space-y-3 px-4 py-6">
+    <h1 className="text-lg font-semibold">F&amp;B · {t("fnbVenue.serve")}</h1>
+    <FnbVenuePicker clubs={clubs} setClubId={setClubId} invalid={invalid} />
+  </div>;
+
   return (
     <div className="container mx-auto max-w-2xl px-4 py-6 space-y-4">
       <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
@@ -63,17 +65,7 @@ function FnbServeInner() {
           <h1 className="text-lg font-semibold flex items-center gap-2"><Bell className="w-5 h-5 text-primary" /> F&amp;B · Phục vụ</h1>
           <p className="text-xs text-muted-foreground">Đơn khách gọi qua QR, trả tiền mặt — đến bàn thu tiền rồi bấm “Đã thu”.</p>
         </div>
-        {clubs.length > 1 && (
-          <div className="w-full max-w-xs">
-            <Label className="mb-1 block text-xs text-muted-foreground">Câu lạc bộ</Label>
-            <Select value={activeClub} onValueChange={setClubId}>
-              <SelectTrigger className="bg-card border-border text-foreground"><SelectValue /></SelectTrigger>
-              <SelectContent className="bg-card border-border text-foreground">
-                {clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name ?? c.id}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+        <FnbVenuePicker clubs={clubs} activeClub={activeClub} setClubId={setClubId} />
       </div>
 
       {!canServe && (
@@ -82,7 +74,7 @@ function FnbServeInner() {
         </div>
       )}
 
-      <ServeQueue clubId={activeClub} canServe={canServe} busyId={busyId} onPay={async (o) => {
+      <ServeQueue key={JSON.stringify([user?.id, activeClub])} clubId={activeClub} canServe={canServe} busyId={busyId} onPay={async (o) => {
         setBusyId(o.id);
         try {
           const { data, error } = await (supabase.rpc as unknown as FnbOrderMutationRpc)("fnb_mark_paid", { p_order_id: o.id });

@@ -3433,6 +3433,24 @@
       "high": "High"
     }
   },
+  "fnbVenue": {
+    "club": "Club",
+    "choose": "Select a club",
+    "unavailable": "This club is unavailable. Select another club.",
+    "error": "Could not verify F&B access. Reload the page.",
+    "empty": "You have no F&B assignments.",
+    "area": "Choose a work area.",
+    "counter": "Counter",
+    "counterHint": "Create orders, take payment and reconcile shifts",
+    "serve": "Table service",
+    "serveHint": "View QR orders and collect cash at the table",
+    "kitchen": "Kitchen",
+    "kitchenHint": "Prepare paid orders",
+    "admin": "Management",
+    "adminHint": "Menu, stock, staff and table QR codes",
+    "demo": "Demo",
+    "demoHint": "Explore with sample data"
+  },
   "marketing": {
     "channelOff": "Not enabled",
     "utmSource": "UTM source",

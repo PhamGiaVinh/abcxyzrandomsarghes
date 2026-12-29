@@ -3046,6 +3046,24 @@
       "high": "高"
     }
   },
+  "fnbVenue": {
+    "club": "俱乐部",
+    "choose": "选择俱乐部",
+    "unavailable": "所选俱乐部不可用，请重新选择。",
+    "error": "无法验证餐饮权限，请刷新页面。",
+    "empty": "尚未分配餐饮工作。",
+    "area": "请选择工作区域。",
+    "counter": "收银台",
+    "counterHint": "下单、收款和交班对账",
+    "serve": "桌边服务",
+    "serveHint": "查看扫码订单并到桌收款",
+    "kitchen": "厨房",
+    "kitchenHint": "准备已付款订单",
+    "admin": "管理",
+    "adminHint": "菜单、库存、员工及桌台二维码",
+    "demo": "演示",
+    "demoHint": "使用示例数据体验"
+  },
   "marketing": {
     "channelOff": "未启用",
     "utmSource": "UTM 来源",

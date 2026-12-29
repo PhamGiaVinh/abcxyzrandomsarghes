@@ -3042,6 +3042,24 @@
       "high": "높음"
     }
   },
+  "fnbVenue": {
+    "club": "클럽",
+    "choose": "클럽 선택",
+    "unavailable": "이 클럽은 이용할 수 없습니다. 다시 선택하세요.",
+    "error": "F&B 권한을 확인할 수 없습니다. 새로고침하세요.",
+    "empty": "배정된 F&B 클럽이 없습니다.",
+    "area": "작업 영역을 선택하세요.",
+    "counter": "계산대",
+    "counterHint": "주문 접수, 결제 및 교대 정산",
+    "serve": "테이블 서비스",
+    "serveHint": "QR 주문 확인 및 테이블 수금",
+    "kitchen": "주방",
+    "kitchenHint": "결제 완료된 주문 준비",
+    "admin": "관리",
+    "adminHint": "메뉴, 재고, 직원 및 테이블 QR",
+    "demo": "데모",
+    "demoHint": "예시 데이터로 둘러보기"
+  },
   "marketing": {
     "channelOff": "비활성",
     "utmSource": "UTM 소스",
