@@ -48,6 +48,13 @@
   },
   "staffNav": {"home":"หน้าแรก","attendance":"ลงเวลา","salary":"เงินเดือน","account":"บัญชี"},
   "dealer": {
+    "duty": {
+      "table": "เวลาที่โต๊ะ",
+      "rest": "กำลังพัก",
+      "meal": "พักรับประทานอาหาร",
+      "elapsed": "เวลาที่ผ่านไป",
+      "minutes": "{{count}} นาที"
+    },
     "shiftRequest": {
       "modeShift": "เลือกกะ",
       "modeAvailable": "ว่างทุกกะ",

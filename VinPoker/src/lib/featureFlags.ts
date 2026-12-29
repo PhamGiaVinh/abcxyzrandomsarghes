@@ -74,6 +74,7 @@ export const FEATURES = {
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
   bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
   chatInboxSummary: false, // Pending 4841 and owner approval
+  dealerDutyTime: false, // Requires verified dealer arrival reader and migration 4847.
   dealerDispatchNotices: false, // Requires workChat and approved migration 4845.
   workChat: false, // Pending 4835
   clubTasks: false, // Pending 4834 and owner approval

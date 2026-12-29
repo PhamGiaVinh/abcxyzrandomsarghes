@@ -47,6 +47,13 @@
   },
   "staffNav": {"home":"Home","attendance":"Attendance","salary":"Pay","account":"Account"},
   "dealer": {
+    "duty": {
+      "table": "Time at table",
+      "rest": "On break",
+      "meal": "Meal break",
+      "elapsed": "Elapsed",
+      "minutes": "{{count}} min"
+    },
     "shiftRequest": {
       "modeShift": "Specific shift",
       "modeAvailable": "Any shift",

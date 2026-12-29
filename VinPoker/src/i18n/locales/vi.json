@@ -47,6 +47,13 @@
   },
   "staffNav": {"home":"Trang chủ","attendance":"Chấm công","salary":"Lương","account":"Tài khoản"},
   "dealer": {
+    "duty": {
+      "table": "Thời gian tại bàn",
+      "rest": "Đang nghỉ",
+      "meal": "Nghỉ ăn",
+      "elapsed": "Thời lượng",
+      "minutes": "{{count}} phút"
+    },
     "shiftRequest": {
       "modeShift": "Ca cụ thể",
       "modeAvailable": "Rảnh mọi ca",
