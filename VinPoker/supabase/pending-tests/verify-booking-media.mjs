@@ -20,7 +20,9 @@ export function verifyBatch(rows, read) {
     check(Number.isSafeInteger(bytes) && bytes > 0 && bytes <= maxBytes);
     check(typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256));
     for (const file of [oldFile, newFile]) {
-      check(typeof file === "string" && uuid.test(file.slice(0, -4)) && /[.](png|jpg)$/.test(file));
+      check(typeof file === "string" && /[.](png|jpg)$/.test(file));
+      const stem = file.slice(0, -4);
+      check(uuid.test(stem) || (file === oldFile && /^[1-9][0-9]{12}$/.test(stem)));
     }
     check(oldFile.slice(-4) === newFile.slice(-4));
     for (const key of [message, sender + "/" + chat + "/" + oldFile, sender + "/" + chat + "/" + newFile]) {

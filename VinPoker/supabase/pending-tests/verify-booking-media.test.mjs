@@ -73,3 +73,11 @@ test("offline command reads actual exports, logs counts only and fails closed on
   assert.equal(complete.stderr,"");
   assert.deepEqual(JSON.parse(complete.stdout),{verified:1,bytes:bytes.length});
 });
+
+test("supports timestamp names only on the historical public side", () => {
+  const oldFile = "1770000000000.png";
+  assert.equal(verifyBatch([{...row,oldFile}],valid).verified,1);
+  for (const bad of ["0.png","0000000000000.png","1770000000000.svg","1770000000000.png/extra"])
+    assert.throws(() => verifyBatch([{...row,oldFile:bad}],valid));
+  assert.throws(() => verifyBatch([{...row,newFile:oldFile}],valid));
+});

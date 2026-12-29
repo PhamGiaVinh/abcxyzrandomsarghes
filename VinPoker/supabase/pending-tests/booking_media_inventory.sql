@@ -29,7 +29,8 @@ WITH config AS (
   WHEN m.copies>1 THEN 'shared_reference'
   WHEN NOT starts_with(m.path,m.sender_id::text||
     CASE WHEN m.bucket='chat-uploads' THEN '/' ELSE '/booking/' END||m.chat_id::text||'/')
-    OR m.path !~ '^[0-9a-f-]+/(booking/)?[0-9a-f-]+/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[.](jpg|png)$'
+    OR (m.path !~ '^[0-9a-f-]+/(booking/)?[0-9a-f-]+/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[.](jpg|png)$'
+        AND NOT (m.bucket='chat-uploads' AND m.path ~ '^[0-9a-f-]+/[0-9a-f-]+/[1-9][0-9]{12}[.](jpg|png)$'))
     THEN 'unverified_path'
   WHEN o.name IS NULL THEN 'missing_object'
   WHEN o.owner_id IS DISTINCT FROM m.sender_id::text THEN 'unverified_owner'

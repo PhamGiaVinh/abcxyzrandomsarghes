@@ -110,5 +110,12 @@ INSERT INTO storage.objects(bucket_id,name,owner_id)
 INSERT INTO chat_messages(chat_id,sender_id,kind,content)
  SELECT u(51),u(61),'image','https://fixture.invalid/storage/v1/object/public/chat-uploads/'||
  u(61)::text||'/'||u(51)::text||'/'||u(i)::text||'.jpg' FROM unnest(ARRAY[81,82,83,84,84]) i;
+-- First public writer used Date.now(). It was never valid in the private bucket.
+INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES
+ ('chat-uploads',u(61)::text||'/'||u(51)::text||'/1770000000000.png',u(61)::text),
+ ('chat-private-v1',u(61)::text||'/booking/'||u(51)::text||'/1770000000000.png',u(61)::text);
+INSERT INTO chat_messages(chat_id,sender_id,kind,content) VALUES
+ (u(51),u(61),'image','https://fixture.invalid/storage/v1/object/public/chat-uploads/'||u(61)::text||'/'||u(51)::text||'/1770000000000.png'),
+ (u(51),u(61),'image','private-chat:v1:'||u(61)::text||'/booking/'||u(51)::text||'/1770000000000.png');
 SET vbacker.booking_media_origin='https://fixture.invalid';
 \ir booking_media_inventory.sql
