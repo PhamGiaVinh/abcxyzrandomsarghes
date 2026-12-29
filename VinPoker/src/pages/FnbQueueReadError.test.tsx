@@ -62,6 +62,10 @@ describe('F&B queues never treat a failed read as a confirmed empty queue',()=>{
   render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><FnbCounter/></QueryClientProvider></MemoryRouter>);
   fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
   expect(screen.getByText('FNB-12345678')).toBeVisible();
+  expect(screen.queryByText('FNB-SENT')).toBeNull();
+  expect(screen.queryByText(/FNB-INVALID/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Xem đơn đã bưng'}));
+  expect(screen.queryByText('FNB-12345678')).toBeNull();
   expect(screen.getByText('FNB-SENT')).toBeVisible();
   expect(screen.queryByText(/FNB-INVALID/)).toBeNull();
  });
@@ -72,7 +76,10 @@ it('opens the paid or shipped order receipt from the normal counter entry withou
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  render(<MemoryRouter><QueryClientProvider client={client}><FnbCounter/></QueryClientProvider></MemoryRouter>);
  fireEvent.mouseDown(screen.getByRole('tab',{name:'Đã thu'}),{button:0,ctrlKey:false});
- expect(h.orders).toHaveBeenCalledWith('20000000-0000-4000-8000-000000000001',['paid','shipped']);
+ expect(h.orders).toHaveBeenLastCalledWith('20000000-0000-4000-8000-000000000001',['paid']);
+ expect(screen.queryByRole('button',{name:'Hóa đơn'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Xem đơn đã bưng'}));
+ expect(h.orders).toHaveBeenLastCalledWith('20000000-0000-4000-8000-000000000001',['shipped']);
  fireEvent.click(screen.getByRole('button',{name:'Hóa đơn'}));
  expect(screen.getByRole('dialog')).toHaveTextContent('Phiếu 20000000-0000-4000-8000-000000000001 order-a');
  expect(screen.queryByRole('button',{name:/Huỷ \/ Hoàn|Huỷ toàn bộ đơn/})).toBeNull();
