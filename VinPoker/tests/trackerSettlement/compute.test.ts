@@ -133,6 +133,9 @@ describe("authoritative settlement computation", () => {
     ];
 
     const result = await computeAuthoritativeSettlement(input);
+    const ranked = input.players.map(p => p.player_id).sort();
+    expect(result.privateOutcome.handRanks.map(r => r.playerId).sort()).toEqual(ranked);
+    expect(result.publicOutcome.handRanks.map(r => r.playerId).sort()).toEqual(ranked);
     expect(result.publicOutcome.pots[1]).toMatchObject({
       kind: "side",
       allocations: [
