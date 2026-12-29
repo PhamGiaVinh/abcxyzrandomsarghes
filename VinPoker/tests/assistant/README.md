@@ -211,7 +211,20 @@ Production activation needs CRITICAL approval. No webhook is registered by
 this entry point.
 
 After owner account linking and daily schedule opt-in, send /daily_on in
-the dedicated private chat. Use /daily_off to stop. The internal worker
+the dedicated private chat. Use /daily_off to stop. Pending 20270130000017
+requires the seven-argument subscription RPC and matching Owner worker.
+Stop the internal bot during the change. Confirm PostgREST schema reload and
+the customer bot ID before starting it. The original five-argument RPC is
+no longer callable by service_role. If rolling back, stop the bot first,
+use the paired rollback and keep it stopped pending compatibility review.
+Existing subscriptions and receipts are retained.
+
+Commands must postdate the current binding. Opt-in must also follow schedule
+activation and reach PostgreSQL within two minutes. Telegram timestamps have
+second precision. If sent during the same second as linking or scheduling,
+a command may need to be sent again after the rejection notice. Allow up to
+five seconds of forward clock skew. Later opt-outs remain valid on the same
+binding unless superseded by a newer command. The internal worker
 polls at minutes 1,6,...,56 after the database schedule at 0,5,...,55.
 The server limits eligibility to the prior business day from 07:00 club
 time. A missed day needs manual review. Stop the process to disable sending.
@@ -3620,3 +3633,12 @@ Require a private chat type in addition to the expected recipient and positive m
 - D:/wt/vp-ai-deno-cache/vp-followup-150/private-receipt-20261229200832.log reproduced three failures. private-receipt-20261229200912.log passed 145 Deno checks across ownerRuntime, replyWorker, customerMain, ownerService and topicSwitch with cached dependencies and loopback only. Typecheck of all 11 TS files and Node syntax passed. Deno lint retained two prior findings verified at bd0e9daae, no-inner-declarations localJourneyHelp.ts line 118 and require-await customerMain_test.ts line 158.
 - PG17, PostgREST, synthetic users, Telegram intercepted. --http private-http-20261229200928.log local Temp/vp-ai-00-d5OfGE. Two untrusted FAQ acknowledgements persisted as unknown with no message ID or survey invitation. Replayed webhooks sent nothing. Normal private staff delivery still accepted.
 - --trip-http private-trip-20261229201008.log local Temp/vp-ai-00-3m0C5i. Owner revision 1 lost response remained unknown after restart, revision 2 accepted once with a private receipt. No Telegram service calls, UAT or production change.
+
+### VP-AI-07 · Owner consent and shutdown · 70005e453
+
+Evidence directory D:/wt/vp-ai-deno-cache/vp-followup-150. Pending migration 20270130000017 and rollback pinned in the release sequence. Internal bot must stay stopped during the contract change. No production apply or real messages.
+
+- Deno ownerRuntime and ownerService tests. consent-owner-20261229201259.log reproduced two failures. consent-owner-20261229201332.log passed 62 tests. Lint passed for three changed TypeScript files. Both release-order checks passed.
+- PG17 and PostgREST --owner-http consent-owner-http-20261229201527.log vp-ai-00-hoaFiW. Initial test used a floored timestamp minus 120 seconds, which exceeded the actual window by fractional seconds. The corrected test brackets the unchanged server limit at 119 and 121 seconds. Verified re-link, stale schedule, bot and chat scope, delayed unsubscribe, replay, grants, rollback and reapply.
+- --shutdown-http consent-shutdown-http-20261229201826.log vp-ai-00-dtBtXN. Windows console break drained both processes. After database restart opt-out remained and ambiguous replies could not replay.
+- --archived-owner-http consent-archive-20261229201904.log local Temp/vp-ai-00-2JpMoL. Pinned cashier-live-catalog-44958496021 with existing exclusions, 174 scripts and two additional inert scheduler activations. T489–T500, delivery, rollback through 012, compiled Owner fixture vp-build-served159 and Chromium at 390/820/1440 in local Temp/vp-owner-route-GVkKWI. Synthetic identities and intercepted Telegram. No live scheduler or UAT.
