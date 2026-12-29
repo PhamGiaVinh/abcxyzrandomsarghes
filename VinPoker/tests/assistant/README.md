@@ -3795,3 +3795,14 @@ VP-AI-07 lookup returned no live reference. Logs under D:/wt/vp-ai-deno-cache/vp
 - node --test tests/assistant/release-order.test.mjs passed 2 with 183 staged scripts. reminder-pg-20261229215924.log isolated PG17 archive and loopback reminder HTTP, synthetic cutoff cases and shutdown. Cluster D:/wt/vp-ai-deno-cache/vp-ai-00-2pf9bo. External Telegram mocked.
 - owner-ui.local.cjs --reminders Chromium mock RPC at 390, 820, 1440. Final captures C:/Users/Lenovo/AppData/Local/Temp/vp-owner-JehSyw. No deployed owner HTTP, physical devices, hosted database or UAT verification.
 - D:/wt/vp-ai-deno-cache/vp-ntfs-fcaa932d0f0947b8994d9deac21001ea contains matching SHA-256 checks for five stopped local clusters compressed in place.
+
+### VP-AI-07 · Interrupted reminder delivery · 073622ecca44412feca1f3bf408283d9d1d1f835
+
+Pending 20270130000027_assistant_reminder_recovery.sql after 026. Check catalog and index creation lock before any rollout. Revert 027 first. Restores the original claim RPC and leaves closed attempts intact. No flag changes.
+
+Each poll for the same club and bot closes up to 100 unlocked stale attempts. A claim older than the existing one-minute authorization window becomes suppressed. A send authorized over five minutes ago without a receipt becomes unknown. Five minutes is a proposed operational threshold. Do not resend. A late finish cannot overwrite unknown. Investigate a late Telegram response separately by receipt and attempt. The report records the reconciliation time. With the worker disabled, no poll runs and outstanding attempts stay pending until operator review or restart. Check pending receipts before restart as the same poll can take other eligible queued work.
+
+VP-AI-07 live lookup had no references. Additional tests outside the 500-case UAT count. Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150.
+- reminder-recovery-20261229220418.log reproduced the abandoned claim on 026. Isolated cluster C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-ejiwxX.
+- reminder-recovery-20261229220525.log passed --archived-reminder on PG17, PostgREST loopback and simulated Telegram. Cluster D:/wt/vp-ai-deno-cache/vp-ai-00-CyGp57. Verified wrong scope, fresh jobs, expired claim, missing send result, duplicate prevention and late finish. A second PG connection held a finish transaction while polling. The poll skipped the lock, then classified the interrupted attempt after writer rollback. Restored RPC definition and preserved unknown and accepted evidence.
+- Release-order tests 2 passed with 184 staged scripts. No hosted changes, external sends or owner UAT.
