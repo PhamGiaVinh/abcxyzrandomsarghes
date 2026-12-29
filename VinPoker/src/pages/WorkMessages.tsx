@@ -37,7 +37,7 @@ function Messages({member,portal}:{member:Member|null;portal:string}){
   return <main className="mx-auto max-w-md space-y-4 p-4 pb-24" key={JSON.stringify([user.id,sessionReadEpoch(session),member.clubId])}>
     <header><p className="text-sm text-muted-foreground">{member.clubName}</p>
       <h1 className="text-2xl font-semibold">{t('workChat.title')}</h1></header>
-    <WorkChat actor={user.id} club={member.clubId}/>
+    <WorkChat clubName={member.clubName} actor={user.id} club={member.clubId}/>
     {FEATURES.clubTasks&&<details className="rounded-xl border bg-card p-3">
       <summary className="cursor-pointer font-semibold">{t('clubTasks.title')}</summary>
       <TaskWorkspace club={member.clubId}/>

@@ -8,7 +8,7 @@ export function useThreadScreen(session: {access_token?: string} | null | undefi
   actor: string | undefined, space: "dm" | "group", id: string | undefined, ready: boolean) {
   const key = JSON.stringify([sessionReadEpoch(session), actor, space, id]);
   const [text, setText] = useState(() => session && drafts.get(session)?.get(key) || "");
-  const root = useRef<HTMLDivElement>(null);
+  const root = useThreadViewport(ready);
 
   useLayoutEffect(() => {
     if (!session || !actor || !id) return;
@@ -19,6 +19,11 @@ export function useThreadScreen(session: {access_token?: string} | null | undefi
     drafts.set(session, cache);
   }, [session, actor, id, key, text]);
 
+  return {root, text, setText};
+}
+
+export function useThreadViewport(ready: boolean) {
+  const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const screen = root.current;
     const viewport = window.visualViewport;
@@ -46,7 +51,7 @@ export function useThreadScreen(session: {access_token?: string} | null | undefi
       viewport.removeEventListener("scroll", resize);
     };
   }, [ready]);
-  return {root, text, setText};
+  return root;
 }
 
 export const threadFrame = "fixed inset-x-0 top-[var(--thread-top,0px)] h-[var(--thread-height,100dvh)] z-[45] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] flex flex-col overflow-hidden bg-card text-foreground dark:bg-[#130d0e] lg:static lg:mx-auto lg:h-[calc(100dvh-10rem)] lg:max-w-3xl lg:rounded-2xl lg:border";
