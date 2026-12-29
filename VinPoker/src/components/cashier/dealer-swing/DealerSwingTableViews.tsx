@@ -16,7 +16,7 @@ export function DealerSwingTableViews({
             <Table2 className="h-3.5 w-3.5" aria-hidden="true" />Bản đồ chiến trường
           </TabsTrigger>
           <TabsTrigger value="allocation" className="min-h-11 gap-1.5 px-2.5 text-xs sm:min-h-10">
-            <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />Bảng theo bàn
+            <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />Timeline theo bàn
           </TabsTrigger>
         </TabsList>
       </div>

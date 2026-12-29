@@ -13,6 +13,7 @@ import { staffSalarySource } from "@/lib/staffSalary/dataSource";
 import { useSalaryClubs } from "@/hooks/staffSalary/useStaffSalary";
 import { useAccountantCapabilities } from "@/hooks/accountant/useAccountantCapabilities";
 import { PendingDbNotice } from "@/components/accountant/PendingDbNotice";
+import DealerPtWageTab from "@/components/cashier/DealerPtWageTab";
 import DealerPayrollTab from "@/components/cashier/DealerPayrollTab";
 import { StaffDirectoryManager } from "@/components/accountant/StaffDirectoryManager";
 import { AccountantFnbTab } from "@/components/accountant/AccountantFnbTab";
@@ -41,7 +42,7 @@ export default function AccountantDashboard() {
   const [clubId, setClubId] = useState("");
   const [showStaffSettings, setShowStaffSettings] = useState(false);
   const [showFnbDetails, setShowFnbDetails] = useState(false);
-  const [salaryView, setSalaryView] = useState<"staff" | "dealer">("staff");
+  const [salaryView, setSalaryView] = useState<"staff" | "dealer" | "pt">("staff");
   const activeClub = clubId ? clubs.find((club) => club.id === clubId) : clubs[0];
   const activeClubId = activeClub?.id ?? null;
   const { caps } = useAccountantCapabilities(FEATURES.accountantWorkspace ? activeClubId : null);
@@ -137,11 +138,12 @@ export default function AccountantDashboard() {
                 ? <StaffDirectoryManager key={activeClub.id} clubId={activeClub.id} />
                 : <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />)}
             </details>
-            <div className="inline-flex rounded-lg border border-border bg-card p-0.5">
-              {(["staff", "dealer"] as const).map((v) => (
+            <div className="inline-flex flex-wrap rounded-lg border border-border bg-card p-0.5">
+              {(["staff", "dealer", "pt"] as const).filter(v => v !== "pt" || FEATURES.salaryTabV2).map((v) => (
                 <button
                   key={v}
                   type="button"
+                  aria-pressed={salaryView === v}
                   onClick={() => setSalaryView(v)}
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
@@ -149,7 +151,7 @@ export default function AccountantDashboard() {
                   )}
                 >
                   {v === "staff" ? <Wallet className="w-3.5 h-3.5" /> : <Table2 className="w-3.5 h-3.5" />}
-                  {v === "staff" ? "Nhân viên" : "Dealer"}
+                  {v === "staff" ? "Nhân viên" : v === "dealer" ? "Dealer FT" : "Dealer PT"}
                 </button>
               ))}
             </div>
@@ -160,7 +162,16 @@ export default function AccountantDashboard() {
               ) : (
                 <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
               )
-            ) : activeClub && dealerAvailable ? (
+            ) : activeClub && dealerAvailable && salaryView === "pt" && FEATURES.salaryTabV2 ? (
+              <DealerPtWageTab
+                key={JSON.stringify([user.id, activeClub.id, activeClub.role])}
+                clubIds={[activeClub.id]}
+                clubs={[{ id: activeClub.id, name: activeClub.name }]}
+                ownerClubIds={activeClub.role === "owner" ? [activeClub.id] : []}
+                readOnly={!hasOwnerAdmin}
+                finalizeStatements
+              />
+            ) : activeClub && dealerAvailable && salaryView === "dealer" ? (
               <DealerPayrollTab
                 clubIds={[activeClub.id]}
                 clubs={[{ id: activeClub.id, name: activeClub.name }]}

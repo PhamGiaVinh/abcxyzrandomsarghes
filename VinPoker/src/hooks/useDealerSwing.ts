@@ -939,20 +939,28 @@ export function useSpecialDates(clubIds: string[]) {
 export function useAuditLogs(clubIds: string[], limit = 20) {
   const [data, setData] = useState<any[] | null>(null);
 
+  const scope = JSON.stringify([clubIds, limit]);
+  const [loadedScope, setLoadedScope] = useState("");
   useEffect(() => {
-    if (!clubIds.length) { setData([]); return; }
+    if (!clubIds.length) return;
+    let active = true;
     (async () => {
-      const { data: d } = await supabase
+      const { data: rows } = await supabase
         .from("audit_logs")
-        .select("id, action, entity_type, payload, created_at")
+        .select<string>("id, action, created_at, dealer_name:payload->>dealer_name, table_name:payload->>table_name")
         .in("club_id", clubIds)
+        .in("action", ["assign", "mass_assign", "checkout_dealer", "table_closed", "telegram_failed", "tournament_break"])
         .order("created_at", { ascending: false })
-        .limit(limit);
-      setData(d ?? []);
+        .limit(limit)
+        .returns<Array<{ id: string; action: string; created_at: string; dealer_name: string | null; table_name: string | null }>>();
+      if (!active) return;
+      setData((rows ?? []).map(({dealer_name, table_name, ...log}) => ({...log, payload: {dealer_name, table_name}})));
+      setLoadedScope(scope);
     })();
-  }, [clubIds.join(","), limit]);
+    return () => { active = false; };
+  }, [scope]);
 
-  return data;
+  return !clubIds.length ? [] : loadedScope === scope ? data : null;
 }
 
 export function useAvailableTables(clubIds: string[]) {

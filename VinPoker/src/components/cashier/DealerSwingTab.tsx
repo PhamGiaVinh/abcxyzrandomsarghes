@@ -247,7 +247,7 @@ const DIAG_LABELS: Record<string, string> = {
   step5c_pre_assigned: "đã pre-assign bàn khác",
 };
 
-type SwingPanelProps = { clubIds: string[]; clubs: ClubRow[]; onOpenPayroll?: () => void };
+type SwingPanelProps = { clubIds: string[]; clubs: ClubRow[] };
 
 export default function SwingPanel(props: SwingPanelProps) {
   const { user, session } = useAuth();
@@ -255,7 +255,7 @@ export default function SwingPanel(props: SwingPanelProps) {
   return <SwingPanelSession key={JSON.stringify([user?.id ?? null, sessionReadEpoch(session), [...props.clubIds].sort()])} {...props} />;
 }
 
-function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
+function SwingPanelSession({ clubIds, clubs }: SwingPanelProps) {
   const { user, session, loading: authLoading, isClubAdmin, isAdmin, isClubOwner, isFloor } = useAuth();
   const [clubFilter, setClubFilter] = useState<string | null>(clubIds.length === 1 ? clubIds[0] : null);
   const activeClubId = clubFilter ?? (clubIds.length === 1 ? clubIds[0] : null);
@@ -2515,7 +2515,6 @@ function SwingPanelSession({ clubIds, clubs, onOpenPayroll }: SwingPanelProps) {
               onAutoSwing={autoSwingAll}
               onMassAssign={massAssign}
               onExportShift={exportShiftReport}
-              onExportPayroll={() => onOpenPayroll?.()}
               swingAllBusy={swingAllBusy}
               massAssignBusy={massAssignBusy}
               autoSwingEnabled={autoSwingEnabled}
@@ -4462,7 +4461,7 @@ function TableGrid({
    ============================================================== */
 function CommandCenter({
   auditLogs, onAutoSwing, onMassAssign,
-  onExportShift, onExportPayroll, swingAllBusy, massAssignBusy,
+  onExportShift, swingAllBusy, massAssignBusy,
   autoSwingEnabled, onToggleAutoSwing,
   onAutoSwingDisabled,
   clubFilter, clubs, onOpenSwingConfig,
@@ -4475,7 +4474,6 @@ function CommandCenter({
   onAutoSwing: () => void;
   onMassAssign: () => void;
   onExportShift: () => void;
-  onExportPayroll: () => void;
   swingAllBusy: boolean;
   massAssignBusy: boolean;
   autoSwingEnabled: boolean;
@@ -4597,7 +4595,6 @@ function CommandCenter({
               onOpenSwingConfig={onOpenSwingConfig}
               onOpenSpecialDates={onOpenSpecialDates}
               onExportShift={onExportShift}
-              onExportPayroll={onExportPayroll}
               onTestTelegram={testTelegram}
               onViewFullAuditLog={() => setFullLogOpen(true)}
             />
