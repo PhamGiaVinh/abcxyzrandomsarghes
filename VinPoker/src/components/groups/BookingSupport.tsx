@@ -45,11 +45,12 @@ async function request(name:Rpc,args:Record<string,unknown>={}){
   }finally{clearTimeout(timer)}
 }
 
-export function BookingSupport({actor}:{actor?:string}){
-  return <SupportInbox key={actor} actor={actor}/>;
+type SupportProps={actor?:string;onAccess?:(available:boolean)=>void;visible?:boolean};
+export function BookingSupport(props:SupportProps){
+  return <SupportInbox key={props.actor} {...props}/>;
 }
 
-function SupportInbox({actor}:{actor?:string}){
+function SupportInbox({actor,onAccess,visible=true}:SupportProps){
   const [attempt,reload]=useState(0);
   const {t}=useTranslation();
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
@@ -62,22 +63,23 @@ function SupportInbox({actor}:{actor?:string}){
       if(!active)return;
       const rows=clubs.parse(value);
       setList(rows);
+      onAccess?.(rows.length>0);
       if(rows.length===1)setClub(rows[0].id);
-    }).catch(()=>{if(active)setError(true)});
+    }).catch(()=>{if(active){setError(true);onAccess?.(false)}});
     return ()=>{active=false};
-  },[attempt]);
+  },[attempt,onAccess]);
   if(error)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('chatInbox.retry')}</Button></div>;
   if(!list.length)return null;
-  return <section className="mb-5 space-y-3 rounded-xl border bg-card p-3">
-    <h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>
+  return <section hidden={!visible} className="mb-5 space-y-3 rounded-xl border bg-card p-3">
+    {!onAccess&&<h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>}
     {list.length===1?<p className="text-sm font-semibold text-muted-foreground [overflow-wrap:anywhere]">{list[0].name}</p>:
     <div className="flex flex-wrap gap-2">{list.map(c=><Button className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" type="button" key={c.id} aria-pressed={club===c.id}
       variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>}
-    {club&&<ClubQueue actor={actor} key={club} club={club}/>}
+    {club&&<ClubQueue visible={visible} actor={actor} key={club} club={club}/>}
   </section>;
 }
 
-function ClubQueue({club,actor}:{club:string;actor?:string}){
+function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boolean}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'short'}),[i18n?.language]);
   const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'>();
@@ -164,6 +166,12 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
     }
   },[club,selected,clearReply,hideQueue]);
   useEffect(()=>{
+    if(!visible){
+      loaded.current=false;
+      anchor.current=null;
+      setData(undefined);setMessages([]);setOlder(false);setTarget('');
+      return;
+    }
     mounted.current=true;
     const check=()=>{
       if(document.visibilityState!=='visible'||!navigator.onLine){
@@ -177,7 +185,7 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
     return ()=>{mounted.current=false;epoch.current++;clearInterval(timer);
       window.removeEventListener('online',check);window.removeEventListener('offline',check);
       document.removeEventListener('visibilitychange',check)};
-  },[refresh]);
+  },[refresh,visible]);
   function open(chat:string){
     if(locked.current)return;
     if(selected&&body.trim()&&item?.mine){
@@ -226,6 +234,7 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
     }catch(cause){if(stamp===epoch.current)hideQueue(cause)}
     finally{locked.current=false;setBusy(false)}
   }
+  if(!visible)return null;
   if(failed)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>void refresh()}>{t('chatInbox.retry')}</Button></div>;
   if(!data)return <p role="status">{t('bookingSupport.loading')}</p>;
   const agentName=(uid:string|null)=>data.agents.find(a=>a.user===uid)?.name;
@@ -271,13 +280,16 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
         <Button disabled={busy} variant="outline" onClick={()=>void mutate('grant',a)}>{t(a.enabled?'bookingSupport.revoke':'bookingSupport.grant')}</Button></div>)}</details>}
     </>:<>
       <div className="relative flex min-h-11 items-center gap-1">
-        <Button disabled={busy} variant="ghost" className="min-h-11 min-w-0 px-1" onClick={()=>open('')}>
-          <ChevronLeft className="size-4 shrink-0"/><span className="truncate">{t('bookingSupport.title')}</span>
+        <Button disabled={busy} variant="ghost" aria-label={t('common.back')} className="size-11 shrink-0 p-0" onClick={()=>open('')}>
+          <ChevronLeft className="size-4"/>
         </Button>
+        <h3 className="min-w-0 [overflow-wrap:anywhere]">
+          <strong>{item.guest||t('bookingChat.defaultPlayer')}</strong>
+          <span className="block text-sm text-muted-foreground">{item.tour}</span>
+        </h3>
         <ThreadFind key={item.id} history={list} messages={findRows}
           paging={{more:older,busy,failed:false,load:loadOlder}}/>
       </div>
-      <h3 className="font-semibold [overflow-wrap:anywhere]">{item.guest||t('bookingChat.defaultPlayer')} · {item.tour}</h3>
       <p className="text-sm">{t('bookingSupport.'+item.state)}{item.assignee&&' · '+(item.mine?t('bookingSupport.mine'):agentName(item.assignee)||t('bookingSupport.manager'))}</p>
       {personalBookingReads&&item.state==='new'&&<p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">{t('bookingSeen.unclaimed')}</p>}
       <div ref={list} onScroll={e=>{

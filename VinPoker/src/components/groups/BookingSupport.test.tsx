@@ -79,7 +79,7 @@ it('invalidates club selection, history and draft synchronously on actor switch'
 });
 it('keeps unsent text on return to a still assigned ticket',async()=>{
   await prepareReply();
-  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.title'}));
+  fireEvent.click(screen.getByRole('button',{name:'common.back'}));
   fireEvent.click(await screen.findByText('Lan'));
   expect(await screen.findByRole('textbox')).toHaveValue('Draft A');
 });
@@ -124,7 +124,7 @@ it('releases a hung reply after reconciliation and reuses the command ID only on
 
 it('does not show draft or controls until the selected conversation is revalidated',async()=>{
   await prepareReply();
-  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.title'}));
+  fireEvent.click(screen.getByRole('button',{name:'common.back'}));
   const entry=await screen.findByText('Lan');
   await act(async()=>{});
   rpc.mockImplementationOnce(()=>new Promise(()=>{}));
@@ -195,4 +195,19 @@ it('finds older text without sending the query or triggering a booking command',
   fireEvent.click(screen.getByText('River'));
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.queryByText('Đặt hai suất')).toBeNull();
+});
+
+it('does not display or fetch a reply while inactive and waits for renewed authority',async()=>{
+  const view=await prepareReply();
+  view.rerender(<BookingSupport actor={club} visible={false}/>);
+  const count=rpc.mock.calls.length;
+  fireEvent(window,new Event('online'));
+  expect(rpc).toHaveBeenCalledTimes(count);
+  expect(screen.queryByText('Test guest')).toBeNull();
+  rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+  view.rerender(<BookingSupport actor={club}/>);
+  await screen.findByText('chatInbox.retry');
+  expect(screen.queryByDisplayValue('Draft A')).toBeNull();
+  fireEvent.click(screen.getByText('chatInbox.retry'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
 });
