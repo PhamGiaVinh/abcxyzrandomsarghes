@@ -1788,3 +1788,14 @@ harness tests/assistant/inbox-ui.local.cjs passed at 390 (draft), 820 and
 1440 (existing message). Evidence D:/wt/vp-ai-deno-cache/vp-inbox-CGdZ0P.
 Mock RPC and browser viewports only. No full app build, physical devices,
 real messages or production activation.
+
+### VP-AI-02 / 07 — Full frontend build at 1c2ae9150
+Vite production-mode local build passed in 94 seconds with VITE_ASSISTANT_
+INBOX, OWNER, DAILY and INVENTORY true in the build process only. Initial
+9d5e51 esbuild heap exhaustion resolved with GOMAXPROCS=2, GOMEMLIMIT=384MiB,
+Node old space 3100 MiB and semi space 8 MiB. Large chunk and mixed import
+warnings remain. D:/wt/vp-ai-deno-cache/vp-build-1c2ae9150-1328d0 with adjacent
+.log and .sha256 (1472 files, index SHA-256 935738D0C8F86A9D974429F022E81FC581923F57CEEE7BD15E60BA2D2E83939F).
+Confirmed embedded Git SHA, greeting and inbox labels in CashierDashboard-DMVsmwdc.js
+and schedule, inventory and SLA calls in OwnerDailyDigest-Cw01Guhy.js.
+No authenticated full-route UAT or deployment.
