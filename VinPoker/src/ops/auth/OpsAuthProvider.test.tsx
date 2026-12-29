@@ -234,3 +234,35 @@ describe("OpsAuthProvider session acceptance", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 });
+
+describe("offline refocus", () => {
+  it.each(["verified", "denied", "signed out"])("gates the workspace until reconnect when %s", async (outcome) => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    let notify!: (event: string, session: TestSession | null) => void;
+    auth.getSession.mockResolvedValue({ data: { session: storedSession }, error: null });
+    auth.getUser.mockReset().mockResolvedValueOnce({ data: { user: storedSession.user }, error: null })
+      .mockResolvedValue({ data: { user: outcome === "verified" ? storedSession.user : null }, error: null });
+    auth.onAuthStateChange.mockImplementation((callback) => {
+      notify = callback;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    const view = render(<OpsAuthProvider><GatedDraft /></OpsAuthProvider>);
+    try {
+      await screen.findByRole("textbox");
+      online.mockReturnValue(false);
+      await act(async () => notify("SIGNED_IN", storedSession));
+      expect(screen.getByText("loading")).toBeInTheDocument();
+      expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+      expect(auth.getUser).toHaveBeenCalledTimes(1);
+      if (outcome === "signed out") act(() => notify("SIGNED_OUT", null));
+      online.mockReturnValue(true);
+      await act(async () => { window.dispatchEvent(new Event("online")); });
+      expect(auth.getUser).toHaveBeenCalledTimes(outcome === "signed out" ? 1 : 2);
+      if (outcome === "verified") await screen.findByRole("textbox");
+      else expect(screen.getByText("anonymous")).toBeInTheDocument();
+    } finally {
+      view.unmount();
+      online.mockRestore();
+    }
+  });
+});
