@@ -713,3 +713,23 @@ it.each(["take_id","request_id"])("rejects timing evidence shared across cases: 
   await screen.findByRole("alert");
   expect(screen.queryByText("Thời gian sau bàn giao")).toBeNull();
 });
+
+it("counts staff request roots separately from tickets and backlog", async () => {
+  const next = crypto.randomUUID(), prior = crypto.randomUUID();
+  render(panel());
+  rpc.mockResolvedValueOnce({data:{...data, opened:2,
+    sources:{...data.sources, opened:[id,next]},
+    staffRequestRoots:{[id]:prior,[next]:prior}}});
+  load();
+  await screen.findByText("2 phiếu mở trong ngày · 1 yêu cầu riêng biệt");
+  expect(screen.getByText("Phiếu " + next + " · Gốc " + prior)).toBeTruthy();
+  expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
+});
+
+it("rejects a request map missing an opened ticket", async () => {
+  render(panel());
+  rpc.mockResolvedValueOnce({data:{...data, opened:1,
+    sources:{...data.sources, opened:[id]}, staffRequestRoots:{}}});
+  load();
+  await screen.findByRole("alert");
+});

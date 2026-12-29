@@ -1895,3 +1895,14 @@ cutoff. Reread unchanged after timestamp change. --migration-chain passed
 vp-ai-00-OrRbJV with existing exclusions and simulated cron. Both under
 D:/wt/vp-ai-deno-cache. Not an all-channel AI case count. UI consumption,
 longer chains, production catalog and CRITICAL approval remain outstanding.
+
+### VP-AI-07 — Owner view of staff request roots
+Parent d3a949eb8. Optional migration 133 evidence shown as distinct roots
+of tickets opened that day with expandable ticket-to-root IDs. Separate
+from backlog. Missing snapshot field remains unavailable. Incomplete maps
+fail validation. Two regressions failed before implementation. Vitest
+OwnerSupportDay 87/87 and scoped tsc assistant-owner passed. Chromium mock
+owner-ui.local.cjs 390/820/1440 passed after disambiguating the opened
+ticket selector. 18 tickets, 17 roots and 8 outstanding tickets.
+C:/Users/Lenovo/AppData/Local/Temp/vp-owner-bPokRf. Component build only,
+no live migration, authenticated UAT or combined AI/staff denominator.

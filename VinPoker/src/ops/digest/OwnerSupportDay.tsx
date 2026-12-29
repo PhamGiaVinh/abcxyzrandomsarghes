@@ -265,6 +265,7 @@ const schema = z.object({
   })).optional(),
   feedback: feedbackSchema.optional(),
   quality: qualitySchema.optional(),
+  staffRequestRoots: z.record(ids.element, ids.element).optional(),
   followups: z.record(ids.element,ids.element).optional(),
   shiftActivity: shiftActivity.optional(),
   assignments: assignmentSchema.optional(),
@@ -295,6 +296,13 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.staffRequestRoots || (() => {
+    const roots = r.staffRequestRoots;
+    const opened = new Set(r.sources.opened);
+    return opened.size === r.opened && Object.keys(roots).length === opened.size &&
+      Object.entries(roots).every(([ticket, root]) =>
+        opened.has(ticket) && (!opened.has(root) || roots[root] === root));
+  })()) &&
   (!r.shiftActivity || (() => {
     const decisions = new Map<string, string>();
     const published = new Set<string>();
@@ -478,6 +486,16 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
             <strong className="text-xl">
               {report.backlog} phiếu còn tồn lúc 06:00
             </strong>
+            {report.staffRequestRoots ? <details>
+              <summary className="cursor-pointer py-2">
+                {report.opened} phiếu mở trong ngày · {new Set(Object.values(report.staffRequestRoots)).size} yêu cầu riêng biệt
+              </summary>
+              <p className="text-sm">Chỉ tính phiếu chuyển nhân viên. Các phiếu khách xác nhận tiếp nối trước giờ chốt được tính theo cùng một yêu cầu gốc.</p>
+              <ul className="max-h-40 overflow-auto break-all text-xs">
+                {Object.entries(report.staffRequestRoots).map(([ticket, root]) =>
+                  <li key={ticket}>Phiếu {ticket} · Gốc {root}</li>)}
+              </ul>
+            </details> : <p>Chưa có dữ liệu yêu cầu gốc của phiếu nhân viên.</p>}
             {report.followups ? <details>
               <summary className="cursor-pointer py-2">Khách xác nhận tiếp nối phiếu cũ trong ngày · {Object.keys(report.followups).length} phiếu</summary>
               <ul className="max-h-40 overflow-auto break-all text-xs">
