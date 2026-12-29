@@ -278,7 +278,7 @@ export function createOwnerRuntime(
             },
           );
           if (
-            receipt.chat.id === job.chat &&
+            receipt.chat.type === "private" && receipt.chat.id === job.chat &&
             Number.isSafeInteger(receipt.message_id) && receipt.message_id > 0
           ) message = receipt.message_id;
         } catch { /* Never retry an ambiguous send. */ }

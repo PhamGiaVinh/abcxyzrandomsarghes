@@ -40,7 +40,7 @@ bot.api.config.use((_prev, method, payload) => {
   body = String(payload.text);
   return Promise.resolve({
     ok: true,
-    result: { chat: { id: 81 }, message_id: 702 },
+    result: { chat: { type: "private", id: 81 }, message_id: 702 },
   }) as never;
 });
 const runtime = createOwnerRuntime({

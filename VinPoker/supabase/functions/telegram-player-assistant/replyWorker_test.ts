@@ -22,7 +22,13 @@ function fixture(outcome: string, locale = "en", supportOutcome?: string) {
     if (outcome === "lost") throw Error("interrupted");
     return Promise.resolve({
       ok: true,
-      result: { chat: { id: outcome === "wrong" ? 9 : 77 }, message_id: 23 },
+      result: {
+        chat: {
+          type: outcome === "missing" ? undefined : outcome === "group" ? "group" : "private",
+          id: outcome === "wrong" ? 9 : 77,
+        },
+        message_id: 23,
+      },
     }) as never;
   });
   let enabled = true;
@@ -89,7 +95,7 @@ Deno.test("outbox stores references only and dispatches current plain text", asy
   ) throw Error("wrong reply");
 });
 Deno.test("lost and mismatched receipts are unknown without retry", async () => {
-  for (const mode of ["lost", "wrong"]) {
+  for (const mode of ["lost", "wrong", "group", "missing"]) {
     const { worker, calls, sends } = fixture(mode);
     if (
       await worker.dispatchOne() !== "unknown" || sends.length !== 1 ||
@@ -107,7 +113,7 @@ Deno.test("empty and suppressed claims never call Telegram", async () => {
 });
 
 Deno.test("staff reply uses plain text and its own receipt, never retries uncertain sends", async () => {
-  for (const outcome of ["ok", "wrong", "lost"]) {
+  for (const outcome of ["ok", "wrong", "lost", "group", "missing"]) {
     const { worker, calls, sends } = fixture(outcome);
     const result = await worker.dispatchStaffOne();
     const payload = JSON.stringify(sends);

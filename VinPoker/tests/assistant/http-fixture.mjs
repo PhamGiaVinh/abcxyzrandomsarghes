@@ -866,6 +866,11 @@ export async function httpFixture(
         sql("SELECT count(*) FROM public.assistant_support_cases;").trim() !== "1")
       throw Error("changed calendar receipt or premature handoff");
     console.log(changed.stdout.split(/\r?\n/)[0]);
+    const uncertain = runWebhook("--uncertain");
+    if (uncertain.status !== 0) throw Error((uncertain.stderr || "receipt check failed").replaceAll(token, "[hidden]").slice(-800));
+    if (sql("SELECT count(*) FROM public.assistant_replies WHERE event_key IN ('220:98','220:99') AND state='unknown' AND message_id IS NULL AND feedback_invited IS NULL AND finished_at IS NOT NULL;").trim() !== "2")
+      throw Error("unverified Telegram receipts included in accepted feedback");
+    console.log("PASS group and missing chat types persisted as unknown, no survey attribution or duplicate reply");
     if (faqVersions() !== approved) throw Error("FAQ changed during support");
     console.log(result.stdout.trim(), "and reconciled receipts, FAQ unchanged");
   } finally {

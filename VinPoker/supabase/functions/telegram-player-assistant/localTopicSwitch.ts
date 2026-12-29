@@ -41,7 +41,7 @@ function offline(id: number, start = 101) {
     sent.push({ chat, message, text: String(payload.text) });
     return Promise.resolve({
       ok: true,
-      result: { chat: { id: chat }, message_id: message },
+      result: { chat: { type: "private", id: chat }, message_id: message },
     }) as never;
   });
   return { bot, sent };

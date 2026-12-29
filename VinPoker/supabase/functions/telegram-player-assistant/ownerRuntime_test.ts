@@ -40,7 +40,13 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
     sends.push(String(payload.text));
     return Promise.resolve({
       ok: true,
-      result: { chat: { id: outcome === "lost" ? 12 : 81 }, message_id: 4 },
+      result: {
+        chat: {
+          type: outcome === "missing" ? undefined : outcome === "group" ? "group" : "private",
+          id: outcome === "lost" ? 12 : 81,
+        },
+        message_id: 4,
+      },
     }) as never;
   });
   let enabled = false;
@@ -96,7 +102,7 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
   return { runtime, calls, sends, buttons, enable: () => enabled = true };
 }
 Deno.test("owner report gates private commands and records mismatched receipt as unknown", async () => {
-  for (const mode of ["ok", "lost"]) {
+  for (const mode of ["ok", "lost", "group", "missing"]) {
     const { runtime, calls, sends, enable } = fixture(mode);
     if (await runtime.dispatch() !== "disabled" || calls.length) {
       throw Error("disabled");
@@ -124,7 +130,7 @@ Deno.test("owner report gates private commands and records mismatched receipt as
       throw Error("group");
     }
     if (
-      await runtime.dispatch() !== (mode === "lost" ? "unknown" : "accepted") ||
+      await runtime.dispatch() !== (mode === "ok" ? "accepted" : "unknown") ||
       sends.length !== 2 || !sends[1].includes("Bot tạo: 1") ||
       !sends[1].includes("date=2026-12-01") ||
       !sends[1].includes("1 đơn · 2 đêm · Chuyến xe: 3") ||

@@ -473,7 +473,7 @@ for (const lane of ["customer", "staff"]) {
       bot.api.config.use(() => {
         sends++;
         stop.abort();
-        return Promise.resolve({ ok: true, result: { chat: { id: 81 }, message_id: 99 } }) as never;
+        return Promise.resolve({ ok: true, result: { chat: { type: "private", id: 81 }, message_id: 99 } }) as never;
       });
       const service = await customerService(k => settings[k], () => bot);
       if (!service) throw Error("not started");

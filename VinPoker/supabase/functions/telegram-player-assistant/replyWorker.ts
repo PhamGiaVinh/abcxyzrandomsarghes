@@ -44,7 +44,7 @@ export function createReplyWorker(
         link_preview_options: { is_disabled: true },
       });
       if (
-        receipt.chat.id === item.chatId &&
+        receipt.chat.type === "private" && receipt.chat.id === item.chatId &&
         Number.isSafeInteger(receipt.message_id) && receipt.message_id > 0
       ) message = receipt.message_id;
     } catch {

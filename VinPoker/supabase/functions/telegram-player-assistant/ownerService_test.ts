@@ -25,7 +25,7 @@ for (const stage of ["body", "subscribe", "shifts", "claim", "send"]) {
     bot.api.config.use(async () => {
       sends++;
       if (stage === "send") await pause();
-      return { ok: true, result: { chat: { id: 81 }, message_id: 42 } } as never;
+      return { ok: true, result: { chat: { type: "private", id: 81 }, message_id: 42 } } as never;
     });
     const request = () => new Request("https://fixture.invalid/telegram/owner", {
       method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },

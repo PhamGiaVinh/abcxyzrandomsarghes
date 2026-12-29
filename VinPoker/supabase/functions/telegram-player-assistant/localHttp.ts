@@ -16,6 +16,8 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
   ) continue;
   const clubId = "92000000-0000-4000-8000-00000000000" + (i + 1);
   if (Deno.args.includes("--calendar-change") && i === 0) continue;
+  const uncertain = Deno.args.includes("--uncertain");
+  if (uncertain && i !== 0) continue;
   const bot = new Bot("offline", {
     botInfo: {
       id: 220 + i,
@@ -43,7 +45,10 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     sent.push(payload.text);
     return Promise.resolve({
       ok: true,
-      result: { chat: { id: payload.chat_id }, message_id: 20 + sent.length },
+      result: {
+        chat: { id: payload.chat_id, type: uncertain ? (sent.length === 1 ? "group" : undefined) : "private" },
+        message_id: 20 + sent.length,
+      },
     }) as never;
   });
   let enabled = false;
@@ -79,6 +84,22 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
         }),
       });
     };
+    if (uncertain) {
+      enabled = true;
+      for (const id of [98, 99]) {
+        const req = update();
+        const data = await req.json();
+        data.update_id = id;
+        data.message.message_id = id;
+        const post = () => webhook(new Request(endpoint, {
+          method: "POST", headers: req.headers, body: JSON.stringify(data),
+        }));
+        if (!(await post()).ok || await worker.dispatchOne() !== "unknown" ||
+          !(await post()).ok || await worker.dispatchOne() !== "empty" ||
+          sent.length !== id - 97 || sent.at(-1) !== expected) throw Error("ambiguous FAQ receipt");
+      }
+      continue;
+    }
     if (Deno.args.includes("--calendar-change")) {
       enabled = true;
       const transport = createClubTransport(origin, token);
@@ -387,7 +408,7 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     await server.shutdown();
   }
 }
-if (!Deno.args.includes("--calendar-change")) console.log(
+if (!Deno.args.includes("--calendar-change") && !Deno.args.includes("--uncertain")) console.log(
   Deno.args.includes("--pair")
     ? "PASS local identity"
     : "PASS HTTP two club schedules, duplicate webhook, concurrent workers and replay",

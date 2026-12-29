@@ -32,7 +32,7 @@ bot.api.config.use((_prev, method, payload) => {
   return Promise.resolve({
     ok: true,
     result: method === "sendMessage"
-      ? { message_id: seq++, chat: { id: 81 } }
+      ? { message_id: seq++, chat: { type: "private", id: 81 } }
       : true,
   }) as never;
 });

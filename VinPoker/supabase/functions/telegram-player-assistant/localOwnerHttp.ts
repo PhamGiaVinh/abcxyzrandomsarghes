@@ -47,7 +47,7 @@ bot.api.config.use((_prev, method, payload) => {
   if (loseReceipt) throw Error("simulated lost Telegram response");
   return Promise.resolve({
     ok: true,
-    result: { chat: { id: trip ? 82 : 81 }, message_id: 42 },
+    result: { chat: { type: "private", id: trip ? 82 : 81 }, message_id: 42 },
   }) as never;
 });
 const build = () =>
