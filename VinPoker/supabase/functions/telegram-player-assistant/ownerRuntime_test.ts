@@ -768,3 +768,14 @@ Deno.test("check-ins count people separately from entries without inferring atte
     if (!checkinLine(row).includes("Chưa có dữ liệu")) throw Error("bad check-ins");
   }
 });
+
+Deno.test("per-service accounts are distinct and old revisions have no invented split", () => {
+  const row = { accounts: 2, rooms: 2, rides: 3, roomAccounts: 1, rideAccounts: 2, bothServices: 1 };
+  if (!usageLine(row).includes("Tài khoản nhận phòng: 1 · Lên xe: 2 · Dùng cả hai: 1")) throw Error("overlap");
+  if (!usageLine({...row, accounts: 3, bothServices: 0}).includes("Dùng cả hai: 0")) throw Error("separate");
+  for (const patch of [{roomAccounts: 0}, {rideAccounts: 3}, {bothServices: 2}, {rideAccounts: undefined},
+    {roomAccounts: 1.5}, {bothServices: -1}, {rides: 1}]) {
+    const text = usageLine({...row, ...patch});
+    if (text.includes("Dùng cả hai") || !text.includes("2 tài khoản")) throw Error("invalid service split");
+  }
+});

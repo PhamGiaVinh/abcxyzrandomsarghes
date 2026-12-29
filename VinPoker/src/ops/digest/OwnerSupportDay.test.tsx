@@ -906,3 +906,31 @@ it.each(["valid", "empty", "historical", "duplicate", "late", "early", "people",
     expect(screen.getByText("Đăng ký giải")).toBeTruthy();
   },
 );
+
+it.each(["valid", "noOverlap", "old", "missing", "mismatch", "badFirst", "wrongOverlap"])(
+  "counts individual accounts per verified service · %s", async mode => {
+    render(panel());
+    const split = mode === "noOverlap";
+    const room = { id, journey: id, kind: "room", first: true, firstOfKind: true, used: data.start };
+    const ride = { ...room, id: crypto.randomUUID(), kind: "ride", first: split, firstOfKind: mode !== "badFirst" };
+    const next = { ...ride, id: crypto.randomUUID(), first: false, firstOfKind: mode === "missing" ? undefined : mode === "badFirst" };
+    const counts = mode === "old" ? {} : {
+      roomAccounts: 1, rideAccounts: mode === "mismatch" ? 2 : 1, bothServices: split || mode === "wrongOverlap" ? 0 : 1,
+    };
+    rpc.mockResolvedValueOnce({ data: { ...data, serviceUsage: {
+      accounts: split ? 2 : 1, rooms: 1, rides: 2, orders: [room, ride, next], ...counts,
+    } } });
+    load();
+    await screen.findByText(/tài khoản · 1 đơn nhận phòng · 2 đơn lên xe/);
+    if (split || mode === "valid") {
+      const line = screen.getByText("Tài khoản lên xe · 1");
+      fireEvent.click(line);
+      expect(line.closest("details")?.textContent).toContain(ride.id);
+      expect(line.closest("details")?.textContent).not.toContain(next.id);
+      expect(screen.getByText("Dùng cả hai dịch vụ · " + (split ? 0 : 1))).toBeTruthy();
+    } else {
+      expect(screen.getByText(/Chưa đủ dữ liệu tách tài khoản/)).toBeTruthy();
+      expect(screen.queryByText(/Tài khoản lên xe ·/)).toBeNull();
+    }
+  },
+);

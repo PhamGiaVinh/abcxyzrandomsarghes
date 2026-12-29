@@ -186,11 +186,49 @@ const activity = z.object({
 });
 const usageSchema = z.object({
   rooms: count, rides: count, accounts: count,
+  roomAccounts: z.unknown().optional(), rideAccounts: z.unknown().optional(), bothServices: z.unknown().optional(),
   orders: z.array(z.object({
     id: z.string().uuid(), journey: z.string().uuid(), used: stamp,
-    kind: z.enum(["room", "ride"]), first: z.boolean(),
+    kind: z.enum(["room", "ride"]), first: z.boolean(), firstOfKind: z.unknown().optional(),
   })),
 });
+
+function ServiceAccounts({ usage }: { usage: z.infer<typeof usageSchema> }) {
+  const { orders, accounts, rooms, rides, roomAccounts, rideAccounts, bothServices } = usage;
+  const room = orders.filter(o => o.kind === "room" && o.firstOfKind === true);
+  const ride = orders.filter(o => o.kind === "ride" && o.firstOfKind === true);
+  const both = orders.filter(o => !o.first && o.firstOfKind === true);
+  if (orders.some(o => typeof o.firstOfKind !== "boolean" || (o.first && !o.firstOfKind)) ||
+      roomAccounts !== room.length || rideAccounts !== ride.length || bothServices !== both.length ||
+      room.length > accounts || ride.length > accounts ||
+      Boolean(rooms) !== Boolean(room.length) || Boolean(rides) !== Boolean(ride.length) ||
+      room.length + ride.length !== accounts + both.length ||
+      (rooms && !orders.find(o => o.kind === "room")?.firstOfKind) ||
+      (rides && !orders.find(o => o.kind === "ride")?.firstOfKind)) {
+    return <p>Chưa đủ dữ liệu tách tài khoản theo dịch vụ.</p>;
+  }
+  const groups = [
+    { label: "Tài khoản nhận phòng", rows: room },
+    { label: "Tài khoản lên xe", rows: ride },
+    { label: "Dùng cả hai dịch vụ", rows: both },
+  ];
+  return <section aria-label="Tài khoản theo dịch vụ">
+    <p className="text-sm">Mỗi tài khoản tính một lần cho từng dịch vụ. Nhóm dùng cả hai lấy đơn đầu tiên của dịch vụ thứ hai làm bằng chứng.</p>
+    {groups.map(({ label, rows }) => rows.length ? <details key={label}>
+      <summary className="cursor-pointer py-3">{label} · {rows.length}</summary>
+      <ul className="max-h-48 overflow-auto text-xs">
+        {rows.map(o => <li key={o.id} className="py-2">
+          <dl className="space-y-1">
+            <dt>{o.kind === "room" ? "Đơn nhận phòng" : "Đơn lên xe"}</dt>
+            <dd className="break-all font-mono">{o.id}</dd>
+            <dt>Mã hành trình</dt>
+            <dd className="break-all font-mono">{o.journey}</dd>
+          </dl>
+        </li>)}
+      </ul>
+    </details> : <p key={label}>{label} · 0</p>)}
+  </section>;
+}
 
 function DailyUsage({ value, start, end }: { value: unknown; start: string; end: string }) {
   const result = usageSchema.safeParse(value);
@@ -207,6 +245,7 @@ function DailyUsage({ value, start, end }: { value: unknown; start: string; end:
   }
   return <>
     <p>{accounts} tài khoản · {rooms} đơn nhận phòng · {rides} đơn lên xe</p>
+    <ServiceAccounts usage={result.data} />
     {orders.length > 0 && <details className="break-words">
       <summary>Đơn đã sử dụng · {orders.length}</summary>
       {orders.map(o => <p key={o.id} className="break-all">

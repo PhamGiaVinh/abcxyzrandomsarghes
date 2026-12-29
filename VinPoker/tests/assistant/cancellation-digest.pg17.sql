@@ -36,6 +36,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000155_assistant_invitation_rating_digest.sql
 \i supabase/pending-migrations/20270129000156_assistant_seat_history.sql
 \i supabase/pending-migrations/20270129000157_assistant_entry_checkins.sql
+\i supabase/pending-migrations/20270129000159_assistant_service_accounts.sql
 DO $$
 DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
 BEGIN
@@ -153,11 +154,11 @@ BEGIN
  jsonb_build_object('id',other_order,'status','CONFIRMED','kind','ride','slots','[{}]'::jsonb)),'checked_at',lo));
  INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at)
  VALUES(other_order,other_j,lo);
- -- Two usages of earlier bookings by the same account. Exclude the exact end boundary.
- FOR n IN 1..3 LOOP
+ -- One account checks in and boards twice. A third ride is at the exclusive end.
+ FOR n IN 1..4 LOOP
    sid:=gen_random_uuid(); oid:=gen_random_uuid();
    kind_name:=CASE WHEN n=1 THEN 'room' ELSE 'ride' END;
-   visit:=CASE WHEN n=1 THEN lo WHEN n=2 THEN hi-interval '1 second' ELSE hi END;
+   visit:=CASE WHEN n=1 THEN lo WHEN n=2 THEN hi-interval '2 seconds' WHEN n=3 THEN hi-interval '1 second' ELSE hi END;
    INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,reserved,price)
    VALUES(sid,a,sid,kind_name,'TEST',lo,1,1,100);
    INSERT INTO public.assistant_journeys(binding,request_id,slots,quote,expires_at,result)
@@ -267,7 +268,11 @@ BEGIN
     IS DISTINCT FROM ARRAY['closed','refunded','review','seated','waiting'] OR
     has_function_privilege('service_role','public.assistant_claim_before_seat_counts(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'seat evidence %',v#>'{registrations,seatCheck}'; END IF;
- IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":1}'::jsonb
+ IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":2,"roomAccounts":1,"rideAccounts":1,"bothServices":1}'::jsonb
+ OR v#>>'{serviceUsage,orders,0,firstOfKind}' IS DISTINCT FROM 'true'
+ OR v#>>'{serviceUsage,orders,1,firstOfKind}' IS DISTINCT FROM 'true'
+ OR v#>>'{serviceUsage,orders,2,firstOfKind}' IS DISTINCT FROM 'false'
+ OR v#>>'{serviceUsage,orders,2,first}' IS DISTINCT FROM 'false'
  OR v#>>'{serviceUsage,orders,0,first}' IS DISTINCT FROM 'true'
  OR v#>>'{serviceUsage,orders,1,first}' IS DISTINCT FROM 'false'
  OR v::text LIKE '%USAGE-TEST-%' OR snap.report ? 'serviceUsage'
@@ -345,6 +350,8 @@ BEGIN
      SET LOCAL ROLE service_role;
      IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
      payload:=public.assistant_owner_claim(a,117);
+     IF payload->'serviceUsage' IS DISTINCT FROM (v->'serviceUsage')-'orders'
+     THEN RAISE EXCEPTION 'per-service totals or source disclosure'; END IF;
      IF payload->'entryCheckins' IS DISTINCT FROM '{"people":2,"visits":3}'::jsonb
      THEN RAISE EXCEPTION 'check-in count or disclosure'; END IF;
      IF payload#>>'{seatCheck,historyVerified}' IS DISTINCT FROM '1' OR payload->'seatCheck' ? 'history'

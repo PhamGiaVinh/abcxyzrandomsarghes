@@ -46,7 +46,7 @@ BEGIN
  OR r#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0'
  OR r#>>'{serviceUsage,rides}' IS DISTINCT FROM '1'
  OR public.assistant_owner_support(a,d-7)#>>'{serviceUsage,orders,0,id}' IS DISTINCT FROM ids[1]::text
- OR public.assistant_owner_support(a,d-1)->'serviceUsage' IS DISTINCT FROM '{"orders":[],"rooms":0,"rides":0,"accounts":0}'::jsonb
+ OR public.assistant_owner_support(a,d-1)->'serviceUsage' IS DISTINCT FROM '{"orders":[],"rooms":0,"rides":0,"accounts":0,"roomAccounts":0,"rideAccounts":0,"bothServices":0}'::jsonb
  THEN RAISE EXCEPTION 'daily usage mismatch'; END IF;
  IF r->>'returnScope' IS DISTINCT FROM 'services' OR r#>>'{returns,7,0,first}' IS DISTINCT FROM 'room:'||ids[1]::text
  OR r#>>'{returns,7,0,repeat}' IS DISTINCT FROM 'ride:'||ids[2]::text OR r::text LIKE '%CAR-01%'

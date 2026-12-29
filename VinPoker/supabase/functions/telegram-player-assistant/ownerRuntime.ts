@@ -443,7 +443,7 @@ export function effortLine(
 }
 
 export function usageLine(
-  row?: { accounts: number; rooms: number; rides: number },
+  row?: { accounts: number; rooms: number; rides: number; roomAccounts?: number; rideAccounts?: number; bothServices?: number },
 ) {
   const label = "Đã sử dụng trong ngày · ";
   if (
@@ -454,8 +454,18 @@ export function usageLine(
     row.accounts > row.rooms + row.rides ||
     Boolean(row.accounts) !== Boolean(row.rooms + row.rides)
   ) return label + "Chưa có dữ liệu phòng và xe";
-  return label + row.accounts + " tài khoản · " + row.rooms +
+  const total = label + row.accounts + " tài khoản · " + row.rooms +
     " đơn nhận phòng · " + row.rides + " đơn lên xe";
+  const { roomAccounts, rideAccounts, bothServices } = row;
+  if (roomAccounts == null || rideAccounts == null ||
+    !Number.isSafeInteger(roomAccounts) || !Number.isSafeInteger(rideAccounts) ||
+    roomAccounts < 0 || rideAccounts < 0 ||
+    roomAccounts > Math.min(row.rooms, row.accounts) || rideAccounts > Math.min(row.rides, row.accounts) ||
+    Boolean(roomAccounts) !== Boolean(row.rooms) || Boolean(rideAccounts) !== Boolean(row.rides) ||
+    bothServices == null || !Number.isSafeInteger(bothServices) || bothServices < 0 ||
+    bothServices !== roomAccounts + rideAccounts - row.accounts) return total;
+  return total + "\nTài khoản nhận phòng: " + roomAccounts + " · Lên xe: " + rideAccounts +
+    " · Dùng cả hai: " + bothServices;
 }
 
 function percentage(part: number, total: number) {

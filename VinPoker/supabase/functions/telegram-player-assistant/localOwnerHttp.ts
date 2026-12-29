@@ -149,7 +149,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes("Chấm sao theo lời mời trước 06:00 · 1 (50%)") ||
     !digest.includes("Bản 4") || !digest.includes("CSAT · 4/5 · 1 lượt đánh giá") ||
     !digest.includes(
-      "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 1 đơn lên xe",
+      "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 2 đơn lên xe\nTài khoản nhận phòng: 1 · Lên xe: 1 · Dùng cả hai: 1",
     ) ||
     digest.includes("USAGE-TEST-") ||
     !digest.includes("Tốn thêm ước tính · 24,5 giây · 1 phiếu · 2 mẫu") ||
