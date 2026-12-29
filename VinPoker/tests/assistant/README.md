@@ -2842,3 +2842,38 @@ Synthetic evidence under D:/wt/vp-ai-deno-cache/.
   OwnerDailyDigest-Dd15Tt6X.js. Signed-out login and recovery redirect checks
   passed in vp-entry-ZhbKPG at the three widths. No authenticated device UAT,
   real channel, migration apply to production or release.
+
+### VP-AI-05/07 · Owner verification of individual room nights · 1551e72cf
+
+Pending 160 after 099 and 157. No matching version locally or on origin/main
+2c73155af. Keep the previous booking and check-in counts. The Owner opens
+the specific night in inventory and confirms a separate internal reference
+after the next local 06:00. Each order and night pair has one proof. Require
+a distinct reference per night in the club. No payment, stock, customer
+notification or automatic hotel integration. A late proof requires a new
+report revision for the day containing the booked start. Old snapshots stay
+unchanged. Rollback instructions in 160 preserve receipts. This is an Owner
+attestation, not a check against a third-party property management system.
+
+Synthetic local evidence in D:/wt/vp-ai-deno-cache/ with PostgreSQL 17.
+
+- vp-followup-150/vp-ai-00-U2l6zZ --booking-owner-http passed. Checked
+  wrong role and club, missing check-in, ride, duplicate receipt, correction
+  and cutoff, two-night booking with separate confirmation, competing writes
+  and simultaneous retries. Deno and local PostgREST, intercepted Telegram.
+- vp-followup-150/vp-ai-00-sghqK0 --usage-http passed. Chromium, Supabase JS
+  and local PostgREST with test identities. Second-night write committed
+  before simulated connection loss. Same proof recovered on reload and
+  restart at 390, 820, 1440 with one write. Earlier MzfJFg matched two
+  controls, fixed the test to select by the exact server start.
+- vp-followup-150/vp-ai-00-tZorgB --migration-chain passed 157 selected
+  scripts, restricted grants, early confirmation rejected at DB, empty
+  report and one delivery claim. Scheduler catalog simulated.
+- Scoped tsc passed. OwnerSupportDay 131 tests passed, Inventory 11 passed
+  after isolating mock calls by test, Deno ownerRuntime 41 passed. Mock RPC
+  Chromium vp-owner-XNjOJs/night-{width}.png and night-proof-{width}.png.
+- Local Vite with Owner and Daily flags, loopback Supabase, synthetic key.
+  vp-build-nights-c57e453f built 5960 modules in 70s with a chunk size warning.
+  Label present in OwnerDailyDigest-DCr3K_GY.js. Signed-out routing and
+  recovery passed in vp-entry-2ImEMR at all three widths. No production
+  apply, real channels, signed-in device UAT or release.
