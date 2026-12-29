@@ -56,7 +56,8 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
   expect(rpc).not.toHaveBeenCalled();
   rpc.mockResolvedValueOnce({ data });
   load();
-  await screen.findByText("1 giờ 1 phút");
+  const age = await screen.findByText("1 giờ 1 phút");
+  expect(age.parentElement?.textContent).toContain("Chờ nhận phiếu lâu nhất lúc 06:00 · 1 giờ 1 phút");
   expect(screen.getByText("Chưa có dữ liệu hủy phòng và xe")).toBeTruthy();
   expect(screen.getByText("Chưa có dữ liệu đóng do đổi liên kết")).toBeTruthy();
   expect(screen.getByText("Chưa có điểm hài lòng")).toBeTruthy();
@@ -685,7 +686,8 @@ it.each([
   const view = render(panel());
   rpc.mockResolvedValueOnce({ data });
   load();
-  await screen.findByText("1 giờ 1 phút");
+  const age = await screen.findByText("1 giờ 1 phút");
+  expect(age.parentElement?.textContent).toContain("Chờ nhận phiếu lâu nhất lúc 06:00 · 1 giờ 1 phút");
   rpc.mockResolvedValueOnce(denied);
   fireEvent.click(screen.getByText(label));
   await screen.findByText(/Quyền xem báo cáo đã thay đổi/);

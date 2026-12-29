@@ -782,9 +782,9 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
               </ul>
             </details> : <p>Chưa có dữ liệu phiếu tiếp nối.</p>}
             <p>
-              {report.oldestWaitingSeconds === null ? "Không có phiếu chờ" : (
+              {report.oldestWaitingSeconds === null ? "Không có phiếu chờ nhận lúc 06:00" : (
                 <>
-                  Chờ lâu nhất ·{" "}
+                  Chờ nhận phiếu lâu nhất lúc 06:00 ·{" "}
                   <strong>{duration(report.oldestWaitingSeconds)}</strong>
                 </>
               )}
