@@ -2,6 +2,7 @@
 \i supabase/pending-migrations/20270129000078_assistant_sla.sql
 \i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql
 \i supabase/pending-migrations/20270130000022_assistant_open_departments.sql
+\i supabase/pending-migrations/20270130000023_assistant_unknown_staff.sql
 BEGIN;
 \i tests/assistant/support-checks.pg17.sql
 DO $$
@@ -66,8 +67,21 @@ BEGIN
    'id',id,'opened_at',opened_at,'state','assigned','dept','cashier','first_at',now()-interval '1 minute'))
    FROM public.assistant_support_cases WHERE id=t) THEN RAISE EXCEPTION 'answered open cashier or extra data %',r; END IF;
  IF r->'pending' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'already answered'; END IF;
+ IF r->'unknownStaff' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'accepted classified unknown'; END IF;
+ INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor,queued_at,state,finished_at)
+ SELECT gen_random_uuid(),t,assignee,now()-interval '1 minute',s,
+   CASE WHEN s='queued' THEN NULL ELSE now()-interval '1 second' END
+ FROM unnest(ARRAY['unknown','unknown','suppressed','queued']) s;
+ r:=public.assistant_sla_queue(a);
+ IF jsonb_array_length(r->'unknownStaff') IS DISTINCT FROM 2 OR r->'pending' IS DISTINCT FROM '[]'::jsonb
+ OR r->'unknownStaff' IS DISTINCT FROM (SELECT jsonb_agg(jsonb_build_object('ticket',t,'request',request_id,'at',finished_at)
+   ORDER BY request_id) FROM public.assistant_staff_outbox WHERE case_id=t AND state='unknown')
+ THEN RAISE EXCEPTION 'uncertain sends must keep their request and case'; END IF;
+ UPDATE public.assistant_support_cases SET state='closed',closed_at=clock_timestamp(),assigned_to=NULL WHERE id=t;
+ IF public.assistant_sla_queue(a)->'unknownStaff' IS DISTINCT FROM '[]'::jsonb THEN RAISE EXCEPTION 'closed case exposed'; END IF;
 END $$;
 SELECT 'SUPPORT_CHECKS='||current_setting('fixture.support_checks');
 ROLLBACK;
 SELECT 'PASS overnight, weekend, cutoff, policy history, department, tenant and accepted receipt';
+\i supabase/pending-migrations/ROLLBACK_20270130000023_assistant_unknown_staff.sql
 \i supabase/pending-migrations/ROLLBACK_20270130000022_assistant_open_departments.sql

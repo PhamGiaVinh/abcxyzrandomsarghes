@@ -15,6 +15,7 @@ const department = z.enum(["support","floor","cashier","tracker","service","secu
 const schema = z.object({
   club: z.string(),
   asOf: stamp,
+  unknownStaff: z.array(z.object({ticket:z.string().uuid(),request:z.string().uuid(),at:stamp})).optional(),
   openCases: z.array(z.object({
     id:z.string().uuid(),dept:department,state:z.enum(["waiting","assigned"]),
     opened_at:stamp,first_at:stamp.nullable(),
@@ -40,7 +41,17 @@ const schema = z.object({
         instant(c.due) >= instant(c.opened_at) && c.overdue === (instant(c.due) < instant(v.asOf)))
   )
 ).refine(v=>{
-  if (!v.openCases) return true;
+  if (!v.openCases) return v.unknownStaff === undefined;
+  if (v.unknownStaff) {
+    const opened = new Map(v.openCases.map(row=>[row.id,instant(row.opened_at)]));
+    const requests = new Set<string>();
+    for (const message of v.unknownStaff) {
+      const start=opened.get(message.ticket);
+      if (start===undefined || requests.has(message.request) ||
+          instant(message.at)<start || instant(message.at)>instant(v.asOf)) return false;
+      requests.add(message.request);
+    }
+  }
   const pending = new Map(v.pending.map(row=>[row.id,row]));
   const seen = new Set<string>();
   for (const row of v.openCases) {
@@ -103,6 +114,33 @@ function OpenInbox({club,ticket}:{club:string;ticket:string}) {
     onClick={()=>navigate("/cashier?tab=support",{state:{supportTarget:{club,ticket}}})}>
     Tìm trong hộp thư CSKH
   </button>;
+}
+function UnknownStaff({data}:{data:QueueData}) {
+  const routed=useInRouterContext();
+  if (!data.openCases) return null;
+  if (!data.unknownStaff) return <p className="text-sm">Chưa có dữ liệu về tin nhân viên chưa rõ kết quả.</p>;
+  const cases=new Map(data.openCases.map(row=>[row.id,row]));
+  const groups=new Map<string,typeof data.unknownStaff>();
+  for (const message of data.unknownStaff) {
+    const group=groups.get(message.ticket);
+    if (group) group.push(message);
+    else groups.set(message.ticket,[message]);
+  }
+  return <section aria-label="Tin nhân viên chưa rõ kết quả" className="space-y-2 rounded-xl border border-white/15 p-3 text-sm">
+    <h4 className={groups.size ? "font-semibold text-amber-200" : "font-semibold"}>
+      Tin nhân viên chưa rõ kết quả · {data.unknownStaff.length} tin trên {groups.size} phiếu
+    </h4>
+    {groups.size>0 && <p>Trạng thái hiện tại của các phiếu còn mở trong danh sách trên. Kiểm tra lịch sử trước khi gửi lại.</p>}
+    {Array.from(groups,([ticket,messages])=><details key={ticket} className="border-t border-white/10">
+      <summary className="cursor-pointer break-all py-3">{departments[cases.get(ticket)!.dept]} · {messages.length} tin · Phiếu {ticket}</summary>
+      <ul className="max-h-60 space-y-2 overflow-auto">
+        {messages.map(m=><li key={m.request}>Ghi nhận lúc {new Date(m.at).toLocaleString("vi-VN")} theo giờ thiết bị
+          <code className="block select-all break-all text-xs">{m.request}</code>
+        </li>)}
+      </ul>
+      {routed && import.meta.env.VITE_ASSISTANT_INBOX==="true" && <OpenInbox club={data.club} ticket={ticket}/>}
+    </details>)}
+  </section>;
 }
 function OpenCases({data,cutoff}:{data:QueueData;cutoff?:Cutoff}) {
   const routed=useInRouterContext();
@@ -200,7 +238,8 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
         const pending = value.pending.filter(row => tickets.has(row.id));
         const openCases=value.openCases?.filter(row=>tickets.has(row.id));
         if ((openCases ?? pending).some(row => instant(row.opened_at) >= instant(cutoff.end))) throw Error();
-        setData({ ...value, pending, openCases });
+        const unknownStaff=value.unknownStaff?.filter(row=>tickets.has(row.ticket));
+        setData({ ...value, pending, openCases, unknownStaff });
       } else setData(value);
     } catch {
       setError(true);
@@ -233,6 +272,7 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
       {data && (
         <>
           <OpenCases data={data} cutoff={filtered?cutoff:undefined}/>
+          <UnknownStaff data={data}/>
           {filtered && cutoff && <div className="rounded-xl border border-white/10 p-3 text-sm">
             <strong>Còn chờ phản hồi đầu tiên · {data.pending.length}/{tickets.size} phiếu tồn lúc 06:00 · Bản {cutoff.revision}</strong>
             {!data.openCases && <p>Phiếu vắng mặt có thể đã nhận phản hồi hoặc đã đóng. Số liệu lúc chốt được giữ nguyên.</p>}

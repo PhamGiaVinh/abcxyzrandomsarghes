@@ -93,7 +93,7 @@ BEGIN
  IF current_database()='vinpoker_ops_ai_archive' THEN
    SET LOCAL ROLE authenticated;
    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
-   IF public.assistant_sla_queue(a) ? 'openCases' THEN RAISE EXCEPTION 'owner backlog exposed to agent'; END IF;
+   IF public.assistant_sla_queue(a) ?| ARRAY['openCases','unknownStaff'] THEN RAISE EXCEPTION 'owner backlog exposed to agent'; END IF;
    PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000003',true);
    BEGIN
      PERFORM public.assistant_sla_queue(a);

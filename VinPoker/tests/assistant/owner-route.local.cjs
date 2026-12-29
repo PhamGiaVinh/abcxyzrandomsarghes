@@ -471,6 +471,30 @@ async function run(browser, width, root, local, mode = "owner") {
           assert.deepEqual(await local.read("assistant_support_version",calls[0][1],false),responses[0]);
           assert.deepEqual(errors,[]);
           console.log("PASS accepted and unknown receipts, replay, unchanged first response and immutable Owner revision");
+          assert.deepEqual(responses[1].data.unknownStaff,[]);
+          assert.equal(queue.data.unknownStaff.length,1);
+          const [issue]=queue.data.unknownStaff;
+          assert.deepEqual(issue,{ticket:waiting.id,request:uncertain.p_request,at:issue.at});
+          assert.ok(Date.parse(issue.at)<=Date.parse(queue.data.asOf));
+          await page.goBack();
+          await page.getByText("Xem báo cáo CSKH · Bản "+revision,{exact:true}).click();
+          await page.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00").click();
+          const issues=page.getByRole("region",{name:"Tin nhân viên chưa rõ kết quả"});
+          await issues.getByText(/1 tin trên 1 phiếu/).waitFor();
+          await issues.locator("summary").click();
+          await issues.getByText(issue.request,{exact:true}).waitFor();
+          assert.ok((await issues.innerText()).includes(waiting.id));
+          assert.ok(!(await issues.innerText()).includes(local.retry.uncertainText));
+          for(const size of [390,820,1440]){
+            await page.setViewportSize({width:size,height:900});
+            assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+            await issues.screenshot({path:join(out,"owner-unknown-"+size+".png")});
+          }
+          await issues.getByRole("button",{name:"Tìm trong hộp thư CSKH"}).click();
+          assert.equal(await search.inputValue(),waiting.id);
+          assert.equal(attempts.length,3);
+          assert.deepEqual(errors,[]);
+          console.log("PASS Owner unknown staff request, exact open ticket link, 390/820/1440");
         }
         return;
       }

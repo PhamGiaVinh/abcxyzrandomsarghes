@@ -131,6 +131,9 @@ try {
     if (archivedOwner) {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const total = selected.length + next.length;
+      const unknown = next.pop();
+      if (unknown !== "20270130000023_assistant_unknown_staff.sql") throw Error("Unexpected unknown staff migration");
       const departments = next.pop();
       if (departments !== "20270130000022_assistant_open_departments.sql") throw Error("Unexpected SLA migration");
       const queueDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_sla_queue(uuid)'::regprocedure)",db);
@@ -170,6 +173,8 @@ try {
       sql("\\i supabase/pending-migrations/" + refresh,db);
       const beforeQueue = queueDefinition();
       sql("\\i supabase/pending-migrations/" + departments,db);
+      const beforeUnknown = queueDefinition();
+      sql("\\i supabase/pending-migrations/" + unknown,db);
       const refreshEvidence = sql(String.raw`SET fixture.bot='priced'; SET fixture.check_refresh='yes';
 \i tests/assistant/archived-floor.pg17.sql`,db);
       if (!refreshEvidence.includes("PASS owner refresh after native reentry")) throw Error("Missing seat refresh check");
@@ -177,7 +182,7 @@ try {
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);
       for (const name of activations) sql("\\i supabase/pending-migrations/" + name,db);
-      console.log("PASS isolated scheduler definitions after full schema", selected.length + 22, activations.length);
+      console.log("PASS isolated scheduler definitions after full schema", total, activations.length);
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
       const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
@@ -185,6 +190,8 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + unknown,db);
+      if (queueDefinition() !== beforeUnknown) throw Error("Unknown staff rollback drift");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + departments,db);
       if (queueDefinition() !== beforeQueue) throw Error("SLA rollback drift");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + refresh,db);

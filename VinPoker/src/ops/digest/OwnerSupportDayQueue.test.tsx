@@ -198,3 +198,36 @@ it("shows a measured empty open queue only when supplied",async()=>{
   await screen.findByText("Không còn phiếu chờ phản hồi đầu tiên.");
   expect(screen.queryByText(/Toàn CLB · 0/)).toBeNull();
 });
+
+const lost={ticket:replied.id,request:crypto.randomUUID(),at:asOf};
+it("distinguishes missing staff receipts from first replies and scopes live issues to cutoff cases",async()=>{
+  const extra={...replied,id:crypto.randomUUID()};
+  const unknownStaff=[lost,{...lost,request:crypto.randomUUID()},{...lost,ticket:extra.id,request:crypto.randomUUID()}];
+  rpc.mockResolvedValue({data:{club:"a",asOf,pending:[late],openCases:[unanswered,replied,extra],unknownStaff}});
+  render(<Queue club="a" cutoff={cutoff}/>);
+  fireEvent.click(screen.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00"));
+  const list=await screen.findByRole("region",{name:"Tin nhân viên chưa rõ kết quả"});
+  expect(list.textContent).toContain("2 tin trên 1 phiếu");
+  expect(list.textContent).toContain(lost.request);
+  expect(list.textContent).not.toContain(extra.id);
+  expect(screen.getByText(/Còn chờ phản hồi đầu tiên · 1\/2/)).toBeTruthy();
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText(/3 tin trên 2 phiếu/);
+});
+it.each([[lost,lost],[{...lost,ticket:crypto.randomUUID()}],[{...lost,at:"2024-01-01T00:00:00Z"}],
+  [{...lost,at:"2030-01-01T00:00:00Z"}]].map(unknownStaff=>({unknownStaff})))("rejects invalid unknown receipts %#",async({unknownStaff})=>{
+  rpc.mockResolvedValue({data:{club:"a",asOf,pending:[],openCases:[replied],unknownStaff}});
+  render(<Queue club="a"/>);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByRole("alert");
+  expect(screen.queryByText(lost.request)).toBeNull();
+});
+it("does not turn an older server response into zero unknown messages",async()=>{
+  const data={club:"a",asOf,pending:[],openCases:[replied]};
+  rpc.mockResolvedValueOnce({data}).mockResolvedValueOnce({data:{...data,unknownStaff:[]}});
+  render(<Queue club="a"/>);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText(/Chưa có dữ liệu về tin nhân viên chưa rõ kết quả/);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText(/0 tin trên 0 phiếu/);
+});
