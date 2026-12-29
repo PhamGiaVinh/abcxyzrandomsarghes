@@ -13,7 +13,7 @@ import {
 
 type Row = Record<string, unknown>;
 type Err = { message: string } | null;
-type Resp = { data: unknown; error: Err };
+type Resp = { data: unknown; error: Err; count?: number | null };
 
 // Minimal table-routed mock. Each of the 3 functions under test issues exactly one query
 // per table name (app_settings / dealer_table_profiles / dealer_table_pool_members) —
@@ -210,4 +210,24 @@ Deno.test("getReservedDealerIds P2 fix: dealer_table_pool_members error → THRO
     dealerTablePoolMembers: { data: null, error: ERR },
   });
   await assertRejects(() => getReservedDealerIds(admin));
+});
+
+// Conditional forecasts require proof that REST did not truncate either list.
+for (const stage of ["profiles", "members"] as const) {
+  for (const count of [null, 2] as const) {
+    Deno.test("forecast gate rejects incomplete " + stage + " count=" + count, async () => {
+      const admin = makeAdmin({ appSettings: KS_ON,
+        dealerTableProfiles: {data: [{table_id:"T1", table_mode:"feature", is_final:false}], error:null, count:stage === "profiles" ? count : 1},
+        dealerTablePoolMembers: {data: [{table_id:"T1", dealer_id:"D1"}], error:null, count:stage === "members" ? count : 1} });
+      const gate = await getFeatureTablePoolsByTableWithStatus(admin, ["T1"], {requireComplete:true});
+      assert(gate.status !== "ok", "unknown/truncated gate cannot be a complete shortage");
+      await assertRejects(() => getReservedDealerIds(admin, {requireComplete:true}));
+    });
+  }
+}
+Deno.test("forecast gate accepts observed empty and complete lists", async () => {
+  const admin=makeAdmin({appSettings:KS_ON, dealerTableProfiles:{data:[{table_id:"T1",table_mode:"feature",is_final:false}],error:null,count:1},dealerTablePoolMembers:{data:[],error:null,count:0}});
+  const gate=await getFeatureTablePoolsByTableWithStatus(admin,["T1"],{requireComplete:true});
+  assertEquals(gate.status,"ok"); assertEquals(gate.pools.get("T1")?.size,0);
+  assertEquals((await getReservedDealerIds(admin,{requireComplete:true})).size,0);
 });

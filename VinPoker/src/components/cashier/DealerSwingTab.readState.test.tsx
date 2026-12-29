@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ session:{access_token:'synthetic-a'},candidateSignals:[] as AbortSignal[],candidateResolves:[] as Array<(value:unknown)=>void>,candidateHang:false, shifts:[] as Record<string, unknown>[], actorId: "actor", error: "503 TEST" as string | null, loading: false, dealerError:null as string|null, dealerLoading:false, configError: null as string | null, configLoading: false, tournamentError:false,tournamentLoading:false,tournamentRefetch:vi.fn(), configRefetch: vi.fn() }));
+const state = vi.hoisted(() => ({ privileged:true,session:{access_token:'synthetic-a'},candidateSignals:[] as AbortSignal[],candidateResolves:[] as Array<(value:unknown)=>void>,candidateHang:false, shifts:[] as Record<string, unknown>[], actorId: "actor", error: "503 TEST" as string | null, loading: false, dealerError:null as string|null, dealerLoading:false, configError: null as string | null, configLoading: false, tournamentError:false,tournamentLoading:false,tournamentRefetch:vi.fn(), configRefetch: vi.fn() }));
 const tableState=vi.hoisted(()=>({rows:[] as Record<string,unknown>[],assignments:[] as Record<string,unknown>[],scheduleRefetch:vi.fn()}));
 vi.mock("@/lib/featureFlags", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/featureFlags")>();
   return { ...original, FEATURES: { ...original.FEATURES, floorTableControlV3: true } };
 });
-vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: state.actorId },session:state.session, isClubAdmin: true, isAdmin: false, isClubOwner: true, isFloor: false }) }));
+vi.mock("@/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: state.actorId },session:state.session, isClubAdmin: state.privileged, isAdmin: false, isClubOwner: state.privileged, isFloor: false }) }));
 vi.mock("@/hooks/useDealerSwing", () => {
   const query = () => ({ data: [], loading: false, error: null, refetch: vi.fn() });
   return {
@@ -44,7 +44,12 @@ import SwingPanel from "./DealerSwingTab";
 import { supabase } from "@/integrations/supabase/client";
 
 describe("desktop Swing authoritative read state", () => {
-  beforeEach(() => { tableState.rows=[];tableState.assignments=[];tableState.scheduleRefetch.mockClear();state.candidateSignals=[];state.candidateResolves=[];state.candidateHang=false;state.actorId = "actor"; state.error = "503 TEST"; state.loading = false; state.dealerError=null;state.dealerLoading=false; state.configError = null; state.configLoading = false; state.configRefetch.mockClear();state.tournamentError=false;state.tournamentLoading=false;state.tournamentRefetch.mockClear(); });
+  beforeEach(() => { state.privileged=true;tableState.rows=[];tableState.assignments=[];tableState.scheduleRefetch.mockClear();state.candidateSignals=[];state.candidateResolves=[];state.candidateHang=false;state.actorId = "actor"; state.error = "503 TEST"; state.loading = false; state.dealerError=null;state.dealerLoading=false; state.configError = null; state.configLoading = false; state.configRefetch.mockClear();state.tournamentError=false;state.tournamentLoading=false;state.tournamentRefetch.mockClear(); });
+  it('offers forecast read to an assigned dealer controller without global admin roles',async()=>{
+    state.privileged=false;state.error=null;
+    await act(async()=>{render(<SwingPanel clubIds={['club']} clubs={[{id:'club',name:'TEST'}]}/>);});
+    expect(screen.getByRole('button',{name:'Tải dự báo theo lịch'})).toBeEnabled();
+  });
   it('does not present unverified tournament timing as usable Swing data and explicitly retries its read',async()=>{
     state.error=null;state.tournamentError=true;
     let view!:ReturnType<typeof render>;
