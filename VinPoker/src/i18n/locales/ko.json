@@ -1873,6 +1873,18 @@
   },
 
   "liveFinance": {"income":"기록된 수익","expense":"기록된 비용","net":"비용 차감 후","pending":"대회 마감 전 레이크와 서비스 요금은 잠정치입니다.","costHint":"급여, 원가 및 운영비","margin":"기록 기준 비율 {{value}}","noMargin":"수익이 0 이하로 비율 산출 불가","service":"서비스 요금","payroll":"급여","operations":"운영비","unknown":"미확인","offline":"오프라인","stale":"오래된 데이터","sync":"동기화 중","received":"수신 시각"},
+  "flightDetail": {
+    "open": "플라이트별 등록 내역 확인",
+    "refresh": "새로고침",
+    "loading": "등록 내역 로딩 중…",
+    "changed": "등록 수가 변경되었습니다. 새로고침 후 확인하세요.",
+    "scope": "등록 금액과 등록 시각입니다. 금액에 상금 기여분이 포함될 수 있으므로 클럽 매출에 합산하지 마세요.",
+    "records": "등록 수",
+    "page": "페이지",
+    "empty": "일치하는 등록이 없습니다.",
+    "prev": "이전",
+    "next": "다음"
+  },
   "flightKpi": {"title":"플라이트별 참가","scope":"결제 확인, 환불 제외","flight":"선택한 플라이트","event":"전체 이벤트","buys":"총 참가","firstEntries":"첫 참가","reentries":"재참가","uniquePlayers":"참가자","unknown":"확인되지 않음"},
   "financeRead": {
     "forbidden": "이 클럽의 재무 보고서를 볼 권한이 없습니다.",

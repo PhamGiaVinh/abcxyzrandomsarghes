@@ -212,6 +212,7 @@ export const FEATURES = {
   clubFinanceDashboard: false,
   // Requires reviewed flight summary RPC and verification against paid receipts.
   ownerFlightEntrySummary: false,
+  ownerFlightEntryDetail: false, // Owner-only, requires reviewed 4831 and 4846.
   /**
    * Owner "Tài chính & Đối soát" (Accounting Control) cockpit at /club/admin/accounting-control.
    * UI/CLIENT-ONLY SHELL: 11 tabs (Tổng quan · Chốt sổ · Event P&L · Series P&L · Tiền & Bank ·

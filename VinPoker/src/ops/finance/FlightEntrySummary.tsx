@@ -1,25 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { z } from "zod";
+import { summary, type Summary, type Kind } from "./flightEntryContract";
+import { FlightEntryDetail } from "./FlightEntryDetail";
+import { FEATURES } from "@/lib/featureFlags";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext";
 
-const count = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const totals = z.object({
-  buys: count, firstEntries: count, reentries: count, uniquePlayers: count,
-}).refine(v => v.firstEntries + v.reentries === v.buys && v.uniquePlayers <= v.buys);
-const summary = z.object({
-  clubId:z.string().uuid(), tournamentId:z.string().uuid(), eventId:z.string().uuid(),
-  asOf:z.string().datetime({offset:true}), flight:totals.nullable(), event:totals.nullable(),
-}).refine(({flight,event}) => !event || (!!flight && event.firstEntries>=flight.firstEntries
-  && event.reentries>=flight.reentries && event.uniquePlayers>=flight.uniquePlayers));
-
 type Props = {clubId:string; tournamentId:string; revision:string};
-type Summary = z.infer<typeof summary>;
 
 export function FlightEntrySummary({clubId,tournamentId,revision}:Props) {
   const client = useSupabaseClient();
   const {t,i18n} = useTranslation();
+  const [drill, setDrill] = useState<{selected:string|null;kind:Kind}>();
   const [data,setData] = useState<Summary|null|"error">();
   useEffect(()=>{
     const abort=new AbortController();
@@ -45,19 +37,28 @@ export function FlightEntrySummary({clubId,tournamentId,revision}:Props) {
   if(data===null||data===undefined)return null;
   if(data==="error"||data.clubId!==clubId||data.tournamentId!==tournamentId)
     return <p role="alert">{t("flightKpi.unknown")}</p>;
-  return <section className="mt-4 space-y-3 border-t border-white/10 pt-4">
+  return <section className="mt-4 space-y-3 border-t border-white/10 pt-4 text-white">
     <h3 className="text-sm font-semibold">{t("flightKpi.title")}</h3>
-    <p className="text-xs text-[#d4bbb1]">{t("flightKpi.scope")} · {new Date(data.asOf).toLocaleTimeString(i18n.language)}</p>
+    <p className="text-xs text-[#d4bbb1]">{t("flightKpi.scope")} · {new Date(data.asOf).toLocaleTimeString(i18n.language,{timeZone:"Asia/Ho_Chi_Minh"})} · GMT+7</p>
     {(["flight","event"] as const).map(group=>{
       const values=data[group];
       return <div key={group} className="rounded-xl border border-white/10 bg-black/20 p-3">
         <h4 className="text-xs font-semibold text-[#ffda94]">{t("flightKpi."+group)}</h4>
         {!values?<p>{t("flightKpi.unknown")}</p>:<dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(["buys","firstEntries","reentries","uniquePlayers"] as const).map(k=>
-            <div key={k}><dt className="text-xs text-[#d4bbb1]">{t("flightKpi."+k)}</dt>
+            <div key={k} className="relative min-w-0"><dt className="text-xs text-[#d4bbb1]">
+              {FEATURES.ownerFlightEntryDetail && data.event && k!=="uniquePlayers" ?
+                <button type="button" className="text-left underline decoration-[#ffda94]/50 underline-offset-4 after:absolute after:inset-0"
+                  aria-label={t("flightKpi."+group)+" · "+t("flightKpi."+k)}
+                  onClick={()=>setDrill({selected:group==="flight"?tournamentId:null,
+                    kind:k==="buys"?"all":k==="firstEntries"?"first":"again"})}>
+                  {t("flightKpi."+k)}
+                </button> : t("flightKpi."+k)}
+            </dt>
             <dd className="text-xl font-semibold tabular-nums"><MetricValue value={values[k]} live={{amount:values[k], scope:[clubId,tournamentId,data.eventId,group,k].join(":")}}/></dd></div>)}
         </dl>}
       </div>;
     })}
+    {FEATURES.ownerFlightEntryDetail && data.event && <FlightEntryDetail key={[clubId,tournamentId,data.eventId].join(":")} scope={data} drill={drill}/>}
   </section>;
 }
