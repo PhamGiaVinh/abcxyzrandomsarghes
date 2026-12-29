@@ -2521,7 +2521,7 @@ export function TrackerVoicePanel({
         </div>}
         {review && <div className="mt-2 space-y-2 border-t border-amber-500/40 pt-2 text-amber-100">
           {foldedSeat != null && <p>Ghế {foldedSeat} đã Fold. Để sửa, nói “sửa” kèm vòng, ghế và hành động.</p>}
-          {review.total ? <p className="text-lg font-bold tabular-nums">Ghế {review.seat} · {review.kind==="bet_to" ? "Bet" : "Raise"} · {review.total.toLocaleString("vi-VN")}</p>
+          {review.total && (review.kind==="bet_to" || review.kind==="raise_to") ? <p className="text-lg font-bold tabular-nums">Ghế {review.seat} · {review.kind==="bet_to" ? "Bet" : "Raise"} · {review.total.toLocaleString("vi-VN")}</p>
             : <p className="font-semibold">{review.prompt}</p>}
           {!review.reply && review.choices.length>1 && <p className="font-semibold tabular-nums">
             Có thể là {review.choices.map(n=>n.toLocaleString("vi-VN")).join(" hoặc ")} chip. Đọc lại cả ghế và mức cược.

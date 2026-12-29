@@ -16,6 +16,11 @@ type Review = {
   prompt:string; choices:number[]; reply?:Step; total?:number;
 };
 
+const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
+function seatPrompt(seat:number,kind:string,amount?:number|null) {
+  return "Ghế "+seat+" "+labels[kind]+(amount?" "+speakChips(amount):"")+" đúng không?";
+}
+
 function wager(step: Step, context: VoiceProposalContext, pot: number) {
   const raw = parseVoiceCommand(step.text, {spokenAmountUnit:1, amountUnitConfirmed:true});
   const actor = context.actor;
@@ -94,17 +99,17 @@ export class SpeechQueue {
       }
       if (pin && !first.problem && !this.paused) {
         first.turnActorSeat=seat;
-        const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
         first.displayText="Ghế "+seat+" · "+labels[raw.kind]+(heard.value?" "+heard.value.toLocaleString("vi-VN"):"");
         const bet = wager(first,context,pot);
-        const reread = bet && (!bet.proposal.ok || bet.total !== bet.heard || bet.choices.length>1
-          || (pot>0 && bet.total-context.actor.currentBet>=3*pot));
+        const reread = bet ? (!bet.proposal.ok || bet.total !== bet.heard || bet.choices.length>1
+          || (pot>0 && bet.total-context.actor.currentBet>=3*pot))
+          : !resolveVoiceProposal({...raw,spokenSeatNumber:seat},context,true).ok;
         this.paused=true;
         this.review={seat,turn,actorTurn,kind:raw.kind,original:heard.value ?? undefined,
           seatMismatch:true, choices:bet?.choices??[], reply:reread?undefined:first,
           total:reread?undefined:heard.value ?? undefined,
           prompt:reread ? "Ghế "+seat+", vui lòng đọc lại hành động."
-            : "Ghế "+seat+" "+labels[raw.kind]+(heard.value?" "+speakChips(heard.value):"")+" đúng không?"};
+            : seatPrompt(seat,raw.kind,heard.value)};
         return;
       }
     }
@@ -163,6 +168,10 @@ export class SpeechQueue {
     this.seen.add(event.providerEventId);
     if (pending.turn !== turn || pending.seat !== context.actor?.seatNumber) return;
     const response = normalize(event.transcript);
+    if (response==="huy ca nhom" || (this.items.length===1 && ["huy","huy lenh"].includes(response))) {
+      this.cancelReview();
+      return;
+    }
     if (response==="xac nhan") {
       this.confirmWager(turn);
       return;
@@ -171,6 +180,16 @@ export class SpeechQueue {
     const parts = splitSpeech(event.transcript);
     if (parts?.length === 1 && !parts[0].problem) {
       const reply = {...parts[0],event:{...event,transcript:parts[0].text},received:performance.now()};
+      if (pending.seatMismatch && pending.kind!=="bet_to" && pending.kind!=="raise_to") {
+        const raw=parseVoiceCommand(reply.text,{spokenAmountUnit:1,amountUnitConfirmed:true});
+        if (raw && raw.spokenSeatNumber===pending.seat && raw.kind===pending.kind
+          && raw.riskTier==="EXACT" && !raw.requiresConfirmation && resolveVoiceProposal(raw,context,true).ok) {
+          const total=raw.amount?.value ?? undefined;
+          this.review={...pending,reply,total,prompt:seatPrompt(pending.seat,raw.kind,total)};
+          this.notice="";
+          return;
+        }
+      }
       const parsed = wager(reply,context,pot);
       if (parsed?.proposal.ok && parsed.total===parsed.heard && !parsed.recovered && parsed.seat === pending.seat && parsed.kind === pending.kind) {
         const action = parsed.kind === "bet_to" ? "bet" : "raise lên";

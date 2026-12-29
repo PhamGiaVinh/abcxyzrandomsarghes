@@ -117,6 +117,34 @@ describe("TrackerVoicePanel", () => {
     return {provider, write, validate, say, changeTurn:()=>view.rerender(panel(5))};
   }
 
+  it("shows Call rather than Raise on a seat mismatch, then records only the confirmed reread",async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try{
+      const provider=new MockRealtimeTranscriptionProvider();
+      const runtime={...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}};
+      const base=hookFixture();
+      const write=vi.fn(async()=>true);
+      const validate=vi.fn(async()=>({...validatedReceipt,turn_assist:true,execution_mode:"assist" as const}));
+      render(<TrackerVoicePanel compact turnAssist confirmOnly hook={{...base,potSize:6000,
+        players:[base.actorPlayer!,{...base.actorPlayer!,seat_number:4,player_id:"p4"}],
+        handleVoiceAction:write} as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      let seq=0;
+      const say=(text:string)=>act(()=>provider.emit(text,{final:true,id:"call-"+(++seq)}));
+      say("seat 4 call 2000");
+      await screen.findByText("Ghế 3 Call hai nghìn đúng không?");
+      say("không xác nhận");
+      say("xác nhận");
+      expect(validate).not.toHaveBeenCalled();
+      say("ghế 3 call 2000");
+      await screen.findByText("Ghế 3 Call hai nghìn đúng không?");
+      say("xác nhận");
+      await waitFor(()=>expect(write).toHaveBeenCalledOnce());
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:3}),expectedActionAmount:1000}),expect.anything());
+      expect(validate).toHaveBeenCalledOnce();
+    }finally{vi.unstubAllEnvs();}
+  });
+
   it("V3 reads back an unusual wager before accepting one standalone confirmation", async () => {
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
