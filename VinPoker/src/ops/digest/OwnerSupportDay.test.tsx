@@ -1248,8 +1248,9 @@ it.each(["ok","foreign","unknown","missing","older","revision","denied","retry"]
     return;
   }
   if(mode==="ok"||mode==="retry"){
-    await screen.findByText("Chờ ghế 0 · Cần kiểm tra 0 · Thay đổi 1");
-    expect(screen.getAllByText(/Chờ ghế → Có ghế/)[0].textContent).toContain(id);
+    const totals=await screen.findByRole("status");
+    expect(Array.from(totals.children,row=>row.textContent)).toEqual(["Chờ ghế 0","Cần kiểm tra 0","Thay đổi 1"]);
+    expect(screen.getAllByText(/Chờ ghế → Có ghế/)[0].closest("li")?.querySelector("code")?.textContent).toContain(id);
     if(mode==="retry"){
       rpc.mockRejectedValueOnce(Error("offline"));
       fireEvent.click(refresh);

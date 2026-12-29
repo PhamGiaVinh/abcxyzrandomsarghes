@@ -223,6 +223,62 @@ async function run(browser, width, root, local, mode = "owner") {
     }
     await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
       .click();
+    if (local?.seatRefresh) {
+      const panel = page.getByRole("region",{name:"Kiểm tra lại ghế",exact:true});
+      const refresh = panel.getByRole("button",{name:"Kiểm tra lại ghế",exact:true});
+      await refresh.waitFor();
+      const original = responses[0].data.registrations.seatCheck.states;
+      const registration = state=>Object.keys(original).find(key=>original[key]===state);
+      assert.deepEqual(Object.values(original).sort(),["closed","refunded","review","seated","waiting"]);
+      assert.equal(page.url().split("#")[0],origin+scoped);
+      assert.equal(logins,1);
+      await refresh.click();
+      const totals=panel.getByRole("status");
+      await totals.waitFor();
+      assert.deepEqual(await totals.locator(":scope > div").allTextContents(),["Chờ ghế 1","Cần kiểm tra 1","Thay đổi 0"]);
+      assert.deepEqual(responses[1].data.states,original);
+      local.closeSession();
+      try {
+        await refresh.click();
+        await totals.getByText("0",{exact:true}).waitFor();
+        assert.deepEqual(await totals.locator(":scope > div").allTextContents(),["Chờ ghế 0","Cần kiểm tra 2","Thay đổi 2"]);
+        assert.deepEqual(responses[2].data.states,{
+          ...original,[registration("seated")]:"review",[registration("waiting")]:"closed",
+        });
+        await panel.getByText("Đã thay đổi · 2 lượt",{exact:true}).click();
+        const changed=await panel.locator("li:visible").allTextContents();
+        assert.equal(changed.length,2);
+        for (const [state,transition] of [["waiting","Chờ ghế → Đã kết thúc hoặc hủy"],["seated","Có ghế → Cần kiểm tra"]]) {
+          assert.ok(changed.some(line=>line.includes(registration(state)) && line.includes(transition)));
+        }
+        await page.getByText("Đã thu đủ, đang chờ ghế · 1",{exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        await panel.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+        const codes=panel.locator("li:visible code");
+        assert.deepEqual((await codes.allTextContents()).sort(),[registration("seated"),registration("waiting")].sort());
+        for(const row of await codes.all()){
+          assert.ok(await row.evaluate(el=>{
+            const r=el.getBoundingClientRect();
+            return [r.top+1,r.bottom-1].every(y=>el.contains(document.elementFromPoint(r.left+r.width/2,y)));
+          }),"registration obscured");
+        }
+        await panel.screenshot({path:join(out,"live-seats-"+width+".png")});
+        denied=true;
+        await refresh.click();
+        await page.getByText("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.").waitFor();
+        await page.locator("#support-day").waitFor({state:"detached"});
+        assert.equal(await panel.count(),0);
+        for(const key of Object.keys(original)) assert.ok(!(await page.locator("body").innerText()).includes(key));
+        const args={p_club:club,p_day:reportDay,p_revision:revision};
+        assert.deepEqual(calls,[["assistant_support_version",args],
+          ...Array.from({length:3},()=>["assistant_owner_paid_seats",args])]);
+        assert.deepEqual(responses.map(r=>r.status),[200,200,200,403]);
+        assert.equal(responses.at(-1).data.code,"42501");
+        assert.deepEqual(errors,[]);
+        console.log("PASS compiled booking link, live paid seats, two transitions and owner denial",width);
+      } finally { local.restoreSession(); }
+      return;
+    }
     if (local?.archivedOwner) {
       await page.locator("dd").filter({ hasText: /^137$/ }).waitFor();
       assert.equal(await page.locator("dd").filter({ hasText: /^283$/ }).count(), 0);

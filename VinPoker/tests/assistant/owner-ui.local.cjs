@@ -345,7 +345,9 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.getByText("Đã thu đủ, đang chờ ghế · 2").click();
       const freshSeats=page.getByRole("region",{name:"Kiểm tra lại ghế",exact:true});
       await freshSeats.getByRole("button").click();
-      await freshSeats.getByText("Chờ ghế 1 · Cần kiểm tra 1 · Thay đổi 2").waitFor();
+      await freshSeats.getByRole("status").waitFor();
+      const counts=await freshSeats.getByRole("status").locator(":scope > div").allTextContents();
+      if(counts.join("|")!=="Chờ ghế 1|Cần kiểm tra 1|Thay đổi 2")throw Error("seat totals");
       await freshSeats.getByText("Đã thay đổi · 2 lượt").click();
       await freshSeats.locator("li:visible").filter({hasText:/Chờ ghế → Có ghế/}).first().waitFor();
       await freshSeats.locator("li:visible").filter({hasText:/Có ghế → Cần kiểm tra/}).first().waitFor();

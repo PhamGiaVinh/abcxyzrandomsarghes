@@ -136,6 +136,8 @@ if (
 ) throw Error("owner dispatch");
 if (Deno.args.includes("--bookings")) {
   const digest = sent[1];
+  const link = new URL(digest.split("\n").at(-1)!);
+  console.log("BOOKING_PATH " + link.pathname + link.search + link.hash);
   const [brief] = digest.split("Lời mời phản hồi trong ngày");
   if (!["Phiếu AI được khách xác nhận đủ điều kiện đo: 1", "Chờ nhận:",
     "Tốn thêm ước tính · 24,5 giây", "Bot tạo: 3 · Tổng re-entry:", "Bot đặt phòng:"]

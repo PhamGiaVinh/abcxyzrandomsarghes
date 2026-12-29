@@ -522,11 +522,11 @@ $$;`);
 \i tests/assistant/bot-seats.pg17.sql
 \i supabase/pending-migrations/20270130000021_assistant_owner_paid_seats.sql
 \i tests/assistant/owner-seat-refresh.pg17.sql
-\i supabase/pending-migrations/ROLLBACK_20270130000021_assistant_owner_paid_seats.sql
 \i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
-    console.log(sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000012_assistant_bot_seat_counts.sql
+    console.log(sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000021_assistant_owner_paid_seats.sql
+\i supabase/pending-migrations/ROLLBACK_20270130000012_assistant_bot_seat_counts.sql
 DO $$ BEGIN
  IF to_regprocedure('public.assistant_bot_seat_counts(jsonb)') IS NOT NULL
  OR to_regprocedure('public.assistant_claim_before_bot_seats(uuid,bigint)') IS NOT NULL

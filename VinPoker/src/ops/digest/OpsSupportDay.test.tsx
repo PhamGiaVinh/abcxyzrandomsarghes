@@ -21,10 +21,11 @@ it("uses the Ops session for the frozen cohort and clears it on denied refresh",
   fireEvent.click(screen.getByText("Xem báo cáo CSKH"));
   const button=await screen.findByRole("button",{name:"Kiểm tra lại ghế"});
   fireEvent.click(button);
-  await screen.findByText("Chờ ghế 0 · Cần kiểm tra 0 · Thay đổi 1");
+  const totals=await screen.findByRole("status");
+  expect(Array.from(totals.children,row=>row.textContent)).toEqual(["Chờ ghế 0","Cần kiểm tra 0","Thay đổi 1"]);
   expect(rpc).toHaveBeenLastCalledWith("assistant_owner_paid_seats",{p_club:club,p_day:day,p_revision:2});
   fireEvent.click(button);
   await screen.findByText("Chỉ chủ CLB có quyền xem báo cáo này.");
   expect(screen.queryByText(/Đã thu đủ, đang chờ ghế/)).toBeNull();
-  expect(screen.queryByText(/Thay đổi 1/)).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
 });

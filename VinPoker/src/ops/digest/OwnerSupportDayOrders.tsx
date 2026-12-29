@@ -235,15 +235,25 @@ function SeatRefresh({scope,zone,original,bot}:{scope:SeatScope;zone:string;
     {result==="failed" && <p role="alert">Chưa xác minh được tình trạng ghế mới. Bản gốc vẫn giữ nguyên.</p>}
     {fresh && <>
       <p className="mt-2 text-sm">Kết quả lúc {new Date(fresh.asOf).toLocaleString("vi-VN",{timeZone:zone})} ({zone})</p>
-      <p role="status" className="font-medium text-emerald-200">Chờ ghế {ids.filter(id=>fresh.states[id]==="waiting").length} · Cần kiểm tra {ids.filter(id=>fresh.states[id]==="review").length} · Thay đổi {changed.length}</p>
+      <div role="status" className="my-2 grid grid-cols-3 gap-1 text-center text-sm text-emerald-200">
+        {[
+          ["Chờ ghế",ids.filter(id=>fresh.states[id]==="waiting").length],
+          ["Cần kiểm tra",ids.filter(id=>fresh.states[id]==="review").length],
+          ["Thay đổi",changed.length],
+        ].map(([label,count])=><div key={label} className="flex flex-col justify-between rounded-lg bg-emerald-300/5 py-2">
+          <span>{label}</span> <strong className="text-lg tabular-nums">{count}</strong>
+        </div>)}
+      </div>
       <p className="text-sm">Danh sách thay đổi có thể trùng với nhóm chờ ghế hoặc cần kiểm tra.</p>
       {(["waiting","review","changed","all"] as const).map(key=>{
         const group = key==="all" ? ids : key==="changed" ? changed : ids.filter(id=>fresh.states[id]===key);
         const label = key==="all" ? "Tất cả lượt" : key==="changed" ? "Đã thay đổi" : botSeatLabels[key];
         return group.length>0 && <details key={key}>
           <summary className="cursor-pointer py-3">{label} · {group.length} lượt</summary>
-          <ul className="max-h-52 overflow-auto text-sm">{group.map(id=><li key={id} className="break-all py-2">
-            {id}{bot.has(id) && " · Qua bot"} · {original.states[id]!==fresh.states[id] && botSeatLabels[original.states[id]]+" → "}{botSeatLabels[fresh.states[id]]}
+          <ul className="max-h-64 overflow-auto text-sm">{group.map(id=><li key={id} className="border-t border-white/10 py-2">
+            <p className="font-medium">{original.states[id]!==fresh.states[id] && botSeatLabels[original.states[id]]+" → "}{botSeatLabels[fresh.states[id]]}</p>
+            <p className="text-xs text-emerald-100/80">Mã đăng ký{bot.has(id) && " · Qua bot"}</p>
+            <code className="block select-all break-all text-xs">{id}</code>
           </li>)}</ul>
         </details>;
       })}

@@ -118,12 +118,14 @@ export async function httpFixture(
       console.log(child.stdout.trim());
       return;
     }
-    if (bookingReport && process.env.VINPOKER_NATIVE_BROWSER === "1") {
+    if (bookingReport && (process.env.VINPOKER_NATIVE_BROWSER === "1" || process.env.VINPOKER_OWNER_BUILD)) {
       // Match the test auth shim in http.pg17.sql for PostgREST and direct SQL.
       sql(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
         SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
           nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
       $$;`);
+    }
+    if (bookingReport && process.env.VINPOKER_NATIVE_BROWSER === "1") {
       const { tourBrowserTest } = await import("./tour-browser.mjs");
       await tourBrowserTest({sql,root,owner:player,other:sign("authenticated","91000000-0000-4000-8000-000000000002"),bundles:true});
     }
@@ -725,6 +727,43 @@ export async function httpFixture(
       if(shiftMode && sql("SELECT count(*) FROM public.assistant_shift_reads WHERE command=31 AND cardinality(assignments)=2;").trim()!=="1") throw Error("shift audit");
       if (bookingReport && sql("SELECT revision FROM public.assistant_owner_deliveries;").trim() !== "4") {
         throw Error("wrong booking revision");
+      }
+      if (bookingReport && process.env.VINPOKER_OWNER_BUILD) {
+        const {default:checkRoute}=await import("./owner-route.local.cjs");
+        const destination=result.stdout.split(/\r?\n/).find(line=>line.startsWith("BOOKING_PATH "))?.slice(13);
+        const delivery=JSON.parse(sql("SELECT json_build_object('day',business_day,'revision',revision) FROM public.assistant_owner_deliveries"));
+        const evidence=()=>sql(`SELECT jsonb_agg(to_jsonb(d) ORDER BY club_id,business_day,revision) FROM public.assistant_owner_support_days d;
+          SELECT jsonb_agg(to_jsonb(d)) FROM public.assistant_owner_deliveries d;
+          SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.cashier_buyin_movements m;`);
+        const before=evidence();
+        const states=close=>sql(`BEGIN;
+          DO $$ BEGIN
+            IF current_database()<>'vp_ai_00' OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet
+              OR inet_server_port()<>56483 THEN RAISE EXCEPTION 'isolated seat fixture required'; END IF;
+            UPDATE public.table_sessions SET closed_at=${close?"now()":"NULL"}
+            WHERE club_id='92000000-0000-4000-8000-000000000001'
+            AND tournament_id=(SELECT tournament_id FROM public.tournament_registrations WHERE reference_code='SEAT-TEST-1');
+            IF NOT FOUND THEN RAISE EXCEPTION 'missing TEST session'; END IF;
+            UPDATE public.tournaments SET status='${close?"cancelled":"scheduled"}'
+            WHERE club_id='92000000-0000-4000-8000-000000000001'
+            AND id=(SELECT tournament_id FROM public.tournament_registrations WHERE reference_code='SEAT-TEST-2');
+            IF NOT FOUND THEN RAISE EXCEPTION 'missing TEST tournament'; END IF;
+          END $$;
+          COMMIT;`);
+        await checkRoute(process.env.VINPOKER_OWNER_BUILD,{
+          ...delivery,destination,seatRefresh:true,closeSession:()=>states(true),restoreSession:()=>states(false),
+          read:async(method,payload,denied)=>{
+            if (!["assistant_support_version","assistant_owner_paid_seats"].includes(method)) throw Error("unexpected seat RPC");
+            const actor=denied?"91000000-0000-4000-8000-000000000002":"91000000-0000-4000-8000-000000000001";
+            const response=await fetch("http://127.0.0.1:56484/rpc/"+method,{
+              method:"POST",redirect:"error",body:JSON.stringify(payload),
+              headers:{"Content-Type":"application/json",Authorization:"Bearer "+sign("authenticated",actor)},
+            });
+            return {status:response.status,data:await response.json()};
+          },
+        });
+        if(evidence()!==before) throw Error("Seat refresh modified snapshots, delivery or cashier receipts");
+        console.log("PASS immutable report, delivery and cashier movements after compiled seat refresh");
       }
       if(realCron){
         const stamp=result.stdout.match(/^OWNER_CRON (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)$/m);
