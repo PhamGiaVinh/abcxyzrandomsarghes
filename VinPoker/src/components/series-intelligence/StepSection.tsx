@@ -1,11 +1,6 @@
 import { type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-/**
- * StepSection — presentational wrapper for ONE step of the Series Intelligence owner flow.
- * A numbered neon badge + plain-language title + (optional) jargon subtitle, then the step's content.
- * Pure layout: no state, no behavior. PokerVN / Stitch Dark (neon-green on dark).
- */
 export interface StepSectionProps {
   id: string;
   n: number;
@@ -19,7 +14,7 @@ export interface StepSectionProps {
 
 export function StepSection({ id, n, title, subtitle, icon, note, children }: StepSectionProps) {
   return (
-    <section id={id} className="scroll-mt-20 space-y-3">
+    <section id={id} aria-labelledby={id + "-heading"} tabIndex={-1} className="scroll-mt-20 space-y-3 rounded-md focus-visible:outline-primary">
       <div className="flex items-start gap-3">
         <div
           className={cn(
@@ -31,7 +26,7 @@ export function StepSection({ id, n, title, subtitle, icon, note, children }: St
           {n}
         </div>
         <div className="min-w-0">
-          <h2 className="font-display text-lg leading-tight flex items-center gap-2">
+          <h2 id={id + "-heading"} className="font-display text-lg leading-tight flex items-center gap-2">
             {icon}
             {title}
           </h2>
