@@ -189,8 +189,9 @@ function ScopedFloorTableMapPanelV3({
   const tableActionIsCurrent = v3.fastBustEnabled && pendingTableAction === "close"
     ? pendingActionScope === selectedSessionScope && selectedTable?.seats.length === 0
     : actionIsCurrent;
-  const bustActionIsCurrent = pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
-    && !loadError && (v3.fastBustEnabled || !loading);
+  const bustScopeIsCurrent = pendingActionScope === (v3.fastBustEnabled ? selectedSessionScope : selectedWriteScope)
+    && !loadError;
+  const bustActionIsCurrent = bustScopeIsCurrent && (v3.fastBustEnabled || !loading);
   const currentReadScope = useRef(readScope);
   currentReadScope.current = readScope;
   const readSequence = useRef(0);
@@ -893,7 +894,7 @@ function ScopedFloorTableMapPanelV3({
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={pendingBustSeat !== null && bustActionIsCurrent} onOpenChange={(open) => { if (!open) setPendingBustSeat(null); }}>
+      <AlertDialog open={pendingBustSeat !== null && bustScopeIsCurrent} onOpenChange={(open) => { if (!open) setPendingBustSeat(null); }}>
         <AlertDialogContent className="operations-typography box-border max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-y-auto rounded-xl p-4 sm:p-6">
           <AlertDialogHeader>
             <AlertDialogTitle>Loại người chơi khỏi giải?</AlertDialogTitle>
@@ -920,7 +921,7 @@ function ScopedFloorTableMapPanelV3({
               data-ops-action="floor.player.bust"
               aria-busy={busy}
               className="min-h-12 bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={busy || !selectedTable || !pendingBustSeat}
+              disabled={busy || !bustActionIsCurrent || !selectedTable || !pendingBustSeat}
               onClick={async (event) => {
                 event.preventDefault();
                 if (!bustActionIsCurrent || !selectedTable || !pendingBustSeat) return;
