@@ -1820,3 +1820,12 @@ configuration as above. D:/wt/vp-ai-deno-cache/vp-build-140b9ef8a-b4e15d
 with adjacent SHA256 index (1472 files). Chromium digest-entry.local.cjs
 390/820/1440 passed, vp-entry-Ye4ayv. No actual email, cross-device
 recovery, signup confirmation, signed-in UAT or production activation.
+
+### VP-AI-07 — Digest to login and back, club B selected explicitly
+Parent 93b149933. OwnerDigestLogin.test.tsx Vitest 2/2 and scoped tsc noEmit
+passed. MemoryRouter with real Auth and OwnerDailyDigest components, simulated
+sign-in and fixture sources. Before login no club or report read. With A and B
+available the B link reads B exactly once for 2026-12-01 and links to the
+same finance day. With A only the page reports denied access and reads no
+report. Test waits for the existing 1.5 second redirect delay. No live user,
+database authorization, email, session restoration or production claim.
