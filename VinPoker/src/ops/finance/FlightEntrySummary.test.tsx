@@ -9,7 +9,7 @@ const tournamentId="20000000-0000-4000-8000-000000000002";
 const data={clubId,tournamentId,eventId:"30000000-0000-4000-8000-000000000003",asOf:"2026-12-29T12:00:00Z",
   flight:{buys:2,firstEntries:1,reentries:1,uniquePlayers:1},
   event:{buys:3,firstEntries:2,reentries:1,uniquePlayers:1}};
-afterEach(cleanup);
+afterEach(()=>{ cleanup(); vi.useRealTimers(); client.rpc.mockReset(); });
 function show(value:unknown){
  client.rpc.mockReturnValue({abortSignal:async()=>({data:value,error:null})});
  return render(<FlightEntrySummary clubId={clubId} tournamentId={tournamentId} revision="1"/>);
@@ -38,4 +38,74 @@ it("does not report a drop in buys on a delayed snapshot", async () => {
     rerender(<FlightEntrySummary clubId={clubId} tournamentId={tournamentId} revision="2"/>);
   });
   expect(screen.getByText("3")).toBeVisible();
+});
+
+function slowReads(){
+  vi.useFakeTimers();
+  const reads:{signal:AbortSignal;respond:(data:unknown)=>void}[]=[];
+  client.rpc.mockReturnValue({abortSignal:(signal:AbortSignal)=>new Promise(resolve=>{
+    reads.push({signal,respond:value=>resolve({data:value,error:null})});
+  })});
+  const view=(revision:string,club=clubId)=><FlightEntrySummary clubId={club} tournamentId={tournamentId} revision={revision}/>;
+  const {rerender,unmount}=render(view("1"));
+  return {reads,refresh:(revision:string,club?:string)=>rerender(view(revision,club)),unmount};
+}
+
+it("keeps a slow read alive through the five-second poll and collapses bursts into one follow-up",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(()=>vi.advanceTimersByTimeAsync(5000));
+  refresh("2");refresh("3");refresh("4");
+  expect(reads).toHaveLength(1);
+  expect(reads[0].signal.aborted).toBe(false);
+  expect(screen.getByRole("status")).toHaveTextContent("rakePanel.sync");
+  await act(()=>vi.advanceTimersByTimeAsync(1500));
+  await act(async()=>reads[0].respond(data));
+  expect(screen.getByText("3")).toBeVisible();
+  expect(reads).toHaveLength(2);
+  await act(async()=>reads[1].respond({...data,asOf:"2026-12-29T12:00:09Z",event:{...data.event,buys:4,reentries:2}}));
+  expect(screen.getByText("4")).toBeVisible();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(reads).toHaveLength(2);
+});
+
+it("keeps a hard deadline even during polls and ignores the late response after recovery",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(()=>vi.advanceTimersByTimeAsync(5000));
+  refresh("2");
+  await act(()=>vi.advanceTimersByTimeAsync(5000));
+  expect(screen.getByRole("alert")).toHaveTextContent("flightKpi.unknown");
+  expect(reads[0].signal.aborted).toBe(true);
+  expect(reads).toHaveLength(2);
+  await act(async()=>reads[1].respond(data));
+  await act(async()=>reads[0].respond(null));
+  expect(screen.getByText("3")).toBeVisible();
+});
+
+it("expires repeated timestamps independently of the rake feed and clears the warning on fresh data",async()=>{
+  const {reads,refresh}=slowReads();
+  await act(async()=>reads[0].respond(data));
+  await act(()=>vi.advanceTimersByTimeAsync(12000));
+  refresh("2");
+  await act(async()=>reads[1].respond(data));
+  await act(()=>vi.advanceTimersByTimeAsync(3000));
+  expect(screen.getByRole("status")).toHaveTextContent("rakePanel.stale");
+  refresh("3");
+  await act(async()=>reads[2].respond({...data,asOf:"2026-12-29T12:00:16Z"}));
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("drops the pending refresh and previous reading on club switch and unmount",async()=>{
+  const {reads,refresh,unmount}=slowReads();
+  await act(async()=>reads[0].respond(data));
+  refresh("2");refresh("3");
+  refresh("4",tournamentId);
+  expect(screen.queryByText("3")).toBeNull();
+  expect(reads[1].signal.aborted).toBe(true);
+  await act(async()=>reads[1].respond(data));
+  expect(reads).toHaveLength(3);
+  refresh("5",tournamentId);
+  unmount();
+  expect(reads[2].signal.aborted).toBe(true);
+  await act(()=>vi.advanceTimersByTimeAsync(20000));
+  expect(reads).toHaveLength(3);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { summary, type Summary, type Kind } from "./flightEntryContract";
 import { FlightEntryDetail } from "./FlightEntryDetail";
@@ -8,37 +8,96 @@ import { useSupabaseClient } from "@/integrations/supabase/SupabaseClientContext
 
 type Props = {clubId:string; tournamentId:string; revision:string};
 
-export function FlightEntrySummary({clubId,tournamentId,revision}:Props) {
+export function FlightEntrySummary(props:Props) {
+  return <FlightReadings key={JSON.stringify([props.clubId, props.tournamentId])} {...props}/>;
+}
+
+function FlightReadings({clubId,tournamentId,revision}:Props) {
   const client = useSupabaseClient();
   const {t,i18n} = useTranslation();
   const [drill, setDrill] = useState<{selected:string|null;kind:Kind}>();
   const [data,setData] = useState<Summary|null|"error">();
+  const [syncing,setSyncing] = useState(false);
+  const [stale,setStale] = useState(false);
+  const refresh = useRef<() => void>();
+  const asOf = data && data !== "error" ? data.asOf : undefined;
   useEffect(()=>{
-    const abort=new AbortController();
-    const timeout=setTimeout(()=>{abort.abort();setData("error");},10000);
-    void (async()=>{
-      try {
-        const response=await client.rpc("get_flight_entry_summary_v1" as never,
-          {p_club_id:clubId,p_tournament_id:tournamentId} as never).abortSignal(abort.signal);
-        if(abort.signal.aborted)return;
-        if(response.error)throw response.error;
-        if(response.data===null){setData(null);return;}
-        const value=summary.parse(response.data);
-        if(value.clubId!==clubId||value.tournamentId!==tournamentId)throw Error("SCOPE_MISMATCH");
-        setData(previous => previous && previous !== "error" &&
-          previous.clubId === clubId && previous.tournamentId === tournamentId &&
-          Date.parse(previous.asOf) > Date.parse(value.asOf) ? previous : value);
-      }catch{
-        if(!abort.signal.aborted)setData("error");
-      }finally{clearTimeout(timeout);}
-    })();
-    return ()=>{clearTimeout(timeout);abort.abort();};
-  },[client,clubId,tournamentId,revision]);
-  if(data===null||data===undefined)return null;
+    setStale(false);
+    if (!asOf) return;
+    const timer = window.setTimeout(()=>setStale(true), 15000);
+    return ()=>window.clearTimeout(timer);
+  },[asOf]);
+
+  // A revenue revision is a refresh hint. A five-second poll must not restart
+  // the ten-second deadline or starve a slower flight query.
+  useEffect(()=>{
+    let active = true;
+    let queued = false;
+    let cancel: (() => void) | undefined;
+    const request = () => {
+      if (cancel) {
+        queued = true;
+        return;
+      }
+      const controller = new AbortController();
+      const slow = window.setTimeout(()=>setSyncing(true), 800);
+      const deadline = window.setTimeout(()=>{
+        controller.abort();
+        setData("error");
+        finish();
+      }, 10000);
+      const clear = () => {
+        window.clearTimeout(slow);
+        window.clearTimeout(deadline);
+      };
+      cancel = () => { clear(); controller.abort(); };
+      function finish() {
+        clear();
+        cancel = undefined;
+        setSyncing(false);
+        if (active && queued) {
+          queued = false;
+          request();
+        }
+      }
+
+      void (async()=>{
+        try {
+          const response=await client.rpc("get_flight_entry_summary_v1" as never,
+            {p_club_id:clubId,p_tournament_id:tournamentId} as never).abortSignal(controller.signal);
+          if(controller.signal.aborted)return;
+          if(response.error)throw response.error;
+          if(response.data===null){setData(null);return;}
+          const value=summary.parse(response.data);
+          if(value.clubId!==clubId||value.tournamentId!==tournamentId)throw Error("SCOPE_MISMATCH");
+          setData(previous => previous && previous !== "error" &&
+            Date.parse(previous.asOf) > Date.parse(value.asOf) ? previous : value);
+        }catch{
+          if(!controller.signal.aborted)setData("error");
+        }finally{
+          if(!controller.signal.aborted)finish();
+        }
+      })();
+    };
+    refresh.current = request;
+    return () => {
+      active = false;
+      refresh.current = undefined;
+      cancel?.();
+    };
+  },[client,clubId,tournamentId]);
+  useEffect(()=>{ refresh.current?.(); },[client,clubId,tournamentId,revision]);
+
+  const status = (syncing || stale) && <p role="status" className="mt-2 text-sm text-amber-200">
+    {t("flightKpi.title")} · {t(stale ? "rakePanel.stale" : "rakePanel.sync")}
+  </p>;
+  if(data===undefined)return status || null;
+  if(data===null)return null;
   if(data==="error"||data.clubId!==clubId||data.tournamentId!==tournamentId)
     return <p role="alert">{t("flightKpi.unknown")}</p>;
   return <section className="mt-4 space-y-3 border-t border-white/10 pt-4 text-white">
     <h3 className="text-sm font-semibold">{t("flightKpi.title")}</h3>
+    {status}
     <p className="text-xs text-[#d4bbb1]">{t("flightKpi.scope")} · {new Date(data.asOf).toLocaleTimeString(i18n.language,{timeZone:"Asia/Ho_Chi_Minh"})} · GMT+7</p>
     {(["flight","event"] as const).map(group=>{
       const values=data[group];
