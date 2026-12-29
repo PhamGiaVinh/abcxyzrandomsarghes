@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import OwnerSupportDay from "./OwnerSupportDay";
 const rpc = vi.hoisted(() => vi.fn());
@@ -1225,4 +1225,39 @@ it.each([0,1])("distinguishes no bot orders from zero collected with %i bot orde
   const group = within(await screen.findByRole("region", {name:"Đăng ký do bot tạo"}));
   expect(group.getByText(count ? "Thu đủ trước 06:00 · 0/1 lượt (0%)" : "Không có lượt đăng ký do bot tạo.")).toBeTruthy();
   expect(group.queryByText(/0\/0/)).toBeNull();
+});
+
+it.each(["ok","foreign","unknown","missing","older","revision","denied","retry"])("refreshes only the frozen paid cohort · %s",async mode=>{
+  const club=crypto.randomUUID();
+  render(panel(club));
+  rpc.mockResolvedValueOnce({data:{...data,registrations:{
+    ...data.registrations,created:[id],paid:[id],bot:[id],
+    seatCheck:{asOf:data.generatedAt,botPaid:[id],states:{[id]:"waiting"}},
+  }}});
+  load();
+  const refresh=await screen.findByRole("button",{name:"Kiểm tra lại ghế"});
+  const response={club:mode==="foreign"?crypto.randomUUID():club,day,revision:mode==="revision"?2:1,
+    asOf:mode==="older"?data.start:"2026-12-02T08:30:00+07:00",
+    states:mode==="missing"?{}:{[id]:mode==="unknown"?"pending":"seated"}};
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403,error:{}}:{data:response});
+  fireEvent.click(refresh);
+  await waitFor(()=>expect(rpc).toHaveBeenLastCalledWith("assistant_owner_paid_seats",{p_club:club,p_day:day,p_revision:1}));
+  if(mode==="denied"){
+    await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+    expect(screen.queryByText("Đã thu đủ, đang chờ ghế · 1")).toBeNull();
+    return;
+  }
+  if(mode==="ok"||mode==="retry"){
+    await screen.findByText("Chờ ghế 0 · Cần kiểm tra 0 · Thay đổi 1");
+    expect(screen.getAllByText(/Chờ ghế → Có ghế/)[0].textContent).toContain(id);
+    if(mode==="retry"){
+      rpc.mockRejectedValueOnce(Error("offline"));
+      fireEvent.click(refresh);
+    }
+  }
+  if(mode!=="ok"){
+    await screen.findByText("Chưa xác minh được tình trạng ghế mới. Bản gốc vẫn giữ nguyên.");
+    expect(screen.queryByText(/Chờ ghế → Có ghế/)).toBeNull();
+  }
+  expect(screen.getByText("Đã thu đủ, đang chờ ghế · 1")).toBeTruthy();
 });

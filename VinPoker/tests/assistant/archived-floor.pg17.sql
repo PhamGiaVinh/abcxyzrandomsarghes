@@ -407,6 +407,13 @@ BEGIN
      PERFORM set_config('request.jwt.claim.sub',staff::text,true);
      PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
      SET LOCAL ROLE authenticated;
+     IF current_setting('fixture.check_refresh',true)='yes' THEN
+       r:=public.assistant_owner_paid_seats(cid,current_date,1);
+       IF r->'states' IS DISTINCT FROM jsonb_build_object(reg::text,'closed',second_reg::text,'seated')
+         OR r-'asOf'-'states' IS DISTINCT FROM jsonb_build_object('club',cid,'day',current_date,'revision',1)
+       THEN RAISE EXCEPTION 'owner refresh after native reentry'; END IF;
+       PERFORM set_config('fixture.refresh_result','verified',true);
+     END IF;
      r:=public.assistant_bot_fees(cid,current_date,1,tour);
      IF (r @> jsonb_build_object('rake',first_price+second_price-200000-2*service_cost,
        'serviceFee',2*service_cost,'orders',jsonb_build_array(
@@ -424,6 +431,7 @@ COMMIT;
 \else
 SELECT 'PASS reproduced mismatched entry table before correction' WHERE current_setting('fixture.mismatch',true)='verified';
 SELECT 'PASS native stack without AI' WHERE current_setting('fixture.isolation',true)='verified';
+SELECT 'PASS owner refresh after native reentry' WHERE current_setting('fixture.refresh_result',true)='verified';
 SELECT 'PASS native reentry, replay, current seat and owner fees' WHERE current_setting('fixture.reentry',true)='verified';
 ROLLBACK;
 SELECT 'PASS native Cashier payment and Floor move, dealer check-in, assignment replay, session conflict, receipt, rotation, break and linked ticket' WHERE current_setting('fixture.bot') NOT IN ('isolated','native_baseline','native_release','staff_food_before');

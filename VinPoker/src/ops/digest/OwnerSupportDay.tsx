@@ -940,7 +940,10 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
                   chơi có một mã đăng ký đại diện. Khoản thu tính đến 06:00,
                   chưa trừ hoàn tiền.
                 </p>
-                <PaidSeats registrations={report.registrations} zone={report.timezone} />
+                <PaidSeats scope={{club,day,revision:report.revision,onDenied,read:async args=>{
+                  const {supabase}=await import("@/integrations/supabase/client");
+                  return supabase.rpc("assistant_owner_paid_seats" as never,args as never);
+                }}} registrations={report.registrations} zone={report.timezone} />
                 <BotTours key={report.revision} club={club} day={day} revision={report.revision}
                   bot={report.registrations.bot} sources={report.registrations.botTours}
                   onDenied={onDenied}

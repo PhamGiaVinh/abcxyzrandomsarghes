@@ -24,7 +24,7 @@ if(name==="assistant_owner_period"){
  metrics:week?null:{contacts:12,answers:15,verified:8,opened:3,closed:1,backlog:2,registrations:4,rooms:0,rides:1,meals:2}}};
 }
 const slotId="12345678-1111-4111-8111-000000000001",start="2024-01-02T10:00:00Z";
-const visit={slot:slotId,club:"a",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
+const visit={slot:slotId,club:"92000000-0000-4000-8000-000000000001",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
 const prior=Array.from({length:3},(_,i)=>"22222222-2222-4222-8222-"+String(i).padStart(12,"0"));
 const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
 if(name==="assistant_cost_report"){
@@ -38,6 +38,10 @@ if(name==="assistant_cost_report"){
    }
  }]}};
 }
+if(name==="assistant_owner_paid_seats")return {data:{
+ club:p.p_club,day:p.p_day,revision:p.p_revision,asOf:"2026-12-02T08:30:00+07:00",
+ states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i===1?"waiting":i===2?"review":"seated"]))
+}};
 if(name==="assistant_bot_fees" && p.p_tour===ids[8])return {data:{
   tour:p.p_tour,revision:p.p_revision,asOf:"2026-12-02T10:00:00Z",rake:20000,serviceFee:5000,
   orders:ids.slice(0,7).map((id,i)=>({id,state:i?"review":"verified",movements:i?[]:[ids[9]]}))}};
@@ -49,10 +53,10 @@ if(name==="get_tour_revenue_buy_close_v1" && p.p_tournament_id===ids[8]){
       rake:125000,serviceFee:0,platformFee:500,collected:2000000}}};
 }
 if(name==="assistant_inventory_list")return {data:p.p_from.startsWith("2024-01-01")?[{
- id:slotId,resource:crypto.randomUUID(),club_id:"a",kind:"room",label:"Twin",capacity:1,reserved:1,price:100,revision:1,starts_at:start}]:[]};
-const night={club:"a",slot:slotId,order:visit.order,start,after:"2024-01-02T23:00:00Z",ready:true,proof:null,receipt:null};
+ id:slotId,resource:crypto.randomUUID(),club_id:"92000000-0000-4000-8000-000000000001",kind:"room",label:"Twin",capacity:1,reserved:1,price:100,revision:1,starts_at:start}]:[]};
+const night={club:"92000000-0000-4000-8000-000000000001",slot:slotId,order:visit.order,start,after:"2024-01-02T23:00:00Z",ready:true,proof:null,receipt:null};
 if(name==="assistant_room_night_orders")return {data:[night]};
-if(name==="assistant_verify_room_night" && p.p_order===night.order && p.p_slot===slotId && p.p_club==="a")
+if(name==="assistant_verify_room_night" && p.p_order===night.order && p.p_slot===slotId && p.p_club==="92000000-0000-4000-8000-000000000001")
  return {data:{...night,receipt:p.p_receipt,proof:ids[11]}};
 if(name==="assistant_usage_orders")return {data:[{...visit,used:null,receipt:null}]};
 if(name==="assistant_verify_usage")return {data:{...visit,used:p.p_used,receipt:p.p_receipt}};
@@ -118,7 +122,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
      reportDate:version===1?"2026-08-10":"2026-10-02"});
    app.render(<OwnerDailyDigestView clubName="TEST" refreshing={false} onRefresh={()=>{}} state={{kind:"ready",report}}/>);
  };
- app.render(<MemoryRouter initialEntries={['/club/admin/daily-digest']}><Dashboard club="a" day="2026-12-01"/></MemoryRouter>);
+ app.render(<MemoryRouter initialEntries={['/club/admin/daily-digest']}><Dashboard club="92000000-0000-4000-8000-000000000001" day="2026-12-01"/></MemoryRouter>);
  `,
     },
     bundle: true,
@@ -339,6 +343,15 @@ return {data:{day:"2026-12-01",privateFollowup:[
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("check-in overflow");
       await checkins.locator("..").screenshot({path:path.join(out,"checkins-"+width+".png")});
       await page.getByText("Đã thu đủ, đang chờ ghế · 2").click();
+      const freshSeats=page.getByRole("region",{name:"Kiểm tra lại ghế",exact:true});
+      await freshSeats.getByRole("button").click();
+      await freshSeats.getByText("Chờ ghế 1 · Cần kiểm tra 1 · Thay đổi 2").waitFor();
+      await freshSeats.getByText("Đã thay đổi · 2 lượt").click();
+      await freshSeats.locator("li:visible").filter({hasText:/Chờ ghế → Có ghế/}).first().waitFor();
+      await freshSeats.locator("li:visible").filter({hasText:/Có ghế → Cần kiểm tra/}).first().waitFor();
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("seat overflow");
+      await freshSeats.screenshot({path:path.join(out,"seat-refresh-"+width+".png")});
+      await page.getByText("Đã thu đủ, đang chờ ghế · 2").waitFor();
       await page.getByText("Thu đủ qua bot · 7").waitFor();
       await page.getByText(/7 lượt qua bot/).click();
       await page.getByText("Đối soát phí đăng ký qua bot").click();

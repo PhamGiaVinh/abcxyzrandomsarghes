@@ -131,6 +131,9 @@ try {
     if (archivedOwner) {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const refresh = next.pop();
+      if (refresh !== "20270130000021_assistant_owner_paid_seats.sql") throw Error("Unexpected seat refresh migration");
+      const seatDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_snapshot_paid_seats()'::regprocedure)",db);
       const period = next.pop();
       if (period !== "20270130000020_assistant_period_served.sql") throw Error("Unexpected period migration");
       const staffCheck = next.pop();
@@ -160,10 +163,16 @@ try {
       sql("\\i supabase/pending-migrations/" + authorize,db);
       sql("\\i supabase/pending-migrations/" + staffCheck,db);
       sql("\\i supabase/pending-migrations/" + period,db);
+      const beforeRefresh = seatDefinition();
+      sql("\\i supabase/pending-migrations/" + refresh,db);
+      const refreshEvidence = sql(String.raw`SET fixture.bot='priced'; SET fixture.check_refresh='yes';
+\i tests/assistant/archived-floor.pg17.sql`,db);
+      if (!refreshEvidence.includes("PASS owner refresh after native reentry")) throw Error("Missing seat refresh check");
+      console.log(refreshEvidence.trim());
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);
       for (const name of activations) sql("\\i supabase/pending-migrations/" + name,db);
-      console.log("PASS isolated scheduler definitions after full schema", selected.length + 20, activations.length);
+      console.log("PASS isolated scheduler definitions after full schema", selected.length + 21, activations.length);
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
       const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
@@ -171,6 +180,8 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + refresh,db);
+      if (seatDefinition() !== beforeRefresh) throw Error("Seat classification rollback drift");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + period,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + staffCheck,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + authorize,db);
@@ -509,6 +520,9 @@ $$;`);
 \i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql
 \i supabase/pending-migrations/20270130000012_assistant_bot_seat_counts.sql
 \i tests/assistant/bot-seats.pg17.sql
+\i supabase/pending-migrations/20270130000021_assistant_owner_paid_seats.sql
+\i tests/assistant/owner-seat-refresh.pg17.sql
+\i supabase/pending-migrations/ROLLBACK_20270130000021_assistant_owner_paid_seats.sql
 \i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});

@@ -107,7 +107,13 @@ function Report({club,day}:Props) {
       {report.registrations ? <>
         <p className="text-xs">Tính cả lượt đã hủy. Khoản thu tính đến 06:00 hôm sau, chưa trừ hoàn tiền.</p>
         <RegistrationSources value={report.registrations} />
-        <PaidSeats registrations={report.registrations} zone={report.timezone}/>
+        <PaidSeats scope={{club,day,revision:report.revision,read:async args=>{
+          const {opsClient}=await import("@/integrations/supabase/opsClient");
+          return opsClient.rpc("assistant_owner_paid_seats" as never,args as never);
+        },onDenied:()=>{
+          setReport(undefined);
+          setError("Chỉ chủ CLB có quyền xem báo cáo này.");
+        }}} registrations={report.registrations} zone={report.timezone}/>
       </> : <p>Chưa có dữ liệu đăng ký</p>}
       <h3 className="pt-3 font-semibold">Đặt dịch vụ qua bot</h3>
       {report.bookings ? <BookingSummary value={report.bookings}/> : <p>Chưa có dữ liệu đặt dịch vụ</p>}

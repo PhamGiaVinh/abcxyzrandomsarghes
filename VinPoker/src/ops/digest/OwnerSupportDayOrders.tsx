@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { z } from "zod";
 
 const ids = z.array(z.string().uuid());
@@ -196,7 +197,61 @@ const seatCheckSchema = z.object({
   states: z.record(ids.element, z.enum(["waiting", "review", "seated", "refunded", "closed"])),
 });
 
-export function PaidSeats({ registrations, zone }: { registrations: z.infer<typeof registrationSchema>; zone: string }) {
+type SeatScope = {
+  club:string; day:string; revision:number; onDenied:()=>void;
+  read:(args:{p_club:string;p_day:string;p_revision:number})=>Promise<{
+    data:unknown; status:number; error:{code:string}|null;
+  }>;
+};
+const latestSeats = z.object({
+  club:z.string().uuid(), day:z.string().date(), revision:z.number().int().positive(),
+  asOf:stamp, states:seatCheckSchema.shape.states,
+});
+function SeatRefresh({scope,zone,original,bot}:{scope:SeatScope;zone:string;
+  original:z.infer<typeof seatCheckSchema>;bot:Set<string>}) {
+  const [result,setResult] = useState<z.infer<typeof latestSeats> | "loading" | "failed" | null>(null);
+  const {club,day,revision,onDenied} = scope;
+  const ids = Object.keys(original.states);
+  async function refresh() {
+    if (result==="loading") return;
+    setResult("loading");
+    try {
+      const {data,status,error} = await scope.read({p_club:club,p_day:day,p_revision:revision});
+      if (status===401 || status===403 || error?.code==="42501") return onDenied();
+      if (error) throw error;
+      const fresh = latestSeats.parse(data);
+      if (fresh.club!==club || fresh.day!==day || fresh.revision!==revision ||
+          Date.parse(fresh.asOf)<Date.parse(original.asOf) ||
+          Object.keys(fresh.states).length!==ids.length || ids.some(id=>!fresh.states[id])) throw Error();
+      setResult(fresh);
+    } catch { setResult("failed"); }
+  }
+  const fresh = typeof result==="object" ? result : null;
+  const changed = fresh ? ids.filter(id=>fresh.states[id]!==original.states[id]) : [];
+  return <section aria-label="Kiểm tra lại ghế" className="my-3 rounded-xl border border-white/15 p-3">
+    <button type="button" className="min-h-11 rounded-xl border border-emerald-300/40 px-3 disabled:opacity-50"
+      onClick={refresh} disabled={result==="loading"}>{result==="loading"?"Đang kiểm tra…":"Kiểm tra lại ghế"}</button>
+    <p className="mt-1 text-sm">Tra lại các lượt thu đủ trong bản {revision}. Số liệu bản gốc được giữ nguyên.</p>
+    {result==="failed" && <p role="alert">Chưa xác minh được tình trạng ghế mới. Bản gốc vẫn giữ nguyên.</p>}
+    {fresh && <>
+      <p className="mt-2 text-sm">Kết quả lúc {new Date(fresh.asOf).toLocaleString("vi-VN",{timeZone:zone})} ({zone})</p>
+      <p role="status" className="font-medium text-emerald-200">Chờ ghế {ids.filter(id=>fresh.states[id]==="waiting").length} · Cần kiểm tra {ids.filter(id=>fresh.states[id]==="review").length} · Thay đổi {changed.length}</p>
+      <p className="text-sm">Danh sách thay đổi có thể trùng với nhóm chờ ghế hoặc cần kiểm tra.</p>
+      {(["waiting","review","changed","all"] as const).map(key=>{
+        const group = key==="all" ? ids : key==="changed" ? changed : ids.filter(id=>fresh.states[id]===key);
+        const label = key==="all" ? "Tất cả lượt" : key==="changed" ? "Đã thay đổi" : botSeatLabels[key];
+        return group.length>0 && <details key={key}>
+          <summary className="cursor-pointer py-3">{label} · {group.length} lượt</summary>
+          <ul className="max-h-52 overflow-auto text-sm">{group.map(id=><li key={id} className="break-all py-2">
+            {id}{bot.has(id) && " · Qua bot"} · {original.states[id]!==fresh.states[id] && botSeatLabels[original.states[id]]+" → "}{botSeatLabels[fresh.states[id]]}
+          </li>)}</ul>
+        </details>;
+      })}
+    </>}
+  </section>;
+}
+
+export function PaidSeats({ registrations, zone, scope }: { scope: SeatScope; registrations: z.infer<typeof registrationSchema>; zone: string }) {
   const parsed = seatCheckSchema.safeParse(registrations.seatCheck);
   const unavailable = <p>Chưa có dữ liệu đối chiếu ghế cho nhóm thu đủ.</p>;
   if (!parsed.success) return unavailable;
@@ -215,6 +270,7 @@ export function PaidSeats({ registrations, zone }: { registrations: z.infer<type
   return <section className="space-y-1">
     <h4 className="font-semibold">Đối chiếu ghế của các lượt thu đủ trước 06:00</h4>
     <p>Kiểm tra lúc {checked} ({zone}). Số qua bot đã nằm trong tổng số lượt thu đủ.</p>
+    {registrations.paid.length>0 && <SeatRefresh key={[scope.club,scope.day,scope.revision].join(":")} scope={scope} original={parsed.data} bot={bot} zone={zone} />}
     <section aria-label="Đăng ký do bot tạo" className="my-3 space-y-1 rounded-xl border border-emerald-300/20 bg-emerald-300/5 p-3">
       <h5 className="font-semibold text-emerald-200">Đăng ký do bot tạo</h5>
       {bot.size === 0 ? <p>Không có lượt đăng ký do bot tạo.</p> : <>
