@@ -1,4 +1,4 @@
-import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {BookingSupport} from './BookingSupport';
 
@@ -58,4 +58,92 @@ it('reconciles a lost reply acknowledgement by request ID without sending again'
  await waitFor(()=>expect(input.value).toBe(''));
  expect(screen.queryByRole('alert')).toBeNull();
  expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toHaveLength(1);
+});
+
+async function prepareReply(){
+  revision=1;
+  const view=render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByText('Test guest');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Draft A'}});
+  return view;
+}
+it('invalidates club selection, history and draft synchronously on actor switch',async()=>{
+  const view=await prepareReply();
+  rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+  view.rerender(<BookingSupport actor={other}/>);
+  expect(screen.queryByText('Test guest')).toBeNull();
+  expect(screen.queryByText('Lotus')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+});
+it('keeps unsent text on return to a still assigned ticket',async()=>{
+  await prepareReply();
+  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.title'}));
+  fireEvent.click(await screen.findByText('Lan'));
+  expect(await screen.findByRole('textbox')).toHaveValue('Draft A');
+});
+it('purges a draft after a handoff even if the ticket later returns',async()=>{
+  await prepareReply();
+  rpc.mockResolvedValueOnce({data:{club,owner:false,agents:[],items:[
+    {id:club,guest:'Lan',tour:'Day one',state:'working',revision:2,assignee:other,mine:false,canManage:false}]}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByRole('textbox')).toBeNull();
+  revision=3;
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+it('removes stale content on a stalled read and recovers only after revalidation',async()=>{
+  const view=await prepareReply();
+  vi.useFakeTimers();
+  try{
+    rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+    fireEvent(window,new Event('online'));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(7000)});
+    expect(screen.queryByText('Test guest')).toBeNull();
+    await act(async()=>{fireEvent.click(screen.getByText('chatInbox.retry'))});
+    expect(screen.getByRole('textbox')).toHaveValue('Draft A');
+  }finally{view.unmount();vi.useRealTimers()}
+});
+it('releases a hung reply after reconciliation and reuses the command ID only on manual retry',async()=>{
+  const view=await prepareReply();
+  vi.useFakeTimers();
+  try{
+    rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+    const send=()=>fireEvent.click(screen.getByRole('button',{name:'bookingSupport.reply'}));
+    send();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(12000)});
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    const sent=()=>rpc.mock.calls.filter(([name])=>name==='booking_support_act_v1');
+    expect(sent()).toHaveLength(1);
+    await act(async()=>{send()});
+    expect(sent()).toHaveLength(2);
+    expect(sent()[0]).toEqual(sent()[1]);
+  }finally{view.unmount();vi.useRealTimers()}
+});
+
+it('does not show draft or controls until the selected conversation is revalidated',async()=>{
+  await prepareReply();
+  fireEvent.click(screen.getByRole('button',{name:'bookingSupport.title'}));
+  const entry=await screen.findByText('Lan');
+  await act(async()=>{});
+  rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+  fireEvent.click(entry);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('bookingSupport.resolve')).toBeNull();
+});
+it('drops write controls on reassignment without waiting for message history',async()=>{
+  await prepareReply();
+  rpc.mockResolvedValueOnce({data:{club,owner:false,agents:[],items:[
+    {id:club,guest:'Lan',tour:'Day one',state:'working',revision:2,assignee:other,mine:false,canManage:false}]}})
+    .mockImplementationOnce(()=>new Promise(()=>{}));
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByRole('textbox')).toBeNull();
+});
+it('clears drafts if access is denied between two successful reads',async()=>{
+  await prepareReply();
+  rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+  fireEvent(window,new Event('online'));
+  fireEvent.click(await screen.findByText('chatInbox.retry'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
 });

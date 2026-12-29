@@ -20,19 +20,43 @@ type Queue=z.infer<typeof queue>;
 type Message=z.infer<typeof thread>[number];
 type Action='claim'|'wait'|'resume'|'resolve'|'close'|'reply'|'transfer';
 type Rpc='booking_support_queue_v2'|'booking_support_clubs_v1'|'booking_support_queue_v1'|'booking_support_thread_v1'|'booking_support_act_v1'|'set_booking_agent_v1';
+class TemporarySupportError extends Error {}
+type SupportRpc=(n:Rpc,a:Record<string,unknown>)=>PromiseLike<{data:unknown;error:unknown;status?:number}>;
 async function request(name:Rpc,args:Record<string,unknown>={}){
-  const {data,error}=await (supabase as unknown as {rpc:(n:Rpc,a:Record<string,unknown>)=>Promise<{data:unknown,error:unknown}>}).rpc(name,args);
-  if(error)throw error;
-  return data;
+  // A queue and its thread must both finish within one 15s refresh period.
+  const write=name==='booking_support_act_v1'||name==='set_booking_agent_v1';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try{
+    const {data,error,status}=await Promise.race([
+      (supabase as unknown as {rpc:SupportRpc}).rpc(name,args),
+      new Promise<never>((_,reject)=>{
+        timer=setTimeout(()=>reject(new TemporarySupportError()),write?12000:6000);
+      }),
+    ]);
+    if(error){
+      const denied=typeof error==='object'&&'code' in error&&error.code==='42501';
+      if(!denied&&(status===0||status===408||status===429||status===502||status===503||status===504)){
+        throw new TemporarySupportError();
+      }
+      throw error;
+    }
+    return data;
+  }finally{clearTimeout(timer)}
 }
 
 export function BookingSupport({actor}:{actor?:string}){
+  return <SupportInbox key={actor} actor={actor}/>;
+}
+
+function SupportInbox({actor}:{actor?:string}){
+  const [attempt,reload]=useState(0);
   const {t}=useTranslation();
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
   const [club,setClub]=useState('');
   const [error,setError]=useState(false);
   useEffect(()=>{
     let active=true;
+    setError(false);
     request('booking_support_clubs_v1').then(value=>{
       if(!active)return;
       const rows=clubs.parse(value);
@@ -40,8 +64,8 @@ export function BookingSupport({actor}:{actor?:string}){
       if(rows.length===1)setClub(rows[0].id);
     }).catch(()=>{if(active)setError(true)});
     return ()=>{active=false};
-  },[]);
-  if(error)return <p role="alert">{t('bookingSupport.unavailable')}</p>;
+  },[attempt]);
+  if(error)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('chatInbox.retry')}</Button></div>;
   if(!list.length)return null;
   return <section className="mb-5 space-y-3 rounded-xl border bg-card p-3">
     <h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>
@@ -78,6 +102,20 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
   const [target,setTarget]=useState('');
   const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
   const retry=useRef({payload:'',key:''});
+  // Memory only. Each queue instance belongs to one actor and one club.
+  const drafts=useRef(new Map<string,{body:string;command:typeof retry.current}>());
+  const clearReply=useCallback(()=>{
+    setBody('');
+    retry.current={payload:'',key:''};
+  },[]);
+  const hideQueue=useCallback((cause:unknown)=>{
+    setData(undefined);setMessages([]);setFailed(true);setTarget('');
+    loaded.current=false;anchor.current=null;setOlder(false);
+    if(!(cause instanceof TemporarySupportError)){
+      drafts.current.clear();
+      clearReply();
+    }
+  },[clearReply]);
   const item=data?.items.find(i=>i.id===selected);
   useBookingSeen(list,actor,club,item?.id,messages);
   const refresh=useCallback(async()=>{
@@ -85,14 +123,28 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
     try{
       const result=queue.parse(await request(personalBookingReads?'booking_support_queue_v2':'booking_support_queue_v1',{p_club:club}));
       if(result.club!==club||(personalBookingReads&&result.items.some(i=>i.unread===undefined)))throw new Error('support_scope');
-      const active=selected&&result.items.some(i=>i.id===selected);
       if(!mounted.current||stamp!==epoch.current)return;
+      const active=result.items.find(i=>i.id===selected);
+      const writable=new Set(result.items.filter(i=>i.mine&&(i.state==='working'||i.state==='waiting')).map(i=>i.id));
+      for(const key of drafts.current.keys())if(!writable.has(key))drafts.current.delete(key);
+      if(selected&&!writable.has(selected)){
+        clearReply();
+        setTarget('');
+      }
+      // Remove obsolete controls immediately, even when the thread read stalls.
+      if(selected)setData(previous=>{
+        const prior=previous?.items.find(i=>i.id===selected);
+        if(!prior)return previous;
+        return !active||prior.mine!==active.mine||prior.canManage!==active.canManage||
+          prior.state!==active.state?undefined:previous;
+      });
       const page=active?thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected})):[];
       if(!mounted.current||stamp!==epoch.current)return;
       setData(result);setFailed(false);
       if(retry.current.key&&page.some(m=>m.request===retry.current.key)){
         const confirmed=JSON.parse(retry.current.payload).p_body;
         setBody(draft=>draft.trim()===confirmed?'':draft);
+        drafts.current.delete(selected);
         setChanged(false);
         retry.current={payload:'',key:''};
       }
@@ -102,15 +154,15 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
         return overlap>0?[...previous.slice(0,overlap),...page]:page;
       });
       if(!loaded.current&&page.length){loaded.current=true;setOlder(page.length===60)}
-    }catch{
-      if(mounted.current&&stamp===epoch.current){setData(undefined);setMessages([]);setFailed(true);setTarget('');}
+    }catch(cause){
+      if(mounted.current&&stamp===epoch.current)hideQueue(cause);
     }
-  },[club,selected]);
+  },[club,selected,clearReply,hideQueue]);
   useEffect(()=>{
     mounted.current=true;
     const check=()=>{
       if(document.visibilityState!=='visible'||!navigator.onLine){
-        epoch.current++;setMessages([]);setData(undefined);setFailed(!navigator.onLine);
+        epoch.current++;loaded.current=false;anchor.current=null;setOlder(false);setMessages([]);setData(undefined);setFailed(!navigator.onLine);
       }else if(!locked.current)void refresh();
     };
     check();
@@ -123,7 +175,15 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
   },[refresh]);
   function open(chat:string){
     if(locked.current)return;
-    retry.current={payload:'',key:''};epoch.current++;loaded.current=false;anchor.current=null;pinned.current=true;setUnseen(false);select(chat);setMessages([]);setTarget('');setBody('');setChanged(false);setOlder(false);
+    if(selected&&body.trim()&&item?.mine){
+      drafts.current.set(selected,{body,command:retry.current});
+    }
+    if(chat)setData(undefined);
+    const draft=drafts.current.get(chat);
+    drafts.current.delete(chat);
+    retry.current=draft?.command??{payload:'',key:''};
+    epoch.current++;loaded.current=false;anchor.current=null;pinned.current=true;
+    setUnseen(false);select(chat);setMessages([]);setTarget('');setBody(draft?.body??'');setChanged(false);setOlder(false);
   }
   async function mutate(action:Action|'grant',agent?:Queue['agents'][number]){
     if(locked.current||(!item&&!agent))return;
@@ -144,7 +204,7 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
       }
     }catch{setChanged(true)}
     finally{
-      if(mounted.current&&document.visibilityState==='visible')await refresh();
+      if(mounted.current&&document.visibilityState==='visible'&&navigator.onLine)await refresh();
       locked.current=false;setBusy(false);
     }
   }
@@ -158,7 +218,7 @@ function ClubQueue({club,actor}:{club:string;actor?:string}){
         if(page.length&&list.current)anchor.current=list.current.scrollHeight-list.current.scrollTop;
         setMessages([...page,...messages]);setOlder(page.length===60);
       }
-    }catch{if(stamp===epoch.current){setFailed(true);setData(undefined);setMessages([])}}
+    }catch(cause){if(stamp===epoch.current)hideQueue(cause)}
     finally{locked.current=false;setBusy(false)}
   }
   if(failed)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>void refresh()}>{t('chatInbox.retry')}</Button></div>;
