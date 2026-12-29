@@ -117,9 +117,11 @@ try {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 13 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 14 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const ticket = next.pop();
+      if (ticket !== "20270130000014_assistant_quote_ticket.sql") throw Error("Unexpected quote ticket migration");
       const scope = next.pop();
       if (scope !== "20270130000013_assistant_quote_scope.sql") throw Error("Unexpected journey migration");
       const seats = next.pop();
@@ -128,6 +130,7 @@ try {
       const beforeSeats = claimDefinition();
       sql("\\i supabase/pending-migrations/" + seats,db);
       sql("\\i supabase/pending-migrations/" + scope,db);
+      sql("\\i supabase/pending-migrations/" + ticket,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
@@ -135,6 +138,7 @@ try {
         sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t",db));
       const originalEvidence = ownerEvidence();
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + ticket,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + scope,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + seats,db);
       if (claimDefinition() !== beforeSeats || ownerEvidence().some((row,i) => row !== originalEvidence[i]))
@@ -320,7 +324,7 @@ SET fixture.bot='isolated';
       await raceStaffFood({ sql, env, port, password });
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 13 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 14 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
       const usage = next.slice(7,10);
@@ -860,7 +864,12 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
         UPDATE public.tournaments SET free_rake_slots=5 WHERE id='${registration}';
         INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status)
           VALUES ('${registration}','91000000-0000-4000-8000-000000000001',1,'online','busted');`);
+      sql(String.raw`\i supabase/pending-migrations/20270130000014_assistant_quote_ticket.sql`);
       await httpFixture({root,password,port,sql,registration,reentryHttp});
+      sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000014_assistant_quote_ticket.sql`);
+      if (sql("SELECT to_regprocedure('public.assistant_quote_ticket(uuid,bigint,bigint,uuid,boolean)') IS NULL").trim() !== "t")
+        throw Error("quote ticket rollback");
+      console.log("PASS removed read-only quote lookup");
     }
     console.log("PASS concurrent confirm, retry and one additional free-rake slot");
     if (process.argv[2] === "--reentry") {

@@ -644,8 +644,6 @@ export async function httpFixture(
           AND r.price_snapshot->>'total_pay'='1100000';`).trim() !== "1")) {
         throw Error("reentry source or price mismatch");
       }
-      sql(String.raw`\i tests/assistant/register-refund.pg17.sql`);
-      if (reentryHttp && original() !== before) throw Error("refund changed prior entry or rake");
       const snapshot = () => sql(`SELECT jsonb_build_object(
         'entries',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM public.tournament_entries e),
         'registrations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.tournament_registrations r),
@@ -653,13 +651,38 @@ export async function httpFixture(
         'movements',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.cashier_buyin_movements m),
         'refunds',(SELECT jsonb_agg(to_jsonb(f) ORDER BY id) FROM public.cashier_refund_requests f),
         'rake',(SELECT jsonb_agg(free_rake_used ORDER BY id) FROM public.tournaments));`).trim();
+      const lookup = stage => {
+        const saved = snapshot();
+        const read = runWebhook("--check",result.stdout.trim(),stage,mode);
+        if (read.status !== 0) throw Error((read.stderr || "lookup failed").replaceAll(token,"[hidden]").slice(-900));
+        if (saved !== snapshot()) throw Error("lookup changed Cashier evidence");
+      };
+      const checkScope = sql(`WITH q AS (
+        SELECT id FROM public.assistant_registration_quotes WHERE registration_id=(
+          SELECT id FROM public.tournament_registrations WHERE reference_code='${ref}' AND tournament_id='${registration}'))
+        SELECT NOT EXISTS (SELECT FROM unnest(ARRAY['anon','authenticated']) principal WHERE
+          has_function_privilege(principal,'public.assistant_quote_ticket(uuid,bigint,bigint,uuid,boolean)','EXECUTE'))
+        AND public.assistant_quote_ticket(gen_random_uuid(),12,81,id,${reentryHttp}) IS NULL
+        AND public.assistant_quote_ticket('92000000-0000-4000-8000-000000000002',13,81,id,${reentryHttp}) IS NULL
+        AND public.assistant_quote_ticket('92000000-0000-4000-8000-000000000002',12,82,id,${reentryHttp}) IS NULL
+        AND public.assistant_quote_ticket('92000000-0000-4000-8000-000000000002',12,81,id,${!reentryHttp}) IS NULL FROM q`);
+      if (checkScope.trim() !== "t") throw Error("quote receipt scope");
+      lookup("pending");
+      sql("SET fixture.phase='paid';\n\\i tests/assistant/register-refund.pg17.sql");
+      lookup("paid");
+      sql("SET fixture.phase='refund';\n\\i tests/assistant/register-refund.pg17.sql");
+      if (reentryHttp && original() !== before) throw Error("refund changed prior entry or rake");
       const frozen = snapshot();
       for (const stage of ["cancelled","revoked"]) {
         if (stage === "revoked") sql("UPDATE public.assistant_links SET revoked_at=now() WHERE bot=12 AND chat=81 AND club_id='92000000-0000-4000-8000-000000000002'");
+        lookup(stage);
         const replay = runWebhook("--replay",result.stdout.trim(),stage,mode);
         if (replay.status !== 0) throw Error((replay.stderr || "replay failed").replaceAll(token,"[hidden]"));
         if (frozen !== snapshot()) throw Error("registration replay changed evidence");
       }
+      sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000002',12,81,now())");
+      lookup("relinked");
+      console.log("PASS quote recovery before confirm, pending, paid waiting, refunded, revoked, relinked to another player, tenant and mode isolation without ledger writes");
       console.log("PASS cancelled confirmation after restart, protected refund lookup and unlink without ledger changes");
       return;
     }

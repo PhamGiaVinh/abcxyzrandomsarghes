@@ -1,7 +1,19 @@
-import { cashierLookup, ticketText } from "./ticket.ts";
+import { cashierLookup, ticketText, ticketUnavailable } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
+const checkLabel = {
+  vi: "Kiểm tra đăng ký", en: "Check registration", ja: "登録状況を確認",
+  ko: "등록 상태 확인", th: "ตรวจสอบการลงทะเบียน", "zh-CN": "查询报名状态",
+};
+const noReceipt = {
+  vi: "Chưa thấy đăng ký từ báo giá này. Nếu đã xác nhận, hãy hỏi thu ngân trước khi đăng ký hoặc thanh toán lại.",
+  en: "No registration found for this quote yet. If you confirmed, check with the cashier before registering or paying again.",
+  ja: "この見積もりの登録はまだ確認できません。確定済みの場合は再登録や再支払いの前に会計担当者にご確認ください。",
+  ko: "이 견적의 등록 내역이 아직 없습니다. 이미 확정했다면 재등록이나 재결제 전에 카운터에 문의하세요.",
+  th: "ยังไม่พบการลงทะเบียนจากใบเสนอราคานี้ หากยืนยันแล้ว โปรดสอบถามแคชเชียร์ก่อนลงทะเบียนหรือชำระเงินอีกครั้ง",
+  "zh-CN": "暂未查到此报价对应的报名。如已确认，请先向收银员核实，切勿重复报名或付款。",
+};
 const copy = {
   vi: [
     "Đăng ký lần đầu",
@@ -93,6 +105,7 @@ export function bindRegistration(
 ) {
   const reentry = mode === "reentry";
   const pick = reentry ? "vp_repick:" : "vp_pick:",
+    check = reentry ? "vp_recheck:" : "vp_check:",
     confirm = reentry ? "vp_reconfirm:" : "vp_confirm:";
   const command = "/" + mode;
   function words(code: string) {
@@ -112,12 +125,13 @@ export function bindRegistration(
     return labels;
   }
   async function rpc(
-    op: "options" | "quote" | "confirm",
+    op: "options" | "quote" | "confirm" | "quote_ticket",
     chat: number,
     args: Record<string, unknown>,
   ) {
     if (enabled() !== true) return null;
-    const r = await request("/rest/v1/rpc/assistant_" + mode + "_" + op, {
+    const action = op === "quote_ticket" ? op : mode + "_" + op;
+    const r = await request("/rest/v1/rpc/assistant_" + action, {
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
@@ -138,7 +152,7 @@ export function bindRegistration(
     const tag = btoa(String.fromCharCode(...digest.slice(0, 10))).replace(/=+$/, "");
     return confirm + id + ":" + tag;
   }
-  async function preview(q: Awaited<ReturnType<typeof rpc>>, c: string[]) {
+  async function preview(q: Awaited<ReturnType<typeof rpc>>, c: string[], code: string) {
     if (
       !q || typeof q.id !== "string" || !uuid.test(q.id) ||
       typeof q.name !== "string" || !q.name.trim() || q.name.length > 200 ||
@@ -174,7 +188,10 @@ export function bindRegistration(
           inline_keyboard: [[{
             text: c[5],
             callback_data: data,
-          }]],
+          }], ...(ticketEnabled?.() === true ? [[{
+            text: checkLabel[language(code)],
+            callback_data: check + data.slice(confirm.length),
+          }]] : [])],
         },
       },
     };
@@ -236,16 +253,17 @@ export function bindRegistration(
         p_sent: m.date,
       })
       : null;
-    const answer = await preview(q, c);
+    const answer = await preview(q, c, m.from.language_code || "vi");
     if (enabled()) await ctx.reply(answer.text, answer.options);
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;
     const selecting = q.data.startsWith(pick);
-    if (!selecting && !q.data.startsWith(confirm)) return next();
+    const checking = q.data.startsWith(check);
+    if (!selecting && !checking && !q.data.startsWith(confirm)) return next();
     const id = selecting ? q.data.slice(pick.length) : q.data.split(":")[1];
     if (
-      !uuid.test(id) || !m || m.chat.type !== "private" ||
+      !uuid.test(id) || !m || m.forward_origin || m.chat.type !== "private" ||
       m.from?.id !== bot.botInfo.id || q.from.is_bot !== false ||
       m.chat.id !== q.from.id ||
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 ||
@@ -267,13 +285,31 @@ export function bindRegistration(
         p_sent: m.date,
       });
       await ctx.answerCallbackQuery().catch(() => undefined);
-      const answer = await preview(quote, c);
+      const answer = await preview(quote, c, q.from.language_code || "vi");
       if (enabled()) await ctx.reply(answer.text, answer.options);
       return;
     }
     // Finish the Telegram round trip before the server locks and checks the binding.
     await ctx.answerCallbackQuery().catch(() => undefined);
     if (enabled() !== true) return;
+    if (checking) {
+      const locale = language(q.from.language_code || "vi");
+      if (ticketEnabled?.() !== true || !m.text ||
+          confirm + q.data.slice(check.length) !== await confirmationData(id, m.text) ||
+          !enabled() || !ticketEnabled()) return;
+      // A lookup must never retry Cashier, consume the quote or replace its keyboard.
+      let text = ticketUnavailable[locale];
+      try {
+        const result = await rpc("quote_ticket", m.chat.id, { p_quote: id, p_reentry: reentry });
+        if (result?.state === "unrecorded") text = noReceipt[locale];
+        else if (result?.ticket?.reentry === reentry && typeof result.reference === "string" &&
+            (reentry ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/).test(result.reference)) {
+          text = ticketText(locale, result.ticket) + "\n/ticket " + result.reference;
+        }
+      } catch { /* Retain the localized unavailable message. */ }
+      if (enabled() && ticketEnabled()) await ctx.reply(text, { protect_content: true });
+      return;
+    }
     if (!m.text || q.data !== await confirmationData(id, m.text)) {
       if (enabled()) await ctx.reply(c[7], { protect_content: true });
       return;

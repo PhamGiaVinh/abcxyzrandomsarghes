@@ -11,8 +11,11 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.role','authenticated',true);
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
- response:=public.cashier_record_cash_buyin_v1(r.id,r.total_pay::bigint,gen_random_uuid());
- IF response->>'seating_state' IS DISTINCT FROM 'waiting' THEN RAISE EXCEPTION 'cashier setup %',response->>'error'; END IF;
+ IF current_setting('fixture.phase')='paid' THEN
+  response:=public.cashier_record_cash_buyin_v1(r.id,r.total_pay::bigint,gen_random_uuid());
+  IF response->>'seating_state' IS DISTINCT FROM 'waiting' THEN RAISE EXCEPTION 'cashier setup %',response->>'error'; END IF;
+  RETURN;
+ ELSIF current_setting('fixture.phase')<>'refund' THEN RAISE EXCEPTION 'invalid phase'; END IF;
  refund:=(public.cashier_request_refund_v1(r.id,'TEST refund replay')->>'refund_id')::uuid;
  IF refund IS NULL OR public.cashier_floor_clear_refund_v1(refund)->>'status' IS DISTINCT FROM 'floor_cleared'
  THEN RAISE EXCEPTION 'clearance'; END IF;

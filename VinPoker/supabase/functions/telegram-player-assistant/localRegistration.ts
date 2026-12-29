@@ -15,12 +15,14 @@ const bot = new Bot("fixture", {
     has_main_web_app: false,
   },
 });
-let markup: any, shown = "";
+type Keyboard = { inline_keyboard: { callback_data: string }[][] };
+let markup: Keyboard = { inline_keyboard: [] }, shown = "";
 const refs: string[] = [];
 let edited = "", lookup = "";
 bot.api.config.use((_prev, method, payload) => {
   if (method === "sendMessage" && "reply_markup" in payload) {
-    markup = payload.reply_markup;
+    if (!payload.reply_markup || !("inline_keyboard" in payload.reply_markup)) throw Error("missing keyboard");
+    markup = payload.reply_markup as Keyboard;
     if ("text" in payload) shown = String(payload.text);
   }
   if (method === "editMessageText" && "text" in payload) {
@@ -54,6 +56,30 @@ async function send(update_id: number, data: object) {
     }),
   );
   if (!res.ok) throw Error("update failed " + update_id);
+}
+async function checkQuote(keyboard: Keyboard, text: string) {
+  const data = keyboard.inline_keyboard[1]?.[0]?.callback_data;
+  if (!data?.startsWith(reentry ? "vp_recheck:" : "vp_check:")) throw Error("missing lookup");
+  lookup = "";
+  await send(7, { callback_query: {
+    id: "status", from, data, message: { chat, message_id: 3, text, date: 123,
+      from: bot.botInfo, reply_markup: keyboard },
+  } });
+  if (edited || !lookup) throw Error("expected private result without editing quote");
+  return lookup;
+}
+if (Deno.args[0] === "--check") {
+  const {shown, markup, ref} = JSON.parse(Deno.args[1]);
+  const status = await checkQuote(markup, shown);
+  const expected: Record<string, string> = {
+    pending: "Chưa xác minh được thanh toán.",
+    paid: "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm.",
+    cancelled: "Đã hoàn tiền.",
+  };
+  if (Deno.args[2] === "revoked" || Deno.args[2] === "relinked") {
+    if (status.includes(ref) || status.includes("/ticket") || !status.includes("thu ngân")) throw Error("stale receipt");
+  } else if (status !== expected[Deno.args[2]] + "\n/ticket " + ref) throw Error("wrong " + Deno.args[2] + " lookup");
+  Deno.exit(0);
 }
 if (Deno.args[0] === "--replay") {
   const {data, shown, markup, ref} = JSON.parse(Deno.args[1]);
@@ -112,6 +138,7 @@ await send(4, {
 const data = markup?.inline_keyboard[0][0].callback_data;
 if (reentry && !["Đăng ký lại", "Phí CLB · 100,000 VND", "Tổng · 1,100,000 VND"].every(part => shown.includes(part))) throw Error("wrong reentry price");
 if (!data?.startsWith(reentry ? "vp_reconfirm:" : "vp_confirm:")) throw Error("missing preview");
+if (!(await checkQuote(markup, shown)).startsWith("Chưa thấy đăng ký")) throw Error("premature receipt");
 await Promise.all(
   [2, 3].map((i) =>
     send(i, {

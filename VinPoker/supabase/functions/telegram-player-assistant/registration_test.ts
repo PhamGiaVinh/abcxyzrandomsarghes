@@ -62,7 +62,7 @@ for (const modeName of ["register", "reentry"] as const) {
         secret,
         clubId: "A",
         now: () => now,
-        ticketEnabled: () => mode === "success" || mode === "cancelled",
+        ticketEnabled: () => mode.startsWith("read-") || mode === "success" || mode === "cancelled",
         registrationEnabled: () => enabled && modeName === "register",
         reentryEnabled: () => enabled && modeName === "reentry",
       }, (path, init) => {
@@ -89,6 +89,19 @@ for (const modeName of ["register", "reentry"] as const) {
               fee: "0",
             }),
           );
+        }
+        if (path.endsWith("/assistant_quote_ticket")) {
+          if (b.p_quote !== id || b.p_reentry !== (modeName === "reentry")) throw Error("wrong recovery");
+          if (mode === "read-stop") enabled = false;
+          if (mode === "read-down") throw Error("unavailable");
+          return Promise.resolve(Response.json({
+            reference: modeName === "register" ? "VINREG12345678" : "REENTRY-12345678",
+            ticket: {
+              registration: "pending", payment: "paid_waiting_seat", collection: "matched",
+              remaining: "0", received: "1100000", seat: "waiting",
+              reentry: modeName === "reentry",
+            },
+          }));
         }
         if (!path.endsWith(modeName + "_confirm") || b.p_quote !== id) {
           throw Error("wrong quote");
@@ -225,6 +238,37 @@ for (const modeName of ["register", "reentry"] as const) {
               result.text.includes("Đã hoàn tiền")))) throw Error("stale confirmation " + language_code);
         }
       }
+      mode = "read-ok";
+      await send({ message: msg });
+      usePreview(seen.at(-1)!);
+      const data = message.reply_markup.inline_keyboard[1]?.[0]?.callback_data;
+      if (!data || data.length > 64 || data === cb.data) throw Error("missing read-only button");
+      const start = calls.length, beforeRead = edits.length, answers = new Set<string>();
+      for (const language_code of ["vi","en","ja","ko","zh-CN","th"]) {
+        await send({ callback_query: { ...cb, data, from: { ...from, language_code } } });
+        const result = JSON.parse(seen.at(-1)!);
+        if (!result.protect_content || !result.text.includes("/ticket ") ||
+            language_code === "vi" && !result.text.includes("Không cần thanh toán thêm")) {
+          throw Error("missing read-only receipt " + language_code);
+        }
+        answers.add(result.text);
+      }
+      if (answers.size !== 6 || edits.length !== beforeRead || calls.length !== start + 6 ||
+          calls.slice(start).some(p => !p.endsWith("/assistant_quote_ticket"))) throw Error("read triggered write");
+      const reads = calls.length;
+      await send({ callback_query: { ...cb, data, message: { ...message, forward_origin: {} } } });
+      await send({ callback_query: { ...cb, data, message: { ...message, text: "changed" } } });
+      mode = "ticket-off";
+      await send({ callback_query: { ...cb, data } });
+      if (calls.length !== reads) throw Error("unchecked recovery");
+      mode = "read-down";
+      await send({ callback_query: { ...cb, data } });
+      if (seen.at(-1)?.includes("12345678") || !seen.at(-1)?.includes("thu ngân")) throw Error("uncertain receipt");
+      const sentBeforeStop = seen.length;
+      mode = "read-stop";
+      await send({ callback_query: { ...cb, data } });
+      if (seen.length !== sentBeforeStop || enabled) throw Error("read after shutdown");
+      enabled = true;
       mode = "delay";
       const pick = (modeName === "register" ? "vp_pick:" : "vp_repick:") + tour;
       const before = seen.length;
