@@ -35,13 +35,11 @@ GRANT SELECT ON public.tournaments, public.tournament_tables, public.game_tables
 CREATE TABLE public.fnb_settings(club_id uuid PRIMARY KEY,guest_order_enabled boolean);
 CREATE TABLE public.fnb_table_qr_tokens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),club_id uuid,table_ref uuid,
  token text,is_active boolean DEFAULT true,revoked_at timestamptz);
-CREATE FUNCTION public.fnb_guest_lookup(text) RETURNS jsonb LANGUAGE sql AS $$
- SELECT jsonb_build_object('status','ok','private',$1,'items',jsonb_build_array(jsonb_build_object(
- 'id','91000000-0000-4000-8000-000000000003','name','Tea','price_vnd',20000,'internal',true)))
-$$;
+
 \i supabase/pending-migrations/20270129000030_assistant_fnb_menu.sql
 \i tests/assistant/fnb-contract.pg17.sql
 \i supabase/pending-migrations/20270129000056_assistant_kitchen_review.sql
+\i supabase/pending-migrations/20270129000149_assistant_food_availability.sql
 BEGIN;
 DO $$
 DECLARE
@@ -227,15 +225,19 @@ BEGIN
   IF result->>'error' IS DISTINCT FROM 'actor_not_allowed' THEN RAISE EXCEPTION 'T221 player used Floor authority'; END IF;
   PERFORM set_config('request.jwt.claim.sub',owner_actor::text,true);
   RESET ROLE;
+  INSERT INTO public.fnb_menu_items VALUES('91000000-0000-4000-8000-000000000003',club,'Tea',20000,true);
   SET LOCAL ROLE service_role;
   result:=public.assistant_fnb_menu(club,111,81,ref,sent);
   IF result IS DISTINCT FROM '{"tableNumber":7,"seatNumber":4,"items":[{"id":"91000000-0000-4000-8000-000000000003","name":"Tea","price":20000}]}'::jsonb
   OR public.assistant_fnb_menu(club,111,82,ref,sent) IS NOT NULL
   OR public.assistant_fnb_menu(club,111,81,ref,sent-300) IS NOT NULL
   OR has_function_privilege('service_role','public.assistant_fnb_destination(uuid,uuid,uuid)','EXECUTE')
+  OR has_function_privilege('service_role','public.assistant_fnb_menu_before_stock(uuid,bigint,bigint,text,bigint)','EXECUTE')
+  OR has_function_privilege('authenticated','public.assistant_fnb_available(uuid,jsonb,boolean)','EXECUTE')
+  OR has_function_privilege('service_role','public.assistant_fnb_priced_terms(uuid,jsonb,jsonb)','EXECUTE')
   THEN RAISE EXCEPTION 'menu scope'; END IF;
   RESET ROLE;
-  INSERT INTO public.fnb_menu_items VALUES('91000000-0000-4000-8000-000000000003',club,'Tea',20000,true);
+
   SET LOCAL ROLE service_role;
   IF current_setting('fixture.food_http',true)='on' THEN RETURN; END IF;
   offer:=public.assistant_fnb_quote(club,111,81,ref,7,sent,cart);
@@ -245,6 +247,41 @@ BEGIN
   OR public.assistant_fnb_quote(club,111,81,ref,8,sent,cart||cart) IS NOT NULL
   OR public.assistant_fnb_confirm(club,111,82,food_id) IS NOT NULL THEN RAISE EXCEPTION 'quote scope'; END IF;
   RESET ROLE;
+  -- T274 supplemental: availability is checked both before and after quoting.
+  DECLARE tea uuid:=(cart#>>'{0,menu_item_id}')::uuid; water uuid:=gen_random_uuid();
+    second uuid:=gen_random_uuid(); mixed jsonb; count_before integer;
+  BEGIN
+    SELECT count(*) INTO count_before FROM public.assistant_fnb_quotes;
+    UPDATE public.fnb_menu_items SET tracks_inventory=true WHERE id=tea;
+    INSERT INTO public.fnb_ingredients VALUES(water,club,0,true);
+    INSERT INTO public.fnb_recipe_items VALUES(club,tea,water,0.25);
+    IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL
+      OR EXISTS(SELECT FROM public.fnb_orders) THEN RAISE EXCEPTION 'T274 sold out written'; END IF;
+    IF public.assistant_fnb_menu(club,111,81,ref,sent)->'items' IS DISTINCT FROM '[]'::jsonb
+      OR public.assistant_fnb_quote(club,111,81,ref,801,sent,cart) IS NOT NULL
+      THEN RAISE EXCEPTION 'T272 sold out offered'; END IF;
+    UPDATE public.fnb_ingredients SET on_hand=0.5;
+    INSERT INTO public.fnb_menu_items VALUES(second,club,'Coffee',15000,true,true);
+    IF jsonb_array_length(public.assistant_fnb_menu(club,111,81,ref,sent)->'items') IS DISTINCT FROM 1
+      THEN RAISE EXCEPTION 'missing recipe'; END IF;
+    INSERT INTO public.fnb_recipe_items VALUES(club,second,water,0.25);
+    mixed:=cart||jsonb_build_array(jsonb_build_object('menu_item_id',second,'qty',1));
+    IF jsonb_array_length(public.assistant_fnb_menu(club,111,81,ref,sent)->'items') IS DISTINCT FROM 2
+      OR public.assistant_fnb_quote(club,111,81,ref,802,sent,mixed) IS NOT NULL
+      THEN RAISE EXCEPTION 'shared ingredient shortage'; END IF;
+    UPDATE public.fnb_ingredients SET is_active=false;
+    IF public.assistant_fnb_quote(club,111,81,ref,803,sent,cart) IS NOT NULL THEN RAISE EXCEPTION 'inactive stock'; END IF;
+    UPDATE public.fnb_ingredients SET is_active=true,club_id=gen_random_uuid();
+    IF public.assistant_fnb_quote(club,111,81,ref,804,sent,cart) IS NOT NULL THEN RAISE EXCEPTION 'cross club stock'; END IF;
+    UPDATE public.fnb_ingredients SET club_id=club,on_hand=0.75;
+    IF (SELECT count(*) FROM public.assistant_fnb_quotes)<>count_before
+      OR public.assistant_fnb_quote(club,111,81,ref,805,sent,mixed)->>'total' IS DISTINCT FROM '55000'
+      OR public.assistant_fnb_confirm(club,111,81,food_id)->>'total' IS DISTINCT FROM '40000'
+      OR (SELECT on_hand FROM public.fnb_ingredients WHERE id=water)<>0.75
+      THEN RAISE EXCEPTION 'stock boundary or early debit'; END IF;
+    RAISE SQLSTATE 'ZX274';
+  EXCEPTION WHEN SQLSTATE 'ZX274' THEN NULL;
+  END;
   UPDATE public.fnb_menu_items SET price_vnd=21000;
   IF public.assistant_fnb_confirm(club,111,81,food_id) IS NOT NULL THEN RAISE EXCEPTION 'price drift'; END IF;
   UPDATE public.fnb_menu_items SET price_vnd=20000;
@@ -375,6 +412,7 @@ SELECT public.assistant_journey_quote(club_id,111,81,99,floor(extract(epoch FROM
 FROM public.assistant_inventory;
 \else
 ROLLBACK;
+SELECT 'PASS T271-T300 including sold-out, missing recipe, shared stock, inactive, tenant, boundary and no early debit';
 SELECT 'T181-T195 verified personal registration, partial, refund, paid waiting and Floor reader: current tuple, missing proof, wrong club, player, relocated entry and closed session';
 \i tests/assistant/registration.pg17.sql
 \i supabase/pending-migrations/20270129000022_assistant_registration_options.sql

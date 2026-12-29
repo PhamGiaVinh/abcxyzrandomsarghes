@@ -239,6 +239,10 @@ BEGIN
    BEGIN
      INSERT INTO public.fnb_menu_items(id,club_id,name,price_vnd,tracks_inventory)
        VALUES(tea,cid,'TEST tea',15000,false),(meal,cid,'TEST meal',35000,false);
+     IF cardinality(public.assistant_fnb_available(cid,jsonb_build_array(
+       jsonb_build_object('menu_item_id',tea,'qty',2),
+       jsonb_build_object('menu_item_id',meal,'qty',1)),true)) IS DISTINCT FROM 2
+     THEN RAISE EXCEPTION 'untracked counter items unavailable'; END IF;
      items:=jsonb_build_array(jsonb_build_object('menu_item_id',tea,'qty',2),
        jsonb_build_object('menu_item_id',meal,'qty',1));
      SET LOCAL ROLE authenticated;

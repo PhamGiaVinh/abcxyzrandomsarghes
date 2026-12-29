@@ -483,10 +483,13 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     console.log(sql([
       "CREATE SCHEMA floor_private;",
       operators[0],
-      ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http","--registration-link-race"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
+      ...(["--food-http","--keep-bundle-http","--ticket-http","--service-http","--trip-http","--trip-loss-http","--trip-switch-http","--registration-link-race","--food-stock"].includes(process.argv[2]) ? ["\\set food_http 1", "SET fixture.food_http='on';"] : []),
       String.raw`\i tests/assistant/current-seat.pg17.sql`,
     ].join("\n")));
-    if(process.argv[2]==="--registration-link-race"){
+    if (process.argv[2] === "--food-stock") {
+      const { raceFoodStock } = await import("./food-stock-race.mjs");
+      await raceFoodStock({sql,port,env,password});
+    } else if(process.argv[2]==="--registration-link-race"){
       sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
       const {registrationLinkRace}=await import("./registration-link-race.mjs");
       await registrationLinkRace({sql,root,env,password,port});

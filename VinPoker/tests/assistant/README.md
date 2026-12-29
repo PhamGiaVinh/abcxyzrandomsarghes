@@ -2352,3 +2352,30 @@ D:/wt/vp-ai-deno-cache/vp-journey-f5af1bb69ca74698900d9f5ec6736278/
   18 paired SHA-256 indexes matched in D:/wt/vp-ai-deno-cache/
   vp-ntfs-f4a905541bf7437694dd50da1498446e. New fixture root uses NTFS
   compression from creation.
+
+### VP-AI-05 | Food availability | parent d7422f149
+
+Pending 149 after 030/031. Check native menu, recipe and ingredient columns
+against the target before release. Check one serving per menu item, then the
+whole cart when quoting and confirming. Pending orders do not reserve or
+consume stock. Two pending orders can compete for the same last ingredient.
+Native F&B rechecks and debits at payment. Rollback order in 149. CRITICAL,
+no apply or activation authorized here.
+
+Local PG17 synthetic data under D:/wt/vp-ai-deno-cache/vp-food-check-149/
+with tests/assistant/run-local.mjs and the cashier-live-catalog-44958496021
+schema archive under D:/Quy-trinh-hud-scale-evidence/.
+- --reentry vp-ai-00-LPsrfR reproduced T274 sold out written before 149.
+  vp-ai-00-8ytQGQ passed T271–T300 fixture including shared demand, missing
+  recipe, inactive and wrong-club stock, exact quantity and no early debit.
+- --food-stock vp-ai-00-PaOQI4 verified blocking in both directions with
+  pg_blocking_pids. Depletion first left zero orders. Confirm first and retry
+  after depletion returned the same receipt with one order.
+- --service-http vp-ai-00-FddKGh passed local PostgREST with Telegram stub,
+  payment status, seat, duplicate confirmation, move, kitchen review and unlink.
+- --archived-schema vp-ai-00-HvOsw7 loaded 144 scripts with existing exclusions
+  and substitution. Native untracked items, counter delivery and reporting,
+  isolation with 59 locked tables, reentry and partial bundles passed locally.
+  No production, external kitchen, real messages, device UAT or live inventory.
+- Prior stopped fixture compression preserved SHA-256 pairs in sibling
+  vp-ntfs-0f367d718ce2453a9bdab8159227bc9b. Check disk space before another cluster.
