@@ -137,7 +137,7 @@ async function run(browser, width, root, local, mode = "owner") {
       const result = await local.read(
         "list_owner_daily_digest_clubs",
         {},
-        false,
+        denied,
       );
       scopeReads.push(result);
       return send(result.data, result.status);
@@ -274,6 +274,8 @@ async function run(browser, width, root, local, mode = "owner") {
       "Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.",
     ).waitFor();
     await page.locator("#support-day").waitFor({ state: "detached" });
+    assert.equal(await page.locator("[data-owner-digest-report]").count(), 0);
+    assert.equal(await page.locator("#daily-digest-club").count(), 0);
     assert.equal(
       await page.getByText(expectedTicket, { exact: false }).count(),
       0,
@@ -295,6 +297,14 @@ async function run(browser, width, root, local, mode = "owner") {
       assert.deepEqual(scopeReads.map((r) => r.data.map((c) => c.club_id)), [[
         club,
       ]]);
+      await page.screenshot({ path: join(out, "denied-" + width + ".png") });
+      await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+      await page.getByText("Bạn không có quyền xem CLB này").waitFor();
+      await page.screenshot({ path: join(out, "retry-" + width + ".png") });
+      assert.equal(scopeReads.length, 2);
+      assert.deepEqual(scopeReads[1].data.map((c) => c.club_id), [club.slice(0, -1) + "2"]);
+      assert.equal(await page.locator("[data-owner-digest-report], #support-day").count(), 0);
+      assert.equal(calls.length, 3);
       const artifact = artifactReads[0].data;
       assert.equal(artifact.club_id, club);
       assert.equal(artifact.schema_version, 1);

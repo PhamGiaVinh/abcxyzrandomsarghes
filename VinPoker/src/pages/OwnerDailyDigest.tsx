@@ -1,6 +1,6 @@
 import { digestLoginUrl, digestSourceRevision } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDigestHistory } from "@/ops/digest/useDigestHistory";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Building2, ShieldCheck } from "lucide-react";
@@ -28,7 +28,20 @@ export default function OwnerDailyDigest() {
 }
 
 // Discard club choices and report data before rendering a different account.
-function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; onRefresh: () => void }) {
+type DigestProps = { auth: ReturnType<typeof useAuth>; onRefresh: () => void };
+
+function AccountDigest(props: DigestProps) {
+  const [denied, setDenied] = useState(false);
+  const onDenied = useCallback(() => setDenied(true), []);
+  if (denied) return <main className="mx-auto max-w-xl p-5">
+    <p role="alert">Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.</p>
+    <button type="button" className="min-h-11 underline" onClick={props.onRefresh}>Thử lại</button>
+  </main>;
+  // Unmount both reports and discard in-flight reads until a fresh scope lookup.
+  return <ScopedDigest {...props} onDenied={onDenied} />;
+}
+
+function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: () => void }) {
   const { user, isAdmin, isClubAdmin, isClubOwner, loading } = auth;
   const [searchParams, setSearchParams] = useSearchParams();
   const authorized = isAdmin || isClubOwner || isClubAdmin;
@@ -96,6 +109,7 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
       .catch((error: unknown) => {
         if (!current) return;
         const code = safeErrorCode(error);
+        if (code === "OWNER_DIGEST_FORBIDDEN") return onDenied();
         setState(code === "OWNER_DIGEST_READ_BOUNDARY_NOT_LIVE"
           ? { kind: "unavailable", code }
           : { kind: "error", code });
@@ -107,7 +121,7 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
     return () => {
       current = false;
     };
-  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate]);
+  }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate, onDenied]);
 
   useEffect(() => {
     if (supportRevision && dateValid && selectedClub && !clubsLoading && !refreshing) {
@@ -167,7 +181,7 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
         />
       )}
       {import.meta.env.VITE_ASSISTANT_OWNER === "true" && isClubOwner && user && !clubsLoading && !clubsError && selectedClub && dateValid && (
-        <OwnerSupportDay sourceRevision={supportRevision} club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
+        <OwnerSupportDay onAccessDenied={onDenied} sourceRevision={supportRevision} club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
       )}
     </main>
   );

@@ -604,14 +604,14 @@ function duration(seconds: number) {
   return (hours ? hours + " giờ " : "") + Math.floor(seconds % 3600 / 60) +
     " phút";
 }
-type Props = { club: string; day: string | null; sourceRevision?: number };
+type Props = { club: string; day: string | null; sourceRevision?: number; onAccessDenied?: () => void };
 export default function OwnerSupportDay(props: Props) {
   return <OwnerPanel key={props.club} {...props} />;
 }
 
-function OwnerPanel({ club, day, sourceRevision }: Props) {
+function OwnerPanel({ club, day, sourceRevision, onAccessDenied }: Props) {
   const [denied, setDenied] = useState(false);
-  const onDenied = () => setDenied(true);
+  const onDenied = onAccessDenied ?? (() => setDenied(true));
   if (denied) return <section className="my-4 p-4">
     <p role="alert">Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.</p>
     <button type="button" className="min-h-11 underline" onClick={() => setDenied(false)}>Thử lại</button>

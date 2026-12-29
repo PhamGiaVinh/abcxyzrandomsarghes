@@ -4,6 +4,7 @@ import {
 } from "@/ops/digest/ownerDailyDigestReadAdapter";
 
 type DigestRpcResult = {
+  status?: number;
   data: unknown | null;
   error: { code?: string | null } | null;
 };
@@ -20,17 +21,17 @@ export function createOwnerDailyDigestSupabaseSource(
 ): OwnerDailyDigestReadSource {
   return {
     async getLatest({ clubId, reportDate }) {
-      const { data, error } = await client.rpc("get_latest_owner_daily_digest_artifact", {
+      const { data, error, status } = await client.rpc("get_latest_owner_daily_digest_artifact", {
         p_club_id: clubId,
         ...(reportDate ? { p_business_date: reportDate } : {}),
       });
 
+      if (status === 401 || status === 403 || error?.code === "42501") {
+        throw new OwnerDailyDigestReadError("OWNER_DIGEST_FORBIDDEN");
+      }
       if (!error) return data;
       if (error.code === "42883" || error.code === "42P01") {
         throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_BOUNDARY_NOT_LIVE");
-      }
-      if (error.code === "42501") {
-        throw new OwnerDailyDigestReadError("OWNER_DIGEST_FORBIDDEN");
       }
       throw new OwnerDailyDigestReadError("OWNER_DIGEST_READ_FAILED");
     },

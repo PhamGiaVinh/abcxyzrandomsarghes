@@ -344,3 +344,20 @@ it.each(["0", "1.5", "2147483648", "2&supportRevision=3", "1&date=2026-08-09"])(
     expect(screen.queryByText(/Xem báo cáo CSKH/)).toBeNull();
   },
 );
+
+it("retires both panels on a financial permission denial and rechecks club scope on retry", async () => {
+  vi.stubEnv("VITE_ASSISTANT_OWNER", "true");
+  try {
+    state.read.mockRejectedValueOnce(new Error("OWNER_DIGEST_FORBIDDEN"));
+    mount("primary", "2026-08-09");
+    await screen.findByText("Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.");
+    expect(document.querySelector("[data-owner-digest-report], #support-day, #daily-digest-club")).toBeNull();
+    state.clubs.mockResolvedValueOnce([]);
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    await screen.findByText("Bạn không có quyền xem CLB này");
+    expect(state.clubs).toHaveBeenCalledTimes(2);
+    expect(state.read).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -2,6 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { createOwnerDailyDigestSupabaseSource } from "@/ops/digest/ownerDailyDigestSupabaseSource";
 
 describe("Owner Daily Digest Supabase source", () => {
+  it.each([401, 403])("treats HTTP %s without a database code as denied", async status => {
+    const rpc = vi.fn().mockResolvedValue({ status, data: null, error: {} });
+    await expect(createOwnerDailyDigestSupabaseSource({ rpc }).getLatest({
+      clubId: "10000000-0000-4000-8000-000000000001",
+    })).rejects.toThrow("OWNER_DIGEST_FORBIDDEN");
+  });
+
   it("calls only the owner-scoped snapshot RPC", async () => {
     const rpc = vi.fn().mockResolvedValue({ data: { artifact_id: "artifact" }, error: null });
     const source = createOwnerDailyDigestSupabaseSource({ rpc });
