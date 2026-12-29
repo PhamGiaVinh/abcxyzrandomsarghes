@@ -1,10 +1,10 @@
+import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Loader2, Send, ArrowLeft, MessageCircle, ImagePlus, X } from "lucide-react";
 import { toast } from "sonner";
@@ -33,13 +33,13 @@ const DirectChat = () => {
 const DirectChatScope = () => {
   const { t, i18n } = useTranslation();
   const { userId: otherId } = useParams<{ userId: string }>();
-  const { user, loading: authLoading } = useAuth();
+  const { user, session, loading: authLoading } = useAuth();
   const nav = useNavigate();
   const [chatId, setChatId] = useState<string | null>(null);
   const [other, setOther] = useState<{ display_name: string; avatar_url?: string | null } | null>(null);
   const [msgs, setMsgs] = useState<Message[]>([]);
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(true);
+  const { root, text, setText } = useThreadScreen(session, user?.id, "dm", otherId, !busy);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [loadError,setLoadError]=useState<string|null>(null);
@@ -370,9 +370,9 @@ const DirectChatScope = () => {
   const timeLocale = i18n.resolvedLanguage || i18n.language || "vi-VN";
 
   return (
-    <div className="max-w-2xl mx-auto flex flex-col h-[calc(100dvh-12rem)] min-h-0 px-3 rounded-2xl bg-card text-foreground dark:bg-black/80 dark:text-zinc-50">
-      <div className="flex items-center gap-3 pb-3 border-b border-border">
-        <Button variant="ghost" size="icon" onClick={() => nav("/inbox")}>
+    <div ref={root} className={threadFrame}>
+      <div className={threadHeader}>
+        <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={t("groupChat.chat.back")} onClick={() => nav("/inbox")}>
           <ArrowLeft className="w-5 h-5" />
         </Button>
         {other?.avatar_url ? (
@@ -382,13 +382,13 @@ const DirectChatScope = () => {
             <MessageCircle className="w-5 h-5 text-muted-foreground" />
           </div>
         )}
-        <div>
-          <div className="font-semibold">{other?.display_name ?? t("directChat.defaultUser")}</div>
+        <div className="min-w-0">
+          <div className="font-semibold truncate">{other?.display_name ?? t("directChat.defaultUser")}</div>
           <div className="text-xs text-muted-foreground">{t("directChat.directLabel")}</div>
         </div>
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto py-4 space-y-2 [overflow-anchor:none]"
+      <div data-thread-history ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-2 [overflow-anchor:none]"
         onScroll={event=>{
           const el=event.currentTarget;
           follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<32;
@@ -405,13 +405,13 @@ const DirectChatScope = () => {
           const isImage = m.kind === "image";
           return (
             <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[75%] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#bb1026] text-white" : "bg-zinc-800 text-zinc-50"}`}>
+              <div className={`max-w-[82%] [overflow-wrap:anywhere] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#b81029] rounded-br-sm text-white" : "bg-muted dark:bg-[#302527] rounded-bl-sm"}`}>
                 {isImage ? (
                   <PrivateChatAttachment reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
-                <div className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-zinc-300"}`}>
+                <div className={`text-[10px] mt-1 ${isImage ? "px-2 pb-1" : ""} ${mine ? "text-white/80" : "text-muted-foreground"}`}>
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
@@ -427,10 +427,10 @@ const DirectChatScope = () => {
         {pendingSend&&<Button variant="outline" disabled={sending} onClick={()=>void checkPending()}>Kiểm tra tin nhắn đang chờ</Button>}
         {pendingSend?.kind==='image'&&pendingState==='missing'&&<Button variant="outline" disabled={sending} onClick={()=>void retryPendingImage()}>Gửi lại ảnh đang chờ</Button>}
       </div>}
-      <div className="flex gap-2 pt-3 pb-3 [&_input]:rounded-full [&_input]:bg-zinc-800 [&_input]:text-white [&_input]:text-base">
+      <div className="flex items-end gap-2 p-2">
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
         <Button
-          variant="outline"
+          variant="ghost" className="size-11 shrink-0 dark:text-[#edcb94]"
           size="icon"
           onClick={() => fileRef.current?.click()}
           disabled={uploading || sending||!!pendingSend||!!sendError}
@@ -438,7 +438,7 @@ const DirectChatScope = () => {
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
-        <Input
+        <textarea rows={1} className={threadField}
           value={text}
           onChange={(e) => {setText(e.target.value);if(!pendingSend||pendingState==='missing')setSendError(null);}}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
@@ -446,7 +446,7 @@ const DirectChatScope = () => {
           maxLength={2000}
           disabled={sending || uploading||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')}
         />
-        <Button aria-label="Gửi tin nhắn" onClick={send} disabled={!text.trim() || sending||!!sendError||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')} className="rounded-full bg-[#bb1026] text-white hover:bg-[#9e1022]">
+        <Button aria-label={t("threadActions.send")} onClick={send} disabled={!text.trim() || sending||!!sendError||pendingSend?.kind==='image'||(!!pendingSend&&pendingState!=='missing')} className={threadSend}>
           <Send className="w-4 h-4" />
         </Button>
       </div>

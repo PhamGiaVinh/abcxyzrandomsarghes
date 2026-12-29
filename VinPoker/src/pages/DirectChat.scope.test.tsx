@@ -238,7 +238,8 @@ describe('DirectChat scope and read failures',()=>{
   expect(Array.from({length:sessionStorage.length},(_,n)=>sessionStorage.getItem(sessionStorage.key(n)!)).join('')).not.toContain('LOCAL RECOVERED SEND');
   first.unmount();render(<MemoryRouter><DirectChat/></MemoryRouter>);await screen.findByText('PRIVATE OLD MESSAGE');
   fireEvent.click(await screen.findByRole('button',{name:'Kiểm tra tin nhắn đang chờ'}));
-  await screen.findByText('LOCAL RECOVERED SEND');expect(sessionStorage.length).toBe(0);
+  await screen.findByText('LOCAL RECOVERED SEND', {selector:'div'});
+  await waitFor(()=>expect(sessionStorage.length).toBe(0));
   expect(h.write.mock.calls.filter(([table,action])=>table==='direct_messages'&&action==='insert')).toHaveLength(1);
   expect(h.read).toHaveBeenCalledWith('direct_messages',{id:receipt!.id,chat_id:'chat-a',sender_id:'actor-a'});
  });
@@ -257,16 +258,16 @@ describe('DirectChat scope and read failures',()=>{
   fireEvent.change(input,{target:{value:'DIFFERENT PAYLOAD'}});fireEvent.keyDown(input,{key:'Enter'});
   await screen.findByText('Hãy nhập lại đúng nội dung tin nhắn đang chờ để gửi cùng mã.');expect(writes).toBe(1);
   fireEvent.change(input,{target:{value:'LOCAL SAME KEY SEND'}});fireEvent.keyDown(input,{key:'Enter'});
-  await screen.findByText('LOCAL SAME KEY SEND');
+  await screen.findByText('LOCAL SAME KEY SEND', {selector:'div'});
   const inserts=h.write.mock.calls.filter(([table,action])=>table==='direct_messages'&&action==='insert');
-  expect(inserts).toHaveLength(2);expect(inserts[1][3]).toEqual(inserts[0][3]);expect(sessionStorage.length).toBe(0);
+  expect(inserts).toHaveLength(2);expect(inserts[1][3]).toEqual(inserts[0][3]);await waitFor(()=>expect(sessionStorage.length).toBe(0));
  });
  it.each([null,{id:'other',chat_id:'chat-a',sender_id:'actor-a',kind:'text',content:'LOCAL UNCONFIRMED',created_at:'2026-10-19T00:00:00Z'}])('does not clear the draft for an unconfirmed successful response',async(data)=>{
   h.write.mockImplementation((table,action)=>table==='direct_messages'&&action==='insert'?{data,error:null}:{data:null,error:null});
   render(<MemoryRouter><DirectChat/></MemoryRouter>);await screen.findByText('PRIVATE OLD MESSAGE');
   const input=screen.getByPlaceholderText('directChat.typeMsg');fireEvent.change(input,{target:{value:'LOCAL UNCONFIRMED'}});fireEvent.keyDown(input,{key:'Enter'});
   await screen.findByRole('button',{name:'Kiểm tra tin nhắn đang chờ'});expect(input).toHaveValue('LOCAL UNCONFIRMED');
-  expect(screen.queryByText('LOCAL UNCONFIRMED')).toBeNull();expect(sessionStorage.length).toBe(1);
+  expect(screen.queryByText('LOCAL UNCONFIRMED', {selector:'div'})).toBeNull();expect(sessionStorage.length).toBe(1);
  });
  it('does not dispatch a message when the journal cannot be retained',async()=>{
   render(<MemoryRouter><DirectChat/></MemoryRouter>);await screen.findByText('PRIVATE OLD MESSAGE');

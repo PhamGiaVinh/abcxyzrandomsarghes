@@ -94,6 +94,7 @@ export const Layout = () => {
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
   const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|club\/admin\/finance)\/?$/.test(location.pathname);
   const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
+  const isThreadRoute = isDirectChatRoute || /^\/group\/[^/]+\/?$/.test(location.pathname);
   const isInlineRegistrationRoute = isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
   const isTournamentDetailRoute = /^\/tournament\/[^/]+\/?$/.test(location.pathname);
 
@@ -429,6 +430,7 @@ export const Layout = () => {
             ? "mx-auto min-w-0 w-full max-w-[1600px] flex-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-4 sm:py-4 animate-fade-in"
             : isFinanceFocusRoute
               ? "mx-auto min-w-0 w-full max-w-[1200px] flex-1 px-4 py-4 sm:px-6 sm:py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+              : isThreadRoute ? "flex-1 mx-auto w-full lg:px-6 lg:py-6"
               : "flex-1 mx-auto w-full max-w-[1400px] px-4 md:px-6 py-6 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in"}
       >
         {isInlineRegistrationRoute && <RegisteredBadge placement="inline" />}
@@ -437,7 +439,7 @@ export const Layout = () => {
         </ErrorBoundary>
       </main>
       <DuplicateNameGuard />
-      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isDirectChatRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
+      {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && !isThreadRoute && !isTournamentDetailRoute && !/^\/tracker\/hand-input\/?$/.test(location.pathname) && <InstallPWAButton />}
 
       {!isViewerFocusRoute && !isFloorFocusRoute && !isFinanceFocusRoute && (
       <nav className="vb-dock fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl md:hidden pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
