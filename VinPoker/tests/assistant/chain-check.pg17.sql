@@ -115,6 +115,8 @@ BEGIN
  RESET ROLE;
  SET LOCAL ROLE service_role;
  job_data:=public.assistant_owner_claim(a,222);
+ IF (job_data->'queue' @> '{"intakeTotal":0,"intakeVerified":0,"intakeStaff":0,"intakeOpen":0,"intakeUnknown":0}') IS NOT TRUE
+ OR job_data->>'contacts' IS DISTINCT FROM '0' THEN RAISE EXCEPTION 'empty Telegram day not delivered'; END IF;
  IF job_data IS NULL OR job_data->>'day' IS DISTINCT FROM due::text OR job_data#>>'{seatCheck,waiting}' IS DISTINCT FROM '0'
  OR snap->'privateFollowup' IS DISTINCT FROM '[]'::jsonb
  OR job_data->'privateFollowup' IS DISTINCT FROM '[]'::jsonb

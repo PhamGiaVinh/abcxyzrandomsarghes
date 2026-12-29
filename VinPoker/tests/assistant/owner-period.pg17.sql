@@ -17,6 +17,8 @@ ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean 
 \i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
 \i supabase/pending-migrations/20270129000142_assistant_period_reopen.sql
 \i supabase/pending-migrations/20270129000154_assistant_owner_range.sql
+\i supabase/pending-migrations/20270130000006_assistant_intake_handoffs.sql
+\i supabase/pending-migrations/20270130000007_assistant_empty_intake.sql
 -- Inject frozen daily evidence after collection in this disposable database only.
 -- The production collection trigger has its own coverage in followup.pg17.sql.
 CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -123,16 +125,27 @@ BEGIN
    RAISE EXCEPTION 'undo simulated correction' USING ERRCODE='P0501';
  EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
  SET LOCAL ROLE authenticated;
- PERFORM public.assistant_owner_support(a,date '2024-06-01');
+ r:=public.assistant_owner_support(a,date '2024-06-01');
  IF public.assistant_owner_period(a,date '2024-06-01','month')->'intake'
  IS DISTINCT FROM '{"total":0,"verified":0,"staff":0,"open":0,"unknown":0}'::jsonb
  THEN RAISE EXCEPTION 'empty month'; END IF;
  RESET ROLE;
+ IF (public.assistant_queue_counts(r) @> '{"intakeTotal":0,"intakeOpen":0,"intakeVerified":0,"intakeStaff":0,"intakeUnknown":0}') IS NOT TRUE
+ OR public.assistant_queue_counts(r-'activity') ? 'intakeTotal'
+ OR public.assistant_queue_counts(r-'verifiedCases') ? 'intakeTotal'
+ OR public.assistant_queue_counts(r-'staffRequestRoots') ? 'intakeTotal'
+ OR public.assistant_queue_counts(r#-'{activity,decisions}') ? 'intakeTotal'
+ OR public.assistant_queue_counts(r||'{"standaloneCases":{}}') ? 'intakeTotal'
+ OR public.assistant_queue_counts(jsonb_set(r,'{activity,unconfirmed}','["998:42"]')) ? 'intakeTotal'
+ THEN RAISE EXCEPTION 'empty and incomplete daily evidence conflated'; END IF;
  -- An untracked answer is not evidence for a zero.
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
  VALUES('998:3',a,51,'vi','[{"id":"hours","version":1}]',false,'accepted',lo+interval '2 days',lo+interval '49 hours',121);
  SET LOCAL ROLE authenticated;
- PERFORM public.assistant_owner_support(a,d+2);
+ r:=public.assistant_owner_support(a,d+2);
+ RESET ROLE;
+ IF public.assistant_queue_counts(r) ? 'intakeTotal' THEN RAISE EXCEPTION 'untracked daily reply counted as zero'; END IF;
+ SET LOCAL ROLE authenticated;
  r:=public.assistant_owner_period(a,d+2,'month');
  IF r ? 'staffReopen7' OR r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'unknown day'; END IF;
  RESET ROLE;

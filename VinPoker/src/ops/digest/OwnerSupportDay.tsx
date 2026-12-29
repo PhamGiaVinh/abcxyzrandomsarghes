@@ -174,7 +174,20 @@ function handoffStatus(report: z.infer<typeof schema>) {
   return { open, closed: staff.length - open, links, groups, states };
 }
 function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
-  const entries = Object.entries(report.standaloneCases!);
+  if (!report.standaloneCases) {
+    const { activity, sources, staffRequestRoots, verifiedCases } = report;
+    const tickets = new Set([...sources.waiting, ...sources.assigned, ...sources.closed]);
+    const quiet = activity && activityKeys.every(key => activity[key].length === 0) &&
+      verifiedCases && Object.keys(verifiedCases).length === 0 && staffRequestRoots &&
+      tickets.size === report.backlog + report.closed && sources.opened.every(id => tickets.has(id));
+    return <div className="my-3 rounded-xl border border-white/10 p-3">
+      {quiet ? <>
+        <strong>0 yêu cầu độc lập qua Telegram</strong>
+        <p className="text-sm">Không có yêu cầu mới để tính tỷ lệ xử lý. Phiếu từ ngày trước vẫn được tính vào số tồn nếu còn mở lúc 06:00.</p>
+      </> : <p>Yêu cầu độc lập qua Telegram · Chưa đủ dữ liệu</p>}
+    </div>;
+  }
+  const entries = Object.entries(report.standaloneCases);
   const status = handoffStatus(report);
   const pending = entries.filter(([, row]) => row.outcome === "open").length;
   const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
@@ -698,7 +711,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
             <strong className="text-xl">
               {report.backlog} phiếu còn tồn lúc 06:00
             </strong>
-            {report.standaloneCases && <StandaloneCases report={report} />}
+            <StandaloneCases report={report} />
             {report.staffRequestRoots ? <details>
               <summary className="cursor-pointer py-2">
                 {report.opened} phiếu mở trong ngày · {new Set(Object.values(report.staffRequestRoots)).size} yêu cầu riêng biệt

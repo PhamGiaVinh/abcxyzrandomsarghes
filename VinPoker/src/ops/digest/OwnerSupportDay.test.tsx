@@ -1048,3 +1048,24 @@ it.each(["waiting","assigned","closed","missing","duplicate","child","conflict",
     expect(screen.getByText("Phiếu tiếp nối · "+
       (variant==="closed"?"Đã đóng":variant==="waiting"?"Chờ nhận":"Đang xử lý")).textContent).toContain(next);
   });
+
+it.each(["quiet", "missing activity", "missing verified", "missing roots", "untracked", "unconfirmed", "conflict"])(
+  "separates a quiet day from incomplete intake with old backlog · %s", async variant => {
+    const empty = {...data.activity, contacts:[], answers:[]};
+    rpc.mockResolvedValueOnce({data:{ ...data,
+      activity: variant==="missing activity"?undefined:variant==="untracked"?data.activity:
+        variant==="unconfirmed"?{...empty,contacts:["882:1"],unconfirmed:["882:1"]}:empty,
+      verifiedCases: variant==="missing verified"?undefined:{},
+      staffRequestRoots: variant==="missing roots"?undefined:{},
+      ...(variant==="conflict"?{closed:1,sources:{...data.sources,closed:[id]}}:{}),
+    }});
+    render(panel());
+    load();
+    await screen.findByText("1 phiếu còn tồn lúc 06:00");
+    const zero = screen.queryByText("0 yêu cầu độc lập qua Telegram");
+    const unavailable = screen.queryByText("Yêu cầu độc lập qua Telegram · Chưa đủ dữ liệu");
+    expect(Boolean(zero)).toBe(variant==="quiet");
+    expect(Boolean(unavailable)).toBe(variant!=="quiet");
+    expect(Boolean(screen.queryByText(/Không có yêu cầu mới để tính tỷ lệ xử lý/))).toBe(variant==="quiet");
+    expect(screen.queryByText(/Còn mở phía AI · 0/)).toBeNull();
+  });

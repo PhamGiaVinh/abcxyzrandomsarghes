@@ -836,3 +836,24 @@ Deno.test("new open requests exclude old backlog, unknowns and unproven handoff 
       throw Error("incorrect open workload");
   }
 });
+
+Deno.test("a quiet morning can have old tickets, but no invented resolution rate", async () => {
+  const queue = { opening: 3, backlog: 3, carried: 3, oldestSeconds: 90000, staffRequests: 0,
+    intakeTotal: 0, intakeOpen: 0, intakeVerified: 0, intakeStaff: 0, intakeUnknown: 0 };
+  for (const change of [{}, {contacts: 1}, {answers: 1}, {verifiedCases: 1},
+    {queue: {...queue, intakeOpen: null}}, {queue: {...queue, intakeUnknown: 1}},
+    {queue: {...queue, intakeTotal: null}}]) {
+    const {runtime, sends, enable} = fixture("ok", {
+      opened: 0, closed: 0, waiting: 1, assigned: 2, verifiedCases: 0, resolved: 0,
+      contacts: 0, answers: 0, queue, ...change,
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const text = sends.join("\n");
+    const empty = !Object.keys(change).length;
+    if (!text.includes("Còn tồn lúc 06:00: 3") ||
+      !text.includes("Yêu cầu độc lập qua Telegram: " + (empty ? "0 · Chốt lúc 06:00" : "Chưa đủ dữ liệu")) ||
+      text.includes("Không có yêu cầu mới để tính tỷ lệ xử lý.") !== empty ||
+      text.includes("Còn mở phía AI: 0 (") || text.includes("NaN")) throw Error("quiet day");
+  }
+});

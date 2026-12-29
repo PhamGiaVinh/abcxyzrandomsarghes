@@ -135,13 +135,14 @@ export function createOwnerRuntime(
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
           bundles.cancelled, bundles.undated].every((n) => Number.isSafeInteger(n) && n >= 0);
-      const intake = intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned);
+      const intake = intakeLines(job.queue, job.verifiedCases, job.opened, job.closed, job.waiting + job.assigned,
+        job.contacts === 0 && job.answers === 0);
       const summary = [
         "CSKH · " + clubLabel(job.name),
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
         resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
-        ...intake,
+        ...(intake.length ? intake : ["Yêu cầu độc lập qua Telegram: Chưa đủ dữ liệu"]),
         intake.length ? "Tổng yêu cầu toàn CLB: Chưa đủ dữ liệu" :
           "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
         "",
@@ -618,6 +619,7 @@ function intakeLines(
   opened: number,
   closed: number,
   backlog: number,
+  noActivity: boolean,
 ): string[] {
   if (!queue) return [];
   const { intakeTotal: total, intakeVerified: verified, intakeStaff: staff,
@@ -625,11 +627,16 @@ function intakeLines(
   const valid = (n: number | null): n is number =>
     typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
   if (
-    !valid(total) || total === 0 || !valid(verified) || !valid(staff) ||
+    !valid(total) || !valid(verified) || !valid(staff) ||
     !valid(open) || !valid(unknown) || verified + staff + open + unknown !== total ||
     !valid(verifiedCases) || verified > verifiedCases || !valid(staffRequests) ||
     !valid(opened) || staff > staffRequests || staffRequests > opened
   ) return [];
+  if (total === 0) {
+    return noActivity && verifiedCases === 0
+      ? ["Yêu cầu độc lập qua Telegram: 0 · Chốt lúc 06:00", "Không có yêu cầu mới để tính tỷ lệ xử lý."]
+      : [];
+  }
   const { intakeStaffOpen: pending, intakeStaffClosed: done } = queue;
   const tracked = valid(pending) && valid(done) && pending + done === staff &&
     valid(backlog) && pending <= backlog && backlog === queue.backlog && valid(closed) && done <= closed;

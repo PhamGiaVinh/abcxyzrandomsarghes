@@ -42,6 +42,13 @@ if(name==="assistant_effort_receipt")return {data:{
  club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
  cases:[{id:slotId,locale:"vi",kind:"faq",complexity:2,handling:90,rework:10,n:2,samples:ids.slice(2,4),median:100,saved:0},...ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
  n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5}))],savedSeconds:-245}};
+if(${process.argv.includes("--empty-intake")} && name==="assistant_owner_support")return {data:{
+  day:"2026-12-01",revision:1,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",
+  endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",
+  activity:{contacts:[],answers:[],offers:[],decisions:[],clarifications:[],unconfirmed:[]},
+  feedback:{resolved:[],unresolved:[],ratings:{},csat:null},verifiedCases:{},staffRequestRoots:{},
+  opened:0,closed:0,assigned:2,waiting:1,uncertainStaff:0,backlog:3,oldestWaitingSeconds:91000,
+  sources:{opened:[],closed:[],assigned:ids.slice(1,3),waiting:[ids[0]],uncertainStaff:[]}}};
 return {data:{day:"2026-12-01",privateFollowup:[
  {day:"2026-11-30",complete:false,accepted:ids.slice(0,3),accounts:ids.slice(0,2),responded:[ids[2]]},
  {day:"2026-11-24",complete:true,accepted:[ids[3]],accounts:[ids[3]],responded:[]}
@@ -158,6 +165,17 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--empty-intake")) {
+        const block=page.getByText("3 phiếu còn tồn lúc 06:00").locator("..");
+        await block.getByText("0 yêu cầu độc lập qua Telegram").waitFor({timeout:5000});
+        await block.getByText(/Không có yêu cầu mới để tính tỷ lệ/).waitFor();
+        if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
+          await block.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("quiet day overflow");
+        await block.screenshot({path:path.join(out,"empty-"+width+".png")});
+        console.log("PASS empty intake and old backlog",width);
+        await page.close();
+        continue;
+      }
       if (intakeMode) {
         const block=page.getByText("2 yêu cầu độc lập qua Telegram").locator("..");
         await block.getByText("Yêu cầu mới còn mở đã xác định · 1").waitFor();

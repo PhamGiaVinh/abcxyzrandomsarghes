@@ -258,6 +258,15 @@ SET fixture.bot='isolated';
     if (sql("SELECT bool_or(has_function_privilege(actor,fn,'EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) actor CROSS JOIN unnest(ARRAY['public.assistant_queue_counts(jsonb)','public.assistant_snapshot_intake_handoffs()','public.assistant_queue_before_intake_handoffs(jsonb)']) fn").trim() !== "f")
       throw Error("internal handoff helper exposed");
     console.log("PASS intake handoff rollback, reapply and privileges");
+    const empty = "supabase/pending-migrations/20270130000007_assistant_empty_intake.sql";
+    const beforeEmpty = queueDefinition();
+    sql("\\i " + empty);
+    sql("\\i " + empty.replace("/2027", "/ROLLBACK_2027"));
+    if (queueDefinition() !== beforeEmpty) throw Error("empty intake rollback mismatch");
+    sql("\\i " + empty);
+    if (sql("SELECT bool_or(has_function_privilege(actor,fn,'EXECUTE')) FROM unnest(ARRAY['authenticated','anon','service_role']) actor CROSS JOIN unnest(ARRAY['public.assistant_queue_counts(jsonb)','public.assistant_queue_before_empty_intake(jsonb)']) fn").trim() !== "f")
+      throw Error("internal empty intake helper exposed");
+    console.log("PASS empty intake rollback, reapply and privileges");
     console.log("PASS targeted sequence", files.length - superseded.length);
     for (const [index, reason] of [[105,"conflicting daily job"],[106,"conflicting arrival expiry job"]]) {
       try {
