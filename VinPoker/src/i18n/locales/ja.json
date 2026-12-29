@@ -78,10 +78,10 @@
       "step3": "Shift ended",
       "earliest": "Check-in opens",
       "latest": "Latest",
-      "table": "Table"
+      "table": "テーブル"
     },
     "action": { "confirm": "Confirm shift", "checkIn": "Check in now", "checkOut": "Check out", "requestLeave": "Request leave" },
-    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "勤務予定を読み込めませんでした。", "noShifts": "No shift on this day" },
+    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "勤務予定を読み込めませんでした。", "noShifts": "この日のシフトは未設定です", "currentTable": "現在の担当テーブル", "tableError": "担当テーブルを確認できませんでした。", "retryTable": "再読み込み" },
     "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
     "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
     "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },

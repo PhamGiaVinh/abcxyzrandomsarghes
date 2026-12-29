@@ -13,7 +13,7 @@ vi.mock("react-i18next", () => ({
 
 it("only shows an empty day after a successful read and suppresses duplicate retries", () => {
   const { rerender } = render(<DailyScheduleScreen />);
-  expect(screen.queryByText("Không có ca trong ngày này")).toBeNull();
+  expect(screen.queryByText("Chưa xếp ca cho ngày này")).toBeNull();
   expect(screen.getByRole("alert")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
   query.isFetching = true;
@@ -23,5 +23,5 @@ it("only shows an empty day after a successful read and suppresses duplicate ret
   query.isError = query.isFetching = false;
   rerender(<DailyScheduleScreen />);
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.getByText("Không có ca trong ngày này")).toBeVisible();
+  expect(screen.getByText("Chưa xếp ca cho ngày này")).toBeVisible();
 });
