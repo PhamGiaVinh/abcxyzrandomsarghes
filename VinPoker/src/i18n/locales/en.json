@@ -1564,6 +1564,7 @@
     "syncPaid": "Sync Paid Registration",
     "confirmPay": "Confirm Payment & Buy-in",
     "reject": "Reject",
+    "unverifiedImage": "This image source could not be verified.",
     "photoTip": "Send / capture photo",
     "conversationClosed": "Conversation closed",
     "typeMsg": "Type a message...",

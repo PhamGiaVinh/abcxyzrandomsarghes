@@ -1363,6 +1363,7 @@
     "syncPaid": "결제된 등록 동기화",
     "confirmPay": "결제 및 바이인 확인",
     "reject": "거부",
+    "unverifiedImage": "이미지 출처를 확인할 수 없습니다.",
     "photoTip": "사진 전송 / 촬영",
     "conversationClosed": "대화 종료됨",
     "typeMsg": "메시지를 입력하세요...",

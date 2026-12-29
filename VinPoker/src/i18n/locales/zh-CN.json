@@ -1432,6 +1432,7 @@
     "syncPaid": "同步已付款的报名",
     "confirmPay": "确认付款与参赛费用",
     "reject": "拒绝",
+    "unverifiedImage": "无法验证此图片的来源。",
     "photoTip": "发送 / 拍照",
     "conversationClosed": "会话已关闭",
     "typeMsg": "输入消息...",

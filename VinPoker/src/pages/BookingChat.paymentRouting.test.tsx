@@ -56,13 +56,13 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
 }}));
 import BookingChat from './BookingChat';
 const reg=(id:string,reference:string)=>({id,reference_code:reference,player_id:h.player,tournament_id:h.tour,club_id:h.club,status:'pending',committed_at:'2026-10-20T01:00:00Z'});
-beforeEach(()=>{language.code='vi';HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write.mockClear();h.read.mockClear();h.chatTour='';h.registrationError=false;h.tourReply=null;h.closeReply=null;
+beforeEach(()=>{Object.assign(FEATURES,{bookingPrivateUploads:true});language.code='vi';HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write.mockClear();h.read.mockClear();h.chatTour='';h.registrationError=false;h.tourReply=null;h.closeReply=null;
   h.archivedAt=null;h.compress.mockReset();h.compress.mockImplementation(async(file:File)=>file);h.upload.mockReset();h.upload.mockResolvedValue({error:null});
   h.mutationFilters.mockClear();h.messageReply=null;
   h.personal=false;h.history.mockReset();h.receptionist=true;h.chatMissing=false;h.rpc.mockReset();
   h.auth={user:{id:'owner'},session:{access_token:'TEST-booking-session'},loading:false,isAdmin:false};
   h.registrations=[reg('b1150000-0000-4000-8000-000000000011','TEST-BULLET-1'),reg('b1150000-0000-4000-8000-000000000012','TEST-BULLET-2')];});
-afterEach(cleanup);
+afterEach(()=>{cleanup();Object.assign(FEATURES,{bookingPrivateUploads:false});});
 describe('booking retry identity',()=>{
   beforeEach(()=>{
     sessionStorage.clear();
@@ -150,6 +150,26 @@ describe('booking retry identity',()=>{
     await waitFor(()=>expect(input).toHaveValue(''));
     expect(inserts()).toEqual([inserts()[0],inserts()[0]]);
     expect(sessionStorage.length).toBe(0);
+  });
+  it("keeps text available without an upload control before private Storage activation",async()=>{
+    Object.assign(FEATURES,{bookingPrivateUploads:false});
+    const view=render(<BookingChat/>);
+    expect(await screen.findByPlaceholderText('bookingChat.typeMsg')).toBeEnabled();
+    expect(view.container.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.queryByLabelText('bookingChat.photoTip')).toBeNull();
+    expect(h.upload).not.toHaveBeenCalled();
+  });
+  it("still checks an uncertain private receipt after upload rollback without offering to republish",async()=>{
+    Object.assign(FEATURES,{bookingPrivateUploads:true});
+    const view=render(<BookingChat/>);await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+    const check=await screen.findByText('bookingRetry.check');
+    Object.assign(FEATURES,{bookingPrivateUploads:false});
+    fireEvent.click(check);
+    expect(await screen.findByText('bookingRetry.discard')).toBeEnabled();
+    expect(screen.queryByText('bookingRetry.image')).toBeNull();
+    expect(h.upload).toHaveBeenCalledOnce();
+    expect(inserts()).toHaveLength(1);
   });
   it('retries an uploaded private image without uploading twice',async()=>{
     const view=render(<BookingChat/>);await screen.findByPlaceholderText('bookingChat.typeMsg');
