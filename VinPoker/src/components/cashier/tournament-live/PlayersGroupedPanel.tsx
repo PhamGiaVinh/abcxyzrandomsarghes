@@ -367,7 +367,9 @@ export function PlayersGroupedPanel({
             {visiblePlaying.map((s, idx) => (
               <button
                 key={s.seat_id}
-                disabled={!operationsReady}
+                disabled={!operationsReady || !tableControls || tableControls.some((table) => table.tableNumber === null
+                  && table.availabilityStatus === "repair_required"
+                  && (table.tableSessionId === s.table_session_id || table.tournamentTableId === s.tournament_table_id))}
                 onClick={() => setSelected(s)}
                 className="flex w-full items-center gap-3 rounded-lg border border-border bg-card p-2 text-left transition-colors hover:border-primary/50"
               >
