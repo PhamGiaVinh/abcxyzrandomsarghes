@@ -1799,3 +1799,14 @@ warnings remain. D:/wt/vp-ai-deno-cache/vp-build-1c2ae9150-1328d0 with adjacent
 Confirmed embedded Git SHA, greeting and inbox labels in CashierDashboard-DMVsmwdc.js
 and schedule, inventory and SLA calls in OwnerDailyDigest-Cw01Guhy.js.
 No authenticated full-route UAT or deployment.
+
+### VP-AI-07 — Signed-out digest entry on the full frontend
+Earlier vp-build-1c2ae9150-1328d0 failed to boot in Chromium despite compiling.
+9f7346c90 built in 50.77s with the same four UI flags, VITE_SUPABASE_URL
+http://127.0.0.1:56484 and synthetic VITE_SUPABASE_PUBLISHABLE_KEY.
+D:/wt/vp-ai-deno-cache/vp-build-9f7346c90-4a626a, adjacent SHA256 index
+1472 files. Set VP_BUILD to that folder and run node tests/assistant/digest-entry.local.cjs.
+Fresh signed-out Chromium contexts at 390/820/1440 with intercepted static files
+and external HTTP blocked reached /auth with the exact TEST club and date in
+next and a visible input. Screenshots D:/wt/vp-ai-deno-cache/vp-entry-QBcisN.
+No sign-in, live Telegram, authenticated dashboard or production verification.
