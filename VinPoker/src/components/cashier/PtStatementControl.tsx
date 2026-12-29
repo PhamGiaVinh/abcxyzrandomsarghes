@@ -150,6 +150,9 @@ function ScopedControl({ clubId, dealerId, dealerName, actorId, onFinalized, can
   return <div className="mt-3 space-y-2 border-t border-border pt-3">
     {active && <div role="status" className="space-y-1 text-xs"><p>Phiếu đã chốt: {formatVND(statement.net_amount_vnd)} · {statement.payment_id ? 'Đã ghi nhận chi' : 'Chưa chi'}</p>
       <p>Đã chi: {formatVND(statement.payment_id ? statement.net_amount_vnd : 0)} · Còn phải trả: {formatVND(statement.payment_id ? 0 : statement.net_amount_vnd)}</p>
+      {statement.payment_id && <p>{statement.payment_method === 'cash' ? 'Phương thức chi: Tiền mặt'
+        : statement.payment_method === 'bank' ? 'Phương thức chi: Chuyển khoản'
+        : 'Chưa xác minh phương thức chi'}</p>}
       {statement.payment_id && <p className="break-all">Mã chứng từ: {statement.payment_id}</p>}
     </div>}
     {active && statement.payment_id && canFinalize && !paymentPending && <Button size="sm" variant="outline" disabled={busy || !ready} onClick={() => { setNextPeriod(true); setConfirm(true); }}>Chốt kỳ PT tiếp theo</Button>}
