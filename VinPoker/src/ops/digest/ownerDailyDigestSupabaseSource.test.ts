@@ -17,6 +17,19 @@ describe("Owner Daily Digest Supabase source", () => {
     });
   });
 
+  it.each(["FAILED", "CREATED", "UNCHANGED_REUSED"])("checks the latest run before returning a saved snapshot: %s", async status => {
+    const artifact = { artifact_id: "saved" };
+    const rpc = vi.fn().mockResolvedValue({
+      data: { version: "owner-digest-read-v3", artifact, latestRun: { status } }, error: null,
+    });
+    const read = createOwnerDailyDigestSupabaseSource({ rpc }).getLatest({
+      clubId: "10000000-0000-4000-8000-000000000001",
+    });
+    if (status === "FAILED") await expect(read).rejects.toThrow("OWNER_DIGEST_READ_FAILED");
+    else await expect(read).resolves.toEqual(artifact);
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+
   it.each(["42883", "PGRST202"])("retains the legacy reader only when V3 is absent: %s", async code => {
     const rpc = vi.fn().mockResolvedValueOnce({ data: null, error: { code } })
       .mockResolvedValueOnce({ data: { artifact_id: "legacy" }, error: null });

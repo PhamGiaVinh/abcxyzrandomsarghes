@@ -1,3 +1,4 @@
+import { OwnerDailyDigestView } from "./OwnerDailyDigestView";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { OwnerDigestAiPanel } from "./OwnerDigestAiPanel";
@@ -132,4 +133,19 @@ it("revalidates a ready result on foreground return and hides stale prose while 
   await act(async () => rejectRead(new OwnerDigestAiError("DIGEST_AI_FORBIDDEN")));
   await screen.findByText("Nguồn hoặc quyền truy cập đã thay đổi. Hãy tải lại báo cáo.");
   expect(query.mock.calls.map(([input]) => input.action)).toEqual(["read", "read"]);
+});
+
+it.each(["DIGEST_AI_FORBIDDEN", "DIGEST_AI_UNAUTHENTICATED", "DIGEST_AI_PROVIDER_TIMEOUT"] as const)("handles %s during generation before focus changes", async code => {
+  const { props, query } = await setup();
+  query.mockResolvedValueOnce(absent).mockRejectedValueOnce(new OwnerDigestAiError(code));
+  const { container } = render(<OwnerDailyDigestView clubName="TEST" state={{ kind: "ready", report: props.report }}
+    refreshing={false} onRefresh={vi.fn()} ai={props} />);
+  const generate = await screen.findByRole("button", { name: "Tạo nhận xét AI" });
+  const count = container.querySelectorAll("dd").length;
+  expect(count).toBeGreaterThan(0);
+  await act(async () => fireEvent.click(generate));
+  expect(query).toHaveBeenCalledTimes(2);
+  const denied = code !== "DIGEST_AI_PROVIDER_TIMEOUT";
+  expect(container.querySelectorAll("dd")).toHaveLength(denied ? 0 : count);
+  if (denied) expect(container.querySelector('a[href*="admin/finance"]')).toBeNull();
 });

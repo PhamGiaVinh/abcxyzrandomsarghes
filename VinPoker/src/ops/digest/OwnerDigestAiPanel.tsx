@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { OwnerDigestAiError, type OwnerDigestAiLocale, type OwnerDigestAiSource, type OwnerDigestAiState } from "./ownerDigestAiSource";
 import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 
-type Props = { report: OwnerDailyDigestReport; authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
+type Props = { onAccessLost?: () => void; report: OwnerDailyDigestReport; authContext: unknown; loadSource: () => Promise<OwnerDigestAiSource> };
 type View = { authContext: unknown; busy: boolean; result: OwnerDigestAiState | null; error: string | null; retryAt: number | null };
 export function OwnerDigestAiPanel(props: Props) {
   const { i18n } = useTranslation();
@@ -14,7 +14,7 @@ export function OwnerDigestAiPanel(props: Props) {
   const key = JSON.stringify([props.report.clubId, props.report.digestId, props.report.reportDate, props.report.generatedAt, props.report.sourceSha256, supported]);
   return <PanelSession key={key} {...props} locale={supported} />;
 }
-function PanelSession({ report, authContext, loadSource, locale }: Props & { locale: OwnerDigestAiLocale }) {
+function PanelSession({ report, authContext, loadSource, onAccessLost, locale }: Props & { locale: OwnerDigestAiLocale }) {
   const { t } = useTranslation();
   const [view, setView] = useState<View>({ authContext, busy: true, result: null, error: null, retryAt: null });
   const controls = useRef<{ read: () => void; generate: () => void } | null>(null);
@@ -45,6 +45,7 @@ function PanelSession({ report, authContext, loadSource, locale }: Props & { loc
       } catch (error) {
         if (!active) return;
         const code = error instanceof OwnerDigestAiError ? error.code : "DIGEST_AI_UNAVAILABLE";
+        if (code === "DIGEST_AI_FORBIDDEN" || code === "DIGEST_AI_UNAUTHENTICATED") onAccessLost?.();
         retryAt = error instanceof OwnerDigestAiError && error.retryAfterSeconds !== undefined ? Date.now() + error.retryAfterSeconds * 1000 : null;
         // An ambiguous generate ACK must be recovered by read, never auto-regenerated.
         result = null;
@@ -66,7 +67,7 @@ function PanelSession({ report, authContext, loadSource, locale }: Props & { loc
     if (report.sourceSha256) void run("read");
     else setView({ authContext, busy: false, result: null, error: "DIGEST_AI_SOURCE_UNAVAILABLE", retryAt: null });
     return () => { active = false; controller?.abort(); clearTimeout(timer); controls.current = null; document.removeEventListener("visibilitychange", revalidate); window.removeEventListener("focus", revalidate); };
-  }, [authContext, loadSource, locale, report]);
+  }, [authContext, loadSource, locale, onAccessLost, report]);
   const current = view.authContext === authContext ? view : { busy: true, result: null, error: null, retryAt: null };
   const result = current.result;
   const blocked = current.error === "DIGEST_AI_UNAUTHENTICATED" || current.error === "DIGEST_AI_FORBIDDEN" || current.error === "DIGEST_AI_SOURCE_CHANGED";
