@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -39,6 +40,12 @@ export function OwnerDailyDigestView({
   onReportDateChange?: (value: string | null) => void;
 }) {
   const { t } = useTranslation();
+  useEffect(() => {
+    const revalidate = () => { if (document.visibilityState !== "hidden") onRefresh(); };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", revalidate);
+    return () => { window.removeEventListener("focus", revalidate); document.removeEventListener("visibilitychange", revalidate); };
+  }, [onRefresh]);
   const report = state.kind === "ready" ? state.report : null;
   return (
     <div className="min-w-0 space-y-4" data-owner-digest-report>
