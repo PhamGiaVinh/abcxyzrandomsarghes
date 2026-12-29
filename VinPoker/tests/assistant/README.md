@@ -3226,3 +3226,32 @@ Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ (20261229):
   DF38108F2DF931AEBF4648352F5FA72D2EF5919CFC63CCAD13615166D809A5B0.
 
 No hosted writes, real routing, live device UAT or production release.
+
+### VP-AI-01 / 03 / 07 · Pending tournament and independent questions · ef5f246d8
+
+Six locales, two turns each, nine variants per locale. For T012, T042,
+T072, T102, T132 and T162 a pending tournament clarification used to
+suppress the intake flag on a new unthreaded air travel question. Now
+an exact, fully verified non-schedule FAQ or group of FAQs outside the
+options can create one intake. A thread, choice, stale source, model
+ranking or partial answer cannot establish a switch. A name colliding
+with another approved FAQ does not silently select either. Mixed turns
+retain unambiguous answers and one explicit valid tournament choice.
+
+Deno cached frozen --allow-env under telegram-player-assistant. Evidence
+in D:/wt/vp-ai-deno-cache/vp-followup-150/:
+- switch-red-20261229150925.log, 12 failures before the fix (switch and
+  name collision in each locale). 18 control cases passed.
+- switch-suites-20261229151111.log, 366 passed across conversation,
+  calendar, services, support, quality, publicKnowledge, schedule, webhook,
+  serverWebhook, replyWorker and topicSwitch (_test.ts). Exactly 220 unique
+  indexed cases T001–180 and T461–500, remaining checks are variants.
+  SHA256 6AF4173FEDED5E3E7C24A4E1979A0B4A163FC6DFEF786E82A6DC28E03CC2F4D7.
+- After adjusting only the mock request reader, lint passed on all 3
+  files and topicSwitch passed 54/54, switch-final-20261229151139.log,
+  SHA256 8AD30FD39816831BE6D9788CAEC92FA6E437C9DD80A6620F096313E5AE32546E.
+
+Real grammY update handling and reply worker, simulated PostgREST, claims
+and protected Telegram sends. Verifies the queue RPC arguments and
+receipts, not persistence, external models, UAT or live channel delivery.
+No migration. Edge rollout still requires approval.
