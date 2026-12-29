@@ -27,6 +27,11 @@ export function isCashierCashExpensePreviewEnabled(
   environment:unknown=import.meta.env.VITE_FLOOR_UAT_ENV,
 ):boolean{return flag==='preview'&&mutations==='preview'&&environment==='preview';}
 
+// Owner-gated rollout; absent/unapproved builds retain the existing Media surface.
+export function isClubMediaPublicationEnabled(value: unknown = import.meta.env.VITE_CLUB_MEDIA_PUBLICATION_V1): boolean {
+  return value === 'true';
+}
+
 /**
  * Floor Table Control V3 is dark unless the build supplies one exact approved
  * flag/environment pair. Truthy-looking, partial, or mixed values stay OFF.
