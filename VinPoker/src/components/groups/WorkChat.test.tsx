@@ -297,3 +297,40 @@ it('ignores a preview requested before access was revoked',async()=>{
   expect(screen.queryByText('Stale preview')).toBeNull();
   expect(screen.getByText('clubTasks.retry')).toBeVisible();
 });
+
+it.each([false,true])('restores a reading anchor only after revalidating membership (removed=%s)',async removed=>{
+  const all=[...recent,...burst];
+  h.rpc.mockResolvedValueOnce(inboxA).mockResolvedValueOnce({data:recent})
+    .mockResolvedValueOnce(removed?{data:[]}:inboxA).mockImplementation(async(name,args)=>{
+      if(name==='work_inbox_v1')return inboxA;
+      return {data:all.filter(m=>!args.p_before||m.seq<args.p_before).slice(-60)};
+    });
+  render(<WorkChat club="A" actor="one"/>);
+  fireEvent.click(await screen.findByText('An A'));
+  const first=(await screen.findByText('Shift 0')).closest<HTMLElement>('[data-find-id]')!;
+  const history=first.parentElement!;
+  Object.defineProperties(history,{scrollHeight:{value:1200},clientHeight:{value:320}});
+  history.querySelectorAll('[data-find-id]').forEach((row,i)=>{
+    vi.spyOn(row,'getBoundingClientRect').mockReturnValue({top:i*80-18,bottom:i*80+62} as DOMRect);
+  });
+  history.scrollTop=18;
+  fireEvent.scroll(history);
+  try{
+    vi.stubGlobal('navigator',{onLine:false});
+    fireEvent(window,new Event('offline'));
+    expect(screen.queryByText('Shift 0')).toBeNull();
+    vi.unstubAllGlobals();
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    if(removed){
+      expect(h.rpc.mock.calls.filter(([n])=>n==='work_page_v1')).toHaveLength(1);
+      await act(async()=>{fireEvent(window,new Event('online'))});
+      fireEvent.click(await screen.findByText('An A'));
+    }
+    const last=await screen.findByText('Burst 120');
+    expect(!!screen.queryByText('Shift 0')).toBe(!removed);
+    if(!removed){
+      expect(last.closest('[data-thread-history]')!.scrollTop).toBe(18);
+      expect(screen.getByText('bookingSupport.more')).toBeVisible();
+    }
+  }finally{vi.unstubAllGlobals()}
+});
