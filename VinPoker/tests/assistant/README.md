@@ -1956,3 +1956,21 @@ initially rejected a mock effort receipt missing the additional AI case.
 Added matching zero delta case. owner-ui.local.cjs vp-owner-jtYLJA passed
 390/820/1440 including source expansion and unchanged -245 s. Mock RPC only.
 No production, live channel, full UAT or release.
+
+### VP-AI-07 | Telegram morning intake outcomes | parent 76f08eadb
+Pending 138 reads the claimed revision through queue_counts. No new grants.
+Unique sources, eligible activities, confirmed votes and staff bounds must
+reconcile. Only counts go to the worker. Incomplete evidence omits this
+cohort and preserves the staff queue. No all-channel denominator inferred.
+Rollback by restoring the previous worker and queue_counts name as in 138.
+A missing 156-request summary failed first. Cached frozen Deno ownerRuntime
+and ownerService passed 33/33 including 119/29/8, invalid counts and a large
+single protected message. First PG17 fixture incorrectly called the internal
+helper as authenticated and was denied. Moved internal assertions before
+the role switch, keeping privileges unchanged. Isolated --booking-owner-http
+D:/wt/vp-ai-deno-cache/vp-ai-00-SDVX7B passed, including revision 4 counts
+1 verified, 0 staff, 1 open, 1 unknown in the intercepted Telegram message,
+missing sources, repeated events and no source keys sent. --migration-chain
+C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-StVRvx passed targeted 135
+(existing exclusions, simulated cron), parallel reads and rollback recovery.
+No live Telegram, production, model run or owner UAT.

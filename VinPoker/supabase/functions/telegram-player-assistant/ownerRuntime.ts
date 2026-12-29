@@ -125,6 +125,7 @@ export function createOwnerRuntime(
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
         resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
+        ...intakeLines(job.queue, job.verifiedCases, job.opened),
         "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
         "",
         "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
@@ -146,7 +147,7 @@ export function createOwnerRuntime(
         count(job.reentries) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
-        (job.orders > 0 && Number.isFinite(paid) ? " (" + registrationRate(paid, job.orders) + ")" : ""),
+        (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
         seatLine(job.seatCheck, paid, job.botOrders),
         "",
         "Dịch vụ",
@@ -434,7 +435,7 @@ export function usageLine(
     " đơn nhận phòng · " + row.rides + " đơn lên xe";
 }
 
-function registrationRate(part: number, total: number) {
+function percentage(part: number, total: number) {
   return (part / total).toLocaleString("vi-VN", {
     style: "percent", maximumFractionDigits: 1,
   });
@@ -461,8 +462,8 @@ export function seatLine(
     waiting +
     " · Cần kiểm tra " + review + " · Đã hoàn " + refunded + " · Đã đóng/hủy " +
     closed + (paid > 0
-      ? "\nTrong nhóm thu đủ · Có ghế " + registrationRate(seated, paid) +
-        " · Chờ ghế " + registrationRate(waiting, paid)
+      ? "\nTrong nhóm thu đủ · Có ghế " + percentage(seated, paid) +
+        " · Chờ ghế " + percentage(waiting, paid)
       : "");
 }
 
@@ -514,6 +515,30 @@ export function resolutionLine(
     " · Chưa giải quyết: " + share(unresolved) +
     " · Chưa trả lời: " + share(sent - decisions) +
     (unknown ? "\nCâu trả lời chưa rõ có gửi lời mời: " + unknown : "");
+}
+
+function intakeLines(
+  queue: Record<string, number | null> | undefined,
+  verifiedCases: number,
+  opened: number,
+): string[] {
+  if (!queue) return [];
+  const { intakeTotal: total, intakeVerified: verified, intakeStaff: staff,
+    intakeOpen: open, intakeUnknown: unknown, staffRequests } = queue;
+  const valid = (n: number | null): n is number =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  if (
+    !valid(total) || total === 0 || !valid(verified) || !valid(staff) ||
+    !valid(open) || !valid(unknown) || verified + staff + open + unknown !== total ||
+    !valid(verifiedCases) || verified > verifiedCases || !valid(staffRequests) ||
+    !valid(opened) || staff > staffRequests || staffRequests > opened
+  ) return [];
+  const part = (n: number) => n + " (" + percentage(n, total) + ")";
+  return [
+    "Yêu cầu độc lập qua Telegram: " + total + " · Chốt lúc 06:00",
+    "AI giải quyết có xác nhận: " + part(verified) + " · Chuyển nhân viên: " + part(staff),
+    "Còn mở phía AI: " + part(open) + " · Chưa phân loại: " + part(unknown),
+  ];
 }
 
 export function queueLine(

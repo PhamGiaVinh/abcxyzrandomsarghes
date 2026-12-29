@@ -363,7 +363,8 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
     contacts: n, opened: 2 * n, closed: 2 * n, waiting: n, assigned: n,
     closedForRelink: n, uncertain: n, answers: 4 * n, resolved: n, unresolved: n,
     verifiedCases: n, invitationCounts: { sent: 3 * n, confirmed: n, unresolved: n, unknown: n },
-    queue: { opening: 2 * n, backlog: 2 * n, carried: n, oldestSeconds: 90000 },
+    queue: { opening: 2 * n, backlog: 2 * n, carried: n, oldestSeconds: 90000,
+      staffRequests: n, intakeTotal: 4 * n, intakeVerified: n, intakeStaff: n, intakeOpen: n, intakeUnknown: n },
     replyDelivery: { total: 4 * n, queued: n, pending: n, unknown: n, suppressed: n },
     telegramReach: { privateReplies: n, privatePeers: n, channelPosts: n },
     privateCampaigns: { accepted: n, accounts: n, responded: n },
@@ -384,6 +385,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   const text = sends[0];
   if (text.length > 4096) throw Error("oversized digest " + text.length);
   for (const alert of [
+    "Yêu cầu độc lập qua Telegram: " + 4 * n,
     "Tin nhân viên chưa rõ kết quả: " + n,
     "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
     "Một phần " + n + " · Cần kiểm tra " + n,
@@ -563,4 +565,31 @@ Deno.test("distinct staff requests are bounded by tickets and independent of bac
   }
   const empty = queueLine({ ...queue, staffRequests: 0, carried: 3 }, 0, 1, 1, 2);
   if (!empty.includes("phiếu mở mới: 0\n")) throw Error("zero new requests");
+});
+
+Deno.test("independent requests use the frozen intake denominator, not votes or staff backlog", async () => {
+  const queue = {
+    opening: 4, backlog: 8, carried: 3, oldestSeconds: 60, staffRequests: 29,
+    intakeTotal: 156, intakeVerified: 119, intakeStaff: 29, intakeOpen: 8, intakeUnknown: 0,
+  };
+  for (const patch of [{}, { intakeTotal: 155 }, { intakeOpen: null }, { intakeStaff: 30, intakeOpen: 7 },
+    { intakeVerified: 120, intakeOpen: 7 }, { intakeUnknown: -1, intakeOpen: 9 }]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      opened: 30, closed: 26, waiting: 5, assigned: 3, verifiedCases: 119, resolved: 122,
+      queue: { ...queue, ...patch },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+    const digest = sends[0];
+    if (!digest.includes("Còn tồn lúc 06:00: 8")) throw Error("missing staff queue");
+    if (Object.keys(patch).length) {
+      if (digest.includes("Yêu cầu độc lập qua Telegram: 156") ||
+        digest.includes("Yêu cầu độc lập qua Telegram: 155")) throw Error("invalid cohort");
+    } else {
+      for (const line of ["Yêu cầu độc lập qua Telegram: 156", "AI giải quyết có xác nhận: 119 (76,3%)",
+        "Chuyển nhân viên: 29 (18,6%)", "Còn mở phía AI: 8 (5,1%)", "Chưa phân loại: 0 (0%)"]) {
+        if (!digest.includes(line)) throw Error(line);
+      }
+    }
+  }
 });

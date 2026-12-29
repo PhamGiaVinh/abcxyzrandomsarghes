@@ -28,6 +28,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
 \i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
 \i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
+\i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -228,6 +229,23 @@ BEGIN
    THEN RAISE EXCEPTION 'incomplete source reported as valid'; END IF;
    RAISE EXCEPTION 'rollback synthetic missing receipt' USING ERRCODE='P0501';
  EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
+ DECLARE summary jsonb:=public.assistant_queue_counts(v); invalid jsonb;
+ BEGIN
+   IF summary IS NULL OR NOT (summary @> '{"intakeTotal":3,"intakeVerified":1,"intakeStaff":0,"intakeOpen":1,"intakeUnknown":1}'::jsonb)
+   OR summary::text LIKE '%987:%'
+   OR has_function_privilege('service_role','public.assistant_queue_before_intake(jsonb)','EXECUTE')
+   OR has_function_privilege('authenticated','public.assistant_queue_counts(jsonb)','EXECUTE')
+   THEN RAISE EXCEPTION 'intake summary or access'; END IF;
+   FOREACH invalid IN ARRAY ARRAY[
+     v-'standaloneCases',jsonb_set(v,'{verifiedCases}','{}'),jsonb_set(v,'{feedback,resolved}','[]'),
+     jsonb_set(v,'{activity,decisions}','["987:1"]'),
+     jsonb_set(v,'{standaloneCases}',(v->'standaloneCases')||jsonb_build_object(gen_random_uuid()::text,
+       jsonb_build_object('source','987:8','outcome','open')))
+   ] LOOP
+     IF public.assistant_queue_counts(invalid) IS DISTINCT FROM public.assistant_queue_before_intake(v)
+     THEN RAISE EXCEPTION 'unreconciled intake or lost staff backlog'; END IF;
+   END LOOP;
+ END;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
  IF (SELECT jsonb_object_agg(value->>'source',value->>'outcome') FROM jsonb_each(v->'standaloneCases'))
