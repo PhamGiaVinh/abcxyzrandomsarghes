@@ -3365,3 +3365,11 @@ The web report groups eligible direct turns by opening case and traces each to i
 Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/. thread-ui-red-20261229160900.log reproduced 8 missing behaviors. thread-ui-20261229160924.log 180 tests passed. tsconfig.assistant-owner.json --noEmit exit 0.
 VINPOKER_NATIVE_BROWSER=1 node tests/assistant/run-local.mjs --topic-http. First browser assertion (thread-web-20261229161005.log) matched a valid 4 micro receipt and the old mean indiscriminately. Changed it to require the exact receipt and exclude only the old mean. thread-web-20261229161205.log vp-ai-00-QP0rah passed PG17, PostgREST, Supabase JS and Chromium at 390/820/1440. Screens vp-intake-native-YBPXH4/intake-{390,820,1440}.png. Both Telegram and web show 4 micros across six requests on average. One request totals 14 micros (3+7+4). Late adjustment with pending hold suppresses the combined mean, retaining the verified turn. Foreign actor denied and rollback preserved evidence. Synthetic model charges and intercepted Telegram, component with revision props. No external billing, full app sign-in, production or UAT.
 Vite local owner and daily flags, D:/wt/vp-ai-deno-cache/vp-build-51502495d-a7bd4e, OwnerDailyDigest-DCiwYKTe.js. Adjacent log and SHA256 index of 1478 files, index digest 44269D36C788B01657D1080800A0D81ABF958A12B08150C2F86BE7D538F04888.
+
+### VP-AI-07 · Metered conversation chain · 98c15a339
+
+Local PostgreSQL 17, node tests/assistant/run-local.mjs --migration-chain, exit 0.
+D:/wt/vp-ai-deno-cache/vp-followup-150/usage-chain-20261229162027.log and vp-ai-00-yOlC99.
+159 selected Jan 29 scripts plus Jan 30 006–010. The Floor/Flight 001–005 baseline is separate.
+After existing retry and concurrency checks, a synthetic club booked 10 and 7 USD micros through the metered routines. The daily snapshot traced both messages to one intake and one direct turn. Verified grants and turn RLS. Reverse rollback 010 → 009 → 008 restored prior queue and cost definitions, disabled the added writers and preserved all rows in model calls, direct turns, intake and support days. Rollback retains schema objects, so redeployment requires a forward migration.
+Inert scheduler catalog and synthetic accepted messages only. No external sends, native scheduling, production or UAT.
