@@ -2665,3 +2665,31 @@ with the flags below. Paths are relative to D:/wt/vp-ai-deno-cache/vp-followup-1
 - Synthetic, transaction-local cases. No production change, transcript
   operation on real data, Telegram delivery, browser verification or UAT.
   T181–230 and T271–300 still reference historical grouped test notes.
+
+### VP-AI-04 / 05 · T181–230 and T271–300 · fd4f95bea
+
+- Isolated PostgreSQL 17, node tests/assistant/run-local.mjs --reentry.
+  D:/wt/vp-ai-deno-cache/vp-followup-150/vp-ai-00-2wzNLq/transactions-checks.json
+  SHA-256 5ADB46402E022A18C39A1ADFD105661BC567B0A4FE78BE36217E4E77B6B37ECF.
+  Replaces grouped pointers vp-ai-00-vq8hzs and vp-ai-00-8ytQGQ for these
+  80 IDs. The runner writes the file after concurrent confirmation checks.
+  The first instrumentation trial used an out-of-scope loop variable. After
+  correction, vp-ai-00-pAJAnl passed. The final run added direct source-entry,
+  wrong registration path, wrong food peer and moved-order observations.
+- A partial 400000 leaves 600000. Fully collected pending shows zero due
+  and waiting. Web and Telegram SQL readers retain confirmation and omit
+  coordinates for T186–195. T214 joined the quote and receipt to entry 2
+  at 1100000 without waiver. T215 recorded one reservation, one re-entry
+  and one used rake slot overall. A move rejected confirmation with one
+  existing order. Staff and player destinations both required review for
+  the eight location and QR variants. Additional assertions within each
+  fixture still apply even when the JSON keeps only selected fields.
+- Verified eight local evidence hashes and joined the 500 unique matrix
+  IDs against the 220 named Deno results, 240 individual SQL/runner
+  observations and 40 checks across five Owner windows. Rechecked offsets,
+  duration, activity, responses, next day and immutable reread on those
+  windows. Historical evidence spans revisions and isolated test layers.
+  This does not certify release parity or all supplemental scenarios.
+  Function-only re-entry setup, synthetic funds and kitchen, no production
+  catalog activation, live channels, or device UAT. UAT remains unverified
+  for every row. Keep the CRITICAL gate.
