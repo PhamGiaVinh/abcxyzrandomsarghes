@@ -2220,3 +2220,28 @@ D:/wt/vp-ai-deno-cache. Lookup VP-AI-07 returned no reusable live result.
   props from schema inference and passed scoped owner tsc. Chromium mock RPC
   owner-ui.local.cjs vp-owner-MUMUgb verified drilldown at 390/820/1440.
   No real delivery, device UAT, production or additional acceptance ID.
+
+### VP-AI-02 | Reply tied to assignment | parent c8c309774
+Revision introducing 147. Lookup VP-AI-02 returned zero live references.
+Regressions scoped to changed inbox, RPC, archived booking and its dependencies.
+Evidence under D:/wt/vp-ai-deno-cache.
+- Migration 147 replaces the four-argument staff send RPC. Deploy with 145
+  and matching UI. Old callers cannot queue replies. Roll back together per
+  SQL header. A stale request may have a prior receipt, so review history
+  before retrying. No automatic retry under the next assignment.
+- PG17 --customer-activity vp-ai-00-VIdh4a. Same staff returns then takes
+  again. Old assignment rejected with no outbox entry, concurrent retries
+  on the new assignment yielded one queued row. Closing suppressed it.
+  Checked authenticated cannot call the private enqueue helper.
+- --archived-schema vp-ai-00-etdBkS. 142 selected scripts through 147 on
+  pinned schema-only fixture, existing exclusions, schedule activation off.
+  Synthetic ride handoff, duplicate staff send with current take ID and
+  worker claim/finish passed. Native Tournament, Cashier, Floor, Dealer Swing
+  and counter F&B operated under locks on 59 assistant tables.
+- Three inbox failures before the change, final Vitest 14/14, scoped inbox
+  tsc passed. Chromium mocked RPC vp-inbox-hFi2OF passed 390/820/1440 with
+  simulated blur/focus, hidden log and composer, retained draft for same
+  assignment and checked send parameter. No device UAT, live delivery,
+  production changes or additional acceptance IDs.
+- Four stopped local PostgreSQL data directories compressed in place.
+  SHA-256 indexes match in vp-ntfs-d76b2358f86e4652b98af62e10a20b15.

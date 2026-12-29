@@ -71,8 +71,10 @@ export async function archivedBookingRace({sql,env,password,port}) {
     `Hành trình ${journey} · Cần kiểm tra: ride ${reviewId}`);
   const staff=`SET request.jwt.claim.sub='${owner}'; SET ROLE authenticated; `;
   const request=sql("SELECT gen_random_uuid()");
-  const send=staff+`SELECT public.assistant_staff_send('${club}','${ticket}','${request}','TEST ride support')`;
+
   sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','take')`);
+  const assignment=sql(`SELECT id FROM public.assistant_case_events WHERE case_id='${ticket}' ORDER BY id DESC LIMIT 1`);
+  const send=staff+`SELECT public.assistant_staff_send('${club}','${ticket}','${request}','TEST ride support','${assignment}')`;
   sql(send);
   sql(send);
   const claim=service+`SELECT public.assistant_claim_staff_reply('${club}',111)`;

@@ -22,7 +22,7 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
     if (name === "assistant_inbox") {
       return ok(
         args.p_club === "a"
-          ? [{ ...ticket, mine, state: mine ? "assigned" : "waiting" }]
+          ? [{ ...ticket, mine, categoryRevision: mine ? "33:0" : null, state: mine ? "assigned" : "waiting" }]
           : [],
       );
     }
@@ -80,6 +80,7 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
     p_club: "a",
     p_case: ticket.id,
     p_text: "Xin chào",
+    p_assignment: "33",
     p_request: expect.any(String),
   });
   expect(sends[0][1]).toEqual(sends[1][1]);
@@ -225,4 +226,57 @@ it("removes complaint and profile after losing an assignment during classificati
   expect(screen.queryByText(/Khiếu nại/)).toBeNull();
   expect(screen.queryByText("41")).toBeNull();
   expect(screen.queryByRole("textbox")).toBeNull();
+});
+
+it("hides private replies while away and checks the assignment before restoring a draft", async () => {
+  let revision = "31:0";
+  rpc.mockImplementation(async name => name === "assistant_inbox"
+    ? ok([{...ticket,mine:true,state:"assigned",categoryRevision:revision}])
+    : ok([{direction:"customer",text:"Private message",state:"received",at:ticket.openedAt}]));
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  await screen.findByText("Private message");
+  fireEvent.change(screen.getByRole("textbox"),{target:{value:"Old draft"}});
+  fireEvent.blur(window);
+  expect(screen.queryByText("Private message")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  revision = "31:4";
+  fireEvent.focus(window);
+  expect(await screen.findByRole("textbox")).toHaveValue("Old draft");
+  fireEvent.click(screen.getByText("Đóng phiếu"));
+  fireEvent.blur(window);
+  revision = "42:4";
+  fireEvent.focus(window);
+  expect(await screen.findByRole("textbox")).toHaveValue("");
+  expect(screen.queryByText("Xác nhận")).toBeNull();
+  expect(rpc.mock.calls.some(([n]) => n === "assistant_staff_send")).toBe(false);
+});
+it("cannot send a draft with no assignment evidence", async () => {
+  rpc.mockImplementation(async name => name === "assistant_inbox"
+    ? ok([{...ticket,mine:true,state:"assigned"}]) : ok([]));
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  fireEvent.change(await screen.findByRole("textbox"),{target:{value:"Draft"}});
+  expect(screen.getByRole("button",{name:"Gửi"})).toBeDisabled();
+});
+
+it("shows a handoff warning and never resubmits across a changed assignment", async () => {
+  let revision = "71:1";
+  rpc.mockImplementation(async name => {
+    if (name === "assistant_inbox") return ok([{...ticket,mine:true,state:"assigned",categoryRevision:revision}]);
+    if (name === "assistant_staff_send") {
+      revision = "75:1";
+      return ok("stale");
+    }
+    return ok([]);
+  });
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  fireEvent.change(await screen.findByRole("textbox"),{target:{value:"Old draft"}});
+  fireEvent.click(screen.getByRole("button",{name:"Gửi"}));
+  await screen.findByText(/Lượt nhận phiếu đã thay đổi/);
+  await waitFor(() => expect(screen.getByRole("textbox")).toHaveValue(""));
+  expect(rpc.mock.calls.filter(([n]) => n === "assistant_staff_send")).toEqual([
+    ["assistant_staff_send",expect.objectContaining({p_assignment:"71",p_text:"Old draft"})],
+  ]);
 });

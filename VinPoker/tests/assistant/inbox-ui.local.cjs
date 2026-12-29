@@ -32,6 +32,7 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
  ticket.mine=args.p_action==="take";ticket.state=ticket.mine?"assigned":args.p_action==="close"?"closed":"waiting";return ok(null)}
  if(name==="assistant_case_messages")return ok([...messages]);
  if(name==="assistant_staff_send"){
+ if(args.p_assignment!=="12")throw Error("assignment");
  messages.push({direction:"staff",text:args.p_text,state:"accepted",at:"2026-12-28T08:17:00+07:00"});
  return ok("accepted")}
  throw Error(name);
@@ -147,6 +148,11 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       await page.getByRole("textbox").fill(
         "Mình sẽ kiểm tra với lễ tân. Bạn dự kiến đến lúc mấy giờ?",
       );
+      await page.evaluate(()=>window.dispatchEvent(new Event("blur")));
+      await page.getByText("Đang kiểm tra quyền xem hội thoại…").waitFor();
+      if (await page.getByRole("textbox").count() || await page.getByRole("log").count()) throw Error("visible while away");
+      await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+      if (!(await page.getByRole("textbox").inputValue()).startsWith("Mình sẽ")) throw Error("draft on focus");
       await page.getByRole("button", { name: "Gửi", exact: true }).click();
       await page.getByText(/Mình sẽ kiểm tra với/).waitFor();
       if (

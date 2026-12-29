@@ -15,7 +15,7 @@ const ticketSchema = z.object({
   state: z.enum(["waiting", "assigned"]),
   mine: z.boolean(),
   category: z.enum(["support","complaint"]).nullable().optional(),
-  categoryRevision: z.string().regex(/^\d+:\d+$/).nullable().optional(),
+  categoryRevision: z.string().regex(/^[1-9]\d*:\d+$/).nullable().optional(),
 });
 type Ticket = z.infer<typeof ticketSchema>;
 const labels = {
@@ -89,6 +89,9 @@ export default function SupportInbox({ clubs }: { clubs: Club[] }) {
 function Queue({ club }: { club: string }) {
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [selected, setSelected] = useState("");
+  const away = useRef(false);
+  const [masked, setMasked] = useState(false);
+  const [staleReply, setStaleReply] = useState(false);
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [error, setError] = useState("");
   const [updating, setBusy] = useState(false);
@@ -99,7 +102,13 @@ function Queue({ club }: { club: string }) {
   const seq = useRef(0);
   const acting = useRef(false);
   const ticket = tickets?.find((t) => t.id === selected);
+  const assignment = ticket?.categoryRevision?.split(":")[0];
+  useEffect(() => {
+    setConfirm(null);
+    warn("");
+  }, [selected, assignment]);
   const refresh = useCallback(async () => {
+    if (away.current || document.hidden) return;
     const version = ++seq.current;
     try {
       const list = ticketSchema.array().parse(
@@ -113,6 +122,7 @@ function Queue({ club }: { club: string }) {
         )
         : null;
       if (version !== seq.current) return;
+      setMasked(false);
       setTickets(list);
       setMessages(thread);
       setError("");
@@ -133,13 +143,25 @@ function Queue({ club }: { club: string }) {
     const timer = setInterval(() => {
       if (!acting.current && !document.hidden) void refresh();
     }, 10000);
+    const hide = () => {
+      away.current = true;
+      ++seq.current;
+      setMasked(true);
+      setConfirm(null);
+    };
     const focus = () => {
+      away.current = false;
       if (!acting.current) void refresh();
     };
+    const visibility = () => document.hidden ? hide() : focus();
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("blur", hide);
     window.addEventListener("focus", focus);
     return () => {
       seq.current++;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("blur", hide);
       window.removeEventListener("focus", focus);
     };
   }, [refresh]);
@@ -239,6 +261,7 @@ function Queue({ club }: { club: string }) {
                   if (selected !== t.id) {
                     seq.current++;
                     warn("");
+                    setStaleReply(false);
                     setSelected(t.id);
                     setMessages(null);
                     setConfirm(null);
@@ -328,6 +351,7 @@ function Queue({ club }: { club: string }) {
                     </div>
                   </div>
                 )}
+                {staleReply && <p role="status">Lượt nhận phiếu đã thay đổi. Kiểm tra lịch sử trước khi gửi lại.</p>}
                 {!ticket.mine
                   ? (
                     <p className="text-sm text-muted-foreground">
@@ -339,7 +363,10 @@ function Queue({ club }: { club: string }) {
                   : messages
                   ? (
                     <Thread
-                      key={ticket.id}
+                      key={ticket.id + ":" + assignment}
+                      assignment={assignment}
+                      masked={masked}
+                      onStale={setStaleReply}
                       club={club}
                       ticket={ticket.id}
                       locale={ticket.locale}
@@ -371,7 +398,10 @@ const greetings = new Map([
 ]);
 
 function Thread(
-  { club, ticket, locale, messages, disabled, refresh, category, classify, categoryWarning, classifying }: {
+  { club, ticket, locale, messages, disabled, refresh, category, classify, categoryWarning, classifying, assignment, masked, onStale }: {
+    onStale: (stale: boolean) => void;
+    assignment?: string;
+    masked: boolean;
     category: Ticket["category"];
     classify?: (category:"complaint"|"support") => Promise<void>;
     categoryWarning: string;
@@ -401,11 +431,13 @@ function Thread(
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [messages.length]);
+  }, [messages.length, masked]);
+  if (masked) return <p>Đang kiểm tra quyền xem hội thoại…</p>;
   async function send() {
     const text = draft.trim();
-    if (disabled || classifying || !text || lock.current) return;
+    if (!assignment || disabled || classifying || !text || lock.current) return;
     lock.current = true;
+    onStale(false);
     setSending(true);
     setNotice("");
     setError("");
@@ -416,9 +448,17 @@ function Thread(
       const result = await call("staff_send", {
         p_club: club,
         p_case: ticket,
+        p_assignment: assignment,
         p_request: pending.current.id,
         p_text: text,
       });
+      if (result === "stale") {
+        if (active.current) onStale(true);
+        setDraft("");
+        pending.current = null;
+        if (active.current) await refresh();
+        return;
+      }
       const state = messageSchema.shape.state.exclude(["received"]).parse(
         result,
       );
@@ -512,6 +552,7 @@ function Thread(
           setNotice("");
         }}
       />
+      {!assignment && <p role="status">Chưa xác minh được lượt nhận phiếu. Hãy làm mới trước khi gửi.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}
       </p>}
       <div className="flex items-center justify-between gap-2">
@@ -519,7 +560,7 @@ function Thread(
           {notice}
         </span>
         <Button
-          disabled={disabled || sending || classifying || !draft.trim()}
+          disabled={!assignment || disabled || sending || classifying || !draft.trim()}
           onClick={() => void send()}
         >
           <Send size={16} />

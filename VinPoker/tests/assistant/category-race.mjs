@@ -13,6 +13,10 @@ export async function raceCategories(context) {
   const classify = (rev,kind,club=a,n=2) => user(n)+`SELECT to_json(public.assistant_classify_case('${club}','${ticket}','${kind}','${rev}'));`;
   const act = action => user(2)+`SELECT public.assistant_case_action('${a}','${ticket}','${action}'); SELECT to_json(true);`;
   const run = cmd => JSON.parse(sql(cmd));
+  sql(String.raw`\i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql`);
+  assert.equal(sql("SELECT has_function_privilege('authenticated','public.assistant_enqueue_staff_reply(uuid,uuid,uuid,text)','EXECUTE');").trim(),"f");
+  const request = sql("SELECT gen_random_uuid();").trim();
+  const send = choice => user(2)+`SELECT to_json(public.assistant_staff_send('${a}','${ticket}','${request}','TEST','${choice.categoryRevision.split(":")[0]}'));`;
   const first = inbox();
   assert.equal(first.category,null);
   assert.match(first.categoryRevision,/^[1-9]\d*:0$/);
@@ -33,12 +37,19 @@ export async function raceCategories(context) {
   const next = inbox();
   assert.equal(next.category,"complaint");
   assert.notEqual(next.categoryRevision,complaint.categoryRevision);
+  assert.equal(run(send(first)),"stale");
+  assert.equal(sql(`SELECT count(*) FROM public.assistant_staff_outbox WHERE case_id='${ticket}';`).trim(),"0");
+  const replies = await overlap(send(next),send(next));
+  assert.deepEqual(replies.map(r=>r.read()),["queued","queued"]);
+  assert.equal(sql(`SELECT count(*) FROM public.assistant_staff_outbox WHERE case_id='${ticket}';`).trim(),"1");
   assert.equal(run(classify(next.categoryRevision,"support")),true);
   const corrected = inbox();
   assert.equal(corrected.category,"support");
   const [closed,late] = await overlap(act("close"),classify(corrected.categoryRevision,"complaint"));
   assert.equal(closed.read(),true);
   assert.equal(late.read(),false);
+  assert.equal(sql(`SELECT state FROM public.assistant_staff_outbox WHERE request_id='${request}';`).trim(),"suppressed");
+  console.log("PASS stale assignment blocked, simultaneous retry queued once and close suppressed the reply");
   assert.equal(inbox(),undefined);
   assert.equal(sql(`SELECT string_agg(c.category,',' ORDER BY c.id)
     FROM public.assistant_case_categories c JOIN public.assistant_case_events e ON e.id=c.assignment
