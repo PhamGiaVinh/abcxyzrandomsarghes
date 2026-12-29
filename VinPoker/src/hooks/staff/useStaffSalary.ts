@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { focusManager, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { useAuth } from "@/hooks/useAuth";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
@@ -71,6 +72,8 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     enabled: !!profile && !authLoading && canRead,
     retry: false,
     staleTime: 20_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: source === 'live' ? 'always' : false,
     queryFn: async (): Promise<StaffSalaryView | null> => {
       if (!profile) return null;
       if (!canRead) throw new Error('staff_salary_scope_unverified');
@@ -81,5 +84,26 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     },
   });
 
-  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: canRead && !authLoading && !q.isError ? q.data ?? null : null };
+  // A focus change supersedes any pending verification from the previous visit.
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
+  const { refetch } = q;
+  const enabled = source === "live" && !!profile && !authLoading && canRead;
+  useEffect(() => {
+    if (!enabled) {
+      setAwaitingVerification(false);
+      return;
+    }
+    let visit = 0;
+    const unsubscribe = focusManager.subscribe(focused => {
+      const current = ++visit;
+      setAwaitingVerification(true);
+      if (focused) {
+        void refetch().then(() => {
+          if (current === visit) setAwaitingVerification(false);
+        });
+      }
+    });
+    return () => { ++visit; unsubscribe(); };
+  }, [enabled, refetch]);
+  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: !awaitingVerification && canRead && !authLoading && !q.isError ? q.data ?? null : null };
 }
