@@ -1,4 +1,6 @@
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {threadField,threadHeader,threadSend} from '@/hooks/useThreadScreen';
+import {ThreadFind} from './ThreadFind';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ChevronLeft,Send,ClipboardPlus} from 'lucide-react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
@@ -72,7 +74,8 @@ function Workspace({club,actor}:Props){
 }
 
 function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
-  const {t}=useTranslation();
+  const {t,i18n}=useTranslation();
+  const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
   const key=channel.key;
   const [messages,setMessages]=useState<Message[]>([]);
   const [body,setBody]=useState(drafts.get(key)?.body??'');
@@ -83,13 +86,29 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
   const end=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
   const sending=useRef(false),reading=useRef(false),pinned=useRef(true);
   const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
+  const [paging,setPaging]=useState(false);
+  const refreshQueued=useRef(false);
+  const findRows=useMemo(()=>messages.map(m=>({id:String(m.seq),content:m.body})),[messages]);
   const latest=messages.at(-1)?.seq;
   const args={p_club:club,p_key:key};
   async function load(before?:number){
+    if(reading.current){
+      if(!before)refreshQueued.current=true;
+      return;
+    }
+    reading.current=true;
+    if(before)setPaging(true);
     const generation=++epoch.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try{
-      const page=z.array(message).parse(await call('work_page_v1',{...args,p_before:before??null}));
+      const page=z.array(message).max(60).parse(await Promise.race([
+        call('work_page_v1',{...args,p_before:before??null}),
+        new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('work_page_timeout')),15000)}),
+      ]));
       if(epoch.current!==generation)return;
+      if(page.some((m,i)=>(i>0&&page[i-1].seq>=m.seq)||(before!==undefined&&m.seq>=before))){
+        throw new Error('work_page_cursor');
+      }
       setFailed(false);
       const draft=drafts.get(key);
       if(draft&&page.some(m=>m.request===draft.request)){
@@ -100,16 +119,30 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
         setMessages(old=>[...page,...old]);setOlder(page.length===60);
       }else{
         const overlap=messages.findIndex(m=>m.seq===page[0]?.seq);
-        if(overlap<0)setOlder(page.length===60);
+        if(overlap<=0)setOlder(page.length===60);
         setMessages(overlap>0?[...messages.slice(0,overlap),...page]:page);
       }
-    }catch{if(epoch.current===generation){setMessages([]);setFailed(true);setSource(undefined)}}
-    finally{if(epoch.current===generation)reading.current=false}
+    }catch{
+      if(epoch.current===generation){
+        refreshQueued.current=false;
+        setMessages([]);setOlder(false);setFailed(true);setSource(undefined);
+      }
+    }finally{
+      clearTimeout(timer);
+      if(epoch.current===generation){
+        reading.current=false;
+        setPaging(false);
+        if(refreshQueued.current){refreshQueued.current=false;bump(n=>n+1)}
+      }
+    }
   }
-  useEffect(()=>{
-    void load();
-    return ()=>{epoch.current++};
-  },[club,key,tick,refresh]);
+  // An inbox notification during an older-page fetch must not discard that page.
+  // Thread is keyed by room, and Workspace by club and actor.
+  useEffect(()=>()=>{epoch.current++;reading.current=false},[]);
+  useEffect(()=>{void load()},[club,key,tick,refresh]);
+  async function loadOlder(){
+    if(older&&messages.length)await load(messages[0].seq);
+  }
   useLayoutEffect(()=>{
     const el=area.current;
     if(!el||!latest)return;
@@ -137,27 +170,34 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
     }catch{setUnknown(true)}
     finally{sending.current=false;setBusy(false);bump(n=>n+1)}
   }
-  return <div className="min-w-0 space-y-2">
-    <Button variant="ghost" className="max-w-full" onClick={back}><ChevronLeft className="size-4"/><span className="truncate">{title}</span></Button>
+  return <div className="min-w-0 rounded-2xl border border-border bg-card pb-2 text-foreground dark:bg-[#130d0e]">
+    <div className={threadHeader+" relative min-w-0 rounded-t-2xl"}>
+      <Button variant="ghost" className="min-w-0" onClick={back}><ChevronLeft className="size-4 shrink-0"/><span className="truncate">{title}</span></Button>
+      {!failed&&<ThreadFind history={area} messages={findRows}
+        paging={{more:older,busy:paging,failed:false,load:loadOlder}}/>}
+    </div>
     {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
-      <div className="h-[45dvh] space-y-3 overflow-y-auto rounded-xl bg-muted/30 p-2" ref={area} onScroll={e=>{
+      <div className="h-[clamp(12rem,calc(100dvh-22rem),36rem)] space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>{
         const el=e.currentTarget;pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;if(pinned.current)setMore(false);
       }}>
-        {older&&<Button variant="ghost" onClick={()=>{if(!reading.current){reading.current=true;void load(messages[0]?.seq)}}}>{t('bookingSupport.older')}</Button>}
-        {messages.map(m=><div key={m.seq} className={'max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
-          <span className="text-xs text-muted-foreground">{m.mine?t('bookingSupport.mine'):m.name} · {new Date(m.sent_at).toLocaleString()}</span>
-          <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-primary text-primary-foreground':'bg-card')}>{m.body}</p>
+        {older&&<Button variant="ghost" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
+        {messages.map(m=><div data-find-id={m.seq} key={m.seq} className={'w-fit max-w-[87%] '+(m.mine?'ml-auto text-right':'')}>
+          {!m.mine&&<span className="block truncate px-1 text-xs text-muted-foreground">{m.name}</span>}
+          <p className={'whitespace-pre-wrap rounded-2xl px-3 py-2 text-left [overflow-wrap:anywhere] '+(m.mine?'bg-[#b81029] text-white rounded-br-sm':'bg-muted dark:bg-[#302527] rounded-bl-sm')}>{m.body}</p>
+          <time className="px-1 text-[10px] text-muted-foreground" dateTime={m.sent_at}>
+            {Number.isFinite(Date.parse(m.sent_at))?dateFormat.format(new Date(m.sent_at)):''}
+          </time>
           {FEATURES.clubTasks&&channel.canAssign&&<Button size="sm" variant="ghost" aria-label={t('clubTasks.create')} onClick={()=>setSource(m.seq===source?undefined:m.seq)}><ClipboardPlus className="size-4"/></Button>}
         </div>)}
         <div ref={end} className="h-px"/>
       </div>
       {more&&<Button variant="secondary" onClick={()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight}}>{t('bookingSupport.more')}</Button>}
       {unknown&&<p role="alert">{t('clubTasks.changed')}</p>}
-      {channel.writable&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();void send()}}>
-        <textarea className="min-w-0 flex-1 rounded-xl border bg-background p-2 text-base" maxLength={4000} disabled={busy}
+      {channel.writable&&<form className="flex items-end gap-2 px-2 pt-2" onSubmit={e=>{e.preventDefault();void send()}}>
+        <textarea className={threadField} rows={1} maxLength={4000} disabled={busy}
           aria-label={t('workChat.write')} placeholder={t('workChat.write')} value={body}
           onChange={e=>{setBody(e.target.value);drafts.set(key,{body:e.target.value,request:crypto.randomUUID()});setUnknown(false)}}/>
-        <Button disabled={!body.trim()||busy} aria-label={t('workChat.send')}><Send className="size-4"/></Button>
+        <Button className={threadSend} disabled={!body.trim()||busy} aria-label={t('workChat.send')}><Send className="size-4"/></Button>
       </form>}
       {source&&FEATURES.clubTasks&&channel.canAssign&&<TaskWorkspace key={source} club={club} origin={{room:key,seq:source}}/>}
     </>}
