@@ -49,7 +49,7 @@ function FnbServeInner() {
     return <div className="container mx-auto max-w-2xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">Khu vực phục vụ F&amp;B chỉ dành cho nhân viên.</CardContent></Card></div>;
   }
   if (clubs.length === 0) {
-    return <div className="container mx-auto max-w-2xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">Bạn chưa được gán vào câu lạc bộ F&amp;B nào.</CardContent></Card></div>;
+    return <div className="container mx-auto max-w-2xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">{t("fnbVenue.empty")}</CardContent></Card></div>;
   }
 
 
@@ -62,8 +62,8 @@ function FnbServeInner() {
     <div className="container mx-auto max-w-2xl px-4 py-6 space-y-4">
       <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold flex items-center gap-2"><Bell className="w-5 h-5 text-primary" /> F&amp;B · Phục vụ</h1>
-          <p className="text-xs text-muted-foreground">Đơn khách gọi qua QR, trả tiền mặt — đến bàn thu tiền rồi bấm “Đã thu”.</p>
+          <h1 className="text-lg font-semibold flex items-center gap-2"><Bell className="w-5 h-5 text-primary" /> F&amp;B · {t("fnbVenue.serve")}</h1>
+          <p className="text-xs text-muted-foreground">{t("fnbWorkspace.serviceHint")}</p>
         </div>
         <FnbVenuePicker clubs={clubs} activeClub={activeClub} setClubId={setClubId} />
       </div>
@@ -98,38 +98,39 @@ function FnbServeInner() {
 function ServeQueue({ clubId, canServe, busyId, onPay }: {
   clubId: string; canServe: boolean; busyId: string | null; onPay: (o: FnbServeOrder) => void;
 }) {
+  const { t } = useTranslation();
   const { data, isLoading, isError, refetch } = useFnbServeQueue(clubId);
   const { data: linkTargets } = useFnbLinkTargets(clubId);
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (isError) return <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-4">
-    <p className="text-sm text-destructive">Không tải được danh sách đơn cần thu tiền. Chưa thể xác minh trạng thái đơn; hãy tải lại trước khi thu.</p>
-    <Button variant="outline" onClick={() => { void refetch(); }}>Thử tải lại đơn</Button>
+    <p className="text-sm text-destructive">{t("fnbWorkspace.serveError")}</p>
+    <Button variant="outline" onClick={() => { void refetch(); }}>{t("fnbWorkspace.reload")}</Button>
   </div>;
   const orders = data ?? [];
   if (orders.length === 0) {
-    return <div className="rounded-lg border border-border bg-muted/20 py-10 text-center text-sm text-muted-foreground">Chưa có đơn nào cần thu tiền mặt.</div>;
+    return <div className="rounded-lg border border-border bg-muted/20 py-10 text-center text-sm text-muted-foreground">{t("fnbWorkspace.serviceEmpty")}</div>;
   }
   const tableName = (ref: string | null) => (ref ? linkTargets?.tables.find((t) => t.id === ref)?.table_name : null);
   return (
     <div className="grid gap-3">
       {orders.map((o) => (
-        <Card key={o.id} className="p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-base font-semibold truncate">
-              {tableName(o.table_ref) ?? "Bàn"}{o.guest_seat ? ` · Ghế ${o.guest_seat}` : ""}
+        <Card key={o.id} className="min-w-0 space-y-3 p-4 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="text-base min-w-0 font-semibold">
+              {tableName(o.table_ref) ?? t("fnbWorkspace.table")}{o.guest_seat ? ` · ${t("fnbWorkspace.seat")} ${o.guest_seat}` : ""}
               {o.customer_name ? ` · ${o.customer_name}` : ""}
             </div>
-            <div className="font-mono text-lg font-semibold shrink-0">{formatVND(o.subtotal_vnd)}</div>
+            <div className="max-w-full text-lg font-semibold tabular-nums">{formatVND(o.subtotal_vnd)}</div>
           </div>
           <div className="text-sm text-muted-foreground">
             {o.items.map((it) => `${it.qty}× ${it.name_snapshot}`).join(", ") || "—"}
           </div>
-          {o.note ? <div className="text-xs text-warning">Ghi chú: {o.note}</div> : null}
+          {o.note ? <div className="text-xs text-warning">{t("fnbWorkspace.note")} · {o.note}</div> : null}
           <div className="pt-1">
-            <Button className="w-full h-11 bg-success hover:bg-success/90 text-success-foreground"
+            <Button className="h-auto min-h-11 w-full whitespace-normal"
               disabled={!canServe || busyId === o.id} onClick={() => onPay(o)}>
               {busyId === o.id ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Wallet className="w-4 h-4 mr-1" />}
-              Đã thu tiền mặt
+              {t("fnbWorkspace.cashReceived")}
             </Button>
           </div>
         </Card>
