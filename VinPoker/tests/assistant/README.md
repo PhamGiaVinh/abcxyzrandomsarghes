@@ -3534,3 +3534,13 @@ Local evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ with Deno 2.8, PG17
 - --trip-http resume-trip-20261229191102.log exposed a fixture delivery count conflict. Moved the additional lookup after the existing multilingual assertions. resume-trip-20261229191153.log vp-ai-00-6y18F5 passed five exact ticket comparisons. Unverified, 400000 received with 700000 remaining, paid waiting, table 8 seat 4, then seat 6. Six-language waiting probes, owner correction and restart checks passed.
 - --trip-loss-http resume-trip-loss-20261229191223.log vp-ai-00-n35Law recovered partial trip and replacement ride. --keep-bundle-http resume-keep-bundle-20261229191245.log vp-ai-00-LXFleg retained meal and registration once. --trip-switch-http resume-trip-switch-20261229191307.log vp-ai-00-ADcgF2 denied the obsolete preview after account change and return.
 - No production changes, real Telegram, real settlement or owner UAT.
+
+### VP-AI-05 · replies to a combined receipt · 3a877aadfdf3f51d0c76055459d2193ce07893f6
+
+New bundle receipts include /journey. Explicit food and room or ride questions in reply to a protected private bot message use its unique matching command for a fresh server read. The journey reply lists the current room and ride orders together. Questions never confirm a pending quote. Mixed payment and refund questions prompt for the service and command with ID. Staff still verify room and ride payments. Previously delivered receipts without /journey require reopening /bundle. No new migration or additional endpoint.
+
+Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ with Deno 2.8, PG17, PostgREST14, synthetic fixtures and intercepted Telegram.
+- service-reply-20261229191546.log reproduced ambiguous payment. service-reply-20261229191752.log passed 28 tests. Six language pairs made exactly twelve service reads. Mixed payment questions, duplicated references, forwarded, wrong sender, chat, sequence or unprotected messages added no private status read. Seven files linted and localFood checked offline.
+- --trip-http resume-trip-20261229191656.log vp-ai-00-XfoZtC. After restart, replied to the same private receipt with seat, payment and pickup questions. Verified table 8 seat 6, clarification and airport order IDs. Owner and Cashier reconciliation passed.
+- --food-http resume-food-20261229191722.log vp-ai-00-uqlBsH. After room cancellation and table closure, the delivery reply matched /food with no stale seat and the room answer showed cancellation.
+- Local only. No live Telegram delivery, production changes, real payments or owner UAT.
