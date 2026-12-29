@@ -1,4 +1,23 @@
 {
+  "ptCash": {
+    "title": "PT cash reconciliation",
+    "month": "Payment month",
+    "vault": "PT dealers · Club vault",
+    "separate": "PT staff · Separate fund",
+    "matched": "Vault matched",
+    "outstanding": "Vault pending",
+    "legacy": "Unclassified cash receipts excluded from totals",
+    "unknown": "Unconfirmed. Check amount and history before retrying.",
+    "error": "Data unavailable.",
+    "loading": "Checking receipts…",
+    "hint": "Match an existing vault voucher. No new payment is made.",
+    "ref": "Vault voucher ID",
+    "actual": "Voucher amount (VND)",
+    "match": "Confirm match",
+    "history": "Match history",
+    "voided": "Voided",
+    "refresh": "Refresh"
+  },
   "payAccess": {
     "title": "Dealer payroll permissions",
     "hint": "Accountants prepare and submit. Makers and submitters cannot approve. Only unpaid statements can be voided.",

@@ -1719,6 +1719,7 @@ export const FEATURES = {
    * to restore the pre-workspace page.
    */
   accountantWorkspace: true,
+  ptCashSources: false, // 4837 and controlled release required
   payrollDelegation: false, // 4836 and owner release required
 } as const;
 

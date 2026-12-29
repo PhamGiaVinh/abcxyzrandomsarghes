@@ -1,3 +1,4 @@
+import { PtCashSources } from '@/components/accountant/PtCashSources';
 import { PayrollDelegation } from '@/components/cashier/PayrollDelegation';
 import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
 import { useEffect, useState } from "react";
@@ -133,6 +134,7 @@ export default function AccountantDashboard() {
           </TabsList>
 
           <TabsContent value="salary" className="space-y-3">
+            {FEATURES.ptCashSources && activeClub && dealerAvailable && <PtCashSources key={user.id+activeClub.id} actor={user.id} club={activeClub.id}/>}
             {FEATURES.payrollDelegation && activeClub && hasOwnerAdmin && <PayrollDelegation key={user.id+activeClub.id} actor={user.id} club={activeClub.id}/>}
             <details onToggle={event => setShowStaffSettings(event.currentTarget.open)} className="rounded-lg border border-border p-3">
               <summary className="cursor-pointer text-sm font-medium">Danh sách nhân viên và mức lương</summary>
@@ -195,7 +197,7 @@ export default function AccountantDashboard() {
 
           <TabsContent value="report" className="space-y-3">
             {activeClub && financeAvailable ? (
-              <AccountantFinanceTab clubId={activeClubId} />
+              <AccountantFinanceTab clubId={activeClubId} cashActor={FEATURES.ptCashSources ? user.id : undefined} />
             ) : (
               <PendingDbNotice state={caps.state === "ok" ? "forbidden" : caps.state} />
             )}
