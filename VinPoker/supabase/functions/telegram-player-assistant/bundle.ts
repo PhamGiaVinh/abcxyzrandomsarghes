@@ -1,3 +1,4 @@
+import type { LookupRecorder } from "./webhook.ts";
 import { foodStatus, isFoodReceipt } from "./menu.ts";
 import { cashierLookup, ticketText } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
@@ -329,6 +330,7 @@ export function bindBundle(
   club: string,
   flags: Flags,
   request: (path: string, init: RequestInit) => Promise<Response>,
+  recordLookup?: LookupRecorder,
 ) {
   async function rpc(op: string, chat: number, args: object) {
     if (!available(flags)) throw Error("disabled");
@@ -442,6 +444,7 @@ export function bindBundle(
     const code = m.from.language_code || "vi", w = words[language(code)];
     const { help, rows } = menu(code);
     let text = help, button = "";
+    let receiptOffer: Offer | undefined;
     try {
       if (!extra.length && uuid.test(arg)) {
         const state = await rpc("status", m.chat.id, { p_journey: arg });
@@ -454,6 +457,8 @@ export function bindBundle(
         if (!allowed(state.preview, flags)) return;
         if (!state.result) {
           button = "bundle:" + arg;
+        } else if (state.result.status === "CONFIRMED" || state.result.status === "PARTIALLY_CONFIRMED") {
+          receiptOffer = state.preview;
         }
       } else if (
         !extra.length &&
@@ -468,13 +473,16 @@ export function bindBundle(
       text = w[2];
     }
     if (!available(flags)) return;
-    await ctx.reply(text, {
+    const response = await ctx.reply(text, {
       protect_content: true,
       disable_notification: true,
       reply_markup: text === help && rows.length
         ? { inline_keyboard: rows }
         : keyboard(button, code),
     });
+    if (receiptOffer && available(flags) && allowed(receiptOffer, flags)) {
+      await recordLookup?.(ctx, "journey", response);
+    }
   });
   bot.on("callback_query:data", async (ctx, next) => {
     const q = ctx.callbackQuery, m = q.message;

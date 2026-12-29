@@ -66,17 +66,20 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   let disableTicket = false;
   let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
+  const metrics: string[] = [];
+  let recipient = 81, tracking = true;
   let markup = { inline_keyboard: [] as { callback_data: string }[][] };
   bot.api.config.use((_prev, _method, payload) => {
     const p = JSON.parse(JSON.stringify(payload));
     if (p.text) text = p.text;
     if (p.reply_markup) markup = p.reply_markup;
-    return Promise.resolve({ ok: true, result: true }) as never;
+    return Promise.resolve({ ok: true, result: p.text ? { message_id: 37, chat: { type: "private", id: recipient } } : true }) as never;
   });
   const handle = createServerWebhook({
     bot,
     clubId: "a",
     secret: "fixture",
+    lookupMetricsEnabled: () => tracking,
     ticketEnabled: () => tickets,
     journeyEnabled: () => true,
     bundleEnabled: () => true,
@@ -89,6 +92,10 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if (/assistant_(ticket|fnb_status|journey_status)$/.test(path)) privateReads++;
     if (p.p_chat !== 81 || p.p_bot !== 12 || p.p_club !== "a") {
       throw Error("scope");
+    }
+    if (path.endsWith("assistant_lookup_accepted")) {
+      metrics.push([p.p_kind, p.p_update, p.p_message].join("/"));
+      return Promise.resolve(Response.json(true));
     }
     if (path.endsWith("assistant_ticket") && p.p_reference === paid.reference && p.p_sent === date) {
       return Promise.resolve(Response.json(paid.ticket));
@@ -284,6 +291,14 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   if (!text.includes("Không cần thanh toán thêm.") || text.includes("Đã tạo yêu cầu, chưa xác minh")) {
     throw Error("stale registration receipt");
   }
+  const expectedLookup = "journey/" + update + "/37";
+  if (metrics.join() !== expectedLookup) throw Error("expected only the parent receipt");
+  recipient = 82;
+  await send({ message: { ...message, text: "/bundle " + id } });
+  recipient = 81;
+  tracking = false;
+  await send({ message: { ...message, text: "/bundle " + id } });
+  tracking = true;
   for (liveTicket of [null, { state: "unrecorded" }, { ...paid, reference: "REENTRY-99999999" },
     { ...paid, ticket: { ...paid.ticket, reentry: false } }]) {
     await send({ message: { ...message, text: "/bundle " + id } });
@@ -293,6 +308,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   disableTicket = true;
   await send({ message: { ...message, text: "/bundle " + id } });
   if (tickets || text.includes("Không cần thanh toán thêm.") || text.includes("/ticket")) throw Error("ticket shutdown");
+  if (metrics.join() !== expectedLookup) throw Error("unexpected private receipt");
   tickets = true;
   disableTicket = false;
   const ride = {

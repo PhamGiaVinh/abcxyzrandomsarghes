@@ -102,7 +102,7 @@ export function createServerWebhook(
     config.journeyEnabled ?? (() => false),
     request,
   );
-  bindBundle(config.bot, config.clubId, config, request);
+  bindBundle(config.bot, config.clubId, config, request, recordLookup);
   bindBooking(
     config.bot,
     config.clubId,
