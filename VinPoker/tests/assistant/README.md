@@ -1861,3 +1861,14 @@ and paid after its exclusive cutoff. Original snapshot unchanged. This
 does not verify any separate financial statement. Updated the owner label
 and intercepted Telegram assertion. Deno ownerRuntime/ownerService 29/29.
 Isolated data only, no production activity.
+
+### VP-AI-07 — Distinct private reach across two campaigns
+Parent 5615808c7. Isolated PG17 --private-http passed at
+D:/wt/vp-ai-deno-cache/vp-ai-00-pAJjZu. Additional rolled-back SQL fixture
+uses 320 synthetic accounts and 400 accepted attempts. First 80 replied
+to both sends, first responding to their second send. Another 48 replied
+once and account 129 replied exactly at cutoff. Compared the snapshot
+account and first-response arrays to expected attempt IDs, 128/320 = 40%.
+Separate Deno ownerRuntime_test.ts private campaign reach check passed
+with 4 channel posts and 15 support replies excluded from the denominator.
+Synthetic receipt rows, not 400 actual sends or a live engagement claim.

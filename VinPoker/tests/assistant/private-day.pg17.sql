@@ -24,3 +24,59 @@ BEGIN
      '{"accepted":[],"accounts":[],"responded":[]}'::jsonb THEN RAISE EXCEPTION 'private reach mismatch'; END IF;
 END $$;
 ROLLBACK;
+
+-- Synthetic delivery and reply timestamps only. No sender runs here.
+BEGIN;
+DO $$
+DECLARE
+ a uuid:='92000000-0000-4000-8000-000000000001';
+ owner_id uuid:='91000000-0000-4000-8000-000000000001';
+ d date:=current_date-5;
+ lo timestamptz:=(d+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
+ batch1 uuid:=gen_random_uuid(); batch2 uuid:=gen_random_uuid();
+ guest uuid; link_id uuid; first_id uuid; second_id uuid; rev uuid;
+ accounts uuid[]:='{}'; replies uuid[]:='{}'; cohort jsonb;
+BEGIN
+ SELECT b.review INTO STRICT rev FROM public.assistant_private_batches b
+ JOIN public.assistant_private_recipients t ON t.batch=b.id
+ WHERE b.club_id=a AND b.bot=411 AND t.message_id=701 AND t.state='accepted';
+ INSERT INTO public.club_settings(club_id,timezone) VALUES(a,'Asia/Ho_Chi_Minh')
+ ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
+ INSERT INTO public.assistant_private_batches(id,club_id,post_id,review,owner_id,bot,approved_at)
+ VALUES(batch1,a,gen_random_uuid(),rev,owner_id,411,lo),(batch2,a,gen_random_uuid(),rev,owner_id,411,lo);
+ FOR i IN 1..320 LOOP
+   guest:=gen_random_uuid(); link_id:=gen_random_uuid(); first_id:=gen_random_uuid();
+   INSERT INTO auth.users(id) VALUES(guest);
+   INSERT INTO public.assistant_links(id,club_id,actor,bot,chat,confirmed_at)
+   VALUES(link_id,a,guest,411,1000+i,lo-interval '1 day');
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub',guest::text,true);
+   PERFORM public.assistant_marketing_choice(a,link_id,0,true);
+   RESET ROLE;
+   INSERT INTO public.assistant_private_recipients(batch,binding,revision,attempt,finished_at,message_id,state)
+   VALUES(batch1,link_id,1,first_id,lo,1000+i,'accepted');
+   accounts:=array_append(accounts,first_id);
+   IF i<=80 THEN
+     second_id:=gen_random_uuid();
+     INSERT INTO public.assistant_private_recipients(batch,binding,revision,attempt,finished_at,message_id,state)
+     VALUES(batch2,link_id,1,second_id,lo+interval '1 hour',2000+i,'accepted');
+     INSERT INTO public.assistant_private_responses VALUES(second_id,3000+i,lo+interval '2 hours');
+     replies:=array_append(replies,second_id);
+   ELSIF i<=128 THEN
+     replies:=array_append(replies,first_id);
+   END IF;
+   IF i<=129 THEN
+     INSERT INTO public.assistant_private_responses VALUES(first_id,4000+i,
+       lo+CASE WHEN i=129 THEN interval '24 hours' ELSE interval '3 hours' END);
+   END IF;
+ END LOOP;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',owner_id::text,true);
+ cohort:=public.assistant_owner_support(a,d)->'privateCampaigns';
+ IF jsonb_array_length(cohort->'accepted') IS DISTINCT FROM 400
+ OR cohort->'accounts' IS DISTINCT FROM (SELECT jsonb_agg(k ORDER BY k) FROM unnest(accounts) k)
+ OR cohort->'responded' IS DISTINCT FROM (SELECT jsonb_agg(k ORDER BY k) FROM unnest(replies) k)
+ OR jsonb_array_length(cohort->'responded')*100 IS DISTINCT FROM 40*jsonb_array_length(cohort->'accounts')
+ THEN RAISE EXCEPTION 'private cohort or response attribution mismatch'; END IF;
+END $$;
+ROLLBACK;

@@ -519,3 +519,14 @@ Deno.test("missing registration snapshot never implies zero first entries or sea
     !sends[0].includes("Lần đầu: —") || !sends[0].includes("chưa trừ hoàn tiền: —") ||
     !sends[0].includes("Ghế của nhóm thu đủ · Chưa có dữ liệu")) throw Error("missing cohort");
 });
+
+Deno.test("private campaign reach uses distinct accounts across repeated sends", () => {
+  const lines = reachLines(
+    { privatePeers: 10, privateReplies: 15, channelPosts: 4 },
+    { accepted: 400, accounts: 320, responded: 128 },
+  );
+  if (!lines.includes("Chiến dịch gửi riêng · 400 tin cho 320 tài khoản VinPoker") ||
+    !lines.includes("Phản hồi trực tiếp trước 06:00 · 128/320 · 40%")) {
+    throw Error("campaign response denominator");
+  }
+});
