@@ -80,9 +80,12 @@ export function createOwnerRuntime(
           .catch(() => undefined);
         return new Response(null, { status: 204 });
       }
+      if (!Number.isSafeInteger(m.date) || m.date <= 0) return new Response(null, { status: 204 });
       const on = m.text === "/daily_on";
       try {
         const saved = await rpc("subscribe", {
+          p_customer_bot: customerBot,
+          p_sent: m.date,
           p_chat: m.chat.id,
           p_command: m.message_id,
           p_enabled: on,
@@ -92,7 +95,7 @@ export function createOwnerRuntime(
           ? (on
             ? "Đã bật báo cáo CSKH hằng ngày. Dùng /daily_off để dừng."
             : "Đã dừng báo cáo qua Telegram.")
-          : "Kiểm tra quyền chủ CLB, liên kết Telegram và lịch báo cáo trên web.";
+          : "Không áp dụng lệnh. Kiểm tra quyền chủ CLB, liên kết Telegram và lịch báo cáo trên web rồi gửi lệnh mới.";
         await bot.api.sendMessage(m.chat.id, notice).catch(() => undefined);
         return new Response(null, { status: 204 });
       } catch {

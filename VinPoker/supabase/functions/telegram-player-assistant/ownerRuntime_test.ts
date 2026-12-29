@@ -60,6 +60,7 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
   }, (path, init) => {
     const args = JSON.parse(String(init.body));
     calls.push(path);
+    if (path.endsWith("subscribe") && (args.p_customer_bot !== 111 || args.p_sent !== 1700000000)) throw Error("missing consent context");
     if (args.p_club !== club || args.p_bot !== 117) throw Error("scope");
     if (path.endsWith("claim")) {
       if (outcome === "halt") enabled = false;
@@ -116,7 +117,7 @@ Deno.test("owner report gates private commands and records mismatched receipt as
           body: JSON.stringify({
             update_id: 1,
             message: {
-              message_id: 8,
+              message_id: 8, date: 1700000000,
               chat: { type, id: 81 },
               from: { id: 81, is_bot: false },
               text: "/daily_on",
@@ -1066,4 +1067,20 @@ Deno.test("overflow keeps the brief and whole alert groups even when one group c
     ["Ghế\n" + "x".repeat(4096), "Đơn cần kiểm tra: 4", "F&B\nĐã thu: 2"]);
   if (!text.startsWith(brief.join("\n")) || !text.endsWith(link) || text.length > 4096 ||
     text.includes("Ghế") || !text.includes("Đơn cần kiểm tra: 4\nF&B\nĐã thu: 2")) throw Error("split alerts");
+});
+
+Deno.test("daily commands require a Telegram timestamp before requesting a subscription change", async () => {
+  const { runtime, calls, sends, enable } = fixture("ok");
+  enable();
+  for (const text of ["/daily_on", "/daily_off"]) {
+    for (const date of [undefined, null, 0, -1, 1.5, "1700000000"]) {
+      await runtime.webhook(new Request("http://localhost", {
+        method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": "local" },
+        body: JSON.stringify({ update_id: 1, message: {
+          message_id: 9, date, text, chat: { id: 81, type: "private" }, from: { id: 81, is_bot: false },
+        } }),
+      }));
+    }
+  }
+  if (calls.length || sends.length) throw Error("undated command processed");
 });

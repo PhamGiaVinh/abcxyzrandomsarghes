@@ -33,7 +33,7 @@ BEGIN
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  IF NOT public.assistant_daily_schedule(a,true) THEN RAISE EXCEPTION 'missing owner schedule'; END IF;
  SET LOCAL ROLE service_role;
- IF NOT public.assistant_owner_subscribe(a,723,87,true,101) THEN RAISE EXCEPTION 'missing owner subscription'; END IF;
+ IF NOT public.assistant_owner_subscribe(a,723,87,true,101,721,ceil(extract(epoch FROM clock_timestamp()))::bigint) THEN RAISE EXCEPTION 'missing owner subscription'; END IF;
  RESET ROLE;
  UPDATE public.assistant_support_cases SET opened_at=opened_at-shift_by,closed_at=closed_at-shift_by WHERE bot_id=721;
  UPDATE public.assistant_case_events SET happened_at=happened_at-shift_by

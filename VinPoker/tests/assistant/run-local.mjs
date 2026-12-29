@@ -131,6 +131,8 @@ try {
     if (archivedOwner) {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const consent = next.pop();
+      if (consent !== "20270130000017_assistant_owner_consent.sql") throw Error("Unexpected consent migration");
       const served = next.pop();
       if (served !== "20270130000016_assistant_telegram_served.sql") throw Error("Unexpected Telegram migration");
       const lookups = next.pop();
@@ -148,10 +150,11 @@ try {
       sql("\\i supabase/pending-migrations/" + ticket,db);
       sql("\\i supabase/pending-migrations/" + lookups,db);
       sql("\\i supabase/pending-migrations/" + served,db);
+      sql("\\i supabase/pending-migrations/" + consent,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       sql(String.raw`\i tests/assistant/archive-schedule-base.pg17.sql`,db);
       for (const name of activations) sql("\\i supabase/pending-migrations/" + name,db);
-      console.log("PASS isolated scheduler definitions after full schema", selected.length + 16, activations.length);
+      console.log("PASS isolated scheduler definitions after full schema", selected.length + 17, activations.length);
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
       const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort","lookup_receipts"].map(table =>
@@ -159,6 +162,7 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + consent,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + served,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + lookups,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + ticket,db);
@@ -491,7 +495,8 @@ $$;`);
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql
 \i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql
 \i supabase/pending-migrations/20270130000012_assistant_bot_seat_counts.sql
-\i tests/assistant/bot-seats.pg17.sql`));
+\i tests/assistant/bot-seats.pg17.sql
+\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
     console.log(sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000012_assistant_bot_seat_counts.sql
@@ -581,12 +586,14 @@ END $$;
     console.log("PASS held publication blocks same club manual writes only");
     console.log(sql(String.raw`\i tests/assistant/shift-publication.pg17.sql`));
   } else if (process.argv[2] === "--staff-http") {
-    console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql
+\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,staff:true});
   } else if (process.argv[2] === "--shutdown-http") {
     sql(String.raw`\i tests/assistant/food-native.pg17.sql
-\i tests/assistant/shutdown-seed.pg17.sql`);
+\i tests/assistant/shutdown-seed.pg17.sql
+\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`);
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,shutdown:true});
     const verify = () => sql(String.raw`\i tests/assistant/shutdown-check.pg17.sql`);
@@ -602,7 +609,8 @@ END $$;
     if (process.argv[2] === "--quality-http") {
       sql(String.raw`\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
 \i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
-\i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql`);
+\i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql
+\i supabase/pending-migrations/20270130000017_assistant_owner_consent.sql`);
       if(process.env.VINPOKER_OWNER_BUILD) sql(String.raw`\i supabase/pending-migrations/20270129000078_assistant_sla.sql
 \i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:"quality"});
@@ -622,7 +630,8 @@ END $$;
       console.log("PASS per-intake costs, no hold, historical evidence and rollback");
     }
   } else if (process.argv[2] === "--owner-http") {
-    console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql
+\i tests/assistant/owner-consent.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true});
   } else if (process.argv[2] === "--delivery") {

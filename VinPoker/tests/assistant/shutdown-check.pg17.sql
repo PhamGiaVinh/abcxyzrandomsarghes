@@ -10,6 +10,6 @@ BEGIN
  THEN RAISE EXCEPTION 'opt-out was lost'; END IF;
  SET LOCAL ROLE service_role;
  IF public.assistant_claim_reply(a,12) IS NOT NULL OR public.assistant_owner_claim(a,15) IS NOT NULL
- OR public.assistant_owner_subscribe(a,15,81,true,1) IS DISTINCT FROM false
+ OR public.assistant_owner_subscribe(a,15,81,true,1,12,floor(extract(epoch FROM statement_timestamp()))::bigint) IS DISTINCT FROM false
  THEN RAISE EXCEPTION 'unexpected replay'; END IF;
 END $$;

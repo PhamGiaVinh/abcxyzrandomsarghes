@@ -54,7 +54,7 @@ async function exerciseOwner(port) {
         body: JSON.stringify({
           update_id: 1,
           message: {
-            message_id: 2,
+            message_id: 2, date: Math.floor(Date.now() / 1000),
             chat: { id: 81, type: "private" },
             from: { id: 81, is_bot: false },
             text: "/daily_off",

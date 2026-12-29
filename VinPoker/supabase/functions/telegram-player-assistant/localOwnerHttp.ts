@@ -102,7 +102,7 @@ const response = await service.webhook(
     body: JSON.stringify({
       update_id: 1,
       message: {
-        message_id: 9,
+        message_id: 9, date: Math.floor(Date.now() / 1000),
         chat: { type: "private", id: 81 },
         from: { id: 81, is_bot: false },
         text: "/daily_on",

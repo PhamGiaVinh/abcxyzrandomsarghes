@@ -177,6 +177,7 @@
   "20270130000014_assistant_quote_ticket.sql": "56efcd81b91feaa153b533fdef31da50661f7da57990a368b3c9648849e46527",
   "20270130000015_assistant_lookup_receipts.sql": "39d6fb0188772ed2696622a713941a616f5c925b7dbeac756472c79131a1bd3a",
   "20270130000016_assistant_telegram_served.sql": "f1f2842b12e6a19fcba9fe90bb27b4d296c36528b12744f25812b8b55d71fa9d",
+  "20270130000017_assistant_owner_consent.sql": "d5c57aba78f9777cbc506bf8829d28474859e83a62341fafffebf5de25bdb9be",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -192,5 +193,6 @@
   "ROLLBACK_20270130000013_assistant_quote_scope.sql": "84ed7ea6670fe13df366d34dd5b3ee8e67b2ed9df2371add58541e3b3665907f",
   "ROLLBACK_20270130000014_assistant_quote_ticket.sql": "8c64d53f7dfb2fd3f99cc47631cb9a1711c94fa4cc80656178a092a9d161be87",
   "ROLLBACK_20270130000015_assistant_lookup_receipts.sql": "d396087777386dbe624802a6fd3bbf464f2d0a2f80d70e54fc183999a0443489",
-  "ROLLBACK_20270130000016_assistant_telegram_served.sql": "89b35f42068462113cd5f6322f2e4ffbb917868843a2d8ab27d3dbdd8f74e2b3"
+  "ROLLBACK_20270130000016_assistant_telegram_served.sql": "89b35f42068462113cd5f6322f2e4ffbb917868843a2d8ab27d3dbdd8f74e2b3",
+  "ROLLBACK_20270130000017_assistant_owner_consent.sql": "13edc006eaaaaf3ebc21f108daad1fe0f36056e1a9e69dae2b2b2799f0fb2096"
 }
