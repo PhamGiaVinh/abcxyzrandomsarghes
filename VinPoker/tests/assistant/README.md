@@ -1872,3 +1872,13 @@ account and first-response arrays to expected attempt IDs, 128/320 = 40%.
 Separate Deno ownerRuntime_test.ts private campaign reach check passed
 with 4 channel posts and 15 support replies excluded from the denominator.
 Synthetic receipt rows, not 400 actual sends or a live engagement claim.
+
+### VP-AI-07 — Separate staff backlog from invitation responses
+Parent 0fb26ab78. Migrations 013 and 074 track staff cases and eligible
+confirmed AI cases separately. Owner summary now groups new and closed
+staff cases with their queue, and distinguishes positive feedback excluded
+from verified AI work. No denominator inferred from invitations. The
+all-request total and pending AI count remain unavailable pending a unified
+case lifecycle including reopening and silence. New regression failed before
+the change, then Deno cached frozen ownerRuntime and ownerService 31/31
+passed. Synthetic counts only. No change to server snapshots or live UAT.

@@ -125,6 +125,10 @@ export function createOwnerRuntime(
         job.day + " · Bản " + count(job.revision),
         "Tài khoản Telegram tương tác: " + count(job.contacts),
         resolutionLine(job.verifiedCases, job.resolved, job.invitationCounts),
+        "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
+        "",
+        "Phiếu chuyển nhân viên · Mở mới: " + count(job.opened) +
+        " · Đã đóng: " + count(job.closed),
         queueLine(job.queue, job.opened, job.closed, job.waiting, job.assigned),
         "Chờ nhận: " + count(job.waiting) + " · Đang xử lý: " +
         count(job.assigned),
@@ -178,7 +182,7 @@ export function createOwnerRuntime(
         "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
         ratingLine(job.csat, job.ratingCount),
-        "Phiếu mở mới: " + count(job.opened) + " · Đã đóng: " + count(job.closed),
+
         "Đóng do đổi liên kết: " +
         (job.closedForRelink == null
           ? "Chưa có dữ liệu"
@@ -487,7 +491,9 @@ export function resolutionLine(
   const valid = (n: number) => Number.isSafeInteger(n) && n >= 0;
   const cases = "Phiếu AI được khách xác nhận đủ điều kiện đo: " +
     (valid(verified) && valid(resolved) && verified <= resolved
-      ? verified
+      ? String(verified) + (resolved > verified
+        ? "\nPhản hồi đã giải quyết chưa đủ điều kiện tính cho AI: " + (resolved - verified)
+        : "")
       : "Chưa có dữ liệu");
   const missing = cases + "\nLời mời phản hồi trong ngày · Chưa có dữ liệu";
   if (!invitations) return missing;

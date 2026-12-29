@@ -303,6 +303,7 @@ Deno.test("owner separates verified work from the invitation cohort", () => {
   });
   if (
     !line.includes("đủ điều kiện đo: 3") ||
+    !line.includes("Phản hồi đã giải quyết chưa đủ điều kiện tính cho AI: 1") ||
     !line.includes("Trả lời trước 06:00: 2 (66,7%)") ||
     !line.includes("Đã giải quyết: 1 (33,3%) · Chưa giải quyết: 1 (33,3%) · Chưa trả lời: 1 (33,3%)") ||
     !line.includes("chưa rõ có gửi lời mời: 2")
@@ -529,4 +530,24 @@ Deno.test("private campaign reach uses distinct accounts across repeated sends",
     !lines.includes("Phản hồi trực tiếp trước 06:00 · 128/320 · 40%")) {
     throw Error("campaign response denominator");
   }
+});
+
+Deno.test("staff backlog and unanswered invitations are not total AI cases", async () => {
+  const { runtime, sends, enable } = fixture("ok", {
+    opened: 29, closed: 25, waiting: 5, assigned: 3,
+    queue: { opening: 4, backlog: 8, carried: 3, oldestSeconds: 420 },
+    resolved: 119, verifiedCases: 119,
+    invitationCounts: { sent: 156, confirmed: 119, unresolved: 29, unknown: 0 },
+  });
+  enable();
+  if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
+  const text = sends[0];
+  for (const label of [
+    "Chưa trả lời: 8", "Phiếu chuyển nhân viên · Mở mới: 29 · Đã đóng: 25",
+    "Còn tồn lúc 06:00: 8", "Chờ nhận: 5 · Đang xử lý: 3",
+    "Tổng yêu cầu toàn CLB và số còn ở AI: Chưa đủ dữ liệu",
+  ]) {
+    if (!text.includes(label)) throw Error(label);
+  }
+  if (text.includes("AI tự giải quyết: 119/156")) throw Error("false denominator");
 });
