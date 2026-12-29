@@ -127,7 +127,7 @@ export function DealerHomeScreen() {
       </div>
 
       <div ref={arrival} id="table-arrivals" tabIndex={-1} className="scroll-mt-20">
-        <TableArrivalCard key={dealer?.dealerId} dealerId={dealer?.dealerId} />
+        <TableArrivalCard clubId={dealer?.clubId} key={dealer?.dealerId} dealerId={dealer?.dealerId} />
       </div>
       <QuickActionGrid />
       {weekShifts && <UpcomingShiftList shifts={weekShifts} today={today} />}

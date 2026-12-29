@@ -48,6 +48,13 @@
   },
   "staffNav": {"home":"홈","attendance":"출퇴근","salary":"급여","account":"계정"},
   "dealer": {
+    "duty": {
+      "table": "테이블 근무 시간",
+      "rest": "휴식 중",
+      "meal": "식사 시간",
+      "elapsed": "경과 시간",
+      "minutes": "{{count}}분"
+    },
     "shiftRequest": {
       "modeShift": "특정 근무",
       "modeAvailable": "모든 근무 가능",

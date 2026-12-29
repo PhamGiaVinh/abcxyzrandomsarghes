@@ -48,6 +48,13 @@
   },
   "staffNav": {"home":"ホーム","attendance":"勤怠","salary":"給与","account":"アカウント"},
   "dealer": {
+    "duty": {
+      "table": "テーブル担当時間",
+      "rest": "休憩中",
+      "meal": "食事休憩",
+      "elapsed": "経過時間",
+      "minutes": "{{count}}分"
+    },
     "shiftRequest": {
       "modeShift": "希望シフト",
       "modeAvailable": "全シフト可",

@@ -9,21 +9,38 @@ function ArrivalTime({ value }: { value: string }) {
   return <time className="font-medium tabular-nums" dateTime={value}>{formatHm(value)}</time>;
 }
 
-export function TableArrivalCard({ dealerId }: { dealerId?: string }) {
+export function TableArrivalCard({ dealerId, clubId }: { dealerId?: string; clubId?: string }) {
   const { t } = useTranslation();
-  const { live, query, acknowledge } = useTableArrival(dealerId);
+  const { live, query, acknowledge } = useTableArrival(dealerId, clubId);
   if (!live) return null;
   if (query.isLoading) return <p role="status" className="my-3 text-sm text-muted-foreground">{t("dealer.arrival.loading", "Đang tải phân công bàn…")}</p>;
-  if (query.isError) return (
+  if (query.isError || query.isPaused) return (
     <Card className="my-3 p-4">
       <p role="alert" className="text-sm">{t("dealer.arrival.loadFailed", "Chưa tải được phân công bàn.")}</p>
       <Button variant="outline" className="mt-2" onClick={() => void query.refetch()}>{t("common.retry", "Thử lại")}</Button>
     </Card>
   );
-  if (!query.data?.length) return null;
+  if (!query.data) return null;
+  const { rows, duty, observed } = query.data;
+  if (!rows.length && !duty) return null;
+  const timer = duty && observed && (
+    <dl className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+      <div>
+        <dt className="text-sm font-semibold">{t("dealer.duty." + duty.kind)}</dt>
+        <dd className="text-xs text-muted-foreground">
+          <ArrivalTime value={duty.started} /> – <ArrivalTime value={observed} />
+        </dd>
+      </div>
+      <div>
+        <dt className="sr-only">{t("dealer.duty.elapsed")}</dt>
+        <dd className="text-xl font-bold tabular-nums">{t("dealer.duty.minutes", { count: duty.minutes })}</dd>
+      </div>
+    </dl>
+  );
+  if (!rows.length) return <Card className="my-3 px-4 pb-4 [&>dl]:border-0">{timer}</Card>;
   return (
     <div className="my-3 space-y-2">
-      {query.data.map((arrival) => (
+      {rows.map((arrival) => (
         <Card key={`${arrival.assignment_id}:${arrival.attendance_id}:${arrival.dispatch_at}`} className="p-4 space-y-2 break-words">
           <h2 className="text-lg font-bold">{arrival.table_name}</h2>
           {arrival.incoming ? <p className="text-sm">{t("dealer.arrival.upcoming", "Phân công tiếp theo")}</p> : (
@@ -42,6 +59,7 @@ export function TableArrivalCard({ dealerId }: { dealerId?: string }) {
               </Button>
             </div>
           )}
+          {duty?.assignment === arrival.assignment_id && timer}
         </Card>
       ))}
       {acknowledge.isError && <p role="alert" className="text-sm text-destructive">{t("dealer.arrival.failed", "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại.")}</p>}

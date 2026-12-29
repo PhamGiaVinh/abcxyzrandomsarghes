@@ -48,6 +48,13 @@
   },
   "staffNav": {"home":"首页","attendance":"考勤","salary":"工资","account":"账户"},
   "dealer": {
+    "duty": {
+      "table": "在桌时长",
+      "rest": "休息中",
+      "meal": "用餐休息",
+      "elapsed": "已用时间",
+      "minutes": "{{count}} 分钟"
+    },
     "shiftRequest": {
       "modeShift": "指定班次",
       "modeAvailable": "任何班次",
