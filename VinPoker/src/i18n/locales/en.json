@@ -1,4 +1,23 @@
 {
+  "ptReview": {
+    "vault": "Club vault · PT dealer",
+    "match": "Match the vault voucher after payment. The cashier drawer is unaffected.",
+    "bank": "Bank transfer",
+    "transfer": "No club vault entry.",
+    "retry": "Confirm with the same payment ID",
+    "noPay": "You cannot issue payments for this club.",
+    "unknown": "Could not verify payment. Check again.",
+    "title": "Pay PT dealer",
+    "total": "Finalized statement amount",
+    "method": "Payment method",
+    "cash": "Cash",
+    "reference": "Payment reference",
+    "cancel": "Cancel",
+    "confirm": "Confirm payment",
+    "checking": "Verifying…",
+    "pay": "Settle statement",
+    "check": "Check pending payment"
+  },
   "ptCash": {
     "title": "PT cash reconciliation",
     "month": "Payment month",
