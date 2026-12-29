@@ -22,7 +22,9 @@ vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({
   useOpsWorkspace: () => ({ selectedClubId: mock.selectedClubId }),
 }));
 vi.mock("@/ops/opsMutations", () => ({ OPS_CASHIER_MUTATIONS_ENABLED: false }));
-vi.mock("./CashierCashflowPanel", () => ({ default: () => null }));
+vi.mock("./CashierCashflowPanel", () => ({
+  default: ({ clubId }: { clubId: string }) => <div data-testid="cashflow">{clubId}</div>,
+}));
 vi.mock("./TourRevenuePanel", () => ({ default: () => null }));
 vi.mock("./financeReadAdapter", () => ({
   currentMonthFinanceRange: () => ({ from: "2026-09-01", to: new Date().toISOString() }),
@@ -47,6 +49,20 @@ describe("Finance club scope", () => {
     mock.capabilitiesLoading=false;
   });
 
+  it("reads cashflow only for the confirmed club with cashier mutations off", async () => {
+    mock.loadFinanceSummary.mockResolvedValueOnce({ revenue: { total: 100 } })
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const view = render(<OpsFinanceWorkspace />);
+    expect(screen.queryByTestId("cashflow")).toBeNull();
+    expect((await screen.findByTestId("cashflow")).textContent).toBe("club-a");
+    mock.selectedClubId = "club-b";
+    view.rerender(<OpsFinanceWorkspace />);
+    expect(screen.queryByTestId("cashflow")).toBeNull();
+    mock.selectedClubId = "outside";
+    view.rerender(<OpsFinanceWorkspace />);
+    expect(screen.queryByTestId("cashflow")).toBeNull();
+    expect(mock.loadFinanceSummary).toHaveBeenCalledTimes(2);
+  });
   it('keeps verified totals during a background read but removes them if that read fails',async()=>{
     vi.useFakeTimers();let reject!: (error:Error)=>void;
     mock.loadFinanceSummary.mockResolvedValueOnce({revenue:{total:100}}).mockImplementationOnce(()=>new Promise((_resolve,no)=>{reject=no;}));
