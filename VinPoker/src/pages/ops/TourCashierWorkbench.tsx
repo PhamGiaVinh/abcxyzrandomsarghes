@@ -125,6 +125,11 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
   const [openingCash, setOpeningCash] = useState("");
   const [countedCash, setCountedCash] = useState("");
   const [shift, setShift] = useState<Shift | null>(null);
+  useEffect(() => {
+    setOpeningCash("");
+    setCountedCash("");
+  }, [clubId, shift?.id]);
+
   const [closedShifts, setClosedShifts] = useState<Shift[]>([]);
   const [closedShiftId, setClosedShiftId] = useState<string | null>(null);
   const [closedShiftSummary, setClosedShiftSummary] = useState<ShiftSummary | null>(null);
@@ -608,12 +613,16 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
         return;
       }
       const code = cause instanceof Error ? cause.message : "";
+      if (name === "cashier_close_shift_v1" && code === "shift_already_closed") {
+        setError("Ca này đã được chốt. Bấm Làm mới để kiểm tra ca hiện tại trước khi nhập lại số tiền.");
+        return;
+      }
       setError(code === "verified_payment_history_required"
         ? "Chưa đối chiếu đủ khoản thu trong sổ giao dịch; không thể hoàn tự động. Cần đối soát riêng."
         : code === "active_seat_or_chips"
           ? "Lượt này đã có ghế hoặc chip hoạt động; chưa thể hoàn tại quầy."
           : code === "floor_clearance_required"
-            ? "Lượt này từng được xếp ghế hoặc đã chơi; cần Floor xử lý theo quy trình cũ trước khi chi hoàn."
+            ? "Chờ Floor xác nhận điều kiện hoàn tiền. Nếu đã chi, báo quản lý đối soát và không chi lần nữa."
           : code || "Máy chủ chưa xác nhận thao tác.");
     } finally {
       mutationLock.current = false; setBusy(false);
@@ -801,7 +810,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             className="w-28 rounded-lg border border-white/15 bg-[#08110c] p-2 text-white" /></label>
         <button type="button" disabled={busy} onClick={() => {
           const amount = Number(countedCash);
-          if (!Number.isSafeInteger(amount) || amount < 0) { setError("Nhập số tiền thực đếm hợp lệ."); return; }
+          if (!countedCash.trim() || !Number.isSafeInteger(amount) || amount < 0) { setError("Nhập số tiền thực đếm hợp lệ."); return; }
           if (!window.confirm(`Chốt ca chung với tiền mặt thực đếm ${formatMoney(amount)}?`)) return;
           void mutate("cashier_close_shift_v1", { p_shift_id: shift.id, p_counted_cash: amount }, (result) => {
             setNotice(`Đã chốt ca. Chênh lệch: ${formatReportedMoney(result.variance_cash)}.`);
@@ -813,7 +822,7 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
             className="ml-auto w-40 rounded-lg border border-white/15 bg-[#08110c] p-2 text-white" />
           <button type="button" disabled={busy || !worklist?.enabled} onClick={() => {
             const amount = Number(openingCash);
-            if (!Number.isSafeInteger(amount) || amount < 0) { setError("Nhập tiền đầu ca hợp lệ."); return; }
+            if (!openingCash.trim() || !Number.isSafeInteger(amount) || amount < 0) { setError("Nhập tiền đầu ca hợp lệ."); return; }
             void mutate("cashier_open_shift_v1", { p_club_id: clubId, p_opening_cash: amount }, () => {
               setNotice("Đã mở ca chung."); setOpeningCash("");
             });
@@ -999,6 +1008,13 @@ function ScopedTourCashierWorkbench({bookingTarget,fromQuote}:{bookingTarget:Boo
                   className="min-h-11 rounded-lg border border-amber-300/40 px-4 text-sm text-amber-200 disabled:opacity-40">Yêu cầu hoàn tiền</button>
                 {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Lượt cũ có thể thiếu sổ khoản thu. Máy chủ chỉ chấp nhận nếu đối chiếu đủ tiền; nếu bị từ chối, cần đối soát riêng, không tự tính lại.</p>}</>
                 : refund.status === "paid" ? <p className="text-sm text-emerald-200">Đã ghi nhận hoàn {formatMoney(refund.amount)}.</p>
+                  : refund.status !== "floor_cleared" && (
+                    refund.status !== "requested" || selected.bucket !== "waiting_seat" ||
+                    selected.status !== "pending" || selected.cashier_seating_error != null || selected.receipt_code != null
+                  ) ? <p role="status" className="text-sm text-amber-200">
+                    Chờ Floor xác nhận điều kiện hoàn {formatMoney(refund.amount)}. Chưa chi tiền.
+                    Nhờ Floor đối chiếu mã đăng ký trong mục Người chơi của giải.
+                  </p>
                   : <><p className="text-sm text-emerald-200">Cần ghi nhận chi hoàn {formatMoney(refund.amount)}.</p>
                       <div className="grid grid-cols-2 gap-2"><label className="text-xs">Tiền mặt
                         <input inputMode="numeric" value={refundCash} onChange={(event) => setRefundCash(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#08120d] p-2 text-sm" /></label>
