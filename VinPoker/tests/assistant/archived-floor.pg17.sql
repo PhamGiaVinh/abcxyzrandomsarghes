@@ -18,7 +18,7 @@ DECLARE
  staff uuid:=gen_random_uuid(); guest uuid:=gen_random_uuid(); cid uuid:=gen_random_uuid();
  tour uuid; reg uuid; physical uuid; r jsonb; src record; dst record;
  scenario text:=current_setting('fixture.bot');
- via_bot boolean:=scenario IN ('on','priced','waiver');
+ via_bot boolean:=scenario IN ('on','priced','waiver','reminder');
  rake_cost integer:=CASE WHEN scenario IN ('priced','waiver','contest') THEN 12000 ELSE 0 END;
  service_cost integer:=CASE WHEN scenario IN ('priced','waiver','contest') THEN 5000 ELSE 0 END;
  first_price integer:=100000+service_cost+CASE WHEN scenario='waiver' THEN 0 ELSE rake_cost END;
@@ -34,7 +34,7 @@ BEGIN
  PERFORM set_config('request.jwt.claims',jsonb_build_object('role','authenticated','sub',staff)::text,true);
  SET LOCAL ROLE authenticated;
  r:=public.create_tournament_with_levels_v1(cid,jsonb_build_object('name','AI Floor TEST',
-   'start_time',now()+interval '1 hour','buy_in',100000,'rake_amount',rake_cost,'service_fee_amount',service_cost,
+   'start_time',now()+CASE WHEN scenario='reminder' THEN interval '29 minutes' ELSE interval '1 hour' END,'buy_in',100000,'rake_amount',rake_cost,'service_fee_amount',service_cost,
    'starting_stack',20000,'game_type','nlh','minutes_per_level',20,'late_reg_close_level',6),
    '[{"level_number":1,"small_blind":100,"big_blind":200,"ante":0,"duration_minutes":20,"is_break":false}]',gen_random_uuid(),staff);
  tour:=(r->>'tournament_id')::uuid;
@@ -109,6 +109,7 @@ BEGIN
      AND reference_code=r->>'reference' AND club_id=cid)
      OR EXISTS(SELECT FROM public.cashier_buyin_movements WHERE registration_id=reg)
      THEN RAISE EXCEPTION 'wrong registration or premature payment'; END IF;
+   IF scenario='reminder' THEN RETURN; END IF;
  ELSE
  r:=public.cashier_create_app_registration_v1(tour,guest);
  reg:=(r->>'registration_id')::uuid;
@@ -425,7 +426,7 @@ BEGIN
    END;
  END IF;
 END $$;
-SELECT current_setting('fixture.bot') IN ('contest','staff_food') AS keep_fixture \gset
+SELECT current_setting('fixture.bot') IN ('contest','staff_food','reminder') AS keep_fixture \gset
 \if :keep_fixture
 COMMIT;
 \else

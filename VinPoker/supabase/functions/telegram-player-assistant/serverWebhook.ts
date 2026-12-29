@@ -6,6 +6,7 @@ import { bindBundle } from "./bundle.ts";
 import { bindMenu, readFoodStatus } from "./menu.ts";
 import { bindBooking } from "./booking.ts";
 import { bindRegistration } from "./registration.ts";
+import { bindReminders } from "./reminder.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createCustomerWebhook, type LookupRecorder } from "./webhook.ts";
 import { tournamentReader } from "./tournamentReader.ts";
@@ -36,6 +37,7 @@ export function createServerWebhook(
       localTariff?: LocalTariff;
       modelEnabled?: () => boolean;
       registrationEnabled?: () => boolean;
+      remindersEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
       foodOrdersEnabled?: () => boolean;
       bundleEnabled?: () => boolean;
@@ -59,6 +61,7 @@ export function createServerWebhook(
       });
     } catch { /* Never resend an accepted Telegram reply on a metrics failure. */ }
   };
+  bindReminders(config.bot,config.clubId,config.remindersEnabled ?? (()=>false),request);
   bindRegistration(
     config.bot,
     config.clubId,
@@ -67,6 +70,7 @@ export function createServerWebhook(
     "register",
     config.now,
     config.ticketEnabled,
+    config.remindersEnabled,
   );
   bindRegistration(
     config.bot,
@@ -76,6 +80,7 @@ export function createServerWebhook(
     "reentry",
     config.now,
     config.ticketEnabled,
+    config.remindersEnabled,
   );
   bindMenu(
     config.bot,

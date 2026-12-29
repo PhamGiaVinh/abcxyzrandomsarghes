@@ -53,6 +53,7 @@ export async function customerService(
   await bot.init();
   if (bot.botInfo.id !== customer) throw Error("wrong customer bot");
   const campaigns = flag("PRIVATE_CAMPAIGNS");
+  const reminders = flag("REMINDERS");
   const app = createCustomerRuntime({
     bot,
     origin,
@@ -64,6 +65,7 @@ export async function customerService(
     modelEnabled,
     lookupMetricsEnabled: flag("LOOKUP_METRICS"),
     ticketEnabled: flag("TICKET"),
+    remindersEnabled: reminders,
     pairEnabled: flag("PAIR"),
     registrationEnabled: flag("REGISTRATION"),
     reentryEnabled: flag("REENTRY"),
@@ -121,8 +123,20 @@ export async function customerService(
           }
         }
       }
+      async function scheduledReminders() {
+        while (enabled() && reminders()) {
+          try {
+            await app.dispatchReminder();
+          } catch {
+            console.error("Reminder worker stopped. Reconcile pending receipts before restart.");
+            return;
+          }
+          if (!signal.aborted) await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+      }
       const workers = [
         replies(),
+        ...(reminders() ? [scheduledReminders()] : []),
         ...(campaigns()
           ? [
             app.runPrivateSchedule(signal).catch(() => {

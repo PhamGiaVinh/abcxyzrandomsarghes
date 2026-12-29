@@ -25,8 +25,9 @@ function run(program, args, input, client = false, childEnv = env) {
 const nativeCron = process.argv[2] === "--pg-cron";
 const staffFoodHttp = process.argv[2] === "--staff-food-http";
 const archivedOff = process.argv[2] === "--archived-off";
-const archivedOwner = process.argv[2] === "--archived-owner-http";
-const clusterOwner = ["--archived-off","--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
+const reminderMode = process.argv[2] === "--archived-reminder";
+const archivedOwner = reminderMode || process.argv[2] === "--archived-owner-http";
+const clusterOwner = ["--archived-off","--archived-reminder","--archived-owner-http","--staff-food-http","--archived-schema","--migration-chain","--pg-cron"].includes(process.argv[2]) ? "postgres" : "vp_fixture";
 const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
@@ -129,9 +130,11 @@ try {
     sql(selected.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
     console.log("PASS archived schema without schedule activations", selected.length);
     if (archivedOwner) {
-      if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
+      if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const reminders = next.pop();
+      if (reminders !== "20270130000025_assistant_reminders.sql") throw Error("Unexpected reminder migration");
       const backlog = next.pop();
       if (backlog !== "20270130000024_assistant_live_backlog.sql") throw Error("Unexpected live backlog migration");
       const unknown = next.pop();
@@ -179,6 +182,19 @@ try {
       sql("\\i supabase/pending-migrations/" + unknown,db);
       const beforeBacklog = queueDefinition();
       sql("\\i supabase/pending-migrations/" + backlog,db);
+      sql("\\i supabase/pending-migrations/" + reminders,db);
+      if (reminderMode) {
+        console.log(sql(String.raw`SET fixture.bot='reminder';
+\i tests/assistant/archived-floor.pg17.sql
+\i tests/assistant/reminder.pg17.sql`,db));
+        const { httpFixture } = await import("./http-fixture.mjs");
+        await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"reminder",archivedOwner});
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + reminders,db);
+        if (sql("SELECT count(*) FROM pg_proc WHERE proname LIKE 'assistant_reminder_%' AND has_function_privilege('service_role',oid,'EXECUTE')",db).trim()!=="0" ||
+            sql("SELECT count(*) FROM public.assistant_reminders WHERE state='accepted'",db).trim()!=="1") throw Error("reminder rollback");
+        console.log("PASS reminder shutdown retained receipt");
+        break archive;
+      }
       const refreshEvidence = sql(String.raw`SET fixture.bot='priced'; SET fixture.check_refresh='yes';
 \i tests/assistant/archived-floor.pg17.sql`,db);
       if (!refreshEvidence.includes("PASS owner refresh after native reentry")) throw Error("Missing seat refresh check");
@@ -194,6 +210,7 @@ try {
       const originalEvidence = ownerEvidence();
       console.log(sql(String.raw`\i tests/assistant/archive-schedule-stop.pg17.sql`,db));
       if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + reminders,db);
       sql("\\i supabase/pending-migrations/ROLLBACK_" + backlog,db);
       if (queueDefinition() !== beforeBacklog) throw Error("Live backlog rollback drift");
       sql("\\i supabase/pending-migrations/ROLLBACK_" + unknown,db);

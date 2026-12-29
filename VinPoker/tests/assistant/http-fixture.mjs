@@ -166,6 +166,16 @@ export async function httpFixture(
         },
         encoding: "utf8",
       });
+    if(topicSwitch==="reminder"){
+      const [club,reference]=sql("SELECT club_id,upper(reference_code) FROM public.tournament_registrations").trim().split("|");
+      const result=runWebhook("reminder",club,reference);
+      if(result.status!==0)throw Error((result.stderr||"reminder runtime").replaceAll(token,"[hidden]").slice(-800));
+      console.log(result.stdout.trim());
+      if(sql("SELECT string_agg(state,',' ORDER BY command) FROM public.assistant_reminders").trim()!=="suppressed,off,accepted" ||
+        sql("SELECT count(*) FROM public.cashier_buyin_movements").trim()!=="0" ||
+        sql("SELECT count(*) FROM public.tournament_registrations").trim()!=="1") throw Error("reminder side effect or history");
+      return;
+    }
     if(topicSwitch){
       for(const phase of topicSwitch==="quality" ? ["offer","decision","staff","staff-owner"] : ["customer","owner"]){
         const run = runWebhook(phase, ...(archivedOwner && phase === "staff-owner" ? ["--partial-effort"] : []));

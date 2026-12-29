@@ -47,7 +47,29 @@ function offline(id: number, start = 101, loseReceipt = false) {
   });
   return { bot, sent };
 }
-if (Deno.args[0] === "owner") {
+if (Deno.args[0] === "reminder") {
+  const {bot,sent}=offline(111);
+  const app=createCustomerRuntime({...config,bot,clubId:Deno.args[1],remindersEnabled:()=>true});
+  const post=async (id:number,op:string)=>{
+    const response=await app.webhook(new Request("http://127.0.0.1:56485",{
+      method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":"offline"},
+      body:JSON.stringify({update_id:id,message:{message_id:id,date:Math.floor(Date.now()/1000),
+        chat:{type:"private",id:81},from:{id:81,is_bot:false,language_code:"vi"},text:op+" "+Deno.args[2]}}),
+    }));
+    if(!response.ok)throw Error("reminder webhook");
+  };
+  await post(21,"/remind30");
+  await post(21,"/remind30");
+  await post(23,"/unremind");
+  await post(22,"/remind30");
+  if(await app.dispatchReminder()!=="empty"||sent.length!==2)throw Error("cancel or delayed command");
+  await post(24,"/remind30");
+  const outcomes=await Promise.all([app.dispatchReminder(),app.dispatchReminder()]);
+  if(!outcomes.includes("empty")||!outcomes.includes("accepted")||await app.dispatchReminder()!=="empty"||
+     Number(sent.length)!==4||sent.some(m=>m.chat!==81)||!sent[3].text.includes("UTC")||
+     sent[3].text.includes(Deno.args[2]))throw Error("reminder receipt");
+  console.log("PASS protected reminder, replay, cancel, re-opt-in and concurrent dispatch");
+} else if (Deno.args[0] === "owner") {
   const { bot, sent } = offline(713);
   const owner = ownerService({
     ...config,

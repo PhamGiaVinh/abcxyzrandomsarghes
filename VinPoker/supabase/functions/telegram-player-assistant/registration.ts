@@ -1,6 +1,7 @@
 import { cashierLookup, ticketText, ticketUnavailable } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
+import { reminderHint } from "./reminder.ts";
 
 const checkLabel = {
   vi: "Kiểm tra đăng ký", en: "Check registration", ja: "登録状況を確認",
@@ -102,6 +103,7 @@ export function bindRegistration(
   mode: "register" | "reentry" = "register",
   now: () => number = Date.now,
   ticketEnabled?: () => boolean,
+  remindersEnabled?: () => boolean,
 ) {
   const reentry = mode === "reentry";
   const pick = reentry ? "vp_repick:" : "vp_pick:",
@@ -332,7 +334,9 @@ export function bindRegistration(
         c[8] + " · " + r.reference + "\n" +
         (ticketEnabled?.() === true
           ? c[9] + "\n/ticket " + r.reference
-          : cashierLookup[locale])
+          : cashierLookup[locale]) +
+        (!reentry && r.status !== "cancelled" && remindersEnabled?.() === true
+          ? "\n" + reminderHint(locale, r.reference) : "")
       : c[7];
     try {
       await ctx.editMessageText(text, {

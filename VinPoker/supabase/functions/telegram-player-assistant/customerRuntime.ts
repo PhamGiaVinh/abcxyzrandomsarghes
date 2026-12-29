@@ -2,6 +2,7 @@ import { createPrivateSender, pollPrivateSchedule } from "./privateSender.ts";
 import { createServerWebhook } from "./serverWebhook.ts";
 import { createReplyWorker } from "./replyWorker.ts";
 import { createClubTransport } from "./clubTransport.ts";
+import { sendReminder } from "./reminder.ts";
 
 type Config = Parameters<typeof createServerWebhook>[0] & {
   origin: string;
@@ -25,6 +26,7 @@ export function createCustomerRuntime(
     modelEnabled: () => enabled() === true && (config.modelEnabled?.() ?? true),
     lookupMetricsEnabled: active(config.lookupMetricsEnabled),
     ticketEnabled: active(config.ticketEnabled),
+    remindersEnabled: active(config.remindersEnabled),
     pairEnabled: active(config.pairEnabled),
     registrationEnabled: active(config.registrationEnabled),
     reentryEnabled: active(config.reentryEnabled),
@@ -73,6 +75,7 @@ export function createCustomerRuntime(
         running = false;
       }
     },
+    dispatchReminder: () => sendReminder(config.bot, config.clubId, active(config.remindersEnabled), request),
     async dispatchStaffOne() {
       if (enabled() !== true) return "disabled";
       return await worker.dispatchStaffOne();
