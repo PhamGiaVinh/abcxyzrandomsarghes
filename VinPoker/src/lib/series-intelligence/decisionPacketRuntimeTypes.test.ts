@@ -17,6 +17,19 @@ const response = () => ({
 });
 
 describe("D2B runtime response parser", () => {
+  it("accepts a real draft without a content hash or freeze time", () => {
+    const draft = response();
+    draft.decisionPackets[0] = { ...draft.decisionPackets[0], packetState: "draft", contentHash: null, frozenAt: null };
+    expect(parseDecisionEventStateResponse(draft)).toMatchObject({ ok: true });
+  });
+  it("refuses frozen packets without proof and drafts that claim frozen proof", () => {
+    for (const patch of [{ contentHash: null }, { contentHash: "bad" }, { frozenAt: null }]) {
+      const invalid = response(); Object.assign(invalid.decisionPackets[0], patch);
+      expect(parseDecisionEventStateResponse(invalid)).toEqual({ ok: false, error: "malformed_response" });
+    }
+    const invalidDraft = response(); invalidDraft.decisionPackets[0].packetState = "draft";
+    expect(parseDecisionEventStateResponse(invalidDraft)).toEqual({ ok: false, error: "malformed_response" });
+  });
   it("accepts the exact versioned safe event-state response", () => {
     expect(parseDecisionEventStateResponse(response())).toMatchObject({ ok: true, value: { version: "series-decision-event-state-v1", actualTruth: { state: "current" } } });
   });
