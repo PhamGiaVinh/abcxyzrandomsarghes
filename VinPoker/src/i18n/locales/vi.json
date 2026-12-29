@@ -1,16 +1,4 @@
 {
-  "bookingRetry": {
-    "wait": "Chưa xác nhận được tin đã gửi.",
-    "check": "Kiểm tra lại",
-    "missing": "Chưa tìm thấy tin. Nhập lại đúng nội dung để gửi lại cùng mã.",
-    "imageMissing": "Chưa tìm thấy tin ảnh. Bạn có thể gửi lại mà không cần tải ảnh lên lần nữa.",
-    "image": "Gửi lại ảnh",
-    "discard": "Bỏ chờ",
-    "confirm": "Bỏ theo dõi tin này? Nếu máy chủ nhận trễ, gửi tin mới có thể gây trùng.",
-    "failed": "Chưa kiểm tra được tin. Vui lòng thử lại.",
-    "mismatch": "Nội dung khác tin đang chờ. Hãy nhập lại đúng nội dung.",
-    "storage": "Không đọc được dữ liệu gửi lại. Hãy kiểm tra bộ nhớ trình duyệt."
-  },
   "ownerDigest": {
     "dateLabel": "Ngày báo cáo",
     "latest": "Mới nhất",
@@ -1859,6 +1847,18 @@
   "update": {
     "applying": "Đang cập nhật phiên bản mới...",
     "pleaseWait": "Vui lòng chờ trong giây lát"
+  },
+  "bookingRetry": {
+    "wait": "Chưa xác nhận được tin đã gửi.",
+    "check": "Kiểm tra lại",
+    "missing": "Chưa tìm thấy tin. Nhập lại đúng nội dung để gửi lại cùng mã.",
+    "imageMissing": "Chưa tìm thấy tin ảnh. Bạn có thể gửi lại mà không cần tải ảnh lên lần nữa.",
+    "image": "Gửi lại ảnh",
+    "discard": "Bỏ chờ",
+    "confirm": "Bỏ theo dõi tin này? Nếu máy chủ nhận trễ, gửi tin mới có thể gây trùng.",
+    "failed": "Chưa kiểm tra được tin. Vui lòng thử lại.",
+    "mismatch": "Nội dung khác tin đang chờ. Hãy nhập lại đúng nội dung.",
+    "storage": "Không đọc được dữ liệu gửi lại. Hãy kiểm tra bộ nhớ trình duyệt."
   },
   "chatReply": {
     "reply": "Trả lời",

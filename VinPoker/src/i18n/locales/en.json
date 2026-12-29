@@ -1,16 +1,4 @@
 {
-  "bookingRetry": {
-    "wait": "Delivery unconfirmed.",
-    "check": "Check delivery",
-    "missing": "Message not found. Enter the same text to retry with the original ID.",
-    "imageMissing": "Image message not found. Retry without uploading again.",
-    "image": "Retry image",
-    "discard": "Stop tracking",
-    "confirm": "Stop tracking? Sending a new message could create a duplicate if delivery is delayed.",
-    "failed": "Could not verify delivery. Try again.",
-    "mismatch": "Enter the same text as the pending message.",
-    "storage": "Cannot read pending messages. Check browser storage."
-  },
   "ownerDigest": {
     "dateLabel": "Report date",
     "latest": "Latest",
@@ -1859,6 +1847,18 @@
   "update": {
     "applying": "Updating to the latest version...",
     "pleaseWait": "Please wait a moment"
+  },
+  "bookingRetry": {
+    "wait": "Delivery unconfirmed.",
+    "check": "Check delivery",
+    "missing": "Message not found. Enter the same text to retry with the original ID.",
+    "imageMissing": "Image message not found. Retry without uploading again.",
+    "image": "Retry image",
+    "discard": "Stop tracking",
+    "confirm": "Stop tracking? Sending a new message could create a duplicate if delivery is delayed.",
+    "failed": "Could not verify delivery. Try again.",
+    "mismatch": "Enter the same text as the pending message.",
+    "storage": "Cannot read pending messages. Check browser storage."
   },
   "chatReply": {
     "reply": "Reply",
