@@ -1,5 +1,5 @@
 import {useInboxReadLane} from "@/hooks/useInboxReadLane";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
 import {Button} from '@/components/ui/button';
@@ -20,9 +20,16 @@ type Origin={room:string;seq:number};
 type Command='work_task_v1'|'club_task_create_v1'|'club_task_act_v1'|'club_task_lead_v1';
 type Run=(name:Command,args:Record<string,unknown>)=>Promise<boolean>;
 async function rpc(name:Command|'club_task_board_v1'|'club_task_clubs_v1',args:Record<string,unknown>={}){
-  const result=await (supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>Promise<{data:unknown,error:unknown}>}).rpc(name,args);
-  if(result.error)throw result.error;
-  return result.data;
+  const client=supabase as unknown as {rpc:(n:string,a:Record<string,unknown>)=>PromiseLike<{data:unknown,error:unknown}>};
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    const result=await Promise.race([
+      client.rpc(name,args),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('task_timeout')),12000)}),
+    ]);
+    if(result.error)throw result.error;
+    return result.data;
+  }finally{clearTimeout(timer)}
 }
 const field='min-w-0 max-w-full rounded-lg bg-background p-2 border text-base';
 function useLabels(){
@@ -66,7 +73,13 @@ export function ClubTasks({list,chat}:{list:z.infer<typeof clubs>;chat?:(club:st
   </section>;
 }
 
-export function TaskWorkspace({club,booking,origin}:{club:string;booking?:string;origin?:Origin}){
+type WorkspaceProps={club:string;booking?:string;origin?:Origin};
+export function TaskWorkspace(props:WorkspaceProps){
+  const scope=JSON.stringify([props.club,props.booking,props.origin?.room,props.origin?.seq]);
+  return <ScopedTasks key={scope} {...props}/>;
+}
+
+function ScopedTasks({club,booking,origin}:WorkspaceProps){
   const label=useLabels();
   const [data,setData]=useState<Board>();
   const [error,setError]=useState(false);
@@ -111,7 +124,7 @@ export function TaskWorkspace({club,booking,origin}:{club:string;booking?:string
       pending.current.delete(key);setStatus('saved');return true;
     }catch{setStatus('changed');return false}
     finally{
-      if(live.current&&!document.hidden)await read();
+      if(live.current&&!document.hidden&&navigator.onLine)await read();
       locked.current=false;setBusy(false);
     }
   };
@@ -131,22 +144,40 @@ export function TaskWorkspace({club,booking,origin}:{club:string;booking?:string
 type Controls={people:Board['people'];run:Run};
 function CreateTask({people,run,booking,origin}:Controls&{booking?:string;origin?:Origin}){
   const label=useLabels();
+  const [selected,select]=useState<Board['people'][number]>();
+  const [reviewed,setReviewed]=useState(false);
+  const recipient=selected&&people.find(p=>p.id===selected.id&&p.user===selected.user&&p.dept===selected.dept);
+  useLayoutEffect(()=>{
+    if(selected&&!recipient){
+      select(undefined);
+      setReviewed(false);
+    }
+  },[recipient,selected]);
   return <details className="rounded-xl border p-3"><summary className="cursor-pointer font-medium">{label('create')}</summary>
-    <form className="mt-3 grid min-w-0 gap-2" onSubmit={async e=>{
+    <form className="mt-3 grid min-w-0 gap-2" onChange={e=>{
+      if((e.target as HTMLInputElement).name!=='review')setReviewed(false);
+    }} onSubmit={async e=>{
       e.preventDefault();
       const form=e.currentTarget,fields=new FormData(form);
+      if(!recipient||fields.get('member')!==recipient.id||(booking&&!reviewed))return;
       const due=String(fields.get('due'));
       if(await run(origin?'work_task_v1':'club_task_create_v1',{p_member:fields.get('member'),p_description:String(fields.get('description')).trim(),
-        p_priority:fields.get('priority'),...(origin?{p_key:origin.room,p_seq:origin.seq}:{p_booking:booking??null}),p_due:due?new Date(due).toISOString():null}))form.reset();
+        p_priority:fields.get('priority'),...(origin?{p_key:origin.room,p_seq:origin.seq}:{p_booking:booking??null}),p_due:due?new Date(due).toISOString():null})){
+        form.reset();
+        select(undefined);
+        setReviewed(false);
+      }
     }}>
-      <select name="member" required className={field} aria-label={label('recipient')} defaultValue="">
+      <select name="member" required className={field} aria-label={label('recipient')} value={recipient?.id??''}
+        onChange={e=>select(people.find(p=>p.id===e.target.value))}>
         <option value="">{label('recipient')}</option>
         {people.map(p=><option key={p.id} value={p.id}>{p.name} · {label(p.dept)}</option>)}
       </select>
       <textarea name="description" className={field} required maxLength={1000} placeholder={label('description')} aria-label={label('description')}/>
       <label className="grid gap-1 text-sm">{label('due')}<input type="datetime-local" name="due" className={field}/></label>
       <select name="priority" className={field} aria-label={label('priority')}>{['normal','high','urgent'].map(p=><option key={p} value={p}>{label(p)}</option>)}</select>
-      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" required/>{label('review')}</label>}
+      {booking&&<label className="flex items-start gap-2 text-sm"><input type="checkbox" name="review" className="mt-1" checked={reviewed&&!!recipient} disabled={!recipient}
+        onChange={e=>setReviewed(e.target.checked)} required/>{label('review')}</label>}
       <Button type="submit">{label('assign')}</Button>
     </form>
   </details>;
