@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useScheduleDate } from "../DealerSchedule";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, CalendarX2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -16,7 +16,7 @@ export function DailyScheduleScreen() {
   const { dealer, isDealer, loading } = useDealerLink();
   const today = localTodayDate();
   const tomorrow = addDays(today, 1);
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useScheduleDate();
   const { data: shift, isLoading, isError, isFetching, refetch } = useTodayShift(dealer?.dealerId, date);
 
   if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;

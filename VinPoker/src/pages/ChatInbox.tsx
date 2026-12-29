@@ -1,3 +1,4 @@
+import { WorkChat } from '@/components/groups/WorkChat';
 import { ClubTasks } from '@/components/groups/ClubTasks';
 import { BookingSupport } from '@/components/groups/BookingSupport';
 import { FEATURES } from '@/lib/featureFlags';
@@ -194,7 +195,7 @@ const ScopedChatInbox = () => {
         </div>
       )}
 
-      {FEATURES.clubTasks && <ClubTasks/>}
+      {FEATURES.clubTasks && <ClubTasks chat={FEATURES.workChat?club=><WorkChat club={club} actor={user.id}/>:undefined}/>}
       <Tabs defaultValue="dm" className="w-full">
         <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="dm"><MessageCircle className="w-3.5 h-3.5 mr-1.5" />{t("chatInbox.tabDM")}</TabsTrigger>

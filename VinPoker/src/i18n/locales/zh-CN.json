@@ -1,4 +1,11 @@
 {
+  "workChat": {
+    "title": "消息",
+    "notice": "俱乐部公告",
+    "empty": "暂无消息",
+    "write": "输入消息",
+    "send": "发送"
+  },
   "clubTasks": {
     "title": "俱乐部任务",
     "failed": "无法加载任务",
@@ -120,11 +127,12 @@
     "noClubs": "Bạn chưa được phân công câu lạc bộ F&B nào.",
     "selectClub": "Chọn câu lạc bộ"
   },
+  "staffNav": {"home":"首页","attendance":"考勤","salary":"工资","account":"账户"},
   "dealer": {
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
-    "nav": { "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
+    "nav": {"home":"首页","day":"日程","week":"周程","careers":"招聘","account":"账户","schedule":"排班","salary":"工资"},
     "home": {
       "todayShift": "TODAY'S SHIFT",
       "greeting": "Hi {{name}}",
