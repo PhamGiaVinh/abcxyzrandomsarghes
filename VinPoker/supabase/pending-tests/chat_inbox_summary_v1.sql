@@ -35,7 +35,7 @@ INSERT INTO chat_group_messages VALUES (u(20),u(1),'2025-07-01',u(3),'quiet grou
 INSERT INTO booking_chats VALUES (u(30),u(1),null,'2026-01-01','open',null),(u(31),u(1),null,null,'open',now()),
  (u(32),u(1),null,null,'closed',null),(u(33),u(4),null,null,'open',null);
 INSERT INTO chat_messages SELECT id,u(1),'2025-12-01',u(2),'image','private media path' FROM booking_chats;
-\ir ../pending-migrations/20270129004838_chat_inbox_summary_v1.sql
+\ir ../pending-migrations/20270129004841_chat_inbox_summary_v1.sql
 SET ROLE authenticated;
 SELECT set_config('test.actor',u(1)::text,false);
 DO $$ DECLARE x jsonb:=chat_inbox_summary_v1(true); y jsonb:=chat_inbox_summary_v1(false); BEGIN
@@ -60,5 +60,5 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'club read marker'; END IF;
 END $$;
 RESET ROLE;
-\ir ../pending-migrations/ROLLBACK_20270129004838_chat_inbox_summary_v1.sql
+\ir ../pending-migrations/ROLLBACK_20270129004841_chat_inbox_summary_v1.sql
 DO $$ BEGIN IF to_regprocedure('public.chat_inbox_summary_v1(boolean)') IS NOT NULL THEN RAISE EXCEPTION 'rollback'; END IF; END $$;
