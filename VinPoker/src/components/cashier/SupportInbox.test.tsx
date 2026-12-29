@@ -10,6 +10,7 @@ const ticket = {
   locale: "vi",
   state: "waiting",
   mine: false,
+  actionRevision: "0",
   sources: [],
 };
 const ok = (data: unknown) => ({ data, error: null });
@@ -22,7 +23,7 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
     if (name === "assistant_inbox") {
       return ok(
         args.p_club === "a"
-          ? [{ ...ticket, mine, categoryRevision: mine ? "33:0" : null, state: mine ? "assigned" : "waiting" }]
+          ? [{ ...ticket, mine, actionRevision: mine ? "33" : "0", categoryRevision: mine ? "33:0" : null, state: mine ? "assigned" : "waiting" }]
           : [],
       );
     }
@@ -60,6 +61,9 @@ it("only loads text after taking a ticket, reuses request on retry and clears wh
   );
   fireEvent.click(await screen.findByRole("button", { name: "Nhận phiếu" }));
   await screen.findByText("Lịch giải?");
+  expect(rpc).toHaveBeenCalledWith("assistant_case_action", {
+    p_club:"a", p_case:ticket.id, p_action:"take", p_expected:"0",
+  });
   fireEvent.click(screen.getByText("Xem hồ sơ hỗ trợ"));
   await screen.findByText("12");
   for(const label of ["Tiếng Nhật","01/10/2026","32","7","39","Chưa đồng ý"]) expect(screen.getByText(label)).toBeTruthy();
@@ -279,4 +283,24 @@ it("shows a handoff warning and never resubmits across a changed assignment", as
   expect(rpc.mock.calls.filter(([n]) => n === "assistant_staff_send")).toEqual([
     ["assistant_staff_send",expect.objectContaining({p_assignment:"71",p_text:"Old draft"})],
   ]);
+});
+
+it("dismisses a pending return when another staff member takes over", async () => {
+  let actionRevision = "91";
+  rpc.mockImplementation(async () => ok([{...ticket,state:"assigned",actionRevision}]));
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  fireEvent.click(await screen.findByText("Trả về hàng chờ"));
+  expect(screen.getByText("Xác nhận")).toBeVisible();
+  actionRevision = "93";
+  fireEvent.click(screen.getByText("Làm mới"));
+  await waitFor(() => expect(screen.queryByText("Xác nhận")).toBeNull());
+  expect(rpc.mock.calls.every(([n]) => n === "assistant_inbox")).toBe(true);
+});
+
+it("blocks actions until the inbox has supplied an action revision", async () => {
+  rpc.mockResolvedValue(ok([{...ticket,actionRevision:undefined}]));
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  expect(await screen.findByText("Nhận phiếu")).toBeDisabled();
 });

@@ -14,6 +14,7 @@ const ticketSchema = z.object({
   locale: z.string(),
   state: z.enum(["waiting", "assigned"]),
   mine: z.boolean(),
+  actionRevision: z.string().regex(/^(0|[1-9]\d*)$/).optional(),
   category: z.enum(["support","complaint"]).nullable().optional(),
   categoryRevision: z.string().regex(/^[1-9]\d*:\d+$/).nullable().optional(),
 });
@@ -98,15 +99,24 @@ function Queue({ club }: { club: string }) {
   const [classifying,setClassifying] = useState(false);
   const [categoryWarning,warn] = useState("");
   const busy = updating || classifying;
-  const [confirm, setConfirm] = useState<"return" | "close" | null>(null);
+  const [confirmation, setConfirm] = useState<{
+    action: "return" | "close";
+    ticket: string;
+    revision: string;
+  } | null>(null);
   const seq = useRef(0);
   const acting = useRef(false);
   const ticket = tickets?.find((t) => t.id === selected);
   const assignment = ticket?.categoryRevision?.split(":")[0];
+  const confirm = confirmation && confirmation.ticket === ticket?.id &&
+    confirmation.revision === ticket?.actionRevision ? confirmation.action : null;
+  function review(action: "return" | "close") {
+    if (ticket?.actionRevision) setConfirm({ action, ticket: ticket.id, revision: ticket.actionRevision });
+  }
   useEffect(() => {
     setConfirm(null);
     warn("");
-  }, [selected, assignment]);
+  }, [selected, assignment, ticket?.actionRevision]);
   const refresh = useCallback(async () => {
     if (away.current || document.hidden) return;
     const version = ++seq.current;
@@ -185,7 +195,7 @@ function Queue({ club }: { club: string }) {
     }
   }
   async function act(action: "take" | "return" | "close") {
-    if (acting.current || !ticket) return;
+    if (acting.current || !ticket?.actionRevision) return;
     warn("");
     acting.current = true;
     setBusy(true);
@@ -195,6 +205,7 @@ function Queue({ club }: { club: string }) {
         p_club: club,
         p_case: ticket.id,
         p_action: action,
+        p_expected: ticket.actionRevision,
       });
       setMessages(null);
       if (action !== "take") setSelected("");
@@ -302,7 +313,7 @@ function Queue({ club }: { club: string }) {
                   {ticket.state === "waiting"
                     ? (
                       <Button
-                        disabled={busy}
+                        disabled={busy || !ticket.actionRevision}
                         onClick={() => void act("take")}
                       >
                         Nhận phiếu
@@ -312,16 +323,16 @@ function Queue({ club }: { club: string }) {
                       <div className="flex flex-wrap gap-2">
                         <Button
                           variant="outline"
-                          disabled={busy}
-                          onClick={() => setConfirm("return")}
+                          disabled={busy || !ticket.actionRevision}
+                          onClick={() => review("return")}
                         >
                           Trả về hàng chờ
                         </Button>
                         {ticket.mine && (
                           <Button
-                            disabled={busy}
+                            disabled={busy || !ticket.actionRevision}
                             variant="secondary"
-                            onClick={() => setConfirm("close")}
+                            onClick={() => review("close")}
                           >
                             Đóng phiếu
                           </Button>
@@ -329,6 +340,7 @@ function Queue({ club }: { club: string }) {
                       </div>
                     )}
                 </div>
+                {!ticket.actionRevision && <p role="status">Hãy làm mới để kiểm tra phiên bản phiếu trước khi thao tác.</p>}
                 {confirm && (
                   <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
                     <p>

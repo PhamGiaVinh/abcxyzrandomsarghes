@@ -679,24 +679,58 @@ export async function httpFixture(
       "SELECT id FROM public.assistant_support_cases WHERE decision_key='221:6';",
     ).trim();
     if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("missing case");
-    const owner =
-      "SET ROLE authenticated; SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001'; ";
-    const scope = "'92000000-0000-4000-8000-000000000002','" + ticket + "'";
-    const inbox = JSON.parse(sql(owner +
-      "SELECT public.assistant_inbox('92000000-0000-4000-8000-000000000002');"));
-    if (inbox.length !== 1 || inbox[0].id !== ticket || inbox[0].state !== "waiting" ||
-      inbox[0].sources.length !== 1 || inbox[0].sources[0].id !== "start" ||
-      inbox[0].sources[0].version !== 1) throw Error("mixed request inbox evidence");
-    sql(owner + "SELECT public.assistant_case_action(" + scope + ",'take');");
+    const club = { p_club:"92000000-0000-4000-8000-000000000002" };
+    const scope = { ...club, p_case:ticket };
+    const rpc = async (name, args, expected = 200) => {
+      const response = await fetch("http://127.0.0.1:56484/rpc/assistant_" + name, {
+        method:"POST", redirect:"error", signal:AbortSignal.timeout(5000),
+        headers:{"Content-Type":"application/json",Authorization:"Bearer " + player},
+        body:JSON.stringify(args),
+      });
+      const body = await response.text();
+      if (response.status !== expected) throw Error(name + " HTTP " + response.status);
+      return body && JSON.parse(body);
+    };
+    const readTicket = async () => {
+      const list = await rpc("inbox",club);
+      if (list.length !== 1 || list[0].id !== ticket) throw Error("inbox identity");
+      return list[0];
+    };
+    const act = (p_action,p_expected,status=204) => rpc("case_action",{...scope,p_action,p_expected},status);
+    const initial = await readTicket();
+    if (initial.state !== "waiting" || initial.actionRevision !== "0" ||
+      initial.sources.length !== 1 || initial.sources[0].id !== "start" ||
+      initial.sources[0].version !== 1) throw Error("mixed request inbox evidence");
+    await act("take",initial.actionRevision);
+    const first = await readTicket();
+    if (!first.mine || first.categoryRevision !== first.actionRevision+":0") throw Error("assignment evidence");
+    await act("return",first.actionRevision);
+    const returned = await readTicket();
+    if (returned.state !== "waiting" || returned.categoryRevision !== undefined) throw Error("returned");
+    for (const [action,rev] of [["take","0"],["close",null]]) {
+      if ((await act(action,rev,400)).code !== "P0001") throw Error("stale "+action);
+    }
+    await act("take",returned.actionRevision);
+    const second = await readTicket();
+    if (!second.mine || second.actionRevision === first.actionRevision) throw Error("retake");
+    for (const action of ["return","close"]) {
+      if ((await act(action,first.actionRevision,400)).code !== "P0001") throw Error("stale "+action);
+    }
+    const send = p_assignment => rpc("staff_send",{
+      ...scope,p_assignment,p_request:"b0000000-0000-4000-8000-000000000001",p_text:"Support <TEST>",
+    });
+    if (await send(first.actionRevision) !== "stale" ||
+      sql("SELECT count(*) FROM public.assistant_staff_outbox;").trim() !== "0" ||
+      sql("SELECT string_agg(action,',' ORDER BY id) FROM public.assistant_case_events;").trim() !== "take,return,take")
+      throw Error("stale handoff changed history");
+    console.log("PASS HTTP assignment revisions, stale take, return, close and reply after same actor re-takes");
     const assigned = runWebhook("--assigned");
     if (assigned.status !== 0) {
       throw Error(
         (assigned.stderr || "assignment failed").replaceAll(token, "[hidden]"),
       );
     }
-    const messages = JSON.parse(
-      sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
-    );
+    const messages = await rpc("case_messages",scope);
     if (
       messages.length !== 3 || messages[2].text !== "Sửa nội quy CLB" || messages[0].text !== "Start?" || messages[1].text !== "Tôi ngồi bàn nào?" ||
       sql("SELECT count(*) FROM public.assistant_replies;").trim() !== "10"
@@ -704,24 +738,20 @@ export async function httpFixture(
     console.log(
       "PASS mixed FAQ handoff, assigned staff received policy, schedule and seat questions once each without bot interruption",
     );
-    const send = owner + "SELECT public.assistant_staff_send(" + scope +
-      ",'b0000000-0000-4000-8000-000000000001','Support <TEST>');";
-    if (sql(send).trim() !== "queued" || sql(send).trim() !== "queued") {
-      throw Error("staff enqueue");
-    }
+    // Discard the first response. Reuse the request ID on the next call.
+    await send(second.actionRevision);
+    if (await send(second.actionRevision) !== "queued") throw Error("staff enqueue");
     const staff = runWebhook("--staff");
     if (staff.status !== 0) {
       throw Error(
         (staff.stderr || "staff dispatch failed").replaceAll(token, "[hidden]"),
       );
     }
-    const thread = JSON.parse(
-      sql(owner + "SELECT public.assistant_case_messages(" + scope + ");"),
-    );
+    const thread = await rpc("case_messages",scope);
     if (
       thread.length !== 4 || thread[3].direction !== "staff" ||
       thread[3].state !== "accepted" || thread[3].text !== "Support <TEST>" ||
-      sql(send).trim() !== "accepted"
+      await send(second.actionRevision) !== "accepted"
     ) throw Error("staff receipt mismatch");
     console.log(
       "PASS one staff reply, overlapping dispatch, receipt and post-send replay",

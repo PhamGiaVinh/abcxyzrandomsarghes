@@ -119,3 +119,6 @@ CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
 $$;
 \i supabase/pending-migrations/20270129000075_assistant_feedback_invitation.sql
+\i supabase/pending-migrations/20270129000145_assistant_case_categories.sql
+\i supabase/pending-migrations/20270129000147_assistant_staff_assignment.sql
+\i supabase/pending-migrations/20270129000148_assistant_handoff_revision.sql

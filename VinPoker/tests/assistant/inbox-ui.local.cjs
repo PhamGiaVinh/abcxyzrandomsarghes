@@ -6,7 +6,7 @@ const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-inbox-"));
 const mock = `
 export const useAuth=()=>({user:{id:'test-agent'},loading:false,isAdmin:false,rolesLoading:false});
 const clubs=[{id:"a",name:"CLB TEST A"},{id:"b",name:"CLB TEST B"}];
-const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,sources:[],category:null,categoryRevision:"12:0"};
+const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,actionRevision:"0",sources:[],category:null,categoryRevision:"12:0"};
 let shared=true,activity=false;
 const messages=innerWidth===390?[]:[{direction:"customer",text:"Chào bạn, mình muốn kiểm tra lịch xe đón sân bay chiều nay.",state:"received",at:ticket.openedAt}];
 const query={select(){return this},in(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){ok({data:clubs,error:null})}};
@@ -29,6 +29,8 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
   return ok(true);
  }
  if(name==="assistant_case_action"){
+ if(args.p_expected!==ticket.actionRevision)throw Error("stale");
+ ticket.actionRevision=args.p_action==="take"?"12":"13";
  ticket.mine=args.p_action==="take";ticket.state=ticket.mine?"assigned":args.p_action==="close"?"closed":"waiting";return ok(null)}
  if(name==="assistant_case_messages")return ok([...messages]);
  if(name==="assistant_staff_send"){

@@ -72,7 +72,7 @@ export async function archivedBookingRace({sql,env,password,port}) {
   const staff=`SET request.jwt.claim.sub='${owner}'; SET ROLE authenticated; `;
   const request=sql("SELECT gen_random_uuid()");
 
-  sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','take')`);
+  sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','take','0')`);
   const assignment=sql(`SELECT id FROM public.assistant_case_events WHERE case_id='${ticket}' ORDER BY id DESC LIMIT 1`);
   const send=staff+`SELECT public.assistant_staff_send('${club}','${ticket}','${request}','TEST ride support','${assignment}')`;
   sql(send);
@@ -83,7 +83,7 @@ export async function archivedBookingRace({sql,env,password,port}) {
   assert.equal(String(job.chatId),"82");
   assert.equal(job.text,"TEST ride support");
   sql(service+`SELECT public.assistant_finish_staff_reply('${club}','${request}','${job.attempt}',916)`);
-  sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','close')`);
+  sql(staff+`SELECT public.assistant_case_action('${club}','${ticket}','close','${assignment}')`);
   assert.equal(sql(help),"true");
   assert.equal(sql(claim),"");
   assert.equal(sql("SELECT count(*),min(state::text) FROM public.assistant_support_cases"),"1|closed");

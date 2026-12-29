@@ -2245,3 +2245,29 @@ Evidence under D:/wt/vp-ai-deno-cache.
   production changes or additional acceptance IDs.
 - Four stopped local PostgreSQL data directories compressed in place.
   SHA-256 indexes match in vp-ntfs-d76b2358f86e4652b98af62e10a20b15.
+
+### VP-AI-02 | Revision-bound handoff | parent 75f01509d
+Revision introducing 148. Lookup VP-AI-02 had zero live references. Changed
+the action signature again after identifying stale close/return after a
+new assignment. Ship 145, 147 and 148 with the matching inbox. Legacy
+three-argument callers must refresh. Rollback per migration header.
+Evidence below in D:/wt/vp-ai-deno-cache.
+- Three inbox tests initially failed. Final SupportInbox 16/16 and scoped
+  tsc passed. Chromium mock vp-inbox-NpSyFe passed at 390/820/1440, including
+  revision checks on take and close. Vitest also covered a supervisor
+  returning another agent's ticket while the assignment changes.
+- PG17/PostgREST --http vp-ai-00-AsHKDb. Synthetic authenticated owner,
+  read inbox and take, return, stale take and missing revision rejected,
+  same actor re-take, stale return/close/send rejected, three events and
+  empty outbox. Three inbound questions, no bot interference. Discard first
+  response, replay same request, concurrent dispatch, one accepted receipt
+  and post-send replay. Intercepted Telegram, no actual network failure.
+- --archived-schema vp-ai-00-pgHa81 passed 143 selected scripts through
+  148 with existing exclusions. Updated archived booking handoff and close,
+  preserved native operations while locking 59 assistant tables. No real
+  messages, production, device UAT or new acceptance IDs.
+- Stopped PG fixtures etdBkS, AsHKDb and pgHa81 compressed in place,
+  SHA-256 indexes identical before/after respectively under
+  vp-ntfs-8e352ad65be24f399c7c8489a3a50b02,
+  vp-ntfs-c36c68606b284e4db98999c9d1f5f317 and
+  vp-ntfs-b2545f5cbcb648f7b0fffe7e172fb019.
