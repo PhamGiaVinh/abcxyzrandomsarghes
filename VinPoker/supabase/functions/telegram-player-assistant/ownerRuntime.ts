@@ -178,7 +178,7 @@ export function createOwnerRuntime(
         "Đăng ký giải",
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
         (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
-        seatLine(job.seatCheck, paid, botOrders, job.orders),
+        seatLine(job.seatCheck, paid, botOrders, job.orders, job.botSeats),
         checkinLine(job.entryCheckins),
         flightReviewLine(job.flightReview),
         "",
@@ -586,6 +586,7 @@ export function seatLine(
   paid: number,
   bot: number,
   orders: number,
+  botSeats?: Record<string, number>,
 ) {
   const missing = "Ghế của nhóm thu đủ · Chưa có dữ liệu";
   if (!row) return missing;
@@ -598,6 +599,21 @@ export function seatLine(
     // Bot registrations outside the paid cohort must fit in the unpaid remainder.
     botPaid > Math.min(bot, paid) || bot - botPaid > orders - paid
   ) return missing;
+  let subset = "";
+  if (bot > 0) {
+    subset = "\nLượt do bot tạo, thu đủ trước 06:00, chưa trừ hoàn tiền: " +
+      botPaid + "/" + bot + " lượt (" + percentage(botPaid, bot) + ")";
+    if (botPaid > 0) {
+      const keys = ["seated", "waiting", "review", "refunded", "closed"];
+      if (botSeats && keys.every(k => Number.isSafeInteger(botSeats[k]) &&
+        botSeats[k] >= 0 && botSeats[k] <= row[k]) &&
+        keys.reduce((sum, k) => sum + botSeats[k], 0) === botPaid) {
+        subset += "\nGhế khi lập báo cáo · " + botPaid + " lượt qua bot thu đủ · Có ghế " +
+          botSeats.seated + " · Chờ ghế " + botSeats.waiting + " · Cần kiểm tra " +
+          botSeats.review + " · Đã hoàn " + botSeats.refunded + " · Đã đóng/hủy " + botSeats.closed;
+      } else subset += "\nGhế qua bot · Chưa đủ dữ liệu";
+    }
+  }
   return "Trong đó qua bot: " + botPaid +
     "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
     " · Chờ ghế " +
@@ -610,7 +626,7 @@ export function seatLine(
         row.historyVerified >= 0 && row.historyVerified <= paid
       ? "\nCó chứng từ từng xếp ghế: " + row.historyVerified + "/" + paid +
         " lượt thu đủ · Không cộng với ghế hiện tại"
-      : "");
+      : "") + subset;
 }
 
 export function bookingSupportLine(

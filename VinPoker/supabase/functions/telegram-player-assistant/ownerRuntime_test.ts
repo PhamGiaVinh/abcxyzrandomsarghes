@@ -963,3 +963,34 @@ Deno.test("effort rejects inconsistent measured and incomplete cohorts without d
       !sends[0].includes("Bot đặt phòng: 1 đơn")) throw Error("inconsistent cohort");
   }
 });
+
+Deno.test("bot seat breakdown uses bot orders for collection and the paid bot subset for seats", async () => {
+  const seatCheck = { seated: 3, waiting: 2, review: 1, closed: 1, refunded: 1, botPaid: 6 };
+  const good = { seated: 2, waiting: 1, review: 1, closed: 1, refunded: 1 };
+  for (const botSeats of [good, undefined, { ...good, waiting: 0 }, { ...good, closed: 2, seated: 1 },
+    { ...good, seated: 1.5, waiting: 1.5 }, { ...good, review: -1, seated: 4 }]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      orders: 12, paidOrders: 8, botOrders: 9, players: 4, seatCheck, botSeats,
+    });
+    enable();
+    await runtime.dispatch();
+    const text = sends[0];
+    if (!text.includes("trong 8 lượt thu đủ · Có ghế 3") ||
+      !text.includes("Lượt do bot tạo, thu đủ trước 06:00, chưa trừ hoàn tiền: 6/9 lượt (66,7%)") ||
+      text.includes("Ghế khi lập báo cáo · 6 lượt qua bot thu đủ · Có ghế 2 · Chờ ghế 1 · Cần kiểm tra 1 · Đã hoàn 1 · Đã đóng/hủy 1") !== (botSeats === good) ||
+      text.includes("Ghế qua bot · Chưa đủ dữ liệu") !== (botSeats !== good)) throw Error("wrong bot seat cohort");
+  }
+});
+
+Deno.test("no bot orders differs from bot orders with no paid registrations", async () => {
+  for (const botOrders of [0, 2]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      orders: 3, paidOrders: 1, botOrders,
+      seatCheck: { seated: 1, waiting: 0, review: 0, closed: 0, refunded: 0, botPaid: 0 },
+    });
+    enable();
+    await runtime.dispatch();
+    if (sends[0].includes("Lượt do bot tạo, thu đủ trước 06:00, chưa trừ hoàn tiền: 0/2 lượt (0%)") !== (botOrders === 2) ||
+      sends[0].includes("0/0 lượt") || sends[0].includes("Ghế qua bot ·")) throw Error("empty bot denominator");
+  }
+});

@@ -117,12 +117,25 @@ try {
       if (!process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 11 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 12 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
+      const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
+      const seats = next.pop();
+      if (seats !== "20270130000012_assistant_bot_seat_counts.sql") throw Error("Unexpected seat migration");
       sql(next.map(name => "\\i supabase/pending-migrations/" + name).join("\n"),db);
+      const beforeSeats = claimDefinition();
+      sql("\\i supabase/pending-migrations/" + seats,db);
       console.log(sql(String.raw`\i tests/assistant/archived-owner.pg17.sql`,db));
       const { httpFixture } = await import("./http-fixture.mjs");
       await httpFixture({root,password,port,sql:q=>sql(q,db),topicSwitch:"quality",archivedOwner});
+      const ownerEvidence = () => ["owner_support_days","owner_deliveries","delivery_effort"].map(table =>
+        sql("SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_" + table + " t",db));
+      const originalEvidence = ownerEvidence();
+      if (originalEvidence.some(row => !row.trim())) throw Error("Missing owner evidence");
+      sql("\\i supabase/pending-migrations/ROLLBACK_" + seats,db);
+      if (claimDefinition() !== beforeSeats || ownerEvidence().some((row,i) => row !== originalEvidence[i]))
+        throw Error("Bot seat rollback changed claim or Owner evidence");
+      console.log("PASS 012 rollback restored claim and retained snapshot, delivery and effort");
       break archive;
     }
     if (staffFoodHttp) {
@@ -303,7 +316,7 @@ SET fixture.bot='isolated';
       await raceStaffFood({ sql, env, port, password });
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 11 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 12 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
       const usage = next.slice(7,10);
@@ -443,10 +456,20 @@ $$;`);
     console.log(sql(String.raw`\i tests/assistant/complaint-digest.pg17.sql`));
   } else if (process.argv[2] === "--booking-owner-http") {
     console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql
-\i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql`));
+\i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql
+\i supabase/pending-migrations/20270130000012_assistant_bot_seat_counts.sql
+\i tests/assistant/bot-seats.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
-    console.log(sql(String.raw`\i tests/assistant/effort-receipt.pg17.sql
+    console.log(sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000012_assistant_bot_seat_counts.sql
+DO $$ BEGIN
+ IF to_regprocedure('public.assistant_bot_seat_counts(jsonb)') IS NOT NULL
+ OR to_regprocedure('public.assistant_claim_before_bot_seats(uuid,bigint)') IS NOT NULL
+ OR NOT has_function_privilege('service_role','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_owner_claim(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'bot seat rollback'; END IF;
+END $$;
+\i tests/assistant/effort-receipt.pg17.sql
 \i tests/assistant/food-sales.pg17.sql
 \i tests/assistant/service-usage.pg17.sql`));
     const { raceUsage } = await import("./usage-race.mjs");
