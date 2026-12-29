@@ -3036,3 +3036,38 @@ Evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/ on this host
 Still open for this path: multiple flights per player, combined stacks and
 corrections, real devices and messaging, target verification, independent
 review and critical approval. No live operations or payout execution.
+
+### VP-AI-04 and 07 · two paid flights and protected Final Day (5ea7fabc1)
+
+Critical pending 20270130000004 and rollback restore the initial and re-entry
+terms contracts from 021 and 023. The helper requires the native package,
+flight-end, event, rules and qualification relations. Verify target definitions,
+ACLs, ordering and version collision before apply. Disable affected purchases
+before rollback because it restores the old offers. No edits to native Cashier,
+existing orders, chip rules, payment calculations or sealed reports.
+
+Run node tests/assistant/run-local.mjs --staff-food-http with the pinned archive
+and setup above. PostgreSQL 17 on loopback. Evidence on this host under
+D:/wt/vp-ai-deno-cache/vp-followup-150/ in multi-verified-20261229142311.log
+and vp-ai-00-eNvfLa. Development runs excluded. The new assertions ran after
+the retained HTTP fixture, using local RPCs inside rollback transactions.
+
+- Reproduced the original offers for an enabled flight without rules, an
+  ended flight and a protected final. Verified ordinary quotes, valid flight
+  after rules, removal of the protected final from options, initial and
+  re-entry refusals and stale confirmation rejection, no new orders, private
+  helper ACLs. Repeated before and after the paired rollback and reapply.
+- Single-flight regression plus one linked player, two paid flights with
+  distinct tickets (20,000 and 25,000). Native qualification selected 25,000
+  with one nonselected bag or summed 45,000. TEST owner correction +100,
+  guest denied, idempotent replay, stale seed rejected. Another +100 after
+  seating remained held and left active chips at 25,100 or 45,100. Both
+  references followed the same seat 7 then 5 and hid the invalidated receipt.
+- New Owner revision in the synthetic window matched the authenticated
+  reader. One customer, two paid registrations, one bot order, no re-entry,
+  two closed flight states, exact movement IDs, no new purchase for Final Day.
+  Confirmed receipt replay survived flight closure. Revision 2 stayed sealed.
+
+Synthetic events, qualification settings and tracker setup. No production
+changes or customer messages. Concurrent closure vs confirmation, real
+device UAT, independent review and release approval remain unverified.
