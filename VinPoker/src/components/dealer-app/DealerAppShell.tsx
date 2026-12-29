@@ -25,8 +25,9 @@ import { BackButton } from "@/components/BackButton";
 export default function DealerAppShell() {
   const { t } = useTranslation();
   const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
-  const { loading, source, dealer } = useDealerLink();
+  const { loading, source, dealer, memberships } = useDealerLink();
 
+  const compact = (memberships?.length ?? 0) > 1;
   const flagOn = FEATURES.dealerMobileApp;
   const allowPreview = isAdmin || isClubOwner;
 
@@ -40,18 +41,18 @@ export default function DealerAppShell() {
     <div className="min-h-screen flex flex-col bg-background">
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-background/85 border-b border-border/60 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <div className="mx-auto w-full max-w-md flex items-center justify-between gap-2 px-4 h-14">
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <span className="grid place-items-center w-9 h-9 rounded-xl bg-card border border-primary/30 text-primary">
               <Spade className="w-5 h-5" />
             </span>
-            <div className="leading-tight">
+            <div className={compact ? "hidden min-[460px]:block leading-tight" : "leading-tight"}>
               <div className="text-sm font-display font-black tracking-[0.14em] text-primary">VBACKER</div>
-              <div className="text-[11px] text-muted-foreground -mt-0.5">
+              <div className="max-w-28 text-[11px] text-muted-foreground -mt-0.5">
                 {t("dealer.appTagline", "Dealer · Cổng nhân viên")}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 [&>[role=combobox]]:shrink-0">
             <DealerClubSwitcher />
             <LanguageSwitcher />
             <DealerNotificationBell />
