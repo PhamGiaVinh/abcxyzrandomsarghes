@@ -7,13 +7,14 @@ import { cn } from "@/lib/utils";
 import { useDealerLink } from "@/hooks/dealer/useDealerLink";
 import { useTodayShift } from "@/hooks/dealer/useTodayShift";
 import { localTodayDate, addDays } from "@/lib/dealerApp/clock";
+import { CurrentDealerTable } from "./CurrentDealerTable";
 import { ShiftCard } from "./ShiftCard";
 import { CheckInTimeline } from "./CheckInTimeline";
 import { DealerNotLinkedScreen } from "../DealerNotLinkedScreen";
 
 export function DailyScheduleScreen() {
   const { t, i18n } = useTranslation();
-  const { dealer, isDealer, loading } = useDealerLink();
+  const { dealer, isDealer, loading, source } = useDealerLink();
   const today = localTodayDate();
   const tomorrow = addDays(today, 1);
   const [date, setDate] = useState(today);
@@ -59,6 +60,8 @@ export function DailyScheduleScreen() {
         <SegBtn active={date === tomorrow} onClick={() => setDate(tomorrow)} label={t("dealer.day.tomorrow", "Ngày mai")} />
       </div>
 
+      {source === "live" && date === today && dealer && <CurrentDealerTable dealer={dealer} />}
+
       {isLoading ? (
         <Skeleton className="h-40 w-full rounded-2xl" />
       ) : isError ? (
@@ -84,7 +87,7 @@ export function DailyScheduleScreen() {
       ) : (
         <Card className="p-8 flex flex-col items-center text-center gap-2 border-border">
           <CalendarX2 className="w-8 h-8 text-muted-foreground" />
-          <div className="text-sm font-bold text-foreground">{t("dealer.day.noShifts", "Không có ca trong ngày này")}</div>
+          <div className="text-sm font-bold text-foreground">{t("dealer.day.noShifts", "Chưa xếp ca cho ngày này")}</div>
         </Card>
       )}
     </div>

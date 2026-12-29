@@ -112,7 +112,7 @@
       "table": "Bàn"
     },
     "action": { "confirm": "Xác nhận ca", "checkIn": "Check-in ngay", "checkOut": "Check-out", "requestLeave": "Xin nghỉ" },
-    "day": { "title": "Lịch ngày", "today": "Hôm nay", "tomorrow": "Ngày mai", "checkinStatus": "Trạng thái check-in", "readError": "Chưa tải được lịch làm việc.", "noShifts": "Không có ca trong ngày này" },
+    "day": { "title": "Lịch ngày", "today": "Hôm nay", "tomorrow": "Ngày mai", "checkinStatus": "Trạng thái check-in", "readError": "Chưa tải được lịch làm việc.", "noShifts": "Chưa xếp ca cho ngày này", "currentTable": "Bàn đang phụ trách", "tableError": "Chưa xác minh được bàn hiện tại.", "retryTable": "Tải lại bàn" },
     "week": { "title": "Lịch tuần", "totalHours": "Tổng giờ tuần này", "remaining": "Còn {{h}}h để đạt mục tiêu", "daysShort": "ngày", "off": "Off", "leave": "Nghỉ phép", "onCall": "On-call", "today": "Hôm nay", "hint": "Bạn có thể đề xuất đổi ca hoặc xin nghỉ trong mục Lịch ngày." },
     "careers": {
       "title": "Tuyển dụng & Đào tạo",
