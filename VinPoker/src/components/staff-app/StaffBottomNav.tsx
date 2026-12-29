@@ -21,7 +21,7 @@ export function StaffBottomNav() {
 
   return (
     <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur-xl pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
-      <div className={cn("mx-auto grid h-[64px] max-w-md items-stretch", colsClass)}>
+      <div className={cn("mx-auto grid min-h-[64px] max-w-md items-stretch", colsClass)}>
         {tabs.map((tab) => (
           <NavLink
             key={tab.to}
@@ -39,7 +39,7 @@ export function StaffBottomNav() {
                 <span className={cn("flex items-center justify-center w-11 h-7 rounded-full transition-colors", isActive && "bg-primary/15")}>
                   <tab.icon className="w-5 h-5" />
                 </span>
-                <span className="font-medium leading-tight">{tab.to==="/staff/messages"?t("workChat.title"):t(tab.to === "/staff" ? "staffNav.home" : "staffNav." + tab.to.split("/").pop(), tab.label)}</span>
+                <span className="text-center [overflow-wrap:anywhere] font-medium leading-tight">{tab.to==="/staff/messages"?t("workChat.title"):t(tab.to === "/staff" ? "staffNav.home" : "staffNav." + tab.to.split("/").pop(), tab.label)}</span>
               </>
             )}
           </NavLink>
