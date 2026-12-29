@@ -3006,3 +3006,33 @@ environment passed 27 tests (flight-deno-20261229140703.log). The network
 case skipped there passed separately with only 127.0.0.1 allowed
 (flight-deno-20261229140728.log). The earlier missing env permission run
 did not execute tests. Device and real messaging UAT remain open.
+
+### Final Day lookup and relocation (e04897c80)
+
+Critical candidate 20270130000003 follows 20270130000002 and the native
+multi-day package. Check the target catalog, reader and ACLs before release.
+The paired rollback restored the prior reader definition in the isolated
+archive. Roll back 003 before 002. The old flight remains closed for owner
+counts and assistant food destinations. Only the nested finalDay object can
+name the new seat. The native package must be enabled for that club.
+
+Evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/ on this host
+- final-verified-20261229141403.log and vp-ai-00-TzCtKF, PG17 archive,
+  node tests/assistant/run-local.mjs --staff-food-http with the same schema
+  and exclusions as above. The final-day transaction rolls back. Earlier
+  development runs with temporary retries are excluded.
+- Synthetic one-flight event, one paid player, tracker count and rules
+  seeded locally (SELECT_LARGEST, 100% for the single participant). Native
+  dealer assignment, flight end, bag record/seal, reconciled close, preview,
+  qualification lock, Final Day seat 7, replay, move to seat 5. Seed 20,000
+  preserved without a second registration or cashier movement. Synthetic
+  invalidation of the current receipt hides the seat. Gate off, wrong club,
+  wrong player and unrelated chat checked. Customer and Telegram RPCs agreed
+  before lock, while waiting, after seat changes and after invalidation.
+- final-deno-20261229141509.log, cached frozen ticket_test.ts and
+  customerMain_test.ts with stripped environment and 127.0.0.1 only,
+  29 passed including localized responses and malformed proof controls.
+
+Still open for this path: multiple flights per player, combined stacks and
+corrections, real devices and messaging, target verification, independent
+review and critical approval. No live operations or payout execution.
