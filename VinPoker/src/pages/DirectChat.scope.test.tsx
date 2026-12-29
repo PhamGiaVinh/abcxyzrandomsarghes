@@ -1,3 +1,4 @@
+import { FEATURES } from "@/lib/featureFlags";
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
@@ -59,6 +60,28 @@ describe('DirectChat scope and read failures',()=>{
   expect(h.write).not.toHaveBeenCalled();
  });
 
+ it('sends a same-thread reply by id only and clears its preview on success',async()=>{
+  const id='21000000-0000-4000-8000-000000000035';
+  const previous=FEATURES.chatReplies;
+  Object.assign(FEATURES,{chatReplies:true});
+  try {
+    const normal=h.read.getMockImplementation()!; h.read.mockImplementation((table,filters)=>table==='direct_messages'?{data:[{id,chat_id:'chat-a',sender_id:'person-a',content:'Private question',kind:'text',created_at:new Date().toISOString()}]}:normal(table,filters));
+    h.write.mockImplementation((table,op,filters,row)=>({data:{...row,created_at:new Date().toISOString(),deleted_at:null},error:null}));
+    render(<MemoryRouter><DirectChat/></MemoryRouter>);
+    await screen.findByText('Private question');
+    fireEvent.click(screen.getByRole('button',{name:'chatReply.reply'}));
+    const input=screen.getByRole('textbox');
+    expect(input).toHaveFocus();
+    fireEvent.change(input,{target:{value:'My answer'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    await waitFor(()=>expect(input).toHaveValue(''));
+    expect(screen.queryByText('chatReply.replying')).toBeNull();
+    const rows=h.write.mock.calls.filter(([table,op])=>table==='direct_messages'&&op==='insert');
+    expect(rows).toHaveLength(1);
+    expect(rows[0][3]).toMatchObject({content:'My answer',reply_to_id:id});
+    expect(JSON.stringify(rows)).not.toContain('Private question');
+  }finally{Object.assign(FEATURES,{chatReplies:previous});}
+ });
  it('shows 501 first, keeps tied timestamps stable and never marks a hidden page',async()=>{
   const normal=h.read.getMockImplementation()!;
   const history=Array.from({length:501},(_,n)=>({id:'00000000-0000-4000-8000-'+String(n+1).padStart(12,'0'),chat_id:'chat-a',sender_id:'person-a',kind:'text',content:'Test '+(n+1),created_at:'2026-10-18T00:00:00Z'}));

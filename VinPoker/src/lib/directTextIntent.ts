@@ -1,6 +1,6 @@
 /** Retry identity only: text is hashed; images retain only their private object reference, never a signed URL. */
-export type DirectTextIntent={version:1;actorId:string;chatId:string;messageId:string;contentHash:string;kind?:'image';attachment?:string};
-export type DirectTextReceipt={id:string;chat_id:string;sender_id:string;kind:'text'|'image';content:string;created_at:string};
+export type DirectTextIntent={version:1;replyTo?:string;actorId:string;chatId:string;messageId:string;contentHash:string;kind?:'image';attachment?:string};
+export type DirectTextReceipt={reply_to_id?:string|null;id:string;chat_id:string;sender_id:string;kind:'text'|'image';content:string;created_at:string};
 type JournalStorage=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
 const key=(actorId:string,chatId:string)=>`vinpoker:dm-text:v1:${actorId}:${chatId}`;
 export async function directTextHash(content:string):Promise<string>{
@@ -13,7 +13,8 @@ export function readDirectTextIntent(storage:JournalStorage,actorId:string,chatI
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('DM_JOURNAL_INVALID');
   const i=value as Record<string,unknown>;
   const image=i.kind==='image';
-  if(Object.keys(i).sort().join(',')!==(image?'actorId,attachment,chatId,contentHash,kind,messageId,version':'actorId,chatId,contentHash,messageId,version')
+  if(('replyTo' in i && (typeof i.replyTo !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(i.replyTo) || i.replyTo === i.messageId))
+    ||Object.keys(i).filter(k=>k!=='replyTo').sort().join(',')!==(image?'actorId,attachment,chatId,contentHash,kind,messageId,version':'actorId,chatId,contentHash,messageId,version')
     ||i.version!==1||i.actorId!==actorId||i.chatId!==chatId
     ||typeof i.messageId!=='string'||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(i.messageId)
     ||typeof i.contentHash!=='string'||!/^[a-f0-9]{64}$/.test(i.contentHash)
@@ -34,7 +35,7 @@ export function settleDirectTextIntent(storage:JournalStorage,intent:DirectTextI
 export async function matchDirectTextReceipt(intent:DirectTextIntent,value:unknown):Promise<DirectTextReceipt|null>{
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
   const r=value as Record<string,unknown>;
-  if(r.id!==intent.messageId||r.chat_id!==intent.chatId||r.sender_id!==intent.actorId||r.kind!==(intent.kind??'text')
+  if((r.reply_to_id ?? undefined)!==intent.replyTo||r.id!==intent.messageId||r.chat_id!==intent.chatId||r.sender_id!==intent.actorId||r.kind!==(intent.kind??'text')
     ||typeof r.content!=='string'||!r.content||r.content.length>2000
     ||typeof r.created_at!=='string'||!Number.isFinite(Date.parse(r.created_at)))return null;
   if(await directTextHash(r.content)!==intent.contentHash)return null;

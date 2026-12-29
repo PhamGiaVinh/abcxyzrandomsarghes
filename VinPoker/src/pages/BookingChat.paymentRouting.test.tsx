@@ -1,3 +1,4 @@
+import { FEATURES } from "@/lib/featureFlags";
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -57,6 +58,28 @@ beforeEach(()=>{HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write
   h.registrations=[reg('b1150000-0000-4000-8000-000000000011','TEST-BULLET-1'),reg('b1150000-0000-4000-8000-000000000012','TEST-BULLET-2')];});
 afterEach(cleanup);
 describe('BookingChat canonical registration routing',()=>{
+ it('sends a same-thread reply by id only and clears its preview on success',async()=>{
+  const id='21000000-0000-4000-8000-000000000035';
+  const previous=FEATURES.chatReplies;
+  Object.assign(FEATURES,{chatReplies:true});
+  try {
+    h.personal=true; h.history.mockReturnValue({data:[{id,chat_id:h.chat,sender_id:h.player,kind:'text',content:'Private question',created_at:new Date().toISOString()}]});
+
+    render(<BookingChat/>);
+    await screen.findByText('Private question');
+    fireEvent.click(screen.getByRole('button',{name:'chatReply.reply'}));
+    const input=screen.getByRole('textbox');
+    expect(input).toHaveFocus();
+    fireEvent.change(input,{target:{value:'My answer'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    await waitFor(()=>expect(input).toHaveValue(''));
+    expect(screen.queryByText('chatReply.replying')).toBeNull();
+    const rows=h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert');
+    expect(rows).toHaveLength(1);
+    expect(rows[0][2]).toMatchObject({content:'My answer',reply_to_id:id});
+    expect(JSON.stringify(rows)).not.toContain('Private question');
+  }finally{Object.assign(FEATURES,{chatReplies:previous});}
+ });
   it('finds a prior booking message after a wrong-chat page is rejected and retried',async()=>{
     h.personal=true;
     const rows=Array.from({length:61},(_,i)=>({chat_id:h.chat,id:'b1150000-0000-4000-8000-'+String(100-i).padStart(12,'0'),

@@ -1,3 +1,5 @@
+import type { TablesInsert } from "@/integrations/supabase/types";
+import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
 import { useThreadScreen, threadFrame, threadHeader, threadField, threadSend } from "@/hooks/useThreadScreen";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
@@ -18,6 +20,7 @@ import {PrivateChatAttachment} from '@/components/groups/PrivateChatAttachment';
 const PAGE = 60;
 
 interface Message {
+  reply_to_id?: string | null;
   id: string;
   sender_id: string;
   content: string;
@@ -56,6 +59,8 @@ const DirectChatScope = () => {
   const draftRef=useRef(text);draftRef.current=text;
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
+  const reply = useThreadReply(msgs, replyInput, scrollRef, uploading || sending || !!pendingSend, pendingSend?.replyTo);
   const [more,setMore]=useState(false);
   const [paging,setPaging]=useState(false);
   const [pageFailed,setPageFailed]=useState(false);
@@ -252,6 +257,7 @@ const DirectChatScope = () => {
     if(!current.current)return false;
     if(!receipt)throw new Error('DM_RECEIPT_MISMATCH');
     settleDirectTextIntent(sessionStorage,intent);
+    reply.clear();
     setPendingSend(null);setPendingState('unknown');setSendError(null);
     setMsgs(previous=>previous.some(message=>message.id===receipt.id)?previous:[...previous,receipt]);
     const draft=draftRef.current.trim();
@@ -260,7 +266,7 @@ const DirectChatScope = () => {
   };
   const readPendingMessage = async(intent:DirectTextIntent)=>{
     const {data,error}=await waitForManualPlayerResponse(Promise.resolve(supabase.from('direct_messages')
-      .select('id, chat_id, sender_id, kind, content, created_at').eq('id',intent.messageId)
+      .select('*').eq('id',intent.messageId)
       .eq('chat_id',intent.chatId).eq('sender_id',intent.actorId).maybeSingle()));
     if(!current.current)return;
     if(error)throw error;
@@ -287,8 +293,8 @@ const DirectChatScope = () => {
       if(!current.current)return;
       setPendingState('unknown');
       const {data,error}=await waitForManualPlayerResponse(Promise.resolve(supabase.from('direct_messages')
-        .insert({id:intent.messageId,chat_id:intent.chatId,sender_id:intent.actorId,kind:'image',content:intent.attachment!})
-        .select('id, chat_id, sender_id, kind, content, created_at').single()));
+        .insert<TablesInsert<"direct_messages">>({id:intent.messageId,chat_id:intent.chatId,sender_id:intent.actorId,kind:'image',content:intent.attachment!,...replyFields(intent.replyTo)})
+        .select('*').single()));
       if(!current.current)return;
       if(error){if(error.code==='23505'){await readPendingMessage(intent);return;}throw error;}
       await acceptMessage(intent,data);
@@ -306,12 +312,12 @@ const DirectChatScope = () => {
       if(saved&&pendingState!=='missing'){setPendingSend(saved);return;}
       const contentHash=await directTextHash(content);if(!current.current)return;
       if(saved&&saved.contentHash!==contentHash){setSendError('Hãy nhập lại đúng nội dung tin nhắn đang chờ để gửi cùng mã.');return;}
-      const intent=saved??{version:1 as const,actorId:user.id,chatId,messageId:crypto.randomUUID(),contentHash};
+      const intent: DirectTextIntent=saved??{version:1,actorId:user.id,chatId,messageId:crypto.randomUUID(),contentHash,...(reply.id ? {replyTo:reply.id} : {})};
       retainDirectTextIntent(sessionStorage,intent);setPendingSend(intent);setPendingState('unknown');
       dispatched=true;
       const {data,error}=await waitForManualPlayerResponse(Promise.resolve(supabase.from('direct_messages')
-        .insert({id:intent.messageId,chat_id:chatId,sender_id:user.id,kind:'text',content})
-        .select('id, chat_id, sender_id, kind, content, created_at').single()));
+        .insert<TablesInsert<"direct_messages">>({id:intent.messageId,chat_id:chatId,sender_id:user.id,kind:'text',content,...replyFields(intent.replyTo)})
+        .select('*').single()));
       if(!current.current)return;
       if(error){if(error.code==='23505'){await readPendingMessage(intent);return;}throw error;}
       await acceptMessage(intent,data);
@@ -345,14 +351,14 @@ const DirectChatScope = () => {
       if(!current.current)return;
       if (upErr) throw upErr;
       const content=privateChatAttachmentReference(path);
-      const intent:DirectTextIntent={version:1,actorId:user.id,chatId,messageId:crypto.randomUUID(),contentHash:await directTextHash(content),kind:'image',attachment:content};
+      const intent:DirectTextIntent={version:1,actorId:user.id,chatId,messageId:crypto.randomUUID(),contentHash:await directTextHash(content),kind:'image',attachment:content,...(reply.id ? {replyTo:reply.id} : {})};
       if(!current.current)return;
       retainDirectTextIntent(sessionStorage,intent);setPendingSend(intent);setPendingState('unknown');
       messageDispatched=true;
       const {data,error} = await waitForManualPlayerResponse(Promise.resolve(supabase
         .from("direct_messages")
-        .insert({id:intent.messageId,chat_id:chatId,sender_id:user.id,kind:'image',content})
-        .select('id, chat_id, sender_id, kind, content, created_at').single()));
+        .insert<TablesInsert<"direct_messages">>({id:intent.messageId,chat_id:chatId,sender_id:user.id,kind:'image',content,...replyFields(intent.replyTo)})
+        .select('*').single()));
       if(!current.current)return;
       if(error){if(error.code==='23505'){await readPendingMessage(intent);return;}throw error;}
       await acceptMessage(intent,data);
@@ -414,6 +420,7 @@ const DirectChatScope = () => {
           return (
             <div data-find-id={m.id} key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[82%] [overflow-wrap:anywhere] rounded-2xl ${isImage ? "p-1" : "px-3.5 py-2"} text-sm ${mine ? "bg-[#b81029] rounded-br-sm text-white" : "bg-muted dark:bg-[#302527] rounded-bl-sm"}`}>
+                {reply.quote(m)}
                 {isImage ? (
                   <PrivateChatAttachment reference={m.content} scope={{kind:'dm',id:chatId??''}} type="image" name={t('directChat.noMsgImg')}/>
                 ) : (
@@ -423,6 +430,7 @@ const DirectChatScope = () => {
                   {new Date(m.created_at).toLocaleTimeString(timeLocale, { hour: "2-digit", minute: "2-digit" })}
                 </div>
               </div>
+              {reply.action(m, mine)}
             </div>
           );
         })}
@@ -430,6 +438,7 @@ const DirectChatScope = () => {
       </div>
       {unseen&&<Button className="mx-auto rounded-full" onClick={jumpToLatest}>{t("directChat.newMessages")}</Button>}
 
+      {reply.composer}
       {(pendingSend||sendError)&&<div role="alert" className="space-y-2 border-t border-border py-2 text-sm">
         <p>{sendError??(pendingState==='missing'?'Chưa tìm thấy tin nhắn đang chờ. Nhập lại đúng nội dung để gửi lại cùng mã.':'Tin nhắn chưa được xác minh. Không gửi lại bằng mã mới.')}</p>
         {pendingSend&&<Button variant="outline" disabled={sending} onClick={()=>void checkPending()}>Kiểm tra tin nhắn đang chờ</Button>}
@@ -446,7 +455,7 @@ const DirectChatScope = () => {
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
-        <textarea rows={1} className={threadField}
+        <textarea ref={replyInput} rows={1} className={threadField}
           value={text}
           onChange={(e) => {setText(e.target.value);if(!pendingSend||pendingState==='missing')setSendError(null);}}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
