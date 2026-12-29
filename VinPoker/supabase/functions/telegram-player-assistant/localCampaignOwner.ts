@@ -56,6 +56,11 @@ const runtime = createOwnerRuntime({
     steps.push("claim");
     return Promise.resolve(Response.json(job));
   }
+  if (path === "/rest/v1/rpc/assistant_owner_authorize" && args.p_attempt === job.attempt &&
+    args.p_day === job.day && args.p_revision === job.revision && args.p_chat === job.chat && args.p_customer_bot === 411) {
+    steps.push("authorize");
+    return Promise.resolve(Response.json(true));
+  }
   if (
     path !== "/rest/v1/rpc/assistant_owner_finish" ||
     args.p_attempt !== job.attempt || args.p_message !== 702
@@ -65,7 +70,7 @@ const runtime = createOwnerRuntime({
 });
 if (
   await runtime.dispatch() !== "accepted" ||
-  steps.join() !== "claim,sendMessage,finish"
+  steps.join() !== "claim,authorize,sendMessage,finish"
 ) {
   throw Error("delivery sequence");
 }

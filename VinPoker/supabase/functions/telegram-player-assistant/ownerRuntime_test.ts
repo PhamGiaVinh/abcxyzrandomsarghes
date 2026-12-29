@@ -62,6 +62,12 @@ function fixture(outcome: string, metrics: Record<string, unknown> = {}) {
     calls.push(path);
     if (path.endsWith("subscribe") && (args.p_customer_bot !== 111 || args.p_sent !== 1700000000)) throw Error("missing consent context");
     if (args.p_club !== club || args.p_bot !== 117) throw Error("scope");
+    if (path.endsWith("authorize")) {
+      if (args.p_customer_bot !== 111 || args.p_chat !== 81 || !args.p_attempt ||
+        args.p_day !== "2026-12-01" || args.p_revision !== (metrics.revision ?? 1)) throw Error("wrong destination");
+      if (outcome === "unavailable") throw Error("offline");
+      return Promise.resolve(Response.json(outcome === "revoked" ? false : outcome === "malformed" ? "true" : true));
+    }
     if (path.endsWith("claim")) {
       if (outcome === "halt") enabled = false;
       return Promise.resolve(Response.json({
@@ -1083,4 +1089,13 @@ Deno.test("daily commands require a Telegram timestamp before requesting a subsc
     }
   }
   if (calls.length || sends.length) throw Error("undated command processed");
+});
+
+Deno.test("Owner checks current delivery rights after claim and before sending", async () => {
+  for (const mode of ["revoked", "unavailable", "malformed"]) {
+    const { runtime, sends, calls, enable } = fixture(mode);
+    enable();
+    if (await runtime.dispatch() !== "unknown" || sends.length ||
+      calls.map(path => path.split("_").at(-1)).join() !== "claim,authorize,finish") throw Error(mode);
+  }
 });

@@ -18,7 +18,7 @@ export function createOwnerRuntime(
     customerBot <= 0 || customerBot === id
   ) throw Error("owner configuration");
   async function rpc(
-    op: "claim" | "finish" | "subscribe" | "shifts",
+    op: "claim" | "authorize" | "finish" | "subscribe" | "shifts",
     args: Record<string, unknown> = {},
   ) {
     const response = await request("/rest/v1/rpc/assistant_owner_" + op, {
@@ -269,6 +269,11 @@ export function createOwnerRuntime(
       let message = null;
       if (enabled()) {
         try {
+          const authorized = await rpc("authorize", {
+            p_attempt: job.attempt, p_customer_bot: customerBot, p_chat: job.chat,
+            p_day: job.day, p_revision: job.revision,
+          });
+          if (authorized !== true || !enabled()) throw Error("owner delivery stopped");
           const receipt = await bot.api.sendMessage(
             job.chat,
             report,

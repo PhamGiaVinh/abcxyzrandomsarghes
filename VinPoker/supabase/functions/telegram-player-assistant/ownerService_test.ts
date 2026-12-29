@@ -1,7 +1,7 @@
 import { Bot } from "grammy";
 import { ownerService } from "./ownerService.ts";
 
-for (const stage of ["body", "subscribe", "shifts", "claim", "send"]) {
+for (const stage of ["body", "subscribe", "shifts", "claim", "authorize", "send"]) {
   Deno.test("internal shutdown during " + stage, async () => {
     const bot = new Bot("test", { botInfo: {
       id: 117, is_bot: true, first_name: "Test", username: "fixture_bot",
@@ -55,7 +55,7 @@ for (const stage of ["body", "subscribe", "shifts", "claim", "send"]) {
         const read = req.json.bind(req);
         req.json = async () => { await pause(); return read(); };
       }
-      const work = ["claim", "send"].includes(stage) ? app.tick() : app.webhook(req);
+      const work = ["claim", "authorize", "send"].includes(stage) ? app.tick() : app.webhook(req);
       await Promise.race([entered.promise, work.then(() => { throw Error("missed stage"); })]);
       let drained = false;
       const done = app.stop().then(() => drained = true);
@@ -63,7 +63,7 @@ for (const stage of ["body", "subscribe", "shifts", "claim", "send"]) {
         drained) throw Error("admission or early drain");
       release.resolve();
       await Promise.all([work, done]);
-      const expected = stage === "body" ? "" : ["claim", "send"].includes(stage) ? "claim,finish" : stage;
+      const expected = stage === "body" ? "" : stage === "claim" ? "claim,finish" : ["authorize", "send"].includes(stage) ? "claim,authorize,finish" : stage;
       if (!drained || sends !== Number(stage === "send") || operations.join() !== expected) {
         throw Error("late reply or lost work " + operations);
       }

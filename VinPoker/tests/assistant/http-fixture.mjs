@@ -38,6 +38,10 @@ export async function httpFixture(
     if(!table) throw Error("missing owner snapshot schema");
     sql(table[0]+"\n\\i tests/assistant/trip-owner-schema.pg17.sql");
   }
+  if (!archivedOwner && (ownerMode || topicSwitch || trip === true)) {
+    sql(String.raw`\i supabase/pending-migrations/20270130000018_assistant_owner_authorize.sql`);
+  }
+  if (ownerMode && !cronDay && !bookingReport && !shiftMode) console.log(sql(String.raw`\i tests/assistant/owner-authorize.pg17.sql`));
   const server = spawn("postgrest", [], {
     cwd: root,
     windowsHide: true,
