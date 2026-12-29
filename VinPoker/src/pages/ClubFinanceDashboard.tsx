@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { formatVND } from "@/lib/format";
-import { exportToExcel } from "@/lib/exportExcel";
+import { createExcelWorkbook } from "@/lib/exportExcel";
 import { useClubFinanceSummary } from "@/hooks/useClubFinanceSummary";
 import { OwnerBankReceipt } from "@/components/fnb/OwnerBankReceipt";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
@@ -117,7 +117,8 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           .replace(/[^a-z0-9]+/g, '-').slice(0, 36).replace(/^-+|-+$/g, '') || 'clb';
       const batch = crypto.randomUUID().slice(-12);
       const suffix = `${fileScope}_${batch}`;
-      exportToExcel(
+      const book = createExcelWorkbook(`tai-chinh-clb_${from}_${to}_${suffix}`);
+      book.addSheet(
         summary.perClub.map((c, i) => ({ ...c, _stt: i + 1 })),
         [
           { header: "STT", get: (r) => r._stt },
@@ -126,10 +127,9 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           { header: "CHI PHÍ ĐÃ GHI NHẬN (₫)", get: (r) => r.cost },
           { header: "CÒN LẠI SAU CHI PHÍ (₫)", get: (r) => r.net },
         ],
-        `tai-chinh-clb_${from}_${to}_${suffix}`,
         "TỔNG HỢP THEO CLB",
       );
-      exportToExcel(
+      book.addSheet(
         summary.perPeriod.map((p, i) => ({ ...p, _stt: i + 1 })),
         [
           { header: "STT", get: (r) => r._stt },
@@ -139,10 +139,9 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           { header: "LƯƠNG NET (₫)", get: (r) => r.net },
           { header: "TRẠNG THÁI", get: (r) => PAYROLL_STATUS_META[r.status].label },
         ],
-        `tai-chinh-clb-ky-luong_${from}_${to}_${suffix}`,
         "THEO KỲ LƯƠNG DEALER",
       );
-      if(summary.dealerLive) exportToExcel(
+      if(summary.dealerLive) book.addSheet(
         [{...summary.dealerLive,clubScope}],
         [
           {header:'PHẠM VI CLB',get:r=>r.clubScope},
@@ -151,10 +150,9 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           {header:'PT ĐÃ CHỐT CHƯA TRẢ (₫)',get:r=>r.ptFinalizedUnpaidBalance},
           {header:'TỔNG PT DEALER CHƯA TRẢ (₫)',get:r=>r.ptTotalUnpaid},
         ],
-        `tai-chinh-clb-luong-dealer-pt-hien-tai_${suffix}`,
         'PT DEALER HIỆN TẠI',
       );
-      if(summary.dealerFtLive) exportToExcel(
+      if(summary.dealerFtLive) book.addSheet(
         [{...summary.dealerFtLive,clubScope}],
         [
           {header:'PHẠM VI CLB',get:r=>r.clubScope},
@@ -164,9 +162,9 @@ const AuthorizedFinanceDashboard = ({ isAdmin, isClubOwner }: { isAdmin: boolean
           {header:'DEALER FT NET DỰ TÍNH (₫)',get:r=>r.net},
           {header:'CƠ SỞ DỰ TÍNH',get:()=> 'Ca đang mở theo giờ chuẩn; chỉ dealer chưa được ghi nhận trong kỳ'},
         ],
-        `tai-chinh-clb-du-tinh-dealer-ft-hien-tai_${suffix}`,
         'DEALER FT DỰ TÍNH',
       );
+      book.save();
     } finally {
       exporting.current = false;
     }

@@ -24,6 +24,24 @@ export function exportToExcel<T>(
   baseFilename: string,
   sheetName: string = "Sheet1",
 ) {
+  const book = createExcelWorkbook(baseFilename);
+  book.addSheet(rows, columns, sheetName);
+  book.save();
+}
+
+export function createExcelWorkbook(baseFilename: string) {
+  const wb = XLSX.utils.book_new();
+  return {
+    addSheet<T>(rows: T[], columns: ExcelColumn<T>[], sheetName: string) {
+      XLSX.utils.book_append_sheet(wb, buildSheet(rows, columns), sheetName.slice(0, 31));
+    },
+    save() {
+      XLSX.writeFile(wb, baseFilename + "-" + todayStamp() + ".xlsx");
+    },
+  };
+}
+
+function buildSheet<T>(rows: T[], columns: ExcelColumn<T>[]) {
   // Build AOA so we keep header order regardless of object keys
   const aoa: (string | number | null)[][] = [
     columns.map((c) => c.header),
@@ -64,11 +82,7 @@ export function exportToExcel<T>(
     }
   }
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
-
-  const filename = `${baseFilename}-${todayStamp()}.xlsx`;
-  XLSX.writeFile(wb, filename);
+  return ws;
 }
 
 export const formatExcelDate = (iso: string | null | undefined): string => {

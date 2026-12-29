@@ -1,14 +1,17 @@
 import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({read:vi.fn(),verify:vi.fn(),export:vi.fn(),allocation:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
+const f=vi.hoisted(()=>({read:vi.fn(),verify:vi.fn(),export:vi.fn(),save:vi.fn(),allocation:vi.fn(),loading:false,rolesLoading:false,admin:false,summary:null as any}));
 vi.mock('@/components/accountant/AccountantWageAllocation',()=>({default:(props:any)=>{f.allocation(props);return <section aria-label="Phân bổ chi phí nhân sự">TEST saved allocation</section>;}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({isAdmin:f.admin,isClubAdmin:false,isClubOwner:true,rolesLoading:f.rolesLoading})}));
 vi.mock('@/hooks/useClubFinanceSummary',()=>({useClubFinanceSummary:(q:unknown)=>{f.read(q);return{loading:f.loading,error:null,clubs:[],summary:f.summary,reload:vi.fn(),readForExport:f.verify};}}));
-vi.mock('@/lib/exportExcel',()=>({exportToExcel:(...args:unknown[])=>f.export(...args)}));
+vi.mock('@/lib/exportExcel',()=>({createExcelWorkbook:(name:string)=>({
+ addSheet:(rows:unknown,columns:unknown,sheet:string)=>f.export(rows,columns,name,sheet),
+ save:()=>f.save(name),
+})}));
 vi.mock('recharts',()=>({ResponsiveContainer:()=>null,AreaChart:()=>null,Area:()=>null,XAxis:()=>null,YAxis:()=>null,CartesianGrid:()=>null,Tooltip:()=>null,PieChart:()=>null,Pie:()=>null,Cell:()=>null,BarChart:()=>null,Bar:()=>null}));
 import ClubFinanceDashboard from './ClubFinanceDashboard';
-beforeEach(()=>{f.verify.mockReset().mockImplementation(async()=>({summary:f.summary,clubs:[{id:'club-a',name:'Verified club'}]}));vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.allocation.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
+beforeEach(()=>{f.verify.mockReset().mockImplementation(async()=>({summary:f.summary,clubs:[{id:'club-a',name:'Verified club'}]}));vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-31T17:30:00Z'));f.read.mockReset();f.export.mockReset();f.save.mockReset();f.allocation.mockReset();f.summary=null;f.loading=false;f.rolesLoading=false;f.admin=false;});
 afterEach(()=>{cleanup();vi.useRealTimers();});
 const mount=()=>render(<MemoryRouter><ClubFinanceDashboard/></MemoryRouter>);
 it('opens the existing saved allocation for the same single club and whole calendar month without subtracting it again',()=>{
@@ -135,7 +138,7 @@ it('shows current dealer PT separately and exports a current balance file withou
  mount();fireEvent.change(screen.getByLabelText('Từ ngày'),{target:{value:'2026-09-01'}});fireEvent.change(screen.getByLabelText('Đến ngày'),{target:{value:'2026-09-30'}});
  expect(screen.getByRole('heading',{name:'Lương dealer PT chưa trả · hiện tại'})).toBeTruthy();expect(screen.getByText('Lương ghi nhận chưa trả')).toBeTruthy();expect(screen.getByText('các kỳ trong báo cáo')).toBeTruthy();expect(screen.getByText('3.707 ₫')).toBeTruthy();expect(screen.getByText(/chi phí PT được ghi nhận khi trả/)).toBeTruthy();
  await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(3);
- const [rows,columns,filename]=f.export.mock.calls[2];expect(filename).toMatch(/^tai-chinh-clb-luong-dealer-pt-hien-tai_tat-ca-clb_[a-f0-9]{12}$/);expect(columns.find((c:any)=>c.header==='TỔNG PT DEALER CHƯA TRẢ (₫)').get(rows[0])).toBe(3707);expect(columns.map((c:any)=>c.header)).not.toContain('CHI PHÍ ĐÃ GHI NHẬN (₫)');expect(f.summary.cost.payrollNet).toBe(100000);expect(f.summary.net).toBe(-100000);
+ const [rows,columns,filename]=f.export.mock.calls[2];expect(filename).toMatch(/^tai-chinh-clb_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}_tat-ca-clb_[a-f0-9]{12}$/);expect(columns.find((c:any)=>c.header==='TỔNG PT DEALER CHƯA TRẢ (₫)').get(rows[0])).toBe(3707);expect(columns.map((c:any)=>c.header)).not.toContain('CHI PHÍ ĐÃ GHI NHẬN (₫)');expect(f.summary.cost.payrollNet).toBe(100000);expect(f.summary.net).toBe(-100000);
 });
 it('marks missing dealer PT evidence unavailable and does not export a fabricated zero balance',async()=>{
  f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu lương dealer PT đã xác minh.')).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(2);
@@ -151,7 +154,7 @@ it('labels both dealer exports with the club name from the verified read',async(
 it('labels FT as a current policy estimate and exports it separately from PT and booked P&L',async()=>{
  f.summary={...dealerSummary(),dealerLive:{scope:'current_outstanding',asOf:'2026-11-01T01:40:00Z',ptActiveUnfinalizedBalance:1207,ptFinalizedUnpaidBalance:2500,ptTotalUnpaid:3707},dealerFtLive:{scope:'current_month_provisional',asOf:'2026-11-01T01:40:00Z',period:'2026-11',gross:461538,net:413077}};
  mount();expect(screen.getByRole('heading',{name:'Dealer FT dự tính · kỳ hiện tại chưa ghi nhận'})).toBeTruthy();expect(screen.getByText('413.077 ₫')).toBeTruthy();expect(screen.getByText(/Ca đang mở dự tính theo giờ chuẩn/)).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(4);
- const [rows,columns,filename]=f.export.mock.calls[3];expect(screen.getByText(/chỉ gồm dealer chưa được ghi nhận trong kỳ/)).toBeTruthy();expect(columns.find((c:any)=>c.header==='CƠ SỞ DỰ TÍNH').get(rows[0])).toContain('chỉ dealer chưa được ghi nhận trong kỳ');expect(filename).toMatch(/^tai-chinh-clb-du-tinh-dealer-ft-hien-tai_tat-ca-clb_[a-f0-9]{12}$/);expect(columns.find((c:any)=>c.header==='DEALER FT NET DỰ TÍNH (₫)').get(rows[0])).toBe(413077);expect(columns.find((c:any)=>c.header==='KỲ DỰ TÍNH').get(rows[0])).toBe('2026-11');expect(f.summary.cost.payrollNet).toBe(100000);expect(f.summary.net).toBe(-100000);
+ const [rows,columns,filename]=f.export.mock.calls[3];expect(screen.getByText(/chỉ gồm dealer chưa được ghi nhận trong kỳ/)).toBeTruthy();expect(columns.find((c:any)=>c.header==='CƠ SỞ DỰ TÍNH').get(rows[0])).toContain('chỉ dealer chưa được ghi nhận trong kỳ');expect(filename).toMatch(/^tai-chinh-clb_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}_tat-ca-clb_[a-f0-9]{12}$/);expect(columns.find((c:any)=>c.header==='DEALER FT NET DỰ TÍNH (₫)').get(rows[0])).toBe(413077);expect(columns.find((c:any)=>c.header==='KỲ DỰ TÍNH').get(rows[0])).toBe('2026-11');expect(f.summary.cost.payrollNet).toBe(100000);expect(f.summary.net).toBe(-100000);
 });
 it('marks missing FT policy estimates unavailable rather than exporting a zero',async()=>{f.summary=dealerSummary();mount();expect(screen.getByText('Chưa có dữ liệu dự tính dealer FT đã xác minh.')).toBeTruthy();await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});expect(f.export).toHaveBeenCalledTimes(2);});
 it('waits for delayed club roles before deciding report access',()=>{
@@ -168,6 +171,8 @@ it('groups four verified worksheets per click and separates successive downloads
  render(<MemoryRouter initialEntries={['/club/admin/finance?club=club-a']}><ClubFinanceDashboard/></MemoryRouter>);
  for(let i=0;i<2;i++) await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Xuất Excel'}));});
  expect(f.export).toHaveBeenCalledTimes(8);
+ expect(f.save).toHaveBeenCalledTimes(2);
+ expect(f.export.mock.calls.slice(0,4).map(c=>c[3])).toEqual(['TỔNG HỢP THEO CLB','THEO KỲ LƯƠNG DEALER','PT DEALER HIỆN TẠI','DEALER FT DỰ TÍNH']);
  const ids=f.export.mock.calls.map(([, ,name])=>{
    expect(name).toMatch(/_verified-club_[a-f0-9]{12}$/);
    return name.slice(-12);
@@ -186,7 +191,7 @@ it('blocks duplicate downloads, discards a denied read and retries with newly ve
  fireEvent.click(button);fireEvent.click(button);
  expect(f.verify).toHaveBeenCalledTimes(1);
  await act(async()=>{deny(null);});
- expect(f.export).not.toHaveBeenCalled();
+ expect(f.export).not.toHaveBeenCalled();expect(f.save).not.toHaveBeenCalled();
  const club={clubId:'club-a',name:'Verified club',revenue:30000,cost:19000,net:11000};
  f.verify.mockResolvedValueOnce({summary:{...dealerSummary(),perClub:[club]},clubs:[{id:club.clubId,name:club.name}]});
  await act(async()=>{fireEvent.click(button);});
