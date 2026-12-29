@@ -2527,3 +2527,30 @@ Synthetic evidence under D:/wt/vp-ai-deno-cache/.
   vp-owner-OvPXGz/range-{390,820,1440}.png.
 - CRITICAL DB approval required. No deployment or production access.
   Rollback instructions in 154.
+
+### VP-AI-07 | Telegram digest links through login | 9c84803ce
+
+New internal messages require a real calendar day and positive int32
+revision. The protected message and button use the same scoped URL.
+Only the CSKH revision is pinned. Earlier links without a revision keep
+their existing behavior. The owner must still sign in and open the
+numbered CSKH report. Invalid or ambiguous revisions never silently load
+a newer snapshot. No routing data added to the recovery email destination.
+
+Evidence under D:/wt/vp-ai-deno-cache/ on the code revision above.
+- Initial tests reproduced the stale message link and lost revision on
+  login and forgot-password return. Frozen cached Deno ownerRuntime and
+  ownerService 39/39, localOwnerHttp typecheck and scoped owner tsc passed.
+- Vitest OwnerDigestLogin, OwnerDailyDigest.date and ForgotPassword 39/39
+  with one thread, synthetic sign-in and two clubs, including denied access.
+- Full local Vite build vp-build-9c84803ce-c86bee with four synthetic UI
+  flags and loopback settings as at 9f7346c90. 1472 files, adjacent log and
+  SHA-256 index E2405358FA295233E30E5C6D287B77AE3544B9D53A1A90984073E3DEFFD7BE1D.
+  Large chunk, mixed import, browser data and React Router warnings remain.
+  Matched generated version.json to the retained build before restoring
+  the checkout copy. Signed-out digest-entry.local.cjs Chromium passed
+  at 390/820/1440 in vp-entry-ZTRExo with external requests blocked.
+- run-local.mjs --booking-owner-http vp-followup-150/vp-ai-00-CA4sL0
+  passed local PG17/PostgREST and Deno checking the message and button
+  against revision 4, with Telegram intercepted. No live auth, email,
+  Telegram, device UAT or deployment. Keep the CRITICAL release gate.
