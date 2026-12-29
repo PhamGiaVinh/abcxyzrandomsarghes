@@ -3047,6 +3047,11 @@
     }
   },
   "marketing": {
+    "postsError": "投稿を読み込めません。",
+    "deliveryError": "各チャンネルの送信結果を確認できません。再投稿の前に更新してください。",
+    "attention": "要確認",
+    "recentPosts": "直近の投稿 {{count}} 件",
+    "noMatchingPosts": "該当する投稿はありません。",
     "channelOff": "未設定",
     "utmSource": "UTM ソース",
     "utmCampaign": "UTM キャンペーン",

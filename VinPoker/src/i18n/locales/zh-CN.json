@@ -3047,6 +3047,11 @@
     }
   },
   "marketing": {
+    "postsError": "无法加载帖子。",
+    "deliveryError": "无法确认各渠道的发送状态。请在重新发布前刷新。",
+    "attention": "需要检查",
+    "recentPosts": "最近 {{count}} 条帖子",
+    "noMatchingPosts": "没有匹配的帖子。",
     "channelOff": "未启用",
     "utmSource": "UTM 来源",
     "utmCampaign": "UTM 活动",
