@@ -3373,3 +3373,10 @@ D:/wt/vp-ai-deno-cache/vp-followup-150/usage-chain-20261229162027.log and vp-ai-
 159 selected Jan 29 scripts plus Jan 30 006–010. The Floor/Flight 001–005 baseline is separate.
 After existing retry and concurrency checks, a synthetic club booked 10 and 7 USD micros through the metered routines. The daily snapshot traced both messages to one intake and one direct turn. Verified grants and turn RLS. Reverse rollback 010 → 009 → 008 restored prior queue and cost definitions, disabled the added writers and preserved all rows in model calls, direct turns, intake and support days. Rollback retains schema objects, so redeployment requires a forward migration.
 Inert scheduler catalog and synthetic accepted messages only. No external sends, native scheduling, production or UAT.
+
+### VP-AI-07 · Matched effort evidence · c9a8f35ad
+
+Web effort verification follows assistant_compute_work in migration 095. For the same report and date range each kind, language and complexity has one set of sample IDs and one median, including absence of samples. A single sample cannot belong to different groups. Odd-sized groups have an integer median, even groups may have a half second. This checks consistency of the receipt. Individual sample durations are not part of this RPC so the UI cannot independently reconstruct the median.
+
+Local D:/wt/vp-ai-deno-cache/vp-followup-150/effort-group-20261229162311.log reproduced eight failures. Isolated the two fractional median fixtures in a different language before the green run. effort-group-20261229162340.log passed 45 tests in OwnerSupportDayWork and OwnerDailyDigest.date. Scoped tsc --noEmit tsconfig.assistant-owner.json passed. effort-browser-20261229162426.log passed owner-ui.local.cjs at 390/820/1440 with simulated RPCs. Screens under D:/wt/vp-ai-deno-cache/vp-owner-4RYQMo/effort-*.png.
+Vite local build with both assistant Owner and daily flags enabled took 87 s. D:/wt/vp-ai-deno-cache/vp-build-c9a8f35ad-5b9886, OwnerDailyDigest-BivIU5kM.js, adjacent log and 1478-file index SHA256 E58481D82ADD15AAEED0DEA776E8AF45499671FFD06B414050FC279CDE94DC48. No UAT or production change.
