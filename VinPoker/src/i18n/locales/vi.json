@@ -1,4 +1,23 @@
 {
+  "ptCash": {
+    "title": "Đối soát tiền mặt PT",
+    "month": "Tháng chi trả",
+    "vault": "Dealer PT · Két CLB",
+    "separate": "Nhân viên PT · Quỹ riêng",
+    "matched": "Đã đối soát két",
+    "outstanding": "Chờ đối soát két",
+    "legacy": "Phiếu tiền mặt chưa rõ nguồn, chưa cộng vào hai quỹ",
+    "unknown": "Chưa xác nhận. Kiểm tra số tiền và lịch sử trước khi thử lại.",
+    "error": "Chưa xác minh được dữ liệu.",
+    "loading": "Đang kiểm tra chứng từ…",
+    "hint": "Đối chiếu phiếu xuất két đã có. Thao tác này không chi thêm tiền.",
+    "ref": "Mã phiếu xuất két",
+    "actual": "Số tiền trên phiếu (VND)",
+    "match": "Xác nhận đối soát",
+    "history": "Lịch sử đối soát",
+    "voided": "Đã hủy",
+    "refresh": "Cập nhật"
+  },
   "payAccess": {
     "title": "Ủy quyền lương dealer",
     "hint": "Kế toán lập và trình. Người lập hoặc trình không tự duyệt. Quyền hủy chỉ áp dụng cho phiếu chưa chi.",
