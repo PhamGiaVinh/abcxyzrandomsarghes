@@ -120,3 +120,74 @@ it("separates notices and discussions, preserving a draft without showing a hidd
   await screen.findByText('Only A');
   expect(screen.getByRole('textbox')).toHaveValue('draft');
 });
+
+async function draftThread(){
+  const view=render(<WorkChat club="A" actor="one"/>);
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Only A');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'handover'}});
+  return view;
+}
+it('hides a timed out inbox and restores an unsent draft only after revalidation',async()=>{
+  const view=await draftThread();
+  vi.useFakeTimers();
+  try {
+    let settle!:(r:unknown)=>void;
+    h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{settle=resolve}));
+    fireEvent(window,new Event('online'));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(12000)});
+    expect(screen.queryByText('Only A')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await act(async()=>{settle({data:[]})});
+    await act(async()=>{fireEvent.click(screen.getByText('clubTasks.retry'))});
+    expect(screen.getByRole('textbox')).toHaveValue('handover');
+  } finally {view.unmount();vi.useRealTimers()}
+});
+it.each([0,503,403])('revalidates drafts on HTTP status %s and clears them on access denial',async status=>{
+  await draftThread();
+  h.rpc.mockResolvedValueOnce({status,error:{code:status===403?'42501':''}});
+  fireEvent(window,new Event('online'));
+  fireEvent.click(await screen.findByText('clubTasks.retry'));
+  if(status===403) fireEvent.click(await screen.findByText('An A'));
+  expect(await screen.findByRole('textbox')).toHaveValue(status===403?'':'handover');
+});
+it('expires a hung send and permits only a manual retry of the same request',async()=>{
+  const view=await draftThread();
+  vi.useFakeTimers();
+  try {
+    h.rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+    fireEvent.click(screen.getByLabelText('workChat.send'));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(12000)});
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    const sent=()=>h.rpc.mock.calls.filter(([n])=>n==='work_send_v1');
+    expect(sent()).toHaveLength(1);
+    await act(async()=>{fireEvent.click(screen.getByLabelText('workChat.send'))});
+    expect(sent()).toHaveLength(2);
+    expect(sent()[1]).toEqual(sent()[0]);
+  } finally {view.unmount();vi.useRealTimers()}
+});
+
+it('does not restore a draft after write permission is lost and later reassigned',async()=>{
+  await draftThread();
+  h.rpc.mockResolvedValueOnce({data:[{key,label:'An A',writable:false,last:null,canAssign:false,unread:0}]});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByRole('textbox')).toBeNull();
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.getByRole('textbox')).toHaveValue('');
+});
+it('reconciles an accepted send after the reply times out without a second send',async()=>{
+  const view=await draftThread();
+  vi.useFakeTimers();
+  try {
+    h.rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+    fireEvent.click(screen.getByLabelText('workChat.send'));
+    const request=h.rpc.mock.calls.find(([n])=>n==='work_send_v1')![1].p_request;
+    h.rpc.mockResolvedValueOnce({data:[...page,{...page[0],seq:2,mine:true,request,body:'handover'}]});
+    await act(async()=>{await vi.advanceTimersByTimeAsync(12000)});
+    expect(screen.getByRole('textbox')).toHaveValue('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('handover')).toBeVisible();
+    expect(h.rpc.mock.calls.filter(([n])=>n==='work_send_v1')).toHaveLength(1);
+  } finally {view.unmount();vi.useRealTimers()}
+});
