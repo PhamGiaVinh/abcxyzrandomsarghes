@@ -250,3 +250,50 @@ it('resizes the work chat to the visible keyboard viewport and removes listeners
     expect(root).toHaveStyle({'--thread-height':'300px'});
   }finally{vi.unstubAllGlobals()}
 });
+
+it.each(['page','send'])('discards the room draft and requires a fresh inbox after %s denial',async action=>{
+  await draftThread();
+  if(action==='page')h.rpc.mockResolvedValueOnce({data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:0}]});
+  h.rpc.mockResolvedValueOnce(action==='page'?{error:{code:'42501'}}:{status:403,error:{}});
+  await act(async()=>{
+    if(action==='page')fireEvent(window,new Event('online'));
+    else fireEvent.click(screen.getByLabelText('workChat.send'));
+  });
+  expect(screen.queryByText('Only A')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  fireEvent.click(await screen.findByText('clubTasks.retry'));
+  await screen.findByText('An A');
+  expect(h.rpc.mock.calls.at(-1)?.[0]).toBe('work_inbox_v1');
+  fireEvent.click(await screen.findByText('An A'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+it('drops the draft when the server rejects a read receipt',async()=>{
+  let fire!:()=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(cb:(v:{isIntersecting:boolean}[])=>void){fire=()=>cb([{isIntersecting:true}])}
+    observe(){} disconnect(){}
+  });
+  try{
+    await draftThread();
+    h.rpc.mockResolvedValueOnce({status:401,error:{}});
+    await act(async()=>{fire()});
+    expect(screen.queryByText('Only A')).toBeNull();
+    fireEvent.click(await screen.findByText('clubTasks.retry'));
+    fireEvent.click(await screen.findByText('An A'));
+    expect(await screen.findByRole('textbox')).toHaveValue('');
+  }finally{vi.unstubAllGlobals()}
+});
+
+it('ignores a preview requested before access was revoked',async()=>{
+  await draftThread();
+  let settle!:(r:unknown)=>void;
+  h.rpc.mockImplementationOnce(()=>new Promise(resolve=>{settle=resolve}))
+    .mockResolvedValueOnce({error:{code:'42501'}});
+  fireEvent(window,new Event('online'));
+  fireEvent.click(screen.getByLabelText('workChat.send'));
+  await screen.findByText('clubTasks.retry');
+  await act(async()=>{settle({data:[{key,label:'An A',writable:true,last:'Stale preview',canAssign:false,unread:0}]})});
+  expect(screen.queryByText('Stale preview')).toBeNull();
+  expect(screen.getByText('clubTasks.retry')).toBeVisible();
+});
