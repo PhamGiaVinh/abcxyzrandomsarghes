@@ -47,6 +47,7 @@ async function readCashierReceipt(client: ReturnType<typeof useSupabaseClient>,
 }
 
 interface Props {
+  playerRegistrationId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   receipt: SeatReceiptData | null;
@@ -60,7 +61,7 @@ const PX_TO_MM = 25.4 / 96;
  * src/lib/exportPayrollPdf.ts, but captures the on-screen receipt node directly.
  * Reusable for the initial draw and (later) for reprints.
  */
-export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
+export function SeatReceiptDialog({ open, onOpenChange, receipt, playerRegistrationId }: Props) {
   const { t } = useTranslation();
   const supabase = useSupabaseClient();
   const ref = useRef<HTMLDivElement>(null);
@@ -74,8 +75,8 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
   const dialogLifetime = useRef<object | null>(null);
   const floorContext = receipt?.floorSeatContext;
   const cashier = receipt?.cashierScope;
-  const requiresProof = Boolean(floorContext || cashier);
-  const scope = `${JSON.stringify(cashier)}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
+  const requiresProof = Boolean(floorContext || cashier || playerRegistrationId);
+  const scope = `${playerRegistrationId ?? ""}:${JSON.stringify(cashier)}:${floorContext?.actorId ?? ""}:${floorContext?.tournamentId ?? ""}:${floorContext?.entryId ?? ""}:${receipt?.receiptCode ?? ""}`;
   const currentScope = useRef(scope);
   currentScope.current = open ? scope : "";
   receiptRef.current = receipt;
@@ -96,6 +97,21 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     const receiptCode = receiptRef.current?.receiptCode;
     if (!open || !receiptCode) return dispose;
 
+    if (playerRegistrationId) {
+      void fetchBuyinReceiptWithClient(supabase, { registrationId: playerRegistrationId }).then((ticket) => {
+        if (!current || currentScope.current !== scope) return;
+        if (!ticket || ticket.registration_id !== playerRegistrationId || ticket.status !== "confirmed"
+          || ticket.payment_state !== "confirmed" || ticket.receipt_code !== receiptCode
+          || ticket.table_number == null || ticket.seat_number == null) throw new Error("receipt_unavailable");
+        setHydratedReceipt(toSeatReceiptData(ticket));
+        setProofScope(scope);
+      }).catch(() => {
+        if (current && currentScope.current === scope) {
+          setProofError({ scope, message: t("tournamentDetailPage.seatReceiptUnavailable") });
+        }
+      });
+      return dispose;
+    }
     if (floorContext || cashier) {
       const proof = floorContext ? fetchFloorSeatTicketWithClient(supabase, floorContext, receiptCode)
         : readCashierReceipt(supabase, cashier!, receiptCode);
@@ -113,7 +129,7 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
       if (current && snapshot) setHydratedReceipt(toSeatReceiptData(snapshot, receiptRef.current));
     });
     return dispose;
-  }, [open, receipt?.receiptCode, supabase, scope, readRetry, cashier, floorContext]);
+  }, [open, receipt?.receiptCode, supabase, scope, readRetry, cashier, floorContext, playerRegistrationId, t]);
 
   const displayReceipt = useMemo(() => requiresProof
     ? proofScope === scope ? hydratedReceipt : null
@@ -218,13 +234,17 @@ export function SeatReceiptDialog({ open, onOpenChange, receipt }: Props) {
     }
   };
 
+  const playerSeat = playerRegistrationId && displayReceipt?.tableNumber != null && displayReceipt.seatNumber != null
+    ? t("seatReceipt.tableSeat", { table: displayReceipt.tableNumber, seat: displayReceipt.seatNumber })
+    : null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="mb-[env(safe-area-inset-bottom)] grid max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[420px] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden p-4 sm:max-h-[90vh] sm:p-6">
         <DialogHeader>
           <DialogTitle>{floorContext ? "Phiếu chuyển ghế" : t("seatReceipt.title")}</DialogTitle>
-          <DialogDescription className="text-xs">
-            {floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
+          <DialogDescription className={playerSeat ? "text-lg font-semibold" : "text-xs"}>
+            {playerRegistrationId ? playerSeat ?? t("seatReceipt.title") : floorContext ? "Xác minh đúng entry và phiên bàn trước khi in. Không phải chứng từ thu tiền." : t("seatReceipt.dialogDesc")}
           </DialogDescription>
         </DialogHeader>
 

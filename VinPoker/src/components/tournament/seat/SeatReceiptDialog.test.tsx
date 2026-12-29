@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SeatReceiptDialog } from "./SeatReceiptDialog";
-const mocks = vi.hoisted(() => ({ floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {} }));
+const mocks = vi.hoisted(() => ({ receipt: vi.fn().mockResolvedValue(null), floor: vi.fn(), canvas: vi.fn(), save: vi.fn(), client: {} }));
 vi.mock("./floorSeatTicketCore", () => ({ fetchFloorSeatTicketWithClient: mocks.floor }));
 vi.mock("html2canvas", () => ({ default: mocks.canvas }));
 vi.mock("jspdf", () => ({ jsPDF: class { addImage() {} save = mocks.save; } }));
@@ -10,8 +10,8 @@ vi.mock("@/integrations/supabase/SupabaseClientContext", () => ({
   useSupabaseClient: () => mocks.client,
 }));
 vi.mock("./buyinReceiptCore", () => ({
-  fetchBuyinReceiptWithClient: () => Promise.resolve(null),
-  toSeatReceiptData: vi.fn(),
+  fetchBuyinReceiptWithClient: mocks.receipt,
+  toSeatReceiptData: (r:unknown)=>r,
 }));
 
 describe("SeatReceiptDialog printing", () => {
@@ -154,5 +154,21 @@ describe("SeatReceiptDialog printing", () => {
       expect(printWindow.print).not.toHaveBeenCalled();
       expect(printWindow.close).toHaveBeenCalledTimes(1);
     } finally { view.unmount(); }
+  });
+});
+
+describe("player seat proof",()=>{
+  const receipt={receiptCode:"CODE",qrValue:"CODE",tournamentName:"TEST",playerName:"TEST",tableNumber:1,seatNumber:2};
+  const verified={...receipt,registration_id:"reg",receipt_code:"CODE",status:"confirmed",payment_state:"confirmed",tableNumber:3,seatNumber:7,table_number:3,seat_number:7};
+  it("shows the seat verified on the second read",async()=>{
+    mocks.receipt.mockResolvedValueOnce(verified);
+    render(<SeatReceiptDialog open playerRegistrationId="reg" receipt={receipt} onOpenChange={vi.fn()} />);
+    await waitFor(()=>expect(screen.getByRole("dialog")).toHaveAccessibleDescription("Bàn 3 · Ghế 7"));
+  });
+  it.each([null,{...verified,payment_state:"refunded"},{...verified,registration_id:"other"},{...verified,seat_number:null},{...verified,receipt_code:"old"}])("hides superseded player receipt %#",async invalid=>{
+    mocks.receipt.mockResolvedValueOnce(invalid);
+    render(<SeatReceiptDialog open playerRegistrationId="reg" receipt={receipt} onOpenChange={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("Bàn 1 · Ghế 2")).toBeNull();
   });
 });
