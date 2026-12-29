@@ -1,0 +1,72 @@
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {BookingSupport} from './BookingSupport';
+
+const rpc=vi.hoisted(()=>vi.fn());
+vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
+vi.mock('@/lib/featureFlags',()=>({FEATURES:{clubTasks:true}}));
+vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
+
+const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const club=id(1),chat=id(2),user=id(3),member=id(4);
+let allowed:boolean;
+beforeEach(()=>{
+  allowed=true;
+  rpc.mockReset().mockImplementation(async (name,args)=>{
+    if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:false}]};
+    if(args.p_club!==club)throw Error('unexpected club');
+    if(name==='booking_support_queue_v1')return {data:{club,owner:false,agents:[],items:[
+      {id:chat,guest:'Guest',tour:'Flight B',state:'new',mine:false,assignee:null,revision:0,canManage:false}
+    ]}};
+    if(name==='booking_support_thread_v1')return {data:[
+      {id:id(5),guest:true,kind:'text',created_at:'2026-12-21T10:00:00Z',body:'PRIVATE GUEST'},
+      {id:id(6),guest:false,kind:'text',created_at:'2026-12-21T10:01:00Z',body:'Staff reply'},
+      {id:id(7),guest:true,kind:'image',created_at:'2026-12-21T10:02:00Z',body:null},
+    ]};
+    if(name==='club_task_board_v1')return {data:{club,owner:false,tasks:[],people:allowed?[{id:member,user,dept:'service',name:'Mai',leads:[]}]:[]}};
+    if(name==='club_task_create_v2')return {data:id(8)};
+    throw Error('unexpected '+name);
+  });
+});
+afterEach(cleanup);
+
+async function open(){
+  render(<BookingSupport/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Guest'));
+  await screen.findByText('PRIVATE GUEST');
+  await waitFor(()=>expect(rpc).toHaveBeenCalledWith('club_task_board_v1',{p_club:club}));
+}
+
+it('offers a shortcut on guest text only, preserving review and excluding the message from the command',async()=>{
+  await open();
+  const shortcut=await screen.findByRole('button',{name:/clubTasks.create/});
+  expect(shortcut.closest('[data-find-id]')).toHaveAttribute('data-find-id',id(5));
+  fireEvent.click(shortcut);
+  const recipient=screen.getByLabelText('clubTasks.recipient');
+  expect(recipient).toHaveFocus();
+  const text=screen.getByLabelText('clubTasks.description');
+  expect(text).toBeVisible();
+  expect(text).toHaveValue('');
+  fireEvent.change(recipient,{target:{value:member}});
+  fireEvent.change(text,{target:{value:'Confirm seats'}});
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.change(text,{target:{value:'Check capacity'}});
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  const submit=screen.getByRole('button',{name:'clubTasks.assign'});
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(submit);
+  await screen.findByText('clubTasks.saved');
+  expect(rpc.mock.calls.filter(([name])=>name==='club_task_create_v2')).toEqual([['club_task_create_v2',{
+    p_club:club,p_booking:chat,p_user:user,p_member:member,p_dept:'service',p_reviewed:true,p_priority:'normal',
+    p_description:'Check capacity',p_due:null,p_request:expect.any(String),p_key:null,p_seq:null
+  }]]);
+  expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+});
+it('keeps the shortcut hidden from agents with no eligible recipients',async()=>{
+  allowed=false;
+  await open();
+  expect(screen.queryByRole('button',{name:/clubTasks.create/})).toBeNull();
+  expect(screen.queryByLabelText('clubTasks.description')).toBeNull();
+});

@@ -8,7 +8,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'rea
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
 import {foldChatSearch} from '@/lib/chatSearch';
-import {ChevronLeft,ChevronRight,Inbox,Mail,Search,Send} from 'lucide-react';
+import {ChevronLeft,ChevronRight,ClipboardPlus,Inbox,Mail,Search,Send} from 'lucide-react';
 import {supabase} from '@/integrations/supabase/client';
 import {Button} from '@/components/ui/button';
 
@@ -90,6 +90,15 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   const [data,setData]=useState<Queue>();
   const [selected,select]=useState('');
   const [messages,setMessages]=useState<Message[]>([]);
+  // This ref only exists when the server grants recipients in the active club.
+  // The action targets the existing booking form and never receives the guest payload.
+  const [taskForm,setTaskForm]=useState<HTMLDetailsElement|null>(null);
+  function openTaskForm(){
+    if(!taskForm?.isConnected||taskForm.closest('fieldset:disabled'))return;
+    taskForm.open=true;
+    taskForm.querySelector<HTMLSelectElement>('select[name="member"]')?.focus({preventScroll:true});
+    taskForm.scrollIntoView?.({block:'nearest'});
+  }
   const findRows=useMemo(()=>messages.map(m=>({id:m.id,kind:m.kind,content:m.kind==='text'?m.body:null})),[messages]);
   const [older,setOlder]=useState(false);
   const list=useRef<HTMLDivElement>(null);
@@ -344,13 +353,21 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
             {image&&actor ? <BookingSupportImage actor={actor} club={club} chat={item.id} message={m.id} incoming={m.guest===true}/>
               : m.body??t('bookingSupport.attachment')}
             </div>
+            <div className={m.guest?"flex flex-wrap items-center gap-x-2":"text-right"}>
             {Number.isFinite(Date.parse(m.created_at))&&<time className="px-1 text-[11px] text-muted-foreground dark:text-[#d1bcb5]" dateTime={m.created_at}>
               {dateFormat.format(new Date(m.created_at))}
             </time>}
+            {taskForm&&m.guest===true&&m.kind==='text'&&<button
+              type="button" onClick={openTaskForm} disabled={busy}
+              aria-label={t('clubTasks.create')+(Number.isFinite(Date.parse(m.created_at))?' · '+dateFormat.format(new Date(m.created_at)):'')}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#841226] hover:bg-muted dark:text-[#f0ca8d]">
+              <ClipboardPlus aria-hidden className="size-4 shrink-0"/>{t('clubTasks.create')}
+            </button>}
+            </div>
           </div>;
         })}
       </div>
-      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id}/>}
+      {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id} composerRef={setTaskForm}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
       {item.mine&&['working','waiting'].includes(item.state)&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();if(body.trim())void mutate('reply')}}>
         <textarea rows={2} className="min-h-11 min-w-0 flex-1 rounded-2xl border bg-background px-3 py-2 text-base" maxLength={2000} disabled={busy} value={body} onChange={e=>setBody(e.target.value)} aria-label={t('bookingSupport.reply')} placeholder={t('bookingSupport.reply')}/>
