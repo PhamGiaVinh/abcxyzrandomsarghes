@@ -23,6 +23,9 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000082_assistant_support_corrections.sql
 \i supabase/pending-migrations/20270129000088_assistant_private_campaign_digest.sql
 \i tests/assistant/management-setup.pg17.sql
+\i supabase/pending-migrations/20270129000034_assistant_bundle.sql
+\i supabase/pending-migrations/20270129000123_assistant_bundle_digest.sql
+\i supabase/pending-migrations/20270129000124_assistant_digest_model_costs.sql
 \i supabase/pending-migrations/20270129000150_assistant_private_followup.sql
 \i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
 \i supabase/pending-migrations/20270129000152_assistant_private_reaction.sql
@@ -339,8 +342,10 @@ BEGIN
     'rooms',1,'nights',2,'rides',0,'bookingReview',1,'closed',1,
     'privateCampaigns',jsonb_build_object('accepted',1,'accounts',1,'responded',1),
     'effort',jsonb_build_object('savedSeconds',60,'cases',1,'samples',1))) IS NOT TRUE
- OR job ?| ARRAY['assignments','modelCosts','shiftActivity','sources']
- THEN RAISE EXCEPTION 'owner delivery mismatch %',job; END IF;
+ OR job ?| ARRAY['assignments','shiftActivity','sources']
+ OR job->'modelCosts' IS DISTINCT FROM jsonb_build_object('calls',1,'settled',0,'held','350','actual',NULL)
+ THEN RAISE EXCEPTION 'owner delivery mismatch'; END IF;
+ PERFORM set_config('fixture.campaign_owner_claim',job::text,true);
  IF NOT public.assistant_owner_finish(a,222,(job->>'attempt')::uuid,702)
  THEN RAISE EXCEPTION 'owner receipt'; END IF;
  IF NOT public.assistant_settle_model(a,call_id,225) THEN RAISE EXCEPTION 'late cost'; END IF;
@@ -387,6 +392,7 @@ BEGIN
    WHERE d0.club_id=a AND d0.business_day=report_day AND d0.revision=1 AND d0.message_id=702
      AND d0.state='accepted' AND e.evidence=effort) THEN RAISE EXCEPTION 'delivery evidence drift'; END IF;
 END $$;
+SELECT 'CAMPAIGN_OWNER='||current_setting('fixture.campaign_owner_claim');
 ROLLBACK;
 SELECT 'PASS shared registration balance, food fulfillment and verified sale on correction';
 SELECT 'PASS shared owner revision for approved shift, publication, partial booking, staff actions, work and linked charge';

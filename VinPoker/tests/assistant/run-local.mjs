@@ -11,11 +11,11 @@ const data = join(dir, "pgdata");
 const password = randomBytes(32).toString("hex");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PG/i.test(key)));
 const port = "56483";
-function run(program, args, input, client = false) {
+function run(program, args, input, client = false, childEnv = env) {
   const result = spawnSync(program, args, {
     cwd: root, input, encoding: "utf8", windowsHide: true,
     stdio: program === "pg_ctl" ? "ignore" : "pipe",
-    env: client ? { ...env, PGPASSWORD: password } : env,
+    env: client ? { ...childEnv, PGPASSWORD: password } : childEnv,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error(program + " failed: " + (result.stderr ?? "").replaceAll(password, "[hidden]"));
@@ -198,7 +198,20 @@ SET fixture.bot='isolated';
     const {raceReactions}=await import("./reaction-race.mjs");
     await raceReactions({sql,port,env,password});
   } else if (process.argv[2] === "--campaign") {
-    console.log(sql(String.raw`\i tests/assistant/campaign.pg17.sql`));
+    const lines = sql(String.raw`\i tests/assistant/campaign.pg17.sql`).split(/\r?\n/);
+    const marker = "CAMPAIGN_OWNER=";
+    const claims = lines.filter(line => line.startsWith(marker));
+    if (claims.length !== 1) throw Error("expected one campaign digest");
+    const botDir = join(root, "supabase/functions/telegram-player-assistant");
+    // grammY's debug dependency enumerates process.env. Pass only local runtime paths.
+    const paths = Object.fromEntries(Object.entries(env).filter(([key]) =>
+      /^(PATH|SystemRoot|TEMP|TMP|DENO_DIR|HOME|USERPROFILE|LOCALAPPDATA)$/i.test(key)));
+    const evidence = run("deno", ["run", "--cached-only", "--frozen", "--allow-env",
+      "--config", join(botDir, "deno.json"), join(botDir, "localCampaignOwner.ts")],
+      claims[0].slice(marker.length), false, paths);
+    writeFileSync(join(dir, "campaign-owner.json"), JSON.stringify(JSON.parse(evidence)), {flag:"wx"});
+    console.log(lines.filter(line => line.startsWith("PASS")).join("\n"));
+    console.log("PASS campaign claim replay through protected owner message and receipt");
     const {raceCampaigns} = await import("./campaign-race.mjs");
     await raceCampaigns({sql,port,env,password});
   } else if (process.argv[2] === "--inventory") {
