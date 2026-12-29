@@ -1817,6 +1817,7 @@
     "unavailable": "พนักงานไม่ใช้งาน"
   },
   "bookingSupport": {
+    "assignedToMe": "ฉันรับผิดชอบ",
     "more": "ข้อความใหม่",
     "title": "ฝ่ายบริการของคลับ",
     "unavailable": "ตรวจสอบสิทธิ์ไม่ได้",

@@ -1813,6 +1813,7 @@
     "unavailable": "비활성 직원"
   },
   "bookingSupport": {
+    "assignedToMe": "내 담당",
     "more": "새 메시지",
     "title": "클럽 고객 지원",
     "unavailable": "권한을 확인할 수 없습니다.",

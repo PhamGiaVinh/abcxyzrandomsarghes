@@ -1817,6 +1817,7 @@
     "unavailable": "無効な担当者"
   },
   "bookingSupport": {
+    "assignedToMe": "自分の担当",
     "more": "新着メッセージ",
     "title": "クラブサポート",
     "unavailable": "権限を確認できません。",

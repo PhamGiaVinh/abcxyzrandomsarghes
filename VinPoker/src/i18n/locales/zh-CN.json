@@ -1817,6 +1817,7 @@
     "unavailable": "人员已停用"
   },
   "bookingSupport": {
+    "assignedToMe": "我负责的",
     "more": "新消息",
     "title": "俱乐部客服",
     "unavailable": "无法验证权限。",

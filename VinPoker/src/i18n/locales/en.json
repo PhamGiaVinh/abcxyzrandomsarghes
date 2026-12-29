@@ -1977,6 +1977,7 @@
     "unavailable": "Inactive member"
   },
   "bookingSupport": {
+    "assignedToMe": "Assigned to me",
     "more": "New messages",
     "title": "Club support",
     "unavailable": "Cannot verify access.",
