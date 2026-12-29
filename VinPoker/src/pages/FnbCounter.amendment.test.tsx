@@ -13,12 +13,11 @@ vi.mock('@/hooks/useOperationalCapabilities',()=>({useOperationalCapabilities:()
 vi.mock('@/hooks/useFnbClubs',()=>({useFnbClubs:()=>({clubs:[{id:'00000000-0000-4000-8000-000000000002',name:'TEST CLB'}]})}));
 vi.mock('@/hooks/useFnbCreateIntent',()=>({useFnbCreateIntent:()=>({busy:false,pending:null,blocked:false})}));
 vi.mock('@/hooks/useFnbOrders',()=>({useFnbOrders:(_club:string,status:string[])=>({data:status[0]==='pending'?[{
- id:'00000000-0000-4000-8000-000000000001',source:f.source,payment_method:f.method,table_ref:f.source==='table'?'table-a':null,guest_seat:f.seat,customer_name:'TEST khách',subtotal_vnd:100000,items:[],
+ id:'00000000-0000-4000-8000-000000000001',club_id:_club,status:'pending',source:f.source,payment_method:f.method,orderSession:f.tableName?{table_id:'table-a',table_name:f.tableName}:undefined,table_ref:f.source==='table'?'table-a':null,guest_seat:f.seat,customer_name:'TEST khách',subtotal_vnd:100000,items:[],
 }]:[],isLoading:false})}));
 vi.mock('@/hooks/useFnbMenu',()=>({useFnbMenu:()=>({data:{items:[]}})}));
 vi.mock('@/hooks/useFnbLinkTargets',()=>({useFnbLinkTargets:()=>({data:f.tableName?{tables:[{id:'table-a',table_name:f.tableName}],players:[]}:undefined})}));
 vi.mock('@/components/fnb/OrderEntryPanel',()=>({OrderEntryPanel:()=>null}));
-vi.mock('@/components/fnb/FnbReceiptDialog',()=>({FnbReceiptDialog:()=>null}));
 vi.mock('@/components/fnb/ShiftReconciliationPanel',()=>({ShiftReconciliationPanel:()=>null}));
 vi.mock('@/components/ui/tabs',()=>({Tabs:({children}:any)=><div>{children}</div>,TabsList:({children}:any)=><div>{children}</div>,
  TabsTrigger:({children}:any)=><span>{children}</span>,TabsContent:({children}:any)=><div>{children}</div>}));
