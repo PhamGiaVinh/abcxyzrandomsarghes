@@ -3454,3 +3454,14 @@ Run with Node 24 from VinPoker using a new output path. The ten pinned input fil
 - Reused the seven previously recorded JSON digests. 240 archived observations are indexed by exact key or array position. The other 40 assertions recompute expected UTC boundaries, source IDs, language timing, invitation and feedback cohorts, next-day attribution and unchanged reread across five Owner days. Historical evidence spans revisions. No current application pass inferred from a matching hash.
 - Under D:/wt/vp-ai-deno-cache/vp-followup-150/ the file acceptance-274b91752.csv has 500 unique rows and SHA256 E627C4C5C025B08828E95AD1030CF64A75B91B11FB9CC8E97C5F19DB07BAFB8E. Pointers use one-based log lines or zero-based JSON array positions. Source matrix and all 500 unverified UAT statuses preserved.
 - Negative controls in check-evidence-f115bf5cdc474b44aa2a77fb778d0908/ rejected overwriting an existing export, detected a changed input digest, and identified T394 when the copied median changed from 2500 to 2501 with the copy's hash updated. No original inputs changed. No live Telegram, hosted environments, UAT or production changes.
+
+### VP-AI-07 · Morning effort cohort · 0735865b3
+
+The protected Owner message compares case counts against customer-confirmed eligible AI cases and closed staff tickets excluding closures for relinking. The split is a count of eligible cases. Estimated time remains the server total across both groups. It does not establish time saved by AI alone or financial contribution. Older payloads without either split field retain the server estimate with an explicit unavailable split. Partial or contradictory counts suppress the estimate.
+
+Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/. No new migrations or writes outside disposable fixtures.
+
+- Deno 2.8.0 test --cached-only --frozen --allow-env ownerRuntime_test.ts. effort-cohort-20261229181537.log reproduced two failures. effort-cohort-20261229181617.log passed all 51 including mixed eligibility, extra work, unknowns and oversized reports. Frozen checks of localOwnerHttp.ts and localTopicSwitch.ts passed.
+- --booking-owner-http exited 0. booking-cohort-20261229181632.log, vp-ai-00-TEdY4A. One AI case, zero staff. Samples 60 and 91 seconds, 60 handling plus 40 rework, displayed 24.5 seconds extra. Verified sample preservation, rollback and one protected send.
+- --archived-owner-http exited 0. effort-archive-20261229181756.log, vp-ai-00-n9m3Vh. Ten closed staff tickets, zero AI. One measured, eight without active times, one without matching sample. No extrapolated total. T489–T500 and the link through scope retry at 390/820/1440 passed. Reused vp-build-access156 since web sources were unchanged. Screens vp-owner-route-GvHvbw.
+- Local PG17, PostgREST, simulated roles, login and Telegram transport. No production, real billing or UAT. Keep the worker release gate.
