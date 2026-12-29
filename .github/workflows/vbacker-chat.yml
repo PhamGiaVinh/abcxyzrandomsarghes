@@ -1,0 +1,132 @@
+name: VBacker chat and support
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/vbacker-chat.yml'
+      - 'VinPoker/src/pages/*Chat*'
+      - 'VinPoker/src/pages/GroupInvite*'
+      - 'VinPoker/src/pages/WorkMessages*'
+      - 'VinPoker/src/components/groups/**'
+      - 'VinPoker/src/components/InboxReminders*'
+      - 'VinPoker/src/components/dealer-app/DealerMessagesPanel*'
+      - 'VinPoker/src/components/notifications/LegacyGroupNotificationRedirect*'
+      - 'VinPoker/src/components/Layout*'
+      - 'VinPoker/src/hooks/useBookingSeen*'
+      - 'VinPoker/src/hooks/useInboxReadLane*'
+      - 'VinPoker/src/hooks/useThreadScreen*'
+      - 'VinPoker/src/hooks/useUnreadChats*'
+      - 'VinPoker/src/hooks/dealer/useDispatchNotices*'
+      - 'VinPoker/src/lib/booking*'
+      - 'VinPoker/src/lib/chat*'
+      - 'VinPoker/src/lib/directTextIntent*'
+      - 'VinPoker/src/lib/group*'
+      - 'VinPoker/src/lib/threadSound*'
+      - 'VinPoker/src/lib/sessionReadEpoch*'
+      - 'VinPoker/src/lib/featureFlags.ts'
+      - 'VinPoker/supabase/pending-*/*booking*'
+      - 'VinPoker/supabase/pending-*/*chat*'
+      - 'VinPoker/supabase/pending-*/*club_tasks*'
+      - 'VinPoker/supabase/pending-*/*task_recipient*'
+      - 'VinPoker/supabase/pending-*/*dealer_dispatch_notices*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chat-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: VinPoker
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_PUBLISHABLE_KEY: local-publishable-key
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: VinPoker/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Check player, support, staff and dealer conversations
+        run: >-
+          npx vitest run --maxWorkers=1 --minWorkers=1
+          src/pages/BookingChat src/pages/ChatInbox src/pages/DirectChat src/pages/GroupChat src/pages/GroupInvite
+          src/components/groups/ src/components/InboxReminders src/components/dealer-app/DealerMessagesPanel
+          src/components/Layout.unread src/components/notifications/LegacyGroupNotificationRedirect
+          src/hooks/useBookingSeen src/hooks/useUnreadChats src/lib/bookingHistory src/lib/bookingCashierTarget
+          src/lib/chatAttachment src/lib/directTextIntent src/lib/groupInviteIntent
+      - run: npx tsc --noEmit -p tsconfig.app.json --pretty false
+      - run: npm run build
+
+  chat-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only
+        ports:
+          - 58147:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '58147'
+      PGUSER: postgres
+      PGPASSWORD: fixture-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test isolated fixtures and rollbacks on PostgreSQL 17
+        working-directory: VinPoker/supabase/pending-tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(psql -XAt -d postgres -c 'SHOW server_version_num')
+          test "$((version / 10000))" = 17
+          psql -X -v ON_ERROR_STOP=1 -d postgres -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;'
+          fixtures=(
+            20270129004832_booking_media_v1 booking_support_v1 booking_support_image_v1
+            booking_seen_v1 chat_inbox_summary_v1 chat_replies_v1 chat_group_pin_v1
+            club_tasks_v1 club_work_chat_v1 dealer_dispatch_notices_v1
+          )
+          # These two migrations land on separate branches. Require their tests when present.
+          if [[ -f ../pending-migrations/20270129004848_task_recipient_v2.sql ]]; then
+            fixtures+=(task_recipient_v2)
+          fi
+          if [[ -f ../pending-migrations/20270129004849_chat_reminders_v1.sql ]]; then
+            fixtures+=(chat_reminders_v1)
+          fi
+          for fixture in "${fixtures[@]}"; do
+            echo "Testing $fixture"
+            createdb "test_$fixture"
+            psql -X -q -v ON_ERROR_STOP=1 -d "test_$fixture" -f "$fixture.sql"
+          done
+      - name: Check two receptionists claiming the same request
+        working-directory: VinPoker/supabase/pending-tests
+        run: |
+          createdb support000001
+          PGDATABASE=support000001 SUPPORT_PSQL="$(command -v psql)" node booking_support_race_v1.cjs
+      - name: Reject stale assignees during account changes
+        if: hashFiles('VinPoker/supabase/pending-migrations/20270129004848_task_recipient_v2.sql') != ''
+        working-directory: VinPoker/supabase/pending-tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          createdb task_recipient_v2
+          sed '/20270129004848_task_recipient_v2.sql/q' task_recipient_v2.sql |
+            psql -Xq -v ON_ERROR_STOP=1 -d task_recipient_v2
+          bash task_recipient_race_v2.sh
