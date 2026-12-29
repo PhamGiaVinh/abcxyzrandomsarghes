@@ -1448,6 +1448,12 @@
     "youPrefix": "You: ",
     "unarchive": "Unarchive"
   },
+  "dmResume": {
+    "failed": "Some messages may be missing.",
+    "retry": "Refresh",
+    "disconnected": "Live updates interrupted.",
+    "loading": "Syncing…"
+  },
   "directChat": {
     "older": "Earlier messages",
     "retryOlder": "Retry earlier messages",

@@ -29,6 +29,31 @@ interface Message {
   created_at: string;
 }
 
+// Keep PostgreSQL microseconds when HTTP and Realtime use different UTC offsets.
+function messageOrder(a: Message, b: Message) {
+  const micros = (time: string) => Date.parse(time) * 1000 +
+    Number((time.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
+  return micros(a.created_at) - micros(b.created_at) || (a.id < b.id ? -1 : a.id === b.id ? 0 : 1);
+}
+
+function mergePage(previous: Message[], rows: Message[]) {
+  const seen = new Set(previous.map(row => row.id));
+  const additions = rows.filter(row => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+  return additions.length ? [...previous, ...additions].sort(messageOrder) : previous;
+}
+
+function olderFilter(row: Message) {
+  const {created_at: time, id} = row;
+  if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(time) ||
+      !Number.isFinite(Date.parse(time))) throw new Error("invalid_message_cursor");
+  return `created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`;
+}
+
 const DirectChat = () => {
   const {user,session,loading}=useAuth();
   const {userId}=useParams<{userId:string}>();
@@ -67,7 +92,13 @@ const DirectChatScope = () => {
   const [pageFailed,setPageFailed]=useState(false);
   const [unseen,setUnseen]=useState(false);
   const pageFlight=useRef<AbortController|null>(null);
-  const anchor=useRef<{height:number;top:number}|null>(null);
+  const anchor=useRef<{row:HTMLElement;offset:number}|null>(null);
+  const lastDisplayed=useRef<string>();
+  const checkpoint=useRef<string>();
+  const retrySync=useRef<() => void>();
+  const [disconnected,setDisconnected]=useState(false);
+  const syncing = useRef(false);
+  const [sync,setSync]=useState<"ready"|"loading"|"failed">("ready");
   const follow=useRef(true);
   const current=useRef(true);
   useEffect(()=>{current.current=true;return()=>{current.current=false;pageFlight.current?.abort();};},[]);
@@ -141,6 +172,7 @@ const DirectChatScope = () => {
         .limit(PAGE+1);
       if(!active)return;
       if(messageError||!Array.isArray(m))throw messageError??new Error('messages_missing');
+      checkpoint.current=m[0]?.created_at;
       setChatId(existing.id);
       setMore(m.length>PAGE);
       setMsgs(m.slice(0,PAGE).reverse() as Message[]);
@@ -163,18 +195,87 @@ const DirectChatScope = () => {
   }, [userId, authLoading, otherId, nav, readAttempt]);
 
   useEffect(() => {
-    if (!chatId) return;
-    const ch = supabase
-      .channel(`dm:${chatId}`)
+    if (!chatId || !userId || !otherId) return;
+    let active = true;
+    let flight: AbortController | null = null;
+    let repeat = false;
+    const accepts = (m: Message & {chat_id?: string}) => m?.chat_id === chatId &&
+      (m.sender_id === userId || m.sender_id === otherId) && !!m.id && Number.isFinite(Date.parse(m.created_at));
+
+    // Advance only after a complete read. A live insert can arrive ahead of missing rows.
+    const refresh = async () => {
+      if (!active) return;
+      if (flight) { repeat = true; return; }
+      const controller = new AbortController();
+      flight = controller;
+      syncing.current = true;
+      setSync("loading");
+      try {
+        const since = checkpoint.current;
+        const recovered: Message[] = [];
+        let cursor: Message | undefined;
+        for (;;) {
+          let query = supabase.from("direct_messages").select("*").eq("chat_id", chatId);
+          if (since) query = query.gte("created_at", since);
+          if (cursor) query = query.or(olderFilter(cursor));
+          const { data, error } = await waitForManualPlayerResponse(query
+            .order("created_at", {ascending:false}).order("id", {ascending:false})
+            .abortSignal(controller.signal).limit(PAGE + 1));
+          if (!active || controller.signal.aborted) return;
+          if (error || !Array.isArray(data) || !data.every(accepts)) throw new Error("invalid_resume");
+          const page = data.slice(0, PAGE);
+          if (cursor && page.length && messageOrder(page[0], cursor) >= 0) throw new Error("stale_cursor");
+          recovered.push(...page);
+          if (data.length <= PAGE) break;
+          cursor = page[PAGE - 1];
+        }
+        if (recovered.length) {
+          checkpoint.current = recovered[0].created_at;
+          setMsgs(previous => mergePage(previous, recovered));
+        }
+        setSync("ready");
+      } catch {
+        controller.abort();
+        if (active) setSync("failed");
+      } finally {
+        flight = null;
+        if (active) syncing.current = false;
+        if (repeat && active) { repeat = false; void refresh(); }
+      }
+    };
+    const resume = () => { if (document.visibilityState === "visible") void refresh(); };
+    retrySync.current = refresh;
+    const ch = supabase.channel(`dm:${chatId}`)
       .on("postgres_changes",
         { event: "INSERT", schema: "public", table: "direct_messages", filter: `chat_id=eq.${chatId}` },
-        (payload) => {
-          const incoming=payload.new as Message;
-          setMsgs((prev) => prev.some(message=>message.id===incoming.id)?prev:[...prev,incoming]);
+        payload => {
+          const incoming = payload.new as Message;
+          if (active && accepts(incoming)) setMsgs(prev => mergePage(prev, [incoming]));
         })
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, [chatId]);
+      .subscribe(status => {
+        if (!active) return;
+        if (status === "SUBSCRIBED") { setDisconnected(false); void refresh(); }
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setDisconnected(true);
+      });
+    const offline = () => setDisconnected(true);
+    const online = () => {
+      if (ch.state === "joined") setDisconnected(false);
+      resume();
+    };
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      active = false;
+      flight?.abort();
+      syncing.current = false;
+      retrySync.current = undefined;
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+      void supabase.removeChannel(ch);
+    };
+  }, [chatId, userId, otherId]);
 
   const loadOlder=async()=>{
     const first=msgs[0];
@@ -184,17 +285,19 @@ const DirectChatScope = () => {
     setPaging(true);
     setPageFailed(false);
     try {
-      // Both parts of this cursor are typed server values, never search input.
-      const {created_at:time,id}=first;
       const {data,error}=await waitForManualPlayerResponse(supabase.from("direct_messages").select("*").eq("chat_id",chatId)
-        .or(`created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`)
+        .or(olderFilter(first))
         .order("created_at",{ascending:false}).order("id",{ascending:false})
         .abortSignal(controller.signal).limit(PAGE+1));
       if(controller.signal.aborted)return;
       if(error || !Array.isArray(data) || data.some(m => m.chat_id !== chatId)) throw error;
       const rows=data.slice(0,PAGE).reverse();
       const el=scrollRef.current;
-      if(el)anchor.current={height:el.scrollHeight,top:el.scrollTop};
+      if(el){
+        const top=el.getBoundingClientRect().top;
+        const row=Array.from(el.querySelectorAll<HTMLElement>("[data-find-id]")).find(item=>item.getBoundingClientRect().bottom>top);
+        if(row)anchor.current={row,offset:row.getBoundingClientRect().top-top};
+      }
       setMore(data.length>PAGE);
       setMsgs(prev=>{
         const ids=new Set(prev.map(row=>row.id));
@@ -222,20 +325,26 @@ const DirectChatScope = () => {
     if(!el)return;
     const before=anchor.current;
     anchor.current=null;
-    if(before)el.scrollTop=before.top+el.scrollHeight-before.height;
-    else if(follow.current||latest?.sender_id===userId)jumpToLatest();
-    else setUnseen(true);
+    const changed=latest?.id!==lastDisplayed.current;
+    lastDisplayed.current=latest?.id;
+    if(before && el.contains(before.row)){
+      el.scrollTop+=before.row.getBoundingClientRect().top-el.getBoundingClientRect().top-before.offset;
+    }
+    if(changed){
+      if(follow.current&&!before)jumpToLatest();
+      else setUnseen(true);
+    }
   },[msgs,busy,userId,latest]);
 
   useEffect(()=>{
     const el=scrollRef.current;
     const end=el?.querySelector("[data-dm-end]");
-    if(!el||!end||!chatId||!latest||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
+    if(sync!=="ready"||!el||!end||!chatId||!latest||!userId||!otherId||typeof IntersectionObserver==="undefined")return;
     const column=userId<otherId?"user_a_last_read_at":"user_b_last_read_at";
     const time=latest.created_at;
     let active=true,visible=false,saving=false;
     const mark=async()=>{
-      if(!active||!visible||saving||document.visibilityState!=="visible")return;
+      if(!active||syncing.current||!visible||saving||document.visibilityState!=="visible")return;
       saving=true;
       try{
         const {error}=await supabase.from("direct_chats").update(column==="user_a_last_read_at"
@@ -251,7 +360,7 @@ const DirectChatScope = () => {
     observer.observe(end);
     document.addEventListener("visibilitychange",mark);
     return()=>{active=false;observer.disconnect();document.removeEventListener("visibilitychange",mark);};
-  },[busy,chatId,latest,otherId,userId]);
+  },[busy,chatId,latest,otherId,userId,sync]);
 
   const acceptMessage = async(intent:DirectTextIntent,value:unknown)=>{
     const receipt=await matchDirectTextReceipt(intent,value);
@@ -260,7 +369,7 @@ const DirectChatScope = () => {
     settleDirectTextIntent(sessionStorage,intent);
     reply.clear();
     setPendingSend(null);setPendingState('unknown');setSendError(null);
-    setMsgs(previous=>previous.some(message=>message.id===receipt.id)?previous:[...previous,receipt]);
+    setMsgs(previous=>mergePage(previous,[receipt]));
     const draft=draftRef.current.trim();
     if(intent.kind!=='image'&&await directTextHash(draft)===intent.contentHash&&current.current)setText('');
     return true;
@@ -398,19 +507,23 @@ const DirectChatScope = () => {
         )}
         <div className="min-w-0">
           <div className="font-semibold truncate">{other?.display_name ?? t("directChat.defaultUser")}</div>
-          <div className="text-xs text-muted-foreground">{t("directChat.directLabel")}</div>
+          <div className="text-xs text-muted-foreground">{t(sync==="loading" ? "dmResume.loading" : "directChat.directLabel")}</div>
         </div>
         {chatId && user && <div className="ml-auto"><ThreadSound actor={user.id} space="dm" id={chatId} /></div>}
         <ThreadFind history={scrollRef} paging={{ more, busy: paging, failed: pageFailed, load: loadOlder }} messages={msgs}/>
       </div>
 
+      {(sync==="failed" || disconnected) && <div role="alert" className="flex items-center gap-2 border-b px-3 py-1 text-sm">
+        <span className="min-w-0 flex-1">{t(disconnected ? "dmResume.disconnected" : "dmResume.failed")}</span>
+        <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={sync==="loading"} onClick={()=>retrySync.current?.()}>{t(sync==="loading" ? "dmResume.loading" : "dmResume.retry")}</Button>
+      </div>}
       <div data-thread-history ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-2 [overflow-anchor:none]"
         onScroll={event=>{
           const el=event.currentTarget;
           follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<32;
           if(follow.current)setUnseen(false);
         }}>
-        {more&&<Button className="mx-auto flex" variant="ghost" disabled={paging} onClick={loadOlder}>
+        {more&&<Button className="mx-auto flex h-auto min-h-11 whitespace-normal" variant="ghost" disabled={paging} onClick={loadOlder}>
           {paging&&<Loader2 className="size-4 animate-spin"/>}
           {t(pageFailed?"directChat.retryOlder":"directChat.older")}
         </Button>}
@@ -438,7 +551,7 @@ const DirectChatScope = () => {
         })}
         <div data-dm-end className="h-px" aria-hidden="true"/>
       </div>
-      {unseen&&<Button className="mx-auto rounded-full" onClick={jumpToLatest}>{t("directChat.newMessages")}</Button>}
+      {unseen&&<Button className="mx-auto rounded-full min-h-11 h-auto whitespace-normal" onClick={jumpToLatest}>{t("directChat.newMessages")}</Button>}
 
       {reply.composer}
       {(pendingSend||sendError)&&<div role="alert" className="space-y-2 border-t border-border py-2 text-sm">

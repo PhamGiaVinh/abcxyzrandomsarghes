@@ -1244,6 +1244,12 @@
     "youPrefix": "회원님: ",
     "unarchive": "보관 취소"
   },
+  "dmResume": {
+    "failed": "일부 메시지가 누락되었을 수 있습니다.",
+    "retry": "새로고침",
+    "disconnected": "실시간 연결이 끊겼습니다.",
+    "loading": "동기화 중…"
+  },
   "directChat": {
     "older": "이전 메시지",
     "retryOlder": "이전 메시지 다시 불러오기",

@@ -1448,6 +1448,12 @@
     "youPrefix": "Bạn: ",
     "unarchive": "Bỏ lưu trữ"
   },
+  "dmResume": {
+    "failed": "Có thể bạn chưa nhận đủ tin nhắn.",
+    "retry": "Tải lại tin",
+    "disconnected": "Kết nối trực tiếp bị gián đoạn.",
+    "loading": "Đang đồng bộ…"
+  },
   "directChat": {
     "older": "Tin nhắn trước",
     "retryOlder": "Thử tải lại tin cũ",

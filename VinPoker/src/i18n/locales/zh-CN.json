@@ -1313,6 +1313,12 @@
     "youPrefix": "您:",
     "unarchive": "取消归档"
   },
+  "dmResume": {
+    "failed": "可能有部分消息尚未收到。",
+    "retry": "刷新",
+    "disconnected": "实时更新已中断。",
+    "loading": "正在同步…"
+  },
   "directChat": {
     "older": "历史消息",
     "retryOlder": "重新加载历史消息",
