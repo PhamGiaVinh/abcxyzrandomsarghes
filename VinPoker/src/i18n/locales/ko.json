@@ -1982,6 +1982,8 @@
     "unavailable": "비활성 직원"
   },
   "bookingSupport": {
+    "find": "고객, 대회, 담당자",
+    "noMatch": "이 목록에 일치하는 항목이 없습니다.",
     "claimTaken": "다른 담당자가 이미 이 요청을 접수했습니다.",
     "assignedToMe": "내 담당",
     "more": "새 메시지",

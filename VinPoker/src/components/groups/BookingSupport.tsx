@@ -7,7 +7,8 @@ import {FEATURES} from '@/lib/featureFlags';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {z} from 'zod';
-import {ChevronLeft,ChevronRight,Inbox,Send} from 'lucide-react';
+import {foldChatSearch} from '@/lib/chatSearch';
+import {ChevronLeft,ChevronRight,Inbox,Mail,Search,Send} from 'lucide-react';
 import {supabase} from '@/integrations/supabase/client';
 import {Button} from '@/components/ui/button';
 
@@ -84,7 +85,8 @@ function SupportInbox({actor,onAccess,visible=true}:SupportProps){
 function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boolean}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.language,{dateStyle:'short',timeStyle:'short'}),[i18n?.language]);
-  const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'>();
+  const [filter,setFilter]=useState<'mine'|'new'|'working'|'waiting'|'history'|'unread'>();
+  const [query,setQuery]=useState('');
   const [data,setData]=useState<Queue>();
   const [selected,select]=useState('');
   const [messages,setMessages]=useState<Message[]>([]);
@@ -103,7 +105,6 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     }else if(pinned.current)area.scrollTop=area.scrollHeight;
     else setUnseen(true);
   },[lastId,messages[0]?.id]);
-  const [history,showHistory]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failed,setFailed]=useState(false);
   const [changed,setChanged]=useState<false|true|'claimConflict'>(false);
@@ -123,6 +124,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
     lastPage.current=undefined;anchor.current=null;setOlder(false);
     if(!(cause instanceof TemporarySupportError)){
       drafts.current.clear();
+      setQuery('');setFilter(undefined);
       clearReply();
     }
   },[clearReply]);
@@ -263,21 +265,37 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
   const filters=['new','working','waiting'] as const;
   const mine=pending.filter(i=>i.mine);
   const matches=(i:Queue['items'][number],key:typeof filters[number]|'mine')=>key==='mine'?i.mine:i.state===key;
-  const rows=history?data.items.filter(i=>i.state==='resolved'||i.state==='closed')
-    :filter?pending.filter(i=>matches(i,filter)):pending;
+  const unread=personalBookingReads?data.items.filter(i=>i.unread):[];
+  const subset=filter==='history'?data.items.filter(i=>i.state==='resolved'||i.state==='closed')
+    :filter==='unread'?unread:filter?pending.filter(i=>matches(i,filter)):pending;
+  const search=foldChatSearch(query.trim());
+  const rows=search?subset.filter(i=>[i.guest,i.tour,i.assignee&&agentName(i.assignee)]
+    .some(text=>text&&foldChatSearch(text).includes(search))):subset;
   const button=(action:Action)=><Button disabled={busy} variant={action==='claim'?'default':'outline'}
     onClick={()=>void mutate(action)}>{t('bookingSupport.'+action)}</Button>;
   return <div className="space-y-3" aria-busy={busy}>
     {changed&&<p role="alert" className="text-sm">{t(taken?'bookingSupport.claimTaken':'bookingSupport.changed')}</p>}
-    {!item?<><div className="flex flex-wrap gap-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-2">
-      <Button variant={history||filter?'ghost':'secondary'} aria-pressed={!history&&!filter} onClick={()=>{showHistory(false);setFilter(undefined)}}>{t('bookingSupport.pending')} · {pending.length}</Button>
-      {(mine.length>0||filter==='mine')&&<Button variant={!history&&filter==='mine'?'secondary':'ghost'}
-        aria-pressed={!history&&filter==='mine'} onClick={()=>{showHistory(false);setFilter('mine')}}>
+    {!item?<>
+    <label className="flex min-h-11 items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-primary">
+      <Search aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
+      <input type="search" className="min-w-0 flex-1 bg-transparent text-base outline-none" autoComplete="off"
+        aria-label={t('bookingSupport.find')} placeholder={t('bookingSupport.find')} value={query} onChange={e=>setQuery(e.target.value)}/>
+    </label>
+    {personalBookingReads&&<button type="button" aria-pressed={filter==='unread'}
+      onClick={()=>setFilter(filter==='unread'?undefined:'unread')}
+      className="flex min-h-11 w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm font-medium aria-pressed:bg-[#831326] aria-pressed:text-white">
+      <Mail aria-hidden className="size-4 shrink-0"/>
+      {t('inboxSummary.totals',{count:unread.reduce((total,i)=>total+i.unread!,0),conversations:unread.length})}
+    </button>}
+    <div className="flex flex-wrap gap-1 [&>button]:h-auto [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-2">
+      <Button variant={filter?'ghost':'secondary'} aria-pressed={!filter} onClick={()=>setFilter(undefined)}>{t('bookingSupport.pending')} · {pending.length}</Button>
+      {(mine.length>0||filter==='mine')&&<Button variant={filter==='mine'?'secondary':'ghost'}
+        aria-pressed={filter==='mine'} onClick={()=>setFilter('mine')}>
         {t('bookingSupport.assignedToMe')} · {mine.length}
       </Button>}
-      <Button variant={history?'secondary':'ghost'} aria-pressed={history} onClick={()=>showHistory(true)}>{t('bookingSupport.history')}</Button>
+      <Button variant={filter==='history'?'secondary':'ghost'} aria-pressed={filter==='history'} onClick={()=>setFilter('history')}>{t('bookingSupport.history')}</Button>
     </div>
-    {!history&&(pending.length>1||filter)&&<div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border bg-muted/30 dark:bg-[#190e11]">
+    {filter!=='history'&&filter!=='unread'&&(pending.length>1||filter)&&<div className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border bg-muted/30 dark:bg-[#190e11]">
       {filters.map(key=>{
         const count=pending.filter(i=>matches(i,key)).length;
 
@@ -289,7 +307,7 @@ function ClubQueue({club,actor,visible}:{club:string;actor?:string;visible:boole
         </button>;
       })}
     </div>}
-    {rows.length===0&&<p className="text-sm text-muted-foreground">{t('bookingSupport.empty')}</p>}
+    {rows.length===0&&<p className="text-sm text-muted-foreground">{t(search?'bookingSupport.noMatch':'bookingSupport.empty')}</p>}
     <div className="divide-y">{rows.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-2 py-3 text-left hover:bg-muted/40" onClick={()=>open(i.id)}>
       <span className="min-w-0 break-words"><strong>{i.guest||t('bookingChat.defaultPlayer')}</strong><span className="block text-sm text-muted-foreground">{i.tour}</span>
         <span className="text-sm">{t('bookingSupport.'+i.state)}{i.assignee&&' · '+(i.mine?t('bookingSupport.mine'):agentName(i.assignee)||t('bookingSupport.manager'))}</span></span>
