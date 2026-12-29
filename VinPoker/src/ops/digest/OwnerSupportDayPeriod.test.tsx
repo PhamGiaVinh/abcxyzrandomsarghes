@@ -52,3 +52,21 @@ it.each([{intake:{...intake,total:155}},{metrics:null},
     await screen.findByRole("alert");
     expect(screen.queryByText(/76,3%/)).toBeNull();
   });
+
+it("weights reopened staff cases by measured roots, independent of this week's closures",async()=>{
+  open({...report,staffReopen7:{eligible:14,reopened:3,unobserved:2}});
+  await screen.findByText("Mở lại trong 7 ngày · 3/14 (21,4%)");
+  expect(screen.getByText(/2 phiếu không đủ dữ liệu/)).toBeTruthy();
+});
+it("distinguishes an empty measured cohort from missing data",async()=>{
+  open({...report,staffReopen7:{eligible:0,reopened:0,unobserved:4}});
+  await screen.findByText("Không có phiếu đủ điều kiện tính tỷ lệ mở lại.");
+  expect(screen.queryByText(/%/)).toBeNull();
+});
+it.each([undefined,{eligible:1,reopened:2,unobserved:0},{eligible:2,reopened:1,unobserved:-1}])(
+  "keeps valid metrics without an evidenced reopening rate %#",async staffReopen7=>{
+    open({...report,staffReopen7});
+    await screen.findByText("Chưa đủ dữ liệu mở lại phiếu cho cả kỳ.");
+    expect(screen.getByText("Phiếu đóng trong kỳ")).toBeTruthy();
+  },
+);

@@ -9,6 +9,7 @@ if(name==="assistant_owner_period"){
  const week=p.p_period==="week";
  return {data:{club:p.p_club,period:p.p_period,from:week?"2026-11-30":p.p_day,until:p.p_day,
  sources:[...(week?[{day:"2026-11-30",revision:null}]:[]),{day:p.p_day,revision:2}],
+ staffReopen7:week?undefined:{eligible:14,reopened:3,unobserved:2},
  intake:week?undefined:{total:12,verified:7,staff:3,open:1,unknown:1},
  metrics:week?null:{contacts:12,answers:15,verified:8,opened:3,closed:1,backlog:2,registrations:4,rooms:0,rides:1,meals:2}}};
 }
@@ -265,6 +266,8 @@ return {data:{day:"2026-12-01",bundles:{
       await period.getByText("Từ thứ Hai").click();
       await period.getByText("Thiếu báo cáo ngày 30/11/2026").waitFor();
       await period.getByText("Từ ngày đầu tháng").click();
+      await period.getByText("Mở lại trong 7 ngày · 3/14 (21,4%)").waitFor();
+      await period.getByText(/2 phiếu không đủ dữ liệu/).waitFor();
       await period.getByText("12 yêu cầu độc lập qua Telegram").waitFor();
       await period.getByText("7 (58,3%)").waitFor();
       await period.getByText("Tài khoản Telegram riêng biệt").waitFor();

@@ -2069,3 +2069,21 @@ Both replayed the saved confirmation after restart and after unlink. Entry,
 registration, quote, movement, refund and rake snapshots stayed unchanged.
 Telegram transport and identity are simulated. No production migration,
 external messages, UAT or additional numbered cases.
+
+### VP-AI-07 | Weekly and monthly reopening cohorts | parent ffd0a5bbf
+Pending 142 reads only the owner-authorized revisions returned by 139.
+Sum distinct measured roots and first follow-ups for windows ending in
+the period. Missing evidence or a repeated ID suppresses this metric.
+No division by total closures, averaging daily rates or exposing ticket IDs.
+Rollback restores the preceding reader name and authenticated grant.
+
+PG17 --owner-period initially lacked the 040 marker, then failed for
+missing observations. D:/wt/vp-ai-deno-cache/vp-ai-00-5SO5ql passed with
+synthetic daily cohorts, month rollover, corrections, cross-day duplicate,
+legacy day and restricted owner access. Daily collection tested separately.
+--migration-chain %LOCALAPPDATA%/Temp/vp-ai-00-IrHBjb passed the targeted
+139 scripts through 142 with existing exclusions and simulated cron.
+OwnerSupportDayPeriod five red tests then 19/19 passed. Scoped
+tsconfig.assistant-owner and mocked Chromium 390/820/1440 passed.
+D:/wt/vp-ai-deno-cache/vp-owner-gvbDQN/period-{width}.png.
+No physical device, production, UAT or new numbered case.

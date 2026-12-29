@@ -21,6 +21,7 @@ const intakeSchema = z.object({
 });
 const schema = z.object({
   intake: intakeSchema.optional(),
+  staffReopen7: z.unknown(),
   club: z.string(), period: z.enum(["week","month"]), from: z.string().date(), until: z.string().date(),
   sources: z.array(z.object({day:z.string().date(), revision:z.number().int().positive().nullable()})).min(1).max(31),
   metrics: z.object({
@@ -46,6 +47,24 @@ function Intake({data}:{data:z.infer<typeof intakeSchema>}) {
     </>}
   </section>;
 }
+const reopenSchema = z.object({
+  eligible: measured, reopened: measured, unobserved: measured,
+}).refine(v => v.reopened <= v.eligible);
+
+function StaffReopen({data}:{data:unknown}) {
+  const result = reopenSchema.safeParse(data);
+  if (!result.success) return <p className="my-2 text-sm">Chưa đủ dữ liệu mở lại phiếu cho cả kỳ.</p>;
+  const {eligible,reopened,unobserved} = result.data;
+  const rate = new Intl.NumberFormat("vi-VN",{style:"percent",maximumFractionDigits:1});
+  return <section className="my-3 rounded-xl border border-white/10 p-3">
+    <strong>{eligible
+      ? `Mở lại trong 7 ngày · ${reopened.toLocaleString("vi-VN")}/${eligible.toLocaleString("vi-VN")} (${rate.format(reopened/eligible)})`
+      : "Không có phiếu đủ điều kiện tính tỷ lệ mở lại."}</strong>
+    <p className="text-sm">Tính trên các phiếu gốc do nhân viên đóng lần đầu, kết thúc 168 giờ theo dõi trong kỳ.</p>
+    {unobserved > 0 && <p className="text-sm">{unobserved.toLocaleString("vi-VN")} phiếu không đủ dữ liệu theo dõi, đã loại khỏi mẫu.</p>}
+  </section>;
+}
+
 const date = (day: string) => day.split("-").reverse().join("/");
 
 export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;day:string;onDenied?:()=>void}) {
@@ -96,6 +115,7 @@ export default function OwnerSupportDayPeriod({club,day,onDenied}:{club:string;d
       <strong>{date(report.from)} – {date(report.until)}</strong>
       {report.metrics && (report.intake ? <Intake data={report.intake}/> :
         <p className="my-2 text-sm">Chưa đủ dữ liệu để tính yêu cầu độc lập qua Telegram cho cả kỳ.</p>)}
+      {report.metrics && <StaffReopen data={report.staffReopen7}/>}
       {report.metrics ? <dl>{keys.map(k=><div key={k} className="flex flex-wrap justify-between gap-2 border-b border-white/10 py-2">
         <dt>{labels[k]}</dt><dd>{report.metrics?.[k]?.toLocaleString("vi-VN") ?? "Chưa có dữ liệu"}</dd>
       </div>)}</dl> : <p className="text-amber-200">{missing.length

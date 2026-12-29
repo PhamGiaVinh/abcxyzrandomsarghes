@@ -10,6 +10,32 @@
 \i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
 \i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
 \i supabase/pending-migrations/20270129000139_assistant_period_intake.sql
+-- Only the case marker from 040 is needed without the journey stack.
+ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean NOT NULL DEFAULT false
+ CHECK (NOT closed_for_relink OR state='closed');
+\i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
+\i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
+\i supabase/pending-migrations/20270129000142_assistant_period_reopen.sql
+-- Inject frozen daily evidence after collection in this disposable database only.
+-- The production collection trigger has its own coverage in followup.pg17.sql.
+CREATE FUNCTION pg_temp.period_sample() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE root_id uuid:='82000000-0000-4000-8000-000000000001';
+BEGIN
+ IF NEW.business_day='2024-04-30' AND NEW.revision=2 THEN
+   NEW.report:=NEW.report||jsonb_build_object('staffReopen7',jsonb_build_object(
+     'eligible',jsonb_build_array(root_id),'reopened',jsonb_build_object(root_id,gen_random_uuid()),
+     'unobserved',jsonb_build_array(gen_random_uuid())));
+ ELSIF NEW.business_day='2024-05-01' THEN
+   NEW.report:=jsonb_set(NEW.report,'{staffReopen7,eligible}',jsonb_build_array(gen_random_uuid(),gen_random_uuid()));
+ ELSIF NEW.business_day='2024-05-02' THEN
+   NEW.report:=jsonb_set(NEW.report,'{staffReopen7,unobserved}',jsonb_build_array(root_id));
+ ELSIF NEW.business_day='2024-05-03' THEN
+   NEW.report:=NEW.report-'staffReopen7';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER z_period_sample BEFORE INSERT ON public.assistant_owner_support_days
+ FOR EACH ROW EXECUTE FUNCTION pg_temp.period_sample();
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date:='2024-05-01';
  z text:='Asia/Ho_Chi_Minh'; r jsonb; lo timestamptz:=(d+time '06:00') AT TIME ZONE z;
@@ -30,10 +56,11 @@ BEGIN
  PERFORM public.assistant_owner_support(a,d-2);
  PERFORM public.assistant_owner_support(a,d);
  r:=public.assistant_owner_period(a,d,'week');
- IF r->'metrics' IS DISTINCT FROM 'null'::jsonb OR r#>'{sources,1,revision}' IS DISTINCT FROM 'null'::jsonb
+ IF r ? 'staffReopen7' OR r->'metrics' IS DISTINCT FROM 'null'::jsonb OR r#>'{sources,1,revision}' IS DISTINCT FROM 'null'::jsonb
  THEN RAISE EXCEPTION 'missing day treated as zero'; END IF;
  PERFORM public.assistant_owner_support(a,d-1);
  r:=public.assistant_owner_period(a,d,'week');
+ IF r->'staffReopen7' IS DISTINCT FROM '{"eligible":2,"reopened":0,"unobserved":0}'::jsonb THEN RAISE EXCEPTION 'missing weekly observation'; END IF;
  IF r#>>'{intake,open}' IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'missing weekly intake'; END IF;
  RESET ROLE;
  -- Late evidence enters only the corrected revision of Tuesday.
@@ -45,19 +72,24 @@ BEGIN
  OR r#>>'{metrics,contacts}' IS DISTINCT FROM '2' OR r#>>'{metrics,answers}' IS DISTINCT FROM '3'
  OR r#>'{metrics,rooms}' IS DISTINCT FROM 'null'::jsonb OR r#>>'{metrics,opened}' IS DISTINCT FROM '0'
  OR r->'intake' IS DISTINCT FROM '{"total":3,"verified":1,"staff":0,"open":2,"unknown":0}'::jsonb
- OR r::text LIKE '%998:%'
+ OR r->'staffReopen7' IS DISTINCT FROM '{"eligible":3,"reopened":1,"unobserved":1}'::jsonb
+ OR r::text LIKE '%82000000-%' OR r::text LIKE '%998:%'
  THEN RAISE EXCEPTION 'week %',r; END IF;
  r:=public.assistant_owner_period(a,d,'month');
  IF r->>'from' IS DISTINCT FROM '2024-05-01' OR r#>>'{metrics,contacts}' IS DISTINCT FROM '1'
  OR r#>>'{intake,total}' IS DISTINCT FROM '1' OR r#>>'{intake,open}' IS DISTINCT FROM '1'
  OR jsonb_array_length(r->'sources') IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'month'; END IF;
  RESET ROLE;
- IF has_function_privilege('authenticated','public.assistant_period_before_intake(uuid,date,text)','EXECUTE')
+ IF has_function_privilege('authenticated','public.assistant_period_before_reopen(uuid,date,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.assistant_period_before_intake(uuid,date,text)','EXECUTE')
  THEN RAISE EXCEPTION 'old reader grant'; END IF;
  SET LOCAL ROLE authenticated;
  PERFORM public.assistant_owner_support(a,d+1);
  IF public.assistant_owner_period(a,d+1,'month')->'intake' IS DISTINCT FROM r->'intake'
  THEN RAISE EXCEPTION 'empty day changed intake'; END IF;
+ IF public.assistant_owner_period(a,d+1,'week') ? 'staffReopen7'
+ OR public.assistant_owner_period(a,d+1,'month')#>>'{staffReopen7,unobserved}' IS DISTINCT FROM '1'
+ THEN RAISE EXCEPTION 'cross-day root collision or month boundary'; END IF;
  RESET ROLE;
  BEGIN
    -- Simulate a late source correction that now puts Wednesday's already
@@ -84,7 +116,7 @@ BEGIN
  SET LOCAL ROLE authenticated;
  PERFORM public.assistant_owner_support(a,d+2);
  r:=public.assistant_owner_period(a,d+2,'month');
- IF r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'unknown day'; END IF;
+ IF r ? 'staffReopen7' OR r ? 'intake' OR r#>>'{metrics,answers}' IS DISTINCT FROM '2' THEN RAISE EXCEPTION 'unknown day'; END IF;
  RESET ROLE;
  UPDATE public.club_settings SET timezone='Asia/Kathmandu' WHERE club_id=a;
  SET LOCAL ROLE authenticated;
