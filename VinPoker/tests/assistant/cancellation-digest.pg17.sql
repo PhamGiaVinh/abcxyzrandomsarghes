@@ -31,6 +31,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000138_assistant_intake_digest.sql
 \i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
 \i supabase/pending-migrations/20270129000141_assistant_staff_reopen_digest.sql
+\i supabase/pending-migrations/20270129000143_assistant_effort_coverage.sql
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -230,6 +231,7 @@ BEGIN
  OR EXISTS(SELECT FROM public.assistant_owner_support_days WHERE revision<4 AND report ? 'cancellations')
  THEN RAISE EXCEPTION 'cancellation cutoff, custody or snapshot'; END IF;
  IF has_function_privilege('service_role','public.assistant_claim_with_relinks(uuid,bigint)','EXECUTE')
+ OR has_function_privilege('service_role','public.assistant_claim_before_coverage(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'claim grants'; END IF;
  BEGIN
    UPDATE public.table_sessions SET closed_at=now() WHERE club_id=a;
@@ -274,7 +276,21 @@ BEGIN
    jsonb_build_object('caseId',measured,'event','987:1'))
  OR jsonb_array_length(v#>'{modelCosts,calls}') IS DISTINCT FROM 2
  THEN RAISE EXCEPTION 'wrong case attribution'; END IF;
- PERFORM public.assistant_record_work(a,measured,'faq',2,60,40,NULL,NULL);
+ -- Exercise the actual delivery claim. Undo each trial so the scheduled
+ -- HTTP delivery still runs with the final, complete measurement.
+ FOR stage IN 1..2 LOOP
+   BEGIN
+     SET LOCAL ROLE service_role;
+     IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
+     payload:=public.assistant_owner_claim(a,117);
+     IF payload ? 'effort' OR payload->'effortCoverage' IS DISTINCT FROM
+       jsonb_build_object('cases',1,'measured',0,'missingTime',2-stage,'missingSample',stage-1)
+       OR public.assistant_owner_claim(a,117) IS NOT NULL
+     THEN RAISE EXCEPTION 'missing effort evidence at stage %',stage; END IF;
+     RAISE EXCEPTION 'undo trial claim' USING ERRCODE='P0502';
+   EXCEPTION WHEN SQLSTATE 'P0502' THEN NULL; END;
+   IF stage=1 THEN PERFORM public.assistant_record_work(a,measured,'faq',2,60,40,NULL,NULL); END IF;
+ END LOOP;
  PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,60,NULL,snap.business_day-30,'vi');
  PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,91,NULL,snap.business_day-1,'vi');
  PERFORM public.assistant_record_work(a,gen_random_uuid(),'faq',2,900,NULL,snap.business_day-31,'vi');

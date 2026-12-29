@@ -139,7 +139,7 @@ export function createOwnerRuntime(
           ? ["Trong báo cáo, chọn Chăm sóc khách hàng → Xem hạn phản hồi hiện tại."]
           : []),
         "Tin nhân viên chưa rõ kết quả: " + count(job.uncertain),
-        effortLine(job.effort),
+        effortLine(job.effort, job.effortCoverage),
         "",
         "Đăng ký giải",
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
@@ -397,8 +397,23 @@ export function costLine(
 
 export function effortLine(
   row?: { cases: number; samples: number; savedSeconds: number | null },
+  coverage?: { cases: number; measured: number; missingTime: number; missingSample: number },
 ) {
   const label = "Tiết kiệm ước tính · ";
+  if (coverage !== undefined) {
+    const unknown = label + "Chưa đủ dữ liệu";
+    if (!coverage || row != null) return unknown;
+    const { cases, measured, missingTime, missingSample } = coverage;
+    if (![cases, measured, missingTime, missingSample].every(n => Number.isSafeInteger(n) && n >= 0)
+      || cases !== measured + missingTime + missingSample) return unknown;
+    if (!cases) return label + "Không có phiếu đủ điều kiện";
+    if (measured === cases) return unknown;
+    return [
+      unknown, "Đã đo " + measured + "/" + cases + " phiếu",
+      missingTime ? "Thiếu thời gian xử lý và sửa lại: " + missingTime : "",
+      missingSample ? "Thiếu mẫu thủ công: " + missingSample : "",
+    ].filter(Boolean).join(" · ");
+  }
   if (
     !row || !Number.isSafeInteger(row.cases) || row.cases < 1 ||
     !Number.isSafeInteger(row.samples) || row.samples < 1 ||

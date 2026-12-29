@@ -180,6 +180,7 @@ return {data:{day:"2026-12-01",bundles:{
       await page.getByText(/Thời gian tiết kiệm ·/).click();
       await page.getByRole("button",{name:"Xem số liệu bản tin Telegram"}).click();
       await page.getByText("Tốn thêm 245 giây").waitFor();
+      await page.getByText("Đủ dữ liệu 11/11 phiếu").waitFor();
       await page.getByText(/Trung vị 75.5 giây/).first().click();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("effort overflow");
       await page.screenshot({path:path.join(out,"effort-"+width+".png")});

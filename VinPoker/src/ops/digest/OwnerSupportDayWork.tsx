@@ -5,6 +5,18 @@ import { effortLabel, kinds, levels, locales, uuid, schema, shift, verifyWork, t
 const field = "block min-h-11 w-full rounded-lg bg-slate-900 px-2";
 const button =
   "min-h-11 rounded-lg border border-emerald-300/40 px-3 disabled:opacity-50";
+function Coverage({cases}:{cases:z.infer<typeof schema>["cases"]}) {
+  const measured = cases.filter(c => c.saved !== null).length;
+  const missingTime = cases.filter(c => c.kind === null).length;
+  const missingSample = cases.length - measured - missingTime;
+  if (!cases.length) return <p>Không có phiếu đủ điều kiện.</p>;
+  return <div className="text-sm">
+    <p>Đủ dữ liệu {measured}/{cases.length} phiếu</p>
+    {missingTime > 0 && <p>Thiếu thời gian xử lý và sửa lại · {missingTime} phiếu</p>}
+    {missingSample > 0 && <p>Thiếu mẫu thủ công phù hợp · {missingSample} phiếu</p>}
+  </div>;
+}
+
 export default function Work({ club, day, revision, ids, verified }: Props) {
   const [from, setFrom] = useState(() => shift(day, -30));
   const [until, setUntil] = useState(() => shift(day, -1));
@@ -145,8 +157,9 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
           <>
             {frozen && <p>Bản tin Telegram · {report.from} đến {report.until} · Số liệu tại lúc lập bản tin</p>}
             <strong className="block">
-              {effortLabel(report.savedSeconds)}
+              {report.cases.length > 0 && effortLabel(report.savedSeconds)}
             </strong>
+            <Coverage cases={report.cases}/>
             {!frozen && (
               <button type="button" className={button} onClick={() => setEditor("sample")}>
                 Thêm mẫu trước khi dùng AI

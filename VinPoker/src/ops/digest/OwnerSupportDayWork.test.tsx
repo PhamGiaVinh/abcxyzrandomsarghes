@@ -105,3 +105,17 @@ it("rejects an effort receipt from a different revision", async () => {
   await screen.findByRole("alert");
   expect(screen.queryByText(sample)).toBeNull();
 });
+
+it("distinguishes missing staff time from missing reference samples without extrapolation",async()=>{
+  const missingTime = {...row,id:crypto.randomUUID(),kind:null,complexity:null,handling:null,rework:null,
+    n:null,samples:null,median:null,saved:null};
+  const missingSample = {...row,id:crypto.randomUUID(),n:null,samples:null,median:null,saved:null};
+  rpc.mockResolvedValueOnce({data:{...base,cases:[row,missingTime,missingSample],savedSeconds:null}});
+  render(<Work {...scope} ids={[id,missingTime.id,missingSample.id]}/>);
+  fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+  fireEvent.click(screen.getByText("Đối chiếu thời gian"));
+  await screen.findByText("Đủ dữ liệu 1/3 phiếu");
+  expect(screen.getByText("Thiếu thời gian xử lý và sửa lại · 1 phiếu")).toBeTruthy();
+  expect(screen.getByText("Thiếu mẫu thủ công phù hợp · 1 phiếu")).toBeTruthy();
+  expect(screen.queryByText(/Tốn thêm/)).toBeNull();
+});

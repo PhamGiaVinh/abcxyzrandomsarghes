@@ -2087,3 +2087,21 @@ OwnerSupportDayPeriod five red tests then 19/19 passed. Scoped
 tsconfig.assistant-owner and mocked Chromium 390/820/1440 passed.
 D:/wt/vp-ai-deno-cache/vp-owner-gvbDQN/period-{width}.png.
 No physical device, production, UAT or new numbered case.
+
+### VP-AI-07 | Explain incomplete effort measurements | parent c8898a46e
+Pending 143 counts missing work logs separately from logged cases without
+matching manual samples. Uses only the attempt's frozen evidence and checks
+the exact verified and closed case set, excluding relinks. The owner bot
+receives counts only. No partial savings extrapolation or new delivery.
+Rollback restores the previous claim name and service_role grant.
+
+Initial failures on missing coverage in SQL, Deno and React. PG17 isolated
+--booking-owner-http %LOCALAPPDATA%/Temp/vp-ai-00-0LSQ4Y passed two rolled
+back service claims before work entry and before sample entry. The complete
+negative estimate used PostgREST and simulated Telegram. The partial
+message itself used a mock claim. Deno ownerRuntime 31/31, Vitest
+OwnerSupportDayWork 6/6, scoped assistant-owner tsc and mock Chromium
+390/820/1440 passed (D:/wt/vp-ai-deno-cache/vp-owner-5uS2wd).
+--migration-chain %LOCALAPPDATA%/Temp/vp-ai-00-SsHTYl passed targeted 140
+scripts through 143 with existing exclusions and simulated cron.
+No new numbered case, device UAT, live delivery or production migration.

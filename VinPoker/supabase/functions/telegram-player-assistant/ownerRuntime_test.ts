@@ -612,3 +612,26 @@ Deno.test("seven day staff reopenings use only fully observed roots", async () =
     }
   }
 });
+
+Deno.test("morning effort shows missing evidence, never extrapolates from partial data", () => {
+  const coverage = { cases: 6, measured: 3, missingTime: 1, missingSample: 2 };
+  const line = effortLine(undefined, coverage);
+  for (const part of ["Chưa đủ dữ liệu", "Đã đo 3/6 phiếu", "Thiếu thời gian xử lý và sửa lại: 1", "Thiếu mẫu thủ công: 2"]) {
+    if (!line.includes(part)) throw Error(part);
+  }
+  for (const invalid of [{ cases: 5 }, { measured: -1, missingTime: 5 }, { missingSample: 2.5 }, {measured:6,missingTime:0,missingSample:0}]) {
+    if (effortLine(undefined, {...coverage,...invalid}) !== effortLine()) throw Error("bad coverage");
+  }
+  if (!effortLine(undefined,{cases:0,measured:0,missingTime:0,missingSample:0}).includes("Không có phiếu đủ điều kiện")) throw Error("empty cohort");
+  if (effortLine({cases:3,samples:2,savedSeconds:120},coverage).includes("2 phút")) throw Error("partial total");
+});
+
+Deno.test("owner dispatch identifies missing samples in the protected message", async () => {
+  const {runtime, sends, enable} = fixture("ok", {
+    effortCoverage: {cases:2,measured:1,missingTime:0,missingSample:1},
+  });
+  enable();
+  await runtime.dispatch();
+  if (!sends[0]?.includes("Đã đo 1/2 phiếu · Thiếu mẫu thủ công: 1") ||
+    sends[0].includes("Thiếu thời gian xử lý và sửa lại")) throw Error("missing evidence notice");
+});
