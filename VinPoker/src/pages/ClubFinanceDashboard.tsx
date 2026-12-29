@@ -2,7 +2,7 @@ import { SavedFinanceViews } from "@/ops/finance/SavedFinanceViews";
 import { PeriodComparison } from "@/ops/finance/PeriodComparison";
 import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { MetricValue } from "@/components/ui/MetricValue";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
@@ -64,7 +64,13 @@ const ClubFinanceDashboard = () => {
     });
   },[relativeRange]);
 
-  const { loading, error, clubs, summary, reload, updatedAt } = useClubFinanceSummary({ from, to, clubFilter });
+  const { loading, error, errorKey, clubs, summary, reload, updatedAt } = useClubFinanceSummary({ from, to, clubFilter });
+
+  const invalidDates = error === "FINANCE_SUMMARY_INVALID: calendar range";
+  const datePanel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (invalidDates && datePanel.current) datePanel.current.open = true;
+  }, [invalidDates]);
 
   const donut = useMemo(() => {
     if (!summary) return [];
@@ -84,8 +90,8 @@ const ClubFinanceDashboard = () => {
   const costBarScale = Math.max(...costClubs.map((club) => Math.abs(club.cost)), 1);
 
   // Visible to club_admin, super_admin, OR club owner (clubs.owner_id). After all hooks (rules-of-hooks).
-  if (authLoading || rolesLoading) return <p role="status" className="p-6">Đang xác minh quyền CLB…</p>;
-  if (authError || rolesError) return <p role="alert" className="p-6">Chưa xác minh được quyền CLB. Vui lòng tải lại trang.</p>;
+  if (authLoading || rolesLoading) return <p role="status" className="p-6">{t("financeFilters.checking")}</p>;
+  if (authError || rolesError) return <p role="alert" className="p-6">{t("financeFilters.denied")}</p>;
   if (!(isClubAdmin || isClubOwner)) {
     return <Navigate to="/" replace />;
   }
@@ -151,48 +157,48 @@ const ClubFinanceDashboard = () => {
     <div className="min-w-0 space-y-5 font-sans">
       <div className="vb-masthead vb-work flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Tài chính &amp; Đối soát</h1>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Theo dõi khoản đã ghi nhận. Lương tạm tính được tách riêng.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{t("financeWorkspace.title")}</h1>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("financeFilters.intro")}</p>
         </div>
-        <Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">{isAdmin ? "Quản trị" : "Chủ CLB"}</Badge>
+        <Badge variant="outline" className="max-w-[40%] shrink-0 whitespace-normal text-center text-[10px] text-muted-foreground [overflow-wrap:anywhere]">{t(isAdmin ? "financeFilters.admin" : "financeFilters.owner")}</Badge>
       </div>
 
-      <section aria-label="Bộ lọc báo cáo" className="rounded-xl border border-border/70 bg-card p-3 sm:p-4">
+      <section aria-label={t("financeFilters.filters")} className="rounded-xl border border-border/70 bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-end gap-3">
           {(isAdmin || isClubOwner) && (
             <div className="min-w-0 flex-1">
-              <Label className="text-xs text-muted-foreground">Câu lạc bộ</Label>
+              <Label className="text-xs text-muted-foreground">{t("financeFilters.club")}</Label>
               <Select value={clubFilter} onValueChange={setClubFilter}>
-                <SelectTrigger aria-label="Câu lạc bộ" className="mt-1 h-11 w-full min-w-0"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("financeFilters.club")} className="mt-1 h-11 w-full min-w-0"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Tất cả các CLB</SelectItem>
+                  <SelectItem value="all">{t("financeFilters.all")}</SelectItem>
                   {clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
           )}
           <div className="flex shrink-0 gap-2">
-            <Button aria-label="Làm mới" size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={reload} disabled={loading}>
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /><span className="ml-2 hidden sm:inline">Làm mới</span>
+            <Button aria-label={t("financeFilters.refresh")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={reload} disabled={loading}>
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /><span className="ml-2 hidden sm:inline">{t("financeFilters.refresh")}</span>
             </Button>
-            <Button aria-label="Xuất Excel" size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={loading || !summary || !!error}>
-              <Download className="h-4 w-4" /><span className="ml-2 hidden sm:inline">Xuất Excel</span>
+            <Button aria-label={t("financeFilters.export")} size="sm" variant="outline" className="h-11 w-11 px-3 sm:w-auto" onClick={exportXlsx} disabled={loading || !summary || !!error}>
+              <Download className="h-4 w-4" /><span className="ml-2 hidden sm:inline">{t("financeFilters.export")}</span>
             </Button>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-muted/40 p-1">
-          <Button size="sm" variant={relativeRange===7?'secondary':'ghost'} aria-pressed={relativeRange===7} className="h-11 text-xs" onClick={() => { setRelativeRange(7);setFrom(rangeStartISO(7)); setTo(todayISO()); }}>7 ngày</Button>
-          <Button size="sm" variant={relativeRange===30?'secondary':'ghost'} aria-pressed={relativeRange===30} className="h-11 text-xs" onClick={() => { setRelativeRange(30);setFrom(rangeStartISO(30)); setTo(todayISO()); }}>30 ngày</Button>
-          <Button size="sm" variant={relativeRange==='month'?'secondary':'ghost'} aria-pressed={relativeRange==='month'} className="h-11 text-xs" onClick={() => { setRelativeRange('month');setFrom(monthStartISO()); setTo(todayISO()); }}>Tháng này</Button>
+          <Button size="sm" variant={relativeRange===7?'secondary':'ghost'} aria-pressed={relativeRange===7} className="h-auto min-h-11 min-w-0 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]" onClick={() => { setRelativeRange(7);setFrom(rangeStartISO(7)); setTo(todayISO()); }}>{t("financeFilters.days",{n:7})}</Button>
+          <Button size="sm" variant={relativeRange===30?'secondary':'ghost'} aria-pressed={relativeRange===30} className="h-auto min-h-11 min-w-0 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]" onClick={() => { setRelativeRange(30);setFrom(rangeStartISO(30)); setTo(todayISO()); }}>{t("financeFilters.days",{n:30})}</Button>
+          <Button size="sm" variant={relativeRange==='month'?'secondary':'ghost'} aria-pressed={relativeRange==='month'} className="h-auto min-h-11 min-w-0 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]" onClick={() => { setRelativeRange('month');setFrom(monthStartISO()); setTo(todayISO()); }}>{t("financeFilters.month")}</Button>
         </div>
-        <details className="mt-3 text-xs">
-          <summary className="flex cursor-pointer list-none min-h-11 items-center justify-between gap-2 py-1 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <details ref={datePanel} className="mt-3 text-xs">
+          <summary className="flex cursor-pointer list-none min-h-11 flex-wrap items-center justify-between gap-2 py-1 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="tabular-nums">{from.split('-').reverse().join('/')} – {to.split('-').reverse().join('/')}</span>
-            <span className="shrink-0 font-medium text-foreground">Đổi ngày</span>
+            <span className="shrink-0 font-medium text-foreground">{t("financeFilters.edit")}</span>
           </summary>
           <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 border-t sm:grid-cols-2 border-border/60 pt-3">
-            <div className="min-w-0"><Label htmlFor="owner-finance-from" className="text-xs text-muted-foreground">Từ ngày</Label><Input id="owner-finance-from" type="date" value={from} onChange={(e) => {setRelativeRange(null);setFrom(e.target.value);}} className="mt-1 h-10 min-w-0 max-w-full text-base sm:text-sm" /></div>
-            <div className="min-w-0"><Label htmlFor="owner-finance-to" className="text-xs text-muted-foreground">Đến ngày</Label><Input id="owner-finance-to" type="date" value={to} onChange={(e) => {setRelativeRange(null);setTo(e.target.value);}} className="mt-1 h-10 min-w-0 max-w-full text-base sm:text-sm" /></div>
+            <div className="min-w-0"><Label htmlFor="owner-finance-from" className="text-xs text-muted-foreground">{t("financeFilters.from")}</Label><Input id="owner-finance-from" type="date" aria-invalid={invalidDates} aria-describedby={invalidDates ? "finance-report-error" : undefined} value={from} onChange={(e) => {setRelativeRange(null);setFrom(e.target.value);}} className="mt-1 h-11 min-w-0 max-w-full text-base sm:text-sm" /></div>
+            <div className="min-w-0"><Label htmlFor="owner-finance-to" className="text-xs text-muted-foreground">{t("financeFilters.to")}</Label><Input id="owner-finance-to" type="date" aria-invalid={invalidDates} aria-describedby={invalidDates ? "finance-report-error" : undefined} value={to} onChange={(e) => {setRelativeRange(null);setTo(e.target.value);}} className="mt-1 h-11 min-w-0 max-w-full text-base sm:text-sm" /></div>
           </div>
         </details>
         {user && (isAdmin || isClubOwner) && summary && !error && <SavedFinanceViews actor={user.id} clubs={clubs}
@@ -203,13 +209,17 @@ const ClubFinanceDashboard = () => {
             setTo(v.range===null?v.to:todayISO());
           }}/>}
       </section>
-      {error && (
-        <Card className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-destructive" /> {error === "finance_report_event_start_unavailable" ? t(financeReadErrorKey(new Error(error))) : error}
+      {error ? (
+        <Card role="alert" id="finance-report-error" className="flex flex-wrap items-center gap-3 border-destructive/40 bg-destructive/10 p-4 text-sm">
+          <AlertCircle aria-hidden className="size-4 shrink-0 text-destructive" />
+          <p className="min-w-0 flex-1">
+            {t(invalidDates ? "financeFilters.invalid" : errorKey ?? financeReadErrorKey(new Error(error)))}
+          </p>
+          {!invalidDates && <Button type="button" variant="outline" className="min-h-11" disabled={loading} onClick={reload}>
+            {t("financeFilters.retry")}
+          </Button>}
         </Card>
-      )}
-
-      {!summary ? (
+      ) : !summary ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
           {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-lg" />)}
         </div>
@@ -451,7 +461,7 @@ const ClubFinanceDashboard = () => {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Câu lạc bộ</TableHead>
+                      <TableHead>{t("financeFilters.club")}</TableHead>
                       <TableHead className="text-right">Doanh thu</TableHead>
                       <TableHead className="text-right">Chi phí đã ghi nhận</TableHead>
                       <TableHead className="text-right">Còn lại</TableHead>
