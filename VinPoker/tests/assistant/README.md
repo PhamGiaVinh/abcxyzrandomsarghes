@@ -2754,3 +2754,37 @@ OwnerDailyDigestView-BUgfqraB.js includes the history label.
 digest-entry.local.cjs passed at 390/820/1440, screenshots in vp-entry-Ru9aj1.
 External requests blocked. Checked the login and password recovery round trip
 with club, date and revision intact. No sign-in, recovery email or production use.
+
+### VP-AI-07 · Entry check-ins by operating day · 99d475a44
+
+Pending 157 after 156. No local or origin/main 2c73155af version collision.
+Use tournament_entries.checked_in_at within the snapshot interval, excluding
+cancelled entries and mismatched registration links. An unlinked entry can
+qualify on its own. Group by player across tournaments, expose only groups
+of evidence to the Owner and send counts alone to the internal bot.
+No assumption of a visit from a purchase or seat. Absent source, empty set
+and positive counts have distinct labels. No change to check-in writers.
+The archived catalog has the field. Coverage by live entry paths, especially
+Cashier, is unverified. The staking deal check-in is a separate operation.
+These counts cannot establish total physical attendance. Rollback in 157.
+
+Local evidence under D:/wt/vp-ai-deno-cache/ with synthetic data.
+
+- vp-followup-150/vp-ai-00-3syK1C · --booking-owner-http on PG17 and
+  PostgREST, Deno with intercepted Telegram. Two people, three check-ins,
+  including a repeat, exact lower bound and one microsecond before cutoff.
+  Excludes upper bound, other club, wrong player and cancelled entry.
+  Rebuilt a correction with no qualifying check-ins and checked grants,
+  original revision and redaction. Earlier zffLOu failed on test-only JSON
+  operator precedence before explicit parentheses.
+- vp-followup-150/vp-ai-00-DQkX1K · --migration-chain, 154 scripts selected,
+  simulated scheduler, isolated PG17, grant and parallel read checks passed.
+- Deno ownerRuntime_test.ts 39/39, scoped Owner tsc and Vitest
+  OwnerSupportDay.test.tsx 118/118 passed. Mock RPC Chromium at 390/820/1440
+  passed in vp-owner-5735UO/checkins-{width}.png after correcting expected
+  zero-based IDs in the browser test. Expanded evidence checked for overflow.
+- vp-build-checkin-585a555a · local Vite build with Owner and Daily flags,
+  synthetic key and loopback Supabase. 5960 modules in 72 seconds with chunk
+  size warning, label in OwnerDailyDigestView-JRtyf2Hw.js. Signed-out recovery
+  round trip passed at all three widths in vp-entry-JX8DfW. No real Telegram
+  delivery, authenticated device UAT, production migration or deployment.
