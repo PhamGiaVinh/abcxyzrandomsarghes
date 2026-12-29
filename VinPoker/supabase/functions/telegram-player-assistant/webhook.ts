@@ -297,7 +297,7 @@ export function createCustomerWebhook(config: Config) {
     }
     await config.enqueueOnce({
       ...answer,
-      ...(!parent && !pending && !answer.clarification &&
+      ...(!parent && (!pending || ("newTopic" in answer && answer.newTopic === true)) && !answer.clarification &&
           Number.isSafeInteger(messageId) && messageId > 0
         ? { standalone: true as const }
         : {}),

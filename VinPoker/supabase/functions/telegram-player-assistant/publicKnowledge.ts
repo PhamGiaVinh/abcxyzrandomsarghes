@@ -196,9 +196,6 @@ export async function answerPublic(input: {
   if (excludedPart && !publicParts.length) return reply([], true);
   const rows = eligiblePublicArticles(input.articles, input.clubId, locale, input.now);
   const calendar = excludedPart ? undefined : calendarMatches(key, locale, rows, input.now);
-  if (calendar !== undefined) {
-    return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
-  }
   const exact = (question: string) => rows.filter((row) =>
     row.questions.some((q) => normalize(q, locale) === question)
   );
@@ -207,7 +204,42 @@ export async function answerPublic(input: {
   const joinedAction = segments.length > 1 &&
     (operatorAction(input.text) || requestsKnowledgeChange(input.text) || isTicketQuestion(input.text));
   const matches = excludedPart || joinedAction ? [] : exact(key);
-  if (matches.length === 1) return reply(matches, false);
+  const pending = input.pending;
+  const sameContext = pending?.clubId === input.clubId && pending.locale === locale;
+  const choicesFor = (question: string) => sameContext && !excludedPart && !joinedAction
+    ? pending.options.filter(option => normalize(option.name, locale) === question)
+    : [];
+  // A tournament name may itself be an approved question. Never let the
+  // alias silently override a different choice, stale revision or duplicate.
+  const resolveChoice = (choices: PendingQuestion["options"], aliases: Article[]) => {
+    if (choices.length !== 1) return [];
+    const choice = choices[0];
+    const selected = rows.find(row =>
+      row.topic === "schedule" && row.schedule?.id && row.id === choice.id &&
+      row.version === choice.version
+    );
+    return selected && aliases.every(row => row === selected) ? [selected] : [];
+  };
+  const choices = choicesFor(key);
+  if (calendar !== undefined) {
+    if (choices.length) return reply([], true);
+    return reply(calendar.slice(0, 5), !calendar.length || calendar.length > 5);
+  }
+  if (choices.length) {
+    const selected = resolveChoice(choices, matches);
+    return reply(selected, !selected.length);
+  }
+  // Only a fully answered, unrelated public question can start a new
+  // intake while a tournament choice is pending. Never infer it from ranking.
+  const direct = (hits: Article[], missing: boolean) => {
+    const answer = reply(hits, missing);
+    if (sameContext && !answer.needsStaff && hits.length &&
+      hits.every(row => row.topic !== "schedule" && !pending.options.some(option => option.id === row.id))) {
+      return { ...answer, newTopic: true as const };
+    }
+    return answer;
+  };
+  if (matches.length === 1) return direct(matches, false);
   const parent = input.previous && rows.find((row) =>
     row.id === input.previous?.id && row.version === input.previous.version
   );
@@ -231,21 +263,6 @@ export async function answerPublic(input: {
     ) return reply([], false, "flight");
   }
   if (matches.length || !rows.length) return reply([], true);
-  const pending = input.pending;
-  if (!excludedPart && !joinedAction && pending?.clubId === input.clubId && pending.locale === locale) {
-    const choices = pending.options.filter((option) =>
-      normalize(option.name, locale) === key
-    );
-    if (choices.length) {
-      if (choices.length !== 1) return reply([], true);
-      const choice = choices[0];
-      const selected = rows.find((row) =>
-        row.topic === "schedule" && row.schedule?.id && row.id === choice.id &&
-        row.version === choice.version
-      );
-      return selected ? reply([selected], false) : reply([], true);
-    }
-  }
   const parts = publicParts.map((part) =>
     normalize(part, locale)
   ).filter(Boolean);
@@ -253,10 +270,16 @@ export async function answerPublic(input: {
     const picked = new Set<Article>();
     let missing = excludedPart;
     let dated = false;
-    const questions = parts.map(part => ({
-      events: calendarMatches(part, locale, rows, input.now),
-      hits: exact(part),
-    }));
+    const options = parts.map(choicesFor);
+    const optionCount = options.filter(group => group.length).length;
+    const questions = parts.map((part, index) => {
+      const events = calendarMatches(part, locale, rows, input.now);
+      const hits = exact(part);
+      if (!options[index].length) return { events, hits };
+      // Answer independent parts even when the chosen tournament is ambiguous.
+      return { events: undefined, hits: optionCount === 1 && events === undefined
+        ? resolveChoice(options[index], hits) : [] };
+    });
     // Inspect the entire turn first. A later event switch also invalidates an
     // earlier ambiguous price. Never infer the event for a calendar request.
     const keepContext = eventId && questions.every(({ events, hits }) =>
@@ -279,7 +302,8 @@ export async function answerPublic(input: {
       else if (picked.size < 5 || picked.has(hits[0])) picked.add(hits[0]);
       else missing = true;
     }
-    if (picked.size || dated || excludedPart) return reply([...picked], missing);
+    if (optionCount) return reply([...picked], missing);
+    if (picked.size || dated || excludedPart) return direct([...picked], missing);
   }
   if (joinedAction || !input.select || requiresOperator(input.text)) return reply([], true);
   try {
