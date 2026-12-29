@@ -1860,6 +1860,11 @@
     "mismatch": "Nội dung khác tin đang chờ. Hãy nhập lại đúng nội dung.",
     "storage": "Không đọc được dữ liệu gửi lại. Hãy kiểm tra bộ nhớ trình duyệt."
   },
+  "threadSound": {
+    "mute": "Tắt âm cuộc trò chuyện trên trình duyệt này",
+    "enable": "Bật âm cuộc trò chuyện trên trình duyệt này",
+    "failed": "Không lưu được tùy chọn âm báo."
+  },
   "chatReply": {
     "reply": "Trả lời",
     "replying": "Đang trả lời",

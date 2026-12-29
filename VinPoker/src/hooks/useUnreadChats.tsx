@@ -1,3 +1,4 @@
+import { hasAudibleIncrease, threadSoundEnabled } from "@/lib/threadSound";
 import { FEATURES } from "@/lib/featureFlags";
 import { readInboxSummary, type ThreadIndex } from "@/lib/chatInboxSummary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -22,6 +23,7 @@ export const useUnreadChats = (previews = false) => {
   useEffect(() => {
     if (!scope.actor) { refreshRef.current = () => Promise.resolve(); return; }
     const userId = scope.actor;
+    let previousSpaces: Snapshot["spaces"];
     let active = true, initialized = false, prevTotal = 0;
     let flight: Promise<void> | null = null, pending = false, pendingSilent = true;
     let controller: AbortController | null = null;
@@ -65,7 +67,13 @@ export const useUnreadChats = (previews = false) => {
           if (!result || !active || request.signal.aborted) return;
           const {total, counts} = result;
           setSnapshot({ scope, count: total, perChat: counts, spaces: result.spaces, conversations: result.conversations, error: null });
-          if (!scope.previews && initialized && !options?.silent && total > prevTotal) playNotifySound();
+          if (!scope.previews && initialized && !options?.silent) {
+            const audible = threadSoundEnabled() && previousSpaces && result.spaces
+              ? hasAudibleIncrease(userId, previousSpaces, result.spaces)
+              : total > prevTotal;
+            if (audible) playNotifySound();
+          }
+          if (!scope.previews) previousSpaces = result.spaces;
           prevTotal = total; initialized = true;
         } catch {
           if (active) setSnapshot(previous => ({ scope,

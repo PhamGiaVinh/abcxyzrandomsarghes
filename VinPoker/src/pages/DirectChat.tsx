@@ -1,3 +1,4 @@
+import { ThreadSound } from "@/components/groups/ThreadSound";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
@@ -399,6 +400,7 @@ const DirectChatScope = () => {
           <div className="font-semibold truncate">{other?.display_name ?? t("directChat.defaultUser")}</div>
           <div className="text-xs text-muted-foreground">{t("directChat.directLabel")}</div>
         </div>
+        {chatId && user && <div className="ml-auto"><ThreadSound actor={user.id} space="dm" id={chatId} /></div>}
         <ThreadFind history={scrollRef} paging={{ more, busy: paging, failed: pageFailed, load: loadOlder }} messages={msgs}/>
       </div>
 

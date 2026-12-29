@@ -1860,6 +1860,11 @@
     "mismatch": "Enter the same text as the pending message.",
     "storage": "Cannot read pending messages. Check browser storage."
   },
+  "threadSound": {
+    "mute": "Mute this chat in this browser",
+    "enable": "Unmute this chat in this browser",
+    "failed": "Could not save sound settings."
+  },
   "chatReply": {
     "reply": "Reply",
     "replying": "Replying to",
