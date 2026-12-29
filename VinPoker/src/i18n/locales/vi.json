@@ -2093,6 +2093,12 @@
     "send": "Gửi"
   },
   "clubTasks": {
+    "openTasks": "Đang mở",
+    "myTasks": "Việc của tôi",
+    "overdue": "Quá hạn",
+    "toReview": "Chờ kiểm tra",
+    "findTask": "Tìm mã việc, người nhận, nội dung",
+    "noMatch": "Không có việc phù hợp trong nhóm này.",
     "recipientChanged": "Thông tin người nhận đã thay đổi. Chọn lại người nhận và kiểm tra nội dung.",
     "title": "Công việc CLB",
     "failed": "Không tải được công việc",

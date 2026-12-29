@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 const club='00000000-0000-4000-8000-000000000001',booking='00000000-0000-4000-8000-000000000002';
 const data={club,owner:false,people:[{id:club,user:booking,dept:'service',name:'An',leads:[]}],tasks:[]};
-beforeEach(()=>rpc.mockReset().mockImplementation(async n=>({data:n==='club_task_board_v1'?data:booking})));
+beforeEach(()=>{rpc.mockReset().mockImplementation(async n=>({data:n==='club_task_board_v1'?data:booking}))});
 it('requires a reviewed blank draft, never sends customer text or attachments and suppresses double submit',async()=>{
  render(<TaskWorkspace club={club} booking={booking}/>);
  fireEvent.click(await screen.findByText('clubTasks.create'));
@@ -136,4 +136,73 @@ it('requires a new transfer selection when the same staff id now represents anot
  fireEvent.click(screen.getByRole('button',{name:'clubTasks.transfer'}));
  await screen.findByText('clubTasks.saved');
  expect(rpc.mock.calls[2]).toEqual(['club_task_act_v2',expect.objectContaining({p_member:club,p_user:club,p_dept:'service',p_revision:1,p_action:'transfer'})]);
+});
+
+function taskRow(code:number,state:string,mine=false,manager=false){
+ return {id:club.slice(0,-2)+String(code).padStart(2,'0'),code,state,mine,manager,member:club,name:'Đức An',
+   description:'Đối soát bàn '+code,dept:'service',priority:'normal',revision:1,due:'2020-01-01T01:00:00Z',history:[]};
+}
+const toggleFilter=async(key:string)=>fireEvent.click(await screen.findByRole('button',{name:new RegExp('clubTasks.'+key+'\\b')}));
+it('filters only authorized tasks locally, separates completed work and preserves unsent evidence',async()=>{
+ const tasks=[taskRow(11,'working',true),taskRow(12,'finished',true),taskRow(13,'verified',false,true),
+   taskRow(14,'closed',true,true),{...taskRow(15,'help',false,true),due:null}];
+ rpc.mockResolvedValue({data:{...data,people:[],tasks}});
+ render(<TaskWorkspace club={club}/>);
+ await screen.findByText('Đối soát bàn 11');
+ expect(screen.getAllByRole('article')).toHaveLength(4);
+ fireEvent.change(screen.getByLabelText('clubTasks.evidence'),{target:{value:'REF-123'}});
+ await toggleFilter('overdue');
+ expect(screen.getAllByRole('article')).toHaveLength(1);
+ expect(screen.getByText('Đối soát bàn 11')).toBeVisible();
+ await toggleFilter('toReview');
+ expect(screen.getAllByRole('article')).toHaveLength(1);
+ expect(screen.getByText('Đối soát bàn 13')).toBeVisible();
+ await toggleFilter('help');
+ expect(screen.getByText('Đối soát bàn 15')).toBeVisible();
+ await toggleFilter('closed');
+ expect(screen.getAllByRole('article')).toHaveLength(1);
+ expect(screen.getByText('Đối soát bàn 14')).toBeVisible();
+ expect(screen.queryByRole('button',{name:'clubTasks.close'})).toBeNull();
+ await toggleFilter('myTasks');
+ expect(screen.getByLabelText('clubTasks.evidence')).toHaveValue('REF-123');
+ expect(rpc.mock.calls.map(([n])=>n)).toEqual(['club_task_board_v1']);
+});
+it('matches accented names, descriptions and task codes and clears filters on club switch',async()=>{
+ rpc.mockResolvedValue({data:{...data,people:[],tasks:[taskRow(11,'assigned',true),{...taskRow(12,'assigned'),name:'Thảo'}]}});
+ const view=render(<TaskWorkspace club={club}/>);
+ const input=await screen.findByRole('searchbox');
+ for(const value of ['duc an','doi soat ban 11','task-000011']){
+   fireEvent.change(input,{target:{value}});
+   expect(screen.getAllByRole('article')).toHaveLength(1);
+   expect(screen.getByText('Đối soát bàn 11')).toBeVisible();
+ }
+ fireEvent.change(input,{target:{value:'absent'}});
+ expect(screen.getByText('clubTasks.noMatch')).toBeVisible();
+ rpc.mockResolvedValue({data:{...data,club:booking,people:[],tasks:[taskRow(13,'assigned')]}});
+ view.rerender(<TaskWorkspace club={booking}/>);
+ expect(await screen.findByRole('searchbox')).toHaveValue('');
+ expect(screen.getByText('Đối soát bàn 13')).toBeVisible();
+});
+it('shows evidence before manager verification and follows server state through close',async()=>{
+ const task={...taskRow(11,'assigned',true,true),history:[] as {action:string;actor:string;at:string;evidence:string|null}[]};
+ const transitions=[['accept','accepted'],['start','working'],['help','help'],['resume','working'],['finish','finished'],['verify','verified'],['close','closed']];
+ rpc.mockImplementation(async(name,args)=>{
+   if(name==='club_task_board_v1')return {data:{...data,people:[],tasks:[task]}};
+   const [action,state]=transitions[task.revision-1];
+   if(name!=='club_task_act_v2'||args.p_action!==action||args.p_revision!==task.revision)throw Error('unexpected write');
+   task.history.push({action,actor:club,at:'2026-12-30T00:00:00Z',evidence:args.p_evidence});
+   task.state=state;
+   return {data:++task.revision};
+ });
+ render(<TaskWorkspace club={club}/>);
+ for(const [action] of transitions){
+   const button=await screen.findByRole('button',{name:'clubTasks.'+action});
+   if(action==='finish')fireEvent.change(screen.getByLabelText('clubTasks.evidence'),{target:{value:'REF-123'}});
+   if(action==='verify')expect(screen.getAllByText(/REF-123/).some(el=>!el.closest('details'))).toBe(true);
+   await act(async()=>{fireEvent.click(button)});
+ }
+ await toggleFilter('closed');
+ fireEvent.click(screen.getByText('clubTasks.history'));
+ expect(screen.getAllByRole('listitem')).toHaveLength(7);
+ expect(rpc.mock.calls.filter(([n])=>n==='club_task_act_v2')).toHaveLength(7);
 });
