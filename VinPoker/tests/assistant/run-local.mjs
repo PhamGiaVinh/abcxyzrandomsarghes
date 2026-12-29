@@ -179,6 +179,19 @@ SET fixture.bot='isolated';
       if (reader() !== before) throw Error("final reader rollback mismatch");
       sql("\\i " + finalDay,db);
       console.log("PASS final reader rollback and reapply");
+      const guard = "supabase/pending-migrations/20270130000004_assistant_flight_quotes.sql";
+      const verifyGuard = enabled => {
+        sql("SET fixture.guarded='" + enabled + "';\n" +
+          String.raw`\i tests/assistant/flight-quotes.pg17.sql`,db);
+        console.log("PASS flight and final purchase controls, guard enabled",enabled);
+      };
+      verifyGuard(false);
+      sql("\\i " + guard,db);
+      verifyGuard(true);
+      sql("\\i " + guard.replace("/2027", "/ROLLBACK_2027"),db);
+      verifyGuard(false);
+      sql("\\i " + guard,db);
+      verifyGuard(true);
       console.log(sql(String.raw`\i tests/assistant/final-day.pg17.sql`,db));
     } else {
       const { waiverRace } = await import("./waiver-race.mjs");
