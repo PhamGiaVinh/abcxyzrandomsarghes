@@ -77,7 +77,7 @@ export const FEATURES = {
   dealerDutyTime: false, // Requires verified dealer arrival reader and migration 4847.
   dealerDispatchNotices: false, // Requires workChat and approved migration 4845.
   workChat: false, // Pending 4835
-  clubTasks: false, // Pending 4834 and owner approval
+  clubTasks: false, // Requires 4834, 4835 and 4848 plus owner approval
   bookingSupport: false, // 20270129004833 and owner-approved pilot required
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
