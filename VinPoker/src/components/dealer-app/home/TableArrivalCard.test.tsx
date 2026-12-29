@@ -18,6 +18,14 @@ describe("dealer arrival acknowledgement", () => {
     state.live = true; state.actor = "actor-a"; state.rpc.mockReset();
     state.rpc.mockResolvedValue({ data: [row], error: null });
   });
+  it("distinguishes dispatch from arrival and drops the prompt after confirmation", async () => {
+    state.rpc.mockResolvedValue({ data: [{ ...row, incoming: true, acknowledged_at: "2026-10-30T05:03:00Z" }], error: null });
+    mount();
+    expect(await screen.findByText("Phân công tiếp theo")).toBeVisible();
+    expect(screen.queryByText(/Bấm khi/)).toBeNull();
+    expect(screen.getByText("12:00")).toHaveAttribute("datetime", row.dispatch_at);
+    expect(screen.getByText("12:03")).toHaveAttribute("datetime", "2026-10-30T05:03:00Z");
+  });
   it("never queries or simulates success in preview mode", () => {
     state.live = false;
     const view = mount();

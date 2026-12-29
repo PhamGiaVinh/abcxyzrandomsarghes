@@ -47,6 +47,18 @@
   },
   "staffNav": {"home":"Trang chủ","attendance":"Chấm công","salary":"Lương","account":"Tài khoản"},
   "dealer": {
+    "arrival": {
+      "loading": "Đang tải phân công bàn…",
+      "loadFailed": "Chưa tải được phân công bàn.",
+      "upcoming": "Phân công tiếp theo",
+      "current": "Phân công hiện tại",
+      "dispatched": "Điều phối",
+      "confirmed": "Đã xác nhận đến bàn",
+      "hint": "Bấm khi bạn đã đến bàn. Bàn giao vẫn theo lịch xoay.",
+      "sending": "Đang xác nhận…",
+      "ready": "Sẵn sàng — đã đến bàn",
+      "failed": "Chưa xác nhận được. Kiểm tra lại phân công rồi thử lại."
+    },
     "appTagline": "Dealer · Cổng nhân viên",
     "appEntry": "Dealer App",
     "back": "Về trang chủ",
@@ -57,18 +69,30 @@
       "greeting": "Chào {{name}}",
       "greetingSub": "Chúc bạn một ngày làm việc hiệu quả.",
       "statToday": "Ca hôm nay",
-      "statWeekHours": "Giờ tuần này",
+      "statWeekHours": "Giờ theo lịch tuần",
       "statNight": "Ca đêm",
       "statNotif": "Thông báo",
       "noShiftToday": "Hôm nay bạn không có ca",
       "noShiftHint": "Kiểm tra lịch tuần để xem các ca sắp tới.",
       "actionDay": "Lịch ngày",
       "actionWeek": "Lịch tuần",
-      "upcoming": "Ca sắp tới"
+      "upcoming": "Ca sắp tới",
+      "actionShift": "Đăng ký lịch",
+      "clockIn": "Giờ vào",
+      "clockOut": "Giờ ra",
+      "plannedPool": "Dự kiến vào danh sách xoay bàn lúc {{time}}"
     },
     "shift": {
       "overnight": "Qua đêm",
-      "status": { "draft": "Nháp", "published": "Chưa xác nhận", "confirmed": "Đã xác nhận", "checked_in": "Đang làm", "closed": "Đã kết thúc", "cancelled": "Đã hủy", "no_show": "Vắng" }
+      "status": {
+        "draft": "Nháp",
+        "published": "Chưa xác nhận",
+        "confirmed": "Đã xác nhận",
+        "checked_in": "Đang làm",
+        "closed": "Đã kết thúc",
+        "cancelled": "Đã hủy",
+        "no_show": "Vắng"
+      }
     },
     "checkin": {
       "opensAt": "Check-in mở lúc {{time}}",
@@ -82,7 +106,12 @@
       "latest": "Muộn nhất",
       "table": "Bàn"
     },
-    "action": { "confirm": "Xác nhận ca", "checkIn": "Check-in ngay", "checkOut": "Check-out", "requestLeave": "Xin nghỉ" },
+    "action": {
+      "confirm": "Xác nhận ca",
+      "checkIn": "Check-in ngay",
+      "checkOut": "Check-out",
+      "requestLeave": "Xin nghỉ"
+    },
     "day": { "title": "Lịch ngày", "today": "Hôm nay", "tomorrow": "Ngày mai", "checkinStatus": "Trạng thái check-in", "readError": "Chưa tải được lịch làm việc.", "noShifts": "Không có ca trong ngày này" },
     "week": { "title": "Lịch tuần", "totalHours": "Tổng giờ tuần này", "remaining": "Còn {{h}}h để đạt mục tiêu", "daysShort": "ngày", "off": "Off", "leave": "Nghỉ phép", "onCall": "On-call", "today": "Hôm nay", "hint": "Bạn có thể đề xuất đổi ca hoặc xin nghỉ trong mục Lịch ngày." },
     "careers": {
