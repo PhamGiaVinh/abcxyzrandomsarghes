@@ -8,10 +8,10 @@ import { getOpsModule, type OpsModuleId } from "@/ops/registry/opsModuleRegistry
 import type { OpsClubCapabilityRow } from "@/ops/auth/opsCapabilityContract";
 
 /** Caller-bound membership readiness for operational documents, independent of nav role timing. */
-export function useOperationalCapabilities() {
+export function useOperationalCapabilities(refreshKey = 0) {
   const { user, session, loading, authError } = useAuth();
   const actorId = user?.id;
-  const key = JSON.stringify([actorId, sessionReadEpoch(session), loading, authError]);
+  const key = JSON.stringify([actorId, sessionReadEpoch(session), loading, authError, refreshKey]);
   const [state, setState] = useState<{ key: string; value: LoadedOpsCapabilities | null; error: boolean } | null>(null);
   useEffect(() => {
     if (loading || authError || !actorId) return;

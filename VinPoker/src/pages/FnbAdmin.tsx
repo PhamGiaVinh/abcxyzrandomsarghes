@@ -1,15 +1,13 @@
-import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useFnbVenue } from "@/hooks/useFnbVenue";
+import { FnbVenuePicker } from "@/components/fnb/FnbVenuePicker";
 import { Navigate } from "react-router-dom";
 import { FEATURES } from "@/lib/featureFlags";
 import { useAuth } from "@/hooks/useAuth";
-import { useFnbClubs } from "@/hooks/useFnbClubs";
 import { FnbClubReadError } from "@/components/fnb/FnbClubReadError";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ShieldAlert } from "lucide-react";
 import { CategoryManager } from "@/components/fnb/admin/CategoryManager";
 import { MenuManager } from "@/components/fnb/admin/MenuManager";
 import { FnbSettingsPanel } from "@/components/fnb/admin/FnbSettingsPanel";
@@ -33,32 +31,17 @@ export default function FnbAdmin() {
 }
 
 function FnbAdminInner() {
-  const { loading: authLoading, isClubOwner, isAdmin } = useAuth();
-  const { clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
-  const [clubId, setClubId] = useState<string>("");
-
-  const isOwner = isClubOwner || isAdmin;
-
+  const { t } = useTranslation();
+  const { user, loading: authLoading } = useAuth();
+  const { clubs, activeClub, setClubId, invalid, access, error: clubError, reload: reloadClubs } = useFnbVenue("admin");
   if (clubError) return <FnbClubReadError message={clubError} onRetry={reloadClubs} />;
-  if (authLoading || clubs === null) {
+  if (access.error) return <FnbClubReadError message={t("fnbVenue.error")} onRetry={() => window.location.reload()} />;
+  if (authLoading || access.loading || clubs === null) {
     return (
       <div className="container mx-auto max-w-5xl px-4 py-6 space-y-3">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-10 w-full max-w-sm" />
         <Skeleton className="h-48 w-full" />
-      </div>
-    );
-  }
-
-  if (!isOwner) {
-    return (
-      <div className="container mx-auto max-w-5xl px-4 py-6">
-        <Card>
-          <CardContent className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-            <ShieldAlert className="h-4 w-4 text-warning" />
-            Khu vực quản trị F&amp;B chỉ dành cho chủ câu lạc bộ.
-          </CardContent>
-        </Card>
       </div>
     );
   }
@@ -75,7 +58,11 @@ function FnbAdminInner() {
     );
   }
 
-  const activeClub = clubs.find(club => club.id === clubId)?.id ?? clubs[0].id;
+  if (!activeClub) return <div className="container mx-auto max-w-xl space-y-3 px-4 py-6">
+    <h1 className="text-lg font-semibold">F&amp;B · {t("fnbVenue.admin")}</h1>
+    <FnbVenuePicker clubs={clubs} setClubId={setClubId} invalid={invalid} />
+  </div>;
+
   const activeClubName = clubs.find((club) => club.id === activeClub)?.name ?? "VinPoker Club";
 
   return (
@@ -85,22 +72,10 @@ function FnbAdminInner() {
           <h1 className="text-lg font-semibold">F&amp;B · Quản trị</h1>
           <p className="text-xs text-muted-foreground">Thực đơn, kho và cài đặt cho F&amp;B của câu lạc bộ.</p>
         </div>
-        {clubs.length > 1 && (
-          <div className="w-full max-w-xs">
-            <Label className="mb-1 block text-xs text-muted-foreground">Câu lạc bộ</Label>
-            <Select value={activeClub} onValueChange={setClubId}>
-              <SelectTrigger className="bg-card border-border text-foreground"><SelectValue /></SelectTrigger>
-              <SelectContent className="bg-card border-border text-foreground">
-                {clubs.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>{c.name ?? c.id}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+        <FnbVenuePicker clubs={clubs} activeClub={activeClub} setClubId={setClubId} />
       </div>
 
-      <Tabs defaultValue="menu" className="w-full">
+      <Tabs key={JSON.stringify([user?.id, activeClub])} defaultValue="menu" className="w-full">
         <TabsList className="flex-wrap h-auto">
           <TabsTrigger value="menu">Thực đơn</TabsTrigger>
           <TabsTrigger value="category">Danh mục</TabsTrigger>

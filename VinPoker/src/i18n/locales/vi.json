@@ -3433,6 +3433,24 @@
       "high": "Cao"
     }
   },
+  "fnbVenue": {
+    "club": "Câu lạc bộ",
+    "choose": "Chọn câu lạc bộ",
+    "unavailable": "CLB đã chọn không khả dụng. Hãy chọn lại CLB.",
+    "error": "Chưa xác minh được quyền F&B. Vui lòng tải lại trang.",
+    "empty": "Bạn chưa được phân công F&B tại CLB nào.",
+    "area": "Chọn khu vực bạn muốn mở.",
+    "counter": "Quầy",
+    "counterHint": "Tạo đơn, thu tiền và đối chiếu ca",
+    "serve": "Phục vụ",
+    "serveHint": "Xem đơn QR và thu tiền tại bàn",
+    "kitchen": "Bếp",
+    "kitchenHint": "Chuẩn bị các đơn đã thu tiền",
+    "admin": "Quản trị",
+    "adminHint": "Thực đơn, kho, nhân sự và QR bàn",
+    "demo": "Xem thử",
+    "demoHint": "Khám phá bằng dữ liệu mẫu"
+  },
   "marketing": {
     "channelOff": "Chưa bật",
     "utmSource": "Nguồn UTM",

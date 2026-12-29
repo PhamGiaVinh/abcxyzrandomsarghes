@@ -3046,6 +3046,24 @@
       "high": "高"
     }
   },
+  "fnbVenue": {
+    "club": "クラブ",
+    "choose": "クラブを選択",
+    "unavailable": "選択したクラブは利用できません。選び直してください。",
+    "error": "飲食部門の権限を確認できません。再読み込みしてください。",
+    "empty": "飲食部門の担当クラブがありません。",
+    "area": "作業エリアを選択してください。",
+    "counter": "レジ",
+    "counterHint": "注文、会計、シフト精算",
+    "serve": "接客",
+    "serveHint": "QR注文の確認とテーブルでの集金",
+    "kitchen": "厨房",
+    "kitchenHint": "支払い済みの注文を調理",
+    "admin": "管理",
+    "adminHint": "メニュー・在庫・スタッフ・テーブルQR",
+    "demo": "デモ",
+    "demoHint": "サンプルデータで確認"
+  },
   "marketing": {
     "channelOff": "未設定",
     "utmSource": "UTM ソース",

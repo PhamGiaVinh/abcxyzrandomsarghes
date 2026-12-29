@@ -1,4 +1,6 @@
-import { useOperationalCapabilities } from "@/hooks/useOperationalCapabilities";
+import { useTranslation } from "react-i18next";
+import { useFnbVenue } from "@/hooks/useFnbVenue";
+import { FnbVenuePicker } from "@/components/fnb/FnbVenuePicker";
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,7 +15,6 @@ import { fnbShiftBackend } from "@/lib/fnbShiftIntent";
 import { sessionReadEpoch } from "@/lib/sessionReadEpoch";
 import type { FnbCreatePayload } from "@/lib/fnbCreateIntent";
 import { useAuth } from "@/hooks/useAuth";
-import { useFnbClubs } from "@/hooks/useFnbClubs";
 import { FnbClubReadError } from "@/components/fnb/FnbClubReadError";
 import { useFnbOrders, type FnbOrder } from "@/hooks/useFnbOrders";
 import { useFnbLinkTargets, type FnbLinkTargets } from "@/hooks/useFnbLinkTargets";
@@ -26,7 +27,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Wallet, X } from "lucide-react";
 
@@ -42,17 +42,14 @@ export default function FnbCounter() {
 }
 
 function FnbCounterInner() {
-  const { user, session, loading: authLoading, isClubOwner, isAdmin, isFnb, isFnbCashier } = useAuth();
-  const { clubs, error: clubError, reload: reloadClubs } = useFnbClubs();
-  const [clubId, setClubId] = useState("");
-  const access = useOperationalCapabilities();
-  const activeClub = clubs?.find(club => club.id === clubId)?.id ?? clubs?.[0]?.id;
-
+  const { t } = useTranslation();
+  const { user, session, loading: authLoading } = useAuth();
+  const { clubs, activeClub, setClubId, invalid, access, error: clubError, reload: reloadClubs } = useFnbVenue("counter");
   const isOperator = access.allows("fnb");
   const canPay = Boolean(activeClub && access.hasFacet("can_fnb_cashier", activeClub)); // affordance only — server re-checks
 
   if (clubError) return <FnbClubReadError message={clubError} onRetry={reloadClubs} />;
-  if (access.error) return <FnbClubReadError message="Chưa xác minh được quyền F&B. Vui lòng tải lại trang." onRetry={() => window.location.reload()} />;
+  if (access.error) return <FnbClubReadError message={t("fnbVenue.error")} onRetry={() => window.location.reload()} />;
   if (authLoading || access.loading || clubs === null) {
     return (
       <div className="container mx-auto max-w-5xl px-4 py-6 space-y-3">
@@ -66,6 +63,11 @@ function FnbCounterInner() {
   if (clubs.length === 0) {
     return <div className="container mx-auto max-w-5xl px-4 py-6"><Card><CardContent className="py-6 text-sm text-muted-foreground">Bạn chưa được gán vào câu lạc bộ F&amp;B nào.</CardContent></Card></div>;
   }
+
+  if (!activeClub) return <div className="container mx-auto max-w-xl space-y-3 px-4 py-6">
+    <h1 className="text-lg font-semibold">F&amp;B · {t("fnbVenue.counter")}</h1>
+    <FnbVenuePicker clubs={clubs} setClubId={setClubId} invalid={invalid} />
+  </div>;
 
   let backend='invalid';try{backend=fnbShiftBackend(import.meta.env.VITE_SUPABASE_URL);}catch{/* Mutation hook fails closed. */}
   return <FnbCounterScope key={`${user?.id ?? "anonymous"}:${sessionReadEpoch(session)}:${backend}:${activeClub}`} clubs={clubs}
@@ -188,17 +190,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
           <h1 className="text-lg font-semibold flex items-center gap-2"><Wallet className="w-5 h-5 text-primary" /> F&amp;B · Quầy thu ngân</h1>
           <p className="text-xs text-muted-foreground">Gọi món = trả trước. Tạo đơn → thu tiền → đơn xuống bếp.</p>
         </div>
-        {clubs.length > 1 && (
-          <div className="w-full max-w-xs">
-            <Label className="mb-1 block text-xs text-muted-foreground">Câu lạc bộ</Label>
-            <Select value={activeClub} onValueChange={setClubId}>
-              <SelectTrigger className="bg-card border-border text-foreground"><SelectValue /></SelectTrigger>
-              <SelectContent className="bg-card border-border text-foreground">
-                {clubs.map((c) => <SelectItem key={c.id} value={c.id}>{c.name ?? c.id}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+        <FnbVenuePicker clubs={clubs} activeClub={activeClub} setClubId={setClubId} />
       </div>
 
       {!canPay && (
