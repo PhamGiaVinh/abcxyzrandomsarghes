@@ -156,3 +156,43 @@ it.each(['vi','en','ja','ko','th','zh-CN'])('localizes the report controls and d
   expect(f.read).toHaveBeenLastCalledWith({clubFilter:'all',from:'2026-10-26',to:'2026-11-01'});
  } finally {cleanup();await i18n.changeLanguage('vi');}
 });
+
+it('translates live details without changing recorded figures, period or payroll status on language change',async()=>{
+ f.summary={...dealerSummary(),fnbAvailable:true,
+  dealerFtLive:{period:'2026-11',gross:480000,net:413077},
+  dealerLive:{ptActiveUnfinalizedBalance:1207,ptFinalizedUnpaidBalance:2500,ptTotalUnpaid:3707},
+  staffLive:{ftPeriod:'2026-11',ftProvisionalGross:990000,ftProvisionalNet:890000,ptUnpaidBalance:50123},
+  perClub:[{clubId:'a',name:'CLB A',cost:100000,revenue:0,net:-100000}],
+  perPeriod:[{id:'p',clubId:'a',clubName:'CLB A',periodKey:'2026-10',gross:110000,net:100000,status:'approved'}],
+  statusTotals:{approved:100000}};
+ const {container}=mount();
+ const query=f.read.mock.calls.at(-1)?.[0];
+ const labels=['payroll','openPay','staffTitle','ftTitle','ptTitle','revenueMix','events','food','payState','aging','byClub','periods','approved'];
+ try {
+  for(const language of ['en','ja','ko','zh-CN','th','vi']){
+   await act(async()=>{await i18n.changeLanguage(language)});
+   for(const label of labels) {
+    const expected=i18n.getResource(language,'translation','financeDetails.'+label);
+    expect(expected,label+' in '+language).toBeTruthy();
+    expect(container.textContent).toContain(expected);
+   }
+   expect(container.textContent).not.toContain('{{');
+   if(language!=='vi')expect(container.textContent).not.toMatch(/Chưa chốt|Lương dealer|Chi phí lương|Đã duyệt|giá vốn|Giải đấu/);
+   expect(screen.getByText('413.077 ₫')).toBeTruthy();
+   expect(screen.getByText('3.707 ₫')).toBeTruthy();
+   expect(container.textContent).toContain('2026-11');
+   expect(f.read).toHaveBeenLastCalledWith(query);
+   expect(f.summary.net).toBe(-100000);
+   expect(f.export).not.toHaveBeenCalled();
+  }
+ } finally {cleanup(); await i18n.changeLanguage('vi');}
+});
+
+it('keeps signed payroll figures visible without a chart hover or plotting a negative slice',()=>{
+ f.summary={...dealerSummary(),statusTotals:{approved:987000,reconciled:-10000}};
+ mount();
+ const legend=screen.getByRole('list',{name:'Trạng thái bảng lương'});
+ expect(within(legend).getByText('987.000 ₫')).toBeVisible();
+ expect(within(legend).getByText('-10.000 ₫')).toBeVisible();
+ expect(within(legend).getAllByRole('listitem')).toHaveLength(2);
+});
