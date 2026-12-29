@@ -37,3 +37,16 @@ it("distinguishes pending, stale and disconnected snapshots", () => {
   fireEvent(window, new Event("offline"));
   expect(screen.getByText(/Mất kết nối/)).toBeVisible();
 });
+
+it("keeps the three report designs on the live drill-down controls", () => {
+  render(<FinanceCards summary={summary} recordedCost={700} scope="A:1"/>);
+  const buttons = screen.getAllByRole("button");
+  expect(buttons).toHaveLength(3);
+  ["red", "black-red", "gold"].forEach((art, index) => {
+    const button = buttons[index];
+    expect(button).toHaveClass("vb-report-card", "vb-panel", "bg-card", "vb-report-" + art);
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(button.getAttribute("aria-controls")!)).toBeVisible();
+  });
+});

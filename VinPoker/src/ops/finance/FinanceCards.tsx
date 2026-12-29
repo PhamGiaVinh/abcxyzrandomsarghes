@@ -4,7 +4,6 @@ import { ChevronDown } from "lucide-react";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { formatVND } from "@/lib/format";
 import { margin, formatPct } from "@/lib/clubFinance";
-import lotus from "@/components/tracker/lotus/lotus/lotus-flourish.webp";
 
 type Props = {
   scope: string;
@@ -31,12 +30,12 @@ function ScopedCards({ summary, recordedCost, scope }: Props) {
   const result = t("liveFinance.net");
   const cards = [
     { label: income, amount: revenue.total, hint: t("liveFinance.pending"),
-      skin: "from-[#ad192b] via-[#710915] to-[#38040d] text-[#fff0cd]" },
+      skin: "vb-report-red" },
     { label: expense, amount: recordedCost, hint: t("liveFinance.costHint"),
-      skin: "from-[#322225] via-[#191317] to-[#090809] text-[#fff3df]" },
+      skin: "vb-report-black-red" },
     { label: result, amount: net, hint: revenue.total > 0
         ? t("liveFinance.margin", { value: formatPct(margin(net, revenue.total)) }) : t("liveFinance.noMargin"),
-      skin: "from-[#fff0c8] via-[#efcd8e] to-[#c79251] text-[#381508]" },
+      skin: "vb-report-gold" },
   ];
   const hasFood = summary.fnbAvailable !== false;
   const rows: [string, number | null][] = open === 0 ? [
@@ -50,19 +49,18 @@ function ScopedCards({ summary, recordedCost, scope }: Props) {
   const low = Math.min(0, revenue.total, net);
   const scale = Math.max(0, revenue.total, net) - low;
   return <div className="space-y-2">
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
       {cards.map(({ label, amount, hint, skin }, i) =>
         <button key={i} type="button" aria-expanded={open === i} aria-controls={id} aria-label={label}
           onClick={() => setOpen(open === i ? null : i)}
-          className={`relative isolate flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#d5b479]/45 bg-gradient-to-br p-4 text-left shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${skin}`}>
-          <img alt="" src={lotus} className={`pointer-events-none absolute -right-2 -top-3 -z-10 h-36 w-48 object-contain [mask-image:linear-gradient(to_left,black,transparent)] ${i === 1 ? "opacity-40 hue-rotate-[-45deg] saturate-200" : i === 2 ? "opacity-40 mix-blend-multiply" : "opacity-30"}`}/>
+          className={`vb-report-card vb-panel bg-card relative min-w-0 text-left sm:col-span-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${skin}`}>
           <span className="pe-6 text-sm font-semibold">{label}</span>
-          <ChevronDown aria-hidden className={`absolute end-4 top-4 h-5 w-5 ${open === i ? "rotate-180" : ""}`}/>
-          <span className="mt-2 mb-1 w-full text-2xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">
+          <ChevronDown aria-hidden className={`absolute start-[7%] top-4 h-5 w-5 ${i === 2 ? "text-[#391502]" : "text-[#fff1ce]"} ${open === i ? "rotate-180" : ""}`}/>
+          <span className="mt-1 w-full text-xl font-bold leading-tight tracking-tight [overflow-wrap:anywhere]">
             {amount === null || !Number.isSafeInteger(amount) ? t("liveFinance.unknown") :
               <MetricValue value={formatVND(amount)} live={{ scope, amount, expense: i === 1, format: formatVND, reserveLine: true }} />}
           </span>
-          <span className="mt-auto text-xs leading-5">{hint}</span>
+          <span className="text-xs leading-5">{hint}</span>
         </button>)}
     </div>
     <div id={id} hidden={open === null} className="rounded-xl border border-[#bd975d]/40 bg-[#201519] p-4 text-sm text-[#ffefd9]">

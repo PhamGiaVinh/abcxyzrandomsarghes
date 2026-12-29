@@ -151,7 +151,7 @@ const ClubFinanceDashboard = () => {
     <div className="min-w-0 space-y-5 font-sans">
       <div className="vb-masthead vb-work flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Tài chính CLB</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Tài chính &amp; Đối soát</h1>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Theo dõi khoản đã ghi nhận. Lương tạm tính được tách riêng.</p>
         </div>
         <Badge variant="outline" className="shrink-0 text-[10px] text-muted-foreground">{isAdmin ? "Quản trị" : "Chủ CLB"}</Badge>

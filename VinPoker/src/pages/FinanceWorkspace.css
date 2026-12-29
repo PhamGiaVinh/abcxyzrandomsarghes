@@ -1,18 +1,8 @@
-/* Reports use a quieter surface than the player shell. */
+/* Keep report numbers aligned and inherit the shared surface palette. */
 .finance-workspace,
 .finance-workspace :where(h1, h2, h3, h4, h5, h6, input, textarea, select, button, table),
 .finance-workspace .font-display,
 .finance-workspace .font-mono {
   font-family: var(--brand-font) !important;
   font-variant-numeric: tabular-nums;
-}
-
-:root:not([data-theme]) .finance-workspace {
-  --background: 330 18% 4%;
-  --card: 334 16% 9%;
-  --muted: 342 22% 12%;
-  --primary: 37 66% 71%;
-  --success: 160 61% 59%;
-  --border: 24 24% 29%;
-  --muted-foreground: 21 21% 72%;
 }

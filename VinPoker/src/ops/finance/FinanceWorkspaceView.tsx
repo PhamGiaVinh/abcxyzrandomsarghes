@@ -22,7 +22,7 @@ export function FinanceWorkspaceView({
 }) {
   return (
     <div className="min-w-0 space-y-4">
-      <header className="vb-masthead vb-work max-[701px]:!bg-cover max-[701px]:!bg-center flex flex-wrap items-start justify-between gap-3">
+      <header className="vb-masthead vb-work flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#d8bc85]">
             <Scale className="h-4 w-4" /> Báo cáo CLB
