@@ -1,6 +1,7 @@
 \i supabase/pending-migrations/20270129000055_assistant_ride_manifest.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; b uuid:='92000000-0000-4000-8000-000000000002';
+ checks jsonb:='{}'; manifest jsonb;
  sent bigint:=floor(extract(epoch FROM now())); ride uuid; slot_id uuid; old_link uuid; draft uuid; first_id uuid; second_id uuid; v jsonb;
 BEGIN
  SELECT (result#>>'{orders,0,id}')::uuid,(result#>>'{orders,0,slots,0,id}')::uuid INTO STRICT ride,slot_id
@@ -10,44 +11,58 @@ BEGIN
  OR public.assistant_arrival_preview(b,411,81,ride,1,sent,'VN123',now()) IS NOT NULL
  OR public.assistant_arrival_preview(a,411,81,ride,1,sent,'Flight A',now()) IS NOT NULL
  THEN RAISE EXCEPTION 'scope'; END IF;
+ checks:=checks||jsonb_build_object('T253','wrong peer, club and invalid flight refused');
  first_id:=(public.assistant_arrival_preview(a,411,81,ride,1,sent,'VN123',now())->>'id')::uuid;
  IF first_id IS NULL OR public.assistant_arrival_confirm(a,411,82,first_id)
  OR public.assistant_arrival_preview(a,411,81,ride,1,sent,'VN124',now()) IS NOT NULL
  THEN RAISE EXCEPTION 'draft'; END IF;
+ checks:=checks||jsonb_build_object('T254',first_id);
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
  IF public.assistant_arrival_list(a,slot_id)<>'[]'::jsonb THEN RAISE EXCEPTION 'draft exposed'; END IF;
  v:=public.assistant_ride_manifest(a,slot_id);
  IF v->'orders' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('ride',ride,'pending',false,'arrival',NULL))
  THEN RAISE EXCEPTION 'draft or missing order'; END IF;
+ checks:=checks||jsonb_build_object('T255',jsonb_build_object('ride',v#>'{orders,0,ride}','arrivalHidden',v#>'{orders,0,arrival}'='null'::jsonb));
  BEGIN
  PERFORM public.assistant_ride_manifest(b,slot_id);
  RAISE EXCEPTION 'cross club manifest'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ checks:=checks||jsonb_build_object('T256','42501');
  SET LOCAL ROLE service_role;
  IF NOT public.assistant_arrival_confirm(a,411,81,first_id) OR NOT public.assistant_arrival_confirm(a,411,81,first_id)
  THEN RAISE EXCEPTION 'confirm'; END IF;
+ checks:=checks||jsonb_build_object('T257',first_id);
  second_id:=(public.assistant_arrival_preview(a,411,81,ride,2,sent,'VN123',now()+interval '26 hours')->>'id')::uuid;
  IF second_id IS NULL OR public.assistant_arrival_confirm(a,411,81,first_id)
  THEN RAISE EXCEPTION 'stale'; END IF;
+ checks:=checks||jsonb_build_object('T258','old confirmation rejected');
  SET LOCAL ROLE authenticated;
  IF public.assistant_arrival_list(a,slot_id)#>>'{0,needs_review}' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'prior lost'; END IF;
+ checks:=checks||jsonb_build_object('T259','prior ETA still current');
  SET LOCAL ROLE service_role;
  IF NOT public.assistant_arrival_confirm(a,411,81,second_id) THEN RAISE EXCEPTION 'update'; END IF;
+ checks:=checks||jsonb_build_object('T260',second_id);
  SET LOCAL ROLE authenticated;
  v:=public.assistant_arrival_list(a,slot_id);
  IF jsonb_array_length(v)<>1 OR NOT v @> '[{"needs_review":true,"flight":"VN123","source":"player"}]'
  THEN RAISE EXCEPTION 'latest'; END IF;
+ checks:=checks||jsonb_build_object('T261',v#>'{0,needs_review}');
  IF public.assistant_ride_manifest(a,slot_id)#>'{orders,0,arrival}' IS DISTINCT FROM v->0
  THEN RAISE EXCEPTION 'manifest ETA'; END IF;
+ checks:=checks||jsonb_build_object('T262',jsonb_build_object('matchesLatest',true,'ride',ride));
  BEGIN
  SET LOCAL ROLE service_role;
  PERFORM public.assistant_service_cancel_request(a,411,81,ride,sent,true);
  SET LOCAL ROLE authenticated;
- IF public.assistant_ride_manifest(a,slot_id)#>>'{orders,0,pending}' IS DISTINCT FROM 'true'
+ manifest:=public.assistant_ride_manifest(a,slot_id);
+ IF manifest#>>'{orders,0,pending}' IS DISTINCT FROM 'true' OR manifest#>>'{orders,0,ride}' IS DISTINCT FROM ride::text
  THEN RAISE EXCEPTION 'pending pickup'; END IF;
  PERFORM public.assistant_service_cancel_decide(a,ride,true,'TEST-REF');
- IF public.assistant_ride_manifest(a,slot_id)->'orders' IS DISTINCT FROM '[]'::jsonb
+ checks:=checks||jsonb_build_object('T263',manifest#>'{orders,0,pending}');
+ manifest:=public.assistant_ride_manifest(a,slot_id);
+ IF manifest->'orders' IS DISTINCT FROM '[]'::jsonb
  THEN RAISE EXCEPTION 'cancelled pickup'; END IF;
+ checks:=checks||jsonb_build_object('T264',manifest->'orders');
  RAISE EXCEPTION 'rollback test cancellation' USING ERRCODE='P0550';
  EXCEPTION WHEN SQLSTATE 'P0550' THEN NULL; END;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000002',true);
@@ -101,5 +116,7 @@ BEGIN
  THEN RAISE EXCEPTION 'revoked'; END IF;
  IF public.assistant_arrival_confirm(a,411,81,second_id)
  OR (SELECT reserved FROM public.assistant_inventory WHERE id=slot_id)<>1 THEN RAISE EXCEPTION 'revocation or stock'; END IF;
+ PERFORM set_config('test.arrival_checks',checks::text,false);
 END $$;
+SELECT 'JOURNEY='||current_setting('test.arrival_checks');
 SELECT 'PASS scoped arrival consent, replay, delayed flight review, revocation and unchanged seat capacity';

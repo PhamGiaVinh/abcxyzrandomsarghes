@@ -2313,3 +2313,42 @@ entry. Reuse earlier tests only after checking dependency changes.
 - In-place compression of both stopped PG clusters preserved SHA-256 indexes
   vp-ntfs-602f4af2a58f4755a9303a12633a8384 and
   vp-ntfs-b6e8f960bd9847918d8fbde7827dc8e2.
+
+### VP-AI-05 | T231–270 and T351–390 | parent 732d1b255
+
+Revision introducing per-case journey and recovery records. Lookups VP-AI-05,
+T231, T270, T351 and T390 had no live entries. Revalidation was required
+because the standalone fixture skipped the 043 bundle guard and 081 writer.
+Recovery had installed the 043 wrapper after the 050 cancellation projection.
+All three runners now execute the journey section of 043 before 050, with
+081 replacing the inner writer. Standalone inventory uses minimal FK parents
+for Cashier and F&B. Use run-local.mjs to supply 043 at the fixture boundary.
+This change only affects test setup, assertions and evidence.
+
+Local PG17 evidence under
+D:/wt/vp-ai-deno-cache/vp-journey-f5af1bb69ca74698900d9f5ec6736278/
+- --journey vp-ai-00-43hhLu before the setup fix returned CONFIRMED for
+  standalone confirmation of a grouped quote. The new probe expected BUNDLED.
+- --journey vp-ai-00-MAi5ro/journey-checks.json, T231–270.
+  SHA-256 5807FE9B8CD7CEDECBCE1207B37E289EB79E52CE8F07A60F0A5854A950E7EC17.
+  Confirming or cancelling a grouped item now returns BUNDLED. Matched the
+  two quoted order IDs and details on partial confirmation. 1080 VND quote,
+  1000 confirmed for the two nights, ride needs review. One reservation per
+  slot including the separate winning ride, zero in the other club. Matched
+  the winning order to the pickup manifest. Two overlapping cancellations
+  released both room nights exactly once, leaving the 80 VND ride active.
+  Some negative checks record the asserted outcome, not raw payloads.
+- --recovery vp-ai-00-4sPUwO/recovery-checks.json, T351–390.
+  SHA-256 4DDED556B0A723EED0371BD03F5B874BED732F3E20E049B8C5B4E1BC80DFED43.
+  Verified 40 distinct journey IDs, 20 confirmations and 20 cancellations.
+  Five inventory configurations per action and failure mode. Compared each
+  stock vector, order count and confirmed total with the fixture. Disconnect
+  closes psql before commit. Lost-response discards a committed reply.
+- --journey-http vp-ai-00-Iv94z4 passed PG17/PostgREST and the customer
+  webhook with intercepted Telegram, including concurrent retries, delayed
+  arrival, withdrawal and final ride loss with retained room after restart.
+  No public delivery, real supplier, production access or device UAT.
+- Prior stopped PG test fixtures compressed in place under disk pressure.
+  18 paired SHA-256 indexes matched in D:/wt/vp-ai-deno-cache/
+  vp-ntfs-f4a905541bf7437694dd50da1498446e. New fixture root uses NTFS
+  compression from creation.

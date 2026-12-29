@@ -26,11 +26,14 @@ export async function raceJourneys({ sql, port, env, password }) {
   sql(`WITH parent AS (INSERT INTO public.assistant_registration_quotes VALUES(gen_random_uuid()) RETURNING id)
     INSERT INTO public.assistant_bundles(journey,registration,preview,expires_at)
     SELECT '${bundled}',id,'{}',now()+interval '1 minute' FROM parent;`);
+  const grouped=JSON.parse(sql(cmd("confirm",bundled)));
+  assert.deepEqual(grouped,{id:bundled,status:"BUNDLED"});
   assert.equal(JSON.parse(sql(cmd("cancel",bundled))).status,"BUNDLED");
   assert.equal(JSON.parse(sql(cmd("status",bundled))).status,"AWAITING_CONFIRMATION");
   const [a,b]=await overlap(first,second);
   const ride=a.read().orders.find(o=>o.kind==="ride").id;
   const scope=club+",411,81,";
+  const withdrawal = [], unlinkRace = [];
   for(const n of [201,203]){
     const draft=sql(`SET ROLE service_role; SELECT public.assistant_arrival_preview(${scope}'${ride}',${n},
       floor(extract(epoch FROM now()))::bigint,'VN123',now())->>'id';`).trim();
@@ -40,6 +43,7 @@ export async function raceJourneys({ sql, port, env, password }) {
     const [one,two]=n===201?await overlap(withdraw,approve):await overlap(approve,withdraw);
     assert.equal(one.read(),true);
     assert.equal(two.read(),n===203);
+    withdrawal.push({withdrawFirst:n===201,first:one.read(),second:two.read()});
     assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ride}';`).trim(),"0");
   }
   console.log("PASS flight withdrawal vs approval under both lock orders");
@@ -53,7 +57,13 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(b.read().confirmed_total, 0);
   assert.deepEqual(JSON.parse(sql(first)), a.read());
   assert.deepEqual(JSON.parse(sql(second)), b.read());
-  assert.equal(sql(`SELECT array_agg(reserved ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};`).trim(), "{2,2,2}");
+  const stock = () => JSON.parse(sql(`SELECT json_agg(reserved ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};`));
+  const sold = stock();
+  assert.deepEqual(sold,[2,2,2]);
+  for (const [receipt,state] of [[a.read(),"CONFIRMED"],[b.read(),"NEEDS_REVIEW"]]) {
+    const original=JSON.parse(sql(`SELECT quote FROM public.assistant_journeys WHERE id='${receipt.id}';`));
+    assert.deepEqual(receipt.orders,original.orders.map(item=>({...item,status:state})));
+  }
   sql(`UPDATE public.assistant_inventory SET capacity=3 WHERE club_id=${club};`);
   const extra=quote(82,105);
   const [winner,late]=await overlap(cmd("confirm",extra,82),cmd("cancel",extra,82));
@@ -104,7 +114,9 @@ export async function raceJourneys({ sql, port, env, password }) {
   assert.equal(current.orders.find(o=>o.id===room).cancellation,"CANCELLED");
   assert.deepEqual(JSON.parse(sql(first)),current);
   assert.deepEqual(JSON.parse(sql(`SELECT result FROM public.assistant_journeys WHERE id='${a.read().id}';`)),a.read());
-  assert.equal(sql(`SELECT array_agg(reserved ORDER BY starts_at) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"{3,2,2}");
+  const released=stock();
+  assert.deepEqual(released,[3,2,2]);
+  assert.equal(current.orders.find(o=>o.id===ride).status,"CONFIRMED");
   const retained=winner.read().orders.find(o=>o.kind==="room").id;
   assert.equal(JSON.parse(sql(request(82,true).replace(room,retained))).state,"REQUESTED");
   assert.equal(sql(auth+`SELECT public.assistant_service_cancel_decide(${club},'${retained}',false,NULL);`).trim(),"DECLINED");
@@ -126,12 +138,23 @@ export async function raceJourneys({ sql, port, env, password }) {
     const [one,two]=chat===81?await overlap(unlink,approve):await overlap(approve,unlink);
     assert.equal(one.read(),true);
     assert.equal(two.read(),chat===82);
+    unlinkRace.push({unlinkFirst:chat===81,first:one.read(),second:two.read()});
     assert.equal(sql(`SELECT count(*) FROM public.assistant_arrivals WHERE ride='${ticket}';`).trim(),"0");
     assert.equal(sql(`SELECT sum(reserved) FROM public.assistant_inventory WHERE club_id=${club};`).trim(),"7");
   }
   console.log("PASS unlink and arrival confirmation in both lock orders");
   console.log("PASS cancel-first, confirm-first, wrong chat and bundled quote guard");
   console.log("PASS observed blocked confirmation, last ride and two nights sold once, both receipts replayed");
+  return {
+    T265:withdrawal,
+    T266:{status:denied.orders.find(o=>o.id===retained).cancellation,total:denied.active_total},
+    T267:{room,ride,active:current.active_total,stock:released,decision:decision.read()},
+    T268:unlinkRace,
+    T269:{cancelFirst:x.read().status,confirmFirst:winner.read().status,grouped:grouped.status},
+    T270:{stock:sold,results:[a,b].map(result=>({
+      id:result.read().id,status:result.read().status,total:result.read().confirmed_total,
+    }))},
+  };
 }
 
 export function overlappingTransactions({ sql, port, env, password, archive=false }) {

@@ -27,6 +27,31 @@ const sql = (query, db = "vp_ai_00") => run("psql", [
   "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-h", "127.0.0.1", "-p", port,
   "-U", clusterOwner, "-d", db,
 ], query, true);
+function loadJourney() {
+  // The isolated schema has no Cashier or F&B RPCs. Install the journey
+  // portion of 043 before 050 wraps it, then 081 updates only the inner writer.
+  const scope = readFileSync(join(root,"supabase/pending-migrations/20270129000043_assistant_bundle_confirmation_scope.sql"),"utf8");
+  const end = scope.indexOf("ALTER FUNCTION public.assistant_register_confirm(");
+  const setup = readFileSync(join(root,"tests/assistant/journey.pg17.sql"),"utf8");
+  const boundary = "-- Install journey confirmation scope here.";
+  if (end < 0 || setup.split(boundary).length !== 2) throw Error("missing journey wrapper boundary");
+  const output = sql(setup.replace(boundary, () => scope.slice(0,end) + "COMMIT;"));
+  const records = {};
+  for (const line of output.split(/\r?\n/)) {
+    if (line.startsWith("JOURNEY=")) Object.assign(records, JSON.parse(line.slice(8)));
+    else if (line) console.log(line);
+  }
+  return records;
+}
+function writeChecks(name, start, records) {
+  if (Object.keys(records).length !== 40) throw Error("unexpected " + name + " case count");
+  for (let n=start; n<start+40; n++) {
+    if (records["T"+n] == null) throw Error("missing observation T"+n);
+  }
+  const file = join(dir, name+"-checks.json");
+  writeFileSync(file, JSON.stringify(records,null,2), {flag:"wx"});
+  console.log(file);
+}
 const ctl = action => run("pg_ctl", ["-D", data, "-w", "-l", join(dir, "postgres.log"), action]);
 if (!run("initdb", ["--version"]).includes(" 17.")) throw Error("PostgreSQL 17 required");
 console.log("Isolated evidence:", dir);
@@ -34,7 +59,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm","--owner"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -156,25 +181,19 @@ SET fixture.bot='isolated';
   } else if (process.argv[2] === "--inventory") {
     console.log(sql(String.raw`\i tests/assistant/inventory.pg17.sql`));
   } else if (process.argv[2] === "--journey-http") {
-    console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
+    loadJourney();
     sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000001','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute');");
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,journey:true});
   } else if (process.argv[2] === "--recovery") {
-    // Only the journey wrapper is available in the standalone inventory fixture.
-    const source = readFileSync(join(root,"supabase/pending-migrations/20270129000043_assistant_bundle_confirmation_scope.sql"),"utf8");
-    const end = source.indexOf("ALTER FUNCTION public.assistant_register_confirm(");
-    if (end < 0) throw Error("missing journey wrapper boundary");
-    sql(String.raw`\i tests/assistant/journey.pg17.sql
-${source.slice(0,end)}
-COMMIT;
-\i supabase/pending-migrations/20270129000081_assistant_split_room_guard.sql`);
+    loadJourney();
     const { recovery } = await import("./recovery.mjs");
-    await recovery({ sql, port, env, password });
+    writeChecks("recovery",351,await recovery({ sql, port, env, password }));
   } else if (process.argv[2] === "--journey") {
-    console.log(sql(String.raw`\i tests/assistant/journey.pg17.sql`));
+    const observations = loadJourney();
     const { raceJourneys } = await import("./journey-race.mjs");
-    await raceJourneys({ sql, port, env, password });
+    const race = await raceJourneys({ sql, port, env, password });
+    writeChecks("journey",231,{...observations,...race});
   } else if (["--tour-owner","--tour-browser"].includes(process.argv[2])) {
     const dependency = join(dir, "tour-classifier.sql");
     run(process.execPath, ["scripts/ops/prepare-tour-revenue-runtime-dependencies.mjs", dependency]);

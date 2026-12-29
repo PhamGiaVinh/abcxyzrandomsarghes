@@ -10,6 +10,7 @@ export async function recovery(context) {
   const scope = club + ",411,81";
   sql(`INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
        VALUES(${club},${actor},411,81,now()-interval '1 minute');`);
+  const observations = {};
   let test = 350;
   for (const [nights, rides] of [[0,1],[1,0],[2,0],[1,1],[2,1]]) {
     for (const op of ["confirm","cancel"]) {
@@ -27,8 +28,12 @@ export async function recovery(context) {
           SELECT public.assistant_journey_quote(${scope},${test},floor(extract(epoch FROM now()))::bigint,${slots});`));
         const cmd = action => `SET ROLE service_role; SELECT public.assistant_journey_${action}(${scope},'${quote.id}');`;
         const run = action => JSON.parse(sql(cmd(action)));
-        const checkStock = expected => assert.equal(sql(`SELECT count(*) FROM public.assistant_inventory
-          WHERE id=ANY(${slots}) AND reserved=${expected};`).trim(), String(ids.length));
+        const checkStock = expected => {
+          const stock = JSON.parse(sql(`SELECT json_agg(reserved ORDER BY array_position(${slots},id))
+            FROM public.assistant_inventory WHERE id=ANY(${slots});`));
+          assert.deepEqual(stock,ids.map(()=>expected));
+          return stock;
+        };
         let receipt;
         if (mode === "disconnect") {
           // psql exits with an open transaction. The next connection observes rollback.
@@ -54,10 +59,16 @@ export async function recovery(context) {
         }
         assert.deepEqual(run(op),receipt);
         assert.deepEqual(run("status"),receipt);
-        checkStock(op === "confirm" ? 1 : 0);
+        const stock = checkStock(op === "confirm" ? 1 : 0);
+        observations["T"+test] = {
+          nights, rides, op, mode, stock, id:receipt.id, status:receipt.status,
+          confirmedTotal:receipt.confirmed_total ?? null,
+          orders:receipt.orders?.map(item => item.id) ?? [],
+        };
         console.log("PASS T"+test,nights,"nights",rides,"rides",op,mode);
       }
     }
   }
   assert.equal(test,390);
+  return observations;
 }
