@@ -2788,3 +2788,29 @@ Local evidence under D:/wt/vp-ai-deno-cache/ with synthetic data.
   size warning, label in OwnerDailyDigestView-JRtyf2Hw.js. Signed-out recovery
   round trip passed at all three widths in vp-entry-JX8DfW. No real Telegram
   delivery, authenticated device UAT, production migration or deployment.
+
+### VP-AI-02/07 · Consistent entry evidence · b4ba77398
+
+New pending 158 after 099, 144, 157. No same-version sibling locally or
+on origin/main 2c73155af. Preserves the prior RPC permissions, activity
+grant and read audit. The private SQL source filters invalid check-in
+timestamps, cancellations, wrong clubs, wrong tournaments and wrong players.
+Entries without a registration can still count. The daily window, verified
+return cohorts and consented profile each keep their own time scope.
+
+PG17 synthetic evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/.
+
+- vp-ai-00-kW7QV7 before 158 reproduced a profile with four days instead
+  of two and a false first day from an old cancelled entry. The 157 fixture
+  adds a second valid operating day, with two entries for the same player.
+- vp-ai-00-9XcAXk after 158 passed --customer-activity. Same profile shows
+  two distinct days, verified first day and scoped consent. Revision 5
+  preserves the original daily counts and seven-day cohort. At 30 days
+  no valid repeat qualifies, at 90 days the exact verified repeat qualifies.
+  Includes the exclusive upper bound, a non-finite timestamp, wrong registration,
+  unchanged revision 4, direct helper grants, staff races and complaint checks.
+- vp-ai-00-SaC67o passed --migration-chain with 155 selected scripts and
+  simulated cron catalog. Includes grants, isolated club failures and races.
+
+Rollback instructions in 158. No production apply, historical rewrite,
+validation of live writer coverage, or authenticated device UAT.
