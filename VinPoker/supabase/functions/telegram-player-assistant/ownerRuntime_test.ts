@@ -225,6 +225,14 @@ Deno.test("paid seat counts must partition the cohort", () => {
     botPaid: 2,
   };
   if (!seatLine(row, 7, 3, 10).includes("Chờ ghế 2")) throw Error("waiting");
+  for (const historyVerified of [0, 4, 7]) {
+    const line = seatLine({ ...row, historyVerified }, 7, 3, 10);
+    if (!line.includes("Có chứng từ từng xếp ghế: " + historyVerified + "/7")) throw Error("history");
+  }
+  for (const invalid of [row, ...[-1, 1.5, 8].map(historyVerified => ({ ...row, historyVerified }))]) {
+    const line = seatLine(invalid, 7, 3, 10);
+    if (line.includes("từng xếp ghế") || !line.includes("Chờ ghế 2")) throw Error("history scope");
+  }
   for (
     const bad of [undefined, { ...row, seated: 0 }, { ...row, botPaid: 4 }, {
       ...row,

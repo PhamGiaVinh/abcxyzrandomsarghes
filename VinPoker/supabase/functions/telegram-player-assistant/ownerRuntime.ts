@@ -488,6 +488,10 @@ export function seatLine(
     closed + (paid > 0
       ? "\nTrong nhóm thu đủ · Có ghế " + percentage(seated, paid) +
         " · Chờ ghế " + percentage(waiting, paid)
+      : "") + (paid > 0 && Number.isSafeInteger(row.historyVerified) &&
+        row.historyVerified >= 0 && row.historyVerified <= paid
+      ? "\nCó chứng từ từng xếp ghế: " + row.historyVerified + "/" + paid +
+        " lượt thu đủ · Không cộng với ghế hiện tại"
       : "");
 }
 

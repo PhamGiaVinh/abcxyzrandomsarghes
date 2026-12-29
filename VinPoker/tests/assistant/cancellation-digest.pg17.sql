@@ -34,6 +34,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000143_assistant_effort_coverage.sql
 \i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
 \i supabase/pending-migrations/20270129000155_assistant_invitation_rating_digest.sql
+\i supabase/pending-migrations/20270129000156_assistant_seat_history.sql
 DO $$
 DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
 BEGIN
@@ -231,6 +232,12 @@ BEGIN
      AND (v#>'{registrations,paid}') ? r.id::text)
     IS DISTINCT FROM ARRAY['SEAT-TEST-1','SEAT-TEST-2','SEAT-TEST-3','SEAT-TEST-4','SEAT-TEST-5']
  THEN RAISE EXCEPTION 'registration cutoff cohort mismatch'; END IF;
+ IF v#>'{registrations,seatCheck,history}' IS DISTINCT FROM (
+   SELECT jsonb_object_agg(e.registration_id,jsonb_build_object('assignment',h.id,'receipt',d.id,'at',h.created_at))
+   FROM public.seat_draw_receipts d JOIN public.tournament_entries e ON e.id=d.entry_id
+   JOIN public.seat_assignment_history h ON h.entry_id=e.id WHERE d.receipt_code='TEST-SEAT')
+ OR has_function_privilege('service_role','public.assistant_claim_before_seat_history(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'seat history evidence'; END IF;
  IF snap.report#>'{registrations,seatCheck}' IS NOT NULL OR
     jsonb_array_length(v#>'{registrations,seatCheck,botPaid}') IS DISTINCT FROM 2 OR
     (SELECT array_agg(value ORDER BY value) FROM jsonb_each_text(v#>'{registrations,seatCheck,states}'))
@@ -265,6 +272,13 @@ BEGIN
      LATERAL jsonb_each_text(d.report#>'{registrations,seatCheck,states}') s
      WHERE d.club_id=a AND d.revision=4 AND s.value='seated')
    THEN RAISE EXCEPTION 'new seat evidence changed historical report'; END IF;
+   IF payload#>'{registrations,seatCheck,history}' IS DISTINCT FROM v#>'{registrations,seatCheck,history}'
+   THEN RAISE EXCEPTION 'closed session lost prior assignment'; END IF;
+   UPDATE public.seat_assignment_history SET metadata=metadata-'destination_session_id';
+   INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
+   VALUES(a,snap.business_day,6,v||'{"revision":6}'::jsonb) RETURNING report INTO payload;
+   IF payload#>'{registrations,seatCheck,history}' IS DISTINCT FROM '{}'::jsonb
+   THEN RAISE EXCEPTION 'stale proof survived missing session'; END IF;
    IF payload ? 'cancellations' OR payload->'bookings' IS DISTINCT FROM v->'bookings'
    THEN RAISE EXCEPTION 'incomplete source reported as valid'; END IF;
    RAISE EXCEPTION 'rollback synthetic missing receipt' USING ERRCODE='P0501';
@@ -305,6 +319,8 @@ BEGIN
      SET LOCAL ROLE service_role;
      IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
      payload:=public.assistant_owner_claim(a,117);
+     IF payload#>>'{seatCheck,historyVerified}' IS DISTINCT FROM '1' OR payload->'seatCheck' ? 'history'
+     THEN RAISE EXCEPTION 'seat history count or redaction'; END IF;
      IF payload->'invitationCounts' IS DISTINCT FROM '{"sent":2,"confirmed":1,"unresolved":0,"unknown":0,"rated":1}'::jsonb
      THEN RAISE EXCEPTION 'wrong invitation counts'; END IF;
      IF payload ? 'effort' OR payload->'effortCoverage' IS DISTINCT FROM

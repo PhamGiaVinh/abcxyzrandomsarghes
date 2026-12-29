@@ -847,3 +847,28 @@ it("opens a period source at its exact revision even after a correction",async()
   expect(rpc).toHaveBeenCalledWith("assistant_support_version",{p_club:"a",p_day:day,p_revision:1});
   expect(screen.queryByText("Điều chỉnh báo cáo CSKH")).toBeNull();
 });
+
+it.each(["closed", "old", "outside", "duplicate", "future"])("distinguishes historic seat proof from a current seat · %s", async mode => {
+  render(panel());
+  const second = crypto.randomUUID();
+  const proof = { assignment: crypto.randomUUID(), receipt: crypto.randomUUID(),
+    at: mode === "future" ? "2030-01-01T00:00:00Z" : data.generatedAt };
+  const history = mode === "old" ? undefined : {
+    [mode === "outside" ? crypto.randomUUID() : id]: proof,
+    ...(mode === "duplicate" ? { [second]: proof } : {}),
+  };
+  rpc.mockResolvedValueOnce({ data: { ...data, registrations: {
+    ...data.registrations, created: [id, second], paid: [id, second], bot: [id],
+    seatCheck: { asOf: data.generatedAt, states: { [id]: "closed", [second]: "waiting" }, botPaid: [id], history },
+  } } });
+  load();
+  await screen.findByText("Có ghế đã xác minh · 0");
+  if (mode === "closed") {
+    fireEvent.click(screen.getByText("Có chứng từ từng xếp ghế · 1/2 lượt thu đủ"));
+    expect(screen.getByText(new RegExp(proof.receipt))).toBeTruthy();
+    expect(screen.getByText(/Còn 1 lượt chưa xác minh/)).toBeTruthy();
+  } else {
+    expect(screen.getByText("Chưa có dữ liệu lịch sử xếp ghế.")).toBeTruthy();
+    expect(screen.queryByText(new RegExp(proof.receipt))).toBeNull();
+  }
+});

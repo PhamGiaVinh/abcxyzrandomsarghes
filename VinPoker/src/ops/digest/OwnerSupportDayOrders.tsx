@@ -84,8 +84,30 @@ const seatLabels = {
   refunded: "Đã hoàn tiền",
   closed: "Lượt chơi đã kết thúc, giải đã đóng hoặc đăng ký đã hủy",
 };
+function SeatHistory({ history, paid, asOf }: { history: unknown; paid: string[]; asOf: string }) {
+  const parsed = z.record(ids.element, z.object({
+    assignment: ids.element, receipt: ids.element, at: stamp,
+  })).safeParse(history);
+  const unavailable = <p>Chưa có dữ liệu lịch sử xếp ghế.</p>;
+  if (!parsed.success) return unavailable;
+  const rows = Object.entries(parsed.data);
+  const cohort = new Set(paid);
+  if (rows.some(([id, proof]) => !cohort.has(id) || Date.parse(proof.at) > Date.parse(asOf)) ||
+      new Set(rows.map(([, proof]) => proof.assignment)).size !== rows.length ||
+      new Set(rows.map(([, proof]) => proof.receipt)).size !== rows.length) return unavailable;
+  return <details className="border-t border-white/10">
+    <summary className="cursor-pointer py-3">Có chứng từ từng xếp ghế · {rows.length}/{paid.length} lượt thu đủ</summary>
+    <p className="text-sm">Mỗi lượt chỉ tính một lần, kể cả khi chuyển bàn. Lịch sử có thể trùng với nhóm có ghế hiện tại và không xác nhận khách đã đến chơi.</p>
+    {rows.length < paid.length && <p>Còn {paid.length - rows.length} lượt chưa xác minh được lịch sử xếp ghế.</p>}
+    <ul className="max-h-44 overflow-auto break-all text-xs">
+      {rows.map(([id, proof]) => <li key={id} className="py-2">
+        Đăng ký {id} · Lần xếp ghế {proof.assignment} · Biên nhận {proof.receipt}
+      </li>)}
+    </ul>
+  </details>;
+}
 const seatCheckSchema = z.object({
-  asOf: stamp, botPaid: ids,
+  asOf: stamp, botPaid: ids, history: z.unknown().optional(),
   states: z.record(ids.element, z.enum(["waiting", "review", "seated", "refunded", "closed"])),
 });
 
@@ -108,6 +130,7 @@ export function PaidSeats({ registrations, zone }: { registrations: z.infer<type
   return <section className="space-y-1">
     <h4 className="font-semibold">Đối chiếu ghế của các lượt thu đủ trước 06:00</h4>
     <p>Kiểm tra lúc {checked} ({zone}). Số qua bot đã nằm trong tổng số lượt thu đủ.</p>
+    {registrations.paid.length > 0 && <SeatHistory history={parsed.data.history} paid={registrations.paid} asOf={asOf} />}
     {(["botPaid", ...Object.keys(seatLabels)] as Array<"botPaid" | keyof typeof seatLabels>).map(key => {
       const rows = key === "botPaid" ? botPaid : registrations.paid.filter(id => states[id] === key);
       const title = key === "botPaid" ? "Thu đủ qua bot" : seatLabels[key];
