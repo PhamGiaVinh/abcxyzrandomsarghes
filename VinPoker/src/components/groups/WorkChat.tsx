@@ -15,7 +15,7 @@ const message=z.object({seq,body:z.string(),sent_at:z.string(),mine:z.boolean(),
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Draft={body:string;request:string};
-type Props={club:string;actor:string};
+type Props={club:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 async function call(n:'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v1',args:Record<string,unknown>){
   const {data,error}=await (supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>}).rpc(n,args);
   if(error)throw error;
@@ -25,7 +25,7 @@ export function WorkChat(props:Props){
   return <Workspace key={props.club+':'+props.actor} {...props}/>;
 }
 
-function Workspace({club,actor}:Props){
+function Workspace({club,actor,section,beforeRooms}:Props){
   const {t}=useTranslation();
   const [rooms,setRooms]=useState<Room[]>([]);
   const [selected,select]=useState('');
@@ -33,7 +33,9 @@ function Workspace({club,actor}:Props){
   const [tick,update]=useState(0);
   const [retry,reload]=useState(0);
   const drafts=useRef(new Map<string,Draft>());
-  const current=rooms.find(r=>r.key===selected);
+  const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
+  useEffect(()=>{select("")},[section]);
+  const current=visible.find(r=>r.key===selected);
   const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   useEffect(()=>{
     let alive=true,version=0;
@@ -61,16 +63,17 @@ function Workspace({club,actor}:Props){
     return ()=>{alive=false;clearInterval(timer);void supabase.removeChannel(channel);
       document.removeEventListener('visibilitychange',trigger);window.removeEventListener('online',trigger);window.removeEventListener('offline',trigger)};
   },[club,actor,retry]);
-  if(error)return <Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button>;
+  if(section==="hidden")return null;
+  if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
   if(current)return <Thread key={selected} club={club} channel={current} title={label(current)} tick={tick}
     drafts={drafts.current} back={()=>select('')}/>;
-  return <div className="divide-y">{rooms.map(r=><button key={r.key} onClick={()=>select(r.key)}
+  return <>{beforeRooms}<div className="divide-y">{visible.map(r=><button key={r.key} onClick={()=>select(r.key)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
     <span className="min-w-0 flex-1"><strong className="block truncate">{label(r)}</strong>
       <span className="block truncate text-sm text-muted-foreground">{r.last??t('workChat.empty')}</span></span>
     {r.unread>0&&<span className="rounded-full bg-primary px-2 text-sm text-primary-foreground">{r.unread}</span>}
-  </button>)}</div>;
+  </button>)}</div></>;
 }
 
 function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){

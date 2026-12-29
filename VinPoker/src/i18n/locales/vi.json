@@ -1860,6 +1860,23 @@
     "mismatch": "Nội dung khác tin đang chờ. Hãy nhập lại đúng nội dung.",
     "storage": "Không đọc được dữ liệu gửi lại. Hãy kiểm tra bộ nhớ trình duyệt."
   },
+  "dispatch": {
+    "alerts": "Thông báo",
+    "exchange": "Trao đổi",
+    "tasks": "Công việc",
+    "next": "Bàn tiếp theo",
+    "current": "Bàn hiện tại",
+    "hint": "Đánh dấu đã đọc chỉ xác nhận bạn đã xem thông báo. Khi đến bàn, hãy xác nhận trong mục phân công.",
+    "open": "Xem phân công",
+    "seen": "Đã đọc",
+    "mark": "Đánh dấu đã đọc",
+    "failed": "Chưa xác minh được trạng thái đọc. Kiểm tra lại phân công.",
+    "retry": "Tải lại phân công bàn",
+    "retryWeek": "Tải lại lịch làm",
+    "shift": "Ca chờ xác nhận",
+    "empty": "Không có phân công bàn hoặc ca cần xác nhận trong tuần này.",
+    "loading": "Đang tải phân công bàn…"
+  },
   "groupPin": {
     "title": "Tin ghim của nhóm",
     "pin": "Ghim tin nhắn",

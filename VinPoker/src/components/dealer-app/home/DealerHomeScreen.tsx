@@ -1,3 +1,5 @@
+import { publishedShifts } from "@/hooks/dealer/useDispatchNotices";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { LucideIcon } from "lucide-react";
 import { CalendarCheck, Clock, Moon, Bell, CalendarX2 } from "lucide-react";
@@ -31,18 +33,25 @@ export function DealerHomeScreen() {
   const { data: todayShift, isLoading: todayLoading } = useTodayShift(dealer?.dealerId, today);
   const { data: weekShifts } = useWeeklySchedule(dealer?.dealerId, today);
 
+  const arrival = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!linkLoading && window.location.hash === "#table-arrivals") {
+      arrival.current?.scrollIntoView({block:"center"});
+      arrival.current?.focus({preventScroll:true});
+    }
+  }, [linkLoading]);
   if (linkLoading) return <HomeSkeleton />;
   if (!isDealer) return <DealerNotLinkedScreen />;
 
   const summary = weekSummary(weekShifts ?? [], today);
-  const notif = (weekShifts ?? []).filter((s) => s.status === "published").length;
+  const notif = dealer ? publishedShifts(weekShifts ?? [], dealer, today).length : 0;
   const firstName = (dealer?.fullName ?? "").trim().split(" ").slice(-1)[0] || dealer?.fullName || "";
 
   const stats: Stat[] = [
     { Icon: CalendarCheck, value: todayShift ? "1" : "0", label: t("dealer.home.statToday", "Ca hôm nay") },
     { Icon: Clock, value: `${summary.totalHours}`, sub: `/${summary.targetHours}h`, label: t("dealer.home.statWeekHours", "Giờ tuần này") },
     { Icon: Moon, value: `${summary.nightShifts}`, label: t("dealer.home.statNight", "Ca đêm"), night: true },
-    { Icon: Bell, value: `${notif}`, label: t("dealer.home.statNotif", "Thông báo"), gold: true },
+    { Icon: Bell, value: `${notif}`, label: t("dispatch.shift"), gold: true },
   ];
 
   return (
@@ -82,7 +91,9 @@ export function DealerHomeScreen() {
         ))}
       </div>
 
-      <TableArrivalCard key={dealer?.dealerId} dealerId={dealer?.dealerId} />
+      <div ref={arrival} id="table-arrivals" tabIndex={-1} className="scroll-mt-20">
+        <TableArrivalCard key={dealer?.dealerId} dealerId={dealer?.dealerId} />
+      </div>
       <QuickActionGrid />
       <UpcomingShiftList shifts={weekShifts ?? []} today={today} />
     </div>

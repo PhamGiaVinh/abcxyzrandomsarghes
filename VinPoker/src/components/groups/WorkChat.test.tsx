@@ -96,3 +96,27 @@ it('finishes the history page and then reads new messages when an inbox refresh 
   await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Bàn giao ca tối'));
   expect(h.rpc.mock.calls.filter(([name])=>name==='work_page_v1')).toHaveLength(3);
 });
+
+it("separates notices and discussions, preserving a draft without showing a hidden thread",async()=>{
+  const base={writable:true,last:null,canAssign:false,unread:0};
+  h.rpc.mockResolvedValueOnce({data:[{...base,key,label:'Peer'},{...base,key:'notice',label:'Official',writable:false}]});
+  const panel=(section:'notice'|'exchange'|'hidden')=><WorkChat actor="one" club="A" section={section}
+    beforeRooms={section==='notice'?<p>Assigned tables</p>:null}/>;
+  const view=render(panel('exchange'));
+  fireEvent.click(await screen.findByText('Peer'));
+  await screen.findByText('Only A');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'draft'}});
+  view.rerender(panel('notice'));
+  expect(screen.queryByText('Peer')).toBeNull();
+  expect(screen.getByText('Assigned tables')).toBeVisible();
+  fireEvent.click(screen.getByText('workChat.notice'));
+  await screen.findByText('Only A');
+  expect(screen.queryByText('Assigned tables')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  view.rerender(panel('hidden'));
+  expect(screen.queryByText('Only A')).toBeNull();
+  view.rerender(panel('exchange'));
+  fireEvent.click(screen.getByText('Peer'));
+  await screen.findByText('Only A');
+  expect(screen.getByRole('textbox')).toHaveValue('draft');
+});
