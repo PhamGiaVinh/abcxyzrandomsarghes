@@ -2591,6 +2591,7 @@ export function useStandaloneHandInput(tournamentId: string) {
             actionType,
             actionAmount: amount,
             actionOrder: currentOrder,
+            manualRequestId: metadata ? undefined : crypto.randomUUID(),
             metadata,
           }),
         })));

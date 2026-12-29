@@ -209,14 +209,19 @@ describe("void unknown response through the real controller", () => {
     const {result}=renderHook(()=>useStandaloneHandInput('81100000-0000-4000-8000-000000000002'));
     await waitFor(()=>expect(result.current.tableLoadState).toBe('ready'));
     await act(async()=>{await result.current.handleTableChange('81100000-0000-4000-8000-000000000004');});
-    mock.invoke.mockResolvedValue({data:{status:'success',data:null},error:null});
+    mock.invoke.mockResolvedValue({data:{status:'success',data:{status:'success',source:'manual',action_id:'action-3',voice_event_id:null}},error:null});
     act(()=>{result.current.handleDockAction('all_in');});
     expect(mock.invoke).not.toHaveBeenCalled();expect(result.current.pendingAllIn?.stack).toBeGreaterThan(0);
     act(()=>{result.current.cancelPendingAllIn();});expect(result.current.pendingAllIn).toBeNull();expect(mock.invoke).not.toHaveBeenCalled();
     act(()=>{result.current.handleDockAction('all_in');});
     await act(async()=>{result.current.confirmPendingAllIn();result.current.confirmPendingAllIn();});
     expect(mock.invoke).toHaveBeenCalledOnce();expect(result.current.pendingAllIn).toBeNull();
-    expect(mock.invoke.mock.calls[0][1].body.action).toBe('record_action');
+    const body=mock.invoke.mock.calls[0][1].body;
+    expect(body.action).toBe('record_action');
+    expect(body.idempotency_key).toEqual(expect.any(String));
+    expect(body.idempotency_key.length).toBeGreaterThan(0);
+    expect(body.trace_id).toBe(body.idempotency_key);
+    expect(result.current.actionSyncBlocked).toBe(false);
   });
   it('does not send a retained all-in confirmation after switching tables',async()=>{
     mock.resume=true;mock.twoPlayerFold=true;mock.activeBetting=true;mock.deferred=true;
@@ -271,7 +276,7 @@ describe("void unknown response through the real controller", () => {
     act(()=>{result.current.handleDockAction('call');});
     await waitFor(()=>expect(mock.invoke).toHaveBeenCalledTimes(1));
     expect(JSON.stringify({players:result.current.players,actions:result.current.actions})).toBe(before);
-    await act(async()=>{resolve(success ? {data:{status:'success',data:null},error:null}
+    await act(async()=>{resolve(success ? {data:{status:'success',data:{status:'success',source:'manual',action_id:'action-3',voice_event_id:null}},error:null}
       : {data:null,error:new Error('network unavailable')});});
     if(success) expect(result.current.actions).toHaveLength(3);
     else {

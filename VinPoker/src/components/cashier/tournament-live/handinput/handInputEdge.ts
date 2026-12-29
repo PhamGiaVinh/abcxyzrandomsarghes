@@ -81,6 +81,7 @@ export function buildRecordActionBody(p: {
   actionAmount: number;
   actionOrder: number;
   metadata?: VoiceActionMetadata;
+  manualRequestId?: string;
 }) {
   return {
     tournament_id: p.tournamentId,
@@ -103,7 +104,9 @@ export function buildRecordActionBody(p: {
           trace_id: p.metadata.traceId,
           expected_state_version: p.metadata.expectedStateVersion,
         }
-      : {}),
+      : p.manualRequestId
+        ? { idempotency_key: p.manualRequestId, trace_id: p.manualRequestId }
+        : {}),
   };
 }
 
