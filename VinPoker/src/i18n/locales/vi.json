@@ -1,4 +1,23 @@
 {
+  "ptReview": {
+    "vault": "Két CLB · Dealer PT",
+    "match": "Sau khi chi, đối soát với phiếu xuất két. Không trừ ngăn kéo Thu ngân.",
+    "bank": "Chuyển khoản",
+    "transfer": "Khoản này không đi qua két CLB.",
+    "retry": "Xác nhận lại cùng mã chi",
+    "noPay": "Bạn không có quyền thực chi tại CLB này.",
+    "unknown": "Chưa xác minh được khoản chi. Vui lòng kiểm tra lại.",
+    "title": "Chi lương Dealer PT",
+    "total": "Số tiền theo phiếu đã chốt",
+    "method": "Phương thức chi PT",
+    "cash": "Tiền mặt",
+    "reference": "Mã tham chiếu chi PT",
+    "cancel": "Hủy",
+    "confirm": "Xác nhận phát lương",
+    "checking": "Đang xác minh…",
+    "pay": "Phát lương và tất toán",
+    "check": "Kiểm tra khoản chi PT đã lưu"
+  },
   "ptCash": {
     "title": "Đối soát tiền mặt PT",
     "month": "Tháng chi trả",
