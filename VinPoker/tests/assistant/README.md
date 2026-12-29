@@ -3071,3 +3071,32 @@ the retained HTTP fixture, using local RPCs inside rollback transactions.
 Synthetic events, qualification settings and tracker setup. No production
 changes or customer messages. Concurrent closure vs confirmation, real
 device UAT, independent review and release approval remain unverified.
+
+### VP-AI-04 and 05 · concurrent flight closure and partial receipt (d673c458e)
+
+Run node tests/assistant/run-local.mjs --staff-food-http with the pinned
+schema, PostgreSQL 17 and 20270130000001 through 004 as above. Only the
+disposable cluster receives the additional committed active-flight fixture.
+Local evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/ under
+closing-20261229142741.log and vp-ai-00-6ERMNz.
+
+- Three two-connection overlaps verified via pg_blocking_pids. Rollback of
+  a native close admitted a pending registration. An earlier registration
+  held the tournament lock while a second close waited and rolled back.
+  Both receipts survived the final committed close. Neither added a charge.
+- A concurrent bundle waited for native close to commit. Only the 80,000 VND
+  ride was booked. Registration needed review. Identical replay, one reserved
+  slot. Stale single and re-entry confirmations declined after close. Final
+  roster and sole 100,000 VND incoming movement matched the original player.
+  Two pending registrations remain for staff. No automatic cancellation.
+- Separate Telegram webhook simulations. closing-bot-20261229142953.log
+  reproduced the unclear receipt. closing-bot-20261229143014.log covered
+  journey, handoff and bundle responses. After the long-message change,
+  closing-bot-20261229143039.log passed all 18 bundle and customerMain tests
+  using cached frozen Deno dependencies, stripped environment and loopback.
+  Six locales, no ticket or registration amount on failure, ride details,
+  help and keep commands, no writes from status replay, 24-order fallback.
+
+No live Telegram updates, physical device UAT, hosted DB, Edge or flag
+activation. A before-close pending registration still requires a staff
+decision. The test does not authorize collecting it after the flight ends.
