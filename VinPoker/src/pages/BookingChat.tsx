@@ -1,3 +1,8 @@
+import { FEATURES } from "@/lib/featureFlags";
+import {
+  directTextHash, matchDirectTextReceipt, readDirectTextIntent,
+  retainDirectTextIntent, settleDirectTextIntent, type DirectTextIntent,
+} from "@/lib/directTextIntent";
 import type { TablesInsert } from "@/integrations/supabase/types";
 import { useThreadReply, replyFields } from "@/components/groups/ThreadReply";
 import { ThreadFind } from "@/components/groups/ThreadFind";
@@ -68,7 +73,24 @@ const ScopedBookingChat = () => {
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const replyInput = useRef<HTMLInputElement>(null);
-  const reply = useThreadReply(messages, replyInput, scrollRef, sending || uploading || chat?.status === "closed");
+  const recovery = FEATURES.bookingSendRecovery;
+  const [pending, setPending] = useState<DirectTextIntent | null>(null);
+  const [missing, setMissing] = useState(false);
+  const [journalError, setJournalError] = useState(false);
+  const locked = journalError || (!!pending && (!missing || pending.kind === "image"));
+  const reply = useThreadReply(messages, replyInput, scrollRef,
+    sending || uploading || !!pending || chat?.status === "closed", pending?.replyTo);
+
+  useLayoutEffect(() => {
+    if (!recovery || !user || !chat) return;
+    try {
+      setPending(readDirectTextIntent(sessionStorage, user.id, chat.id, "booking"));
+      setJournalError(false);
+    } catch {
+      setJournalError(true);
+    }
+    setMissing(false);
+  }, [recovery, user?.id, chat?.id]);
   const pinned = useRef(true);
   const anchor = useRef<number | null>(null);
   const pagingRef = useRef(false);
@@ -262,10 +284,90 @@ const ScopedBookingChat = () => {
     else setNewBelow(true);
   },[loading,messages]);
 
+  async function confirmMessage(intent: DirectTextIntent) {
+    const { data, error } = await supabase.from("chat_messages").select("*")
+      .eq("id", intent.messageId).eq("chat_id", intent.chatId)
+      .eq("sender_id", intent.actorId).maybeSingle();
+    if (error) throw error;
+    if (data === null) {
+      if (mounted.current) setMissing(true);
+      return;
+    }
+    const receipt = await matchDirectTextReceipt(intent, data);
+    if (!receipt) throw new Error("booking_receipt_mismatch");
+    const clearText = !intent.kind && receipt.content === draftRef.current.trim();
+    if (!mounted.current || chatRef.current?.id !== intent.chatId) return;
+    settleDirectTextIntent(sessionStorage, intent, "booking");
+    setMessages(rows => rows.some(row => row.id === receipt.id) ? rows : [...rows, receipt]
+      .sort((a,b) => Date.parse(a.created_at)-Date.parse(b.created_at) || a.id.localeCompare(b.id)));
+    setPending(null);
+    setMissing(false);
+    if (clearText) setText("");
+    if (fileRef.current) fileRef.current.value = "";
+    reply.clear();
+  }
+
+  async function publish(content: string, kind: "image" | "text") {
+    if (!user || !chat) return;
+    const contentHash = await directTextHash(content);
+    if (!mounted.current || chatRef.current?.id !== chat.id || chatRef.current.status === "closed") return;
+    const saved = readDirectTextIntent(sessionStorage, user.id, chat.id, "booking");
+    if (saved && (!missing || saved.messageId !== pending?.messageId ||
+      (saved.kind ?? "text") !== kind || saved.contentHash !== contentHash ||
+      saved.replyTo !== (reply.id ?? undefined))) {
+      setMessageError(t("bookingRetry.mismatch"));
+      return;
+    }
+    if (pending && !saved) throw new Error("booking_pending_changed");
+    const intent: DirectTextIntent = saved ?? {
+      version: 1, actorId: user.id, chatId: chat.id, messageId: crypto.randomUUID(), contentHash,
+      ...(kind === "image" ? { kind, attachment: content } : {}),
+      ...(reply.id ? { replyTo: reply.id } : {}),
+    };
+    const fields = replyFields(intent.replyTo);
+    retainDirectTextIntent(sessionStorage, intent, "booking");
+    setPending(intent);
+    setMissing(false);
+    const { error } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
+      id: intent.messageId, chat_id: chat.id, sender_id: user.id, kind, content, ...fields,
+    });
+    if (error && error.code !== "23505") throw error;
+    if (mounted.current) await confirmMessage(intent);
+  }
+
+  async function resolvePending(action: "check" | "image" | "discard") {
+    if (!pending || !mounted.current || messageFlight.current) return;
+    if (action === "discard" && (!missing || !window.confirm(t("bookingRetry.confirm")))) return;
+    messageFlight.current = true;
+    setSending(true);
+    setMessageError(null);
+    try {
+      if (action === "check") {
+        setMissing(false);
+        await confirmMessage(pending);
+      } else if (action === "discard") {
+        settleDirectTextIntent(sessionStorage, pending, "booking");
+        setPending(null);
+        setMissing(false);
+        reply.clear();
+        if (fileRef.current) fileRef.current.value = "";
+      } else if (missing && pending.kind === "image" && pending.attachment) {
+        await publish(pending.attachment, "image");
+      }
+    } catch {
+      if (mounted.current) setMessageError(t("bookingRetry.failed"));
+    } finally {
+      messageFlight.current = false;
+      if (mounted.current) setSending(false);
+    }
+  }
+
   const send = async () => {
+    if (locked || (recovery && text.trim().length > 2000)) return;
     if (!text.trim() || !chat ||chat.status==='closed'||!mounted.current||messageFlight.current) return;
     const submitted=text;messageFlight.current=true;setSending(true);setMessageError(null);
     try{
+      if (recovery) return await publish(submitted.trim(), "text");
       const { error } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
         chat_id: chat.id, sender_id: user!.id, content: submitted.trim(), kind: "text", ...replyFields(reply.id),
       });
@@ -274,7 +376,7 @@ const ScopedBookingChat = () => {
       reply.clear();
       if(draftRef.current===submitted)setText('');
     }catch{
-      if(mounted.current)setMessageError('Chưa xác minh được tin nhắn đã gửi. Giữ nội dung và kiểm tra lịch sử chat trước khi thử lại.');
+      if(mounted.current)setMessageError(recovery ? t('bookingRetry.failed') : 'Chưa xác minh được tin nhắn đã gửi. Giữ nội dung và kiểm tra lịch sử chat trước khi thử lại.');
     }finally{
       messageFlight.current=false;if(mounted.current)setSending(false);
     }
@@ -282,6 +384,7 @@ const ScopedBookingChat = () => {
 
   const handleImageUpload = async (raw: File) => {
     if (!chat || !user||chat.status==='closed'||!mounted.current||messageFlight.current) return;
+    if (pending || journalError) return;
     if (!raw.type.startsWith("image/")) { toast.error(t("bookingChat.imagesOnly")); return; }
     if (raw.size > 10 * 1024 * 1024) { toast.error(t("bookingChat.max10")); return; }
     messageFlight.current=true;setUploading(true);setMessageError(null);
@@ -294,6 +397,7 @@ const ScopedBookingChat = () => {
       const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
       if(!mounted.current||chatRef.current?.status==='closed')return;
       if(upErr)throw upErr;
+      if (recovery) return await publish(privateChatAttachmentReference(path), "image");
       const { error: msgErr } = await supabase.from("chat_messages").insert<TablesInsert<"chat_messages">>({
         chat_id: chat.id, sender_id: user.id, content: privateChatAttachmentReference(path), kind: "image", ...replyFields(reply.id),
       });
@@ -302,7 +406,7 @@ const ScopedBookingChat = () => {
       reply.clear();
       if(fileRef.current)fileRef.current.value='';
     }catch{
-      if(mounted.current)setMessageError('Chưa xác minh được ảnh đã gửi. Kiểm tra lịch sử chat trước khi tải lại; ảnh có thể đã được lưu.');
+      if(mounted.current)setMessageError(recovery ? t('bookingRetry.failed') : 'Chưa xác minh được ảnh đã gửi. Kiểm tra lịch sử chat trước khi tải lại; ảnh có thể đã được lưu.');
     }finally{
       messageFlight.current=false;if(mounted.current)setUploading(false);
     }
@@ -467,6 +571,18 @@ const ScopedBookingChat = () => {
       )}
 
       {chat.status !== "closed" && reply.composer}
+      {journalError && <p role="alert">{t("bookingRetry.storage")}</p>}
+      {pending && !sending && !uploading && (
+        <div className="mt-2 space-y-2 text-sm" role="status">
+          <p>{t(missing ? pending.kind ? "bookingRetry.imageMissing" : "bookingRetry.missing" : "bookingRetry.wait")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => void resolvePending("check")}>{t("bookingRetry.check")}</Button>
+            {missing && pending.kind && chat.status !== "closed" &&
+              <Button onClick={() => void resolvePending("image")}>{t("bookingRetry.image")}</Button>}
+            {missing && <Button variant="ghost" onClick={() => void resolvePending("discard")}>{t("bookingRetry.discard")}</Button>}
+          </div>
+        </div>
+      )}
       {messageError&&<p role="alert" className="text-sm mt-2">{messageError}</p>}
       <div className="flex gap-2 mt-2">
         <input
@@ -480,15 +596,15 @@ const ScopedBookingChat = () => {
           variant="outline"
           size="icon"
           onClick={() => fileRef.current?.click()}
-          disabled={uploading || sending || chat?.status === "closed"}
+          disabled={!!pending || journalError || uploading || sending || chat?.status === "closed"}
           title={t("bookingChat.photoTip")}
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
         </Button>
-        <Input ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
+        <Input maxLength={recovery ? 2000 : undefined} ref={replyInput} value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) void send(); }}
           placeholder={chat?.status === "closed" ? t("bookingChat.conversationClosed") : t("bookingChat.typeMsg")}
-          disabled={chat?.status === "closed" || sending ||uploading} />
-        <Button aria-label="Gửi tin nhắn" onClick={send} disabled={sending ||uploading|| !text.trim() || chat?.status === "closed"}>
+          disabled={locked || chat?.status === "closed" || sending ||uploading} />
+        <Button aria-label="Gửi tin nhắn" onClick={send} disabled={locked || sending ||uploading|| !text.trim() || chat?.status === "closed"}>
           <Send className="w-4 h-4" />
         </Button>
       </div>

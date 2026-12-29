@@ -11,7 +11,7 @@ const h=vi.hoisted(()=>({
   closeReply:null as null|{data:unknown;error:unknown},
   archivedAt:null as string|null,compress:vi.fn(),upload:vi.fn(),
   mutationFilters:vi.fn(),messageReply:null as null|{data:unknown;error:unknown},
-  history:vi.fn(), personal:false, receptionist:true,chatMissing:false,rpc:vi.fn(),
+  receipt:vi.fn(),history:vi.fn(), personal:false, receptionist:true,chatMissing:false,rpc:vi.fn(),
 }));
 vi.mock('@/hooks/useBookingSeen',async importOriginal=>({
   ...await importOriginal<typeof import('@/hooks/useBookingSeen')>(),
@@ -30,6 +30,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
     const answer=()=>{
       if(mutation){h.mutationFilters(table,{...filters});return Promise.resolve(h.closeReply??{data:null,error:null});}
       h.read(table,{...filters});
+      if(table==='chat_messages' && filters.id)return Promise.resolve(h.receipt(filters));
       if(table==='chat_messages' && h.personal)return Promise.resolve(h.history(filters));
       if(table==='tournaments')return h.tourReply??Promise.resolve({data:{id:h.tour,club_id:h.club,name:'TEST Booking',club:{id:h.club,name:'TEST Club',owner_id:'owner'}},error:null});
       if(table==='booking_chats')return Promise.resolve({data:h.chatMissing?null:{id:h.chat,tournament_id:h.chatTour||h.tour,club_id:h.club,player_id:h.player,status:'open',payment_confirmed:true,archived_at:h.archivedAt},error:null});
@@ -57,6 +58,66 @@ beforeEach(()=>{HTMLElement.prototype.scrollTo=vi.fn();h.nav.mockClear();h.write
   h.auth={user:{id:'owner'},session:{access_token:'TEST-booking-session'},loading:false,isAdmin:false};
   h.registrations=[reg('b1150000-0000-4000-8000-000000000011','TEST-BULLET-1'),reg('b1150000-0000-4000-8000-000000000012','TEST-BULLET-2')];});
 afterEach(cleanup);
+describe('booking retry identity',()=>{
+  beforeEach(()=>{
+    sessionStorage.clear();
+    Object.assign(FEATURES,{bookingSendRecovery:true});
+    h.messageReply={data:null,error:{message:'connection lost'}};
+    h.receipt.mockReset().mockReturnValue({data:null,error:null});
+  });
+  afterEach(()=>{sessionStorage.clear();Object.assign(FEATURES,{bookingSendRecovery:false});});
+  const inserts=()=>h.write.mock.calls.filter(([table,op])=>table==='chat_messages'&&op==='insert').map(row=>row[2]);
+  async function submit(){
+    const input=await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(input,{target:{value:'Private request'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    fireEvent.keyDown(input,{key:'Enter'});
+    await screen.findByText('bookingRetry.check');
+    expect(inserts()).toHaveLength(1);
+    expect(JSON.stringify(sessionStorage)).not.toContain('Private request');
+    return input;
+  }
+  it('checks the exact receipt after remount, rejecting a different actor',async()=>{
+    const view=render(<BookingChat/>);await submit();view.unmount();
+    render(<BookingChat/>);
+    const receipt={...inserts()[0],created_at:new Date().toISOString()};
+    h.receipt.mockReturnValueOnce({data:{...receipt,sender_id:h.player}}).mockReturnValue({data:receipt});
+    fireEvent.click(await screen.findByText('bookingRetry.check'));
+    await screen.findByText('bookingRetry.failed');
+    expect(screen.queryByText('Private request')).toBeNull();
+    fireEvent.click(screen.getByText('bookingRetry.check'));
+    await screen.findByText('Private request');
+    expect(h.receipt).toHaveBeenCalledWith({chat_id:h.chat,sender_id:'owner',id:receipt.id});
+    expect(inserts()).toHaveLength(1);expect(sessionStorage.length).toBe(0);
+  });
+  it('refuses changed text and retries the original id after missing receipt',async()=>{
+    render(<BookingChat/>);const input=await submit();
+    fireEvent.click(screen.getByText('bookingRetry.check'));
+    await screen.findByText('bookingRetry.missing');
+    fireEvent.change(input,{target:{value:'different'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    await screen.findByText('bookingRetry.mismatch');
+    expect(inserts()).toHaveLength(1);
+    h.messageReply=null;
+    h.receipt.mockReturnValue({data:{...inserts()[0],created_at:new Date().toISOString()}});
+    fireEvent.change(input,{target:{value:'Private request'}});
+    fireEvent.keyDown(input,{key:'Enter'});
+    await waitFor(()=>expect(input).toHaveValue(''));
+    expect(inserts()).toEqual([inserts()[0],inserts()[0]]);
+    expect(sessionStorage.length).toBe(0);
+  });
+  it('retries an uploaded private image without uploading twice',async()=>{
+    const view=render(<BookingChat/>);await screen.findByPlaceholderText('bookingChat.typeMsg');
+    fireEvent.change(view.container.querySelector('input[type="file"]')!,{target:{files:[new File(['TEST'],'test.png',{type:'image/png'})]}});
+    fireEvent.click(await screen.findByText('bookingRetry.check'));
+    const retry=await screen.findByText('bookingRetry.image');
+    h.messageReply=null;h.receipt.mockReturnValue({data:{...inserts()[0],created_at:new Date().toISOString()}});
+    fireEvent.click(retry);
+    await waitFor(()=>expect(sessionStorage.length).toBe(0));
+    expect(h.upload).toHaveBeenCalledOnce();
+    expect(inserts()).toEqual([inserts()[0],inserts()[0]]);
+  });
+});
 describe('BookingChat canonical registration routing',()=>{
  it('sends a same-thread reply by id only and clears its preview on success',async()=>{
   const id='21000000-0000-4000-8000-000000000035';
