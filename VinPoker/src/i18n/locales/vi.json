@@ -1,4 +1,5 @@
 {
+  "bookingSeen": {"unread":"{{count}} tin chưa đọc","unclaimed":"Chưa có người phụ trách. Chọn “Nhận xử lý” để xử lý yêu cầu này."},
   "inboxSummary": {"groups":"Nhóm","totals":"{{count}} tin chưa đọc · {{conversations}} cuộc trò chuyện","attachment":"Tệp đính kèm"},
   "workChat": {
     "title": "Tin nhắn",

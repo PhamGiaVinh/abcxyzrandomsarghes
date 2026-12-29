@@ -1,3 +1,4 @@
+import {personalBookingReads,useBookingSeen} from '@/hooks/useBookingSeen';
 import {TaskWorkspace} from './ClubTasks';
 import {FEATURES} from '@/lib/featureFlags';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -11,20 +12,20 @@ const id=z.string().uuid();
 const clubs=z.array(z.object({id,name:z.string(),owner:z.boolean()}));
 const queue=z.object({club:id,owner:z.boolean(),
   agents:z.array(z.object({id,user:id,name:z.string(),enabled:z.boolean()})),
-  items:z.array(z.object({id,guest:z.string().nullable(),tour:z.string(),revision:z.number().int().nonnegative(),
+  items:z.array(z.object({id,unread:z.number().int().nonnegative().optional(),guest:z.string().nullable(),tour:z.string(),revision:z.number().int().nonnegative(),
     state:z.enum(['new','working','waiting','resolved','closed']),mine:z.boolean(),assignee:id.nullable(),canManage:z.boolean()}))});
 const thread=z.array(z.object({id,request:id.nullish(),guest:z.boolean().nullable(),kind:z.string(),body:z.string().nullable(),created_at:z.string()}));
 type Queue=z.infer<typeof queue>;
 type Message=z.infer<typeof thread>[number];
 type Action='claim'|'wait'|'resume'|'resolve'|'close'|'reply'|'transfer';
-type Rpc='booking_support_clubs_v1'|'booking_support_queue_v1'|'booking_support_thread_v1'|'booking_support_act_v1'|'set_booking_agent_v1';
+type Rpc='booking_support_queue_v2'|'booking_support_clubs_v1'|'booking_support_queue_v1'|'booking_support_thread_v1'|'booking_support_act_v1'|'set_booking_agent_v1';
 async function request(name:Rpc,args:Record<string,unknown>={}){
   const {data,error}=await (supabase as unknown as {rpc:(n:Rpc,a:Record<string,unknown>)=>Promise<{data:unknown,error:unknown}>}).rpc(name,args);
   if(error)throw error;
   return data;
 }
 
-export function BookingSupport(){
+export function BookingSupport({actor}:{actor?:string}){
   const {t}=useTranslation();
   const [list,setList]=useState<z.infer<typeof clubs>>([]);
   const [club,setClub]=useState('');
@@ -45,11 +46,11 @@ export function BookingSupport(){
     <h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-primary"/>{t('bookingSupport.title')}</h2>
     <div className="flex flex-wrap gap-2">{list.map(c=><Button type="button" key={c.id} aria-pressed={club===c.id}
       variant={club===c.id?'default':'outline'} onClick={()=>setClub(c.id)}>{c.name}</Button>)}</div>
-    {club&&<ClubQueue key={club} club={club}/>}
+    {club&&<ClubQueue actor={actor} key={club} club={club}/>}
   </section>;
 }
 
-function ClubQueue({club}:{club:string}){
+function ClubQueue({club,actor}:{club:string;actor?:string}){
   const {t}=useTranslation();
   const [data,setData]=useState<Queue>();
   const [selected,select]=useState('');
@@ -77,11 +78,12 @@ function ClubQueue({club}:{club:string}){
   const mounted=useRef(false),epoch=useRef(0),locked=useRef(false);
   const retry=useRef({payload:'',key:''});
   const item=data?.items.find(i=>i.id===selected);
+  useBookingSeen(list,actor,club,item?.id,messages);
   const refresh=useCallback(async()=>{
     const stamp=++epoch.current;
     try{
-      const result=queue.parse(await request('booking_support_queue_v1',{p_club:club}));
-      if(result.club!==club)throw new Error('support_scope');
+      const result=queue.parse(await request(personalBookingReads?'booking_support_queue_v2':'booking_support_queue_v1',{p_club:club}));
+      if(result.club!==club||(personalBookingReads&&result.items.some(i=>i.unread===undefined)))throw new Error('support_scope');
       const active=selected&&result.items.some(i=>i.id===selected);
       if(!mounted.current||stamp!==epoch.current)return;
       const page=active?thread.parse(await request('booking_support_thread_v1',{p_club:club,p_chat:selected})):[];
@@ -175,6 +177,7 @@ function ClubQueue({club}:{club:string}){
     <div className="divide-y">{rows.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-2 py-3 text-left" onClick={()=>open(i.id)}>
       <span className="min-w-0 break-words"><strong>{i.guest||t('bookingChat.defaultPlayer')}</strong><span className="block text-sm text-muted-foreground">{i.tour}</span>
         <span className="text-sm">{t('bookingSupport.'+i.state)}{i.assignee&&' · '+(i.mine?t('bookingSupport.mine'):agentName(i.assignee)||t('bookingSupport.manager'))}</span></span>
+      {personalBookingReads&&!!i.unread&&<span className="ml-auto shrink-0 rounded-full bg-[#96152a] px-2 py-1 text-xs font-semibold text-white" aria-label={t('bookingSeen.unread',{count:i.unread})}>{i.unread>99?'99+':i.unread}</span>}
       <ChevronRight className="size-4 shrink-0"/></button>)}</div>
     {data.owner&&<details><summary className="cursor-pointer py-2 font-medium">{t('bookingSupport.grants')}</summary>
       {data.agents.map(a=><div key={a.id} className="flex items-center justify-between gap-2 py-1">{a.name}
@@ -183,13 +186,14 @@ function ClubQueue({club}:{club:string}){
       <Button disabled={busy} variant="ghost" onClick={()=>open('')}><ChevronLeft className="size-4"/>{t('bookingSupport.title')}</Button>
       <h3 className="font-semibold">{item.guest||t('bookingChat.defaultPlayer')} · {item.tour}</h3>
       <p className="text-sm">{t('bookingSupport.'+item.state)}{item.assignee&&' · '+(item.mine?t('bookingSupport.mine'):agentName(item.assignee)||t('bookingSupport.manager'))}</p>
+      {personalBookingReads&&item.state==='new'&&<p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">{t('bookingSeen.unclaimed')}</p>}
       <div ref={list} onScroll={e=>{
         const el=e.currentTarget;
         pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<36;
         if(pinned.current)setUnseen(false);
       }} className="max-h-[45dvh] space-y-2 overflow-y-auto rounded-lg bg-muted/40 p-2">
         {older&&<Button disabled={busy} variant="ghost" onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
-        {messages.map(m=><p key={m.id} className={'w-fit max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 '+(m.guest?'bg-card':'ml-auto bg-primary text-primary-foreground')}>{m.body??t('bookingSupport.attachment')}</p>)}
+        {messages.map(m=><p key={m.id} data-booking-incoming={personalBookingReads&&m.guest?m.id:undefined} className={'w-fit max-w-[88%] [overflow-wrap:anywhere] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 '+(m.guest?'bg-card':'ml-auto bg-primary text-primary-foreground')}>{m.body??t('bookingSupport.attachment')}</p>)}
       </div>
       {FEATURES.clubTasks&&<TaskWorkspace key={item.id} club={club} booking={item.id}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}

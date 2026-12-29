@@ -1,4 +1,5 @@
 {
+  "bookingSeen": {"unread":"읽지 않은 메시지 {{count}}개","unclaimed":"담당자가 없습니다. 처리하려면 요청을 수락하세요."},
   "inboxSummary": {"groups":"그룹","totals":"읽지 않은 메시지 {{count}}개 · 대화 {{conversations}}개","attachment":"첨부 파일"},
   "workChat": {
     "title": "메시지",
