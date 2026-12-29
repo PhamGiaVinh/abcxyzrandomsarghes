@@ -20,7 +20,7 @@ import {
   voiceCanonicalRequestsMatch,
 } from "../../../src/lib/trackerVoice/canonicalRequest.ts";
 import { permitsTurnAssist } from "../../../src/lib/trackerVoice/turnAssist.ts";
-import { pinActionToTurn, emptyWagerSeat, interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
+import { pinActionToTurn, interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
 import { routeTrackerVoiceIntent } from "../../../src/lib/trackerVoice/intentRouter.ts";
 import { resolveNextVoiceHoleCardsSeatNumber } from "../../../src/lib/trackerVoice/holeCardsParser.ts";
 import { computeVoiceFinishSettlement } from "../_shared/trackerSettlement/finishAssist.ts";
@@ -747,9 +747,8 @@ Deno.serve(async (req) => {
             );
           }
           const dealtSeats = snapshot.players.map(player=>player.seat_number);
-          const recoverSeat = turnAssist && (body.turn_actor_seat !== undefined
-            ? body.turn_actor_seat === actor.seatNumber && pinActionToTurn(command,actor.seatNumber,dealtSeats)
-            : body.contextual_wager === true && emptyWagerSeat(command,actor.seatNumber,dealtSeats));
+          const recoverSeat = turnAssist && body.seat_confirmed === true
+            && body.turn_actor_seat === actor.seatNumber && pinActionToTurn(command,actor.seatNumber,dealtSeats);
           if (!recoverSeat && command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
             return validationError(
               "OUT_OF_TURN",
@@ -783,6 +782,9 @@ Deno.serve(async (req) => {
                 ["bet", "raise", "call", "all_in", "post_sb", "post_bb", "post_ante"].includes(a.action_type)
                   ? sum + a.action_amount : sum, 0);
               total = interpretWager(command, pot, actor.currentBet + actor.stack, actor.minRaiseTo) ?? total;
+              if (total < command.amount.value) {
+                return validationError("VOICE_AMOUNT_RECHECK", "Đọc lại đúng ghế và mức cược. Không tự giảm số chip.");
+              }
               if (total !== command.amount.value) {
                 normalizedCommand = { ...normalizedCommand, heard_total: command.amount.value, interpreted_total: total };
               }

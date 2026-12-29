@@ -121,6 +121,7 @@ Deno.serve(async (req) => {
       if (!geminiKey) return jsonResp(req, { error: "GEMINI_SESSION_MISCONFIGURED" }, 503);
       const now = Date.now();
       const trial = Number(Deno.env.get("TRACKER_VOICE_SILENCE_MS"));
+      const wordTimestamp = body.continuous === true && body.wordTimestamp === true && model === "gemini-3.5-transcribe-live";
       const silence = body.continuous === true && model === "gemini-3.5-transcribe-live" &&
         (trial === 200 || trial === 300) ? trial : undefined;
       const providerResponse = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
@@ -129,7 +130,7 @@ Deno.serve(async (req) => {
           "Content-Type": "application/json",
           "x-goog-api-key": geminiKey,
         },
-        body: JSON.stringify(buildTrackerVoiceGeminiAuthTokenRequest(now, model, silence)),
+        body: JSON.stringify(buildTrackerVoiceGeminiAuthTokenRequest(now, model, silence, wordTimestamp)),
       });
       if (!providerResponse.ok) return jsonResp(req, { error: "GEMINI_SESSION_FAILED" }, 502);
       const credential = normalizeTrackerVoiceGeminiCredential(
@@ -138,7 +139,7 @@ Deno.serve(async (req) => {
         now,
       );
       if (!credential) return jsonResp(req, { error: "GEMINI_SESSION_MALFORMED" }, 502);
-      return jsonResp(req, { provider: "gemini_live", ...credential, ...(silence ? {silence}: {}) });
+      return jsonResp(req, { provider: "gemini_live", ...credential, ...(wordTimestamp ? {wordTimestamp} : {}), ...(silence ? {silence}: {}) });
     }
 
     const openAiKey = Deno.env.get("OPENAI_API_KEY");

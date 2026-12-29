@@ -65,6 +65,8 @@ export interface VoiceProviderHandlers {
 }
 
 export interface RealtimeTranscriptionProvider {
+  /** Reject transcripts predating this boundary, or return false to reconnect. */
+  advanceCapture?(): boolean;
   /** Mute uplink for one local prompt. Restore only this capture session. */
   muteForPrompt?(): () => void;
   readonly kind: VoiceProviderKind;
@@ -304,6 +306,7 @@ export interface ValidatedVoiceEventReceipt {
 export interface ValidateVoiceEventInput {
   contextualWager?: boolean;
   turnActorSeat?: number;
+  seatConfirmed?: boolean;
   turnAssist?: boolean;
   tournamentId: string;
   tournamentTableId: string;

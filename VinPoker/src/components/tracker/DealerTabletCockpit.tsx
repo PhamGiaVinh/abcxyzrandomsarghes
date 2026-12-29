@@ -1,5 +1,5 @@
 import "./varianceOps.css";
-import {DeviceMeter} from "./DeviceMeter";
+import {TrackerPreflight} from "./TrackerPreflight";
 import { useEffect, useState, type ReactNode } from "react";
 import { LockKeyhole, Mic, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -70,7 +70,7 @@ export function DealerTabletCockpit(props: CockpitProps) {
 }
 
 /** Presentation shared with the offline tablet preview; production authority is loaded above. */
-export function DealerTabletLayout({ hook, header, orphan, progress, felt, board, voice, guided, log, trackerAllowed, floorAlertsEnabled = FEATURES.trackerOperationalFloorAlerts }: CockpitProps & { trackerAllowed: boolean; floorAlertsEnabled?: boolean }) {
+export function DealerTabletLayout({ hook, header, orphan, progress, felt, board, voice, guided, log, trackerAllowed, offlinePreview = false, floorAlertsEnabled = FEATURES.trackerOperationalFloorAlerts }: CockpitProps & { trackerAllowed: boolean; offlinePreview?: boolean; floorAlertsEnabled?: boolean }) {
   const [normal, setNormal] = useState(false);
   const [input, setInput] = useState<"manual" | "voice" | "test">(() =>
     hook.voiceSessionScope && hook.resumeVoiceScope?.current === hook.voiceSessionScope ? "voice" : "manual");
@@ -93,7 +93,7 @@ export function DealerTabletLayout({ hook, header, orphan, progress, felt, board
       </div>}
       <button type="button" className="variance-probe" aria-pressed={input==="test"} onClick={()=>setInput(input==="test"?"manual":"test")}>Kiểm tra mic</button>
     </nav>
-    {input==="test"&&<DeviceMeter key={hook.tournamentTableId}/>}
+    {input==="test"&&<TrackerPreflight offlinePreview={offlinePreview} key={hook.tournamentTableId} hook={hook} trackerAllowed={trackerAllowed}/>}
     {tracker && orphan}
     {tracker && floorAlertsEnabled && hook.tournamentTableId && <DealerFloorAlertControls key={`${hook.tournamentId}:${hook.tournamentTableId}`} tournamentId={hook.tournamentId} tournamentTableId={hook.tournamentTableId} handId={hook.handId ?? null} enabled />}
     <div className="dealer-cockpit-grid">

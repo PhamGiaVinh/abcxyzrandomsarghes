@@ -12,7 +12,7 @@ export type Step = Part & {
   turnActorSeat?:number; displayText?:string; reviewed?:boolean; changed?:boolean; interpreted?:number; turnAtReview?:string;
 };
 type Review = {
-  turn:string; actorTurn:string; seat:number; original:number; kind:"bet_to"|"raise_to";
+  turn:string; actorTurn:string; seat:number; original?:number; kind:string; seatMismatch?:boolean;
   prompt:string; choices:number[]; reply?:Step; total?:number;
 };
 
@@ -52,6 +52,7 @@ export class SpeechQueue {
   version?:string;
   review?:Review;
   private invalidWager = false;
+  private pendingNegation = false;
   private selected = new Set<string>();
 
   isSelected(id:string) { return this.selected.has(id); }
@@ -91,10 +92,20 @@ export class SpeechQueue {
         this.paused=true;
         return;
       }
-      if (pin) {
+      if (pin && !first.problem && !this.paused) {
         first.turnActorSeat=seat;
         const labels:Record<string,string>={check:"Check",fold:"Fold",call:"Call",all_in:"All-in",bet_to:"Bet",raise_to:"Raise"};
         first.displayText="Ghế "+seat+" · "+labels[raw.kind]+(heard.value?" "+heard.value.toLocaleString("vi-VN"):"");
+        const bet = wager(first,context,pot);
+        const reread = bet && (!bet.proposal.ok || bet.total !== bet.heard || bet.choices.length>1
+          || (pot>0 && bet.total-context.actor.currentBet>=3*pot));
+        this.paused=true;
+        this.review={seat,turn,actorTurn,kind:raw.kind,original:heard.value ?? undefined,
+          seatMismatch:true, choices:bet?.choices??[], reply:reread?undefined:first,
+          total:reread?undefined:heard.value ?? undefined,
+          prompt:reread ? "Ghế "+seat+", vui lòng đọc lại hành động."
+            : "Ghế "+seat+" "+labels[raw.kind]+(heard.value?" "+speakChips(heard.value):"")+" đúng không?"};
+        return;
       }
     }
     const clipped = clippedKind(first,seat);
@@ -129,9 +140,9 @@ export class SpeechQueue {
     }
     if (current.recovered || current.total !== current.heard) first.interpreted = current.total;
     if (current.recovered) first.displayText = "Ghế "+seat+" · "+(current.kind==="bet_to"?"Bet ":"Raise ")+current.total.toLocaleString("vi-VN");
-    if (current.choices.length > 1 || (pot > 0 && current.total - context.actor.currentBet >= 3 * pot)) {
+    if (current.heard > current.total || current.choices.length > 1 || (pot > 0 && current.total - context.actor.currentBet >= 3 * pot)) {
       this.paused = true;
-      this.review = {seat,turn,actorTurn,original:current.total,kind:current.kind,choices:current.choices,
+      this.review = {seat,turn,actorTurn,original:current.heard,kind:current.kind,choices:current.choices,
         prompt:"Ghế "+seat+", vui lòng đọc lại hành động."};
       return;
     }
@@ -161,7 +172,7 @@ export class SpeechQueue {
     if (parts?.length === 1 && !parts[0].problem) {
       const reply = {...parts[0],event:{...event,transcript:parts[0].text},received:performance.now()};
       const parsed = wager(reply,context,pot);
-      if (parsed?.proposal.ok && !parsed.recovered && parsed.seat === pending.seat && parsed.kind === pending.kind) {
+      if (parsed?.proposal.ok && parsed.total===parsed.heard && !parsed.recovered && parsed.seat === pending.seat && parsed.kind === pending.kind) {
         const action = parsed.kind === "bet_to" ? "bet" : "raise lên";
         const prompt = "Ghế "+pending.seat+" "+action+" "+speakChips(parsed.total)+". Dealer, đúng chưa?";
         this.review = {...pending, reply, total:parsed.total, prompt};
@@ -222,6 +233,14 @@ export class SpeechQueue {
     if(text==="tiep tuc"){this.resume();return true}
     if(text==="bo lenh"){this.skip();return true}
     if(this.uncertain)return true;
+    // A provider can finalize "ghế 3 đừng" and "fold" separately. A
+    // cancellation between them must not turn the orphan verb into a bet.
+    const followsNegation=this.pendingNegation;
+    this.pendingNegation=/\b(?:dung|chua|khoan|khong(?: phai)?|not|never|don['’]?t|no)$/.test(text);
+    if(followsNegation && !/^(?:seat|ghe|sua)\b/.test(text)){
+      this.notice="Đã bỏ phần sau câu phủ định. Đọc lại cả ghế và hành động.";
+      return true;
+    }
     const first=this.items[0];
     const fix=replacement(raw,first?.text);
     const step=(part:Part,i=0):Step=>({...part,received:now,event:{...event,transcript:part.text,providerEventId:id+":s"+i}});

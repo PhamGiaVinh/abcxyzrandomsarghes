@@ -178,3 +178,26 @@ it("binds bare seats without taking a raise amount or board rank",()=>{
   expect(splitSpeech("turn 7 bích 5 check")).toEqual([{text:"turn 7 bích"},{text:"seat 5 check"}]);
   expect(splitSpeech("6 raise 7 call")?.[0].problem).toBeTruthy();
 });
+
+describe("Negated speech", () => {
+  it.each(["ghế 3 đừng fold", "ghế 3 chưa call", "seat 3 do not fold", "ghế 3 không phải raise 400"])("does not leave executable actions after skipping %s", raw => {
+    const q = new SpeechQueue();
+    expect(q.receive(say(raw))).toBe(true);
+    expect(q.take()).toBeFalsy();
+    q.skip();
+    q.resume();
+    expect(q.take()).toBeFalsy();
+  });
+});
+
+it.each(["ghế 3 đừng","seat 3 do not","ghế 3 chưa"])("cannot detach a final after %s",prefix=>{
+  const q=new SpeechQueue();
+  q.receive(say(prefix,"prefix"));
+  q.take();
+  q.receive(say("fold","suffix"));
+  q.skip();
+  q.resume();
+  expect(q.take()).toBeUndefined();
+  q.receive(say("seat 3 call","new"));
+  expect(q.take()?.text).toBe("seat 3 call");
+});

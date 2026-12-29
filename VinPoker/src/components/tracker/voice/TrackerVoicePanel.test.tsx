@@ -114,7 +114,7 @@ describe("TrackerVoicePanel", () => {
     const view = render(panel(4));
     let seq = 0;
     const say = (s: string) => act(() => provider.emit(s, {id:"wager-"+(++seq),final:true}));
-    return {write, validate, say, changeTurn:()=>view.rerender(panel(5))};
+    return {provider, write, validate, say, changeTurn:()=>view.rerender(panel(5))};
   }
 
   it("V3 reads back an unusual wager before accepting one standalone confirmation", async () => {
@@ -183,6 +183,12 @@ describe("TrackerVoicePanel", () => {
       say("seat four raise 90");
       expect(write).not.toHaveBeenCalled();
       say("seat four raise 30000");
+      await screen.findByText(/Cần đọc lại/);
+      expect(write).not.toHaveBeenCalled();
+      say("seat four raise 3000");
+      await screen.findByRole("button",{name:/Xác nhận 3.000/});
+      expect(write).not.toHaveBeenCalled();
+      say("xác nhận");
       await waitFor(()=>expect(write).toHaveBeenCalledOnce());
       expect(write).toHaveBeenCalledWith(expect.objectContaining({expectedActionAmount:2800}),expect.anything());
     } finally {vi.unstubAllEnvs();}
@@ -205,7 +211,7 @@ describe("TrackerVoicePanel", () => {
     } finally {vi.unstubAllEnvs();}
   });
 
-  it.each(["check","fold","bet 12000","all in","call"])("V3 binds occupied seat four %s to the current seat three",async action=>{
+  it.each(["check","fold","bet 12000","all in","call"])("V3 confirms before binding occupied seat four %s to the current seat three",async action=>{
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
       const provider=new MockRealtimeTranscriptionProvider();
@@ -221,9 +227,13 @@ describe("TrackerVoicePanel", () => {
       } as StandaloneHandInput} providerOverride={provider} runtimeOverride={runtime} validateEventOverride={validate}/>);
       await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
       act(()=>provider.emit("seat four "+action,{final:true,id:"misheard"}));
+      await screen.findByText(/Chờ xác nhận/);
+      expect(validate).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      act(()=>provider.emit("xác nhận",{final:true,id:"dealer-confirm"}));
       await waitFor(()=>expect(write).toHaveBeenCalledOnce());
       expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:3})}),expect.anything());
-      expect(validate).toHaveBeenCalledWith(expect.objectContaining({turnActorSeat:3,finalTranscript:"seat four "+action}));
+      expect(validate).toHaveBeenCalledWith(expect.objectContaining({turnActorSeat:3,seatConfirmed:true,finalTranscript:"seat four "+action}));
     } finally {vi.unstubAllEnvs();}
   });
 
@@ -258,13 +268,15 @@ describe("TrackerVoicePanel", () => {
       await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
       await act(async()=>provider.emit("seat five call",{final:true,id:"held"}));
       await screen.findByText(/đã Fold/);
+      expect(screen.queryByText("Ghế 3 Call đúng không?")).toBeTruthy();
+      expect(validate).not.toHaveBeenCalled();
       await act(async()=>provider.emit("sửa preflop seat five call",{final:true,id:"repair"}));
       expect(current).toHaveBeenCalledOnce();
       expect(validate).not.toHaveBeenCalled();
     }finally{vi.unstubAllEnvs();}
   });
 
-  it("V3 resolves empty seat nine to seat five after broken retries",async()=>{
+  it("V3 confirms before resolving empty seat nine to seat five after broken retries",async()=>{
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
       const provider=new MockRealtimeTranscriptionProvider();
@@ -283,12 +295,30 @@ describe("TrackerVoicePanel", () => {
         await act(async()=>{provider.emit(text,{final:true,id:"bad"+i});});
       expect(write).not.toHaveBeenCalled();
       act(()=>provider.emit("seat nine bet 12000 chip",{final:true,id:"good"}));
+      await screen.findByText(/Chờ xác nhận/);
+      expect(validate).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      act(()=>provider.emit("xác nhận",{final:true,id:"dealer-confirm"}));
       await waitFor(()=>expect(write).toHaveBeenCalledOnce());
       expect(write).toHaveBeenCalledWith(expect.objectContaining({actor:expect.objectContaining({seatNumber:5}),expectedActionAmount:12000}),expect.anything());
       expect(validate).toHaveBeenCalledOnce();
     } finally {vi.unstubAllEnvs();}
   });
 
+  it("drops a late V3 final before entering the next seat queue", async()=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const {provider,validate,say,changeTurn}=wagerPanel();
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit("check",{id:"partial",final:false}));
+      changeTurn();
+      say("check");
+      await screen.findByText(/Lượt đã thay đổi/);
+      expect(validate).not.toHaveBeenCalled();
+      say("check");
+      await waitFor(()=>expect(validate).toHaveBeenCalledOnce());
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("V3 cancels a pending readback when the actor changes", async () => {
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
@@ -499,6 +529,28 @@ describe("TrackerVoicePanel", () => {
     expect(applyVoiceBoardReceipt).toHaveBeenCalledOnce();
   });
 
+  it.each([["sửa turn át tép"],["sửa turn","át tép"]])("routes spoken board correction %s safely",async(first,second)=>{
+    vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
+    try {
+      const base=hookFixture();
+      const provider=new MockRealtimeTranscriptionProvider();
+      const saveBoardDraft=vi.fn(async()=>true),repair=vi.fn(),validate=vi.fn();
+      render(<TrackerVoicePanel compact confirmOnly turnAssist hook={{...base,
+        workflowState:"turn_action",currentStreet:"turn",showActionStep:true,
+        persistedBoardCount:4,communityCards:["Kh","Js","Qh","2h",null],saveBoardDraft,voiceRepair:{current:repair},
+      } as StandaloneHandInput} providerOverride={provider} runtimeOverride={{...handsFreeRuntimeFixture,config:{...handsFreeRuntimeFixture.config,amount_unit_confirmed:true}}} validateEventOverride={validate}/>);
+      await screen.findByText(/Microphone đã kết nối/,{selector:"summary"});
+      act(()=>provider.emit(first,{id:"fix",final:true}));
+      if(second) act(()=>provider.emit(second,{id:"card",final:true}));
+      const confirm=await screen.findByRole("button",{name:/Xác nhận sửa board/});
+      expect(saveBoardDraft).not.toHaveBeenCalled();
+      await act(async()=>{fireEvent.click(confirm)});
+      expect(saveBoardDraft).toHaveBeenCalledOnce();
+      expect(saveBoardDraft).toHaveBeenCalledWith(["Kh","Js","Qh","Ac"]);
+      expect(repair).not.toHaveBeenCalled();
+      expect(validate).not.toHaveBeenCalled();
+    } finally {vi.unstubAllEnvs()}
+  });
   it("V3 keeps a saved turn and resumes queued seat five check only on explicit discard",async()=>{
     vi.stubEnv("VITE_TRACKER_VOICE_V3","true");
     try {
@@ -1389,6 +1441,30 @@ describe("TrackerVoicePanel", () => {
     expect(disconnect).toHaveBeenCalledOnce();
   });
 
+  it("keeps timed capture alive across six manual writes",async()=>{
+    const generation={current:0};
+    const hook={...hookFixture(),manualActionGenerationRef:generation};
+    const provider=Object.assign(new MockRealtimeTranscriptionProvider(),{advanceCapture:vi.fn(()=>true)});
+    const connect=vi.spyOn(provider,"connect");
+    const validate=vi.fn(async()=>validatedReceipt);
+    const panel=(submitting=false)=><TrackerVoicePanel compact hook={{...hook,submitting}} providerOverride={provider}
+      runtimeOverride={runtimeFixture} validateEventOverride={validate}/>;
+    const view=render(panel());
+    fireEvent.click(screen.getByRole("button",{name:"Cho phép microphone"}));
+    await screen.findByText("Microphone đã kết nối");
+    for(let n=0;n<6;n++){
+      generation.current++;
+      view.rerender(panel(true));
+      act(()=>provider.emit("call",{final:true,id:"old"+n}));
+      view.rerender(panel());
+    }
+    expect(validate).not.toHaveBeenCalled();
+    expect(provider.advanceCapture).toHaveBeenCalledTimes(6);
+    expect(connect).toHaveBeenCalledOnce();
+    act(()=>provider.emit("seat three call",{final:true,id:"fresh"}));
+    await screen.findByRole("button",{name:"Xác nhận action"});
+    expect(validate).toHaveBeenCalledOnce();
+  });
   it("discards the old audio segment after a manual write and keeps listening for the next turn", async () => {
     const generation = { current: 0 };
     const hook = { ...hookFixture(), manualActionGenerationRef: generation };

@@ -4,7 +4,7 @@ import { parseVoiceCommand } from "./parser";
 import { parseVoiceCardPairs } from "./cardLexicon";
 
 const street = /^(flop|turn|river)$/;
-const boundary = /^(?:fold|bo|up|check|kiem|xem|qua|call|theo|bet|cuoc|raise|to|all|allin|tat|flop|turn|river|seat|ghe)$/;
+const boundary = /^(?:fold|bo|up|check|kiem|xem|qua|call|theo|bet|cuoc|raise|to|all|allin|tat|flop|turn|river|seat|sheet|ghe)$/;
 const isolated = /\b(?:floor|bao sai|ket thuc|bat dau|finish|start|cam|bai tay|hole cards?|showdown|lat bai|hand|muck)\b/;
 export type Part = { text: string; problem?: string; incomplete?: boolean };
 
@@ -29,7 +29,15 @@ export function classify(text:string):Part {
 
 // Keep original tokens for the server's strict parser (including risk markers).
 export function splitSpeech(raw:string):Part[]|null {
-  if(isolated.test(normalize(raw)))return null;
+  // Never separate a negation from the action it qualifies. Otherwise
+  // skipping the rejected prefix can leave a valid action in the queue.
+  const sentence = normalize(raw);
+  if (/\b(?:dung|chua|khoan|khong(?! tram\b)|not|never|don['’]?t|no)\b/.test(sentence)) {
+    return [{text:raw, problem:"Có lời phủ định. Bỏ câu này và đọc lại hành động."}];
+  }
+  // "bỏ qua" is a single instruction to skip, never Fold followed by Check.
+  if (/\bbo qua\b/.test(sentence)) return [{text:raw,problem:"Đọc lại hành động."}];
+  if(isolated.test(sentence))return null;
   const words=raw.trim().replace(/[!?;:]/g," ").replace(/,(?!\d)/g," ").trim().split(/\s+/);
   const tokens=words.map((w,i)=>normalize(w)==="rate" && /^\d/.test(words[i+1]??"") ? "raise" : normalize(w));
   if(tokens.length>120)return [{text:raw,problem:"Câu quá dài. Đọc lại thành nhóm ngắn."}];
@@ -41,13 +49,18 @@ export function splitSpeech(raw:string):Part[]|null {
   let numbered=false;
   for(let i=0;i+1<tokens.length;i++){
     const seat=/^(?:[1-9]|10)$/.test(tokens[i]) ? Number(tokens[i]) : seats[tokens[i]];
-    if(!Number.isInteger(seat) || !/^(fold|bo|up|check|kiem|xem|qua|call|theo|bet|cuoc|raise|to|all|allin|tat)$/.test(tokens[i+1]))continue;
+    if(!Number.isInteger(seat) || !/^(fold|phau|bo|up|check|chec|kiem|xem|qua|call|con|theo|bet|cuoc|raise|ray|rate|to|all|allin|tat)$/.test(tokens[i+1]))continue;
     const prev=tokens[i-1];
-    if(i && /^(seat|ghe|so|number)$/.test(prev)){
+    if(i && /^(seat|sheet|ghe|so|number)$/.test(prev)){
       numbered=true;
       continue;
     }
-    if(i && !/^(fold|check|call|theo|qua|bai|in|allin|chip|chips|bich|co|ro|tep|chuon|\d{2,})$/.test(prev)
+    // A digit after a complete spoken amount may start a new numbered
+    // action. Never steal a word from "hai nghìn năm trăm" or a card.
+    const afterAmount = numbered && /^\d+$/.test(tokens[i]) &&
+      (/^(tram|nghin|ngan|trieu|ruoi|\d+[km])$/.test(prev) ||
+        (/^(nghin|ngan|trieu)$/.test(tokens[i-2]) && seats[prev] != null));
+    if(i && !afterAmount && !/^(fold|phau|check|chec|call|con|theo|qua|bai|in|allin|chip|chips|bich|co|ro|tep|chuon|\d{2,})$/.test(prev)
       && !(numbered && /^(bet|raise|cuoc|to)$/.test(prev)))continue;
     words.splice(i,1,"seat",String(seat));
     tokens.splice(i,1,"seat",String(seat));
@@ -61,7 +74,7 @@ export function splitSpeech(raw:string):Part[]|null {
     if(i<words.length){
       if(!boundary.test(tokens[i]))continue;
       const before=tokens.slice(start,i).join(" ");
-      if(/^(?:ghe|seat)(?: so)? \w+$/.test(before) && !/^(ghe|seat|flop|turn|river)$/.test(tokens[i]))continue;
+      if(/^(?:ghe|seat|sheet)(?: so)? \w+$/.test(before) && !/^(ghe|seat|sheet|flop|turn|river)$/.test(tokens[i]))continue;
       if((tokens[i]==="to" && tokens[i-1]==="raise") ||
         (/^(all|allin|tat)$/.test(tokens[i]) && /^(call|theo)$/.test(tokens[i-1])))continue;
     }

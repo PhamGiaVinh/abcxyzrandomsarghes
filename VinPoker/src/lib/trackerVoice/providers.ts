@@ -120,6 +120,7 @@ export function createTrackerVoicePreviewOpenAiProvider(): RealtimeTranscription
 
 export interface GeminiLiveSessionCredential {
   silence?:200|300;
+  wordTimestamp?:boolean;
   ephemeralToken: string;
   model: string;
   expiresAt: string;
@@ -374,7 +375,7 @@ export function createTrackerVoiceGeminiProvider(
     getSessionCredential: async () => {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data, error } = await supabase.functions.invoke("tracker-voice-session", {
-        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId, ...(import.meta.env.VITE_TRACKER_VOICE_V3==="true"?{continuous:true}:{}) },
+        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId, ...(import.meta.env.VITE_TRACKER_VOICE_V3==="true"?{continuous:true,wordTimestamp:true}:{}) },
       });
       if (
         error
@@ -390,6 +391,7 @@ export function createTrackerVoiceGeminiProvider(
         model: data.model,
         expiresAt: data.expires_at,
         languageProfile: data.silence===200||data.silence===300?"vi_en":"auto",
+        wordTimestamp: data.wordTimestamp===true,
         silence: data.silence===200||data.silence===300?data.silence:undefined,
       };
     },
@@ -397,8 +399,47 @@ export function createTrackerVoiceGeminiProvider(
   });
 }
 
+// Word offsets are relative to audio sent, not the wall clock or callback time.
+// Only reuse a live socket when it has demonstrated this capability.
+export class GeminiCaptureBoundary {
+  private samples = 0;
+  private cutoff = 0;
+  private timed = false;
+  sent(samples:number) { this.samples += samples; }
+  advance() {
+    if (!this.timed) return false;
+    this.cutoff = this.samples;
+    return true;
+  }
+  accepts(message:unknown) {
+    const content = (message as {serverContent?:{
+      inputTranscription?:{words?:Array<{startOffset?:string}>};
+      interimInputTranscription?:unknown;
+    }} | null)?.serverContent;
+    if (!content) return true;
+    const {partial,confirmed} = collectGeminiTranscriptionTexts(content);
+    if (!partial && !confirmed) return true;
+    const start = content.inputTranscription?.words?.[0]?.startOffset;
+    const offset = typeof start==="string" && /^\d+(?:\.\d+)?s$/.test(start)
+      ? Number(start.slice(0,-1))*16000 : NaN;
+    const valid = offset>=this.cutoff && offset<this.samples;
+    if (confirmed) this.timed=valid;
+    if (!this.cutoff) return true;
+    // Do not merge nested or interim text whose start cannot be attributed.
+    return valid && !partial && (content.inputTranscription as {text?:string})?.text?.trim()===confirmed;
+  }
+}
 export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionProvider {
   get promptAudioContext() { return this.audioContext; }
+  private boundary = new GeminiCaptureBoundary();
+  advanceCapture() {
+    if (!this.active || !this.session || !this.acceptingMicrophoneFrames || this.promptMuted
+      || this.sessionResumptionHandle && this.reconnectAttempts || !isTrackerVoiceGeminiTranscribeModel(this.sessionModel)
+      || !this.boundary.advance()) return false;
+    this.pcmFrames.clear();
+    this.transcriptState = expireGeminiTranscriptFlush(this.transcriptState);
+    return true;
+  }
   private promptMuted = false;
   private waitingForSpeech = false;
 
@@ -465,6 +506,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 
   private async openLiveSession(generation: number): Promise<void> {
+    this.boundary = new GeminiCaptureBoundary();
     this.providerEventNamespace = `gemini-live:${crypto.randomUUID()}`;
     await this.beginMicrophoneCapture(generation);
     if (!this.isCurrentGeneration(generation)) return;
@@ -473,7 +515,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     const credential = await this.options.getSessionCredential();
     if (!this.isCurrentGeneration(generation)) return;
     const languageProfile = credential.languageProfile ?? this.options.languageProfile ?? "auto";
-    const profile = buildGeminiVoiceProfile(credential.model, languageProfile, credential.silence);
+    const profile = buildGeminiVoiceProfile(credential.model, languageProfile, credential.silence, credential.wordTimestamp);
     if (!profile || profile.model !== credential.model) {
       throw new Error("GEMINI_PROFILE_MISMATCH: phiên Voice không khớp profile server đã duyệt.");
     }
@@ -674,7 +716,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   private handleGeminiMessage(generation: number, message: unknown): void {
     if (!this.isCurrentGeneration(generation) || !this.handlers) return;
     this.captureGeminiSessionResumption(message);
-    if (this.promptMuted || (this.waitingForSpeech && !this.flush)) {
+    if (this.promptMuted || (this.waitingForSpeech && !this.flush) || !this.boundary.accepts(message)) {
       if (hasGeminiGoAway(message)) this.beginGeminiRecovery(generation, "Đang kết nối lại Voice.");
       return;
     }
@@ -747,6 +789,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     if (!this.isCurrentGeneration(generation) || !this.session || this.promptMuted || frame.length === 0) return;
     try {
       this.session.sendRealtimeInput({ audio: createGeminiLiveAudioPayload(pcm16ToLittleEndianBytes(frame)) });
+      this.boundary.sent(frame.length);
       if (!this.readiness.pcmFrameDelivered) {
         this.readiness.pcmFrameDelivered = true;
         this.emitListeningIfReady();

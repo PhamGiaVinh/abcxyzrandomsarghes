@@ -32,8 +32,9 @@ export function buildTrackerVoiceGeminiAuthTokenRequest(
   now: number,
   model = TRACKER_VOICE_GEMINI_LIVE_MODEL,
   silence?:number,
+  wordTimestamp=false,
 ): Record<string, unknown> {
-  const profile = buildGeminiVoiceProfile(model, silence ? "vi_en":"auto",voiceSilence(silence));
+  const profile = buildGeminiVoiceProfile(model, silence ? "vi_en":"auto",voiceSilence(silence),wordTimestamp);
   if (!profile) throw new Error("tracker_voice_gemini_model_not_allowlisted");
   return buildGeminiEphemeralTokenRequest(now, profile);
 }

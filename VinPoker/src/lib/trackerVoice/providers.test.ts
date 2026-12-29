@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  GeminiCaptureBoundary,
   canRecoverGeminiLiveConnection,
   EMPTY_GEMINI_LIVE_AUDIO_READINESS,
   expireGeminiTranscriptFlush,
@@ -228,5 +229,29 @@ describe("Gemini Live dealer phrase adaptation", () => {
     expect(canRecoverGeminiLiveConnection(true, true, 0)).toBe(true);
     expect(canRecoverGeminiLiveConnection(true, true, 1)).toBe(false);
     expect(canRecoverGeminiLiveConnection(true, false, 0)).toBe(false);
+  });
+});
+
+describe("Gemini audio boundary after manual action",()=>{
+  const msg=(startOffset?:string)=>({serverContent:{inputTranscription:{text:"check",words:[{startOffset}]}}});
+  it("drops old or untimed finals across repeated manual turns",()=>{
+    const capture=new GeminiCaptureBoundary();
+    capture.sent(16000);
+    expect(capture.accepts(msg("0.2s"))).toBe(true);
+    expect(capture.advance()).toBe(true);
+    capture.sent(16000);
+    expect(capture.accepts(msg("0.99s"))).toBe(false);
+    expect(capture.accepts(msg())).toBe(false);
+    expect(capture.accepts(msg("9s"))).toBe(false);
+    expect(capture.accepts(msg("1.05s"))).toBe(true);
+    expect(capture.advance()).toBe(true);
+    expect(capture.accepts(msg("1.8s"))).toBe(false);
+    expect(capture.accepts({serverContent:{turnComplete:true}})).toBe(true);
+  });
+  it("requires a new segment if word times have not been observed",()=>{
+    const capture=new GeminiCaptureBoundary();
+    capture.sent(32000);
+    expect(capture.accepts(msg())).toBe(true);
+    expect(capture.advance()).toBe(false);
   });
 });

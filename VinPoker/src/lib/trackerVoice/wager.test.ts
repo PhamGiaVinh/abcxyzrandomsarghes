@@ -34,6 +34,9 @@ describe("Wager interpretation", () => {
     });
     q.receive(event("seat four check"));
     q.prepareWager(context(3),1000,"a","a");
+    expect(q.take()).toBeUndefined();
+    expect(q.review?.prompt).toContain("Ghế 3");
+    q.answer(event("xác nhận","confirm"),context(3),1000,"a");
     const step=q.take()!;
     expect(step.turnActorSeat).toBe(3);
     q.saved(step.event.providerEventId,"b");
@@ -115,4 +118,38 @@ describe("Wager interpretation", () => {
     expect(q.items).toHaveLength(2);
     expect(q.take()).toBeUndefined();
   });
+});
+
+const river = (seatNumber:number):Parameters<SpeechQueue["prepareWager"]>[0] => ({
+  handId:"h",street:"river",workflowState:"river_action",actionOrder:1,expectedStateVersion:"1",
+  actor:{seatNumber,playerId:"p",playerName:"P",entryNumber:1,currentStack:63100,currentBet:0},
+  dealtSeats:[seatNumber,seatNumber%10+1],actorView:{toCall:0,minRaiseTo:200,legal:{check:true,bet:true,call:false,raise:false,allIn:true,fold:true}},
+  handStarted:true,actionStepActive:true,readOnly:false,syncBlocked:false,correctionPending:false,
+});
+it("blocks all 540 mismatches until review, including empty seats",()=>{
+  const leaked:string[]=[];
+  for(let actor=1;actor<=10;actor++) for(let heard=1;heard<=10;heard++) {
+    if(actor===heard) continue;
+    for(const action of ["fold","check","call","bet 12000","raise 1600","all in"]){
+      const q=new SpeechQueue();
+      q.receive(event("seat "+heard+" "+action));
+      q.prepareWager(river(actor),16700,"review","turn");
+      if(q.take() || !q.review) leaked.push(actor+" "+heard+" "+action);
+    }
+  }
+  expect(leaked.length).toBe(0);
+});
+it("requires a fresh literal amount before confirming a downsized wager",()=>{
+  const q=new SpeechQueue();
+  const c=river(5);
+  q.receive(event("seat 5 bet 120k call"));
+  q.prepareWager(c,16700,"a","a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("seat 5 bet 120k","2"),c,16700,"a");
+  q.answer(event("xác nhận","3"),c,16700,"a");
+  expect(q.take()).toBeUndefined();
+  q.answer(event("seat 5 bet 12000","4"),c,16700,"a");
+  q.answer(event("xác nhận","5"),c,16700,"a");
+  expect(q.take()?.interpreted).toBe(12000);
+  expect(q.items.length).toBe(1);
 });
