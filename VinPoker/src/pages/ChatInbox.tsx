@@ -46,9 +46,51 @@ const ChatInbox = () => {
   return <ScopedChatInbox key={JSON.stringify([user.id,sessionReadEpoch(session)])}/>;
 };
 
+// Remember only the row the user opened. Never serialize the list, previews or search text.
+const inboxReturn = new WeakMap<object, {
+  epoch: number; actor: string; tab: "dm" | "groups"; href: string; top: number;
+}>();
+
 const ScopedChatInbox = () => {
   const { t } = useTranslation();
-  const { user, loading, isClubAdmin, isAdmin } = useAuth();
+  const { user, session, loading, isClubAdmin, isAdmin } = useAuth();
+  const list = useRef<HTMLDivElement>(null);
+  const [returnTo] = useState(() => {
+    const row = session && inboxReturn.get(session);
+    return row && row.actor === user?.id && row.epoch === sessionReadEpoch(session) ? row : undefined;
+  });
+  const rememberThread = (event: React.MouseEvent) => {
+    if (!session || !user || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest("a");
+    const href = link?.getAttribute("href");
+    if (!link || !href || !/^\/(dm|group)\/[^/]+$/.test(href)) return;
+    inboxReturn.set(session, {epoch: sessionReadEpoch(session), actor: user.id,
+      tab: href.startsWith("/dm/") ? "dm" : "groups", href, top: link.getBoundingClientRect().top});
+  };
+  useEffect(() => {
+    const root = list.current;
+    if (!returnTo || !root || !session) return;
+    inboxReturn.delete(session);
+    const observer = new MutationObserver(restore);
+    const timeout = window.setTimeout(stop, 8000);
+    function stop() {
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      window.removeEventListener("pointerdown", stop);
+      window.removeEventListener("wheel", stop);
+    }
+    function restore() {
+      const link = Array.from(root!.querySelectorAll("a")).find(a => a.getAttribute("href") === returnTo!.href);
+      if (!link) return;
+      stop();
+      window.scrollBy(0, link.getBoundingClientRect().top - returnTo!.top);
+    }
+    window.addEventListener("pointerdown", stop);
+    window.addEventListener("wheel", stop);
+    observer.observe(root, {childList: true, subtree: true});
+    restore();
+    return stop;
+  }, [returnTo, session]);
   const { perChat, error: unreadError, refresh: refreshUnread, count, conversations, spaces } = useUnreadChats(true);
   const [chats, setChats] = useState<ChatRow[]>([]);
   const [tournaments, setTournaments] = useState<Record<string, any>>({});
@@ -191,7 +233,7 @@ const ScopedChatInbox = () => {
   };
 
   return (
-    <div className="mx-auto min-w-0 max-w-3xl space-y-4">
+    <div ref={list} onClickCapture={rememberThread} className="mx-auto min-w-0 max-w-3xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#ba8759]/40 bg-gradient-to-br from-[#840e20] to-[#370811] px-4 py-4">
         <div className="flex items-center gap-2">
           <Inbox className="h-6 w-6 text-[#f5d394]" />
@@ -213,7 +255,7 @@ const ScopedChatInbox = () => {
       )}
 
       {FEATURES.clubTasks && <ClubTasks chat={FEATURES.workChat?club=><WorkChat club={club} actor={user.id}/>:undefined}/>}
-      <Tabs defaultValue="dm" className="w-full">
+      <Tabs defaultValue={returnTo?.tab ?? "dm"} className="w-full">
         <TabsList className="grid h-auto w-full grid-cols-3 [&>button]:min-h-11 [&>button]:whitespace-normal [&>button]:px-1 [&>button]:text-xs">
           <TabsTrigger value="dm"><MessageCircle className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("chatInbox.tabDM")}<UnreadBadge threads={spaces?.dm} /></TabsTrigger>
           <TabsTrigger value="groups"><Users className="mr-1.5 hidden h-3.5 w-3.5 sm:block" />{t("inboxSummary.groups")}<UnreadBadge threads={spaces?.group} /></TabsTrigger>

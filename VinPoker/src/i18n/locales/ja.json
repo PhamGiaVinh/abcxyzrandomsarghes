@@ -1,4 +1,5 @@
 {
+  "threadActions": { "send": "メッセージを送信" },
   "supportImage": {"open":"画像を開く","title":"予約画像","hint":"サポート用の画像です。支払いの確定前に会計で取引を確認してください。","unavailable":"画像を開けません。権限が変更されたか、過去の画像が未移行の可能性があります。","format":"JPG または PNG を選んでください。"},
   "bookingSeen": {"unread":"未読 {{count}} 件","unclaimed":"担当者がいません。対応を開始するには、この依頼を引き受けてください。"},
   "inboxSummary": {"groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
@@ -1383,6 +1384,9 @@
     "unarchive": "アーカイブ解除"
   },
   "directChat": {
+    "older": "以前のメッセージ",
+    "retryOlder": "再読み込み",
+    "newMessages": "新着メッセージ",
     "userNotFound": "ユーザーが見つかりません",
     "defaultUser": "ユーザー",
     "directLabel": "プライベートメッセージ",

@@ -1,4 +1,5 @@
 {
+  "threadActions": { "send": "메시지 보내기" },
   "supportImage": {"open":"이미지 열기","title":"예약 이미지","hint":"고객 지원용 이미지입니다. 결제 확정 전에 계산대에서 거래를 확인하세요.","unavailable":"접근 권한이 변경되었거나 이전 이미지가 아직 이전되지 않았습니다.","format":"JPG 또는 PNG 이미지를 선택하세요."},
   "bookingSeen": {"unread":"읽지 않은 메시지 {{count}}개","unclaimed":"담당자가 없습니다. 처리하려면 요청을 수락하세요."},
   "inboxSummary": {"groups":"그룹","totals":"읽지 않은 메시지 {{count}}개 · 대화 {{conversations}}개","attachment":"첨부 파일"},
@@ -1329,6 +1330,9 @@
     "unarchive": "보관 취소"
   },
   "directChat": {
+    "older": "이전 메시지",
+    "retryOlder": "이전 메시지 다시 불러오기",
+    "newMessages": "새 메시지",
     "userNotFound": "사용자를 찾을 수 없습니다.",
     "defaultUser": "사용자",
     "directLabel": "DM",

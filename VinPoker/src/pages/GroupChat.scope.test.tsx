@@ -16,7 +16,7 @@ vi.mock('@/integrations/supabase/client',()=>({supabase:{
   select:()=>q,eq:(key:string,value:string)=>{filters[key]=value;return q;},lt:(key:string,value:string)=>{filters['before_'+key]=value;return q;},
   or:(value:string)=>{filters.or=value;filters.before_created_at=value.match(/^created_at\.lt\.([^,]+)/)?.[1]??'';return q;},
   is:()=>q,in:()=>q,order:(key:string)=>{filters.order=filters.order?`${filters.order},${key}`:key;return q;},limit:()=>q,
-  update:()=>{action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
+  update:(value:unknown)=>{values=value;action='update';return q;},insert:(value:unknown)=>{action='insert';values=value;return q;},
   maybeSingle:()=>h.read(table,filters),
   then:(resolve:(value:unknown)=>unknown,reject:(error:unknown)=>unknown)=>Promise.resolve(action==='read'?h.read(table,filters):h.write(table,action,filters,values)).then(resolve,reject),
  };return q;},storage:{from:()=>({upload:h.upload,getPublicUrl:()=>({data:{publicUrl:'http://test.invalid/attachment'}})})},channel:()=>{const c={on:()=>c,subscribe:()=>c,send:vi.fn()};return c;},removeChannel:vi.fn(),
@@ -237,4 +237,52 @@ describe('GroupChat scoped reads',()=>{
   expect(payload.attachment_url).toBe(`private-chat:v1:${h.upload.mock.calls[0][0]}`);
   expect(payload.attachment_url).toMatch(/^private-chat:v1:a\/groups\/g-a\/[a-f0-9-]{36}\.txt$/);
  });
+});
+
+it('keeps unsent text only within the same group and login, and ignores composition Enter', async () => {
+  const mounted = render(view());
+  const input = await screen.findByRole('textbox');
+  fireEvent.change(input, {target:{value:'hẹn ở sảnh'}});
+  fireEvent.keyDown(input, {key:'Enter', isComposing:true});
+  expect(h.write).not.toHaveBeenCalled();
+  h.group = 'g-b';
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+  h.group = 'g-a';
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('hẹn ở sảnh');
+  h.session = {access_token:'another'};
+  mounted.rerender(view());
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+it('advances only the active member to the visible server timestamp', async () => {
+  let visible!: (value:boolean)=>void;
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(notify:(entries:{isIntersecting:boolean}[])=>void) {
+      visible = value=>notify([{isIntersecting:value}]);
+    }
+    observe() {}
+    disconnect() {}
+  });
+  const mounted = render(view());
+  await screen.findByText('PRIVATE GROUP MESSAGE');
+  const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  try {
+    visible(true);
+    expect(h.write).not.toHaveBeenCalled();
+    visible(false);
+    state.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(h.write).not.toHaveBeenCalled();
+    visible(true);
+    visible(true);
+    await waitFor(()=>expect(h.write).toHaveBeenCalledOnce());
+    const time = '2026-10-18T00:00:00Z';
+    expect(h.write).toHaveBeenCalledWith('chat_group_members','update',
+      {group_id:'g-a',user_id:'a',before_last_read_at:time},{last_read_at:time});
+    mounted.unmount();
+    visible(true);
+    expect(h.write).toHaveBeenCalledOnce();
+  } finally { state.mockRestore(); }
 });
