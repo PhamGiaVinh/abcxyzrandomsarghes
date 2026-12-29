@@ -1,3 +1,4 @@
+import { useInRouterContext, useNavigate } from "react-router-dom";
 import { useRef, useState } from "react";
 import { z } from "zod";
 
@@ -96,7 +97,15 @@ function Priorities({ data, jump }: { data: QueueData; jump: (id: string) => voi
   </div>;
 }
 type Cutoff = { revision: number; end: string; waiting: string[]; assigned: string[] };
+function OpenInbox({club,ticket}:{club:string;ticket:string}) {
+  const navigate=useNavigate();
+  return <button type="button" className="min-h-11 text-emerald-200 underline"
+    onClick={()=>navigate("/cashier?tab=support",{state:{supportTarget:{club,ticket}}})}>
+    Tìm trong hộp thư CSKH
+  </button>;
+}
 function OpenCases({data,cutoff}:{data:QueueData;cutoff?:Cutoff}) {
+  const routed=useInRouterContext();
   const cases = data.openCases;
   if (!cases) return null;
   return <section aria-label="Phiếu còn mở theo bộ phận" className="space-y-2 rounded-xl border border-white/15 p-3">
@@ -115,6 +124,7 @@ function OpenCases({data,cutoff}:{data:QueueData;cutoff?:Cutoff}) {
             <p>Mở lúc {new Date(c.opened_at).toLocaleString("vi-VN")}</p>
             {c.first_at && <p>Phản hồi đầu tiên lúc {new Date(c.first_at).toLocaleString("vi-VN")}</p>}
             <code className="block select-all break-all text-xs">{c.id}</code>
+            {routed && import.meta.env.VITE_ASSISTANT_INBOX==="true" && <OpenInbox club={data.club} ticket={c.id}/>}
           </li>)}
         </ul>
       </details>;

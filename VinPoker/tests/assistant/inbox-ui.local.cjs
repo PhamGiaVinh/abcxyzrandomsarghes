@@ -156,6 +156,18 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       if (await page.getByRole("textbox").count() || await page.getByRole("log").count()) throw Error("visible while away");
       await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
       if (!(await page.getByRole("textbox").inputValue()).startsWith("Mình sẽ")) throw Error("draft on focus");
+      const filter=page.getByRole("searchbox",{name:"Tìm theo mã phiếu"});
+      await page.getByRole("button",{name:"Đóng phiếu"}).click();
+      await page.getByRole("button",{name:"Xác nhận",exact:true}).waitFor();
+      await filter.fill("15482397-0000-4000-8000-000000000002");
+      await page.getByText("Đã ẩn phiếu đang xem. Xóa lọc để quay lại.").waitFor();
+      if(await page.getByRole("button",{name:"Xác nhận",exact:true}).count() ||
+        await page.getByRole("log").count() || await page.getByRole("textbox").count()) throw Error("hidden case actions");
+      await page.getByRole("button",{name:"Xóa lọc"}).click();
+      if(!(await page.getByRole("textbox").inputValue()).startsWith("Mình sẽ") ||
+        await page.getByRole("button",{name:"Xác nhận",exact:true}).count()) throw Error("stale confirmation or lost draft");
+      await page.getByRole("button",{name:"Hộp thư CSKH",exact:true}).click();
+      if(!(await page.getByRole("textbox").inputValue()).startsWith("Mình sẽ")) throw Error("draft lost on active tab");
       await page.getByRole("button", { name: "Gửi", exact: true }).click();
       await page.getByText(/Mình sẽ kiểm tra với/).waitFor();
       if (

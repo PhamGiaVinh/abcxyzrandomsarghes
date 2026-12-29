@@ -60,9 +60,16 @@ const date = new Intl.DateTimeFormat("vi-VN", {
   minute: "2-digit",
 });
 
-export default function SupportInbox({ clubs }: { clubs: Club[] }) {
+const targetSchema = z.object({club:z.string().uuid(),ticket:z.string().uuid()}).strict();
+export default function SupportInbox({ clubs,target }: { clubs: Club[]; target?:unknown }) {
+  const parsed=targetSchema.safeParse(target);
+  const requested=parsed.success ? parsed.data : undefined;
   const [chosen, setChosen] = useState("");
-  const club = clubs.find((c) => c.id === chosen) ?? clubs[0];
+  const clubId=chosen || requested?.club;
+  const club = clubId ? clubs.find(c=>c.id===clubId) : clubs[0];
+  if ((target!==undefined && !requested) || (clubId && !club)) {
+    return <p role="alert">Không thể mở phiếu từ báo cáo. Hãy kiểm tra mã phiếu và quyền tại CLB.</p>;
+  }
   if (!club) return null;
   return (
     <section
@@ -82,12 +89,14 @@ export default function SupportInbox({ clubs }: { clubs: Club[] }) {
           {clubs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </header>
-      <Queue key={club.id} club={club.id} />
+      <Queue key={club.id+":"+(requested?.ticket ?? "")} club={club.id} initialFilter={chosen ? "" : requested?.ticket} />
     </section>
   );
 }
 
-function Queue({ club }: { club: string }) {
+function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }) {
+  const [filter,setFilter]=useState(initialFilter);
+  const prefix=filter.trim().replace(/^#/,"").toLowerCase();
   const [tickets, setTickets] = useState<Ticket[] | null>(null);
   const [selected, setSelected] = useState("");
   const away = useRef(false);
@@ -106,7 +115,15 @@ function Queue({ club }: { club: string }) {
   } | null>(null);
   const seq = useRef(0);
   const acting = useRef(false);
+  const matches=tickets?.filter(t=>t.id.toLowerCase().startsWith(prefix)) ?? [];
+  const shortIds=new Set<string>(), repeated=new Set<string>();
+  for (const row of tickets ?? []) {
+    const key=row.id.slice(0,8);
+    if (shortIds.has(key)) repeated.add(key);
+    shortIds.add(key);
+  }
   const ticket = tickets?.find((t) => t.id === selected);
+  const outsideFilter=!!ticket && !matches.includes(ticket);
   const assignment = ticket?.categoryRevision?.split(":")[0];
   const confirm = confirmation && confirmation.ticket === ticket?.id &&
     confirmation.revision === ticket?.actionRevision ? confirmation.action : null;
@@ -255,15 +272,28 @@ function Queue({ club }: { club: string }) {
         </Button>
       </div>
       {error && <p role="alert" className="p-4 text-sm">{error}</p>}
+      {tickets && <div className="space-y-2 border-b px-4 py-3">
+        <div className="flex items-center gap-2">
+          <input type="search" aria-label="Tìm theo mã phiếu" placeholder="Tìm theo mã phiếu"
+            autoComplete="off" spellCheck={false} disabled={busy} value={filter}
+            onChange={e=>{setFilter(e.target.value);setConfirm(null);}}
+            className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm"/>
+          {filter && <Button type="button" variant="outline" disabled={busy} onClick={()=>{setFilter("");setConfirm(null);}}>Xóa lọc</Button>}
+        </div>
+        {prefix && <p className="text-sm text-muted-foreground">
+          {matches.length ? matches.length+" / "+tickets.length+" phiếu khớp mã" : "Không tìm thấy mã trong các phiếu đang mở mà bạn được xem."}
+        </p>}
+        {outsideFilter && <p className="text-sm text-amber-500">Đã ẩn phiếu đang xem. Xóa lọc để quay lại.</p>}
+      </div>}
       {tickets && (
         <div className="grid min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
           <div className="max-h-52 overflow-auto border-b p-2 lg:max-h-[65vh] lg:border-b-0 lg:border-r">
-            {!tickets.length && (
+            {!tickets.length && !prefix && (
               <p className="p-3 text-sm text-muted-foreground">
                 Không có phiếu đang mở.
               </p>
             )}
-            {tickets.map((t) => (
+            {matches.map((t) => (
               <button
                 key={t.id}
                 disabled={busy}
@@ -281,7 +311,7 @@ function Queue({ club }: { club: string }) {
                 className="block w-full rounded-lg border border-transparent p-3 text-left text-sm hover:bg-muted aria-pressed:border-primary/40 aria-pressed:bg-primary/10"
               >
                 <span className="flex justify-between gap-2">
-                  <b>#{t.id.slice(0, 8)}</b>
+                  <b className="break-all">#{repeated.has(t.id.slice(0,8)) ? t.id : t.id.slice(0,8)}</b>
                   <span className="text-xs uppercase text-muted-foreground">
                     {t.locale}
                   </span>
@@ -307,7 +337,7 @@ function Queue({ club }: { club: string }) {
               </div>
             )
             : (
-              <div className="min-w-0 space-y-4 p-4">
+              <div hidden={outsideFilter} className="min-w-0 space-y-4 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <b>Phiếu #{ticket.id.slice(0, 8)}</b>
                   {ticket.state === "waiting"
@@ -340,6 +370,7 @@ function Queue({ club }: { club: string }) {
                       </div>
                     )}
                 </div>
+                <p className="break-all text-xs text-muted-foreground">Mã phiếu <code className="block select-all">{ticket.id}</code></p>
                 {!ticket.actionRevision && <p role="status">Hãy làm mới để kiểm tra phiên bản phiếu trước khi thao tác.</p>}
                 {confirm && (
                   <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
@@ -377,7 +408,7 @@ function Queue({ club }: { club: string }) {
                     <Thread
                       key={ticket.id + ":" + assignment}
                       assignment={assignment}
-                      masked={masked}
+                      masked={masked || outsideFilter}
                       onStale={setStaleReply}
                       club={club}
                       ticket={ticket.id}

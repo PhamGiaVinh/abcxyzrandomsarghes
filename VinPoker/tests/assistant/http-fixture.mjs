@@ -182,7 +182,7 @@ export async function httpFixture(
           await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
             destination, ...receipt, archivedOwner,
             read: async (method, payload, denied) => {
-              if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
+              if (!["assistant_support_version","assistant_sla_queue",...(archivedOwner?["assistant_inbox","cashier_club_ids","assistant_owner_period","list_owner_daily_digest_clubs","get_latest_owner_daily_digest_artifact"]:[])].includes(method)) throw Error("unexpected RPC");
               const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
               const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
                 method:"POST",redirect:"error",body:JSON.stringify(payload),

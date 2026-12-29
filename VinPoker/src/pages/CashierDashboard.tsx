@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -68,6 +68,7 @@ export default function CashierDashboard() {
   const { user, loading, isAdmin, rolesLoading, rolesError } = useAuth();
   const userId = user?.id ?? null;
   const nav = useNavigate();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const section = (params.get("tab") as SectionKey) || "overview";
 
@@ -158,6 +159,7 @@ export default function CashierDashboard() {
   }, [userId, loadClubs]);
 
   const setSection = (s: SectionKey) => {
+    if (s === "support" && section === s) return;
     const p = new URLSearchParams(params); p.set("tab", s); setParams(p, { replace: true });
   };
 
@@ -306,7 +308,7 @@ export default function CashierDashboard() {
           {section === "tournament_payouts" && (FEATURES.prizePayoutTracking && clubIds.length > 0
             ? <TournamentPayoutTab clubIds={clubIds} />
             : <Card className="p-8 text-center text-sm text-muted-foreground">Chưa mở ghi nhận trả thưởng cho tài khoản này.</Card>)}
-          {section === "support" && supportEnabled && <SupportInbox key={userId} clubs={clubs} />}
+          {section === "support" && supportEnabled && <SupportInbox key={userId+":"+location.key} clubs={clubs} target={location.state?.supportTarget} />}
           {section === "members" && <MembersPanel clubIds={clubIds} clubs={clubs} />}
           {section === "reports" && <ReportsPanel clubIds={clubIds} clubs={clubs} />}
           {section === "pt_wages" && (showPtWages

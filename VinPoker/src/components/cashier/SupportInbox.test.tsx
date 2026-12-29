@@ -304,3 +304,65 @@ it("blocks actions until the inbox has supplied an action revision", async () =>
   fireEvent.click(await screen.findByText(/12345678/));
   expect(await screen.findByText("Nhận phiếu")).toBeDisabled();
 });
+
+const collision = {...ticket,id:"12345678-0000-4000-8000-000000000002"};
+const scopedClubs = [
+  {id:"92000000-0000-4000-8000-000000000001",name:"A"},
+  {id:"92000000-0000-4000-8000-000000000002",name:"B"},
+];
+it("filters the exact report ticket in the requested club without claiming or reading messages",async()=>{
+  rpc.mockResolvedValue(ok([ticket,collision]));
+  render(<SupportInbox clubs={scopedClubs} target={{club:scopedClubs[1].id,ticket:collision.id}}/>);
+  const box=await screen.findByRole("searchbox");
+  expect(box).toHaveValue(collision.id);
+  expect(screen.getByRole("combobox")).toHaveValue(scopedClubs[1].id);
+  expect(screen.getAllByRole("button",{name:/12345678/})).toHaveLength(1);
+  expect(rpc.mock.calls).toEqual([["assistant_inbox",{p_club:scopedClubs[1].id}]]);
+  fireEvent.click(screen.getByRole("button",{name:/12345678/}));
+  expect(await screen.findByText(collision.id,{selector:"code"})).toBeTruthy();
+  rpc.mockImplementation(async name=>name==="assistant_inbox"?ok([ticket,collision]):ok(null));
+  fireEvent.click(screen.getByRole("button",{name:"Nhận phiếu"}));
+  await waitFor(()=>expect(rpc).toHaveBeenCalledWith("assistant_case_action",{
+    p_club:scopedClubs[1].id,p_case:collision.id,p_expected:"0",p_action:"take",
+  }));
+});
+it.each([{club:crypto.randomUUID(),ticket:ticket.id},{club:scopedClubs[0].id,ticket:"12345678"},null])(
+  "never defaults to a different inbox for unavailable or invalid targets %#",async target=>{
+    render(<SupportInbox clubs={scopedClubs} target={target}/>);
+    expect(await screen.findByText("Không thể mở phiếu từ báo cáo. Hãy kiểm tra mã phiếu và quyền tại CLB.")).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+it("keeps a stale target empty, handles collisions and clears filters on club switch",async()=>{
+  rpc.mockResolvedValue(ok([ticket,collision]));
+  render(<SupportInbox clubs={scopedClubs} target={{club:scopedClubs[0].id,ticket:crypto.randomUUID()}}/>);
+  await screen.findByText("Không tìm thấy mã trong các phiếu đang mở mà bạn được xem.");
+  expect(screen.queryByRole("button",{name:/12345678/})).toBeNull();
+  const box=screen.getByRole("searchbox");
+  fireEvent.change(box,{target:{value:"#12345678"}});
+  expect(screen.getByText("#"+ticket.id)).toBeTruthy();
+  expect(screen.getByText("#"+collision.id)).toBeTruthy();
+  expect(rpc).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByRole("combobox"),{target:{value:scopedClubs[1].id}});
+  expect(await screen.findByRole("searchbox")).toHaveValue("");
+  expect(rpc).toHaveBeenLastCalledWith("assistant_inbox",{p_club:scopedClubs[1].id});
+});
+
+it("prevents acting on a filtered-out ticket while preserving its draft",async()=>{
+  rpc.mockImplementation(async name=>name==="assistant_inbox"
+    ?ok([{...ticket,mine:true,state:"assigned",actionRevision:"12",categoryRevision:"12:0"},collision])
+    :ok([]));
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText("#"+ticket.id));
+  const draft=await screen.findByRole("textbox");
+  fireEvent.change(draft,{target:{value:"Nội dung riêng của A"}});
+  fireEvent.click(screen.getByRole("button",{name:"Đóng phiếu"}));
+  const search=screen.getByRole("searchbox");
+  fireEvent.change(search,{target:{value:collision.id}});
+  expect(screen.queryByRole("button",{name:"Xác nhận"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Gửi"})).toBeNull();
+  expect(screen.queryByRole("log")).toBeNull();
+  fireEvent.click(screen.getByText("Xóa lọc"));
+  expect(await screen.findByRole("textbox")).toHaveValue("Nội dung riêng của A");
+  expect(screen.queryByRole("button",{name:"Xác nhận"})).toBeNull();
+  expect(rpc.mock.calls.every(([n])=>n==="assistant_inbox"||n==="assistant_case_messages")).toBe(true);
+});

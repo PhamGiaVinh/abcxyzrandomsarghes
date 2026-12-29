@@ -142,7 +142,13 @@ async function run(browser, width, root, local, mode = "owner") {
       });
     }
     if (p === "/auth/v1/user") return send(account);
-    if (p === "/rest/v1/clubs") return send([{ id: club }]);
+    if (p === "/rest/v1/clubs") return send([{ id: club,name:"AI TEST A" }]);
+    if (local?.inboxTarget && p === "/rest/v1/rpc/cashier_club_ids") {
+      assert.deepEqual(req.postDataJSON(),{_user_id:id});
+      const scope = await local.read("cashier_club_ids",req.postDataJSON(),false);
+      assert.deepEqual(scope.data,[club]);
+      return send(scope.data,scope.status);
+    }
     if (
       local?.archivedOwner && p === "/rest/v1/rpc/list_owner_daily_digest_clubs"
     ) {
@@ -361,6 +367,35 @@ async function run(browser, width, root, local, mode = "owner") {
       await open.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
       await open.screenshot({path:join(out,"open-cases-"+width+".png")});
       console.log("PASS three open cases, two answered, one pending, cutoff and current assignment",width);
+      if(local.inboxTarget){
+        const waiting=rows.find(row=>row.state==="waiting");
+        assert.ok(waiting);
+        await open.locator("li").filter({hasText:waiting.id}).getByRole("button",{name:"Tìm trong hộp thư CSKH"}).click();
+        await page.waitForURL(origin+"/cashier?tab=support");
+        const inbox=page.getByRole("region",{name:"Hộp thư CSKH"});
+        const search=inbox.getByRole("searchbox");
+        assert.equal(await search.inputValue(),waiting.id);
+        assert.equal(await inbox.getByRole("combobox").inputValue(),club);
+        await inbox.getByText("1 / 3 phiếu khớp mã").waitFor();
+        assert.equal(await inbox.locator("button[aria-pressed]").count(),1);
+        const match=inbox.locator("button[aria-pressed]");
+        assert.ok((await match.innerText()).includes("#"+waiting.id.slice(0,8)));
+        await match.click();
+        await inbox.getByText(waiting.id,{exact:true}).waitFor();
+        await inbox.getByRole("button",{name:"Nhận phiếu",exact:true}).waitFor();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+        await inbox.screenshot({path:join(out,"inbox-target-"+width+".png")});
+        await inbox.getByRole("button",{name:"Xóa lọc"}).click();
+        assert.equal(await inbox.locator("button[aria-pressed]").count(),3);
+        assert.ok(calls.slice(2).length>0);
+        for(const [name,args] of calls.slice(2)){
+          assert.equal(name,"assistant_inbox");
+          assert.deepEqual(args,{p_club:club});
+        }
+        assert.deepEqual(errors,[]);
+        console.log("PASS report to scoped waiting case, exact selection, no claim or thread read",width);
+        return;
+      }
       const source = responses[0].data.privateLookups;
       const { activity, telegramServed: peers } = responses[0].data;
       assert.equal(activity.contacts.length, 15);
@@ -483,6 +518,9 @@ async function checkRoute(directory, local) {
     if (local?.archivedOwner) await run(browser, 390, root, local, "foreign");
     for (const width of [390, 820, 1440]) {
       await run(browser, width, root, local);
+      if(local?.archivedOwner && process.env.VINPOKER_INBOX_TARGET==="1"){
+        await run(browser,width,root,{...local,inboxTarget:true});
+      }
     }
   } finally {
     await browser.close();
