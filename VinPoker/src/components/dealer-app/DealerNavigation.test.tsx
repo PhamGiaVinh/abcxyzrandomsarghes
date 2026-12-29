@@ -5,7 +5,7 @@ import {expect,it,vi} from "vitest";
 import {DealerBottomNav} from "./DealerBottomNav";
 import {StaffBottomNav} from "../staff-app/StaffBottomNav";
 vi.mock("react-i18next",()=>({useTranslation:()=>({t:(key:string)=>key})}));
-vi.mock("@/lib/featureFlags",()=>({FEATURES:{dealerSelfSalary:true,staffSelfSalary:true}}));
+vi.mock("@/lib/featureFlags",()=>({FEATURES:{workChat:true,dealerSelfSalary:true,staffSelfSalary:true}}));
 it("keeps the week deep link under a single work schedule tab",()=>{
   render(<MemoryRouter initialEntries={["/dealer/week"]}><DealerBottomNav/></MemoryRouter>);
   expect(screen.getByText("dealer.nav.schedule").closest("a")).toHaveAttribute("aria-current","page");
@@ -35,4 +35,13 @@ it("remembers the selected date across day and week without changing the paths",
   expect(screen.getByText("2026-12-30")).toBeVisible();
   fireEvent.click(screen.getByText("dealer.nav.day"));
   expect(screen.getByText("2026-12-30")).toBeVisible();
+});
+
+it.each(['dealer','staff'])('places work messages third for %s with salary enabled',portal=>{
+  render(<MemoryRouter initialEntries={['/'+portal+'/messages']}>{portal==='dealer'?<DealerBottomNav/>:<StaffBottomNav/>}</MemoryRouter>);
+  const tabs=screen.getAllByRole('link');
+  expect(tabs).toHaveLength(5);
+  expect(tabs[2]).toHaveAttribute('href','/'+portal+'/messages');
+  expect(tabs[2]).toHaveAttribute('aria-current','page');
+  expect(tabs[3]).toHaveAttribute('href','/'+portal+'/salary');
 });
