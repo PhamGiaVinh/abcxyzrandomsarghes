@@ -154,6 +154,7 @@ SET fixture.bot='isolated';
       await httpFixture({root, password, port, sql:q=>sql(q,db).trim(), staffFoodDir:dir});
       const { movedSeatRace } = await import("./staff-food-http.mjs");
       await movedSeatRace({sql:q=>sql(q,db).trim(),env,password,port,archive:true});
+      console.log(sql(String.raw`\i tests/assistant/seat-followup.pg17.sql`,db));
     } else {
       const { waiverRace } = await import("./waiver-race.mjs");
       await waiverRace({sql:q=>sql(q,db).trim(),env,password});
