@@ -112,6 +112,10 @@ export function createOwnerRuntime(
         typeof n === "number" && Number.isSafeInteger(n) && n >= 0
           ? String(n)
           : "—";
+      const withinOrders = (n: number) =>
+        Number.isSafeInteger(job.orders) && Number.isSafeInteger(n) &&
+        n >= 0 && n <= job.orders;
+      const paid = withinOrders(job.paidOrders) ? job.paidOrders : NaN;
       const bundles = job.bundles;
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
@@ -135,9 +139,11 @@ export function createOwnerRuntime(
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
         " · Người chơi: " + count(job.players),
         "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
-        count(job.reentries),
-        "Thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(job.paidOrders),
-        seatLine(job.seatCheck, job.paidOrders, job.botOrders),
+        count(job.reentries) + " · Lần đầu: " +
+        (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
+        "Thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
+        (job.orders > 0 && Number.isFinite(paid) ? " (" + registrationRate(paid, job.orders) + ")" : ""),
+        seatLine(job.seatCheck, paid, job.botOrders),
         "",
         "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
@@ -424,6 +430,12 @@ export function usageLine(
     " đơn nhận phòng · " + row.rides + " đơn lên xe";
 }
 
+function registrationRate(part: number, total: number) {
+  return (part / total).toLocaleString("vi-VN", {
+    style: "percent", maximumFractionDigits: 1,
+  });
+}
+
 export function seatLine(
   row: Record<string, number> | undefined,
   paid: number,
@@ -444,7 +456,10 @@ export function seatLine(
     " · Chờ ghế " +
     waiting +
     " · Cần kiểm tra " + review + " · Đã hoàn " + refunded + " · Đã đóng/hủy " +
-    closed;
+    closed + (paid > 0
+      ? "\nTrong nhóm thu đủ · Có ghế " + registrationRate(seated, paid) +
+        " · Chờ ghế " + registrationRate(waiting, paid)
+      : "");
 }
 
 export function bookingSupportLine(

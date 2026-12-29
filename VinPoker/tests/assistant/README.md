@@ -1829,3 +1829,14 @@ available the B link reads B exactly once for 2026-12-01 and links to the
 same finance day. With A only the page reports denied access and reads no
 report. Test waits for the existing 1.5 second redirect delay. No live user,
 database authorization, email, session restoration or production claim.
+
+### VP-AI-07 — Morning registration funnel, parent afddb7a85
+Registration digest migration 024 defines created and reentries on one
+committed-at cohort. Display first entries as created minus reentries,
+gross fully paid share over created and seated/waiting shares over fully
+paid only after validating the seat partition. No inferred seat counts.
+New regression failed before the change. Deno frozen cached ownerRuntime
+and ownerService passed 28/28 including the large message guard and 82
+orders from 50 players, 16 reentries, 61 paid, 54 seated, 7 waiting.
+Separate missing-snapshot test passed. Simulated delivery and synthetic
+counts only, no change to financial computation or live UAT.

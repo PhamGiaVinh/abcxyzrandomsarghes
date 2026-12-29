@@ -488,3 +488,33 @@ Deno.test("owner can open the matching report and distinguish live deadlines fro
     }
   }
 });
+
+Deno.test("owner registration rates use orders then paid, never people", async () => {
+  for (const [orders, paidOrders, reentries] of [[82, 61, 16], [0, 0, 0], [60, 61, 62]]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      orders, paidOrders, reentries, players: orders ? 50 : 0, botOrders: 0,
+      seatCheck: { seated: paidOrders ? 54 : 0, waiting: paidOrders ? 7 : 0,
+        review: 0, closed: 0, refunded: 0, botPaid: 0 },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted") throw Error("missing digest");
+    const line = sends[0].split("\n").find(s => s.startsWith("Thu đủ trước"));
+    if (orders === 82) {
+      for (const text of ["Lần đầu: 66", "61 (74,4%)", "Có ghế 88,5% · Chờ ghế 11,5%"]) {
+        if (!sends[0].includes(text)) throw Error(text);
+      }
+    } else if (!line || line.includes("%") || sends[0].includes("Có ghế 88,5%") ||
+      sends[0].includes("Lần đầu: -")) throw Error("invalid denominator");
+  }
+});
+
+Deno.test("missing registration snapshot never implies zero first entries or seat rates", async () => {
+  const { runtime, sends, enable } = fixture("ok", {
+    orders: undefined, reentries: 0, paidOrders: 1,
+    seatCheck: { seated: 1, waiting: 0, review: 0, closed: 0, refunded: 0, botPaid: 1 },
+  });
+  enable();
+  if (await runtime.dispatch() !== "accepted" ||
+    !sends[0].includes("Lần đầu: —") || !sends[0].includes("chưa trừ hoàn tiền: —") ||
+    !sends[0].includes("Ghế của nhóm thu đủ · Chưa có dữ liệu")) throw Error("missing cohort");
+});
