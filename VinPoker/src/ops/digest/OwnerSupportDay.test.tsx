@@ -1158,3 +1158,34 @@ it.each(["settled","pending","missing","wrong-source","duplicate","bad-zero","le
     }
   },
 );
+
+it.each(["linked","pending","duplicate","duplicate-opening","wrong-bot","cross-case","cycle","orphan","legacy"])(
+  "direct turn costs keep the opening denominator · %s",async mode=>{
+    const second=crypto.randomUUID(),key=crypto.randomUUID(),request=crypto.randomUUID();
+    const first={source:"882:1",request,day,state:"used",micros:"5"};
+    const other={source:"882:2",request:crypto.randomUUID(),day:null,state:"no_hold",micros:"0"};
+    const follow={case:id,parent:mode==="cycle"?"882:4":"882:1",request:key,day,state:"used",micros:"1"};
+    const child={case:mode==="cross-case"?second:id,parent:mode==="orphan"?"882:5":"882:3",
+      request:mode==="duplicate"?key:mode==="duplicate-opening"?request:crypto.randomUUID(),day,
+      state:mode==="pending"?"pending":"used",micros:mode==="pending"?null:"3"};
+    rpc.mockResolvedValueOnce({data:{...data,
+      activity:{...data.activity,answers:["882:1","882:2","882:3","882:4"]},
+      standaloneCases:{[id]:{source:"882:1",outcome:"open"},[second]:{source:"882:2",outcome:"open"}},
+      intakeUsage:{[id]:first,[second]:other},
+      directTurns:mode==="legacy"?undefined:{[mode==="wrong-bot"?"883:4":"882:4"]:child,"882:3":follow},
+    }});
+    render(panel());
+    load();
+    await screen.findByText("Mỗi yêu cầu · 0,000003 USD");
+    if(mode==="linked"||mode==="pending"){
+      expect(screen.getByText("2 lượt hỏi tiếp · 1 yêu cầu")).toBeTruthy();
+      expect(screen.getByText("Bình quân trên 2 yêu cầu · "+(mode==="linked"?"0,000005 USD":"Chờ đối soát"))).toBeTruthy();
+      expect(screen.getByText("882:4 · Trả lời 882:3")).toBeTruthy();
+      expect(screen.getByText("Mã đối soát · "+key)).toBeTruthy();
+    }else{
+      expect(screen.queryByText(/Bình quân trên 2 yêu cầu/)).toBeNull();
+      expect(screen.queryByText("Mã đối soát · "+key)).toBeNull();
+      if(mode!=="legacy")expect(screen.getByText("Lượt hỏi tiếp · Cần đối soát")).toBeTruthy();
+    }
+  },
+);

@@ -215,7 +215,7 @@ function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
       <p>Trong nhóm đã chuyển, {status.closed} yêu cầu đã đóng hết phiếu.</p>
     </div> : entries.some(([, row]) => row.outcome === "staff") &&
       <p>Trạng thái sau chuyển · Chưa đủ dữ liệu</p>}
-    <IntakeCosts value={report.intakeUsage} cases={report.standaloneCases} resolved={report.feedback?.resolved} />
+    <IntakeCosts direct={report.directTurns} value={report.intakeUsage} cases={report.standaloneCases} resolved={report.feedback?.resolved} />
     {Object.entries(outcomeLabels).map(([key, label]) => {
       const rows = entries.filter(([, row]) => row.outcome === key);
       const summary = label + " · " + rows.length + " (" + percent.format(rows.length / entries.length) + ")";
@@ -493,6 +493,7 @@ const schema = z.object({
   quality: qualitySchema.optional(),
   standaloneCases: intakeSchema.optional(),
   intakeUsage: z.unknown().optional(),
+  directTurns: z.unknown().optional(),
   intakeHandoffs: z.record(ids.element, ids.element).optional(),
   staffRequestRoots: z.record(ids.element, ids.element).optional(),
   openCategories: z.unknown().optional(),

@@ -196,6 +196,20 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       await region.getByText(confirmed,{exact:true}).waitFor();
       await region.getByText("Mỗi yêu cầu · 0,000002 USD",{exact:true}).waitFor();
       await region.getByText("Không ghi nhận gọi model · 4/6 (66,7%)",{exact:true}).waitFor();
+      const direct=region.getByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"});
+      await direct.getByText("2 lượt hỏi tiếp · 1 yêu cầu",{exact:true}).waitFor();
+      await direct.getByText("Bình quân trên 6 yêu cầu · 0,000004 USD",{exact:true}).waitFor();
+      await direct.getByText("Xem các lượt hỏi tiếp").click();
+      await direct.getByText("Cả yêu cầu · 0,000014 USD",{exact:true}).waitFor();
+      const turns=Object.entries(intake.directTurns);
+      assert.equal(turns.length,2);
+      for(const [event,row] of turns){
+        await direct.getByText("Mã yêu cầu · "+row.case,{exact:true}).waitFor();
+        const line=direct.getByText(event+" · Trả lời "+row.parent,{exact:true}).locator("..");
+        await line.getByText("Mã đối soát · "+row.request,{exact:true}).waitFor();
+        await line.getByText("Ngày giữ ngân sách · "+row.day,{exact:true}).waitFor();
+        await line.getByText("Đã gọi model · 0,"+row.micros.padStart(6,"0")+" USD",{exact:true}).waitFor();
+      }
       await region.getByText("Đối chiếu 6 yêu cầu · 3 có xác nhận").click();
       const cases=Object.entries(intake.intakeUsage);
       assert.equal(cases.length,6);
@@ -211,12 +225,18 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
         await page.setViewportSize({width,height});
         assert.equal(await region.evaluate(el=>[el,el.querySelector("ul")].some(n=>
           n.scrollWidth>n.clientWidth+1 || n.getBoundingClientRect().right>innerWidth)),false);
+        assert.equal(await direct.evaluate(el=>[el,el.querySelector("ul")].some(n=>
+          n.scrollWidth>n.clientWidth+1 || n.getBoundingClientRect().right>innerWidth)),false);
         await region.screenshot({path:join(out,"intake-"+width+".png")});
       }
       await page.getByText("Về bản mới nhất").click();
       await page.getByText(/Lý do điều chỉnh · Dữ liệu đến muộn/).waitFor();
       await region.getByText("Mỗi yêu cầu · Chờ đối soát",{exact:true}).waitFor();
       await region.getByText("Chưa rõ · 1/6",{exact:true}).waitFor();
+      await direct.getByText("Bình quân trên 6 yêu cầu · Chờ đối soát",{exact:true}).waitFor();
+      // The second follow-up also costs 4 micros and must retain its receipt.
+      assert.equal(await direct.getByText("Bình quân trên 6 yêu cầu · 0,000004 USD",{exact:true}).count(),0);
+      assert.equal(await direct.getByText("Đã gọi model · 0,000004 USD",{exact:true}).count(),1);
       await region.getByText(confirmed,{exact:true}).waitFor();
       actor=other;
       await page.getByText("Xem bản trước").click();
