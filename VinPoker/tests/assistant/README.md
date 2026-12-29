@@ -2982,3 +2982,27 @@ fixtures and the interrupted 64 MiB run do not count as passes.
 - These follow-ups exercise SQL roles and RPCs, without external messaging.
   Multi-day qualification, live catalog checks, independent review, device
   UAT and approval for critical changes remain open.
+
+### Flight end and retained seats (0b0730cc8)
+
+Critical candidate 20270130000002 and paired rollback. Requires registration
+reader 104, paid snapshot 112 and native multi_day_flight_ends_v1. Check target
+definitions before apply or rollback. Deploy the six-language ticket reader
+with the server change. No direct grants, edits to prior snapshots or writes
+to Floor. Reverting restores stale lookup behavior, so disable affected AI
+workflows before rollback.
+
+Same local archive and --staff-food-http setup as 431891c05. Under
+D:/wt/vp-ai-deno-cache/vp-followup-150/ see seat-followup-20261229140536.log
+and vp-ai-00-50KNEL. Synthetic bagging and locked markers against the same
+paid seat 4 reproduced a stale player and linked Telegram ticket, available
+assistant food destination and seated snapshot. Apply, rollback and reapply
+verified all three changes and unchanged payment fields. Snapshot trigger
+ran on a temporary row. No native flight close, qualification, Final Day seat
+assignment, order dispatch or production change is claimed.
+
+Deno cached frozen ticket_test.ts and customerMain_test.ts with stripped
+environment passed 27 tests (flight-deno-20261229140703.log). The network
+case skipped there passed separately with only 127.0.0.1 allowed
+(flight-deno-20261229140728.log). The earlier missing env permission run
+did not execute tests. Device and real messaging UAT remain open.
