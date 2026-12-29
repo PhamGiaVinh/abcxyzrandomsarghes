@@ -328,10 +328,14 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
         await page.getByText("Đối chiếu 1 phiếu",{exact:true}).click();
         await page.getByText(/Trung vị 75.5 giây · 2 mẫu/).click();
         const evidence=estimate.locator("..");
+        for (const seconds of [60,91]) {
+          await evidence.getByText(new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2} · "+seconds+" giây$")).waitFor();
+        }
         assert.ok((await evidence.innerText()).includes(Object.keys(snapshot.verifiedCases)[0]));
         for(const width of [390,820,1440]){
           await page.setViewportSize({width,height:900});
           assert.equal(await evidence.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+          await evidence.screenshot({path:join(reachDir,"samples-"+width+".png")});
         }
         actor = other;
         await measure.click();

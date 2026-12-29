@@ -157,7 +157,13 @@ function Effort(scope:WorkScope & {onDenied:()=>void}) {
           {c.kind ? <p>{kinds[c.kind]} · {c.locale} · {levels[c.complexity!-1]} · Xử lý {c.handling} giây · Sửa lại {c.rework} giây</p> : <p>Thiếu số đo</p>}
           {c.samples ? <details>
             <summary className="cursor-pointer py-2">Trung vị {c.median} giây · {c.n} mẫu</summary>
-            {c.samples.map(id=><p key={id}>{id}</p>)}
+            {c.samples.map(id => {
+              const sample = evidence.sampleEvidence?.[id];
+              return <div key={id} className="py-1">
+                {sample && <p>{sample.day} · {sample.seconds} giây</p>}
+                <p>{id}</p>
+              </div>;
+            })}
           </details> : <p>Chưa có mẫu đối chiếu</p>}
         </div>)}
       </details>

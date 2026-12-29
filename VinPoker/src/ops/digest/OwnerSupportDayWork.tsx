@@ -184,7 +184,13 @@ export default function Work({ club, day, revision, ids, verified }: Props) {
                               {" "}
                               {c.saved} giây
                             </summary>
-                            {c.samples.map((id) => <p key={id}>{id}</p>)}
+                            {c.samples.map(id => {
+                              const sample = report.sampleEvidence?.[id];
+                              return <div key={id} className="py-1">
+                                {sample && <p>{sample.day} · {sample.seconds} giây</p>}
+                                <p>{id}</p>
+                              </div>;
+                            })}
                           </details>
                         )
                         : <p>Thiếu mẫu phù hợp</p>}

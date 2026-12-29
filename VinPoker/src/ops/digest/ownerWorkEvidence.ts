@@ -11,11 +11,11 @@ export const locales = ["vi", "en", "zh-CN", "ja", "ko", "th"] as const;
 export const levels = ["Đơn giản", "Trung bình", "Phức tạp"];
 export const uuid = z.string().uuid();
 const seconds = z.number().int().nonnegative().max(2147483647);
+const kind = z.enum(["faq", "registration", "room", "ride", "food", "other"]);
 const row = z.object({
   id: uuid,
   locale: z.enum(locales),
-  kind: z.enum(["faq", "registration", "room", "ride", "food", "other"])
-    .nullable(),
+  kind: kind.nullable(),
   complexity: z.number().int().min(1).max(3).nullable(),
   handling: seconds.nullable(),
   rework: seconds.nullable(),
@@ -45,6 +45,14 @@ export const schema = z.object({
   from: z.string(),
   until: z.string(),
   cases: z.array(row),
+  // Legacy receipts only carry sample IDs. Require full coverage when present.
+  sampleEvidence: z.record(uuid, z.object({
+    day: z.string().date(),
+    seconds: seconds.min(1),
+    kind,
+    locale: z.enum(locales),
+    complexity: z.number().int().min(1).max(3),
+  })).optional(),
   savedSeconds: z.number().nullable(),
 });
 export type Props = { club: string; day: string; revision: number; ids: string[]; verified?: Record<string,string> };
@@ -63,6 +71,17 @@ export function verifyWork(data:unknown, {club,day,revision,ids}:Props, start:st
     const group = JSON.stringify([c.kind, c.locale, c.complexity]);
     const signature = JSON.stringify([c.median, c.samples?.slice().sort()]);
     if (references.has(group) && references.get(group) !== signature) throw Error();
+    if (r.sampleEvidence && c.samples && !references.has(group)) {
+      const durations = c.samples.map(id => {
+        const sample = r.sampleEvidence![id];
+        if (!sample || sample.day < start || sample.day > end ||
+          sample.kind !== c.kind || sample.locale !== c.locale ||
+          sample.complexity !== c.complexity) throw Error();
+        return sample.seconds;
+      }).sort((a,b) => a-b);
+      const mid = Math.floor(durations.length / 2);
+      if ((durations[mid] + durations[durations.length - 1 - mid]) / 2 !== c.median) throw Error();
+    }
     references.set(group, signature);
     for (const sample of c.samples ?? []) {
       if (owners.has(sample) && owners.get(sample) !== group) throw Error();
@@ -78,6 +97,7 @@ export function verifyWork(data:unknown, {club,day,revision,ids}:Props, start:st
     r.from !== start || r.until !== end ||
     keys.size !== r.cases.length || keys.size !== ids.length || new Set(ids).size !== ids.length ||
     ids.some((id) => !keys.has(id)) ||
+    (r.sampleEvidence && Object.keys(r.sampleEvidence).length !== owners.size) ||
     r.savedSeconds !== total
   ) throw Error();
   return r;

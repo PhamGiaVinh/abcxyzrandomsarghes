@@ -290,10 +290,10 @@ SET fixture.bot='isolated';
       await raceStaffFood({ sql, env, port, password });
       const next = readdirSync(join(root, "supabase/pending-migrations"))
         .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
-      if (next.length !== 10 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+      if (next.length !== 11 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
         throw Error("Unexpected Jan 30 sequence");
       // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
-      const usage = next.slice(7);
+      const usage = next.slice(7,10);
       const definitions = () => queueDefinition() + sql(
         "SELECT pg_get_functiondef('public.assistant_cost_report(uuid,date)'::regprocedure)");
       const baseline = definitions();
@@ -429,7 +429,8 @@ $$;`);
     await raceCategories({sql,port,env,password});
     console.log(sql(String.raw`\i tests/assistant/complaint-digest.pg17.sql`));
   } else if (process.argv[2] === "--booking-owner-http") {
-    console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql`));
+    console.log(sql(String.raw`\i tests/assistant/cancellation-digest.pg17.sql
+\i supabase/pending-migrations/20270130000011_assistant_effort_samples.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,bookingReport:true});
     console.log(sql(String.raw`\i tests/assistant/effort-receipt.pg17.sql

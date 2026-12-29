@@ -144,3 +144,28 @@ it.each([
 ])("rejects inconsistent reference evidence %j", patch => {
   expect(() => verifyPair(patch)).toThrow();
 });
+
+const reference = { day: base.from, seconds: 60, kind: "faq", locale: "vi", complexity: 1 };
+const sampleEvidence = {
+  [sample]: reference,
+  [row.samples[1]]: { ...reference, day: base.until, seconds: 91 },
+};
+it("shows the two source durations behind the frozen median", async () => {
+  rpc.mockResolvedValueOnce({ data: { ...report, sampleEvidence } });
+  render(<Work {...scope} ids={[id]} />);
+  fireEvent.click(screen.getByText(/Thời gian tiết kiệm/));
+  fireEvent.click(screen.getByText("Xem số liệu bản tin Telegram"));
+  await screen.findByText("2026-11-01 · 60 giây");
+  expect(screen.getByText("2026-11-30 · 91 giây")).toBeTruthy();
+});
+it.each([
+  {},
+  { ...sampleEvidence, [sample]: { ...reference, seconds: 59 } },
+  { ...sampleEvidence, [sample]: { ...reference, locale: "en" } },
+  { ...sampleEvidence, [sample]: { ...reference, day: "2026-11-31" } },
+  { ...sampleEvidence, [sample]: { ...reference, day: "2026-10-31" } },
+  { ...sampleEvidence, [crypto.randomUUID()]: reference },
+])("rejects mismatched or incomplete source durations %#", evidence => {
+  expect(() => verifyWork({ ...report, sampleEvidence: evidence },
+    { ...scope, ids: [id] }, base.from, base.until)).toThrow();
+});
