@@ -37,6 +37,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000156_assistant_seat_history.sql
 \i supabase/pending-migrations/20270129000157_assistant_entry_checkins.sql
 \i supabase/pending-migrations/20270129000159_assistant_service_accounts.sql
+\i supabase/pending-migrations/20270129000160_assistant_room_nights.sql
 DO $$
 DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
 BEGIN
@@ -168,6 +169,7 @@ BEGIN
    SET LOCAL ROLE authenticated;
    PERFORM set_config('request.jwt.claim.sub',actor::text,true);
    PERFORM public.assistant_verify_usage(a,sid,oid,visit,'USAGE-TEST-'||n);
+   IF n=1 THEN PERFORM public.assistant_verify_room_night(a,sid,oid,'NIGHT-TEST-01'); END IF;
    RESET ROLE;
  END LOOP;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,queued_at,finished_at,message_id)
@@ -268,6 +270,11 @@ BEGIN
     IS DISTINCT FROM ARRAY['closed','refunded','review','seated','waiting'] OR
     has_function_privilege('service_role','public.assistant_claim_before_seat_counts(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'seat evidence %',v#>'{registrations,seatCheck}'; END IF;
+ IF snap.report ? 'roomNightsUsed' OR v::text LIKE '%NIGHT-TEST-%'
+ OR v->'roomNightsUsed' IS DISTINCT FROM (SELECT jsonb_agg(jsonb_build_object(
+   'proof',id,'order',order_id,'slot',slot,'start',starts_at)) FROM public.assistant_room_nights WHERE club_id=a)
+ OR has_function_privilege('service_role','public.assistant_claim_before_nights(uuid,bigint)','EXECUTE')
+ THEN RAISE EXCEPTION 'night sources, grants or privacy'; END IF;
  IF (v->'serviceUsage')-'orders' IS DISTINCT FROM '{"accounts":1,"rooms":1,"rides":2,"roomAccounts":1,"rideAccounts":1,"bothServices":1}'::jsonb
  OR v#>>'{serviceUsage,orders,0,firstOfKind}' IS DISTINCT FROM 'true'
  OR v#>>'{serviceUsage,orders,1,firstOfKind}' IS DISTINCT FROM 'true'
@@ -350,6 +357,7 @@ BEGIN
      SET LOCAL ROLE service_role;
      IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
      payload:=public.assistant_owner_claim(a,117);
+     IF payload->'roomNightsUsed' IS DISTINCT FROM '1'::jsonb THEN RAISE EXCEPTION 'night count'; END IF;
      IF payload->'serviceUsage' IS DISTINCT FROM (v->'serviceUsage')-'orders'
      THEN RAISE EXCEPTION 'per-service totals or source disclosure'; END IF;
      IF payload->'entryCheckins' IS DISTINCT FROM '{"people":2,"visits":3}'::jsonb

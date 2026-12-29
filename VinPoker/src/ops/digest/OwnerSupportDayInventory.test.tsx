@@ -164,3 +164,49 @@ it("requires owner confirmation and matches the actual room receipt", async () =
     });
   } finally { confirm.mockRestore(); }
 });
+
+it.each(["valid", "pending", "wrongClub", "wrongOrder", "lost"])("attests one room night with owner confirmation · %s", async mode => {
+  rpc.mockClear();
+  const start = "2024-01-02T10:00:00Z", order = crypto.randomUUID(), proof = crypto.randomUUID();
+  const row = { club: mode === "wrongClub" ? "b" : "a", slot: slot.id, start, order,
+    after: "2024-01-02T23:00:00Z", ready: mode !== "pending", proof: null, receipt: null };
+  rpc.mockResolvedValueOnce({ data: [{ ...slot, starts_at: start }] }).mockResolvedValueOnce({ data: [row] });
+  const view = render(<Inventory club="a" />);
+  set("Từ ngày (UTC)", "2024-01-01");
+  click("Xem 7 ngày");
+  await screen.findByText("Twin");
+  click("Đối chiếu đêm lưu trú");
+  if (mode === "wrongClub") {
+    await screen.findByText(/Chưa xác minh được đêm/);
+    expect(screen.queryByText("Đơn " + order)).toBeNull();
+    return;
+  }
+  await screen.findByText("Đơn " + order);
+  if (mode === "pending") {
+    expect(screen.getByText(/Có thể xác nhận từ/)).toBeTruthy();
+    expect(screen.queryByLabelText("Mã chứng từ cho đêm này")).toBeNull();
+    return;
+  }
+  const saved = { ...row, receipt: "NIGHT-42", proof };
+  if (mode === "lost") rpc.mockRejectedValueOnce(new Error("connection lost")).mockResolvedValueOnce({ data: [saved] });
+  else rpc.mockResolvedValueOnce({ data: { ...saved, order: mode === "wrongOrder" ? crypto.randomUUID() : order } });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    set("Mã chứng từ cho đêm này", "night-42");
+    click("Xác nhận khách đã lưu trú");
+    expect(rpc.mock.calls.at(-1)?.[0]).toBe("assistant_room_night_orders");
+    click("Xác nhận khách đã lưu trú");
+    if (mode !== "valid") {
+      await screen.findByText(/Chưa xác minh được đêm/);
+      expect(screen.queryByText(/Đã xác minh · NIGHT/)).toBeNull();
+      if (mode === "wrongOrder") return;
+      click("Đối chiếu đêm lưu trú");
+    }
+    await screen.findByText("Mã xác nhận " + proof);
+    expect(rpc.mock.calls.filter(([name]) => name === "assistant_verify_room_night")).toEqual([
+      ["assistant_verify_room_night", { p_club: "a", p_slot: slot.id, p_order: order, p_receipt: "NIGHT-42" }],
+    ]);
+    view.rerender(<Inventory club="b" />);
+    expect(screen.queryByText("Mã xác nhận " + proof)).toBeNull();
+  } finally { confirm.mockRestore(); }
+});

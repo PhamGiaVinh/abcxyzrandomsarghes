@@ -29,4 +29,23 @@ export async function raceUsage(context) {
   assert.deepEqual(b.read(),first.read());
   assert.equal(sql("SELECT count(*) FROM public.assistant_service_usage WHERE receipt IN ('RIDE-05','RIDE-06');").trim(),"1");
   console.log("PASS concurrent owner usage conflict and same-receipt replay");
+  const room = sql("SELECT slots[6] FROM public.assistant_journeys WHERE request_id=990;").trim();
+  const order = sql("SELECT order_id FROM public.assistant_service_usage WHERE receipt='ROOM-01';").trim();
+  sql(`CREATE FUNCTION public.fixture_night(ref text) RETURNS jsonb LANGUAGE plpgsql AS $$
+    BEGIN
+      RETURN public.assistant_verify_room_night('92000000-0000-4000-8000-000000000001','${room}','${order}',ref);
+    EXCEPTION WHEN unique_violation THEN
+      IF SQLERRM<>'night receipt conflict' THEN RAISE; END IF;
+      RETURN '{"conflict":true}';
+    END $$;`);
+  const night = receipt => cmd(receipt).replace("fixture_verify_usage","fixture_night");
+  const [won,lost] = await overlap(night("NIGHT-B"),night("NIGHT-C"));
+  const verified = won.read();
+  assert.equal(verified.receipt,"NIGHT-B");
+  assert.deepEqual(lost.read(),{conflict:true});
+  const [x,y] = await overlap(night("NIGHT-B"),night("NIGHT-B"));
+  assert.deepEqual(x.read(),verified);
+  assert.deepEqual(y.read(),verified);
+  assert.equal(sql(`SELECT count(*) FROM public.assistant_room_nights WHERE order_id='${order}';`).trim(),"2");
+  console.log("PASS two verified room nights, concurrent proof conflict and identical retry");
 }

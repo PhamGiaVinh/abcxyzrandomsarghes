@@ -183,6 +183,7 @@ function Panel({ club }: { club: string }) {
               </p>
               {s.kind === "ride" && s.reserved > 0 && <Arrivals item={s} />}
               {s.reserved > 0 && Date.parse(s.starts_at) <= Date.now() && <Usage item={s} />}
+              {s.kind === "room" && s.reserved > 0 && Date.parse(s.starts_at) <= Date.now() && <RoomNight item={s} />}
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -560,7 +561,7 @@ function Usage({ item }: { item: Slot }) {
   return <fieldset disabled={busy} className="space-y-2 text-sm">
     <button className={action} type="button" onClick={() => request()}>{message && !rows ? "Tải lại danh sách" : "Đối chiếu " + label}</button>
     {message && <p role="alert">{message}</p>}
-    {rows?.length === 0 && <p>Không có đơn đủ điều kiện trong khung giờ này. Phòng nhiều đêm chỉ ghi ở đêm đầu.</p>}
+    {rows?.length === 0 && <p>Không có đơn đủ điều kiện trong khung giờ này. Đơn nhiều đêm chỉ ghi nhận phòng ở đêm đầu. Đối chiếu lưu trú riêng cho từng đêm.</p>}
     {rows?.map((r) => <div key={r.order} className="space-y-2 break-all border-t border-white/10 py-2">
       <p>Đơn {r.order}</p>
       {r.used ? <p>Đã {label} · {display(r.used)} · {r.receipt}</p> :
@@ -572,6 +573,83 @@ function Usage({ item }: { item: Slot }) {
           <label className="block">Mã chứng từ nội bộ<input className={field} required minLength={3} maxLength={80} name="receipt" /></label>
           <p>Không nhập thông tin cá nhân. Xác nhận này không ghi nhận thanh toán.</p>
           <button className={primary} type="submit">Xác nhận khách đã {label}</button>
+        </form>}
+    </div>)}
+  </fieldset>;
+}
+
+const nightRow = z.object({
+  club: z.string(), slot: z.string().uuid(), order: z.string().uuid(),
+  start: z.string().datetime({ offset: true }), after: z.string().datetime({ offset: true }),
+  ready: z.boolean(), proof: z.string().uuid().nullable(),
+  receipt: z.string().regex(/^[A-Z0-9][A-Z0-9._/-]{2,79}$/).nullable(),
+}).refine(r => (r.proof === null) === (r.receipt === null) && Date.parse(r.start) < Date.parse(r.after));
+type NightRow = z.infer<typeof nightRow>;
+
+function RoomNight({ item }: { item: Slot }) {
+  const [rows, setRows] = useState<NightRow[]>();
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const matches = (r: NightRow) => r.club === item.club_id && r.slot === item.id &&
+    Date.parse(r.start) === Date.parse(item.starts_at);
+  async function request(row?: NightRow, form?: FormData) {
+    if (busy) return;
+    const scope = { p_club: item.club_id, p_slot: item.id };
+    const receipt = String(form?.get("nightReceipt") ?? "").trim().toUpperCase();
+    if (row) {
+      if (!row.ready || row.proof || !matches(row) || !/^[A-Z0-9][A-Z0-9._/-]{2,79}$/.test(receipt)) {
+        setNotice("Kiểm tra đêm lưu trú và mã chứng từ.");
+        return;
+      }
+      if (!window.confirm("Xác nhận khách đã ở đêm bắt đầu " + display(row.start) +
+        " cho đơn " + row.order + " theo chứng từ " + receipt + "? Không thể ghi đè.")) return;
+    }
+    setBusy(true);
+    setNotice("");
+    try {
+      const { supabase } = await import("@/integrations/supabase/client");
+      if (!row) {
+        setRows(undefined);
+        const result = await supabase.rpc("assistant_room_night_orders" as never, scope as never);
+        const list = nightRow.array().parse(result.data);
+        if (result.error || !list.every(matches) || new Set(list.map(r => r.order)).size !== list.length) throw Error();
+        setRows(list);
+      } else {
+        const result = await supabase.rpc("assistant_verify_room_night" as never,
+          { ...scope, p_order: row.order, p_receipt: receipt } as never);
+        const saved = nightRow.parse(result.data);
+        if (result.error || !matches(saved) || saved.order !== row.order || !saved.ready ||
+          !saved.proof || saved.receipt !== receipt) throw Error();
+        setRows(prev => prev?.map(r => r.order === row.order ? saved : r));
+        setNotice("Đã ghi nhận một đêm. Nếu báo cáo ngày này đã chốt, hãy tạo bản điều chỉnh để cập nhật.");
+      }
+    } catch {
+      setRows(undefined);
+      setNotice("Chưa xác minh được đêm lưu trú. Tải lại danh sách để đối chiếu trước khi thử lại.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <fieldset disabled={busy} className="min-w-0 space-y-2 text-sm">
+    <button className={action} type="button" onClick={() => request()}>Đối chiếu đêm lưu trú</button>
+    {notice && <p role="status">{notice}</p>}
+    {rows?.length === 0 && <p>Chưa có đơn nhận phòng đủ điều kiện cho đêm này.</p>}
+    {rows?.map(row => <div key={row.order} className="space-y-2 border-t border-white/10 py-2">
+      <p className="break-all">Đơn {row.order}</p>
+      <p>Đêm bắt đầu {display(row.start)}</p>
+      {row.proof ? <div className="break-all">
+        <p>Đã xác minh · {row.receipt}</p>
+        <p>Mã xác nhận {row.proof}</p>
+      </div> : !row.ready ? <p>Có thể xác nhận từ {display(row.after)}.</p> :
+        <form className="space-y-2" onSubmit={e => {
+          e.preventDefault();
+          void request(row, new FormData(e.currentTarget));
+        }}>
+          <label className="block">Mã chứng từ cho đêm này
+            <input className={field} name="nightReceipt" required minLength={3} maxLength={80} />
+          </label>
+          <p>Dùng mã riêng cho từng đêm, không nhập thông tin cá nhân. Thao tác này không thu tiền.</p>
+          <button className={primary} type="submit">Xác nhận khách đã lưu trú</button>
         </form>}
     </div>)}
   </fieldset>;

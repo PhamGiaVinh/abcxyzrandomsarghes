@@ -162,6 +162,7 @@ export function createOwnerRuntime(
         "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
+        "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
         cancellationLine(job.cancellations),
         foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),

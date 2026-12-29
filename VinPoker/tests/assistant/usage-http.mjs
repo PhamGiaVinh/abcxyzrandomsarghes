@@ -74,7 +74,7 @@ export async function usageHttp({ sql, root, owner, other }) {
       viewport: { width: 390, height: 844 },
     });
     page.setDefaultTimeout(5000);
-    let writes = 0, lost = false, rejected = 0;
+    let writes = 0, lost = false, rejected = 0, nightWrites = 0;
     await page.route("**/*", async (route) => {
       const request = route.request(), url = new URL(request.url());
       if (url.origin !== "http://127.0.0.1:56484") return route.abort();
@@ -89,11 +89,17 @@ export async function usageHttp({ sql, root, owner, other }) {
         ![
           "assistant_usage_orders",
           "assistant_verify_usage",
+          "assistant_room_night_orders",
+          "assistant_verify_room_night",
           "assistant_inventory_list",
         ].includes(rpc)
       ) return route.abort();
       const response = await call(rpc, request.postDataJSON());
       const body = await response.text();
+      if (rpc === "assistant_verify_room_night") {
+        nightWrites++;
+        if (response.ok) return route.abort("connectionreset");
+      }
       if (rpc === "assistant_verify_usage") {
         writes++;
         if (!response.ok) rejected++;
@@ -179,6 +185,41 @@ export async function usageHttp({ sql, root, owner, other }) {
         .waitFor();
       assert.equal(await article.locator("form").count(), 0);
     }
+    const [night] = await (await call("assistant_room_night_orders", scope(5))).json();
+    assert.equal(night.ready, true);
+    assert.equal(night.proof, null);
+    const proofArgs = { ...scope(5), p_order: night.order, p_receipt: "TEST-NIGHT-LOST" };
+    assert.equal((await call("assistant_room_night_orders", scope(5), other)).status, 403);
+    assert.equal((await call("assistant_verify_room_night", proofArgs, other)).status, 403);
+    for (const width of [390, 820, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+      const date = new Date(night.start).toISOString();
+      await page.getByLabel("Từ ngày (UTC)").fill(date.slice(0, 10));
+      await page.getByRole("button", { name: "Xem 7 ngày" }).click();
+      const selected = page.locator("article").filter({ hasText: "Phòng · " + date.slice(0, 16).replace("T", " ") + " UTC" });
+      const inspect = selected.getByRole("button", { name: "Đối chiếu đêm lưu trú" });
+      await inspect.click();
+      if (width === 390) {
+        await page.getByLabel("Mã chứng từ cho đêm này").fill("test-night-lost");
+        page.once("dialog", dialog => dialog.accept());
+        await page.getByRole("button", { name: "Xác nhận khách đã lưu trú" }).click();
+        await page.getByText(/Chưa xác minh được đêm lưu trú/).waitFor();
+        assert.equal(await page.getByLabel("Mã chứng từ cho đêm này").count(), 0);
+        await inspect.click();
+      }
+      await page.getByText("Đã xác minh · TEST-NIGHT-LOST").waitFor();
+      const [saved] = await (await call("assistant_room_night_orders", scope(5))).json();
+      assert.equal(saved.order, night.order);
+      assert.equal(saved.slot, slots[5]);
+      assert.ok(saved.proof);
+      await page.getByText("Mã xác nhận " + saved.proof).waitFor();
+      assert.equal(await page.getByLabel("Mã chứng từ cho đêm này").count(), 0);
+    }
+    assert.equal(nightWrites, 1);
+    assert.equal(sql("SELECT count(*) FROM public.assistant_room_nights WHERE receipt='TEST-NIGHT-LOST'").trim(), "1");
+    console.log("PASS owner-only second night, committed response loss, one write, same proof at 390/820/1440");
     assert.equal(writes, 2);
     assert.equal(rejected, 1);
     assert.equal(

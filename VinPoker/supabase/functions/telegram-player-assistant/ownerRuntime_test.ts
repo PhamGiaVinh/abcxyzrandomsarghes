@@ -779,3 +779,12 @@ Deno.test("per-service accounts are distinct and old revisions have no invented 
     if (text.includes("Dùng cả hai") || !text.includes("2 tài khoản")) throw Error("invalid service split");
   }
 });
+
+Deno.test("room bookings cannot stand in for verified nights in a different cohort", async () => {
+  for (const [roomNightsUsed, expected] of [[undefined, "—"], [0, "0"], [3, "3"], [-1, "—"], [0.5, "—"]] as const) {
+    const { runtime, enable, sends } = fixture("ok", { roomNightsUsed });
+    enable();
+    if (await runtime.dispatch() !== "accepted" || !sends[0].includes("1 đơn · 2 đêm · Chuyến xe: 3") ||
+      !sends[0].includes("Đêm lưu trú đã xác minh: " + expected + "\n")) throw Error("night evidence");
+  }
+});

@@ -184,6 +184,34 @@ const activity = z.object({
       unique.has(id)
     ) && (!messages.length || a.contacts.length > 0);
 });
+const nightEvidence = z.array(z.object({
+  proof: ids.element, order: ids.element, slot: ids.element, start: stamp,
+}));
+function RoomNights({ value, start, end }: { value: unknown; start: string; end: string }) {
+  const parsed = nightEvidence.safeParse(value);
+  const missing = <p>Đêm lưu trú · Chưa có dữ liệu đối chiếu</p>;
+  if (!parsed.success) return missing;
+  const nights = parsed.data;
+  if (new Set(nights.map(n => n.proof)).size !== nights.length ||
+      new Set(nights.map(n => n.order + "/" + n.slot)).size !== nights.length ||
+      nights.some(n => !(Date.parse(start) <= Date.parse(n.start) && Date.parse(n.start) < Date.parse(end)))) return missing;
+  if (!nights.length) return <p>Chưa có đêm lưu trú được xác minh.</p>;
+  return <details>
+    <summary className="cursor-pointer py-3">Đêm lưu trú đã xác minh · {nights.length}</summary>
+    <p className="text-sm">Tính theo ngày vận hành của đêm đã đặt. Chủ CLB xác nhận từng đêm sau khi khách nhận phòng.</p>
+    <ul className="max-h-60 overflow-auto text-xs">
+      {nights.map(n => <li key={n.proof} className="border-t border-white/10 py-2">
+        <p>Bắt đầu {new Date(n.start).toISOString().slice(0,16).replace("T", " ")} UTC</p>
+        <dl className="space-y-1">
+          <dt>Mã đơn</dt><dd className="break-all font-mono">{n.order}</dd>
+          <dt>Mã đêm phòng</dt><dd className="break-all font-mono">{n.slot}</dd>
+          <dt>Mã xác nhận</dt><dd className="break-all font-mono">{n.proof}</dd>
+        </dl>
+      </li>)}
+    </ul>
+  </details>;
+}
+
 const usageSchema = z.object({
   rooms: count, rides: count, accounts: count,
   roomAccounts: z.unknown().optional(), rideAccounts: z.unknown().optional(), bothServices: z.unknown().optional(),
@@ -348,6 +376,7 @@ const schema = z.object({
   cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
   foodSales: z.unknown().optional(),
+  roomNightsUsed: z.unknown().optional(),
   serviceUsage: z.unknown().optional(),
   bundles: z.unknown().optional(),
   bookings: bookings.optional(),
@@ -671,6 +700,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
             ? <BookingSummary value={report.bookings} />
             : <p>Chưa có dữ liệu đặt dịch vụ</p>}
           <h3 className="pt-3 font-semibold">Đã sử dụng trong ngày</h3>
+          <RoomNights value={report.roomNightsUsed} start={report.start} end={report.endExclusive} />
           <DailyUsage value={report.serviceUsage} start={report.start} end={report.endExclusive} />
           <h3 className="pt-3 font-semibold">Yêu cầu hủy phòng và xe</h3>
           {report.cancellations

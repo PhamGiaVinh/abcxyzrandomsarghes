@@ -4,6 +4,10 @@ DECLARE fn text; permitted text; role_name text;
 BEGIN
  FOR fn,permitted IN SELECT * FROM (VALUES
    ('assistant_owner_claim(uuid,bigint)','service_role'),
+   ('assistant_room_night_orders(uuid,uuid)','authenticated'),
+   ('assistant_verify_room_night(uuid,uuid,uuid,text)','authenticated'),
+   ('assistant_claim_before_nights(uuid,bigint)','none'),
+   ('assistant_snapshot_room_nights()','none'),
    ('assistant_private_authorize(uuid,bigint,uuid,bigint,text)','service_role'),
    ('assistant_private_stop(uuid,uuid)','authenticated'),
    ('assistant_private_approve_reaction(uuid,uuid)','authenticated'),
@@ -54,6 +58,37 @@ END $$;
 \if :{?vp_disposable_cron}
 \i tests/assistant/cron-arrivals.pg17.sql
 \else
+-- An actual check-in during the current operating day does not establish
+-- an overnight stay. Simulate a clock in a club past 08:00, before 19:00.
+BEGIN;
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; u uuid:='91000000-0000-4000-8000-000000000001';
+ s uuid:=gen_random_uuid(); o uuid:=gen_random_uuid(); start_time timestamptz; zone_name text;
+ link uuid; listed jsonb;
+BEGIN
+ SELECT timezone INTO STRICT zone_name FROM public.club_settings WHERE club_id=a;
+ start_time:=((statement_timestamp() AT TIME ZONE zone_name)::date+time '06:00') AT TIME ZONE zone_name;
+ SELECT id INTO STRICT link FROM public.assistant_links WHERE club_id=a AND actor=u;
+ INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,reserved,price)
+ VALUES(s,a,s,'room','TEST',start_time,1,1,100);
+ INSERT INTO public.assistant_journeys(binding,request_id,slots,quote,expires_at,result)
+ VALUES(link,801,ARRAY[s],'{}',start_time,jsonb_build_object('orders',jsonb_build_array(jsonb_build_object(
+   'id',o,'resource',s,'kind','room','status','CONFIRMED','slots',jsonb_build_array(
+   jsonb_build_object('id',s,'start',extract(epoch FROM start_time)))))));
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub',u::text,true);
+ PERFORM public.assistant_verify_usage(a,s,o,start_time,'CHECKIN');
+ listed:=public.assistant_room_night_orders(a,s);
+ IF listed#>>'{0,ready}' IS DISTINCT FROM 'false'
+ OR (listed#>>'{0,after}')::timestamptz IS DISTINCT FROM start_time+interval '24 hours'
+ THEN RAISE EXCEPTION 'night cutoff'; END IF;
+ BEGIN PERFORM public.assistant_verify_room_night(a,s,o,'EARLY'); RAISE EXCEPTION 'early night';
+ EXCEPTION WHEN no_data_found THEN NULL; END;
+ RESET ROLE;
+ IF EXISTS(SELECT FROM public.assistant_room_nights WHERE order_id=o) THEN RAISE EXCEPTION 'early insert'; END IF;
+END $$;
+ROLLBACK;
+SELECT 'PASS check-in alone cannot attest a night before the next local 06:00';
 -- Execute precisely the stored commands, without pg_cron or external dispatch.
 SELECT command FROM cron.job ORDER BY jobid
 \gexec
@@ -80,6 +115,8 @@ BEGIN
  IF job_data IS NULL OR job_data->>'day' IS DISTINCT FROM due::text OR job_data#>>'{seatCheck,waiting}' IS DISTINCT FROM '0'
  OR snap->'privateFollowup' IS DISTINCT FROM '[]'::jsonb
  OR job_data->'privateFollowup' IS DISTINCT FROM '[]'::jsonb
+ OR snap->'roomNightsUsed' IS DISTINCT FROM '[]'::jsonb
+ OR job_data->'roomNightsUsed' IS DISTINCT FROM '0'::jsonb
  OR job_data->'foodWork' IS DISTINCT FROM '{"open":0,"paidOpen":0}'::jsonb
  OR job_data#>>'{serviceUsage,rooms}' IS DISTINCT FROM '0' OR public.assistant_owner_claim(a,222) IS NOT NULL
  THEN RAISE EXCEPTION 'unexpected delivery %',job_data; END IF;

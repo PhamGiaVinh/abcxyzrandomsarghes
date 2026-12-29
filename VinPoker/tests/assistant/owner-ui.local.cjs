@@ -29,6 +29,10 @@ if(name==="get_tour_revenue_buy_close_v1" && p.p_tournament_id===ids[8]){
 }
 if(name==="assistant_inventory_list")return {data:p.p_from.startsWith("2024-01-01")?[{
  id:slotId,resource:crypto.randomUUID(),club_id:"a",kind:"room",label:"Twin",capacity:1,reserved:1,price:100,revision:1,starts_at:start}]:[]};
+const night={club:"a",slot:slotId,order:visit.order,start,after:"2024-01-02T23:00:00Z",ready:true,proof:null,receipt:null};
+if(name==="assistant_room_night_orders")return {data:[night]};
+if(name==="assistant_verify_room_night" && p.p_order===night.order && p.p_slot===slotId && p.p_club==="a")
+ return {data:{...night,receipt:p.p_receipt,proof:ids[11]}};
 if(name==="assistant_usage_orders")return {data:[{...visit,used:null,receipt:null}]};
 if(name==="assistant_verify_usage")return {data:{...visit,used:p.p_used,receipt:p.p_receipt}};
 if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resource:p.p_resource,club_id:p.p_club,kind:p.p_kind,label:p.p_label,starts_at:new Date(p.p_start).toISOString(),reserved:0,capacity:p.p_capacity,price:p.p_price,revision:1}};
@@ -53,6 +57,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
     [{entry:ids[0],tour:ids[8],at:"2026-12-01T06:00:00+07:00"},{entry:ids[1],tour:ids[8],at:"2026-12-01T07:00:00+07:00"}],
     [{entry:ids[2],tour:ids[9],at:"2026-12-02T05:59:59+07:00"}]]},
   modelCosts:{currency:"USD",unit:"micros",links:{[ids[9]]:{caseId:ids[8],event:"882:5"}},calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
+  roomNightsUsed:[{proof:ids[11],order:ids[10],slot:ids[12],start:"2026-12-01T18:00:00Z"}],
   serviceUsage:{accounts:1,rooms:1,rides:2,roomAccounts:1,rideAccounts:1,bothServices:1,orders:[
     {id:ids[0],journey:ids[1],kind:"room",first:true,firstOfKind:true,used:"2026-12-01T12:00:00Z"},
     {id:ids[2],journey:ids[1],kind:"ride",first:false,firstOfKind:true,used:"2026-12-01T13:00:00Z"},
@@ -243,6 +248,10 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await people.getByText("Dùng cả hai dịch vụ · 1").waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("service accounts overflow");
       await people.screenshot({path:path.join(out,"service-accounts-"+width+".png")});
+      const nights = page.getByText("Đêm lưu trú đã xác minh · 1");
+      await nights.click();
+      await nights.locator("..").getByText("11111111-1111-4111-8111-000000000011").waitFor();
+      await nights.locator("..").screenshot({path:path.join(out,"night-proof-"+width+".png")});
       await page.getByText("Đơn đã sử dụng · 3").click();
       await page.getByText(/Lần đầu trong ngày · Đơn/).waitFor();
       await page.getByText("Đơn đã đối soát · 1").click();
@@ -323,6 +332,13 @@ return {data:{day:"2026-12-01",privateFollowup:[
       page.once("dialog",d=>d.accept());
       await page.getByRole("button",{name:"Xác nhận khách đã nhận phòng"}).click();
       await page.getByText(/Đã nhận phòng · 2024-01-02 10:45 UTC · TEST-123/).waitFor();
+      await page.getByRole("button",{name:"Đối chiếu đêm lưu trú"}).click();
+      await page.getByLabel("Mã chứng từ cho đêm này").fill("night-123");
+      page.once("dialog",d=>d.accept());
+      await page.getByRole("button",{name:"Xác nhận khách đã lưu trú"}).click();
+      await page.getByText("Đã xác minh · NIGHT-123").waitFor();
+      if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("night overflow");
+      await page.getByText("Đã xác minh · NIGHT-123").locator("../..").screenshot({path:path.join(out,"night-"+width+".png")});
       await page.getByRole("button",{name:"Thêm dịch vụ"}).click();
       await page.getByLabel("Tên dịch vụ").fill("Phòng hai giường");
       await page.getByLabel("Bắt đầu (UTC)").fill("2099-01-02T10:00");

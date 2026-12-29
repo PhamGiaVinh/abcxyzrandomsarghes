@@ -934,3 +934,21 @@ it.each(["valid", "noOverlap", "old", "missing", "mismatch", "badFirst", "wrongO
     }
   },
 );
+
+it.each(["valid", "missing", "empty", "late", "duplicate", "reused"])("matches night proof to its operating day · %s", async mode => {
+  render(panel());
+  const first = { proof: crypto.randomUUID(), slot: id, order: crypto.randomUUID(), start: data.start };
+  const second = { ...first, proof: mode === "reused" ? first.proof : crypto.randomUUID(),
+    order: mode === "duplicate" ? first.order : crypto.randomUUID(), start: mode === "late" ? data.endExclusive : data.start };
+  const roomNightsUsed = mode === "missing" ? undefined : mode === "empty" ? [] : [first, second];
+  rpc.mockResolvedValueOnce({ data: { ...data, roomNightsUsed } });
+  load();
+  if (mode === "valid") {
+    fireEvent.click(await screen.findByText("Đêm lưu trú đã xác minh · 2"));
+    expect(screen.getByText(first.proof)).toBeTruthy();
+    expect(screen.getByText(second.order)).toBeTruthy();
+  } else {
+    await screen.findByText(mode === "empty" ? "Chưa có đêm lưu trú được xác minh." : "Đêm lưu trú · Chưa có dữ liệu đối chiếu");
+    expect(screen.queryByText(first.proof)).toBeNull();
+  }
+});

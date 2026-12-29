@@ -151,6 +151,7 @@ if (Deno.args.includes("--bookings")) {
     !digest.includes(
       "Đã sử dụng trong ngày · 1 tài khoản · 1 đơn nhận phòng · 2 đơn lên xe\nTài khoản nhận phòng: 1 · Lên xe: 1 · Dùng cả hai: 1",
     ) ||
+    !digest.includes("Đêm lưu trú đã xác minh: 1") || digest.includes("NIGHT-TEST-") ||
     digest.includes("USAGE-TEST-") ||
     !digest.includes("Tốn thêm ước tính · 24,5 giây · 1 phiếu · 2 mẫu") ||
     !digest.includes("Chi phí AI · Đã đối soát 1/2 lượt · 0,000125 USD · Đang giữ 0,000300 USD") ||
