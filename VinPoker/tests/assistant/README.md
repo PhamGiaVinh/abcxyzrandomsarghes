@@ -2737,3 +2737,20 @@ Evidence under D:/wt/vp-ai-deno-cache/ (local synthetic data).
 - vp-build-seat-7b450365 · Vite build with local Owner and Daily flags passed,
   5958 modules, history label in OwnerDailyDigestView-CD2Nzomx.js. Chunk size warning.
   No authenticated device UAT, delivery to real Telegram, or release validation.
+
+### VP-AI-07 · Main integration · 8dfb5f222
+
+Merged 2c73155af into the draft branch. Kept main's club picker styling
+and removed supportRevision on changing clubs. Scoped Owner typecheck
+and 39 tests across OwnerDailyDigest.date, OwnerDigestLogin and ForgotPassword
+passed. No change to seat history SQL or Telegram implementation in this merge.
+
+Local evidence in D:/wt/vp-ai-deno-cache/. Build vp-build-seat-607514ea
+compiled but signed-out entry failed without Supabase configuration, including
+a 30 second diagnostic retry. With a synthetic publishable key, loopback
+Supabase URL http://127.0.0.1:56484 and local Owner and Daily flags enabled,
+vp-build-seat-9f67647e built 5960 modules in 2m51s with a chunk warning.
+OwnerDailyDigestView-BUgfqraB.js includes the history label.
+digest-entry.local.cjs passed at 390/820/1440, screenshots in vp-entry-Ru9aj1.
+External requests blocked. Checked the login and password recovery round trip
+with club, date and revision intact. No sign-in, recovery email or production use.
