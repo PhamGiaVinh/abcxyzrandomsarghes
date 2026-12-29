@@ -43,12 +43,13 @@ describe('Layout unread availability',()=>{
   render(<MemoryRouter initialEntries={['/']}><Layout/></MemoryRouter>);
   expect(screen.getByTestId('registration-placement')).toHaveTextContent('floating');
  });
- it('keeps the DM registration notice in content, not floating over the composer',()=>{
-  render(<MemoryRouter initialEntries={['/dm/test-peer']}><Layout/></MemoryRouter>);
+ it.each(['/dm/test-peer','/group/test-group','/chat/test-tour','/chat/test-tour/?asReceptionist=test'])('keeps registration notices in content and installation controls off %s',route=>{
+  render(<MemoryRouter initialEntries={[route]}><Layout/></MemoryRouter>);
   const notice=screen.getByTestId('registration-placement');
   expect(notice).toHaveTextContent('inline');
   expect(notice.closest('main')).not.toBeNull();
   expect(notice.closest('nav')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Install test'})).toBeNull();
  });
  beforeEach(()=>{h.user={id:'test-actor'};h.unread={count:42,error:null};});
  it('marks desktop and mobile unread as unverified instead of presenting a retained count as current',async()=>{

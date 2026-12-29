@@ -93,9 +93,8 @@ export const Layout = () => {
     || /^\/clock\/[^/]+\/?$/.test(location.pathname);
   const isFloorFocusRoute = /^\/floor(?:\/|$)/.test(location.pathname);
   const isFinanceFocusRoute = /^\/(?:finance|cashier|accountant|club\/admin\/finance)\/?$/.test(location.pathname);
-  const isDirectChatRoute = /^\/dm\/[^/]+\/?$/.test(location.pathname);
-  const isThreadRoute = isDirectChatRoute || /^\/group\/[^/]+\/?$/.test(location.pathname);
-  const isInlineRegistrationRoute = isDirectChatRoute || /^\/dealer-swing\/?$/.test(location.pathname);
+  const isThreadRoute = /^\/(?:dm|group|chat)\/[^/]+\/?$/.test(location.pathname);
+  const isInlineRegistrationRoute = isThreadRoute || /^\/dealer-swing\/?$/.test(location.pathname);
   const isTournamentDetailRoute = /^\/tournament\/[^/]+\/?$/.test(location.pathname);
 
   if (!showShell) return <Outlet />;
