@@ -1,0 +1,36 @@
+-- Verify each synthetic offer and its exact consent source across the two bot bindings.
+DO $$
+DECLARE n int; a uuid; k text; i int; lang text; inbox jsonb; ticket uuid;
+BEGIN
+ FOR n IN 1..2 LOOP
+   a:=('92000000-0000-4000-8000-00000000000'||n)::uuid;
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+   inbox:=public.assistant_inbox(a);
+   RESET ROLE;
+   FOR i IN 489..500 LOOP
+     k:=(720+n)::text||':'||i;
+     lang:=(ARRAY['vi','vi','vi','vi','vi','vi','en','en','zh-CN','ja','ko','th'])[i-488];
+     IF NOT EXISTS(SELECT FROM public.assistant_replies r WHERE r.event_key=k AND r.club_id=a
+       AND r.chat_id=9000+i AND r.locale=lang AND r.state='accepted' AND r.needs_staff AND r.sources='[]')
+     THEN RAISE EXCEPTION 'T% offer missing in club %',i,n; END IF;
+     IF NOT EXISTS(SELECT FROM public.assistant_replies r WHERE r.event_key=(720+n)::text||':'||(i+1000)
+       AND r.offer_key=k AND r.club_id=a AND r.chat_id=9000+i AND r.locale=lang AND r.state='accepted'
+       AND r.support_outcome=CASE WHEN n=1 THEN 'waiting' ELSE 'declined' END)
+     THEN RAISE EXCEPTION 'T% wrong decision in club %',i,n; END IF;
+     IF n=1 THEN
+       SELECT id INTO STRICT ticket FROM public.assistant_support_cases WHERE club_id=a AND bot_id=721
+         AND chat_id=9000+i AND offer_key=k AND decision_key='721:'||(i+1000) AND state='waiting';
+       IF NOT EXISTS(SELECT FROM jsonb_array_elements(inbox) item WHERE item->>'id'=ticket::text
+           AND item->>'locale'=lang AND item->>'state'='waiting')
+         OR EXISTS(SELECT FROM public.assistant_case_inbound WHERE case_id=ticket)
+       THEN RAISE EXCEPTION 'T% incorrect inbox or attached prior text',i; END IF;
+     END IF;
+   END LOOP;
+ END LOOP;
+ IF (SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722))<>12
+ OR EXISTS(SELECT FROM public.assistant_support_cases c JOIN jsonb_array_elements(inbox) item
+     ON item->>'id'=c.id::text WHERE c.bot_id IN (721,722))
+ THEN RAISE EXCEPTION 'duplicate or declined case, or wrong club inbox'; END IF;
+END $$;
+SELECT 'PASS T489-T500 12 consented handoffs, 12 refusals, exact sources, no earlier messages or foreign cases';

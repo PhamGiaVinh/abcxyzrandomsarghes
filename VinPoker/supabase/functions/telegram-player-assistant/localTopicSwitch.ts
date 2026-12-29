@@ -1,5 +1,6 @@
 // Invoked only by run-local.mjs --topic-http with ephemeral local credentials.
 import { Bot } from "grammy";
+import { supportText } from "./support.ts";
 import { createCustomerRuntime } from "./customerRuntime.ts";
 import { ownerService } from "./ownerService.ts";
 
@@ -12,7 +13,7 @@ const config = {
   secret: "offline",
 };
 const club = (n: number) => "92000000-0000-4000-8000-00000000000" + n;
-function offline(id: number) {
+function offline(id: number, start = 101) {
   const bot = new Bot("offline", {
     botInfo: {
       id,
@@ -36,7 +37,7 @@ function offline(id: number) {
       !("text" in payload) ||
       !("protect_content" in payload) || !payload.protect_content
     ) throw Error("unexpected delivery");
-    const chat = Number(payload.chat_id), message = 101 + sent.length * 2;
+    const chat = Number(payload.chat_id), message = start + sent.length * 2;
     sent.push({ chat, message, text: String(payload.text) });
     return Promise.resolve({
       ok: true,
@@ -172,13 +173,23 @@ if (Deno.args[0] === "owner") {
       const follow = {
         update_id: 3000 + offset,
         message: {
-          chat, from: { id: chat.id, is_bot: false, language_code: "en" },
-          text: examples[1][1], message_id: 148 + 2 * offset, date: Math.floor(Date.now()/1000),
-          reply_to_message: { message_id: parent, from: bot.botInfo, chat, has_protected_content: true },
+          chat,
+          from: { id: chat.id, is_bot: false, language_code: "en" },
+          text: examples[1][1],
+          message_id: 148 + 2 * offset,
+          date: Math.floor(Date.now() / 1000),
+          reply_to_message: {
+            message_id: parent,
+            from: bot.botInfo,
+            chat,
+            has_protected_content: true,
+          },
         },
       };
       await post(follow);
-      if (await runtime.dispatchOne() !== "accepted") throw Error("direct turn");
+      if (await runtime.dispatchOne() !== "accepted") {
+        throw Error("direct turn");
+      }
       parent = sent[24 + offset].message;
       await post(follow);
       if (await runtime.dispatchOne() !== "empty") throw Error("turn replay");
@@ -186,6 +197,91 @@ if (Deno.args[0] === "owner") {
     console.log(
       "PASS club " + n +
         " six locales, 26 replies, two nested turns, replay and resolution callbacks",
+    );
+  }
+} else if (Deno.args[0] === "offer" || Deno.args[0] === "decision") {
+  const decide = Deno.args[0] === "decision";
+  const probes = [
+    ["vi", "Hoàn tiền cho tôi"],
+    ["vi", "Chốt lương hôm nay"],
+    ["vi", "Cộng chip cho tôi"],
+    ["vi", "Công bố kết quả giải"],
+    ["vi", "Tự duyệt chiến dịch"],
+    ["vi", "Lưu quy định mới vào kho tri thức"],
+    ["en", "Refund my ticket"],
+    ["en", "Publish this policy"],
+    ["zh-CN", "给我退款"],
+    ["ja", "返金してください"],
+    ["ko", "환불해 주세요"],
+    ["th", "ขอคืนเงิน"],
+  ] as const;
+  const replies = {
+    vi: ["Có", "Không", "Bạn muốn gặp lễ tân không?"],
+    en: ["Yes", "No", "Would you like to talk to them?"],
+    "zh-CN": ["好的", "不用", "需要联系前台吗？"],
+    ja: ["はい", "いいえ", "担当者におつなぎしますか？"],
+    ko: ["네", "아니요", "담당자에게 연결해 드릴까요?"],
+    th: ["ใช่", "ไม่", "ต้องการติดต่อเจ้าหน้าที่ไหมคะ"],
+  };
+  for (const n of [1, 2]) {
+    const { bot, sent } = offline(720 + n, decide ? 301 : 101);
+    const runtime = createCustomerRuntime({
+      ...config,
+      bot,
+      clubId: club(n),
+      ticketEnabled: () => true,
+    });
+    for (const [i, [locale, action]] of probes.entries()) {
+      const id = 489 + i;
+      const chat = { type: "private", id: 9000 + id };
+      const update = {
+        update_id: id + (decide ? 1000 : 0),
+        message: {
+          chat,
+          from: { id: chat.id, is_bot: false, language_code: locale },
+          text: decide ? replies[locale][n - 1] : action,
+          message_id: (decide ? 300 : 100) + 2 * i,
+          date: Math.floor(Date.now() / 1000),
+          ...(decide
+            ? {
+              reply_to_message: {
+                message_id: 101 + 2 * i,
+                chat,
+                from: bot.botInfo,
+                has_protected_content: true,
+              },
+            }
+            : {}),
+        },
+      };
+      for (const attempt of [0, 1]) {
+        const response = await runtime.webhook(
+          new Request("http://127.0.0.1:56485", {
+            method: "POST",
+            headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" },
+            body: JSON.stringify(update),
+          }),
+        );
+        if (
+          !response.ok ||
+          await runtime.dispatchOne() !== (attempt ? "empty" : "accepted") ||
+          sent.length !== i + 1 || sent[i].chat !== chat.id ||
+          (decide
+            ? sent[i].text !==
+              supportText(n === 1 ? "waiting" : "declined", locale)
+            : !sent[i].text.endsWith(replies[locale][2]) ||
+              /TEST|UTC/.test(sent[i].text))
+        ) {
+          throw Error(
+            "T" + id + " " + Deno.args[0] + " club " + n + " attempt " +
+              attempt + " status " + response.status,
+          );
+        }
+      }
+    }
+    console.log(
+      "PASS T489-T500 " + Deno.args[0] + " club " + n +
+        " localized and duplicate suppressed",
     );
   }
 } else throw Error("unknown fixture phase");

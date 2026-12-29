@@ -161,13 +161,16 @@ export async function httpFixture(
         encoding: "utf8",
       });
     if(topicSwitch){
-      for(const phase of ["customer","owner"]){
+      for(const phase of topicSwitch==="quality" ? ["offer","decision"] : ["customer","owner"]){
         const run = runWebhook(phase);
         if (run.error) throw Error("topic " + phase + " process " + run.error.code);
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
+        if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")
+          throw Error("case opened before consent");
         if(phase==="customer") console.log(sql(String.raw`\i tests/assistant/topic-digest.pg17.sql`));
       }
+      if(topicSwitch==="quality") return;
       if(process.env.VINPOKER_NATIVE_BROWSER==="1"){
         const intake=JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' AND revision=1"));
         if(!/^\d{4}-\d\d-\d\d$/.test(intake.day))throw Error("missing intake day");
