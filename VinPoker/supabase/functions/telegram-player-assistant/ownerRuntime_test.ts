@@ -395,7 +395,7 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   if (
     /[\ud800-\udfff]/u.test(text) || !text.includes("Tồn đầu ngày: " + 2 * n) ||
     !text.includes("đủ điều kiện đo: " + n) || !text.includes("Bot tạo: " + n) || !text.includes("Còn chờ " + n) ||
-    !text.endsWith("club=92000000-0000-4000-8000-000000000001&date=2026-12-01")
+    !text.endsWith("club=92000000-0000-4000-8000-000000000001&date=2026-12-01&supportRevision=1#support-day")
   ) throw Error("digest length " + text.length + " unpaired surrogate " + /[\ud800-\udfff]/u.test(text));
 });
 
@@ -479,12 +479,12 @@ Deno.test("owner can open the matching report and distinguish live deadlines fro
   for (const [waiting, assigned] of [[0, 0], [1, 0], [0, 1]]) {
     const backlog = waiting + assigned;
     const { runtime, sends, buttons, enable } = fixture("ok", {
-      waiting, assigned, opened: backlog, closed: 0,
+      waiting, assigned, opened: backlog, closed: 0, revision: 4,
       queue: { opening: 0, backlog, carried: 0, oldestSeconds: waiting ? 3600 : null },
     });
     enable();
     if (await runtime.dispatch() !== "accepted") throw Error("dispatch");
-    const url = "https://vinpoker.vercel.app/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01";
+    const url = "https://vinpoker.vercel.app/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01&supportRevision=4#support-day";
     const expected = { inline_keyboard: [[{ text: "Mở báo cáo CLB", url }]] };
     if (JSON.stringify(buttons) !== JSON.stringify([expected])) throw Error("report button");
     if (!sends[0].includes(url) ||
@@ -678,5 +678,18 @@ Deno.test("owner shows direct replies by send day without merging overlapping ac
     if (await bad.runtime.dispatch() !== "accepted" ||
         !bad.sends[0].includes("Phản hồi 7 ngày · Chưa xác minh") ||
         bad.sends[0].includes("129/320")) throw Error("invalid followup");
+  }
+});
+
+Deno.test("owner declines a report without an exact day and revision", async () => {
+  for (const patch of [
+    { day: "2026-02-29" }, { day: "0000-01-01" }, { day: ["2026-12-01"] },
+    { revision: null }, { revision: "1" }, { revision: 0 }, { revision: -1 },
+    { revision: 1.5 }, { revision: 2147483648 },
+  ]) {
+    const { runtime, sends, enable } = fixture("ok", patch);
+    enable();
+    const result = await runtime.dispatch().catch(e => e.message);
+    if (result !== "invalid owner job" || sends.length) throw Error("ambiguous digest");
   }
 });

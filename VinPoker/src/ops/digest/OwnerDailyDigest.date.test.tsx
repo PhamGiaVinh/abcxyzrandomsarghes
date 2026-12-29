@@ -335,3 +335,12 @@ it("binds a period link to the requested day and clears the revision on date cha
     expect(screen.queryByText("Xem báo cáo CSKH · Bản 3")).toBeNull();
   } finally { vi.unstubAllEnvs(); }
 });
+
+it.each(["0", "1.5", "2147483648", "2&supportRevision=3", "1&date=2026-08-09"])(
+  "does not substitute a new snapshot for an ambiguous source %s", async revision => {
+    mount("primary","2026-08-09&supportRevision="+revision);
+    await screen.findByText("Liên kết báo cáo CSKH không hợp lệ");
+    expect(state.read).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Xem báo cáo CSKH/)).toBeNull();
+  },
+);

@@ -1,4 +1,4 @@
-import { digestLoginUrl } from "@/lib/digestNavigation";
+import { digestLoginUrl, digestSourceRevision } from "@/lib/digestNavigation";
 import OwnerSupportDay from "@/ops/digest/OwnerSupportDay";
 import { useEffect, useMemo, useState } from "react";
 import { useDigestHistory } from "@/ops/digest/useDigestHistory";
@@ -77,10 +77,8 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
     [clubs, requestedClubId],
   );
   const reportDate = searchParams.get("date");
-  const revision = searchParams.get("supportRevision");
-  const supportRevision = requestedClubId && reportDate && revision &&
-    /^[1-9]\d{0,9}$/.test(revision) && Number(revision)<=2147483647 ? Number(revision) : undefined;
-  const dateValid = reportDate === null || isOwnerDigestReportDate(reportDate);
+  const supportRevision = digestSourceRevision(searchParams);
+  const dateValid = supportRevision !== null && (reportDate === null || isOwnerDigestReportDate(reportDate));
   const readScope = JSON.stringify([selectedClub?.id, reportDate]);
 
   useEffect(() => {
@@ -111,11 +109,19 @@ function AccountDigest({ auth, onRefresh }: { auth: ReturnType<typeof useAuth>; 
     };
   }, [clubsError, clubsLoading, selectedClub, dateValid, readScope, reportDate]);
 
+  useEffect(() => {
+    if (supportRevision && dateValid && selectedClub && !clubsLoading && !refreshing) {
+      document.getElementById("support-day")?.scrollIntoView?.({ block: "start" });
+    }
+  }, [supportRevision,dateValid,selectedClub,clubsLoading,refreshing,reportDate]);
+
   if (loading || (!authorized && !redirectReady)) return null;
   if (!user) {
     return <Navigate to={digestLoginUrl(searchParams)} replace />;
   }
   if (!authorized) return <Navigate to="/" replace />;
+  if (supportRevision === null) return <PageMessage title="Liên kết báo cáo CSKH không hợp lệ"
+    body="Mở lại đường dẫn gốc trong bản tin hoặc danh sách nguồn theo ngày." />;
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-5 sm:px-5 lg:px-8 lg:py-8">

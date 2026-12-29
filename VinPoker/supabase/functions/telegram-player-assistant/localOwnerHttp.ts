@@ -32,7 +32,18 @@ bot.api.config.use((_prev, method, payload) => {
     payload.link_preview_options?.is_disabled !== true)) throw Error("unsafe owner destination");
   if (scheduledSnapshot && (payload.chat_id !== 81 || !("protect_content" in payload) ||
     payload.protect_content !== true)) throw Error("unprotected scheduled report");
-  sent.push(String(payload.text));
+  const text = String(payload.text);
+  if (text.includes("daily-digest?")) {
+    const scope = text.match(/\n(\d{4}-\d{2}-\d{2}) · Bản (\d+)\n/);
+    if (!scope) throw Error("missing scope");
+    const url = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" + club +
+      "&date=" + scope[1] + "&supportRevision=" + scope[2] + "#support-day";
+    if (!text.endsWith(url) || !("reply_markup" in payload) ||
+        JSON.stringify(payload.reply_markup) !== JSON.stringify({
+          inline_keyboard: [[{ text: "Mở báo cáo CLB", url }]],
+        })) throw Error("unmatched digest revision");
+  }
+  sent.push(text);
   if (loseReceipt) throw Error("simulated lost Telegram response");
   return Promise.resolve({
     ok: true,

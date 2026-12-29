@@ -106,7 +106,11 @@ export function createOwnerRuntime(
       if (
         job.club !== club || job.bot !== id ||
         !Number.isSafeInteger(job.chat) || job.chat <= 0 ||
-        typeof job.attempt !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(job.day)
+        typeof job.attempt !== "string" || typeof job.day !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(job.day) || job.day < "0001-01-01" ||
+        !Number.isFinite(Date.parse(job.day)) ||
+        new Date(job.day).toISOString().slice(0, 10) !== job.day ||
+        !Number.isSafeInteger(job.revision) || job.revision < 1 || job.revision > 2147483647
       ) throw Error("invalid owner job");
       const count = (n: unknown) =>
         typeof n === "number" && Number.isSafeInteger(n) && n >= 0
@@ -197,7 +201,8 @@ export function createOwnerRuntime(
         costLine(job.modelCosts),
       ];
       const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
-        encodeURIComponent(club) + "&date=" + job.day;
+        encodeURIComponent(club) + "&date=" + job.day +
+        "&supportRevision=" + job.revision + "#support-day";
       const report = ownerMessage(summary, details, link, followupLines(job.day, job.privateFollowup));
       let message = null;
       if (enabled()) {

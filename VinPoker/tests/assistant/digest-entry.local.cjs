@@ -4,7 +4,7 @@ const path = require("node:path");
 const root = fs.realpathSync(process.env.VP_BUILD);
 const out = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "vp-entry-"));
 const origin = "http://localhost";
-const target = "/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01";
+const target = "/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01&supportRevision=4";
 (async () => {
   console.log(out);
   const browser = await chromium.launch();

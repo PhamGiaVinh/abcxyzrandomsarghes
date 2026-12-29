@@ -41,8 +41,8 @@ describe('forgot password request intent',()=>{
  });
 });
 
-it("preserves report scope on both login links without changing the email destination", async () => {
-  const report = "/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01";
+it.each(["","&supportRevision=4"])("preserves report scope %s on both login links without changing the email destination", async suffix => {
+  const report = "/club/admin/daily-digest?club=92000000-0000-4000-8000-000000000001&date=2026-12-01"+suffix;
   const login = "/auth?next=" + encodeURIComponent(report);
   function Destination() {
     const { pathname, search } = useLocation();

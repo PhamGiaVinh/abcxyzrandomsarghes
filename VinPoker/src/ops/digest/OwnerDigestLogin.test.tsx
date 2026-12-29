@@ -24,11 +24,14 @@ vi.mock("./ownerDailyDigestFixtures", async original => ({
 const fixtures = await vi.importActual<typeof import("./ownerDailyDigestFixtures")>("./ownerDailyDigestFixtures");
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   state.signedIn = false;
   vi.clearAllMocks();
 });
 
-it.each([true, false])("report link after login, requested second club available = %s", async available => {
+it.each([[true, ""],[false, ""],[true, "&supportRevision=4#support-day"],[false, "&supportRevision=4#support-day"]] as const)(
+  "report link after login, requested second club available = %s, source %s", async (available,source) => {
+  vi.stubEnv("VITE_ASSISTANT_OWNER","true");
   const club = fixtures.OWNER_DIGEST_TEST_CLUB_B;
   const date = "2026-12-01";
   state.clubs.mockResolvedValue([
@@ -40,7 +43,7 @@ it.each([true, false])("report link after login, requested second club available
   };
   data.content_payload.business_date = date;
   state.read.mockResolvedValue(data);
-  render(<MemoryRouter initialEntries={["/club/admin/daily-digest?club=" + club + "&date=" + date]}>
+  render(<MemoryRouter initialEntries={["/club/admin/daily-digest?club=" + club + "&date=" + date + source]}>
     <Routes>
       <Route path="/auth" element={<Auth />} />
       <Route path="/club/admin/daily-digest" element={<OwnerDailyDigest />} />
@@ -55,10 +58,12 @@ it.each([true, false])("report link after login, requested second club available
   if (available) {
     const link = await screen.findByRole("link", { name: "Đối chiếu tài chính ngày này" });
     expect(link).toHaveAttribute("href", "/club/admin/finance?club=" + club + "&from=" + date + "&to=" + date);
+    await screen.findByText(source ? "Xem báo cáo CSKH · Bản 4" : "Xem báo cáo CSKH");
     expect(state.read).toHaveBeenCalledTimes(1);
     expect(state.read).toHaveBeenCalledWith({clubId: club, reportDate: date});
   } else {
     await screen.findByText("Bạn không có quyền xem CLB này");
+    expect(screen.queryByText(/Xem báo cáo CSKH/)).toBeNull();
     expect(state.read).not.toHaveBeenCalled();
   }
 });
