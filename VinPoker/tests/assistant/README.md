@@ -3544,3 +3544,14 @@ Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/ with Deno 2.8, PG17, Post
 - --trip-http resume-trip-20261229191656.log vp-ai-00-XfoZtC. After restart, replied to the same private receipt with seat, payment and pickup questions. Verified table 8 seat 6, clarification and airport order IDs. Owner and Cashier reconciliation passed.
 - --food-http resume-food-20261229191722.log vp-ai-00-uqlBsH. After room cancellation and table closure, the delivery reply matched /food with no stale seat and the room answer showed cancellation.
 - Local only. No live Telegram delivery, production changes, real payments or owner UAT.
+
+### VP-AI-04 / 05 · private payment selection · 9f3b187d26c4751728202aedcb0fc7ea28abdf6f
+
+A protected mixed receipt can offer a ticket or food lookup when the corresponding reference exists and its reader is enabled. Tap or reply with the exact localized button label. Each selection reads current server evidence. Ticket callbacks use the prompt date under the existing two-minute ticket policy. A fresh direct /ticket command remains available. Typed choices require Telegram to include the original keyboard. No order cache or new migration. Refund questions do not offer payment buttons. Room and ride payments still require staff verification.
+
+Evidence in D:/wt/vp-ai-deno-cache/vp-followup-150/ with synthetic data, Deno 2.8, PG17, PostgREST14 and intercepted Telegram.
+- payment-choice-20261229192028.log reproduced missing buttons. payment-choice-20261229192335.log exposed the null received amount for waived entries. payment-choice-20261229192355.log passed 30 tests including 24 localized button and typed reads, mismatched evidence, no-charge and refusal of unrelated callbacks. Seven TS files linted, localFood checked offline and Node fixture syntax checked.
+- --trip-http resume-trip-20261229192209.log vp-ai-00-OP5rof. Both ways returned the matched 1100000 VND and updated table 8 seat 6. Two Cashier movements and three inventory units remained unchanged.
+- --food-http resume-food-20261229192259.log vp-ai-00-i5GkCW. Both ways matched /food after room cancellation and table closure. These two runs preceded the separate null waiver fix and final guard cleanup.
+- --service-http resume-service-20261229192443.log vp-ai-00-Z6qrnA. Preserved the synthetic prompt across processes, revoked the linked account with assistant_unlink, then verified refusal of both buttons and both typed selections. No stale confirmation or lost kitchen review.
+- No live payment, real Telegram client, production changes or owner UAT. Verify keyboard delivery on a real Telegram client before rollout.
