@@ -3047,6 +3047,11 @@
     }
   },
   "marketing": {
+    "postsError": "โหลดโพสต์ไม่สำเร็จ",
+    "deliveryError": "ยังตรวจสอบการส่งแต่ละช่องทางไม่ได้ โปรดรีเฟรชก่อนโพสต์อีกครั้ง",
+    "attention": "ต้องตรวจสอบ",
+    "recentPosts": "{{count}} โพสต์ล่าสุด",
+    "noMatchingPosts": "ไม่พบโพสต์ที่ตรงกัน",
     "channelOff": "ยังไม่เปิดใช้",
     "utmSource": "แหล่งที่มา UTM",
     "utmCampaign": "แคมเปญ UTM",

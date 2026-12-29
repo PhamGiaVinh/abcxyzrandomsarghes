@@ -3434,6 +3434,11 @@
     }
   },
   "marketing": {
+    "postsError": "Không tải được bài viết.",
+    "deliveryError": "Chưa kiểm tra được kết quả từng kênh. Hãy làm mới trước khi đăng lại.",
+    "attention": "Cần kiểm tra",
+    "recentPosts": "{{count}} bài gần nhất",
+    "noMatchingPosts": "Không có bài phù hợp.",
     "channelOff": "Chưa bật",
     "utmSource": "Nguồn UTM",
     "utmCampaign": "Chiến dịch UTM",

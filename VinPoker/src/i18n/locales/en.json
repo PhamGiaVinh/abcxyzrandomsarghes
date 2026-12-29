@@ -3434,6 +3434,11 @@
     }
   },
   "marketing": {
+    "postsError": "Could not load posts.",
+    "deliveryError": "Channel delivery is unknown. Refresh before posting again.",
+    "attention": "Needs review",
+    "recentPosts": "Latest posts · {{count}}",
+    "noMatchingPosts": "No matching posts.",
     "channelOff": "Not enabled",
     "utmSource": "UTM source",
     "utmCampaign": "UTM campaign",

@@ -3043,6 +3043,11 @@
     }
   },
   "marketing": {
+    "postsError": "게시물을 불러오지 못했습니다.",
+    "deliveryError": "채널별 전송 결과를 확인할 수 없습니다. 다시 게시하기 전에 새로고침하세요.",
+    "attention": "확인 필요",
+    "recentPosts": "최근 게시물 {{count}}개",
+    "noMatchingPosts": "일치하는 게시물이 없습니다.",
     "channelOff": "비활성",
     "utmSource": "UTM 소스",
     "utmCampaign": "UTM 캠페인",
