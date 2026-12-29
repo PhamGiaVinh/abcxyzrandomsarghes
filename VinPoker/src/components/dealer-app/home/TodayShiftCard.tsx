@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Moon } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import { shiftTimeLabel, shiftHours, isOvernightShift } from "@/lib/dealerApp/selectors";
+import { formatHm, shiftTimeLabel, shiftHours, isOvernightShift } from "@/lib/dealerApp/selectors";
 import { DEALER_GOLD } from "@/lib/dealerApp/constants";
 import { ShiftStatusBadge } from "../ShiftStatusBadge";
 import { ShiftActionButton } from "../ShiftActionButton";
@@ -11,6 +11,10 @@ import type { DealerShiftView } from "@/types/dealerApp";
 export function TodayShiftCard({ shift }: { shift: DealerShiftView }) {
   const { t } = useTranslation();
   const overnight = isOvernightShift(shift);
+  const markers = [
+    [t("dealer.home.clockIn"), shift.checkedInAt],
+    [t("dealer.home.clockOut"), shift.checkedOutAt],
+  ] as const;
   const meta = [
     shift.gameType,
     shift.tableName,
@@ -20,13 +24,13 @@ export function TodayShiftCard({ shift }: { shift: DealerShiftView }) {
 
   return (
     <Card className="border-[#E6B84C]/40 bg-card p-4">
-      <div className="flex items-center justify-between mb-2">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-2">
         <span className="text-[11px] font-bold tracking-wider" style={{ color: DEALER_GOLD }}>
           {t("dealer.home.todayShift", "CA HÔM NAY")}
         </span>
         <ShiftStatusBadge status={shift.status} />
       </div>
-      <div className="flex items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <div className="text-2xl font-display font-black text-foreground">{shiftTimeLabel(shift)}</div>
         <div className="flex items-center gap-1.5 mb-1">
           <span className="text-xs text-muted-foreground">{shiftHours(shift)}h</span>
@@ -45,6 +49,13 @@ export function TodayShiftCard({ shift }: { shift: DealerShiftView }) {
           </span>
         ))}
       </div>
+      <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {markers.map(([label, at]) => at && Number.isFinite(Date.parse(at)) ?
+          <div key={label} className="mt-2 flex items-baseline gap-2">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd><time className="font-semibold tabular-nums" dateTime={at}>{formatHm(at)}</time></dd>
+          </div> : null)}
+      </dl>
       <ShiftActionButton shift={shift} className="mt-3" />
     </Card>
   );
