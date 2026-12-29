@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  bookingSupport: false, // 20270129004833 and owner-approved pilot required
   spectatorLotusTable: import.meta.env.VITE_SPECTATOR_LOTUS_TABLE !== "false",
   /**
    * Owner Daily Digest web report — owner-only, read-only surface in VinPoker Ops.
