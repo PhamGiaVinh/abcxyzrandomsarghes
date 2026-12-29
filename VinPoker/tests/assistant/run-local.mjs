@@ -170,6 +170,16 @@ SET fixture.bot='isolated';
       checkFlight("before");
       sql("\\i " + flight,db);
       checkFlight("after");
+      const finalDay = "supabase/pending-migrations/20270130000003_assistant_final_day.sql";
+      const reader = () => sql("SELECT pg_get_functiondef('public.assistant_registration_status(uuid,uuid,uuid)'::regprocedure)",db);
+      const before = reader();
+      sql("\\i " + finalDay,db);
+      if (reader() === before) throw Error("missing final reader");
+      sql("\\i " + finalDay.replace("/2027", "/ROLLBACK_2027"),db);
+      if (reader() !== before) throw Error("final reader rollback mismatch");
+      sql("\\i " + finalDay,db);
+      console.log("PASS final reader rollback and reapply");
+      console.log(sql(String.raw`\i tests/assistant/final-day.pg17.sql`,db));
     } else {
       const { waiverRace } = await import("./waiver-race.mjs");
       await waiverRace({sql:q=>sql(q,db).trim(),env,password});

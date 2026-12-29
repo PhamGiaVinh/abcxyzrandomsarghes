@@ -436,3 +436,31 @@ Deno.test("ended flights never advertise a seat for the next day", () => {
     }
   }
 });
+
+Deno.test("Final Day seating uses only the separate server proof in all six locales", () => {
+  const flight = { registration: "confirmed", payment: "confirmed", collection: "matched",
+    seat: "flight_ended", tableNumber: 345, seatNumber: 678 };
+  for (const [locale, day] of [
+    ["vi", "Final Day"], ["en", "Final Day"], ["zh-CN", "决赛日"],
+    ["ja", "最終日"], ["ko", "파이널 데이"], ["th", "วันสุดท้าย"],
+  ] as const) {
+    const render = (finalDay: unknown) => ticketText(locale, { ...flight, finalDay });
+    const baseline = render(null);
+    const current = { seat: "current", tableNumber: 23, seatNumber: 7 };
+    const waiting = render({ seat: "waiting" });
+    const assigned = render(current);
+    if (!waiting.includes(day) || /[0-9]/.test(waiting) || waiting === baseline ||
+      !assigned.includes(day) || !assigned.includes("23") || !assigned.endsWith(" 7") ||
+      /345|678/.test(assigned)) throw Error(locale);
+    for (const invalid of [{ ...current, seat: "waiting" }, { ...current, seatNumber: -1 },
+      { ...current, tableNumber: "23" }, { seat: "current" }, { ...current, seat: "review" }]) {
+      if (render(invalid) !== baseline) throw Error("invalid final proof");
+    }
+    for (const change of [{ refund: "paid" }, { payment: "paid_review" },
+      { registration: "cancelled" }, { collection: "partial" }]) {
+      if (ticketText(locale, { ...flight, finalDay: current, ...change }).includes("23")) {
+        throw Error("unverified final proof");
+      }
+    }
+  }
+});

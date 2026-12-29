@@ -211,6 +211,15 @@ const refundUnknown: Record<Locale,string> = {
   th: "ยังยืนยันสถานะการคืนเงินไม่ได้ โปรดสอบถามแคชเชียร์",
 };
 
+const finalDayLabels: Record<Locale, [string, string]> = {
+  vi: ["Đã vào Final Day. Đang chờ xếp ghế.", "Final Day"],
+  en: ["Qualified for Final Day. Awaiting a seat assignment.", "Final Day"],
+  "zh-CN": ["已晋级决赛日，正在等待分配座位。", "决赛日"],
+  ja: ["最終日への進出が確定しました。座席の割り当てをお待ちください。", "最終日"],
+  ko: ["파이널 데이 진출이 확정되었습니다. 좌석 배정을 기다려 주세요.", "파이널 데이"],
+  th: ["ผ่านเข้ารอบวันสุดท้ายแล้ว กำลังรอจัดที่นั่ง", "วันสุดท้าย"],
+};
+
 const flightEnded: Record<Locale, string> = {
   vi: "Lượt đấu này đã kết thúc. Vé này không xác nhận ghế cho ngày tiếp theo. Vui lòng hỏi nhân viên về lịch và chỗ ngồi.",
   en: "This flight has ended. This ticket does not confirm a seat for the next day. Please ask staff about the schedule and seating.",
@@ -243,11 +252,20 @@ export function ticketText(locale: Locale, value: unknown, refundOnly = false) {
   if (
     r.refund != null || r.seat === "review" && r.registration !== "confirmed"
   ) return c[10];
+  const positive = (n: unknown) =>
+    typeof n === "number" && Number.isSafeInteger(n) && n > 0;
   if (r.seat === "flight_ended") {
-    return r.registration === "confirmed" && r.payment === "confirmed" &&
-        (r.collection === "matched" || r.collection === "no_charge")
-      ? flightEnded[locale]
-      : c[10];
+    if (r.registration !== "confirmed" || r.payment !== "confirmed" ||
+      (r.collection !== "matched" && r.collection !== "no_charge")) return c[10];
+    const final = r.finalDay as Record<string, unknown> | undefined;
+    const [waiting, day] = finalDayLabels[locale];
+    if (final?.seat === "waiting" && final.tableNumber == null && final.seatNumber == null) {
+      return waiting;
+    }
+    if (final?.seat === "current" && positive(final.tableNumber) && positive(final.seatNumber)) {
+      return day + " · " + c[8] + " " + final.tableNumber + " · " + c[9] + " " + final.seatNumber;
+    }
+    return flightEnded[locale];
   }
   if (r.registration === "pending") {
     if (r.collection === "review" || r.collection === "no_charge") return c[10];
@@ -280,8 +298,6 @@ export function ticketText(locale: Locale, value: unknown, refundOnly = false) {
     (r.collection != null && r.collection !== "matched" &&
       r.collection !== "no_charge");
   if (r.payment !== "confirmed" && r.payment !== "paid_review") return c[10];
-  const positive = (n: unknown) =>
-    typeof n === "number" && Number.isSafeInteger(n) && n > 0;
   return c[6] + "\n" + (review ? c[10] + "\n" : "") +
     (r.seat === "current" && positive(r.tableNumber) && positive(r.seatNumber)
       ? c[8] + " " + r.tableNumber + " · " + c[9] + " " + r.seatNumber
