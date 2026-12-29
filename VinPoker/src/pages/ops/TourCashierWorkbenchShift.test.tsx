@@ -769,6 +769,21 @@ describe("closed Cashier shift correction", () => {
     }finally{cleanup();vi.useRealTimers();}
   });
 
+  it('shows the same seating reason in the queue and detail without inviting another payment',async()=>{
+    prepareCash(async()=>({data:null,error:null}));
+    const fallback=mock.rpc.getMockImplementation()!;
+    const row={id:cashRegistration,tournament_id:cashTour,status:'pending',player_name:'Stack TEST',reference_code:'STACK-TEST',total_pay:100000,received:100000,bucket:'needs_review',legacy_detail_missing:false,receipt_code:null,table_number:null,seat_number:null,cashier_seating_error:'starting_stack_missing'};
+    mock.rpc.mockImplementation((name,args)=>name==='cashier_tour_worklist_v1'?Promise.resolve({data:{ok:true,enabled:true,updated_at:'2026-10-20T00:00:00Z',counts:{counter:0,completed:0,waiting_seat:0,needs_review:1,total:1},rows:[row]},error:null}):fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Cần xử lý · 1'}));
+    fireEvent.click(await screen.findByRole('button',{name:/Stack TEST Còn/}));
+    await screen.findByRole('dialog',{name:/Stack TEST/});
+    expect(screen.getAllByText(/chưa cấu hình stack khởi điểm/)).toHaveLength(2);
+    expect(screen.queryByText(/starting_stack_missing/)).toBeNull();
+    expect(screen.getByText(/Không thu lại tiền/)).toBeTruthy();
+    expect(screen.queryByRole('button',{name:'Ghi nhận tiền mặt'})).toBeNull();
+  });
+
   it.each(['hang','reject'] as const)('bounds refund status reads without overlapping or accepting a late result: %s',async(mode)=>{
     prepareCash(async()=>({data:null,error:null}));const fallback=mock.rpc.getMockImplementation()!;
     mock.rpc.mockImplementation((name,args)=>name==='cashier_tour_worklist_v1'?Promise.resolve({data:{ok:true,enabled:true,updated_at:'2026-10-20T00:00:00Z',counts:{counter:0,completed:1,waiting_seat:0,needs_review:0,total:1},rows:[{id:cashRegistration,tournament_id:cashTour,status:'confirmed',player_name:'Refund read TEST',reference_code:'REFUND-READ-TEST',total_pay:100000,received:100000,bucket:'completed',legacy_detail_missing:false,receipt_code:null,table_number:null,seat_number:null}]},error:null}):fallback(name,args));
