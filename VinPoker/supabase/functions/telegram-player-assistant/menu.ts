@@ -26,6 +26,30 @@ const labels = {
   th: ["โต๊ะ", "ที่นั่ง", "ไม่มีเมนู กรุณาตรวจสอบการลงทะเบียนและที่นั่งกับเจ้าหน้าที่"],
   "zh-CN": ["桌号", "座位", "暂时无法查看菜单，请向员工核实报名和座位。"],
 };
+export async function readFoodStatus(
+  request: (path: string, init: RequestInit) => Promise<Response>,
+  club: string, botId: number, chat: number, id: string, code: keyof typeof food,
+) {
+  let text = food[code][2];
+  if (uuid.test(id)) {
+    try {
+      const r = await request("/rest/v1/rpc/assistant_fnb_status", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_club: club,
+          p_chat: chat,
+          p_bot: botId,
+          p_quote: id,
+        }),
+      });
+      if (r.ok) text = foodStatus(await r.json(), code);
+    } catch { /* keep the uncertainty message */ }
+  }
+  return text;
+}
+
 export function bindMenu(
   bot: Bot,
   club: string,
@@ -43,23 +67,7 @@ export function bindMenu(
       !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0
     ) return;
     const code = language(m.from.language_code || "vi");
-    let text = food[code][2];
-    if (uuid.test(id) && !extra.length) {
-      try {
-        const r = await request("/rest/v1/rpc/assistant_fnb_status", {
-          method: "POST",
-          cache: "no-store",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            p_club: club,
-            p_chat: m.chat.id,
-            p_bot: bot.botInfo.id,
-            p_quote: id,
-          }),
-        });
-        if (r.ok) text = foodStatus(await r.json(), code);
-      } catch { /* keep the uncertainty message */ }
-    }
+    const text = await readFoodStatus(request, club, bot.botInfo.id, m.chat.id, extra.length ? "" : id, code);
     if (enabled()) await ctx.reply(text, { protect_content: true, disable_notification: true });
   });
   bot.on("message:text", async (ctx, next) => {

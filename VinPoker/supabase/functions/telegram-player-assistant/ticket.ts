@@ -113,13 +113,56 @@ export function ambiguousPayment(text: string, question: string) {
 }
 
 export const paymentScope: Record<Locale, string> = {
-  vi: "Bạn muốn kiểm tra khoản nào? Gửi lệnh kèm mã trong biên nhận. /ticket cho vé, /food cho món, /journey cho phòng hoặc xe. Hỏi nhân viên để xác minh tiền phòng và xe.",
-  en: "Which payment? Send the command with its receipt code. /ticket for entry, /food for food, /journey for bookings. Ask staff to verify room and ride payments.",
-  "zh-CN": "要查哪笔付款？请发送收据上的命令和编号。报名用 /ticket，餐饮用 /food，预订用 /journey。房费和车费请向工作人员核实。",
-  ja: "どのお支払いですか？控えの番号と一緒に、参加費は /ticket、飲食は /food、予約は /journey を送信してください。宿泊費と送迎費はスタッフにご確認ください。",
-  ko: "어떤 결제인가요? 영수증 번호와 함께 참가비는 /ticket, 음식은 /food, 예약은 /journey 를 보내세요. 객실과 차량 결제는 직원에게 확인해 주세요.",
-  th: "ต้องการตรวจสอบยอดใด ส่งคำสั่งพร้อมรหัสในใบรับรายการ ใช้ /ticket สำหรับค่าสมัคร /food สำหรับอาหาร /journey สำหรับการจอง โปรดสอบถามพนักงานเรื่องการชำระค่าห้องและรถ",
+  vi: "Bạn muốn kiểm tra khoản nào? Chọn nút nếu có hoặc gửi lệnh kèm mã trong biên nhận. /ticket cho vé, /food cho món, /journey cho phòng hoặc xe. Hỏi nhân viên để xác minh tiền phòng và xe.",
+  en: "Which payment? Choose an available button or send the command with its receipt code. /ticket for entry, /food for food, /journey for bookings. Ask staff to verify room and ride payments.",
+  "zh-CN": "要查哪笔付款？可点击下方按钮或发送收据上的命令和编号。报名用 /ticket，餐饮用 /food，预订用 /journey。房费和车费请向工作人员核实。",
+  ja: "どのお支払いですか？ボタンがあれば選択するか、控えの番号と一緒に、参加費は /ticket、飲食は /food、予約は /journey を送信してください。宿泊費と送迎費はスタッフにご確認ください。",
+  ko: "어떤 결제인가요? 버튼이 있으면 선택하거나 영수증 번호와 함께 참가비는 /ticket, 음식은 /food, 예약은 /journey 를 보내세요. 객실과 차량 결제는 직원에게 확인해 주세요.",
+  th: "ต้องการตรวจสอบยอดใด เลือกปุ่มที่มีหรือส่งคำสั่งพร้อมรหัสในใบรับรายการ ใช้ /ticket สำหรับค่าสมัคร /food สำหรับอาหาร /journey สำหรับการจอง โปรดสอบถามพนักงานเรื่องการชำระค่าห้องและรถ",
 };
+
+const paymentLabels: Record<Locale, [string, string]> = {
+  vi: ["Tiền vé", "Tiền món"], en: ["Entry fee", "Food"],
+  "zh-CN": ["报名费", "餐费"], ja: ["参加費", "飲食代"],
+  ko: ["참가비", "음식값"], th: ["ค่าสมัคร", "ค่าอาหาร"],
+};
+
+export function paymentButtons(source: string, locale: Locale, tickets: boolean, meals: boolean) {
+  const [entry, food] = paymentLabels[locale];
+  const buttons = [];
+  const ref = tickets && receiptReference(source);
+  if (ref) buttons.push({ text: entry, callback_data: "vp_bill:ticket:" + ref });
+  const lines = source.split("\n").filter(line => line.startsWith("/food "));
+  if (meals && lines.length === 1 && /^\/food [a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(lines[0])) {
+    buttons.push({ text: food, callback_data: "vp_bill:food:" + lines[0].slice(6) });
+  }
+  return buttons.length ? { inline_keyboard: [buttons] } : undefined;
+}
+
+// Telegram may omit a keyboard on older replies. Never guess the last order.
+export function paymentChoice(ctx: Context) {
+  const q = ctx.callbackQuery, m = q?.message ?? ctx.message?.reply_to_message;
+  const source = q ? m?.text : protectedReceipt(ctx);
+  if (!source || !m || !m.reply_markup || !Object.values(paymentScope).includes(source)) return;
+  if (q && (m.chat.type !== "private" || m.chat.id !== q.from.id || q.from.is_bot !== false ||
+    !Number.isSafeInteger(m.chat.id) || m.chat.id <= 0 || !Number.isSafeInteger(m.message_id) ||
+    m.message_id <= 0 || m.from?.id !== ctx.me.id || !m.from.is_bot ||
+    m.has_protected_content !== true || m.forward_origin)) return;
+  const locale = (Object.keys(paymentScope) as Locale[]).find(key => paymentScope[key] === source);
+  if (!locale) return;
+  const rows = m.reply_markup.inline_keyboard.flat();
+  const choices = rows.filter(b => "callback_data" in b && (q ? b.callback_data === q.data :
+    b.text.toLowerCase() === ctx.message?.text?.trim().toLowerCase()));
+  if (choices.length !== 1 || !("callback_data" in choices[0])) return;
+  const button = choices[0];
+  const match = /^vp_bill:(ticket|food):([^:]+)$/.exec(button.callback_data);
+  if (!match) return;
+  const [, kind, id] = match;
+  const expected = paymentButtons("/" + kind + " " + id, locale, true, true)?.inline_keyboard[0][0];
+  if (!expected || expected.text !== button.text || expected.callback_data !== button.callback_data ||
+    rows.filter(b => "callback_data" in b && b.callback_data.startsWith("vp_bill:" + kind + ":")).length !== 1) return;
+  return { kind, id, sent: q ? m.date : ctx.message?.date, chat: m.chat.id };
+}
 
 // A receipt can repeat the same reference in its heading and command.
 // Never infer a ticket from a free-form mention or an ambiguous receipt.
@@ -255,6 +298,23 @@ function receiptAmount(value: unknown) {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value)
     ? BigInt(value).toLocaleString("en-US") + " VND"
     : null;
+}
+export function ticketPayment(locale: Locale, value: unknown) {
+  const status = ticketText(locale, value);
+  if (!value || typeof value !== "object") return status;
+  const r = value as Record<string, unknown>;
+  if (r.registration !== "confirmed" || r.payment !== "confirmed" || r.refund != null) return status;
+  const amount = receiptAmount(r.received);
+  if (r.collection === "matched" && amount && r.remaining == null) {
+    return receiptLabels[locale][0] + " " + amount + "\n" + status;
+  }
+  if (r.collection === "no_charge" && (r.received === null || r.received === "0") && r.remaining == null) {
+    return {
+      vi: "Không thu phí.", en: "No charge.", "zh-CN": "无需付款。",
+      ja: "お支払いは不要です。", ko: "결제할 금액이 없습니다.", th: "ไม่มีค่าใช้จ่าย",
+    }[locale] + "\n" + status;
+  }
+  return copy[locale][10];
 }
 const refundUnknown: Record<Locale,string> = {
   vi: "Chưa xác minh được trạng thái hoàn tiền. Vui lòng hỏi thu ngân.",

@@ -1,4 +1,28 @@
-import { containsTicketMaterial } from "./ticket.ts";
+import { containsTicketMaterial, paymentButtons, ticketPayment } from "./ticket.ts";
+
+Deno.test("ticket payment only states amounts and waivers with explicit collection evidence", () => {
+  const confirmed = { registration: "confirmed", payment: "confirmed", collection: "matched",
+    received: "1100000", remaining: null, seat: "current", seatNumber: 6, tableNumber: 8 };
+  for (const received of [null, "0"]) {
+    const result = ticketPayment("vi", { ...confirmed, received, collection: "no_charge" });
+    if (!result.startsWith("Không thu phí.") || !result.includes("Ghế 6")) throw Error("waiver");
+  }
+  for (const patch of [{ collection: "no_charge" }, { collection: "review" }, { received: "0" },
+    { received: null }, { remaining: "10" }, { received: "-10" }, { collection: undefined }]) {
+    const result = ticketPayment("vi", { ...confirmed, ...patch });
+    if (!result.includes("thu ngân") || /Đã nhận|Không thu phí/.test(result)) throw Error("collection mismatch");
+  }
+  const result = ticketPayment("vi", { ...confirmed, refund: "paid", collection: "refunded", payment: "refunded" });
+  if (result !== "Đã hoàn tiền.") throw Error("stale paid amount");
+});
+
+Deno.test("payment buttons exclude unavailable and conflicting receipt identifiers", () => {
+  const receipt = "/ticket VINREG12345678\n/food " + crypto.randomUUID();
+  if (paymentButtons(receipt, "vi", false, false) ||
+    paymentButtons(receipt + "\n/ticket REENTRY-12345678\n/food " + crypto.randomUUID(), "vi", true, true) ||
+    paymentButtons(receipt, "vi", true, false)?.inline_keyboard[0].length !== 1 ||
+    paymentButtons(receipt, "vi", false, true)?.inline_keyboard[0].length !== 1) throw Error("payment scope");
+});
 
 const personalSeats = [
   "Cho mình hỏi mình ngồi ghế số mấy ạ?", "Which seat am I in?",

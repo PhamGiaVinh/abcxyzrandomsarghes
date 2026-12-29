@@ -90,6 +90,9 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     if (p.p_chat !== 81 || p.p_bot !== 12 || p.p_club !== "a") {
       throw Error("scope");
     }
+    if (path.endsWith("assistant_ticket") && p.p_reference === paid.reference && p.p_sent === date) {
+      return Promise.resolve(Response.json(paid.ticket));
+    }
     if (path.endsWith("bundle_select") && p.p_kind === "reentry+food") {
       selections.push(p.p_sent);
       return Promise.resolve(
@@ -457,6 +460,36 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       (await ask("When is my pickup?", source)).includes(room.id)) throw Error("untrusted receipt");
   }
   if (privateReads !== beforeQuestions + 12) throw Error("unexpected private lookup");
+  const startReads = privateReads;
+  for (const [locale, question, entry, dish] of [
+    ["vi", "Đã thanh toán chưa?", "Tiền vé", "Tiền món"],
+    ["en", "Have I paid?", "Entry fee", "Food"],
+    ["zh-CN", "我付款了吗？", "报名费", "餐费"],
+    ["ja", "支払いは完了していますか？", "参加費", "飲食代"],
+    ["ko", "결제가 완료됐나요?", "참가비", "음식값"],
+    ["th", "ชำระเงินแล้วหรือยัง", "ค่าสมัคร", "ค่าอาหาร"],
+  ]) {
+    markup = { inline_keyboard: [] };
+    const prompt = { ...parent, text: await ask(question, parent, locale), reply_markup: markup };
+    const buttons = markup.inline_keyboard.flat() as { text: string; callback_data: string }[];
+    if (buttons.length !== 2 || buttons[0].text !== entry || buttons[1].text !== dish) throw Error("payment buttons " + locale);
+    for (const [i, b] of buttons.entries()) {
+      const callback = { id: "pay", from, data: b.callback_data, message: prompt };
+      text = "";
+      await send({ callback_query: callback });
+      if (i === 0 ? !text.includes("Không cần thanh toán thêm") : !text.includes(food.order)) throw Error("payment choice " + locale);
+      const answer = await ask(b.text, prompt);
+      if (i === 0 ? !answer.includes("Không cần thanh toán thêm") : !answer.includes(food.order)) throw Error("typed choice " + locale);
+      const reads = privateReads;
+      for (const patch of [{ from: { ...from, id: 82 } }, { data: b.callback_data + "X" },
+        { message: { ...prompt, has_protected_content: false } }, { message: { ...prompt, reply_markup: undefined } },
+        { message: { ...prompt, forward_origin: { type: "user" } } }]) {
+        await send({ callback_query: { ...callback, ...patch } });
+      }
+      if (privateReads !== reads) throw Error("untrusted payment choice");
+    }
+  }
+  if (privateReads !== startReads + 24 || Number(writes) !== 1) throw Error("payment read count");
   for (const patch of [{ order: crypto.randomUUID() }, { total: 50000 }, { status: "quoted" }]) {
     liveFood = { status: "paid", order: food.order, total: food.total, ...patch };
     await send({ message: { ...message, text: "/bundle " + id } });

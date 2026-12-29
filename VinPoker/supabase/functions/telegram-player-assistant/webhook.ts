@@ -1,8 +1,8 @@
-import { ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
+import { ticketPayment, paymentButtons, paymentChoice, ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
-import type { Bot } from "grammy";
+import type { Bot, Context } from "grammy";
 import {
   answerPublic,
   type Article,
@@ -36,6 +36,8 @@ type Config = {
   ) => Promise<void>;
   feedbackEnabled?: () => boolean;
   feedback?: (chat: number, message: number, vote: string) => Promise<boolean>;
+  menuEnabled?: () => boolean;
+  mealReceipt?: (chat: number, quote: string, locale: Locale) => Promise<string>;
   ticketEnabled?: () => boolean;
   pairEnabled?: () => boolean;
   ticket?: (chat: number, reference: string, sent: number) => Promise<unknown>;
@@ -73,8 +75,33 @@ export function createCustomerWebhook(config: Config) {
   if (!secret.trim() || !clubId.trim() || !bot.isInited()) {
     throw Error("customer bot not configured");
   }
+  async function answerPayment(ctx: Context) {
+    const choice = paymentChoice(ctx);
+    if (!choice) return false;
+    const { chat, kind, id, sent } = choice;
+    const enabled = kind === "ticket" ? config.ticketEnabled : config.menuEnabled;
+    if (enabled?.() !== true || typeof sent !== "number" || !Number.isSafeInteger(sent)) return true;
+    const locale = language(ctx.from?.language_code || "vi");
+    let answer: string;
+    if (kind === "ticket" && config.ticket) {
+      try {
+        answer = ticketPayment(locale, await config.ticket(chat, id, sent));
+      } catch {
+        answer = ticketUnavailable[locale];
+      }
+    } else if (kind === "food" && config.mealReceipt) {
+      answer = await config.mealReceipt(chat, id, locale);
+    } else return true;
+    if (enabled()) await ctx.reply(answer, { protect_content: true, disable_notification: true });
+    return true;
+  }
   bot.on("callback_query:data", async (ctx) => {
     const q = ctx.callbackQuery, m = q.message;
+    if (q.data.startsWith("vp_bill:")) {
+      try { await ctx.answerCallbackQuery(); } catch { /* Acknowledgement may expire. */ }
+      await answerPayment(ctx);
+      return;
+    }
     if (q.data.startsWith("vp_like:")) {
       if (
         config.campaignTrackingEnabled?.() !== true || !config.campaignReaction ||
@@ -165,11 +192,17 @@ export function createCustomerWebhook(config: Config) {
       });
       return;
     }
+    if (await answerPayment(ctx)) return;
     const parent = ctx.message.reply_to_message;
-    const followUp = isTicketQuestion(command) && config.ticketEnabled?.() === true;
-    const source = followUp ? protectedReceipt(ctx) : undefined;
+    const statusQuestion = isTicketQuestion(command);
+    const followUp = statusQuestion && config.ticketEnabled?.() === true;
+    const source = followUp || (statusQuestion && config.menuEnabled?.())
+      ? protectedReceipt(ctx) : undefined;
     if (source && ambiguousPayment(source, command)) {
-      await ctx.reply(paymentScope[language(from.language_code || "vi")], {
+      const locale = language(from.language_code || "vi");
+      await ctx.reply(paymentScope[locale], {
+        reply_markup: isRefundQuestion(command) ? undefined : paymentButtons(source, locale,
+          config.ticketEnabled?.() === true, config.menuEnabled?.() === true),
         protect_content: true, disable_notification: true,
       });
       return;

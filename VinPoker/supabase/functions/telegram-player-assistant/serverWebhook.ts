@@ -3,7 +3,7 @@ import { bindServiceCancellation } from "./serviceCancellation.ts";
 import { bindArrival } from "./arrival.ts";
 import { bindJourneyHelp } from "./journeyHelp.ts";
 import { bindBundle } from "./bundle.ts";
-import { bindMenu } from "./menu.ts";
+import { bindMenu, readFoodStatus } from "./menu.ts";
 import { bindBooking } from "./booking.ts";
 import { bindRegistration } from "./registration.ts";
 import { createReplyWorker } from "./replyWorker.ts";
@@ -28,6 +28,7 @@ export function createServerWebhook(
       | "feedback"
       | "campaignReaction"
       | "ticket"
+      | "mealReceipt"
     >
     & {
       localTariff?: LocalTariff;
@@ -35,7 +36,6 @@ export function createServerWebhook(
       registrationEnabled?: () => boolean;
       reentryEnabled?: () => boolean;
       foodOrdersEnabled?: () => boolean;
-      menuEnabled?: () => boolean;
       bundleEnabled?: () => boolean;
       journeyEnabled?: () => boolean;
     },
@@ -111,6 +111,8 @@ export function createServerWebhook(
     readSchedule: tournamentReader((path) =>
       request(path, { method: "GET", cache: "no-store" })
     ),
+    mealReceipt: (chat, quote, locale) =>
+      readFoodStatus(request, config.clubId, config.bot.botInfo.id, chat, quote, locale),
     async ticket(chat, reference, sent) {
       const r = await request("/rest/v1/rpc/assistant_ticket", {
         signal: AbortSignal.timeout(5000),

@@ -72,6 +72,44 @@ const message = {
   message_id: 9,
   text: "/menu " + Deno.args[0],
 };
+async function selectPayment(seq: number, kind: string, expected: string) {
+  const buttons = rows.flat();
+  if (buttons.length !== 1 || !buttons[0].callback_data.startsWith("vp_bill:" + kind + ":")) throw Error("wrong choices");
+  const prompt = { ...message, from: bot.botInfo, message_id: seq, text, has_protected_content: true,
+    reply_markup: { inline_keyboard: rows } };
+  text = "";
+  await send(seq + 1, { callback_query: { id: String(seq), data: buttons[0].callback_data, from, message: prompt } });
+  if (text !== expected) throw Error("wrong payment button " + kind);
+  text = "";
+  await send(seq + 2, { message: { ...message, message_id: seq + 2,
+    text: kind === "food" ? "tiền món" : "tiền vé", reply_to_message: prompt } });
+  if (text !== expected) throw Error("wrong typed payment " + kind);
+}
+if (Deno.args[0] === "--bill-before-unlink") {
+  const receipt = { chat, message_id: 801, from: bot.botInfo, has_protected_content: true,
+    text: "/ticket " + Deno.args[1] + "\n/food " + Deno.args[2] };
+  await send(920, { message: { ...message, message_id: 920, text: "Đã thanh toán chưa?", reply_to_message: receipt } });
+  if (rows.flat().length !== 2 || !text.includes("khoản nào")) throw Error("missing payment prompt");
+  console.log(JSON.stringify({ ...message, from: bot.botInfo, message_id: 921, text,
+    has_protected_content: true, reply_markup: { inline_keyboard: rows } }));
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--bill-after-unlink") {
+  const prompt = JSON.parse(Deno.args[1]);
+  let seq = 922;
+  for (const button of prompt.reply_markup.inline_keyboard.flat()) {
+    const ticket = button.callback_data.startsWith("vp_bill:ticket:");
+    for (const typed of [false, true]) {
+      text = "";
+      await send(++seq, typed
+        ? { message: { ...message, message_id: seq, text: button.text, reply_to_message: prompt } }
+        : { callback_query: { id: String(seq), from, data: button.callback_data, message: prompt } });
+      if (text !== (ticket ? "Không xác minh được vé. Kiểm tra liên kết tài khoản và mã đăng ký."
+        : "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.")) throw Error("lookup after unlink");
+    }
+  }
+  Deno.exit(0);
+}
 if (tripMode) {
   let seq = 800;
   const say = (command: string) => send(++seq, {
@@ -173,8 +211,9 @@ if (tripMode) {
         message: { ...message, message_id: 1107, text: "Đã thanh toán chưa?", reply_to_message: receipt },
       });
       if (!text.includes("khoản nào") || text.includes("Ghế 6")) throw Error("unscoped payment");
-      await send(1108, {
-        message: { ...message, message_id: 1108, text: "Xe đón lúc mấy giờ?", reply_to_message: receipt },
+      await selectPayment(1108, "ticket", "Đã nhận 1,100,000 VND\nĐã xác nhận đăng ký.\nBàn 8 · Ghế 6");
+      await send(1111, {
+        message: { ...message, message_id: 1111, text: "Xe đón lúc mấy giờ?", reply_to_message: receipt },
       });
       if (!text.includes("Airport TEST") || !text.includes("/arrival ") || text.includes("VINREG") ||
         !Deno.args.slice(3, -1).every(order => text.includes(order))) throw Error("ride lookup");
@@ -543,6 +582,8 @@ if (Deno.args[0] === "--closed-bundle") {
   text = "";
   await send(912, { message: { ...message, message_id: 912, text: "Đặt phòng chưa?", reply_to_message: parent } });
   if (!text.includes("Đã hủy") || text.includes(meal)) throw Error("stale room status");
+  await send(913, { message: { ...message, message_id: 913, text: "Đã thanh toán chưa?", reply_to_message: parent } });
+  await selectPayment(914, "food", expected);
   Deno.exit(0);
 }
 if (Deno.args[0] === "--replay-food") {

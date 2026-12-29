@@ -310,6 +310,7 @@ export async function httpFixture(
           const pending = check(ref, "--pending-food");
           const pendingId = JSON.parse(pending).callback_query.data.split(":")[1];
           if (pendingId === quote || !/^[a-f0-9-]{36}$/.test(pendingId)) throw Error("distinct quote");
+          const oldBill = check("--bill-before-unlink", ref, quote);
           const unlinked = sql(`SELECT set_config('request.jwt.claim.sub',actor::text,false),club_id,id
             FROM public.assistant_links WHERE bot=111 AND chat=81 AND revoked_at IS NULL \\gset
             SET ROLE authenticated;
@@ -317,6 +318,8 @@ export async function httpFixture(
           if (unlinked !== "t") throw Error("unlink failed");
           check("--ticket", ref, "revoked", "904");
           check("--service-status", quote, "revoked", "905");
+          check("--bill-after-unlink", oldBill);
+          console.log("PASS pre-unlink ticket and food buttons and typed replies refused after unlink");
           check("--stale-confirm", pending);
           if (sql(`SELECT count(*) FROM public.assistant_fnb_quotes WHERE id='${pendingId}' AND order_id IS NULL AND expires_at>now()`).trim() !== "1") throw Error("stale quote committed or expired");
           if (kitchen() !== "review") throw Error("lost kitchen review");
