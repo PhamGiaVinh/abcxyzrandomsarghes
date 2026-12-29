@@ -19,6 +19,7 @@ for (const scope of ["bot", "menu", "food"]) {
           has_main_web_app: false,
         },
       });
+      let confirmations = 0;
       let off = "",
         stop = true,
         requests = 0,
@@ -46,6 +47,11 @@ for (const scope of ["bot", "menu", "food"]) {
       const original = globalThis.fetch;
       globalThis.fetch = (url, init) => {
         requests++;
+        if (String(url).endsWith("/rpc/assistant_fnb_status") &&
+            JSON.parse(String((init as { body?: string })?.body)).p_quote === quote) {
+          return Promise.resolve(Response.json({ order, total: 40000, status: "pending", destination: "review" }));
+        }
+        confirmations++;
         if (
           !String(url).endsWith("/rpc/assistant_fnb_confirm") ||
           JSON.parse(String((init as { body?: string })?.body)).p_quote !==
@@ -108,7 +114,7 @@ for (const scope of ["bot", "menu", "food"]) {
           }
         }
         if (
-          !(await click(3)).ok || Number(requests) !== 1 || !delivered
+          !(await click(3)).ok || Number(requests) !== 2 || confirmations !== 1 || !delivered
         ) throw Error("recovery");
       } finally {
         globalThis.fetch = original;

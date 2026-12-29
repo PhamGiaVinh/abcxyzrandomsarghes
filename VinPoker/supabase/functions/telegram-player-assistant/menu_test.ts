@@ -112,7 +112,8 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
     if (p.text) text = p.text;
     return Promise.resolve({ ok: true, result: true }) as never;
   });
-  let active = true, stop = false;
+  let active = true, stop = false, stopOnRead = false;
+  let receipt: Record<string, unknown> | null = null;
   const handle = createServerWebhook({
     bot,
     clubId: "a",
@@ -148,6 +149,10 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
         expires: new Date(Date.now() + 60000).toISOString(),
         lines: [{ name: "Tea", price: 20000, menu_item_id: item, qty: 2 }],
       }));
+    }
+    if (op === "status" && p.p_quote === id) {
+      if (stopOnRead) active = false;
+      return Promise.resolve(Response.json(receipt));
     }
     if (op === "confirm" && p.p_quote === id) {
       if (stop) active = false;
@@ -202,6 +207,12 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
   if (text.includes(order) || !text.includes("Hỏi nhân viên")) {
     throw Error("lost");
   }
+  const keyboard = rows;
+  receipt = { status: "pending", order, total: 40000, destination: "current", tableNumber: 7, seatNumber: 4 };
+  await click(0, 0);
+  if (!text.includes(order) || !text.includes("Đang chờ thanh toán") || !text.includes("Ghế 4") ||
+      rows.length || calls.slice(-2).join() !== "confirm,status") throw Error("lost response not reconciled");
+  rows = keyboard;
   lost = false;
   stop = true;
   const before = text;
@@ -209,11 +220,36 @@ Deno.test("food cart validates quote and private confirmation, retry after lost 
   if (active || text !== before) throw Error("food sent after disable");
   active = true;
   stop = false;
+  const paid = { ...receipt, status: "paid", destination: "review" };
+  for (const patch of [{ order: crypto.randomUUID() }, { total: 90000 }, { status: "quoted" }]) {
+    receipt = { ...paid, ...patch };
+    await click(0, 0);
+    if (text.includes(order) || !text.includes("Hỏi nhân viên") || !text.includes("/food " + id)) {
+      throw Error("mismatched receipt");
+    }
+  }
+  receipt = paid;
+  stopOnRead = true;
+  const beforeStop = text;
+  await click(0, 0);
+  if (active || text !== beforeStop) throw Error("reply after lookup disabled");
+  active = true;
+  stopOnRead = false;
   await click(0, 0);
   if (
     !text.includes(order) ||
-    calls.join() !== "menu,quote,quote,confirm,confirm,confirm"
+    !text.includes("Đã thanh toán") || /Ghế|Bàn/.test(text) ||
+    !text.includes("Liên hệ nhân viên") || !text.endsWith("/food " + id) ||
+    calls.join() !== "menu,quote,quote,confirm,status,confirm,status,confirm" + ",confirm,status".repeat(5)
   ) throw Error("confirm");
+  for (const status of ["shipped", "cancelled", "expired"]) {
+    receipt = { ...paid, status };
+    for (const language_code of ["vi", "en", "ja", "ko", "th", "zh-CN"] as const) {
+      rows = keyboard;
+      await click(0, 0, { ...from, language_code });
+      if (text !== foodStatus(receipt, language_code) + "\n/food " + id) throw Error("stale " + status);
+    }
+  }
 });
 import { foodStatus } from "./menu.ts";
 Deno.test("receipt omits stale seats for moved guests and closed orders", () => {

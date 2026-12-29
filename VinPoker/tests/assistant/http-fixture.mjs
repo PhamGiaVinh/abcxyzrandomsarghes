@@ -279,7 +279,7 @@ export async function httpFixture(
           const ref = "VINREGWAIT0001";
           sql(String.raw`\i tests/assistant/service-seat.pg17.sql`);
           check("--ticket", ref, "service", "901");
-          const quote = check(ref);
+          const { quote, replay } = JSON.parse(check(ref, "--capture-food"));
           if (!/^[a-f0-9-]{36}$/.test(quote)) throw Error("service quote");
           const kitchen = () => sql(`
             SELECT set_config('request.jwt.claim.sub',owner_id::text,false) FROM public.clubs
@@ -293,11 +293,19 @@ export async function httpFixture(
             SET ROLE authenticated;
             SELECT public.assistant_kitchen_review(:'club_id',ARRAY[:'oid'::uuid])->>:'oid';`).trim().split(/\s+/).at(-1);
           sql("UPDATE public.fnb_orders SET status='paid' WHERE client_request_id='assistant:" + quote + "'");
-          if (kitchen() !== "current") throw Error("kitchen before move");
+          const foodEvidence = () => sql(`SELECT to_jsonb(o),to_jsonb(q),
+            (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.menu_item_id) FROM public.fnb_order_items i WHERE i.order_id=o.id)
+            FROM public.fnb_orders o JOIN public.assistant_fnb_quotes q ON q.order_id=o.id
+            WHERE q.id='${quote}' AND o.status='paid'`).trim();
+          const original = foodEvidence();
+          check("--replay-food", JSON.stringify(replay), "current", "907");
+          if (!original || original !== foodEvidence() || kitchen() !== "current") throw Error("kitchen before move");
           sql(String.raw`\i tests/assistant/service-move.pg17.sql`);
           check("--ticket", ref, "service-moved", "902");
           check("--service-status", quote, "moved", "903");
-          if (kitchen() !== "review") throw Error("kitchen after move");
+          check("--replay-food", JSON.stringify(replay), "moved", "908");
+          if (original !== foodEvidence() || kitchen() !== "review") throw Error("kitchen after move");
+          console.log("PASS duplicate lost responses recovered, paid replay before and after move, no changed order, quote or lines");
           const pending = check(ref, "--pending-food");
           const pendingId = JSON.parse(pending).callback_query.data.split(":")[1];
           if (pendingId === quote || !/^[a-f0-9-]{36}$/.test(pendingId)) throw Error("distinct quote");
@@ -536,6 +544,12 @@ export async function httpFixture(
       console.log("PASS Telegram cancellation request, owner decision and bundle recovery");
       sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL;");
       check("--closed",id);
+      const meal = sql(`UPDATE public.fnb_orders o SET status='paid'
+        FROM public.assistant_bundles b JOIN public.assistant_fnb_quotes q ON q.id=b.food
+        WHERE b.journey='${journeyId}' AND q.order_id=o.id AND o.status='pending' RETURNING q.id`).trim();
+      if (!/^[a-f0-9-]{36}$/.test(meal)) throw Error("missing bundled meal");
+      check("--closed-bundle",journeyId,meal);
+      console.log("PASS bundle and food agree on paid order after room cancellation and table closure");
       const safe=sql("SET ROLE service_role; SELECT (r#>>'{result,status}')='CONFIRMED' AND NOT ((r#>'{preview,food}') ?| ARRAY['seatNumber','tableNumber']) FROM public.assistant_bundle_status('92000000-0000-4000-8000-000000000001',111,81,'"+journeyId+"') r;").trim();
       if(safe!=="t")throw Error("closed bundle disclosed old seat");
       if(sql("SELECT count(*) FROM public.fnb_orders;").trim()!=="2")throw Error("duplicate");

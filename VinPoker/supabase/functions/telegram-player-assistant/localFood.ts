@@ -77,7 +77,7 @@ if (tripMode) {
   const say = (command: string) => send(++seq, {
     message: { ...message, message_id: seq, text: command },
   });
-  function button(prefix: string) {
+  const button = (prefix: string) => {
     const data = rows.flat().find((b) => b.callback_data.startsWith(prefix))?.callback_data;
     if (!data) throw Error("No button " + prefix + " after " + text.slice(0, 90));
     return {
@@ -89,7 +89,7 @@ if (tripMode) {
         },
       },
     };
-  }
+  };
   if (Deno.args[0] === "--replace-ride") {
     seq = 950;
     await say("/book");
@@ -507,6 +507,27 @@ if (Deno.args[0] === "--request-room" || Deno.args[0] === "--review-room") {
   console.log(order);
   Deno.exit(0);
 }
+if (Deno.args[0] === "--closed-bundle") {
+  const [, journey, meal] = Deno.args;
+  await send(909, {message: { ...message, text: "/bundle " + journey }});
+  const bundle = text;
+  await send(910, {message: { ...message, text: "/food " + meal }});
+  if (!bundle.includes("Đã hủy") || !text.startsWith("Đã thanh toán\n") ||
+      !text.includes("Liên hệ nhân viên") || /Ghế|Bàn/.test(bundle) ||
+      !bundle.includes("F&B · " + text + "\n/food " + meal)) throw Error("closed meal status mismatch");
+  Deno.exit(0);
+}
+if (Deno.args[0] === "--replay-food") {
+  const callback = JSON.parse(Deno.args[1]);
+  const id = callback.callback_query.data.split(":")[1];
+  await send(Number(Deno.args[3]), callback);
+  if (!text.startsWith("Đã thanh toán\n") || !text.includes("40,000 VND") ||
+      !text.endsWith("/food " + id) || rows.length) throw Error("stale payment on replay");
+  if (Deno.args[2] === "moved"
+    ? /Ghế|Bàn/.test(text) || !text.includes("Liên hệ nhân viên để xác minh vị trí.")
+    : !text.includes("Bàn 8 · Ghế 4")) throw Error("stale seat on replay");
+  Deno.exit(0);
+}
 if (Deno.args[0] === "--stale-confirm") {
   const callback = JSON.parse(Deno.args[1]);
   const id = callback.callback_query.data.split(":")[1];
@@ -532,6 +553,7 @@ if (Deno.args[0] === "--service-status") {
 }
 const closed = Deno.args[0] === "--closed";
 let quote = Deno.args[1];
+let replay: unknown, recovered = "";
 if (!closed) {
   const pending = Deno.args[1] === "--pending-food";
   await send(pending ? 41 : 1, { message });
@@ -540,7 +562,7 @@ if (!closed) {
   }
   const cancel = Deno.args[1] === "--cancel";
   const joint = cancel || Deno.args[1] === "--bundle";
-  function click(i: number, j: number) {
+  const click = (i: number, j: number) => {
     return {
       callback_query: {
         id: "test",
@@ -555,7 +577,7 @@ if (!closed) {
         },
       },
     };
-  }
+  };
   await send(pending ? 42 : 2, click(0, 1));
   await send(pending ? 43 : 3, click(0, 1));
   await send(pending ? 44 : 4, click(1, 0));
@@ -609,6 +631,9 @@ if (!closed) {
     if (!text.includes("/food " + quote) || !text.includes("Twin")) {
       throw Error("bundle acknowledgment");
     }
+    if (!text.includes("F&B · Đang chờ thanh toán") || !text.includes("Ghế 4")) {
+      throw Error("missing verified meal destination");
+    }
     await send(33, {
       message: { ...message, message_id: 24, text: "/bundle " + id },
     });
@@ -619,9 +644,10 @@ if (!closed) {
     Deno.exit(0);
   }
   const fetchReal = globalThis.fetch;
-  let dropped = 0;
+  let dropped = 0, reads = 0;
   globalThis.fetch = async (...args) => {
     const r = await fetchReal(...args);
+    if (r.url.endsWith("/rpc/assistant_fnb_status") && r.ok) reads++;
     if (r.url.endsWith("/rpc/assistant_fnb_confirm") && r.ok) {
       await r.text();
       dropped++;
@@ -635,9 +661,11 @@ if (!closed) {
     globalThis.fetch = fetchReal;
   }
   if (
-    dropped !== 2 || !text.includes("/food " + quote) ||
-    !text.includes("Hỏi nhân viên")
-  ) throw Error("uncertain receipt");
+    dropped !== 2 || reads !== 2 || !text.endsWith("/food " + quote) ||
+    !text.startsWith("Đang chờ thanh toán\n") || !text.includes("Ghế 4") || rows.length
+  ) throw Error("lost response not recovered");
+  recovered = text;
+  replay = confirm;
 }
 await send(7, {
   message: { ...message, message_id: 11, text: "/food " + quote },
@@ -649,4 +677,5 @@ if (
 if (closed && !text.includes("Liên hệ nhân viên")) {
   throw Error("location review");
 }
-console.log(quote);
+if (!closed && recovered !== text + "\n/food " + quote) throw Error("recovery differs from status");
+console.log(Deno.args[1] === "--capture-food" ? JSON.stringify({ quote, replay }) : quote);

@@ -53,7 +53,8 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     },
   };
   const selections: number[] = [];
-  let recovered: unknown;
+  let recovered: unknown, liveFood: unknown;
+  let stopOnRead = false;
   let tickets = true;
   let stop = false;
   let result: unknown = null, enabled = true, text = "", writes = 0;
@@ -85,6 +86,10 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       return Promise.resolve(
         Response.json(p.p_sent === date - 121 ? null : preview),
       );
+    }
+    if (path.endsWith("assistant_fnb_status") && p.p_quote === meal) {
+      if (stopOnRead) enabled = false;
+      return Promise.resolve(Response.json(liveFood));
     }
     if (p.p_journey !== id) throw Error("id");
     if (path.endsWith("bundle_status")) {
@@ -373,11 +378,28 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     ) throw Error("conflicting receipt");
   }
   result = { ...original, status: "CONFIRMED", food };
+  liveFood = { status: "paid", order: food.order, total: food.total, destination: "review" };
   await send({ message: { ...message, text: "/bundle " + id } });
   if (
     !text.includes("/food " + meal) || !text.includes("/ticket REENTRY-") ||
     text.includes("/tripkeep")
   ) throw Error("full receipt");
+  if (!text.includes("F&B · Đã thanh toán") || !text.includes(food.order) ||
+      !text.includes("Liên hệ nhân viên") || /Bàn 7|Ghế 4/.test(text)) throw Error("stale bundle meal");
+  for (const patch of [{ order: crypto.randomUUID() }, { total: 50000 }, { status: "quoted" }]) {
+    liveFood = { status: "paid", order: food.order, total: food.total, ...patch };
+    await send({ message: { ...message, text: "/bundle " + id } });
+    if (text.includes(food.order) || text.includes("/ticket") || !text.startsWith("Chưa xác minh")) {
+      throw Error("conflicting meal evidence");
+    }
+  }
+  liveFood = { status: "shipped", order: food.order, total: food.total };
+  stopOnRead = true;
+  text = "";
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (enabled || text) throw Error("disclosed after shutdown");
+  enabled = true;
+  stopOnRead = false;
   result = original;
   tickets = false;
   await send({ message: { ...message, text: "/bundle " + id } });

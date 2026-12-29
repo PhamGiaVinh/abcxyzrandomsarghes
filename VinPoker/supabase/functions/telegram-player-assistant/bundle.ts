@@ -1,3 +1,4 @@
+import { foodStatus, isFoodReceipt } from "./menu.ts";
 import { cashierLookup } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
@@ -257,7 +258,10 @@ function verifyOutcome(v: Offer, result: Outcome) {
     : "NEEDS_REVIEW";
   if (result.status !== expected) throw Error("inconsistent outcome");
 }
-function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
+async function resultText(
+  v: Offer, result: Outcome, code: string, flags: Flags,
+  readMeal: (quote: string) => Promise<unknown>,
+) {
   const w = words[language(code)];
   if (result?.id !== v.id) throw Error("id");
   verifyOutcome(v, result);
@@ -294,10 +298,11 @@ function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
       v.food.method === "cash" && f.quote === v.food.id && uuid.test(f.order) &&
       f.total === v.food.total
     ) {
-      lines.push(
-        "F&B · " + w[4] + " · " + f.total.toLocaleString("en-US") + " VND",
-        "/food " + f.quote,
-      );
+      const current = await readMeal(f.quote);
+      if (!isFoodReceipt(current) || current.order !== f.order || current.total !== f.total) {
+        throw Error("inconsistent meal receipt");
+      }
+      lines.push("F&B · " + foodStatus(current, language(code)), "/food " + f.quote);
     } else throw Error("food");
   }
   const heading = result.status === "PARTIALLY_CONFIRMED" ? [partial] : [];
@@ -315,7 +320,8 @@ export function bindBundle(
 ) {
   async function rpc(op: string, chat: number, args: object) {
     if (!available(flags)) throw Error("disabled");
-    const r = await request("/rest/v1/rpc/assistant_bundle_" + op, {
+    const path = op === "fnb_status" ? op : "bundle_" + op;
+    const r = await request("/rest/v1/rpc/assistant_" + path, {
       method: "POST",
       cache: "no-store",
       headers: { "Content-Type": "application/json" },
@@ -430,8 +436,10 @@ export function bindBundle(
         if (!state || state.preview?.id !== arg) throw Error();
         if (!allowed(state.preview, flags)) return;
         text = state.result
-          ? resultText(state.preview, state.result, code, flags)
+          ? await resultText(state.preview, state.result, code, flags,
+            quote => rpc("fnb_status", m.chat.id, { p_quote: quote }))
           : summary(state.preview, code);
+        if (!allowed(state.preview, flags)) return;
         if (!state.result) {
           button = "bundle:" + arg;
         }
@@ -511,7 +519,9 @@ export function bindBundle(
       const outcome = state.result ??
         await rpc(cancel ? "cancel" : "confirm", m.chat.id, args);
       if (!allowed(offer, flags)) return;
-      text = resultText(offer, outcome, code, flags);
+      text = await resultText(offer, outcome, code, flags,
+        quote => rpc("fnb_status", m.chat.id, { p_quote: quote }));
+      if (!allowed(offer, flags)) return;
     } catch {
       if (!available(flags) || (offer && !allowed(offer, flags))) return;
       await ctx.reply(words[language(code)][2] + "\n/bundle " + id, {

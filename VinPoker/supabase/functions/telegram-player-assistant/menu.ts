@@ -153,7 +153,7 @@ export function bindMenu(
     const q = ctx.callbackQuery, m = q.message;
     if (!q.data.startsWith("food_")) return next();
     if (
-      !enabled() || !orders() || !m || m.chat.type !== "private" ||
+      !enabled() || !orders() || !m || m.forward_origin || m.chat.type !== "private" ||
       m.chat.id !== q.from.id || q.from.is_bot !== false ||
       m.from?.id !== bot.botInfo.id || !Number.isSafeInteger(m.message_id) ||
       m.message_id < 1
@@ -290,18 +290,29 @@ export function bindMenu(
         await ctx.reply("/bundle " + v.id, { protect_content: true });
         return;
       }
+      // Confirmation only identifies the original cash order. A replay can
+      // arrive after payment, cancellation or a seat move. Read the current
+      // receipt even if the write response was lost. Never retry the write.
+      const current = await rpc("status", { p_quote: id }).catch(() => null);
+      if (!enabled() || !orders()) return;
       if (
-        !v || v.quote !== id || !uuid.test(v.order) || v.method !== "cash" ||
-        !Number.isSafeInteger(v.total) || v.total < 0
+        !isFoodReceipt(current) ||
+        !m.text?.includes("\nΣ " + current.total.toLocaleString("en-US") + " VND\n") ||
+        (v !== null && (v.quote !== id || v.order !== current.order ||
+          v.method !== "cash" || v.total !== current.total))
       ) {
         await ctx.reply(w[2] + "\n/food " + id, { protect_content: true });
         return;
       }
-      await ctx.editMessageText(
-        w[3] + " " + v.order + "\n" + v.total.toLocaleString("en-US") +
-          " VND\n/food " + id,
-        { reply_markup: { inline_keyboard: [] } },
-      );
+      try {
+        await ctx.editMessageText(foodStatus(current, locale) + "\n/food " + id, {
+          reply_markup: { inline_keyboard: [] },
+        });
+      } catch (e) {
+        if (!(e instanceof Error && e.message.includes("message is not modified"))) {
+          throw Error("food receipt unavailable");
+        }
+      }
     }
   });
 }
@@ -317,37 +328,31 @@ const food = {
     "Xem giá",
     "Xác nhận đặt · Tiền mặt",
     "Chưa xác minh được. Hỏi nhân viên trước khi đặt lại.",
-    "Đã tạo đơn tiền mặt, chưa xác minh thanh toán",
   ],
   en: [
     "Get quote",
     "Confirm · Cash",
     "Unverified. Ask staff before reordering.",
-    "Cash order created, payment unverified",
   ],
   ja: [
     "見積もり",
     "現金で注文",
     "再注文前にスタッフへ確認してください。",
-    "現金注文・支払い未確認",
   ],
   ko: [
     "견적",
     "현금 주문 확정",
     "재주문 전 직원에게 확인하세요.",
-    "현금 주문 생성, 결제 미확인",
   ],
   th: [
     "ดูราคา",
     "ยืนยันเงินสด",
     "สอบถามพนักงานก่อนสั่งซ้ำ",
-    "สร้างคำสั่งซื้อเงินสด ยังไม่ยืนยันการชำระเงิน",
   ],
   "zh-CN": [
     "查看报价",
     "确认现金订单",
     "重新下单前请向员工核实。",
-    "现金订单已创建，付款未核实",
   ],
 };
 const states = {
@@ -412,6 +417,16 @@ const states = {
     "请向员工核实位置。",
   ],
 };
+export function isFoodReceipt(value: unknown): value is Record<string, unknown> & {
+  order: string; total: number; status: string;
+} {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.order === "string" && uuid.test(row.order) &&
+    typeof row.status === "string" &&
+    ["pending", "paid", "shipped", "cancelled", "expired"].includes(row.status) &&
+    typeof row.total === "number" && Number.isSafeInteger(row.total) && row.total >= 0;
+}
 export function foodStatus(
   v: Record<string, unknown> | null,
   code: keyof typeof states,
@@ -438,10 +453,7 @@ export function foodStatus(
   if (!v || i < 0 || typeof v.status !== "string") return food[code][2];
   const s = states[code];
   if (i >= 5) return s[i];
-  if (
-    typeof v.order !== "string" || !uuid.test(v.order) ||
-    typeof v.total !== "number" || !Number.isSafeInteger(v.total) || v.total < 0
-  ) return food[code][2];
+  if (!isFoodReceipt(v)) return food[code][2];
   const lines = [s[i], v.order, v.total.toLocaleString("en-US") + " VND"];
   const c = labels[code];
   if (i < 2) {
