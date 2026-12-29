@@ -48,6 +48,23 @@
   },
   "staffNav": {"home":"首页","attendance":"考勤","salary":"工资","account":"账户"},
   "dealer": {
+    "shiftRequest": {
+      "modeShift": "指定班次",
+      "modeAvailable": "任何班次",
+      "modeLeave": "请假",
+      "modeUnavailable": "无法上班",
+      "title": "排班申请",
+      "subtitle": "向俱乐部经理发送意向。新申请将替换同一天待处理的申请。",
+      "dateLabel": "日期",
+      "dateError": "请选择今天或之后的日期。",
+      "shiftLabel": "选择班次",
+      "readError": "无法加载班次。",
+      "noTemplates": "暂无班次模板，可由经理安排。",
+      "noteLabel": "备注（选填）",
+      "notePlaceholder": "我想上早班。",
+      "unconfirmed": "尚未确认。请先核对申请再重新发送。",
+      "submit": "提交申请"
+    },
     "arrival": {
       "loading": "正在加载牌桌安排…",
       "loadFailed": "无法加载牌桌安排。",

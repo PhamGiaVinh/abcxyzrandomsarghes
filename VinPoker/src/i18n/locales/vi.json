@@ -47,6 +47,23 @@
   },
   "staffNav": {"home":"Trang chủ","attendance":"Chấm công","salary":"Lương","account":"Tài khoản"},
   "dealer": {
+    "shiftRequest": {
+      "modeShift": "Ca cụ thể",
+      "modeAvailable": "Rảnh mọi ca",
+      "modeLeave": "Xin nghỉ",
+      "modeUnavailable": "Báo bận",
+      "title": "Đăng ký lịch làm việc",
+      "subtitle": "Gửi nguyện vọng cho quản lý CLB. Yêu cầu mới sẽ thay thế yêu cầu đang chờ cùng ngày.",
+      "dateLabel": "Ngày",
+      "dateError": "Chọn hôm nay hoặc một ngày sau hôm nay.",
+      "shiftLabel": "Chọn ca",
+      "readError": "Chưa tải được mẫu ca.",
+      "noTemplates": "Chưa có mẫu ca. Quản lý có thể chọn ca phù hợp cho bạn.",
+      "noteLabel": "Ghi chú (tuỳ chọn)",
+      "notePlaceholder": "Ví dụ, tôi muốn làm ca sớm.",
+      "unconfirmed": "Chưa xác nhận được. Kiểm tra yêu cầu trước khi gửi lại.",
+      "submit": "Gửi yêu cầu"
+    },
     "arrival": {
       "loading": "Đang tải phân công bàn…",
       "loadFailed": "Chưa tải được phân công bàn.",
