@@ -80,10 +80,18 @@ type Flags = Partial<
     () => boolean
   >
 >;
+type QuotedOrder = {
+  id: string;
+  kind: string;
+  label: string;
+  resource?: string;
+  price: number;
+  slots: { id: string; start: number; price: number }[];
+};
 type Offer = {
   id: string;
   expires: string;
-  services: { orders: { slots: { id: string }[] }[]; total: number };
+  services: { orders: QuotedOrder[]; total: number };
   registration?: {
     id: string;
     reentry: boolean;
@@ -181,13 +189,76 @@ export function summary(v: Offer, code: string) {
 type Outcome = {
   id: string;
   status: string;
-  services?: { status: string; keep_state?: string };
+  services?: {
+    id: string;
+    status: string;
+    keep_state?: string;
+    orders?: QuotedOrder[];
+  };
   registration?: { status: string; reference: string; total: string };
-  food?: { status?: string; quote: string; order: string; total: number };
+  food?: {
+    status?: string;
+    method: string;
+    quote: string;
+    order: string;
+    total: number;
+  };
 };
+// Compare immutable booking terms only. Later cancellations and keep decisions
+// are projections and do not change the original confirmation outcome.
+function verifyOutcome(v: Offer, result: Outcome) {
+  const { services, registration, food } = result;
+  if (result.status === "CANCELLED" || result.status === "EXPIRED") {
+    if (services || registration || food) throw Error("terminal conflict");
+    return;
+  }
+  if (
+    services?.id !== v.id || !!v.registration !== !!registration ||
+    !!v.food !== !!food
+  ) throw Error("components");
+  if (services.status === "EXPIRED") {
+    if (services.orders) throw Error("expired orders");
+  } else {
+    const quoted = v.services.orders;
+    if (
+      !Array.isArray(services.orders) ||
+      quoted.length !== services.orders.length
+    ) throw Error("orders");
+    for (const [i, order] of services.orders.entries()) {
+      const q = quoted[i];
+      if (
+        order.id !== q.id || order.kind !== q.kind || order.label !== q.label ||
+        order.price !== q.price || order.resource !== q.resource ||
+        !Array.isArray(order.slots) || order.slots.length !== q.slots.length ||
+        !order.slots.length || order.slots.some((s, j) =>
+          s.id !== q.slots[j].id || s.start !== q.slots[j].start ||
+          s.price !== q.slots[j].price
+        )
+      ) {
+        throw Error("changed booking");
+      }
+    }
+  }
+  const states = [services.status];
+  if (registration) {
+    states.push(
+      registration.status === "NEEDS_REVIEW" ? "NEEDS_REVIEW" : "CONFIRMED",
+    );
+  }
+  if (food) {
+    states.push(food.status === "NEEDS_REVIEW" ? "NEEDS_REVIEW" : "CONFIRMED");
+  }
+  const expected = states.every((s) => s === "CONFIRMED")
+    ? "CONFIRMED"
+    : states.some((s) => s === "CONFIRMED" || s === "PARTIALLY_CONFIRMED")
+    ? "PARTIALLY_CONFIRMED"
+    : "NEEDS_REVIEW";
+  if (result.status !== expected) throw Error("inconsistent outcome");
+}
 function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
   const w = words[language(code)];
   if (result?.id !== v.id) throw Error("id");
+  verifyOutcome(v, result);
   if (result.status === "CANCELLED") return receipt(result, v.id, code)[0];
   if (result.status === "EXPIRED") return w[5];
   const lines = receipt(result.services, v.id, code);
@@ -201,7 +272,7 @@ function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
     const r = result.registration;
     if (r?.status === "NEEDS_REVIEW") lines.push("🏆 " + w[3]);
     else if (
-      r &&
+      r && (r.status === "pending" || r.status === "confirmed") &&
       (v.registration.reentry ? /^REENTRY-[A-Z0-9]{8}$/ : /^VINREG[A-Z0-9]{8}$/)
         .test(r.reference) &&
       r.total === v.registration.total
@@ -218,7 +289,9 @@ function resultText(v: Offer, result: Outcome, code: string, flags: Flags) {
     const f = result.food;
     if (f?.status === "NEEDS_REVIEW") lines.push("F&B · " + w[3]);
     else if (
-      f?.quote === v.food.id && uuid.test(f.order) && f.total === v.food.total
+      f?.status === undefined && f?.method === "cash" &&
+      v.food.method === "cash" && f.quote === v.food.id && uuid.test(f.order) &&
+      f.total === v.food.total
     ) {
       lines.push(
         "F&B · " + w[4] + " · " + f.total.toLocaleString("en-US") + " VND",

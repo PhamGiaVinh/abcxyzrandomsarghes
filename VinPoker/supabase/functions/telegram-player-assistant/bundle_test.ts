@@ -254,6 +254,59 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     Number(writes) !== 1 || !text.includes("/ticket REENTRY-12345678") ||
     !text.includes("F&B · Cần nhân viên") || !text.includes(room.id)
   ) throw Error("result");
+  const original = result as {
+    services: { orders: typeof room[] };
+    registration: object;
+  };
+  const changed = (order: typeof room) => ({
+    ...original,
+    services: { ...original.services, orders: [order] },
+  });
+  const food = {
+    quote: meal,
+    method: "cash",
+    order: crypto.randomUUID(),
+    total: 40000,
+  };
+  for (
+    const conflict of [
+      { ...original, status: "CONFIRMED" },
+      { ...original, status: "CANCELLED" },
+      { ...original, status: "EXPIRED" },
+      {
+        ...original,
+        registration: { ...original.registration, status: "refunded" },
+      },
+      {
+        ...original,
+        status: "CONFIRMED",
+        food: { ...food, status: "cancelled" },
+      },
+      { ...original, status: "CONFIRMED", food: { ...food, method: "credit" } },
+      { ...original, services: { id: crypto.randomUUID(), status: "EXPIRED" } },
+      changed({ ...original.services.orders[0], id: crypto.randomUUID() }),
+      changed({
+        ...original.services.orders[0],
+        slots: [{ ...room.slots[0], start: date }],
+      }),
+    ]
+  ) {
+    result = conflict;
+    text = "";
+    await send({ message: { ...message, text: "/bundle " + id } });
+    if (
+      !text.startsWith("Chưa xác minh") || text.includes("REENTRY-") ||
+      text.includes("/food") || text.includes("/tripkeep") ||
+      Number(writes) !== 1
+    ) throw Error("conflicting receipt");
+  }
+  result = { ...original, status: "CONFIRMED", food };
+  await send({ message: { ...message, text: "/bundle " + id } });
+  if (
+    !text.includes("/food " + meal) || !text.includes("/ticket REENTRY-") ||
+    text.includes("/tripkeep")
+  ) throw Error("full receipt");
+  result = original;
   tickets = false;
   await send({ message: { ...message, text: "/bundle " + id } });
   if (

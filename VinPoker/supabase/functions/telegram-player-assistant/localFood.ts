@@ -37,6 +37,7 @@ bot.api.config.use((_prev, method, payload) => {
   }) as never;
 });
 const tripMode = ["--trip", "--recover-trip", "--confirm-trip", "--replace-ride", "--recover-ride"].includes(Deno.args[0]);
+let registrationEnabled = tripMode || Deno.args[0] === "--kept";
 const app = createCustomerRuntime({
   bot,
   token,
@@ -45,7 +46,7 @@ const app = createCustomerRuntime({
   secret: "fixture",
   enabled: () => true,
   ticketEnabled: () => true,
-  registrationEnabled: () => tripMode,
+  registrationEnabled: () => registrationEnabled,
   bundleEnabled: () => true,
   journeyEnabled: () => true,
   menuEnabled: () => true,
@@ -418,7 +419,11 @@ if (Deno.args[0] === "--kept") {
 }
 if (Deno.args[0] === "--keep") {
   const id = Deno.args[1];
-  await send(510, { message: { ...message, text: "/bundle " + id } });
+  const lookup = { message: { ...message, text: "/bundle " + id } };
+  await send(509, lookup);
+  if (text) throw Error("combined receipt disclosed with registration disabled");
+  registrationEnabled = true;
+  await send(510, lookup);
   if (
     !text.includes("/tripkeep " + id) || !text.includes("/ticket VINREG") ||
     !text.includes("/food ") || !text.includes("Airport")
