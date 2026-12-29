@@ -65,9 +65,6 @@ vi.mock("@/ops/workspace/OpsWorkspaceProvider", () => ({
 }));
 vi.mock('react-router-dom',()=>({useSearchParams:()=>[new URLSearchParams(mock.search)]}));
 vi.mock('@/ops/auth/OpsAuthProvider',()=>({useOpsAuth:()=>mock.auth}));
-vi.mock("@/ops/opsMutations", () => ({
-  assertMutationOk: (data: unknown) => data,
-}));
 vi.mock("@/lib/featureFlags", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/featureFlags")>(),
   OPS_TOUR_CASHIER_ENABLED: true,
@@ -622,6 +619,77 @@ describe("closed Cashier shift correction", () => {
     const reconciliations=mock.rpc.mock.calls.filter(([name])=>name==='resolve_cashier_cash_buyin_intent_v1');
     expect(reconciliations.map(([,args])=>args.p_action)).toEqual(['record','read','cancel']);
     for(const [,args] of reconciliations)expect(args.p_intent).toEqual(attempts[0][1].p_intent);
+  });
+
+  it("guides a second cashier to refresh after the shift was closed", async () => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    const fallback = mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation((name: string, args: unknown) => name === "cashier_close_shift_v1"
+      ? Promise.resolve({ data: { ok: false, error: "shift_already_closed" }, error: null })
+      : fallback(name, args));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<TourCashierWorkbench />);
+      const close = await screen.findByRole("button", { name: "Chốt ca" });
+      await waitFor(() => expect(close).toBeEnabled());
+      fireEvent.change(screen.getByLabelText("Thực đếm khi chốt"), { target: { value: "123456" } });
+      fireEvent.click(close);
+      expect(await screen.findByText(/Ca này đã được chốt. Bấm Làm mới/)).toBeVisible();
+      expect(screen.queryByText("shift_already_closed")).not.toBeInTheDocument();
+      expect(mock.rpc.mock.calls.filter(([name]) => name === "cashier_close_shift_v1")).toHaveLength(1);
+    } finally {
+      confirm.mockRestore();
+    }
+  });
+
+  it("keeps counted cash only while the same shift is open", async () => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    render(<TourCashierWorkbench />);
+    const input = () => screen.getByLabelText("Thực đếm khi chốt");
+    await screen.findByLabelText("Thực đếm khi chốt");
+    fireEvent.change(input(), { target: { value: "560000" } });
+    const refresh = async () => {
+      const before = mock.bootstrapSignals.length;
+      fireEvent.click(screen.getByRole("button", { name: "Làm mới" }));
+      await waitFor(() => {
+        expect(mock.bootstrapSignals.length).toBeGreaterThan(before);
+        expect(mock.bootstrapSignals.at(-1)?.aborted).toBe(true);
+      });
+    };
+    await refresh();
+    expect(input()).toHaveValue("560000");
+    mock.openShift = { ...mock.openShift!, id: "shift-next" };
+    await refresh();
+    expect(input()).toHaveValue("");
+  });
+
+  it.each([
+    { action: "Mở ca", rpc: "cashier_open_shift_v1", field: "p_opening_cash", error: "Nhập tiền đầu ca hợp lệ." },
+    { action: "Chốt ca", rpc: "cashier_close_shift_v1", field: "p_counted_cash", error: "Nhập số tiền thực đếm hợp lệ." },
+  ])("$action requires an explicit amount and accepts zero", async ({ action, rpc, field, error }) => {
+    prepareCash(() => Promise.reject(new Error("unexpected payment")));
+    const opening = action === "Mở ca";
+    if (opening) mock.openShift = null;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    try {
+      render(<TourCashierWorkbench />);
+      const button = await screen.findByRole("button", { name: action });
+      await waitFor(() => expect(button).toBeEnabled());
+      const input = opening ? screen.getByPlaceholderText("Tiền đầu ca (VND)") : screen.getByLabelText("Thực đếm khi chốt");
+      for (const value of ["", "   "]) {
+        fireEvent.change(input, { target: { value } });
+        fireEvent.click(button);
+        expect(screen.getByText(error)).toBeVisible();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(mock.rpc.mock.calls.some(([name]) => name === rpc)).toBe(false);
+      }
+      fireEvent.change(input, { target: { value: "0" } });
+      fireEvent.click(button);
+      await waitFor(() => expect(mock.rpc).toHaveBeenCalledWith(rpc, expect.objectContaining({ [field]: 0 })));
+      expect(confirm).toHaveBeenCalledTimes(opening ? 0 : 1);
+    } finally {
+      confirm.mockRestore();
+    }
   });
 
   it("excludes soft-deleted tours before restoring a stored Cashier selection", async () => {
