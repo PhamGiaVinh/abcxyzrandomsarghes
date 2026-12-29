@@ -1,3 +1,4 @@
+import { MetricValue } from "@/components/ui/MetricValue";
 import { isCashierManualBankEnabled } from "@/lib/featureFlags";
 import { useEffect, useState } from "react";
 import { z } from "zod";
@@ -55,11 +56,11 @@ export default function CashierCashflowPanel({ clubId, range, sessionEpoch }: { 
     return () => { active = false; stop(); };
   }, [client, clubId, range.from, range.to, sessionEpoch]);
 
-  return <section className="mt-5 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 sm:p-5">
+  return <section className="mt-5 rounded-2xl border border-emerald-300/20 bg-[#191215] p-4 sm:p-5">
     <h2 className="font-semibold text-white">Dòng tiền Cashier V1 · sổ giao dịch đã ghi nhận</h2>
-    <p className="mt-1 text-xs text-[#9fb1a6]">Theo thời điểm giao dịch/đóng ca thực tế. Không cộng các số này thêm lần nữa vào tổng P&amp;L phía trên; dữ liệu cũ chưa được đối chiếu chuyển đổi.</p>
+    <p className="mt-1 text-xs text-[#c7b4aa]">Theo thời điểm giao dịch/đóng ca thực tế. Không cộng các số này thêm lần nữa vào tổng P&amp;L phía trên; dữ liệu cũ chưa được đối chiếu chuyển đổi.</p>
     {state.error ? <p role="alert" className="mt-3 text-sm text-amber-200">{state.error}</p>
-      : !state.data ? <p className="mt-3 text-sm text-[#9fb1a6]">Đang tải sổ Cashier…</p>
+      : !state.data ? <p className="mt-3 text-sm text-[#c7b4aa]">Đang tải sổ Cashier…</p>
         : <>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             <Cell label="Tiền mặt nhận" value={money(state.data.cash_flow.cash_in)} />
@@ -94,8 +95,8 @@ export default function CashierCashflowPanel({ clubId, range, sessionEpoch }: { 
 }
 
 function Cell({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-xl border border-white/10 p-3"><span className="text-xs text-[#9fb1a6]">{label}</span>
-    <strong className="mt-1 block font-mono text-sm text-white">{value}</strong></div>;
+  return <div className="rounded-xl border border-white/10 p-3"><span className="text-xs text-[#c7b4aa]">{label}</span>
+    <strong className="mt-1 block font-mono text-sm text-white"><MetricValue value={value} /></strong></div>;
 }
 
 const receiptRows = z.array(z.object({

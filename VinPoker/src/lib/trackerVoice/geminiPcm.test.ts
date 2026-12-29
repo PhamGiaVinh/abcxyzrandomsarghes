@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DealerMicFilter,
   createGeminiLiveAudioPayload,
   GEMINI_LIVE_PCM_BATCH_SAMPLES,
   GEMINI_LIVE_PCM_SAMPLE_RATE,
@@ -11,6 +12,25 @@ import {
 } from "./geminiPcm";
 
 describe("Gemini Live PCM conversion", () => {
+  it("reduces steady rumble without dropping or delaying speech frames",()=>{
+    const tone=(hz:number,amp:number)=>Int16Array.from({length:16000},(_,i)=>Math.round(amp*Math.sin(2*Math.PI*hz*i/16000)));
+    const rms=(x:Int16Array)=>Math.sqrt(x.subarray(8000).reduce((s,n)=>s+n*n,0)/8000);
+    const mic=new DealerMicFilter();
+    const hum=tone(50,1200);
+    const before=rms(hum);
+    for(let n=0;n<hum.length;n+=683) mic.process(hum.subarray(n,n+683));
+    expect(rms(hum)).toBeLessThan(before*0.4);
+    const speech=tone(1000,6000);
+    const level=rms(speech);
+    mic.process(speech);
+    expect(rms(speech)).toBeGreaterThan(level*0.95);
+    expect(speech[4]).toBeGreaterThan(1500);
+    expect(speech[10]).toBeLessThan(-1000);
+    expect(speech.length).toBe(16000);
+    const loud=tone(250,32767);
+    mic.process(loud);
+    expect(loud.every(v=>Math.abs(v)<=32700)).toBe(true);
+  });
   it("keeps 16 kHz mono samples and does not mutate the source", () => {
     const source = new Float32Array([-1, -0.5, 0, 0.5, 1]);
     const original = [...source];

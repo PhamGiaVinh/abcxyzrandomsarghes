@@ -132,6 +132,15 @@ it.each(['1e5','10.00','1.5','9007199254740992'])('rejects ambiguous VND %s',asy
  await act(async()=>fireEvent.submit(screen.getByLabelText('Số tiền').closest('form')!));
  expect(f.write).not.toHaveBeenCalled();
 });
+it('shows the posted payment source in Vietnamese on each expense row',()=>{
+ verified();
+ f.summary.data.rows=['cash','bank',null].map((paymentSource,i)=>({id:String(i),category:'misc',description:'Receipt '+i,amountVnd:10000,incurredAt:'2026-12-27T02:00:00Z',paymentStatus:'paid',paymentSource}));
+ mount();
+ const row=(i:number)=>screen.getByText('Receipt '+i).parentElement!.textContent;
+ expect(row(0)).toContain('Tiền mặt');
+ expect(row(1)).toContain('Chuyển khoản');
+ expect(row(2)).not.toMatch(/Tiền mặt|Chuyển khoản/);
+});
 
 it('opens the exact owner period across months with an exclusive Vietnam end boundary',()=>{
  render(<MemoryRouter initialEntries={['/club/admin/expenses?club=club-a&reportFrom=2026-10-31&reportTo=2026-11-02']}><ClubExpenses/></MemoryRouter>);

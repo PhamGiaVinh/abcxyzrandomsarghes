@@ -70,7 +70,7 @@ export default function AccountantDashboard() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-6 space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="vb-masthead vb-work flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-2xl text-primary inline-flex items-center gap-2">

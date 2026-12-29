@@ -83,6 +83,8 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
     ref,
   ) => {
     const { t } = useTranslation();
+    // Final Day codes use a 41-module symbol including margins at four pixels per module.
+    const finalDayQr = /^FD-[0-9a-f]{32}$/.test(qrValue);
     const hasSeat = tableNumber != null && seatNumber != null;
     const isConfirmed = status === "confirmed";
     const isRefunded = status === "refunded";
@@ -164,7 +166,7 @@ export const SeatReceipt = forwardRef<HTMLDivElement, SeatReceiptData>(
         {qrValue ? (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 17 }}>
             <div style={{ display: "grid", placeItems: "center", width: 170, height: 170, boxSizing: "border-box", border: "1px solid #d8d1c7", background: "#ffffff" }}>
-              <QRCodeSVG value={qrValue} size={150} level="M" includeMargin />
+              <QRCodeSVG value={qrValue} size={finalDayQr ? 164 : 150} level={finalDayQr ? "Q" : "M"} minVersion={finalDayQr ? 4 : 1} includeMargin />
             </div>
             {confirmationCode ? (
               <div style={{ marginTop: 10, textAlign: "center" }}>

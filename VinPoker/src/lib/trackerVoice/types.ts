@@ -65,6 +65,8 @@ export interface VoiceProviderHandlers {
 }
 
 export interface RealtimeTranscriptionProvider {
+  /** Mute uplink for one local prompt. Restore only this capture session. */
+  muteForPrompt?(): () => void;
   readonly kind: VoiceProviderKind;
   connect(handlers: VoiceProviderHandlers): Promise<void>;
   /** Stops microphone capture but may keep a realtime session alive to flush a final transcript. */
@@ -95,6 +97,7 @@ export interface VoiceLegalSnapshot {
 }
 
 export interface VoiceProposalContext {
+  dealtSeats?: readonly number[];
   handId: string | null;
   street: WorkflowStreet;
   workflowState: TrackerWorkflowState;
@@ -248,6 +251,7 @@ export interface VoiceRejectedProposal {
 export type VoiceProposal = VoiceActionProposal | VoiceControlProposal | VoiceBoardProposal | VoiceRejectedProposal;
 
 export interface VoiceActionMetadata {
+  onRuntime?: (value:unknown)=>void;
   turnAssist?: boolean;
   source: "voice";
   tournamentTableId: string;
@@ -298,6 +302,8 @@ export interface ValidatedVoiceEventReceipt {
 }
 
 export interface ValidateVoiceEventInput {
+  contextualWager?: boolean;
+  turnActorSeat?: number;
   turnAssist?: boolean;
   tournamentId: string;
   tournamentTableId: string;
@@ -316,6 +322,7 @@ export interface ValidateVoiceEventInput {
 }
 
 export interface CommitVoiceBoardInput {
+  onRuntime?: (value:unknown)=>void;
   autoBoardVersion?: string;
   tournamentId: string;
   tournamentTableId: string;
@@ -356,6 +363,7 @@ export interface CommitVoiceHoleCardsInput {
 }
 
 export interface PrepareVoiceFinishInput {
+  muckedSeats?: number[];
   tournamentId: string;
   tournamentTableId: string;
   handId: string;

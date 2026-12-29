@@ -244,7 +244,7 @@ export default function CashierDashboard() {
 
   return (
     <div className="container mx-auto p-3 md:p-6">
-      <div className="mb-4 flex items-center justify-between gap-3 flex-wrap">
+      <div className="vb-masthead vb-work mb-4 flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl md:text-2xl font-bold flex items-center gap-2">
             <Wallet className="w-5 h-5 text-primary" /> Cashier CLB

@@ -20,6 +20,7 @@ import {
   voiceCanonicalRequestsMatch,
 } from "../../../src/lib/trackerVoice/canonicalRequest.ts";
 import { permitsTurnAssist } from "../../../src/lib/trackerVoice/turnAssist.ts";
+import { pinActionToTurn, emptyWagerSeat, interpretWager } from "../../../src/lib/trackerVoice/wager.ts";
 import { routeTrackerVoiceIntent } from "../../../src/lib/trackerVoice/intentRouter.ts";
 import { resolveNextVoiceHoleCardsSeatNumber } from "../../../src/lib/trackerVoice/holeCardsParser.ts";
 import { computeVoiceFinishSettlement } from "../_shared/trackerSettlement/finishAssist.ts";
@@ -119,6 +120,7 @@ function resolveVoiceActor(snapshot: VoiceSnapshot, street: Street): {
   currentBet: number;
   stack: number;
   highestBet: number;
+  minRaiseTo: number;
   currentActorSeatNumber: number;
 } | null {
   const runtime = reduceHand(snapshot.players, snapshot.actions, snapshot.button_seat);
@@ -146,6 +148,7 @@ function resolveVoiceActor(snapshot: VoiceSnapshot, street: Street): {
     currentBet,
     stack: player.stack,
     highestBet: newStreet ? 0 : runtime.highestBet,
+    minRaiseTo: newStreet ? runtime.bigBlind : runtime.highestBet + runtime.minRaise,
     currentActorSeatNumber: currentSeed.seat_number,
   };
 }
@@ -155,6 +158,7 @@ function providerForVoiceRequest(providerName: unknown): "mock" | "openai_realti
 }
 
 async function loadAuthoritativeVoiceFinish(input: {
+  muckedSeats?: number[];
   tournamentId: string;
   tournamentTableId: string;
   handId: string;
@@ -185,6 +189,7 @@ async function loadAuthoritativeVoiceFinish(input: {
     throw new Error("finish_snapshot_unavailable");
   }
   const settlement = await computeVoiceFinishSettlement({
+    muckedSeats: input.muckedSeats,
     handId: input.handId,
     stateVersion: input.snapshot.state_version,
     buttonSeat: Number(hand.button_seat),
@@ -741,7 +746,11 @@ Deno.serve(async (req) => {
               "Không xác định được người đang tới lượt.",
             );
           }
-          if (command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
+          const dealtSeats = snapshot.players.map(player=>player.seat_number);
+          const recoverSeat = turnAssist && (body.turn_actor_seat !== undefined
+            ? body.turn_actor_seat === actor.seatNumber && pinActionToTurn(command,actor.seatNumber,dealtSeats)
+            : body.contextual_wager === true && emptyWagerSeat(command,actor.seatNumber,dealtSeats));
+          if (!recoverSeat && command.spokenSeatNumber !== null && command.spokenSeatNumber !== actor.seatNumber) {
             return validationError(
               "OUT_OF_TURN",
               `Đang tới Ghế ${actor.seatNumber}. Hãy đọc lại action cho Ghế ${actor.seatNumber}.`,
@@ -768,7 +777,17 @@ Deno.serve(async (req) => {
             if (!command.amount || command.amount.value === null) {
               return validationError("VOICE_AMOUNT_REQUIRED", "Bet/raise cần số chip.");
             }
-            actionAmount = command.amount.value - actor.currentBet;
+            let total = command.amount.value;
+            if (turnAssist && body.contextual_wager === true) {
+              const pot = snapshot.actions.reduce((sum, a) =>
+                ["bet", "raise", "call", "all_in", "post_sb", "post_bb", "post_ante"].includes(a.action_type)
+                  ? sum + a.action_amount : sum, 0);
+              total = interpretWager(command, pot, actor.currentBet + actor.stack, actor.minRaiseTo) ?? total;
+              if (total !== command.amount.value) {
+                normalizedCommand = { ...normalizedCommand, heard_total: command.amount.value, interpreted_total: total };
+              }
+            }
+            actionAmount = total - actor.currentBet;
           }
 
           const proposed: ProposedAction = {
@@ -825,8 +844,9 @@ Deno.serve(async (req) => {
             canonical_request: canonicalRequest,
             canonical_action: canonicalAction,
             actor_player_id: actor.playerId,
-            spoken_seat_number: command.spokenSeatNumber,
-            ...(turnAssist ? { seat_source: command.spokenSeatNumber === null ? "turn" : "spoken" } : {}),
+            ...(recoverSeat ? {heard_seat_number:command.spokenSeatNumber} : {}),
+            spoken_seat_number: recoverSeat ? null : command.spokenSeatNumber,
+            ...(turnAssist ? { seat_source: recoverSeat || command.spokenSeatNumber === null ? "turn" : "spoken" } : {}),
             current_actor_seat_number: actor.currentActorSeatNumber,
             turn_order_enforced: true,
             entry_number: actor.entryNumber,
@@ -1066,6 +1086,7 @@ Deno.serve(async (req) => {
         let finish: AuthoritativeVoiceFinish;
         try {
           finish = await loadAuthoritativeVoiceFinish({
+            muckedSeats: body.mucked_seats,
             tournamentId: tournament_id,
             tournamentTableId: tournament_table_id,
             handId: hand_id,
@@ -1199,6 +1220,7 @@ Deno.serve(async (req) => {
         let finish: AuthoritativeVoiceFinish;
         try {
           finish = await loadAuthoritativeVoiceFinish({
+            muckedSeats: body.mucked_seats,
             tournamentId: tournament_id,
             tournamentTableId: tournament_table_id,
             handId: hand_id,
@@ -1237,6 +1259,7 @@ Deno.serve(async (req) => {
           p_settlement_origin: finish.settlement.settlementOrigin,
           p_settlement_digest: finish.settlement.settlementDigest,
           p_record_payload: {
+            ...(body.mucked_seats?.length ? { mucked_seats: body.mucked_seats } : {}),
             hand_number: finish.handNumber,
             hand_time: finish.handTime,
             players: finish.settlement.recordPlayers,
@@ -1427,9 +1450,22 @@ Deno.serve(async (req) => {
         });
       }
     }
+    // Only the authenticated caller can request the same post-write snapshot
+    // the tablet would otherwise fetch in another round trip.
+    let voiceRuntime: unknown;
+    if (body.return_voice_runtime === true && body.turn_assist === true &&
+      (action === "commit_voice_board" || (action === "record_action" && body.source === "voice")) &&
+      result.data?.voice_event_id && result.data.voice_event_id === body.voice_event_id) {
+      try {
+        const after = await supabase.rpc("get_tracker_voice_runtime_context", {
+          p_tournament_id:tournament_id, p_tournament_table_id:body.tournament_table_id,
+        });
+        if (!after.error && after.data?.ok && after.data.active_hand?.hand_id===body.hand_id) voiceRuntime=after.data;
+      } catch { /* retain the canonical receipt, client falls back to normal read */ }
+    }
     // Echo the caller's trace_id (when present) for end-to-end correlation. The RPC
     // JSONB (in `data`) carries the authoritative verdict incl. duplicate/conflict/lock.
-    return new Response(JSON.stringify({ status: "success", data: result.data, ...(body.trace_id ? { trace_id: body.trace_id } : {}), ...(validationNote ? { validation: validationNote } : {}) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ status: "success", data: result.data, ...(voiceRuntime ? {voice_runtime:voiceRuntime}:{}), ...(body.trace_id ? { trace_id: body.trace_id } : {}), ...(validationNote ? { validation: validationNote } : {}) }), { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (err: any) {
     return new Response(JSON.stringify({ error: err.message || "Internal error" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }

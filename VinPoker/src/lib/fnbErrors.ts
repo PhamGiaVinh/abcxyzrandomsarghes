@@ -15,6 +15,7 @@
 // Vietnamese is hard-coded here (vi-first app); a later pass can route these through i18n keys.
 
 const VI: Record<string, string> = {
+  FNB_QUOTE_REQUIRED: "Tải lại trang, mở đúng đơn trong “Chờ thanh toán” và kiểm tra giá. Không tạo đơn mới. Nếu đã nhận tiền, đừng thu lại.",
   FNB_AMEND_NOT_EDITABLE: "Đơn này chưa thể sửa bằng thao tác sửa món chưa thu. Tải lại để kiểm tra trạng thái và phương thức thanh toán.",
   FNB_AMEND_STALE: "Đơn hoặc báo giá đã thay đổi. Tải lại đơn trước khi gửi bản sửa mới.",
   FNB_AMEND_MENU_UNAVAILABLE: "Có món không còn bán hoặc không thuộc CLB này. Tải lại thực đơn để chọn lại.",
@@ -26,7 +27,6 @@ const VI: Record<string, string> = {
   FNB_QUOTE_CHANGED_DURING_PAYMENT: "Báo giá đã thay đổi; giao dịch chưa được ghi. Tải lại báo giá và xác nhận số tiền trước khi thu.",
   FNB_QUOTE_CHANGED: "Báo giá đã thay đổi; chưa thu tiền. Tải lại báo giá và xác nhận số tiền mới.",
   FNB_QUOTE_DATA_INVALID: "Chưa xác minh được báo giá. Tải lại trước khi thu tiền.",
-  FNB_QUOTE_REQUIRED: "Cần tải báo giá hiện tại và xác nhận trước khi thu tiền.",
   FNB_PAYMENT_METHOD_NOT_CASH: "Đơn chuyển khoản cần được đối chiếu giao dịch ngân hàng. Không xác nhận bằng thao tác thu tiền mặt.",
   FNB_ORDER_NOT_PAYABLE: "Đơn đã đổi trạng thái. Tải lại để kiểm tra; chưa thể thu tiền.",
   FNB_ORDER_NOT_FOUND: "Không tìm thấy đơn. Tải lại danh sách để kiểm tra.",

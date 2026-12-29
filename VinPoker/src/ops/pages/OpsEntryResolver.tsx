@@ -80,7 +80,7 @@ export function OpsModuleGate({
     ? ({
         "/ops/fnb/counter": "/fnb",
         "/ops/fnb/serve": "/fnb/serve",
-        "/ops/fnb/kitchen": "/fnb/kitchen",
+        "/ops/fnb/kitchen": clubId ? `/fnb/kitchen?club=${encodeURIComponent(clubId)}` : "/fnb/kitchen",
         "/ops/fnb/admin": "/fnb/admin",
       } as Record<string, string>)[location.pathname] ?? module.operationalRoute
     : location.pathname === module.route ? module.operationalRoute : undefined;
@@ -92,7 +92,8 @@ export function OpsModuleGate({
 
   if (!clubId) {
     if (!capabilities.isSuperAdmin && allowedClubIds.length === 1) {
-      return <Navigate to={`${module.route}?club=${encodeURIComponent(allowedClubIds[0])}`} replace />;
+      const route = module.id === "fnb" ? location.pathname : module.route;
+      return <Navigate to={`${route}?club=${encodeURIComponent(allowedClubIds[0])}`} replace />;
     }
     return <OpsClubPicker module={module} clubIds={allowedClubIds} />;
   }

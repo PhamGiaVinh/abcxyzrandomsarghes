@@ -23,13 +23,13 @@ export default function FinanceWorkspace() {
     <div className="finance-workspace min-w-0 space-y-5 font-sans">
       <div className="space-y-2.5">
         {landing ? (
-          <h1 className="font-display text-2xl text-primary">Quầy &amp; Tài chính</h1>
+          <h1 className="font-display text-2xl text-primary">Tài chính &amp; Đối soát</h1>
         ) : (
           <NavLink to="/finance" className="text-sm font-semibold text-primary">
-            Quầy &amp; Tài chính
+            Tài chính &amp; Đối soát
           </NavLink>
         )}
-        <nav aria-label="Quầy & Tài chính" className={cn("flex gap-1 rounded-xl border border-border/60 bg-muted/30 p-1", landing && "grid sm:grid-cols-3")}>
+        <nav aria-label="Tài chính & Đối soát" className={cn("flex gap-1 rounded-xl border border-border/60 bg-muted/30 p-1", landing && "grid sm:grid-cols-3")}>
           {(isCashier || isClubOwner || isAdmin) && (
             <FinanceLink to="/cashier" label="Quầy" landing={landing}>
               Ca thu ngân, buy-in, hoàn tiền và trả thưởng.

@@ -323,8 +323,8 @@ export function CloseTableDialog({
                 </Select>
               </div>
               {preview && <div className="space-y-2 max-h-64 overflow-y-auto" aria-label="Kế hoạch chuyển người">
-                {preview.moves.map((move) => <div key={move.entryId} className="text-sm">
-                  {move.playerName} → Bàn {move.destinationTableNumber} · Ghế {move.destinationSeatNumber}
+                {preview.moves.map((move) => <div key={move.entryId} className="break-words text-sm">
+                  <span className="font-medium">Ghế {move.sourceSeatNumber}</span> · {move.playerName} → Bàn {move.destinationTableNumber} · Ghế {move.destinationSeatNumber}
                   {move.transferMode === "after_current_hand" && <span className="block text-xs text-muted-foreground">Chờ hand hiện tại kết thúc</span>}
                 </div>)}
                 {preview.blockers.map((blocker, index) => <div key={`${blocker.sourceSeatNumber}:${index}`} role="alert" className="text-xs text-destructive">

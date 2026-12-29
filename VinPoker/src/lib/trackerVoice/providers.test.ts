@@ -189,6 +189,14 @@ describe("Gemini Live final transcript flush", () => {
     expect(resolveGeminiFlushStatus("flushing", afterTimeout.events)).toBe("flushing");
   });
 
+  it("replaces cumulative interim hypotheses without collapsing repeated actions", () => {
+    let state=emptyState();
+    for(const text of ["seat","Seat four","Seat four fold. Seat","seat four fold, seat five fold"]){
+      state=reduceGeminiTranscriptMessage(state,{serverContent:{interimInputTranscription:{text}}},"2026-08-24T00:00:00Z").state;
+    }
+    expect(state.workingTranscript).toBe("seat four fold, seat five fold");
+  });
+
   it.each(["all", "seat 9 all", "fold call"])("keeps interrupted input non-final after timeout: %s", (text) => {
     const partial = reduceGeminiTranscriptMessage(emptyState(), {
       serverContent: { interimInputTranscription: { text } },

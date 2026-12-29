@@ -1,3 +1,4 @@
+import {draftAction,type StreetEdit} from "@/lib/trackerVoice/streetEdit";
 import {planActionRepair} from "../../../../../supabase/functions/_shared/trackerEngine/planActionRepair";
 import { supabase } from "@/integrations/supabase/client";
 import { useRef, useState } from "react";
@@ -11,12 +12,11 @@ import { displayCard, RANKS, SUITS } from "@/components/shared/CardSlotPicker";
 
 const moves = ["fold", "check", "call", "bet", "raise", "all_in"];
 const inputClass = "min-h-12 min-w-0 rounded-lg border bg-background px-2";
-export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
+export function RepairDraft({ hook,voice }: { hook: StandaloneHandInput;voice?:StreetEdit }) {
   const [receipt, record] = useState<{ edit: RepairEdit; message: string;revision?:number } | null>(null);
   const request = useRef(0);
   const firstConflict = useRef<HTMLButtonElement>(null);
-  const [edit, set] = useState<RepairEdit>({});
-  const [active, select] = useState<number | null>(null);
+
   const input: RepairInput = {
     button: hook.buttonSeat,
     sb: hook.deadSb ? null : hook.blindSbSeat,
@@ -36,6 +36,11 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
     board: hook.communityCards.filter(Boolean),
     shown: Object.values(hook.playerHoleCards).flat().filter(Boolean),
   };
+  const matches=voice?hook.actions.filter(a=>a.street===voice.street && a.seat_number===voice.seat && !a.action_type.startsWith("post_")):[];
+  const [target,pick]=useState(matches.length===1?matches[0].action_order:null);
+  const draft=voice && target!=null?draftAction(input,voice,target):null;
+  const [edit,set]=useState<RepairEdit>(draft??{});
+  const [active,select]=useState<number|null>(target);
   const result = previewRepair(input, edit);
   const conflict = result.conflict;
   const board = edit.board ?? input.board;
@@ -80,6 +85,16 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
   return (
     <section className="space-y-3">
       <h3 className="font-bold">Xem trước bản sửa</h3>
+      {voice && <div className="rounded-lg border border-amber-500 p-3">
+        <b>{voice.street.toUpperCase()} · Ghế {voice.seat}</b>
+        {!matches.length?" · Không có hành động ở vòng này":target==null?" · Chọn hành động cần sửa":null}
+        {matches.map(a=><button key={a.action_order} type="button" className="block min-h-12 w-full text-left aria-pressed:text-amber-300"
+          aria-pressed={target===a.action_order} onClick={()=>{
+            pick(a.action_order);select(a.action_order);set(draftAction(input,voice,a.action_order)??{});
+          }}>#{a.action_order} · {a.action_type} {a.amount} → {voice.type} {target===a.action_order?edit.amounts?.[target]:voice.total}</button>)}
+        {target!=null && !draft && <p role="alert">Lệnh không hợp lệ tại bước này. Kiểm tra lại hành động và số chip.</p>}
+        <p>Mic tạm dừng. Kiểm tra bản sửa trước khi lưu.</p>
+      </div>}
       <p className="text-sm text-amber-200">
         Đối chiếu trên máy chủ trước khi xác nhận. Chỉ xác nhận khi thông tin khớp thực tế.
       </p>
@@ -114,6 +129,8 @@ export function RepairDraft({ hook }: { hook: StandaloneHandInput }) {
           </button>
         )}
       </div>
+      {voice && hook.actions.some(a=>a.action_order>(target??Infinity)) &&
+        <p className="text-sm text-amber-200">Kiểm tra cả các lượt sau. Nếu mic đã ghi nhầm sang ghế khác, sửa thêm dòng đó trước khi lưu.</p>}
       {hook.actions.map((a) => {
         const n = a.action_order;
         return (

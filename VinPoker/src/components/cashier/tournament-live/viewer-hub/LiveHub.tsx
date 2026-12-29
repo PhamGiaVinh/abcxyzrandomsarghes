@@ -41,7 +41,7 @@ import type { ReplayTarget } from "./replayTarget";
 
 type Orientation = "landscape" | "portrait";
 type Watch = { kind: "live" | "history"; tableId: string } | { kind: "replay"; target: ReplayTarget } | null;
-type ViewerProps = { orientationOverride?: Orientation; spectator?: boolean; selectedTableIdOverride?: string | null; initialReplayTarget?: ReplayTarget | null; initialReplayHandNumber?: number | null; initialTablePanel?: "felt" | "history"; onReplayTargetChange?: (target: ReplayTarget) => void };
+type ViewerProps = { orientationOverride?: Orientation; spectator?: boolean; selectedTableIdOverride?: string | null; initialReplayTarget?: ReplayTarget | null; initialReplayHandNumber?: number | null; initialTablePanel?: "felt" | "history"; onReplayTargetChange?: (target: ReplayTarget) => void; onReplayExit?: (tableId: string | null) => void };
 
 export interface LiveHubProps {
   tournamentId: string;
@@ -231,8 +231,12 @@ function LiveHubContent({
               initialReplayHandNumber: watch.target.handId ? null : watch.target.handNumber,
               selectedTableIdOverride: null,
               onReplayTargetChange,
+              onReplayExit: (tableId) => {
+                setWatch(tableId ? { kind: "live", tableId } : null);
+                onCloseHand?.();
+              },
             }
-          : { initialReplayTarget: null, initialReplayHandNumber: null, selectedTableIdOverride: watch.tableId, initialTablePanel: watch.kind === "history" ? "history" : "felt" },
+          : { initialReplayTarget: null, initialReplayHandNumber: null, selectedTableIdOverride: watch.tableId, initialTablePanel: watch.kind === "history" ? "history" : "felt", onReplayTargetChange },
       )
     : null;
 

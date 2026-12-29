@@ -7,6 +7,7 @@ import {
   createGeminiLiveAudioPayload,
   Pcm16FrameAccumulator,
   pcm16ToLittleEndianBytes,
+  DealerMicFilter,
   resampleMonoToPcm16,
 } from "./geminiPcm";
 import {
@@ -118,6 +119,7 @@ export function createTrackerVoicePreviewOpenAiProvider(): RealtimeTranscription
 }
 
 export interface GeminiLiveSessionCredential {
+  silence?:200|300;
   ephemeralToken: string;
   model: string;
   expiresAt: string;
@@ -247,7 +249,7 @@ export function reduceGeminiTranscriptMessage(
   const content = serverContent as { turnComplete?: unknown };
   const { partial, confirmed } = collectGeminiTranscriptionTexts(serverContent);
   let workingTranscript = partial
-    ? joinTranscript(state.workingTranscript, partial)
+    ? joinInterim(state.workingTranscript, partial)
     : state.workingTranscript;
   const confirmedTranscript = confirmed
     ? joinTranscript(state.confirmedTranscript, confirmed)
@@ -372,7 +374,7 @@ export function createTrackerVoiceGeminiProvider(
     getSessionCredential: async () => {
       const { supabase } = await import("@/integrations/supabase/client");
       const { data, error } = await supabase.functions.invoke("tracker-voice-session", {
-        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId },
+        body: { tournament_id: tournamentId, tournament_table_id: tournamentTableId, ...(import.meta.env.VITE_TRACKER_VOICE_V3==="true"?{continuous:true}:{}) },
       });
       if (
         error
@@ -387,7 +389,8 @@ export function createTrackerVoiceGeminiProvider(
         ephemeralToken: data.ephemeral_token,
         model: data.model,
         expiresAt: data.expires_at,
-        languageProfile: "auto",
+        languageProfile: data.silence===200||data.silence===300?"vi_en":"auto",
+        silence: data.silence===200||data.silence===300?data.silence:undefined,
       };
     },
     languageProfile: "auto",
@@ -395,6 +398,22 @@ export function createTrackerVoiceGeminiProvider(
 }
 
 export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionProvider {
+  get promptAudioContext() { return this.audioContext; }
+  private promptMuted = false;
+  private waitingForSpeech = false;
+
+  muteForPrompt() {
+    const generation = this.activeGeneration;
+    this.promptMuted = true;
+    this.pcmFrames.clear();
+    this.transcriptState = expireGeminiTranscriptFlush(this.transcriptState);
+    return () => {
+      if (generation === this.activeGeneration) {
+        this.promptMuted = false;
+        this.waitingForSpeech = true;
+      }
+    };
+  }
   readonly kind = "gemini_live" as const;
   private session: GeminiLiveSession | null = null;
   private stream: MediaStream | null = null;
@@ -454,7 +473,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     const credential = await this.options.getSessionCredential();
     if (!this.isCurrentGeneration(generation)) return;
     const languageProfile = credential.languageProfile ?? this.options.languageProfile ?? "auto";
-    const profile = buildGeminiVoiceProfile(credential.model, languageProfile);
+    const profile = buildGeminiVoiceProfile(credential.model, languageProfile, credential.silence);
     if (!profile || profile.model !== credential.model) {
       throw new Error("GEMINI_PROFILE_MISMATCH: phiên Voice không khớp profile server đã duyệt.");
     }
@@ -597,10 +616,14 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
     source.connect(processor);
     processor.connect(silentSink);
     silentSink.connect(audioContext.destination);
+    const dealerMic = new DealerMicFilter();
     processor.onaudioprocess = (event) => {
-      if (!this.isCurrentGeneration(generation) || !this.acceptingMicrophoneFrames || !this.session) return;
+      if (!this.isCurrentGeneration(generation) || !this.acceptingMicrophoneFrames || !this.session || this.promptMuted) return;
       const samples = resampleMonoToPcm16(event.inputBuffer.getChannelData(0), audioContext.sampleRate);
       if (samples.length === 0) return;
+      dealerMic.process(samples);
+      // Ignore late finals until fresh input exists after the speaker stopped.
+      if (this.waitingForSpeech && samples.some(value => Math.abs(value) > 240)) this.waitingForSpeech = false;
       this.pcmFrames.push(samples).forEach((frame) => this.sendPcmFrame(generation, frame));
     };
     this.audioContext = audioContext;
@@ -651,6 +674,10 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   private handleGeminiMessage(generation: number, message: unknown): void {
     if (!this.isCurrentGeneration(generation) || !this.handlers) return;
     this.captureGeminiSessionResumption(message);
+    if (this.promptMuted || (this.waitingForSpeech && !this.flush)) {
+      if (hasGeminiGoAway(message)) this.beginGeminiRecovery(generation, "Đang kết nối lại Voice.");
+      return;
+    }
     const result = reduceGeminiTranscriptMessage(
       this.transcriptState,
       message,
@@ -717,7 +744,7 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 
   private sendPcmFrame(generation: number, frame: Int16Array): void {
-    if (!this.isCurrentGeneration(generation) || !this.session || frame.length === 0) return;
+    if (!this.isCurrentGeneration(generation) || !this.session || this.promptMuted || frame.length === 0) return;
     try {
       this.session.sendRealtimeInput({ audio: createGeminiLiveAudioPayload(pcm16ToLittleEndianBytes(frame)) });
       if (!this.readiness.pcmFrameDelivered) {
@@ -777,6 +804,8 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 
   private async releaseMicrophoneCapture(): Promise<void> {
+    this.promptMuted = false;
+    this.waitingForSpeech = false;
     this.acceptingMicrophoneFrames = false;
     this.pcmFrames.clear();
     this.stream?.getTracks().forEach((track) => track.stop());
@@ -813,6 +842,14 @@ export class GeminiLiveTranscriptionProvider implements RealtimeTranscriptionPro
   }
 }
 
+// Interim hypotheses may repeat the entire prefix with revised case or punctuation.
+function joinInterim(current: string, next: string): string {
+  const words = (text: string) => text.toLowerCase().replace(/[.,!?]/g, " ").trim().replace(/\s+/g, " ");
+  const prefix = words(current);
+  if (prefix && (words(next) + " ").startsWith(prefix + " ")) return next;
+  return joinTranscript(current, next);
+}
+
 function joinTranscript(current: string, next: string): string {
   if (!current) return next;
   if (next === current || next.startsWith(current)) return next;
@@ -821,6 +858,13 @@ function joinTranscript(current: string, next: string): string {
 }
 
 export class OpenAIRealtimeTranscriptionProvider implements RealtimeTranscriptionProvider {
+  get promptAudioContext() { return this.audioContext; }
+  muteForPrompt() {
+    const tracks = this.stream?.getAudioTracks().filter(track => track.enabled) ?? [];
+    tracks.forEach(track => { track.enabled = false; });
+    this.partialTranscripts.clear();
+    return () => tracks.forEach(track => { if (track.readyState === "live") track.enabled = true; });
+  }
   readonly kind = "openai_realtime" as const;
   private generation = 0;
   private signaling: AbortController | null = null;
