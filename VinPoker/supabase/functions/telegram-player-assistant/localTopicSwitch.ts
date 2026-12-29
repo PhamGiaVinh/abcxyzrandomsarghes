@@ -284,4 +284,95 @@ if (Deno.args[0] === "owner") {
         " localized and duplicate suppressed",
     );
   }
+} else if (Deno.args[0] === "staff") {
+  const { bot, sent } = offline(721, 501);
+  const runtime = createCustomerRuntime({ ...config, bot, clubId: club(1) });
+  const other = offline(722);
+  const foreign = createCustomerRuntime({
+    ...config,
+    bot: other.bot,
+    clubId: club(2),
+  });
+  if (await foreign.dispatchStaffOne() !== "empty" || other.sent.length) {
+    throw Error("other inbox");
+  }
+  for (let i = 0; i < 12; i++) {
+    if (await runtime.dispatchStaffOne() !== "accepted") {
+      throw Error("staff receipt");
+    }
+  }
+  if (
+    await runtime.dispatchStaffOne() !== "empty" || sent.length !== 12 ||
+    new Set(sent.map((r) => r.chat)).size !== 12
+  ) throw Error("duplicate staff delivery");
+  for (const { chat: id, text, message } of sent) {
+    const ticket = id - 9000;
+    if (ticket < 489 || ticket > 500 || text !== "Desk T" + ticket) {
+      throw Error("misdirected reply");
+    }
+    const chat = { type: "private", id };
+    const update = {
+      update_id: 2000 + ticket,
+      message: {
+        chat,
+        from: { id, is_bot: false },
+        message_id: message + 1,
+        date: Math.floor(Date.now() / 1000),
+        text: "Detail T" + ticket,
+        reply_to_message: {
+          chat,
+          from: bot.botInfo,
+          message_id: message,
+          has_protected_content: true,
+        },
+      },
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await runtime.webhook(
+        new Request("http://127.0.0.1:56485", {
+          method: "POST",
+          headers: { "X-Telegram-Bot-Api-Secret-Token": "offline" },
+          body: JSON.stringify(update),
+        }),
+      );
+      if (!response.ok) throw Error("staff inbound T" + ticket);
+    }
+  }
+  if (await runtime.dispatchOne() !== "empty" || sent.length !== 12) {
+    throw Error("bot replied during takeover");
+  }
+  console.log(
+    "PASS 12 protected staff deliveries and duplicate customer replies during takeover",
+  );
+} else if (Deno.args[0] === "staff-owner") {
+  const { bot, sent } = offline(723);
+  const owner = ownerService({
+    ...config,
+    bot,
+    club: club(1),
+    customerBot: 721,
+  });
+  if (
+    await owner.tick() !== "accepted" || await owner.tick() !== "empty" ||
+    sent.length !== 1 || sent[0].chat !== 87
+  ) throw Error("staff owner delivery");
+  for (
+    const line of [
+      "Phiếu chuyển nhân viên · Mở mới: 12 · Đã đóng: 10",
+      "Chờ nhận: 2 · Đang xử lý: 1",
+      "Phiếu AI được khách xác nhận đủ điều kiện đo: 0",
+      "Tin nhân viên chưa rõ kết quả: 0",
+      "Xem hạn phản hồi hiện tại",
+    ]
+  ) {
+    if (!sent[0].text.includes(line)) {
+      throw Error("staff digest missing " + line);
+    }
+  }
+  if (/Detail T|Desk T|721:|722:/.test(sent[0].text)) {
+    throw Error("inbox content leaked");
+  }
+  console.log(
+    "PASS owner delivery once with 12 new, 10 closed, 2 waiting including carryover, 1 assigned",
+  );
 } else throw Error("unknown fixture phase");

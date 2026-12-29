@@ -1,0 +1,76 @@
+-- Synthetic tickets only, following the two-club consent fixture.
+DO $$
+DECLARE c record; messages jsonb; agent uuid:='91000000-0000-4000-8000-000000000002';
+BEGIN
+ FOR c IN SELECT id,club_id,chat_id-9000 AS probe FROM public.assistant_support_cases WHERE bot_id=721 LOOP
+   SET LOCAL ROLE authenticated;
+   PERFORM set_config('request.jwt.claim.sub',agent::text,true);
+   messages:=public.assistant_case_messages(c.club_id,c.id);
+   IF jsonb_array_length(messages) IS DISTINCT FROM 2
+     OR (messages->0 @> jsonb_build_object('direction','staff','state','accepted','text','Desk T'||c.probe)) IS NOT TRUE
+     OR (messages->1 @> jsonb_build_object('direction','customer','state','received','text','Detail T'||c.probe)) IS NOT TRUE
+   THEN RAISE EXCEPTION 'timeline mismatch T%',c.probe; END IF;
+   IF c.probe<>499 THEN
+     PERFORM public.assistant_case_action(c.club_id,c.id,CASE WHEN c.probe=500 THEN 'return' ELSE 'close' END);
+   END IF;
+   RESET ROLE;
+ END LOOP;
+END $$;
+-- The earlier 422 ticket was waiting at the prior cutoff. Its take today
+-- must not change the closed day's waiting count.
+DO $$
+DECLARE a uuid:='92000000-0000-4000-8000-000000000001'; d date; snap jsonb;
+ old_ticket uuid; shift_by interval:=interval '24 hours'; c record; bucket text;
+BEGIN
+ IF current_database()<>'vp_ai_00' OR current_user<>'vp_fixture' OR inet_server_port()<>56483
+ OR inet_server_addr() IS DISTINCT FROM '127.0.0.1'::inet OR EXISTS(SELECT FROM pg_extension WHERE extname='pg_net')
+ THEN RAISE EXCEPTION 'disposable PG17 only'; END IF;
+ SELECT (statement_timestamp() AT TIME ZONE timezone)::date-1 INTO STRICT d FROM public.club_settings WHERE club_id=a;
+ SELECT id INTO STRICT old_ticket FROM public.assistant_support_cases WHERE decision_key='422:2';
+ INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at)
+ VALUES(a,'91000000-0000-4000-8000-000000000001',721,87,clock_timestamp());
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ IF NOT public.assistant_daily_schedule(a,true) THEN RAISE EXCEPTION 'missing owner schedule'; END IF;
+ SET LOCAL ROLE service_role;
+ IF NOT public.assistant_owner_subscribe(a,723,87,true,101) THEN RAISE EXCEPTION 'missing owner subscription'; END IF;
+ RESET ROLE;
+ UPDATE public.assistant_support_cases SET opened_at=opened_at-shift_by,closed_at=closed_at-shift_by WHERE bot_id=721;
+ UPDATE public.assistant_case_events SET happened_at=happened_at-shift_by
+ WHERE case_id IN (SELECT id FROM public.assistant_support_cases WHERE bot_id=721);
+ UPDATE public.assistant_case_inbound SET received_at=received_at-shift_by
+ WHERE case_id IN (SELECT id FROM public.assistant_support_cases WHERE bot_id=721);
+ UPDATE public.assistant_staff_outbox SET queued_at=queued_at-shift_by,claimed_at=claimed_at-shift_by,finished_at=finished_at-shift_by
+ WHERE case_id IN (SELECT id FROM public.assistant_support_cases WHERE bot_id=721);
+ UPDATE public.assistant_replies SET queued_at=queued_at-shift_by,claimed_at=claimed_at-shift_by,finished_at=finished_at-shift_by
+ WHERE event_key LIKE '721:%';
+ PERFORM public.assistant_run_daily();
+ SELECT report INTO STRICT snap FROM public.assistant_owner_support_days WHERE club_id=a AND business_day=d;
+ IF (snap#>'{sources,waiting}' ? old_ticket::text) IS NOT TRUE OR snap#>'{sources,opened}' ? old_ticket::text
+ THEN RAISE EXCEPTION 'carryover mismatch'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
+ IF snap IS DISTINCT FROM public.assistant_owner_support(a,d) THEN RAISE EXCEPTION 'scheduled report drift'; END IF;
+ IF public.assistant_owner_support(a,d) IS DISTINCT FROM snap THEN RAISE EXCEPTION 'report drift'; END IF;
+ RESET ROLE;
+ IF (snap @> '{"opened":12,"closed":10,"backlog":3,"waiting":2,"assigned":1,"uncertainStaff":0,"verifiedCases":{}}') IS NOT TRUE
+ OR snap->'verifiedCases' IS DISTINCT FROM '{}'::jsonb OR jsonb_array_length(snap->'assignments') IS DISTINCT FROM 23
+ OR jsonb_array_length(snap#>'{timing,cases}') IS DISTINCT FROM 12 OR snap::text ~ '(Detail|Desk) T'
+ THEN RAISE EXCEPTION 'staff totals %',snap->'sources'; END IF;
+ FOR c IN SELECT id,chat_id-9000 AS probe FROM public.assistant_support_cases WHERE bot_id=721 LOOP
+   bucket:=CASE c.probe WHEN 499 THEN 'assigned' WHEN 500 THEN 'waiting' ELSE 'closed' END;
+   IF (snap#>ARRAY['sources',bucket] ? c.id::text) IS NOT TRUE
+   OR (snap#>'{sources,opened}' ? c.id::text) IS NOT TRUE
+   OR NOT EXISTS(
+     SELECT FROM jsonb_array_elements(snap#>'{timing,cases}') t
+     JOIN public.assistant_staff_outbox o ON o.case_id=c.id AND o.request_id::text=t->>'request_id'
+     JOIN jsonb_array_elements(snap->'assignments') e ON e->>'ticket'=c.id::text AND e->>'id'=t->>'take_id'
+     WHERE t->>'id'=c.id::text AND e->>'action'='take' AND e->>'actor'=o.actor::text
+     AND o.actor='91000000-0000-4000-8000-000000000002' AND o.state='accepted' AND o.message_id>0
+     AND (t->>'take_seconds')::numeric>=0 AND (t->>'reply_seconds')::numeric>=(t->>'take_seconds')::numeric
+     AND CASE WHEN bucket='closed' THEN (t->>'close_seconds')::numeric>=(t->>'reply_seconds')::numeric
+         ELSE t->>'close_seconds' IS NULL END)
+   THEN RAISE EXCEPTION 'receipt mismatch T%',c.probe; END IF;
+ END LOOP;
+END $$;
+SELECT 'PASS owner day 12 new staff cases, 10 closed, one assigned, two waiting with carryover, 12 linked receipts and zero AI resolutions';

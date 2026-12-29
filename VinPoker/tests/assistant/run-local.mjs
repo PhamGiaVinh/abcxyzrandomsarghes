@@ -532,7 +532,8 @@ $$;`);
     const { httpFixture } = await import("./http-fixture.mjs");
     if (process.argv[2] === "--quality-http") {
       await httpFixture({root,password,port,sql,topicSwitch:"quality"});
-      console.log(sql(String.raw`\i tests/assistant/quality-inbox.pg17.sql`));
+      if(sql("SELECT count(*) FROM public.assistant_owner_deliveries WHERE bot=723 AND state='accepted' AND message_id>0").trim()!=="1")
+        throw Error("missing staff digest receipt");
     } else {
       await httpFixture({root,password,port,sql,topicSwitch:true});
       const frozen = () => sql("SELECT report->'intakeUsage' FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' ORDER BY club_id,business_day,revision");

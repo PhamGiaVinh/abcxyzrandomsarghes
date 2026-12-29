@@ -161,13 +161,15 @@ export async function httpFixture(
         encoding: "utf8",
       });
     if(topicSwitch){
-      for(const phase of topicSwitch==="quality" ? ["offer","decision"] : ["customer","owner"]){
+      for(const phase of topicSwitch==="quality" ? ["offer","decision","staff","staff-owner"] : ["customer","owner"]){
         const run = runWebhook(phase);
         if (run.error) throw Error("topic " + phase + " process " + run.error.code);
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
         if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")
           throw Error("case opened before consent");
+        if(phase==="decision") console.log(sql(String.raw`\i tests/assistant/quality-inbox.pg17.sql`));
+        if(phase==="staff") console.log(sql(String.raw`\i tests/assistant/quality-staff.pg17.sql`));
         if(phase==="customer") console.log(sql(String.raw`\i tests/assistant/topic-digest.pg17.sql`));
       }
       if(topicSwitch==="quality") return;
