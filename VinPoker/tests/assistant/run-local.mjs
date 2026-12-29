@@ -288,6 +288,37 @@ SET fixture.bot='isolated';
       await dailyRace({ sql, env, port, password });
       const { raceStaffFood } = await import("./staff-food-race.mjs");
       await raceStaffFood({ sql, env, port, password });
+      const next = readdirSync(join(root, "supabase/pending-migrations"))
+        .filter(name => /^20270130\d{6}_\w+\.sql$/.test(name)).sort();
+      if (next.length !== 10 || next.some((file,i)=>Number(file.slice(8,14))!==i+1))
+        throw Error("Unexpected Jan 30 sequence");
+      // 001–005 use the separate Floor/Flight baseline. 006–007 are already loaded.
+      const usage = next.slice(7);
+      const definitions = () => queueDefinition() + sql(
+        "SELECT pg_get_functiondef('public.assistant_cost_report(uuid,date)'::regprocedure)");
+      const baseline = definitions();
+      apply(usage);
+      console.log(sql(String.raw`\i tests/assistant/chain-usage.pg17.sql`));
+      const evidence = () => ["model_calls","direct_turns","request_intake","owner_support_days"]
+        .map(table => sql(`SELECT jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM public.assistant_${table} t`));
+      const saved = evidence();
+      // These rollbacks retain evidence and disable writes. Never replay them in place.
+      apply([...usage].reverse().map(file => "ROLLBACK_" + file));
+      if (definitions() !== baseline || evidence().some((value,i)=>value!==saved[i]))
+        throw Error("Usage rollback changed evidence or baseline routines");
+      if (sql(`SELECT has_function_privilege('authenticated','public.assistant_cost_report(uuid,date)','EXECUTE')
+        AND NOT EXISTS (SELECT FROM pg_trigger WHERE tgname IN ('assistant_link_direct_turn',
+          'assistant_capture_webhook_intake_usage','assistant_capture_webhook_intake_usage_turns'))
+        AND (SELECT column_default IS NULL FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='assistant_request_intake' AND column_name='usage_observed')
+        AND NOT EXISTS (SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) actor
+          CROSS JOIN unnest(ARRAY['public.assistant_queue_counts(jsonb)',
+            'public.assistant_reserve_model(uuid,text,text,uuid,bigint,bigint,bigint)',
+            'public.assistant_settle_model(uuid,uuid,bigint,bigint,bigint)',
+            'public.assistant_queue_reply(uuid,text,bigint,text,jsonb,boolean,bigint,bigint)']) fn
+          WHERE has_function_privilege(actor,fn,'EXECUTE'))`).trim() !== "t")
+        throw Error("Usage rollback left a writer enabled");
+      console.log("PASS 010 through 008 rollback preserved usage, turns, intake and snapshots");
     }
   } else if (["--private-stop-first","--private-authorize-first"].includes(process.argv[2])) {
     sql(String.raw`\set private_http 1
