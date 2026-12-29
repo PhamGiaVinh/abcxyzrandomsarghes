@@ -21,6 +21,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000005_assistant_clarifications.sql
 \i supabase/pending-migrations/20270129000006_assistant_pending_question.sql
 \i supabase/pending-migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/pending-migrations/20270129000136_assistant_request_intake.sql
 \i supabase/pending-migrations/20270129000008_assistant_support_consent.sql
 \i supabase/pending-migrations/20270129000009_assistant_support_handoff.sql
 \i supabase/pending-migrations/20270129000075_assistant_feedback_invitation.sql

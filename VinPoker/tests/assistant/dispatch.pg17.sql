@@ -4,6 +4,7 @@
 \i supabase/pending-migrations/20270129000005_assistant_clarifications.sql
 \i supabase/pending-migrations/20270129000006_assistant_pending_question.sql
 \i supabase/pending-migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/pending-migrations/20270129000136_assistant_request_intake.sql
 \i supabase/pending-migrations/20270129000008_assistant_support_consent.sql
 SET ROLE authenticated;
 SELECT public.assistant_publish_faq('92000000-0000-4000-8000-000000000001','hours','vi',2,

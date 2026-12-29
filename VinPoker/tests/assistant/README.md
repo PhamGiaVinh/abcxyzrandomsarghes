@@ -1930,3 +1930,29 @@ all-request denominator. Isolated PG17 under D:/wt/vp-ai-deno-cache:
 withheld on later day, prior pair preserved and authenticated SELECT denied.
 --migration-chain vp-ai-00-gulmJ8 passed targeted 132 (existing exclusions,
 simulated cron), concurrent owner reads and recovery. No production changes.
+
+### VP-AI-07 | Standalone Telegram request outcomes | parent 6f8c44b45
+Apply pending 136 before the webhook, then 137 after 074/133. Restore the old
+webhook before revoking the overload. Disable assistant_capture_webhook_intake
+to stop adding the optional cohort. Preserve intake and all report revisions.
+The server allocates a UUID only on fresh standalone FAQ/offer insert. The
+webhook excludes parent replies, pending options, clarification prompts,
+invalid message IDs and handoff decisions. Explicit followup tickets are
+excluded from new intake at cutoff. Owner web shows each outcome over this
+cohort with source IDs. No assumption of silence closure, no backfill or
+claim about total demand across channels. No independent silence-close
+policy, full conversation grouping, service order closure or real Telegram
+delivery proven here. Unthreaded customer followups without explicit
+context can still be separate requests. Empty cohort is omitted.
+Local PG17 evidence under D:/wt/vp-ai-deno-cache:
+--http vp-ai-00-vWXqiz (PostgREST, concurrent Telegram simulations)
+--booking-owner-http vp-ai-00-COpefK (verified, open, suppressed, 06:00)
+--crm vp-ai-00-YaYfMo (staff and explicit reopening)
+--migration-chain C:/Users/Lenovo/AppData/Local/Temp/vp-ai-00-yITnIJ
+targeted 134, existing exclusions and simulated cron, concurrent owner reads.
+Cached Deno webhook/serverWebhook/services/replyWorker 60 passed. Scoped
+tsconfig.assistant-owner and OwnerSupportDay 90 tests passed. Chromium
+initially rejected a mock effort receipt missing the additional AI case.
+Added matching zero delta case. owner-ui.local.cjs vp-owner-jtYLJA passed
+390/820/1440 including source expansion and unchanged -245 s. Mock RPC only.
+No production, live channel, full UAT or release.

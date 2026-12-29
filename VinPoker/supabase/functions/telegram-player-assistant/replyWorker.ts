@@ -95,6 +95,7 @@ export function createReplyWorker(
         p_locale: job.locale,
         p_sources: job.sources,
         p_staff: job.needsStaff,
+        ...(job.standalone ? { p_standalone: true } : {}),
       });
     },
     async dispatchOne() {

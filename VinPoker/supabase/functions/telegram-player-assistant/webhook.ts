@@ -16,6 +16,7 @@ export type ReplyJob = Awaited<ReturnType<typeof answerPublic>> & {
   key: string;
   clubId: string;
   chatId: number;
+  standalone?: true;
   createdAt: number;
 };
 
@@ -271,6 +272,10 @@ export function createCustomerWebhook(config: Config) {
     }
     await config.enqueueOnce({
       ...answer,
+      ...(!parent && !pending && !answer.clarification &&
+          Number.isSafeInteger(messageId) && messageId > 0
+        ? { standalone: true as const }
+        : {}),
       key,
       clubId,
       chatId: chat.id,

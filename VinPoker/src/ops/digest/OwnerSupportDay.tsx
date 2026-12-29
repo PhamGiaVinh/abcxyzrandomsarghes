@@ -109,6 +109,34 @@ const activityKeys = Object.keys(activityLabels) as Array<
   keyof typeof activityLabels
 >;
 const events = z.array(z.string().regex(/^[1-9][0-9]{0,15}:[0-9]{1,16}$/));
+const outcomeLabels = {
+  verified: "AI giải quyết có xác nhận",
+  staff: "Đã chuyển nhân viên",
+  open: "Còn mở phía AI",
+  unknown: "Chưa phân loại",
+};
+const intakeSchema = z.record(ids.element, z.object({
+  source: events.element,
+  outcome: z.enum(["verified", "staff", "open", "unknown"]),
+}));
+function StandaloneCases({ cases }: { cases: z.infer<typeof intakeSchema> }) {
+  const entries = Object.entries(cases);
+  const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
+  return <section className="my-3 rounded-xl border border-white/10 p-3">
+    <strong>{entries.length} yêu cầu độc lập qua Telegram</strong>
+    <p className="text-sm">Tính theo mã yêu cầu bắt đầu trong ngày, chốt lúc 06:00. Không gồm tin trả lời theo luồng, lượt làm rõ hay phiếu tiếp nối đã xác nhận.</p>
+    {Object.entries(outcomeLabels).map(([key, label]) => {
+      const rows = entries.filter(([, row]) => row.outcome === key);
+      const summary = label + " · " + rows.length + " (" + percent.format(rows.length / entries.length) + ")";
+      return rows.length ? <details key={key}>
+        <summary className="cursor-pointer py-2">{summary}</summary>
+        <ul className="max-h-40 overflow-auto break-all text-xs">
+          {rows.map(([id, row]) => <li key={id}>Yêu cầu {id} · Nguồn {row.source}</li>)}
+        </ul>
+      </details> : <p key={key} className="py-2">{summary}</p>;
+    })}
+  </section>;
+}
 const activity = z.object({
   contacts: events,
   answers: events,
@@ -265,6 +293,7 @@ const schema = z.object({
   })).optional(),
   feedback: feedbackSchema.optional(),
   quality: qualitySchema.optional(),
+  standaloneCases: intakeSchema.optional(),
   staffRequestRoots: z.record(ids.element, ids.element).optional(),
   followups: z.record(ids.element,ids.element).optional(),
   shiftActivity: shiftActivity.optional(),
@@ -296,6 +325,17 @@ const schema = z.object({
     uncertainStaff: ids,
   }),
 }).refine((r) =>
+  (!r.standaloneCases || (() => {
+    if (!r.activity) return false;
+    const rows = Object.values(r.standaloneCases);
+    const eligible = new Set([...r.activity.answers, ...r.activity.offers, ...r.activity.unconfirmed]);
+    const verified = new Set(Object.values(r.verifiedCases ?? {}));
+    const offers = new Set(r.activity.offers);
+    return rows.length > 0 && new Set(rows.map(row => row.source)).size === rows.length &&
+      rows.every(row => eligible.has(row.source) &&
+        (row.outcome === "verified") === verified.has(row.source) &&
+        (row.outcome !== "staff" || offers.has(row.source)));
+  })()) &&
   (!r.staffRequestRoots || (() => {
     const roots = r.staffRequestRoots;
     const opened = new Set(r.sources.opened);
@@ -486,6 +526,7 @@ function Snapshot({ club, day, onDenied }: { club: string; day: string; onDenied
             <strong className="text-xl">
               {report.backlog} phiếu còn tồn lúc 06:00
             </strong>
+            {report.standaloneCases && <StandaloneCases cases={report.standaloneCases} />}
             {report.staffRequestRoots ? <details>
               <summary className="cursor-pointer py-2">
                 {report.opened} phiếu mở trong ngày · {new Set(Object.values(report.staffRequestRoots)).size} yêu cầu riêng biệt

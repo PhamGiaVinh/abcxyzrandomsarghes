@@ -72,6 +72,7 @@ SELECT 'PASS pending scope, receipt, cancellation, expiry and supersession';
 
 ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000007_assistant_club_calendar.sql
+\i supabase/pending-migrations/20270129000136_assistant_request_intake.sql
 \i supabase/pending-migrations/20270129000008_assistant_support_consent.sql
 INSERT INTO public.club_settings(club_id,timezone) VALUES
  ('92000000-0000-4000-8000-000000000002','Asia/Ho_Chi_Minh')

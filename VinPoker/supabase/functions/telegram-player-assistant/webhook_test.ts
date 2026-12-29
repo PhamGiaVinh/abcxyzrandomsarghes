@@ -100,11 +100,24 @@ Deno.test("private Telegram retries queue one attributable reply, never an API c
   }
   const [job] = jobs.values();
   if (
-    job.key !== "117:200" || job.clubId !== "A" || job.chatId !== 77 ||
+    job.standalone !== true || job.key !== "117:200" || job.clubId !== "A" || job.chatId !== 77 ||
     job.text !== "Open at noon" ||
     job.sources[0]?.version !== 2 || job.needsStaff ||
     JSON.stringify(job).includes("Hours?")
   ) throw Error("invalid reply");
+});
+Deno.test("threaded answer never opens another standalone request", async () => {
+  const { jobs, send } = harness();
+  const response = await send({
+    reply_to_message: {
+      message_id: 30,
+      from: { id: 117, is_bot: true },
+      chat: { id: 77, type: "private" },
+    },
+  });
+  if (!response.ok || jobs.size !== 1 || jobs.get("117:200")?.standalone) {
+    throw Error("threaded request counted twice");
+  }
 });
 Deno.test("wrong webhook, group, mismatched sender and bot messages never queue", async () => {
   const { jobs, send } = harness();

@@ -27,6 +27,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
 \i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
 \i supabase/pending-migrations/20270129000134_assistant_queue_request_counts.sql
+\i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
 DO $$
 DECLARE a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); f jsonb;
 BEGIN
@@ -145,6 +146,7 @@ BEGIN
  ('987:5',a,101,'vi','[]',true,'accepted',lo,lo,hi,12),
  ('987:6',a,101,'vi','[]',true,'sending',lo,hi,NULL,NULL),
  ('987:7',a,101,'vi','[]',true,'sending',hi,hi,NULL,NULL);
+ INSERT INTO public.assistant_request_intake(event_key) VALUES('987:1'),('987:8'),('987:3'),('987:7');
  -- Fixed request from budgetSelector for TEST A and 987:1, plus unrelated usage.
  INSERT INTO public.assistant_model_calls(request_id,club_id,dept,model,business_day,reserved,actual,started_at,settled_at)
  VALUES('7e8d59b2-08c2-8577-acc6-fa624a57e380',a,'concierge','local',snap.business_day,250,125,lo,lo+interval '1 second'),
@@ -228,6 +230,9 @@ BEGIN
  EXCEPTION WHEN SQLSTATE 'P0501' THEN NULL; END;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',actor::text,true);
+ IF (SELECT jsonb_object_agg(value->>'source',value->>'outcome') FROM jsonb_each(v->'standaloneCases'))
+ IS DISTINCT FROM '{"987:1":"verified","987:8":"open","987:3":"unknown"}'::jsonb
+ THEN RAISE EXCEPTION 'intake outcomes or cutoff'; END IF;
  SELECT key::uuid INTO STRICT measured FROM jsonb_each_text(v->'verifiedCases') WHERE value='987:1';
  IF v#>'{modelCosts,links}' IS DISTINCT FROM jsonb_build_object('7e8d59b2-08c2-8577-acc6-fa624a57e380',
    jsonb_build_object('caseId',measured,'event','987:1'))

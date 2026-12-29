@@ -733,3 +733,32 @@ it("rejects a request map missing an opened ticket", async () => {
   load();
   await screen.findByRole("alert");
 });
+
+it("distinguishes standalone questions from replies, pending handoffs and ticket backlog", async () => {
+  const source = (n:number) => "882:" + n;
+  const outcomes = ["verified", "staff", "open", "unknown"];
+  rpc.mockResolvedValueOnce({data:{...data,
+    activity:{contacts:[source(0)],answers:[source(0),source(2)],offers:[source(1)],
+      decisions:[source(4)],clarifications:[],unconfirmed:[source(3)]},
+    feedback:{resolved:[source(0)],unresolved:[],ratings:{},csat:null},
+    verifiedCases:{[crypto.randomUUID()]:source(0)},
+    standaloneCases:Object.fromEntries(outcomes.map((outcome,n) =>
+      [crypto.randomUUID(),{outcome,source:source(n)}])),
+  }});
+  render(panel());
+  load();
+  await screen.findByText("4 yêu cầu độc lập qua Telegram");
+  for (const label of ["AI giải quyết có xác nhận","Đã chuyển nhân viên","Còn mở phía AI","Chưa phân loại"]) {
+    expect(screen.getByText(label + " · 1 (25%)")).toBeTruthy();
+  }
+});
+it.each(["open","verified"])("rejects duplicated or unverifiable standalone outcomes %s", async outcome => {
+  const row = {source:"882:1",outcome};
+  rpc.mockResolvedValueOnce({data:{...data,
+    activity:{contacts:[row.source],answers:[row.source],offers:[],decisions:[],clarifications:[],unconfirmed:[]},
+    standaloneCases:{[id]:row,...(outcome==="open" ? {[crypto.randomUUID()]:row} : {})},
+  }});
+  render(panel());
+  load();
+  await screen.findByRole("alert");
+});

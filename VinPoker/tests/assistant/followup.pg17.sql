@@ -6,6 +6,10 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000092_assistant_transcript_erasure.sql
 \i supabase/pending-migrations/20270129000133_assistant_staff_request_roots.sql
 \i supabase/pending-migrations/20270129000135_assistant_handoff_evidence.sql
+\i supabase/pending-migrations/20270129000015_assistant_feedback.sql
+\i supabase/pending-migrations/20270129000073_assistant_work_measurement.sql
+\i supabase/pending-migrations/20270129000074_assistant_verified_cases.sql
+\i supabase/pending-migrations/20270129000137_assistant_intake_outcomes.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
@@ -95,11 +99,16 @@ BEGIN
  FROM public.assistant_support_cases c WHERE c.id IN (old_id,new_id) AND r.event_key=c.offer_key;
  UPDATE public.assistant_replies r SET queued_at=c.opened_at
  FROM public.assistant_support_cases c WHERE c.id IN (old_id,new_id) AND r.event_key=c.decision_key;
+ INSERT INTO public.assistant_request_intake(event_key) VALUES('422:1'),('422:101');
+ UPDATE public.assistant_replies SET queued_at=stamp,finished_at=stamp WHERE event_key='422:1';
  UPDATE public.assistant_case_followups SET recorded_at=stamp+interval '3 hours' WHERE ticket=new_id;
  SET LOCAL ROLE authenticated;
  v:=public.assistant_owner_support(a,current_date-4);
  IF v->'staffRequestRoots' IS DISTINCT FROM jsonb_build_object(old_id::text,old_id,new_id::text,old_id)
  THEN RAISE EXCEPTION 'explicit reopening counted as a new request'; END IF;
+ IF (SELECT jsonb_agg(value) FROM jsonb_each(v->'standaloneCases'))
+ IS DISTINCT FROM '[{"source":"422:1","outcome":"staff"}]'::jsonb
+ THEN RAISE EXCEPTION 'reopened standalone handoff'; END IF;
  RESET ROLE;
  IF (SELECT count(*) FROM public.assistant_handoff_evidence WHERE club_id=a AND business_day=current_date-4
    AND revision=1 AND request_id=old_id AND ((ticket=old_id AND offer_key='422:1' AND decision_key='422:2')

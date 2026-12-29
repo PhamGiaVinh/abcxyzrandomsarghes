@@ -601,6 +601,9 @@ export async function httpFixture(
     }
     if(sql("SELECT count(*) FILTER(WHERE feedback_invited),count(*) FILTER(WHERE coalesce(feedback_invited,false) IS DISTINCT FROM (NOT needs_staff AND clarification IS NULL AND support_outcome IS NULL AND state='accepted')) FROM public.assistant_replies;").trim().split("|").every((v,i)=>i===0?Number(v)>0:v==="0")!==true)
       throw Error("feedback receipt attribution");
+    const intake = sql("SELECT event_key FROM public.assistant_request_intake ORDER BY event_key;").trim().split(/\r?\n/);
+    if (intake.join() !== "221:3,221:5") throw Error("standalone case attribution " + intake.join());
+    console.log("PASS duplicate standalone intake, scoped handoff, contextual and consent exclusions");
     const receipts = sql(
       "SELECT event_key,state,message_id FROM public.assistant_replies ORDER BY event_key;",
     ).trim().split(/\r?\n/);

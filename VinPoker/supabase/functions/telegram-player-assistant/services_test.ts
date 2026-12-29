@@ -165,7 +165,7 @@ for (
       const job = writes[0];
       if (
         !response.ok || reads !== 2 || writes.length !== 1 ||
-        job.p_staff !== staff || job.p_locale !== locale ||
+        job.p_standalone !== true || job.p_staff !== staff || job.p_locale !== locale ||
         JSON.stringify(job.p_sources) !==
           JSON.stringify(expected.map((id) => ({ id, version: 1 })))
       ) throw Error("public lookup changed scope or attribution");

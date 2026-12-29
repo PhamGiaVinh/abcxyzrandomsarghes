@@ -32,8 +32,8 @@ if(name==="assistant_inventory_save")return {data:{id:crypto.randomUUID(),resour
 if(name==="assistant_correct_support_day") latest=p.p_expected+1; const version=p.p_revision||latest;
 if(name==="assistant_effort_receipt")return {data:{
  club:p.p_club,day:p.p_day,revision:p.p_revision,from:"2026-11-01",until:"2026-11-30",
- cases:ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
- n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5})),savedSeconds:-245}};
+ cases:[{id:slotId,locale:"vi",kind:"faq",complexity:2,handling:90,rework:10,n:2,samples:ids.slice(2,4),median:100,saved:0},...ids.slice(8).map(id=>({id,locale:"vi",kind:"faq",complexity:1,handling:60,rework:40,
+ n:2,samples:ids.slice(0,2),median:75.5,saved:-24.5}))],savedSeconds:-245}};
 return {data:{day:"2026-12-01",bundles:{
  counts:{partial:1,review:0,confirmed:1,expired:0,cancelled:0,undated:1},
  sources:{[ids[0]]:{status:"PARTIALLY_CONFIRMED",at:"2026-12-01T06:00:00+07:00"},
@@ -44,7 +44,7 @@ return {data:{day:"2026-12-01",bundles:{
   shiftActivity:[{proposal:ids[5],actor:ids[6],workDate:"2026-12-05",revision:4,at:"2026-12-01T12:00:00Z",action:"published",run:ids[7]}],
   assignments:[{id:"101",ticket:ids[3],actor:ids[5],action:"take",carried:false,at:"2026-12-01T12:00:00Z"}],
   modelCosts:{currency:"USD",unit:"micros",links:{[ids[9]]:{caseId:ids[8],event:"882:5"}},calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
-  serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",staffRequestRoots:Object.fromEntries(ids.map((id,i)=>[id,i===0?ids[8]:id])),opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
+  serviceUsage:{accounts:1,rooms:1,rides:0,orders:[{id:ids[0],journey:ids[1],kind:"room",first:true,used:"2026-12-01T12:00:00Z"}]},foodSales:{sales:0,reversals:120000,review:[],sources:[{order:ids[0],payment:ids[1],cancel:ids[2],sale:false,amount:120000}]},privateCampaigns:{accepted:ids.slice(5,8),accounts:ids.slice(5,7),responded:[ids[7]]},telegramReach:{privatePeers:["882:1"],privateReplies:["882:1"],channelPosts:[ids[4]]},activity:{contacts:["882:1"],answers:["882:1"],offers:[],decisions:[],unconfirmed:[],clarifications:[]},feedback:{resolved:['882:1'],unresolved:[],ratings:{'882:1':4},csat:4},food:{created:ids.slice(0,3),paid:ids.slice(0,2),shipped:[ids[0]],cancelled:[ids[1]]},registrations:{seatCheck:{asOf:"2026-12-02T07:00:00+07:00",botPaid:ids.slice(0,7),states:Object.fromEntries(ids.slice(0,12).map((id,i)=>[id,i<2?"waiting":"seated"]))},players:ids.slice(0,8),created:ids,bot:ids.slice(0,7),botTours:Object.fromEntries(ids.slice(0,7).map(id=>[id,ids[8]])),reentries:ids.slice(8),paid:ids.slice(0,12),movements:ids.slice(0,12)},revision:version,correctionReason:version>1?"late_event":undefined,timezone:"Asia/Ho_Chi_Minh",start:"2026-12-01T06:00:00+07:00",endExclusive:"2026-12-02T06:00:00+07:00",generatedAt:"2026-12-02T07:00:00+07:00",verifiedCases:{[slotId]:"882:1"},standaloneCases:{[ids[1]]:{source:"882:1",outcome:"verified"}},staffRequestRoots:Object.fromEntries(ids.map((id,i)=>[id,i===0?ids[8]:id])),opened:18,closed:10,backlog:8,waiting:3,assigned:5,oldestWaitingSeconds:1510,uncertainStaff:0,sources:{opened:ids,closed:ids.slice(8),waiting:ids.slice(0,3),assigned:ids.slice(3,8),uncertainStaff:[]}}}}};
 `;
 (async () => {
   console.log(out);
@@ -145,6 +145,8 @@ return {data:{day:"2026-12-01",bundles:{
       await page.getByText(/19:00:00.*Sự kiện 101/).waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("assignment overflow");
       await page.getByText("8 phiếu còn tồn lúc 06:00").waitFor();
+      await page.getByText("AI giải quyết có xác nhận · 1 (100%)").click();
+      await page.getByText(/Yêu cầu .* · Nguồn 882:1/).waitFor();
       await page.getByText("18 phiếu mở trong ngày · 17 yêu cầu riêng biệt").click();
       await page.getByText(/Chỉ tính phiếu chuyển nhân viên/).waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("request roots overflow");
