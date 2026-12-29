@@ -101,3 +101,55 @@ it.each(["confirmed","cancelled","denied"])("restricts routing to a current matc
   expect(rpc).toHaveBeenCalledTimes(3);
   expect(screen.queryByText("Phân SLA · Điều hành sảnh")).toBeNull();
 });
+
+const asOf = "2026-12-02T08:00:00+07:00";
+const oldest = { id: crypto.randomUUID(), dept: "support", opened_at: "2026-12-01T00:00:00Z",
+  zone: null, revision: null, due: null, overdue: null };
+const late = { id: crypto.randomUUID(), dept: "cashier", opened_at: "2026-12-02T05:00:00+07:00",
+  zone: "Asia/Ho_Chi_Minh", revision: 1, due: "2026-12-02T06:30:00+07:00", overdue: true };
+it("jumps to the earliest missed deadline and the longest unanswered case across departments", async () => {
+  rpc.mockResolvedValueOnce({ data: { club:"a", asOf, pending:[
+    { ...late, id:crypto.randomUUID(), due:"2026-12-02T00:30:00Z" }, oldest, late,
+  ] } });
+  render(<Queue club="a" />);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  fireEvent.click(await screen.findByRole("button", {name:/Quá hạn lâu nhất · Thu ngân · 1 giờ 30 phút/}));
+  expect(document.activeElement?.textContent).toContain(late.id);
+  fireEvent.click(screen.getByRole("button", {name:/Chờ phản hồi lâu nhất · CSKH · 25 giờ/}));
+  expect(document.activeElement?.textContent).toContain(oldest.id);
+  expect(document.activeElement?.closest("details")?.open).toBe(true);
+  expect(rpc).toHaveBeenCalledTimes(1);
+});
+it("restricts priority to cutoff matches, merges duplicate targets and clears them on refresh", async () => {
+  rpc.mockResolvedValueOnce({ data:{club:"a",asOf,pending:[oldest,late]} })
+    .mockResolvedValueOnce({data:{club:"a",asOf,pending:[]}});
+  render(<Queue club="a" cutoff={{revision:1,end:"2026-12-02T06:00:00+07:00",waiting:[late.id],assigned:[]}} />);
+  fireEvent.click(screen.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00"));
+  const jump = await screen.findByRole("button",{name:/Quá hạn lâu nhất · Thu ngân/});
+  expect(jump.textContent).toContain("Chờ phản hồi lâu nhất · 3 giờ");
+  expect(screen.queryByText(/25 giờ/)).toBeNull();
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText("Không còn phiếu chờ phản hồi đầu tiên.");
+  expect(jump.isConnected).toBe(false);
+});
+it.each([{ ...oldest, opened_at:"2026-12-02T01:00:01Z" },{ ...late, overdue:false }])(
+  "hides contradictory live timing %#", async row => {
+    rpc.mockResolvedValueOnce({data:{club:"a",asOf,pending:[row]}});
+    render(<Queue club="a" />);
+    fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+    await screen.findByRole("alert");
+    expect(screen.queryByText(row.id)).toBeNull();
+  },
+);
+
+it("preserves the server's strict deadline boundary within one millisecond", async () => {
+  const now = "2026-12-02T01:00:00.000002Z";
+  rpc.mockResolvedValueOnce({data:{club:"a",asOf:now,pending:[
+    {...late,due:now,overdue:false},
+    {...late,id:crypto.randomUUID(),due:"2026-12-02T01:00:00.000001Z",dept:"floor"},
+  ]}});
+  render(<Queue club="a" />);
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByRole("button",{name:/Quá hạn lâu nhất · Điều hành sảnh · dưới 1 phút/});
+  expect(screen.getByText("Thu ngân · 0 quá hạn · 1 đang chờ")).toBeTruthy();
+});

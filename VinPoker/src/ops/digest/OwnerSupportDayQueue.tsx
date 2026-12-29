@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
 
 export const departments = {
@@ -35,16 +35,65 @@ const schema = z.object({
 }).refine((v) =>
   new Set(v.pending.map((c) => c.id)).size === v.pending.length &&
   v.pending.every((c) =>
-    c.due === null
+    instant(c.opened_at) <= instant(v.asOf) && (c.due === null
       ? c.overdue === null
       : c.revision !== null && !!c.zone && c.overdue !== null &&
-        Date.parse(c.due) >= Date.parse(c.opened_at)
+        instant(c.due) >= instant(c.opened_at) && c.overdue === (instant(c.due) < instant(v.asOf)))
   )
 );
+// Compare the server's PostgreSQL timestamps without losing sub-millisecond
+// ordering at the deadline. Nothing here depends on the device clock.
+function instant(value: string) {
+  const fraction = value.match(/\.(\d+)/)?.[1] ?? "";
+  return Date.parse(value) * 1000 + Number(fraction.padEnd(6, "0").slice(3, 6));
+}
+function elapsed(asOf: string, since: string) {
+  const minutes = Math.floor((instant(asOf) - instant(since)) / 60_000_000);
+  if (!minutes) return "dưới 1 phút";
+  if (minutes < 60) return minutes + " phút";
+  return Math.floor(minutes / 60) + " giờ" + (minutes % 60 ? " " + minutes % 60 + " phút" : "");
+}
+type QueueData = z.infer<typeof schema>;
+function Priorities({ data, jump }: { data: QueueData; jump: (id: string) => void }) {
+  const { pending, asOf } = data;
+  if (!pending.length) return <p>Không còn phiếu chờ phản hồi đầu tiên.</p>;
+  let oldest = pending[0];
+  let late: QueueData["pending"][number] | undefined;
+  for (const row of pending) {
+    if (instant(row.opened_at) < instant(oldest.opened_at)) oldest = row;
+    if (row.overdue && row.due && (!late || instant(row.due) < instant(late.due!))) late = row;
+  }
+  const same = late === oldest;
+  const wait = elapsed(asOf, oldest.opened_at);
+  const style = "block w-full min-h-11 rounded-xl border px-3 py-2 text-left text-sm";
+  return <div className="space-y-2">
+    {late && <button type="button" className={style + " border-amber-300/40 text-amber-200"}
+      onClick={() => jump(late.id)}>
+      Quá hạn lâu nhất · {departments[late.dept]} · {elapsed(asOf, late.due!)}
+      {same && <span className="block">Chờ phản hồi lâu nhất · {wait}</span>}
+      <span className="block underline">Xem phiếu</span>
+    </button>}
+    {!same && <button type="button" className={style + " border-emerald-300/40"}
+      onClick={() => jump(oldest.id)}>
+      Chờ phản hồi lâu nhất · {departments[oldest.dept]} · {wait}
+      <span className="block underline">Xem phiếu</span>
+    </button>}
+    <p className="text-sm">Thời gian chờ tính từ lúc mở phiếu, gồm cả ngoài giờ phục vụ.</p>
+  </div>;
+}
 type Cutoff = { revision: number; end: string; waiting: string[]; assigned: string[] };
 export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
   club: string; onDenied?: () => void; cutoff?: Cutoff; showPolicy?: boolean;
 }) {
+  const rowsById = useRef(new Map<string, HTMLLIElement>());
+  function jump(id: string) {
+    const row = rowsById.current.get(id);
+    const group = row?.closest("details");
+    if (!row || !group) return;
+    group.open = true;
+    row.focus();
+    row.scrollIntoView?.({ block: "center" });
+  }
   const [filtered, setFiltered] = useState(false);
   const tickets = new Set([...(cutoff?.waiting ?? []), ...(cutoff?.assigned ?? [])]);
   const [notice, setNotice] = useState("");
@@ -97,9 +146,9 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
         if (c.zone) new Intl.DateTimeFormat("vi-VN", { timeZone: c.zone });
       }
       if (onlyCutoff) {
-        if (!cutoff || Date.parse(value.asOf) < Date.parse(cutoff.end)) throw Error();
+        if (!cutoff || instant(value.asOf) < instant(cutoff.end)) throw Error();
         const pending = value.pending.filter(row => tickets.has(row.id));
-        if (pending.some(row => Date.parse(row.opened_at) >= Date.parse(cutoff.end))) throw Error();
+        if (pending.some(row => instant(row.opened_at) >= instant(cutoff.end))) throw Error();
         setData({ ...value, pending });
       } else setData(value);
     } catch {
@@ -144,6 +193,7 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
             / Chưa xác định hạn ·{" "}
             {data.pending.filter((c) => c.overdue === null).length}
           </p>
+          <Priorities data={data} jump={jump} />
           {Object.entries(departments).map(([dept, label]) => {
             const rows = data.pending.filter((c) => c.dept === dept);
             if (!rows.length) return null;
@@ -155,7 +205,12 @@ export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
                 </summary>
                 <ul className="max-h-64 overflow-auto">
                   {rows.map((c) => (
-                    <li className="break-words py-2 text-sm" key={c.id}>
+                    <li key={c.id} tabIndex={-1} className="break-words py-2 text-sm focus:ring-2 focus:ring-inset focus:ring-emerald-300"
+                      ref={node => {
+                        if (node) rowsById.current.set(c.id, node);
+                        else rowsById.current.delete(c.id);
+                      }}>
+                      <p>Đã chờ {elapsed(data.asOf, c.opened_at)}</p>
                       <p className={c.overdue ? "text-amber-300" : ""}>
                         {c.due
                           ? (c.overdue ? "Quá hạn" : "Đến hạn") + " · " +

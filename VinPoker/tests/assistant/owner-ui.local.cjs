@@ -11,7 +11,8 @@ if(name==="assistant_sla_queue"){
    overdue:null,opened_at:"2026-12-01T07:00:00+07:00",destinations:["cashier"]};
  function idsForQueue(i){return "11111111-1111-4111-8111-"+String(i).padStart(12,"0")}
  return {data:{club:p.p_club,asOf:"2026-12-02T08:00:00+07:00",pending:[row,
-   {...row,id:idsForQueue(50),opened_at:"2026-12-02T07:30:00+07:00",destinations:["security"]}]}};
+   {...row,id:idsForQueue(50),opened_at:"2026-12-02T07:30:00+07:00",due:"2026-12-02T07:45:00+07:00",
+      zone:"Asia/Ho_Chi_Minh",revision:1,overdue:true,destinations:["security"]}]}};
 }
 if(name==="assistant_owner_period"){
  const week=p.p_period==="week",range=p.p_period==="from:2026-11-30";
@@ -230,13 +231,21 @@ return {data:{day:"2026-12-01",privateFollowup:[
         await check.click();
         const queue=check.locator("..");
         await queue.getByText("Còn chờ phản hồi đầu tiên · 1/8 phiếu tồn lúc 06:00 · Bản 1").waitFor();
-        await queue.getByText("CSKH · 0 quá hạn · 1 đang chờ").click();
+        await queue.getByText("CSKH · 0 quá hạn · 1 đang chờ").waitFor();
+        await queue.getByRole("button",{name:/Chờ phản hồi lâu nhất · CSKH · 25 giờ/}).click();
+        if(!await page.evaluate(()=>document.activeElement.textContent.includes("11111111-1111-4111-8111-000000000002")))
+          throw Error("wrong cutoff focus");
         await queue.getByText("Phân SLA · Thu ngân").waitFor();
         if(await queue.getByText("Phân SLA · An ninh").count() ||
           await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
           await queue.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("queue scope or overflow");
         await queue.screenshot({path:path.join(out,"cutoff-"+width+".png")});
-        console.log("PASS intake handoff and current SLA intersection",width);
+        await queue.getByText("Xem hạn phản hồi hiện tại").click();
+        await queue.getByRole("button",{name:/Quá hạn lâu nhất · CSKH · 15 phút/}).click();
+        if(!await page.evaluate(()=>document.activeElement.textContent.includes("11111111-1111-4111-8111-000000000050")) ||
+          await queue.evaluate(el=>el.scrollWidth>el.clientWidth)) throw Error("wrong late ticket or overflow");
+        await queue.screenshot({path:path.join(out,"priority-"+width+".png")});
+        console.log("PASS intake handoff, current SLA intersection and priority focus",width);
         await page.close();
         continue;
       }
