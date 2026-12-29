@@ -1824,6 +1824,10 @@
     "attachment": "첨부 파일",
     "changed": "처리 기록을 확인한 뒤 다시 시도하세요."
   },
+  "groupPaging": {
+    "loading": "이전 메시지 불러오는 중…",
+    "error": "이전 메시지를 가져오지 못했습니다. 현재 메시지는 유지됩니다."
+  },
   "groupChat": {
     "list": {
       "create": "그룹 만들기",
