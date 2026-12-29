@@ -140,6 +140,38 @@ const copy = {
     "โปรดให้แคชเชียร์ตรวจสอบ อย่าจ่ายซ้ำ",
   ],
 };
+const ticketUpdates = {
+  vi: {
+    cancelled: "Đăng ký đã bị hủy.", reentry: "Lượt re-entry đã bị hủy.",
+    requested: "Đã nhận yêu cầu hoàn tiền. Chưa hoàn tiền.",
+    cleared: "Floor đã xác nhận. Đang chờ thu ngân hoàn tiền.",
+  },
+  en: {
+    cancelled: "Registration cancelled.", reentry: "Re-entry cancelled.",
+    requested: "Refund requested. No refund has been issued yet.",
+    cleared: "Floor clearance complete. Waiting for the cashier to issue the refund.",
+  },
+  "zh-CN": {
+    cancelled: "报名已取消。", reentry: "再次报名已取消。",
+    requested: "已收到退款申请，尚未退款。",
+    cleared: "现场主管已确认，等待收银员退款。",
+  },
+  ja: {
+    cancelled: "登録はキャンセルされました。", reentry: "リエントリーはキャンセルされました。",
+    requested: "返金申請を受け付けました。まだ返金されていません。",
+    cleared: "フロアの確認が完了し、会計担当者の返金処理を待っています。",
+  },
+  ko: {
+    cancelled: "등록이 취소되었습니다.", reentry: "재참가 등록이 취소되었습니다.",
+    requested: "환불 요청이 접수되었습니다. 아직 환불되지 않았습니다.",
+    cleared: "플로어 확인이 완료되어 계산대의 환불 처리를 기다리고 있습니다.",
+  },
+  th: {
+    cancelled: "ยกเลิกการลงทะเบียนแล้ว", reentry: "ยกเลิกการลงทะเบียนซ้ำแล้ว",
+    requested: "ได้รับคำขอคืนเงินแล้ว ยังไม่ได้คืนเงิน",
+    cleared: "ผู้ดูแลการแข่งขันตรวจสอบแล้ว รอแคชเชียร์คืนเงิน",
+  },
+};
 const receiptLabels = {
   vi: ["Đã nhận", "Còn thiếu"],
   en: ["Received", "Outstanding"],
@@ -158,7 +190,20 @@ export function ticketText(locale: Locale, value: unknown) {
   if (value === undefined) return c[0];
   if (!value || typeof value !== "object") return c[1];
   const r = value as Record<string, unknown>;
-  if (r.payment === "refunded") return c[5];
+  const status = ticketUpdates[locale];
+  // A request or Floor clearance alone is never a payout receipt.
+  if (r.payment === "refunded" || r.collection === "refunded" || r.refund === "paid") {
+    return r.payment === "refunded" && r.collection === "refunded" && r.refund === "paid"
+      ? c[5] : c[10];
+  }
+  if (r.refund === "requested" || r.refund === "floor_cleared") {
+    if ((r.registration !== "pending" && r.registration !== "confirmed") ||
+      r.collection !== "review" || r.payment !== "paid_review") return c[10];
+    return (r.refund === "requested" ? status.requested : status.cleared) + "\n" + c[10];
+  }
+  if (r.registration === "cancelled" && r.refund == null) {
+    return (r.reentry === true ? status.reentry : status.cancelled) + "\n" + c[10];
+  }
   if (
     r.refund != null || r.seat === "review" && r.registration !== "confirmed"
   ) return c[10];

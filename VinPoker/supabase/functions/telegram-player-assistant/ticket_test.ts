@@ -209,7 +209,7 @@ Deno.test("six locales distinguish review, refunds, prior entries and current se
     const labels = new Set<string>();
     for (
       const override of [
-        { payment: "refunded" },
+        { payment: "refunded", collection: "refunded", refund: "paid" },
         { registration: "cancelled" },
         { seat: "review" },
         {
@@ -361,6 +361,32 @@ Deno.test("personal seat questions bind only an explicit single registration", (
     if (ticketReference(text) !== "VINREG12345678" ||
       ticketReference(text + " REENTRY-ABCD1234") || ticketReference(text + " cancel")) {
       throw Error(question);
+    }
+  }
+});
+
+Deno.test("T183/T216 never present a cancelled re-entry or Floor clearance as a completed refund", () => {
+  const stale = { registration: "cancelled", reentry: true, payment: "paid_review",
+    collection: "unverified", refund: null, seat: "review", tableNumber: 427,
+    seatNumber: 9, received: "400000", remaining: "600000" };
+  for (const locale of ["vi", "en", "zh-CN", "ja", "ko", "th"] as const) {
+    const label = (patch: Record<string, unknown>) => ticketText(locale, { ...stale, ...patch });
+    const review = label({registration:"pending"});
+    const paid = label({payment:"refunded",collection:"refunded",refund:"paid"});
+    const stages = [label({}), label({reentry:false}), review,
+      label({registration:"pending",refund:"requested",collection:"review"}),
+      label({registration:"pending",refund:"floor_cleared",collection:"review"}), paid];
+    if (new Set(stages).size !== stages.length || stages.some(s => !s || /427|VND/.test(s))) {
+      throw Error("independent cancellation and refund states " + locale);
+    }
+    for (const patch of [
+      {refund:"requested",payment:"refunded",collection:"refunded"},
+      {refund:"floor_cleared",payment:"refunded",collection:"refunded"},
+      {refund:"paid",payment:"paid_review",collection:"review"},
+      {refund:"paid",payment:"refunded",collection:"partial"},
+      {refund:"paid",payment:"confirmed",collection:"matched",registration:"confirmed",seat:"current"},
+    ]) {
+      if (label(patch) !== review) throw Error("conflicting refund evidence " + locale);
     }
   }
 });

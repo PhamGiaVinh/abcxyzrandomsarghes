@@ -2014,3 +2014,26 @@ OwnerSupportDay 8 new failures then 98/98 passed. Scoped tsc and mock
 owner-ui.local.cjs vp-owner-3xlzBq 390/820/1440 passed. Deno frozen cached
 ownerRuntime and ownerService 34/34 after missing rate regression.
 No real Telegram send, production validation or owner UAT.
+
+### VP-AI-04 | T183 and T216 | parent 2816939f9
+A linked player querying a cancelled re-entry used to see only a generic
+cashier warning. Six locales now distinguish cancelled entry, cancelled
+re-entry, refund requested and Floor clearance. Only aligned payment,
+collection and paid refund evidence yields a completed refund. Suppress
+stale seat and amount on all these paths. The assistant only reads status.
+Deno ticket_test.ts initially failed on the new regression, then passed
+9/9. Frozen localFood.ts check passed. First HTTP run found a Japanese
+expected-string mismatch. Corrected the expected reception desk wording.
+VINPOKER_NATIVE_BROWSER=1 node tests/assistant/run-local.mjs --ticket-http
+passed on PG17/PostgREST at D:/wt/vp-ai-deno-cache/vp-ai-00-ZMNTFv.
+Seven protected receipt scenarios in vi/en/zh-CN/ja/ko/th, including
+REENTRY-12345678 cancelled while the original entry still had a seat.
+VINREGWAIT0001 web handler and bot each showed no completed refund until
+the separate test Cashier and Floor actors completed the actual migration
+20270115000003 RPC sequence. Rejected player request, cashier self-clear,
+premature payout, other club and wrong sum. Request, clearance and payment
+replays preserved one 1,000,000 VND refund, 400,000 cash plus 600,000 bank,
+and a cancelled registration. Synthetic funds and permissions, intercepted
+Telegram, no real payment rails, production or UAT. No new numbered cases.
+Five stopped local clusters compressed with NTFS. Identical before/after
+SHA-256 evidence at D:/wt/vp-ai-deno-cache/vp-ntfs-5c61e16c537b4b7999cfa7969e8457c1.

@@ -183,7 +183,7 @@ export async function httpFixture(
       const check=(...args)=>{
         const result=runWebhook(...args);
         if(result.status!==0) throw Error((result.stderr||"food fixture failed").replaceAll(token,"[hidden]"));
-        if (args[0] === "--ticket" && ["partial","waiting","moved","refunded"].includes(args[2])) {
+        if (args[0] === "--ticket" && ["partial","waiting","moved","refunded","cancelled","hold","cleared"].includes(args[2])) {
           const proof = "PASS receipt " + args[2] + " vi en zh-CN ja ko th";
           if (result.stdout.trim() !== proof) throw Error("missing multilingual receipt evidence");
           console.log(proof);
@@ -243,6 +243,7 @@ export async function httpFixture(
           return;
         }
         await web?.(food, "confirmed", 1000000, null);
+        check("--ticket", "REENTRY-12345678", "cancelled", "912");
         ticket("original", 901);
         sql(String.raw`\i tests/assistant/ticket-move.pg17.sql`);
         ticket("review", 902);
@@ -263,13 +264,15 @@ export async function httpFixture(
         sql("UPDATE public.table_sessions SET closed_at=now() WHERE closed_at IS NULL");
         ticket("excess", 907);
         ticket("other", 908);
-        sql(`INSERT INTO public.cashier_refund_requests(club_id,tournament_id,registration_id,amount,reason,requested_by)
-          SELECT club_id,tournament_id,registration_id,1000000,'TEST refund',actor_id
-          FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial'`);
+        const refundStep = stage => sql("SET fixture.refund_step='" + stage +
+          "';\n" + String.raw`\i tests/assistant/ticket-refund.pg17.sql`);
+        refundStep("request");
         await web?.("VINREGWAIT0001", "unverified", 1000000, null, true);
         check("--ticket", "VINREGWAIT0001", "hold", "909");
-        sql(`UPDATE public.cashier_refund_requests SET status='paid',paid_at=now(),paid_by=requested_by
-          WHERE registration_id=(SELECT registration_id FROM public.cashier_buyin_movements WHERE idempotency_key='ticket-partial')`);
+        refundStep("clear");
+        await web?.("VINREGWAIT0001", "unverified", 1000000, null, true);
+        check("--ticket", "VINREGWAIT0001", "cleared", "911");
+        refundStep("pay");
         await web?.("VINREGWAIT0001", "refunded", 1000000, null);
         check("--ticket", "VINREGWAIT0001", "refunded", "910");
         console.log("PASS protected Telegram ticket: partial, paid waiting, original seat, missing proof, dual active, moved seat, closed session, excess collection, unrelated chat, refund states");

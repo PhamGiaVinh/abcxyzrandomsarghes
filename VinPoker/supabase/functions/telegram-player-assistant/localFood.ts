@@ -247,7 +247,9 @@ if (Deno.args[0] === "--ticket") {
     ["trip-unpaid", "Chưa xác minh được thanh toán."],
     ["trip-partial", "Đã thanh toán một phần.\nĐã nhận 400,000 VND\nCòn thiếu 700,000 VND"],
     ["partial", "Đã thanh toán một phần.\nĐã nhận 400,000 VND\nCòn thiếu 600,000 VND"],
-    ["hold", "Cần thu ngân kiểm tra. Không chuyển thêm tiền."],
+    ["cancelled", "Lượt re-entry đã bị hủy.\nCần thu ngân kiểm tra. Không chuyển thêm tiền."],
+    ["hold", "Đã nhận yêu cầu hoàn tiền. Chưa hoàn tiền.\nCần thu ngân kiểm tra. Không chuyển thêm tiền."],
+    ["cleared", "Floor đã xác nhận. Đang chờ thu ngân hoàn tiền.\nCần thu ngân kiểm tra. Không chuyển thêm tiền."],
     ["refunded", "Đã hoàn tiền."],
     ["waiting", "Đã nhận đủ tiền, đang chờ ghế. Không cần thanh toán thêm."],
     ["service", "Đã xác nhận đăng ký.\nBàn 8 · Ghế 4"],
@@ -273,7 +275,7 @@ if (Deno.args[0] === "--ticket") {
     ],
   ]);
   if (deliveries !== 1 || text !== expected.get(state)) throw Error("ticket mismatch " + state);
-  const states = ["partial", "waiting", "moved", "refunded"];
+  const states = ["partial", "waiting", "moved", "refunded", "cancelled", "hold", "cleared"];
   const index = states.indexOf(state);
   if (index >= 0) {
     // Reply to the original protected receipt even after a move or a refund.
@@ -303,7 +305,22 @@ if (Deno.args[0] === "--ticket") {
         "ชำระครบแล้ว รอที่นั่ง ไม่ต้องจ่ายเพิ่ม",
         "ยืนยันการลงทะเบียนแล้ว\nโต๊ะ 7 · ที่นั่ง 6", "คืนเงินแล้ว"],
     ];
+    const refundProbes = [
+      ["Lượt re-entry đã bị hủy.", "Đã nhận yêu cầu hoàn tiền. Chưa hoàn tiền.",
+        "Floor đã xác nhận. Đang chờ thu ngân hoàn tiền.", "Cần thu ngân kiểm tra. Không chuyển thêm tiền."],
+      ["Re-entry cancelled.", "Refund requested. No refund has been issued yet.",
+        "Floor clearance complete. Waiting for the cashier to issue the refund.", "Ask the cashier to review. Do not pay again."],
+      ["再次报名已取消。", "已收到退款申请，尚未退款。", "现场主管已确认，等待收银员退款。", "请联系收银员核实，勿重复付款。"],
+      ["リエントリーはキャンセルされました。", "返金申請を受け付けました。まだ返金されていません。",
+        "フロアの確認が完了し、会計担当者の返金処理を待っています。", "受付にご確認ください。再度支払わないでください。"],
+      ["재참가 등록이 취소되었습니다.", "환불 요청이 접수되었습니다. 아직 환불되지 않았습니다.",
+        "플로어 확인이 완료되어 계산대의 환불 처리를 기다리고 있습니다.", "직원에게 확인하세요. 다시 결제하지 마세요."],
+      ["ยกเลิกการลงทะเบียนซ้ำแล้ว", "ได้รับคำขอคืนเงินแล้ว ยังไม่ได้คืนเงิน",
+        "ผู้ดูแลการแข่งขันตรวจสอบแล้ว รอแคชเชียร์คืนเงิน", "โปรดให้แคชเชียร์ตรวจสอบ อย่าจ่ายซ้ำ"],
+    ];
     for (const [i, [language_code, question, ...answers]] of probes.entries()) {
+      const [cancelled, requested, cleared, advice] = refundProbes[i];
+      answers.push(...[cancelled, requested, cleared].map(label => label + "\n" + advice));
       const next = 10000 + index * 10 + i;
       text = "";
       await send(next, { message: {
