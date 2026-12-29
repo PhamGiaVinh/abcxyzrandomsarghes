@@ -47,6 +47,23 @@
   },
   "staffNav": {"home":"Home","attendance":"Attendance","salary":"Pay","account":"Account"},
   "dealer": {
+    "shiftRequest": {
+      "modeShift": "Specific shift",
+      "modeAvailable": "Any shift",
+      "modeLeave": "Request leave",
+      "modeUnavailable": "Unavailable",
+      "title": "Schedule request",
+      "subtitle": "Send your preference to the club. This replaces a pending request for the same day.",
+      "dateLabel": "Date",
+      "dateError": "Select today or a future date.",
+      "shiftLabel": "Choose a shift",
+      "readError": "Could not load shifts.",
+      "noTemplates": "No shift templates yet. Your manager can assign a shift.",
+      "noteLabel": "Note (optional)",
+      "notePlaceholder": "I prefer an early shift.",
+      "unconfirmed": "Unconfirmed. Check your request before resending.",
+      "submit": "Send request"
+    },
     "arrival": {
       "loading": "Loading table assignments…",
       "loadFailed": "Could not load table assignments.",

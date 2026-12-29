@@ -48,6 +48,23 @@
   },
   "staffNav": {"home":"หน้าแรก","attendance":"ลงเวลา","salary":"เงินเดือน","account":"บัญชี"},
   "dealer": {
+    "shiftRequest": {
+      "modeShift": "เลือกกะ",
+      "modeAvailable": "ว่างทุกกะ",
+      "modeLeave": "ขอลา",
+      "modeUnavailable": "ไม่ว่าง",
+      "title": "ขอลงตารางงาน",
+      "subtitle": "ส่งคำขอให้ผู้จัดการ คำขอใหม่จะแทนคำขอที่รอดำเนินการในวันเดียวกัน",
+      "dateLabel": "วันที่",
+      "dateError": "เลือกวันนี้หรือวันถัดไป",
+      "shiftLabel": "เลือกกะ",
+      "readError": "โหลดกะไม่ได้",
+      "noTemplates": "ยังไม่มีกะ ผู้จัดการสามารถจัดกะให้คุณได้",
+      "noteLabel": "หมายเหตุ (ไม่บังคับ)",
+      "notePlaceholder": "อยากทำกะเช้า",
+      "unconfirmed": "ยังไม่ยืนยัน โปรดตรวจคำขอก่อนส่งอีกครั้ง",
+      "submit": "ส่งคำขอ"
+    },
     "arrival": {
       "loading": "กำลังโหลดการจัดโต๊ะ…",
       "loadFailed": "โหลดการจัดโต๊ะไม่ได้",

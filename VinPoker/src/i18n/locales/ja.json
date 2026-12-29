@@ -48,6 +48,23 @@
   },
   "staffNav": {"home":"ホーム","attendance":"勤怠","salary":"給与","account":"アカウント"},
   "dealer": {
+    "shiftRequest": {
+      "modeShift": "希望シフト",
+      "modeAvailable": "全シフト可",
+      "modeLeave": "休暇申請",
+      "modeUnavailable": "勤務不可",
+      "title": "シフト申請",
+      "subtitle": "希望を管理者に送信します。同日の保留中の申請は置き換えられます。",
+      "dateLabel": "日付",
+      "dateError": "今日以降を選択してください。",
+      "shiftLabel": "シフトを選択",
+      "readError": "シフトを読み込めませんでした。",
+      "noTemplates": "シフトの登録がありません。管理者が調整できます。",
+      "noteLabel": "備考（任意）",
+      "notePlaceholder": "早番を希望します。",
+      "unconfirmed": "確認できませんでした。再送前に申請を確認してください。",
+      "submit": "申請する"
+    },
     "arrival": {
       "loading": "テーブルの割り当てを読み込み中…",
       "loadFailed": "割り当てを読み込めませんでした。",
