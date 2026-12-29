@@ -1,4 +1,4 @@
-import {render,screen,fireEvent,waitFor} from '@testing-library/react';
+import {act,render,screen,fireEvent,waitFor} from '@testing-library/react';
 import {it,expect,vi,beforeEach} from 'vitest';
 import {WorkChat} from './WorkChat';
 const h=vi.hoisted(()=>({rpc:vi.fn(),removeChannel:vi.fn()}));
@@ -21,7 +21,8 @@ it('clears the previous club and does not migrate drafts or task authority',asyn
  fireEvent.change(screen.getByRole('textbox'),{target:{value:'private draft'}});
  view.rerender(<WorkChat club="B" actor="one"/>);
  expect(screen.queryByText('Only A')).toBeNull();
- fireEvent.click(await screen.findByText('An B'));
+ const nextClub=await screen.findByText('An B');
+ await act(async()=>{fireEvent.click(nextClub)});
  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
  expect(h.removeChannel).toHaveBeenCalled();
 });
@@ -37,4 +38,61 @@ it('retains the same request ID for retries and sends no read receipt without vi
  const writes=h.rpc.mock.calls.filter(([n])=>n==='work_send_v1');
  expect(writes[0]).toEqual(writes[1]);
  expect(h.rpc.mock.calls.some(([n])=>n==='work_seen_v1')).toBe(false);
+});
+const recent=Array.from({length:60},(_,i)=>({...page[0],seq:101+i,body:'Shift '+i}));
+async function search(){
+  const view=render(<WorkChat club="A" actor="one"/>);
+  fireEvent.click(await screen.findByText('An A'));
+  await screen.findByText('Shift 59');
+  fireEvent.click(screen.getByLabelText('threadFind.open'));
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'ban giao ca'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  return view;
+}
+it('searches older work pages locally under the current club and never sends the term',async()=>{
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+  h.rpc.mockResolvedValueOnce({data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:1}]})
+   .mockResolvedValueOnce({data:recent})
+   .mockResolvedValueOnce({data:[{...page[0],body:'Bàn giao ca tối'}]});
+  const view=await search();
+  await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Bàn giao ca tối'));
+  expect(h.rpc.mock.calls.at(-1)).toEqual(['work_page_v1',{p_club:'A',p_key:key,p_before:101}]);
+  expect(JSON.stringify(h.rpc.mock.calls)).not.toContain('ban giao ca');
+  expect(h.rpc.mock.calls.some(([n])=>n==='work_seen_v1')).toBe(false);
+  view.rerender(<WorkChat club="B" actor="one"/>);
+  expect(screen.queryByText('Bàn giao ca tối')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  await screen.findByText('An B');
+});
+it('clears the search and work history on revoked access while paging',async()=>{
+  h.rpc.mockResolvedValueOnce({data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:1}]})
+    .mockResolvedValueOnce({data:recent}).mockResolvedValueOnce({error:{code:'42501'}});
+  await search();
+  await screen.findByText('clubTasks.retry');
+  expect(screen.queryByText('Shift 59')).toBeNull();
+  expect(screen.queryByRole('searchbox')).toBeNull();
+});
+it('does not accept duplicate or out-of-cursor rows from a work history page',async()=>{
+  h.rpc.mockResolvedValueOnce({data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:1}]})
+    .mockResolvedValueOnce({data:recent}).mockResolvedValueOnce({data:[recent[1],recent[1]]});
+  await search();
+  await screen.findByText('clubTasks.retry');
+  expect(screen.queryByText('Shift 1')).toBeNull();
+});
+
+it('finishes the history page and then reads new messages when an inbox refresh overlaps',async()=>{
+  let finish!:(reply:unknown)=>void;
+  const inbox={data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:1}]};
+  h.rpc.mockResolvedValueOnce(inbox).mockResolvedValueOnce({data:recent})
+    .mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}))
+    .mockResolvedValueOnce(inbox)
+    .mockResolvedValueOnce({data:[...recent.slice(1),{...page[0],seq:161,body:'New shift'}]});
+  await search();
+  await act(async()=>{window.dispatchEvent(new Event('online'))});
+  expect(h.rpc.mock.calls.filter(([name])=>name==='work_page_v1')).toHaveLength(2);
+  await act(async()=>finish({data:[{...page[0],body:'Bàn giao ca tối'}]}));
+  await screen.findByText('New shift');
+  await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Bàn giao ca tối'));
+  expect(h.rpc.mock.calls.filter(([name])=>name==='work_page_v1')).toHaveLength(3);
 });
