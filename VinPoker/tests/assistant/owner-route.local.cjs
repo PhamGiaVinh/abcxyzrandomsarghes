@@ -1,10 +1,10 @@
-// Exercise the compiled player app, router and login form. No live network.
+// Compiled app with intercepted Auth. Optional support RPCs use the disposable loopback fixture.
 const { chromium } = require("playwright");
 const { mkdtempSync, readFileSync, existsSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 const assert = require("node:assert/strict");
-const root = resolve(process.argv[2]);
+
 const out = mkdtempSync(join(tmpdir(), "vp-owner-route-"));
 console.log(out);
 const origin = "http://127.0.0.1:56485", api = "http://127.0.0.1:56484";
@@ -67,13 +67,21 @@ const queue = {
     destinations: [],
   }],
 };
-async function run(browser, width, mode = "owner") {
+async function run(browser, width, root, local, mode = "owner") {
+  const reportDay = local?.day ?? day;
+  const revision = local?.revision ?? 2;
+  const expectedTicket = local?.ticket ?? ticket;
+  const scoped = local
+    ? path + "?club=" + club + "&date=" + reportDay + "&supportRevision=" +
+      revision
+    : target;
+  const responses = [];
   const account = mode === "unconfirmed"
     ? { ...user, email_confirmed_at: null }
     : user;
   const destination = mode === "foreign"
-    ? target.replace(club, club.slice(0, -1) + "2")
-    : target;
+    ? scoped.replace(club, club.slice(0, -1) + "2")
+    : scoped;
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     serviceWorkers: "block",
@@ -132,6 +140,11 @@ async function run(browser, width, mode = "owner") {
     if (p.startsWith("/rest/v1/rpc/assistant_")) {
       const method = p.split("/").pop();
       calls.push([method, req.postDataJSON()]);
+      if (local) {
+        const result = await local.read(method, req.postDataJSON(), denied);
+        responses.push(result);
+        return send(result.data, result.status);
+      }
       if (method === "assistant_support_version") return send(snap);
       if (method === "assistant_sla_queue") {
         return denied ? send({ code: "42501" }, 403) : send(queue);
@@ -141,7 +154,10 @@ async function run(browser, width, mode = "owner") {
     return send([]);
   });
   try {
-    await page.goto(origin + destination + "#support-day");
+    if (local) assert.equal(local.destination, scoped + "#support-day");
+    await page.goto(
+      origin + (local?.destination ?? destination + "#support-day"),
+    );
     await page.locator('input[type="email"]:visible').fill(user.email);
     assert.equal(new URL(page.url()).searchParams.get("next"), destination);
     assert.equal(calls.length, 0);
@@ -160,18 +176,37 @@ async function run(browser, width, mode = "owner") {
       console.log("PASS no support read", mode);
       return;
     }
-    await page.getByText("Xem báo cáo CSKH · Bản 2", { exact: true }).click();
-    await page.getByText(/Asia\/Ho_Chi_Minh · Bản 2 · Lịch sử/).waitFor();
-    assert.equal(page.url().split("#")[0], origin + target);
+    await page.getByText("Xem báo cáo CSKH · Bản " + revision, { exact: true })
+      .click();
+    if (local) {
+      await page.getByText("3 phiếu còn tồn lúc 06:00", { exact: true })
+        .click();
+      await page.getByText("Từ ngày trước · 1 · Mở trong ngày · 2").waitFor();
+      assert.equal(responses[0].status, 200);
+      const report = responses[0].data;
+      assert.equal(report.day, reportDay);
+      assert.equal(report.revision, revision);
+      assert.deepEqual([
+        report.opened,
+        report.closed,
+        report.waiting,
+        report.assigned,
+      ], [12, 10, 2, 1]);
+      assert.ok(report.sources.waiting.includes(expectedTicket));
+    } else {await page.getByText(/Asia\/Ho_Chi_Minh · Bản 2 · Lịch sử/)
+        .waitFor();}
+    assert.equal(page.url().split("#")[0], origin + scoped);
     assert.equal(logins, 1);
     await page.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00").click();
     await page.getByRole("button", {
-      name: /Quá hạn lâu nhất · Thu ngân · 30 phút/,
+      name: local
+        ? /Chờ phản hồi lâu nhất · CSKH/
+        : /Quá hạn lâu nhất · Thu ngân · 30 phút/,
     }).click();
     assert.ok(
       await page.evaluate(
         (t) => document.activeElement.textContent.includes(t),
-        ticket,
+        expectedTicket,
       ),
     );
     assert.equal(
@@ -180,11 +215,18 @@ async function run(browser, width, mode = "owner") {
       ),
       false,
     );
-    assert.ok(
-      (await page.locator("body").innerText()).includes(
-        "Chờ nhận phiếu lâu nhất lúc 06:00 · 1 giờ 0 phút",
-      ),
-    );
+    if (local) {
+      await page.getByText(
+        "Còn chờ phản hồi đầu tiên · 1/3 phiếu tồn lúc 06:00 · Bản 1",
+      ).waitFor();
+      assert.deepEqual(responses[1].data.pending.map((item) => item.id), [
+        expectedTicket,
+      ]);
+    } else {assert.ok(
+        (await page.locator("body").innerText()).includes(
+          "Chờ nhận phiếu lâu nhất lúc 06:00 · 1 giờ 0 phút",
+        ),
+      );}
     await page.getByText("Đăng nhập thành công!", { exact: true }).waitFor({
       state: "hidden",
     });
@@ -195,12 +237,19 @@ async function run(browser, width, mode = "owner") {
       "Quyền xem báo cáo đã thay đổi. Vui lòng kiểm tra tài khoản.",
     ).waitFor();
     await page.locator("#support-day").waitFor({ state: "detached" });
-    assert.equal(await page.getByText(ticket, { exact: false }).count(), 0);
+    assert.equal(
+      await page.getByText(expectedTicket, { exact: false }).count(),
+      0,
+    );
+    if (local) {
+      assert.deepEqual(responses.map((r) => r.status), [200, 200, 403]);
+      assert.equal(responses[2].data.code, "42501");
+    }
     assert.deepEqual(calls, [
       ["assistant_support_version", {
         p_club: club,
-        p_day: day,
-        p_revision: 2,
+        p_day: reportDay,
+        p_revision: revision,
       }],
       ["assistant_sla_queue", { p_club: club }],
       ["assistant_sla_queue", { p_club: club }],
@@ -224,17 +273,24 @@ async function run(browser, width, mode = "owner") {
     await context.close();
   }
 }
-(async () => {
+async function checkRoute(directory, local) {
+  const root = resolve(directory);
   assert.match(
     readFileSync(join(root, "index.html"), "utf8"),
     /assets\/player-/,
   );
   const browser = await chromium.launch({ headless: true });
   try {
-    await run(browser, 390, "unconfirmed");
-    await run(browser, 390, "foreign");
-    for (const width of [390, 820, 1440]) await run(browser, width);
+    if (!local) {
+      await run(browser, 390, root, null, "unconfirmed");
+      await run(browser, 390, root, null, "foreign");
+    }
+    for (const width of [390, 820, 1440]) {
+      await run(browser, width, root, local);
+    }
   } finally {
     await browser.close();
   }
-})();
+}
+module.exports = checkRoute;
+if (require.main === module) void checkRoute(process.argv[2]);

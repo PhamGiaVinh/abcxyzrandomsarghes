@@ -531,6 +531,8 @@ $$;`);
     sql(String.raw`\i tests/assistant/topic-switch.pg17.sql`);
     const { httpFixture } = await import("./http-fixture.mjs");
     if (process.argv[2] === "--quality-http") {
+      if(process.env.VINPOKER_OWNER_BUILD) sql(String.raw`\i supabase/pending-migrations/20270129000078_assistant_sla.sql
+\i supabase/pending-migrations/20270129000079_assistant_sla_destinations.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:"quality"});
       if(sql("SELECT count(*) FROM public.assistant_owner_deliveries WHERE bot=723 AND state='accepted' AND message_id>0").trim()!=="1")
         throw Error("missing staff digest receipt");

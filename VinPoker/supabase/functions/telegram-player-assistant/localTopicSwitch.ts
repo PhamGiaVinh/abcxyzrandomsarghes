@@ -372,6 +372,20 @@ if (Deno.args[0] === "owner") {
   if (/Detail T|Desk T|721:|722:/.test(sent[0].text)) {
     throw Error("inbox content leaked");
   }
+  const prefix = "https://vinpoker.vercel.app/club/admin/daily-digest?";
+  const links = sent[0].text.split("\n").filter((line) =>
+    line.startsWith(prefix)
+  );
+  if (links.length !== 1) throw Error("missing or duplicate owner link");
+  const link = new URL(links[0]);
+  if (
+    link.searchParams.get("club") !== club(1) ||
+    !/^\d{4}-\d\d-\d\d$/.test(link.searchParams.get("date") ?? "") ||
+    link.searchParams.get("supportRevision") !== "1" ||
+    link.hash !== "#support-day" ||
+    [...link.searchParams.keys()].length !== 3
+  ) throw Error("wrong report link scope");
+  console.log("FIXTURE_PATH " + link.pathname + link.search + link.hash);
   console.log(
     "PASS owner delivery once with 12 new, 10 closed, 2 waiting including carryover, 1 assigned",
   );

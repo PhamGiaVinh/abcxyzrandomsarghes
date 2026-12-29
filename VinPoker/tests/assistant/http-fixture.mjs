@@ -166,6 +166,26 @@ export async function httpFixture(
         if (run.error) throw Error("topic " + phase + " process " + run.error.code);
         if (run.status !== 0) throw Error((run.stderr || "topic switch stopped").replaceAll(token,"[hidden]").slice(-1000));
         console.log(run.stdout.trim());
+        if (phase==="staff-owner" && process.env.VINPOKER_OWNER_BUILD) {
+          const destination = run.stdout.split(/\r?\n/).find(line=>line.startsWith("FIXTURE_PATH "))?.slice(13);
+          const receipt = JSON.parse(sql(`SELECT json_build_object('day',d.business_day,'revision',d.revision,
+            'ticket',c.id) FROM public.assistant_owner_deliveries d
+            JOIN public.assistant_support_cases c ON c.club_id=d.club_id AND c.decision_key='422:2'
+            WHERE d.bot=723 AND d.state='accepted' AND d.message_id>0`));
+          const { default: checkRoute } = await import("./owner-route.local.cjs");
+          await checkRoute(process.env.VINPOKER_OWNER_BUILD, {
+            destination, ...receipt,
+            read: async (method, payload, denied) => {
+              if (!["assistant_support_version","assistant_sla_queue"].includes(method)) throw Error("unexpected RPC");
+              const actor = denied ? "91000000-0000-4000-8000-000000000003" : "91000000-0000-4000-8000-000000000001";
+              const result = await fetch("http://127.0.0.1:56484/rpc/"+method,{
+                method:"POST",redirect:"error",body:JSON.stringify(payload),
+                headers:{"Content-Type":"application/json",Authorization:"Bearer "+sign("authenticated",actor)},
+              });
+              return {status:result.status, data:await result.json()};
+            },
+          });
+        }
         if(phase==="offer" && sql("SELECT count(*) FROM public.assistant_support_cases WHERE bot_id IN (721,722)").trim()!=="0")
           throw Error("case opened before consent");
         if(phase==="decision") console.log(sql(String.raw`\i tests/assistant/quality-inbox.pg17.sql`));
