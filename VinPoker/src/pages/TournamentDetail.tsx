@@ -51,7 +51,7 @@ function ConfirmedRegistrationAction({registrationId}:{registrationId:string}) {
 
 function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registrationId:string;usedFreeRake?:boolean;onOpen:()=>void}) {
   const {t:tr}=useTranslation();
-  const [state,setState]=useState<'loading'|'queue'|{paid:true;funded:boolean;unallocated:number}|'confirmed'|'refunded'|'unknown'>('loading');
+  const [state,setState]=useState<'loading'|'queue'|{paid:true;funded:boolean;applied?:number;unallocated:number}|'confirmed'|'refunded'|'unknown'>('loading');
   const generation=useRef(0);
   const verify=useCallback(async (openIfWaiting:boolean)=>{
     const request=++generation.current;
@@ -62,7 +62,10 @@ function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registr
     if(receipt.payment_state==='refunded'||receipt.status==='refunded')return setState('refunded');
     if(receipt.status==='confirmed'&&receipt.payment_state==='confirmed')return setState('confirmed');
     if(receipt.status!=='pending')return setState('unknown');
-    if(receipt.payment_state==='paid_waiting_seat')return setState({paid:true,funded:!!receipt.funding?.intent_id,unallocated:receipt.funding?.unallocated??0});
+    if(receipt.payment_state==='paid_waiting_seat')return setState({
+      paid:true, funded:!!receipt.funding?.intent_id,
+      applied:receipt.funding?.applied, unallocated:receipt.funding?.unallocated??0,
+    });
     if(receipt.payment_state!=='partial'&&!isPendingRegistrationRequest(receipt))return setState('unknown');
     setState('queue');
     if(openIfWaiting)onOpen();
@@ -85,6 +88,11 @@ function PendingRegistrationAction({registrationId,usedFreeRake,onOpen}:{registr
     :state==='refunded'?tr('tournamentDetailPage.refunded','Đã hoàn tiền')
     :tr('tournamentDetailPage.verifying','Đang xác minh đăng ký');
   return <>
+    {typeof state==='object' && state.applied != null && (
+      <p className="text-center text-sm font-medium">
+        {tr('tournamentRegister.fundingApplied')} <strong>{formatVND(state.applied)}</strong>
+      </p>
+    )}
     {typeof state==='object' && state.funded && typeof usedFreeRake==='boolean' && (
       <p className="text-center text-sm font-medium">
         {tr(usedFreeRake?'tournamentRegister.quoteRakeWaived':'tournamentRegister.quoteRakeNotWaived')}

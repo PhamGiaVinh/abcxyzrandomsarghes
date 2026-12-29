@@ -114,6 +114,7 @@ it.each([50000,0])('shows only outstanding server surplus while waiting for a se
   returned_unallocated_amount:50000-unallocated,refunded_amount:0,net_received:510000+unallocated,net_applied:510000}});
  render(<TournamentDetail/>);
  await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
+ expect(screen.getByText(/tournamentRegister.fundingApplied/)).toHaveTextContent(/510\.000\s*₫/);
  const line=screen.queryByText(/tournamentRegister.fundingSurplus/);
  if(unallocated)expect(line).toHaveTextContent(/50\.000\s*₫/);
  else expect(line).toBeNull();
@@ -131,6 +132,7 @@ it('does not infer a waiver from a legacy payment',async()=>{
  render(<TournamentDetail/>);
  await screen.findByText(/Đã đăng ký.*chờ xếp ghế/);
  expect(screen.queryByText(/quoteRake/)).toBeNull();
+ expect(screen.queryByText(/tournamentRegister.fundingApplied/)).toBeNull();
 });
 it('shows the server-paid waiting seat instead of offering a second payment for a pending row',async()=>{
  pendingRegistration();h.receipt.mockResolvedValue(paid);
