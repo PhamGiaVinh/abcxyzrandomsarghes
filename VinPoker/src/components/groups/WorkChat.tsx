@@ -16,10 +16,30 @@ type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Draft={body:string;request:string};
 type Props={club:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
+class TemporaryWorkError extends Error {}
+type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
+  data:unknown; error:unknown; status?:number;
+}>;
 async function call(n:'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v1',args:Record<string,unknown>){
-  const {data,error}=await (supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>}).rpc(n,args);
-  if(error)throw error;
-  return data;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // End the local wait, never resubmit a write on timeout. The same UUID
+    // reconciles a late acknowledgement with the next page or a manual retry.
+    const {data,error,status}=await Promise.race([
+      (supabase as unknown as {rpc:WorkRpc}).rpc(n,args),
+      new Promise<never>((_,reject)=>{
+        timer=setTimeout(()=>reject(new TemporaryWorkError()),12_000);
+      }),
+    ]);
+    if(error){
+      const denied=typeof error==='object' && 'code' in error && error.code==='42501';
+      if(!denied && (status===0||status===408||status===429||status===502||status===503||status===504)){
+        throw new TemporaryWorkError();
+      }
+      throw error;
+    }
+    return data;
+  } finally {clearTimeout(timer)}
 }
 export function WorkChat(props:Props){
   return <Workspace key={props.club+':'+props.actor} {...props}/>;
@@ -45,10 +65,18 @@ function Workspace({club,actor,section,beforeRooms}:Props){
       try{
         const rows=z.array(room).parse(await call('work_inbox_v1',{p_club:club}));
         if(!alive||version!==generation)return;
-        for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key))drafts.current.delete(key);
+        for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
         setRooms(rows);setError(false);update(n=>n+1);
-      }catch{
-        if(alive&&generation===version){setRooms([]);setError(true);select('');drafts.current.clear()}
+      }catch(cause){
+        if(!alive||generation!==version)return;
+        setRooms([]);
+        setError(true);
+        // Hide all content. Keep unsent text in this actor/club instance only
+        // until a successful inbox read revalidates writable rooms.
+        if(!(cause instanceof TemporaryWorkError)){
+          select('');
+          drafts.current.clear();
+        }
       }
     };
     const trigger=()=>{if(alive)void refresh()};
@@ -65,7 +93,7 @@ function Workspace({club,actor,section,beforeRooms}:Props){
   },[club,actor,retry]);
   if(section==="hidden")return null;
   if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
-  if(current)return <Thread key={selected} club={club} channel={current} title={label(current)} tick={tick}
+  if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
     drafts={drafts.current} back={()=>select('')}/>;
   return <>{beforeRooms}<div className="divide-y">{visible.map(r=><button key={r.key} onClick={()=>select(r.key)}
     className="flex w-full items-center gap-3 py-3 text-left">
@@ -102,12 +130,10 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
     reading.current=true;
     if(before)setPaging(true);
     const generation=++epoch.current;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try{
-      const page=z.array(message).max(60).parse(await Promise.race([
-        call('work_page_v1',{...args,p_before:before??null}),
-        new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('work_page_timeout')),15000)}),
-      ]));
+      const page=z.array(message).max(60).parse(
+        await call('work_page_v1',{...args,p_before:before??null})
+      );
       if(epoch.current!==generation)return;
       if(page.some((m,i)=>(i>0&&page[i-1].seq>=m.seq)||(before!==undefined&&m.seq>=before))){
         throw new Error('work_page_cursor');
@@ -131,7 +157,6 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
         setMessages([]);setOlder(false);setFailed(true);setSource(undefined);
       }
     }finally{
-      clearTimeout(timer);
       if(epoch.current===generation){
         reading.current=false;
         setPaging(false);
