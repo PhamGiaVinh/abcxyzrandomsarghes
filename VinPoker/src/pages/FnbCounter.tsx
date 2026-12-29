@@ -183,7 +183,7 @@ function FnbCounterScope({clubs,actorId,activeClub,setClubId,canPay}: {
 
   return (
     <div className="container mx-auto max-w-5xl px-4 py-6 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="vb-masthead vb-work flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold flex items-center gap-2"><Wallet className="w-5 h-5 text-primary" /> F&amp;B · Quầy thu ngân</h1>
           <p className="text-xs text-muted-foreground">Gọi món = trả trước. Tạo đơn → thu tiền → đơn xuống bếp.</p>

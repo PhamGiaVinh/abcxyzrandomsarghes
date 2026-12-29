@@ -41,7 +41,7 @@ const viewports = [
   { width: 1920, height: 1080 },
 ] as const;
 
-async function installMockOpsSession(page: Page, observedRequests: string[]) {
+async function installMockOpsSession(page: Page, observedRequests: string[], scope = operatorScope) {
   await page.addInitScript(({ token, expiry, user }) => {
     localStorage.setItem("sb-127-auth-token", JSON.stringify({
       access_token: token,
@@ -63,9 +63,9 @@ async function installMockOpsSession(page: Page, observedRequests: string[]) {
       body: JSON.stringify(body),
     });
     if (path.endsWith("/auth/v1/user")) return json(mockUser);
-    if (path.endsWith("/rpc/get_my_ops_capability_scope")) return json(operatorScope);
+    if (path.endsWith("/rpc/get_my_ops_capability_scope")) return json(scope);
     if (path.endsWith("/rpc/get_my_ops_global_capability")) return json([{ is_super_admin: false }]);
-    if (path.endsWith("/clubs")) return json([{ id: clubId, name: "CODEX SERVICE TEST CLUB" }]);
+    if (path.endsWith("/clubs")) return json(scope.map(row => ({ id: row.club_id, name: "CODEX SERVICE TEST CLUB" })));
     if (path.endsWith("/tournaments")) return json([{
       id: tournamentId,
       name: "CODEX CHIP READ TEST",
@@ -99,7 +99,26 @@ for (const [entry, destination] of [
     await installMockOpsSession(page, observedRequests); await installOperationalDocument(page, destination);
     await page.goto(entry + "?club=" + clubId + "&t=" + tournamentId);
     await expect(page.getByRole("heading", { name: "Operational destination" })).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(destination + "$"));
-    expect(observedRequests.filter(request => /^POST /u.test(request) && !request.includes("/rpc/get_my_ops_"))).toEqual([]);
+    await expect(page).toHaveURL(url => url.pathname === destination &&
+      url.search === (destination === "/fnb/kitchen" ? "?club=" + clubId : ""));
+    expect(observedRequests.filter(request => /^(POST|PUT|PATCH|DELETE) /u.test(request) && !request.includes("/rpc/get_my_ops_"))).toEqual([]);
   });
 }
+
+test("kitchen keeps B across reload and never substitutes A after revocation", async ({ page }) => {
+  const requests: string[] = [];
+  const scope = [{ ...operatorScope[0], club_id: "10000000-0000-4000-8000-000000000003" }, ...operatorScope];
+  await installMockOpsSession(page, requests, scope);
+  await installOperationalDocument(page, "/fnb/kitchen");
+  const entry = "/ops/fnb/kitchen?club=" + clubId + "&t=" + tournamentId;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.goto(entry);
+    await expect(page.getByRole("heading", { name: "Operational destination" })).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname === "/fnb/kitchen" && url.search === "?club=" + clubId);
+  }
+  scope.pop();
+  await page.goto(entry);
+  await expect(page.getByText(/CLB trên đường dẫn không thuộc phạm vi quyền/)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/ops/fnb/kitchen");
+  expect(requests.filter(r => /^(POST|PUT|PATCH|DELETE) /.test(r) && !r.includes("/rpc/get_my_ops_"))).toEqual([]);
+});

@@ -67,15 +67,15 @@ export function AccountantFinanceTab({ clubId }: { clubId: string | null }) {
         </Card>
       ) : s ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <BigCard icon={Coins} label="Doanh thu ghi nhận" value={formatVND(s.revenue.total)} tone="text-primary" />
+          <div className="grid gap-3 sm:grid-cols-6">
+            <BigCard icon={Coins} label="Doanh thu ghi nhận" value={formatVND(s.revenue.total)} art="red" />
             <BigCard
               icon={Wallet}
               label="Chi phí ghi nhận"
               value={formatVND(s.cost.payrollNet + s.cost.fnbCogs + s.cost.compCogs + s.cost.clubExpenses)}
-              tone="text-foreground"
+              art="black-red"
             />
-            <BigCard icon={TrendingUp} label="Còn lại (tạm tính)" value={formatVND(s.net)} tone={s.net >= 0 ? "text-primary" : "text-destructive"} />
+            <BigCard icon={TrendingUp} label="Còn lại (tạm tính)" value={formatVND(s.net)} art="gold" />
           </div>
 
           <div className="grid gap-3 lg:grid-cols-2">
@@ -109,20 +109,20 @@ function BigCard({
   icon: Icon,
   label,
   value,
-  tone,
+  art,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string;
-  tone: string;
+  art: "red" | "black-red" | "gold";
 }) {
   return (
-    <Card className="p-4 border-border bg-card">
+    <Card className={`vb-report-card vb-report-${art} sm:col-span-2`}>
       <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <Icon className="w-3.5 h-3.5 text-primary" />
+        <Icon className="w-3.5 h-3.5" />
         {label}
       </div>
-      <div className={`mt-1 text-xl break-words font-display font-bold tabular-nums ${tone}`}><MetricValue value={value} /></div>
+      <div className={`mt-1 text-xl break-words font-display font-bold tabular-nums`}><MetricValue value={value} /></div>
     </Card>
   );
 }
