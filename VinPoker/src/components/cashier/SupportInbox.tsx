@@ -42,14 +42,16 @@ const messageSchema = z.object({
 });
 type Message = z.infer<typeof messageSchema>;
 type Operation = "classify_case" | "inbox" | "case_action" | "case_messages" | "staff_send";
+class Offline extends Error {}
 async function call(op: Operation, args: Record<string, string>) {
   const client = supabase as unknown as {
     rpc: (
       name: string,
       args: Record<string, string>,
-    ) => PromiseLike<{ data: unknown; error: unknown }>;
+    ) => PromiseLike<{ data: unknown; error: unknown; status?: number }>;
   };
-  const { data, error } = await client.rpc("assistant_" + op, args);
+  const { data, error, status } = await client.rpc("assistant_" + op, args);
+  if (error && status === 0) throw new Offline();
   if (error) throw Error("support unavailable");
   return data;
 }
@@ -101,6 +103,7 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
   const [selected, setSelected] = useState("");
   const away = useRef(false);
   const [masked, setMasked] = useState(false);
+  const [offline, setOffline] = useState(false);
   const [staleReply, setStaleReply] = useState(false);
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [error, setError] = useState("");
@@ -150,12 +153,22 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
         : null;
       if (version !== seq.current) return;
       setMasked(false);
+      setOffline(false);
       setTickets(list);
       setMessages(thread);
       setError("");
       if (!current) setSelected("");
-    } catch {
+    } catch (failure) {
       if (version !== seq.current) return;
+      setOffline(failure instanceof Offline);
+      if (failure instanceof Offline) {
+        // Keep the keyed composer in memory until both reads confirm the same assignment.
+        setTickets(rows => rows?.filter(row => row.id === selected && row.mine) ?? null);
+        setMessages(previous => previous ? [] : null);
+        setConfirm(null);
+        setError("Mất kết nối. Làm mới để kiểm tra quyền và lịch sử trước khi gửi lại.");
+        return;
+      }
       setTickets(null);
       setMessages(null);
       setSelected("");
@@ -244,7 +257,7 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
     <Card className="min-w-0 overflow-hidden">
       <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          {tickets
+          {tickets && !offline
             ? (
               <>
                 <span>
@@ -272,7 +285,7 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
         </Button>
       </div>
       {error && <p role="alert" className="p-4 text-sm">{error}</p>}
-      {tickets && <div className="space-y-2 border-b px-4 py-3">
+      {tickets && !offline && <div className="space-y-2 border-b px-4 py-3">
         <div className="flex items-center gap-2">
           <input type="search" aria-label="Tìm theo mã phiếu" placeholder="Tìm theo mã phiếu"
             autoComplete="off" spellCheck={false} disabled={busy} value={filter}
@@ -287,7 +300,7 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
       </div>}
       {tickets && (
         <div className="grid min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
-          <div className="max-h-52 overflow-auto border-b p-2 lg:max-h-[65vh] lg:border-b-0 lg:border-r">
+          {!offline && <div className="max-h-52 overflow-auto border-b p-2 lg:max-h-[65vh] lg:border-b-0 lg:border-r">
             {!tickets.length && !prefix && (
               <p className="p-3 text-sm text-muted-foreground">
                 Không có phiếu đang mở.
@@ -329,15 +342,16 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
                 </span>
               </button>
             ))}
-          </div>
+          </div>}
           {!ticket
-            ? (
+            ? !offline && (
               <div className="grid min-h-44 place-content-center justify-items-center gap-3 p-5 text-center text-sm text-muted-foreground">
                 <MessageSquare size={26} />Chọn một phiếu để xem chi tiết.
               </div>
             )
             : (
-              <div hidden={outsideFilter} className="min-w-0 space-y-4 p-4">
+              <div hidden={offline || outsideFilter} className="min-w-0 space-y-4 p-4">
+                {!offline && <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <b>Phiếu #{ticket.id.slice(0, 8)}</b>
                   {ticket.state === "waiting"
@@ -395,6 +409,7 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
                   </div>
                 )}
                 {staleReply && <p role="status">Lượt nhận phiếu đã thay đổi. Kiểm tra lịch sử trước khi gửi lại.</p>}
+                </>}
                 {!ticket.mine
                   ? (
                     <p className="text-sm text-muted-foreground">
@@ -408,7 +423,7 @@ function Queue({ club,initialFilter="" }: { club: string;initialFilter?:string }
                     <Thread
                       key={ticket.id + ":" + assignment}
                       assignment={assignment}
-                      masked={masked || outsideFilter}
+                      masked={masked || offline || outsideFilter}
                       onStale={setStaleReply}
                       club={club}
                       ticket={ticket.id}

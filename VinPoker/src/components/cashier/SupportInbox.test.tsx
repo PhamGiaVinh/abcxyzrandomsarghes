@@ -366,3 +366,49 @@ it("prevents acting on a filtered-out ticket while preserving its draft",async()
   expect(screen.queryByRole("button",{name:"Xác nhận"})).toBeNull();
   expect(rpc.mock.calls.every(([n])=>n==="assistant_inbox"||n==="assistant_case_messages")).toBe(true);
 });
+
+it.each(["same","changed","denied"])("recovers a lost send receipt after an offline inbox only for the original assignment (%s)",async mode=>{
+  let offline=false, recovered=false;
+  rpc.mockImplementation(async name=>{
+    if (name==="assistant_staff_send") {
+      if(recovered) return ok("accepted");
+      offline=true;
+      return {status:0,error:{message:"offline"}};
+    }
+    if(offline) return {status:0,error:{message:"offline"}};
+    if(name==="assistant_inbox"){
+      if(recovered && mode==="denied") return {status:403,error:{message:"private"}};
+      const assignment=recovered && mode==="changed"?"34":"33";
+      return ok([{...ticket,mine:true,state:"assigned",categoryRevision:assignment+":0"}]);
+    }
+    return ok([{direction:"customer",text:"Private message",state:"received",at:ticket.openedAt}]);
+  });
+  render(<SupportInbox clubs={clubs}/>);
+  fireEvent.click(await screen.findByText(/12345678/));
+  fireEvent.change(await screen.findByRole("textbox"),{target:{value:"Retry safely"}});
+  fireEvent.click(screen.getByRole("button",{name:"Gửi"}));
+  await screen.findByText(/Mất kết nối/);
+  expect(screen.queryByText("Private message")).toBeNull();
+  expect(screen.queryByText(/12345678/)).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  offline=false;
+  recovered=true;
+  fireEvent.click(screen.getByRole("button",{name:"Làm mới"}));
+  const sends=()=>rpc.mock.calls.filter(([name])=>name==="assistant_staff_send");
+  if(mode==="denied"){
+    await screen.findByText(/Không tải được hộp thư/);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(sends()).toHaveLength(1);
+    return;
+  }
+  const box=await screen.findByRole("textbox");
+  expect(sends()).toHaveLength(1);
+  expect(box).toHaveValue(mode==="same"?"Retry safely":"");
+  if(mode==="same"){
+    await screen.findByText(/Chưa xác định kết quả/);
+    fireEvent.click(screen.getByRole("button",{name:"Gửi"}));
+    await waitFor(()=>expect(box).toHaveValue(""));
+    expect(sends()).toHaveLength(2);
+    expect(sends()[1][1]).toEqual(sends()[0][1]);
+  }
+});

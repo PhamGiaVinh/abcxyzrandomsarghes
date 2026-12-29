@@ -7,11 +7,13 @@ const mock = `
 export const useAuth=()=>({user:{id:'test-agent'},loading:false,isAdmin:false,rolesLoading:false});
 const clubs=[{id:"a",name:"CLB TEST A"},{id:"b",name:"CLB TEST B"}];
 const ticket={id:"15482397-0000-4000-8000-000000000001",openedAt:"2026-12-28T08:15:00+07:00",locale:"vi",state:"waiting",mine:false,actionRevision:"0",sources:[],category:null,categoryRevision:"12:0"};
-let shared=true,activity=false;
+let shared=true,activity=false,receipt;
+const offline={status:0,error:{message:"offline"}};
 const messages=innerWidth===390?[]:[{direction:"customer",text:"Chào bạn, mình muốn kiểm tra lịch xe đón sân bay chiều nay.",state:"received",at:ticket.openedAt}];
 const query={select(){return this},in(){return this},eq(){return this},order(){return this},limit(){return this},then(ok){ok({data:clubs,error:null})}};
 export const supabase={from:()=>query,rpc:async(name,args)=>{
  const ok=data=>({data,error:null});
+ if(window.offlineInbox && name==="assistant_inbox")return offline;
  if(name==="assistant_my_staff_food")return ok([{order:"55555555-1111-4111-8111-000000000001",created:"2026-12-28T09:00:00Z",linked:!!args.p_order}]);
  if(name==="assistant_my_sharing")return ok({ticket:ticket.id,shared:activity,activity,revision:activity?"2":"1"});
  if(name==="assistant_share_activity"&&args.p_ticket===ticket.id&&args.p_expected==="1"){activity=true;return ok(true)}
@@ -36,8 +38,15 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
  if(name==="assistant_case_messages")return ok([...messages]);
  if(name==="assistant_staff_send"){
  if(args.p_assignment!=="12")throw Error("assignment");
+ if(receipt){
+   if(receipt!==JSON.stringify(args))throw Error("changed replay");
+   window.replayed=true;
+   return ok("accepted");
+ }
+ receipt=JSON.stringify(args);
+ window.offlineInbox=true;
  messages.push({direction:"staff",text:args.p_text,state:"accepted",at:"2026-12-28T08:17:00+07:00"});
- return ok("accepted")}
+ return offline}
  throw Error(name);
 }};
 `;
@@ -169,7 +178,18 @@ export const supabase={from:()=>query,rpc:async(name,args)=>{
       await page.getByRole("button",{name:"Hộp thư CSKH",exact:true}).click();
       if(!(await page.getByRole("textbox").inputValue()).startsWith("Mình sẽ")) throw Error("draft lost on active tab");
       await page.getByRole("button", { name: "Gửi", exact: true }).click();
-      await page.getByText(/Mình sẽ kiểm tra với/).waitFor();
+      await page.getByText(/Mất kết nối/).waitFor();
+      if(await page.getByRole("textbox").count() || await page.getByRole("log").count() ||
+         await page.getByText(/15482397/).count()) throw Error("offline content");
+      await page.screenshot({path:path.join(out,width+"-offline.png"),fullPage:true});
+      await page.evaluate(()=>window.offlineInbox=false);
+      await page.getByRole("button",{name:"Làm mới",exact:true}).click();
+      await page.getByText(/Chưa xác định kết quả/).waitFor();
+      if(await page.evaluate(()=>window.replayed)) throw Error("automatic retry");
+      await page.getByRole("log").getByText(/Mình sẽ kiểm tra với/).waitFor();
+      await page.getByRole("button",{name:"Gửi",exact:true}).click();
+      await page.waitForFunction(()=>window.replayed && document.querySelector("textarea")?.value==="");
+      if(await page.getByRole("log").getByText(/Mình sẽ kiểm tra với/).count()!==1)throw Error("duplicate");
       if (
         await page.evaluate(() =>
           document.documentElement.scrollWidth > innerWidth
