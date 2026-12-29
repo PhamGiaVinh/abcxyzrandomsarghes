@@ -9,6 +9,8 @@ BEGIN
    ('assistant_private_approve_reaction(uuid,uuid)','authenticated'),
    ('assistant_private_react(uuid,bigint,bigint,bigint,uuid,bigint)','service_role'),
    ('assistant_private_claim_before_reaction(uuid,uuid,bigint)','none'),
+   ('assistant_private_response(uuid,bigint,bigint,bigint,bigint)','service_role'),
+   ('assistant_record_private_interaction(uuid,bigint,bigint,bigint,bigint,uuid,bigint)','none'),
    ('assistant_private_summary(uuid,uuid)','authenticated'),
    ('assistant_private_summary_before_stop(uuid,uuid)','none'),
    ('assistant_private_authorize_before_stop(uuid,bigint,uuid,bigint,text)','none'),

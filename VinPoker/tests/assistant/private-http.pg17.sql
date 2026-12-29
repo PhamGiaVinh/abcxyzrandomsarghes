@@ -19,6 +19,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i supabase/pending-migrations/20270129000088_assistant_private_campaign_digest.sql
 \i supabase/pending-migrations/20270129000150_assistant_private_followup.sql
 \i supabase/pending-migrations/20270129000152_assistant_private_reaction.sql
+\i supabase/pending-migrations/20270129000153_assistant_private_response_consent.sql
 CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
  SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
    nullif(current_setting('request.jwt.claim.sub',true),''))::uuid

@@ -7,6 +7,7 @@ function harness(
     parent: number,
     reply: number,
   ) => Promise<void>,
+  campaignTrackingEnabled = () => true,
 ) {
   const bot = new Bot("offline-test", {
     botInfo: {
@@ -28,6 +29,7 @@ function harness(
   const handle = createCustomerWebhook({
     bot,
     campaignResponse,
+    campaignTrackingEnabled,
     clubId: "A",
     secret: "test-only",
     now: () => 100,
@@ -155,8 +157,19 @@ Deno.test("campaign analytics is scoped to a direct private reply and cannot blo
   const parent = {
     message_id: 25,
     chat: { type: "private", id: 77 },
-    from: { id: 117 },
+    from: { id: 117, is_bot: true },
+    has_protected_content: true,
   };
+  await send({ reply_to_message: { ...parent, has_protected_content: false } });
+  await send({ reply_to_message: { ...parent, forward_origin: { type: "user" } } });
+  await send({ reply_to_message: { ...parent, from: { id: 117, is_bot: false } } });
+  const off = harness((...args) => {
+    calls.push(args);
+    return Promise.resolve();
+  }, () => false);
+  if (!(await off.send({ reply_to_message: parent })).ok || off.jobs.size !== 1) {
+    throw Error("disabled marketing blocked customer support");
+  }
   await send({ reply_to_message: { ...parent, from: { id: 118 } } });
   await send({
     reply_to_message: { ...parent, chat: { type: "private", id: 78 } },

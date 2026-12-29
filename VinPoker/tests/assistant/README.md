@@ -2467,3 +2467,34 @@ Evidence under D:/wt/vp-ai-deno-cache/ on local synthetic data.
   mock RPCs at 390/820/1440 in vp-private-HDli8m/approval-*.png and
   vp-owner-edvThJ/followup-*.png. No full app build, live Telegram, device
   UAT or release.
+
+### VP-AI-06/07 | Consent at response time | parent 6bfb262df
+
+Pending 153 after 152. Both marketing response RPCs require an authorized
+accepted receipt, active binding, exact opt-in revision and a server timestamp
+in [finished_at, finished_at + 168 hours). Recheck under the link lock.
+First response wins. Retain existing acknowledgement semantics on retry.
+The customer runtime checks the private campaign flag for both forms of
+attribution. Direct text requires a protected original private bot message.
+Ordinary support still receives the incoming text when tracking is disabled.
+Older snapshots and previously recorded evidence are untouched. CRITICAL.
+Rollback by disabling tracking and revoking both recorder grants as in 153.
+
+Local synthetic evidence under D:/wt/vp-ai-deno-cache/vp-followup-150/.
+- webhook_test.ts campaign analytics reproduced incorrect attribution before
+  the guard. After the change deno check --frozen localPrivateCampaign.ts
+  and 31/31 frozen cached Deno tests with --allow-env for privateSender,
+  webhook, serverWebhook and customerRuntime passed.
+- node tests/assistant/run-local.mjs --private-http vp-ai-00-6jRlr1 passed
+  PG17/PostgREST with intercepted Telegram. Verified continued support routing
+  when disabled, actual text RPC outcomes, future and expired receipts,
+  link withdrawal, simultaneous opt-out in both response paths and refusal
+  of old messages after re-consent. The first interaction survived both
+  orders of overlapping click and text.
+- --campaign vp-ai-00-cWW999 checked plain approved text, wrong recipients,
+  duplicate replies, correction and immutable report delivery.
+- --migration-chain vp-ai-00-A7oK59 passed 150 selected scripts with existing
+  substitutions and inert cron, checking both grants and internal helper.
+- Ten stopped PG17 fixture SHA-256 index pairs matched after compression in
+  D:/wt/vp-ai-deno-cache/vp-ntfs-101b023fab5b45b6b7e1ecbc76d1b5ea.
+  No production access, live campaign, real Telegram or device UAT.

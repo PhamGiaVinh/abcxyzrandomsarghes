@@ -21,7 +21,7 @@ export function createCustomerRuntime(
   const handle = createServerWebhook({
     ...config,
     feedbackEnabled: enabled,
-    reactionEnabled: active(privateCampaignsEnabled),
+    campaignTrackingEnabled: active(privateCampaignsEnabled),
     modelEnabled: () => enabled() === true && (config.modelEnabled?.() ?? true),
     ticketEnabled: active(config.ticketEnabled),
     pairEnabled: active(config.pairEnabled),

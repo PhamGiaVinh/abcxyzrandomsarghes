@@ -23,6 +23,9 @@ BEGIN
    DELETE FROM public.assistant_private_responses WHERE attempt=accepted;
    UPDATE public.assistant_private_recipients SET finished_at=clock_timestamp()-interval '168 hours' WHERE attempt=accepted;
    IF public.assistant_private_react(a,411,82,701,accepted,827) THEN RAISE EXCEPTION 'expired reaction'; END IF;
+   IF public.assistant_private_response(a,411,82,701,702) THEN RAISE EXCEPTION 'expired text counted'; END IF;
+   UPDATE public.assistant_private_recipients SET finished_at=clock_timestamp()+interval '1 minute' WHERE attempt=accepted;
+   IF public.assistant_private_response(a,411,82,701,702) THEN RAISE EXCEPTION 'future receipt counted'; END IF;
    UPDATE public.assistant_private_recipients SET finished_at=clock_timestamp() WHERE attempt=accepted;
    UPDATE public.assistant_links SET revoked_at=clock_timestamp() WHERE chat=82 AND bot=411;
    IF public.assistant_private_react(a,411,82,701,accepted,828) THEN RAISE EXCEPTION 'unlinked reaction'; END IF;

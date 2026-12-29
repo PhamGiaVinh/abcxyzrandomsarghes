@@ -25,6 +25,8 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 \i tests/assistant/management-setup.pg17.sql
 \i supabase/pending-migrations/20270129000150_assistant_private_followup.sql
 \i supabase/pending-migrations/20270129000151_assistant_followup_delivery.sql
+\i supabase/pending-migrations/20270129000152_assistant_private_reaction.sql
+\i supabase/pending-migrations/20270129000153_assistant_private_response_consent.sql
 BEGIN;
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';

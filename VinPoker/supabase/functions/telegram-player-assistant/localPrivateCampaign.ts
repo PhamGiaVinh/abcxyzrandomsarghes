@@ -54,9 +54,17 @@ bot.api.config.use((_prev, method, payload) => {
   }) as never;
 });
 const original = globalThis.fetch;
+let track = true;
+const attribution: boolean[] = [];
+let routed = 0;
 try {
   globalThis.fetch = async (input, init) => {
     const res = await original(input, init);
+    if (String(input) === origin + "/rpc/assistant_private_response") {
+      if (!res.ok) throw Error("attribution unavailable");
+      attribution.push(await res.clone().json());
+    }
+    if (String(input) === origin + "/rpc/assistant_route_inbound" && res.ok) routed++;
     if (
       String(input) === origin + "/rpc/assistant_private_authorize" &&
       init && "body" in init && JSON.parse(String(init.body)).p_chat === 85 &&
@@ -105,7 +113,7 @@ try {
     clubId,
     secret: "fixture",
     enabled: () => true,
-    privateCampaignsEnabled: () => true,
+    privateCampaignsEnabled: () => track,
   });
   if (mode === "send") {
     if (
@@ -154,6 +162,7 @@ try {
               from: { id, is_bot: false, language_code: "vi" },
               reply_to_message: {
                 message_id: 701,
+                has_protected_content: true,
                 chat,
                 from: { id: 411, is_bot: true },
               },
@@ -224,8 +233,16 @@ try {
     await click(824);
     if (acks[3] !== "Đã ghi nhận" || acks[4] !== "Đã gửi hoặc hết hạn" ||
         (await summary()).responded !== 1) throw Error("reaction receipt");
+    const routedBefore = routed;
+    track = false;
+    await reply(82, 829);
+    if (routed <= routedBefore || attribution.length !== 4) throw Error("tracking off interrupted support");
+    track = true;
     await reply(82, 825);
     await reply(82, 825);
+    if (attribution.join() !== "false,false,false,false,true,true") {
+      throw Error("missing or unscoped direct text receipts");
+    }
     const after = await summary();
     if (
       after.batch !== batch || after.total !== 5 || after.accepted !== 1 ||
