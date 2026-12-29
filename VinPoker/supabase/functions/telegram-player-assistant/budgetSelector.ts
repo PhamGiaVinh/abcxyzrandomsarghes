@@ -65,9 +65,11 @@ export function budgetSelector(
       p_dept: "concierge",
       p_max: maxMicros,
       p_model: model,
+      p_prompt_nano: promptNano,
+      p_completion_nano: completionNano,
     });
     if (init.signal?.aborted || enabled() !== true) {
-      await record("settle", { p_actual: 0 });
+      await record("settle", { p_actual: 0, p_prompt_tokens: 0, p_completion_tokens: 0 });
       throw Error("cancelled before inference");
     }
     const response = await inference(url, init);
@@ -86,7 +88,11 @@ export function budgetSelector(
       BigInt(completionNano) * BigInt(usage.completion_tokens);
     const actual = Number((nano + 999n) / 1000n);
     if (!valid(actual)) throw Error("usage out of range");
-    await record("settle", { p_actual: actual });
+    await record("settle", {
+      p_actual: actual,
+      p_prompt_tokens: usage.prompt_tokens,
+      p_completion_tokens: usage.completion_tokens,
+    });
     if (enabled() !== true) throw Error("disabled after inference");
     return Response.json(result);
   });

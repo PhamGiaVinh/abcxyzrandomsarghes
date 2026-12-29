@@ -514,6 +514,18 @@ $$;`);
     console.log(sql(String.raw`\i tests/assistant/cost-http.pg17.sql`));
     const {httpFixture}=await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,cost:true});
+    // Roll back only inside this disposable fixture after all senders exit.
+    const usageLedger = () => sql("SELECT jsonb_agg(to_jsonb(c) ORDER BY request_id) FROM public.assistant_model_calls c");
+    const beforeRollback = usageLedger();
+    if (JSON.parse(beforeRollback)?.length !== 5) throw Error("missing model ledger");
+    sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000008_assistant_metered_usage.sql`);
+    if (usageLedger() !== beforeRollback || sql(`
+      SELECT has_function_privilege('authenticated','public.assistant_cost_report(uuid,date)','EXECUTE')
+        AND to_regprocedure('public.assistant_cost_report_before_usage(uuid,date)') IS NULL
+        AND NOT has_function_privilege('service_role','public.assistant_reserve_model(uuid,text,text,uuid,bigint,bigint,bigint)','EXECUTE')
+        AND NOT has_function_privilege('service_role','public.assistant_settle_model(uuid,uuid,bigint,bigint,bigint)','EXECUTE')
+    `).trim() !== "t") throw Error("model receipt rollback");
+    console.log("PASS retained all model receipts, previous report and metered RPC shutdown");
   } else if (process.argv[2] === "--sla") {
     writeSupportChecks("sla",sql(String.raw`\i tests/assistant/sla.pg17.sql`),supportIds(446,5));
   } else if (process.argv[2] === "--work") {

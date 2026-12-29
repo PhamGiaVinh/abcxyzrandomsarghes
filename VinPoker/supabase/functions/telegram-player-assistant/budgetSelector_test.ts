@@ -21,13 +21,15 @@ Deno.test("reserve once across concurrent retries, isolate clubs and settle exac
         throw Error("scope");
       }
       if (path.endsWith("reserve_model")) {
-        if (body.p_max !== 9 || body.p_dept !== "concierge") {
+        if (body.p_max !== 9 || body.p_dept !== "concierge" ||
+          body.p_prompt_nano !== 101 || body.p_completion_nano !== 500) {
           throw Error("bad hold");
         }
         if (seen.has(body.p_id)) return Promise.resolve(Response.json(false));
         seen.add(body.p_id);
       } else {
         if (
+          body.p_prompt_tokens !== 5 || body.p_completion_tokens !== 1 ||
           !seen.has(body.p_id) || body.p_actual !== 2 || settled.has(body.p_id)
         ) throw Error("bad settlement");
         settled.add(body.p_id);

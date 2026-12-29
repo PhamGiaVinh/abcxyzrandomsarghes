@@ -99,5 +99,15 @@ if (
   r.dept !== "concierge" || r.model !== "fake" ||
   r.actual_micros !== "30" || r.held_micros !== "70" || r.settled !== 4 ||
   r.calls !== 5 ||
-  new Set(r.requests).size !== 5
+  new Set(r.requests).size !== 5 || Object.keys(r.usage).length !== 5
 ) throw Error("report reconciliation");
+
+const evidence = r.requests.map((id: string) => {
+  const item = r.usage[id];
+  if (item.tariff !== "usd-nano-v1/1000/2000" || item.promptNano !== 1000 ||
+    item.completionNano !== 2000) throw Error("incorrect tariff");
+  return [item.promptTokens, item.completionTokens, item.actualMicros].join("/");
+});
+if (evidence.sort().join(",") !== "//,0/0/0,6/2/10,6/2/10,6/2/10") {
+  throw Error("unknown, stopped and settled usage must remain distinct");
+}
