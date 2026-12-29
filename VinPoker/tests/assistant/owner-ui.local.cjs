@@ -25,6 +25,17 @@ const slotId="12345678-1111-4111-8111-000000000001",start="2024-01-02T10:00:00Z"
 const visit={slot:slotId,club:"a",kind:"room",order:"12345678-1111-4111-8111-000000000002",start};
 const prior=Array.from({length:3},(_,i)=>"22222222-2222-4222-8222-"+String(i).padStart(12,"0"));
 const ids=Array.from({length:18},(_,i)=>"11111111-1111-4111-8111-"+String(i).padStart(12,"0"));
+if(name==="assistant_cost_report"){
+ const receipt={tariff:"usd-nano-v1/1000/2000",promptNano:1000,completionNano:2000,
+   promptTokens:6,completionTokens:2,actualMicros:"10",reservedMicros:"30"};
+ return {data:{club:p.p_club,day:p.p_day,currency:"USD",monthToDate:[{
+   business_day:p.p_day,dept:"concierge",model:"local-test",calls:3,settled:2,overruns:0,
+   actual_micros:"10",held_micros:"70",requests:ids.slice(0,3),usage:{
+     [ids[0]]:receipt,[ids[1]]:{...receipt,promptTokens:null,completionTokens:null,actualMicros:null,reservedMicros:"70"},
+     [ids[2]]:{...receipt,promptTokens:0,completionTokens:0,actualMicros:"0"}
+   }
+ }]}};
+}
 if(name==="assistant_bot_fees" && p.p_tour===ids[8])return {data:{
   tour:p.p_tour,revision:p.p_revision,asOf:"2026-12-02T10:00:00Z",rake:20000,serviceFee:5000,
   orders:ids.slice(0,7).map((id,i)=>({id,state:i?"review":"verified",movements:i?[]:[ids[9]]}))}};
@@ -172,6 +183,24 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addStyleTag({ content: css.css });
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
+      if (process.argv.includes("--meter")) {
+        await page.getByRole("button",{name:"Xem chi phí AI"}).click();
+        await page.getByText("Chi tiết theo model và mã yêu cầu",{exact:true}).click();
+        const entry=page.locator("summary").filter({hasText:"local-test"});
+        await entry.click();
+        const block=entry.locator("..");
+        for(const text of ["Đã xác minh token · 2/3 lượt","Tổng đã xác minh · 6 vào · 2 ra",
+          "Đã tính · 0,000010 USD","6 token vào · 2 token ra",
+          "Chưa xác minh số token","0 token vào · 0 token ra","Đã tính · 0,000000 USD"]){
+          await block.getByText(text,{exact:true}).waitFor();
+        }
+        if(await block.getByText("1 USD vào · 2 USD ra").count()!==3 ||
+          await block.evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error("receipt layout");
+        await block.screenshot({path:path.join(out,"meter-"+width+".png")});
+        console.log("PASS metered usage",width,out);
+        await page.close();
+        continue;
+      }
       if (process.argv.includes("--empty-intake")) {
         const block=page.getByText("3 phiếu còn tồn lúc 06:00").locator("xpath=../..");
         await block.getByText("0 yêu cầu độc lập qua Telegram").waitFor({timeout:5000});

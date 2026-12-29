@@ -95,3 +95,53 @@ it("averages only unambiguous settled initiating requests on verified cases",()=
   expect(screen.getByText(/Đã đối soát 1\/2 phiếu AI/)).toBeTruthy();
   expect(screen.queryByText(/USD\/phiếu AI/)).toBeNull();
 });
+
+const receipt = {
+  tariff:"usd-nano-v1/101/500",promptNano:101,completionNano:500,
+  promptTokens:5,completionTokens:1,actualMicros:"2",reservedMicros:"3",
+};
+const id=row.requests[0];
+const charged={...row,actual_micros:"2",held_micros:"0",settled:1,usage:{[id]:receipt}};
+it("shows token evidence, pre-dispatch zero, unknown usage and legacy rows separately",async()=>{
+  const [stopped,pending,legacy]=Array.from({length:3},()=>crypto.randomUUID());
+  const usage={
+    [id]:receipt,
+    [stopped]:{...receipt,promptTokens:0,completionTokens:0,actualMicros:"0"},
+    [pending]:{...receipt,promptTokens:null,completionTokens:null,actualMicros:null},
+  };
+  rpc.mockResolvedValueOnce({data:{...report,monthToDate:[{...charged,calls:4,settled:3,
+    requests:[id,stopped,pending,legacy],usage,actual_micros:"9",held_micros:"3"}]}});
+  open();
+  await screen.findByText("5 token vào · 1 token ra");
+  expect(screen.getByText("Đã xác minh token · 2/4 lượt")).toBeTruthy();
+  expect(screen.getByText("Tổng đã xác minh · 5 vào · 1 ra")).toBeTruthy();
+  expect(screen.getByText("0 token vào · 0 token ra")).toBeTruthy();
+  expect(screen.getByText("Chưa xác minh số token")).toBeTruthy();
+  expect(screen.getByText("Chưa có chứng từ token")).toBeTruthy();
+  expect(screen.getAllByText("0,101 USD vào · 0,5 USD ra").length).toBe(3);
+  expect(screen.getAllByText(/usd-nano-v1\/101\/500/).length).toBe(3);
+  expect(screen.getByText("Đã tính · 0,000002 USD")).toBeTruthy();
+});
+it.each([
+  {usage:{[crypto.randomUUID()]:receipt}},
+  {usage:{[id]:{...receipt,tariff:"usd-nano-v1/100/500"}}},
+  {usage:{[id]:{...receipt,promptTokens:null}}},
+  {usage:{[id]:{...receipt,promptTokens:4}}},
+  {usage:{[id]:{...receipt,reservedMicros:"1"}}},
+  {actual_micros:"3"},
+  {held_micros:"4",settled:0,actual_micros:null},
+])("rejects mismatched per-request evidence %#",async patch=>{
+  rpc.mockResolvedValueOnce({data:{...report,monthToDate:[{...charged,...patch}]}});
+  open();
+  await screen.findByText("Chưa tải được chi phí.");
+  expect(screen.queryByText(/Từ đầu tháng/)).toBeNull();
+});
+
+it("does not show a zero token total when all metered usage is pending",async()=>{
+  rpc.mockResolvedValueOnce({data:{...report,monthToDate:[{...row,usage:{[id]:{
+    ...receipt,promptTokens:null,completionTokens:null,actualMicros:null,reservedMicros:"1",
+  }}}]}});
+  open();
+  await screen.findByText("Đã xác minh token · 0/1 lượt");
+  expect(screen.queryByText(/Tổng đã xác minh/)).toBeNull();
+});
