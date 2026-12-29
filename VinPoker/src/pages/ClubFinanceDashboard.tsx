@@ -1,3 +1,5 @@
+import { SavedFinanceViews } from "@/ops/finance/SavedFinanceViews";
+import { PeriodComparison } from "@/ops/finance/PeriodComparison";
 import { FinanceCards, ReportFreshness } from "@/ops/finance/FinanceCards";
 import { MetricValue } from "@/components/ui/MetricValue";
 import { useEffect, useMemo, useState } from "react";
@@ -48,7 +50,7 @@ const tooltipStyle = {
 
 const ClubFinanceDashboard = () => {
   const { t } = useTranslation();
-  const { isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
+  const { user, isAdmin, isClubAdmin, isClubOwner, loading: authLoading, rolesLoading, authError, rolesError } = useAuth();
   const [searchParams] = useSearchParams();
   const [from, setFrom] = useState(() => searchParams.get("from") ?? rangeStartISO(30));
   const [to, setTo] = useState(() => searchParams.get("to") ?? todayISO());
@@ -193,6 +195,13 @@ const ClubFinanceDashboard = () => {
             <div className="min-w-0"><Label htmlFor="owner-finance-to" className="text-xs text-muted-foreground">Đến ngày</Label><Input id="owner-finance-to" type="date" value={to} onChange={(e) => {setRelativeRange(null);setTo(e.target.value);}} className="mt-1 h-10 min-w-0 max-w-full text-base sm:text-sm" /></div>
           </div>
         </details>
+        {user && (isAdmin || isClubOwner) && summary && !error && <SavedFinanceViews actor={user.id} clubs={clubs}
+          current={{club:clubFilter,range:relativeRange,from,to}} apply={v=>{
+            setClubFilter(v.club);
+            setRelativeRange(v.range);
+            setFrom(v.range===null?v.from:v.range==="month"?monthStartISO():rangeStartISO(v.range));
+            setTo(v.range===null?v.to:todayISO());
+          }}/>}
       </section>
       {error && (
         <Card className="p-4 border-destructive/40 bg-destructive/10 text-sm flex items-center gap-2">
@@ -209,6 +218,7 @@ const ClubFinanceDashboard = () => {
           <ReportFreshness loading={loading} updatedAt={updatedAt} />
           <FinanceCards scope={JSON.stringify([clubFilter, from, to, summary.perClub.map(c => c.clubId).sort()])}
             summary={summary} recordedCost={summary.perClub.length ? summary.perClub.reduce((sum, row) => sum + row.cost, 0) : null} />
+          <PeriodComparison clubFilter={clubFilter} from={from} to={to} summary={summary} loading={loading} updatedAt={updatedAt}/>
           <div key={JSON.stringify([clubFilter, from, to])} className="grid gap-3 sm:grid-cols-3">
             <Kpi icon={<Users className="w-3.5 h-3.5" />} label="Chi phí lương" value={formatVND(summary.cost.payrollNet)} hint="đã lưu" accent="text-destructive" />
             <Kpi icon={<Clock className="w-3.5 h-3.5" />} label="Lương ghi nhận chưa trả" value={formatVND(summary.unpaidTotal)} hint="các kỳ trong báo cáo" accent="text-warning" />
