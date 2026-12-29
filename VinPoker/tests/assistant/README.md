@@ -3726,3 +3726,13 @@ Logs in D:/wt/vp-ai-deno-cache/vp-followup-150. Synthetic data only. No physical
 - inbox-filter-ui-20261229211545.log reproduced draft loss on active tab. inbox-filter-ui-20261229211557.log passed mocked Chromium at 390/820/1440. Screens in D:/wt/vp-ai-deno-cache/vp-inbox-Ts3Pee.
 - inbox-build-20261229211611.log scoped Owner and inbox typechecks and Vite loopback build vp-build-inboxtab with Owner, Daily and Inbox enabled. Chunk size warnings remain.
 - inbox-archive-20261229211726.log --archived-owner-http with VINPOKER_INBOX_TARGET=1, same PG17 archived catalog and exclusions as 022. Real local PostgREST inbox and club scope, simulated login, club labels and Telegram. Compiled report to one exact waiting ticket out of three without claim or thread read at 390/820/1440. Evidence D:/wt/vp-ai-deno-cache/vp-ai-00-sf2CWX and D:/wt/vp-ai-deno-cache/vp-owner-route-58RlFY/inbox-target-{390,820,1440}.png.
+
+### VP-AI-02 · Staff reply with lost receipt and offline refresh · 56c25ba0ff803bff74d251cf2714f52a0a34fe02
+
+A Supabase transport error (status 0) during inbox or thread refresh hides rows, clears messages and cancels confirmation. Preserve the in-memory composer and pending request ID while the same user, club, ticket and assignment remain mounted. A successful read of both rows and thread is required to restore the draft. Reassignment remounts the composer. Authorization failures clear the selection. No automatic send. Explicit retry of unchanged content uses the same request ID. Reloading the page or navigating away does not retain drafts. No browser persistence, server, migration or dispatch changes.
+
+Logs in D:/wt/vp-ai-deno-cache/vp-followup-150. VP-AI-02 lookup had no live references. Changed dependency is the inbox refresh and retry UI.
+
+- inbox-target-20261229212045.log reproduced three failures. inbox-target-20261229212117.log passed all 25 component tests including restored assignment, changed assignment and denied read.
+- inbox-outage-20261229212143.log passed 390/820/1440 Chromium with synthetic RPC responses simulating an accepted reply, lost response, failed inbox read and operator retry. Asserted byte-identical request payload and one displayed reply. Screens D:/wt/vp-ai-deno-cache/vp-inbox-DaalwF/{390,820,1440}-offline.png.
+- inbox-build-20261229212157.log scoped inbox tsc and Vite build with local endpoint passed, browserslist and chunk warnings remain. No new backend replay test, physical device, real Telegram, hosted change or owner UAT.
