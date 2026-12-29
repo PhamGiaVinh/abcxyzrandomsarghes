@@ -73,6 +73,7 @@ export const FEATURES = {
   chatReplies: false, // Requires reviewed 4843 and verified message policies.
   bookingSupportImages: false, // Private support reads require 4832, 4833 and 4840.
   bookingPersonalReads: false, // Requires 4842 and chatInboxSummary
+  chatReminders: false, // Pending 4849 and owner approval
   chatInboxSummary: false, // Pending 4841 and owner approval
   dealerDutyTime: false, // Requires verified dealer arrival reader and migration 4847.
   dealerDispatchNotices: false, // Requires workChat and approved migration 4845.

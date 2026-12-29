@@ -1571,6 +1571,13 @@
     "max10": "Max image size is 10MB",
     "defaultPlayer": "Player"
   },
+  "reminders": {
+    "mark": "Mark unread for me",
+    "clear": "Remove reminder",
+    "only": "Marked only",
+    "empty": "No reminders left",
+    "error": "Could not sync reminders."
+  },
   "chatInbox": {
     "titleAdmin": "Booking Conversations",
     "titleUser": "My Messages",
