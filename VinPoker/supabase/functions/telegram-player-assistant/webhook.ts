@@ -1,4 +1,4 @@
-import { containsTicketMaterial, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
+import { ambiguousPayment, paymentScope, protectedReceipt, containsTicketMaterial, isRefundQuestion, isTicketQuestion, receiptReference, ticketReference, ticketText, ticketUnavailable } from "./ticket.ts";
 import { feedbackAck } from "./feedback.ts";
 import { supportChoice } from "./support.ts";
 import { type ScheduleReader, verifySchedule } from "./schedule.ts";
@@ -167,14 +167,14 @@ export function createCustomerWebhook(config: Config) {
     }
     const parent = ctx.message.reply_to_message;
     const followUp = isTicketQuestion(command) && config.ticketEnabled?.() === true;
-    const receipt = followUp && parent?.from?.id === ctx.me.id &&
-        parent.from.is_bot && parent.chat?.type === "private" && parent.chat.id === chat.id &&
-        parent.has_protected_content === true && !parent.forward_origin &&
-        Number.isSafeInteger(parent.message_id) && parent.message_id > 0 &&
-        Number.isSafeInteger(ctx.message.message_id) && ctx.message.message_id > parent.message_id &&
-        parent.text
-      ? receiptReference(parent.text)
-      : undefined;
+    const source = followUp ? protectedReceipt(ctx) : undefined;
+    if (source && ambiguousPayment(source, command)) {
+      await ctx.reply(paymentScope[language(from.language_code || "vi")], {
+        protect_content: true, disable_notification: true,
+      });
+      return;
+    }
+    const receipt = source ? receiptReference(source) : undefined;
     if (
       receipt || /^\/ticket\b/i.test(command) ||
       containsTicketMaterial(command)

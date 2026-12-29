@@ -169,6 +169,15 @@ if (tripMode) {
         message: { ...message, message_id: 1106, text: "Tôi ngồi bàn nào, ghế nào?", reply_to_message: receipt },
       });
       if (String(text) !== "Đã xác nhận đăng ký.\nBàn 8 · Ghế 6") throw Error("stale receipt seat");
+      await send(1107, {
+        message: { ...message, message_id: 1107, text: "Đã thanh toán chưa?", reply_to_message: receipt },
+      });
+      if (!text.includes("khoản nào") || text.includes("Ghế 6")) throw Error("unscoped payment");
+      await send(1108, {
+        message: { ...message, message_id: 1108, text: "Xe đón lúc mấy giờ?", reply_to_message: receipt },
+      });
+      if (!text.includes("Airport TEST") || !text.includes("/arrival ") || text.includes("VINREG") ||
+        !Deno.args.slice(3, -1).every(order => text.includes(order))) throw Error("ride lookup");
     }
     Deno.exit(0);
   }
@@ -526,6 +535,14 @@ if (Deno.args[0] === "--closed-bundle") {
   if (!bundle.includes("Đã hủy") || !text.startsWith("Đã thanh toán\n") ||
       !text.includes("Liên hệ nhân viên") || /Ghế|Bàn/.test(bundle) ||
       !bundle.includes("F&B · " + text + "\n/food " + meal)) throw Error("closed meal status mismatch");
+  const expected = text;
+  const parent = { chat, message_id: 909, from: bot.botInfo, has_protected_content: true, text: bundle };
+  text = "";
+  await send(911, { message: { ...message, message_id: 911, text: "Món giao đến bàn nào?", reply_to_message: parent } });
+  if (text !== expected) throw Error("stale delivery location");
+  text = "";
+  await send(912, { message: { ...message, message_id: 912, text: "Đặt phòng chưa?", reply_to_message: parent } });
+  if (!text.includes("Đã hủy") || text.includes(meal)) throw Error("stale room status");
   Deno.exit(0);
 }
 if (Deno.args[0] === "--replay-food") {

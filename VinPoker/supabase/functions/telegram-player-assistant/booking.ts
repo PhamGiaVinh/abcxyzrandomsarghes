@@ -1,3 +1,4 @@
+import { serviceReply } from "./ticket.ts";
 import { helpLink } from "./journeyHelp.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
@@ -148,7 +149,8 @@ export function bindBooking(
   }
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message;
-    const [command, id, ...rest] = m.text.trim().split(/\s+/);
+    const inherited = serviceReply(ctx, "journey");
+    const [command, id, ...rest] = (inherited ?? m.text.trim()).split(/\s+/);
     if (command.toLowerCase() !== "/journey") return next();
     if (
       !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
@@ -165,7 +167,7 @@ export function bindBooking(
       }
     }
     if (!enabled()) return;
-    if (value && value.id === id && value.status === "AWAITING_CONFIRMATION") {
+    if (!inherited && value && value.id === id && value.status === "AWAITING_CONFIRMATION") {
       if (value.scope === "bundle" && bundleEnabled()) {
         await ctx.reply("/bundle " + id, { protect_content: true });
         return;
@@ -196,6 +198,7 @@ export function bindBooking(
     }
     while (lines.length && enabled()) {
       await ctx.reply(lines.splice(0, 8).join("\n"), {
+        disable_notification: true,
         protect_content: true,
       });
     }

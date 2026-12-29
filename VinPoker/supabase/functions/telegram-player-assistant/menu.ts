@@ -1,3 +1,4 @@
+import { serviceReply } from "./ticket.ts";
 import type { Bot } from "grammy";
 import { language } from "./publicKnowledge.ts";
 
@@ -33,7 +34,8 @@ export function bindMenu(
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
   bot.on("message:text", async (ctx, next) => {
-    const m = ctx.message, [cmd, id, ...extra] = m.text.trim().split(/\s+/);
+    const m = ctx.message, inherited = serviceReply(ctx, "food");
+    const [cmd, id, ...extra] = (inherited ?? m.text.trim()).split(/\s+/);
     if (cmd.toLowerCase() !== "/food") return next();
     if (
       !enabled() || m.chat.type !== "private" || m.from.id !== m.chat.id ||
@@ -58,7 +60,7 @@ export function bindMenu(
         if (r.ok) text = foodStatus(await r.json(), code);
       } catch { /* keep the uncertainty message */ }
     }
-    if (enabled()) await ctx.reply(text, { protect_content: true });
+    if (enabled()) await ctx.reply(text, { protect_content: true, disable_notification: true });
   });
   bot.on("message:text", async (ctx, next) => {
     const m = ctx.message, [cmd, ref, ...extra] = m.text.trim().split(/\s+/);

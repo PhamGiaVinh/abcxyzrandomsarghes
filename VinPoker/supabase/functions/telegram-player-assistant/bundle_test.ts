@@ -55,6 +55,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   const selections: number[] = [];
   let recovered: unknown, liveFood: unknown;
   let stopOnRead = false;
+  let privateReads = 0;
   let tickets = true;
   const paid = {
     reference: "REENTRY-12345678",
@@ -85,6 +86,7 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
     foodOrdersEnabled: () => enabled,
   }, (path, init) => {
     const p = JSON.parse(String(init.body));
+    if (/assistant_(ticket|fnb_status|journey_status)$/.test(path)) privateReads++;
     if (p.p_chat !== 81 || p.p_bot !== 12 || p.p_club !== "a") {
       throw Error("scope");
     }
@@ -103,6 +105,9 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
       return Promise.resolve(Response.json(liveTicket));
     }
     if (p.p_journey !== id) throw Error("id");
+    if (path.endsWith("assistant_journey_status")) return Promise.resolve(Response.json(
+      (result as { services: object }).services,
+    ));
     if (path.endsWith("bundle_status")) {
       return Promise.resolve(Response.json(recovered ?? { preview, result }));
     }
@@ -411,6 +416,47 @@ Deno.test("combined quote, changed preview, disabled food, partial confirmation 
   ) throw Error("full receipt");
   if (!text.includes("F&B · Đã thanh toán") || !text.includes(food.order) ||
       !text.includes("Liên hệ nhân viên") || /Bàn 7|Ghế 4/.test(text)) throw Error("stale bundle meal");
+  const parent = { ...message, text, from: bot.botInfo, has_protected_content: true };
+  const ask = async (question: string, source = parent, locale = "vi") => {
+    text = "";
+    await send({ message: { ...message, from: { ...from, language_code: locale },
+      message_id: 300, text: question, reply_to_message: source } });
+    return text;
+  };
+  const beforeQuestions = privateReads;
+  for (const [locale, question] of [
+    ["vi", "Đã hoàn tiền chưa?"], ["en", "Have I paid?"], ["zh-CN", "我付款了吗？"],
+    ["ja", "支払いは完了していますか？"], ["ko", "결제가 완료됐나요?"], ["th", "ชำระเงินแล้วหรือยัง"],
+  ]) {
+    const guidance = await ask(question, parent, locale);
+    if (!guidance.includes("/ticket") || !guidance.includes("/food") || !guidance.includes("/journey") ||
+      guidance.includes("REENTRY-") || privateReads !== beforeQuestions) throw Error("payment scope " + locale);
+  }
+  const clarification = await ask("Đã thanh toán chưa?");
+  if (!clarification.includes("khoản nào") || clarification.includes("REENTRY-")) throw Error("ambiguous payment");
+  liveFood = { status: "shipped", order: food.order, total: food.total };
+  for (const [locale, mealQuestion, tripQuestion] of [
+    ["vi", "Món của tôi giao chưa?", "Xe đón lúc mấy giờ?"],
+    ["en", "Where is my food?", "When is my pickup?"],
+    ["zh-CN", "我的餐送到了吗？", "几点接我？"],
+    ["ja", "料理は届きましたか？", "迎えは何時ですか？"],
+    ["ko", "음식이 도착했나요?", "픽업은 몇 시인가요?"],
+    ["th", "อาหารมาถึงหรือยัง", "รถมารับกี่โมง"],
+  ]) {
+    const mealAnswer = await ask(mealQuestion, parent, locale);
+    const tripAnswer = await ask(tripQuestion, parent, locale);
+    if (!mealAnswer.includes(food.order) || mealAnswer.includes(room.id) || mealAnswer.includes("REENTRY-") ||
+      !tripAnswer.includes(room.id) || tripAnswer.includes(food.order) || tripAnswer.includes("REENTRY-") ||
+      Number(writes) !== 1) throw Error("service routing " + locale);
+  }
+  for (const patch of [{ has_protected_content: false }, { chat: { ...chat, id: 82 } },
+    { from: { ...bot.botInfo, id: 89 } }, { message_id: 301 }, { forward_origin: { type: "user" } },
+    { text: parent.text + "\n/food " + crypto.randomUUID() + "\n/journey " + crypto.randomUUID() }]) {
+    const source = { ...parent, ...patch };
+    if ((await ask("Where is my food?", source)).includes(food.order) ||
+      (await ask("When is my pickup?", source)).includes(room.id)) throw Error("untrusted receipt");
+  }
+  if (privateReads !== beforeQuestions + 12) throw Error("unexpected private lookup");
   for (const patch of [{ order: crypto.randomUUID() }, { total: 50000 }, { status: "quoted" }]) {
     liveFood = { status: "paid", order: food.order, total: food.total, ...patch };
     await send({ message: { ...message, text: "/bundle " + id } });

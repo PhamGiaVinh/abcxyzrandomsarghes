@@ -1,3 +1,4 @@
+import type { Context } from "grammy";
 import type { Locale } from "./publicKnowledge.ts";
 export const ticketUnavailable: Record<Locale, string> = {
   vi: "Tạm thời chưa tra cứu được vé. Vui lòng thử lại sau hoặc hỏi thu ngân.",
@@ -66,6 +67,59 @@ export function isRefundQuestion(command: string) {
 export function isTicketQuestion(command: string) {
   return matchesQuestion(command, statusQuestions) || isRefundQuestion(command);
 }
+
+// Only inherit references from a protected message sent by this bot in this private chat.
+export function protectedReceipt(ctx: Context) {
+  const m = ctx.message, parent = m?.reply_to_message;
+  if (!m || m.chat.type !== "private" || m.from?.id !== m.chat.id || m.from.is_bot !== false ||
+    m.forward_origin || !parent || parent.from?.id !== ctx.me.id || !parent.from.is_bot ||
+    parent.chat?.type !== "private" || parent.chat.id !== m.chat.id ||
+    parent.has_protected_content !== true || parent.forward_origin ||
+    !Number.isSafeInteger(parent.message_id) || parent.message_id <= 0 ||
+    !Number.isSafeInteger(m.message_id) || m.message_id <= parent.message_id) return;
+  return parent.text;
+}
+
+const serviceQuestions = {
+  food: [
+    /^(?:mon (?:cua (?:toi|minh) )?(?:da )?giao chua|do an (?:cua (?:toi|minh) )?(?:den chua|o dau)|kiem tra don mon|mon giao den (?:ban|ghe) nao)$/u,
+    /^(?:where is my food|has my food been delivered|check my food order|where is my food being delivered)$/u,
+    /^(?:我的餐送到了吗|我的餐在哪里)$/u,
+    /^(?:料理は届きましたか|料理はどこですか)$/u,
+    /^(?:음식이 도착했나요|음식은 어디에 있나요)$/u,
+    /^(?:อาหารมาถึงหรือยัง|อาหารอยู่ไหน)$/u,
+  ],
+  journey: [
+    /^(?:xe (?:don|den) (?:luc )?may gio|(?:da )?dat (?:phong|xe) chua|kiem tra (?:dat phong|lich xe|hanh trinh))$/u,
+    /^(?:when is my pickup|what time is my pickup|is my (?:room|ride) booked|check my booking)$/u,
+    /^(?:几点接我|房间订好了吗)$/u,
+    /^(?:迎えは何時ですか|部屋は予約できましたか)$/u,
+    /^(?:픽업은 몇 시인가요|객실 예약됐나요)$/u,
+    /^(?:รถมารับกี่โมง|จองห้องแล้วหรือยัง)$/u,
+  ],
+};
+
+export function serviceReply(ctx: Context, kind: keyof typeof serviceQuestions) {
+  if (!matchesQuestion(ctx.message?.text ?? "", serviceQuestions[kind])) return;
+  const receipt = protectedReceipt(ctx);
+  if (!receipt) return;
+  const lines = receipt.split("\n").filter(line => line.startsWith("/" + kind + " "));
+  if (lines.length === 1) return lines[0];
+}
+
+export function ambiguousPayment(text: string, question: string) {
+  return /^(?:\/(?:food|journey|bundle|arrival|cancelservice) |F&B · |🏆 )/m.test(text) &&
+    (isRefundQuestion(question) || /thanh to[aá]n|paid|payment|付款|支払い|결제|ชำระเงิน/iu.test(question.normalize("NFC")));
+}
+
+export const paymentScope: Record<Locale, string> = {
+  vi: "Bạn muốn kiểm tra khoản nào? Gửi lệnh kèm mã trong biên nhận. /ticket cho vé, /food cho món, /journey cho phòng hoặc xe. Hỏi nhân viên để xác minh tiền phòng và xe.",
+  en: "Which payment? Send the command with its receipt code. /ticket for entry, /food for food, /journey for bookings. Ask staff to verify room and ride payments.",
+  "zh-CN": "要查哪笔付款？请发送收据上的命令和编号。报名用 /ticket，餐饮用 /food，预订用 /journey。房费和车费请向工作人员核实。",
+  ja: "どのお支払いですか？控えの番号と一緒に、参加費は /ticket、飲食は /food、予約は /journey を送信してください。宿泊費と送迎費はスタッフにご確認ください。",
+  ko: "어떤 결제인가요? 영수증 번호와 함께 참가비는 /ticket, 음식은 /food, 예약은 /journey 를 보내세요. 객실과 차량 결제는 직원에게 확인해 주세요.",
+  th: "ต้องการตรวจสอบยอดใด ส่งคำสั่งพร้อมรหัสในใบรับรายการ ใช้ /ticket สำหรับค่าสมัคร /food สำหรับอาหาร /journey สำหรับการจอง โปรดสอบถามพนักงานเรื่องการชำระค่าห้องและรถ",
+};
 
 // A receipt can repeat the same reference in its heading and command.
 // Never infer a ticket from a free-form mention or an ambiguous receipt.

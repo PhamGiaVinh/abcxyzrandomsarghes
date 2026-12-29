@@ -321,7 +321,7 @@ async function resultText(
   const help = helpLink(result.status, v.id, result.services?.keep_state, code);
   const render = (details: string[]) =>
     [...heading, ...details, ...lines].join("\n") + help;
-  const full = render(services);
+  const full = render([...services, "/journey " + v.id]);
   return full.length <= 4000 ? full : render(["/journey " + v.id]);
 }
 export function bindBundle(
