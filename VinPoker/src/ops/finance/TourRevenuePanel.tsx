@@ -35,7 +35,7 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
       busy = true;
       try {
         const result = await loadLiveTourRevenue(client, clubId);
-        if (active) { setLive(result); setError(false); }
+        if (active) { setLive(previous => previous?.clubId === clubId && Date.parse(previous.asOf) > Date.parse(result.asOf) ? previous : result); setError(false); }
       } catch { if (active) { setLive(null); setError(true); } }
       finally {
         busy = false;
@@ -114,9 +114,9 @@ export default function TourRevenuePanel({ clubId }: { clubId: string }) {
           <p className="mt-1 text-xs text-[#c7b4aa]">Ngày giải: {tour.eventDay ?? "Chưa xác định"}</p>
           <p className="mt-2 text-xs text-[#c7b4aa]">Tự cập nhật · kiểm tra lại mỗi 5 giây · {new Date(current.asOf).toLocaleTimeString("vi-VN")}</p>
           <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[ ["Rake tạm thu", money(tour.rake)], ["Phí dịch vụ tạm thu", money(tour.serviceFee)],
-              ["Buy đã thu", String(tour.paidBuys)], ["Người chơi duy nhất", String(tour.uniquePlayers)] ].map(([label, value]) =>
-              <div key={label} className="min-w-0 rounded-xl border border-white/10 p-3"><dt className="text-xs text-[#c7b4aa]">{label}</dt><dd className="mt-1 break-words font-semibold tabular-nums text-white"><MetricValue key={tour.tournamentId} value={value} /></dd></div>)}
+            {([ ["Rake tạm thu", money(tour.rake), tour.rake, money], ["Phí dịch vụ tạm thu", money(tour.serviceFee), tour.serviceFee, money],
+              ["Buy đã thu", String(tour.paidBuys), tour.paidBuys], ["Người chơi duy nhất", String(tour.uniquePlayers), tour.uniquePlayers] ] as const).map(([label, value, amount, format]) =>
+              <div key={label} className="min-w-0 rounded-xl border border-white/10 p-3"><dt className="text-xs text-[#c7b4aa]">{label}</dt><dd className="mt-1 break-words font-semibold tabular-nums text-white">{amount === null ? value : <MetricValue value={value} live={{scope:clubId+":"+tour.tournamentId, amount, format}} />}</dd></div>)}
           </dl>
           {FEATURES.ownerFlightEntrySummary && <FlightEntrySummary
             key={clubId+":"+tour.tournamentId} clubId={clubId} tournamentId={tour.tournamentId} revision={current.asOf}/>}

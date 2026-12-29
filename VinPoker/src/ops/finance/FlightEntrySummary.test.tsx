@@ -1,4 +1,4 @@
-import { render,screen,cleanup } from "@testing-library/react";
+import { act,render,screen,cleanup } from "@testing-library/react";
 import { it,expect,vi,afterEach } from "vitest";
 import { FlightEntrySummary } from "./FlightEntrySummary";
 const client=vi.hoisted(()=>({rpc:vi.fn()}));
@@ -27,4 +27,15 @@ it("rejects a different club",async()=>{
 it("rejects an event where the breakdown cannot reconcile",async()=>{
  show({...data,event:{...data.event,reentries:2}});
  expect(await screen.findByRole("alert")).toBeVisible();
+});
+
+it("does not report a drop in buys on a delayed snapshot", async () => {
+  const { rerender } = show(data);
+  expect(await screen.findByText("3")).toBeVisible();
+  const older = { ...data, asOf: "2026-12-29T11:59:00Z", event: data.flight };
+  client.rpc.mockReturnValue({ abortSignal: async () => ({ data: older, error: null }) });
+  await act(async () => {
+    rerender(<FlightEntrySummary clubId={clubId} tournamentId={tournamentId} revision="2"/>);
+  });
+  expect(screen.getByText("3")).toBeVisible();
 });
