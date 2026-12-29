@@ -41,7 +41,12 @@ const schema = z.object({
         Date.parse(c.due) >= Date.parse(c.opened_at)
   )
 );
-export default function Queue({ club, onDenied }: { club: string; onDenied?: () => void }) {
+type Cutoff = { revision: number; end: string; waiting: string[]; assigned: string[] };
+export default function Queue({ club, onDenied, cutoff, showPolicy = true }: {
+  club: string; onDenied?: () => void; cutoff?: Cutoff; showPolicy?: boolean;
+}) {
+  const [filtered, setFiltered] = useState(false);
+  const tickets = new Set([...(cutoff?.waiting ?? []), ...(cutoff?.assigned ?? [])]);
   const [notice, setNotice] = useState("");
   async function route(id: string, dept: keyof typeof departments) {
     if (
@@ -59,19 +64,24 @@ export default function Queue({ club, onDenied }: { club: string; onDenied?: () 
         "assistant_sla_route" as never,
         { p_club: club, p_case: id, p_dept: dept } as never,
       );
+      if (onDenied && (result.status === 401 || result.status === 403 || result.error?.code === "42501")) {
+        setBusy(false);
+        return onDenied();
+      }
       if (result.error || result.data !== true) throw Error();
       setNotice("Đã phân tuyến SLA cho " + departments[dept]);
     } catch {
       setNotice("Chưa xác minh được phân tuyến. Kiểm tra lại danh sách.");
     }
-    await load();
+    await load(filtered);
   }
   const [data, setData] = useState<z.infer<typeof schema>>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  async function load() {
+  async function load(onlyCutoff: boolean) {
     if (busy) return;
     setBusy(true);
+    setFiltered(onlyCutoff);
     setError(false);
     setData(undefined);
     try {
@@ -86,7 +96,12 @@ export default function Queue({ club, onDenied }: { club: string; onDenied?: () 
       for (const c of value.pending) {
         if (c.zone) new Intl.DateTimeFormat("vi-VN", { timeZone: c.zone });
       }
-      setData(value);
+      if (onlyCutoff) {
+        if (!cutoff || Date.parse(value.asOf) < Date.parse(cutoff.end)) throw Error();
+        const pending = value.pending.filter(row => tickets.has(row.id));
+        if (pending.some(row => Date.parse(row.opened_at) >= Date.parse(cutoff.end))) throw Error();
+        setData({ ...value, pending });
+      } else setData(value);
     } catch {
       setError(true);
     } finally {
@@ -95,15 +110,19 @@ export default function Queue({ club, onDenied }: { club: string; onDenied?: () 
   }
   return (
     <section className="space-y-2 border-t border-white/10 pt-3">
+      {tickets.size > 0 && <button type="button" disabled={busy}
+        className={btn + " mr-2"} onClick={() => { setNotice(""); void load(true); }}>
+        Kiểm tra phản hồi của phiếu tồn lúc 06:00
+      </button>}
       <button
         type="button"
         className="min-h-11 rounded-xl border border-emerald-300/40 px-3"
         disabled={busy}
-        onClick={load}
+        onClick={() => { setNotice(""); void load(false); }}
       >
         {busy ? "Đang tải…" : "Xem hạn phản hồi hiện tại"}
       </button>
-      <Policy club={club} />
+      {showPolicy && <Policy club={club} />}
       {notice && <p aria-live="polite">{notice}</p>}
       {error && (
         <p role="alert">
@@ -112,6 +131,10 @@ export default function Queue({ club, onDenied }: { club: string; onDenied?: () 
       )}
       {data && (
         <>
+          {filtered && cutoff && <div className="rounded-xl border border-white/10 p-3 text-sm">
+            <strong>Còn chờ phản hồi đầu tiên · {data.pending.length}/{tickets.size} phiếu tồn lúc 06:00 · Bản {cutoff.revision}</strong>
+            <p>Phiếu vắng mặt có thể đã nhận phản hồi hoặc đã đóng. Số liệu lúc chốt được giữ nguyên.</p>
+          </div>}
           <p>
             Phiếu mở chưa có biên nhận phản hồi đầu tiên. Cập nhật{" "}
             {new Date(data.asOf).toLocaleString("vi-VN")} theo giờ thiết bị.
@@ -184,7 +207,7 @@ const rule = base.extend({
   weekdays: z.array(z.number().int().min(1).max(7)).min(1),
   enabled: z.boolean(),
 });
-function Policy({ club }: { club: string }) {
+export function Policy({ club }: { club: string }) {
   const [dept, setDept] = useState("support");
   const [busy, setBusy] = useState(false);
   const [current, setCurrent] = useState<z.infer<typeof rule> | null>();

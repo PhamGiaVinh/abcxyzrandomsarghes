@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import OwnerSupportDay from "./OwnerSupportDay";
 const rpc = vi.hoisted(() => vi.fn());
@@ -66,7 +66,8 @@ it("requires a date and explicit snapshot request, shows sources and drops old d
   });
   expect(screen.getByText("Tin trả lời từ kho tri thức")).toBeTruthy();
   expect(screen.getAllByText("882:1",{selector:"li"})).toHaveLength(2);
-  expect(screen.getByText(id)).toBeTruthy();
+  expect(screen.getAllByText(id)).toHaveLength(2);
+  expect(screen.getByText(id,{selector:"li"})).toBeTruthy();
   view.rerender(panel("b"));
   expect(screen.queryByText(id)).toBeNull();
 });
@@ -717,8 +718,8 @@ it.each(["take_id","request_id"])("rejects timing evidence shared across cases: 
 it("counts staff request roots separately from tickets and backlog", async () => {
   const next = crypto.randomUUID(), prior = crypto.randomUUID();
   render(panel());
-  rpc.mockResolvedValueOnce({data:{...data, opened:2,
-    sources:{...data.sources, opened:[id,next]},
+  rpc.mockResolvedValueOnce({data:{...data, opened:2, closed:1,
+    sources:{...data.sources, opened:[id,next], closed:[next]},
     staffRequestRoots:{[id]:prior,[next]:prior}}});
   load();
   await screen.findByText("2 phiếu mở trong ngày · 1 yêu cầu riêng biệt");
@@ -1040,7 +1041,13 @@ it.each(["waiting","assigned","closed","missing","duplicate","child","conflict",
       expect(screen.queryByText(/Yêu cầu mới còn mở đã xác định/)).toBeNull();
       return;
     }
-    expect(screen.getByText("Yêu cầu mới còn mở đã xác định · "+(variant==="closed"?1:2))).toBeTruthy();
+    const heading = screen.getByText("Yêu cầu mới còn mở đã xác định · "+(variant==="closed"?1:2));
+    fireEvent.click(heading);
+    const list = within(heading.closest("details")!);
+    expect(list.getByText("Phía AI · Nguồn 882:1")).toBeTruthy();
+    expect(list.queryByText(/882:3|882:4/)).toBeNull();
+    expect(list.queryByText(new RegExp(root))).toBeNull();
+    expect(Boolean(list.queryByText(new RegExp(next)))).toBe(variant!=="closed");
     fireEvent.click(screen.getByText("Đã chuyển nhân viên · 2 (50%)"));
     expect(screen.getAllByText("Phiếu gốc · Đã đóng").map(el => el.textContent)).toEqual([
       "Phiếu gốc · Đã đóng"+root, "Phiếu gốc · Đã đóng"+other,
@@ -1061,7 +1068,10 @@ it.each(["quiet", "missing activity", "missing verified", "missing roots", "untr
     }});
     render(panel());
     load();
-    await screen.findByText("1 phiếu còn tồn lúc 06:00");
+    if (variant==="conflict") {
+      await screen.findByText("Phiếu tồn lúc 06:00 · Cần đối chiếu trạng thái phiếu");
+      expect(screen.queryByText(compareLabel)).toBeNull();
+    } else await screen.findByText("1 phiếu còn tồn lúc 06:00");
     const zero = screen.queryByText("0 yêu cầu độc lập qua Telegram");
     const unavailable = screen.queryByText("Yêu cầu độc lập qua Telegram · Chưa đủ dữ liệu");
     expect(Boolean(zero)).toBe(variant==="quiet");
@@ -1069,3 +1079,51 @@ it.each(["quiet", "missing activity", "missing verified", "missing roots", "untr
     expect(Boolean(screen.queryByText(/Không có yêu cầu mới để tính tỷ lệ xử lý/))).toBe(variant==="quiet");
     expect(screen.queryByText(/Còn mở phía AI · 0/)).toBeNull();
   });
+
+const compareLabel = "Kiểm tra phản hồi của phiếu tồn lúc 06:00";
+const currentRow = {id,dept:"support",revision:null,zone:null,opened_at:data.start,
+  due:null,overdue:null,destinations:["cashier"]};
+it("compares only cutoff tickets to the current queue and preserves all frozen counts", async () => {
+  const assigned=crypto.randomUUID(), later=crypto.randomUUID();
+  const queue={club:"a",asOf:data.generatedAt,pending:[currentRow,
+    {...currentRow,id:later,opened_at:data.endExclusive,dept:"floor",destinations:[]}]};
+  rpc.mockResolvedValueOnce({data:{...data,assigned:1,backlog:2,opened:1,
+    sources:{...data.sources,assigned:[assigned],opened:[assigned]}}})
+    .mockResolvedValueOnce({data:queue}).mockResolvedValueOnce({data:queue});
+  render(panel());
+  load();
+  const header=await screen.findByText("2 phiếu còn tồn lúc 06:00");
+  fireEvent.click(header);
+  const list=within(header.closest("details")!);
+  expect(list.getByText("Chờ nhận · Từ ngày trước").textContent).toContain(id);
+  expect(list.getByText("Đang xử lý · Mở trong ngày").textContent).toContain(assigned);
+  fireEvent.click(screen.getByText(compareLabel));
+  await screen.findByText("Còn chờ phản hồi đầu tiên · 1/2 phiếu tồn lúc 06:00 · Bản 1");
+  expect(rpc).toHaveBeenLastCalledWith("assistant_sla_queue",{p_club:"a"});
+  expect(screen.queryByText(/Điều hành sảnh · 0 quá hạn/)).toBeNull();
+  expect(screen.getByText("CSKH · 0 quá hạn · 1 đang chờ")).toBeTruthy();
+  fireEvent.click(screen.getByText("Xem hạn phản hồi hiện tại"));
+  await screen.findByText("Điều hành sảnh · 0 quá hạn · 1 đang chờ");
+  expect(screen.queryByText(/Còn chờ phản hồi đầu tiên/)).toBeNull();
+  expect(header.isConnected).toBe(true);
+});
+it.each(["stale","club","late","denied","empty"])("checks live evidence against the snapshot · %s",async variant=>{
+  rpc.mockResolvedValueOnce({data}).mockResolvedValueOnce(variant==="denied"?{status:403,error:{}}:{data:{
+    asOf:variant==="stale"?data.start:data.generatedAt,club:variant==="club"?"b":"a",
+    pending:variant==="empty"?[]:[{...currentRow,opened_at:variant==="late"?data.endExclusive:data.start}],
+  }});
+  render(panel());
+  load();
+  fireEvent.click(await screen.findByText(compareLabel));
+  if(variant==="denied"){
+    await screen.findByText(/Quyền xem báo cáo đã thay đổi/);
+    expect(screen.queryByText("1 phiếu còn tồn lúc 06:00")).toBeNull();
+  }else if(variant==="empty"){
+    await screen.findByText(/Còn chờ phản hồi đầu tiên · 0\/1/);
+    expect(screen.getByText(/Phiếu vắng mặt có thể/)).toBeTruthy();
+    expect(screen.getByText("1 phiếu còn tồn lúc 06:00")).toBeTruthy();
+  }else{
+    await screen.findByText(/Chưa tải được hạn phản hồi/);
+    expect(screen.queryByText(/Còn chờ phản hồi đầu tiên/)).toBeNull();
+  }
+});

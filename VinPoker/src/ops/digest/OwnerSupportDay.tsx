@@ -7,7 +7,7 @@ import Bundles from "./OwnerSupportDayBundles";
 import OwnerSupportDayPeriod from "./OwnerSupportDayPeriod";
 import BotTours from "./OwnerSupportDayTours";
 import FoodSales from "./OwnerSupportDayFoodSales";
-import Queue from "./OwnerSupportDayQueue";
+import Queue, { Policy } from "./OwnerSupportDayQueue";
 import { Timing, timingSchema, timingMatchesSources } from "./OwnerSupportDayTiming";
 import Work from "./OwnerSupportDayWork";
 import Costs, { SnapshotCosts } from "./OwnerSupportDayCosts";
@@ -170,16 +170,19 @@ function handoffStatus(report: z.infer<typeof schema>) {
     if (ticket === root) groups.get(root)!.unshift(ticket);
     else groups.get(root)!.push(ticket);
   }
-  const open = staff.filter(id => groups.get(links[id])!.some(t => states.get(t) !== "Đã đóng")).length;
-  return { open, closed: staff.length - open, links, groups, states };
+  const active = new Map<string, string[]>();
+  for (const id of staff) {
+    const tickets = groups.get(links[id])!.filter(ticket => states.get(ticket) !== "Đã đóng");
+    if (tickets.length) active.set(id, tickets);
+  }
+  return { active, closed: staff.length - active.size, links, groups, states };
 }
 function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
   if (!report.standaloneCases) {
-    const { activity, sources, staffRequestRoots, verifiedCases } = report;
-    const tickets = new Set([...sources.waiting, ...sources.assigned, ...sources.closed]);
+    const { activity, staffRequestRoots, verifiedCases } = report;
     const quiet = activity && activityKeys.every(key => activity[key].length === 0) &&
       verifiedCases && Object.keys(verifiedCases).length === 0 && staffRequestRoots &&
-      tickets.size === report.backlog + report.closed && sources.opened.every(id => tickets.has(id));
+      hasTicketCoverage(report);
     return <div className="my-3 rounded-xl border border-white/10 p-3">
       {quiet ? <>
         <strong>0 yêu cầu độc lập qua Telegram</strong>
@@ -189,14 +192,25 @@ function StandaloneCases({ report }: { report: z.infer<typeof schema> }) {
   }
   const entries = Object.entries(report.standaloneCases);
   const status = handoffStatus(report);
-  const pending = entries.filter(([, row]) => row.outcome === "open").length;
+  const pending = entries.filter(([id, row]) => row.outcome === "open" || status?.active.has(id));
   const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 1 });
   return <section className="my-3 rounded-xl border border-white/10 p-3">
     <strong>{entries.length} yêu cầu độc lập qua Telegram</strong>
     <p className="text-sm">Tính theo mã yêu cầu bắt đầu trong ngày, chốt lúc 06:00. Không gồm tin trả lời theo luồng, lượt làm rõ hay phiếu tiếp nối đã xác nhận.</p>
     {status ? <div className="my-2 rounded-lg bg-white/5 p-2 text-sm">
-      <strong>Yêu cầu mới còn mở đã xác định · {pending + status.open}</strong>
-      <p>Phía AI còn {pending} · Nhân viên còn {status.open}</p>
+      {pending.length ? <details>
+        <summary className="cursor-pointer py-2 font-semibold">Yêu cầu mới còn mở đã xác định · {pending.length}</summary>
+        <ul className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+          {pending.map(([id, row]) => <li key={id} className="py-2">
+            <strong>{row.outcome === "open" ? "Phía AI" : "Nhân viên"} · Nguồn {row.source}</strong>
+            <p className="text-xs text-white/80">Yêu cầu {id}</p>
+            {status.active.get(id)?.map(ticket => <p key={ticket} className="mt-1 text-xs">
+              {status.states.get(ticket)} · {ticket}
+            </p>)}
+          </li>)}
+        </ul>
+      </details> : <strong>Yêu cầu mới còn mở đã xác định · 0</strong>}
+      <p>Phía AI còn {pending.length - status.active.size} · Nhân viên còn {status.active.size}</p>
       <p>Trong nhóm đã chuyển, {status.closed} yêu cầu đã đóng hết phiếu.</p>
     </div> : entries.some(([, row]) => row.outcome === "staff") &&
       <p>Trạng thái sau chuyển · Chưa đủ dữ liệu</p>}
@@ -604,7 +618,7 @@ function OwnerPanel({ club, day, sourceRevision }: Props) {
       {day
         ? <Snapshot onDenied={onDenied} sourceRevision={sourceRevision} key={club + ":" + day + ":" + sourceRevision} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
-      {day && <Queue onDenied={onDenied} key={"queue:"+club} club={club} />}
+      {day && <Policy key={"policy:"+club} club={club} />}
       {day && <Costs onDenied={onDenied} key={"costs:"+club+":"+day} club={club} day={day} />}
       {import.meta.env.VITE_ASSISTANT_INVENTORY === "true" && <Inventory club={club} />}
       {import.meta.env.VITE_ASSISTANT_DAILY === "true" && (
@@ -613,6 +627,29 @@ function OwnerPanel({ club, day, sourceRevision }: Props) {
     </section>
   );
 }
+function hasTicketCoverage({ sources, backlog, closed }: z.infer<typeof schema>) {
+  const tickets = new Set([...sources.waiting, ...sources.assigned, ...sources.closed]);
+  return tickets.size === backlog + closed && sources.opened.every(id => tickets.has(id));
+}
+function Backlog({ report }: { report: z.infer<typeof schema> }) {
+  const { sources, backlog } = report;
+  if (!hasTicketCoverage(report)) return <p>Phiếu tồn lúc 06:00 · Cần đối chiếu trạng thái phiếu</p>;
+  const opened = new Set(sources.opened);
+  const tickets = [...sources.waiting, ...sources.assigned];
+  const carried = tickets.filter(id => !opened.has(id)).length;
+  if (!backlog) return <strong className="text-xl">0 phiếu còn tồn lúc 06:00</strong>;
+  return <details>
+    <summary className="cursor-pointer py-2 text-xl font-semibold">{backlog} phiếu còn tồn lúc 06:00</summary>
+    <p className="text-sm">Từ ngày trước · {carried} · Mở trong ngày · {backlog - carried}</p>
+    <ul className="max-h-64 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+      {tickets.map((ticket, i) => <li key={ticket} className="py-2 text-sm">
+        {i < sources.waiting.length ? "Chờ nhận" : "Đang xử lý"} · {opened.has(ticket) ? "Mở trong ngày" : "Từ ngày trước"}
+        <span className="block text-xs text-white/80">{ticket}</span>
+      </li>)}
+    </ul>
+  </details>;
+}
+
 function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: string; onDenied: () => void; sourceRevision?: number }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const [error, setError] = useState("");
@@ -708,10 +745,17 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
               onClick={() => load(undefined, reason)}>Xác nhận tạo bản {report.revision + 1}</button>
           </details>}
           <div className="rounded-xl bg-emerald-300/10 p-4">
-            <strong className="text-xl">
-              {report.backlog} phiếu còn tồn lúc 06:00
-            </strong>
+            <Backlog report={report} />
             <StandaloneCases report={report} />
+          </div>
+        </>
+      )}
+      <Queue key={report?.revision ?? "unloaded"} onDenied={onDenied} club={club} showPolicy={false}
+        cutoff={report && hasTicketCoverage(report) ? { revision: report.revision, end: report.endExclusive,
+          waiting: report.sources.waiting, assigned: report.sources.assigned } : undefined} />
+      {report && (
+        <>
+          <div className="rounded-xl bg-emerald-300/10 p-4">
             {report.staffRequestRoots ? <details>
               <summary className="cursor-pointer py-2">
                 {report.opened} phiếu mở trong ngày · {new Set(Object.values(report.staffRequestRoots)).size} yêu cầu riêng biệt

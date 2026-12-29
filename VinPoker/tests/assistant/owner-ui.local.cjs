@@ -6,6 +6,13 @@ const out = fs.mkdtempSync(path.join(require("os").tmpdir(), "vp-owner-"));
 const intakeMode = process.argv.includes("--intake");
 const mock = `
 let latest=1; export const supabase={rpc:async(name,p)=>{
+if(name==="assistant_sla_queue"){
+ const row={id:idsForQueue(2),dept:"support",revision:null,zone:null,due:null,
+   overdue:null,opened_at:"2026-12-01T07:00:00+07:00",destinations:["cashier"]};
+ function idsForQueue(i){return "11111111-1111-4111-8111-"+String(i).padStart(12,"0")}
+ return {data:{club:p.p_club,asOf:"2026-12-02T08:00:00+07:00",pending:[row,
+   {...row,id:idsForQueue(50),opened_at:"2026-12-02T07:30:00+07:00",destinations:["security"]}]}};
+}
 if(name==="assistant_owner_period"){
  const week=p.p_period==="week",range=p.p_period==="from:2026-11-30";
  return {data:{club:p.p_club,period:range?"range":p.p_period,from:week||range?"2026-11-30":p.p_day,until:p.p_day,
@@ -166,7 +173,7 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await page.addScriptTag({ content: result.outputFiles[0].text });
       await page.getByRole("button", { name: "Xem báo cáo CSKH" }).click();
       if (process.argv.includes("--empty-intake")) {
-        const block=page.getByText("3 phiếu còn tồn lúc 06:00").locator("..");
+        const block=page.getByText("3 phiếu còn tồn lúc 06:00").locator("xpath=../..");
         await block.getByText("0 yêu cầu độc lập qua Telegram").waitFor({timeout:5000});
         await block.getByText(/Không có yêu cầu mới để tính tỷ lệ/).waitFor();
         if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
@@ -178,14 +185,29 @@ return {data:{day:"2026-12-01",privateFollowup:[
       }
       if (intakeMode) {
         const block=page.getByText("2 yêu cầu độc lập qua Telegram").locator("..");
-        await block.getByText("Yêu cầu mới còn mở đã xác định · 1").waitFor();
+        await block.getByText("Yêu cầu mới còn mở đã xác định · 1").click();
+        await block.getByText("Nhân viên · Nguồn 882:2").waitFor();
+        await block.getByText("Chờ nhận · 11111111-1111-4111-8111-000000000002").waitFor();
         await block.getByText("Đã chuyển nhân viên · 1 (50%)").click();
         await block.getByText(/Phiếu gốc · Đã đóng/).waitFor();
         await block.getByText(/Phiếu tiếp nối · Chờ nhận/).waitFor();
         if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
           await block.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("handoff overflow");
         await block.screenshot({path:path.join(out,"handoff-"+width+".png")});
-        console.log("PASS intake handoff",width);
+        const backlog=page.getByText("8 phiếu còn tồn lúc 06:00");
+        await backlog.click();
+        await backlog.locator("..").getByText("Từ ngày trước · 0 · Mở trong ngày · 8").waitFor();
+        const check=page.getByText("Kiểm tra phản hồi của phiếu tồn lúc 06:00");
+        await check.click();
+        const queue=check.locator("..");
+        await queue.getByText("Còn chờ phản hồi đầu tiên · 1/8 phiếu tồn lúc 06:00 · Bản 1").waitFor();
+        await queue.getByText("CSKH · 0 quá hạn · 1 đang chờ").click();
+        await queue.getByText("Phân SLA · Thu ngân").waitFor();
+        if(await queue.getByText("Phân SLA · An ninh").count() ||
+          await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth) ||
+          await queue.evaluate(el=>el.scrollWidth>el.clientWidth))throw Error("queue scope or overflow");
+        await queue.screenshot({path:path.join(out,"cutoff-"+width+".png")});
+        console.log("PASS intake handoff and current SLA intersection",width);
         await page.close();
         continue;
       }
