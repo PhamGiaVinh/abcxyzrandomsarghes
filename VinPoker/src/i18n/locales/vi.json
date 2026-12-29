@@ -1995,6 +1995,9 @@
     "changed": "Chưa xác nhận thao tác. Kiểm tra lịch sử trước khi thử lại."
   },
   "groupPaging": {
+    "verifyTitle": "Chưa thể mở nhóm",
+    "retryRoom": "Thử tải lại nhóm",
+    "verifyFailed": "Chưa thể xác minh quyền truy cập và tin mới của nhóm. Hãy thử lại khi có mạng.",
     "loading": "Đang tải tin nhắn cũ…",
     "error": "Chưa tải được tin cũ. Các tin hiện tại vẫn được giữ."
   },
