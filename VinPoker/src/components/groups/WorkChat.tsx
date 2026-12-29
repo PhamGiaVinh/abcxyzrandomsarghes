@@ -16,6 +16,7 @@ type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Draft={body:string;request:string};
 type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
+class DeniedWorkError extends Error {}
 class TemporaryWorkError extends Error {}
 type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
   data:unknown; error:unknown; status?:number;
@@ -33,7 +34,8 @@ async function call(n:'work_send_v1'|'work_seen_v1'|'work_inbox_v1'|'work_page_v
     ]);
     if(error){
       const denied=typeof error==='object' && 'code' in error && error.code==='42501';
-      if(!denied && (status===0||status===408||status===429||status===502||status===503||status===504)){
+      if(denied || status===401 || status===403)throw new DeniedWorkError();
+      if(status===0||status===408||status===429||status===502||status===503||status===504){
         throw new TemporaryWorkError();
       }
       throw error;
@@ -52,23 +54,24 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const [error,setError]=useState(false);
   const [tick,update]=useState(0);
   const [retry,reload]=useState(0);
+  const inboxVersion=useRef(0);
   const drafts=useRef(new Map<string,Draft>());
   const visible = section ? rooms.filter(r => (r.key === "notice") === (section === "notice")) : rooms;
   useEffect(()=>{select("")},[section]);
   const current=visible.find(r=>r.key===selected);
   const label=(r:Room)=>r.key==='notice'?t('workChat.notice'):r.key.startsWith('dept:')?t('clubTasks.'+r.label):r.label;
   useEffect(()=>{
-    let alive=true,version=0;
+    let alive=true;
     const refresh=async()=>{
-      const generation=++version;
+      const generation=++inboxVersion.current;
       if(document.hidden||!navigator.onLine){setRooms([]);setError(!navigator.onLine);return}
       try{
         const rows=z.array(room).parse(await call('work_inbox_v1',{p_club:club}));
-        if(!alive||version!==generation)return;
+        if(!alive||inboxVersion.current!==generation)return;
         for(const key of drafts.current.keys())if(!rows.some(r=>r.key===key && r.writable))drafts.current.delete(key);
         setRooms(rows);setError(false);update(n=>n+1);
       }catch(cause){
-        if(!alive||generation!==version)return;
+        if(!alive||generation!==inboxVersion.current)return;
         setRooms([]);
         setError(true);
         // Hide all content. Keep unsent text in this actor/club instance only
@@ -94,7 +97,11 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   if(section==="hidden")return null;
   if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
   if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
-    clubName={clubName} drafts={drafts.current} back={()=>select('')}/>;
+    clubName={clubName} denied={()=>{
+      inboxVersion.current++;
+      drafts.current.delete(current.key);
+      setRooms([]);select('');setError(true);
+    }} drafts={drafts.current} back={()=>select('')}/>;
   return <>{beforeRooms}<div className="divide-y">{visible.map(r=><button key={r.key} onClick={()=>select(r.key)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
@@ -104,7 +111,7 @@ function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   </button>)}</div></>;
 }
 
-function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+function Thread({club,clubName,channel,title,tick,drafts,back,denied}:{denied:()=>void;club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
   const key=channel.key;
@@ -116,6 +123,7 @@ function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;club
   const [more,setMore]=useState(false),[refresh,bump]=useState(0);
   const [source,setSource]=useState<number>();
   const end=useRef<HTMLDivElement>(null),area=useRef<HTMLDivElement>(null);
+  const mounted=useRef(false);
   const sending=useRef(false),reading=useRef(false),pinned=useRef(true);
   const seen=useRef(0),anchor=useRef<number|null>(null),epoch=useRef(0);
   const [paging,setPaging]=useState(false);
@@ -166,8 +174,9 @@ function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;club
         if(overlap<=0)setOlder(part.length===60);
         setMessages(overlap>0?[...messages.slice(0,overlap),...page]:page);
       }
-    }catch{
+    }catch(cause){
       if(epoch.current===generation){
+        if(cause instanceof DeniedWorkError){denied();return}
         refreshQueued.current=false;
         setMessages([]);setOlder(false);setFailed(true);setSource(undefined);
       }
@@ -181,7 +190,10 @@ function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;club
   }
   // An inbox notification during an older-page fetch must not discard that page.
   // Thread is keyed by room, and Workspace by club and actor.
-  useEffect(()=>()=>{epoch.current++;reading.current=false},[]);
+  useLayoutEffect(()=>{
+    mounted.current=true;
+    return ()=>{mounted.current=false;epoch.current++;reading.current=false};
+  },[]);
   useEffect(()=>{void load()},[club,key,tick,refresh]);
   async function loadOlder(){
     if(older&&messages.length)await load(messages[0].seq);
@@ -199,7 +211,10 @@ function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;club
     const observer=new IntersectionObserver(entries=>{
       if(!active||!entries.some(e=>e.isIntersecting)||document.hidden||!navigator.onLine||seen.current>=latest)return;
       seen.current=latest;
-      void call('work_seen_v1',{...args,p_seq:latest}).catch(()=>{if(seen.current===latest)seen.current=0});
+      void call('work_seen_v1',{...args,p_seq:latest}).catch(cause=>{
+        if(active&&cause instanceof DeniedWorkError){denied();return}
+        if(seen.current===latest)seen.current=0;
+      });
     });
     observer.observe(end.current);return ()=>{active=false;observer.disconnect()};
   },[latest,tick]);
@@ -211,7 +226,12 @@ function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;club
       seq.parse(await call('work_send_v1',{...args,p_body:pending.body.trim(),p_request:pending.request}));
       if(drafts.get(key)?.request===pending.request){drafts.delete(key);setBody('')}
       setUnknown(false);pinned.current=true;
-    }catch{setUnknown(true)}
+    }catch(cause){
+      if(cause instanceof DeniedWorkError){
+        if(mounted.current)denied();
+        else if(drafts.get(key)?.request===pending.request)drafts.delete(key);
+      }else setUnknown(true);
+    }
     finally{sending.current=false;setBusy(false);bump(n=>n+1)}
   }
   return <div ref={root} data-work-thread className={threadFrame+" min-w-0 max-lg:!mt-0 lg:!h-[clamp(16rem,calc(100dvh-22rem),36rem)]"}>
