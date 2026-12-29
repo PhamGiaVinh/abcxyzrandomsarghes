@@ -191,3 +191,62 @@ it('reconciles an accepted send after the reply times out without a second send'
     expect(h.rpc.mock.calls.filter(([n])=>n==='work_send_v1')).toHaveLength(1);
   } finally {view.unmount();vi.useRealTimers()}
 });
+
+const inboxA={data:[{key,label:'An A',writable:true,last:null,canAssign:false,unread:1}]};
+const burst=Array.from({length:121},(_,i)=>({...page[0],seq:170+i*2,body:'Burst '+i}));
+
+it('bridges a burst larger than two pages while reading earlier messages',async()=>{
+  const all=[...recent,...burst];
+  h.rpc.mockResolvedValueOnce(inboxA).mockResolvedValueOnce({data:recent})
+    .mockResolvedValueOnce(inboxA).mockImplementation(async(name,args)=>{
+      if(name!=='work_page_v1')throw Error('unexpected call');
+      return {data:all.filter(m=>!args.p_before||m.seq<args.p_before).slice(-60)};
+    });
+  render(<WorkChat club="A" actor="one"/>);
+  fireEvent.click(await screen.findByText('An A'));
+  const first=await screen.findByText('Shift 0');
+  const history=first.closest('[data-find-id]')!.parentElement!;
+  Object.defineProperties(history,{scrollHeight:{value:1200},clientHeight:{value:320}});
+  history.scrollTop=120;
+  fireEvent.scroll(history);
+  await act(async()=>window.dispatchEvent(new Event('online')));
+  await screen.findByText('Burst 120');
+  expect(screen.getByText('Shift 0')).toBe(first);
+  expect(history.scrollTop).toBe(120);
+  expect(Array.from(history.querySelectorAll('[data-find-id]'),el=>Number(el.getAttribute('data-find-id'))))
+    .toEqual(all.map(m=>m.seq));
+  expect(screen.getByText('bookingSupport.more')).toBeVisible();
+  expect(h.rpc.mock.calls.filter(([n])=>n==='work_page_v1').map(([,a])=>a.p_before))
+    .toEqual([null,null,292,172]);
+});
+
+it('ignores a previously queued visibility observation after a club change',async()=>{
+  let fire!:()=>void;
+  vi.stubGlobal('IntersectionObserver',class {
+    constructor(callback:(entries:unknown[])=>void){fire=()=>callback([{isIntersecting:true}])}
+    observe(){} disconnect(){}
+  });
+  try{
+    const view=await draftThread();
+    view.rerender(<WorkChat club="B" actor="one"/>);
+    await screen.findByText('An B');
+    await act(async()=>{fire()});
+    expect(h.rpc.mock.calls.filter(([n])=>n==='work_seen_v1')).toHaveLength(0);
+  }finally{vi.unstubAllGlobals()}
+});
+
+it('resizes the work chat to the visible keyboard viewport and removes listeners on back',async()=>{
+  const vp=Object.assign(new EventTarget(),{height:581,offsetTop:12});
+  vi.stubGlobal('visualViewport',vp);
+  try{
+    await draftThread();
+    const root=screen.getByRole('textbox').closest('[data-work-thread]');
+    expect(root).toHaveStyle({'--thread-height':'581px','--thread-top':'12px'});
+    vp.height=300;vp.offsetTop=18;
+    vp.dispatchEvent(new Event('resize'));
+    expect(root).toHaveStyle({'--thread-height':'300px','--thread-top':'18px'});
+    fireEvent.click(screen.getByText('An A'));
+    vp.height=600;vp.dispatchEvent(new Event('resize'));
+    expect(root).toHaveStyle({'--thread-height':'300px'});
+  }finally{vi.unstubAllGlobals()}
+});

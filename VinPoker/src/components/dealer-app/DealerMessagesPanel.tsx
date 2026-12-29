@@ -17,7 +17,7 @@ import { TaskWorkspace } from "@/components/groups/ClubTasks";
 import { useDispatchNotices, publishedShifts, type DealerScope, type Notice } from "@/hooks/dealer/useDispatchNotices";
 const timestamp = z.string().datetime({ offset: true });
 
-export function DealerMessagesPanel({scope}:{scope:DealerScope}) {
+export function DealerMessagesPanel({scope}:{scope:DealerScope & {clubName?: string}}) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
   const tabs = FEATURES.clubTasks ? ["alerts","exchange","tasks"] : ["alerts","exchange"];
@@ -32,7 +32,7 @@ export function DealerMessagesPanel({scope}:{scope:DealerScope}) {
         {t("dispatch."+tab)}
       </Link>)}
     </nav>
-    <WorkChat beforeRooms={view === "alerts" && <DispatchList scope={scope}/>}
+    <WorkChat clubName={scope.clubName} beforeRooms={view === "alerts" && <DispatchList scope={scope}/>}
       actor={scope.userId!} club={scope.clubId} section={view === "alerts" ? "notice" : view === "tasks" ? "hidden" : "exchange"}/>
     {view === "tasks" && FEATURES.clubTasks && <TaskWorkspace club={scope.clubId}/>}
   </>;

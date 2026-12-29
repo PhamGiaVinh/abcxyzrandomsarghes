@@ -1,4 +1,4 @@
-import {threadField,threadHeader,threadSend} from '@/hooks/useThreadScreen';
+import {threadField,threadHeader,threadSend,threadFrame,useThreadViewport} from '@/hooks/useThreadScreen';
 import {ThreadFind} from './ThreadFind';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ChevronLeft,Send,ClipboardPlus} from 'lucide-react';
@@ -15,7 +15,7 @@ const message=z.object({seq,body:z.string(),sent_at:z.string(),mine:z.boolean(),
 type Room=z.infer<typeof room>;
 type Message=z.infer<typeof message>;
 type Draft={body:string;request:string};
-type Props={club:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
+type Props={club:string;clubName?:string;actor:string;beforeRooms?:React.ReactNode;section?:'exchange'|'notice'|'hidden'};
 class TemporaryWorkError extends Error {}
 type WorkRpc = (name:string,args:Record<string,unknown>) => PromiseLike<{
   data:unknown; error:unknown; status?:number;
@@ -45,7 +45,7 @@ export function WorkChat(props:Props){
   return <Workspace key={props.club+':'+props.actor} {...props}/>;
 }
 
-function Workspace({club,actor,section,beforeRooms}:Props){
+function Workspace({club,clubName,actor,section,beforeRooms}:Props){
   const {t}=useTranslation();
   const [rooms,setRooms]=useState<Room[]>([]);
   const [selected,select]=useState('');
@@ -94,7 +94,7 @@ function Workspace({club,actor,section,beforeRooms}:Props){
   if(section==="hidden")return null;
   if(error)return <>{beforeRooms}<Button variant="outline" onClick={()=>reload(n=>n+1)}>{t('clubTasks.retry')}</Button></>;
   if(current)return <Thread key={selected+":"+current.writable} club={club} channel={current} title={label(current)} tick={tick}
-    drafts={drafts.current} back={()=>select('')}/>;
+    clubName={clubName} drafts={drafts.current} back={()=>select('')}/>;
   return <>{beforeRooms}<div className="divide-y">{visible.map(r=><button key={r.key} onClick={()=>select(r.key)}
     className="flex w-full items-center gap-3 py-3 text-left">
     <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 font-semibold text-primary">{Array.from(label(r))[0]}</span>
@@ -104,13 +104,14 @@ function Workspace({club,actor,section,beforeRooms}:Props){
   </button>)}</div></>;
 }
 
-function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
+function Thread({club,clubName,channel,title,tick,drafts,back}:{club:string;clubName?:string;channel:Room;title:string;tick:number;drafts:Map<string,Draft>;back:()=>void}){
   const {t,i18n}=useTranslation();
   const dateFormat=useMemo(()=>new Intl.DateTimeFormat(i18n?.resolvedLanguage,{dateStyle:'short',timeStyle:'short'}),[i18n?.resolvedLanguage]);
   const key=channel.key;
   const [messages,setMessages]=useState<Message[]>([]);
   const [body,setBody]=useState(drafts.get(key)?.body??'');
   const [failed,setFailed]=useState(false),[unknown,setUnknown]=useState(false);
+  const root=useThreadViewport(!failed);
   const [busy,setBusy]=useState(false),[older,setOlder]=useState(false);
   const [more,setMore]=useState(false),[refresh,bump]=useState(0);
   const [source,setSource]=useState<number>();
@@ -131,13 +132,27 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
     if(before)setPaging(true);
     const generation=++epoch.current;
     try{
-      const page=z.array(message).max(60).parse(
-        await call('work_page_v1',{...args,p_before:before??null})
-      );
+      const readPage=async(cursor?:number)=>{
+        const rows=z.array(message).max(60).parse(
+          await call('work_page_v1',{...args,p_before:cursor??null})
+        );
+        if(rows.some((m,i)=>(i>0&&rows[i-1].seq>=m.seq)||(cursor!==undefined&&m.seq>=cursor))){
+          throw new Error('work_page_cursor');
+        }
+        return rows;
+      };
+      const head=await readPage(before);
       if(epoch.current!==generation)return;
-      if(page.some((m,i)=>(i>0&&page[i-1].seq>=m.seq)||(before!==undefined&&m.seq>=before))){
-        throw new Error('work_page_cursor');
+      const pages=[head];
+      // Sequences are shared across rooms. Only a matching row proves overlap.
+      // Preserve older messages under the reader while the new pages arrive.
+      let part=head;
+      while(!before && latest && !pinned.current && part.length===60 && part[0].seq>latest){
+        part=await readPage(part[0].seq);
+        if(epoch.current!==generation)return;
+        pages.push(part);
       }
+      const page=pages.reverse().flat();
       setFailed(false);
       const draft=drafts.get(key);
       if(draft&&page.some(m=>m.request===draft.request)){
@@ -148,7 +163,7 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
         setMessages(old=>[...page,...old]);setOlder(page.length===60);
       }else{
         const overlap=messages.findIndex(m=>m.seq===page[0]?.seq);
-        if(overlap<=0)setOlder(page.length===60);
+        if(overlap<=0)setOlder(part.length===60);
         setMessages(overlap>0?[...messages.slice(0,overlap),...page]:page);
       }
     }catch{
@@ -180,12 +195,13 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
   },[latest,messages[0]?.seq]);
   useEffect(()=>{
     if(!end.current||!latest||latest<=seen.current||typeof IntersectionObserver==='undefined')return;
+    let active=true;
     const observer=new IntersectionObserver(entries=>{
-      if(!entries.some(e=>e.isIntersecting)||document.hidden||seen.current>=latest)return;
+      if(!active||!entries.some(e=>e.isIntersecting)||document.hidden||!navigator.onLine||seen.current>=latest)return;
       seen.current=latest;
       void call('work_seen_v1',{...args,p_seq:latest}).catch(()=>{if(seen.current===latest)seen.current=0});
     });
-    observer.observe(end.current);return ()=>observer.disconnect();
+    observer.observe(end.current);return ()=>{active=false;observer.disconnect()};
   },[latest,tick]);
   async function send(){
     const pending=drafts.get(key);
@@ -198,14 +214,19 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
     }catch{setUnknown(true)}
     finally{sending.current=false;setBusy(false);bump(n=>n+1)}
   }
-  return <div className="min-w-0 rounded-2xl border border-border bg-card pb-2 text-foreground dark:bg-[#130d0e]">
-    <div className={threadHeader+" relative min-w-0 rounded-t-2xl"}>
-      <Button variant="ghost" className="min-w-0" onClick={back}><ChevronLeft className="size-4 shrink-0"/><span className="truncate">{title}</span></Button>
+  return <div ref={root} data-work-thread className={threadFrame+" min-w-0 max-lg:!mt-0 lg:!h-[clamp(16rem,calc(100dvh-22rem),36rem)]"}>
+    <div className={threadHeader+" relative min-w-0 lg:rounded-t-2xl"}>
+      <Button variant="ghost" className="h-auto min-h-11 min-w-0 px-2 text-left" onClick={back}>
+        <ChevronLeft className="size-5 shrink-0"/>
+        <span className="min-w-0"><span className="block truncate">{title}</span>
+          {clubName&&<span className="block truncate text-xs font-normal text-muted-foreground">{clubName}</span>}
+        </span>
+      </Button>
       {!failed&&<ThreadFind history={area} messages={findRows}
         paging={{more:older,busy:paging,failed:false,load:loadOlder}}/>}
     </div>
     {failed?<Button variant="outline" onClick={()=>bump(n=>n+1)}>{t('clubTasks.retry')}</Button>:<>
-      <div className="h-[clamp(12rem,calc(100dvh-22rem),36rem)] space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>{
+      <div data-thread-history className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [overflow-anchor:none]" ref={area} onScroll={e=>{
         const el=e.currentTarget;pinned.current=el.scrollHeight-el.scrollTop-el.clientHeight<30;if(pinned.current)setMore(false);
       }}>
         {older&&<Button variant="ghost" disabled={paging} onClick={()=>void loadOlder()}>{t('bookingSupport.older')}</Button>}
@@ -221,13 +242,13 @@ function Thread({club,channel,title,tick,drafts,back}:{club:string;channel:Room;
       </div>
       {more&&<Button variant="secondary" onClick={()=>{if(area.current)area.current.scrollTop=area.current.scrollHeight}}>{t('bookingSupport.more')}</Button>}
       {unknown&&<p role="alert">{t('clubTasks.changed')}</p>}
-      {channel.writable&&<form className="flex items-end gap-2 px-2 pt-2" onSubmit={e=>{e.preventDefault();void send()}}>
+      {channel.writable&&<form className="flex shrink-0 items-end gap-2 p-2" onSubmit={e=>{e.preventDefault();void send()}}>
         <textarea className={threadField} rows={1} maxLength={4000} disabled={busy}
           aria-label={t('workChat.write')} placeholder={t('workChat.write')} value={body}
           onChange={e=>{setBody(e.target.value);drafts.set(key,{body:e.target.value,request:crypto.randomUUID()});setUnknown(false)}}/>
         <Button className={threadSend} disabled={!body.trim()||busy} aria-label={t('workChat.send')}><Send className="size-4"/></Button>
       </form>}
-      {source&&FEATURES.clubTasks&&channel.canAssign&&<TaskWorkspace key={source} club={club} origin={{room:key,seq:source}}/>}
+      {source&&FEATURES.clubTasks&&channel.canAssign&&<div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain px-2 pb-2"><TaskWorkspace key={source} club={club} origin={{room:key,seq:source}}/></div>}
     </>}
   </div>;
 }
