@@ -57,3 +57,22 @@ it('prioritizes table access on reconnect and cancels deferred metadata after sc
  f.status('CHANNEL_ERROR');f.status('SUBSCRIBED');observation.unsubscribe();await Promise.resolve();listener.mockClear();
  vi.advanceTimersByTime(30_000);expect(listener).not.toHaveBeenCalled();
 });
+it('checks the visible table when browser connectivity returns before the channel rejoins',async()=>{
+ vi.useFakeTimers();
+ const visible=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+ const f=fixture(),listener=vi.fn(),observation=observePublicTournament(f.client,'network-tour',listener);
+ try{
+  f.status('SUBSCRIBED');listener.mockClear();
+  window.dispatchEvent(new Event('online'));expect(listener).not.toHaveBeenCalled();
+  f.status('CHANNEL_ERROR');listener.mockClear();
+  visible.mockReturnValue('hidden');window.dispatchEvent(new Event('online'));
+  expect(listener).not.toHaveBeenCalled();
+  visible.mockReturnValue('visible');window.dispatchEvent(new Event('online'));
+  expect(listener).toHaveBeenCalledTimes(1);
+  expect(listener).toHaveBeenCalledWith({reason:'verify',components:['tables'],revisions:{},online:false,invalidatePending:true});
+  expect(publicReadEpoch(f.client,'network-tour','tables')).toBe(1);
+  expect(publicReadEpoch(f.client,'network-tour','clock')).toBe(0);
+  expect(f.channel).toHaveBeenCalledTimes(1);
+ }finally{observation.unsubscribe();await Promise.resolve();}
+ listener.mockClear();window.dispatchEvent(new Event('online'));expect(listener).not.toHaveBeenCalled();
+});

@@ -21,6 +21,7 @@ class PublicTournamentRealtime {
     this.listeners.add(listener);
     if(!this.channel){
       document.addEventListener('visibilitychange',this.visibility);
+      window.addEventListener('online',this.browserOnline);
       this.channel=this.client.channel(`public:tournament-viewer-v2:${this.tournamentId}`,{config:{private:false}});
       this.channel.on('broadcast',{event:'changed'},message=>{
         if(this.stopped)return;
@@ -74,6 +75,7 @@ class PublicTournamentRealtime {
       void Promise.resolve().then(()=>{
         if(this.listeners.size||this.stopped)return;
         this.stopped=true;this.clearTimer();this.clearMetadataTimer();document.removeEventListener('visibilitychange',this.visibility);
+        window.removeEventListener('online',this.browserOnline);
         if(this.channel)void this.client.removeChannel(this.channel);this.channel=null;this.dispose();
       });
     };
@@ -88,6 +90,12 @@ class PublicTournamentRealtime {
     const delay=Math.round(base*(.9+Math.random()*.2));
     this.timer=setTimeout(()=>{this.timer=null;this.emit({reason:'verify',components:all,revisions:{},online:this.online});this.schedule();},delay);
   }
+  private browserOnline=()=>{
+    // Browser connectivity is a hint. Only SUBSCRIBED restores channel status.
+    if(this.stopped||this.online||document.visibilityState==='hidden')return;
+    this.epochs.tables=(this.epochs.tables??0)+1;
+    this.emit({reason:'verify',components:['tables'],revisions:{},online:false,invalidatePending:true});
+  };
   private visibility=()=>{
     this.clearTimer();this.clearMetadataTimer();if(document.visibilityState!=='hidden'){this.emit({reason:'verify',components:all,revisions:{},online:this.online});this.schedule();}
   };
