@@ -1,4 +1,11 @@
 {
+  "threadFind": {
+    "open": "Tìm trong trò chuyện",
+    "loaded": "Tìm tin đã tải",
+    "older": "Kết quả cũ hơn",
+    "newer": "Kết quả mới hơn",
+    "close": "Đóng tìm kiếm"
+  },
   "threadActions": {
     "send": "Gửi tin nhắn",
     "unconfirmed": "Chưa xác minh được tin đã gửi.",

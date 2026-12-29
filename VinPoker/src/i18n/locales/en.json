@@ -1,4 +1,11 @@
 {
+  "threadFind": {
+    "open": "Search conversation",
+    "loaded": "Search loaded messages",
+    "older": "Older match",
+    "newer": "Newer match",
+    "close": "Close search"
+  },
   "threadActions": {
     "send": "Send message",
     "unconfirmed": "Delivery not confirmed.",

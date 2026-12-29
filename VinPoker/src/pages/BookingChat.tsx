@@ -1,3 +1,4 @@
+import { ThreadFind } from "@/components/groups/ThreadFind";
 import { personalBookingReads, useBookingSeen } from "@/hooks/useBookingSeen";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CHAT_ATTACHMENT_BUCKET, privateChatAttachmentReference } from "@/lib/chatAttachment";
@@ -351,9 +352,12 @@ const ScopedBookingChat = () => {
 
   return (
     <div className="flex flex-col h-[calc(100vh-9rem)]">
+      <div className="relative flex shrink-0 items-center">
       <button onClick={() => nav(-1)} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-2">
         <ArrowLeft className="w-4 h-4" /> {t("bookingChat.back")}
       </button>
+      <ThreadFind key={chat.id} history={scrollRef} messages={messages}/>
+      </div>
 
       <Card className="p-3 gradient-card border-primary/30 mb-2">
         <div className="text-xs text-muted-foreground">
@@ -411,7 +415,7 @@ const ScopedBookingChat = () => {
         {messages.map(m => {
           if (m.kind === "system") {
             return (
-              <div key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? m.sender_id!==user.id : m.sender_id===chat.player_id) ? m.id : undefined} className="text-center text-xs text-muted-foreground italic py-1">
+              <div data-find-id={m.id} key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? m.sender_id!==user.id : m.sender_id===chat.player_id) ? m.id : undefined} className="text-center text-xs text-muted-foreground italic py-1">
                 {m.content}
               </div>
             );
@@ -420,7 +424,7 @@ const ScopedBookingChat = () => {
           const mine = !isBot && m.sender_id === user.id;
           const name = isBot ? t("bookingChat.botName") : (profiles[m.sender_id]?.display_name ?? t("bookingChat.defaultUser"));
           return (
-            <div key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? !mine : m.sender_id===chat.player_id) ? m.id : undefined} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div data-find-id={m.id} key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? !mine : m.sender_id===chat.player_id) ? m.id : undefined} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : isBot ? "bg-muted/60 border border-primary/20 text-foreground" : "bg-muted text-foreground"}`}>
                 {!mine && <div className={`text-[10px] mb-0.5 ${isBot ? "text-primary font-medium" : "opacity-70"}`}>{name}</div>}
                 {m.kind === "image" ? (

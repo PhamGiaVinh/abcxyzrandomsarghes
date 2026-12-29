@@ -1,4 +1,11 @@
 {
+  "threadFind": {
+    "open": "会話を検索",
+    "loaded": "読込済みのメッセージを検索",
+    "older": "古い結果",
+    "newer": "新しい結果",
+    "close": "検索を閉じる"
+  },
   "threadActions": {
     "send": "メッセージを送信",
     "unconfirmed": "送信を確認できません。",

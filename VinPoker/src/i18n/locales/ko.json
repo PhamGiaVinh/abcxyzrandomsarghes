@@ -1,4 +1,11 @@
 {
+  "threadFind": {
+    "open": "대화 검색",
+    "loaded": "불러온 메시지 검색",
+    "older": "이전 결과",
+    "newer": "다음 결과",
+    "close": "검색 닫기"
+  },
   "threadActions": {
     "send": "메시지 보내기",
     "unconfirmed": "전송을 확인하지 못했습니다.",
