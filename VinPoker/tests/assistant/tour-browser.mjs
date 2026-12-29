@@ -112,10 +112,10 @@ async function checkBundles(page, root, evidence) {
   }
 }
 
-export async function tourBrowserTest({ root, sql, owner, other, bundles=false, meterDay }) {
+export async function tourBrowserTest({ root, sql, owner, other, bundles=false, meterDay, intake }) {
   const ops = bundles && process.env.VINPOKER_OPS_BROWSER === "1";
   const snapshot = bundles ? JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE club_id='92000000-0000-4000-8000-000000000001' AND revision=4;")) : null;
-  const day = meterDay ?? (bundles ? snapshot.day : sql("SELECT current_date-8;").trim());
+  const day = intake?.day ?? meterDay ?? (bundles ? snapshot.day : sql("SELECT current_date-8;").trim());
   const app = await build({
     stdin: {
       resolveDir: root, loader: "tsx",
@@ -124,7 +124,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
         import {MemoryRouter} from "react-router-dom";
         import Dashboard from "./src/ops/digest/${ops ? "OpsSupportDay" : "OwnerSupportDay"}";
         createRoot(document.getElementById("root")).render(<MemoryRouter>
-          <Dashboard club="92000000-0000-4000-8000-000000000001" day="${day}"/>
+          <Dashboard club="92000000-0000-4000-8000-00000000000${intake?2:1}" day="${day}" ${intake?"sourceRevision={1}":""}/>
         </MemoryRouter>);
       `,
     },
@@ -184,6 +184,46 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
     await page.addScriptTag({ content: app.outputFiles[0].text });
     if(meterDay){
       await checkMeter(page,root,sql,day,()=>{actor=other;},calls);
+      return;
+    }
+    if(intake){
+      await ownerStyles(page,root);
+      const out=mkdtempSync(join(tmpdir(),"vp-intake-native-"));
+      console.log(out);
+      const region=page.getByRole("region",{name:"Chi phí câu hỏi mở đầu"});
+      await page.getByText("Xem báo cáo CSKH · Bản 1",{exact:true}).click();
+      const confirmed="Khách xác nhận AI đã giải quyết · 0,000003 USD/yêu cầu";
+      await region.getByText(confirmed,{exact:true}).waitFor();
+      await region.getByText("Mỗi yêu cầu · 0,000002 USD",{exact:true}).waitFor();
+      await region.getByText("Không ghi nhận gọi model · 4/6 (66,7%)",{exact:true}).waitFor();
+      await region.getByText("Đối chiếu 6 yêu cầu · 3 có xác nhận").click();
+      const cases=Object.entries(intake.intakeUsage);
+      assert.equal(cases.length,6);
+      for(const [id,row] of cases){
+        const item=region.getByText("Yêu cầu · "+id,{exact:true}).locator("..");
+        await item.getByText("Nguồn "+row.source).waitFor();
+        if(row.day){
+          await item.getByText("Ngày giữ ngân sách · "+row.day).waitFor();
+          await item.getByText("Mã đối soát · "+row.request).waitFor();
+        }else assert.equal(await item.getByText(/Mã đối soát/).count(),0);
+      }
+      for(const [width,height] of [[390,844],[820,1180],[1440,960]]){
+        await page.setViewportSize({width,height});
+        assert.equal(await region.evaluate(el=>[el,el.querySelector("ul")].some(n=>
+          n.scrollWidth>n.clientWidth+1 || n.getBoundingClientRect().right>innerWidth)),false);
+        await region.screenshot({path:join(out,"intake-"+width+".png")});
+      }
+      await page.getByText("Về bản mới nhất").click();
+      await page.getByText(/Lý do điều chỉnh · Dữ liệu đến muộn/).waitFor();
+      await region.getByText("Mỗi yêu cầu · Chờ đối soát",{exact:true}).waitFor();
+      await region.getByText("Chưa rõ · 1/6",{exact:true}).waitFor();
+      await region.getByText(confirmed,{exact:true}).waitFor();
+      actor=other;
+      await page.getByText("Xem bản trước").click();
+      await page.getByText(/Quyền xem báo cáo đã thay đổi/).waitFor();
+      assert.equal(await region.count(),0);
+      assert.deepEqual(calls,[["assistant_support_version",200],["assistant_owner_support",200],["assistant_support_version",403]]);
+      console.log("PASS owner intake costs, six sources, late adjustment, protected prior version at 390/820/1440");
       return;
     }
     await page.getByText("Xem báo cáo CSKH").click();

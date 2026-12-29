@@ -168,6 +168,17 @@ export async function httpFixture(
         console.log(run.stdout.trim());
         if(phase==="customer") console.log(sql(String.raw`\i tests/assistant/topic-digest.pg17.sql`));
       }
+      if(process.env.VINPOKER_NATIVE_BROWSER==="1"){
+        const intake=JSON.parse(sql("SELECT report FROM public.assistant_owner_support_days WHERE report ? 'intakeUsage' AND revision=1"));
+        if(!/^\d{4}-\d\d-\d\d$/.test(intake.day))throw Error("missing intake day");
+        sql(`SET request.jwt.claim.sub='91000000-0000-4000-8000-000000000001';
+          SET ROLE authenticated;
+          SELECT public.assistant_correct_support_day('92000000-0000-4000-8000-000000000002',
+            '${intake.day}',1,gen_random_uuid(),'late_event');`);
+        const {tourBrowserTest}=await import("./tour-browser.mjs");
+        await tourBrowserTest({root,sql,intake,owner:sign("authenticated","91000000-0000-4000-8000-000000000001"),
+          other:sign("authenticated","91000000-0000-4000-8000-000000000002")});
+      }
       return;
     }
     if(privateCampaign){

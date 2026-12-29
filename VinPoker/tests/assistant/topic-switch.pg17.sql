@@ -4,6 +4,11 @@
 \i supabase/pending-migrations/20270129000018_assistant_owner_delivery.sql
 \i supabase/pending-migrations/20270129000073_assistant_work_measurement.sql
 \i supabase/pending-migrations/20270129000074_assistant_verified_cases.sql
+\i supabase/pending-migrations/20270129000082_assistant_support_corrections.sql
+CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+ nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+$$;
 \i supabase/pending-migrations/20270129000090_assistant_case_followups.sql
 \i supabase/pending-migrations/20270129000128_assistant_resolution_digest.sql
 \i supabase/pending-migrations/20270129000129_assistant_queue_digest.sql

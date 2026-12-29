@@ -1127,3 +1127,34 @@ it.each(["stale","club","late","denied","empty"])("checks live evidence against 
     expect(screen.queryByText(/Còn chờ phản hồi đầu tiên/)).toBeNull();
   }
 });
+
+it.each(["settled","pending","missing","wrong-source","duplicate","bad-zero","legacy","unknown"])(
+  "opening cost evidence within a frozen Telegram cohort · %s",async mode=>{
+    const second=crypto.randomUUID(), request=crypto.randomUUID();
+    const pending=mode==="pending";
+    const first={source:"882:1",request,day:"2026-11-30",state:"used",micros:"5"};
+    const other={source:mode==="wrong-source"?"881:2":"882:2",request:mode==="duplicate"?request:crypto.randomUUID(),
+      day:pending?day:null,state:pending?"pending":mode==="unknown"?"unknown":"no_hold",
+      micros:pending?null:mode==="bad-zero"?"1":"0"};
+    rpc.mockResolvedValueOnce({data:{...data,
+      activity:{...data.activity,answers:["882:1","882:2"]},
+      feedback:{...data.feedback,resolved:["882:1"]},verifiedCases:{[crypto.randomUUID()]:"882:1"},
+      standaloneCases:{[id]:{source:"882:1",outcome:"verified"},[second]:{source:"882:2",outcome:"open"}},
+      intakeUsage:mode==="legacy"?undefined:mode==="missing"?{[id]:first}:{[id]:first,[second]:other},
+    }});
+    render(panel());
+    load();
+    await screen.findByText("2 yêu cầu độc lập qua Telegram");
+    if(mode==="settled" || pending){
+      expect(screen.getByText("Mỗi yêu cầu · "+(pending?"Chờ đối soát":"0,000003 USD"))).toBeTruthy();
+      expect(screen.getByText("Khách xác nhận AI đã giải quyết · 0,000005 USD/yêu cầu")).toBeTruthy();
+      expect(screen.getByText(pending?"Chưa rõ · 1/2":"Không ghi nhận gọi model · 1/2 (50%)")).toBeTruthy();
+      expect(screen.getByText("Ngày giữ ngân sách · 2026-11-30")).toBeTruthy();
+      expect(screen.getByText("Mã đối soát · "+request)).toBeTruthy();
+    }else{
+      expect(screen.queryByText(/Mỗi yêu cầu ·/)).toBeNull();
+      expect(screen.queryByText("Mã đối soát · "+request)).toBeNull();
+      if(mode!=="legacy")expect(screen.getByText("Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu")).toBeTruthy();
+    }
+  },
+);
