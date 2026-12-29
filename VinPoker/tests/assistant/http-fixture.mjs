@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -534,7 +534,13 @@ export async function httpFixture(
       return;
     }
     if (registration) {
-      const result = runWebhook(registration);
+      const mode = reentryHttp ? "reentry" : "register";
+      const original = () => sql(`SELECT to_jsonb(e),t.free_rake_slots,t.free_rake_used
+        FROM public.tournaments t JOIN public.tournament_entries e ON e.tournament_id=t.id
+        WHERE t.id='${registration}' AND e.player_id='91000000-0000-4000-8000-000000000001'
+          AND e.entry_no=1 AND e.status='busted' AND t.free_rake_slots>t.free_rake_used;`).trim();
+      const before = reentryHttp && original();
+      const result = runWebhook(registration,mode);
       if (result.status !== 0) {
         throw Error(
           (result.stderr || "registration failed").replaceAll(
@@ -546,14 +552,27 @@ export async function httpFixture(
       const ref = sql(
         "SELECT reference_code FROM public.tournament_registrations WHERE player_id='91000000-0000-4000-8000-000000000001' AND club_id='92000000-0000-4000-8000-000000000002';",
       ).trim();
-      if (!/^VINREG[A-F0-9]{8}$/.test(ref) || JSON.parse(result.stdout).ref !== ref) {
+      const pattern = reentryHttp ? /^REENTRY-[A-F0-9]{8}$/ : /^VINREG[A-F0-9]{8}$/;
+      if (!pattern.test(ref) || JSON.parse(result.stdout).ref !== ref) {
         throw Error("registration receipt mismatch");
       }
       console.log(
         "PASS concurrent private Telegram confirmation and Cashier receipt",
       );
+      if (reentryHttp && (!before || original() !== before || sql(`
+        SELECT count(*) FROM public.tournament_registrations r
+        JOIN public.tournament_entries e ON e.id=r.source_entry_id
+        WHERE r.tournament_id='${registration}' AND e.tournament_id=r.tournament_id
+          AND e.player_id=r.player_id AND e.entry_no=1 AND e.status='busted'
+          AND r.reference_code='${ref}' AND r.status='pending' AND r.used_free_rake IS FALSE
+          AND r.total_pay=1100000 AND r.price_snapshot->>'source_entry_id'=e.id::text
+          AND r.price_snapshot->>'total_pay'='1100000';`).trim() !== "1")) {
+        throw Error("reentry source or price mismatch");
+      }
       sql(String.raw`\i tests/assistant/register-refund.pg17.sql`);
+      if (reentryHttp && original() !== before) throw Error("refund changed prior entry or rake");
       const snapshot = () => sql(`SELECT jsonb_build_object(
+        'entries',(SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM public.tournament_entries e),
         'registrations',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.tournament_registrations r),
         'quotes',(SELECT jsonb_agg(to_jsonb(q) ORDER BY id) FROM public.assistant_registration_quotes q),
         'movements',(SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.cashier_buyin_movements m),
@@ -562,7 +581,7 @@ export async function httpFixture(
       const frozen = snapshot();
       for (const stage of ["cancelled","revoked"]) {
         if (stage === "revoked") sql("UPDATE public.assistant_links SET revoked_at=now() WHERE bot=12 AND chat=81 AND club_id='92000000-0000-4000-8000-000000000002'");
-        const replay = runWebhook("--replay",result.stdout.trim(),stage);
+        const replay = runWebhook("--replay",result.stdout.trim(),stage,mode);
         if (replay.status !== 0) throw Error((replay.stderr || "replay failed").replaceAll(token,"[hidden]"));
         if (frozen !== snapshot()) throw Error("registration replay changed evidence");
       }

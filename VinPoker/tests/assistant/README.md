@@ -2054,3 +2054,18 @@ read the refund via a protected reply and withheld the reference after
 unlink. Registration, quote, movement, refund and rake snapshots unchanged
 across both retries. Synthetic Telegram and local permissions only. Re-entry
 replay covered by mocked RPC here. No new acceptance IDs, production or UAT.
+### VP-AI-04 | Re-entry receipt replay through PostgREST (parent 39d1ea00c)
+
+Deno frozen check of localRegistration.ts passed. PG17 isolated runs under
+D:/wt/vp-ai-deno-cache/ with the Cashier catalog fixture:
+- --reentry-http vp-ai-00-08Ehhc. The local server function extracted from
+  migration 115 returned one receipt on concurrent confirmations. Verified
+  the busted source entry, 100,000 VND club fee, 1,100,000 VND total and
+  matching price snapshot. Free rake remained available and unchanged,
+  including after Cashier collection and refund.
+- --register-http vp-ai-00-KRNWXg. Initial registration regression passed.
+
+Both replayed the saved confirmation after restart and after unlink. Entry,
+registration, quote, movement, refund and rake snapshots stayed unchanged.
+Telegram transport and identity are simulated. No production migration,
+external messages, UAT or additional numbered cases.

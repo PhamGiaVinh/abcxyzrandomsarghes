@@ -25,13 +25,14 @@ bot.api.config.use((_prev, method, payload) => {
   }
   if (method === "editMessageText" && "text" in payload) {
     edited = String(payload.text);
-    refs.push(String(payload.text).match(/VINREG[A-F0-9]{8}/)?.[0] ?? "");
+    refs.push(String(payload.text).match(/(?:VINREG|REENTRY-)[A-F0-9]{8}/)?.[0] ?? "");
   }
   if (method === "sendMessage" && "text" in payload && "protect_content" in payload && payload.protect_content) {
     lookup = String(payload.text);
   }
   return Promise.resolve({ ok: true, result: true }) as never;
 });
+const reentry = Deno.args.at(-1) === "reentry";
 const app = createCustomerRuntime({
   bot,
   token,
@@ -39,7 +40,8 @@ const app = createCustomerRuntime({
   clubId: "92000000-0000-4000-8000-000000000002",
   secret: "fixture",
   enabled: () => true,
-  registrationEnabled: () => true,
+  registrationEnabled: () => !reentry,
+  reentryEnabled: () => reentry,
   ticketEnabled: () => true,
 });
 const from = { id: 81, is_bot: false }, chat = { type: "private", id: 81 };
@@ -67,7 +69,7 @@ if (Deno.args[0] === "--replay") {
       throw Error("cancelled receipt after unlink");
     }
   } else {
-    if (refs[0] !== ref || !edited.includes("Đăng ký đã bị hủy.") ||
+    if (refs[0] !== ref || !edited.includes(reentry ? "Lượt re-entry đã bị hủy." : "Đăng ký đã bị hủy.") ||
       !edited.endsWith("/ticket " + ref) || edited.includes("báo giá mới")) {
       throw Error("cancelled confirmation after refund");
     }
@@ -86,11 +88,11 @@ await send(1, {
     chat,
     date: Math.floor(Date.now() / 1000),
     message_id: 1,
-    text: "/register",
+    text: reentry ? "/reentry" : "/register",
   },
 });
 const pick = markup?.inline_keyboard[0][0].callback_data;
-if (pick !== "vp_pick:" + Deno.args[0] || markup.inline_keyboard.length !== 1) {
+if (pick !== (reentry ? "vp_repick:" : "vp_pick:") + Deno.args[0] || markup.inline_keyboard.length !== 1) {
   throw Error("incorrect tournament list");
 }
 await send(4, {
@@ -108,7 +110,8 @@ await send(4, {
   },
 });
 const data = markup?.inline_keyboard[0][0].callback_data;
-if (!data?.startsWith("vp_confirm:")) throw Error("missing preview");
+if (reentry && !["Đăng ký lại", "Phí CLB · 100,000 VND", "Tổng · 1,100,000 VND"].every(part => shown.includes(part))) throw Error("wrong reentry price");
+if (!data?.startsWith(reentry ? "vp_reconfirm:" : "vp_confirm:")) throw Error("missing preview");
 await Promise.all(
   [2, 3].map((i) =>
     send(i, {

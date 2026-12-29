@@ -456,13 +456,13 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
       if (trip) sql(String.raw`\i tests/assistant/trip-http.pg17.sql`);
       await httpFixture({root,password,port,sql,food,keepBundle,trip,ticketMode: process.argv[2] === "--service-http" ? "service" : process.argv[2] === "--ticket-http"});
     } else {
-    if(process.argv[2]==="--reentry"){
+    if(process.argv[2]==="--reentry" || process.argv[2]==="--reentry-http"){
       // Function-only fixture. Production migration guards are not run or changed.
       const source=readFileSync(join(root,"supabase/migrations/20270128000115_cashier_server_priced_reentry_v1.sql"),"utf8");
       const fn=source.slice(source.indexOf("CREATE FUNCTION public.cashier_create_app_reentry_v1"),source.lastIndexOf("COMMIT;"));
       if(!fn.startsWith("CREATE FUNCTION"))throw Error("missing reentry contract");
       console.log(sql([
-        "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('role',auth.role()) $$;",
+        "CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,jsonb_build_object('role',auth.role())) $$;",
         fn,
         String.raw`\i tests/assistant/reentry.pg17.sql`
       ].join("\n")));
@@ -532,10 +532,15 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     if(sql("SET ROLE service_role; SELECT "+confirm+"->>'reference';").trim()!==reference||
       sql("SELECT count(*),max(t.free_rake_used) FROM public.tournament_registrations r JOIN public.tournaments t ON t.id=r.tournament_id WHERE t.club_id='"+club+"' AND r.used_free_rake;").trim()!=="2|2")
       throw Error("race conservation");
-    if(process.argv[2]==="--register-http"){
+    const reentryHttp=process.argv[2]==="--reentry-http";
+    if(process.argv[2]==="--register-http" || reentryHttp){
       const registration=sql("INSERT INTO public.assistant_links(club_id,actor,bot,chat,confirmed_at) VALUES('92000000-0000-4000-8000-000000000002','91000000-0000-4000-8000-000000000001',12,81,now()-interval '1 minute'); SELECT id FROM public.tournaments WHERE club_id='92000000-0000-4000-8000-000000000002';").trim();
       const {httpFixture}=await import("./http-fixture.mjs");
-      await httpFixture({root,password,port,sql,registration});
+      if(reentryHttp)sql(`
+        UPDATE public.tournaments SET free_rake_slots=5 WHERE id='${registration}';
+        INSERT INTO public.tournament_entries(tournament_id,player_id,entry_no,source,status)
+          VALUES ('${registration}','91000000-0000-4000-8000-000000000001',1,'online','busted');`);
+      await httpFixture({root,password,port,sql,registration,reentryHttp});
     }
     console.log("PASS concurrent confirm, retry and one additional free-rake slot");
     }
