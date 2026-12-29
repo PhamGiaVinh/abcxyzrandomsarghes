@@ -319,6 +319,18 @@ $$;`);
     console.log(sql(String.raw`\i tests/assistant/staff-shifts.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,owner:true,staff:true});
+  } else if (process.argv[2] === "--shutdown-http") {
+    sql(String.raw`\i tests/assistant/food-native.pg17.sql
+\i tests/assistant/shutdown-seed.pg17.sql`);
+    const { httpFixture } = await import("./http-fixture.mjs");
+    await httpFixture({root,password,port,sql,shutdown:true});
+    const verify = () => sql(String.raw`\i tests/assistant/shutdown-check.pg17.sql`);
+    verify();
+    const { operationsWithoutAssistant } = await import("./food-race.mjs");
+    await operationsWithoutAssistant({sql,port,env,password});
+    ctl("restart");
+    verify();
+    console.log("PASS after PG restart: uncertain reply cannot replay, daily opt-out retained");
   } else if (process.argv[2] === "--owner-http") {
     console.log(sql(String.raw`\i tests/assistant/owner-http.pg17.sql`));
     const { httpFixture } = await import("./http-fixture.mjs");

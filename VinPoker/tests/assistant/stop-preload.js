@@ -30,6 +30,14 @@ Bot.prototype.init = function () {
   });
 };
 const localFetch = globalThis.fetch;
+const postgrest = Deno.env.get("VP_STOP_POSTGREST") === "1";
+async function fixtureRpc(path, init) {
+  const response = await localFetch("http://127.0.0.1:56484" + path.slice("/rest/v1".length), {
+    ...init, redirect: "error",
+  });
+  if (!response.ok) throw Error("fixture RPC " + path + " " + response.status);
+  return response;
+}
 const release = Promise.withResolvers();
 Deno.addSignalListener("SIGBREAK", () => {
   console.log("BREAK");
@@ -60,14 +68,26 @@ async function exerciseOwner(port) {
 }
 
 globalThis.fetch = async (url, init) => {
-  const path = new URL(url instanceof Request ? url.url : url).pathname;
+  const target = new URL(url instanceof Request ? url.url : url);
+  const path = target.pathname;
+  if (target.origin !== "https://fixture.invalid" || !path.startsWith("/rest/v1/rpc/")) {
+    throw Error("unexpected RPC origin");
+  }
   if (
     path.endsWith(
       internal ? "/assistant_owner_subscribe" : "/assistant_claim_reply",
     )
   ) {
+    // Pause only after the local RPC commits. The service does not see
+    // its response until after the real console break.
+    const result = postgrest ? await (await fixtureRpc(path, init)).json() : null;
+    if (postgrest && (internal ? result !== true :
+      result?.state !== "sending" || result.key !== "12:1" || result.answers?.[0] !== "Test")) {
+      throw Error("wrong fixture claim");
+    }
     console.log("READY");
     await release.promise;
+    if (postgrest) return Response.json(result);
     return Response.json(
       internal ? true : {
         state: "sending",
@@ -85,8 +105,9 @@ globalThis.fetch = async (url, init) => {
     !internal && path.endsWith("/assistant_finish_feedback_reply") &&
     JSON.parse(init.body).p_message === null
   ) {
+    const response = postgrest ? await fixtureRpc(path, init) : new Response(null, { status: 204 });
     console.log("DRAINED");
-    return new Response(null, { status: 204 });
+    return response;
   }
   console.log("UNEXPECTED");
   throw Error("unexpected transport");

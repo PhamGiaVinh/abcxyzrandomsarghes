@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -93,6 +93,20 @@ export async function httpFixture(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    if (shutdown) {
+      const {VP_TEST_PYTHON, VP_TEST_DENO} = process.env;
+      if (!VP_TEST_PYTHON || !VP_TEST_DENO) throw Error("test executables required");
+      const child = spawnSync(VP_TEST_PYTHON, ["-B", "tests/assistant/stop-process.py", VP_TEST_DENO], {
+        cwd: root, windowsHide: true, timeout: 50000, encoding: "utf8",
+        env: {...env, VP_STOP_LOCAL_TOKEN: token},
+      });
+      if (child.error || child.status !== 0 || !["customer","owner"].every(lane =>
+        child.stdout.includes("PASS " + lane + " CTRL_BREAK_EVENT, receipt drain, exit 0"))) {
+        throw Error((child.stdout + child.stderr).replaceAll(token, "[hidden]").slice(-900));
+      }
+      console.log(child.stdout.trim());
+      return;
+    }
     if (bookingReport && process.env.VINPOKER_NATIVE_BROWSER === "1") {
       // Match the test auth shim in http.pg17.sql for PostgREST and direct SQL.
       sql(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$

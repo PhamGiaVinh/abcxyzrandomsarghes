@@ -27,6 +27,9 @@ for lane in ("customer", "owner"):
                     prefix+"CLUB":"92000000-0000-4000-8000-000000000001"})
     env.update(VP_STOP_FIXTURE=lane, SUPABASE_URL="https://fixture.invalid",
                SUPABASE_SERVICE_ROLE_KEY="fixture")
+    if "VP_STOP_LOCAL_TOKEN" in os.environ:
+        env["VP_STOP_POSTGREST"] = "1"
+        env["SUPABASE_SERVICE_ROLE_KEY"] = os.environ["VP_STOP_LOCAL_TOKEN"]
     cmd = [sys.argv[1], "run", "--allow-env", "--allow-net=127.0.0.1", "--unstable-cron",
            "--cached-only", "--frozen", "--preload=../../../tests/assistant/stop-preload.js",
            lane+"Main.ts"]

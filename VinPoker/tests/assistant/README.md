@@ -2125,3 +2125,31 @@ messages, production migration, real refund or device UAT.
 Storage: NTFS compression on 20 shut down test clusters, all SHA-256 indexes
 identical before and after. Evidence retained in D:/wt/vp-ai-deno-cache/
 vp-ntfs-48ec4268232d4842927021cbcc3b84bd. No fixtures deleted.
+
+### VP-AI-07 | Process shutdown with persisted receipts | parent 22c5675b5
+Run node tests/assistant/run-local.mjs --shutdown-http on Windows with
+VP_TEST_PYTHON and VP_TEST_DENO set to the absolute Python 3.11 and Deno
+2.8.0 executable paths. Use populated DENO_DIR, local PostgREST and PG17.
+Requires free loopback ports 8090, 8091, 56483 and 56484. Only the isolated
+child process group receives CTRL_BREAK_EVENT. Telegram is simulated.
+
+Evidence in D:/wt/vp-ai-deno-cache:
+- vp-ai-00-GwiuNd negative control. Simulated database responses let both
+  processes exit 0 but failed the persisted receipt assertion.
+- vp-ai-00-UnEGAk passed. Pause after local PostgREST committed the customer
+  claim or owner unsubscribe, then release the response after the break.
+  Both real entry processes exited 0 with no late Telegram sends.
+  Confirmed unknown reply, null message, no feedback invitation, no second
+  claim and stale opt-in rejected before and after PG restart. Between
+  checks the native F&B and Cashier transactions completed with all 22
+  assistant tables exclusively locked. Original transport-only harness
+  passed separately.
+- vp-ai-00-rczQ5l separate --archived-schema regression on the pinned
+  schema-only archive. Applied 138 selected scripts through 143 without
+  scheduler activations. Native Tournament, Cashier, Floor, Dealer Swing
+  and counter F&B through reporting passed with 57 locked assistant
+  tables. Registration modes, waiver race, lost ride and partial booking
+  replay passed after unlock.
+
+Local synthetic data and rolls back operational probes. No real delivery,
+production outage, physical device UAT or additional numbered cases.
