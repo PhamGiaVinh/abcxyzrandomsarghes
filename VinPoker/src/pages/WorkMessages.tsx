@@ -1,3 +1,4 @@
+import { DealerMessagesPanel } from "@/components/dealer-app/DealerMessagesPanel";
 import {Navigate} from 'react-router-dom';
 import {useAuth} from '@/hooks/useAuth';
 import {useDealerLink} from '@/hooks/dealer/useDealerLink';
@@ -20,12 +21,19 @@ function StaffMessages(){
   const {staff,source,loading}=useStaffLink();
   return loading?null:<Messages member={source==='live'?staff:null} portal="staff"/>;
 }
-type Member={userId:string|null;clubId:string;clubName:string;status:string};
+type Member={dealerId?:string;userId:string|null;clubId:string;clubName:string;status:string};
 function Messages({member,portal}:{member:Member|null;portal:string}){
   const {user,loading,session}=useAuth();
   const {t}=useTranslation();
   if(loading)return null;
   if(!user||!member||member.status!=='active'||member.userId!==user.id)return <Navigate to={'/'+portal} replace/>;
+  if(portal==='dealer' && FEATURES.dealerDispatchNotices && member.dealerId){
+    return <section key={JSON.stringify([user.id,sessionReadEpoch(session),member.clubId,member.dealerId])} className="space-y-3">
+      <header><p className="break-words text-sm text-muted-foreground">{member.clubName}</p>
+        <h1 className="text-2xl font-semibold">{t('workChat.title')}</h1></header>
+      <DealerMessagesPanel scope={{...member,dealerId:member.dealerId}}/>
+    </section>;
+  }
   return <main className="mx-auto max-w-md space-y-4 p-4 pb-24" key={JSON.stringify([user.id,sessionReadEpoch(session),member.clubId])}>
     <header><p className="text-sm text-muted-foreground">{member.clubName}</p>
       <h1 className="text-2xl font-semibold">{t('workChat.title')}</h1></header>

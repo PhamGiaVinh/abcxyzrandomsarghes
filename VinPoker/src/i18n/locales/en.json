@@ -1860,6 +1860,23 @@
     "mismatch": "Enter the same text as the pending message.",
     "storage": "Cannot read pending messages. Check browser storage."
   },
+  "dispatch": {
+    "alerts": "Notices",
+    "exchange": "Chats",
+    "tasks": "Tasks",
+    "next": "Next table",
+    "current": "Current table",
+    "hint": "Marking this notice as read only confirms you saw it. Confirm your arrival in assignments once at the table.",
+    "open": "View assignment",
+    "seen": "Read",
+    "mark": "Mark as read",
+    "failed": "Read status unverified. Check your assignment again.",
+    "retry": "Reload assignments",
+    "retryWeek": "Reload schedule",
+    "shift": "Shift awaiting confirmation",
+    "empty": "No table assignments or shifts awaiting confirmation this week.",
+    "loading": "Loading table assignments…"
+  },
   "groupPin": {
     "title": "Pinned in this group",
     "pin": "Pin message",
