@@ -224,7 +224,7 @@ Deno.test("paid seat counts must partition the cohort", () => {
     closed: 0,
     botPaid: 2,
   };
-  if (!seatLine(row, 7, 3).includes("Chờ ghế 2")) throw Error("waiting");
+  if (!seatLine(row, 7, 3, 10).includes("Chờ ghế 2")) throw Error("waiting");
   for (
     const bad of [undefined, { ...row, seated: 0 }, { ...row, botPaid: 4 }, {
       ...row,
@@ -232,7 +232,7 @@ Deno.test("paid seat counts must partition the cohort", () => {
       review: 6,
     }]
   ) {
-    if (!seatLine(bad, 7, 3).includes("Chưa có")) throw Error("invalid counts");
+    if (!seatLine(bad, 7, 3, 10).includes("Chưa có")) throw Error("invalid counts");
   }
 });
 
@@ -398,6 +398,9 @@ Deno.test("large Owner report keeps the queue, case evidence and link in one pro
   const text = sends[0];
   if (text.length > 4096) throw Error("oversized digest " + text.length);
   for (const alert of [
+    "CSAT · 4,5/5 · " + n + " lượt đánh giá",
+    "Chiến dịch gửi riêng · " + n + " tin cho " + n + " tài khoản VinPoker",
+    "Phản hồi trực tiếp trước 06:00 · " + n + "/" + n + " · 100%",
     "Yêu cầu độc lập qua Telegram: " + 4 * n,
     "Tin nhân viên chưa rõ kết quả: " + n,
     "Đơn cần kiểm tra khi xác nhận: " + 4 * n,
@@ -423,6 +426,17 @@ Deno.test("owner text preserves the complete link and summary at the Telegram li
   if (full.length !== 4096 || !full.endsWith(link) ||
     short !== [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n")) {
     throw Error("digest split or truncated");
+  }
+});
+
+Deno.test("owner retains complete metric groups that fit when other groups overflow", () => {
+  const link = "https://vinpoker.vercel.app/club/admin/daily-digest?date=2026-12-01&supportRevision=1";
+  const summary = ["CLB", "Bản 1", "Chờ nhận: 12"];
+  const survey = "CSAT · 4/5 · 2 lượt đánh giá";
+  const campaign = "Chiến dịch gửi riêng · 10 tin cho 8 tài khoản\nPhản hồi · 4/8";
+  const message = ownerMessage(summary, [survey, "x".repeat(4096), campaign], link, ["7 ngày"]);
+  if (message !== [...summary, survey, campaign, "Xem báo cáo đầy đủ trên web.", link].join("\n")) {
+    throw Error("dropped metrics that fit");
   }
 });
 
@@ -536,6 +550,36 @@ Deno.test("missing registration snapshot never implies zero first entries or sea
   if (await runtime.dispatch() !== "accepted" ||
     !sends[0].includes("Lần đầu: —") || !sends[0].includes("chưa trừ hoàn tiền: —") ||
     !sends[0].includes("Ghế của nhóm thu đủ · Chưa có dữ liệu")) throw Error("missing cohort");
+});
+
+Deno.test("registration subsets cannot exceed the same day's orders", async () => {
+  for (const orders of [undefined, 0, 2]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      orders, players: 3, botOrders: 4, reentries: 5, paidOrders: 0,
+      seatCheck: { seated: 0, waiting: 0, review: 0, closed: 0, refunded: 0, botPaid: 0 },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted" ||
+      !sends[0].includes("Người chơi: —") ||
+      !sends[0].includes("Bot tạo: — · Tổng re-entry: — · Lần đầu: —") ||
+      sends[0].includes("Trong đó qua bot: 0")) throw Error("unsupported order subset");
+  }
+});
+
+Deno.test("bot paid intersection cannot omit more registrations than the unpaid group", async () => {
+  for (const botPaid of [4, 5]) {
+    const { runtime, sends, enable } = fixture("ok", {
+      orders: 10, botOrders: 8, paidOrders: 7, players: 3, reentries: 7,
+      seatCheck: { seated: 6, waiting: 1, review: 0, closed: 0, refunded: 0, botPaid },
+    });
+    enable();
+    if (await runtime.dispatch() !== "accepted" ||
+      !sends[0].includes("chưa trừ hoàn tiền: 7 (70%)") ||
+      sends[0].includes("Trong đó qua bot: " + botPaid) !== (botPaid === 5) ||
+      sends[0].includes("Ghế của nhóm thu đủ · Chưa có dữ liệu") !== (botPaid === 4)) {
+      throw Error("inconsistent bot payments");
+    }
+  }
 });
 
 Deno.test("private campaign reach uses distinct accounts across repeated sends", () => {

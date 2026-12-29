@@ -119,7 +119,9 @@ export function createOwnerRuntime(
       const withinOrders = (n: number) =>
         Number.isSafeInteger(job.orders) && Number.isSafeInteger(n) &&
         n >= 0 && n <= job.orders;
-      const paid = withinOrders(job.paidOrders) ? job.paidOrders : NaN;
+      const orderSubset = (n: number) => withinOrders(n) ? n : NaN;
+      const paid = orderSubset(job.paidOrders);
+      const botOrders = orderSubset(job.botOrders);
       const bundles = job.bundles;
       const hasBundles = bundles != null &&
         [bundles.confirmed, bundles.partial, bundles.review, bundles.expired,
@@ -148,13 +150,13 @@ export function createOwnerRuntime(
         "",
         "Đăng ký giải",
         "Lượt đăng ký tạo trong ngày (kể cả hủy): " + count(job.orders) +
-        " · Người chơi: " + count(job.players),
-        "Bot tạo: " + count(job.botOrders) + " · Tổng re-entry: " +
-        count(job.reentries) + " · Lần đầu: " +
+        " · Người chơi: " + count(orderSubset(job.players)),
+        "Bot tạo: " + count(botOrders) + " · Tổng re-entry: " +
+        count(orderSubset(job.reentries)) + " · Lần đầu: " +
         (withinOrders(job.reentries) ? count(job.orders - job.reentries) : "—"),
         "Trong các lượt tạo trong ngày, thu đủ trước 06:00, chưa trừ hoàn tiền: " + count(paid) +
         (job.orders > 0 && Number.isFinite(paid) ? " (" + percentage(paid, job.orders) + ")" : ""),
-        seatLine(job.seatCheck, paid, job.botOrders),
+        seatLine(job.seatCheck, paid, botOrders, job.orders),
         "",
         "Dịch vụ",
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
@@ -181,24 +183,22 @@ export function createOwnerRuntime(
           ]
           : []),
       ];
+      // Each entry is self-contained so compact messages never separate
+      // response rates from the population they describe.
       const details = [
+        ratingLine(job.csat, job.ratingCount),
+        reachLines(job.telegramReach, job.privateCampaigns).join("\n"),
+        costLine(job.modelCosts),
         usageLine(job.serviceUsage),
-        "",
-        "Chăm sóc khách hàng",
-        "Trả lời từ kho tri thức: " + count(job.answers),
+        replyDeliveryLine(job.replyDelivery),
         "Phản hồi nhận trong ngày · Đã giải quyết: " + count(job.resolved) +
         " · Chưa giải quyết: " + count(job.unresolved),
-        ratingLine(job.csat, job.ratingCount),
-
+        "Trả lời từ kho tri thức: " + count(job.answers),
         "Đóng do đổi liên kết: " +
         (job.closedForRelink == null
           ? "Chưa có dữ liệu"
           : count(job.closedForRelink)),
-        replyDeliveryLine(job.replyDelivery),
-        "",
-        ...reachLines(job.telegramReach, job.privateCampaigns),
-        ...returnLines(job.returns),
-        costLine(job.modelCosts),
+        returnLines(job.returns).join("\n"),
       ];
       const link = "https://vinpoker.vercel.app/club/admin/daily-digest?club=" +
         encodeURIComponent(club) + "&date=" + job.day +
@@ -467,16 +467,18 @@ export function seatLine(
   row: Record<string, number> | undefined,
   paid: number,
   bot: number,
+  orders: number,
 ) {
   const missing = "Ghế của nhóm thu đủ · Chưa có dữ liệu";
   if (!row) return missing;
   const { seated, waiting, review, closed, refunded, botPaid } = row;
   if (
-    ![paid, bot, seated, waiting, review, closed, refunded, botPaid].every(
+    ![orders, paid, bot, seated, waiting, review, closed, refunded, botPaid].every(
       (n) => Number.isSafeInteger(n) && n >= 0,
     ) ||
     seated + waiting + review + closed + refunded !== paid ||
-    botPaid > Math.min(bot, paid)
+    // Bot registrations outside the paid cohort must fit in the unpaid remainder.
+    botPaid > Math.min(bot, paid) || bot - botPaid > orders - paid
   ) return missing;
   return "Trong đó qua bot: " + botPaid +
     "\nKhi lập báo cáo, trong " + paid + " lượt thu đủ · Có ghế " + seated +
@@ -673,9 +675,16 @@ export function ownerMessage(summary: string[], details: string[], link: string,
   }
   const full = [...summary, ...details, link].join("\n");
   if (full.length <= 4096) return full;
-  const compact = [...summary, "Xem báo cáo đầy đủ trên web.", link].join("\n");
-  if (compact.length <= 4096) return compact;
-  return [summary[0], summary[1], "Xem báo cáo đầy đủ trên web.", link].join("\n");
+  const footer = ["Xem báo cáo đầy đủ trên web.", link];
+  const kept = [...summary];
+  let remaining = 4096 - [...kept, ...footer].join("\n").length;
+  if (remaining < 0) return [summary[0], summary[1], ...footer].join("\n");
+  for (const group of details) {
+    if (!group || group.length + 1 > remaining) continue;
+    kept.push(group);
+    remaining -= group.length + 1;
+  }
+  return [...kept, ...footer].join("\n");
 }
 
 function cancellationLine(data: Record<string, number> | null | undefined) {
