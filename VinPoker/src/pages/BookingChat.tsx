@@ -1,5 +1,7 @@
 import { personalBookingReads, useBookingSeen } from "@/hooks/useBookingSeen";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CHAT_ATTACHMENT_BUCKET, privateChatAttachmentReference } from "@/lib/chatAttachment";
+import { PrivateChatAttachment } from "@/components/groups/PrivateChatAttachment";
 import { ClubPlayerPortrait } from "@/components/players/ClubPlayerPortrait";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -281,13 +283,12 @@ const ScopedBookingChat = () => {
       const file = await compressImage(raw, { maxEdge: 1600, quality: 0.8 });
       if(!mounted.current||chatRef.current?.status==='closed')return;
       const ext = file.type === "image/png" ? "png" : "jpg";
-      const path = `${user.id}/${chat.id}/${crypto.randomUUID()}.${ext}`;
-      const { error: upErr } = await supabase.storage.from("chat-uploads").upload(path, file, { upsert: false, contentType: file.type });
+      const path = `${user.id}/booking/${chat.id}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).upload(path, file, { upsert: false, contentType: file.type });
       if(!mounted.current||chatRef.current?.status==='closed')return;
       if(upErr)throw upErr;
-      const { data: pub } = supabase.storage.from("chat-uploads").getPublicUrl(path);
       const { error: msgErr } = await supabase.from("chat_messages").insert({
-        chat_id: chat.id, sender_id: user.id, content: pub.publicUrl, kind: "image",
+        chat_id: chat.id, sender_id: user.id, content: privateChatAttachmentReference(path), kind: "image",
       });
       if(!mounted.current)return;
       if(msgErr)throw msgErr;
@@ -422,9 +423,7 @@ const ScopedBookingChat = () => {
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : isBot ? "bg-muted/60 border border-primary/20 text-foreground" : "bg-muted text-foreground"}`}>
                 {!mine && <div className={`text-[10px] mb-0.5 ${isBot ? "text-primary font-medium" : "opacity-70"}`}>{name}</div>}
                 {m.kind === "image" ? (
-                  <a href={m.content} target="_blank" rel="noopener noreferrer">
-                    <img src={m.content} alt="Chat attachment" className="rounded-lg max-h-64 object-cover" loading="lazy" />
-                  </a>
+                  <PrivateChatAttachment reference={m.content} scope={{kind:"booking",id:chat?.id ?? ""}} type="image" name={t("directChat.noMsgImg")} />
                 ) : (
                   <div className="whitespace-pre-wrap break-words">{m.content}</div>
                 )}
