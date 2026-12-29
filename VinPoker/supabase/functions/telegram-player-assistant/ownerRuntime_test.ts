@@ -788,3 +788,17 @@ Deno.test("room bookings cannot stand in for verified nights in a different coho
       !sends[0].includes("Đêm lưu trú đã xác minh: " + expected + "\n")) throw Error("night evidence");
   }
 });
+
+Deno.test("allotment distinguishes missing, zero and unmatched confirmed orders", async () => {
+  const a = { capacity: 3, reserved: 1, matched: true, percent: 33.3 };
+  for (const [roomAllotment, expected] of [[undefined, "—"], [a, "1/3 đêm (33,3%)"],
+    [{ ...a, percent: 34 }, "—"], [{ ...a, matched: false }, "Cần đối chiếu"],
+    [{ ...a, reserved: 0, percent: 0 }, "0/3 đêm (0%)"],
+    [{ ...a, capacity: 0, reserved: 0, percent: null }, "Không có quỹ"]] as const) {
+    const { runtime, enable, sends } = fixture("ok", { roomAllotment });
+    enable();
+    if (await runtime.dispatch() !== "accepted" || !sends[0].includes("Quỹ phòng đã đặt: " + expected + "\n")) {
+      throw Error("allotment " + expected);
+    }
+  }
+});

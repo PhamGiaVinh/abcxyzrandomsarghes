@@ -952,3 +952,20 @@ it.each(["valid", "missing", "empty", "late", "duplicate", "reused"])("matches n
     expect(screen.queryByText(first.proof)).toBeNull();
   }
 });
+
+it.each(["valid", "missing", "empty", "late", "duplicate", "mismatch", "wrong rate"])("room capacity · %s", async mode => {
+  render(panel());
+  const order = crypto.randomUUID();
+  const slot = { id, capacity: 3, reserved: 1, start: mode === "late" ? data.endExclusive : data.start,
+    orders: mode === "mismatch" ? [] : [order] };
+  const slots = mode === "duplicate" ? [slot, slot] : mode === "empty" ? [] : [slot];
+  const roomAllotment = mode === "missing" ? undefined : { matched: true, capacity: slots.length * 3,
+    reserved: slots.length, percent: !slots.length ? null : mode === "wrong rate" ? 33 : 33.3, slots };
+  rpc.mockResolvedValueOnce({ data: { ...data, roomAllotment } });
+  load();
+  if (mode === "valid") {
+    fireEvent.click(await screen.findByText("Quỹ phòng đã đặt · 1/3 đêm (33,3%)"));
+    expect(screen.getByText("Mã đơn · " + order)).toBeTruthy();
+  } else if (mode === "missing") await screen.findByText("Quỹ phòng · Chưa có dữ liệu đối chiếu");
+  else await screen.findByText(mode === "empty" ? /Quỹ phòng đã đặt · Không có quỹ/ : /Quỹ phòng.*Cần đối chiếu/);
+});

@@ -38,6 +38,7 @@ ALTER TABLE public.tournament_entries ADD COLUMN checked_in_at timestamptz;
 \i supabase/pending-migrations/20270129000157_assistant_entry_checkins.sql
 \i supabase/pending-migrations/20270129000159_assistant_service_accounts.sql
 \i supabase/pending-migrations/20270129000160_assistant_room_nights.sql
+\i supabase/pending-migrations/20270129000161_assistant_room_allotment.sql
 DO $$
 DECLARE i jsonb:='{"sent":["77:1","77:2"],"confirmed":["77:1"],"unresolved":[],"unknown":["77:3"],"rated":["77:2"]}';
 BEGIN
@@ -161,7 +162,7 @@ BEGIN
    kind_name:=CASE WHEN n=1 THEN 'room' ELSE 'ride' END;
    visit:=CASE WHEN n=1 THEN lo WHEN n=2 THEN hi-interval '2 seconds' WHEN n=3 THEN hi-interval '1 second' ELSE hi END;
    INSERT INTO public.assistant_inventory(id,club_id,resource,kind,label,starts_at,capacity,reserved,price)
-   VALUES(sid,a,sid,kind_name,'TEST',lo,1,1,100);
+   VALUES(sid,a,sid,kind_name,'TEST',lo,2,1,100);
    INSERT INTO public.assistant_journeys(binding,request_id,slots,quote,expires_at,result)
    VALUES(binding_id,920+n,ARRAY[sid],'{}',lo,jsonb_build_object('checked_at',lo-interval '2 days',
      'orders',jsonb_build_array(jsonb_build_object('id',oid,'resource',sid,'kind',kind_name,'status','CONFIRMED',
@@ -270,6 +271,10 @@ BEGIN
     IS DISTINCT FROM ARRAY['closed','refunded','review','seated','waiting'] OR
     has_function_privilege('service_role','public.assistant_claim_before_seat_counts(uuid,bigint)','EXECUTE')
  THEN RAISE EXCEPTION 'seat evidence %',v#>'{registrations,seatCheck}'; END IF;
+ IF snap.report ? 'roomAllotment' OR (v->'roomAllotment')-'slots' IS DISTINCT FROM
+ '{"capacity":2,"reserved":1,"matched":true,"percent":50}'::jsonb
+ OR v#>>'{roomAllotment,slots,0,orders,0}' IS DISTINCT FROM (SELECT order_id::text FROM public.assistant_room_nights WHERE club_id=a)
+ THEN RAISE EXCEPTION 'room allotment %',v->'roomAllotment'; END IF;
  IF snap.report ? 'roomNightsUsed' OR v::text LIKE '%NIGHT-TEST-%'
  OR v->'roomNightsUsed' IS DISTINCT FROM (SELECT jsonb_agg(jsonb_build_object(
    'proof',id,'order',order_id,'slot',slot,'start',starts_at)) FROM public.assistant_room_nights WHERE club_id=a)
@@ -300,9 +305,12 @@ BEGIN
  BEGIN
    UPDATE public.table_sessions SET closed_at=now() WHERE club_id=a;
    UPDATE public.tournament_entries SET checked_in_at=NULL WHERE id IN (check_a,check_b,check_c);
+   UPDATE public.assistant_inventory SET reserved=0 WHERE club_id=a AND kind='room' AND starts_at=lo;
    INSERT INTO public.assistant_service_cancellations(order_id,journey,requested_at) VALUES(missing,j,lo);
    INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
    VALUES(a,snap.business_day,5,v||'{"revision":5}'::jsonb) RETURNING report INTO payload;
+   IF payload#>>'{roomAllotment,matched}' IS DISTINCT FROM 'false' OR payload#>>'{roomAllotment,percent}' IS NOT NULL
+   THEN RAISE EXCEPTION 'unmatched room'; END IF;
    IF (SELECT count(*) FROM jsonb_each_text(payload#>'{registrations,seatCheck,states}') WHERE value='review')<>2
    OR NOT EXISTS(SELECT FROM public.assistant_owner_support_days d,
      LATERAL jsonb_each_text(d.report#>'{registrations,seatCheck,states}') s
@@ -312,9 +320,14 @@ BEGIN
    THEN RAISE EXCEPTION 'stale check-in proof in corrected revision'; END IF;
    IF payload#>'{registrations,seatCheck,history}' IS DISTINCT FROM v#>'{registrations,seatCheck,history}'
    THEN RAISE EXCEPTION 'closed session lost prior assignment'; END IF;
+   INSERT INTO public.assistant_service_cancellations(order_id,journey,state,decided_at,decided_by,clearance_ref)
+   SELECT u.order_id,u.journey,'CANCELLED',now(),u.verified_by,'TEST' FROM public.assistant_service_usage u
+   WHERE u.club_id=a AND u.kind='room';
    UPDATE public.seat_assignment_history SET metadata=metadata-'destination_session_id';
    INSERT INTO public.assistant_owner_support_days(club_id,business_day,revision,report)
    VALUES(a,snap.business_day,6,v||'{"revision":6}'::jsonb) RETURNING report INTO payload;
+   IF (payload->'roomAllotment')-'slots' IS DISTINCT FROM '{"capacity":2,"reserved":0,"matched":true,"percent":0}'::jsonb
+   THEN RAISE EXCEPTION 'cancelled allotment'; END IF;
    IF payload#>'{registrations,seatCheck,history}' IS DISTINCT FROM '{}'::jsonb
    THEN RAISE EXCEPTION 'stale proof survived missing session'; END IF;
    IF payload ? 'cancellations' OR payload->'bookings' IS DISTINCT FROM v->'bookings'
@@ -357,6 +370,7 @@ BEGIN
      SET LOCAL ROLE service_role;
      IF NOT public.assistant_owner_subscribe(a,117,81,true,100) THEN RAISE EXCEPTION 'subscribe'; END IF;
      payload:=public.assistant_owner_claim(a,117);
+     IF payload->'roomAllotment' IS DISTINCT FROM (v->'roomAllotment')-'slots' THEN RAISE EXCEPTION 'allotment disclosure'; END IF;
      IF payload->'roomNightsUsed' IS DISTINCT FROM '1'::jsonb THEN RAISE EXCEPTION 'night count'; END IF;
      IF payload->'serviceUsage' IS DISTINCT FROM (v->'serviceUsage')-'orders'
      THEN RAISE EXCEPTION 'per-service totals or source disclosure'; END IF;

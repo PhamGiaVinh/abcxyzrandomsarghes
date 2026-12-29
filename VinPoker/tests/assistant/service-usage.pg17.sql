@@ -55,6 +55,9 @@ BEGIN
  EXCEPTION WHEN no_data_found THEN NULL; END;
  BEGIN PERFORM public.assistant_verify_room_night('92000000-0000-4000-8000-000000000002',slots[1],ids[1],'BAD');
  RAISE EXCEPTION 'night in other club'; EXCEPTION WHEN no_data_found OR insufficient_privilege THEN NULL; END;
+ IF public.assistant_owner_support(a,d-7)#>>'{roomAllotment,slots,0,orders,0}' IS DISTINCT FROM ids[1]::text
+ OR public.assistant_owner_support(a,d-6)#>>'{roomAllotment,slots,0,orders,0}' IS DISTINCT FROM ids[1]::text
+ THEN RAISE EXCEPTION 'multi-night inventory'; END IF;
  IF public.assistant_owner_support(a,d-7)->'roomNightsUsed' IS DISTINCT FROM '[]'::jsonb
  THEN RAISE EXCEPTION 'check-in counted as completed night'; END IF;
  r:=public.assistant_verify_room_night(a,slots[1],ids[1],' night-a ');

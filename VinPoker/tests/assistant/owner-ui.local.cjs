@@ -57,6 +57,8 @@ return {data:{day:"2026-12-01",privateFollowup:[
     [{entry:ids[0],tour:ids[8],at:"2026-12-01T06:00:00+07:00"},{entry:ids[1],tour:ids[8],at:"2026-12-01T07:00:00+07:00"}],
     [{entry:ids[2],tour:ids[9],at:"2026-12-02T05:59:59+07:00"}]]},
   modelCosts:{currency:"USD",unit:"micros",links:{[ids[9]]:{caseId:ids[8],event:"882:5"}},calls:[{request:ids[9],dept:"concierge",model:"local-test",reserved:"350",actual:version===1?null:"225"}]},
+  roomAllotment:{capacity:3,reserved:1,matched:true,percent:33.3,slots:[
+    {id:ids[12],capacity:3,reserved:1,orders:[ids[10]],start:"2026-12-01T18:00:00Z"}]},
   roomNightsUsed:[{proof:ids[11],order:ids[10],slot:ids[12],start:"2026-12-01T18:00:00Z"}],
   serviceUsage:{accounts:1,rooms:1,rides:2,roomAccounts:1,rideAccounts:1,bothServices:1,orders:[
     {id:ids[0],journey:ids[1],kind:"room",first:true,firstOfKind:true,used:"2026-12-01T12:00:00Z"},
@@ -248,6 +250,10 @@ return {data:{day:"2026-12-01",privateFollowup:[
       await people.getByText("Dùng cả hai dịch vụ · 1").waitFor();
       if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error("service accounts overflow");
       await people.screenshot({path:path.join(out,"service-accounts-"+width+".png")});
+      const inventory = page.getByText("Quỹ phòng đã đặt · 1/3 đêm (33,3%)");
+      await inventory.click();
+      await inventory.locator("..").screenshot({path:path.join(out,"allotment-"+width+".png")});
+      await inventory.click();
       const nights = page.getByText("Đêm lưu trú đã xác minh · 1");
       await nights.click();
       await nights.locator("..").getByText("11111111-1111-4111-8111-000000000011").waitFor();

@@ -8,6 +8,7 @@ BEGIN
    ('assistant_verify_room_night(uuid,uuid,uuid,text)','authenticated'),
    ('assistant_claim_before_nights(uuid,bigint)','none'),
    ('assistant_snapshot_room_nights()','none'),
+   ('assistant_snapshot_room_allotment()','none'),
    ('assistant_private_authorize(uuid,bigint,uuid,bigint,text)','service_role'),
    ('assistant_private_stop(uuid,uuid)','authenticated'),
    ('assistant_private_approve_reaction(uuid,uuid)','authenticated'),

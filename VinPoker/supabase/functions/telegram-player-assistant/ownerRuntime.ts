@@ -116,6 +116,15 @@ export function createOwnerRuntime(
         typeof n === "number" && Number.isSafeInteger(n) && n >= 0
           ? String(n)
           : "—";
+      const allotment = () => {
+        const a = job.roomAllotment;
+        if (a?.matched === false) return "Cần đối chiếu";
+        if (a?.matched !== true || count(a.capacity) === "—" || count(a.reserved) === "—" ||
+          a.reserved > a.capacity) return "—";
+        if (!a.capacity) return "Không có quỹ";
+        if (a.percent !== Math.round(1000 * a.reserved / a.capacity) / 10) return "—";
+        return a.reserved + "/" + a.capacity + " đêm (" + a.percent.toLocaleString("vi-VN") + "%)";
+      };
       const withinOrders = (n: number) =>
         Number.isSafeInteger(job.orders) && Number.isSafeInteger(n) &&
         n >= 0 && n <= job.orders;
@@ -163,6 +172,7 @@ export function createOwnerRuntime(
         "Bot đặt phòng: " + count(job.rooms) + " đơn · " + count(job.nights) +
         " đêm · Chuyến xe: " + count(job.rides),
         "Đêm lưu trú đã xác minh: " + count(job.roomNightsUsed),
+        "Quỹ phòng đã đặt: " + allotment(),
         cancellationLine(job.cancellations),
         foodLine(job.foodCreated, job.foodPaid, job.foodShipped, job.foodCancelled, job.foodWork),
         "Đơn cần kiểm tra khi xác nhận: " + count(job.bookingReview),

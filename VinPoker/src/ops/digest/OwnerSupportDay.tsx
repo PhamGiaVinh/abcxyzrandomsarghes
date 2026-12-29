@@ -187,6 +187,37 @@ const activity = z.object({
 const nightEvidence = z.array(z.object({
   proof: ids.element, order: ids.element, slot: ids.element, start: stamp,
 }));
+const allotmentSchema = z.object({
+  capacity: count, reserved: count, matched: z.boolean(), percent: z.number().nullable(),
+  slots: z.array(z.object({ id: ids.element, start: stamp, capacity: count, reserved: count, orders: ids })),
+});
+
+function RoomAllotment({ value, start, end }: { value: unknown; start: string; end: string }) {
+  const parsed = allotmentSchema.safeParse(value);
+  if (!parsed.success) return <p>Quỹ phòng · Chưa có dữ liệu đối chiếu</p>;
+  const { slots, capacity, reserved, matched, percent } = parsed.data;
+  if (new Set(slots.map(s => s.id)).size !== slots.length ||
+      slots.some(s => !(Date.parse(start) <= Date.parse(s.start) && Date.parse(s.start) < Date.parse(end)) ||
+        s.reserved > s.capacity || new Set(s.orders).size !== s.orders.length) ||
+      slots.reduce((sum, s) => sum + s.capacity, 0) !== capacity ||
+      slots.reduce((sum, s) => sum + s.reserved, 0) !== reserved) return <p>Quỹ phòng · Cần đối chiếu</p>;
+  const valid = matched && slots.every(s => s.orders.length === s.reserved) &&
+    percent === (capacity ? Math.round(1000 * reserved / capacity) / 10 : null);
+  const label = !valid ? "Cần đối chiếu" : percent === null ? "Không có quỹ" :
+    reserved + "/" + capacity + " đêm (" + percent.toLocaleString("vi-VN") + "%)";
+  return <details>
+    <summary className="cursor-pointer py-3">Quỹ phòng đã đặt · {label}</summary>
+    <p className="text-sm">Tính theo ngày bắt đầu từng đêm trong quỹ của trợ lý. Chỉ tính đơn xác nhận sau khi trừ hủy đã duyệt. Chưa phản ánh thanh toán hay lưu trú thực tế.</p>
+    <ul className="max-h-60 overflow-auto text-xs">
+      {slots.map(s => <li key={s.id} className="border-t border-white/10 py-2">
+        <p>{new Date(s.start).toISOString().slice(0,16).replace("T", " ")} UTC · Đã đặt {s.reserved}/{s.capacity} · {s.orders.length} đơn</p>
+        <p className="break-all">Mã đêm phòng · {s.id}</p>
+        {s.orders.map(order => <p className="break-all" key={order}>Mã đơn · {order}</p>)}
+      </li>)}
+    </ul>
+  </details>;
+}
+
 function RoomNights({ value, start, end }: { value: unknown; start: string; end: string }) {
   const parsed = nightEvidence.safeParse(value);
   const missing = <p>Đêm lưu trú · Chưa có dữ liệu đối chiếu</p>;
@@ -376,6 +407,7 @@ const schema = z.object({
   cancellations: cancellationSchema.optional(),
   food: foodSchema.optional(),
   foodSales: z.unknown().optional(),
+  roomAllotment: z.unknown().optional(),
   roomNightsUsed: z.unknown().optional(),
   serviceUsage: z.unknown().optional(),
   bundles: z.unknown().optional(),
@@ -700,6 +732,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
             ? <BookingSummary value={report.bookings} />
             : <p>Chưa có dữ liệu đặt dịch vụ</p>}
           <h3 className="pt-3 font-semibold">Đã sử dụng trong ngày</h3>
+          <RoomAllotment value={report.roomAllotment} start={report.start} end={report.endExclusive} />
           <RoomNights value={report.roomNightsUsed} start={report.start} end={report.endExclusive} />
           <DailyUsage value={report.serviceUsage} start={report.start} end={report.endExclusive} />
           <h3 className="pt-3 font-semibold">Yêu cầu hủy phòng và xe</h3>
