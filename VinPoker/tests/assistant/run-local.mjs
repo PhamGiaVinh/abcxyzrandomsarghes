@@ -52,6 +52,27 @@ function writeChecks(name, start, records) {
   writeFileSync(file, JSON.stringify(records,null,2), {flag:"wx"});
   console.log(file);
 }
+function writeSupportChecks(name, output, expected) {
+  const records = {};
+  const prefix = "SUPPORT_CHECKS=";
+  for (const line of output.split(/\r?\n/)) {
+    if (!line.startsWith(prefix)) {
+      if (line.startsWith("PASS ")) console.log(line);
+      continue;
+    }
+    for (const [id, row] of Object.entries(JSON.parse(line.slice(prefix.length)))) {
+      if (!expected.includes(id) || Object.hasOwn(records,id) || !row?.probe || row.observed == null) {
+        throw Error("invalid support observation " + id);
+      }
+      records[id] = row;
+    }
+  }
+  if (expected.some(id => !Object.hasOwn(records,id))) throw Error("missing " + name + " observations");
+  const file = join(dir, name+"-checks.json");
+  writeFileSync(file, JSON.stringify(records,null,2), {flag:"wx"});
+  console.log("PASS", expected.length, "support observations", file);
+}
+const supportIds = (start, count) => Array.from({length:count}, (_,i) => "T"+(start+i));
 const ctl = action => run("pg_ctl", ["-D", data, "-w", "-l", join(dir, "postgres.log"), action]);
 if (!run("initdb", ["--version"]).includes(" 17.")) throw Error("PostgreSQL 17 required");
 console.log("Isolated evidence:", dir);
@@ -59,7 +80,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--crm","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -373,7 +394,7 @@ $$;`);
     const {httpFixture}=await import("./http-fixture.mjs");
     await httpFixture({root,password,port,sql,cost:true});
   } else if (process.argv[2] === "--sla") {
-    console.log(sql(String.raw`\i tests/assistant/sla.pg17.sql`));
+    writeSupportChecks("sla",sql(String.raw`\i tests/assistant/sla.pg17.sql`),supportIds(446,5));
   } else if (process.argv[2] === "--work") {
     console.log(sql(String.raw`\i tests/assistant/work.pg17.sql`));
   } else if (process.argv[2] === "--cost") {
@@ -401,7 +422,7 @@ SELECT 'WINDOWS=' || jsonb_agg(to_jsonb(w) ORDER BY n)::text FROM owner_windows 
     writeFileSync(file, JSON.stringify(windows), {flag:"wx"});
     console.log(file);
   } else if (process.argv[2] === "--crm") {
-    console.log(sql(String.raw`\i tests/assistant/crm.pg17.sql`));
+    writeSupportChecks("crm",sql(String.raw`\i tests/assistant/crm.pg17.sql`),[...supportIds(431,15),...supportIds(451,10)]);
   } else if (process.argv[2] === "--identity") {
     console.log(sql(String.raw`\i tests/assistant/identity.pg17.sql`));
   } else if (process.argv[2] === "--handoff") {

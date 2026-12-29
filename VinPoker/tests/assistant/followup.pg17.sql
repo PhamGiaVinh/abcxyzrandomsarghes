@@ -14,6 +14,7 @@ ALTER TABLE public.club_settings ADD COLUMN timezone text;
 ALTER TABLE public.assistant_support_cases ADD COLUMN closed_for_relink boolean NOT NULL DEFAULT false;
 \i supabase/pending-migrations/20270129000140_assistant_staff_reopen_window.sql
 BEGIN;
+\i tests/assistant/support-checks.pg17.sql
 DO $$
 DECLARE a uuid:='92000000-0000-4000-8000-000000000001';
  u uuid:='91000000-0000-4000-8000-000000000003'; agent uuid:='91000000-0000-4000-8000-000000000002';
@@ -34,18 +35,20 @@ BEGIN
  RESET ROLE;
  SELECT id INTO STRICT new_id FROM public.assistant_support_cases WHERE decision_key='422:102';
  SET LOCAL ROLE authenticated;
- IF public.assistant_case_followup(a,link,new_id,old_id) IS NOT NULL THEN RAISE EXCEPTION 'T437 agent'; END IF;
+ PERFORM pg_temp.support_check(437,'followup visible for agent',to_jsonb(public.assistant_case_followup(a,link,new_id,old_id) IS NOT NULL),'false');
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
- IF public.assistant_case_followup(gen_random_uuid(),link,new_id,old_id) IS NOT NULL THEN RAISE EXCEPTION 'T438 club'; END IF;
- IF public.assistant_case_followup(a,link,new_id,gen_random_uuid()) IS NOT NULL THEN RAISE EXCEPTION 'T439 stale'; END IF;
- IF public.assistant_case_followup(a,link,new_id)->>'linked' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'T440 implicit'; END IF;
+ PERFORM pg_temp.support_check(438,'followup visible for club',to_jsonb(public.assistant_case_followup(gen_random_uuid(),link,new_id,old_id) IS NOT NULL),'false');
+ PERFORM pg_temp.support_check(439,'followup visible for stale',to_jsonb(public.assistant_case_followup(a,link,new_id,gen_random_uuid()) IS NOT NULL),'false');
+ PERFORM pg_temp.support_check(440,'implicitly linked',public.assistant_case_followup(a,link,new_id)->'linked','false');
  v:=public.assistant_case_followup(a,link,new_id,old_id);
- IF v->>'linked' IS DISTINCT FROM 'true' OR public.assistant_case_followup(a,link,new_id,old_id) IS DISTINCT FROM v
- THEN RAISE EXCEPTION 'T441 replay'; END IF;
- IF public.assistant_my_sharing(a,link)->>'shared' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'T442 consent'; END IF;
+ PERFORM pg_temp.support_check(441,'explicit followup replay',
+   jsonb_build_object('linked',v->'linked','same',public.assistant_case_followup(a,link,new_id,old_id)=v),
+   '{"linked":true,"same":true}');
+ PERFORM pg_temp.support_check(442,'sharing after followup',public.assistant_my_sharing(a,link)->'shared','false');
  RESET ROLE;
- IF NOT EXISTS(SELECT FROM public.assistant_support_cases WHERE id=old_id AND state='closed' AND closed_at=stamp)
- OR (SELECT count(*) FROM public.assistant_case_followups)<>1 THEN RAISE EXCEPTION 'T443 history'; END IF;
+ PERFORM pg_temp.support_check(443,'original closure and link count',jsonb_build_object(
+   'original',EXISTS(SELECT FROM public.assistant_support_cases WHERE id=old_id AND state='closed' AND closed_at=stamp),
+   'links',(SELECT count(*) FROM public.assistant_case_followups)), '{"original":true,"links":1}');
  DECLARE rid uuid:=gen_random_uuid();
  BEGIN
  INSERT INTO public.assistant_case_inbound(event_key,case_id) VALUES('422:901',old_id),('422:902',new_id);
@@ -53,45 +56,59 @@ BEGIN
  INSERT INTO public.assistant_staff_outbox(request_id,case_id,actor) VALUES(rid,old_id,agent);
  INSERT INTO public.assistant_staff_content VALUES(rid,'reply');
  SET LOCAL ROLE authenticated;
- IF public.assistant_erase_transcript(a,link,new_id) THEN RAISE EXCEPTION 'T451 active'; END IF;
- IF public.assistant_erase_transcript(a,link,old_id) THEN RAISE EXCEPTION 'T452 queued'; END IF;
+ PERFORM pg_temp.support_check(451,'erase allowed for active',to_jsonb(public.assistant_erase_transcript(a,link,new_id)),'false');
+ PERFORM pg_temp.support_check(452,'erase allowed for queued',to_jsonb(public.assistant_erase_transcript(a,link,old_id)),'false');
  RESET ROLE;
  UPDATE public.assistant_staff_outbox SET state='sending' WHERE request_id=rid;
- IF public.assistant_erase_transcript(a,link,old_id) THEN RAISE EXCEPTION 'T453 sending'; END IF;
+ SET LOCAL ROLE authenticated;
+ PERFORM pg_temp.support_check(453,'erase allowed for sending',to_jsonb(public.assistant_erase_transcript(a,link,old_id)),'false');
+ RESET ROLE;
  UPDATE public.assistant_staff_outbox SET state='accepted',message_id=777,finished_at=now() WHERE request_id=rid;
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub',agent::text,true);
- IF public.assistant_erase_transcript(a,link,old_id) OR public.assistant_closed_transcripts(a,link)<>'[]'::jsonb
- THEN RAISE EXCEPTION 'T454 foreign actor'; END IF;
+ PERFORM pg_temp.support_check(454,'foreign actor',jsonb_build_object(
+   'erased',public.assistant_erase_transcript(a,link,old_id),'visible',public.assistant_closed_transcripts(a,link)),
+   '{"erased":false,"visible":[]}');
  PERFORM set_config('request.jwt.claim.sub',u::text,true);
- IF public.assistant_erase_transcript(gen_random_uuid(),link,old_id) THEN RAISE EXCEPTION 'T455 club'; END IF;
- IF public.assistant_erase_transcript(a,gen_random_uuid(),old_id) THEN RAISE EXCEPTION 'T456 binding'; END IF;
- IF public.assistant_closed_transcripts(a,link)#>>'{0,ticket}' IS DISTINCT FROM old_id::text
- OR NOT public.assistant_erase_transcript(a,link,old_id) THEN RAISE EXCEPTION 'T457 erase'; END IF;
- IF NOT public.assistant_erase_transcript(a,link,old_id) OR public.assistant_closed_transcripts(a,link)<>'[]'::jsonb
- THEN RAISE EXCEPTION 'T458 replay'; END IF;
+ PERFORM pg_temp.support_check(455,'erase allowed for club',to_jsonb(public.assistant_erase_transcript(gen_random_uuid(),link,old_id)),'false');
+ PERFORM pg_temp.support_check(456,'erase allowed for binding',to_jsonb(public.assistant_erase_transcript(a,gen_random_uuid(),old_id)),'false');
  RESET ROLE;
- IF EXISTS(SELECT FROM public.assistant_case_content WHERE event_key='422:901')
- OR EXISTS(SELECT FROM public.assistant_staff_content WHERE request_id=rid)
- OR NOT EXISTS(SELECT FROM public.assistant_case_content WHERE event_key='422:902')
- THEN RAISE EXCEPTION 'T459 isolation'; END IF;
- IF NOT EXISTS(SELECT FROM public.assistant_staff_outbox WHERE request_id=rid AND message_id=777)
- OR NOT EXISTS(SELECT FROM public.assistant_case_inbound WHERE event_key='422:901')
- OR NOT EXISTS(SELECT FROM public.assistant_transcript_erased WHERE ticket=old_id AND inbound_count=1 AND outbound_count=1)
- THEN RAISE EXCEPTION 'T460 evidence'; END IF;
+ IF (SELECT body FROM public.assistant_case_content WHERE event_key='422:901') IS DISTINCT FROM 'old'
+ OR (SELECT body FROM public.assistant_staff_content WHERE request_id=rid) IS DISTINCT FROM 'reply'
+ OR EXISTS(SELECT FROM public.assistant_transcript_erased WHERE ticket IN (old_id,new_id))
+ THEN RAISE EXCEPTION 'denied erasure changed transcript or audit'; END IF;
+ SET LOCAL ROLE authenticated;
+ IF public.assistant_closed_transcripts(a,link)#>>'{0,ticket}' IS DISTINCT FROM old_id::text
+ THEN RAISE EXCEPTION 'T457 missing ticket'; END IF;
+ PERFORM pg_temp.support_check(457,'erase closed ticket',to_jsonb(public.assistant_erase_transcript(a,link,old_id)),'true');
+ v:=to_jsonb(public.assistant_erase_transcript(a,link,old_id));
+ PERFORM pg_temp.support_check(458,'repeat erase',jsonb_build_object(
+   'erased',v,'remaining',public.assistant_closed_transcripts(a,link)), '{"erased":true,"remaining":[]}');
+ RESET ROLE;
+ PERFORM pg_temp.support_check(459,'retained content',jsonb_build_object(
+   'oldInbound',EXISTS(SELECT FROM public.assistant_case_content WHERE event_key='422:901'),
+   'oldReply',EXISTS(SELECT FROM public.assistant_staff_content WHERE request_id=rid),
+   'other',EXISTS(SELECT FROM public.assistant_case_content WHERE event_key='422:902' AND body='keep')),
+   '{"oldInbound":false,"oldReply":false,"other":true}');
+ PERFORM pg_temp.support_check(460,'retained receipt and audit',jsonb_build_object(
+   'accepted',EXISTS(SELECT FROM public.assistant_staff_outbox WHERE request_id=rid AND message_id=777 AND state='accepted'),
+   'inbound',EXISTS(SELECT FROM public.assistant_case_inbound WHERE event_key='422:901' AND case_id=old_id),
+   'audits',(SELECT count(*) FROM public.assistant_transcript_erased WHERE ticket=old_id AND binding=link AND inbound_count=1 AND outbound_count=1)),
+   '{"accepted":true,"inbound":true,"audits":1}');
  END;
  UPDATE public.assistant_links SET revoked_at=now() WHERE id=link;
  SET LOCAL ROLE authenticated;
- IF public.assistant_case_followup(a,link,new_id) IS NOT NULL THEN RAISE EXCEPTION 'T444 unlink'; END IF;
+ PERFORM pg_temp.support_check(444,'followup visible for unlink',to_jsonb(public.assistant_case_followup(a,link,new_id) IS NOT NULL),'false');
  RESET ROLE;
  INSERT INTO public.club_settings(club_id,timezone) VALUES(a,'Asia/Ho_Chi_Minh')
  ON CONFLICT(club_id) DO UPDATE SET timezone=excluded.timezone;
  UPDATE public.assistant_case_followups SET recorded_at=((current_date-5)+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
  SET LOCAL ROLE authenticated;
  PERFORM set_config('request.jwt.claim.sub','91000000-0000-4000-8000-000000000001',true);
- IF public.assistant_owner_support(a,current_date-5)->'followups' IS DISTINCT FROM jsonb_build_object(new_id::text,old_id)
- OR public.assistant_owner_support(a,current_date-6)->'followups' IS DISTINCT FROM '{}'::jsonb
- THEN RAISE EXCEPTION 'T445 confirmation cutoff'; END IF;
+ PERFORM pg_temp.support_check(445,'06:00 attribution',jsonb_build_object(
+   'sameDay',public.assistant_owner_support(a,current_date-5)->'followups'=jsonb_build_object(new_id::text,old_id),
+   'priorEmpty',public.assistant_owner_support(a,current_date-6)->'followups'='{}'::jsonb),
+   '{"sameDay":true,"priorEmpty":true}');
  RESET ROLE;
  -- Move only these synthetic cases. Both opened during one operating day.
  stamp:=((current_date-4)+time '06:00') AT TIME ZONE 'Asia/Ho_Chi_Minh';
@@ -189,5 +206,6 @@ BEGIN
    END LOOP;
  END;
 END $$;
+SELECT 'SUPPORT_CHECKS='||current_setting('fixture.support_checks');
 ROLLBACK;
-SELECT 'PASS T437-T444 explicit followup, consent and closure preservation';
+SELECT 'PASS T437-T445 and T451-T460 explicit followup, consent, closure and erasure';
