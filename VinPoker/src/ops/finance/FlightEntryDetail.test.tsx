@@ -1,0 +1,103 @@
+import { FlightEntrySummary } from "./FlightEntrySummary";
+import { act,cleanup,fireEvent,render,screen,waitFor } from "@testing-library/react";
+import {afterEach,beforeEach,expect,it,vi} from "vitest";
+import { FlightEntryDetail } from "./FlightEntryDetail";
+import { parseEntryDetail } from "./flightEntryContract";
+
+vi.mock("@/lib/featureFlags",()=>({FEATURES:{ownerFlightEntryDetail:true}}));
+const h=vi.hoisted(()=>({rpc:vi.fn()}));
+vi.mock("@/integrations/supabase/SupabaseClientContext",()=>({useSupabaseClient:()=>h}));
+vi.mock("react-i18next",()=>({useTranslation:()=>({t:(k:string)=>k,i18n:{language:"en"}})}));
+const uid=(n:number)=>"10000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const B=uid(2),C=uid(3),created="2026-12-29T10:12:34.123456Z";
+const flight={buys:2,firstEntries:1,reentries:1,uniquePlayers:1};
+const event={...flight,buys:3,firstEntries:2};
+const scope={flight,event,asOf:created,clubId:uid(1),eventId:uid(4),tournamentId:B};
+const flights=[{...flight,id:B,name:"Flight B"},{...flight,id:C,name:"Flight C",buys:1,reentries:0}];
+const rows=[{id:uid(7),flight:C,created,code:"C-1",pay:"1000000",again:false},
+ {id:uid(6),flight:B,created,code:"R-B2",pay:"9007199254740993",again:true},
+ {id:uid(5),flight:B,created,code:"B-1",pay:"1000000",again:false}];
+const all={flights,summary:scope,rows,count:3,kind:"all",selected:null,more:false};
+beforeEach(()=>{h.rpc.mockReset().mockImplementation((_name,args)=>{
+ const result=rows.filter(row=>(!args.p_flight_id||args.p_flight_id===row.flight)&&
+    (args.p_kind==="all"||row.again===(args.p_kind==="again")));
+ return {abortSignal:async()=>({data:{...all,rows:result,count:result.length,selected:args.p_flight_id,kind:args.p_kind}})};
+})});
+afterEach(cleanup);
+async function open(){
+ const view=render(<FlightEntryDetail scope={scope}/>);
+ expect(h.rpc).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByText("flightDetail.open"));
+ return view;
+}
+it("drills from an event to B, then re-entries, then the empty C filter",async()=>{
+ await open();await screen.findByText("C-1");
+ expect(screen.getByText(/9,007,199,254,740,993/)).toBeVisible();
+ fireEvent.click(screen.getByText("Flight B"));
+ await screen.findByText("R-B2");
+ expect(screen.queryByText("C-1")).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:"flightKpi.reentries"}));
+ await screen.findByText("R-B2");
+ expect(screen.queryByText("B-1")).toBeNull();
+ fireEvent.click(screen.getByText("Flight C"));
+ await screen.findByText("flightDetail.empty");
+ expect(h.rpc).toHaveBeenLastCalledWith("get_flight_entry_detail_v1",{
+  p_club_id:scope.clubId,p_tournament_id:B,p_event_id:scope.eventId,p_flight_id:C,p_kind:"again",
+  p_before_id:null,p_before_time:null});
+});
+it("keeps the selected detail and warns on a newer KPI without requesting another page",async()=>{
+ const view=await open();await screen.findByText("R-B2");
+ view.rerender(<FlightEntryDetail scope={{...scope,asOf:"2026-12-29T11:00:00Z",event:{...event,buys:4,reentries:2}}}/>);
+ expect(screen.getByText("flightDetail.changed")).toBeVisible();
+ expect(h.rpc).toHaveBeenCalledTimes(1);
+});
+it("drops late rows after scope changes",async()=>{
+ let finish!:(r:unknown)=>void;
+ h.rpc.mockReturnValueOnce({abortSignal:()=>new Promise(r=>{finish=r})});
+ const view=await open();
+ view.rerender(<FlightEntryDetail scope={{...scope,clubId:uid(99)}}/>);
+ await act(async()=>finish({data:all}));
+ await screen.findByRole("alert");
+ expect(screen.queryByText("C-1")).toBeNull();
+});
+it("retries an unavailable page without falling back to zero",async()=>{
+ h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:null})});
+ await open();await screen.findByRole("alert");
+ fireEvent.click(screen.getByText("flightDetail.refresh"));
+ await screen.findByText("C-1");
+});
+it("keeps the server cursor precise, including ties, and restores page one",async()=>{
+ const total={buys:26,firstEntries:26,reentries:0,uniquePlayers:26};
+ const list=Array.from({length:26},(_,i)=>({...rows[2],code:"Ticket "+i,id:uid(90-i)}));
+ const sample={...all,summary:{...scope,event:total,flight:total},flights:[{...total,id:B,name:"Flight B"}],count:26};
+ h.rpc.mockImplementation((_,args)=>({abortSignal:async()=>({data:{...sample,more:!args.p_before_id,
+  rows:args.p_before_id?list.slice(25):list.slice(0,25)}})}));
+ await open();fireEvent.click(await screen.findByText("flightDetail.next"));
+ await screen.findByText("Ticket 25");
+ expect(h.rpc.mock.calls[1][1]).toMatchObject({p_before_time:created,p_before_id:uid(66)});
+ fireEvent.click(screen.getByText("flightDetail.prev"));
+ await waitFor(()=>expect(screen.getByText("Ticket 0")).toBeVisible());
+});
+it.each([
+ {summary:{...scope,clubId:uid(90)}},{summary:{...scope,eventId:uid(90)}},
+ {summary:{...scope,tournamentId:C}},{flights:[flights[0],flights[0]]},
+ {rows:[rows[0],rows[0],rows[2]]},{rows:[{...rows[0],flight:uid(8)},...rows.slice(1)]},
+ {rows:[...rows].reverse()},{rows:[{...rows[0],pay:"-5"},...rows.slice(1)]},
+ {rows:[{...rows[0],again:true},...rows.slice(1)]},
+ {selected:C},{kind:"again"},{more:true},{count:30},
+])("rejects inconsistent detail %#",bad=>{
+ expect(()=>parseEntryDetail({...all,...bad},scope,null,"all")).toThrow();
+});
+
+it("opens the selected flight's re-entries directly from the KPI and closes on background",async()=>{
+ Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{value:vi.fn(),configurable:true});
+ h.rpc.mockReturnValueOnce({abortSignal:async()=>({data:scope})});
+ render(<FlightEntrySummary clubId={scope.clubId} tournamentId={B} revision="r1"/>);
+ fireEvent.click(await screen.findByRole("button",{name:"flightKpi.flight · flightKpi.reentries"}));
+ expect(await screen.findByText("R-B2")).toBeVisible();
+ expect(screen.queryByText("C-1")).toBeNull();
+ expect(h.rpc.mock.calls[1][1]).toMatchObject({p_flight_id:B,p_kind:"again"});
+ const hidden=vi.spyOn(document,"hidden","get").mockReturnValue(true);
+ try{fireEvent(document,new Event("visibilitychange"));expect(screen.queryByText("R-B2")).toBeNull();}
+ finally{hidden.mockRestore()}
+});
