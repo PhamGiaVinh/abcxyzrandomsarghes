@@ -560,7 +560,7 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
         : code === "active_seat_or_chips"
           ? "Lượt này đã có ghế hoặc chip hoạt động; chưa thể hoàn tại quầy."
           : code === "floor_clearance_required"
-            ? "Lượt này từng được xếp ghế hoặc đã chơi; cần Floor xử lý theo quy trình cũ trước khi chi hoàn."
+            ? "Chờ Floor xác nhận điều kiện hoàn tiền. Nếu đã chi, báo quản lý đối soát và không chi lần nữa."
           : code || "Máy chủ chưa xác nhận thao tác.");
     } finally {
       mutationLock.current = false; setBusy(false);
@@ -859,6 +859,13 @@ function ScopedTourCashierWorkbench({bookingTarget}:{bookingTarget:BookingCashie
                   className="min-h-11 rounded-lg border border-amber-300/40 px-4 text-sm text-amber-200 disabled:opacity-40">Yêu cầu hoàn tiền</button>
                 {selected.legacy_detail_missing && <p className="text-xs text-amber-200">Lượt cũ có thể thiếu sổ khoản thu. Máy chủ chỉ chấp nhận nếu đối chiếu đủ tiền; nếu bị từ chối, cần đối soát riêng, không tự tính lại.</p>}</>
                 : refund.status === "paid" ? <p className="text-sm text-emerald-200">Đã ghi nhận hoàn {formatMoney(refund.amount)}.</p>
+                  : refund.status !== "floor_cleared" && (
+                    refund.status !== "requested" || selected.bucket !== "waiting_seat" ||
+                    selected.status !== "pending" || selected.cashier_seating_error != null || selected.receipt_code != null
+                  ) ? <p role="status" className="text-sm text-amber-200">
+                    Chờ Floor xác nhận điều kiện hoàn {formatMoney(refund.amount)}. Chưa chi tiền.
+                    Nhờ Floor đối chiếu mã đăng ký trong mục Người chơi của giải.
+                  </p>
                   : <><p className="text-sm text-emerald-200">Cần ghi nhận chi hoàn {formatMoney(refund.amount)}.</p>
                       <div className="grid grid-cols-2 gap-2"><label className="text-xs">Tiền mặt
                         <input inputMode="numeric" value={refundCash} onChange={(event) => setRefundCash(event.target.value)} className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-[#08120d] p-2 text-sm" /></label>

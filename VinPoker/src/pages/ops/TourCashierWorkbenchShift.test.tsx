@@ -10,7 +10,7 @@ const mock = vi.hoisted(() => ({
   signals:[] as Array<{name:string;args:unknown;signal:AbortSignal}>,
   tourIs: vi.fn(),
   tours: [] as Array<{ id: string; name: string; start_time: string; status: string; deleted_at?: string | null }>,
-  refund: null as null | { id: string; amount: number; status: "requested"; reason: string },
+  refund: null as null | { id: string; amount: number; status: "requested" | "floor_cleared"; reason: string },
   openShift: null as null | {id:string;opening_cash:number;opened_at:string},
   closedMoney:{counted_cash:100 as number|null,variance_cash:0 as number|null},
   clubId:'club-a',
@@ -767,6 +767,27 @@ describe("closed Cashier shift correction", () => {
       expect(screen.getByRole('dialog',{name:/Other TEST player/})).toBeInTheDocument();
       expect(mock.rpc.mock.calls.some(([name])=>name==='resolve_cashier_cash_buyin_intent_v1')).toBe(false);
     }finally{cleanup();vi.useRealTimers();}
+  });
+
+  it.each(["requested","floor_cleared"] as const)("shows payout for a seating exception only after Floor clearance (%s)", async status => {
+    prepareCash(async()=>({data:null,error:null}));
+    mock.refund={id:"refund-review",amount:100000,status,reason:"Khách chưa nhận ghế"};
+    const fallback=mock.rpc.getMockImplementation()!;
+    const row={id:cashRegistration,tournament_id:cashTour,status:"pending",player_name:"Review TEST",reference_code:"REVIEW-TEST",total_pay:100000,received:100000,bucket:"needs_review",legacy_detail_missing:false,receipt_code:null,table_number:null,seat_number:null,cashier_seating_error:"starting_stack_missing"};
+    mock.rpc.mockImplementation((name,args)=>name==="cashier_tour_worklist_v1"?Promise.resolve({data:{ok:true,enabled:true,updated_at:"2026-10-20T00:00:00Z",counts:{counter:0,completed:0,waiting_seat:0,needs_review:1,total:1},rows:[row]},error:null}):fallback(name,args));
+    render(<TourCashierWorkbench/>);
+    fireEvent.click(await screen.findByRole("button",{name:"Cần xử lý · 1"}));
+    fireEvent.click(await screen.findByRole("button",{name:/Review TEST Còn/}));
+    const detail=within(await screen.findByRole("dialog",{name:/Review TEST/}));
+    const submit={name:"Ghi nhận đã chi hoàn"};
+    if(status==="requested"){
+      await detail.findByText(/Chờ Floor xác nhận/);
+      expect(detail.queryByRole("button",submit)).toBeNull();
+      expect(detail.queryByLabelText("Tiền mặt")).toBeNull();
+    }else{
+      expect(await detail.findByRole("button",submit)).toBeTruthy();
+      expect(detail.queryByText(/Chờ Floor xác nhận/)).toBeNull();
+    }
   });
 
   it('shows the same seating reason in the queue and detail without inviting another payment',async()=>{
