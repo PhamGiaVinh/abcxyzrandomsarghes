@@ -101,10 +101,12 @@ export const useUnreadChats = (previews = false) => {
       if (navigator.onLine && document.visibilityState === "visible") void compute({silent:true});
     };
     const timer = FEATURES.chatInboxSummary ? window.setInterval(reconcile, 30000) : undefined;
+    window.addEventListener("booking-seen", reconcile);
     window.addEventListener("online", reconcile);
     document.addEventListener("visibilitychange", reconcile);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("booking-seen", reconcile);
       window.removeEventListener("online", reconcile);
       document.removeEventListener("visibilitychange", reconcile);
       active = false; controller?.abort(); refreshRef.current = () => Promise.resolve(); void supabase.removeChannel(channel); };

@@ -1,4 +1,5 @@
 {
+  "bookingSeen": {"unread":"Unread messages · {{count}}","unclaimed":"Unassigned. Accept this request to take responsibility for it."},
   "inboxSummary": {"groups":"Groups","totals":"Unread messages · {{count}} in {{conversations}} chats","attachment":"Attachment"},
   "workChat": {
     "title": "Messages",

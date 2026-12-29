@@ -67,6 +67,7 @@ export function isPublicSpectatorLastHandHistoryEnabled(
 }
 
 export const FEATURES = {
+  bookingPersonalReads: false, // Requires 4839 and chatInboxSummary
   chatInboxSummary: false, // Pending 4838 and owner approval
   workChat: false, // Pending 4835
   clubTasks: false, // Pending 4834 and owner approval

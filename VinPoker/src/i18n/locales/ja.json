@@ -1,4 +1,5 @@
 {
+  "bookingSeen": {"unread":"未読 {{count}} 件","unclaimed":"担当者がいません。対応を開始するには、この依頼を引き受けてください。"},
   "inboxSummary": {"groups":"グループ","totals":"未読 {{count}} 件 · {{conversations}} チャット","attachment":"添付ファイル"},
   "workChat": {
     "title": "メッセージ",

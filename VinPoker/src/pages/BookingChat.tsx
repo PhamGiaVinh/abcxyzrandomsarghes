@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { personalBookingReads, useBookingSeen } from "@/hooks/useBookingSeen";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ClubPlayerPortrait } from "@/components/players/ClubPlayerPortrait";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -61,6 +62,14 @@ const ScopedBookingChat = () => {
   const chatRef=useRef(chat);chatRef.current=chat;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const anchor = useRef<number | null>(null);
+  const pagingRef = useRef(false);
+  const [more, setMore] = useState(false);
+  const [newBelow, setNewBelow] = useState(false);
+  const [page, setPage] = useState<"idle" | "busy" | "failed">("idle");
+  useBookingSeen(scrollRef, user?.id, chat?.club_id,
+    !loading && !setupError && chat?.status === 'open' ? chat.id : undefined, messages);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isReceptionist = !!club && !!user && (club.owner_id === user.id || isAdmin) && chat?.player_id !== user.id;
@@ -106,9 +115,9 @@ const ScopedBookingChat = () => {
       ||(asReceptionistChatId?existing.id!==asReceptionistChatId:existing.player_id!==user.id))throw new Error('chat_scope_mismatch');
     setChat(existing);
     writeBusy.current=false;setChatActionPending(false);setChatActionError(null);
-    await loadMessages(existing.id);
+    await loadMessages(existing.id,signal);
     if(signal.aborted)return;
-    // Mark as read on open
+    // Legacy clients only. Personal receipts wait for a visible bubble.
     await markRead(existing);
     if(signal.aborted)return;
     // Load player profile for receptionist view
@@ -118,12 +127,26 @@ const ScopedBookingChat = () => {
     }
   };
 
-  const loadMessages = async (chatId: string) => {
-    const { data: msgs,error } = await supabase.from("chat_messages").select("*")
-      .eq("chat_id", chatId).order("created_at", { ascending: true });
-    if(!mounted.current)return;
-    if(error||!Array.isArray(msgs))throw new Error('chat_messages_unavailable');
-    setMessages(msgs ?? []);
+  const loadMessages = async (chatId: string, signal: AbortSignal, before?: Message) => {
+    const source = supabase.from("chat_messages").select("*").eq("chat_id",chatId);
+    if (before) {
+      const { created_at: time, id } = before;
+      source.or(`created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`);
+    }
+    const {data: msgs,error} = personalBookingReads
+      ? await source.order("created_at",{ascending:false}).order("id",{ascending:false}).limit(61).abortSignal(signal)
+      : await source.order("created_at",{ascending:true});
+    if(!mounted.current || signal.aborted)return;
+    if(error||!Array.isArray(msgs)||msgs.some(m=>m.chat_id!==chatId))throw new Error('chat_messages_unavailable');
+    if (personalBookingReads) {
+      const older = msgs.slice(0,60).reverse();
+      if (before && scrollRef.current) anchor.current = scrollRef.current.scrollHeight-scrollRef.current.scrollTop;
+      setMore(msgs.length>60);
+      setMessages(current=>{
+        const ids=new Set(older.map(m=>m.id));
+        return [...older,...current.filter(m=>m.chat_id===chatId && !ids.has(m.id))];
+      });
+    } else setMessages(msgs);
     const ids = Array.from(new Set(msgs.map(m => m.sender_id).filter(Boolean)));
     if (ids.length) {
       const { data: profs } = await supabase.from("profiles").select("user_id, display_name").in("user_id", ids as string[]);
@@ -169,7 +192,7 @@ const ScopedBookingChat = () => {
   },[chat?.id,tournament?.id,club?.id,revision,setupError]);
 
   const markRead = async (c:Chat) => {
-    if (!c || !user||!mounted.current) return;
+    if (personalBookingReads || !c || !user||!mounted.current) return;
     const isPlayer = c.player_id === user.id;
     const payload = isPlayer
       ? { player_last_read_at: new Date().toISOString() }
@@ -203,7 +226,34 @@ const ScopedBookingChat = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat?.id]);
 
-  useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" }); }, [messages]);
+  const loadOlder = async () => {
+    if (!chat || !messages[0] || pagingRef.current) return;
+    pagingRef.current=true;
+    setPage("busy");
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>controller.abort(),15000);
+    try {
+      await loadMessages(chat.id,controller.signal,messages[0]);
+      if(mounted.current)setPage(controller.signal.aborted?"failed":"idle");
+    } catch {
+      if(mounted.current)setPage("failed");
+    } finally {
+      clearTimeout(timer);
+      pagingRef.current=false;
+    }
+  };
+
+  useLayoutEffect(()=>{
+    const area=scrollRef.current;
+    if (!area || loading) return;
+    if (!personalBookingReads) {
+      area.scrollTo({top:area.scrollHeight,behavior:"smooth"});
+    } else if (anchor.current !== null) {
+      area.scrollTop=area.scrollHeight-anchor.current;
+      anchor.current=null;
+    } else if (pinned.current) area.scrollTop=area.scrollHeight;
+    else setNewBelow(true);
+  },[loading,messages]);
 
   const send = async () => {
     if (!text.trim() || !chat ||chat.status==='closed'||!mounted.current||messageFlight.current) return;
@@ -348,11 +398,18 @@ const ScopedBookingChat = () => {
         )}
       </Card>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-2 px-1">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-2 px-1" onScroll={event=>{
+        const area=event.currentTarget;
+        pinned.current=area.scrollHeight-area.scrollTop-area.clientHeight<36;
+        if(pinned.current)setNewBelow(false);
+      }}>
+        {more&&<Button className="mx-auto flex" variant="ghost" disabled={page==="busy"} onClick={()=>void loadOlder()}>
+          {t(page==="failed"?"chatInbox.retry":"bookingSupport.older")}
+        </Button>}
         {messages.map(m => {
           if (m.kind === "system") {
             return (
-              <div key={m.id} className="text-center text-xs text-muted-foreground italic py-1">
+              <div key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? m.sender_id!==user.id : m.sender_id===chat.player_id) ? m.id : undefined} className="text-center text-xs text-muted-foreground italic py-1">
                 {m.content}
               </div>
             );
@@ -361,7 +418,7 @@ const ScopedBookingChat = () => {
           const mine = !isBot && m.sender_id === user.id;
           const name = isBot ? t("bookingChat.botName") : (profiles[m.sender_id]?.display_name ?? t("bookingChat.defaultUser"));
           return (
-            <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+            <div key={m.id} data-booking-incoming={personalBookingReads && (chat.player_id===user.id ? !mine : m.sender_id===chat.player_id) ? m.id : undefined} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${mine ? "bg-primary text-primary-foreground" : isBot ? "bg-muted/60 border border-primary/20 text-foreground" : "bg-muted text-foreground"}`}>
                 {!mine && <div className={`text-[10px] mb-0.5 ${isBot ? "text-primary font-medium" : "opacity-70"}`}>{name}</div>}
                 {m.kind === "image" ? (
@@ -376,6 +433,13 @@ const ScopedBookingChat = () => {
           );
         })}
       </div>
+
+      {newBelow&&<Button variant="outline" onClick={()=>{
+        const area=scrollRef.current;
+        if(area)area.scrollTop=area.scrollHeight;
+        pinned.current=true;
+        setNewBelow(false);
+      }}>{t("bookingSupport.more")}</Button>}
 
       {isReceptionist && chat?.status !== "closed" && (
         <div className="mt-2 space-y-2">

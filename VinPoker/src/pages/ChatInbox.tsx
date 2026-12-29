@@ -229,7 +229,7 @@ const ScopedChatInbox = () => {
         </TabsContent>
 
         <TabsContent value="bookings" className="mt-3 space-y-4">
-          {FEATURES.bookingSupport && <BookingSupport/>}
+          {FEATURES.bookingSupport && <BookingSupport actor={user.id}/>}
           {unarchiveError && <div role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm space-y-2">
             <p>{unarchiveError}</p><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>{void load();}}>{t("chatInbox.retry")}</Button>
           </div>}

@@ -1,4 +1,5 @@
 {
+  "bookingSeen": {"unread":"ยังไม่ได้อ่าน {{count}} ข้อความ","unclaimed":"ยังไม่มีผู้รับผิดชอบ กดรับคำขอเพื่อดำเนินการ"},
   "inboxSummary": {"groups":"กลุ่ม","totals":"ยังไม่ได้อ่าน {{count}} ข้อความใน {{conversations}} แชท","attachment":"ไฟล์แนบ"},
   "workChat": {
     "title": "ข้อความ",
