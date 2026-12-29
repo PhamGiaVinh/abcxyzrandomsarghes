@@ -3676,3 +3676,12 @@ Local synthetic evidence under D:/wt/vp-ai-deno-cache/vp-followup-150 with prior
 - period-pg-20261229203532.log missing KPI before SQL. period-pg-20261229203624.log PG17 passed week, month, custom, correction, duplicate evidence, gaps, owner scope and rollback.
 - period-browser-20261229203720.log Chromium fixture Temp/vp-owner-L5oR8Q. period-build-20261229203751.log owner typecheck and loopback Vite build Temp/vp-build-period177 passed with chunk and browserslist warnings.
 - period-archive-20261229203857.log stale request count after added read. period-archive-20261229203956.log passed on cashier-live-catalog-44958496021, 177 scripts with two isolated scheduler definitions, rollback through 012. PG17, PostgREST and compiled Owner route Temp/vp-owner-route-OuuYrd at 390/820/1440 matched the 14 daily accounts (11 support only, 2 lookup only, 1 shared), cleared report after 403 and rejected foreign scope.
+
+### VP-AI-07 · Offline acceptance reconciliation · 0fa2123bb
+
+The acceptance export now checks recorded outcomes for T181–T390 and T431–T460 before indexing the six JSON files. It independently verifies fixture amounts, statuses, seat suppression, cross-club denials, order uniqueness, per-slot reservations, journey and arrival identifiers, consent, erasure and SLA deadlines. The saved fields cover only part of each scenario. For example, a saved refusal label cannot prove all side effects were absent.
+
+    node tests/assistant/acceptance-checks.local.mjs D:/wt/vp-ai-deno-cache
+    node tests/assistant/acceptance-evidence.mjs D:/wt/vp-ai-deno-cache <new-output.csv>
+
+Evidence under D:/wt/vp-ai-deno-cache/vp-followup-150 on Node 24.15.0. verified-outcomes-20261229204449.log passed 40 tests including altered in-memory copies. verified-500-20261229204456.csv SHA256 32c83079133ba945b75b0c7b6a6431a5c2596261aa183e7602aa531d7a5ebbbc contains 240 checked PG17 results, 40 checked Owner window records and 220 Deno references. The 24 supplemental group references do not add cases. Input hashes and UAT flags unchanged. No runtime replay, current revision certification, UAT or production actions. All 500 owner UAT rows remain unverified.
