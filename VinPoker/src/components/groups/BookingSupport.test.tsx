@@ -211,3 +211,67 @@ it('does not display or fetch a reply while inactive and waits for renewed autho
   fireEvent.click(screen.getByText('chatInbox.retry'));
   expect(await screen.findByRole('textbox')).toHaveValue('');
 });
+
+async function supportHandoff(manager:boolean,claimed=true){
+ const agent={id:other,user:other,name:'Mai',enabled:true};
+ const ticket={id:club,guest:'Lan',tour:'Day one',state:claimed?'working':'new',revision:claimed?1:0,assignee:claimed?club:null,mine:!manager&&claimed,canManage:manager};
+ const bookings={club,owner:manager,agents:[agent],items:[ticket]};
+ rpc.mockImplementation(async(name,args)=>{
+   if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:manager}]};
+   if(name==='booking_support_thread_v1')return {data:[{id:club,guest:true,kind:'text',created_at:'2026-12-21',body:'Test guest'}]};
+   if(name==='booking_support_act_v1'){
+     ticket.assignee=other;ticket.mine=false;ticket.state='working';ticket.revision++;
+     if(args.p_action==='claim')return {error:{code:'40001',message:'booking_changed'}};
+     return {data:ticket.revision};
+   }
+   return {data:bookings};
+ });
+ render(<BookingSupport/>);
+ fireEvent.click(await screen.findByText('Lan'));
+ await screen.findByText('Test guest');
+ return {agent,ticket};
+}
+const pollQueue=async()=>{await act(async()=>{fireEvent(window,new Event('online'))})};
+it('retains an owner handoff across an unchanged poll and submits exactly one versioned command',async()=>{
+ await supportHandoff(true);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:other}});
+ await pollQueue();
+ expect(screen.getByRole('combobox')).toHaveValue(other);
+ const send=screen.getByRole('button',{name:'bookingSupport.transfer'});
+ await act(async()=>{fireEvent.click(send);fireEvent.click(send)});
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([['booking_support_act_v1',expect.objectContaining({p_target:other,p_revision:1,p_action:'transfer',p_club:club,p_chat:club,p_body:null})]]);
+ expect(screen.queryByRole('combobox')).toBeNull();
+});
+it.each(['revision','staff','revoked'])('requires a new handoff choice after a changed %s',async reason=>{
+ const {agent,ticket}=await supportHandoff(false);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:other}});
+ if(reason==='revision')ticket.revision++;
+ if(reason==='staff')agent.id=club;
+ if(reason==='revoked')agent.enabled=false;
+ await pollQueue();
+ agent.enabled=true;
+ await pollQueue();
+ expect(screen.getByRole('combobox')).toHaveValue('');
+ expect(screen.queryByRole('button',{name:'bookingSupport.transfer'})).toBeNull();
+ expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+});
+it('shows a competing claim and the confirmed assignee without offering a retry',async()=>{
+ await supportHandoff(false,false);
+ fireEvent.click(screen.getByText('bookingSupport.claim'));
+ await screen.findByText(/bookingSupport.working · Mai/);
+ expect(screen.getByRole('alert')).toHaveTextContent('bookingSupport.claimTaken');
+ expect(screen.queryByText('bookingSupport.claim')).toBeNull();
+ expect(screen.queryByRole('textbox')).toBeNull();
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toHaveLength(1);
+});
+
+it('removes revoked recipients as soon as the queue responds even with pending history',async()=>{
+ const {agent}=await supportHandoff(true);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:other}});
+ agent.enabled=false;
+ const current=rpc.getMockImplementation()!;
+ rpc.mockImplementation((n,a)=>n==='booking_support_thread_v1'?new Promise(()=>{}):current(n,a));
+ await pollQueue();
+ expect(screen.queryByRole('combobox')).toBeNull();
+ expect(screen.queryByRole('button',{name:'bookingSupport.transfer'})).toBeNull();
+});

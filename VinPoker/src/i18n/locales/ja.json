@@ -1955,6 +1955,7 @@
     "unavailable": "無効な担当者"
   },
   "bookingSupport": {
+    "claimTaken": "この依頼はすでに他の担当者が受け付けました。",
     "assignedToMe": "自分の担当",
     "more": "新着メッセージ",
     "title": "クラブサポート",

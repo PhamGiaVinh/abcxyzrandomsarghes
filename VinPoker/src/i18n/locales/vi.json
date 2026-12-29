@@ -2114,6 +2114,7 @@
     "unavailable": "Nhân viên không còn hoạt động"
   },
   "bookingSupport": {
+    "claimTaken": "Một đồng nghiệp đã nhận yêu cầu này.",
     "assignedToMe": "Tôi phụ trách",
     "more": "Tin mới",
     "title": "Hỗ trợ CLB",

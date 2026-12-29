@@ -1951,6 +1951,7 @@
     "unavailable": "비활성 직원"
   },
   "bookingSupport": {
+    "claimTaken": "다른 담당자가 이미 이 요청을 접수했습니다.",
     "assignedToMe": "내 담당",
     "more": "새 메시지",
     "title": "클럽 고객 지원",
