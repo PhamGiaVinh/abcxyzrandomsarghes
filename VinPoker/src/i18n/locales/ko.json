@@ -525,6 +525,9 @@
     "unavailable": "이 기기에 저장할 수 없습니다."
   },
   "liveFinance": {
+    "beforeCost": "반영 전",
+    "afterCost": "반영 후",
+    "noBreakdown": "비용 항목을 대조할 수 없어 합계만 표시합니다.",
     "income": "기록된 수익",
     "expense": "기록된 비용",
     "net": "비용 차감 후",

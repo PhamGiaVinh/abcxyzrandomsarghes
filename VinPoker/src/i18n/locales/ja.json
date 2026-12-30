@@ -525,6 +525,9 @@
     "unavailable": "この端末に保存できません。"
   },
   "liveFinance": {
+    "beforeCost": "反映前",
+    "afterCost": "反映後",
+    "noBreakdown": "費用の内訳を照合できないため、集計値のみ表示しています。",
     "income": "計上済み収益",
     "expense": "計上済み費用",
     "net": "費用差引後",
