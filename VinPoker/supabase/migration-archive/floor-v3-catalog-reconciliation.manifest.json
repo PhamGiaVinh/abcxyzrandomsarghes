@@ -10481,6 +10481,12 @@
       "filename": "20270129004858_chat_media_links_v1.sql",
       "sha256": "89a2a006f9dd0c2204234e78db093c6f79a4cc70dc0ade7619a7a1e0c473f151",
       "domain": "chat-media-links"
+    },
+    {
+      "version": "20270129004859",
+      "filename": "20270129004859_pt_guards_v1.sql",
+      "sha256": "0234c50f5b0092eb754ae8f2d94869f668fe63cd0aa51f06097feef13fefb7f9",
+      "domain": "payroll-guards"
     }
   ],
   "floorActiveAllowlist": [

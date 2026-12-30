@@ -24,8 +24,12 @@ async function wait(name,condition){
  throw Error('lock state not reached');
 }
 (async()=>{
- const setup=execFileSync(process.execPath,['supabase/pending-tests/staff_fund_fixture.cjs'],{encoding:'utf8'});
- const parts=setup.split('SET ROLE authenticated;\nDO $$ DECLARE a jsonb; b jsonb;');assert.equal(parts.length,2);sql(parts[0]);
+ const guarded=process.argv.includes('--guards');
+ const fixture=guarded?'pt_guards':'staff_fund';
+ const setup=execFileSync(process.execPath,['supabase/pending-tests/'+fixture+'_fixture.cjs'],{encoding:'utf8'}).replaceAll('\r\n','\n');
+ const parts=setup.split(guarded?'-- CASES':'SET ROLE authenticated;\nDO $$ DECLARE a jsonb; b jsonb;');
+ assert.equal(parts.length,2);
+ sql(parts[0]);
  const holder=session('statement-holder','SELECT pg_advisory_xact_lock(hashtext(\'staff_pt_wage:\'||u(80)::text));');
  let payer;
  try{
