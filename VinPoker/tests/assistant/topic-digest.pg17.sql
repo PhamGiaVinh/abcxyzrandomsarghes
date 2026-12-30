@@ -56,6 +56,30 @@ BEGIN
  snap:=public.assistant_owner_support(b,due);
  RESET ROLE;
  q:=public.assistant_queue_counts(snap);
+ IF q->'conversations' IS DISTINCT FROM '{"count":6,"turns":2}'::jsonb
+ OR public.assistant_queue_counts(snap-'chatDay') ? 'conversations'
+ OR public.assistant_queue_counts(snap-'directTurns') ? 'conversations'
+ OR public.assistant_queue_counts(jsonb_set(snap,'{chatDay,roots}','{}')) ? 'conversations'
+ OR EXISTS(SELECT FROM jsonb_each_text(snap#>'{chatDay,roots}') WHERE key<>value)
+ OR EXISTS(SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) actor
+    WHERE has_function_privilege(actor,'public.assistant_snapshot_chat_day()','EXECUTE')
+      OR has_function_privilege(actor,'public.assistant_queue_before_chat_day(jsonb)','EXECUTE'))
+ THEN RAISE EXCEPTION 'conversation coverage or grants'; END IF;
+ -- Reuse synthetic messages in an isolated subtransaction, never edit a frozen report.
+ BEGIN
+   CREATE TEMP TABLE chat_probe(club_id uuid,report jsonb);
+   CREATE TRIGGER chat_probe_capture BEFORE INSERT ON chat_probe FOR EACH ROW
+     EXECUTE FUNCTION public.assistant_snapshot_chat_day();
+   UPDATE public.assistant_replies SET chat_id=700 WHERE event_key='712:1009' AND club_id=b;
+   INSERT INTO chat_probe VALUES(b,snap) RETURNING report INTO sample;
+   IF public.assistant_queue_counts(sample)->'conversations' IS DISTINCT FROM '{"count":5,"turns":2}'::jsonb
+   THEN RAISE EXCEPTION 'two requests on one Telegram chat'; END IF;
+   INSERT INTO chat_probe VALUES('92000000-0000-4000-8000-000000000001',snap) RETURNING report INTO sample;
+   IF sample ? 'chatDay' THEN RAISE EXCEPTION 'other club chat mapping'; END IF;
+   INSERT INTO chat_probe VALUES(b,snap-'directTurns') RETURNING report INTO sample;
+   IF sample ? 'chatDay' THEN RAISE EXCEPTION 'lost linked turns'; END IF;
+   RAISE SQLSTATE 'P0099';
+ EXCEPTION WHEN SQLSTATE 'P0099' THEN NULL; END;
  IF (q @> '{"intakeTotal":6,"intakeVerified":3,"intakeStaff":0,"intakeOpen":3,"intakeUnknown":0}') IS NOT TRUE
  OR jsonb_array_length(snap#>'{activity,contacts}') IS DISTINCT FROM 13
  OR snap#>'{activity,unconfirmed}' IS DISTINCT FROM '["712:5000"]'::jsonb

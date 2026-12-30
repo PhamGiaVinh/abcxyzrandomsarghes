@@ -311,7 +311,7 @@ export function createOwnerRuntime(
         telegramReachLines(job.telegramReach).join("\n"),
         costLine(job.modelCosts),
         ...(intake.length && (job.queue.intakeUsage || job.queue.intakeTotal === 0)
-          ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage, job.queue.directTurns)]
+          ? [intakeCostLine(job.queue.intakeTotal, job.queue.intakeVerified, job.queue.intakeUsage, job.queue.directTurns, job.queue.conversations)]
           : []),
         usageLine(job.serviceUsage),
         replyDeliveryLine(job.replyDelivery),
@@ -566,7 +566,7 @@ function intakeCostLine(total: number, verified: number, usage?: {
 }, linked?: {
   turns: number; threads: number; pending: number; micros: string | null;
   usage?: { without: number; unknown: number; verifiedPending: number; verifiedMicros: string | null };
-}) {
+}, conversations?: { count: number; turns: number }) {
   if (!total) return "Chi phí câu hỏi mở đầu · Không áp dụng";
   const missing = "Chi phí câu hỏi mở đầu · Chưa đủ dữ liệu";
   if (!usage || usage.cases !== total || usage.verified !== verified) return missing;
@@ -591,11 +591,13 @@ function intakeCostLine(total: number, verified: number, usage?: {
     return digits.slice(0, -6) + "," + digits.slice(-6) + " USD";
   };
   const extra: string[] = [];
+  let chatCost = linked === undefined ? micros : undefined;
   if (linked && [linked.turns, linked.threads, linked.pending].every(n => Number.isSafeInteger(n) && n >= 0) &&
     linked.threads > 0 && linked.threads <= Math.min(total, linked.turns) && linked.pending <= linked.turns &&
     amount(linked.micros, linked.pending === 0)) {
     const combined = micros === null || linked.micros === null
       ? null : String(BigInt(micros) + BigInt(linked.micros));
+    chatCost = combined;
     extra.push("Tính cả " + linked.turns + " lượt hỏi tiếp cùng nguồn của " + linked.threads +
       " yêu cầu · Bình quân trên " + total + " yêu cầu: " + mean(combined, total));
     const all = linked.usage;
@@ -614,6 +616,12 @@ function intakeCostLine(total: number, verified: number, usage?: {
       extra.push("Gồm hỏi tiếp · AI giải quyết có xác nhận (" + verified + "): " +
         avg + (avg.endsWith(" USD") ? "/yêu cầu" : "") + " · Không gọi model: " + share);
     }
+  }
+  if (conversations && Number.isSafeInteger(conversations.count) &&
+      conversations.count > 0 && conversations.count <= total &&
+      conversations.turns === (linked?.turns ?? 0) && chatCost !== undefined) {
+    extra.push("Bình quân trên " + conversations.count + " hội thoại Telegram có yêu cầu trong ngày: " +
+      mean(chatCost, conversations.count));
   }
   return [
     "Câu hỏi mở đầu · Không ghi nhận gọi model: " + without + "/" + total +

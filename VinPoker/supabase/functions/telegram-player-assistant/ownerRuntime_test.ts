@@ -1021,6 +1021,25 @@ Deno.test("request costs isolate the verified subset and never count unknown usa
   }
 });
 
+Deno.test("Telegram chat cost groups multiple requests and never substitutes a missing denominator", async () => {
+  for (const [count,turns,pending,expected] of [
+    [2,1,false,"0,000007 USD"],[2,1,true,"Chờ đối soát"],[1,0,false,"0,000009 USD"],
+    [0,1,false,null],[4,1,false,null],[2,2,false,null],
+  ] as const) {
+    const {runtime,sends,enable}=fixture("ok",{
+      verifiedCases:0,resolved:0,queue:{intakeTotal:3,intakeVerified:0,intakeStaff:0,
+        intakeOpen:3,intakeUnknown:0,staffRequests:0,conversations:{count,turns},
+        directTurns:turns?{turns:1,threads:1,pending:pending?1:0,micros:pending?null:"4"}:undefined,
+        intakeUsage:{cases:3,verified:0,without:1,pending:0,verifiedPending:0,micros:"9",verifiedMicros:null}},
+    });
+    enable();
+    await runtime.dispatch();
+    const line=sends[0].split("\n").find(s=>s.startsWith("Bình quân trên ") && s.includes("hội thoại Telegram"));
+    if(expected ? line!=="Bình quân trên "+count+" hội thoại Telegram có yêu cầu trong ngày: "+expected : !!line)
+      throw Error("daily chat denominator");
+  }
+});
+
 Deno.test("linked verified cost uses only confirmed cases and distinguishes unknown model usage", async () => {
   for (const [usage, cost, share] of [
     [{without:3, unknown:0, verifiedPending:0, verifiedMicros:"14"}, "0,000005 USD", "3/6 (50%)"],

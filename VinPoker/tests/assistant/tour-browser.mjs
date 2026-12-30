@@ -199,6 +199,11 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       const direct=region.getByRole("region",{name:"Chi phí gồm lượt hỏi tiếp"});
       await direct.getByText("2 lượt hỏi tiếp · 1 yêu cầu",{exact:true}).waitFor();
       await direct.getByText("Bình quân trên 6 yêu cầu · 0,000004 USD",{exact:true}).waitFor();
+      const chats=region.getByRole("region",{name:"Chi phí theo hội thoại Telegram"});
+      await chats.getByText("Bình quân trên 6 hội thoại Telegram · 0,000004 USD",{exact:true}).waitFor();
+      await chats.getByText("Đối chiếu theo hội thoại · 6 yêu cầu").click();
+      for(const id of Object.keys(intake.intakeUsage)) await chats.getByText("Yêu cầu · "+id,{exact:true}).waitFor();
+      await chats.getByText("Đối chiếu theo hội thoại · 6 yêu cầu").click();
       const solved="Bình quân trên 3 yêu cầu khách xác nhận AI đã giải quyết · 0,000003 USD";
       await direct.getByText(solved,{exact:true}).waitFor();
       await direct.getByText("Không gọi model trong cả yêu cầu · 4/6 (66,7%)",{exact:true}).waitFor();
@@ -217,7 +222,7 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       const cases=Object.entries(intake.intakeUsage);
       assert.equal(cases.length,6);
       for(const [id,row] of cases){
-        const item=region.getByText("Yêu cầu · "+id,{exact:true}).locator("..");
+        const item=region.locator(":scope > details").getByText("Yêu cầu · "+id,{exact:true}).locator("..");
         await item.getByText("Nguồn "+row.source).waitFor();
         if(row.day){
           await item.getByText("Ngày giữ ngân sách · "+row.day).waitFor();
@@ -236,6 +241,8 @@ export async function tourBrowserTest({ root, sql, owner, other, bundles=false, 
       await page.getByText(/Lý do điều chỉnh · Dữ liệu đến muộn/).waitFor();
       await region.getByText("Mỗi yêu cầu · Chờ đối soát",{exact:true}).waitFor();
       await region.getByText("Chưa rõ · 1/6",{exact:true}).waitFor();
+      await chats.getByText("Bình quân trên 6 hội thoại Telegram · Chờ đối soát",{exact:true}).waitFor();
+      console.log("PASS frozen conversation groups, receipt drill-down and pending revision");
       await direct.getByText("Bình quân trên 6 yêu cầu · Chờ đối soát",{exact:true}).waitFor();
       await direct.getByText(solved,{exact:true}).waitFor();
       await direct.getByText("Tỷ lệ yêu cầu không gọi model · Chờ đối soát",{exact:true}).waitFor();

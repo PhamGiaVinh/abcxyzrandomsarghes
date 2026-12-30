@@ -219,6 +219,7 @@
   "20270130000056_assistant_owner_tour_cohort.sql": "05b7b13e6a3fafc1769a6ec38d6e9470bebd6b665e8d7ae893703bd21b98d504",
   "20270130000057_assistant_owner_delivery_scope.sql": "3976712dbb962717c3f8b5c4cdeb00c27cd1ba9a4eb4009be8a285df476d8b48",
   "20270130000058_assistant_linked_usage.sql": "b50cf8e132e561e3a4091bb4d2ae1a3bcb2daf1adc2633e7ce7094ab19121595",
+  "20270130000059_assistant_chat_day.sql": "dc817b4abf015eeb62a51027cdf027b24d6f007d761b3fe7b0b11ff78cb32e0c",
   "ROLLBACK_20270130000001_floor_move_entry_table.sql": "4d88ac30472b830e7198ea8ed912870e8009ba320aa246ceec6dce62ca481a07",
   "ROLLBACK_20270130000002_assistant_flight_end.sql": "ec3d37813416b7678dee9434a652eaf852c3291ca67213c81c26b7011aa4ed25",
   "ROLLBACK_20270130000003_assistant_final_day.sql": "f8083817d33296098355a6aa2e283e9368227039a3a4afa2c1735007edec2be7",
@@ -276,5 +277,6 @@
   "ROLLBACK_20270130000055_assistant_owner_food_revenue.sql": "d25e46fe7205c5e7a55041edcc61a77201838eeb1b07b07303af0ac12f92aa68",
   "ROLLBACK_20270130000056_assistant_owner_tour_cohort.sql": "996e72940b16446a5452789a7783125805272900a06305ef21db46e21200fc71",
   "ROLLBACK_20270130000057_assistant_owner_delivery_scope.sql": "44b9505366a3afa62c5bf184b167c700442d6978abffd729633208157f7a375a",
-  "ROLLBACK_20270130000058_assistant_linked_usage.sql": "9652cf386af862f849469554322dc34a8417b33c673de2c322b494d26abc114c"
+  "ROLLBACK_20270130000058_assistant_linked_usage.sql": "9652cf386af862f849469554322dc34a8417b33c673de2c322b494d26abc114c",
+  "ROLLBACK_20270130000059_assistant_chat_day.sql": "810b6305537cfdf197a5be6dfb9cd97ab01eed2d01d82fe549e022deb87ebce4"
 }

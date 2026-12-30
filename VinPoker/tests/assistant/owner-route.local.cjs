@@ -62,6 +62,7 @@ const snap = {
     [opening]:{source:"882:1",outcome:"verified"},
     [other]:{source:"882:2",outcome:"open"},
   },
+  chatDay:{roots:{[opening]:opening,[other]:opening},turns:2},
   intakeUsage:{
     [opening]:{source:"882:1",request:charge(1),day:null,state:"no_hold",micros:"0"},
     [other]:{source:"882:2",request:charge(2),day:null,state:"no_hold",micros:"0"},
@@ -789,6 +790,11 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       await linked.getByText("Bình quân trên 2 yêu cầu · 0,000005 USD",{exact:true}).waitFor();
       await linked.getByText("Bình quân trên 1 yêu cầu khách xác nhận AI đã giải quyết · 0,000009 USD",{exact:true}).waitFor();
       await linked.getByText("Không gọi model trong cả yêu cầu · 1/2 (50%)",{exact:true}).waitFor();
+      const chats=linked.getByRole("region",{name:"Chi phí theo hội thoại Telegram"});
+      await chats.getByText("Bình quân trên 1 hội thoại Telegram · 0,000009 USD",{exact:true}).waitFor();
+      await chats.getByText("Đối chiếu theo hội thoại · 2 yêu cầu").click();
+      for(const ref of [opening,other])await chats.getByText("Yêu cầu · "+ref,{exact:true}).waitFor();
+      console.log("PASS two requests in one Telegram conversation",width);
       await linked.getByText("Xem các lượt hỏi tiếp").click();
       await linked.getByText("Mã yêu cầu · "+opening,{exact:true}).waitFor();
       for(const n of [3,4]) await linked.getByText("Mã đối soát · "+charge(n),{exact:true}).waitFor();

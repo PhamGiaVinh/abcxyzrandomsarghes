@@ -33,10 +33,50 @@ const turns = z.record(eventKey, z.object({
   case: z.string().uuid(), parent: eventKey, ...charge,
 }).refine(validCharge));
 
-function DirectCosts({ value, openings, verified }: {
+const chatEvidence = z.object({
+  turns: z.number().int().nonnegative().safe(),
+  roots: z.record(z.string().uuid(), z.string().uuid()),
+}).strict();
+
+function ChatCosts({ value, openings, turnsByCase }: {
+  value: unknown; openings: z.infer<typeof evidence>; turnsByCase?: z.infer<typeof turns>;
+}) {
+  const parsed = chatEvidence.safeParse(value);
+  if (!parsed.success || parsed.data.turns !== Object.keys(turnsByCase ?? {}).length) return null;
+  const { roots } = parsed.data;
+  const ids = Object.keys(openings);
+  if (!ids.length || Object.keys(roots).length !== ids.length) return null;
+  const chats = new Map<string, { cases: string[]; charges: Item[] }>();
+  for (const id of ids) {
+    const root = roots[id];
+    if (!openings[root] || roots[root] !== root || !eventKey.safeParse(openings[id].source).success ||
+        openings[id].source.split(":")[0] !== openings[root].source.split(":")[0]) return null;
+    const group = chats.get(root) ?? { cases: [], charges: [] };
+    group.cases.push(id);
+    group.charges.push(openings[id]);
+    chats.set(root, group);
+  }
+  for (const turn of Object.values(turnsByCase ?? {})) chats.get(roots[turn.case])!.charges.push(turn);
+  return <section aria-label="Chi phí theo hội thoại Telegram" className="mt-2 space-y-1 border-t border-white/10 pt-3">
+    <h4 className="font-semibold">Bình quân trên {chats.size} hội thoại Telegram · {mean([...Object.values(openings), ...Object.values(turnsByCase ?? {})], chats.size)}</h4>
+    <p className="text-xs text-white/75">Mỗi cuộc trò chuyện riêng với một bot được tính một lần trong ngày. Chỉ gồm yêu cầu mở trong kỳ và lượt hỏi tiếp đã liên kết trước 06:00.</p>
+    <details>
+      <summary className="cursor-pointer py-2">Đối chiếu theo hội thoại · {ids.length} yêu cầu</summary>
+      <ul className="max-h-72 divide-y divide-white/10 overflow-auto [overflow-wrap:anywhere]">
+        {Array.from(chats, ([root, group], i) => <li key={root} className="py-2">
+          <p>Hội thoại {i+1} · {group.cases.length} yêu cầu · {mean(group.charges, 1)}</p>
+          {group.cases.map(id => <p key={id} className="text-xs">Yêu cầu · {id}</p>)}
+        </li>)}
+      </ul>
+    </details>
+  </section>;
+}
+
+function DirectCosts({ value, openings, verified, chatDay }: {
+  chatDay?: unknown;
   value: unknown; openings: z.infer<typeof evidence>; verified: Set<string>;
 }) {
-  if (value === undefined) return null;
+  if (value === undefined) return <ChatCosts value={chatDay} openings={openings} />;
   const parsed = turns.safeParse(value);
   const missing = <p>Lượt hỏi tiếp · Cần đối soát</p>;
   if (!parsed.success) return missing;
@@ -82,6 +122,7 @@ function DirectCosts({ value, openings, verified }: {
   }
   const share = (without / rows.length).toLocaleString("vi-VN", { style: "percent", maximumFractionDigits: 1 });
   return <section aria-label="Chi phí gồm lượt hỏi tiếp" className="mt-2 space-y-1 border-t border-white/10 pt-3">
+    <ChatCosts value={chatDay} openings={openings} turnsByCase={parsed.data} />
     <h4 className="font-semibold">Tính cả lượt hỏi tiếp</h4>
     <p>{seen} lượt hỏi tiếp · {groups.size} yêu cầu</p>
     <p>Bình quân trên {rows.length} yêu cầu · {mean(combined, rows.length)}</p>
@@ -114,7 +155,8 @@ function DirectCosts({ value, openings, verified }: {
   </section>;
 }
 
-export default function IntakeCosts({ value, cases, resolved, direct }: {
+export default function IntakeCosts({ value, cases, resolved, direct, chatDay }: {
+  chatDay?: unknown;
   direct?: unknown;
   value: unknown;
   cases: Record<string, {source?: string; outcome?: string}>;
@@ -160,6 +202,6 @@ export default function IntakeCosts({ value, cases, resolved, direct }: {
         })}
       </ul>
     </details>
-    <DirectCosts value={direct} openings={byCase} verified={verified} />
+    <DirectCosts chatDay={chatDay} value={direct} openings={byCase} verified={verified} />
   </section>;
 }

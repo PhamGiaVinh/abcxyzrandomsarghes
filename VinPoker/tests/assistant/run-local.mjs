@@ -170,6 +170,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const chatDay = next.pop();
+      if (chatDay !== "20270130000059_assistant_chat_day.sql") throw Error("Unexpected chat day migration");
       const linkedUsage = next.pop();
       if (linkedUsage !== "20270130000058_assistant_linked_usage.sql") throw Error("Unexpected linked usage migration");
       const deliveryScope = next.pop();
@@ -356,9 +358,13 @@ try {
       const countsDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)", db);
       const beforeUsage = countsDefinition();
       sql("\\i supabase/pending-migrations/" + linkedUsage,db);
+      const beforeChat = countsDefinition();
+      sql("\\i supabase/pending-migrations/" + chatDay,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + chatDay,db);
+        if (countsDefinition() !== beforeChat) throw Error("Chat day rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + linkedUsage,db);
         if (countsDefinition() !== beforeUsage) throw Error("Linked usage rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + deliveryScope,db);
@@ -1034,7 +1040,13 @@ END $$;
       const definition=()=>sql("SELECT pg_get_functiondef('public.assistant_queue_counts(jsonb)'::regprocedure)");
       const original=definition();
       sql(String.raw`\i supabase/pending-migrations/20270130000058_assistant_linked_usage.sql`);
+      const linked = definition();
+      sql(String.raw`\i supabase/pending-migrations/20270130000059_assistant_chat_day.sql`);
       await httpFixture({root,password,port,sql,topicSwitch:true});
+      sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000059_assistant_chat_day.sql`);
+      if(definition()!==linked || sql("SELECT bool_or(public.assistant_queue_counts(report) ? 'conversations') FROM public.assistant_owner_support_days WHERE report ? 'chatDay'").trim()!=="f")
+        throw Error("chat day rollback drift");
+      console.log("PASS restored previous queue projection while preserving chat evidence");
       sql(String.raw`\i supabase/pending-migrations/ROLLBACK_20270130000058_assistant_linked_usage.sql`);
       if(definition()!==original) throw Error("linked usage rollback drift");
       console.log("PASS restored queue function after linked usage rollback");

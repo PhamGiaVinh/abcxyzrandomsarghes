@@ -1518,6 +1518,37 @@ it.each(["settled","pending","missing","wrong-source","duplicate","bad-zero","le
   },
 );
 
+it.each(["together","separate","pending","opening-only","missing","wrong-count","foreign","cycle","legacy"])(
+  "groups Telegram costs by frozen chat evidence · %s",async mode=>{
+    const second=crypto.randomUUID();
+    const first={source:"882:1",request:crypto.randomUUID(),day,state:"used",micros:"9"};
+    const other={source:mode==="foreign"?"883:2":"882:2",request:crypto.randomUUID(),day:null,state:"no_hold",micros:"0"};
+    const roots:Record<string,string>={[id]:mode==="cycle"?second:id};
+    if(mode!=="missing") roots[second]=mode==="separate"?second:id;
+    const pending=mode==="pending";
+    rpc.mockResolvedValueOnce({data:{...data,
+      activity:{...data.activity,answers:[first.source,other.source,"882:3"]},
+      standaloneCases:{[id]:{source:first.source,outcome:"open"},[second]:{source:other.source,outcome:"open"}},
+      intakeUsage:{[id]:first,[second]:other},
+      chatDay:mode==="legacy"?undefined:{roots,turns:mode==="opening-only"?0:mode==="wrong-count"?2:1},
+      directTurns:mode==="opening-only"?undefined:{"882:3":{case:id,parent:first.source,request:crypto.randomUUID(),day,
+        state:pending?"pending":"used",micros:pending?null:"4"}},
+    }});
+    render(panel());
+    load();
+    await screen.findByText("Mỗi yêu cầu · 0,000005 USD");
+    const label="Chi phí theo hội thoại Telegram";
+    if(["missing","foreign","wrong-count","cycle","legacy"].includes(mode)){
+      expect(screen.queryByRole("region",{name:label})).toBeNull();
+      return;
+    }
+    const region=within(screen.getByRole("region",{name:label}));
+    const amount=pending?"Chờ đối soát":mode==="separate"?"0,000007 USD":mode==="opening-only"?"0,000009 USD":"0,000013 USD";
+    expect(region.getByText("Bình quân trên "+(mode==="separate"?2:1)+" hội thoại Telegram · "+amount)).toBeTruthy();
+    for(const ref of [id,second]) expect(region.getByText("Yêu cầu · "+ref)).toBeTruthy();
+  },
+);
+
 it.each(["settled","pending-verified","pending-open","free","none","two-verified"])(
   "prices linked turns by verified request, never by message · %s",async mode=>{
     const second=crypto.randomUUID();
