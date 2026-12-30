@@ -2150,6 +2150,27 @@
     "next": "Next"
   },
   "flightKpi": {"title":"Entries by flight","scope":"Paid, confirmed, excluding refunds","flight":"Selected flight","event":"All flights","buys":"Total buys","firstEntries":"First entries","reentries":"Re-entries","uniquePlayers":"Unique players","unknown":"Entry counts unverified"},
+  "opsReport": {
+    "report": "Club report",
+    "provisional": "Provisional",
+    "readOnly": "Read only",
+    "refresh": "Refresh finance and reconciliation",
+    "note": "Only recorded amounts are included. Final profit may change.",
+    "loading": "Loading financial summary…",
+    "sources": "Revenue sources",
+    "costs": "Recorded expenses",
+    "wages": "Net wages including paid part-time wages",
+    "included": "Of which, paid part-time wages",
+    "food": "F&B cost of goods",
+    "comp": "COMP cost of goods",
+    "staking": "Staking fees",
+    "payout": "Payout fees",
+    "liability": "Escrow and outstanding payouts are liabilities. Their amounts are unavailable in this report.",
+    "blocked": "Financial data unavailable",
+    "price": "Some paid entries lack a price at purchase. Check tournament receipts for this period before reviewing the report.",
+    "unavailable": "Could not verify the figures. Refresh the report.",
+    "staff": "Full-time period {{period}}. Unpaid part-time balances may include earlier shifts. These amounts are excluded from recorded costs."
+  },
   "financeDetails": {
     "payroll": "Payroll costs",
     "saved": "saved",

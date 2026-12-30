@@ -2150,6 +2150,27 @@
     "next": "Trang sau"
   },
   "flightKpi": {"title":"Lượt mua theo flight","scope":"Đã xác nhận, có thu tiền, loại khoản đã hoàn","flight":"Flight đang chọn","event":"Toàn sự kiện","buys":"Tổng buy","firstEntries":"Lần đầu","reentries":"Mua lại","uniquePlayers":"Người chơi","unknown":"Chưa xác minh được lượt mua"},
+  "opsReport": {
+    "report": "Báo cáo CLB",
+    "provisional": "Tạm tính",
+    "readOnly": "Chỉ xem",
+    "refresh": "Làm mới Tài chính & Đối soát",
+    "note": "Số còn lại sau chi phí chỉ tính các khoản đã ghi nhận. Lợi nhuận cuối kỳ có thể thay đổi.",
+    "loading": "Đang tải tổng hợp tài chính…",
+    "sources": "Nguồn thu",
+    "costs": "Chi phí đã ghi nhận",
+    "wages": "Lương net (gồm PT đã trả)",
+    "included": "Trong đó: PT đã trả",
+    "food": "Giá vốn F&B",
+    "comp": "Giá vốn COMP",
+    "staking": "Phí staking",
+    "payout": "Phí payout",
+    "liability": "Tiền giữ hộ và tiền thưởng phải trả là các khoản nợ. Báo cáo chưa có số liệu cho hai khoản này.",
+    "blocked": "Tài chính tạm khóa",
+    "price": "Có lượt mua đã thanh toán nhưng thiếu giá tại thời điểm mua. Hãy kiểm tra chứng từ của các giải trong kỳ trước khi xem lại báo cáo.",
+    "unavailable": "Chưa xác minh được số liệu từ máy chủ. Hãy thử làm mới báo cáo.",
+    "staff": "FT kỳ {{period}}. Số dư PT chưa trả có thể gồm ca từ kỳ trước. Các khoản này chưa cộng vào chi phí đã ghi nhận trong khoảng báo cáo."
+  },
   "financeDetails": {
     "payroll": "Chi phí lương",
     "saved": "đã lưu",
