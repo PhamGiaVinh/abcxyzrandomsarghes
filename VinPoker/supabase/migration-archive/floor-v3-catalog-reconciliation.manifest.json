@@ -10351,6 +10351,18 @@
       "domain": "booking-read-receipts"
     },
     {
+      "version": "20270129004843",
+      "filename": "20270129004843_chat_replies_v1.sql",
+      "sha256": "3574afd241bde3c50aefe5f50bf44ac84f7601492bef076e91973d7048f3f190",
+      "domain": "chat-replies"
+    },
+    {
+      "version": "20270129004844",
+      "filename": "20270129004844_chat_group_pin_v1.sql",
+      "sha256": "aee302f14e4d348cf7fc5437d2d733efb64f602a6f8f05981d2a8adf62fbed72",
+      "domain": "chat-group-pin"
+    },
+    {
       "version": "20270129004845",
       "filename": "20270129004845_dealer_dispatch_notices_v1.sql",
       "sha256": "12446e49c608111281691099d5111dd55d04985da6d20a0d5682365de442013d",
@@ -10367,6 +10379,12 @@
       "filename": "20270129004848_task_recipient_v2.sql",
       "sha256": "a850208fcbfcc28be2bfdaa45f715e33744789c6e0e7c98927796505fb1f5640",
       "domain": "task-recipient"
+    },
+    {
+      "version": "20270129004849",
+      "filename": "20270129004849_chat_reminders_v1.sql",
+      "sha256": "9fa0932f15e0f2124df0da142f23f4958fe3e7168c706e8b384bd3a78e4de2e5",
+      "domain": "chat-reminders"
     },
     {
       "version": "20270129004851",
