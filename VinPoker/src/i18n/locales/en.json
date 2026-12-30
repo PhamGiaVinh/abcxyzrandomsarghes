@@ -1,4 +1,11 @@
 {
+  "swingActivity": {
+    "timeline": "Table timeline",
+    "map": "Battle map",
+    "loading": "Loading activity…",
+    "failed": "Activity unavailable.",
+    "empty": "No activity yet."
+  },
   "chipRace": {
     "choose": "Select a tournament for color-up.",
     "journal": "The saved chip request could not be verified. Check its receipt before starting another.",
