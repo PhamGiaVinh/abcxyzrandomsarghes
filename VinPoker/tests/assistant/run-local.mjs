@@ -153,6 +153,8 @@ try {
       if (!reminderMode && !process.env.VINPOKER_OWNER_BUILD) throw Error("Loopback owner build required");
       const claimDefinition = () => sql("SELECT pg_get_functiondef('public.assistant_owner_claim(uuid,bigint)'::regprocedure)",db);
       const total = selected.length + next.length;
+      const provenance = next.pop();
+      if (provenance !== "20270130000040_assistant_digest_source.sql") throw Error("Unexpected digest source migration");
       const inbox = next.pop();
       if (inbox !== "20270130000039_assistant_approval_inbox.sql") throw Error("Unexpected approval inbox migration");
       const deadline = next.pop();
@@ -254,9 +256,13 @@ try {
       sql("\\i supabase/pending-migrations/" + agenda,db);
       sql("\\i supabase/pending-migrations/" + deadline,db);
       sql("\\i supabase/pending-migrations/" + inbox,db);
+      sql("\\i supabase/pending-migrations/" + provenance,db);
       const { checkToolCatalog } = await import("./tool-catalog.mjs");
       checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
+        sql("\\i supabase/pending-migrations/ROLLBACK_" + provenance,db);
+        if(sql("SELECT to_regprocedure('public.assistant_snapshot_digest_source()') IS NULL",db).trim()!=="t")
+          throw Error("CRM source rollback drift");
         sql("\\i supabase/pending-migrations/ROLLBACK_" + inbox,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + deadline,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + agenda,db);

@@ -416,6 +416,18 @@ async function run(browser, width, root, local, mode = "owner") {
       const report = responses[0].data;
       assert.equal(report.day, reportDay);
       assert.equal(report.revision, revision);
+      if(local.archivedOwner) {
+        assert.deepEqual(report.crmSource,{club,day:reportDay,revision,readAt:report.generatedAt});
+        const status=page.getByText("Digest V1 thiếu mốc thời gian đối chiếu",{exact:true});
+        await status.click();
+        const sources=status.locator("xpath=ancestor::details[1]");
+        await sources.getByText(club+"/"+reportDay+"/"+revision,{exact:true}).waitFor();
+        await sources.getByText(artifactReads[0].data.artifact_id,{exact:true}).waitFor();
+        assert.equal(await sources.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await sources.screenshot({path:join(out,"sources-"+width+".png")});
+        await status.click();
+        console.log("PASS CRM source identity and V1 comparison withheld",width);
+      }
       assert.deepEqual([
         report.opened,
         report.closed,

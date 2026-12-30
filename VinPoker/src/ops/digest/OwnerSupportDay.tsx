@@ -1,4 +1,6 @@
 import { validClubDay } from "./ownerDigestV2";
+import OwnerDigestSources, { matchesCrmSource } from "./OwnerDigestSources";
+import type { OwnerDailyDigestReport } from "./ownerDailyDigestReadAdapter";
 import { LanguageQuality, qualityMatchesSources, qualitySchema } from "./OwnerSupportDayQuality";
 import { Invitations, invitationSchema } from "./OwnerSupportDayInvitations";
 import ReplyDelivery from "./OwnerSupportDayReplyDelivery";
@@ -658,6 +660,7 @@ const schema = z.object({
   activity: activity.optional(),
   revision: z.number().int().positive(),
   correctionReason: z.enum(["late_event","reconciliation","source_fix"]).optional(),
+  crmSource: z.object({club:z.string().uuid(), day:z.string().date(), revision:z.number().int().positive(), readAt:stamp}).optional(),
   day: z.string(),
   timezone: z.string().min(1),
   start: stamp,
@@ -749,18 +752,19 @@ const schema = z.object({
   ) &&
   new Set([...r.sources.waiting, ...r.sources.assigned]).size === r.backlog
 );
+export type SupportDaySource = Pick<z.infer<typeof schema>, "day" | "timezone" | "revision" | "generatedAt" | "crmSource">;
 function duration(seconds: number) {
   if (seconds < 60) return seconds + " giây";
   const hours = Math.floor(seconds / 3600);
   return (hours ? hours + " giờ " : "") + Math.floor(seconds % 3600 / 60) +
     " phút";
 }
-type Props = { club: string; day: string | null; sourceRevision?: number; onAccessDenied?: () => void };
+type Props = { club: string; day: string | null; digest?: OwnerDailyDigestReport; sourceRevision?: number; onAccessDenied?: () => void };
 export default function OwnerSupportDay(props: Props) {
   return <OwnerPanel key={props.club} {...props} />;
 }
 
-function OwnerPanel({ club, day, sourceRevision, onAccessDenied }: Props) {
+function OwnerPanel({ club, day, digest, sourceRevision, onAccessDenied }: Props) {
   const [denied, setDenied] = useState(false);
   const onDenied = onAccessDenied ?? (() => setDenied(true));
   if (denied) return <section className="my-4 p-4">
@@ -771,7 +775,7 @@ function OwnerPanel({ club, day, sourceRevision, onAccessDenied }: Props) {
     <section className="my-4 space-y-3 rounded-2xl border border-emerald-300/20 bg-[#07100c] p-4 text-white">
       <h2 id="support-day" className="text-lg font-semibold">Chăm sóc khách hàng</h2>
       {day
-        ? <Snapshot onDenied={onDenied} sourceRevision={sourceRevision} key={club + ":" + day + ":" + sourceRevision} club={club} day={day} />
+        ? <Snapshot digest={digest} onDenied={onDenied} sourceRevision={sourceRevision} key={club + ":" + day + ":" + sourceRevision} club={club} day={day} />
         : <p>Chọn ngày báo cáo để xem phiếu hỗ trợ.</p>}
       {day && <Policy key={"policy:"+club} club={club} />}
       {day && <Costs onDenied={onDenied} key={"costs:"+club+":"+day} club={club} day={day} />}
@@ -805,7 +809,7 @@ function Backlog({ report }: { report: z.infer<typeof schema> }) {
   </details>;
 }
 
-function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: string; onDenied: () => void; sourceRevision?: number }) {
+function Snapshot({ club, day, digest, onDenied, sourceRevision }: { club: string; day: string; digest?: OwnerDailyDigestReport; onDenied: () => void; sourceRevision?: number }) {
   const [report, setReport] = useState<z.infer<typeof schema>>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -843,6 +847,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
       }
       const value = schema.parse(response.data);
       if (value.day !== day || !validFollowup(value) || (version && value.revision !== version) ||
+        !matchesCrmSource(club,value) ||
         !validClubDay(day, value.timezone, value.start, value.endExclusive, value.generatedAt) ||
         (correction && (!expected || value.revision !== expected + 1 || value.correctionReason !== correction))) throw Error();
       setHistorical(Boolean(version));
@@ -875,6 +880,7 @@ function Snapshot({ club, day, onDenied, sourceRevision }: { club: string; day: 
       {report && (
         <>
           <p className="text-sm">{report.timezone} · Bản {report.revision}{historical && " · Lịch sử"}</p>
+          <OwnerDigestSources club={club} report={report} digest={digest} />
           <DailyBotOrders key={report.revision} report={report} />
           <SnapshotCosts key={"costs-" + report.revision} value={report.modelCosts}
             closed={report.sources.closed.filter(id => !report.closedForRelink?.includes(id))}

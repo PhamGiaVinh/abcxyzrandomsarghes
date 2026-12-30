@@ -185,7 +185,9 @@ function ScopedDigest({ auth, onRefresh, onDenied }: DigestProps & { onDenied: (
         />
       )}
       {import.meta.env.VITE_ASSISTANT_OWNER === "true" && isClubOwner && user && !clubsLoading && !clubsError && selectedClub && dateValid && (
-        <OwnerSupportDay onAccessDenied={onDenied} sourceRevision={supportRevision} club={selectedClub.id} day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
+        <OwnerSupportDay onAccessDenied={onDenied} sourceRevision={supportRevision} club={selectedClub.id}
+          digest={stateScope === readScope && state.kind === "ready" ? state.report : undefined}
+          day={reportDate ?? (stateScope === readScope && state.kind === "ready" ? state.report.reportDate : null)} />
       )}
     </main>
   );

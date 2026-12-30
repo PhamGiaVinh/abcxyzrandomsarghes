@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import OwnerSupportDay from "./OwnerSupportDay";
+import { ownerDailyDigestV2Fixture } from "./ownerDailyDigestFixtures";
+import { parseOwnerDailyDigestArtifact } from "./ownerDailyDigestReadAdapter";
 const rpc = vi.hoisted(() => vi.fn());
 beforeEach(() => { rpc.mockClear(); });
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
@@ -50,6 +52,26 @@ const panel = (club = "a", date: string | null = day) => (
 );
 const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
+const digest = parseOwnerDailyDigestArtifact(ownerDailyDigestV2Fixture);
+const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
+it.each([{club:id},{revision:2},{day:"2026-12-02"},{readAt:data.start}])("refuses mismatched CRM source %o", async change => {
+  render(panel(digest.clubId));
+  rpc.mockResolvedValueOnce({data:{...data,crmSource:{...crmSource,...change}}});
+  load();
+  expect(await screen.findByText(/Chưa xác minh được số liệu/)).toBeTruthy();
+});
+it.each([
+  ["2026-12-02T00:00:00Z","FRESH","Cùng kỳ và thời điểm đọc"],
+  ["2026-12-02T00:00:00.000001Z","FRESH","Khác thời điểm dữ liệu"],
+  ["2026-12-02T00:00:00Z","PARTIAL","Digest V2 thiếu một phần dữ liệu"],
+] as const)("compares CRM to V2 at %s %s",async (asOf,freshnessState,label)=>{
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+    generatedAt:"2026-12-02T00:05:00Z",freshnessState,snapshot:{...digest.snapshot!,asOf}}} />);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  expect(await screen.findByText(label)).toBeTruthy();
+  expect(screen.getByText(digest.digestId)).toBeTruthy();
+});
 it.each([
   {start:"2026-12-01T05:59:59+07:00"},
   {endExclusive:"2026-12-03T06:00:00+07:00"},
