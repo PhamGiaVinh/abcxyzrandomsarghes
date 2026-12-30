@@ -353,6 +353,14 @@
     "exportHint": "Export a PNG poster and Excel workbook. The poster stays marked DRAFT until you confirm TD review.",
     "logHint": "Club owners record decisions and results for each event. No forecasting model runs here."
   },
+  "staffReceipt": {
+    "id": "Payment ID",
+    "cash": "Cash",
+    "bank": "Bank transfer",
+    "other": "Other",
+    "hours": "{{count}} h",
+    "minutes": "{{count}} min"
+  },
   "common": {
     "archiveUnavailable": "Unable to load the hand archive. Check your connection and retry.",
     "participationUnavailable": "Player count and average stack could not be verified.",

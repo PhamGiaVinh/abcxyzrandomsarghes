@@ -225,6 +225,14 @@
     "exportHint": "PNG ポスターと Excel を出力します。TD の確認が済んだことを承認するまで DRAFT 表示が残ります。",
     "logHint": "クラブオーナーが大会ごとの判断と結果を記録します。予測モデルは使いません。"
   },
+  "staffReceipt": {
+    "id": "支払ID",
+    "cash": "現金",
+    "bank": "銀行振込",
+    "other": "その他",
+    "hours": "{{count}}時間",
+    "minutes": "{{count}}分"
+  },
   "common": {
     "archiveUnavailable": "ハンド履歴を読み込めません。接続を確認して再試行してください。",
     "participationUnavailable": "プレイヤー数と平均スタックを確認できません。",

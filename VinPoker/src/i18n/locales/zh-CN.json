@@ -225,6 +225,14 @@
     "exportHint": "导出 PNG 海报和 Excel 文件。确认 TD 审核前，海报保留 DRAFT 标记。",
     "logHint": "俱乐部负责人逐场记录决策与结果。此处不运行预测模型。"
   },
+  "staffReceipt": {
+    "id": "付款编号",
+    "cash": "现金",
+    "bank": "银行转账",
+    "other": "其他",
+    "hours": "{{count}}小时",
+    "minutes": "{{count}}分钟"
+  },
   "common": {
     "archiveUnavailable": "无法加载牌局历史。请检查网络连接后重试。",
     "participationUnavailable": "无法核实玩家人数和平均筹码。",
