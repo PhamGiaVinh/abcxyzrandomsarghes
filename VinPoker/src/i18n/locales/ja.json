@@ -4501,6 +4501,28 @@
     "blindUnavailable": "ブラインド —", "ante": "アンティ", "received": "獲得", "main": "メインポット", "side": "サイドポット",
     "publicCards": "{{name}}の公開カード", "net": "純増減", "pending": "結果を確認中", "replay": "ハンドを再生"
   },
+  "seriesMetrics": {
+    "events": "大会数",
+    "fees": "大会手数料の見積もり",
+    "feesNote": "大会ごとの手数料単価×参加件数。実収額は財務報告で確認してください。",
+    "players": "大会別人数の合計",
+    "playersNote": "同じ人が複数の大会やフライトで数えられる場合があります。",
+    "entries": "エントリー数",
+    "reentries": "リエントリー数",
+    "rule": "各フライトの初回参加は新規です。同一フライト内の再参加だけを数えます。",
+    "share": "リエントリー率",
+    "coverage": "集計対象 {{n}}/{{total}} 大会",
+    "pair": "参加件数と再参加件数が揃った大会のみ集計します。",
+    "contribution": "大会あたりの平均貢献額",
+    "contributionNote": "{{n}} 大会の手数料から推定GTD補填額を控除。人件費・運営費控除前。飲食はクラブ別に集計。",
+    "observed": "実収額に基づくGTD補填額",
+    "observedNote": "レジ確認済み · {{n}} 大会",
+    "estimate": "推定GTD補填額",
+    "estimateNote": "{{n}} 大会の参加件数 × バイインに基づく",
+    "buyin": "バイイン総額",
+    "pool": "入力済み賞金総額",
+    "pass": "預り金のためクラブ収益から除外します。"
+  },
   "foodReport": {
     "scope": "閲覧可能なクラブの財務報告に計上された飲食分のみを含みます。",
     "disconnected": "飲食の財務データは未接続です",

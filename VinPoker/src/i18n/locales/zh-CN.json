@@ -4501,6 +4501,28 @@
     "blindUnavailable": "盲注 —", "ante": "前注", "received": "获得", "main": "主池", "side": "边池",
     "publicCards": "{{name}}公开的手牌", "net": "净变化", "pending": "结果核验中", "replay": "回放牌局"
   },
+  "seriesMetrics": {
+    "events": "赛事数",
+    "fees": "预计赛事费用",
+    "feesNote": "逐场按单次费用乘参赛人次估算。实收请查财务报表。",
+    "players": "各场人数合计",
+    "playersNote": "同一玩家可能计入多场赛事或多个分组。",
+    "entries": "参赛人次",
+    "reentries": "重新买入次数",
+    "rule": "新分组的首次买入算新参赛。仅同一分组内的再次买入算重入。",
+    "share": "重入占比",
+    "coverage": "数据覆盖 {{n}}/{{total}} 场",
+    "pair": "仅统计同时具备参赛和重入次数的赛事。",
+    "contribution": "每场平均贡献",
+    "contributionNote": "{{n}} 场费用扣除预计 GTD 补差，未扣人力和运营成本。餐饮按俱乐部单算。",
+    "observed": "按实收计算的 GTD 补差",
+    "observedNote": "收银确认 · {{n}} 场",
+    "estimate": "预计 GTD 补差",
+    "estimateNote": "按 {{n}} 场人次 × 买入额估算",
+    "buyin": "买入总额",
+    "pool": "已录入奖池",
+    "pass": "代管资金，不计入俱乐部收入。"
+  },
   "foodReport": {
     "scope": "仅包含当前可查看俱乐部已入账的餐饮金额。",
     "disconnected": "此处尚未接入餐饮财务数据",
