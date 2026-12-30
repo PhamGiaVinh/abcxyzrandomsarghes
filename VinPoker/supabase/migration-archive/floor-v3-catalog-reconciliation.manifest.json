@@ -10511,6 +10511,12 @@
       "filename": "20270129004863_payroll_action_enforcement_v1.sql",
       "sha256": "67e7ca78b5b8dd01a21ad9b714be438141f345fbc824235cd2ecfe85f4350133",
       "domain": "payroll-action-enforcement"
+    },
+    {
+      "version": "20270129004864",
+      "filename": "20270129004864_payroll_inner_authority_v1.sql",
+      "sha256": "1c004ea9fc1d6158636941824db28e261cf532a56580d2723114162bf68b2763",
+      "domain": "payroll-inner-authority"
     }
   ],
   "floorActiveAllowlist": [
