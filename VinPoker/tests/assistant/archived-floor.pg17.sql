@@ -531,6 +531,12 @@ BEGIN
                "rake_paid_vnd":{"value":24000},"service_fee_paid_vnd":{"value":10000}}')
          OR EXISTS(SELECT FROM public.assistant_owner_support_days WHERE club_id=cid AND digest_v2 IS NOT NULL)
          THEN RAISE EXCEPTION 'native fees or default gate %',r; END IF;
+       r:=public.assistant_digest_operating_projection(cid,now()-interval '1 hour',now()+interval '2 hours')->'sources';
+       IF jsonb_array_length(r->'guests') IS DISTINCT FROM 1 OR jsonb_array_length(r#>'{guests,0}') IS DISTINCT FROM 2
+         OR (SELECT count(*) FROM jsonb_array_elements(r#>'{guests,0}') x
+           WHERE x->>'tour'=tour::text AND x#>>'{fees,rake}'='12000' AND x#>>'{fees,service}'='5000'
+             AND jsonb_array_length(x#>'{fees,receipts}')>0 AND jsonb_array_length(x->'entries')=1)<>2
+         OR r::text LIKE '%player_id%' THEN RAISE EXCEPTION 'native reentry sources'; END IF;
        PERFORM set_config('fixture.v2_native','verified',true);
      END IF;
      PERFORM set_config('fixture.reentry','verified',true);

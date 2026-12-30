@@ -201,6 +201,10 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
     if (p === "/rest/v1/rpc/list_owner_daily_digest_clubs") {
       return send([{ club_id: club, club_name: "VinPoker TEST" }]);
     }
+    if (pgV2 && p === "/rest/v1/rpc/assistant_owner_operating_sources") {
+      const result=await local.read("assistant_owner_operating_sources",req.postDataJSON(),denied);
+      return send(result.data,result.status);
+    }
     if (pgV2 && p === "/rest/v1/rpc/assistant_owner_payroll_sources") {
       const result=await local.read("assistant_owner_payroll_sources",req.postDataJSON(),denied);
       return send(result.data,result.status);
@@ -385,6 +389,24 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
       assert.deepEqual(report.registrations.created,receipts.map(r=>r.order));
       assert.deepEqual(report.registrations.movements,receipts.map(r=>r.payment).sort());
       assert.equal(report.registrations.players.length,2);
+      if(pgV2){
+        const trigger=page.getByText("Xem đăng ký, chấm công và F&B",{exact:true});
+        const scope=trigger.locator("xpath=ancestor::details[1]");
+        await scope.locator("summary").first().click();
+        await trigger.click();
+        await scope.getByText("2 khách đăng ký · 1 khách đã đến · 1 lượt",{exact:true}).click();
+        await scope.getByText("Rake · 36.000 ₫ · Phí dịch vụ · 15.000 ₫",{exact:true}).waitFor();
+        for(const r of receipts){
+          await scope.getByText("Đăng ký · "+r.order,{exact:true}).waitFor();
+          await scope.getByText("Bút toán · "+r.payment,{exact:true}).waitFor();
+        }
+        await scope.getByText(/^Hồ sơ có chấm công · /).click();
+        assert.ok(await scope.getByText(/^Ca · /).count()>=2);
+        assert.equal(await scope.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+        await scope.screenshot({path:join(out,"operating-"+width+".png")});
+        await scope.locator("summary").first().click();
+        console.log("PASS all-channel sources, three Cashier receipts, reentry, attendance and shifts",width);
+      }
       const orders=page.getByRole("region",{name:"Đơn bot tạo trong ngày"});
       await orders.getByText("2 đơn",{exact:true}).waitFor();
       const summary=page.getByText("Giải "+initial.tour+" · 2 lượt qua bot",{exact:true});
@@ -576,6 +598,12 @@ async function run(browser, width, root, local, mode = "owner", scenario = "matc
         await sources.getByText(club+"/"+reportDay+"/"+revision,{exact:true}).waitFor();
         await sources.getByText(artifactReads[0].data.artifact_id,{exact:true}).waitFor();
         if(pgV2) {
+          await sources.getByText("Xem đăng ký, chấm công và F&B",{exact:true}).click();
+          await sources.getByText("0 khách đăng ký · 0 khách đã đến · 0 lượt",{exact:true}).click();
+          await sources.getByText("Rake · 0 ₫ · Phí dịch vụ · 0 ₫",{exact:true}).waitFor();
+          await sources.getByText("Chưa có nguồn F&B để đối chiếu.",{exact:true}).waitFor();
+          const ops=await local.read("assistant_owner_operating_sources",artifactReads[0].payload,true);
+          assert.equal(ops.status,403);
           await sources.getByText("Xem payout theo giải",{exact:true}).click();
           await sources.getByText("Payout còn lại · 400.000 ₫",{exact:true}).waitFor();
           await sources.getByText(/^Bản chia thưởng · /).waitFor();

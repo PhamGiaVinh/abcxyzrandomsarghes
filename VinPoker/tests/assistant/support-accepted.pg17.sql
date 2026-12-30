@@ -124,6 +124,11 @@ BEGIN
          WHEN 12 THEN jsonb_build_array(first_piece,middle_piece,last_piece,last_piece)
          ELSE jsonb_build_array(last_piece,first_piece,middle_piece) END)
        FROM generate_series(0,12) n;
+     snap:=public.assistant_digest_operating_projection(a,hi-interval '24 hours',hi)->'sources';
+     IF NOT EXISTS(SELECT FROM jsonb_array_elements(snap->'staff') x WHERE x->>'role'='dealer'
+       AND x->'shifts' @> jsonb_build_array(att,later) AND jsonb_array_length(x->'shifts')=2)
+       OR snap::text LIKE '%'||dealer::text||'%' OR snap::text LIKE '%TEST private%'
+     THEN RAISE EXCEPTION 'dealer shifts not grouped or unnecessary identity'; END IF;
    END;
  END;
  INSERT INTO public.assistant_replies(event_key,club_id,chat_id,locale,sources,needs_staff,state,message_id,queued_at,finished_at)

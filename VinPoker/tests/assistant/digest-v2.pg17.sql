@@ -29,6 +29,7 @@ BEGIN
    WHERE has_function_privilege(role_name,'public.assistant_digest_metrics_v2(uuid,timestamptz,timestamptz)','EXECUTE')
    OR has_function_privilege(role_name,'public.assistant_digest_payout_sources(uuid)','EXECUTE')
    OR has_function_privilege(role_name,'public.assistant_digest_payroll_sources(uuid)','EXECUTE')
+   OR has_function_privilege(role_name,'public.assistant_digest_operating_projection(uuid,timestamptz,timestamptz)','EXECUTE')
    OR has_table_privilege(role_name,'public.assistant_owner_support_days','SELECT'))
  THEN RAISE EXCEPTION 'unexpected raw V2 access'; END IF;
  SET LOCAL ROLE authenticated;
@@ -72,6 +73,7 @@ BEGIN
    THEN RAISE EXCEPTION 'payroll evidence revision drift'; END IF;
  END;
  PERFORM public.assistant_daily_schedule(a,false);
+ IF public.assistant_owner_operating_sources(a,d,1) IS NOT NULL THEN RAISE EXCEPTION 'disabled operations read'; END IF;
  IF public.assistant_owner_payroll_sources(a,d,1) IS NOT NULL THEN RAISE EXCEPTION 'disabled payroll read'; END IF;
  IF public.assistant_owner_payout_sources(a,d,1) IS NOT NULL THEN RAISE EXCEPTION 'disabled payout read'; END IF;
  IF public.assistant_owner_digest_v2(a,d) IS NOT NULL THEN RAISE EXCEPTION 'disabled V2 read'; END IF;
@@ -233,6 +235,13 @@ BEGIN
    OR NOT (revised#>'{content_payload,warning_codes}' ? 'PAYOUT_OUTSTANDING')
    OR public.assistant_owner_digest_v2(a,d,1) IS DISTINCT FROM original
  THEN RAISE EXCEPTION 'corrected food snapshot'; END IF;
+ sales:=public.assistant_owner_operating_sources(a,d,2);
+ IF sales->'artifact' IS DISTINCT FROM revised->'artifact_id'
+   OR jsonb_array_length(sales->'food') IS DISTINCT FROM 2
+   OR (sales->'food' @> '[{"paid":45000,"cancelled":0},{"paid":0,"cancelled":70000}]') IS NOT TRUE
+   OR public.assistant_owner_operating_sources(a,d,1)->'food' IS DISTINCT FROM 'null'::jsonb
+   OR public.assistant_owner_operating_sources(a,d,3) IS NOT NULL
+ THEN RAISE EXCEPTION 'operating evidence correction drift'; END IF;
  IF revised#>>'{content_payload,freshness_state}' IS DISTINCT FROM 'FRESH'
  THEN RAISE EXCEPTION 'complete digest marked partial'; END IF;
  PERFORM set_config('fixture.corrected_digest',revised::text,true);

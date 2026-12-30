@@ -54,6 +54,31 @@ const load = () =>
   fireEvent.click(screen.getByRole("button", { name: "Xem báo cáo CSKH" }));
 const digest = parseOwnerDailyDigestArtifact(ownerDailyDigestV2Fixture);
 const crmSource = {club:digest.clubId, day, revision:1, readAt:data.generatedAt};
+it.each(["ok","missing","repeat","entry","receipt","shift","food","wrong","denied"])("verifies operating receipts · %s",async mode=>{
+  const missing=mode==="missing";
+  render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
+    registrations:1,attendance:1,entries:2,staffCount:1,rakeAmount:missing?null:24000,fnbAmount:-25000,
+    snapshot:{...digest.snapshot!,revision:1,asOf:data.generatedAt,serviceFee:missing?null:10000}}} />);
+  rpc.mockResolvedValueOnce({data:{...data,crmSource}});
+  load();
+  const open=await screen.findByText("Xem đăng ký, chấm công và F&B");
+  const tour=crypto.randomUUID(),movement=crypto.randomUUID(),entry=crypto.randomUUID(),shift=crypto.randomUUID();
+  const row={id,tour,entries:[{id:entry,present:true}],fees:missing?null:{rake:12000,service:5000,receipts:[movement]}};
+  rpc.mockResolvedValueOnce(mode==="denied"?{status:403}:{data:{
+    artifact:mode==="wrong"?crypto.randomUUID():digest.digestId,
+    guests:[[row,{...row,id:mode==="repeat"?id:crypto.randomUUID(),entries:[{id:mode==="entry"?entry:crypto.randomUUID(),present:false}],
+      fees:missing?null:{rake:12000,service:5000,receipts:[mode==="receipt"?movement:crypto.randomUUID()]}}]],
+    staff:[{role:"dealer",shifts:mode==="shift"?[shift,shift]:[shift]}],
+    food:[{id:crypto.randomUUID(),paid:45000,cancelled:0},{id:crypto.randomUUID(),paid:0,cancelled:mode==="food"?60000:70000}],
+  }});
+  fireEvent.click(open);
+  if(mode==="ok"||missing){
+    await screen.findByText("1 khách đăng ký · 1 khách đã đến · 2 lượt");
+    expect(screen.getByText("F&B sau hủy · -25.000 ₫")).toBeTruthy();
+    expect(screen.getByText(missing?"Chưa xác minh đủ phí đăng ký.":"Bút toán · "+movement)).toBeTruthy();
+  } else if(mode==="denied") await waitFor(()=>expect(screen.queryByText("Xem đăng ký, chấm công và F&B")).toBeNull());
+  else await screen.findByText("Chưa đối chiếu được chứng từ vận hành của bản này.");
+});
 it.each(["ok","paid","missing","wrong","duplicate","noReceipt","paidDue","range","denied"])("checks payroll sources · %s",async mode=>{
   const total=mode==="paid"?0:450000;
   render(<OwnerSupportDay club={digest.clubId} day={day} digest={{...digest,reportDate:day,
