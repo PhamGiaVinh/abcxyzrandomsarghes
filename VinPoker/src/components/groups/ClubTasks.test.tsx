@@ -273,3 +273,67 @@ it('keeps legacy history and hides recipient metadata on worker boards',async()=
  expect(screen.queryByText(/Hidden/)).toBeNull();
  expect(screen.getAllByRole('listitem')).toHaveLength(2);
 });
+
+const lead = {...data.people[0], leads:['dealer']};
+const ownerBoard = {...data,owner:true,people:[lead]};
+async function openLeaders(department:string){
+  rpc.mockResolvedValue({data:ownerBoard});
+  render(<TaskWorkspace club={club}/>);
+  fireEvent.click(await screen.findByText('clubTasks.leaders'));
+  fireEvent.change(screen.getByLabelText('clubTasks.department'),{target:{value:department}});
+}
+const leadCalls=()=>rpc.mock.calls.filter(([name])=>name==='club_task_lead_v1');
+
+it('keeps an empty department available only to review and revoke an existing delegation',async()=>{
+  await openLeaders('dealer');
+  expect(screen.getByText('clubTasks.emptyDepartment')).toBeVisible();
+  expect(screen.queryByText('clubTasks.grant')).toBeNull();
+  fireEvent.click(screen.getByText('clubTasks.revoke'));
+  expect(leadCalls()).toHaveLength(0);
+  fireEvent.click(screen.getByText('clubTasks.cancelReview'));
+  expect(screen.queryByText('clubTasks.confirmRevoke')).toBeNull();
+  fireEvent.click(screen.getByText('clubTasks.revoke'));
+  const confirm=screen.getByText('clubTasks.confirmRevoke');
+  rpc.mockResolvedValueOnce({data:true});
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  await screen.findByText('clubTasks.saved');
+  expect(leadCalls()).toEqual([['club_task_lead_v1',{p_club:club,p_member:club,p_user:booking,p_dept:'dealer',p_enabled:false}]]);
+});
+
+it('discards a pending grant when switching departments or closing the settings',async()=>{
+  await openLeaders('service');
+  fireEvent.click(screen.getByText('clubTasks.grant'));
+  expect(screen.getByText('clubTasks.confirmGrant')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('clubTasks.department'),{target:{value:'dealer'}});
+  expect(screen.queryByText('clubTasks.confirmGrant')).toBeNull();
+  fireEvent.change(screen.getByLabelText('clubTasks.department'),{target:{value:'service'}});
+  fireEvent.click(screen.getByText('clubTasks.grant'));
+  fireEvent.click(screen.getByText('clubTasks.leaders'));
+  await waitFor(()=>expect(screen.queryByText('clubTasks.confirmGrant')).toBeNull());
+  expect(leadCalls()).toHaveLength(0);
+});
+
+it.each([{user:club},{dept:'floor'},{name:'An 2'},{leads:['service']}])('invalidates an unconfirmed delegation after a roster change %o',async change=>{
+  await openLeaders('service');
+  fireEvent.click(screen.getByText('clubTasks.grant'));
+  expect(screen.getByText('clubTasks.confirmGrant')).toBeVisible();
+  rpc.mockResolvedValueOnce({data:{...ownerBoard,people:[{...lead,...change}]}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByText('clubTasks.confirmGrant')).toBeNull();
+  expect(leadCalls()).toHaveLength(0);
+});
+
+it('grants only the department explicitly selected, even for a lead working in another department',async()=>{
+  rpc.mockResolvedValue({data:{...ownerBoard,people:[lead,{...lead,id:booking,user:club,dept:'floor',name:'Mai',leads:[]}]}});
+  render(<TaskWorkspace club={club}/>);
+  fireEvent.click(await screen.findByText('clubTasks.leaders'));
+  fireEvent.change(screen.getByLabelText('clubTasks.department'),{target:{value:'floor'}});
+  fireEvent.change(screen.getByLabelText('clubTasks.findMember'),{target:{value:'An'}});
+  fireEvent.click(screen.getByText('clubTasks.grant'));
+  expect(leadCalls()).toHaveLength(0);
+  rpc.mockResolvedValueOnce({data:true});
+  fireEvent.click(screen.getByText('clubTasks.confirmGrant'));
+  await screen.findByText('clubTasks.saved');
+  expect(leadCalls()).toEqual([['club_task_lead_v1',{p_club:club,p_member:club,p_user:booking,p_dept:'floor',p_enabled:true}]]);
+});
