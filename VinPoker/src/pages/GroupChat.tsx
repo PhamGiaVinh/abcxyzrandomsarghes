@@ -1,3 +1,4 @@
+import { ReportMessage } from "@/components/groups/ReportMessage";
 import { readGroupMembership, resumeGroup } from "@/lib/groupResume";
 import { messageOrder, olderFilter } from "@/lib/chatOrder";
 import { ThreadFind } from "@/components/groups/ThreadFind";
@@ -851,6 +852,7 @@ const GroupChatScope = () => {
                   )}
                   <span ref={m === incoming ? incomingTime : undefined} className="text-[11px] text-muted-foreground mt-0.5 px-1">{fmtTime(m.created_at)}</span>
                 </div>
+                <ReportMessage actor={user.id} sender={m.sender_id} space="group" thread={groupId} message={m.id}/>
               </div>
             );
           })
