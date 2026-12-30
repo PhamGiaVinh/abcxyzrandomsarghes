@@ -51,7 +51,13 @@ Deno.serve(async (req) => {
       th: "คุณมีการแจ้งเตือนใหม่ เปิดแอปเพื่อดูรายละเอียด",
     },
   };
-  if (payload.url) notification.url = payload.url;
+  // Internal routes can contain customer, club or payroll data even in the path.
+  // Keep deep links in the authenticated feed, including for old outbox retries.
+  if (payload.url) {
+    notification.url = payload.url === "/inbox" || payload.url === "/tournaments"
+      ? payload.url
+      : "/notifications";
+  }
 
   try {
     const response = await fetch("https://api.onesignal.com/notifications?c=push", {
