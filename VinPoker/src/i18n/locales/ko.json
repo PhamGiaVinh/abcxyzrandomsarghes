@@ -47,49 +47,155 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "duty": {
+      "table": "테이블 근무 시간",
+      "rest": "휴식 중",
+      "meal": "식사 시간",
+      "elapsed": "경과 시간",
+      "minutes": "{{count}}분"
+    },
+    "shiftRequest": {
+      "modeShift": "특정 근무",
+      "modeAvailable": "모든 근무 가능",
+      "modeLeave": "휴가 신청",
+      "modeUnavailable": "근무 불가",
+      "title": "근무 신청",
+      "subtitle": "관리자에게 희망 일정을 보냅니다. 같은 날짜에 대기 중인 신청은 대체됩니다.",
+      "dateLabel": "날짜",
+      "dateError": "오늘 또는 이후 날짜를 선택하세요.",
+      "shiftLabel": "근무 선택",
+      "readError": "근무 목록을 불러오지 못했습니다.",
+      "noTemplates": "등록된 근무가 없습니다. 관리자가 배정할 수 있습니다.",
+      "noteLabel": "메모(선택)",
+      "notePlaceholder": "오전 근무를 선호합니다.",
+      "unconfirmed": "확인되지 않았습니다. 다시 보내기 전에 신청을 확인하세요.",
+      "submit": "신청하기"
+    },
+    "arrival": {
+      "loading": "테이블 배정 불러오는 중…",
+      "loadFailed": "배정을 불러오지 못했습니다.",
+      "upcoming": "다음 배정",
+      "current": "현재 배정",
+      "dispatched": "배정 시각",
+      "confirmed": "도착 확인 완료",
+      "hint": "테이블에 도착하면 누르세요. 교대는 예정대로 진행됩니다.",
+      "sending": "확인 중…",
+      "ready": "테이블 도착 완료",
+      "failed": "확인하지 못했습니다. 배정을 확인하고 다시 시도하세요."
+    },
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
     "nav": {
+      "home": "홈",
+      "day": "일간",
+      "week": "주간",
+      "careers": "채용",
+      "account": "계정",
       "schedule": "근무 일정",
-      "salary": "급여", "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
+      "salary": "급여"
+    },
     "home": {
-      "todayShift": "TODAY'S SHIFT",
-      "greeting": "Hi {{name}}",
-      "greetingSub": "Have a productive shift today.",
-      "statToday": "Today",
-      "statWeekHours": "Week hours",
-      "statNight": "Night shifts",
-      "statNotif": "Alerts",
-      "noShiftToday": "No shift today",
-      "noShiftHint": "Check your weekly schedule for upcoming shifts.",
-      "actionDay": "Day",
-      "actionWeek": "Week",
-      "upcoming": "Upcoming shifts"
+      "todayShift": "오늘 근무",
+      "greeting": "{{name}}님, 안녕하세요",
+      "greetingSub": "오늘도 좋은 하루 보내세요.",
+      "statToday": "오늘 근무",
+      "statWeekHours": "이번 주 예정 시간",
+      "statNight": "야간 근무",
+      "statNotif": "알림",
+      "noShiftToday": "오늘은 근무가 없습니다",
+      "noShiftHint": "주간 일정에서 다음 근무를 확인하세요.",
+      "actionDay": "일간 일정",
+      "actionWeek": "주간 일정",
+      "upcoming": "예정된 근무",
+      "actionShift": "근무 신청",
+      "clockIn": "출근 시각",
+      "clockOut": "퇴근 시각",
+      "plannedPool": "{{time}} 로테이션 참여 예정"
     },
     "shift": {
-      "overnight": "Overnight",
-      "status": { "draft": "Draft", "published": "Unconfirmed", "confirmed": "Confirmed", "checked_in": "Working", "closed": "Ended", "cancelled": "Cancelled", "no_show": "No-show" }
+      "overnight": "익일 종료",
+      "status": {
+        "draft": "초안",
+        "published": "미확인",
+        "confirmed": "확인 완료",
+        "checked_in": "근무 중",
+        "closed": "종료",
+        "cancelled": "취소",
+        "no_show": "결근"
+      }
     },
     "checkin": {
-      "opensAt": "Check-in opens at {{time}}",
-      "late": "Late check-in",
-      "step0": "Not checked in",
-      "step1": "Checked in",
-      "step2": "Working",
-      "step3": "Shift ended",
-      "earliest": "Check-in opens",
-      "latest": "Latest",
-      "table": "Table"
+      "opensAt": "{{time}}부터 출근 가능",
+      "late": "지각 출근",
+      "inShiftDcCheckout": "근무 중 · 퇴근 처리는 딜러 관리자가 담당합니다",
+      "step0": "출근 전",
+      "step1": "출근 완료",
+      "step2": "근무 중",
+      "step3": "근무 종료",
+      "earliest": "출근 시작",
+      "latest": "마감",
+      "table": "테이블"
     },
-    "action": { "confirm": "Confirm shift", "checkIn": "Check in now", "checkOut": "Check out", "requestLeave": "Request leave" },
-    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "근무 일정을 불러오지 못했습니다.", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
-    "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
-    "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
-    "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
-    "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
-    "toast": { "previewOnly": "Preview only — actions enable on rollout" },
+    "action": {
+      "confirm": "근무 확인",
+      "checkIn": "출근 기록",
+      "checkOut": "퇴근 기록",
+      "requestLeave": "휴가 신청"
+    },
+    "day": {
+      "title": "Daily schedule",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "checkinStatus": "Check-in status",
+      "readError": "근무 일정을 불러오지 못했습니다.",
+      "noShifts": "No shift on this day"
+    },
+    "week": {
+      "title": "주간 일정",
+      "totalHours": "예정 시간",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "근무 없음",
+      "leave": "휴가",
+      "onCall": "대기",
+      "today": "오늘",
+      "hint": "날짜를 선택해 근무 또는 휴가를 신청하세요.",
+      "days": "근무 일수",
+      "prevWeek": "이전 주",
+      "nextWeek": "다음 주",
+      "prevDay": "이전 날",
+      "nextDay": "다음 날"
+    },
+    "careers": {
+      "title": "Careers & Training",
+      "heroSmall": "Grow your career with",
+      "heroSub": "Open dealer market · Local & international",
+      "intl": "Intl",
+      "contactHr": "Contact HR"
+    },
+    "account": {
+      "title": "Account",
+      "tier": "Dealer tier",
+      "club": "Club",
+      "region": "Region",
+      "role": "Dealer",
+      "verified": "Verified",
+      "language": "Language",
+      "signOut": "Sign out"
+    },
+    "notLinked": {
+      "title": "Account not linked to a dealer",
+      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
+      "cta": "View careers"
+    },
+    "comingSoon": {
+      "title": "Dealer App coming soon",
+      "body": "The dealer portal will launch soon. Please check back later."
+    },
+    "toast": {
+      "previewOnly": "Preview only — actions enable on rollout"
+    },
     "exitToMain": "메인 앱"
   },
   "account": {

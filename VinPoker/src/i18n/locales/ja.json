@@ -47,49 +47,155 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "duty": {
+      "table": "テーブル担当時間",
+      "rest": "休憩中",
+      "meal": "食事休憩",
+      "elapsed": "経過時間",
+      "minutes": "{{count}}分"
+    },
+    "shiftRequest": {
+      "modeShift": "希望シフト",
+      "modeAvailable": "全シフト可",
+      "modeLeave": "休暇申請",
+      "modeUnavailable": "勤務不可",
+      "title": "シフト申請",
+      "subtitle": "希望を管理者に送信します。同日の保留中の申請は置き換えられます。",
+      "dateLabel": "日付",
+      "dateError": "今日以降を選択してください。",
+      "shiftLabel": "シフトを選択",
+      "readError": "シフトを読み込めませんでした。",
+      "noTemplates": "シフトの登録がありません。管理者が調整できます。",
+      "noteLabel": "備考（任意）",
+      "notePlaceholder": "早番を希望します。",
+      "unconfirmed": "確認できませんでした。再送前に申請を確認してください。",
+      "submit": "申請する"
+    },
+    "arrival": {
+      "loading": "テーブルの割り当てを読み込み中…",
+      "loadFailed": "割り当てを読み込めませんでした。",
+      "upcoming": "次の担当",
+      "current": "現在の担当",
+      "dispatched": "割り当て時刻",
+      "confirmed": "到着確認済み",
+      "hint": "テーブルに着いたら押してください。交代は予定通りです。",
+      "sending": "確認中…",
+      "ready": "到着しました",
+      "failed": "確認できませんでした。割り当てを確認して再試行してください。"
+    },
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
     "nav": {
+      "home": "ホーム",
+      "day": "日別",
+      "week": "週別",
+      "careers": "採用",
+      "account": "アカウント",
       "schedule": "シフト",
-      "salary": "給与", "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
+      "salary": "給与"
+    },
     "home": {
-      "todayShift": "TODAY'S SHIFT",
-      "greeting": "Hi {{name}}",
-      "greetingSub": "Have a productive shift today.",
-      "statToday": "Today",
-      "statWeekHours": "Week hours",
-      "statNight": "Night shifts",
-      "statNotif": "Alerts",
-      "noShiftToday": "No shift today",
-      "noShiftHint": "Check your weekly schedule for upcoming shifts.",
-      "actionDay": "Day",
-      "actionWeek": "Week",
-      "upcoming": "Upcoming shifts"
+      "todayShift": "本日のシフト",
+      "greeting": "{{name}}さん、こんにちは",
+      "greetingSub": "今日もよろしくお願いします。",
+      "statToday": "本日のシフト",
+      "statWeekHours": "今週の予定時間",
+      "statNight": "夜勤",
+      "statNotif": "お知らせ",
+      "noShiftToday": "本日のシフトはありません",
+      "noShiftHint": "今後のシフトは週間予定で確認できます。",
+      "actionDay": "日別",
+      "actionWeek": "週間",
+      "upcoming": "今後のシフト",
+      "actionShift": "シフト申請",
+      "clockIn": "出勤時刻",
+      "clockOut": "退勤時刻",
+      "plannedPool": "ローテーション参加予定 {{time}}"
     },
     "shift": {
-      "overnight": "Overnight",
-      "status": { "draft": "Draft", "published": "Unconfirmed", "confirmed": "Confirmed", "checked_in": "Working", "closed": "Ended", "cancelled": "Cancelled", "no_show": "No-show" }
+      "overnight": "翌日まで",
+      "status": {
+        "draft": "下書き",
+        "published": "未確認",
+        "confirmed": "確認済み",
+        "checked_in": "勤務中",
+        "closed": "終了",
+        "cancelled": "キャンセル",
+        "no_show": "欠勤"
+      }
     },
     "checkin": {
-      "opensAt": "Check-in opens at {{time}}",
-      "late": "Late check-in",
-      "step0": "Not checked in",
-      "step1": "Checked in",
-      "step2": "Working",
-      "step3": "Shift ended",
-      "earliest": "Check-in opens",
-      "latest": "Latest",
-      "table": "Table"
+      "opensAt": "出勤受付は{{time}}から",
+      "late": "遅刻の打刻",
+      "inShiftDcCheckout": "勤務中 · 退勤処理はディーラー管理者が行います",
+      "step0": "出勤前",
+      "step1": "出勤済み",
+      "step2": "勤務中",
+      "step3": "勤務終了",
+      "earliest": "受付開始",
+      "latest": "期限",
+      "table": "テーブル"
     },
-    "action": { "confirm": "Confirm shift", "checkIn": "Check in now", "checkOut": "Check out", "requestLeave": "Request leave" },
-    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "勤務予定を読み込めませんでした。", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
-    "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
-    "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
-    "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
-    "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
-    "toast": { "previewOnly": "Preview only — actions enable on rollout" },
+    "action": {
+      "confirm": "シフトを確認",
+      "checkIn": "出勤を記録",
+      "checkOut": "退勤を記録",
+      "requestLeave": "休暇申請"
+    },
+    "day": {
+      "title": "Daily schedule",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "checkinStatus": "Check-in status",
+      "readError": "勤務予定を読み込めませんでした。",
+      "noShifts": "No shift on this day"
+    },
+    "week": {
+      "title": "週間シフト",
+      "totalHours": "予定時間",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "シフトなし",
+      "leave": "休暇",
+      "onCall": "待機",
+      "today": "今日",
+      "hint": "日付を選んでシフトや休暇を申請できます。",
+      "days": "勤務日数",
+      "prevWeek": "前週",
+      "nextWeek": "翌週",
+      "prevDay": "前日",
+      "nextDay": "翌日"
+    },
+    "careers": {
+      "title": "Careers & Training",
+      "heroSmall": "Grow your career with",
+      "heroSub": "Open dealer market · Local & international",
+      "intl": "Intl",
+      "contactHr": "Contact HR"
+    },
+    "account": {
+      "title": "Account",
+      "tier": "Dealer tier",
+      "club": "Club",
+      "region": "Region",
+      "role": "Dealer",
+      "verified": "Verified",
+      "language": "Language",
+      "signOut": "Sign out"
+    },
+    "notLinked": {
+      "title": "Account not linked to a dealer",
+      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
+      "cta": "View careers"
+    },
+    "comingSoon": {
+      "title": "Dealer App coming soon",
+      "body": "The dealer portal will launch soon. Please check back later."
+    },
+    "toast": {
+      "previewOnly": "Preview only — actions enable on rollout"
+    },
     "exitToMain": "メインアプリ"
   },
   "nav": {

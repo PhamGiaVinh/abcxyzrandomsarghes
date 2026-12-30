@@ -47,49 +47,155 @@
     "selectClub": "Chọn câu lạc bộ"
   },
   "dealer": {
+    "duty": {
+      "table": "เวลาที่โต๊ะ",
+      "rest": "กำลังพัก",
+      "meal": "พักรับประทานอาหาร",
+      "elapsed": "เวลาที่ผ่านไป",
+      "minutes": "{{count}} นาที"
+    },
+    "shiftRequest": {
+      "modeShift": "เลือกกะ",
+      "modeAvailable": "ว่างทุกกะ",
+      "modeLeave": "ขอลา",
+      "modeUnavailable": "ไม่ว่าง",
+      "title": "ขอลงตารางงาน",
+      "subtitle": "ส่งคำขอให้ผู้จัดการ คำขอใหม่จะแทนคำขอที่รอดำเนินการในวันเดียวกัน",
+      "dateLabel": "วันที่",
+      "dateError": "เลือกวันนี้หรือวันถัดไป",
+      "shiftLabel": "เลือกกะ",
+      "readError": "โหลดกะไม่ได้",
+      "noTemplates": "ยังไม่มีกะ ผู้จัดการสามารถจัดกะให้คุณได้",
+      "noteLabel": "หมายเหตุ (ไม่บังคับ)",
+      "notePlaceholder": "อยากทำกะเช้า",
+      "unconfirmed": "ยังไม่ยืนยัน โปรดตรวจคำขอก่อนส่งอีกครั้ง",
+      "submit": "ส่งคำขอ"
+    },
+    "arrival": {
+      "loading": "กำลังโหลดการจัดโต๊ะ…",
+      "loadFailed": "โหลดการจัดโต๊ะไม่ได้",
+      "upcoming": "งานถัดไป",
+      "current": "งานปัจจุบัน",
+      "dispatched": "เวลาจัดโต๊ะ",
+      "confirmed": "ยืนยันถึงโต๊ะแล้ว",
+      "hint": "กดเมื่อถึงโต๊ะ การส่งมอบยังเป็นไปตามตารางหมุนเวียน",
+      "sending": "กำลังยืนยัน…",
+      "ready": "พร้อมแล้ว ถึงโต๊ะแล้ว",
+      "failed": "ยืนยันไม่ได้ ตรวจสอบงานแล้วลองอีกครั้ง"
+    },
     "appTagline": "Dealer · Staff portal",
     "appEntry": "Dealer App",
     "back": "Back to home",
     "nav": {
+      "home": "หน้าแรก",
+      "day": "รายวัน",
+      "week": "รายสัปดาห์",
+      "careers": "สมัครงาน",
+      "account": "บัญชี",
       "schedule": "ตารางงาน",
-      "salary": "เงินเดือน", "home": "Home", "day": "Day", "week": "Week", "careers": "Careers", "account": "Account" },
+      "salary": "เงินเดือน"
+    },
     "home": {
-      "todayShift": "TODAY'S SHIFT",
-      "greeting": "Hi {{name}}",
-      "greetingSub": "Have a productive shift today.",
-      "statToday": "Today",
-      "statWeekHours": "Week hours",
-      "statNight": "Night shifts",
-      "statNotif": "Alerts",
-      "noShiftToday": "No shift today",
-      "noShiftHint": "Check your weekly schedule for upcoming shifts.",
-      "actionDay": "Day",
-      "actionWeek": "Week",
-      "upcoming": "Upcoming shifts"
+      "todayShift": "กะวันนี้",
+      "greeting": "สวัสดี {{name}}",
+      "greetingSub": "ขอให้วันนี้ทำงานราบรื่น",
+      "statToday": "กะวันนี้",
+      "statWeekHours": "ชั่วโมงตามตารางสัปดาห์นี้",
+      "statNight": "กะกลางคืน",
+      "statNotif": "การแจ้งเตือน",
+      "noShiftToday": "วันนี้ไม่มีกะ",
+      "noShiftHint": "ดูตารางรายสัปดาห์เพื่อตรวจสอบกะถัดไป",
+      "actionDay": "รายวัน",
+      "actionWeek": "รายสัปดาห์",
+      "upcoming": "กะถัดไป",
+      "actionShift": "ขอลงกะ",
+      "clockIn": "เวลาเข้างาน",
+      "clockOut": "เวลาออกงาน",
+      "plannedPool": "กำหนดเข้ารอบหมุนเวียนเวลา {{time}}"
     },
     "shift": {
-      "overnight": "Overnight",
-      "status": { "draft": "Draft", "published": "Unconfirmed", "confirmed": "Confirmed", "checked_in": "Working", "closed": "Ended", "cancelled": "Cancelled", "no_show": "No-show" }
+      "overnight": "ข้ามคืน",
+      "status": {
+        "draft": "ฉบับร่าง",
+        "published": "รอยืนยัน",
+        "confirmed": "ยืนยันแล้ว",
+        "checked_in": "กำลังทำงาน",
+        "closed": "สิ้นสุดแล้ว",
+        "cancelled": "ยกเลิก",
+        "no_show": "ขาดงาน"
+      }
     },
     "checkin": {
-      "opensAt": "Check-in opens at {{time}}",
-      "late": "Late check-in",
-      "step0": "Not checked in",
-      "step1": "Checked in",
-      "step2": "Working",
-      "step3": "Shift ended",
-      "earliest": "Check-in opens",
-      "latest": "Latest",
-      "table": "Table"
+      "opensAt": "เริ่มลงเวลาได้ตอน {{time}}",
+      "late": "ลงเวลาสาย",
+      "inShiftDcCheckout": "กำลังทำงาน · ผู้ควบคุมดีลเลอร์จะลงเวลาออกให้",
+      "step0": "ยังไม่เข้างาน",
+      "step1": "เข้างานแล้ว",
+      "step2": "กำลังทำงาน",
+      "step3": "จบกะ",
+      "earliest": "เริ่มลงเวลา",
+      "latest": "เวลาสุดท้าย",
+      "table": "โต๊ะ"
     },
-    "action": { "confirm": "Confirm shift", "checkIn": "Check in now", "checkOut": "Check out", "requestLeave": "Request leave" },
-    "day": { "title": "Daily schedule", "today": "Today", "tomorrow": "Tomorrow", "checkinStatus": "Check-in status", "readError": "โหลดตารางงานไม่สำเร็จ", "noShifts": "No shift on this day" },
-    "week": { "title": "Weekly schedule", "totalHours": "Total hours this week", "remaining": "{{h}}h left to reach target", "daysShort": "days", "off": "Off", "leave": "Leave", "onCall": "On-call", "today": "Today", "hint": "You can request a swap or leave from the Day tab." },
-    "careers": { "title": "Careers & Training", "heroSmall": "Grow your career with", "heroSub": "Open dealer market · Local & international", "intl": "Intl", "contactHr": "Contact HR" },
-    "account": { "title": "Account", "tier": "Dealer tier", "club": "Club", "region": "Region", "role": "Dealer", "verified": "Verified", "language": "Language", "signOut": "Sign out" },
-    "notLinked": { "title": "Account not linked to a dealer", "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.", "cta": "View careers" },
-    "comingSoon": { "title": "Dealer App coming soon", "body": "The dealer portal will launch soon. Please check back later." },
-    "toast": { "previewOnly": "Preview only — actions enable on rollout" },
+    "action": {
+      "confirm": "ยืนยันกะ",
+      "checkIn": "ลงเวลาเข้างาน",
+      "checkOut": "ลงเวลาออกงาน",
+      "requestLeave": "ขอลา"
+    },
+    "day": {
+      "title": "Daily schedule",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "checkinStatus": "Check-in status",
+      "readError": "โหลดตารางงานไม่สำเร็จ",
+      "noShifts": "No shift on this day"
+    },
+    "week": {
+      "title": "ตารางรายสัปดาห์",
+      "totalHours": "ชั่วโมงตามตาราง",
+      "remaining": "{{h}}h left to reach target",
+      "daysShort": "days",
+      "off": "ไม่มีกะ",
+      "leave": "ลา",
+      "onCall": "รอเรียก",
+      "today": "วันนี้",
+      "hint": "เลือกวันที่เพื่อขอลงกะหรือลา",
+      "days": "วันทำงาน",
+      "prevWeek": "สัปดาห์ก่อน",
+      "nextWeek": "สัปดาห์ถัดไป",
+      "prevDay": "วันก่อน",
+      "nextDay": "วันถัดไป"
+    },
+    "careers": {
+      "title": "Careers & Training",
+      "heroSmall": "Grow your career with",
+      "heroSub": "Open dealer market · Local & international",
+      "intl": "Intl",
+      "contactHr": "Contact HR"
+    },
+    "account": {
+      "title": "Account",
+      "tier": "Dealer tier",
+      "club": "Club",
+      "region": "Region",
+      "role": "Dealer",
+      "verified": "Verified",
+      "language": "Language",
+      "signOut": "Sign out"
+    },
+    "notLinked": {
+      "title": "Account not linked to a dealer",
+      "body": "Your account isn't linked to a dealer profile yet. You can still browse openings and apply.",
+      "cta": "View careers"
+    },
+    "comingSoon": {
+      "title": "Dealer App coming soon",
+      "body": "The dealer portal will launch soon. Please check back later."
+    },
+    "toast": {
+      "previewOnly": "Preview only — actions enable on rollout"
+    },
     "exitToMain": "แอปหลัก"
   },
   "nav": {

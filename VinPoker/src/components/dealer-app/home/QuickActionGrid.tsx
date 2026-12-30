@@ -26,7 +26,7 @@ export function QuickActionGrid() {
           <button
             key={i}
             onClick={a.onClick}
-            className="h-[58px] rounded-xl bg-card border border-border flex flex-col items-center justify-center gap-1 hover:border-primary/40 transition-colors"
+            className="min-h-[58px] py-1 px-1 [overflow-wrap:anywhere] rounded-xl bg-card border border-border flex flex-col items-center justify-center gap-1 hover:border-primary/40 transition-colors"
           >
             <a.Icon className={cn("w-5 h-5", !a.gold && "text-primary")} style={a.gold ? { color: DEALER_GOLD } : undefined} />
             <span className="text-[10px] text-muted-foreground">{a.label}</span>
