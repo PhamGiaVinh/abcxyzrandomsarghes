@@ -1,4 +1,11 @@
 {
+  "swingActivity": {
+    "timeline": "Timeline theo bàn",
+    "map": "Bản đồ chiến trường",
+    "loading": "Đang tải hoạt động…",
+    "failed": "Chưa tải được hoạt động.",
+    "empty": "Chưa có hoạt động."
+  },
   "chipRace": {
     "choose": "Chọn một giải để color-up.",
     "journal": "Không xác minh được yêu cầu chip đã lưu. Hãy đối chiếu trước khi tạo yêu cầu mới.",

@@ -1,4 +1,11 @@
 {
+  "swingActivity": {
+    "timeline": "牌桌时间线",
+    "map": "牌桌分布图",
+    "loading": "正在加载动态…",
+    "failed": "无法加载动态。",
+    "empty": "暂无动态。"
+  },
   "chipRace": {
     "choose": "请选择赛事进行换筹。",
     "journal": "无法核实已保存的请求。请先核对，再创建新请求。",
