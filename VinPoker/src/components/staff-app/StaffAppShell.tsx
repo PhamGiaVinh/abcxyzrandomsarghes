@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useSearchParams } from "react-router-dom";
 import { IdCard } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -12,8 +13,9 @@ import { StaffComingSoon } from "./StaffComingSoon";
 import { Button } from "@/components/ui/button";
 
 export default function StaffAppShell() {
+  const { t } = useTranslation();
   const { user, isAdmin, isClubOwner, loading: authLoading } = useAuth();
-  const { loading, source, error, refetch, isFetching } = useStaffLink();
+  const { loading, source, error, refetch, isFetching, memberships } = useStaffLink();
   const [searchParams] = useSearchParams();
   const mockPreview = !FEATURES.staffApp && searchParams.get("preview") === "mock";
   const allowPreview = isAdmin || isClubOwner || mockPreview;
@@ -22,9 +24,9 @@ export default function StaffAppShell() {
   if (source === "live" && !user) return <Navigate to="/auth" replace />;
   if (!FEATURES.staffApp && !allowPreview) return <StaffComingSoon />;
   if(error)return <div role="alert" className="mx-auto max-w-md space-y-3 p-4">
-    <h1 className="font-bold">Không tải được hồ sơ nhân viên</h1>
-    <p className="text-sm text-muted-foreground">{error}</p>
-    <Button disabled={isFetching} onClick={()=>{void refetch();}}>Tải lại hồ sơ</Button>
+    <h1 className="font-bold">{t("staffTime.profileError")}</h1>
+    <p className="text-sm text-muted-foreground">{t("staffTime.profileHint")}</p>
+    <Button disabled={isFetching} onClick={()=>{void refetch();}}>{t("staffTime.profileRetry")}</Button>
   </div>;
 
   return (
@@ -35,9 +37,9 @@ export default function StaffAppShell() {
             <span className="grid place-items-center w-9 h-9 rounded-xl bg-card border border-primary/30 text-primary shrink-0">
               <IdCard className="w-5 h-5" />
             </span>
-            <div className="leading-tight min-w-0">
+            <div className={(memberships?.length > 1 ? "hidden min-[460px]:block " : "") + "leading-tight min-w-0"}>
               <div className="text-sm font-display font-black tracking-[0.14em] text-primary">VBACKER</div>
-              <div className="text-[11px] text-muted-foreground -mt-0.5 truncate">Nhân viên · Cổng chấm công</div>
+              <div className="text-[11px] text-muted-foreground -mt-0.5 truncate">{t("staffTime.portal")}</div>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -48,10 +50,10 @@ export default function StaffAppShell() {
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-md px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fade-in">
-        <BackButton to="/" label="Về app chính" className="mb-2" />
+        <BackButton to="/" label={t("staffTime.back")} className="mb-2" />
         {!FEATURES.staffApp && allowPreview && (
           <div className="mb-3 rounded-xl border border-primary/35 bg-primary/10 px-3 py-2 text-[12px] text-primary">
-            Preview nội bộ: flag staffApp đang OFF, dữ liệu chấm công là mock và không ghi Supabase.
+            {t("staffTime.preview")}
           </div>
         )}
         <Outlet />

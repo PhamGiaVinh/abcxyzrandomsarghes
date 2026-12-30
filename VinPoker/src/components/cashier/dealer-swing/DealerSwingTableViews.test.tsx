@@ -15,10 +15,10 @@ describe("DealerSwingTableViews", () => {
     expect(screen.getByText("canonical battle map")).toBeInTheDocument();
     expect(screen.queryByText("table allocation board")).not.toBeInTheDocument();
 
-    const allocationTab = screen.getByRole("tab", { name: "Bảng theo bàn" });
+    const allocationTab = screen.getByRole("tab", { name: "Timeline theo bàn" });
     fireEvent.mouseDown(allocationTab, { button: 0 });
 
-    expect(screen.getByRole("tab", { name: "Bảng theo bàn" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Timeline theo bàn" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("table allocation board")).toBeInTheDocument();
     expect(screen.queryByText("canonical battle map")).not.toBeInTheDocument();
   });
@@ -45,6 +45,6 @@ describe("DealerSwingTableViews", () => {
 
     expect(screen.getByRole("tablist")).toHaveClass("min-h-11", "sm:min-h-10");
     expect(screen.getByRole("tab", { name: "Bản đồ chiến trường" })).toHaveClass("min-h-11", "sm:min-h-10");
-    expect(screen.getByRole("tab", { name: "Bảng theo bàn" })).toHaveClass("min-h-11", "sm:min-h-10");
+    expect(screen.getByRole("tab", { name: "Timeline theo bàn" })).toHaveClass("min-h-11", "sm:min-h-10");
   });
 });

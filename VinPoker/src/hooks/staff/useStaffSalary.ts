@@ -70,7 +70,9 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     queryKey: [...staffKeys.salary(profile?.staffId ?? undefined),source,user?.id,profile?.clubId,sessionReadEpoch(session)],
     enabled: !!profile && !authLoading && canRead,
     retry: false,
-    staleTime: 20_000,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnReconnect: "always",
     queryFn: async (): Promise<StaffSalaryView | null> => {
       if (!profile) return null;
       if (!canRead) throw new Error('staff_salary_scope_unverified');
@@ -81,5 +83,5 @@ export function useStaffSalary(profile: StaffProfileView | null) {
     },
   });
 
-  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: canRead && !authLoading && !q.isError ? q.data ?? null : null };
+  return { ...q, scopeError, isLoading: authLoading || q.isLoading, salary: canRead && !authLoading && !q.isError && !q.isPaused ? q.data ?? null : null };
 }

@@ -40,6 +40,7 @@ export function useStaffAttendance(profile: Pick<StaffProfileView,'staffId'|'use
     enabled: !!staffId && !authLoading && canRead,
     retry: false,
     staleTime: 30_000,
+    refetchOnReconnect: "always",
     queryFn: async (): Promise<StaffAttendanceView[]> => {
       if (!staffId) return [];
       if (!canRead) throw new Error('staff_attendance_scope_unverified');

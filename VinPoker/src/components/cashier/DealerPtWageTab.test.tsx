@@ -44,7 +44,7 @@ describe("DealerPtWageTab policy control", () => {
     });
   });
 
-  it('uses the statement flow for a cashier and never offers the legacy balance payment when statements are enabled', async () => {
+  it('withholds finalization and legacy payment from users without club authority', async () => {
     testState.auth = { isAdmin: false, isClubAdmin: false, isClubOwner: false };
     testState.rpc.mockImplementation(async name => ({ data: name === 'get_club_pt_wages' ? { dealers: [{
       dealer_id: '33333333-3333-4333-8333-333333333333', full_name: 'PT TEST', hourly_rate_vnd: 60000,
@@ -233,3 +233,32 @@ describe("DealerPtWageTab policy control", () => {
     expect(screen.getByLabelText('Mã tham chiếu chi PT')).toHaveValue('KEEP_LOCAL_TEST');
     expect(testState.rpc.mock.calls.some(([name])=>name==='pay_finalized_part_time_payroll_statement')).toBe(false);
   });});
+
+it.each(['delegate','viewer','other-club'] as const)('binds settlement to the server capability on a read-only wage policy tab (%s)', async mode => {
+  const {FEATURES} = await import('@/lib/featureFlags');
+  testState.rpc.mockReset();
+  sessionStorage.clear();
+  const saved = {...FEATURES};
+  try {
+    Object.assign(FEATURES,{ptStatementDelegation:true,payrollDelegation:true,ptCashSources:true});
+    const club='22222222-2222-4222-8222-222222222222',dealer='33333333-3333-4333-8333-333333333333';
+    testState.auth = {isAdmin:false,isClubAdmin:false,isClubOwner:false};
+    testState.rpc.mockImplementation(async name=>({data:name==='get_club_pt_wages'?{dealers:[{
+      dealer_id:dealer,full_name:'PT TEST',hourly_rate_vnd:60000,accrued_minutes:1,balance_vnd:0,
+      last_reset_at:null,current_shift_open:false,current_shift_start:null,last_payment:null,
+    }]}:name==='payroll_actions_v1'?{
+      club:mode==='other-club'?dealer:club,actor:'11111111-1111-4111-8111-111111111111',period:null,owner:false,
+      accounts:[],submit:true,approve:false,pay:mode!=='viewer',void:false,reconcile:false
+    }:{statement_id:'44444444-4444-4444-8444-444444444444',request_id:'55555555-5555-4555-8555-555555555555',
+      club_id:club,dealer_id:dealer,state:'finalized',net_amount_vnd:120000,finalized_at:'2026-10-30T10:00:00+07:00',
+      payment_id:null,statement_hash:'a'.repeat(64)},error:null}));
+    render(<DealerPtWageTab clubIds={[club]} clubs={[{id:club,name:'TEST'}]} ownerClubIds={[]} readOnly finalizeStatements/>);
+    await screen.findByText('PT TEST');
+    expect(testState.rpc).toHaveBeenCalledWith('payroll_actions_v1',{p_club:club,p_period:null});
+    if(mode!=='other-club') await screen.findByText(/Phiếu đã chốt:/);
+    else expect(testState.rpc.mock.calls.some(([n])=>n==='get_part_time_payroll_statement_status_v1')).toBe(false);
+    expect(!!screen.queryByText('Phát lương và tất toán')).toBe(mode==='delegate');
+    expect(screen.queryByText('Chốt phiếu PT')).toBeNull();
+    expect(screen.queryByText('Thanh toán')).toBeNull();
+  } finally {Object.assign(FEATURES,saved);cleanup();}
+});

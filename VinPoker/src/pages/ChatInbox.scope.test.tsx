@@ -1,20 +1,21 @@
+import { FEATURES } from '@/lib/featureFlags';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {ReactNode} from 'react';
-const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access_token:'test-a'},admin:false,write:vi.fn(),read:vi.fn(),search:vi.fn(),signals:[] as AbortSignal[],dmRefresh:()=>{},unread:{perChat:{},error:null as string|null,refresh:vi.fn()}}));
+const h=vi.hoisted(()=>({user:{id:'actor-a'} as {id:string}|null,session:{access_token:'test-a'},admin:false,support:vi.fn(),write:vi.fn(),read:vi.fn(),search:vi.fn(),signals:[] as AbortSignal[],dmRefresh:()=>{},unread:{perChat:{},error:null as string|null,refresh:vi.fn()}}));
 vi.mock('@/hooks/useAuth',()=>({useAuth:()=>({user:h.user,session:h.session,loading:false,isAdmin:h.admin,isClubAdmin:false})}));
 vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 vi.mock('@/hooks/useUnreadChats',()=>({useUnreadChats:()=>h.unread}));
 vi.mock('@/components/groups/GroupList',()=>({GroupList:()=>null}));
 vi.mock('@/components/ui/tabs',()=>({
- Tabs:({children}:{children:ReactNode})=><div>{children}</div>,
+ Tabs:({children,defaultValue,value,onValueChange}:{children:ReactNode;defaultValue?:string;value?:string;onValueChange?:(v:string)=>void})=><div data-selected={value??defaultValue}>{onValueChange&&<button onClick={()=>onValueChange('bookings')}>Open booking tab</button>}{children}</div>,
  TabsContent:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsList:({children}:{children:ReactNode})=><div>{children}</div>,
  TabsTrigger:({children}:{children:ReactNode})=><span>{children}</span>,
 }));
 vi.mock('@/integrations/supabase/client',()=>({supabase:{
- from:(table:string)=>{let search:string|null=null,writing=false;const filters:unknown[]=[];const q={select:()=>q,order:()=>q,in:()=>q,or:()=>q,limit:()=>q,neq:()=>q,
+ rpc:h.support,from:(table:string)=>{let search:string|null=null,writing=false;const filters:unknown[]=[];const q={select:()=>q,order:()=>q,in:()=>q,or:()=>q,limit:()=>q,neq:()=>q,
   update:(payload:unknown)=>{writing=true;filters.push(payload);return q;},eq:(column:string,value:unknown)=>{filters.push([column,value]);return q;},maybeSingle:()=>q,
   ilike:(_column:string,value:string)=>{search=value;return q;},abortSignal:(signal:AbortSignal)=>{h.signals.push(signal);return q;},
   then:(resolve:(v:unknown)=>unknown,reject:(e:unknown)=>unknown)=>Promise.resolve(writing?h.write(table,filters):search===null?h.read(table):h.search(search)).then(resolve,reject)};return q;},
@@ -28,6 +29,99 @@ const view=()=> <MemoryRouter><ChatInbox/></MemoryRouter>;
 describe('ChatInbox private account incarnation',()=>{
  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
  beforeEach(()=>{h.user={id:'actor-a'};h.session={access_token:'test-a'};h.admin=false;h.write.mockReset();h.read.mockReset().mockImplementation(packet);h.search.mockReset().mockResolvedValue({data:[],error:null});h.signals=[];h.unread.error=null;h.unread.refresh.mockReset().mockResolvedValue(undefined);});
+ it('discards cached profiles and bookings when summary access disappears',async()=>{
+  const original=FEATURES.chatInboxSummary;
+  const latest={kind:'text',content:'Preview',sender_id:'friend-a',created_at:booking.updated_at};
+  const row={unread:1,latest};
+  try {
+   Object.assign(FEATURES,{chatInboxSummary:true});
+   Object.assign(h.unread,{spaces:{dm:{'dm-a':row},booking:{'booking-a':row},group:{}}});
+   const mounted=render(view());
+   await screen.findByText('PRIVATE FRIEND');
+   await waitFor(()=>expect(screen.getAllByText(/Preview/)).toHaveLength(2));
+   expect(h.read).not.toHaveBeenCalledWith('direct_messages');
+   expect(h.read).not.toHaveBeenCalledWith('chat_messages');
+   Object.assign(h.unread,{spaces:{dm:{},booking:{},group:{}}});
+   mounted.rerender(view());
+   expect(screen.queryByText('PRIVATE FRIEND')).toBeNull();
+   expect(screen.queryByText(/Preview/)).toBeNull();
+   expect(document.querySelector('a[href^="/chat/"]')).toBeNull();
+  } finally {
+   Object.assign(FEATURES,{chatInboxSummary:original});
+   Reflect.deleteProperty(h.unread,'spaces');
+  }
+ });
+it('separates the service queue, my bookings and existing reception conversations',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001';
+  h.support.mockReset().mockImplementation(async name=>name==='booking_support_clubs_v1'
+    ?{data:[{id,name:'Lotus',owner:false}]}:{data:{club:id,owner:false,agents:[],items:[]}});
+  h.read.mockImplementation(table=>table==='booking_chats'?{data:[booking,{...booking,id:'guest',player_id:'friend-a'}],error:null}:packet(table));
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('Lotus');
+    await screen.findByText('bookingSupport.empty');
+    expect(screen.getByRole('heading',{level:1})).toHaveTextContent('bookingSupport.title');
+    expect(screen.queryByText('chatInbox.bookingsCount')).toBeNull();
+    const bookingLinks=()=>mounted.container.querySelectorAll('a[href^="/chat/"]');
+    expect(bookingLinks()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.myBookings'}));
+    expect(screen.getByRole('heading',{level:1})).toHaveTextContent('chatInbox.titleUser');
+    expect(bookingLinks()).toHaveLength(1);
+    expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a');
+    fireEvent.click(screen.getByRole('button',{name:'inboxSpaces.reception'}));
+    expect(bookingLinks()).toHaveLength(1);
+    expect(bookingLinks()[0]).toHaveAttribute('href','/chat/tour-a?asReceptionist=guest');
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('leaves a player with no work access directly in their personal bookings',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  h.support.mockReset().mockResolvedValue({data:[]});
+  const mounted=render(view());
+  try{
+    expect(h.support).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('PRIVATE BOOKING');
+    expect(screen.queryByText('inboxSpaces.reception')).toBeNull();
+    expect(screen.queryByText('bookingSupport.title')).toBeNull();
+    expect(h.support.mock.calls.every(([name])=>name==='booking_support_clubs_v1')).toBe(true);
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('shows an empty personal list when all chats belong to reception',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  h.support.mockReset().mockResolvedValue({data:[]});
+  h.read.mockImplementation(table=>table==='booking_chats'?{data:[{...booking,player_id:'friend-a'}],error:null}:packet(table));
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    fireEvent.click(await screen.findByRole('button',{name:'inboxSpaces.myBookings'}));
+    expect(screen.getByText('chatInbox.noBookings')).toBeVisible();
+    expect(mounted.container.querySelectorAll('a[href^="/chat/"]')).toHaveLength(0);
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('offers a separate workspace only to an actor with current club access',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{clubTasks:true,workChat:true});
+  h.support.mockReset().mockResolvedValue({data:[
+    {id:'00000000-0000-4000-8000-000000000001',name:'A'},
+    {id:'00000000-0000-4000-8000-000000000002',name:'B'}]});
+  try{
+    const mounted=render(view());
+    await screen.findByText('inboxSpaces.work');
+    expect(mounted.container.querySelector('details')).toBeNull();
+    h.support.mockResolvedValue({data:[]});
+    await act(async()=>{fireEvent(window,new Event('online'))});
+    await waitFor(()=>expect(screen.queryByText('inboxSpaces.work')).toBeNull());
+    expect(h.support.mock.calls.every(([n])=>n==='club_task_clubs_v1')).toBe(true);
+    mounted.unmount();
+  }finally{Object.assign(FEATURES,flags)}
+});
  const archivedAt='2026-10-18T00:00:00Z';
  const archivedRead=(table:string)=>table==='booking_chats'?{data:[{...booking,archived_at:archivedAt}],error:null}:packet(table);
  it('shows an unarchive failure without exposing backend text or pretending the row moved',async()=>{
@@ -215,4 +309,69 @@ describe('ChatInbox private account incarnation',()=>{
   await act(async()=>old.resolve({data:[booking],error:null}));
   expect(mounted.container.querySelector('a[href^="/chat/tour-a"]')).toBeNull();
  });
+it('keeps retry visible alongside personal bookings after a failed club lookup',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001';
+  h.support.mockReset().mockResolvedValueOnce({status:503,error:{message:'offline'}})
+    .mockImplementation(async name=>name==='booking_support_clubs_v1'
+      ?{data:[{id,name:'Lotus',owner:false}]}:{data:{club:id,owner:false,agents:[],items:[]}});
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('PRIVATE BOOKING');
+    expect(screen.queryByText('Lotus')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'chatInbox.retry'}));
+    await screen.findByText('bookingSupport.empty');
+    expect(screen.queryByText('PRIVATE BOOKING')).toBeNull();
+    expect(h.support.mock.calls.map(([name])=>name)).toEqual(['booking_support_clubs_v1','booking_support_clubs_v1','booking_support_queue_v1']);
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('rechecks newly delegated support access on return and drops removed clubs',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002';
+  let clubs:{id:string;name:string;owner:boolean}[]=[];
+  h.support.mockReset().mockImplementation(async (name,args)=>name==='booking_support_clubs_v1'
+    ?{data:clubs}:{data:{club:args.p_club,owner:false,agents:[],items:[]}});
+  const mounted=render(view());
+  const hidden=vi.spyOn(document,'hidden','get');
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await screen.findByText('PRIVATE BOOKING');
+    clubs=[{id,name:'Lotus',owner:false},{id:other,name:'River',owner:false}];
+    fireEvent(window,new Event('online'));
+    fireEvent.click(await screen.findByText('Lotus'));
+    await screen.findByText('bookingSupport.empty');
+    hidden.mockReturnValue(true);fireEvent(document,new Event('visibilitychange'));
+    clubs=clubs.slice(1);
+    hidden.mockReturnValue(false);fireEvent(document,new Event('visibilitychange'));
+    await waitFor(()=>expect(screen.queryByText('Lotus')).toBeNull());
+    expect(await screen.findByRole('button',{name:'River'})).toHaveAttribute('aria-pressed','false');
+    expect(h.support.mock.calls.filter(([name])=>name==='booking_support_queue_v1')).toHaveLength(1);
+    fireEvent.click(screen.getByText('River'));
+    await screen.findByText('bookingSupport.empty');
+    expect(h.support.mock.calls.at(-1)?.[1]).toMatchObject({p_club:other});
+    expect(h.write).not.toHaveBeenCalled();
+  }finally{hidden.mockRestore();mounted.unmount();Object.assign(FEATURES,flags)}
+});
+it('ignores an older club grant that arrives after access has been withdrawn',async()=>{
+  const flags={...FEATURES};
+  Object.assign(FEATURES,{bookingSupport:true});
+  const id='00000000-0000-4000-8000-000000000001';
+  let finish!:(response:unknown)=>void;
+  h.support.mockReset().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve})).mockResolvedValue({data:[]});
+  const mounted=render(view());
+  try{
+    fireEvent.click(screen.getByText('Open booking tab'));
+    await waitFor(()=>expect(h.support).toHaveBeenCalledTimes(1));
+    fireEvent(window,new Event('online'));
+    await screen.findByText('PRIVATE BOOKING');
+    await act(async()=>{finish({data:[{id,name:'Former club',owner:false}]})});
+    expect(screen.queryByText('Former club')).toBeNull();
+    expect(screen.queryByText('bookingSupport.title')).toBeNull();
+    expect(h.support.mock.calls.map(([name])=>name)).toEqual(['booking_support_clubs_v1','booking_support_clubs_v1']);
+  }finally{mounted.unmount();Object.assign(FEATURES,flags)}
+});
 });

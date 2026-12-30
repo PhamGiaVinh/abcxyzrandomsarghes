@@ -1,0 +1,331 @@
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {beforeEach,expect,it,vi} from 'vitest';
+import {BookingSupport} from './BookingSupport';
+
+import {useBookingSeen} from '@/hooks/useBookingSeen';
+vi.mock('@/hooks/useBookingSeen',async original=>{
+  const actual=await original<typeof import('@/hooks/useBookingSeen')>();
+  return {...actual,useBookingSeen:vi.fn(actual.useBookingSeen)};
+});
+const rpc=vi.hoisted(()=>vi.fn());
+vi.mock('@/integrations/supabase/client',()=>({supabase:{rpc}}));
+vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
+const club='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002';
+let revision=0;
+beforeEach(()=>{
+ revision=0;
+ rpc.mockReset().mockImplementation(async(name:string,args:Record<string,string>)=>{
+  if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:false},{id:other,name:'River',owner:false}]};
+  if(args.p_club!==club)return {error:{code:'42501'}};
+  if(name==='booking_support_thread_v1')return {data:[{id:club,guest:true,kind:'text',created_at:'2026-12-21',body:'Test guest'}]};
+  if(name==='booking_support_act_v1')return {data:++revision};
+  return {data:{club,owner:false,agents:[],items:[{id:club,guest:'Lan',tour:'Day one',state:revision?'working':'new',revision,assignee:null,mine:!!revision,canManage:false}]}};
+ });
+});
+it('opening a thread leaves it pending and claim sends one versioned command',async()=>{
+ render(<BookingSupport/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ fireEvent.click(await screen.findByText('Lan'));
+ await screen.findByText('Test guest');
+ expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+ const claim=screen.getByText('bookingSupport.claim');
+ fireEvent.click(claim);fireEvent.click(claim);
+ await screen.findByText('bookingSupport.resolve');
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([['booking_support_act_v1',expect.objectContaining({p_chat:club,p_club:club,p_action:'claim',p_revision:0,p_request:expect.any(String)})]]);
+});
+it('clears the previous club before the denied request resolves',async()=>{
+ render(<BookingSupport/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ await screen.findByText('Lan');
+ fireEvent.click(screen.getByText('River'));
+ expect(screen.queryByText('Lan')).toBeNull();
+ await waitFor(()=>expect(screen.getByRole('alert')).toBeTruthy());
+ expect(screen.queryByText('Lan')).toBeNull();
+});
+it('reconciles a lost reply acknowledgement by request ID without sending again',async()=>{
+ revision=1;
+ const normal=rpc.getMockImplementation()!;
+ let key:string|undefined;
+ rpc.mockImplementation(async(name,args)=>{
+  if(name==='booking_support_act_v1'){
+   key=args.p_request;revision++;throw new Error('timeout');
+  }
+  if(name==='booking_support_thread_v1'&&key)return {data:[{id:other,guest:false,body:'Confirmed',kind:'text',created_at:'2026-12-21',request:key}]};
+  return normal(name,args);
+ });
+ render(<BookingSupport/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ fireEvent.click(await screen.findByText('Lan'));
+ await screen.findByText('Test guest');
+ const input=screen.getByRole('textbox') as HTMLTextAreaElement;
+ fireEvent.change(input,{target:{value:'Confirmed'}});
+ fireEvent.click(screen.getByRole('button',{name:'bookingSupport.reply'}));
+ await waitFor(()=>expect(input.value).toBe(''));
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toHaveLength(1);
+});
+
+async function prepareReply(){
+  revision=1;
+  const view=render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByText('Test guest');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'Draft A'}});
+  return view;
+}
+it('invalidates club selection, history and draft synchronously on actor switch',async()=>{
+  const view=await prepareReply();
+  rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+  view.rerender(<BookingSupport actor={other}/>);
+  expect(screen.queryByText('Test guest')).toBeNull();
+  expect(screen.queryByText('Lotus')).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
+});
+it('keeps unsent text on return to a still assigned ticket',async()=>{
+  await prepareReply();
+  fireEvent.click(screen.getByRole('button',{name:'common.back'}));
+  fireEvent.click(await screen.findByText('Lan'));
+  expect(await screen.findByRole('textbox')).toHaveValue('Draft A');
+});
+it('purges a draft after a handoff even if the ticket later returns',async()=>{
+  await prepareReply();
+  rpc.mockResolvedValueOnce({data:{club,owner:false,agents:[],items:[
+    {id:club,guest:'Lan',tour:'Day one',state:'working',revision:2,assignee:other,mine:false,canManage:false}]}});
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByRole('textbox')).toBeNull();
+  revision=3;
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+it('removes stale content on a stalled read and recovers only after revalidation',async()=>{
+  const view=await prepareReply();
+  vi.useFakeTimers();
+  try{
+    rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+    fireEvent(window,new Event('online'));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(7000)});
+    expect(screen.queryByText('Test guest')).toBeNull();
+    await act(async()=>{fireEvent.click(screen.getByText('chatInbox.retry'))});
+    expect(screen.getByRole('textbox')).toHaveValue('Draft A');
+  }finally{view.unmount();vi.useRealTimers()}
+});
+it('releases a hung reply after reconciliation and reuses the command ID only on manual retry',async()=>{
+  const view=await prepareReply();
+  vi.useFakeTimers();
+  try{
+    rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+    const send=()=>fireEvent.click(screen.getByRole('button',{name:'bookingSupport.reply'}));
+    send();
+    await act(async()=>{await vi.advanceTimersByTimeAsync(12000)});
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    const sent=()=>rpc.mock.calls.filter(([name])=>name==='booking_support_act_v1');
+    expect(sent()).toHaveLength(1);
+    await act(async()=>{send()});
+    expect(sent()).toHaveLength(2);
+    expect(sent()[0]).toEqual(sent()[1]);
+  }finally{view.unmount();vi.useRealTimers()}
+});
+
+it('does not show draft or controls until the selected conversation is revalidated',async()=>{
+  await prepareReply();
+  fireEvent.click(screen.getByRole('button',{name:'common.back'}));
+  const entry=await screen.findByText('Lan');
+  await act(async()=>{});
+  rpc.mockImplementationOnce(()=>new Promise(()=>{}));
+  fireEvent.click(entry);
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText('bookingSupport.resolve')).toBeNull();
+});
+it('drops write controls on reassignment without waiting for message history',async()=>{
+  await prepareReply();
+  rpc.mockResolvedValueOnce({data:{club,owner:false,agents:[],items:[
+    {id:club,guest:'Lan',tour:'Day one',state:'working',revision:2,assignee:other,mine:false,canManage:false}]}})
+    .mockImplementationOnce(()=>new Promise(()=>{}));
+  await act(async()=>{fireEvent(window,new Event('online'))});
+  expect(screen.queryByRole('textbox')).toBeNull();
+});
+it('clears drafts if access is denied between two successful reads',async()=>{
+  await prepareReply();
+  rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+  fireEvent(window,new Event('online'));
+  fireEvent.click(await screen.findByText('chatInbox.retry'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+it('filters unresolved requests by assignment or phase without changing the queue',async()=>{
+  const normal=rpc.getMockImplementation()!;
+  rpc.mockImplementation(async(name,args)=>{
+    const result=await normal(name,args);
+    if(name==='booking_support_queue_v1'){
+      result.data.items.push({...result.data.items[0],id:other,mine:true,state:'waiting',guest:'Hà'});
+    }
+    return result;
+  });
+  render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  await screen.findByText('Lan');
+  fireEvent.click(screen.getByRole('button',{name:/bookingSupport.assignedToMe/}));
+  expect(screen.queryByText('Lan')).toBeNull();
+  expect(screen.getByText('Hà')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:/bookingSupport.new/}));
+  expect(screen.getByText('Lan')).toBeVisible();
+  expect(screen.queryByText('Hà')).toBeNull();
+  expect(rpc.mock.calls).toHaveLength(2);
+});
+it('finds older text without sending the query or triggering a booking command',async()=>{
+  Object.defineProperty(HTMLElement.prototype,'scrollIntoView',{configurable:true,value:vi.fn()});
+  const normal=rpc.getMockImplementation()!;
+  const recent=Array.from({length:60},(_,i)=>({
+    id:club.slice(0,-3)+String(i+10).padStart(3,'0'),guest:true,kind:'text',body:'Hello '+i,created_at:'2026-12-21T12:00:00Z'
+  }));
+  rpc.mockImplementation(async(name,args)=>{
+    if(name==='booking_support_thread_v1')return {data:args.p_before?
+      [{id:club,guest:true,kind:'text',body:'Đặt hai suất',created_at:'2026-12-21T09:00:00Z'}]:recent};
+    return normal(name,args);
+  });
+  render(<BookingSupport actor={club}/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByText('Hello 59');
+  fireEvent.click(screen.getByLabelText('threadFind.open'));
+  const input=screen.getByRole('searchbox');
+  fireEvent.change(input,{target:{value:'dat hai suat'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(document.querySelector('[data-found]')).toHaveTextContent('Đặt hai suất'));
+  expect(document.querySelector('[data-found] time')).toHaveAttribute('datetime','2026-12-21T09:00:00Z');
+  expect(rpc.mock.calls.at(-1)).toEqual(['booking_support_thread_v1',{p_club:club,p_chat:club,p_before:recent[0].id}]);
+  expect(JSON.stringify(rpc.mock.calls)).not.toContain('dat hai suat');
+  expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+  fireEvent.click(screen.getByText('River'));
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.queryByText('Đặt hai suất')).toBeNull();
+});
+
+it('does not display or fetch a reply while inactive and waits for renewed authority',async()=>{
+  const view=await prepareReply();
+  view.rerender(<BookingSupport actor={club} visible={false}/>);
+  const count=rpc.mock.calls.length;
+  fireEvent(window,new Event('online'));
+  expect(rpc).toHaveBeenCalledTimes(count);
+  expect(screen.queryByText('Test guest')).toBeNull();
+  rpc.mockResolvedValueOnce({status:403,error:{code:'42501'}});
+  view.rerender(<BookingSupport actor={club}/>);
+  await screen.findByText('chatInbox.retry');
+  expect(screen.queryByDisplayValue('Draft A')).toBeNull();
+  fireEvent.click(screen.getByText('chatInbox.retry'));
+  expect(await screen.findByRole('textbox')).toHaveValue('');
+});
+
+async function supportHandoff(manager:boolean,claimed=true){
+ const agent={id:other,user:other,name:'Mai',enabled:true};
+ const ticket={id:club,guest:'Lan',tour:'Day one',state:claimed?'working':'new',revision:claimed?1:0,assignee:claimed?club:null,mine:!manager&&claimed,canManage:manager};
+ const bookings={club,owner:manager,agents:[agent],items:[ticket]};
+ rpc.mockImplementation(async(name,args)=>{
+   if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:manager}]};
+   if(name==='booking_support_thread_v1')return {data:[{id:club,guest:true,kind:'text',created_at:'2026-12-21',body:'Test guest'}]};
+   if(name==='booking_support_act_v1'){
+     ticket.assignee=other;ticket.mine=false;ticket.state='working';ticket.revision++;
+     if(args.p_action==='claim')return {error:{code:'40001',message:'booking_changed'}};
+     return {data:ticket.revision};
+   }
+   return {data:bookings};
+ });
+ render(<BookingSupport/>);
+ fireEvent.click(await screen.findByText('Lan'));
+ await screen.findByText('Test guest');
+ return {agent,ticket};
+}
+const pollQueue=async()=>{await act(async()=>{fireEvent(window,new Event('online'))})};
+it('retains an owner handoff across an unchanged poll and submits exactly one versioned command',async()=>{
+ await supportHandoff(true);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:other}});
+ await pollQueue();
+ expect(screen.getByRole('combobox')).toHaveValue(other);
+ const send=screen.getByRole('button',{name:'bookingSupport.transfer'});
+ await act(async()=>{fireEvent.click(send);fireEvent.click(send)});
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toEqual([['booking_support_act_v1',expect.objectContaining({p_target:other,p_revision:1,p_action:'transfer',p_club:club,p_chat:club,p_body:null})]]);
+ expect(screen.queryByRole('combobox')).toBeNull();
+});
+it.each(['revision','staff','revoked'])('requires a new handoff choice after a changed %s',async reason=>{
+ const {agent,ticket}=await supportHandoff(false);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:other}});
+ if(reason==='revision')ticket.revision++;
+ if(reason==='staff')agent.id=club;
+ if(reason==='revoked')agent.enabled=false;
+ await pollQueue();
+ agent.enabled=true;
+ await pollQueue();
+ expect(screen.getByRole('combobox')).toHaveValue('');
+ expect(screen.queryByRole('button',{name:'bookingSupport.transfer'})).toBeNull();
+ expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+});
+it('shows a competing claim and the confirmed assignee without offering a retry',async()=>{
+ await supportHandoff(false,false);
+ fireEvent.click(screen.getByText('bookingSupport.claim'));
+ await screen.findByText(/bookingSupport.working · Mai/);
+ expect(screen.getByRole('alert')).toHaveTextContent('bookingSupport.claimTaken');
+ expect(screen.queryByText('bookingSupport.claim')).toBeNull();
+ expect(screen.queryByRole('textbox')).toBeNull();
+ expect(rpc.mock.calls.filter(([n])=>n==='booking_support_act_v1')).toHaveLength(1);
+});
+
+it('removes revoked recipients as soon as the queue responds even with pending history',async()=>{
+ const {agent}=await supportHandoff(true);
+ fireEvent.change(screen.getByRole('combobox'),{target:{value:other}});
+ agent.enabled=false;
+ const current=rpc.getMockImplementation()!;
+ rpc.mockImplementation((n,a)=>n==='booking_support_thread_v1'?new Promise(()=>{}):current(n,a));
+ await pollQueue();
+ expect(screen.queryByRole('combobox')).toBeNull();
+ expect(screen.queryByRole('button',{name:'bookingSupport.transfer'})).toBeNull();
+});
+
+it.each(['complete','denied','repeated'])('checks intermediate support pages after a burst (%s)',async mode=>{
+ const normal=rpc.getMockImplementation()!;
+ const all=Array.from({length:174},(_,i)=>({id:club.slice(0,-3)+String(i+1).padStart(3,'0'),
+   guest:true,kind:'text',body:'Customer '+i,created_at:'2026-12-21T12:00:00Z'}));
+ let count=53;
+ rpc.mockImplementation(async(name,args)=>{
+   if(name!=='booking_support_thread_v1')return normal(name,args);
+   if(args.p_before&&mode==='denied')return {error:{code:'42501'}};
+   const end=args.p_before&&mode!=='repeated'?all.findIndex(m=>m.id===args.p_before):count;
+   return {data:all.slice(0,end).slice(-60)};
+ });
+ render(<BookingSupport actor={club}/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ fireEvent.click(await screen.findByText('Lan'));
+ const first=await screen.findByText('Customer 0');
+ const area=first.closest('[data-find-id]')!.parentElement!;
+ Object.defineProperties(area,{scrollHeight:{value:2000},clientHeight:{value:300}});
+ area.scrollTop=130;fireEvent.scroll(area);
+ count=all.length;await pollQueue();
+ if(mode==='complete'){
+   expect(Array.from(area.querySelectorAll('[data-find-id]'),el=>el.getAttribute('data-find-id'))).toEqual(all.map(m=>m.id));
+   expect(area.scrollTop).toBe(130);
+   expect(screen.getByRole('button',{name:/bookingSupport.more/})).toBeVisible();
+ }else{
+   expect(screen.queryByText('Customer 173')).toBeNull();
+   expect(screen.queryByText('Customer 0')).toBeNull();
+   expect(screen.getByRole('alert')).toBeVisible();
+ }
+ expect(rpc.mock.calls.some(([name])=>name==='booking_support_act_v1')).toBe(false);
+});
+
+it('discards the customer queue on read denial and verifies club scope again on retry',async()=>{
+  render(<BookingSupport actor="agent"/>);
+  fireEvent.click(await screen.findByText('Lotus'));
+  fireEvent.click(await screen.findByText('Lan'));
+  await screen.findByText('Test guest');
+  const deny=vi.mocked(useBookingSeen).mock.calls.at(-1)?.[5];
+  expect(deny).toBeTypeOf('function');
+  act(()=>deny());
+  expect(screen.queryByText('Test guest')).toBeNull();
+  expect(screen.queryByText('Lan')).toBeNull();
+  expect(screen.queryByText('bookingSupport.claim')).toBeNull();
+  rpc.mockResolvedValueOnce({data:[]});
+  fireEvent.click(screen.getByText('chatInbox.retry'));
+  await waitFor(()=>expect(rpc.mock.calls.filter(([name])=>name==='booking_support_clubs_v1')).toHaveLength(2));
+  expect(screen.queryByText('Lotus')).toBeNull();
+  expect(rpc.mock.calls.some(([n])=>n==='booking_support_act_v1')).toBe(false);
+});

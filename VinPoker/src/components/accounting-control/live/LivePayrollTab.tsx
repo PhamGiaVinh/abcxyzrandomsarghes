@@ -12,7 +12,7 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export function LivePayrollTab() {
   const to = financeBusinessToday();
   const from = `${to.slice(0, 7)}-01`;
-  const { loading, error, summary } = useClubFinanceSummary({ from, to, clubFilter: "all" });
+  const { loading, error, errorKey, summary } = useClubFinanceSummary({ from, to, clubFilter: "all" });
 
   const data: LivePayrollData | null = summary
     ? {
@@ -32,5 +32,5 @@ export function LivePayrollTab() {
       }
     : null;
 
-  return <PayrollCostTab live={{ active: true, loading, error, data }} />;
+  return <PayrollCostTab live={{ active: true, loading, error, errorKey, data }} />;
 }

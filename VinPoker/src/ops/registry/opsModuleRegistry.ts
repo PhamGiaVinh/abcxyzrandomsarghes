@@ -112,7 +112,7 @@ export const OPS_MODULE_REGISTRY: readonly OpsModuleDefinition[] = [
   {
     id: "dealer-control",
     title: "Dealer Swing",
-    description: "Điều phối dealer, lịch ca và bảng lương theo quyền riêng.",
+    description: "Điều phối dealer, xem timeline theo bàn và xếp lịch ca.",
     route: "/ops/dealer-swing",
     operationalRoute: "/dealer-swing",
     group: "CORE",
