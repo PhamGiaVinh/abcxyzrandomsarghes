@@ -76,7 +76,7 @@ export const useUnreadChats = (previews = false) => {
           if (!scope.previews) previousSpaces = result.spaces;
           prevTotal = total; initialized = true;
         } catch {
-          if (active) setSnapshot(previous => ({ scope,
+          if (active && controller === request) setSnapshot(previous => ({ scope,
             count: previous.scope === scope ? previous.count : 0,
             perChat: !FEATURES.chatInboxSummary && previous.scope === scope ? previous.perChat : {},
             error: "Không xác minh được số tin nhắn chưa đọc. Hãy tải lại khi kết nối ổn định." }));
@@ -99,21 +99,57 @@ export const useUnreadChats = (previews = false) => {
     const channel = supabase.channel(`unread-${userId}-${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, () => { void compute(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "booking_chats" }, () => { void compute({ silent: true }); });
-    if (FEATURES.chatInboxSummary) {
-      for (const table of ["direct_messages", "chat_group_messages", "direct_chats", "chat_group_members", "chat_groups"]) {
-        channel.on("postgres_changes", { event: "*", schema: "public", table }, () => { void compute({silent:true}); });
-      }
-    }
-    channel.subscribe();
     const reconcile = () => {
       if (navigator.onLine && document.visibilityState === "visible") void compute({silent:true});
     };
+    if (FEATURES.chatInboxSummary) {
+      // Remove the affected preview before waiting for a new RPC. A DELETE
+      // may contain only primary keys when replica identity is limited.
+      const retireGroup = (id: unknown) => {
+        controller?.abort();
+        controller = null;
+        setSnapshot(previous => {
+          if (previous.scope !== scope || !previous.spaces) return previous;
+          const group = { ...previous.spaces.group };
+          let count = previous.count;
+          let conversations = previous.conversations;
+          for (const [key, thread] of Object.entries(group)) {
+            if (typeof id === "string" && key !== id) continue;
+            delete group[key];
+            count -= thread.unread;
+            if (thread.unread && conversations !== undefined) conversations--;
+          }
+          return {...previous, count, conversations, spaces: {...previous.spaces, group}};
+        });
+      };
+      for (const table of ["direct_messages", "chat_group_messages", "direct_chats", "chat_group_members", "chat_groups"]) {
+        channel.on("postgres_changes", { event: "*", schema: "public", table }, change => {
+          if (!active) return;
+          if (table === "chat_group_members" && change.eventType === "DELETE") {
+            if (!change.old.user_id || change.old.user_id === userId) retireGroup(change.old.group_id);
+          }
+          if (table === "chat_groups") {
+            if (change.eventType === "DELETE") retireGroup(change.old.id);
+            else if (change.new.deleted_at) retireGroup(change.new.id);
+          }
+          void compute({silent:true});
+        });
+      }
+      window.addEventListener("chat-receipt", reconcile);
+      window.addEventListener("focus", reconcile);
+    }
+    channel.subscribe(status => {
+      // Reconcile the gap between the first read and joining, including re-joins.
+      if (FEATURES.chatInboxSummary && status === "SUBSCRIBED") reconcile();
+    });
     const timer = FEATURES.chatInboxSummary ? window.setInterval(reconcile, 30000) : undefined;
     window.addEventListener("booking-seen", reconcile);
     window.addEventListener("online", reconcile);
     document.addEventListener("visibilitychange", reconcile);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("chat-receipt", reconcile);
+      window.removeEventListener("focus", reconcile);
       window.removeEventListener("booking-seen", reconcile);
       window.removeEventListener("online", reconcile);
       document.removeEventListener("visibilitychange", reconcile);
