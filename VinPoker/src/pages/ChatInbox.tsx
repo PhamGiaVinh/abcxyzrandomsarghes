@@ -1,3 +1,4 @@
+import { useInboxTime } from "@/hooks/useInboxTime";
 import { ReminderFilter, ReminderRow, useInboxReminders } from "@/components/InboxReminders";
 import { ModerationReader } from "@/components/groups/ModerationReader";
 import type { ThreadIndex } from "@/lib/chatInboxSummary";
@@ -54,6 +55,7 @@ const inboxReturn = new WeakMap<object, {
 }>();
 
 const ScopedChatInbox = () => {
+  const stamp = useInboxTime();
   const { t } = useTranslation();
   const { user, session, loading, isClubAdmin, isAdmin } = useAuth();
   const list = useRef<HTMLDivElement>(null);
@@ -366,9 +368,9 @@ const ScopedChatInbox = () => {
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="active" className="space-y-4 mt-3">
-                <Section marks={personalMarks} t={t} title={t("chatInbox.sectionActive")} items={open} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} highlight />
+                <Section stamp={stamp} marks={personalMarks} t={t} title={t("chatInbox.sectionActive")} items={open} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} highlight />
                 {closed.length > 0 && (
-                  <Section marks={personalMarks} t={t} title={t("chatInbox.sectionClosed")} items={closed} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} />
+                  <Section stamp={stamp} marks={personalMarks} t={t} title={t("chatInbox.sectionClosed")} items={closed} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} />
                 )}
               </TabsContent>
               <TabsContent value="archived" className="space-y-2 mt-3">
@@ -378,7 +380,7 @@ const ScopedChatInbox = () => {
                     <p className="text-xs text-muted-foreground mt-1">{t("chatInbox.autoArchiveHint")}</p>
                   </Card>
                 ) : (
-                  <Section marks={personalMarks} t={t} title={t("chatInbox.sectionArchived")} items={archived} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} archived canUnarchive={canUnarchive} onUnarchive={unarchive} unarchiveBlocked={unarchiveBlocked} unarchivePending={unarchivePending} />
+                  <Section stamp={stamp} marks={personalMarks} t={t} title={t("chatInbox.sectionArchived")} items={archived} tournaments={tournaments} clubs={clubs} profiles={profiles} unread={perChat} userId={user.id} lastMsg={lastMsg} archived canUnarchive={canUnarchive} onUnarchive={unarchive} unarchiveBlocked={unarchiveBlocked} unarchivePending={unarchivePending} />
                 )}
               </TabsContent>
             </Tabs>
@@ -395,6 +397,7 @@ const ScopedChatInbox = () => {
 const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: ReturnType<typeof useInboxReminders>; threads?: ThreadIndex }) => {
   const { t } = useTranslation();
   const nav = useNavigate();
+  const stamp = useInboxTime();
   const [searchQ, setSearchQ] = useState("");
   const [searchRetry, setSearchRetry] = useState(0);
   const [search, setSearch] = useState<{query:string;loading:boolean;error:boolean;results:{user_id:string;display_name:string;avatar_url?:string|null}[]}>({query:"",loading:false,error:false,results:[]});
@@ -557,13 +560,11 @@ const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: 
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-baseline gap-x-2">
                       <div className={`truncate ${isUnread ? "font-bold" : "font-medium"}`}>
                         {p?.display_name ?? t("chatInbox.noDMUser")}
                       </div>
-                      <div className="text-[10px] text-muted-foreground shrink-0">
-                        {formatRelTime(lm?.created_at ?? c.last_message_at)}
-                      </div>
+                      {stamp(lm?.created_at)}
                     </div>
                     <div className={`text-sm truncate mt-0.5 ${isUnread ? "text-foreground font-medium" : "text-muted-foreground"}`}>
                       {lm ? (lm.sender_id === userId ? t("chatInbox.youPrefix") : "") + (lm.kind === "image" ? t("chatInbox.photo") : lm.kind === "attachment" ? t("inboxSummary.attachment") : lm.content) : FEATURES.chatInboxSummary && !threads?.[c.id] ? "…" : t("chatInbox.noMessages")}
@@ -581,20 +582,7 @@ const DirectMessagesTab = ({ userId, threads, marks }: { userId: string; marks: 
   );
 };
 
-const formatRelTime = (iso?: string) => {
-  if (!iso) return "";
-  const diff = Date.now() - new Date(iso).getTime();
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return "now";
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  const d = Math.floor(h / 24);
-  if (d < 7) return `${d}d`;
-  return new Date(iso).toLocaleDateString();
-};
-
-const Section = ({ marks, t, title, items, tournaments, clubs, profiles, unread, userId, lastMsg, highlight, archived, canUnarchive, onUnarchive, unarchiveBlocked, unarchivePending }: any) => (
+const Section = ({ stamp, marks, t, title, items, tournaments, clubs, profiles, unread, userId, lastMsg, highlight, archived, canUnarchive, onUnarchive, unarchiveBlocked, unarchivePending }: any) => (
   <div className="space-y-2">
     {!archived && <div className="text-xs uppercase tracking-wider text-muted-foreground">{title} · {items.length}</div>}
     {items.length === 0 && !archived && <div className="text-sm text-muted-foreground py-2">{t("chatInbox.noConversations")}</div>}
@@ -623,9 +611,9 @@ const Section = ({ marks, t, title, items, tournaments, clubs, profiles, unread,
                 <MessageCircle className={`w-5 h-5 ${unreadHi ? "text-primary-foreground" : "text-muted-foreground"}`} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2">
                   <div className={`truncate ${unreadHi ? "font-bold" : "font-medium"}`}>{otherName}</div>
-                  <div className="text-[10px] text-muted-foreground shrink-0">{formatRelTime(lm?.created_at ?? c.updated_at)}</div>
+                  {stamp(lm?.created_at)}
                 </div>
                 <div className="text-xs text-muted-foreground truncate">{sub}</div>
                 <div className={`text-xs truncate mt-0.5 ${unreadHi ? "text-foreground font-medium" : "text-muted-foreground"}`}>{preview}</div>
