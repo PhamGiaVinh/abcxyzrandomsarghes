@@ -12,7 +12,7 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 export function LiveOverviewTab({ onNavigate }: { onNavigate: (id: string) => void }) {
   const to = financeBusinessToday();
   const from = `${to.slice(0, 7)}-01`;
-  const { loading, error, summary } = useClubFinanceSummary({ from, to, clubFilter: "all" });
+  const { loading, error, errorKey, summary } = useClubFinanceSummary({ from, to, clubFilter: "all" });
 
   const data: LiveOverviewData | null = summary
     ? {
@@ -23,5 +23,5 @@ export function LiveOverviewTab({ onNavigate }: { onNavigate: (id: string) => vo
       }
     : null;
 
-  return <OverviewTab onNavigate={onNavigate} live={{ active: true, loading, error, data }} />;
+  return <OverviewTab onNavigate={onNavigate} live={{ active: true, loading, error, errorKey, data }} />;
 }
