@@ -2262,7 +2262,8 @@
   "bookingSupport": {
     "chooseClub": "지원 메시지함을 열 클럽을 선택하세요",
     "accessError": "클럽 지원 권한을 확인할 수 없습니다.",
-    "find": "고객, 대회, 담당자",
+    "findShort": "번호, 고객, 대회…",
+    "find": "요청 번호, 고객, 대회, 담당자",
     "noMatch": "이 목록에 일치하는 항목이 없습니다.",
     "claimTaken": "다른 담당자가 이미 이 요청을 접수했습니다.",
     "assignedToMe": "내 담당",

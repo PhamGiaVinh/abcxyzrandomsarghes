@@ -22,6 +22,26 @@ const queue=z.object({club:id,owner:z.boolean(),
 const thread=z.array(z.object({id,request:id.nullish(),guest:z.boolean().nullable(),kind:z.string(),body:z.string().nullable(),created_at:z.string()})
   .transform(row=>({...row,id:row.id,created_at:row.created_at})));
 type Queue=z.infer<typeof queue>;
+
+// Calculate codes across all authorized tickets before applying any list filter.
+function ticketCodes(items:Queue['items']){
+  const labels=new Map<string,string>();
+  let pending=items.map(({id})=>({id,code:id!.replace(/-/g,'').toUpperCase()}));
+  for(let size=8;pending.length&&size<=32;size+=2){
+    const counts=new Map<string,number>();
+    for(const {code} of pending){
+      const key=code.slice(-size);
+      counts.set(key,(counts.get(key)??0)+1);
+    }
+    pending=pending.filter(({id,code})=>{
+      const key=code.slice(-size);
+      if(counts.get(key)!==1)return true;
+      labels.set(id!, '#'+key);
+      return false;
+    });
+  }
+  return labels;
+}
 type Message=z.infer<typeof thread>[number];
 type Action='claim'|'wait'|'resume'|'resolve'|'close'|'reply'|'transfer';
 type Rpc='booking_support_queue_v2'|'booking_support_clubs_v1'|'booking_support_queue_v1'|'booking_support_thread_v1'|'booking_support_act_v1'|'set_booking_agent_v1';
@@ -319,6 +339,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     }catch(cause){if(stamp===epoch.current)hideQueue(cause)}
     finally{locked.current=false;setBusy(false)}
   }
+  const codes=useMemo(()=>ticketCodes(data?.items??[]),[data?.items]);
   if(!visible)return null;
   if(failed)return <div role="alert">{t('bookingSupport.unavailable')} <Button variant="outline" onClick={()=>void refresh()}>{t('chatInbox.retry')}</Button></div>;
   if(!data)return <p role="status">{t('bookingSupport.loading')}</p>;
@@ -333,7 +354,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
   const subset=filter==='history'?data.items.filter(i=>i.state==='resolved'||i.state==='closed')
     :filter==='unread'?unread:filter?pending.filter(i=>matches(i,filter)):pending;
   const search=foldChatSearch(query.trim());
-  const rows=search?subset.filter(i=>[i.guest,i.tour,i.assignee&&agentName(i.assignee)]
+  const rows=search?subset.filter(i=>[codes.get(i.id),i.guest,i.tour,i.assignee&&agentName(i.assignee)]
     .some(text=>text&&foldChatSearch(text).includes(search))):subset;
   const button=(action:Action)=><Button disabled={busy} variant={action==='claim'?'default':'outline'}
     onClick={()=>void mutate(action)}>{t('bookingSupport.'+action)}</Button>;
@@ -343,7 +364,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     <label className="flex min-h-11 items-center gap-2 rounded-xl border bg-background px-3 focus-within:ring-2 focus-within:ring-primary">
       <Search aria-hidden className="size-4 shrink-0 text-muted-foreground"/>
       <input type="search" className="min-w-0 flex-1 bg-transparent text-base outline-none" autoComplete="off"
-        aria-label={t('bookingSupport.find')} placeholder={t('bookingSupport.find')} value={query} onChange={e=>setQuery(e.target.value)}/>
+        aria-label={t('bookingSupport.find')} placeholder={t('bookingSupport.findShort')} value={query} onChange={e=>setQuery(e.target.value)}/>
     </label>
     {personalBookingReads&&<button type="button" aria-pressed={filter==='unread'}
       onClick={()=>setFilter(filter==='unread'?undefined:'unread')}
@@ -373,7 +394,8 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
     </div>}
     {rows.length===0&&<p className="text-sm text-muted-foreground">{t(search?'bookingSupport.noMatch':'bookingSupport.empty')}</p>}
     <div className="divide-y">{rows.map(i=><button key={i.id} className="flex w-full items-center justify-between gap-2 py-3 text-left hover:bg-muted/40" onClick={()=>open(i.id)}>
-      <span className="min-w-0 break-words"><strong>{i.guest||t('bookingChat.defaultPlayer')}</strong><span className="block text-sm text-muted-foreground">{i.tour}</span>
+      <span className="min-w-0 break-words"><strong>{i.guest||t('bookingChat.defaultPlayer')}</strong>{' '}
+          <bdi className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{codes.get(i.id)}</bdi><span className="block text-sm text-muted-foreground">{i.tour}</span>
         <span className="text-sm">{t('bookingSupport.'+i.state)}{i.assignee&&' · '+(i.mine?t('bookingSupport.mine'):agentName(i.assignee)||t('bookingSupport.manager'))}</span></span>
       {personalBookingReads&&!!i.unread&&<span className="ml-auto shrink-0 rounded-full bg-[#96152a] px-2 py-1 text-xs font-semibold text-white" aria-label={t('bookingSeen.unread',{count:i.unread})}>{i.unread>99?'99+':i.unread}</span>}
       <ChevronRight className="size-4 shrink-0"/></button>)}</div>
@@ -386,7 +408,8 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
           <ChevronLeft className="size-4"/>
         </Button>
         <h3 className="min-w-0 [overflow-wrap:anywhere]">
-          <strong>{item.guest||t('bookingChat.defaultPlayer')}</strong>
+          <strong>{item.guest||t('bookingChat.defaultPlayer')}</strong>{' '}
+          <bdi className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{codes.get(item.id)}</bdi>
           <span className="block text-sm text-muted-foreground">{item.tour}</span>
         </h3>
         <ThreadFind key={item.id} history={list} messages={findRows}
@@ -422,7 +445,7 @@ function ClubQueue({club,actor,visible,onDenied,embedded}:{embedded:boolean;club
           </div>;
         })}
       </div>
-      {FEATURES.clubTasks&&<TaskWorkspace draftSlot={taskDraft.current} key={item.id} club={club} booking={item.id} composerRef={attachForm}
+      {FEATURES.clubTasks&&<TaskWorkspace draftSlot={taskDraft.current} key={item.id} club={club} booking={item.id} bookingCode={codes.get(item.id)} composerRef={attachForm}
         bookingSource={source?{id:source.id,at:source.created_at}:undefined} clearSource={()=>setSourceId(undefined)}/>}
       {unseen&&<Button variant="secondary" onClick={()=>{if(list.current)list.current.scrollTop=list.current.scrollHeight;pinned.current=true;setUnseen(false)}}>↓ {t('bookingSupport.more')}</Button>}
       {item.mine&&['working','waiting'].includes(item.state)&&<form className="flex items-end gap-2" onSubmit={e=>{e.preventDefault();if(body.trim())void mutate('reply')}}>

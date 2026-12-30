@@ -9,13 +9,14 @@ vi.mock('react-i18next',()=>({useTranslation:()=>({t:(key:string)=>key})}));
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const club=id(1),chat=id(2),user=id(3),member=id(4);
-let allowed:boolean,second:boolean;
+let allowed:boolean,second:boolean,duplicate:boolean;
 beforeEach(()=>{
-  allowed=true;second=false;
+  allowed=true;second=false;duplicate=false;
   rpc.mockReset().mockImplementation(async (name,args)=>{
     if(name==='booking_support_clubs_v1')return {data:[{id:club,name:'Lotus',owner:false}]};
     if(args.p_club!==club)throw Error('unexpected club');
     if(name==='booking_support_queue_v1')return {data:{club,owner:false,agents:[],items:[
+      ...(duplicate?[{id:id(1200000002),guest:'Guest',tour:'Flight B',state:'new',mine:false,assignee:null,revision:0,canManage:false}]:[]),
       {id:chat,guest:'Guest',tour:'Flight B',state:'new',mine:false,assignee:null,revision:0,canManage:false}
     ]}};
     if(name==='booking_support_thread_v1')return {data:[
@@ -135,4 +136,28 @@ it.each([false,true])('resumes unsent booking tasks only after a new board read 
     }
     expect(rpc.mock.calls.some(([n])=>n==='club_task_create_v2')).toBe(false);
   }finally{online.mockRestore()}
+});
+
+it('keeps same-guest tickets distinct through filtering, review and assignment',async()=>{
+ duplicate=true;
+ render(<BookingSupport/>);
+ fireEvent.click(await screen.findByText('Lotus'));
+ const code=await screen.findByText('#1200000002');
+ expect(code).toBeVisible();
+ expect(screen.getByText('#0000000002')).toBeVisible();
+ fireEvent.change(screen.getByRole('searchbox'),{target:{value:'#1200000002'}});
+ expect(screen.getAllByText('Guest')).toHaveLength(1);
+ fireEvent.click(screen.getByText('Guest'));
+ await screen.findByText('PRIVATE GUEST');
+ expect(screen.getByText('#1200000002')).toBeVisible();
+ fireEvent.click(await screen.findByRole('button',{name:/clubTasks.create/}));
+ fireEvent.change(screen.getByLabelText('clubTasks.recipient'),{target:{value:member}});
+ fireEvent.change(screen.getByLabelText('clubTasks.description'),{target:{value:'Check capacity'}});
+ fireEvent.click(screen.getByRole('checkbox'));
+ expect(screen.getByRole('region',{name:'clubTasks.reviewSummary'})).toHaveTextContent('#1200000002');
+ fireEvent.click(screen.getByRole('button',{name:'clubTasks.assign'}));
+ await screen.findByText('clubTasks.saved');
+ const commands=rpc.mock.calls.filter(([name])=>name==='club_task_create_v2');
+ expect(commands).toEqual([['club_task_create_v2',expect.objectContaining({p_booking:id(1200000002),p_description:'Check capacity'})]]);
+ expect(JSON.stringify(commands)).not.toMatch(/PRIVATE|#1200000002|Guest|Flight B/);
 });
