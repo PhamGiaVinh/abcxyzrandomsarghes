@@ -10493,6 +10493,12 @@
       "filename": "20270129004860_booking_guards_v1.sql",
       "sha256": "54755f8a3cb724dbad85441da24ab9136e62bd4a4029fdc60fb70f2824515b7b",
       "domain": "booking-guards"
+    },
+    {
+      "version": "20270129004861",
+      "filename": "20270129004861_accounting_draft_v1.sql",
+      "sha256": "cd1932650281d638fb6d9ea595a7ffcc6a4521903b5caf5b1d4ea91377799015",
+      "domain": "payroll-drafts"
     }
   ],
   "floorActiveAllowlist": [
