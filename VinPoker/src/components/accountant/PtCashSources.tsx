@@ -30,10 +30,10 @@ export function PtCashSources({club,actor,month}:Props){
   const {t}=useTranslation();
   const [period,select]=useState(()=>financeBusinessToday().slice(0,7));
   const value=month??period;
-  return <section className="min-w-0 space-y-3 rounded-xl border bg-card p-4">
+  return <section className="min-w-0 space-y-2 rounded-xl border bg-card p-3 [overflow-wrap:anywhere] sm:p-4">
     <h3 className="font-semibold">{t('ptCash.title')}</h3>
     {!month&&<input aria-label={t('ptCash.month')} type="month" min="2000-01" max="9998-12" value={value}
-      className="max-w-full rounded-lg border bg-background px-3 py-2" onChange={e=>select(e.target.value)}/>}
+      className="min-h-11 min-w-0 max-w-full rounded-lg border bg-background px-3 py-2" onChange={e=>select(e.target.value)}/>}
     {/^[2-9]\d{3}-(0[1-9]|1[0-2])$/.test(value)&&<Ledger key={[club,actor,value].join(':')} club={club} actor={actor} period={value} interactive={!month}/>}
   </section>;
 }
@@ -80,29 +80,29 @@ function Ledger({club,actor,period,interactive}:Props&{period:string;interactive
   return <>
     {unknown&&<p role="alert">{t('ptCash.unknown')}</p>}
     {error?<p role="alert">{t('ptCash.error')}</p>:!data?<p role="status">{t('ptCash.loading')}</p>:<>
-      <dl className="grid gap-3 sm:grid-cols-2">
-        {(['vault','separate','matched','outstanding'] as const).map(key=><div key={key}>
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.25rem),1fr))] gap-3 sm:grid-cols-2">
+        {(['vault','separate','matched','outstanding'] as const).map(key=><div className="min-w-0" key={key}>
           <dt className="text-xs text-muted-foreground">{t('ptCash.'+key)}</dt>
-          <dd className="break-words text-lg font-semibold tabular-nums">{formatVND(data[key])}</dd>
+          <dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-lg">{formatVND(data[key])}</dd>
         </div>)}
       </dl>
-      {data.unclassified>0&&<details className="text-sm text-warning"><summary className="cursor-pointer">{t('ptCash.legacy')} · {data.unclassified}</summary>
+      {data.unclassified>0&&<details className="text-sm text-warning"><summary className="min-h-11 cursor-pointer py-3">{t('ptCash.legacy')} · {data.unclassified}</summary>
         {data.legacy.map(row=><p key={row.id} className="break-all border-t py-2">{date(row.paidAt)} · {formatVND(row.amount)} · {row.id}</p>)}
       </details>}
-      {data.pending.map(row=><details key={row.id} className="border-t pt-2 text-sm">
-        <summary className="cursor-pointer">{formatVND(row.amount)} · {date(row.paidAt)}</summary>
+      {data.pending.map(row=><details key={row.id} className="border-t text-sm">
+        <summary className="min-h-11 cursor-pointer py-3">{formatVND(row.amount)} · {date(row.paidAt)}</summary>
         <p className="my-2 break-all font-mono text-xs">{row.id}</p>
         {interactive&&data.canMatch&&<form className="grid min-w-0 gap-2" onSubmit={e=>{e.preventDefault();void match(row,e.currentTarget)}}>
           <p>{t('ptCash.hint')}</p>
           <input className="min-w-0 rounded-lg border bg-background p-2 text-base" required name="reference" maxLength={100} aria-label={t('ptCash.ref')} placeholder={t('ptCash.ref')}/>
           <input className="min-w-0 rounded-lg border bg-background p-2 text-base" name="amount" inputMode="numeric" required pattern="[0-9]+" aria-label={t('ptCash.actual')} placeholder={t('ptCash.actual')}/>
-          <Button disabled={busy} type="submit">{t('ptCash.match')}</Button>
+          <Button className="h-auto min-h-11 max-w-full whitespace-normal" disabled={busy} type="submit">{t('ptCash.match')}</Button>
         </form>}
       </details>)}
-      {!!data.vouchers.length&&<details className="text-sm"><summary>{t('ptCash.history')} · {data.vouchers.length}</summary>
+      {!!data.vouchers.length&&<details className="border-t text-sm"><summary className="min-h-11 cursor-pointer py-3">{t('ptCash.history')} · {data.vouchers.length}</summary>
         {data.vouchers.map(v=><p key={v.id} className="break-all border-t py-2">{v.reference} · {formatVND(v.amount)} · {date(v.matchedAt)} · {v.id}{v.voided&&' · '+t('ptCash.voided')}</p>)}
       </details>}
     </>}
-    <Button variant="outline" disabled={busy} onClick={()=>reload(n=>n+1)}>{t('ptCash.refresh')}</Button>
+    <Button className="h-auto min-h-11 max-w-full whitespace-normal" variant="outline" disabled={busy} onClick={()=>reload(n=>n+1)}>{t('ptCash.refresh')}</Button>
   </>;
 }
