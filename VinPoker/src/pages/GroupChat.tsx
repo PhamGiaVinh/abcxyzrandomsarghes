@@ -1,3 +1,4 @@
+import { watchChatReceipt } from "@/lib/watchChatReceipt";
 import { MessageActions } from "@/components/groups/MessageActions";
 import { readGroupMembership, resumeGroup } from "@/lib/groupResume";
 import { messageOrder, olderFilter } from "@/lib/chatOrder";
@@ -271,27 +272,11 @@ const GroupChatScope = () => {
     if (photo && (!incomingImage || incomingImage.closest<HTMLElement>("[data-find-id]")?.dataset.findId!==incoming?.id)) return;
     if (disconnected || sync !== "ready" || !node || !scrollRef.current || !user || !groupId || !readTime || busy || forbidden || loadError ||
         !Number.isFinite(Date.parse(readTime)) || typeof IntersectionObserver === "undefined") return;
-    let active = true, visible = false, sent = false;
-    const mark = async () => {
-      if (!node.isConnected || interrupted.current || acknowledged.current === readTime || syncing.current || !active || !current.current || sent || !visible || document.visibilityState !== "visible") return;
-      sent = true;
-      try {
-        const {error} = await supabase.from("chat_group_members").update({ last_read_at: readTime })
-          .eq("group_id", groupId).eq("user_id", user.id).lt("last_read_at", readTime);
-        if (error) sent = false;
-        else if (active) acknowledged.current = readTime;
-      } catch { sent = false; }
-    };
-    const observer = new IntersectionObserver(entries => {
-      const entry=entries.at(-1);
-      visible=entry?.isIntersecting===true && (!photo || entry.intersectionRatio>=0.25);
-      void mark();
-    }, {root: scrollRef.current, threshold:photo ? 0.25 : 0});
-    observer.observe(node);
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
+    return watchChatReceipt(scrollRef.current, node, !!photo,
+      () => current.current && !interrupted.current && !syncing.current && acknowledged.current !== readTime,
+      signal => supabase.from("chat_group_members").update({ last_read_at: readTime })
+        .eq("group_id", groupId).eq("user_id", user.id).lt("last_read_at", readTime).abortSignal(signal),
+      () => { acknowledged.current = readTime; });
   }, [groupId, user?.id, readTime, busy, forbidden, loadError, sync, incoming, incomingImage, disconnected]);
 
   // Realtime: messages + members + group + typing broadcast
