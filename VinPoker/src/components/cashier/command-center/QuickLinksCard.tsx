@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Settings, CalendarIcon, FileSpreadsheet, DollarSign, Send, List } from "lucide-react";
+import { ChevronDown, Settings, CalendarIcon, FileSpreadsheet, Send, List } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -7,14 +7,13 @@ interface Props {
   onOpenSwingConfig: () => void;
   onOpenSpecialDates: () => void;
   onExportShift: () => void;
-  onExportPayroll: () => void;
   onTestTelegram: () => void;
   onViewFullAuditLog: () => void;
 }
 
 export default function QuickLinksCard({
   onOpenSwingConfig, onOpenSpecialDates,
-  onExportShift, onExportPayroll,
+  onExportShift,
   onTestTelegram, onViewFullAuditLog,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -46,9 +45,6 @@ export default function QuickLinksCard({
           </div>
           <Button size="sm" variant="ghost" className="w-full justify-start text-[11px] h-7" onClick={onExportShift}>
             <FileSpreadsheet className="w-3 h-3 mr-1.5" /> Xuất báo cáo ca
-          </Button>
-          <Button size="sm" variant="ghost" className="w-full justify-start text-[11px] h-7" onClick={onExportPayroll}>
-            <DollarSign className="w-3 h-3 mr-1.5" /> Mở bảng lương
           </Button>
 
           <div className="text-[9px] font-semibold text-muted-foreground uppercase tracking-wider pt-1 pb-0.5">

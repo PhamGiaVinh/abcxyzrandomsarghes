@@ -61,8 +61,8 @@ export function ShiftActionButton({ shift, className }: { shift: DealerShiftView
         disabled={cta.disabled || isPending}
         onClick={onClick}
         className={cn(
-          "w-full border-0 font-bold",
-          cta.disabled ? "bg-muted text-muted-foreground hover:bg-muted" : "gradient-neon text-primary-foreground"
+          "h-auto min-h-11 w-full whitespace-normal border-0 font-bold",
+          cta.disabled ? "bg-muted text-foreground hover:bg-muted disabled:opacity-100" : "gradient-neon text-primary-foreground"
         )}
       >
         {isPending ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <cta.Icon className="w-4 h-4 mr-1.5" />}

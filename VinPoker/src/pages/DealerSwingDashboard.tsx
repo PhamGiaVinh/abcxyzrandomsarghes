@@ -6,10 +6,8 @@ import { useOperatorClubs } from "@/hooks/useOperatorClubs";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AlertTriangle, Table2, Calculator, CalendarRange } from "lucide-react";
+import { AlertTriangle, Table2, CalendarRange } from "lucide-react";
 import SwingPanel from "@/components/cashier/DealerSwingTab";
-import DealerPayrollTab from "@/components/cashier/DealerPayrollTab";
-import DealerPayrollTabV2 from "@/components/cashier/DealerPayrollTabV2";
 import ShiftPlannerTab from "@/components/cashier/ShiftPlannerTab";
 import ShiftPlannerV2Tab from "@/components/cashier/shift-planner-v2/ShiftPlannerV2Tab";
 import { FEATURES } from "@/lib/featureFlags";
@@ -44,16 +42,12 @@ function DealerPlannerScope({ clubs, v2, autofillEnabled }: {
   </div>;
 }
 
-/**
- * Dealer Swing — Dealer Swing + Bảng lương (payroll) grouped in one destination.
- * Reuses DealerSwingTab and DealerPayrollTab as-is; club scope + guard mirror the
- * former swing/payroll sections in CashierDashboard so behaviour is unchanged.
- */
+// This workspace only receives operational club scope. Payroll lives in /accountant.
 export default function DealerSwingDashboard() {
   const { user, loading, isAdmin, isClubAdmin, isClubOwner } = useAuth();
   const nav = useNavigate();
   const { clubs, clubIds, dealerClubIds,error,scopeVerified,refresh } = useOperatorClubs();
-  const [tab, setTab] = useState("swing");  // controlled so SwingPanel can deep-link to "payroll" (D1)
+  const [tab, setTab] = useState("swing");
 
   useEffect(() => {
     if (loading) return;
@@ -97,9 +91,6 @@ export default function DealerSwingDashboard() {
   // Auto-fill ("⚡ Tự động xếp") preview gate — same pattern: owner/admin UAT it
   // while FEATURES.shiftPlannerAutofill is OFF; flip ON for all staff after UAT.
   const showAutofill = FEATURES.shiftPlannerAutofill || isAdmin || isClubAdmin || isClubOwner;
-  // The PT policy mutation is server-authorized and audit logged. Keep the V2
-  // tab dark for routine operators while owner/admin users can UAT it first.
-  const showSalaryV2 = FEATURES.salaryTabV2 || isAdmin || isClubAdmin || isClubOwner;
 
   return (
     <div className="operations-typography container mx-auto min-w-0 p-3 md:p-6">
@@ -109,26 +100,19 @@ export default function DealerSwingDashboard() {
           <Table2 className="w-3.5 h-3.5" /> DEALER SWING
         </div>
         <div className="text-sm text-muted-foreground">
-          {clubs.length === 0 ? "Toàn quyền (Admin)" : clubs.length === 1 ? clubs[0].name : `${clubs.length} CLB`}
+          {plannerClubs.length === 0 ? "Toàn quyền (Admin)" : plannerClubs.length === 1 ? plannerClubs[0].name : `${plannerClubs.length} CLB`}
         </div>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList className={`grid w-full ${showShiftPlanner ? "grid-cols-3" : "grid-cols-2"} h-auto [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-2 [&>button]:text-xs sm:[&>button]:text-sm [&>button>svg]:shrink-0`}>
+        <TabsList className={`grid w-full ${showShiftPlanner ? "grid-cols-2" : "grid-cols-1"} h-auto [&>button]:min-h-11 [&>button]:min-w-0 [&>button]:whitespace-normal [&>button]:px-2 [&>button]:text-xs sm:[&>button]:text-sm [&>button>svg]:shrink-0`}>
           <TabsTrigger value="swing"><Table2 className="w-4 h-4 mr-1" /> Dealer Swing</TabsTrigger>
-          <TabsTrigger value="payroll"><Calculator className="w-4 h-4 mr-1" /> Bảng lương</TabsTrigger>
           {showShiftPlanner && (
             <TabsTrigger value="shift_planner"><CalendarRange className="w-4 h-4 mr-1" /> Xếp lịch dealer</TabsTrigger>
           )}
         </TabsList>
         <TabsContent value="swing" className="mt-4">
-          {/* D1 — the retired inline payroll quick-view now deep-links to the canonical Bảng lương tab. */}
-          <SwingPanel clubIds={scopedIds} clubs={clubs} onOpenPayroll={() => setTab("payroll")} />
-        </TabsContent>
-        <TabsContent value="payroll" className="mt-4">
-          {showSalaryV2
-            ? <DealerPayrollTabV2 clubIds={scopedIds} clubs={clubs} />
-            : <DealerPayrollTab clubIds={scopedIds} clubs={clubs} />}
+          <SwingPanel clubIds={scopedIds} clubs={plannerClubs} />
         </TabsContent>
         {showShiftPlanner && (
           <TabsContent value="shift_planner" className="mt-4">
