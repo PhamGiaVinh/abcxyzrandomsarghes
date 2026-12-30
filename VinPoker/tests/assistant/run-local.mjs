@@ -25,7 +25,8 @@ function run(program, args, input, client = false, childEnv = env) {
 const nativeCron = process.argv[2] === "--pg-cron";
 const foodLedger = process.argv[2] === "--food-ledger-http";
 const staffFoodHttp = foodLedger || process.argv[2] === "--staff-food-http";
-const agendaMode = process.argv[2] === "--archived-agenda";
+const agendaBrowser = process.argv[2] === "--archived-agenda-browser";
+const agendaMode = agendaBrowser || process.argv[2] === "--archived-agenda";
 const earlyRace = process.argv[2] === "--archived-early-race";
 const finalPayout = earlyRace || process.argv[2] === "--archived-final-payout";
 const archivedOff = process.argv[2] === "--archived-off";
@@ -89,7 +90,7 @@ const bootstrap = join(dir, "bootstrap");
 writeFileSync(bootstrap, password, {flag: "wx", mode: 0o600});
 try {
   run("initdb", ["-D", data, "-U", clusterOwner, "-A", "scram-sha-256", "--pwfile=" + bootstrap,
-  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
+  "--encoding=UTF8", "--locale=C", ...(["--archived-agenda","--archived-agenda-browser","--archived-early-race","--archived-final-payout","--archived-off","--archived-owner-http","--staff-food-http","--food-ledger-http","--archived-schema","--migration-chain","--usage-http","--swing-isolation","--food-native","--returns","--campaign","--staff-http","--shift-proposals","--sla","--crm","--topic-http","--service-http","--calendar-http","--conversation-http","--quality-http","--owner","--journey","--recovery","--journey-http"].includes(process.argv[2]) ? ["-c", "shared_buffers=16MB", "-c", "max_connections=12"] : []), "-c", "listen_addresses=127.0.0.1", "-c", "port=" + port]);
 } finally {
   unlinkSync(bootstrap);
 }
@@ -115,7 +116,7 @@ try {
       const { agendaRace } = await import("./agenda-race.mjs");
       if (next[36] !== "20270130000037_assistant_tour_agenda.sql") throw Error("Unexpected agenda migration");
       sql("\\i supabase/pending-migrations/" + next[36],db);
-      await agendaRace({sql:q=>sql(q,db),port,env,password});
+      await agendaRace({sql:q=>sql(q,db),port,env,password,root,agendaBrowser});
       break archive;
     }
     if (finalPayout) {

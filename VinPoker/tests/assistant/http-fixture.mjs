@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export async function httpFixture(
-  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, topicSwitch=false },
+  { root, password, port, sql, owner: ownerMode = false, cronDay, staff: shiftMode = false, registration, reentryHttp = false, journey = false, bookingReport = false, food, keepBundle, trip, ticketMode, tripHelp, usage=false, staffFoodDir, foodLedger=false, tourBrowser=false, privateCampaign=false, cost=false, shutdown=false, archivedOwner=false, agendaBrowser, topicSwitch=false },
 ) {
   const realCron = ownerMode && (Boolean(cronDay) || (bookingReport && process.env.VP_TEST_OWNER_CRON === "1"));
   const secret = randomBytes(32).toString("hex");
@@ -99,7 +99,7 @@ export async function httpFixture(
       try {
         const r = await fetch(
           "http://127.0.0.1:56484/rpc/" +
-            (food ? "assistant_fnb_menu" : registration
+            (agendaBrowser ? "assistant_tour_agenda" : food ? "assistant_fnb_menu" : registration
               ? "assistant_register_confirm"
               : "assistant_read_faq"),
           {
@@ -127,6 +127,19 @@ export async function httpFixture(
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (!ready) throw Error("PostgREST not ready or anonymous grant mismatch");
+    if (agendaBrowser) {
+      if (!archivedOwner) throw Error("agenda requires local archive");
+      return await agendaBrowser(async (viewer,method,args)=>{
+        if (!["assistant_tour_agenda","assistant_propose_agenda","assistant_decide_agenda"].includes(method))
+          throw Error("Unexpected agenda method");
+        const response=await fetch("http://127.0.0.1:56484/rpc/"+method,{
+          method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+          headers:{"Content-Type":"application/json",Authorization:"Bearer "+sign("authenticated",viewer)},
+          body:JSON.stringify(args),
+        });
+        return {status:response.status,data:await response.json()};
+      });
+    }
     if (staffFoodDir) {
       const { staffFood } = await import("./staff-food-http.mjs");
       await staffFood({root,sql,dir:staffFoodDir,foodLedger,asUser:id=>sign("authenticated",id)});

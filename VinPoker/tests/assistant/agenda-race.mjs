@@ -37,6 +37,49 @@ export async function agendaRace(context) {
   sql(`INSERT INTO public.assistant_agenda_clubs(club_id) VALUES('${club}'),('${other}')`);
   assert.equal(read(second,state(other)).revision,0);
   denied(second,state(club),/agenda unavailable/);
+  if (context.agendaBrowser) {
+    // Same identity adapter as archived-owner.pg17.sql for the disposable archive.
+    sql(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $auth$
+      SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+        nullif(current_setting('request.jwt.claim.sub',true),''))::uuid
+    $auth$;`);
+    const {httpFixture}=await import("./http-fixture.mjs");
+    const {default:run}=await import("./agenda-route.local.cjs");
+    const result=await httpFixture({...context,archivedOwner:true,agendaBrowser:async rpc=>{
+      const foreign=await rpc(second,"assistant_tour_agenda",{p_club:club});
+      assert.equal(foreign.status,403);
+      const draft=await run({club,other,staff,owner,rpc});
+      assert.equal((await rpc(staff,"assistant_decide_agenda",{
+        p_club:club,p_id:draft.id,p_revision:1,p_action:"approve",
+      })).status,403);
+      return draft;
+    }});
+    assert.equal(count(),1);
+    assert.equal(read(second,state(other)).revision,0);
+    const final=read(owner,state(club));
+    assert.equal(final.actor,staff);
+    assert.equal(final.reviewer,owner);
+    assert.equal(final.revision,1);
+    assert.equal(final.decision,"approve");
+    assert.equal(final.id,result.id);
+    assert.deepEqual(final.receipt,result.receipt);
+    assert.equal(sql("SELECT count(*) FROM public.assistant_agenda_publications").trim(),"1");
+    assert.equal(sql("SELECT count(*) FROM public.assistant_agenda_reviews").trim(),"1");
+    const native=JSON.parse(sql("SELECT json_build_object('id',id,'club',club_id,'name',name,'start',start_time,'buy',buy_in) FROM public.tournaments"));
+    assert.equal(native.id,final.receipt.tournaments[0].tournament_id);
+    assert.equal(native.club,club);
+    assert.equal(native.name,"Weekend Deepstack TEST");
+    assert.equal(native.buy,1500000);
+    assert.equal(new Date(native.start).toISOString(),"2032-03-30T13:00:00.000Z");
+    assert.deepEqual(read(owner,action(final.id,1,"publish")).receipt,final.receipt);
+    assert.equal(count(),1);
+    sql("\\i supabase/pending-migrations/ROLLBACK_20270130000037_assistant_tour_agenda.sql");
+    denied(owner,action(final.id,1,"publish"),/permission denied/);
+    assert.deepEqual(read(owner,state(club)).receipt,final.receipt);
+    assert.equal(count(),1);
+    console.log("PASS local browser agenda | two clubs, native tournament, approved revision, replay, retained receipt after rollback");
+    return;
+  }
   denied(owner,draft(0,uuid()),/staff required/);
   for (const invalid of [[{...row,club_id:other}],[row,row],[{...row,rake_amount:1}],[{...row,buy_in:1.5}],[{...row,start_time:"tomorrow"}]]) {
     denied(staff,draft(0,uuid(),invalid),/invalid agenda/);
