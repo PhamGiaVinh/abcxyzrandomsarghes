@@ -102,7 +102,9 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     }
     if (Deno.args.includes("--calendar-change")) {
       enabled = true;
-      const transport = createClubTransport(origin, token);
+      const transport = createClubTransport(origin, token, {
+        channel: "customer", club: clubId, bot: bot.botInfo.id,
+      });
       let reads = 0;
       const receive = createServerWebhook({
         bot: new Bot("offline", { botInfo: bot.botInfo }), clubId, secret: "offline",
@@ -283,7 +285,9 @@ for (const [i, expected] of ["12:00 UTC", "16:00 UTC"].entries()) {
     }
     if (i === 1) {
       // The second club cannot access the first bot's receipt.
-      const source = await createClubTransport(origin, token)(
+      const source = await createClubTransport(origin, token, {
+        channel: "customer", club: clubId, bot: 220,
+      })(
         "/rest/v1/rpc/assistant_reply_context",
         {
           method: "POST",

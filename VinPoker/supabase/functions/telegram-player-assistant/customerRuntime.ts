@@ -9,6 +9,7 @@ type Config = Parameters<typeof createServerWebhook>[0] & {
   origin: string;
   token: string;
   enabled: () => boolean;
+  pausedTools?: ReadonlySet<string>;
   privateCampaignsEnabled?: () => boolean;
   autoRepliesEnabled?: () => boolean;
   staffRepliesEnabled?: () => boolean;
@@ -17,9 +18,11 @@ type Config = Parameters<typeof createServerWebhook>[0] & {
 // One dedicated customer bot per binding. Expose only webhook to Telegram.
 // The private worker is invoked independently by the server.
 export function createCustomerRuntime(
-  { origin, token, enabled, privateCampaignsEnabled, autoRepliesEnabled, staffRepliesEnabled, ...config }: Config,
+  { origin, token, enabled, pausedTools, privateCampaignsEnabled, autoRepliesEnabled, staffRepliesEnabled, ...config }: Config,
 ) {
-  const request = createClubTransport(origin, token);
+  const request = createClubTransport(origin, token, {
+    channel: "customer", club: config.clubId, bot: config.bot.botInfo.id, pausedTools,
+  });
   const active = (tool?: () => boolean) => () =>
     enabled() === true && tool?.() === true;
   bindDirectTurn(config.bot, config.clubId, enabled, request);

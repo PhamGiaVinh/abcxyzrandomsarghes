@@ -236,6 +236,8 @@ try {
       sql("\\i supabase/pending-migrations/" + replyRecovery,db);
       sql("\\i supabase/pending-migrations/" + ownerRecovery,db);
       sql("\\i supabase/pending-migrations/" + caseRevision,db);
+      const { checkToolCatalog } = await import("./tool-catalog.mjs");
+      checkToolCatalog(query => sql(query, db));
       const stopRecovery = () => {
         sql("\\i supabase/pending-migrations/ROLLBACK_" + caseRevision,db);
         sql("\\i supabase/pending-migrations/ROLLBACK_" + ownerRecovery,db);

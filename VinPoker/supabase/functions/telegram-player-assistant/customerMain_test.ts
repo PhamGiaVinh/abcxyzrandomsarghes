@@ -43,6 +43,23 @@ Deno.test("customer startup defaults off and rejects shared or mismatched bot ID
     ) throw Error("wrong binding");
   }
 });
+Deno.test("shared and club stops prevent customer bot initialization, including malformed policy", async () => {
+  for (const controls of [
+    { VP_AI_PAUSED: "true" }, { VP_AI_PAUSED: "typo" },
+    { VP_AI_PAUSED_CLUBS: crypto.randomUUID() + ", " + club.toUpperCase() },
+    { VP_AI_PAUSED_CLUBS: "typo" }, { VP_AI_PAUSED_TOOLS: "missing_tool" },
+  ]) {
+    const env: Record<string, string | undefined> = { ...settings, ...controls };
+    const result = await customerService((key) => env[key], () => {
+      throw Error("paused bot initialized");
+    });
+    if (result) throw Error("paused bot running");
+  }
+  const open = await customerService((key) =>
+    key === "VP_AI_PAUSED_CLUBS" ? crypto.randomUUID() : settings[key], fixture);
+  if (!open) throw Error("wrong club stopped");
+});
+
 Deno.test("customer route isolated from worker, staff and private schedule", async () => {
   const service = await customerService((k) => settings[k], fixture);
   if (!service) throw Error("not started");

@@ -6,7 +6,7 @@ const service = Deno.env.get("FIXTURE_TOKEN"),
   owner = Deno.env.get("FIXTURE_PLAYER");
 if (!service || !owner) throw Error("local fixture only");
 const club = "92000000-0000-4000-8000-000000000001";
-const transport = createClubTransport(origin, service);
+const transport = createClubTransport(origin, service, { channel: "customer", club, bot: 10 });
 async function report(path: string, params: Record<string, unknown>) {
   const r = await fetch(origin + "/rpc/assistant_" + path, {
     method: "POST",

@@ -1,5 +1,6 @@
 import { Bot } from "grammy";
 import { ownerService } from "./ownerService.ts";
+import { readBotStops } from "./toolRegistry.ts";
 
 export function scheduleOwnerDispatch(
   tick: ReturnType<typeof ownerService>["tick"],
@@ -31,8 +32,10 @@ export function startOwnerService() {
   }
   const enabled = () => Deno.env.get("VP_OWNER_ENABLED") === "true";
   if (!enabled()) throw Error("internal bot disabled");
-  const origin = required("SUPABASE_URL");
   const club = required("VP_OWNER_CLUB");
+  const pausedTools = readBotStops((key) => Deno.env.get(key), club);
+  if (!pausedTools) return;
+  const origin = required("SUPABASE_URL");
   const internal = Number(required("VP_OWNER_BOT_ID"));
   const customerBot = Number(required("VP_CUSTOMER_BOT_ID"));
   const secret = required("VP_OWNER_WEBHOOK_SECRET");
@@ -49,6 +52,7 @@ export function startOwnerService() {
     if (bot.botInfo.id !== internal) throw Error("wrong internal bot");
     const service = ownerService({
       origin,
+      pausedTools,
       token,
       bot,
       club,

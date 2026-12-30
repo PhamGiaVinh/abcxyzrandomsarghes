@@ -2,9 +2,10 @@ import { createOwnerRuntime } from "./ownerRuntime.ts";
 import { createClubTransport } from "./clubTransport.ts";
 
 export function ownerService(
-  { origin, token, ...config }: Parameters<typeof createOwnerRuntime>[0] & {
+  { origin, token, pausedTools, ...config }: Parameters<typeof createOwnerRuntime>[0] & {
     origin: string;
     token: string;
+    pausedTools?: ReadonlySet<string>;
   },
 ) {
   let stopped = false;
@@ -17,7 +18,9 @@ export function ownerService(
   }
   const runtime = createOwnerRuntime(
     { ...config, enabled: () => !stopped && config.enabled() },
-    createClubTransport(origin, token, "owner"),
+    createClubTransport(origin, token, {
+      channel: "owner", club: config.club, bot: config.bot.botInfo.id, customerBot: config.customerBot, pausedTools,
+    }),
   );
   return {
     webhook: (req: Request) => track(runtime.webhook(req)),

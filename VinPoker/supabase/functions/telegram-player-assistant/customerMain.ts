@@ -1,5 +1,6 @@
 import { Bot } from "grammy";
 import { createCustomerRuntime } from "./customerRuntime.ts";
+import { readBotStops } from "./toolRegistry.ts";
 
 type Env = (key: string) => string | undefined;
 export async function customerService(
@@ -14,6 +15,8 @@ export async function customerService(
   let started = false;
   const enabled = () => !lifetime.signal.aborted && env("VP_CUSTOMER_ENABLED") === "true";
   if (!enabled()) return null;
+  const pausedTools = readBotStops(env, env("VP_CUSTOMER_CLUB")?.trim() ?? "");
+  if (!pausedTools) return null;
   function required(key: string) {
     const value = env(key)?.trim();
     if (!value) throw Error("missing customer configuration: " + key);
@@ -61,6 +64,7 @@ export async function customerService(
   const reminders = flag("REMINDERS");
   const app = createCustomerRuntime({
     bot,
+    pausedTools,
     origin,
     token,
     clubId,
