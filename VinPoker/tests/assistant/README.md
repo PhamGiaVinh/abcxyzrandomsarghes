@@ -4433,3 +4433,11 @@ Tra VP-AI-07, Storage và sổ tới e63b2ff28. Kiểm tra mới vì thay cách 
 - Vitest phát hiện thiếu đối chiếu ở 10 ca mới. Sau sửa 358/358 đạt, typecheck assistant-owner và Vite TEST 1798648952742 đạt.
 - PostgreSQL 17 và PostgREST 14.1 cô lập, Auth và Telegram mô phỏng. Chromium 390/820/1440 kiểm 4 đơn, 3 qua bot và 2 qua bot trong ngày. Đối chiếu đúng 2 khách, 1 đăng ký mới, 1 đăng ký lại, rake 24.000 ₫ và phí dịch vụ 10.000 ₫. Loại đơn cũ và đơn thủ công cùng bút toán. Ảnh vp-owner-route-FHstZy/daily-receipts-*.png.
 - D:/wt/vp-ai-deno-cache/continue-1230/evidence-14b4614af.sha256, SHA-256 7A48F1C2097D131016DE9CD56F6F07E048098EC955DD2D4F55EEA22CD7D3DFB2. Kế thừa kiểm tra tắt AI ở e63b2ff28 vì không đổi SQL, Edge hay luồng ghi. Chưa tính biên đóng góp, chưa UAT hoặc phát hành.
+
+### VP-AI-07 · Giá vốn và hoàn giá vốn F&B · 2d362cfa7
+
+Tra VP-AI-07, Storage và sổ tới 14b4614af. Migration 069 chỉ thêm chứng từ vào bản chốt mới có nguồn F&B khả dụng. Giữ nguyên vector V2, sổ kho và các bản trước khi rollback. Khớp từng dòng với bản lưu khi thu, làm tròn tổng theo đơn, dùng hàm hoàn giá vốn gốc tại kỳ hủy. Thiếu dòng thì giữ tổng chưa xác định. Tách món tặng, chưa có khóa quy trực tiếp vào giải nên chưa trừ vào biên đóng góp.
+
+- Vitest 10 ca mới phát hiện thiếu chứng từ trên web, sau sửa 368/368 đạt. Typecheck assistant-owner, thứ tự SQL 2/2, Vite TEST 1798649467289. PostgreSQL 17 từ schema lưu trữ, PostgREST 14.1, Auth và Telegram mô phỏng. Dữ liệu dòng hàng và bản lưu kho dựng giả, không gọi thanh toán. Hai mã món khác nhau cho phần đã giao và phần hoàn.
+- Đơn trước kỳ giá vốn 40.000 ₫ hoàn 10.000 ₫ theo chứng từ hủy, đơn quầy 2 × 3.999,9 ₫ ghi nhận 8.000 ₫, tổng sau hoàn −2.000 ₫. Món tặng riêng 7.000 ₫. Thử thiếu dòng kho ở giao dịch cô lập. Chromium 390/820/1440, ảnh vp-owner-route-EYlJNS/food-costs-*.png. Thử rollback và kiểm tra nghiệp vụ gốc trước và sau 226 migration với 69 bảng AI khóa.
+- D:/wt/vp-ai-deno-cache/continue-1230/evidence-2d362cfa7.sha256, SHA-256 91C0688A51CC536A548B660677B4DF5E1B68BCBE1DD4DF3BCB2DBCF387B58D62. Chưa UAT, chưa chạy trên môi trường đích.
