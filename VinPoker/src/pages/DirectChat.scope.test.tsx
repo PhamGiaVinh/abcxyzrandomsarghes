@@ -73,6 +73,96 @@ describe('DirectChat scope and read failures',()=>{
   expect(screen.queryByText('dmRecovery.check')).toBeNull();
  });
  const row=(n:number)=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),chat_id:'chat-a',sender_id:'person-a',kind:'text',content:'Resume '+n,created_at:'2026-10-18T00:00:00.123456Z'});
+ it('fills a realtime outage over HTTP, preserves the draft and stops polling after a successful rejoin', async () => {
+  const normal=h.read.getMockImplementation()!;
+  let reads=0;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters)
+    :!filters.since?{data:[row(1)]}:{data:[row(++reads+1),row(1)]});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  fireEvent.change(screen.getByRole('textbox'),{target:{value:'unsent draft'}});
+  vi.useFakeTimers();
+  act(()=>{h.status!('CHANNEL_ERROR');h.status!('CLOSED');});
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText('Resume 2')).toBeVisible();
+  expect(screen.getByText('dmResume.disconnected')).toBeVisible();
+  expect(screen.getByRole('textbox')).toHaveValue('unsent draft');
+  expect(reads).toBe(1);
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));
+  expect(screen.getByText('Resume 3')).toBeVisible();
+  await act(async()=>h.status!('SUBSCRIBED'));
+  expect(screen.getByText('Resume 4')).toBeVisible();
+  await act(async()=>vi.advanceTimersByTimeAsync(90000));
+  expect(reads).toBe(3);
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('retries a transient gap with backoff and deduplicates events received before the retry',async()=>{
+  const normal=h.read.getMockImplementation()!;
+  let reads=0;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters)
+    :!filters.since?{data:[row(1)]}:++reads<3?{error:{message:'gateway'},status:503}:{data:[row(3),row(2),row(1)]});
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  vi.useFakeTimers();
+  await act(async()=>h.status!('SUBSCRIBED'));
+  act(()=>h.realtime!({new:row(3)}));
+  await act(async()=>vi.advanceTimersByTimeAsync(15000));
+  expect(reads).toBe(2);
+  await act(async()=>vi.advanceTimersByTimeAsync(29999));
+  expect(reads).toBe(2);
+  await act(async()=>vi.advanceTimersByTimeAsync(1));
+  expect(screen.getAllByText(/^Resume /).map(node=>node.textContent)).toEqual(['Resume 1','Resume 2','Resume 3']);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(h.write).not.toHaveBeenCalled();
+ });
+
+ it('suspends gap reads while hidden or offline, and cancels the timer on exit', async()=>{
+  const normal=h.read.getMockImplementation()!;
+  const visible=vi.spyOn(document,'visibilityState','get');
+  const online=vi.spyOn(navigator,'onLine','get');
+  let reads=0;
+  h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters)
+    :!filters.since?{data:[row(1)]}:{data:[row(++reads+1)]});
+  const view=render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  vi.useFakeTimers();
+  try {
+    act(()=>h.status!('TIMED_OUT'));
+    visible.mockReturnValue('hidden');
+    await act(async()=>vi.advanceTimersByTimeAsync(60000));
+    expect(reads).toBe(0);
+    online.mockReturnValue(false);
+    visible.mockReturnValue('visible');
+    await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(60000);});
+    expect(reads).toBe(0);
+    online.mockReturnValue(true);
+    await act(async()=>{window.dispatchEvent(new Event('online'));});
+    expect(reads).toBe(1);
+    view.unmount();
+    await act(async()=>vi.advanceTimersByTimeAsync(90000));
+    expect(reads).toBe(1);
+  } finally {visible.mockRestore();online.mockRestore();}
+ });
+
+ it.each([403,404])('does not loop on a rejected history response %i',async status=>{
+  const normal=h.read.getMockImplementation()!;
+  let reads=0;
+  h.read.mockImplementation((table,filters)=>{
+    if(table!=='direct_messages')return normal(table,filters);
+    if(!filters.since)return {data:[row(1)]};
+    reads++;
+    return {error:{message:'denied'},status};
+  });
+  render(<MemoryRouter><DirectChat/></MemoryRouter>);
+  await screen.findByText('Resume 1');
+  vi.useFakeTimers();
+  await act(async()=>h.status!('SUBSCRIBED'));
+  await act(async()=>vi.advanceTimersByTimeAsync(120000));
+  expect(reads).toBe(1);
+  expect(screen.getByRole('alert')).toBeVisible();
+ });
+
  it('holds the read marker after disconnection until the channel rejoins and history catches up',async()=>{
   const normal=h.read.getMockImplementation()!;
   h.read.mockImplementation((table,filters)=>table!=='direct_messages'?normal(table,filters):{data:[row(1)]});

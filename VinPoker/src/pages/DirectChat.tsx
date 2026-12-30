@@ -191,13 +191,32 @@ const DirectChatScope = () => {
     let active = true;
     let flight: AbortController | null = null;
     let repeat = false;
+    let interrupted = !navigator.onLine;
+    let retryTimer: number | undefined;
+    let retryDelay = 15_000;
+    let autoRetry = true;
+    const canRead = () => active && current.current && navigator.onLine && document.visibilityState === "visible";
+    const cancelRetry = () => {
+      window.clearTimeout(retryTimer);
+      retryTimer = undefined;
+    };
+    const scheduleRead = (delay: number) => {
+      if (!autoRetry || !canRead() || flight || retryTimer !== undefined) return;
+      retryTimer = window.setTimeout(() => {
+        retryTimer = undefined;
+        if (canRead()) void refresh();
+      }, delay);
+    };
     const accepts = (m: Message & {chat_id?: string}) => m?.chat_id === chatId &&
       (m.sender_id === userId || m.sender_id === otherId) && !!m.id && Number.isFinite(Date.parse(m.created_at));
 
     // Advance only after a complete read. A live insert can arrive ahead of missing rows.
     const refresh = async () => {
-      if (!active) return;
+      if (!canRead()) return;
       if (flight) { repeat = true; return; }
+      cancelRetry();
+      autoRetry = true;
+      let failed = false;
       const controller = new AbortController();
       flight = controller;
       syncing.current = true;
@@ -210,13 +229,23 @@ const DirectChatScope = () => {
           let query = supabase.from("direct_messages").select("*").eq("chat_id", chatId);
           if (since) query = query.gte("created_at", since);
           if (cursor) query = query.or(olderFilter(cursor));
-          const { data, error } = await waitForManualPlayerResponse(query
+          const { data, error, status } = await waitForManualPlayerResponse(query
             .order("created_at", {ascending:false}).order("id", {ascending:false})
             .abortSignal(controller.signal).limit(PAGE + 1));
           if (!active || controller.signal.aborted) return;
-          if (error || !Array.isArray(data) || !data.every(accepts)) throw new Error("invalid_resume");
+          if (error) {
+            autoRetry = error.code !== "42501" && !(status >= 400 && status < 500 && status !== 408 && status !== 429);
+            throw error;
+          }
+          if (!Array.isArray(data) || !data.every(accepts)) {
+            autoRetry = false;
+            throw new Error("invalid_resume");
+          }
           const page = data.slice(0, PAGE);
-          if (cursor && page.length && messageOrder(page[0], cursor) >= 0) throw new Error("stale_cursor");
+          if (cursor && page.length && messageOrder(page[0], cursor) >= 0) {
+            autoRetry = false;
+            throw new Error("stale_cursor");
+          }
           recovered.push(...page);
           if (data.length <= PAGE) break;
           cursor = page[PAGE - 1];
@@ -225,17 +254,37 @@ const DirectChatScope = () => {
           checkpoint.current = recovered[0].created_at;
           setMsgs(previous => mergePage(previous, recovered));
         }
+        retryDelay = 15_000;
         setSync("ready");
       } catch {
+        failed = true;
         controller.abort();
         if (active) setSync("failed");
       } finally {
         flight = null;
         if (active) syncing.current = false;
-        if (repeat && active) { repeat = false; void refresh(); }
+        const again = repeat;
+        repeat = false;
+        if (again && autoRetry) void refresh();
+        else if (failed && autoRetry) {
+          scheduleRead(retryDelay);
+          retryDelay = Math.min(60_000, retryDelay * 2);
+        } else if (interrupted) scheduleRead(30_000);
       }
     };
-    const resume = () => { if (document.visibilityState === "visible") void refresh(); };
+    const resume = () => {
+      if (canRead()) void refresh();
+      else cancelRetry();
+    };
+    const interrupt = () => {
+      interrupted = true;
+      setDisconnected(true);
+      // Keep filling gaps over HTTP if only the realtime channel is down.
+      // Read receipts stay paused until rejoin and reconciliation.
+      if (canRead()) scheduleRead(30_000);
+      else cancelRetry();
+    };
+    setDisconnected(interrupted);
     retrySync.current = refresh;
     const ch = supabase.channel(`dm:${chatId}`)
       .on("postgres_changes",
@@ -246,24 +295,31 @@ const DirectChatScope = () => {
         })
       .subscribe(status => {
         if (!active) return;
-        if (status === "SUBSCRIBED") { setDisconnected(false); void refresh(); }
-        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") setDisconnected(true);
+        if (status === "SUBSCRIBED") {
+          interrupted = !navigator.onLine;
+          setDisconnected(interrupted);
+          resume();
+        }
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") interrupt();
       });
-    const offline = () => setDisconnected(true);
     const online = () => {
-      if (ch.state === "joined") setDisconnected(false);
+      if (ch.state === "joined") {
+        interrupted = false;
+        setDisconnected(false);
+      }
       resume();
     };
-    window.addEventListener("offline", offline);
+    window.addEventListener("offline", interrupt);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", resume);
     return () => {
       active = false;
+      cancelRetry();
       flight?.abort();
       syncing.current = false;
       retrySync.current = undefined;
       document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("offline", offline);
+      window.removeEventListener("offline", interrupt);
       window.removeEventListener("online", online);
       void supabase.removeChannel(ch);
     };
