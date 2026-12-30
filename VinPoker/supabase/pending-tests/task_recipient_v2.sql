@@ -58,6 +58,40 @@ SELECT task AS manual FROM private.task_history_v1 WHERE request=u(303) \gset
 UPDATE public.staff SET user_id=u(43) WHERE id=u(32);
 SET ROLE authenticated;
 SET test.actor='00000000-0000-4000-8000-000000000011';
+-- A relinked staff record must not silently inherit a previous account's task.
+BEGIN;
+SET LOCAL test.actor='00000000-0000-4000-8000-000000000043';
+DO $$ BEGIN
+ IF public.club_task_board_v1(u(1))::text LIKE '%Check seats%' THEN RAISE EXCEPTION 'automatic handoff'; END IF;
+END $$;
+SET LOCAL test.actor='00000000-0000-4000-8000-000000000011';
+DO $$ DECLARE item jsonb; task_id uuid; BEGIN
+ SELECT entry INTO STRICT item FROM jsonb_array_elements(public.club_task_board_v1(u(1))->'tasks') entry
+ WHERE entry->>'description'='Check seats';
+ IF item->'name' IS DISTINCT FROM 'null'::jsonb OR item->>'member'<>u(32)::text
+ OR item->>'manager'<>'true' OR item->>'mine'<>'false' THEN RAISE EXCEPTION 'handoff visibility'; END IF;
+ task_id:=(item->>'id')::uuid;
+ FOR i IN 1..2 LOOP
+  IF public.club_task_act_v2(u(1),task_id,1,'transfer',u(330),u(32),u(43),'service',NULL) IS DISTINCT FROM 2
+  THEN RAISE EXCEPTION 'handoff retry'; END IF;
+ END LOOP;
+END $$;
+SET LOCAL test.actor='00000000-0000-4000-8000-000000000043';
+DO $$ DECLARE item jsonb; BEGIN
+ SELECT entry INTO STRICT item FROM jsonb_array_elements(public.club_task_board_v1(u(1))->'tasks') entry
+ WHERE entry->>'description'='Check seats';
+ IF item->>'mine'<>'true' OR item->>'state'<>'assigned' OR item->>'name'<>'B'
+ OR jsonb_array_length(item->'history')<>2 OR item#>>'{history,1,action}'<>'transfer'
+ OR item::text LIKE '%PRIVATE-GUEST%' OR item::text LIKE '%'||u(51)::text||'%'
+ THEN RAISE EXCEPTION 'handoff history'; END IF;
+END $$;
+SET LOCAL test.actor='00000000-0000-4000-8000-000000000042';
+DO $$ BEGIN
+ IF public.club_task_board_v1(u(2))::text LIKE '%Check seats%' THEN RAISE EXCEPTION 'cross club'; END IF;
+ BEGIN PERFORM public.club_task_board_v1(u(1)); RAISE EXCEPTION 'former recipient'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+ROLLBACK;
+\echo PASS explicit handoff after relink
 SELECT set_config('test.manual',:'manual',false);
 DO $$ DECLARE t uuid:=current_setting('test.manual')::uuid; BEGIN
  BEGIN PERFORM public.club_task_create_v2(u(1),u(32),u(42),'service','Stale',u(325),NULL,'normal',u(51),true,NULL,NULL); RAISE EXCEPTION 'stale review'; EXCEPTION WHEN serialization_failure THEN NULL; END;

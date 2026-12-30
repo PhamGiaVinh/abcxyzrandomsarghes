@@ -206,3 +206,44 @@ it('shows evidence before manager verification and follows server state through 
  expect(screen.getAllByRole('listitem')).toHaveLength(7);
  expect(rpc.mock.calls.filter(([n])=>n==='club_task_act_v2')).toHaveLength(7);
 });
+
+const orphan={id:booking,code:2,description:'Check seats',priority:'normal',dept:'service',member:club,name:null,due:null,revision:3,state:'working',mine:false,manager:true,history:[]};
+it('requires an explicit handoff even if the new account has the same staff record',async()=>{
+ const current={...data,tasks:[orphan,{...orphan,id:club,name:'An',description:'Assigned'}]};
+ rpc.mockResolvedValueOnce({data:current});
+ render(<TaskWorkspace club={club}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'clubTasks.reassign 1'}));
+ expect(screen.queryByText('Assigned')).toBeNull();
+ const select=screen.getByRole('combobox',{name:'clubTasks.transfer'});
+ expect(select).toHaveValue('');
+ expect(screen.queryByRole('button',{name:'clubTasks.transfer'})).toBeNull();
+ fireEvent.change(select,{target:{value:club}});
+ expect(rpc).toHaveBeenCalledTimes(1);
+ rpc.mockResolvedValueOnce({data:4});
+ fireEvent.click(screen.getByRole('button',{name:'clubTasks.transfer'}));
+ await screen.findByText('clubTasks.saved');
+ expect(rpc.mock.calls[1]).toEqual(['club_task_act_v2',expect.objectContaining({
+  p_club:club,p_member:club,p_user:booking,p_task:booking,p_dept:'service',p_revision:3,p_action:'transfer'
+ })]);
+});
+it('excludes completed tasks and unrelated departments and reports no eligible recipient',async()=>{
+ rpc.mockResolvedValueOnce({data:{...data,people:[{...data.people[0],dept:'dealer'}],
+  tasks:[orphan,{...orphan,id:club,state:'finished',description:'Review'}]}});
+ render(<TaskWorkspace club={club}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'clubTasks.reassign 1'}));
+ expect(screen.getByText('clubTasks.noReplacement')).toBeVisible();
+ expect(screen.queryByText('Review')).toBeNull();
+ expect(screen.queryByRole('combobox',{name:'clubTasks.transfer'})).toBeNull();
+ expect(rpc).toHaveBeenCalledTimes(1);
+});
+it('drops a handoff choice when the original account returns without a new task revision',async()=>{
+ const current={...data,tasks:[orphan]};
+ rpc.mockResolvedValueOnce({data:current});
+ render(<TaskWorkspace club={club}/>);
+ fireEvent.change(await screen.findByRole('combobox',{name:'clubTasks.transfer'}),{target:{value:club}});
+ rpc.mockResolvedValueOnce({data:{...data,tasks:[{...orphan,name:'An'}]}});
+ await act(async()=>{fireEvent(window,new Event('online'))});
+ expect(screen.queryByRole('button',{name:'clubTasks.transfer'})).toBeNull();
+ expect(screen.queryByRole('combobox',{name:'clubTasks.transfer'})).toBeNull();
+ expect(rpc).toHaveBeenCalledTimes(2);
+});

@@ -211,6 +211,11 @@ function LeadSettings({people,run}:Controls){
 }
 function taskCode(task:Task){return 'TASK-'+String(task.code).padStart(6,'0')}
 function taskKey(task:Task){return task.id+':'+task.revision}
+// The board joins on member, account, club and department. A relinked
+// staff ID alone must never imply the replacement has accepted this task.
+function needsHandoff(task:Task){
+  return task.manager&&!task.mine&&task.name===null&&['assigned','accepted','working','help'].includes(task.state);
+}
 function TaskList({tasks,people,run}:Controls&{tasks:Task[]}){
   const label=useLabels();
   const [query,setQuery]=useState('');
@@ -232,6 +237,7 @@ function TaskList({tasks,people,run}:Controls&{tasks:Task[]}){
     myTasks:open.filter(task=>task.mine),
     overdue:open.filter(overdue),
     help:open.filter(task=>task.state==='help'),
+    ...(tasks.some(needsHandoff)?{reassign:open.filter(needsHandoff)}:{}),
     ...(tasks.some(task=>task.manager)?{toReview:open.filter(task=>task.manager&&['finished','verified'].includes(task.state))}:{}),
     closed:found.filter(task=>task.state==='closed')
   };
@@ -262,7 +268,8 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
   const [evidence,setEvidence]=useState(()=>notes.get(taskKey(task))??'');
   const actions:Record<string,string[]>={assigned:['accept'],accepted:['start'],working:['help','finish'],help:['resume']};
   const next=[...(task.mine?actions[task.state]??[]:[]),...(task.manager&&task.state==='finished'?['verify']:task.manager&&task.state==='verified'?['close']:[])];
-  const targets=people.filter(p=>p.dept===task.dept&&p.id!==task.member);
+  const handoff=needsHandoff(task);
+  const targets=people.filter(p=>p.dept===task.dept&&(p.id!==task.member||handoff));
   const recipient=chosen&&targets.find(p=>p.id===chosen.id&&p.user===chosen.user&&p.dept===chosen.dept);
   useLayoutEffect(()=>{if(chosen&&!recipient)choose(undefined)},[chosen,recipient]);
   const act=(action:string)=>{
@@ -279,7 +286,10 @@ function TaskRow({people,run,task,late,notes}:Controls&{task:Task;late:boolean;n
       <span className={task.priority==='urgent'?'font-bold text-red-700 dark:text-red-300':'font-semibold text-primary'}>{label(task.priority)}</span>
     </div>
     <h3 className="whitespace-pre-wrap font-semibold">{task.description}</h3>
-    <p className="text-sm">{task.name||label('unavailable')} · {label(task.state)}</p>
+    <p className="text-sm">{task.name?task.name+' · ':''}{label(task.state)}</p>
+    {handoff&&<p className="rounded-lg border border-primary/40 bg-primary/5 p-2 text-sm font-medium">
+      {label(targets.length?'chooseReplacement':'noReplacement')}
+    </p>}
     {task.due&&<time dateTime={task.due} className={'flex items-center gap-1.5 text-sm '+(late?'font-medium text-red-700 dark:text-red-300':'text-muted-foreground')}>
       <Clock3 aria-hidden className="size-4 shrink-0"/>{label(late?'overdue':'due')} · {format(task.due)}
     </time>}
